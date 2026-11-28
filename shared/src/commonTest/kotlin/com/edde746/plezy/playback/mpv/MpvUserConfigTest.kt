@@ -9,6 +9,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** The user's mpv.conf for an engine: the names it may set, and that a line wins over every kind of app write. */
@@ -37,6 +38,17 @@ class MpvUserConfigTest {
         )
         assertEquals(2, warnings.size, "$warnings")
         assertTrue(warnings.all { "HDR settings" in it }, "$warnings")
+    }
+
+    @Test
+    fun aLineUnderAnOlderSubtitleNameKeepsItsValue() {
+        val config = MpvUserConfig.of("sub-border-size=0.2\nsub-shadow-color='#20000000'\nsub-border-color=#FF0000\n", linuxPlane = false)
+        assertFalse(config.appWrites("sub-outline-size"))
+        assertFalse(config.appWrites("sub-back-color"))
+        assertFalse(config.appWrites("sub-outline-color"))
+        assertEquals("0.2", config["sub-outline-size"])
+        assertEquals("#20000000", config["sub-back-color"])
+        assertEquals(emptyMap(), config.yielding(mapOf("sub-outline-size" to "3", "sub-back-color" to "#000000")))
     }
 
     @Test

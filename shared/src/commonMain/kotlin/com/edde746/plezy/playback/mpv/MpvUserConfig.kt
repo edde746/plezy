@@ -68,12 +68,19 @@ class MpvUserConfig private constructor(
                     else -> null
                 }
                 if (reason == null) {
-                    name to value
+                    (ALIASES[name] ?: name) to value
                 } else {
                     Log.w(TAG) { "mpv.conf line $name=$value skipped: $reason" }
                     null
                 }
             },
+        )
+
+        /** mpv's older names for subtitle options the app writes, each kept under the name the app writes. */
+        private val ALIASES: Map<String, String> = mapOf(
+            "sub-border-size" to "sub-outline-size",
+            "sub-border-color" to "sub-outline-color",
+            "sub-shadow-color" to "sub-back-color",
         )
 
         private const val TAG = "mpv"
