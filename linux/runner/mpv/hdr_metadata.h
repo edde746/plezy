@@ -77,6 +77,11 @@ enum class HdrToneMapping { kCompositor, kPlayer };
 constexpr uint32_t kPqMaxLuminanceNits = 10000;
 constexpr uint32_t kHlgMaxLuminanceNits = 1000;
 
+// HDR reference (diffuse) white, from Report ITU-R BT.2408. The protocol gives it
+// to both PQ and HLG as their default reference white, and it is the white mpv
+// normalises an SDR target to when target-peak is left on auto.
+constexpr uint32_t kHdrReferenceWhiteNits = 203;
+
 // The protocol carries the mastering minimum scaled by this to keep four
 // decimals of a value that is normally a small fraction of a nit.
 constexpr uint32_t kMinLuminanceScale = 10000;
@@ -341,6 +346,9 @@ struct HdrInputs {
   // reach on it. Distinct from display_peak_nits: this panel reports a 600-nit
   // peak but 200-nit reference white, and only the latter is reachable without
   // an HDR description attached. 0 means unknown.
+  //
+  // Only whether it is known bears on the undescribed fallback, never the value:
+  // see DecideHdr.
   uint32_t sdr_reference_nits = 0;
 };
 
@@ -368,7 +376,7 @@ inline uint32_t UsableTargetPeak(uint32_t nits, uint32_t volume_max) {
 // and the file. Any one of them failing means falling back to mpv's ordinary
 // tone-mapped SDR output, which is always safe.
 //
-// Both branches tell mpv what it is mapping to, from different fields. Left on
+// Both branches tell mpv what it is mapping to, from different sources. Left on
 // auto mpv does pick its own defaults for an SDR curve and does tone-map against
 // them, so this is about naming the output's real terms rather than assumed
 // ones, measurably so at the bottom of the range. It is not what fixes the
@@ -376,10 +384,25 @@ inline uint32_t UsableTargetPeak(uint32_t nits, uint32_t volume_max) {
 // MpvPlayer::SetHdrOutput, and naming the peak alone left the highlights exactly
 // where they were.
 //
-// Which field is right depends on what the plane will carry. Described, the
+// Which target is right depends on what the plane will carry. Described, the
 // output is in HDR and its peak is reachable. Undescribed, the buffer is an
 // ordinary SDR signal whose maximum is the output's diffuse white, and claiming
 // the HDR peak there would ask for range the encoding cannot express.
+//
+// The undescribed target is HDR reference white, not the output's reference
+// luminance in nits. mpv normalises an SDR target so that target-peak lands on
+// signal white, which makes target-peak the source level that becomes SDR
+// white. The protocol anchors reference white to reference white across image
+// descriptions, so the compositor shows SDR white at the output's reference
+// white, and a PQ or HLG source's reference white is 203 nits by definition.
+// That is also exactly where the compositor puts a described source, so the two
+// tone-mapping owners agree. The output's own figure is not on that scale: an
+// SDR output on GNOME reports sRGB's nominal 80, and aiming at it made an 80-nit
+// source level SDR white, crowding every highlight above it into mobius's
+// shoulder.
+// KWin's ~200 sat close enough to 203 to hide the difference. A known reference
+// white still gates the target: without one the output is unknown and mpv keeps
+// its own defaults, as before.
 //
 // The undescribed target applies only to an HDR *source*. An ordinary BT.709 file
 // has nothing to map down: naming a peak for it would change plain SDR playback,
@@ -390,9 +413,10 @@ inline HdrDecision DecideHdr(const HdrInputs& inputs, const HdrMetadata& source)
                       inputs.source_describable && SourceIsHdr(source);
   if (!decision.describe) {
     if (SourceIsHdr(source)) {
-      // No curve is being declared, so nothing constrains this to a primary
-      // colour volume; the only ceiling is what the option accepts.
-      decision.target_peak_nits = UsableTargetPeak(inputs.sdr_reference_nits, kPqMaxLuminanceNits);
+      // Below the option's floor reads as unknown, as everywhere else here.
+      if (UsableTargetPeak(inputs.sdr_reference_nits, kPqMaxLuminanceNits) > 0) {
+        decision.target_peak_nits = kHdrReferenceWhiteNits;
+      }
       // mpv is the one reducing the range here, which is exactly what this flag
       // says. `describe` independently keeps any metadata off the surface, so
       // recording it truthfully costs nothing and keeps the decision coherent.

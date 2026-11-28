@@ -410,9 +410,10 @@ void TestPlayerModeAdoptsDisplayPeak() {
 
 // An HDR source on an SDR output is the fallback path, and mpv still has to be
 // told what it is mapping to. Left on auto with no window it does not tone-map at
-// all, so the peak has to come from the output's diffuse white - not from the
-// HDR-mode peak, which an SDR signal cannot reach.
-void TestUndescribedHdrSourceAdoptsSdrReference() {
+// all, so the peak is named: HDR reference white, which the compositor anchors to
+// the output's diffuse white - not the HDR-mode peak, which an SDR signal cannot
+// reach.
+void TestUndescribedHdrSourceTargetsHdrReferenceWhite() {
   for (const mpv::SourceTransfer transfer : kHdrTransfers) {
     const auto source = Metadata(1000, 400, 1000, 0.0001, transfer);
     auto inputs = AllGatesPass();
@@ -425,33 +426,54 @@ void TestUndescribedHdrSourceAdoptsSdrReference() {
     // mpv reduces the range here, so the flag says so; `describe` is what keeps
     // metadata off the surface.
     EXPECT(decision.tone_map_in_player);
-    EXPECT(decision.target_peak_nits == 200);
+    EXPECT(decision.target_peak_nits == mpv::kHdrReferenceWhiteNits);
 
     // Player mode changes nothing on this path: the undescribed branch never
     // reads `requested` and never reads the HDR-mode peak, so the 600-nit peak
-    // does not displace the 200-nit reference.
+    // does not displace reference white.
     auto player = inputs;
     player.requested = mpv::HdrToneMapping::kPlayer;
     const auto player_decision = mpv::DecideHdr(player, source);
     EXPECT(!player_decision.describe);
     EXPECT(player_decision.tone_map_in_player);
-    EXPECT(player_decision.target_peak_nits == 200);
+    EXPECT(player_decision.target_peak_nits == mpv::kHdrReferenceWhiteNits);
   }
 }
 
-// Without a reference white there is nothing to aim at, and inventing one would
-// be worse than mpv's own default.
+// The regression this target exists for. An SDR output on GNOME reports sRGB's
+// nominal 80-nit reference white; taken as nits, it made 80-nit source white and
+// pushed everything brighter into the operator's shoulder. KWin dims SDR white
+// in software and reports the dimmed figure, which is no more a source level.
+// Whatever the compositor's number, the source level that becomes SDR white is
+// the same, because the compositor anchors reference white to reference white.
+void TestUndescribedTargetIgnoresTheReferenceWhiteValue() {
+  const uint32_t reported[] = {10, 80, 161, 200, 203, 300, 99999};
+  for (const uint32_t reference : reported) {
+    for (const mpv::SourceTransfer transfer : kHdrTransfers) {
+      auto inputs = AllGatesPass();
+      inputs.output_is_hdr = false;
+      inputs.sdr_reference_nits = reference;
+      const auto decision = mpv::DecideHdr(inputs, Metadata(1000, 400, 1000, 0.0001, transfer));
+      EXPECT(!decision.describe);
+      EXPECT(decision.tone_map_in_player);
+      EXPECT(decision.target_peak_nits == mpv::kHdrReferenceWhiteNits);
+    }
+  }
+}
+
+// Without a reference white the output is unknown, and mpv's own defaults stand.
 void TestUndescribedWithoutSdrReferenceStaysAuto() {
   const auto source = Metadata(1000, 400, 1000, 0.0001);
   auto inputs = AllGatesPass();
   inputs.output_is_hdr = false;
   inputs.display_peak_nits = 600;
   EXPECT(mpv::DecideHdr(inputs, source).target_peak_nits == 0);
+  EXPECT(!mpv::DecideHdr(inputs, source).tone_map_in_player);
   // Below the option's floor is the same as unknown.
   inputs.sdr_reference_nits = 9;
   EXPECT(mpv::DecideHdr(inputs, source).target_peak_nits == 0);
   inputs.sdr_reference_nits = 10;
-  EXPECT(mpv::DecideHdr(inputs, source).target_peak_nits == 10);
+  EXPECT(mpv::DecideHdr(inputs, source).target_peak_nits == mpv::kHdrReferenceWhiteNits);
 }
 
 // The regression this guard exists for: an ordinary BT.709 file has nothing to
@@ -533,14 +555,14 @@ void TestDecidedPeakMatchesDescribedPeak() {
   const auto hlg = mpv::DecideHdr(clamped, Metadata(0, 0, 0, 0.0001, mpv::SourceTransfer::kHlg));
   EXPECT(hlg.target_peak_nits == 1000u);
 
-  // The undescribed fallback takes its peak from the same clamp, so an absurd
-  // compositor reference white cannot reach mpv's target-peak either.
+  // The undescribed fallback never takes its peak from the compositor's number,
+  // so an absurd reference white cannot reach mpv's target-peak either.
   auto undescribed = AllGatesPass();
   undescribed.output_is_hdr = false;
   undescribed.sdr_reference_nits = 99999;
   const auto fallback = mpv::DecideHdr(undescribed, Metadata(0, 0, 0, 0.0001, mpv::SourceTransfer::kPq));
   EXPECT(!fallback.describe);
-  EXPECT(fallback.target_peak_nits == 10000u);
+  EXPECT(fallback.target_peak_nits == mpv::kHdrReferenceWhiteNits);
 }
 
 // And the decided peak, once described, must still be legal to send.
@@ -707,14 +729,14 @@ void TestVersionTwoKeepsBothLightLevelsOutsideTheMasteringRange() {
 void TestEveryVetoStillAdoptsTheSdrReference() {
   for (int gate = 0; gate < 3; ++gate) {
     mpv::HdrInputs inputs = AllGatesPass();
-    inputs.sdr_reference_nits = 203;
+    inputs.sdr_reference_nits = 80;
     if (gate == 0) inputs.allowed = false;
     if (gate == 1) inputs.client_can_describe = false;
     if (gate == 2) inputs.source_describable = false;
 
     const auto decision = mpv::DecideHdr(inputs, Metadata(1000, 400, 1000, 0.005));
     EXPECT(!decision.describe);
-    EXPECT(decision.target_peak_nits == 203);
+    EXPECT(decision.target_peak_nits == mpv::kHdrReferenceWhiteNits);
     EXPECT(decision.tone_map_in_player);
   }
 }
@@ -788,7 +810,8 @@ int main() {
   TestEachGateCanVeto();
   TestCompositorModeLeavesPeakAuto();
   TestPlayerModeAdoptsDisplayPeak();
-  TestUndescribedHdrSourceAdoptsSdrReference();
+  TestUndescribedHdrSourceTargetsHdrReferenceWhite();
+  TestUndescribedTargetIgnoresTheReferenceWhiteValue();
   TestUndescribedWithoutSdrReferenceStaysAuto();
   TestUndescribedSdrSourceKeepsPeakAuto();
   TestDescribedPlayerModeIgnoresSdrReference();
