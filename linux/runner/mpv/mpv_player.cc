@@ -1614,11 +1614,12 @@ void MpvPlayer::RunPendingHdrOutput() {
   // tone mapping happen: mpv 0.40 already resolves target-peak=auto to 203 nits
   // and target-trc=auto to gamma 2.2 for an SDR curve, and measurement confirmed
   // naming them changed the shadows but not the highlights. What they buy is the
-  // surface's real terms instead of assumed ones - the compositor's own reference
-  // white, and sRGB, which is what an undescribed Wayland surface is and what
-  // this compositor's preferred description for the output says. Hence no
-  // `enabled` in the peak condition below: an SDR peak is a real instruction, not
-  // a leftover from an HDR request.
+  // surface's real terms instead of assumed ones - HDR reference white, which the
+  // compositor anchors to its own (DecideHdr says why it is not the output's
+  // reference luminance), and sRGB, which is what an undescribed Wayland surface
+  // is and what this compositor's preferred description for the output says.
+  // Hence no `enabled` in the peak condition below: an SDR peak is a real
+  // instruction, not a leftover from an HDR request.
   const bool enabled = request.transfer != SourceTransfer::kSdr;
   const char* primaries = enabled ? "bt.2020" : "auto";
   // The option is an integer in [10, 10000]; anything outside means "auto".

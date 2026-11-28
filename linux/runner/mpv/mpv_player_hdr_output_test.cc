@@ -190,9 +190,10 @@ void TestSdrRequestWithdrawsEveryHdrProperty() {
   CheckApplied(player, "auto", "auto", "auto", "auto", "the applied cache must follow the SDR withdrawal");
 }
 
-// The measured SDR fallback: mpv tone-maps to the compositor's own reference
-// white, in the surface's real terms rather than assumed ones. mobius is the
-// operator that measurement selected, and it is applied here and nowhere else.
+// The measured SDR fallback: mpv tone-maps to HDR reference white, which the
+// compositor anchors to its own, in the surface's real terms rather than assumed
+// ones. mobius is the operator that measurement selected, and it is applied here
+// and nowhere else.
 void TestSdrRequestWithAReferenceWhiteNamesTheMeasuredTerms() {
   ScriptedCore core;
   MpvPlayer player;
