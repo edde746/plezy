@@ -58,8 +58,7 @@ struct RemoteImage<Placeholder: View>: View {
                 LazyImage(request: request) { state in
                     if let image = state.image ?? LastMade.image(for: artwork?.key) {
                         image.resizable().aspectRatio(contentMode: contentMode)
-                            .blur(radius: blurred ? frame.width / 10 : 0, opaque: true)
-                            .shadow(color: logo == .title && colorScheme == .dark ? .white.opacity(0.7) : .clear, radius: 1)
+                            .modifier(ImageEffects(blur: blurred ? frame.width / 10 : nil, halo: logo == .title && colorScheme == .dark))
                             .accessibilityIgnoresInvertColors()
                     } else if let fallback, laidOut, request == nil || state.error.map(Self.failed) == true {
                         RemoteImage(artwork: fallback, contentMode: contentMode, alignment: alignment, size: size, placeholder: placeholder)
@@ -148,6 +147,22 @@ extension RemoteImage where Placeholder == EmptyView {
 
     init(url: String?, fallbackUrl: String? = nil, contentMode: ContentMode = .fill, alignment: Alignment = .center) {
         self.init(url: url, fallbackUrl: fallbackUrl, contentMode: contentMode, alignment: alignment) { _ in EmptyView() }
+    }
+}
+
+/// A `RemoteImage`'s effects, each only where it applies, as a render effect costs every image it is on (a grid's
+/// cards): `blur`'s radius, the spoiler blur; `halo`, a title logo's thin light halo on a dark theme.
+private struct ImageEffects: ViewModifier {
+    let blur: CGFloat?
+    let halo: Bool
+
+    func body(content: Content) -> some View {
+        switch (blur, halo) {
+        case (nil, false): content
+        case (let blur?, false): content.blur(radius: blur, opaque: true)
+        case (nil, true): content.shadow(color: .white.opacity(0.7), radius: 1)
+        case (let blur?, true): content.blur(radius: blur, opaque: true).shadow(color: .white.opacity(0.7), radius: 1)
+        }
     }
 }
 
