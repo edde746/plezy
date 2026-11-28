@@ -1926,9 +1926,9 @@ class MediaContextMenuState extends State<MediaContextMenu> {
   };
 
   String _spoilerSafeMenuTitle(MediaItem item) {
-    final hiddenLabel = context.readFreshWatchState(item).hiddenEpisodeLabel(
-      SettingsService.instance.read(SettingsService.hideSpoilers),
-    );
+    if (!item.isEpisode) return formatMediaTargetLabel(item);
+    final hideSpoilers = SettingsService.instanceOrNull?.read(SettingsService.hideSpoilers) ?? false;
+    final hiddenLabel = context.readFreshWatchState(item).hiddenEpisodeLabel(hideSpoilers);
     if (hiddenLabel == null) return formatMediaTargetLabel(item);
     return toBulletedString([?item.grandparentTitle, hiddenLabel]);
   }

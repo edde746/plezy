@@ -619,6 +619,33 @@ void main() {
       expect(find.text(t.mediaMenu.deleteMultipleWarning), findsNothing);
     });
 
+    testWidgets('spoiler protection hides the menu title but keeps the delete target explicit', (tester) async {
+      resetSharedPreferencesForTest();
+      SettingsService.resetForTesting();
+      final settings = await SettingsService.getInstance();
+      await settings.write(SettingsService.hideSpoilers, true);
+
+      final menuKey = await _pumpJellyfinItemMenu(
+        tester,
+        isAdministrator: true,
+        item: _episode(id: 'ep-2', index: 2, file: '/tv/bb/S01E02.mkv'),
+        handler: _deleteFlowHandler(
+          episodes: [_episodeJson(id: 'ep-2', index: 2, path: '/tv/bb/S01E02.mkv')],
+        ),
+      );
+
+      await _openMenu(tester, menuKey);
+      expect(find.text('Breaking Bad · S1 E2'), findsOneWidget);
+      expect(find.textContaining('Cat in the Bag'), findsNothing);
+
+      await _tapMenuEntry(tester, t.mediaMenu.deleteEpisodeFromServer);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(t.mediaMenu.confirmDeleteTarget(title: 'Breaking Bad · S1 E2 · Cat in the Bag')),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('a show delete says so and states the episode count', (tester) async {
       final menuKey = await _pumpJellyfinItemMenu(
         tester,

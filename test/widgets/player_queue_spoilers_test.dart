@@ -88,7 +88,7 @@ void main() {
     expect(find.text('Spoiler Episode'), findsNothing);
     expect(find.text('S1 E1'), findsOneWidget);
     expect(find.text('Watched Episode'), findsOneWidget);
-    expect(find.text('Movie'), findsOneWidget);
+    expect(find.text('Queue Movie'), findsOneWidget);
   });
 
   testWidgets('content strip falls back from chapters to a focusable queue', (tester) async {
@@ -306,7 +306,7 @@ void main() {
     expect(find.text('Spoiler Episode'), findsNothing);
     expect(find.text('S1 E1'), findsOneWidget);
     expect(find.text('Watched Episode'), findsOneWidget);
-    expect(find.text('Movie'), findsOneWidget);
+    expect(find.text('Queue Movie'), findsOneWidget);
   });
 }
 
@@ -334,7 +334,7 @@ PlaybackStateProvider _playbackWithQueue() {
           id: 'movie',
           backend: MediaBackend.plex,
           kind: MediaKind.movie,
-          title: 'Movie',
+          title: 'Queue Movie',
           thumbPath: 'https://example.invalid/movie.jpg',
         ),
       ],
