@@ -729,6 +729,7 @@ class MediaDetailStoreTest {
         runCurrent()
         store.focusEpisode("s1e1")
         assertNull(store.state.value.hero!!.summary)
+        assertNull(store.state.value.hero!!.episodeTitle)
     }
 
     @Test
@@ -737,6 +738,7 @@ class MediaDetailStoreTest {
         val hidden = store("show", options = CardOptions(hideSpoilers = true))
         runCurrent()
         assertEquals(listOf(false, true, true), hidden.state.value.episodes!!.rows.map { it.blurThumb })
+        assertEquals(listOf("1. s1e1", "S1 E2", "S1 E3"), hidden.state.value.episodes!!.rows.map { it.title })
         val shown = store("show")
         runCurrent()
         assertEquals(listOf(false, false, false), shown.state.value.episodes!!.rows.map { it.blurThumb })

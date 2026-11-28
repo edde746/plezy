@@ -7,6 +7,7 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.EpisodePosterMode
 import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.model.hiddenEpisodeLabel
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaPlaylist
 import com.edde746.plezy.presentation.browse.CardOptions
@@ -319,8 +320,8 @@ class PlaylistDetailStore(
         val poster = if (playlist?.smart == true) options else options.copy(episodePosterMode = EpisodePosterMode.SERIES_POSTER)
         return PlaylistRow(
             key = key,
-            card = toCardUi(client, poster).copy(id = key, title = displayTitle),
-            subtitle = playlistSubtitle(this),
+            card = toCardUi(client, poster).copy(id = key),
+            subtitle = playlistSubtitle(this, options.hideSpoilers),
             duration = durationMs?.let(::formatDurationTextual),
             square = kind.isMusic,
         )
@@ -339,7 +340,7 @@ fun rowKey(item: MediaItem): String {
 }
 
 /** A playlist row's second line: "S1E2 - Title", "2019 · Edition", "Artist · Album", else the kind. */
-fun playlistSubtitle(item: MediaItem): String = when (item.kind) {
+fun playlistSubtitle(item: MediaItem, hideSpoilers: Boolean = false): String = item.hiddenEpisodeLabel(hideSpoilers) ?: when (item.kind) {
     MediaKind.EPISODE -> {
         val season = item.parentIndex
         val episode = item.index

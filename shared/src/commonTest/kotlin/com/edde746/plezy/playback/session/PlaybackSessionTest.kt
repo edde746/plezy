@@ -300,6 +300,24 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun spoilerProtectionHidesTheNextEpisodeTitleWithoutChangingItsTarget() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            settings.set(AppSettings.hideSpoilers, true)
+            val first = episode("e1", 1)
+            backend.episodes = listOf(first, episode("e2", 2))
+            play(first)
+            open(1200.0)
+            idle()
+            val next = assertNotNull(session.info.value.nextEpisode)
+            assertEquals("S1 E2", next.title)
+            assertNull(next.subtitle)
+            session.playNextEpisode()
+            idle()
+            assertEquals("srv:e2", session.playingKey.value)
+        }
+    }
+
+    @Test
     fun previousPlaysThePreviousEpisodeAndTheFirstRestarts() = runTest {
         with(rig(BackendKind.JELLYFIN)) {
             backend.episodes = listOf(episode("e1", 1), episode("e2", 2))

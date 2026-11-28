@@ -171,9 +171,9 @@ private struct DownloadsTabContent: View {
             }
             .accessibilityIdentifier("downloads.empty")
         case .grid(let grid):
-            DownloadsItems(items: grid.items, store: store, app: app, onOpen: onOpen)
+            DownloadsItems(items: grid.items, store: store, app: app, hideSpoilers: tab.hideSpoilers, onOpen: onOpen)
         case .sections(let shown):
-            DownloadsItems(items: [], sections: shown.sections, store: store, app: app, onOpen: onOpen)
+            DownloadsItems(items: [], sections: shown.sections, store: store, app: app, hideSpoilers: tab.hideSpoilers, onOpen: onOpen)
         case .albums(let albums):
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -220,6 +220,7 @@ private struct DownloadsItems: View {
     var sections: [DownloadsLibrarySection] = []
     let store: DownloadsStore
     let app: AppModel
+    let hideSpoilers: Bool
     let onOpen: (MediaItem) -> Void
 
     @Environment(\.dimens) private var dimens
@@ -230,7 +231,7 @@ private struct DownloadsItems: View {
         GeometryReader { proxy in
             let width = proxy.size.width - sides.leading - sides.trailing
             let first = items.first ?? sections.first?.items.first
-            let shape = first.map { store.card(item: $0).shape } ?? .poster
+            let shape = first.map { store.card(item: $0, hideSpoilers: hideSpoilers).shape } ?? .poster
             let grid = dimens.grid(width: width, shape: shape, appearance: appearance)
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 12) {
@@ -265,14 +266,14 @@ private struct DownloadsItems: View {
         if list {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(items, id: \.globalKey) { item in
-                    let card = store.card(item: item)
+                    let card = store.card(item: item, hideSpoilers: hideSpoilers)
                     openable(item, MediaListRow(card: card, shape: card.shape, density: density, onOpen: nil, menu: []))
                 }
             }
         } else {
             CardGrid(cells: grid) {
                 ForEach(items, id: \.globalKey) { item in
-                    openable(item, PosterCard(card: store.card(item: item), shape: shape, width: grid.cell))
+                    openable(item, PosterCard(card: store.card(item: item, hideSpoilers: hideSpoilers), shape: shape, width: grid.cell))
                 }
             }
         }

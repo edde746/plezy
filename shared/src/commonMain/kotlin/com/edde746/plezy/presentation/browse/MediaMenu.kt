@@ -100,6 +100,7 @@ class MediaMenu(
     private val savedVersion: (suspend (MediaItem) -> Int?)? = null,
     /** The quality Play plays at. */
     private val currentQuality: (suspend () -> TranscodeQualityPreset)? = null,
+    private val hideSpoilers: () -> Boolean = { false },
 ) {
     private val mutableMenu = MutableStateFlow<ItemMenu?>(null)
     private val mutablePrompt = MutableStateFlow<MenuPrompt?>(null)
@@ -143,7 +144,7 @@ class MediaMenu(
      * loaded once for every menu); [revision] moves if they learnt something.
      */
     fun peek(request: () -> Unit): ItemMenu? = peeked(request)?.let { opened ->
-        ItemMenu(opened.target.menuTitle(), opened.entries.map { it.first })
+        ItemMenu(opened.target.menuTitle(hideSpoilers()), opened.entries.map { it.first })
     }
 
     /**
@@ -314,7 +315,7 @@ class MediaMenu(
 
     private fun publish(resolved: Opened) {
         opened = resolved
-        mutableMenu.value = ItemMenu(resolved.target.menuTitle(), resolved.entries.map { it.first })
+        mutableMenu.value = ItemMenu(resolved.target.menuTitle(hideSpoilers()), resolved.entries.map { it.first })
     }
 
     /**

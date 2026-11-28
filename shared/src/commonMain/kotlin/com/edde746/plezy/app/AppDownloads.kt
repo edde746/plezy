@@ -77,6 +77,7 @@ class AppDownloads internal constructor(
     private val data = graph.data
     private val http = MediaServerHttpClient(graph.http)
 
+    private val hideSpoilers = data.deviceSettings.observe(AppSettings.hideSpoilers).current(AppSettings.hideSpoilers.default)
     private val specialsOrdering = data.deviceSettings.observe(AppSettings.specialsOrdering).current(AppSettings.specialsOrdering.default)
     private val autoRemoveWatched = data.deviceSettings.observe(AppSettings.autoRemoveWatchedDownloads).current(AppSettings.autoRemoveWatchedDownloads.default)
 
@@ -233,6 +234,7 @@ class AppDownloads internal constructor(
         dialogs = dialogs,
         deletion = deletion,
         parentScope = parentScope,
+        hideSpoilers = hideSpoilers,
     )
 
     /** The Sync rules screen's store; [SyncRulesStore.release] it when the screen goes. */

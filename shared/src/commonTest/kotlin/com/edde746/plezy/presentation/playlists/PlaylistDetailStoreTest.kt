@@ -246,6 +246,8 @@ class PlaylistDetailStoreTest {
         val episode = MediaItem("e", BackendKind.PLEX, MediaKind.EPISODE, title = "Pilot", grandparentTitle = "Lost", parentIndex = 1, index = 2)
         val movie = MediaItem("m", BackendKind.PLEX, MediaKind.MOVIE, year = 2019, editionTitle = "Director's Cut")
         assertEquals("S1E2 - Pilot", playlistSubtitle(episode))
+        assertEquals("S1 E2", playlistSubtitle(episode, hideSpoilers = true))
+        assertEquals("S1E2 - Pilot", playlistSubtitle(episode.copy(viewCount = 1), hideSpoilers = true))
         assertEquals("2019 · Director's Cut", playlistSubtitle(movie))
         assertEquals(T.discover.movie, playlistSubtitle(movie.copy(year = null, editionTitle = null)))
     }

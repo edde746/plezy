@@ -253,7 +253,7 @@
     "visualEffectsReduced": "Reduced",
     "visualEffectsReducedDescription": "Fewer animations and lower-resolution artwork",
     "hideSpoilers": "Hide Spoilers for Unwatched Episodes",
-    "hideSpoilersDescription": "Blur thumbnails and descriptions for unwatched episodes",
+    "hideSpoilersDescription": "Hide titles and descriptions and blur thumbnails for unwatched episodes",
     "hardwareDecoding": "Hardware Decoding",
     "hardwareDecodingDescription": "Use hardware acceleration when available",
     "defaultQualityTitle": "Default Quality",

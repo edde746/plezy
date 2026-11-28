@@ -16,6 +16,7 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaFileInfo
 import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.model.hiddenEpisodeLabel
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaMarker
 import com.edde746.plezy.model.MediaVersionPreference
@@ -1566,7 +1567,7 @@ class PlaybackSession(
         queueItems = entries.associate { (entry, item) -> entry.key to item }
         updateInfo {
             it.copy(
-                nextEpisode = next?.let { n -> nextEpisodeOf(n, backend) },
+                nextEpisode = next?.let { n -> nextEpisodeOf(n, backend, hide) },
                 hasPreviousEpisode = found.previous != null,
                 queue = entries.map { (entry, _) -> entry },
                 shuffled = env.queue.shuffled,
@@ -1574,12 +1575,13 @@ class PlaybackSession(
         }
     }
 
-    private suspend fun nextEpisodeOf(next: MediaItem, backend: MediaBackend?): NextEpisode {
+    private suspend fun nextEpisodeOf(next: MediaItem, backend: MediaBackend?, hideSpoilers: Boolean): NextEpisode {
         val code = episodeCode(next)
+        val hiddenLabel = next.hiddenEpisodeLabel(hideSpoilers)
         val title = next.title?.trim()?.takeIf { it.isNotEmpty() }
         return NextEpisode(
-            title = title ?: code.orEmpty(),
-            subtitle = code.takeIf { title != null },
+            title = hiddenLabel ?: title ?: code.orEmpty(),
+            subtitle = code.takeIf { hiddenLabel == null && title != null },
             autoplay = env.settings.value(AppSettings.autoPlayNextEpisode),
             countdownSeconds = env.settings.value(AppSettings.playNextCountdown),
             // Offline, the still the download saved.
