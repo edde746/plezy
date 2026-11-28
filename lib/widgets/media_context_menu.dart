@@ -22,12 +22,14 @@ import '../services/offline_watch_sync_service.dart';
 import '../services/playlist_items_loader.dart';
 import '../services/recent_tags_service.dart';
 import '../services/watch_actions.dart';
+import '../services/settings_service.dart';
 import '../services/deep_links/item_links.dart';
 import '../services/catalog/library_watchlist_candidates.dart';
 import '../utils/content_utils.dart';
 import '../utils/delete_impact.dart';
 import '../utils/download_utils.dart';
 import '../utils/focus_utils.dart';
+import '../utils/formatters.dart';
 import '../utils/global_key_utils.dart';
 import '../providers/download_provider.dart';
 import '../providers/multi_server_provider.dart';
@@ -1918,10 +1920,18 @@ class MediaContextMenuState extends State<MediaContextMenu> {
   /// names the exact item the entries will act on, so an episode's menu is no
   /// longer headed by its show's name (#1781).
   String _itemMenuTitle() => switch (widget.item) {
-    final MediaItem item => formatMediaTargetLabel(item),
+    final MediaItem item => _spoilerSafeMenuTitle(item),
     MediaPlaylist(:final displayTitle) => displayTitle,
     _ => '',
   };
+
+  String _spoilerSafeMenuTitle(MediaItem item) {
+    final hiddenLabel = context.readFreshWatchState(item).hiddenEpisodeLabel(
+      SettingsService.instance.read(SettingsService.hideSpoilers),
+    );
+    if (hiddenLabel == null) return formatMediaTargetLabel(item);
+    return toBulletedString([?item.grandparentTitle, hiddenLabel]);
+  }
 
   String _deleteMenuLabel(MediaKind? kind) => switch (kind) {
     MediaKind.season => t.mediaMenu.deleteSeasonFromServer,

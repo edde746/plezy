@@ -3511,7 +3511,10 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     final headerHeight = isTv ? size.height : math.max(size.height * 0.6, heroFloor);
 
     if (isTv) {
-      return _buildTvDetailScreen(context, metadata, _handleMediaDetailBackKey);
+      return SettingValueBuilder<bool>(
+        pref: SettingsService.hideSpoilers,
+        builder: (context, _, _) => _buildTvDetailScreen(context, metadata, _handleMediaDetailBackKey),
+      );
     }
 
     _scheduleInitialMobileDetailFocus(metadata);
@@ -3905,7 +3908,9 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     // show's name, so without this line the episode title exists only on the
     // (usually truncated) rail card (#2217).
     final focusedEpisode = _tvDetailFocusedEpisode.value;
-    final episodeTitle = focusedEpisode?.hiddenEpisodeLabel(hideSpoilers) == null ? focusedEpisode?.title : null;
+    final episodeTitle = focusedEpisode != null && _fresh(focusedEpisode).hiddenEpisodeLabel(hideSpoilers) == null
+        ? focusedEpisode.title
+        : null;
     final foregroundColor = _tvDetailForegroundColor(context);
     final mutedForegroundColor = foregroundColor.withValues(alpha: 0.78);
 
@@ -4108,7 +4113,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     final focusedEpisode = _tvDetailFocusedEpisode.value;
     final item = focusedEpisode == null
         ? metadata.copyWith(ratings: _titleRatings(metadata))
-        : _withProbedRatings(focusedEpisode);
+        : _withProbedRatings(_fresh(focusedEpisode));
     final description = _tvDetailDescription(metadata, hideSpoilers: hideSpoilers);
     final genres = metadata.genres ?? const <String>[];
     unawaited(
@@ -4182,7 +4187,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     final metadataHiddenLabel = metadata.hiddenEpisodeLabel(hideSpoilers);
     add(metadataHiddenLabel == null ? metadata.displayTitle : metadata.grandparentTitle ?? metadataHiddenLabel);
     if (!identical(lineMetadata, metadata)) {
-      final hiddenLabel = lineMetadata.hiddenEpisodeLabel(hideSpoilers);
+      final hiddenLabel = _fresh(lineMetadata).hiddenEpisodeLabel(hideSpoilers);
       add(hiddenLabel == null ? lineMetadata.displayTitle : lineMetadata.grandparentTitle ?? hiddenLabel);
       if (hiddenLabel == null) add(lineMetadata.title);
     }
@@ -4221,7 +4226,9 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     required Widget Function(BuildContext context, String title) titleBuilder,
     Alignment alignment = Alignment.centerLeft,
   }) {
-    Widget titleFallback(BuildContext context) => titleBuilder(context, metadata.displayTitle);
+    final hiddenLabel = metadata.hiddenEpisodeLabel(SettingsService.instance.read(SettingsService.hideSpoilers));
+    final title = hiddenLabel == null ? metadata.displayTitle : metadata.grandparentTitle ?? hiddenLabel;
+    Widget titleFallback(BuildContext context) => titleBuilder(context, title);
     final fallbackWidth = ClearLogoImage.fallbackWidthFor(logoWidth: width, available: availableWidth);
     // The hero scrim washes the backdrop toward the scaffold background, so a
     // light theme needs light-toned clear logos recolored to stay visible.
