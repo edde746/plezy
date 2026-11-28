@@ -148,12 +148,16 @@ struct PagedTab<Item: AnyObject>: View {
 /// `trailingRoom`: how much of the trailing side lies past the grid's own frame (the alphabet index's lane), counted for
 /// the columns too; less than none where the frame reaches past the side.
 /// Cells and focus are keyed by the card's id, an unloaded slot by its index: a live refetch that moves the focused item
-/// to another shown cell keeps focus on it. The artwork two rows past the visible ones is fetched ahead. `jump` scrolls
-/// to an index (the alphabet's) over 300 ms, easing in and out, a newer jump taking over; the store's `jumps` (a live
-/// refetch keeping the first visible item in view) at once. Real scrolling, a drag or the deceleration after it,
-/// reaches `onScrolling` (iOS 18, macOS 15, Apple TV); `onMove` hears the user move the grid: a drag, or focus moving
-/// between its cards (Apple TV). Apple TV: focus enters on the first item once it loads, not while another
-/// control holds it; `focusRequest` changing puts it on a visible item.
+/// to another shown cell keeps focus on it. The artwork of the cells coming next is fetched ahead (iPhone and iPad: the
+/// ones UIKit prepares; elsewhere two rows past the visible ones). `jump` scrolls to an index (the alphabet's), animated,
+/// a newer jump taking over; the store's `jumps` (a live refetch keeping the first visible item in view) at once. Real
+/// scrolling, a drag or the deceleration after it, reaches `onScrolling` (iOS, macOS 15, Apple TV); `onMove` hears the
+/// user move the grid: a drag, or focus moving between its cards (Apple TV). Apple TV: focus enters on the first item
+/// once it loads, not while another control holds it; `focusRequest` changing puts it on a visible item.
+///
+/// iPhone and iPad: a collection view whose cells host the cards (`CardCollection`), reused as the grid scrolls; it
+/// goes back to its top as the Libraries tab is picked again (`scrollToTopRequests`), and tells the header row while it
+/// is scrolled up under it (`scrolledUnderTop`). Elsewhere a lazy grid in a scroll view.
 struct LibraryPagedGrid: View {
     let app: AppModel
     let total: Int
@@ -175,8 +179,16 @@ struct LibraryPagedGrid: View {
 
     @Environment(\.dimens) private var dimens
     @Environment(\.screenSides) private var sides
-    @Environment(\.displayScale) private var displayScale
     @Environment(\.libraryTabActive) private var active
+    #if os(iOS)
+    @Environment(\.scrollToTopRequests) private var scrollToTopRequests
+    @Environment(\.scrolledUnderTop) private var scrolledUnderTop
+    @State private var collection = CardCollectionModel()
+    /// A grid card's height at the grid's width: its artwork and caption, measured on a blank card, which keeps the
+    /// same room.
+    @State private var cardHeight: CGFloat = 0
+    #else
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.tabBarHoldsFocus) private var tabBarHoldsFocus
     /// The cells shown now, out of the view's state: a cell coming or going redraws no other.
     @State private var shown = ShownCells()
@@ -186,15 +198,56 @@ struct LibraryPagedGrid: View {
     @State private var jumpGeneration = 0
     /// The newest jump once its animation ran: scrolled to exactly.
     @State private var settled: GridJump?
+    #endif
     #if os(tvOS)
     /// The card a press opened a screen from, by its index and its item's id: back on top, focus goes back there.
     @State private var openedFrom: (index: Int, id: String)?
     #endif
-    #if os(iOS)
-    /// Holds the screen at its full refresh rate while the grid moves.
-    @State private var fullRate = FullRateLink()
-    #endif
 
+    #if os(iOS)
+    var body: some View {
+        let appearance = app.appearance.state
+        let list = appearance.viewMode == .list
+        GeometryReader { proxy in
+            let layout = dimens.grid(width: proxy.size.width + trailingRoom - sides.horizontal, shape: shape, appearance: appearance)
+            let height = caption ? cardHeight : layout.cell / CGFloat(shape.aspect)
+            let rows = max(1, Int(proxy.size.height / max(layout.cell / CGFloat(shape.aspect) + layout.spacing, 1)))
+            ZStack(alignment: .topLeading) {
+                if !list && caption {
+                    BlankCard(shape: shape, width: layout.cell)
+                        .gridCards(layout)
+                        .fixedSize()
+                        .hidden()
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
+                }
+                if list || height > 0 {
+                    CardCollection(
+                        model: collection, total: total, card: card, shape: shape, caption: caption, list: list,
+                        density: appearance.libraryDensity, cells: layout, cardHeight: height,
+                        margins: EdgeInsets(top: dimens.focusRoom + 4, leading: sides.leading, bottom: dimens.focusRoom + 4, trailing: sides.trailing - trailingRoom),
+                        safeArea: proxy.safeAreaInsets, active: active, tv: appearance.tv, visualEffects: appearance.visualEffects,
+                        onVisible: onVisible, onScrolling: onScrolling, onMove: onMove, onScrolledUnderTop: scrolledUnderTop?.report,
+                        onMissing: onMissing, onOpen: onOpen, onMenu: onMenu
+                    )
+                    // Up and down under the bars, as a scroll view reaches, its items starting below them.
+                    .ignoresSafeArea(.container, edges: .vertical)
+                }
+            }
+            .onChange(of: [list ? 1 : layout.columns, rows], initial: true) { _, layout in onLayout(layout[0], layout[1]) }
+        }
+        .onChange(of: jump) { _, jump in
+            if let jump { collection.scroll(to: jump.index, animated: true) }
+        }
+        .onChange(of: scrollToTopRequests) {
+            if active { collection.scrollToTop() }
+        }
+        .task(id: jumps.map { ObjectIdentifier($0) }) {
+            guard let jumps else { return }
+            for await index in jumps.jumps { collection.scroll(to: Int(truncating: index), animated: false) }
+        }
+        .onDisappear { collection.stop() }
+    }
+    #else
     var body: some View {
         let appearance = app.appearance.state
         let list = appearance.viewMode == .list
@@ -215,12 +268,7 @@ struct LibraryPagedGrid: View {
                     .scrollsBackToTop()
                 }
                 .scrollIndicators(.hidden)
-                #if os(iOS)
-                .reportsScrolling(onScrolling, moved: onMove) { fullRate.running = $0 }
-                .onDisappear { fullRate.running = false }
-                #else
                 .reportsScrolling(onScrolling, moved: onMove)
-                #endif
                 .onChange(of: jump) { _, jump in
                     guard let jump else { return }
                     jumpGeneration += 1
@@ -241,7 +289,6 @@ struct LibraryPagedGrid: View {
                     for await index in jumps.jumps { scroller.scrollTo(key(Int(truncating: index)), anchor: .top) }
                 }
             }
-
             .onAppear {
                 let rows = max(1, Int(proxy.size.height / max(layout.cell / CGFloat(shape.aspect) + layout.spacing, 1)))
                 onLayout(list ? 1 : layout.columns, rows)
@@ -346,38 +393,14 @@ struct LibraryPagedGrid: View {
             tv: appearance.tv, visualEffects: appearance.visualEffects
         )
     }
+    #endif
 }
 
+#if !os(iOS)
 /// A grid's shown cells by index, and the items whose artwork it last fetched ahead (`LibraryPagedGrid`).
 private final class ShownCells {
     var indices: Set<Int> = []
     var prefetched: Set<Int> = []
-}
-
-#if os(iOS)
-/// A display link that only asks for 120 Hz while it runs. On a ProMotion screen UIKit lets a scroll view's slower
-/// phases (the end of a deceleration, the bounce at an edge, the moment a drag catches a moving grid) drop to 60–80
-/// Hz, which a grid of artwork shows as stutter; a request for the full rate keeps them at 120 Hz.
-@MainActor
-private final class FullRateLink: NSObject {
-    private var link: CADisplayLink?
-
-    var running = false {
-        didSet {
-            guard running != oldValue else { return }
-            if running {
-                let link = CADisplayLink(target: self, selector: #selector(tick))
-                link.preferredFrameRateRange = CAFrameRateRange(minimum: 120, maximum: 120, preferred: 120)
-                link.add(to: .main, forMode: .common)
-                self.link = link
-            } else {
-                link?.invalidate()
-                link = nil
-            }
-        }
-    }
-
-    @objc private func tick() {}
 }
 #endif
 
@@ -396,22 +419,23 @@ private func shortRowTarget(from index: Int, columns: Int, total: Int) -> Int? {
 }
 #endif
 
+#if !os(iOS)
 private extension View {
     /// Whether the user is scrolling this scroll view (a drag, the deceleration after it), reported as it changes;
-    /// `moved` as a drag starts; `moving` whether it moves at all (a finger on it, or any scrolling or bounce).
+    /// `moved` as a drag starts.
     @ViewBuilder
-    func reportsScrolling(_ report: @escaping (Bool) -> Void, moved: @escaping () -> Void, moving: @escaping (Bool) -> Void = { _ in }) -> some View {
-        if #available(iOS 18, macOS 15, *) {
+    func reportsScrolling(_ report: @escaping (Bool) -> Void, moved: @escaping () -> Void) -> some View {
+        if #available(macOS 15, *) {
             onScrollPhaseChange { _, phase in
                 report(phase == .interacting || phase == .decelerating)
                 if phase == .interacting { moved() }
-                moving(phase != .idle)
             }
         } else {
             self
         }
     }
 }
+#endif
 
 /// The alphabet index in the grid's trailing margin, drawn as the system's list section index is:
 /// the letters in small semibold type of the tint down a narrow column, no fill. A row per letter where each gets

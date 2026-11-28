@@ -1,0 +1,509 @@
+#if os(iOS)
+import PlezyKit
+import SwiftUI
+import UIKit
+
+/// A library's grid or list on iPhone and iPad (`LibraryPagedGrid`): a collection view whose cells host the SwiftUI
+/// cards (`PosterCard`, `MediaListRow`, a `BlankCard` until the item loads), reused as the grid scrolls, so a scroll
+/// builds no new card views, and UIKit prepares the next cells ahead of the frame that shows them. The cells are keyed
+/// by their items' ids (an unloaded slot, or a second copy of an item, by its index): a refetch that moves an item
+/// moves its cell, and one that changes an item redraws its cell.
+///
+/// Grid: `cells`' columns at the leading margin, the rows `cells.spacing` × 1.5 apart and `cardHeight` tall; list: the
+/// rows as tall as each needs. `margins` around the items, `safeArea` above and below them: the collection reaches up
+/// and down under the bars, as a scroll view does, its items starting below them.
+struct CardCollection: UIViewRepresentable {
+    let model: CardCollectionModel
+    let total: Int
+    let card: (Int) -> MediaCardUi?
+    let shape: CardShape_
+    let caption: Bool
+    let list: Bool
+    let density: Int32
+    let cells: GridCells
+    let cardHeight: CGFloat
+    let margins: EdgeInsets
+    let safeArea: EdgeInsets
+    /// The tab shows (`libraryTabActive`): VoiceOver reads it.
+    let active: Bool
+    /// Artwork fetched ahead is asked for as the cards ask for theirs (`ArtworkPrefetch`).
+    let tv: Bool
+    let visualEffects: VisualEffects
+    let onVisible: (Int, Int) -> Void
+    let onScrolling: (Bool) -> Void
+    let onMove: () -> Void
+    let onScrolledUnderTop: ((Bool) -> Void)?
+    let onMissing: (Int) -> Void
+    let onOpen: (MediaCardUi) -> Void
+    let onMenu: (MediaCardUi) -> Void
+
+    func makeCoordinator() -> CardCollectionModel { model }
+
+    func makeUIView(context: Context) -> UICollectionView { context.coordinator.makeView() }
+
+    func updateUIView(_ view: UICollectionView, context: Context) {
+        context.coordinator.update(self, environment: context.environment)
+    }
+
+    static func dismantleUIView(_ view: UICollectionView, coordinator: CardCollectionModel) {
+        coordinator.stop()
+    }
+}
+
+/// A cell's identity: its item's id, else its slot (not loaded yet, or a second copy of an item already shown).
+enum CardCellID: Hashable {
+    case item(String)
+    case slot(Int)
+}
+
+/// The collection behind a `CardCollection`, kept by its grid's view: its data source, what it last showed, and its
+/// scrolling, which the grid drives (`scroll(to:animated:)`, `scrollToTop()`).
+@MainActor
+final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectionViewDataSourcePrefetching {
+    private var view: CardCollectionView?
+    private var dataSource: UICollectionViewDiffableDataSource<Int, CardCellID>?
+    private var props: CardCollection?
+    private var environment: CardEnvironment?
+    private var layout: LayoutKey?
+    /// The cells' ids as last applied, and the card each item's cell shows.
+    private var ids: [CardCellID] = []
+    private var cards: [String: MediaCardUi] = [:]
+    /// What was last told: the visible span, scrolled under the top.
+    private var visible: (first: Int, count: Int)?
+    private var scrolledUnderTop: Bool?
+    /// Inside `update`, called from SwiftUI's update, when a store the reports reach must not change SwiftUI's state.
+    private var updating = false
+    private var reportScheduled = false
+    private var missing: Set<Int> = []
+    private var dragging = false
+    /// Holds the screen at its full refresh rate while the grid moves.
+    private let fullRate = FullRateLink()
+
+    func makeView() -> UICollectionView {
+        let layout = UICollectionViewCompositionalLayout { [weak self] _, _ in self?.section() ?? Self.emptySection() }
+        let view = CardCollectionView(frame: .zero, collectionViewLayout: layout)
+        // A view made again (the grid shown anew) starts from nothing shown.
+        ids = []
+        cards = [:]
+        self.layout = nil
+        visible = nil
+        scrolledUnderTop = nil
+        view.laidOut = { [weak self] in self?.scheduleReport() }
+        view.backgroundColor = .clear
+        // The bars' room is the props' safe area, set as the content inset.
+        view.contentInsetAdjustmentBehavior = .never
+        view.showsVerticalScrollIndicator = false
+        view.showsHorizontalScrollIndicator = false
+        view.alwaysBounceVertical = true
+        // A card is a button: a tap opens it, not a selection.
+        view.allowsSelection = false
+        view.delegate = self
+        view.prefetchDataSource = self
+        view.accessibilityIdentifier = "libraries.grid"
+        if #available(iOS 26, *) {
+            // The header row draws the scroll edge (`drawnScrollEdge`), the system's own hidden.
+            view.topEdgeEffect.isHidden = true
+        }
+        let registration = UICollectionView.CellRegistration<UICollectionViewCell, CardCellID> { [weak self] cell, path, _ in
+            self?.configure(cell, at: path.item)
+        }
+        dataSource = UICollectionViewDiffableDataSource(collectionView: view) { view, path, id in
+            view.dequeueConfiguredReusableCell(using: registration, for: path, item: id)
+        }
+        self.view = view
+        return view
+    }
+
+    func update(_ props: CardCollection, environment values: EnvironmentValues) {
+        guard let view, let dataSource else { return }
+        updating = true
+        defer { updating = false }
+        self.props = props
+        let environment = CardEnvironment(values)
+        let restyled = environment.key != self.environment?.key
+        self.environment = environment
+        view.semanticContentAttribute = values.layoutDirection == .rightToLeft ? .forceRightToLeft : .forceLeftToRight
+        view.accessibilityElementsHidden = !props.active
+
+        let inset = UIEdgeInsets(top: props.safeArea.top, left: 0, bottom: props.safeArea.bottom, right: 0)
+        if view.contentInset != inset {
+            let atTop = view.contentOffset.y <= -view.contentInset.top + 0.5
+            view.contentInset = inset
+            if atTop { view.contentOffset.y = -inset.top }
+        }
+
+        let key = LayoutKey(props)
+        let relaid = key != layout
+        layout = key
+        // A new layout (turned, the sidebar shown or hidden, another density) keeps the first item shown where it was,
+        // as far as the grid scrolls, unless the grid is at its top.
+        let anchor = relaid ? firstShown(in: view) : nil
+        if relaid { view.collectionViewLayout.invalidateLayout() }
+        apply(props, to: dataSource, reload: relaid || restyled)
+        if let anchor {
+            view.layoutIfNeeded()
+            if let frame = view.layoutAttributesForItem(at: IndexPath(item: anchor.index, section: 0))?.frame {
+                let top = -view.adjustedContentInset.top
+                let bottom = max(top, view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height)
+                view.contentOffset.y = min(max(frame.minY - anchor.below + top, top), bottom)
+            }
+        }
+        scheduleReport()
+    }
+
+    /// The first item shown and how far its top lies below the top of the visible area; nil at the grid's top.
+    private func firstShown(in view: UICollectionView) -> (index: Int, below: CGFloat)? {
+        let visibleTop = view.contentOffset.y + view.adjustedContentInset.top
+        guard visibleTop > 0.5, let path = view.indexPathsForVisibleItems.min(),
+              let frame = view.layoutAttributesForItem(at: path)?.frame else { return nil }
+        return (path.item, frame.minY - visibleTop)
+    }
+
+    /// The items' ids and cards as `props` has them, applied: every cell made again on `reload` (a new layout or look),
+    /// else the cells whose card changed.
+    private func apply(_ props: CardCollection, to dataSource: UICollectionViewDiffableDataSource<Int, CardCellID>, reload: Bool) {
+        var ids: [CardCellID] = []
+        ids.reserveCapacity(props.total)
+        var cards: [String: MediaCardUi] = [:]
+        var changed: [CardCellID] = []
+        for index in 0..<props.total {
+            guard let card = props.card(index), cards[card.id] == nil else {
+                ids.append(.slot(index))
+                continue
+            }
+            let id = CardCellID.item(card.id)
+            ids.append(id)
+            cards[card.id] = card
+            if let shown = self.cards[card.id], shown !== card, !shown.isEqual(card) { changed.append(id) }
+        }
+        self.cards = cards
+        guard reload || ids != self.ids || !changed.isEmpty else { return }
+        self.ids = ids
+        var snapshot = NSDiffableDataSourceSnapshot<Int, CardCellID>()
+        snapshot.appendSections([0])
+        snapshot.appendItems(ids)
+        if reload {
+            dataSource.applySnapshotUsingReloadData(snapshot)
+        } else {
+            snapshot.reconfigureItems(changed)
+            dataSource.apply(snapshot, animatingDifferences: false)
+        }
+    }
+
+    private func configure(_ cell: UICollectionViewCell, at index: Int) {
+        guard let props, let environment else { return }
+        let card = props.card(index)
+        if card == nil { ask(missing: index) }
+        cell.contentConfiguration = UIHostingConfiguration {
+            CardCell(
+                card: card, shape: props.shape, cells: props.cells, height: props.list ? nil : props.cardHeight,
+                caption: props.caption, density: props.density, onOpen: props.onOpen, onMenu: props.onMenu
+            )
+            .modifier(environment)
+        }
+        .margins(.all, 0)
+    }
+
+    /// The grid's rows, or the list's.
+    private func section() -> NSCollectionLayoutSection {
+        guard let props, props.cardHeight > 0 || props.list else { return Self.emptySection() }
+        let cells = props.cells
+        let width = CGFloat(cells.columns) * cells.cell + CGFloat(cells.columns - 1) * cells.spacing
+        let section: NSCollectionLayoutSection
+        if props.list {
+            let size = NSCollectionLayoutSize(widthDimension: .absolute(width), heightDimension: .estimated(120))
+            section = NSCollectionLayoutSection(group: .horizontal(layoutSize: size, subitems: [NSCollectionLayoutItem(layoutSize: size)]))
+        } else {
+            let item = NSCollectionLayoutItem(layoutSize: .init(widthDimension: .absolute(cells.cell), heightDimension: .absolute(props.cardHeight)))
+            let group = NSCollectionLayoutGroup.horizontal(
+                layoutSize: .init(widthDimension: .absolute(width), heightDimension: .absolute(props.cardHeight)),
+                repeatingSubitem: item, count: cells.columns
+            )
+            group.interItemSpacing = .fixed(cells.spacing)
+            section = NSCollectionLayoutSection(group: group)
+            section.interGroupSpacing = cells.spacing * 1.5
+        }
+        // From the collection's own edges: its safe area is the content inset's.
+        section.contentInsetsReference = .none
+        section.contentInsets = NSDirectionalEdgeInsets(top: props.margins.top, leading: props.margins.leading, bottom: props.margins.bottom, trailing: 0)
+        return section
+    }
+
+    /// A section of no size, for a layout asked before the collection has its props.
+    private static func emptySection() -> NSCollectionLayoutSection {
+        let size = NSCollectionLayoutSize(widthDimension: .absolute(1), heightDimension: .absolute(1))
+        return NSCollectionLayoutSection(group: .horizontal(layoutSize: size, subitems: [NSCollectionLayoutItem(layoutSize: size)]))
+    }
+
+    // MARK: Scrolling
+
+    /// Scrolls the item at `index` to the top of the visible area (as far as the grid scrolls).
+    func scroll(to index: Int, animated: Bool) {
+        guard let view, let props, index >= 0, index < props.total else { return }
+        view.layoutIfNeeded()
+        let path = IndexPath(item: index, section: 0)
+        if props.list {
+            view.scrollToItem(at: path, at: .top, animated: animated)
+        } else if let frame = view.layoutAttributesForItem(at: path)?.frame {
+            let top = -view.adjustedContentInset.top
+            let bottom = max(top, view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height)
+            move(view, to: min(max(frame.minY + top, top), bottom), animated: animated)
+        }
+    }
+
+    /// Back to the top, animated.
+    func scrollToTop() {
+        guard let view else { return }
+        move(view, to: -view.adjustedContentInset.top, animated: true)
+    }
+
+    /// Scrolls `view` to `y`, at the full rate while it animates there.
+    private func move(_ view: UICollectionView, to y: CGFloat, animated: Bool) {
+        let moves = abs(view.contentOffset.y - y) >= 0.5
+        if animated, moves { fullRate.running = true }
+        view.setContentOffset(CGPoint(x: view.contentOffset.x, y: y), animated: animated && moves)
+    }
+
+    /// The grid left the screen: no full rate held for it.
+    func stop() {
+        fullRate.running = false
+    }
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        dragging = true
+        fullRate.running = true
+        props?.onScrolling(true)
+        props?.onMove()
+    }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { settle() }
+    }
+
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        settle()
+    }
+
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+        if !dragging { fullRate.running = false }
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        if updating { scheduleReport() } else { report() }
+    }
+
+    private func settle() {
+        dragging = false
+        fullRate.running = false
+        props?.onScrolling(false)
+    }
+
+    /// `report()` once the current update and layout have ended, as the collection is laid out or its props change:
+    /// the stores it reaches change SwiftUI's state.
+    private func scheduleReport() {
+        guard !reportScheduled else { return }
+        reportScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            reportScheduled = false
+            report()
+        }
+    }
+
+    /// Tells the grid's owner what shows: the visible span as it changes, and whether the items are scrolled up under
+    /// the top.
+    private func report() {
+        guard let view, let props else { return }
+        let under = view.contentOffset.y + view.adjustedContentInset.top > 0.5
+        if under != scrolledUnderTop, let tell = props.onScrolledUnderTop {
+            scrolledUnderTop = under
+            tell(under)
+        }
+        let paths = view.indexPathsForVisibleItems
+        guard let first = paths.map(\.item).min() else { return }
+        if visible?.first != first || visible?.count != paths.count {
+            visible = (first, paths.count)
+            props.onVisible(first, paths.count)
+        }
+    }
+
+    /// Asks for the page of the unloaded slot at `index`, once the cells being made now are made.
+    private func ask(missing index: Int) {
+        let first = missing.isEmpty
+        missing.insert(index)
+        guard first else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let props else { return }
+            let asked = missing
+            missing = []
+            asked.sorted().forEach(props.onMissing)
+        }
+    }
+
+    // MARK: Prefetching
+
+    /// The cells UIKit expects next: their pages asked for, their artwork fetched at the cards' size (grid).
+    func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
+        guard let props else { return }
+        var artworks: [Artwork] = []
+        for path in indexPaths where path.item < props.total {
+            if let card = props.card(path.item) {
+                if let artwork = card.artwork { artworks.append(artwork) }
+            } else {
+                ask(missing: path.item)
+            }
+        }
+        guard !props.list, !artworks.isEmpty else { return }
+        ArtworkPrefetch.start(
+            artworks, size: CGSize(width: props.cells.cell, height: props.cells.cell / CGFloat(props.shape.aspect)),
+            displayScale: collectionView.traitCollection.displayScale, tv: props.tv, visualEffects: props.visualEffects
+        )
+    }
+}
+
+/// What the collection's layout depends on: a change lays it out again and makes its cells anew.
+private struct LayoutKey: Equatable {
+    let cells: GridCells
+    let cardHeight: CGFloat
+    let list: Bool
+    let caption: Bool
+    let density: Int32
+    let shape: CardShape_
+    let margins: EdgeInsets
+
+    init(_ props: CardCollection) {
+        cells = props.cells
+        cardHeight = props.cardHeight
+        list = props.list
+        caption = props.caption
+        density = props.density
+        shape = props.shape
+        margins = props.margins
+    }
+}
+
+/// The environment the cards read, taken from where the collection sits into its cells, whose hosted views start from
+/// UIKit's: the window's traits alone.
+struct CardEnvironment: ViewModifier {
+    private let dimens: Dimens
+    private let formFactor: FormFactor
+    private let openRoute: ((any Route) -> Void)?
+    private let mediaMenu: MediaMenuModel?
+    private let visualEffects: VisualEffects
+    private let reducedEffects: Bool
+    private let locale: Locale
+    private let layoutDirection: LayoutDirection
+    private let colorScheme: ColorScheme
+    private let dynamicTypeSize: DynamicTypeSize
+
+    init(_ values: EnvironmentValues) {
+        dimens = values.dimens
+        formFactor = values.formFactor
+        openRoute = values.openRoute
+        mediaMenu = values.mediaMenu
+        visualEffects = values.visualEffects
+        reducedEffects = values.reducedEffects
+        locale = values.locale
+        layoutDirection = values.layoutDirection
+        colorScheme = values.colorScheme
+        dynamicTypeSize = values.dynamicTypeSize
+    }
+
+    /// What tells two environments apart for the cards' look.
+    var key: [AnyHashable] {
+        [formFactor, dimens.posterWidth, mediaMenu.map(ObjectIdentifier.init), visualEffects, reducedEffects, locale, layoutDirection, colorScheme,
+         dynamicTypeSize]
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.dimens, dimens)
+            .environment(\.formFactor, formFactor)
+            .environment(\.openRoute, openRoute)
+            .environment(\.mediaMenu, mediaMenu)
+            .environment(\.visualEffects, visualEffects)
+            .environment(\.reducedEffects, reducedEffects)
+            .environment(\.locale, locale)
+            .environment(\.layoutDirection, layoutDirection)
+            .environment(\.colorScheme, colorScheme)
+            .environment(\.dynamicTypeSize, dynamicTypeSize)
+            .tint(Palette.primary)
+    }
+}
+
+/// A cell's content: the item's card (its row in the list), or a blank card while it loads; a grid cell `height` tall,
+/// the card at its top.
+private struct CardCell: View {
+    let card: MediaCardUi?
+    let shape: CardShape_
+    let cells: GridCells
+    let height: CGFloat?
+    let caption: Bool
+    let density: Int32
+    let onOpen: (MediaCardUi) -> Void
+    let onMenu: (MediaCardUi) -> Void
+
+    var body: some View {
+        if let height {
+            Group {
+                if let card {
+                    PosterCard(card: card, shape: shape, width: cells.cell, caption: caption, onOpen: { onOpen(card) }, onMenu: { onMenu(card) })
+                } else {
+                    // Clipped where the cards show no caption (the TV's full-card layout), whose room it keeps.
+                    BlankCard(shape: shape, width: cells.cell).frame(height: height, alignment: .top).clipped()
+                }
+            }
+            .frame(width: cells.cell, height: height, alignment: .top)
+            .gridCards(cells)
+        } else if let card {
+            MediaListRow(card: card, shape: shape, density: density, onOpen: { onOpen(card) }, onMenu: { onMenu(card) })
+        } else {
+            BlankCard(shape: shape)
+        }
+    }
+}
+
+/// The collection view, telling `laidOut` when a layout changed its size or its content's: what shows may have changed
+/// without a scroll.
+private final class CardCollectionView: UICollectionView {
+    var laidOut: (() -> Void)?
+    private var sizes: (bounds: CGSize, content: CGSize)?
+
+    /// None: the bars' room is the content inset (the props' safe area). A cell under the bars would take their safe
+    /// area into its hosted card, which then sits below them, over the next row, and makes a list row that much taller.
+    override var safeAreaInsets: UIEdgeInsets { .zero }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if sizes?.bounds != bounds.size || sizes?.content != contentSize {
+            sizes = (bounds.size, contentSize)
+            laidOut?()
+        }
+    }
+}
+
+/// A display link that only asks for 120 Hz while it runs. On a ProMotion screen UIKit lets a scroll view's slower
+/// phases (the end of a deceleration, the bounce at an edge, the moment a drag catches a moving grid) drop to 60–80
+/// Hz, which a grid of artwork shows as stutter; a request for the full rate keeps them at 120 Hz.
+@MainActor
+private final class FullRateLink: NSObject {
+    private var link: CADisplayLink?
+
+    var running = false {
+        didSet {
+            guard running != oldValue else { return }
+            if running {
+                let link = CADisplayLink(target: self, selector: #selector(tick))
+                link.preferredFrameRateRange = CAFrameRateRange(minimum: 120, maximum: 120, preferred: 120)
+                link.add(to: .main, forMode: .common)
+                self.link = link
+            } else {
+                link?.invalidate()
+                link = nil
+            }
+        }
+    }
+
+    @objc private func tick() {}
+}
+#endif
