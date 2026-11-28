@@ -135,6 +135,14 @@ String _buildMediaMetadataLine(MediaItem item, {CatalogItem? catalogItem, bool c
   return parts.join(' • ');
 }
 
+String? _hiddenEpisodeLabel(MediaItem item) =>
+    item.isEpisode ? item.hiddenEpisodeLabel(SettingsService.instance.read(SettingsService.hideSpoilers)) : null;
+
+String _cardDisplayTitle(MediaItem item) {
+  if (!item.isEpisode || item.grandparentTitle != null) return item.displayTitle;
+  return _hiddenEpisodeLabel(item) ?? item.displayTitle;
+}
+
 /// The single announcement used for a media card.
 ///
 /// TV browse rails also use this label for their fixed semantic selection
@@ -156,7 +164,7 @@ String mediaCardSemanticLabel(Object item) {
   switch (item.kind) {
     case MediaKind.episode:
       final episodeInfo = item.parentIndex != null && item.index != null ? 'S${item.parentIndex} E${item.index}' : '';
-      baseLabel = t.accessibility.mediaCardEpisode(title: item.displayTitle, episodeInfo: episodeInfo);
+      baseLabel = t.accessibility.mediaCardEpisode(title: _cardDisplayTitle(item), episodeInfo: episodeInfo);
     case MediaKind.season:
       final seasonInfo = item.title?.isNotEmpty == true
           ? item.title!
@@ -326,6 +334,7 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
   String? _cachedSemanticLabel;
   AppLocale? _cachedSemanticLocale;
   bool? _cachedSemanticIsWatched;
+  bool? _cachedSemanticHideSpoilers;
   int? _cachedSemanticViewOffsetMs;
   int? _cachedSemanticDurationMs;
 
@@ -354,6 +363,7 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
   String _semanticLabel(Object item) {
     final mediaItem = item is MediaItem ? item : null;
     final isWatched = mediaItem?.isWatched;
+    final hideSpoilers = mediaItem?.isEpisode == true && SettingsService.instance.read(SettingsService.hideSpoilers);
     final viewOffsetMs = mediaItem?.viewOffsetMs;
     final durationMs = mediaItem?.durationMs;
     final locale = LocaleSettings.currentLocale;
@@ -361,6 +371,7 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
     if (cached != null &&
         _cachedSemanticLocale == locale &&
         _cachedSemanticIsWatched == isWatched &&
+        _cachedSemanticHideSpoilers == hideSpoilers &&
         _cachedSemanticViewOffsetMs == viewOffsetMs &&
         _cachedSemanticDurationMs == durationMs) {
       return cached;
@@ -370,6 +381,7 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
     _cachedSemanticLabel = label;
     _cachedSemanticLocale = locale;
     _cachedSemanticIsWatched = isWatched;
+    _cachedSemanticHideSpoilers = hideSpoilers;
     _cachedSemanticViewOffsetMs = viewOffsetMs;
     _cachedSemanticDurationMs = durationMs;
     return label;
@@ -707,7 +719,7 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
               ),
               if (widget.onTap == null && item is MediaItem && !_impliesShowTitle(item) && _hasClickableTitle(item))
                 _ClickableText(
-                  text: item.displayTitle,
+                  text: _cardDisplayTitle(item),
                   style: MediaCard._gridTitleStyle,
                   onTap: () => _navigateToFocusedDetail(context, item, isOffline: widget.isOffline),
                 )
@@ -716,8 +728,9 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
                   child: Text(
                     switch (item) {
                       MediaPlaylist(:final title) => title,
-                      final MediaItem episode when _impliesShowTitle(episode) => episode.title ?? episode.displayTitle,
-                      _ => (item as MediaItem).displayTitle,
+                      final MediaItem episode when _impliesShowTitle(episode) =>
+                        _hiddenEpisodeLabel(episode) ?? episode.title ?? episode.displayTitle,
+                      _ => _cardDisplayTitle(item as MediaItem),
                     },
                     maxLines: 1,
                     overflow: .ellipsis,
@@ -842,6 +855,9 @@ class _MediaCardList extends StatelessWidget {
       if (mi.kind == MediaKind.album) return mi.albumArtistTitle;
       if (mi.kind == MediaKind.track) return mi.trackArtistTitle;
 
+      final hiddenLabel = _hiddenEpisodeLabel(mi);
+      if (hiddenLabel != null) return hiddenLabel;
+
       if (mi.parentIndex != null && mi.index != null) {
         return 'S${mi.parentIndex}${_episodeNumberSuffix(mi)}';
       }
@@ -866,7 +882,7 @@ class _MediaCardList extends StatelessWidget {
 
   String _displayTitle() {
     final it = item;
-    if (it is MediaItem) return it.displayTitle;
+    if (it is MediaItem) return _cardDisplayTitle(it);
     if (it is MediaPlaylist) return it.displayTitle;
     return '';
   }
@@ -933,7 +949,7 @@ class _MediaCardList extends StatelessWidget {
                   children: [
                     if (enableDetailLinks && item is MediaItem && _hasClickableTitle(item as MediaItem))
                       _ClickableText(
-                        text: (item as MediaItem).displayTitle,
+                        text: _cardDisplayTitle(item as MediaItem),
                         style: TextStyle(fontWeight: .w600, fontSize: _titleFontSize, height: 1.2),
                         onTap: () => _navigateToFocusedDetail(context, item as MediaItem, isOffline: isOffline),
                       )
@@ -1283,6 +1299,14 @@ class _MediaCardHelpers {
       if (parts.isNotEmpty) return parts.join(' • ');
     }
 
+    final hiddenLabel = _hiddenEpisodeLabel(mi);
+    if (hiddenLabel != null) {
+      if (showTitleImplied) {
+        return mi.durationMs != null ? formatDurationTextual(mi.durationMs!) : null;
+      }
+      return hiddenLabel;
+    }
+
     if (mi.isEpisode && mi.parentIndex != null) {
       final number = 'S${mi.parentIndex}${_episodeNumberSuffix(mi)}';
       if (showTitleImplied) {
@@ -1512,6 +1536,7 @@ Widget _buildEpisodeSubtitleRow(
   required bool isOffline,
 }) {
   final seasonLabel = 'S${mi.parentIndex}';
+  final hideTitle = _hiddenEpisodeLabel(mi) != null;
   return Row(
     children: [
       if (enableDetailLinks)
@@ -1522,12 +1547,16 @@ Widget _buildEpisodeSubtitleRow(
         )
       else
         ExcludeSemantics(child: Text(seasonLabel, style: style)),
-      ExcludeSemantics(child: Text('${_episodeNumberSuffix(mi)} · ', style: style)),
-      Expanded(
-        child: ExcludeSemantics(
-          child: Text(mi.displaySubtitle ?? mi.displayTitle, maxLines: 1, overflow: .ellipsis, style: style),
+      if (hideTitle)
+        ExcludeSemantics(child: Text(mi.index != null ? ' E${mi.index}' : '', style: style))
+      else ...[
+        ExcludeSemantics(child: Text('${_episodeNumberSuffix(mi)} · ', style: style)),
+        Expanded(
+          child: ExcludeSemantics(
+            child: Text(mi.displaySubtitle ?? mi.displayTitle, maxLines: 1, overflow: .ellipsis, style: style),
+          ),
         ),
-      ),
+      ],
     ],
   );
 }

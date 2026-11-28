@@ -281,7 +281,11 @@ void main() {
   }
 
   test('non-tvOS target keeps 640x360 episode thumbnails and the spoiler-safe override', () async {
-    messenger.setMockMethodCallHandler(channel, (call) async => true);
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return true;
+    });
     final client = _ShelfClient();
     final service = SystemShelfService.forTesting(
       channel: channel,
@@ -293,6 +297,14 @@ void main() {
 
     expect(await service.syncFromContinueWatching('owner-a', [episode], (_) => client, hideSpoilers: true), isTrue);
     expect(await service.syncFromContinueWatching('owner-a', [episode], (_) => client), isTrue);
+
+    final items = calls
+        .where((call) => call.method == 'sync')
+        .map((call) => (call.arguments as Map)['items'] as List)
+        .map((items) => items.single as Map)
+        .toList();
+    expect(items.map((item) => item['title']), ['Show', 'Show']);
+    expect(items.map((item) => item['episodeTitle']), [null, 'Finale']);
 
     expect(client.thumbnailRequests.map((request) => request.path), ['/spoiler-safe-art', '/episode-still']);
     for (final request in client.thumbnailRequests) {

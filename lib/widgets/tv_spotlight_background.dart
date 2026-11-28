@@ -197,7 +197,7 @@ class TvSpotlightBackground extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final shouldHideSpoiler = hideSpoilers && media.shouldHideSpoiler;
     final summary = shouldHideSpoiler ? null : media.summary;
-    final title = media.grandparentTitle ?? media.displayTitle;
+    final title = media.grandparentTitle ?? media.hiddenEpisodeLabel(hideSpoilers) ?? media.displayTitle;
 
     return Column(
       crossAxisAlignment: .start,
@@ -214,18 +214,6 @@ class TvSpotlightBackground extends StatelessWidget {
             overflow: .ellipsis,
             style: Theme.of(context).textTheme.bodyLarge?.copyWith(
               color: colorScheme.onSurface.withValues(alpha: 0.78),
-              fontSize: _summaryFontSize(scale),
-              height: compact ? 1.34 : 1.45,
-            ),
-          ),
-        ] else if (shouldHideSpoiler && media.isEpisode) ...[
-          SizedBox(height: _sectionGap(scale)),
-          Text(
-            media.title ?? '',
-            maxLines: 2,
-            overflow: .ellipsis,
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-              color: colorScheme.onSurface.withValues(alpha: 0.72),
               fontSize: _summaryFontSize(scale),
               height: compact ? 1.34 : 1.45,
             ),

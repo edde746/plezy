@@ -3,15 +3,18 @@ import '../../media/ids.dart';
 import 'package:plezy/widgets/app_icon.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../../media/media_item.dart';
+import '../../media/media_item_types.dart';
 import '../../media/media_kind.dart';
 import '../../mixins/context_menu_tap_mixin.dart';
 import '../../providers/watch_state_store.dart';
+import '../../services/settings_service.dart';
 import '../../theme/mono_tokens.dart';
 import '../../utils/formatters.dart';
 import '../../utils/media_image_helper.dart';
 import '../../utils/provider_extensions.dart';
 import '../../i18n/strings.g.dart';
 import '../../widgets/media_context_menu.dart';
+import '../../widgets/settings_builder.dart';
 import '../../widgets/watched_indicator.dart';
 import '../../widgets/optimized_media_image.dart';
 
@@ -56,7 +59,15 @@ class PlaylistItemCardState extends State<PlaylistItemCard> with ContextMenuTapM
 
   @override
   Widget build(BuildContext context) {
+    return SettingValueBuilder<bool>(
+      pref: SettingsService.hideSpoilers,
+      builder: (context, hideSpoilers, _) => _buildContent(context, hideSpoilers),
+    );
+  }
+
+  Widget _buildContent(BuildContext context, bool hideSpoilers) {
     final item = _effectiveItem(context);
+    final hiddenLabel = item.hiddenEpisodeLabel(hideSpoilers);
     final colorScheme = Theme.of(context).colorScheme;
     final textMuted = tokens(context).textMuted;
 
@@ -135,7 +146,7 @@ class PlaylistItemCardState extends State<PlaylistItemCard> with ContextMenuTapM
                     mainAxisSize: .min,
                     children: [
                       Text(
-                        item.displayTitle,
+                        hiddenLabel == null ? item.displayTitle : item.grandparentTitle ?? hiddenLabel,
                         style: const TextStyle(fontSize: 15, fontWeight: .w500),
                         maxLines: 1,
                         overflow: .ellipsis,
@@ -144,7 +155,7 @@ class PlaylistItemCardState extends State<PlaylistItemCard> with ContextMenuTapM
                       const SizedBox(height: 4),
 
                       Text(
-                        _buildSubtitle(item),
+                        hiddenLabel ?? _buildSubtitle(item),
                         style: TextStyle(fontSize: 13, color: textMuted),
                         maxLines: 1,
                         overflow: .ellipsis,

@@ -1460,7 +1460,6 @@ class _DiscoverScreenState extends State<DiscoverScreen>
   Widget _buildHeroItem(MediaItem heroItem, double heroHeight) {
     final heroClient = _getMediaClientForItem(heroItem);
     final isEpisode = heroItem.isEpisode;
-    final showName = heroItem.grandparentTitle ?? heroItem.displayTitle;
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isLargeScreen = ScreenBreakpoints.isWideTabletOrLarger(screenWidth);
     final isTv = PlatformDetector.isTV();
@@ -1489,7 +1488,9 @@ class _DiscoverScreenState extends State<DiscoverScreen>
     final hideSpoilers = SettingsService.instance.read(SettingsService.hideSpoilers);
     final shouldHideSpoiler = hideSpoilers && heroItem.shouldHideSpoiler;
 
-    final heroLabel = isEpisode ? "${heroItem.grandparentTitle}, ${heroItem.title}" : heroItem.title;
+    final hiddenLabel = heroItem.hiddenEpisodeLabel(hideSpoilers);
+    final showName = heroItem.grandparentTitle ?? hiddenLabel ?? heroItem.displayTitle;
+    final heroLabel = isEpisode ? '${heroItem.grandparentTitle}, ${hiddenLabel ?? heroItem.title}' : heroItem.title;
 
     return Semantics(
       label: heroLabel,
@@ -1624,13 +1625,10 @@ class _DiscoverScreenState extends State<DiscoverScreen>
                                   ],
                                 ),
                               ),
-                            ] else if (shouldHideSpoiler &&
-                                isEpisode &&
-                                heroItem.parentIndex != null &&
-                                heroItem.index != null) ...[
+                            ] else if (hiddenLabel != null) ...[
                               const SizedBox(height: 12),
                               Text(
-                                'S${heroItem.parentIndex}, E${heroItem.index}: ${heroItem.title}',
+                                hiddenLabel,
                                 maxLines: 2,
                                 overflow: .ellipsis,
                                 textAlign: alignLeft ? TextAlign.left : TextAlign.center,

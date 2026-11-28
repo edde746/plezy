@@ -420,13 +420,14 @@ class SystemShelfService {
       appLogger.w('Failed to prepare system shelf artwork');
     }
 
+    final hiddenLabel = item.hiddenEpisodeLabel(hideSpoilers);
     final String title;
     final String? episodeTitle;
     if (item.kind == MediaKind.episode && item.grandparentTitle != null) {
       title = item.grandparentTitle!;
-      episodeTitle = item.title;
+      episodeTitle = hiddenLabel == null ? item.title : null;
     } else {
-      title = item.title ?? '';
+      title = hiddenLabel ?? item.title ?? '';
       episodeTitle = null;
     }
 

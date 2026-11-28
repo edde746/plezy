@@ -348,7 +348,7 @@ class _Translations$settings$de extends Translations$settings$en {
 	@override String get visualEffectsReduced => 'Reduziert';
 	@override String get visualEffectsReducedDescription => 'Weniger Animationen und Grafiken mit niedrigerer Auflösung';
 	@override String get hideSpoilers => 'Spoiler für nicht gesehene Episoden verbergen';
-	@override String get hideSpoilersDescription => 'Vorschaubilder und Beschreibungen ungesehener Episoden verwischen';
+	@override String get hideSpoilersDescription => 'Titel und Beschreibungen ungesehener Episoden verbergen und Vorschaubilder verwischen';
 	@override String get playerBackend => 'Wiedergabe-Engine';
 	@override String get exoPlayer => 'ExoPlayer';
 	@override String get mpv => 'mpv';
@@ -3631,7 +3631,7 @@ extension on TranslationsDe {
 			'settings.visualEffectsReduced' => 'Reduziert',
 			'settings.visualEffectsReducedDescription' => 'Weniger Animationen und Grafiken mit niedrigerer Auflösung',
 			'settings.hideSpoilers' => 'Spoiler für nicht gesehene Episoden verbergen',
-			'settings.hideSpoilersDescription' => 'Vorschaubilder und Beschreibungen ungesehener Episoden verwischen',
+			'settings.hideSpoilersDescription' => 'Titel und Beschreibungen ungesehener Episoden verbergen und Vorschaubilder verwischen',
 			'settings.playerBackend' => 'Wiedergabe-Engine',
 			'settings.exoPlayer' => 'ExoPlayer',
 			'settings.mpv' => 'mpv',

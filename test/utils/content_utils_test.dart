@@ -56,6 +56,26 @@ void main() {
     });
   });
 
+  group('MediaItemTypes.hiddenEpisodeLabel', () {
+    test('uses the existing spoiler policy and never falls back to the actual title', () {
+      final episode = testMediaItem(
+        id: 'episode',
+        backend: MediaBackend.plex,
+        kind: MediaKind.episode,
+        title: 'Spoiler',
+        parentIndex: 0,
+        index: 0,
+      );
+
+      expect(episode.hiddenEpisodeLabel(true), 'S0 E0');
+      expect(episode.hiddenEpisodeLabel(false), isNull);
+      expect(episode.copyWith(viewCount: 1).hiddenEpisodeLabel(true), isNull);
+      expect(episode.copyWith(parentIndex: null).hiddenEpisodeLabel(true), 'E0');
+      expect(episode.copyWith(parentIndex: null, index: null).hiddenEpisodeLabel(true), MediaKind.episode.label);
+      expect(_movie().hiddenEpisodeLabel(true), isNull);
+    });
+  });
+
   group('MediaItemTypes.shouldHideSpoiler', () {
     test('false for non-episodes', () {
       expect(_movie().shouldHideSpoiler, isFalse);

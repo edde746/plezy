@@ -6,8 +6,10 @@ import 'package:plezy/media/media_backend.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/models/download_models.dart';
+import 'package:plezy/services/settings_service.dart';
 import 'package:plezy/widgets/download_tree_view.dart';
 import '../test_helpers/media_items.dart';
+import '../test_helpers/prefs.dart';
 
 DownloadTreeNode _episodeNode(String globalKey) => DownloadTreeNode(
   key: globalKey,
@@ -228,6 +230,25 @@ void main() {
       await tester.pumpAndSettle();
       return downloads;
     }
+
+    testWidgets('download rows hide unwatched episode titles without changing the tree', (tester) async {
+      resetSharedPreferencesForTest();
+      SettingsService.resetForTesting();
+      final settings = await SettingsService.getInstance();
+      await settings.write(SettingsService.hideSpoilers, true);
+      await pumpTree(tester, {'srv:s1e1': DownloadStatus.completed});
+
+      await tester.tap(find.text('Show'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Season 1'));
+      await tester.pumpAndSettle();
+      expect(find.text('S1 E1'), findsOneWidget);
+      expect(find.textContaining('Episode s1e1'), findsNothing);
+
+      await settings.write(SettingsService.hideSpoilers, false);
+      await tester.pump();
+      expect(find.textContaining('Episode s1e1'), findsOneWidget);
+    });
 
     testWidgets('retries a show\'s failed episodes in episode order while another still downloads', (tester) async {
       final retried = <List<String>>[];

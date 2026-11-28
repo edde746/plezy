@@ -8,10 +8,13 @@ import '../media/media_item.dart';
 import '../media/media_item_types.dart';
 import '../media/media_kind.dart';
 import '../models/download_models.dart';
+import '../providers/watch_state_store.dart';
+import '../services/settings_service.dart';
 import '../utils/dialogs.dart';
 import '../utils/global_key_utils.dart';
 import '../mixins/unsuppress_focus_mixin.dart';
 import 'download_status_icon.dart';
+import 'settings_builder.dart';
 
 class DownloadTreeNode {
   final String key;
@@ -678,6 +681,21 @@ class _DownloadTreeItemState extends State<_DownloadTreeItem> {
     );
   }
 
+  Widget _buildRowTitle(ThemeData theme, bool canExpand) {
+    final style = theme.textTheme.bodyMedium?.copyWith(fontWeight: canExpand ? FontWeight.w600 : FontWeight.normal);
+    Widget title(String label) => Text(label, style: style, maxLines: 1, overflow: .ellipsis);
+
+    final metadata = widget.node.metadata;
+    if (metadata == null || !metadata.isEpisode || SettingsService.instanceOrNull == null) {
+      return title(widget.node.title);
+    }
+    final item = context.withFreshWatchState(metadata);
+    return SettingValueBuilder<bool>(
+      pref: SettingsService.hideSpoilers,
+      builder: (context, hideSpoilers, _) => title(item.hiddenEpisodeLabel(hideSpoilers) ?? widget.node.title),
+    );
+  }
+
   Widget _buildRowContent(ThemeData theme, bool canExpand) {
     return Row(
       children: [
@@ -697,14 +715,7 @@ class _DownloadTreeItemState extends State<_DownloadTreeItem> {
             crossAxisAlignment: .start,
             mainAxisSize: .min,
             children: [
-              Text(
-                widget.node.title,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: canExpand ? FontWeight.w600 : FontWeight.normal,
-                ),
-                maxLines: 1,
-                overflow: .ellipsis,
-              ),
+              _buildRowTitle(theme, canExpand),
 
               if (canExpand) ...[
                 const SizedBox(height: 4),

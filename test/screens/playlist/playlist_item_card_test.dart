@@ -122,6 +122,31 @@ void main() {
     expect(find.text('6'), findsOneWidget);
   });
 
+  testWidgets('spoiler protection hides an unwatched playlist episode until it is watched', (tester) async {
+    await SettingsService.instance.write(SettingsService.hideSpoilers, true);
+    final store = WatchStateStore();
+    addTearDown(store.dispose);
+    final item = testMediaItem(
+      id: 'spoiler-episode',
+      kind: MediaKind.episode,
+      title: 'Spoiler Title',
+      grandparentTitle: 'Show',
+      parentIndex: 1,
+      index: 2,
+      serverId: 'server-1',
+    );
+
+    await _pumpCard(tester, store: store, item: item);
+    expect(find.text('Show'), findsOneWidget);
+    expect(find.text('S1 E2'), findsOneWidget);
+    expect(find.textContaining('Spoiler Title'), findsNothing);
+
+    WatchStateNotifier().notifyWatched(item: item);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('S1E2 - Spoiler Title'), findsOneWidget);
+  });
+
   testWidgets('watch-state patches update the overlay without mutating the source item', (tester) async {
     final store = WatchStateStore();
     addTearDown(store.dispose);

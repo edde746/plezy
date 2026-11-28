@@ -713,8 +713,8 @@ class Translations$settings$en {
 	/// en: 'Hide Spoilers for Unwatched Episodes'
 	String get hideSpoilers => 'Hide Spoilers for Unwatched Episodes';
 
-	/// en: 'Blur thumbnails and descriptions for unwatched episodes'
-	String get hideSpoilersDescription => 'Blur thumbnails and descriptions for unwatched episodes';
+	/// en: 'Hide titles and descriptions and blur thumbnails for unwatched episodes'
+	String get hideSpoilersDescription => 'Hide titles and descriptions and blur thumbnails for unwatched episodes';
 
 	/// en: 'Player Backend'
 	String get playerBackend => 'Player Backend';
@@ -8355,7 +8355,7 @@ extension on Translations {
 			'settings.visualEffectsReduced' => 'Reduced',
 			'settings.visualEffectsReducedDescription' => 'Fewer animations and lower-resolution artwork',
 			'settings.hideSpoilers' => 'Hide Spoilers for Unwatched Episodes',
-			'settings.hideSpoilersDescription' => 'Blur thumbnails and descriptions for unwatched episodes',
+			'settings.hideSpoilersDescription' => 'Hide titles and descriptions and blur thumbnails for unwatched episodes',
 			'settings.playerBackend' => 'Player Backend',
 			'settings.exoPlayer' => 'ExoPlayer',
 			'settings.mpv' => 'mpv',

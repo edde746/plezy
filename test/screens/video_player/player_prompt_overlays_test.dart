@@ -29,6 +29,12 @@ ValueNotifier<int> _countdown([int value = -1]) {
 }
 
 void main() {
+  setUp(() async {
+    resetSharedPreferencesForTest();
+    SettingsService.resetForTesting();
+    await SettingsService.getInstance();
+  });
+
   testWidgets('play next prompt tracks chrome visibility for vertical position', (tester) async {
     PipService().isPipActive.value = false;
     final chromeController = PlayerChromeController();
@@ -288,12 +294,6 @@ void main() {
   // text under a scrim (#2166), falling back to the original text-only card
   // when no thumbnail can be served.
   group('next episode thumbnail backdrop', () {
-    setUp(() async {
-      resetSharedPreferencesForTest();
-      SettingsService.resetForTesting();
-      await SettingsService.getInstance();
-    });
-
     Widget pumpablePrompt(MediaItem episode, {MultiServerProvider? servers}) {
       PipService().isPipActive.value = false;
       final chromeController = PlayerChromeController();
@@ -348,7 +348,7 @@ void main() {
       expect(find.text('S1 E2 · Episode 2'), findsOneWidget);
     });
 
-    testWidgets('blurs the unwatched still when hide-spoilers is on', (tester) async {
+    testWidgets('hides the unwatched title and blurs the still when hide-spoilers is on', (tester) async {
       await SettingsService.instance.write(SettingsService.hideSpoilers, true);
       final servers = testMultiServer(clients: [_StubThumbClient()]);
 
@@ -356,6 +356,13 @@ void main() {
 
       expect(find.byType(OptimizedMediaImage), findsOneWidget);
       expect(find.byType(ImageFiltered), findsOneWidget);
+      expect(find.text('S1 E2 · Episode 2'), findsNothing);
+      expect(find.text('S1 E2'), findsOneWidget);
+
+      await SettingsService.instance.write(SettingsService.hideSpoilers, false);
+      await tester.pump();
+      expect(find.text('S1 E2 · Episode 2'), findsOneWidget);
+      expect(find.byType(ImageFiltered), findsNothing);
     });
   });
 }

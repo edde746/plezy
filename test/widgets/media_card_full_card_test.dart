@@ -546,6 +546,44 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('unwatched episode cards hide titles and restore them when spoiler protection is disabled', (
+    tester,
+  ) async {
+    final settings = SettingsService.instance;
+    final item = testMediaItem(
+      id: 'spoiler_episode',
+      backend: MediaBackend.plex,
+      kind: MediaKind.episode,
+      title: 'Spoiler Title',
+      parentIndex: 2,
+      index: 3,
+      grandparentTitle: 'Show',
+    );
+
+    for (final viewMode in ViewMode.values) {
+      final isGrid = viewMode == ViewMode.grid;
+      await settings.write(SettingsService.hideSpoilers, true);
+      await tester.pumpWidget(
+        _TestApp(
+          child: SizedBox(
+            width: isGrid ? 200 : 420,
+            height: isGrid ? 330 : 180,
+            child: MediaCard(item: item, viewModeOverride: viewMode, isOffline: true),
+          ),
+        ),
+      );
+      expect(find.text('Show'), findsOneWidget);
+      expect(find.text('S2 E3'), findsOneWidget);
+      expect(find.textContaining('Spoiler Title'), findsNothing);
+
+      await settings.write(SettingsService.hideSpoilers, false);
+      await tester.pump();
+      if (isGrid) {
+        expect(find.textContaining('Spoiler Title'), findsOneWidget);
+      }
+    }
+  });
+
   testWidgets('movie and season title links remain distinct semantic actions', (tester) async {
     final semantics = tester.ensureSemantics();
     final scenarios = [
