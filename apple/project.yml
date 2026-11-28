@@ -54,7 +54,7 @@ packages:
   # (MPVKit__MPVKit.bundle, which the apps embed) the licence texts of every component it links.
   MPVKit:
     url: https://github.com/edde746/mpv-build
-    revision: b92612fd1950fa4e9cf44e2d06e5cfc08219bf3a # mpv-build pin
+    revision: c04f2b1784739336523096fc71f24fbe84cf639b # mpv-build pin
   # Image loading and caching for posters and backgrounds: image loading is native, not in the shared core.
   Nuke:
     url: https://github.com/kean/Nuke
