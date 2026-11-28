@@ -330,6 +330,11 @@ class PlexMediaVersionDto {
   final int? height;
   @JsonKey(readValue: readStringField)
   final String? container;
+
+  /// Version name some servers set on `Media` (e.g. Plex optimized versions,
+  /// or servers exposing several releases of one title).
+  @JsonKey(readValue: readStringField)
+  final String? title;
   @JsonKey(readValue: _readPartKey)
   final String partKey;
   @JsonKey(readValue: _readPartAccessible)
@@ -347,6 +352,7 @@ class PlexMediaVersionDto {
     this.width,
     this.height,
     this.container,
+    this.title,
     required this.partKey,
     this.accessible,
     this.exists,
@@ -1219,6 +1225,7 @@ class PlexMappers {
       bitrate: dto.bitrate,
       container: dto.container,
       parts: parts,
+      name: _stringOrNull(dto.title),
     );
   }
 

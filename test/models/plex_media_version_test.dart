@@ -127,6 +127,33 @@ void main() {
     });
   });
 
+  group('Plex media version name', () {
+    test('Media title becomes the version name and prefixes the label', () {
+      final v = PlexMappers.mediaVersionFromJson({..._media(), 'title': 'Auto · 1080p WEB-DL · DD+ 5.1 · GROUP'});
+      expect(v.name, 'Auto · 1080p WEB-DL · DD+ 5.1 · GROUP');
+      final technical = PlexMappers.mediaVersionFromJson(_media()).displayLabel;
+      expect(v.displayLabel, 'Auto · 1080p WEB-DL · DD+ 5.1 · GROUP · $technical');
+    });
+
+    test('versions with identical specs stay distinguishable by name', () {
+      final a = PlexMappers.mediaVersionFromJson({..._media(id: 1), 'title': 'WEB-DL · GROUP-A'});
+      final b = PlexMappers.mediaVersionFromJson({..._media(id: 2), 'title': 'WEB-DL · GROUP-B'});
+      expect(a.displayLabel, isNot(b.displayLabel));
+    });
+
+    test('missing or blank Media title keeps the technical label', () {
+      for (final media in [
+        _media(),
+        {..._media(), 'title': ''},
+        {..._media(), 'title': '   '},
+      ]) {
+        final v = PlexMappers.mediaVersionFromJson(media);
+        expect(v.name, isNull);
+        expect(v.displayLabel, startsWith('1080p '));
+      }
+    });
+  });
+
   group('MediaVersion displayLabel', () {
     test('formats Plex videoResolution for display', () {
       String displayLabel(String resolution) =>

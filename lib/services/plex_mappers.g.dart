@@ -32,6 +32,7 @@ PlexMediaVersionDto _$PlexMediaVersionDtoFromJson(Map<String, dynamic> json) =>
       width: flexibleInt(json['width']),
       height: flexibleInt(json['height']),
       container: readStringField(json, 'container') as String?,
+      title: readStringField(json, 'title') as String?,
       partKey: _readPartKey(json, 'partKey') as String,
       accessible: _readPartAccessible(json, 'accessible') as bool?,
       exists: _readPartExists(json, 'exists') as bool?,
