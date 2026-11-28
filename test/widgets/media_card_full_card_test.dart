@@ -546,7 +546,9 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('unwatched episode cards hide titles and restore them when spoiler protection is disabled', (tester) async {
+  testWidgets('unwatched episode cards hide titles and restore them when spoiler protection is disabled', (
+    tester,
+  ) async {
     final settings = SettingsService.instance;
     final item = testMediaItem(
       id: 'spoiler_episode',
