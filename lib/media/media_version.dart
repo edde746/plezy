@@ -36,9 +36,9 @@ class MediaVersion {
   final List<MediaPart> parts;
 
   /// Human-readable name for this version (e.g. "Director's Cut").
-  /// Plex doesn't surface a name on `Media` entries, so this is null on the
-  /// Plex path and set from `MediaSource.Name` on the Jellyfin path when the
-  /// names differ across sources.
+  /// Set from `Media.title` on the Plex path when the server names the
+  /// version (Plex optimized versions, servers exposing several releases),
+  /// and from `MediaSource.Name` on the Jellyfin path.
   final String? name;
 
   const MediaVersion({
