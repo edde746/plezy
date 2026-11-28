@@ -31,8 +31,15 @@ class MediaDetailsSheet extends StatefulWidget {
   /// own, so a hero that follows an episode passes the show's; the TV hero
   /// itself no longer renders them (#2217).
   final List<String> genres;
+  final bool hideSpoilers;
 
-  const MediaDetailsSheet({super.key, required this.item, this.description, this.genres = const []});
+  const MediaDetailsSheet({
+    super.key,
+    required this.item,
+    this.description,
+    this.genres = const [],
+    this.hideSpoilers = false,
+  });
 
   @override
   State<MediaDetailsSheet> createState() => _MediaDetailsSheetState();
@@ -83,12 +90,13 @@ class _MediaDetailsSheetState extends State<MediaDetailsSheet> {
     final labels = _metadataLabels(item);
     final ratings = mediaRatingsFor(item);
     final genres = widget.genres;
-    final episodeTitle = item.isEpisode ? item.title : null;
+    final hiddenLabel = item.hiddenEpisodeLabel(widget.hideSpoilers);
+    final episodeTitle = item.isEpisode && hiddenLabel == null ? item.title : null;
     final description = widget.description;
     final metadataStyle = theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.1);
 
     return BottomSheetPageScaffold(
-      title: item.displayTitle,
+      title: hiddenLabel == null ? item.displayTitle : item.grandparentTitle ?? hiddenLabel,
       showHeaderBorder: false,
       // One chrome-less focus stop around the viewport: like the file-info
       // sheet's fields there is nothing to activate, so no focus chrome is

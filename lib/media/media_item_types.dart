@@ -1,3 +1,4 @@
+import '../utils/formatters.dart';
 import 'media_item.dart';
 import 'media_kind.dart';
 
@@ -19,6 +20,12 @@ extension MediaItemTypes on MediaItem {
   bool get shouldHideSpoiler {
     if (!isEpisode) return false;
     return !isWatched;
+  }
+
+  /// A safe display label when the episode's title must not be shown.
+  String? hiddenEpisodeLabel(bool hideSpoilers) {
+    if (!hideSpoilers || !shouldHideSpoiler) return null;
+    return formatSeasonEpisodeLabel(parentIndex, index) ?? (index != null ? 'E$index' : kind.label);
   }
 
   /// Non-spoiler art path for episodes (show/season background).

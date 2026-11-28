@@ -255,7 +255,7 @@
     "visualEffectsReduced": "Reduziert",
     "visualEffectsReducedDescription": "Weniger Animationen und Grafiken mit niedrigerer Auflösung",
     "hideSpoilers": "Spoiler für nicht gesehene Episoden verbergen",
-    "hideSpoilersDescription": "Vorschaubilder und Beschreibungen ungesehener Episoden verwischen",
+    "hideSpoilersDescription": "Titel und Beschreibungen ungesehener Episoden verbergen und Vorschaubilder verwischen",
     "playerBackend": "Wiedergabe-Engine",
     "exoPlayer": "ExoPlayer",
     "mpv": "mpv",

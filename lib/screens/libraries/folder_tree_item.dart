@@ -251,7 +251,8 @@ class _FolderTreeItemState extends State<FolderTreeItem> with ContextMenuTapMixi
     final thumbWidth = isWide ? 130.0 : 53.0;
     final thumbHeight = isWide ? 73.0 : 80.0;
 
-    final subtitle = _buildSubtitle();
+    final hiddenLabel = _effectiveItem(context).hiddenEpisodeLabel(hideSpoilers);
+    final subtitle = hiddenLabel == null ? _buildSubtitle() : null;
     final metadataLine = _buildMetadataLine();
 
     return Container(
@@ -291,7 +292,7 @@ class _FolderTreeItemState extends State<FolderTreeItem> with ContextMenuTapMixi
               mainAxisSize: .min,
               children: [
                 Text(
-                  _rowTitle(),
+                  hiddenLabel ?? _rowTitle(),
                   style: const TextStyle(fontSize: 13, fontWeight: .w500, height: 1.2),
                   maxLines: 1,
                   overflow: .ellipsis,

@@ -436,20 +436,18 @@ class _PlayNextEpisodeHeader extends StatelessWidget {
                 },
               ),
               const SizedBox(height: 4),
-              if (episode.parentIndex != null && episode.index != null)
-                Text(
-                  'S${episode.parentIndex} E${episode.index} · ${episode.title}',
-                  style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: .w600),
-                  maxLines: 2,
-                  overflow: .ellipsis,
-                )
-              else
-                Text(
-                  episode.title!,
+              SettingValueBuilder<bool>(
+                pref: SettingsService.hideSpoilers,
+                builder: (context, hideSpoilers, _) => Text(
+                  episode.hiddenEpisodeLabel(hideSpoilers) ??
+                      (episode.parentIndex != null && episode.index != null
+                          ? 'S${episode.parentIndex} E${episode.index} · ${episode.title}'
+                          : episode.title!),
                   style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: .w600),
                   maxLines: 2,
                   overflow: .ellipsis,
                 ),
+              ),
             ],
           ),
         ),

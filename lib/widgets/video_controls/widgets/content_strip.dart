@@ -542,7 +542,7 @@ class ContentStripState extends State<ContentStrip> {
                       ? _buildStripThumbnail(client: client, imagePath: item.thumbPath, isTablet: isTablet)
                       : null,
                   blurThumbnail: hideSpoilers && item.shouldHideSpoiler,
-                  title: item.title ?? '',
+                  title: item.hiddenEpisodeLabel(hideSpoilers) ?? item.title ?? '',
                   subtitle: formatQueueItemSubtitle(item),
                   onTap: onTap,
                 ),

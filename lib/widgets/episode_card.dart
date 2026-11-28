@@ -255,7 +255,9 @@ class _EpisodeCardState extends State<EpisodeCard> with ContextMenuTapMixin<Epis
                               final index = episode.index;
                               // The prefix mirrors the server-provided episode
                               // number verbatim, including a genuine episode 0.
-                              final titleText = index != null ? '$index. ${episode.title!}' : episode.title!;
+                              final titleText =
+                                  episode.hiddenEpisodeLabel(hideSpoilers) ??
+                                  (index != null ? '$index. ${episode.title!}' : episode.title!);
                               return Row(
                                 children: [
                                   if (downloadStatusIcon != null) ...[downloadStatusIcon, const SizedBox(width: 8)],

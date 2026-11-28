@@ -77,7 +77,7 @@ class _QueueSheetState extends State<QueueSheet> {
                   key: index == 0 ? _initialScroll.firstItemKey : null,
                   leading: _buildThumbnail(context, item, isCurrent, hideSpoilers: hideSpoilers),
                   title: Text(
-                    item.title ?? '',
+                    item.hiddenEpisodeLabel(hideSpoilers) ?? item.title ?? '',
                     style: TextStyle(
                       color: isCurrent ? primaryColor : null,
                       fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,

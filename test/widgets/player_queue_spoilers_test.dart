@@ -85,6 +85,10 @@ void main() {
     final thumbnails = tester.widgetList<MediaSelectorThumbnail>(find.byType(MediaSelectorThumbnail)).toList();
 
     expect(thumbnails.map((thumbnail) => thumbnail.blurThumbnail), [true, false, false]);
+    expect(find.text('Spoiler Episode'), findsNothing);
+    expect(find.text('S1 E1'), findsOneWidget);
+    expect(find.text('Watched Episode'), findsOneWidget);
+    expect(find.text('Movie'), findsOneWidget);
   });
 
   testWidgets('content strip falls back from chapters to a focusable queue', (tester) async {
@@ -299,6 +303,10 @@ void main() {
     final thumbnails = tester.widgetList<MediaSelectorThumbnail>(find.byType(MediaSelectorThumbnail)).toList();
 
     expect(thumbnails.map((thumbnail) => thumbnail.blurThumbnail), [true, false, false]);
+    expect(find.text('Spoiler Episode'), findsNothing);
+    expect(find.text('S1 E1'), findsOneWidget);
+    expect(find.text('Watched Episode'), findsOneWidget);
+    expect(find.text('Movie'), findsOneWidget);
   });
 }
 

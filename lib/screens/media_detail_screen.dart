@@ -3904,7 +3904,8 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     // The focused episode's own title. The logo/title slot above keeps the
     // show's name, so without this line the episode title exists only on the
     // (usually truncated) rail card (#2217).
-    final episodeTitle = _tvDetailFocusedEpisode.value?.title;
+    final focusedEpisode = _tvDetailFocusedEpisode.value;
+    final episodeTitle = focusedEpisode?.hiddenEpisodeLabel(hideSpoilers) == null ? focusedEpisode?.title : null;
     final foregroundColor = _tvDetailForegroundColor(context);
     final mutedForegroundColor = foregroundColor.withValues(alpha: 0.78);
 
@@ -3980,7 +3981,12 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                       identifier: 'tv_detail_information',
                       container: true,
                       button: true,
-                      label: _tvDetailInformationSemanticLabel(metadata, description: description, genres: genres),
+                      label: _tvDetailInformationSemanticLabel(
+                        metadata,
+                        description: description,
+                        genres: genres,
+                        hideSpoilers: hideSpoilers,
+                      ),
                       hint: t.mediaMenu.viewDetails,
                       onTap: openDetails,
                       child: ExcludeSemantics(
@@ -4107,7 +4113,12 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     final genres = metadata.genres ?? const <String>[];
     unawaited(
       OverlaySheetController.of(context).show<void>(
-        builder: (_) => MediaDetailsSheet(item: item, description: description, genres: genres),
+        builder: (_) => MediaDetailsSheet(
+          item: item,
+          description: description,
+          genres: genres,
+          hideSpoilers: hideSpoilers,
+        ),
       ),
     );
   }
@@ -4158,6 +4169,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     MediaItem metadata, {
     required String? description,
     required List<String> genres,
+    required bool hideSpoilers,
   }) {
     final lineMetadata = _tvDetailFocusedEpisode.value ?? metadata;
     final parts = <String>[];
@@ -4167,10 +4179,12 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
       parts.add(value);
     }
 
-    add(metadata.displayTitle);
+    final metadataHiddenLabel = metadata.hiddenEpisodeLabel(hideSpoilers);
+    add(metadataHiddenLabel == null ? metadata.displayTitle : metadata.grandparentTitle ?? metadataHiddenLabel);
     if (!identical(lineMetadata, metadata)) {
-      add(lineMetadata.displayTitle);
-      add(lineMetadata.title);
+      final hiddenLabel = lineMetadata.hiddenEpisodeLabel(hideSpoilers);
+      add(hiddenLabel == null ? lineMetadata.displayTitle : lineMetadata.grandparentTitle ?? hiddenLabel);
+      if (hiddenLabel == null) add(lineMetadata.title);
     }
 
     for (final part in _tvDetailMetadataParts(metadata)) {
@@ -4289,8 +4303,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     return _tvDetailItemDescription(metadata, hideSpoilers: hideSpoilers);
   }
 
-  /// Spoiler-hidden episodes get no summary; the episode title line in the
-  /// hero already names them, so nothing else stands in for the text.
+  /// Spoiler-hidden episodes get no summary.
   String? _tvDetailItemDescription(MediaItem item, {required bool hideSpoilers}) {
     final summary = hideSpoilers && item.shouldHideSpoiler ? null : item.summary;
     return summary != null && summary.isNotEmpty ? summary : null;
