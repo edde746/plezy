@@ -78,6 +78,11 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     private var dragging = false
     /// Holds the screen at its full refresh rate while the grid moves.
     private let fullRate = FullRateLink()
+    /// The focused card's menu for a controller's X (`GamepadInput.cellMenu`).
+    private let cellMenu = ItemMenuOpener()
+    /// How far past the cells UIKit prepares their page is asked for: most of a Jellyfin or Emby page (72 items; a
+    /// Plex page is 200), so the next page is on its way before a fling reaches its first blank cards.
+    private static let pageAhead = 60
 
     func makeView() -> UICollectionView {
         let layout = UICollectionViewCompositionalLayout { [weak self] _, _ in self?.section() ?? Self.emptySection() }
@@ -264,9 +269,10 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         view.setContentOffset(CGPoint(x: view.contentOffset.x, y: y), animated: animated && moves)
     }
 
-    /// The grid left the screen: no full rate held for it.
+    /// The grid left the screen: no full rate held for it, no menu of its cells left for a controller.
     func stop() {
         fullRate.running = false
+        if GamepadInput.shared.cellMenu === cellMenu { GamepadInput.shared.cellMenu = nil }
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
@@ -342,7 +348,8 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
 
     // MARK: Prefetching
 
-    /// The cells UIKit expects next: their pages asked for, their artwork fetched at the cards' size (grid).
+    /// The cells UIKit expects next: their pages asked for, and the page `pageAhead` items past them, so a fast fling
+    /// meets loaded items rather than blank cards; their artwork fetched at the cards' size (grid).
     func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
         guard let props else { return }
         var artworks: [Artwork] = []
@@ -353,11 +360,97 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
                 ask(missing: path.item)
             }
         }
+        if let last = indexPaths.map(\.item).max(), last + Self.pageAhead < props.total, props.card(last + Self.pageAhead) == nil {
+            ask(missing: last + Self.pageAhead)
+        }
         guard !props.list, !artworks.isEmpty else { return }
         ArtworkPrefetch.start(
             artworks, size: CGSize(width: props.cells.cell, height: props.cells.cell / CGFloat(props.shape.aspect)),
             displayScale: collectionView.traitCollection.displayScale, tv: props.tv, visualEffects: props.visualEffects
         )
+    }
+
+    // MARK: Menus
+
+    /// A card's shared item menu, read as the long press (or a secondary click) on its artwork opens it, from what is
+    /// at hand (`MediaMenu.peek`, as `SystemItemMenu` reads its own), titled with what it acts on. The list's rows keep
+    /// their own menus.
+    func collectionView(
+        _ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint
+    ) -> UIContextMenuConfiguration? {
+        guard let props, !props.list, indexPaths.count == 1, let path = indexPaths.first,
+              let artwork = artworkFrame(at: path), artwork.contains(point),
+              let model = environment?.mediaMenu, let card = props.card(path.item) else { return nil }
+        let open = { props.onMenu(card) }
+        guard let peeked = model.menu.peek(request: open) else { return nil }
+        let entries = model.entries(of: peeked, request: open).map { entry in
+            // What the menu offers once the pick ends should know (the watchlist's membership).
+            entry.wrapped { action in
+                model.menu.warm(request: open)
+                action()
+            }
+        }
+        guard !entries.isEmpty else { return nil }
+        let title = peeked.title
+        return UIContextMenuConfiguration(identifier: path as NSIndexPath, previewProvider: nil) { _ in
+            // The title as a disabled row, as the system menus of `SystemItemMenu` have it.
+            let row = UIAction(title: title, attributes: .disabled) { _ in }
+            row.accessibilityIdentifier = "menu.title"
+            return UIMenu(children: [row] + entries.menuElements(probe: "menu"))
+        }
+    }
+
+    func collectionView(
+        _ collectionView: UICollectionView, contextMenuConfiguration configuration: UIContextMenuConfiguration,
+        highlightPreviewForItemAt indexPath: IndexPath
+    ) -> UITargetedPreview? {
+        artworkPreview(at: indexPath)
+    }
+
+    func collectionView(
+        _ collectionView: UICollectionView, contextMenuConfiguration configuration: UIContextMenuConfiguration,
+        dismissalPreviewForItemAt indexPath: IndexPath
+    ) -> UITargetedPreview? {
+        artworkPreview(at: indexPath)
+    }
+
+    /// The card's artwork, in the collection's space.
+    private func artworkFrame(at path: IndexPath) -> CGRect? {
+        guard let props, let frame = view?.layoutAttributesForItem(at: path)?.frame else { return nil }
+        return CGRect(origin: frame.origin, size: CGSize(width: props.cells.cell, height: props.cells.cell / CGFloat(props.shape.aspect)))
+    }
+
+    /// The card's artwork lifted as its menu opens, in its outline, as a SwiftUI context menu lifts the card's button:
+    /// a snapshot of it, so the card's caption stays in place under the menu.
+    private func artworkPreview(at path: IndexPath) -> UITargetedPreview? {
+        guard let props, let cell = view?.cellForItem(at: path), let card = props.card(path.item) else { return nil }
+        let rect = CGRect(origin: .zero, size: CGSize(width: props.cells.cell, height: props.cells.cell / CGFloat(props.shape.aspect)))
+        guard let snapshot = cell.resizableSnapshotView(from: rect, afterScreenUpdates: false, withCapInsets: .zero) else { return nil }
+        let parameters = UIPreviewParameters()
+        parameters.visiblePath = card.placeholder.circular
+            ? UIBezierPath(ovalIn: rect)
+            : UIBezierPath(roundedRect: rect, cornerRadius: Radius.medium)
+        parameters.backgroundColor = .clear
+        return UITargetedPreview(view: snapshot, parameters: parameters, target: UIPreviewTarget(container: cell, center: CGPoint(x: rect.midX, y: rect.midY)))
+    }
+
+    // MARK: Focus
+
+    /// While a grid card has focus, a controller's X opens its menu (`GamepadInput.cellMenu`): the cards publish no
+    /// opener of their own, which made every card a focus target of SwiftUI's as the grid scrolled.
+    func collectionView(
+        _ collectionView: UICollectionView, didUpdateFocusIn context: UICollectionViewFocusUpdateContext,
+        with coordinator: UIFocusAnimationCoordinator
+    ) {
+        if let index = context.nextFocusedIndexPath?.item, props?.list == false {
+            cellMenu.open = { [weak self] in
+                guard let props = self?.props, index < props.total, let card = props.card(index) else { return }
+                props.onMenu(card)
+            }
+            GamepadInput.shared.cellMenu = cellMenu
+        } else if GamepadInput.shared.cellMenu === cellMenu {
+            GamepadInput.shared.cellMenu = nil
+        }
     }
 }
 
@@ -388,7 +481,7 @@ struct CardEnvironment: ViewModifier {
     private let dimens: Dimens
     private let formFactor: FormFactor
     private let openRoute: ((any Route) -> Void)?
-    private let mediaMenu: MediaMenuModel?
+    let mediaMenu: MediaMenuModel?
     private let visualEffects: VisualEffects
     private let reducedEffects: Bool
     private let locale: Locale
@@ -447,7 +540,7 @@ private struct CardCell: View {
         if let height {
             Group {
                 if let card {
-                    PosterCard(card: card, shape: shape, width: cells.cell, caption: caption, onOpen: { onOpen(card) }, onMenu: { onMenu(card) })
+                    PosterCard(card: card, shape: shape, width: cells.cell, caption: caption, onOpen: { onOpen(card) }, onMenu: { onMenu(card) }, systemMenu: false)
                 } else {
                     // Clipped where the cards show no caption (the TV's full-card layout), whose room it keeps.
                     BlankCard(shape: shape, width: cells.cell).frame(height: height, alignment: .top).clipped()

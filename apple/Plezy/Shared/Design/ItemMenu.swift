@@ -188,6 +188,30 @@ struct ItemMenuEntries: View {
     }
 }
 
+#if os(iOS)
+extension [ItemMenuEntry] {
+    /// The entries as UIKit's menu elements, as `ItemMenuEntries` shows them in a SwiftUI menu: a choice an action with
+    /// the check, an entry with a submenu a menu, the same symbols, red for what removes, the same identifiers.
+    @MainActor
+    func menuElements(probe: String) -> [UIMenuElement] {
+        enumerated().map { index, entry in
+            let id = entry.id ?? "\(probe).\(index)"
+            let image = (entry.selected == true && !entry.submenu.isEmpty ? "checkmark" : entry.systemImage).flatMap { UIImage(systemName: $0) }
+            let element: UIMenuElement
+            if entry.submenu.isEmpty {
+                let action = UIAction(title: entry.label, image: image, attributes: entry.destructive ? .destructive : []) { _ in entry.action() }
+                if let selected = entry.selected { action.state = selected ? .on : .off }
+                element = action
+            } else {
+                element = UIMenu(title: entry.label, image: image, children: entry.submenu.menuElements(probe: id))
+            }
+            element.accessibilityIdentifier = id
+            return element
+        }
+    }
+}
+#endif
+
 /// An entry's words, with its symbol where it has one; a submenu that is the current choice (a version) shows the check
 /// in its place, as no Toggle can open a submenu.
 private struct EntryLabel: View {

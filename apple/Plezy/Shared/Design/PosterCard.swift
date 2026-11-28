@@ -24,6 +24,9 @@ struct PosterCard: View {
     var onOpen: (() -> Void)?
     var menu: [ItemMenuEntry] = []
     var onMenu: (() -> Void)?
+    /// iOS: false where the card's container shows its context menu and opens it for a controller itself
+    /// (`mediaMenuTrigger`'s `systemMenu`, `opener`).
+    var systemMenu = true
     /// Where the card sits in a grid ("Row 2 of 5, column 3 of 4"), read after its state.
     var position: String?
 
@@ -80,7 +83,7 @@ struct PosterCard: View {
                 .viewDetailsAction(card.titleLink, open: openRoute)
                 .cardFocus(focus)
                 .itemMenu(entries: menu, probe: "card.\(card.id).menu")
-                .mediaMenuTrigger(onMenu, item: card)
+                .mediaMenuTrigger(onMenu, item: card, opener: systemMenu, systemMenu: systemMenu)
         } else {
             artwork
                 #if os(tvOS)

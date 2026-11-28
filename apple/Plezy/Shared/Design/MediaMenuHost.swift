@@ -92,11 +92,12 @@ extension View {
     /// false: the screen publishes one opener for whichever of its items has focus (`itemMenuOpener`), so a list's
     /// rows add no focused value each: the Mac's menu bar is built again from the focused values as rows come and go.
     /// `anchor`: on the Mac, where VoiceOver's and the controller's menu opens, read as it opens; without one the item's
-    /// own frame, kept as it moves.
+    /// own frame, kept as it moves. `systemMenu` false (iOS): the item's container shows its context menu itself (the
+    /// library grid's collection view: `CardCollectionModel`), the other ways in stay.
     func mediaMenuTrigger(
-        _ open: (() -> Void)?, item: AnyHashable, opener: Bool = true, anchor: (() -> CGRect?)? = nil
+        _ open: (() -> Void)?, item: AnyHashable, opener: Bool = true, anchor: (() -> CGRect?)? = nil, systemMenu: Bool = true
     ) -> some View {
-        modifier(MediaMenuTrigger(open: open, item: item, opener: opener, anchor: anchor))
+        modifier(MediaMenuTrigger(open: open, item: item, opener: opener, anchor: anchor, systemMenu: systemMenu))
     }
 }
 
@@ -105,6 +106,7 @@ private struct MediaMenuTrigger: ViewModifier {
     let item: AnyHashable
     let opener: Bool
     let anchor: (() -> CGRect?)?
+    let systemMenu: Bool
 
     #if os(macOS)
     /// The item's frame in its window, kept out of the view's state: it changes on every frame of a scroll.
@@ -131,9 +133,15 @@ private struct MediaMenuTrigger: ViewModifier {
         #elseif os(tvOS)
         content.modifier(SystemItemMenu(open: open, item: item, kind: .contextMenu))
         #else
-        content.modifier(SystemItemMenu(open: open, item: item, kind: .contextMenu))
-            .itemMenuOpener(opener ? open : nil)
-            .showMenuAction(open)
+        Group {
+            if systemMenu {
+                content.modifier(SystemItemMenu(open: open, item: item, kind: .contextMenu))
+            } else {
+                content
+            }
+        }
+        .itemMenuOpener(opener ? open : nil)
+        .showMenuAction(open)
         #endif
     }
 }
