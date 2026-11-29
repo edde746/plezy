@@ -314,9 +314,9 @@ final class PlayerBrokenTests: PlezyUITestCase {
     }
 
     /// A phone in either landscape, a 2.39:1 film on a dark ground with one long yellow subtitle line throughout
-    /// (`PLEZY_SUB_URL`, played by `--url`): as the controls come up, playing and paused, the line moves above the bottom
-    /// controls' top (the title's over the timeline): its lowest yellow pixel, read from the screen's pixels. Paused, the
-    /// line can stay where it was drawn (an expected failure, below).
+    /// (`PLEZY_SUB_URL`, played by `--url`): as the controls go and come up again, playing and paused, the line moves
+    /// down and then above the bottom controls' top (the title's over the timeline): its lowest yellow pixel, read from
+    /// the screen's pixels. Paused, each move is a redraw of the same frame.
     func testWideSubtitleStaysAboveTheControls() throws {
         guard let url = ProcessInfo.processInfo.environment["PLEZY_SUB_URL"], !url.isEmpty else {
             throw XCTSkip("PLEZY_SUB_URL names a 2.39:1 film with a yellow subtitle line")
@@ -346,6 +346,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
                 if !waitUntil(12, { self.state("controls") == "false" }) { fail("\(state): the controls didn't hide: \(stateReading)") }
                 // The line drawn without the controls before they come up.
                 sleep(1)
+                let resting = yellowBottom()
                 element("player.video").coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).tap()
                 if !waitUntil(3, { self.state("controls") == "true" }) { fail("\(state): the controls didn't come up: \(stateReading)") }
                 // The lift reaches mpv and its next frame draws it.
@@ -358,27 +359,20 @@ final class PlayerBrokenTests: PlezyUITestCase {
                 let top = min(title.minY, scrub.minY)
                 let line = yellowBottom()
                 shot("\(state) controls up")
-                note("\(state) subtitle", "at \(position()) s, Play/Pause '\(playPauseLabel)': subtitle bottom y=\(line.map { "\($0)" } ?? "none"); "
+                note("\(state) subtitle", "at \(position()) s, Play/Pause '\(playPauseLabel)': subtitle bottom y=\(line.map { "\($0)" } ?? "none") "
+                    + "(y=\(resting.map { "\($0)" } ?? "none") without the controls); "
                     + "controls top y=\(top) (player.title \(title), player.scrub \(scrub)); "
                     + "player.subtitlePosition \(reading(element("player.subtitlePosition"))); player.surface \(element("player.surface").frame)")
                 // Read as the controls may be fading out on their timer: absent then.
                 let label = playPauseLabel
                 if !label.isEmpty, label != wanted { fail("\(state): Play/Pause reads '\(label)' as the subtitle is read") }
-                guard let line else {
+                guard let line, let resting else {
                     fail("\(state): no yellow subtitle on the screen")
                     continue
                 }
-                if line >= top {
-                    // Paused, mpv takes the new sub-pos (player.subtitlePosition) but vo_avfoundation's redraw of the
-                    // paused frame leaves its subtitle layer as it was, the line where it stood before the controls came
-                    // up; it moves as the video plays on. A seek redraws it but loses an embedded cue that began before
-                    // the seek's keyframe.
-                    if paused {
-                        let options = XCTExpectedFailure.Options()
-                        options.isStrict = false
-                        XCTExpectFailure("a paused frame keeps its subtitle where it was drawn", options: options)
-                    }
-                    XCTFail("\(state): the subtitle's bottom (y \(line)) isn't above the controls' top (y \(top))")
+                if line >= top { XCTFail("\(state): the subtitle's bottom (y \(line)) isn't above the controls' top (y \(top))") }
+                if line >= resting {
+                    XCTFail("\(state): the subtitle's bottom stayed at y \(resting) as the controls went and came up (y \(line))")
                 }
             }
         }
