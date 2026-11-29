@@ -1698,7 +1698,7 @@ class AppSession(
         edited = metadata.edited,
         pruneDistantSeasons = appearance.value.tv && platform.lowEndHardware,
         seasonPostersOnTabs = { seasonPostersOnTabs.value },
-        playingKey = { playingKey.value },
+        playingKey = playingKey,
         placeIn = navigator::placeIn,
         requests = Dispatchers.Default,
     )

@@ -90,7 +90,7 @@ class MediaDetailStoreTest {
     private var pruneDistantSeasons = false
 
     /** The global key of the item playing now ([DetailDeps.playingKey]). */
-    private var playing: String? = null
+    private val playing = MutableStateFlow<String?>(null)
 
     /** The client every server resolves to in place of [backend]. */
     private var otherClient: com.edde746.plezy.backend.MediaBackend? = null
@@ -145,7 +145,7 @@ class MediaDetailStoreTest {
             offline = offlineSource,
             edited = edits,
             pruneDistantSeasons = pruneDistantSeasons,
-            playingKey = { playing },
+            playingKey = playing,
         )
         val route = Route.MediaDetail(serverId, id, initialSeasonId = seasonId, initialEpisodeId = episodeId, offline = offline)
         return MediaDetailStore(seed?.let(route::seeded) ?: route, extra(deps), backgroundScope)
@@ -1180,13 +1180,13 @@ class MediaDetailStoreTest {
         val store = store("m")
         runCurrent()
 
-        playing = movie.globalKey
+        playing.value = movie.globalKey
         notifier.notifyProgress(movie, viewOffset = 30_000, duration = 60_000, serverAcknowledged = true)
         runCurrent()
         assertTrue(store.state.value.actions.resume)
         assertEquals(1, reads, "nothing is read again while it plays")
 
-        playing = null
+        playing.value = null
         server = movie.copy(viewCount = 1)
         notifier.notifyProgress(movie, viewOffset = 44_000, duration = 60_000, serverAcknowledged = true)
         runCurrent()
@@ -1211,7 +1211,7 @@ class MediaDetailStoreTest {
         val store = store("show")
         runCurrent()
 
-        playing = third.globalKey
+        playing.value = third.globalKey
         notifier.notifyProgress(third, viewOffset = 20_000, duration = 90_000, serverAcknowledged = true)
         runCurrent()
         assertEquals(1, reads, "nothing is read again while the episode plays")
@@ -1219,7 +1219,7 @@ class MediaDetailStoreTest {
         // The server kept Episode 3 watched (it is short); Episode 2 and Season 2 changed elsewhere meanwhile.
         serverRows = listOf(serverRows[0], second.copy(viewOffsetMs = 45_000), serverRows[2])
         serverSeasons = listOf(season1, s2.copy(leafCount = 2, viewedLeafCount = 2))
-        playing = null
+        playing.value = null
         notifier.notifyProgress(third, viewOffset = 20_000, duration = 90_000, serverAcknowledged = true)
         runCurrent()
         val rows = store.state.value.episodes!!.rows
@@ -1227,6 +1227,34 @@ class MediaDetailStoreTest {
         assertEquals(0.5, rows[1].progress)
         assertTrue(store.state.value.seasons[1].watched)
         assertEquals(0, store.state.value.selectedSeason)
+    }
+
+    @Test
+    fun `a show whose episode turned watched as it played offers the next one once the playback ends`() = runTest {
+        val (first, second) = episodes(s1, 3)
+        // The server's on-deck episode: the one playing until its playback ends.
+        var serverOnDeck = first
+        backend.detail = { _, _ -> ItemWithOnDeck(show, serverOnDeck) }
+        backend.children = { listOf(s1, s2) }
+        backend.childrenPage = { id, _, _ ->
+            val rows = episodes(if (id == "s1") s1 else s2, 3)
+            LibraryPage(rows, rows.size, 0)
+        }
+        val store = store("show")
+        runCurrent()
+        assertEquals("S1E1", store.state.value.actions.playLabel)
+
+        // It crosses into watched as it plays; its last report, once watched, brings no event.
+        playing.value = first.globalKey
+        notifier.notifyWatched(first)
+        runCurrent()
+        assertEquals("S1E1", store.state.value.actions.playLabel, "the server still had it on deck")
+
+        serverOnDeck = second
+        playing.value = null
+        runCurrent()
+        assertEquals("S1E2", store.state.value.actions.playLabel)
+        assertTrue(store.state.value.episodes!!.rows.single { it.onDeck }.id == "s1e2")
     }
 
     @Test
