@@ -3,8 +3,8 @@
 /// Source: lib/i18n
 /// To regenerate, run: `dart run slang`
 ///
-/// Locales: 23
-/// Strings: 53298 (2317 per locale)
+/// Locales: 24
+/// Strings: 55664 (2319 per locale)
 
 // coverage:ignore-file
 // ignore_for_file: type=lint, unused_import
@@ -18,6 +18,7 @@ export 'package:slang_flutter/slang_flutter.dart';
 
 import 'strings_az.g.dart' deferred as l_az;
 import 'strings_bg.g.dart' deferred as l_bg;
+import 'strings_cs.g.dart' deferred as l_cs;
 import 'strings_da.g.dart' deferred as l_da;
 import 'strings_de.g.dart' deferred as l_de;
 import 'strings_es.g.dart' deferred as l_es;
@@ -50,6 +51,7 @@ enum AppLocale with BaseAppLocale<AppLocale, Translations> {
 	en(languageCode: 'en'),
 	az(languageCode: 'az'),
 	bg(languageCode: 'bg'),
+	cs(languageCode: 'cs'),
 	da(languageCode: 'da'),
 	de(languageCode: 'de'),
 	es(languageCode: 'es'),
@@ -104,6 +106,13 @@ enum AppLocale with BaseAppLocale<AppLocale, Translations> {
 			case AppLocale.bg:
 				await l_bg.loadLibrary();
 				return l_bg.TranslationsBg(
+					overrides: overrides,
+					cardinalResolver: cardinalResolver,
+					ordinalResolver: ordinalResolver,
+				);
+			case AppLocale.cs:
+				await l_cs.loadLibrary();
+				return l_cs.TranslationsCs(
 					overrides: overrides,
 					cardinalResolver: cardinalResolver,
 					ordinalResolver: ordinalResolver,
@@ -272,6 +281,12 @@ enum AppLocale with BaseAppLocale<AppLocale, Translations> {
 				);
 			case AppLocale.bg:
 				return l_bg.TranslationsBg(
+					overrides: overrides,
+					cardinalResolver: cardinalResolver,
+					ordinalResolver: ordinalResolver,
+				);
+			case AppLocale.cs:
+				return l_cs.TranslationsCs(
 					overrides: overrides,
 					cardinalResolver: cardinalResolver,
 					ordinalResolver: ordinalResolver,
