@@ -94,6 +94,9 @@ final class RowScrollTests: PlezyUITestCase {
         if card.frame.minX > start - 50 { fail("a sideways scroll over \(row.identifier) left its card at x \(card.frame.minX)") }
         shot("after a sideways scroll")
 
+        // The pointer rests on the row first, as a user's does: the row takes shift and the wheel while hovered.
+        area.hover()
+        sleep(1)
         let sideways = card.frame.minX
         XCUIElement.perform(withKeyModifiers: .shift) { area.scroll(byDeltaX: 0, deltaY: 200) }
         _ = waitUntil(3) { abs(card.frame.minX - sideways) > 50 }

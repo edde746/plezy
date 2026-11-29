@@ -12,8 +12,8 @@ import PlezyKit
 ///   its width, less the fades, so what was faded at that end shows whole;
 /// - a press dragged along it more than `rowDragStart` scrolls it with the pointer, and flings on as the press
 ///   lets go at speed; the press then opens nothing. A press that hardly moves is a click on what it is on;
-/// - a mouse's plain wheel turned over it scrolls the page, never the row; shift and the wheel, and a trackpad's or a
-///   Magic Mouse's swipe, scroll it sideways as macOS does.
+/// - a mouse's plain wheel turned over it scrolls the page, never the row; shift and the wheel (taken sideways where
+///   macOS leaves it vertical), and a trackpad's or a Magic Mouse's swipe, scroll it sideways.
 struct SideScroll<Content: View>: View {
     @ViewBuilder let content: Content
 
@@ -71,8 +71,8 @@ struct RowFade: View {
 }
 
 #if os(macOS)
-/// `SideScroll` on the Mac: the row's scroll view in AppKit (`RowScroller`) scrolled by its buttons and a drag, faded
-/// where more lies past an end.
+/// `SideScroll` on the Mac: the row's scroll view in AppKit (`RowScroller`) scrolled by its buttons, a drag and shift
+/// and the wheel, faded where more lies past an end.
 private struct PointerRow<Content: View>: View {
     let content: Content
 
@@ -101,7 +101,11 @@ private struct PointerRow<Content: View>: View {
                 scroller.page(forward: true, less: 2 * RowFade.width)
             }
         }
-        .onHover { hovered = $0 }
+        .onHover { inside in
+            hovered = inside
+            scroller.followShiftWheel(inside)
+        }
+        .onDisappear { scroller.followShiftWheel(false) }
     }
 
     /// A scroll button inside the row's end, while the pointer is over the row and more of it lies past that end.

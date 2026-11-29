@@ -2,13 +2,14 @@ import AppKit
 import SwiftUI
 
 /// The AppKit scroll view under a row that scrolls sideways (`SideScroll`), scrolled to an offset as SwiftUI can't
-/// before macOS 15: a page at a time by the row's buttons, and along with a drag. A row finds its scroll view through
-/// `RowScrollerAnchor` in its content.
+/// before macOS 15: a page at a time by the row's buttons, along with a drag, and by shift and the wheel. A row finds
+/// its scroll view through `RowScrollerAnchor` in its content.
 @MainActor
 final class RowScroller {
     fileprivate weak var scrollView: NSScrollView?
     /// The offset a drag started from.
     private var dragFrom: CGFloat?
+    private var monitor: Any?
 
     /// Scrolls a page, the visible width `less` the given points (at least half of it), towards the end (`forward`) or
     /// back towards the start, animated.
@@ -33,6 +34,34 @@ final class RowScroller {
         defer { dragFrom = nil }
         guard let from = dragFrom, abs(flingTo - translation) > 1 else { return }
         scroll(to: from - flingTo, duration: Self.flingDuration)
+    }
+
+    /// Takes shift and the wheel over the row (`over`, its hover) to scroll it along; the pointer leaving it, or the row
+    /// going, stops that.
+    func followShiftWheel(_ over: Bool) {
+        if over, monitor == nil {
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                // On the main thread, before the event goes to its window.
+                nonisolated(unsafe) let event = event
+                return MainActor.assumeIsolated { self?.shiftWheel(event) ?? false } ? nil : event
+            }
+        } else if !over, let monitor {
+            NSEvent.removeMonitor(monitor)
+            self.monitor = nil
+        }
+    }
+
+    /// A vertical scroll with shift held over the row scrolls it by as much sideways, up (or away) back towards its
+    /// start. macOS turns a mouse's shift and wheel sideways itself, but not every source's (a synthesized scroll keeps
+    /// it vertical). True where the row took it.
+    private func shiftWheel(_ event: NSEvent) -> Bool {
+        guard let scrollView, let window = scrollView.window, event.window === window,
+              event.modifierFlags.contains(.shift), event.scrollingDeltaX == 0, event.scrollingDeltaY != 0,
+              scrollView.bounds.contains(scrollView.convert(event.locationInWindow, from: nil)) else { return false }
+        // A wheel without precise deltas counts lines.
+        let step = event.hasPreciseScrollingDeltas ? 1 : scrollView.horizontalLineScroll
+        scroll(to: scrollView.contentView.bounds.origin.x - event.scrollingDeltaY * step, duration: 0)
+        return true
     }
 
     /// Scrolls the row to `x`, kept within its content, over `duration` (0: at once), easing out. A scroll started
