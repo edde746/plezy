@@ -358,6 +358,11 @@ class FakeSession(title: String = "Big Buck Bunny") : PlayerSession {
     override suspend fun restoreAfterBackground() {
         restores++
     }
+
+    /** What [finishesIfClosed] answers: the video is past its credits. */
+    var finishes = false
+
+    override fun finishesIfClosed(): Boolean = finishes
 }
 
 /**

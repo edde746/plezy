@@ -55,7 +55,9 @@ class PlayerLifecycleTest {
         val output = PlaybackOutput(player.session.engineState, flowOf(false), FormFactor.TV, flowOf(DeviceSettings.DEFAULT), display, scope.backgroundScope)
         val foreground = MutableStateFlow(true)
         var pictureInPicture = false
-        val lifecycle = PlayerLifecycle(player.store, player.session, controls, output, policy, { pictureInPicture }, foreground, scope.backgroundScope)
+        val lifecycle = PlayerLifecycle(
+            player.store, player.session, controls, output, policy, { pictureInPicture }, player.host::close, foreground, scope.backgroundScope,
+        )
 
         init {
             scope.runCurrent()
@@ -84,6 +86,7 @@ class PlayerLifecycleTest {
 
     private val phone = BackgroundPolicy.of(FormFactor.HANDHELD, appleTv = false, automotive = false)
     private val androidTv = BackgroundPolicy.of(FormFactor.TV, appleTv = false, automotive = false)
+    private val appleTv = BackgroundPolicy.of(FormFactor.TV, appleTv = true, automotive = false)
 
     private fun lifecycleTest(policy: BackgroundPolicy, body: Rig.() -> Unit) = runTest { Rig(this, policy).body() }
 
@@ -215,7 +218,54 @@ class PlayerLifecycleTest {
     }
 
     @Test
-    fun `an apple TV holds starts but never gives the video back`() = lifecycleTest(BackgroundPolicy.of(FormFactor.TV, appleTv = true, automotive = false)) {
+    fun `a TV closes a video left past its credits instead of pausing it`() {
+        for (tv in listOf(androidTv, appleTv)) lifecycleTest(tv) {
+            player.playing(position = 590.0)
+            player.session.finishes = true
+            background()
+            assertEquals(1, player.host.closed, "$tv")
+            assertEquals(emptyList(), player.engine.paused, "$tv")
+            assertFalse(lifecycle.holdsPlayback, "$tv")
+            advance(5 * PlayerLifecycle.SUSPEND_GRACE)
+            assertEquals(0, player.session.suspendCalls, "$tv")
+            back()
+            assertEquals(1, player.host.closed, "$tv")
+            assertEquals(emptyList(), player.engine.paused, "$tv: nothing plays again")
+        }
+    }
+
+    @Test
+    fun `a TV pauses a video left before its credits and plays it again once back`() = lifecycleTest(androidTv) {
+        player.playing(position = 300.0)
+        background()
+        assertEquals(0, player.host.closed)
+        assertEquals(listOf(true), player.engine.paused)
+        back()
+        assertEquals(0, player.host.closed)
+        assertEquals(false, player.engine.paused.last())
+    }
+
+    @Test
+    fun `a phone pauses a video left past its credits`() = lifecycleTest(phone) {
+        player.playing(position = 590.0)
+        player.session.finishes = true
+        background()
+        assertEquals(0, player.host.closed)
+        assertEquals(listOf(true), player.engine.paused)
+    }
+
+    @Test
+    fun `live TV on a TV stays open in the background`() = lifecycleTest(androidTv) {
+        player.sessionInfo { it.copy(live = true) }
+        player.playing(position = 590.0)
+        player.session.finishes = true
+        background()
+        assertEquals(0, player.host.closed)
+        assertEquals(listOf(true), player.engine.paused)
+    }
+
+    @Test
+    fun `an apple TV holds starts but never gives the video back`() = lifecycleTest(appleTv) {
         player.playing()
         background()
         assertTrue(lifecycle.holdsPlayback)
