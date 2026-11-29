@@ -10,6 +10,7 @@ import UIKit
 /// - iPhone: paused, the controls stay up; played again, they hide on their timer.
 /// - iPhone: Previous past 3 s says it restarts the episode, and at the start (paused) plays the episode before.
 /// - iPhone, iPhone Duo and iPad: the picture is centred on the whole screen in every orientation, past the safe area.
+/// - iPhone: over a 2.39:1 picture a subtitle line stays above the controls, playing and paused, in either landscape.
 /// - iPhone (the Duo's narrow landscape): the sleep timer's "Still watching?" card holds its texts whole, clear of the
 ///   centre transport.
 /// - iPhone: locked, a tap shows "Hold to unlock" on a dark pill that reads over the picture; a held finger unlocks.
@@ -41,7 +42,8 @@ final class PlayerBrokenTests: PlezyUITestCase {
     private var testKey: String {
         let keys = [
             "testSkipIntro": "intro", "testSkipCredits": "credits", "testUpNext": "upnext", "testPausedControls": "paused",
-            "testPrevious": "previous", "testPictureIs": "centred", "testWidePicture": "wide", "testStillWatching": "stillwatching",
+            "testPrevious": "previous", "testPictureIs": "centred", "testWidePicture": "wide", "testWideSubtitle": "widesub",
+            "testStillWatching": "stillwatching",
             "testLiveTopBar": "livebar", "testRemoteUpAndDown": "zap", "testShuffled": "shuffle", "testAnimeFrom": "anime",
         ]
         let method = name.split(separator: " ").last.map { String($0.dropLast()) } ?? name
@@ -309,6 +311,107 @@ final class PlayerBrokenTests: PlezyUITestCase {
     /// The app's window as wide as the screen: its first window can be an empty one (the iPad's is 0 × 0).
     private var screenFrame: CGRect {
         app.windows.allElementsBoundByIndex.map(\.frame).max { $0.width < $1.width } ?? .zero
+    }
+
+    /// A phone in either landscape, a 2.39:1 film on a dark ground with one long yellow subtitle line throughout
+    /// (`PLEZY_SUB_URL`, played by `--url`): as the controls come up, playing and paused, the line moves above the bottom
+    /// controls' top (the title's over the timeline): its lowest yellow pixel, read from the screen's pixels. Paused, the
+    /// line can stay where it was drawn (an expected failure, below).
+    func testWideSubtitleStaysAboveTheControls() throws {
+        guard let url = ProcessInfo.processInfo.environment["PLEZY_SUB_URL"], !url.isEmpty else {
+            throw XCTSkip("PLEZY_SUB_URL names a 2.39:1 film with a yellow subtitle line")
+        }
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "a phone's landscape")
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        launchDev(arguments: ["--url", url])
+        require("player.video", timeout: 90, "the player opening on \(url)")
+        continueAfterFailure = true
+        guard waitForFirstFrame() else { return }
+        for (orientation, name) in [(UIDeviceOrientation.landscapeLeft, "landscape left"), (.landscapeRight, "landscape right")] {
+            XCUIDevice.shared.orientation = orientation
+            _ = waitUntil(10) { self.screenFrame.width > self.screenFrame.height }
+            for paused in [false, true] {
+                let state = "\(name) \(paused ? "paused" : "playing")"
+                let wanted = paused ? "Play" : "Pause"
+                raiseControls()
+                if playPauseLabel != wanted { tapControl("player.playPause") }
+                if !waitUntil(5, { self.playPauseLabel == wanted }) { fail("\(state): Play/Pause never read \(wanted): \(stateReading)") }
+                // Playing, the controls hide on their timer; paused, a tap hides them. Either way they come up afresh
+                // with a tap clear of the centre (where Play/Pause comes up under the finger), so the subtitles move
+                // up while the video plays or is paused.
+                if paused {
+                    element("player.video").coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).tap()
+                }
+                if !waitUntil(12, { self.state("controls") == "false" }) { fail("\(state): the controls didn't hide: \(stateReading)") }
+                // The line drawn without the controls before they come up.
+                sleep(1)
+                element("player.video").coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).tap()
+                if !waitUntil(3, { self.state("controls") == "true" }) { fail("\(state): the controls didn't come up: \(stateReading)") }
+                // The lift reaches mpv and its next frame draws it.
+                sleep(1)
+                guard let title = try? element("player.title").snapshot().frame,
+                      let scrub = try? element("player.scrub").snapshot().frame else {
+                    fail("\(state): no player.title or player.scrub with the controls up: \(stateReading)")
+                    continue
+                }
+                let top = min(title.minY, scrub.minY)
+                let line = yellowBottom()
+                shot("\(state) controls up")
+                note("\(state) subtitle", "at \(position()) s, Play/Pause '\(playPauseLabel)': subtitle bottom y=\(line.map { "\($0)" } ?? "none"); "
+                    + "controls top y=\(top) (player.title \(title), player.scrub \(scrub)); "
+                    + "player.subtitlePosition \(reading(element("player.subtitlePosition"))); player.surface \(element("player.surface").frame)")
+                // Read as the controls may be fading out on their timer: absent then.
+                let label = playPauseLabel
+                if !label.isEmpty, label != wanted { fail("\(state): Play/Pause reads '\(label)' as the subtitle is read") }
+                guard let line else {
+                    fail("\(state): no yellow subtitle on the screen")
+                    continue
+                }
+                if line >= top {
+                    // Paused, mpv takes the new sub-pos (player.subtitlePosition) but vo_avfoundation's redraw of the
+                    // paused frame leaves its subtitle layer as it was, the line where it stood before the controls came
+                    // up; it moves as the video plays on. A seek redraws it but loses an embedded cue that began before
+                    // the seek's keyframe.
+                    if paused {
+                        let options = XCTExpectedFailure.Options()
+                        options.isStrict = false
+                        XCTExpectFailure("a paused frame keeps its subtitle where it was drawn", options: options)
+                    }
+                    XCTFail("\(state): the subtitle's bottom (y \(line)) isn't above the controls' top (y \(top))")
+                }
+            }
+        }
+    }
+
+    /// The lowest row (window points) of the screen with a yellow subtitle's pixels in it (red and green alike and over
+    /// 70, blue under a third of red: the controls' scrim dims the yellow), a dozen in the row, searched over the middle
+    /// 60 % of the width; nil without one.
+    private func yellowBottom() -> CGFloat? {
+        let image = Self.upright(XCUIScreen.main.screenshot().image)
+        guard let cgImage = image.cgImage, screenFrame.width > 0 else { return nil }
+        let scale = CGFloat(cgImage.width) / screenFrame.width
+        let width = cgImage.width, height = cgImage.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return nil }
+        for row in stride(from: height - 1, through: 0, by: -1) {
+            var count = 0
+            for column in (width / 5)..<(width * 4 / 5) {
+                let pixel = (row * width + column) * 4
+                let red = Int(bytes[pixel]), green = Int(bytes[pixel + 1]), blue = Int(bytes[pixel + 2])
+                if red > 70, green > 70, abs(red - green) < 40, blue * 3 < red { count += 1 }
+            }
+            if count >= 12 { return CGFloat(row) / scale }
+        }
+        return nil
     }
 
     // MARK: - iPhone (Duo): "Still watching?"
