@@ -49,4 +49,16 @@ class PlexIdentityTest {
         assertEquals("sv", config.copy(token = "tok").headers["X-Plex-Language"])
         assertNull(config.copy(languageCode = "  ").headers["X-Plex-Language"])
     }
+
+    @Test
+    fun `config headers carry the hardware model only when known`() {
+        val config = PlexConfig(
+            baseUrl = "http://s", token = null, clientIdentifier = "cid", version = "2.26.0", platform = "tvOS",
+            device = "Apple TV", model = "AppleTV11,1",
+        )
+        assertEquals("AppleTV11,1", config.headers["X-Plex-Model"])
+        assertEquals("Apple TV", config.headers["X-Plex-Device"])
+        assertNull(config.copy(model = null).headers["X-Plex-Model"])
+        assertEquals("Apple TV", config.copy(model = null).headers["X-Plex-Device"])
+    }
 }

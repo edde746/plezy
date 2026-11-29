@@ -16,6 +16,8 @@ data class PlexConfig(
     val device: String? = null,
     /** Friendly device name, header-sanitized: Plex dashboards and Tautulli show it as the session's player. */
     val deviceName: String? = null,
+    /** Hardware model identifier (`AppleTV11,1`), header-sanitized. */
+    val model: String? = null,
     val machineIdentifier: String? = null,
     val languageCode: String? = null,
 ) {
@@ -27,6 +29,7 @@ data class PlexConfig(
             put("X-Plex-Platform", platform)
             put("X-Plex-Client-Profile-Name", "Generic")
             device?.let { put("X-Plex-Device", it) }
+            model?.let { put("X-Plex-Model", it) }
             deviceName?.let { put("X-Plex-Device-Name", it) }
             put("Accept", "application/json")
             put("Accept-Charset", "utf-8")

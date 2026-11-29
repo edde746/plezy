@@ -255,13 +255,14 @@ final class AppleAppPlatform: @preconcurrency AppPlatform {
         let version = ProcessInfo.processInfo.operatingSystemVersionString
         #if os(macOS)
         return DeviceIdentity(platform: "macOS", platformVersion: version, deviceModel: hardwareModel(),
-                              deviceName: SCDynamicStoreCopyComputerName(nil, nil) as String?, isTv: false)
+                              deviceName: SCDynamicStoreCopyComputerName(nil, nil) as String?, isTv: false,
+                              hardwareModel: nil)
         #elseif os(tvOS)
         return DeviceIdentity(platform: "tvOS", platformVersion: version, deviceModel: "Apple TV",
-                              deviceName: UIDevice.current.name, isTv: true)
+                              deviceName: UIDevice.current.name, isTv: true, hardwareModel: machine())
         #else
         return DeviceIdentity(platform: "iOS", platformVersion: version, deviceModel: UIDevice.current.model,
-                              deviceName: UIDevice.current.name, isTv: false)
+                              deviceName: UIDevice.current.name, isTv: false, hardwareModel: machine())
         #endif
     }
 
@@ -271,12 +272,18 @@ final class AppleAppPlatform: @preconcurrency AppPlatform {
         #if os(macOS)
         return []
         #else
-        var system = utsname()
-        uname(&system)
-        let machine = withUnsafeBytes(of: &system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-        return ["\(device.platform) \(UIDevice.current.systemVersion)", machine]
+        return ["\(device.platform) \(UIDevice.current.systemVersion)", Self.machine()]
         #endif
     }
+
+    #if !os(macOS)
+    /// The machine identifier (`AppleTV11,1`, `iPhone15,2`; `arm64` in the simulator).
+    private static func machine() -> String {
+        var system = utsname()
+        uname(&system)
+        return withUnsafeBytes(of: &system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+    }
+    #endif
 
     #if os(macOS)
     /// The Mac's model identifier (`MacBookPro18,3`); nil when the system doesn't say.

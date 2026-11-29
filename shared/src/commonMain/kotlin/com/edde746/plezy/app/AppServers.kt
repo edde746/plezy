@@ -367,6 +367,7 @@ class AppServers internal constructor(
         platform = device.platform,
         device = device.plexDevice,
         deviceName = device.plexDeviceName,
+        model = device.plexModel,
         languageCode = { plexLanguageCode(InterfaceLocale.tag.value) },
         refreshServers = { accountId -> profiles.refreshPlexServers(accountId) },
     )

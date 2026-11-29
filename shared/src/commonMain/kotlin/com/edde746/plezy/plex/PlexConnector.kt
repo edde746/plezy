@@ -13,8 +13,8 @@ import kotlinx.coroutines.flow.flow
 
 /**
  * The Plex side of the server manager: endpoint races over a server's published connections, clients that identify as
- * this app ([appVersion], [platform], [device], [deviceName], the current [languageCode]) and run their background work
- * in [scope] (the app's main thread), and plex.tv server-list refreshes through [refreshServers].
+ * this app ([appVersion], [platform], [device], [deviceName], [model], the current [languageCode]) and run their
+ * background work in [scope] (the app's main thread), and plex.tv server-list refreshes through [refreshServers].
  */
 class PlexPlatformConnector(
     private val httpClient: HttpClient,
@@ -25,6 +25,7 @@ class PlexPlatformConnector(
     private val platform: String,
     private val device: String?,
     private val deviceName: String?,
+    private val model: String?,
     private val languageCode: () -> String?,
     private val refreshServers: suspend (accountId: String) -> Unit,
 ) : PlexConnector {
