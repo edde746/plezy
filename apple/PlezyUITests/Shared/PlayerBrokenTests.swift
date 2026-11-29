@@ -9,7 +9,7 @@ import UIKit
 ///   75–90 s), Skip Credits over the last episode's credits, up next over the credits of an episode with one after it.
 /// - iPhone: paused, the controls stay up; played again, they hide on their timer.
 /// - iPhone: Previous past 3 s says it restarts the episode, and at the start (paused) plays the episode before.
-/// - iPhone (and the iPhone Duo): the picture keeps clear of the sensor housing, inside the controls' safe area.
+/// - iPhone, iPhone Duo and iPad: the picture is centred on the whole screen in every orientation, past the safe area.
 /// - iPhone (the Duo's narrow landscape): the sleep timer's "Still watching?" card holds its texts whole, clear of the
 ///   centre transport.
 /// - iPhone: locked, a tap shows "Hold to unlock" on a dark pill that reads over the picture; a held finger unlocks.
@@ -41,7 +41,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
     private var testKey: String {
         let keys = [
             "testSkipIntro": "intro", "testSkipCredits": "credits", "testUpNext": "upnext", "testPausedControls": "paused",
-            "testPrevious": "previous", "testPictureKeeps": "housing", "testStillWatching": "stillwatching",
+            "testPrevious": "previous", "testPictureIs": "centred", "testWidePicture": "wide", "testStillWatching": "stillwatching",
             "testLiveTopBar": "livebar", "testRemoteUpAndDown": "zap", "testShuffled": "shuffle", "testAnimeFrom": "anime",
         ]
         let method = name.split(separator: " ").last.map { String($0.dropLast()) } ?? name
@@ -236,47 +236,79 @@ final class PlayerBrokenTests: PlezyUITestCase {
         if !went { XCTFail("Previous at \(atStart) s while paused leaves the player on '\(first)': \(stateReading)") }
     }
 
-    // MARK: - iPhone and Duo: the picture and the sensor housing
+    // MARK: - iPhone, Duo and iPad: the picture centred on the screen
 
-    /// The picture keeps clear of the sensor housing: inside the safe area the controls keep to (`player.bar.top`, 16 pt
-    /// in from it). Either the picture (aspect-fit 16:9 in `player.surface`) lies inside it, or the screen shows black
-    /// beside it, under the housing.
-    func testPictureKeepsClearOfTheSensorHousing() throws {
+    /// The picture is centred on the whole screen, as Apple's player places it (AVPlayerViewController's `videoBounds`):
+    /// `player.surface`, in which the picture is fitted, fills the screen past the safe area at every edge, so a
+    /// picture as wide as the screen runs under a sensor housing at its side. Only the controls keep to the safe area.
+    func testPictureIsCentredOnTheScreen() throws {
         try openEpisode("Maestro Episode 2")
         guard waitForFirstFrame() else { return }
-        // The controls that came up with the player hide on their 5 s timer: let them go and bring them up again, so
-        // their bar is read early in a fresh 5 s, before the shot and the slower reads.
-        _ = waitUntil(12) { self.state("controls") == "false" }
-        raiseControls()
-        guard let bar = try? element("player.bar.top").snapshot().frame else {
-            return fail("no player.bar.top with the controls up: \(stateReading)")
-        }
-        shot("player controls up")
-        let window = app.windows.firstMatch.frame
-        let video = element("player.video").frame
-        let surface = element("player.surface").exists ? element("player.surface").frame : video
-        let safe = CGRect(x: bar.minX - 16, y: window.minY, width: bar.width + 32, height: window.height)
-        let picture = Self.aspectFit(CGSize(width: 16, height: 9), in: surface)
-        let frames = ["player.back", "player.title", "player.scrub", "player.playPause", "player.more"].map { id -> String in
-            guard let found = try? element(id).snapshot() else { return "\(id)=absent" }
-            return "\(id)=\(found.frame)"
-        }
-        note("housing frames", "window=\(window) player.video=\(video) player.surface=\(surface) player.bar.top=\(bar)\n"
-            + "safe area the controls keep to: x \(safe.minX)–\(safe.maxX); 16:9 picture in the surface: \(picture)\n" + frames.joined(separator: "\n"))
+        checkPictureCentred(aspect: CGSize(width: 16, height: 9))
+    }
 
-        _ = waitUntil(12) { self.state("controls") == "false" }
-        // The controls' fade ends before the shot and the pixel reads.
-        sleep(1)
-        shot("player controls down")
-        var black: [String: Double] = [:]
-        if safe.minX > window.minX + 1 { black["leading"] = brightShare(in: CGRect(x: window.minX, y: window.minY, width: safe.minX - window.minX, height: window.height)) }
-        if safe.maxX < window.maxX - 1 { black["trailing"] = brightShare(in: CGRect(x: safe.maxX, y: window.minY, width: window.maxX - safe.maxX, height: window.height)) }
-        note("housing pixels", "share of bright pixels beside the safe area (middle 40 % of the height): \(black)")
-        let pictureInside = picture.minX >= safe.minX - 1 && picture.maxX <= safe.maxX + 1
-        let bandsBlack = black.values.allSatisfy { $0 < 0.02 }
-        if !pictureInside && !bandsBlack {
-            XCTFail("the picture runs past the safe area the controls keep to (x \(safe.minX)–\(safe.maxX)): the 16:9 picture spans x \(picture.minX)–\(picture.maxX) in player.surface \(surface), and the screen beside the safe area shows it (bright share \(black))")
+    /// The same with a 2.39:1 film and a long subtitle line (`PLEZY_WIDE_URL`, played by `--url`): its picture is as
+    /// wide as a landscape phone's screen.
+    func testWidePictureIsCentredOnTheScreen() throws {
+        guard let url = ProcessInfo.processInfo.environment["PLEZY_WIDE_URL"], !url.isEmpty else {
+            throw XCTSkip("PLEZY_WIDE_URL names a 2.39:1 film")
         }
+        if UIDevice.current.userInterfaceIdiom == .phone { XCUIDevice.shared.orientation = .landscapeLeft }
+        launchDev(arguments: ["--url", url])
+        require("player.video", timeout: 90, "the player opening on \(url)")
+        continueAfterFailure = true
+        guard waitForFirstFrame() else { return }
+        checkPictureCentred(aspect: CGSize(width: 2.39, height: 1))
+    }
+
+    /// The playing picture (of `aspect`) in each orientation: a phone in either landscape (the sensor housing at either
+    /// side), an iPad in landscape, then either in portrait with the rotation lock turned off (the options menu's
+    /// Unlock Rotation). `player.surface` fills the screen in each; shots with the controls up and down, and a note of
+    /// the controls' frames. The iPhone Duo (two screens) only in landscape: its cover keeps the player there with the
+    /// rotation lock off.
+    private func checkPictureCentred(aspect: CGSize) {
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        let phone = UIDevice.current.userInterfaceIdiom == .phone
+        let landscape: [(UIDeviceOrientation, String)] = phone
+            ? [(.landscapeLeft, "landscape left"), (.landscapeRight, "landscape right")]
+            : [(.landscapeLeft, "landscape left")]
+        let portrait: [(UIDeviceOrientation, String)] = XCUIScreen.screens.count > 1 ? [] : [(.portrait, "portrait")]
+        for (orientation, name) in landscape + portrait {
+            if orientation == .portrait {
+                tapControl("player.more")
+                if let unlock = menuEntry("Unlock Rotation") { unlock.tap() } else { fail("no Unlock Rotation in the options menu: \(stateReading)") }
+            }
+            XCUIDevice.shared.orientation = orientation
+            if !waitUntil(10, { (self.screenFrame.width > self.screenFrame.height) == orientation.isLandscape }) {
+                fail("\(name): the window never took the orientation's shape: \(screenFrame)")
+            }
+            // The controls that came up with the player or the turn hide on their 5 s timer: let them go and bring them
+            // up again, so they are read early in a fresh 5 s.
+            _ = waitUntil(12) { self.state("controls") == "false" }
+            raiseControls()
+            shot("\(name) controls up")
+            let screen = screenFrame
+            let surface = element("player.surface").frame
+            let picture = Self.aspectFit(aspect, in: surface)
+            let frames = ["player.bar.top", "player.back", "player.title", "player.scrub", "player.playPause", "player.more"].map { id -> String in
+                guard let found = try? element(id).snapshot() else { return "\(id)=absent" }
+                return "\(id)=\(found.frame)"
+            }
+            note("\(name) frames", "screen=\(screen) player.surface=\(surface) picture=\(picture)\n" + frames.joined(separator: "\n"))
+            _ = waitUntil(12) { self.state("controls") == "false" }
+            // The controls' fade ends before the shot.
+            sleep(1)
+            shot("\(name) controls down")
+            let edges = [surface.minX - screen.minX, surface.minY - screen.minY, screen.maxX - surface.maxX, screen.maxY - surface.maxY]
+            if edges.contains(where: { abs($0) > 1 }) {
+                XCTFail("\(name): player.surface \(surface) doesn't fill the screen \(screen), so the picture \(picture) isn't centred on it")
+            }
+        }
+    }
+
+    /// The app's window as wide as the screen: its first window can be an empty one (the iPad's is 0 × 0).
+    private var screenFrame: CGRect {
+        app.windows.allElementsBoundByIndex.map(\.frame).max { $0.width < $1.width } ?? .zero
     }
 
     // MARK: - iPhone (Duo): "Still watching?"
@@ -803,14 +835,6 @@ final class PlayerBrokenTests: PlezyUITestCase {
             drag(frame.midY - view.midY)
         }
         return match.exists ? match : nil
-    }
-
-    /// The share of pixels brighter than a dark grey in `area` (window points) of the screen as the device shows it,
-    /// over the middle 40 % of its height (clear of a letterbox's bars).
-    private func brightShare(in area: CGRect) -> Double {
-        let band = CGRect(x: area.minX, y: area.minY + area.height * 0.3, width: area.width, height: area.height * 0.4)
-        guard let pixels = greys(in: band) else { return 1 }
-        return Double(pixels.reduce(0) { $0 + ($1 > 40 ? 1 : 0) }) / Double(max(pixels.count, 1))
     }
 
     /// The median grey (0–255) of a capsule's inside, `area` in window points, clear of its round ends.
