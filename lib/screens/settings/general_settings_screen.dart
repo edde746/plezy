@@ -140,6 +140,8 @@ class GeneralSettingsScreen extends StatelessWidget {
         return 'Русский';
       case AppLocale.pl:
         return 'Polski';
+      case AppLocale.cs:
+        return 'Čeština';
       case AppLocale.da:
         return 'Dansk';
       case AppLocale.nb:
