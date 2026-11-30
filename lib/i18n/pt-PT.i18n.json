@@ -387,6 +387,8 @@
     "downloadOnWifiOnlyDescription": "Impedir transferências ao usar dados móveis",
     "autoRemoveWatchedDownloads": "Remover automaticamente as transferências vistas",
     "autoRemoveWatchedDownloadsDescription": "Eliminar automaticamente as transferências já vistas",
+    "autoDownloadContinueWatching": "",
+    "autoDownloadContinueWatchingDescription": "",
     "cellularDownloadBlocked": "As transferências estão bloqueadas nos dados móveis. Use Wi-Fi ou altere a definição.",
     "maxVolume": "Volume máximo",
     "maxVolumeDescription": "Permitir aumentar o volume acima de 100% para conteúdos com som baixo",
