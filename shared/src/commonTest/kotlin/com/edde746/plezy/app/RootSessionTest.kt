@@ -32,6 +32,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class RootSessionTest {
     @Test
@@ -153,6 +154,37 @@ class RootSessionTest {
         root.close()
     }
 
+    @Test
+    fun aPlayLinkThatStartsTheAppPlaysOnceTheServersAnswer() = runTest {
+        for (url in listOf("plezy://play?server=machine-1&id=movie-1", "plezy://play?content_id=plezy_machine-1_movie-1")) {
+            val answering = CompletableDeferred<Unit>()
+            val server = JellyfinTestServer(handler = { request ->
+                answering.await()
+                when {
+                    request.path == "/Users/user-1" || request.path == "/Users/Me" ->
+                        FakeResponse(200, """{"Id":"user-1","Name":"edde","Policy":{"IsAdministrator":false}}""")
+                    request.path == "/Users/user-1/Views" ->
+                        FakeResponse(200, """{"Items":[{"Id":"lib-movies","Name":"Movies","CollectionType":"movies","Type":"CollectionFolder"}]}""")
+                    request.path == "/Users/user-1/Items/movie-1" -> FakeResponse(200, """{"Id":"movie-1","Type":"Movie","Name":"Heat","MediaSources":$SOURCES}""")
+                    request.path == "/Items/movie-1/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
+                    else -> FakeResponse(404)
+                }
+            })
+            val platform = FakeAppPlatform()
+            val root = RootSession(signedInGraph(server), platform, Startup(backgroundScope, Duration.ZERO), StandardTestDispatcher(testScheduler))
+            root.openUrl(url)
+            runCurrent()
+            val main = assertIs<RootScreen.Main>(root.screen.value)
+            assertTrue(main.app.profiles.bindState.value.binding, "the servers are still connecting")
+
+            answering.complete(Unit)
+            advanceTimeBy(5.seconds)
+            assertEquals("machine-1:movie-1", main.app.player.value?.request?.globalKey, url)
+            assertEquals(Route.Player, main.app.navigator.backStack.value.last(), url)
+            root.close()
+        }
+    }
+
     /** A graph whose active profile is bound to one Jellyfin user of [server]. */
     private suspend fun TestScope.signedInGraph(server: JellyfinTestServer): AppGraph {
         val data = testData()
@@ -172,5 +204,9 @@ class RootSessionTest {
     fun resetLanguage() {
         InterfaceLocale.setChosen(null)
         InterfaceLocale.setSystemLanguages(listOf("en"))
+    }
+
+    private companion object {
+        const val SOURCES = """[{"Id":"src-1","Container":"mkv","SupportsDirectPlay":true,"MediaStreams":[{"Index":0,"Type":"Video"}]}]"""
     }
 }

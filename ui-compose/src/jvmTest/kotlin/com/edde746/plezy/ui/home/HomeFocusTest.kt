@@ -161,21 +161,23 @@ class HomeFocusTest {
         key(Key.DirectionUp)
         onNodeWithText(LIVE_TV).assertIsFocused()
         key(Key.DirectionRight)
-        onNodeWithText("Movies · Server A").assertIsFocused()
+        onNodeWithText(WATCH_TOGETHER).assertIsFocused()
         key(Key.DirectionDown)
         onNode(card("Alpha")).assertIsFocused()
     }
 
     /**
-     * The libraries follow Live TV in the state's order, a namesake's server named after its title, then Home's other
-     * shortcuts, and the user menu still ends the row; a click on a library opens it.
+     * Watch Together follows Live TV, then the libraries in the state's order, a namesake's server named after its
+     * title, then Home's other shortcuts, and the user menu still ends the row; a click on a library opens it.
      */
     @Test
-    fun theLibrariesFollowLiveTvAndOpenOnClick() = runComposeUiTest {
+    fun watchTogetherAndTheLibrariesFollowLiveTvAndALibraryOpensOnClick() = runComposeUiTest {
         home()
         onNode(card("Alpha")).assertIsFocused()
         key(Key.DirectionUp)
         onNodeWithText(LIVE_TV).assertIsFocused()
+        key(Key.DirectionRight)
+        onNodeWithText(WATCH_TOGETHER).assertIsFocused()
         key(Key.DirectionRight)
         onNodeWithText("Movies · Server A").assertIsFocused()
         key(Key.DirectionRight)
@@ -438,6 +440,7 @@ class HomeFocusTest {
                 ) { memory, below, modifier ->
                     ShortcutRow(memory, shortcutKey("liveTv"), below, modifier) {
                         item { PlezyChip(LIVE_TV, false, {}, Modifier.rememberFocus(memory, shortcutKey("liveTv"))) }
+                        item { PlezyChip(WATCH_TOGETHER, false, {}, Modifier.rememberFocus(memory, shortcutKey("watchTogether"))) }
                         libraryChips(LIBRARIES, memory) { opened += it }
                         item { PlezyChip(DOWNLOADS, false, {}, Modifier.rememberFocus(memory, shortcutKey("downloads"))) }
                         item { PlezyChip(USER_MENU, false, {}, Modifier.rememberFocus(memory, shortcutKey("userMenu"))) }
@@ -461,6 +464,7 @@ class HomeFocusTest {
         const val CONTINUE_WATCHING = "continue_watching"
         const val MARK_WATCHED = "Mark as Watched"
         const val LIVE_TV = "Live TV"
+        const val WATCH_TOGETHER = "Watch Together"
         const val DOWNLOADS = "Downloads"
         const val VIEW_ALL = "View All"
         const val USER_MENU = "maestro"

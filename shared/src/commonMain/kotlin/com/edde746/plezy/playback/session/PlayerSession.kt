@@ -126,6 +126,12 @@ interface PlayerSession {
     fun close()
 
     /**
+     * Closing now would finish the video: [close] would report it watched, an on-demand video shown past its credits
+     * ([pastCredits]). A live stream and a URL's video never finish.
+     */
+    fun finishesIfClosed(): Boolean = false
+
+    /**
      * The viewer answered [SessionInfo.choice] with its option [index]; null dismissed it (Back). The session takes
      * [SessionInfo.choice] away once answered.
      */

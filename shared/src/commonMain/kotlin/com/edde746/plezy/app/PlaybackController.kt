@@ -418,6 +418,7 @@ internal class PlaybackController(
             store, session, controls, output,
             BackgroundPolicy.of(platform.formFactor, platform.appleTv, automotive),
             skipsForPictureInPicture = { store.inPictureInPicture.value || playback.pictureInPictureStarting },
+            close = ::closePlayer,
             foreground = graph.foreground,
             scope = playbackScope,
         )
@@ -638,6 +639,9 @@ internal class PlaybackController(
         stopPlayback(replaced = false)?.join()
         videoSessions.shutdownVideo()
     }
+
+    /** Waits for the last reports of the playbacks that ended. */
+    suspend fun awaitEnded() = videoSessions.awaitRetirements()
 
     /** Ends the playback for good, and any play still opening: the app is closing. */
     fun close() {

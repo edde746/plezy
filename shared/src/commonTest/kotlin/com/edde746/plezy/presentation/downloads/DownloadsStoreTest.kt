@@ -1,5 +1,6 @@
 package com.edde746.plezy.presentation.downloads
 
+import com.edde746.plezy.backend.artworkStorageKey
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.COMPLETED
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.DOWNLOADING
@@ -10,9 +11,16 @@ import com.edde746.plezy.downloads.DownloadProgress
 import com.edde746.plezy.downloads.FakeBackgroundWorkProbe
 import com.edde746.plezy.downloads.diagnostics
 import com.edde746.plezy.downloads.testMediaItem
+import com.edde746.plezy.downloads.writeFile
+import com.edde746.plezy.image.Artwork
+import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.EpisodePosterMode
+import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.SpecialsOrdering
+import com.edde746.plezy.presentation.browse.CardOptions
+import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.servers.FakeOfflineWatchDownloads
 import com.edde746.plezy.servers.FakeWatchClients
 import com.edde746.plezy.servers.InMemoryOfflineWatchQueue
@@ -39,7 +47,7 @@ class DownloadsStoreTest {
         harness?.close()
     }
 
-    private fun TestScope.store(h: ControllerHarness): DownloadsStore {
+    private fun TestScope.store(h: ControllerHarness, cardOptions: () -> CardOptions = { CardOptions() }): DownloadsStore {
         val data = testData()
         val notifier = WatchStateNotifier()
         val clients = FakeWatchClients()
@@ -66,6 +74,7 @@ class DownloadsStoreTest {
             offline = MutableStateFlow(false),
             clientFor = { null },
             serverNameOf = { null },
+            cardOptions = cardOptions,
             dialogs = DownloadDialogs(),
             deletion = SmartDeletion(h.controller),
             parentScope = backgroundScope,
@@ -106,5 +115,44 @@ class DownloadsStoreTest {
 
         val albums = store.state.value.tab?.content as? DownloadsContent.Albums
         assertEquals(setOf("Kept", "Arriving"), albums?.rows?.filterIsInstance<MusicRow.Track>()?.map { it.item.title }?.toSet())
+    }
+
+    @Test
+    fun `an episode card shows its own stored still and labels as the library does and the show poster only under the series mode`() = runTest {
+        val h = ControllerHarness.create().also { harness = it }
+        val plex = testMediaItem(
+            "e1", MediaKind.EPISODE, "plex-srv", title = "Pilot", grandparentId = "show", grandparentTitle = "The Show",
+            parentIndex = 1, index = 1, thumbPath = "/e1/thumb",
+        )
+        val jellyfin = testMediaItem(
+            "e2", MediaKind.EPISODE, "jf-srv", BackendKind.JELLYFIN, title = "Second", grandparentId = "show",
+            grandparentTitle = "The Show", parentIndex = 1, index = 2, thumbPath = "/e2/thumb",
+        )
+        val episodes = listOf(plex, jellyfin).map { it.copy(grandparentThumbPath = "/show/poster") }
+        h.seed(
+            downloads = episodes.associate { it.globalKey to DownloadProgress(it.globalKey, COMPLETED) },
+            metadata = episodes.associateBy { it.globalKey },
+        )
+        // The artwork files a completed download stored: the episode's still and the show's poster.
+        fun stored(episode: MediaItem, path: String) =
+            h.dms.storage.getArtworkPathFromThumb(ServerId(episode.serverId!!), artworkStorageKey(path)).also { writeFile(it) }
+        var options = CardOptions()
+        val store = store(h) { options }
+
+        for (episode in episodes) {
+            val still = stored(episode, episode.thumbPath!!)
+            val poster = stored(episode, "/show/poster")
+            options = CardOptions(EpisodePosterMode.EPISODE_THUMBNAIL)
+            val card = store.card(episode)
+            assertEquals(CardShape.WIDE, card.shape, "${episode.backend}")
+            assertEquals(Artwork.fixed(still), card.artwork, "${episode.backend}")
+            assertEquals("The Show", card.title, "${episode.backend}")
+            assertEquals("S1 E${episode.index} · ${episode.title}", card.caption, "${episode.backend}")
+            options = CardOptions(EpisodePosterMode.SERIES_POSTER, showEpisodeNumber = false)
+            val posterCard = store.card(episode)
+            assertEquals(CardShape.POSTER, posterCard.shape, "${episode.backend}")
+            assertEquals(Artwork.fixed(poster), posterCard.artwork, "${episode.backend}")
+            assertEquals("S1 · ${episode.title}", posterCard.caption, "${episode.backend}")
+        }
     }
 }

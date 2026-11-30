@@ -9,12 +9,13 @@ import UIKit
 ///   75–90 s), Skip Credits over the last episode's credits, up next over the credits of an episode with one after it.
 /// - iPhone: paused, the controls stay up; played again, they hide on their timer.
 /// - iPhone: Previous past 3 s says it restarts the episode, and at the start (paused) plays the episode before.
-/// - iPhone (and the iPhone Duo): the picture keeps clear of the sensor housing, inside the controls' safe area.
+/// - iPhone, iPhone Duo and iPad: the picture is centred on the whole screen in every orientation, past the safe area.
+/// - iPhone: over a 2.39:1 picture a subtitle line stays above the controls, playing and paused, in either landscape.
 /// - iPhone (the Duo's narrow landscape): the sleep timer's "Still watching?" card holds its texts whole, clear of the
 ///   centre transport.
 /// - iPhone: locked, a tap shows "Hold to unlock" on a dark pill that reads over the picture; a held finger unlocks.
 /// - Mac: the Live TV player's top bar shows no ghost "Plezy" under the channel's title.
-/// - Apple TV: Up and Down on the remote zap the live channels.
+/// - Apple TV: Down on the remote with the live controls down shows them on the same channel; their Next changes it.
 /// - Apple TV: Skip Intro goes while a panel is open and is back as it closes.
 /// - iPhone and the Mac: a shuffled movie library and Yume Anime's first episode from Continue Watching offer Next.
 ///
@@ -41,8 +42,9 @@ final class PlayerBrokenTests: PlezyUITestCase {
     private var testKey: String {
         let keys = [
             "testSkipIntro": "intro", "testSkipCredits": "credits", "testUpNext": "upnext", "testPausedControls": "paused",
-            "testPrevious": "previous", "testPictureKeeps": "housing", "testStillWatching": "stillwatching",
-            "testLiveTopBar": "livebar", "testRemoteUpAndDown": "zap", "testShuffled": "shuffle", "testAnimeFrom": "anime",
+            "testPrevious": "previous", "testPictureIs": "centred", "testWidePicture": "wide", "testWideSubtitle": "widesub",
+            "testStillWatching": "stillwatching",
+            "testLiveTopBar": "livebar", "testRemoteDownShows": "zap", "testShuffled": "shuffle", "testAnimeFrom": "anime",
         ]
         let method = name.split(separator: " ").last.map { String($0.dropLast()) } ?? name
         return keys.first { method.hasPrefix($0.key) }?.value ?? method
@@ -236,47 +238,174 @@ final class PlayerBrokenTests: PlezyUITestCase {
         if !went { XCTFail("Previous at \(atStart) s while paused leaves the player on '\(first)': \(stateReading)") }
     }
 
-    // MARK: - iPhone and Duo: the picture and the sensor housing
+    // MARK: - iPhone, Duo and iPad: the picture centred on the screen
 
-    /// The picture keeps clear of the sensor housing: inside the safe area the controls keep to (`player.bar.top`, 16 pt
-    /// in from it). Either the picture (aspect-fit 16:9 in `player.surface`) lies inside it, or the screen shows black
-    /// beside it, under the housing.
-    func testPictureKeepsClearOfTheSensorHousing() throws {
+    /// The picture is centred on the whole screen, as Apple's player places it (AVPlayerViewController's `videoBounds`):
+    /// `player.surface`, in which the picture is fitted, fills the screen past the safe area at every edge, so a
+    /// picture as wide as the screen runs under a sensor housing at its side. Only the controls keep to the safe area.
+    func testPictureIsCentredOnTheScreen() throws {
         try openEpisode("Maestro Episode 2")
         guard waitForFirstFrame() else { return }
-        // The controls that came up with the player hide on their 5 s timer: let them go and bring them up again, so
-        // their bar is read early in a fresh 5 s, before the shot and the slower reads.
-        _ = waitUntil(12) { self.state("controls") == "false" }
-        raiseControls()
-        guard let bar = try? element("player.bar.top").snapshot().frame else {
-            return fail("no player.bar.top with the controls up: \(stateReading)")
-        }
-        shot("player controls up")
-        let window = app.windows.firstMatch.frame
-        let video = element("player.video").frame
-        let surface = element("player.surface").exists ? element("player.surface").frame : video
-        let safe = CGRect(x: bar.minX - 16, y: window.minY, width: bar.width + 32, height: window.height)
-        let picture = Self.aspectFit(CGSize(width: 16, height: 9), in: surface)
-        let frames = ["player.back", "player.title", "player.scrub", "player.playPause", "player.more"].map { id -> String in
-            guard let found = try? element(id).snapshot() else { return "\(id)=absent" }
-            return "\(id)=\(found.frame)"
-        }
-        note("housing frames", "window=\(window) player.video=\(video) player.surface=\(surface) player.bar.top=\(bar)\n"
-            + "safe area the controls keep to: x \(safe.minX)–\(safe.maxX); 16:9 picture in the surface: \(picture)\n" + frames.joined(separator: "\n"))
+        checkPictureCentred(aspect: CGSize(width: 16, height: 9))
+    }
 
-        _ = waitUntil(12) { self.state("controls") == "false" }
-        // The controls' fade ends before the shot and the pixel reads.
-        sleep(1)
-        shot("player controls down")
-        var black: [String: Double] = [:]
-        if safe.minX > window.minX + 1 { black["leading"] = brightShare(in: CGRect(x: window.minX, y: window.minY, width: safe.minX - window.minX, height: window.height)) }
-        if safe.maxX < window.maxX - 1 { black["trailing"] = brightShare(in: CGRect(x: safe.maxX, y: window.minY, width: window.maxX - safe.maxX, height: window.height)) }
-        note("housing pixels", "share of bright pixels beside the safe area (middle 40 % of the height): \(black)")
-        let pictureInside = picture.minX >= safe.minX - 1 && picture.maxX <= safe.maxX + 1
-        let bandsBlack = black.values.allSatisfy { $0 < 0.02 }
-        if !pictureInside && !bandsBlack {
-            XCTFail("the picture runs past the safe area the controls keep to (x \(safe.minX)–\(safe.maxX)): the 16:9 picture spans x \(picture.minX)–\(picture.maxX) in player.surface \(surface), and the screen beside the safe area shows it (bright share \(black))")
+    /// The same with a 2.39:1 film and a long subtitle line (`PLEZY_WIDE_URL`, played by `--url`): its picture is as
+    /// wide as a landscape phone's screen.
+    func testWidePictureIsCentredOnTheScreen() throws {
+        guard let url = ProcessInfo.processInfo.environment["PLEZY_WIDE_URL"], !url.isEmpty else {
+            throw XCTSkip("PLEZY_WIDE_URL names a 2.39:1 film")
         }
+        if UIDevice.current.userInterfaceIdiom == .phone { XCUIDevice.shared.orientation = .landscapeLeft }
+        launchDev(arguments: ["--url", url])
+        require("player.video", timeout: 90, "the player opening on \(url)")
+        continueAfterFailure = true
+        guard waitForFirstFrame() else { return }
+        checkPictureCentred(aspect: CGSize(width: 2.39, height: 1))
+    }
+
+    /// The playing picture (of `aspect`) in each orientation: a phone in either landscape (the sensor housing at either
+    /// side), an iPad in landscape, then either in portrait with the rotation lock turned off (the options menu's
+    /// Unlock Rotation). `player.surface` fills the screen in each; shots with the controls up and down, and a note of
+    /// the controls' frames. The iPhone Duo (two screens) only in landscape: its cover keeps the player there with the
+    /// rotation lock off.
+    private func checkPictureCentred(aspect: CGSize) {
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        let phone = UIDevice.current.userInterfaceIdiom == .phone
+        let landscape: [(UIDeviceOrientation, String)] = phone
+            ? [(.landscapeLeft, "landscape left"), (.landscapeRight, "landscape right")]
+            : [(.landscapeLeft, "landscape left")]
+        let portrait: [(UIDeviceOrientation, String)] = XCUIScreen.screens.count > 1 ? [] : [(.portrait, "portrait")]
+        for (orientation, name) in landscape + portrait {
+            if orientation == .portrait {
+                tapControl("player.more")
+                if let unlock = menuEntry("Unlock Rotation") { unlock.tap() } else { fail("no Unlock Rotation in the options menu: \(stateReading)") }
+            }
+            XCUIDevice.shared.orientation = orientation
+            if !waitUntil(10, { (self.screenFrame.width > self.screenFrame.height) == orientation.isLandscape }) {
+                fail("\(name): the window never took the orientation's shape: \(screenFrame)")
+            }
+            // The controls that came up with the player or the turn hide on their 5 s timer: let them go and bring them
+            // up again, so they are read early in a fresh 5 s.
+            _ = waitUntil(12) { self.state("controls") == "false" }
+            raiseControls()
+            shot("\(name) controls up")
+            let screen = screenFrame
+            let surface = element("player.surface").frame
+            let picture = Self.aspectFit(aspect, in: surface)
+            let frames = ["player.bar.top", "player.back", "player.title", "player.scrub", "player.playPause", "player.more"].map { id -> String in
+                guard let found = try? element(id).snapshot() else { return "\(id)=absent" }
+                return "\(id)=\(found.frame)"
+            }
+            note("\(name) frames", "screen=\(screen) player.surface=\(surface) picture=\(picture)\n" + frames.joined(separator: "\n"))
+            _ = waitUntil(12) { self.state("controls") == "false" }
+            // The controls' fade ends before the shot.
+            sleep(1)
+            shot("\(name) controls down")
+            let edges = [surface.minX - screen.minX, surface.minY - screen.minY, screen.maxX - surface.maxX, screen.maxY - surface.maxY]
+            if edges.contains(where: { abs($0) > 1 }) {
+                XCTFail("\(name): player.surface \(surface) doesn't fill the screen \(screen), so the picture \(picture) isn't centred on it")
+            }
+        }
+    }
+
+    /// The app's window as wide as the screen: its first window can be an empty one (the iPad's is 0 × 0).
+    private var screenFrame: CGRect {
+        app.windows.allElementsBoundByIndex.map(\.frame).max { $0.width < $1.width } ?? .zero
+    }
+
+    /// A phone in either landscape, a 2.39:1 film on a dark ground with one long yellow subtitle line throughout
+    /// (`PLEZY_SUB_URL`, played by `--url`): as the controls go and come up again, playing and paused, the line moves
+    /// down and then above the bottom controls' top (the title's over the timeline): its lowest yellow pixel, read from
+    /// the screen's pixels. Paused, each move is a redraw of the same frame.
+    func testWideSubtitleStaysAboveTheControls() throws {
+        guard let url = ProcessInfo.processInfo.environment["PLEZY_SUB_URL"], !url.isEmpty else {
+            throw XCTSkip("PLEZY_SUB_URL names a 2.39:1 film with a yellow subtitle line")
+        }
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "a phone's landscape")
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        launchDev(arguments: ["--url", url])
+        require("player.video", timeout: 90, "the player opening on \(url)")
+        continueAfterFailure = true
+        guard waitForFirstFrame() else { return }
+        for (orientation, name) in [(UIDeviceOrientation.landscapeLeft, "landscape left"), (.landscapeRight, "landscape right")] {
+            XCUIDevice.shared.orientation = orientation
+            _ = waitUntil(10) { self.screenFrame.width > self.screenFrame.height }
+            for paused in [false, true] {
+                let state = "\(name) \(paused ? "paused" : "playing")"
+                let wanted = paused ? "Play" : "Pause"
+                raiseControls()
+                if playPauseLabel != wanted { tapControl("player.playPause") }
+                if !waitUntil(5, { self.playPauseLabel == wanted }) { fail("\(state): Play/Pause never read \(wanted): \(stateReading)") }
+                // Playing, the controls hide on their timer; paused, a tap hides them. Either way they come up afresh
+                // with a tap clear of the centre (where Play/Pause comes up under the finger), so the subtitles move
+                // up while the video plays or is paused.
+                if paused {
+                    element("player.video").coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).tap()
+                }
+                if !waitUntil(12, { self.state("controls") == "false" }) { fail("\(state): the controls didn't hide: \(stateReading)") }
+                // The line drawn without the controls before they come up.
+                sleep(1)
+                let resting = yellowBottom()
+                element("player.video").coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).tap()
+                if !waitUntil(3, { self.state("controls") == "true" }) { fail("\(state): the controls didn't come up: \(stateReading)") }
+                // The lift reaches mpv and its next frame draws it.
+                sleep(1)
+                guard let title = try? element("player.title").snapshot().frame,
+                      let scrub = try? element("player.scrub").snapshot().frame else {
+                    fail("\(state): no player.title or player.scrub with the controls up: \(stateReading)")
+                    continue
+                }
+                let top = min(title.minY, scrub.minY)
+                let line = yellowBottom()
+                shot("\(state) controls up")
+                note("\(state) subtitle", "at \(position()) s, Play/Pause '\(playPauseLabel)': subtitle bottom y=\(line.map { "\($0)" } ?? "none") "
+                    + "(y=\(resting.map { "\($0)" } ?? "none") without the controls); "
+                    + "controls top y=\(top) (player.title \(title), player.scrub \(scrub)); "
+                    + "player.subtitlePosition \(reading(element("player.subtitlePosition"))); player.surface \(element("player.surface").frame)")
+                // Read as the controls may be fading out on their timer: absent then.
+                let label = playPauseLabel
+                if !label.isEmpty, label != wanted { fail("\(state): Play/Pause reads '\(label)' as the subtitle is read") }
+                guard let line, let resting else {
+                    fail("\(state): no yellow subtitle on the screen")
+                    continue
+                }
+                if line >= top { XCTFail("\(state): the subtitle's bottom (y \(line)) isn't above the controls' top (y \(top))") }
+                if line >= resting {
+                    XCTFail("\(state): the subtitle's bottom stayed at y \(resting) as the controls went and came up (y \(line))")
+                }
+            }
+        }
+    }
+
+    /// The lowest row (window points) of the screen with a yellow subtitle's pixels in it (red and green alike and over
+    /// 70, blue under a third of red: the controls' scrim dims the yellow), a dozen in the row, searched over the middle
+    /// 60 % of the width; nil without one.
+    private func yellowBottom() -> CGFloat? {
+        let image = Self.upright(XCUIScreen.main.screenshot().image)
+        guard let cgImage = image.cgImage, screenFrame.width > 0 else { return nil }
+        let scale = CGFloat(cgImage.width) / screenFrame.width
+        let width = cgImage.width, height = cgImage.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return nil }
+        for row in stride(from: height - 1, through: 0, by: -1) {
+            var count = 0
+            for column in (width / 5)..<(width * 4 / 5) {
+                let pixel = (row * width + column) * 4
+                let red = Int(bytes[pixel]), green = Int(bytes[pixel + 1]), blue = Int(bytes[pixel + 2])
+                if red > 70, green > 70, abs(red - green) < 40, blue * 3 < red { count += 1 }
+            }
+            if count >= 12 { return CGFloat(row) / scale }
+        }
+        return nil
     }
 
     // MARK: - iPhone (Duo): "Still watching?"
@@ -401,9 +530,9 @@ final class PlayerBrokenTests: PlezyUITestCase {
     #if os(tvOS)
     // MARK: - Apple TV: zapping
 
-    /// The first channel tuned, the controls gone down: Up zaps to another channel (the video's label, the channel,
-    /// changes), Down zaps back.
-    func testRemoteUpAndDownZapLiveChannels() throws {
+    /// The first channel tuned, the controls gone down: Down only shows the controls, the channel (the video's label)
+    /// unchanged; the controls' Next then changes it.
+    func testRemoteDownShowsLiveControlsAndNextZaps() throws {
         launchDev(arguments: ["--dev-server", Self.server, "--dev-open", "live_tv"])
         continueAfterFailure = true
         let channel = require("livetv.guide.channel.0", timeout: 90, "the guide's channels")
@@ -425,22 +554,32 @@ final class PlayerBrokenTests: PlezyUITestCase {
         _ = waitUntil(20) { self.state("controls") == "false" }
         shot("live controls down")
         note("live tuned", "video '\(tuned)'; \(stateReading)")
+        XCUIRemote.shared.press(.down)
+        let shown = waitUntil(5) { self.state("controls") == "true" }
+        // A zap would have retuned by now.
+        sleep(3)
+        shot("live after down")
+        note("live after down", "video '\(video.label)' (was '\(tuned)'); \(stateReading)")
+        if !shown { XCTFail("Down with the controls down leaves them down: \(stateReading)") }
+        if video.label != tuned { XCTFail("Down changed the channel from '\(tuned)' to '\(video.label)'") }
+        let next = require("player.next", timeout: 5, "the controls' Next")
         XCUIRemote.shared.press(.up)
+        for _ in 0..<8 where !tvHasFocus(next) {
+            XCUIRemote.shared.press(.right)
+            _ = waitUntil(1) { self.tvHasFocus(next) }
+        }
+        for _ in 0..<8 where !tvHasFocus(next) {
+            XCUIRemote.shared.press(.left)
+            _ = waitUntil(1) { self.tvHasFocus(next) }
+        }
+        if !tvHasFocus(next) { return fail("Next takes no focus: \(stateReading)") }
+        XCUIRemote.shared.press(.select)
         let zapped = waitUntil(15) { !video.label.isEmpty && video.label != tuned }
         // The new channel's picture settles before the shot.
         sleep(2)
-        shot("live after up")
-        note("live after up", "video '\(video.label)' (was '\(tuned)'); title \(element("player.title").exists ? element("player.title").label : "absent"); \(stateReading)")
-        if !zapped { XCTFail("Up with the controls down leaves the channel at '\(tuned)': \(stateReading)") }
-        let up = video.label
-        _ = waitUntil(20) { self.state("controls") == "false" }
-        XCUIRemote.shared.press(.down)
-        let back = waitUntil(15) { video.label != up }
-        // The new channel's picture settles before the shot.
-        sleep(2)
-        shot("live after down")
-        note("live after down", "video '\(video.label)' (after Up '\(up)', first '\(tuned)'); \(stateReading)")
-        if !back { XCTFail("Down leaves the channel at '\(up)': \(stateReading)") }
+        shot("live after next")
+        note("live after next", "video '\(video.label)' (was '\(tuned)'); \(stateReading)")
+        if !zapped { XCTFail("Next leaves the channel at '\(tuned)': \(stateReading)") }
     }
 
     private func tvHasFocus(_ target: XCUIElement) -> Bool {
@@ -803,14 +942,6 @@ final class PlayerBrokenTests: PlezyUITestCase {
             drag(frame.midY - view.midY)
         }
         return match.exists ? match : nil
-    }
-
-    /// The share of pixels brighter than a dark grey in `area` (window points) of the screen as the device shows it,
-    /// over the middle 40 % of its height (clear of a letterbox's bars).
-    private func brightShare(in area: CGRect) -> Double {
-        let band = CGRect(x: area.minX, y: area.minY + area.height * 0.3, width: area.width, height: area.height * 0.4)
-        guard let pixels = greys(in: band) else { return 1 }
-        return Double(pixels.reduce(0) { $0 + ($1 > 40 ? 1 : 0) }) / Double(max(pixels.count, 1))
     }
 
     /// The median grey (0–255) of a capsule's inside, `area` in window points, clear of its round ends.

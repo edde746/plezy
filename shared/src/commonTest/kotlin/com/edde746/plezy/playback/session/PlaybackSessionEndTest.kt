@@ -179,6 +179,25 @@ class PlaybackSessionEndTest {
     }
 
     @Test
+    fun `an episode finishes if closed only from its credits`() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            val episode = episode("e2", 2, durationMs = 90_000)
+            backend.extras = PlaybackExtras(emptyList(), listOf(MediaMarker(1, MediaMarker.CREDITS, 75_000, 90_000)))
+            play(episode)
+            open(90.0)
+            at(60.0)
+            idle()
+            assertFalse(session.finishesIfClosed())
+            at(76.0)
+            idle()
+            assertTrue(session.finishesIfClosed())
+            session.close()
+            idle()
+            assertFalse(session.finishesIfClosed(), "a closed session finishes nothing")
+        }
+    }
+
+    @Test
     fun `a pick of another queue entry plays it`() = runTest {
         with(rig(BackendKind.JELLYFIN)) {
             val first = episode("e1", 1)

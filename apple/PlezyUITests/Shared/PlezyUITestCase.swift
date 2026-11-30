@@ -79,12 +79,13 @@ class PlezyUITestCase: XCTestCase {
     /// Launches a `--dev` session (an in-memory database), with this device's `settings` (`--dev-setting
     /// <key>=<value>`, e.g. `enable_hardware_decoding=false`) after the run's own (`harnessSettings`), in `languages` (most
     /// preferred first: `["fr"]`) where given, else the run's (`languages`), and with `arguments` (DEBUG builds' launch
-    /// arguments) last. The test server's watch state of the item it plays (`--dev-play`) starts at the item's start in
-    /// the class's first test and goes back as it was when the class ends (`WatchStateRestore`).
-    func launchDev(settings: [String] = [], languages: [String]? = nil, arguments extra: [String] = []) {
+    /// arguments) last. The test server's watch state of the item it plays (`--dev-play`) starts at `seconds` into the
+    /// item (its start by default) in the class's first test and goes back as it was when the class ends
+    /// (`WatchStateRestore`).
+    func launchDev(settings: [String] = [], languages: [String]? = nil, arguments extra: [String] = [], playFrom seconds: Int = 0) {
         var arguments = ["--dev"]
         for setting in Self.harnessSettings + settings { arguments += ["--dev-setting", setting] }
-        if let failure = WatchStateRestore.keep(extra) { fail(failure) }
+        if let failure = WatchStateRestore.keep(extra, from: seconds) { fail(failure) }
         launch(arguments + extra, languages: languages)
     }
 

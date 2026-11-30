@@ -190,9 +190,8 @@ final class LiveTvTests: PlezyUITestCase {
         Thread.sleep(forTimeInterval: 5)
         shot("livetv playing")
 
-        // The next channel: Shift+N (next episode, the next channel live) on the Mac. The live controls have no next
-        // button on any device, as Plezy's never had: elsewhere the zap comes from the OS media controls, which a UI
-        // test can't press.
+        // The next channel: Shift+N (next episode, the next channel live) on the Mac. The controls' Next does the same
+        // on every device (Apple TV's walk: PlayerBrokenTests).
         #if os(macOS)
         app.typeKey("n", modifierFlags: [.shift])
         let zapped = NSPredicate(format: "label != %@", tuned)

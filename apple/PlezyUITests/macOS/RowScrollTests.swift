@@ -6,6 +6,8 @@ import XCTest
 /// - Hovered, the row shows › (`row.forward`) and no ‹ (`row.back`) at its start; › scrolls it by about its width and
 ///   brings ‹; at its end › goes, and ‹ scrolls it back to its start, where ‹ goes.
 /// - A press dragged along the row scrolls it and opens no card; a click on a card opens it.
+/// - The plain wheel over the row scrolls the page and leaves the row where it is; a sideways scroll, and shift and the
+///   wheel, scroll the row.
 final class RowScrollTests: PlezyUITestCase {
     func testButtonsPageTheRowAndHideAtItsEnds() throws {
         let (row, card) = try homeRow()
@@ -71,6 +73,35 @@ final class RowScrollTests: PlezyUITestCase {
         card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).click()
         require("detail.screen", timeout: 30, "a click on \(name)'s card opens its detail")
         shot("a click opens the card")
+    }
+
+    func testPlainWheelScrollsThePageAndSidewaysScrollsTheRow() throws {
+        let (row, card) = try homeRow()
+        let area = row.scrollViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let start = card.frame.minX
+        let top = card.frame.minY
+        // Either way: the page may stand at its top or its end.
+        for deltaY: CGFloat in [-80, 80] where abs(card.frame.minY - top) < 10 {
+            area.scroll(byDeltaX: 0, deltaY: deltaY)
+            sleep(1)
+        }
+        if abs(card.frame.minY - top) < 10 { fail("the wheel over \(row.identifier) left the page where it was") }
+        if abs(card.frame.minX - start) > 1 { fail("the wheel over \(row.identifier) moved it from x \(start) to \(card.frame.minX)") }
+        shot("after the wheel over the row")
+
+        area.scroll(byDeltaX: -200, deltaY: 0)
+        _ = waitUntil(3) { card.frame.minX < start - 50 }
+        if card.frame.minX > start - 50 { fail("a sideways scroll over \(row.identifier) left its card at x \(card.frame.minX)") }
+        shot("after a sideways scroll")
+
+        // The pointer rests on the row first, as a user's does: the row takes shift and the wheel while hovered.
+        area.hover()
+        sleep(1)
+        let sideways = card.frame.minX
+        XCUIElement.perform(withKeyModifiers: .shift) { area.scroll(byDeltaX: 0, deltaY: 200) }
+        _ = waitUntil(3) { abs(card.frame.minX - sideways) > 50 }
+        if abs(card.frame.minX - sideways) < 50 { fail("shift and the wheel over \(row.identifier) left its card at x \(card.frame.minX)") }
+        shot("after shift and the wheel")
     }
 
     // MARK: - Steps

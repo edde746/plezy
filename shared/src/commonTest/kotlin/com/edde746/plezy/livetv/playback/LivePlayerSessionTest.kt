@@ -206,7 +206,7 @@ class LivePlayerSessionTest {
         val rig = Rig(this)
         rig.session
         var info = rig.session.info.value
-        assertFalse(info.episode, "live shows no previous and next buttons; the keys still zap")
+        assertFalse(info.episode, "a channel is no episode: its buttons are plain Previous and Next")
         assertEquals(false, info.hasPreviousEpisode)
         assertEquals("Channel 6", info.nextEpisode?.title)
 

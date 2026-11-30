@@ -354,17 +354,17 @@ internal object PlayerStates {
     }
 
     /**
-     * The previous and next buttons, for an episode and for every item of a queue: with the queue holding the item
-     * playing ([SessionInfo.queue]), each is on while the queue lists an entry that way, so the buttons and the queue
+     * The previous and next buttons, for an episode, a live channel and each item of a queue: with the queue holding
+     * the item playing ([SessionInfo.queue]), each is on while the queue lists an entry that way, so the buttons and the queue
      * shown never disagree; without one (a download played offline, a live channel) the session's own lookup decides
      * ([SessionInfo.hasPreviousEpisode], [SessionInfo.nextEpisode]). Both off where this device may not change what
      * plays ([canChange]), and while an item opens ([SessionInfo.resolving]): the session takes no other item then, so
      * neither looks live while it would do nothing. Previous, on, restarts what plays once [positionSeconds] is past the
-     * first seconds ([shouldRestartBeforePreviousItem]). Null for a video alone.
+     * first seconds ([shouldRestartBeforePreviousItem]), never live. Null for a video alone.
      */
     fun episodeButtons(info: SessionInfo, canChange: Boolean, positionSeconds: Double): EpisodeButtons? {
         val current = info.queue.indexOfFirst { it.current }
-        if (!info.episode && current < 0) return null
+        if (!info.episode && !info.live && current < 0) return null
         if (!canChange || info.resolving) return EpisodeButtons(previous = false, next = false, episode = info.episode)
         val before = if (current < 0) info.hasPreviousEpisode else current > 0
         val next = if (current < 0) info.nextEpisode != null else current < info.queue.lastIndex

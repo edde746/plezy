@@ -340,7 +340,7 @@ class AppSession(
 
     /** Downloads' store, kept with its route; null without downloads. */
     fun downloadsStore(): DownloadsStore? = downloads?.let { d ->
-        navigator.retain(Route.Downloads, "downloads", { d.downloadsStore(scope) }, DownloadsStore::release)
+        navigator.retain(Route.Downloads, "downloads", { d.downloadsStore(scope) { cardOptions.value } }, DownloadsStore::release)
     }
 
     /** The sync rules screen's store, kept while its route is on a stack; null without downloads. */
@@ -1209,6 +1209,14 @@ class AppSession(
         scope.launch {
             graph.foreground.drop(1).filter { it }.collect { mutableDiscover.value.onAppResumed(platform.formFactor != FormFactor.DESKTOP) }
         }
+        // The player closed while the app is away (a TV leaving a video past its credits): once its last reports are
+        // in, Continue Watching refreshes, so the TV's home screen moves on before the app is back.
+        scope.launch {
+            playbacks.active.drop(1).filter { it == null && !graph.foreground.value }.collect {
+                playbacks.awaitEnded()
+                mutableDiscover.value.refreshContinueWatching()
+            }
+        }
     }
 
     /** Home's store, kept while its route is on a stack; null for another route. */
@@ -1690,7 +1698,7 @@ class AppSession(
         edited = metadata.edited,
         pruneDistantSeasons = appearance.value.tv && platform.lowEndHardware,
         seasonPostersOnTabs = { seasonPostersOnTabs.value },
-        playingKey = { playingKey.value },
+        playingKey = playingKey,
         placeIn = navigator::placeIn,
         requests = Dispatchers.Default,
     )

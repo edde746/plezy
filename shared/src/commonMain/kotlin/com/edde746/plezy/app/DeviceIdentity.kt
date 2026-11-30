@@ -15,6 +15,8 @@ import com.edde746.plezy.plex.sanitizeHeaderValue
  * @param deviceName the device's own, usually user-given, name (Android's Device name, a computer's name); null when
  *   unknown. It may hold characters no HTTP header takes: [plexDeviceName] is the header-safe form.
  * @param isTv an Android TV, Fire TV or Apple TV.
+ * @param hardwareModel the machine identifier that tells apart models [deviceModel] names alike (`AppleTV11,1` for an
+ *   Apple TV 4K, `iPhone15,2`): Plex's `X-Plex-Model`; null where the platform has none to add.
  */
 data class DeviceIdentity(
     val platform: String,
@@ -22,9 +24,13 @@ data class DeviceIdentity(
     val deviceModel: String?,
     val deviceName: String?,
     val isTv: Boolean,
+    val hardwareModel: String? = null,
 ) {
     /** [deviceModel] as Plex's `X-Plex-Device` header carries it; null when nothing usable remains. */
     val plexDevice: String? get() = sanitizeHeaderValue(deviceModel)
+
+    /** [hardwareModel] as Plex's `X-Plex-Model` header carries it; null when nothing usable remains. */
+    val plexModel: String? get() = sanitizeHeaderValue(hardwareModel)
 
     /** [deviceName] as Plex's `X-Plex-Device-Name` header carries it; null when nothing usable remains. */
     val plexDeviceName: String? get() = sanitizeHeaderValue(deviceName)

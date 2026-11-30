@@ -1300,6 +1300,12 @@ class PlaybackSession(
         decide(file, SimulatedHttpError.cause(status), SimulatedHttpError.of(status))
     }
 
+    override fun finishesIfClosed(): Boolean {
+        val file = file ?: return false
+        return !closed && file.rendered && !mutableInfo.value.live &&
+            pastCredits(currentItemSeconds(), itemDuration(mutableEngineState.value, file), segmentsCreditsStart()?.let { it / 1000.0 })
+    }
+
     override fun close() {
         if (closed) return
         val file = file
@@ -1307,9 +1313,7 @@ class PlaybackSession(
         // Left from its credits (or past 90% without them) the item is finished, as an advance from there finishes it:
         // its end is reported, since the servers mark played only past their own threshold and keep a resume point.
         val duration = file?.let { itemDuration(mutableEngineState.value, it) } ?: 0.0
-        val finished = file?.rendered == true && !mutableInfo.value.live &&
-            pastCredits(playhead, duration, segmentsCreditsStart()?.let { it / 1000.0 })
-        val position = if (finished) duration else playhead
+        val position = if (finishesIfClosed()) duration else playhead
         val tracker = tracker
         file?.let { trackStop(trackedNow(it)) }
         closed = true

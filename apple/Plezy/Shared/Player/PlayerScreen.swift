@@ -94,15 +94,11 @@ struct PlayerScreen: View {
                     .accessibilityHidden(true)
             }
             #endif
+            // The picture is centred on the whole screen, past the safe area at every edge, as the system's player
+            // places it: a picture as wide as the screen runs under an iPhone's sensor housing at its side. Only the
+            // controls over it keep to the safe area.
             VideoSurfaceHost(surface: playback.surface)
-                #if os(iOS)
-                // The picture keeps clear of what the safe area holds at the sides, an iPhone's sensor housing in
-                // landscape (the iPhone Duo's cover wider than the picture's bars), as the controls over it do; along the
-                // top and bottom it runs to the edges.
-                .ignoresSafeArea(edges: .vertical)
-                #else
                 .ignoresSafeArea()
-                #endif
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { surfaceFrame = $0 }
             // Its taps seek on the side of the screen they land on, in every language, as the timeline runs.
             #if os(macOS)

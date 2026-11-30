@@ -5,6 +5,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.joinAll
 
 /**
  * The video playback of the app, one at a time: the session playing registers its [register] owner as it starts, and
@@ -54,6 +55,11 @@ class VideoSessions {
         val waits = retirements.toList() + listOfNotNull(shutdown?.let { stop -> async { stop() } })
         waits.awaitAll()
         Unit
+    }
+
+    /** Waits for the sessions that ended: every pending retirement, however it ends. */
+    suspend fun awaitRetirements() {
+        retirements.toList().joinAll()
     }
 
     /**
