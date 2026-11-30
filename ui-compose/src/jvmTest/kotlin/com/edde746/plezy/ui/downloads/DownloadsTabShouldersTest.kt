@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.edde746.plezy.model.EpisodePosterMode
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.downloads.DownloadsTab
 import com.edde746.plezy.presentation.downloads.DownloadsUiState
@@ -101,7 +102,7 @@ class DownloadsTabShouldersTest {
                                 PlezyButton("Navigation", {}, Modifier.focusRequester(navigation))
                                 DownloadsContentView(
                                     DownloadsUiState(selected = selected),
-                                    { downloadCard(it, null) },
+                                    { downloadCard(it, null, EpisodePosterMode.EPISODE_THUMBNAIL) },
                                     { null },
                                     { null },
                                     DownloadsScreenActions(select = { selected = it }),

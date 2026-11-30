@@ -27,6 +27,7 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.EpisodePosterMode
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
@@ -70,7 +71,7 @@ class DownloadsScreenFocusTest {
     fun retryFailedShowsOnlyWhileADownloadFailedAndHandsFocusToSyncRules() = runComposeUiTest {
         val failed = DownloadsUiState(retryFailed = true)
         var state by androidx.compose.runtime.mutableStateOf(failed)
-        setContent { frame { DownloadsContentView(state, { downloadCard(it, null) }, { null }, { null }, actions) } }
+        setContent { frame { DownloadsContentView(state, { downloadCard(it, null, EpisodePosterMode.EPISODE_THUMBNAIL) }, { null }, { null }, actions) } }
                 onAllNodesWithText(DownloadsTab.MUSIC.label)[0].requestFocus()
         onRoot().performKeyInput { pressKey(Key.DirectionRight) }
         onNodeWithContentDescription(failed.retryFailedLabel).assertIsFocused()
@@ -141,7 +142,7 @@ class DownloadsScreenFocusTest {
     )
 
     private fun ComposeUiTest.screen(state: DownloadsUiState, list: Boolean = false) = setContent {
-        frame(list) { DownloadsContentView(state, { downloadCard(it, null) }, { null }, { null }, actions) }
+        frame(list) { DownloadsContentView(state, { downloadCard(it, null, EpisodePosterMode.EPISODE_THUMBNAIL) }, { null }, { null }, actions) }
     }
 
     @androidx.compose.runtime.Composable

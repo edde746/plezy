@@ -15,6 +15,7 @@ import com.edde746.plezy.downloads.DownloadsController
 import com.edde746.plezy.downloads.LibraryDownloadedVideoSource
 import com.edde746.plezy.downloads.LocalPath
 import com.edde746.plezy.downloads.TaskDownloader
+import com.edde746.plezy.model.EpisodePosterMode
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
@@ -220,8 +221,8 @@ class AppDownloads internal constructor(
         }
     }
 
-    /** The Downloads screen's store; [DownloadsStore.release] it when the screen goes. */
-    fun downloadsStore(parentScope: CoroutineScope): DownloadsStore = DownloadsStore(
+    /** The Downloads screen's store, its episode cards in [episodePosterMode]; [DownloadsStore.release] it when the screen goes. */
+    fun downloadsStore(parentScope: CoroutineScope, episodePosterMode: () -> EpisodePosterMode): DownloadsStore = DownloadsStore(
         controller = controller,
         prefs = data.libraryPrefs,
         warning = warning,
@@ -230,6 +231,7 @@ class AppDownloads internal constructor(
         offline = servers.offlineMode.isOffline,
         clientFor = { serverId -> ServerId.tryParse(serverId)?.let(servers.manager::client) },
         serverNameOf = ::serverName,
+        episodePosterMode = episodePosterMode,
         dialogs = dialogs,
         deletion = deletion,
         parentScope = parentScope,

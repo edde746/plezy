@@ -8,10 +8,11 @@ import com.edde746.plezy.presentation.browse.placeholderKind
 import com.edde746.plezy.presentation.browse.MediaCardUi
 
 /**
- * A downloaded [item] as the Downloads screen's card: its stored artwork ([artworkPath], a local file), the watch
- * badges from its offline watch state, an episode's "S1 E4" caption, a title's year, a folder's item count.
+ * A downloaded [item] as the Downloads screen's card: its stored artwork ([artworkPath], a local file) in the shape
+ * [episodePosterMode] gives it (an episode's 16:9 still under the episode-thumbnail mode, as the library shows it), the
+ * watch badges from its offline watch state, an episode's "S1 E4" caption, a title's year, a folder's item count.
  */
-fun downloadCard(item: MediaItem, artworkPath: String?, folderCount: Int? = null): MediaCardUi {
+fun downloadCard(item: MediaItem, artworkPath: String?, episodePosterMode: EpisodePosterMode, folderCount: Int? = null): MediaCardUi {
     val caption = when {
         item.isEpisode -> listOfNotNull(
             item.grandparentTitle,
@@ -27,7 +28,7 @@ fun downloadCard(item: MediaItem, artworkPath: String?, folderCount: Int? = null
         id = item.globalKey,
         title = item.displayTitle,
         caption = caption,
-        shape = com.edde746.plezy.presentation.layout.CardShape.valueOf(item.cardShape(EpisodePosterMode.SERIES_POSTER).name),
+        shape = com.edde746.plezy.presentation.layout.CardShape.valueOf(item.cardShape(episodePosterMode).name),
         placeholder = placeholderKind(item.kind),
         artwork = Artwork.fixed(artworkPath),
         watched = item.isWatched && unwatched == 0 && !item.isDownloadsFolder,
