@@ -103,8 +103,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         view.showsVerticalScrollIndicator = false
         view.showsHorizontalScrollIndicator = false
         view.alwaysBounceVertical = true
-        // A card is a button: a tap opens it, not a selection.
-        view.allowsSelection = false
+        // A card is a button: a tap opens it, not a selection (`shouldSelectItemAt`).
         view.delegate = self
         view.prefetchDataSource = self
         view.accessibilityIdentifier = "libraries.grid"
@@ -404,6 +403,20 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         )
     }
 
+    // MARK: Taps
+
+    /// A `PosterCell` is pressed through the collection's own touches, which give way to a long press's menu and a
+    /// drag's scroll: highlighted while its artwork is held, opened by a tap there, never selected. The hosted cards
+    /// take their touches themselves.
+    func collectionView(_ collectionView: UICollectionView, shouldHighlightItemAt indexPath: IndexPath) -> Bool {
+        collectionView.cellForItem(at: indexPath) is PosterCell
+    }
+
+    func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
+        if let cell = collectionView.cellForItem(at: indexPath) as? PosterCell, cell.touchedArtwork { cell.onOpen?() }
+        return false
+    }
+
     // MARK: Menus
 
     /// A card's shared item menu, read as the long press (or a secondary click) on its artwork opens it, from what is
@@ -606,9 +619,6 @@ private final class CardCollectionView: UICollectionView {
     /// None: the bars' room is the content inset (the props' safe area). A cell under the bars would take their safe
     /// area into its hosted card, which then sits below them, over the next row, and makes a list row that much taller.
     override var safeAreaInsets: UIEdgeInsets { .zero }
-
-    /// A drag that starts on a card's artwork (`PosterCell`'s button) scrolls the grid, as it does from a hosted card.
-    override func touchesShouldCancel(in view: UIView) -> Bool { true }
 
     override func layoutSubviews() {
         super.layoutSubviews()

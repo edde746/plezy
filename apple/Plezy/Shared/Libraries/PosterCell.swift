@@ -12,10 +12,12 @@ import UIKit
 /// it, hosted (`CardMarks`, `ArtworkPlaceholder`) on the cards that have them. Under it the title and the caption, one
 /// line each (two at the accessibility text sizes; the title on the grid's lines where it gives more), their room kept.
 ///
-/// The artwork is the card's button: a tap, a click or a keyboard's Return opens it (`onOpen`); it dims while pressed,
-/// shows the focus ring under a keyboard's focus and the pointer's effect on iPad. The title opens its link
-/// (`MediaCardUi.titleLink`) with a tap, underlined and highlighted under the pointer. To accessibility the card is the
-/// artwork's element, `card.<id>`: the title, the card's state, and "View details" where the title links.
+/// The artwork is the card's button: a tap or a click on it opens it (`onOpen`; the collection's own touches, so a long
+/// press opens the card's menu and a drag scrolls, `CardCollection`), as does a keyboard's Return or a controller's
+/// press while it has their focus; it dims while pressed, shows the focus ring under a keyboard's focus and the
+/// pointer's effect on iPad. The title opens its link (`MediaCardUi.titleLink`) with a tap, underlined and highlighted
+/// under the pointer. To accessibility the card is the artwork's element, `card.<id>`: the title, the card's state,
+/// and "View details" where the title links.
 ///
 /// Cards it doesn't draw (a blurred still, a caption with its own link) stay `PosterCard`s (`CardCollection.drawsPlain`).
 final class PosterCell: UICollectionViewCell {
@@ -25,6 +27,8 @@ final class PosterCell: UICollectionViewCell {
         let aspect: CGFloat
         let titleGap: CGFloat
         let titleLines: Int
+        /// The height the title keeps however short it is: its lines' as the hosted card's text reserves them (`room`).
+        let titleRoom: CGFloat
         let accessibilitySize: Bool
         let titleFont: UIFont
         let captionFont: UIFont
@@ -54,6 +58,7 @@ final class PosterCell: UICollectionViewCell {
                 size: 0
             )
             captionFont = .preferredFont(forTextStyle: .caption1, compatibleWith: traits)
+            titleRoom = Self.room(lines: max(accessibilitySize ? 2 : 1, titleLines), size: values.dynamicTypeSize)
             titleColor = UIColor(Palette.onBackground)
             captionColor = UIColor(Palette.onSurfaceVariant)
             surface = UIColor(Palette.surfaceContainerHighest)
@@ -67,15 +72,37 @@ final class PosterCell: UICollectionViewCell {
 
         var artworkSize: CGSize { CGSize(width: width, height: width / aspect) }
 
-        /// What tells two looks apart (the theme's colours, the text size, the display).
-        var key: [AnyHashable] { [titleFont, captionFont, titleColor, captionColor, surface, ring, displayScale] }
+        /// The height `PosterCard`'s title reserves for `lines` lines at a text size, measured once from its own text.
+        @MainActor
+        private static func room(lines: Int, size: DynamicTypeSize) -> CGFloat {
+            let key = RoomKey(lines: lines, size: size)
+            if let room = rooms[key] { return room }
+            let text = Text(verbatim: "X").font(PosterCard.titleFont).lineLimit(lines, reservesSpace: true).dynamicTypeSize(size)
+            let room = UIHostingController(rootView: text).sizeThatFits(in: CGSize(width: 1000, height: CGFloat.greatestFiniteMagnitude)).height
+            rooms[key] = room
+            return room
+        }
+
+        private struct RoomKey: Hashable {
+            let lines: Int
+            let size: DynamicTypeSize
+        }
+
+        @MainActor private static var rooms: [RoomKey: CGFloat] = [:]
+
+        /// What tells two looks apart (the theme's colours, the text size and lines, the display).
+        var key: [AnyHashable] { [titleFont, captionFont, titleColor, captionColor, surface, ring, displayScale, titleLines, accessibilitySize] }
     }
 
     /// Opens the card; told whether the artwork has a keyboard's (or a controller's) focus.
-    var onOpen: (() -> Void)?
+    var onOpen: (() -> Void)? {
+        didSet { face.open = onOpen }
+    }
     var onFocus: ((Bool) -> Void)?
+    /// The touch that went down on the cell went down on the artwork: a tap on it opens the card.
+    private(set) var touchedArtwork = false
 
-    private let button = ArtworkButton()
+    private let face = ArtworkFace()
     private let artwork = UIView()
     private let image = UIImageView()
     private var overlay: (UIView & UIContentView)?
@@ -96,19 +123,18 @@ final class PosterCell: UICollectionViewCell {
         image.clipsToBounds = true
         image.accessibilityIgnoresInvertColors = true
         artwork.addSubview(image)
-        button.addSubview(artwork)
-        button.dims = artwork
-        button.addAction(UIAction { [weak self] _ in self?.onOpen?() }, for: .primaryActionTriggered)
-        button.focusChanged = { [weak self] focused in self?.onFocus?(focused) }
+        face.addSubview(artwork)
+        face.dims = artwork
+        face.focusChanged = { [weak self] focused in self?.onFocus?(focused) }
         for label in [title, caption] {
             label.lineBreakMode = .byTruncatingTail
             label.isAccessibilityElement = false
             contentView.addSubview(label)
         }
-        contentView.addSubview(button)
+        contentView.addSubview(face)
         title.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(openTitle)))
         title.addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(hoverTitle)))
-        accessibilityElements = [button]
+        accessibilityElements = [face]
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -123,8 +149,8 @@ final class PosterCell: UICollectionViewCell {
         artwork.backgroundColor = style.surface
         artwork.layer.cornerRadius = circular ? min(size.width, size.height) / 2 : Radius.medium
         artwork.layer.cornerCurve = circular ? .circular : .continuous
-        button.ring(color: style.ring, radius: circular ? size.height / 2 : Radius.medium)
-        button.hoverStyle = UIHoverStyle(shape: circular ? .capsule : .rect(cornerRadius: Radius.medium))
+        face.ring(color: style.ring, radius: circular ? size.height / 2 : Radius.medium)
+        face.hoverStyle = UIHoverStyle(shape: circular ? .capsule : .rect(cornerRadius: Radius.medium))
 
         let lines = style.accessibilitySize ? 2 : 1
         title.numberOfLines = max(lines, style.titleLines)
@@ -141,12 +167,12 @@ final class PosterCell: UICollectionViewCell {
         title.isUserInteractionEnabled = linked
         title.hoverStyle = linked ? UIHoverStyle(effect: .highlight, shape: .rect) : nil
 
-        button.isAccessibilityElement = true
-        button.accessibilityLabel = card.title
-        button.accessibilityValue = card.accessibilityState
-        button.accessibilityIdentifier = "card.\(card.id)"
-        button.accessibilityTraits = .button
-        button.accessibilityCustomActions = linked
+        face.isAccessibilityElement = true
+        face.accessibilityLabel = card.title
+        face.accessibilityValue = card.accessibilityState
+        face.accessibilityIdentifier = "card.\(card.id)"
+        face.accessibilityTraits = .button
+        face.accessibilityCustomActions = linked
             ? [UIAccessibilityCustomAction(name: T.shared.mediaMenu.viewDetails) { [weak self] _ in self?.openTitle() ?? false }]
             : nil
 
@@ -162,6 +188,17 @@ final class PosterCell: UICollectionViewCell {
         super.prepareForReuse()
         onOpen = nil
         onFocus = nil
+        touchedArtwork = false
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        touchedArtwork = touches.first.map { face.bounds.contains($0.location(in: face)) } ?? false
+        super.touchesBegan(touches, with: event)
+    }
+
+    /// The collection highlights the cell under a touch: the artwork dims where the touch is on it.
+    override var isHighlighted: Bool {
+        didSet { face.pressed = isHighlighted && touchedArtwork }
     }
 
     // MARK: Artwork
@@ -242,20 +279,22 @@ final class PosterCell: UICollectionViewCell {
         super.layoutSubviews()
         guard let style else { return }
         let size = style.artworkSize
-        button.frame = CGRect(origin: .zero, size: size)
-        artwork.frame = button.bounds
+        face.frame = CGRect(origin: .zero, size: size)
+        artwork.frame = face.bounds
         image.frame = artwork.bounds
         overlay?.frame = artwork.bounds
-        // Each label's room is its lines' (kept for a shorter text), the text at its top, as wide as its words.
+        // The title's room is its lines' (kept for a shorter title), each text at the top of its room, as wide as its
+        // words: its frame the text's own rect, which the label draws in full (a frame cut to its lines' height drops
+        // a line).
         let rtl = effectiveUserInterfaceLayoutDirection == .rightToLeft
+        let bounds = CGRect(x: 0, y: 0, width: size.width, height: .greatestFiniteMagnitude)
         var y = size.height + style.titleGap
-        for (label, gap) in [(title, CGFloat(2)), (caption, CGFloat(0))] {
-            let room = label.font.lineHeight * CGFloat(label.numberOfLines)
-            let fits = label.sizeThatFits(CGSize(width: size.width, height: room))
-            let frame = CGSize(width: min(ceil(fits.width), size.width), height: min(fits.height, room))
+        for (label, room) in [(title, style.titleRoom + 2), (caption, 0)] {
+            let text = label.textRect(forBounds: bounds, limitedToNumberOfLines: label.numberOfLines)
+            let frame = CGSize(width: min(ceil(text.width), size.width), height: text.height)
             let top = (y * style.displayScale).rounded() / style.displayScale
             label.frame = CGRect(x: rtl ? size.width - frame.width : 0, y: top, width: frame.width, height: frame.height)
-            y += room + gap
+            y += room
         }
     }
 
@@ -276,14 +315,20 @@ final class PosterCell: UICollectionViewCell {
     }
 }
 
-/// The card's artwork as its button: dims while pressed; under a keyboard's focus the white ring of `focusRing`,
-/// 3 points out and 2 wide, instead of the system's halo.
-private final class ArtworkButton: UIButton {
+/// The card's artwork as its button, its touches the cell's: dims while pressed; a keyboard's Return or Space or a
+/// controller's press opens the card while it has their focus, which draws the white ring of `focusRing`, 3 points
+/// out and 2 wide; VoiceOver's activation opens it too.
+private final class ArtworkFace: UIView {
+    var open: (() -> Void)?
     var focusChanged: ((Bool) -> Void)?
     /// What dims while pressed: the artwork with its marks.
     weak var dims: UIView?
+    var pressed = false {
+        didSet { dims?.alpha = pressed ? 0.7 : 1 }
+    }
     private let ringLayer = CAShapeLayer()
     private var radius: CGFloat = 0
+    private static let keys: Set<UIKeyboardHIDUsage> = [.keyboardReturnOrEnter, .keyboardSpacebar, .keypadEnter]
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -302,10 +347,6 @@ private final class ArtworkButton: UIButton {
         setNeedsLayout()
     }
 
-    override var isHighlighted: Bool {
-        didSet { dims?.alpha = isHighlighted ? 0.7 : 1 }
-    }
-
     override var canBecomeFocused: Bool { true }
 
     override func layoutSubviews() {
@@ -318,7 +359,34 @@ private final class ArtworkButton: UIButton {
     override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
         super.didUpdateFocus(in: context, with: coordinator)
         ringLayer.isHidden = !isFocused
+        if !isFocused { pressed = false }
         focusChanged?(isFocused)
+    }
+
+    private func activates(_ presses: Set<UIPress>) -> Bool {
+        presses.contains { press in press.type == .select || press.key.map { Self.keys.contains($0.keyCode) } == true }
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard isFocused, activates(presses) else { return super.pressesBegan(presses, with: event) }
+        pressed = true
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard pressed, activates(presses) else { return super.pressesEnded(presses, with: event) }
+        pressed = false
+        open?()
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        pressed = false
+        super.pressesCancelled(presses, with: event)
+    }
+
+    override func accessibilityActivate() -> Bool {
+        guard let open else { return false }
+        open()
+        return true
     }
 }
 #endif
