@@ -33,6 +33,17 @@ class EpisodeButtonsTest {
     }
 
     @Test
+    fun aLiveChannelHasBothAndTheyChangeTheChannel() = playerTest {
+        sessionInfo { it.copy(live = true, nextEpisode = NextEpisode("Channel 6", null), hasPreviousEpisode = true) }
+        playing(position = 30.0)
+        assertEquals(EpisodeButtons(previous = true, next = true, episode = false), state.episodes, "Previous never restarts live")
+        dispatch(PlayerCommand.NextEpisode)
+        dispatch(PlayerCommand.PreviousEpisode)
+        assertEquals(1, session.nextEpisodes)
+        assertEquals(1, session.previousEpisodes)
+    }
+
+    @Test
     fun withNothingBeforePreviousIsStillRestartPastTheFirstSeconds() = playerTest {
         sessionInfo { it.copy(episode = true, nextEpisode = next) }
         playing(position = 7.0)

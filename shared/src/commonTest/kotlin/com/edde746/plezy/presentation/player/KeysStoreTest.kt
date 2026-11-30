@@ -208,7 +208,7 @@ class KeysStoreTest {
     }
 
     @Test
-    fun channelKeysZapLiveChannelsAndOnATvSoDoUpAndDownWithTheControlsDown() = playerTest(InputProfile.TV) {
+    fun channelKeysZapLiveChannelsAndUpAndDownOnlyShowTheControls() = playerTest(InputProfile.TV) {
         sessionInfo { it.copy(live = true, nextEpisode = NextEpisode("Plezy Two", null), hasPreviousEpisode = true) }
         playing()
         advance(10.seconds)
@@ -219,13 +219,13 @@ class KeysStoreTest {
         assertTrue(remote(InputKey.CHANNEL_DOWN))
         assertEquals(1, session.previousEpisodes)
         dispatch(PlayerCommand.HideControls)
-        assertTrue(remote(InputKey.UP))
-        assertEquals(2, session.nextEpisodes)
-        dispatch(PlayerCommand.HideControls)
         assertTrue(remote(InputKey.DOWN))
-        assertEquals(2, session.previousEpisodes)
-        remote(InputKey.UP)
-        assertEquals(2, session.nextEpisodes, "with the controls up Up moves between them")
+        assertTrue(state.controlsVisible, "Down shows the controls")
+        dispatch(PlayerCommand.HideControls)
+        assertTrue(remote(InputKey.UP))
+        assertTrue(state.controlsVisible, "Up shows the controls")
+        assertEquals(1, session.nextEpisodes, "Up never changes the channel")
+        assertEquals(1, session.previousEpisodes, "Down never changes the channel")
     }
 
     @Test

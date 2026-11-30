@@ -15,7 +15,7 @@ import UIKit
 ///   centre transport.
 /// - iPhone: locked, a tap shows "Hold to unlock" on a dark pill that reads over the picture; a held finger unlocks.
 /// - Mac: the Live TV player's top bar shows no ghost "Plezy" under the channel's title.
-/// - Apple TV: Up and Down on the remote zap the live channels.
+/// - Apple TV: Down on the remote with the live controls down shows them on the same channel; their Next changes it.
 /// - Apple TV: Skip Intro goes while a panel is open and is back as it closes.
 /// - iPhone and the Mac: a shuffled movie library and Yume Anime's first episode from Continue Watching offer Next.
 ///
@@ -44,7 +44,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
             "testSkipIntro": "intro", "testSkipCredits": "credits", "testUpNext": "upnext", "testPausedControls": "paused",
             "testPrevious": "previous", "testPictureIs": "centred", "testWidePicture": "wide", "testWideSubtitle": "widesub",
             "testStillWatching": "stillwatching",
-            "testLiveTopBar": "livebar", "testRemoteUpAndDown": "zap", "testShuffled": "shuffle", "testAnimeFrom": "anime",
+            "testLiveTopBar": "livebar", "testRemoteDownShows": "zap", "testShuffled": "shuffle", "testAnimeFrom": "anime",
         ]
         let method = name.split(separator: " ").last.map { String($0.dropLast()) } ?? name
         return keys.first { method.hasPrefix($0.key) }?.value ?? method
@@ -530,9 +530,9 @@ final class PlayerBrokenTests: PlezyUITestCase {
     #if os(tvOS)
     // MARK: - Apple TV: zapping
 
-    /// The first channel tuned, the controls gone down: Up zaps to another channel (the video's label, the channel,
-    /// changes), Down zaps back.
-    func testRemoteUpAndDownZapLiveChannels() throws {
+    /// The first channel tuned, the controls gone down: Down only shows the controls, the channel (the video's label)
+    /// unchanged; the controls' Next then changes it.
+    func testRemoteDownShowsLiveControlsAndNextZaps() throws {
         launchDev(arguments: ["--dev-server", Self.server, "--dev-open", "live_tv"])
         continueAfterFailure = true
         let channel = require("livetv.guide.channel.0", timeout: 90, "the guide's channels")
@@ -554,22 +554,32 @@ final class PlayerBrokenTests: PlezyUITestCase {
         _ = waitUntil(20) { self.state("controls") == "false" }
         shot("live controls down")
         note("live tuned", "video '\(tuned)'; \(stateReading)")
+        XCUIRemote.shared.press(.down)
+        let shown = waitUntil(5) { self.state("controls") == "true" }
+        // A zap would have retuned by now.
+        sleep(3)
+        shot("live after down")
+        note("live after down", "video '\(video.label)' (was '\(tuned)'); \(stateReading)")
+        if !shown { XCTFail("Down with the controls down leaves them down: \(stateReading)") }
+        if video.label != tuned { XCTFail("Down changed the channel from '\(tuned)' to '\(video.label)'") }
+        let next = require("player.next", timeout: 5, "the controls' Next")
         XCUIRemote.shared.press(.up)
+        for _ in 0..<8 where !tvHasFocus(next) {
+            XCUIRemote.shared.press(.right)
+            _ = waitUntil(1) { self.tvHasFocus(next) }
+        }
+        for _ in 0..<8 where !tvHasFocus(next) {
+            XCUIRemote.shared.press(.left)
+            _ = waitUntil(1) { self.tvHasFocus(next) }
+        }
+        if !tvHasFocus(next) { return fail("Next takes no focus: \(stateReading)") }
+        XCUIRemote.shared.press(.select)
         let zapped = waitUntil(15) { !video.label.isEmpty && video.label != tuned }
         // The new channel's picture settles before the shot.
         sleep(2)
-        shot("live after up")
-        note("live after up", "video '\(video.label)' (was '\(tuned)'); title \(element("player.title").exists ? element("player.title").label : "absent"); \(stateReading)")
-        if !zapped { XCTFail("Up with the controls down leaves the channel at '\(tuned)': \(stateReading)") }
-        let up = video.label
-        _ = waitUntil(20) { self.state("controls") == "false" }
-        XCUIRemote.shared.press(.down)
-        let back = waitUntil(15) { video.label != up }
-        // The new channel's picture settles before the shot.
-        sleep(2)
-        shot("live after down")
-        note("live after down", "video '\(video.label)' (after Up '\(up)', first '\(tuned)'); \(stateReading)")
-        if !back { XCTFail("Down leaves the channel at '\(up)': \(stateReading)") }
+        shot("live after next")
+        note("live after next", "video '\(video.label)' (was '\(tuned)'); \(stateReading)")
+        if !zapped { XCTFail("Next leaves the channel at '\(tuned)': \(stateReading)") }
     }
 
     private func tvHasFocus(_ target: XCUIElement) -> Bool {
