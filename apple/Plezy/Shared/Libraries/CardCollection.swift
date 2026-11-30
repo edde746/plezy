@@ -3,11 +3,12 @@ import PlezyKit
 import SwiftUI
 import UIKit
 
-/// A library's grid or list on iPhone and iPad (`LibraryPagedGrid`): a collection view whose cells host the SwiftUI
-/// cards (`PosterCard`, `MediaListRow`, a `BlankCard` until the item loads), reused as the grid scrolls, so a scroll
-/// builds no new card views, and UIKit prepares the next cells ahead of the frame that shows them. The cells are keyed
-/// by their items' ids (an unloaded slot, or a second copy of an item, by its index): a refetch that moves an item
-/// moves its cell, and one that changes an item redraws its cell.
+/// A library's grid or list on iPhone and iPad (`LibraryPagedGrid`): a collection view whose cells show the cards, the
+/// grid's as UIKit cells (`PosterCell`), the list's rows and the blank cards until an item loads as hosted SwiftUI
+/// (`MediaListRow`, `BlankCard`, and `PosterCard` for the cards `PosterCell` doesn't draw), reused as the grid
+/// scrolls, so a scroll builds no new card views, and UIKit prepares the next cells ahead of the frame that shows them.
+/// The cells are keyed by their items' ids (an unloaded slot, or a second copy of an item, by its index): a refetch that
+/// moves an item moves its cell, and one that changes an item redraws its cell.
 ///
 /// Grid: `cells`' columns at the leading margin, the rows `cells.spacing` × 1.5 apart and `cardHeight` tall; list: the
 /// rows as tall as each needs. `margins` around the items, `safeArea` above and below them: the collection reaches up
@@ -64,6 +65,8 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     private var dataSource: UICollectionViewDiffableDataSource<Int, CardCellID>?
     private var props: CardCollection?
     private var environment: CardEnvironment?
+    /// The grid's UIKit cards' shared look (`PosterCell`), made with the props and the environment.
+    private var style: PosterCell.Style?
     private var layout: LayoutKey?
     /// The cells' ids as last applied, and the card each item's cell shows.
     private var ids: [CardCellID] = []
@@ -112,8 +115,14 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         let registration = UICollectionView.CellRegistration<UICollectionViewCell, CardCellID> { [weak self] cell, path, _ in
             self?.configure(cell, at: path.item)
         }
-        dataSource = UICollectionViewDiffableDataSource(collectionView: view) { view, path, id in
-            view.dequeueConfiguredReusableCell(using: registration, for: path, item: id)
+        let plain = UICollectionView.CellRegistration<PosterCell, CardCellID> { [weak self] cell, path, _ in
+            self?.configure(cell, at: path.item)
+        }
+        dataSource = UICollectionViewDiffableDataSource(collectionView: view) { [weak self] view, path, id in
+            if let self, let props, drawsPlain(props.card(path.item)) {
+                return view.dequeueConfiguredReusableCell(using: plain, for: path, item: id)
+            }
+            return view.dequeueConfiguredReusableCell(using: registration, for: path, item: id)
         }
         self.view = view
         return view
@@ -125,8 +134,14 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         defer { updating = false }
         self.props = props
         let environment = CardEnvironment(values)
-        let restyled = environment.key != self.environment?.key
+        let style = props.list ? nil : PosterCell.Style(
+            cells: props.cells, shape: props.shape, environment: environment, values: values, displayScale: values.displayScale, tv: props.tv,
+            visualEffects: props.visualEffects
+        )
+        // A new theme changes the palette without the environment's knowing.
+        let restyled = environment.key != self.environment?.key || style?.key != self.style?.key
         self.environment = environment
+        self.style = style
         view.semanticContentAttribute = values.layoutDirection == .rightToLeft ? .forceRightToLeft : .forceLeftToRight
         view.accessibilityElementsHidden = !props.active
 
@@ -171,6 +186,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         ids.reserveCapacity(props.total)
         var cards: [String: MediaCardUi] = [:]
         var changed: [CardCellID] = []
+        var remade: [CardCellID] = []
         for index in 0..<props.total {
             guard let card = props.card(index), cards[card.id] == nil else {
                 ids.append(.slot(index))
@@ -179,10 +195,13 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
             let id = CardCellID.item(card.id)
             ids.append(id)
             cards[card.id] = card
-            if let shown = self.cards[card.id], shown !== card, !shown.isEqual(card) { changed.append(id) }
+            if let shown = self.cards[card.id], shown !== card, !shown.isEqual(card) {
+                // A card that moves between the UIKit and the hosted cell takes the other kind of cell.
+                if drawsPlain(shown) == drawsPlain(card) { changed.append(id) } else { remade.append(id) }
+            }
         }
         self.cards = cards
-        guard reload || ids != self.ids || !changed.isEmpty else { return }
+        guard reload || ids != self.ids || !changed.isEmpty || !remade.isEmpty else { return }
         self.ids = ids
         var snapshot = NSDiffableDataSourceSnapshot<Int, CardCellID>()
         snapshot.appendSections([0])
@@ -191,8 +210,23 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
             dataSource.applySnapshotUsingReloadData(snapshot)
         } else {
             snapshot.reconfigureItems(changed)
+            snapshot.reloadItems(remade)
             dataSource.apply(snapshot, animatingDifferences: false)
         }
+    }
+
+    /// The grid's cards are UIKit cells (`PosterCell`) but those it doesn't draw: a blurred still, a caption with its
+    /// own link, the TV's full-card layout; the list's rows and the blank cards stay hosted.
+    private func drawsPlain(_ card: MediaCardUi?) -> Bool {
+        guard let props, let card, !props.list, props.caption else { return false }
+        return !card.blurred && card.captionLink == nil
+    }
+
+    private func configure(_ cell: PosterCell, at index: Int) {
+        guard let props, let style, let card = props.card(index) else { return }
+        cell.show(card, style: style)
+        cell.onOpen = { props.onOpen(card) }
+        cell.onFocus = { [weak self] focused in if focused { self?.focusMenu(at: index) } }
     }
 
     private func configure(_ cell: UICollectionViewCell, at index: Int) {
@@ -442,7 +476,14 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         _ collectionView: UICollectionView, didUpdateFocusIn context: UICollectionViewFocusUpdateContext,
         with coordinator: UIFocusAnimationCoordinator
     ) {
-        if let index = context.nextFocusedIndexPath?.item, props?.list == false {
+        // A `PosterCell`'s artwork takes focus itself (no index path here): the cell tells which (`focusMenu`).
+        if context.nextFocusedIndexPath == nil, let next = context.nextFocusedView, next.superview?.superview is PosterCell { return }
+        focusMenu(at: props?.list == false ? context.nextFocusedIndexPath?.item : nil)
+    }
+
+    /// The card at `index` has focus (a hosted card's button, a `PosterCell`'s artwork); nil: none has.
+    private func focusMenu(at index: Int?) {
+        if let index {
             cellMenu.open = { [weak self] in
                 guard let props = self?.props, index < props.total, let card = props.card(index) else { return }
                 props.onMenu(card)
@@ -565,6 +606,9 @@ private final class CardCollectionView: UICollectionView {
     /// None: the bars' room is the content inset (the props' safe area). A cell under the bars would take their safe
     /// area into its hosted card, which then sits below them, over the next row, and makes a list row that much taller.
     override var safeAreaInsets: UIEdgeInsets { .zero }
+
+    /// A drag that starts on a card's artwork (`PosterCell`'s button) scrolls the grid, as it does from a hosted card.
+    override func touchesShouldCancel(in view: UIView) -> Bool { true }
 
     override func layoutSubviews() {
         super.layoutSubviews()

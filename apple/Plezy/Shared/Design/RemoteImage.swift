@@ -206,14 +206,19 @@ enum ArtworkPrefetch {
     private static let prefetcher = ImagePrefetcher()
 
     static func start(_ artworks: [Artwork], size: CGSize, displayScale: CGFloat, tv: Bool, visualEffects: VisualEffects) {
-        let pixels = CGSize(width: (size.width * displayScale).rounded(), height: (size.height * displayScale).rounded())
-        guard ArtworkResize.drawable(pixels), !artworks.isEmpty else { return }
-        let display = ArtworkScreen.display(scale: displayScale, tv: tv, visualEffects: visualEffects)
-        let resize = ArtworkResize(pixels: pixels, fill: true)
-        prefetcher.startPrefetching(with: artworks.compactMap { artwork in
-            let url = artwork.url(width: Double(size.width), height: Double(size.height), display: display)
-            return (url.hasPrefix("/") ? URL(fileURLWithPath: url) : URL(string: url)).map(resize.request)
+        prefetcher.startPrefetching(with: artworks.compactMap {
+            request($0, filling: size, displayScale: displayScale, tv: tv, visualEffects: visualEffects)
         })
+    }
+
+    /// `artwork`'s request for a centred, filled frame of `size` points on this display, as `RemoteImage` asks for it;
+    /// nil for a frame under a pixel or a malformed address.
+    static func request(_ artwork: Artwork, filling size: CGSize, displayScale: CGFloat, tv: Bool, visualEffects: VisualEffects) -> ImageRequest? {
+        let pixels = CGSize(width: (size.width * displayScale).rounded(), height: (size.height * displayScale).rounded())
+        guard ArtworkResize.drawable(pixels) else { return nil }
+        let display = ArtworkScreen.display(scale: displayScale, tv: tv, visualEffects: visualEffects)
+        let url = artwork.url(width: Double(size.width), height: Double(size.height), display: display)
+        return (url.hasPrefix("/") ? URL(fileURLWithPath: url) : URL(string: url)).map(ArtworkResize(pixels: pixels, fill: true).request)
     }
 }
 
@@ -250,7 +255,7 @@ private struct EffectsAnimation<Value: Equatable>: ViewModifier {
 /// misses Nuke's memory cache, which keys each size apart, and the backdrop would be missing for a frame. At most 64 MB
 /// of bitmaps, most of them Nuke's own as well.
 @MainActor
-private enum LastMade {
+enum LastMade {
     private static let images: NSCache<NSString, PlatformImage> = {
         let cache = NSCache<NSString, PlatformImage>()
         cache.totalCostLimit = 64 << 20
@@ -258,8 +263,12 @@ private enum LastMade {
     }()
 
     static func image(for key: String?) -> Image? {
-        guard let key, let image = images.object(forKey: ArtworkPipeline.redacted(key) as NSString) else { return nil }
-        return Image(platformImage: image)
+        platformImage(for: key).map { Image(platformImage: $0) }
+    }
+
+    static func platformImage(for key: String?) -> PlatformImage? {
+        guard let key else { return nil }
+        return images.object(forKey: ArtworkPipeline.redacted(key) as NSString)
     }
 
     static func keep(_ response: ImageResponse, for key: String) {

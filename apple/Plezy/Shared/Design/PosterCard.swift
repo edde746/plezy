@@ -342,11 +342,23 @@ struct CardArtwork: View {
         }
         .frame(width: size.width, height: size.height)
         // One overlay for the marks a card may have, most cards none: each the artwork's size, its mark at its corner.
-        .overlay { marks }
+        .overlay { CardMarks(card: card) }
+    }
+}
+
+/// The marks on a card's artwork (`CardArtwork`, the library grid's `PosterCell`), each the artwork's size with its
+/// mark at its corner: the quality labels down the leading corner, the watched check or the unwatched count at the
+/// trailing one, the progress along the foot.
+struct CardMarks: View {
+    let card: MediaCardUi
+
+    /// The card has a mark to show.
+    static func shows(_ card: MediaCardUi) -> Bool {
+        (!card.qualityLabels.isEmpty && !card.placeholder.circular) || (card.unwatchedLabel != nil && !card.watched) || card.watched
+            || card.progress != nil
     }
 
-    @ViewBuilder
-    private var marks: some View {
+    var body: some View {
         if !card.qualityLabels.isEmpty, !card.placeholder.circular {
             // Hidden: the card's value says them.
             VStack(alignment: .leading, spacing: 4) {
