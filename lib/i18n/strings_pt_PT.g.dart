@@ -849,6 +849,7 @@ class _Translations$mediaMenu$pt_PT extends Translations$mediaMenu$pt {
 	@override String get deleteScopeUnverifiedNoFileInfo => 'O seu servidor não forneceu detalhes do ficheiro para este item, por isso o Plezy não consegue verificar que ficheiros serão removidos. Pode eliminar mais do que o item acima.';
 	@override String get mediaDeletedSuccessfully => 'Item multimédia eliminado com sucesso';
 	@override String get mediaFailedToDelete => 'Falha ao eliminar o item multimédia';
+	@override String get mediaDeletionDisabledOnServer => 'A eliminação de itens multimédia está desativada neste servidor. Ative «Permitir a eliminação de itens multimédia» nas definições da biblioteca do servidor.';
 	@override String get rate => 'Avaliar';
 	@override String get playFromBeginning => 'Reproduzir do início';
 	@override String get playVersion => 'Reproduzir versão...';
@@ -4150,6 +4151,7 @@ extension on TranslationsPtPt {
 			'mediaMenu.deleteScopeUnverifiedNoFileInfo' => 'O seu servidor não forneceu detalhes do ficheiro para este item, por isso o Plezy não consegue verificar que ficheiros serão removidos. Pode eliminar mais do que o item acima.',
 			'mediaMenu.mediaDeletedSuccessfully' => 'Item multimédia eliminado com sucesso',
 			'mediaMenu.mediaFailedToDelete' => 'Falha ao eliminar o item multimédia',
+			'mediaMenu.mediaDeletionDisabledOnServer' => 'A eliminação de itens multimédia está desativada neste servidor. Ative «Permitir a eliminação de itens multimédia» nas definições da biblioteca do servidor.',
 			'mediaMenu.rate' => 'Avaliar',
 			'mediaMenu.playFromBeginning' => 'Reproduzir do início',
 			'mediaMenu.playVersion' => 'Reproduzir versão...',
@@ -4460,9 +4462,9 @@ extension on TranslationsPtPt {
 			'profiles.profileNameHint' => 'Ex.: Visitas, Crianças, Sala',
 			'profiles.pinProtectionOptional' => 'Proteção por PIN (opcional)',
 			'profiles.pinExplain' => 'PIN de 4 dígitos necessário para mudar de perfil.',
-			'profiles.continueButton' => 'Continuar',
 			_ => null,
 		} ?? switch (path) {
+			'profiles.continueButton' => 'Continuar',
 			'profiles.pinsDontMatch' => 'Os PINs não correspondem',
 			'profiles.tokenIdentityMismatch' => 'O token do perfil do Plex foi associado a um servidor inesperado',
 			'connections.sectionTitle' => 'Ligações',
@@ -4974,9 +4976,9 @@ extension on TranslationsPtPt {
 			'liveTv.guideReloadRequested' => 'Atualização do guia pedida',
 			'liveTv.guideReloadFailed' => 'Não foi possível atualizar o guia',
 			'liveTv.rulesProcessRequested' => 'Reavaliação de regras pedida',
-			'liveTv.rulesProcessFailed' => 'Não foi possível reavaliar as regras de gravação',
 			_ => null,
 		} ?? switch (path) {
+			'liveTv.rulesProcessFailed' => 'Não foi possível reavaliar as regras de gravação',
 			'liveTv.recordShow' => 'Gravar programa',
 			'liveTv.recordSettings.startEarly' => 'Começar antes (segundos)',
 			'liveTv.recordSettings.endLate' => 'Terminar depois (segundos)',
@@ -5488,9 +5490,9 @@ extension on TranslationsPtPt {
 			'performanceOverlay.cacheLimit' => 'Limite da cache',
 			'performanceOverlay.speed' => 'Velocidade',
 			'performanceOverlay.player' => 'Reprodutor',
-			'performanceOverlay.playMethod' => 'Método de reprodução',
 			_ => null,
 		} ?? switch (path) {
+			'performanceOverlay.playMethod' => 'Método de reprodução',
 			'performanceOverlay.memory' => 'Memória',
 			'performanceOverlay.uiFps' => 'UI FPS',
 			'performanceOverlay.fps' => 'FPS',

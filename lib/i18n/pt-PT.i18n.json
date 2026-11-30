@@ -760,7 +760,7 @@
     "deleteScopeUnverifiedNoFileInfo": "O seu servidor não forneceu detalhes do ficheiro para este item, por isso o Plezy não consegue verificar que ficheiros serão removidos. Pode eliminar mais do que o item acima.",
     "mediaDeletedSuccessfully": "Item multimédia eliminado com sucesso",
     "mediaFailedToDelete": "Falha ao eliminar o item multimédia",
-    "mediaDeletionDisabledOnServer": "",
+    "mediaDeletionDisabledOnServer": "A eliminação de itens multimédia está desativada neste servidor. Ative «Permitir a eliminação de itens multimédia» nas definições da biblioteca do servidor.",
     "rate": "Avaliar",
     "playFromBeginning": "Reproduzir do início",
     "playVersion": "Reproduzir versão..."
