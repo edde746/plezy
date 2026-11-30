@@ -340,7 +340,7 @@ class AppSession(
 
     /** Downloads' store, kept with its route; null without downloads. */
     fun downloadsStore(): DownloadsStore? = downloads?.let { d ->
-        navigator.retain(Route.Downloads, "downloads", { d.downloadsStore(scope) { cardOptions.value.episodePosterMode } }, DownloadsStore::release)
+        navigator.retain(Route.Downloads, "downloads", { d.downloadsStore(scope) { cardOptions.value } }, DownloadsStore::release)
     }
 
     /** The sync rules screen's store, kept while its route is on a stack; null without downloads. */

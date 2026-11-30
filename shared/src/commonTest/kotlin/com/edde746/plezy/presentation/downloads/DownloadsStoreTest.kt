@@ -19,6 +19,7 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.SpecialsOrdering
+import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.servers.FakeOfflineWatchDownloads
 import com.edde746.plezy.servers.FakeWatchClients
@@ -46,7 +47,7 @@ class DownloadsStoreTest {
         harness?.close()
     }
 
-    private fun TestScope.store(h: ControllerHarness, episodePosterMode: () -> EpisodePosterMode = { EpisodePosterMode.EPISODE_THUMBNAIL }): DownloadsStore {
+    private fun TestScope.store(h: ControllerHarness, cardOptions: () -> CardOptions = { CardOptions() }): DownloadsStore {
         val data = testData()
         val notifier = WatchStateNotifier()
         val clients = FakeWatchClients()
@@ -73,7 +74,7 @@ class DownloadsStoreTest {
             offline = MutableStateFlow(false),
             clientFor = { null },
             serverNameOf = { null },
-            episodePosterMode = episodePosterMode,
+            cardOptions = cardOptions,
             dialogs = DownloadDialogs(),
             deletion = SmartDeletion(h.controller),
             parentScope = backgroundScope,
@@ -117,10 +118,16 @@ class DownloadsStoreTest {
     }
 
     @Test
-    fun `an episode card shows its own stored still as the library does and the show poster only under the series mode`() = runTest {
+    fun `an episode card shows its own stored still and labels as the library does and the show poster only under the series mode`() = runTest {
         val h = ControllerHarness.create().also { harness = it }
-        val plex = testMediaItem("e1", MediaKind.EPISODE, "plex-srv", grandparentId = "show", parentIndex = 1, index = 1, thumbPath = "/e1/thumb")
-        val jellyfin = testMediaItem("e2", MediaKind.EPISODE, "jf-srv", BackendKind.JELLYFIN, grandparentId = "show", parentIndex = 1, index = 2, thumbPath = "/e2/thumb")
+        val plex = testMediaItem(
+            "e1", MediaKind.EPISODE, "plex-srv", title = "Pilot", grandparentId = "show", grandparentTitle = "The Show",
+            parentIndex = 1, index = 1, thumbPath = "/e1/thumb",
+        )
+        val jellyfin = testMediaItem(
+            "e2", MediaKind.EPISODE, "jf-srv", BackendKind.JELLYFIN, title = "Second", grandparentId = "show",
+            grandparentTitle = "The Show", parentIndex = 1, index = 2, thumbPath = "/e2/thumb",
+        )
         val episodes = listOf(plex, jellyfin).map { it.copy(grandparentThumbPath = "/show/poster") }
         h.seed(
             downloads = episodes.associate { it.globalKey to DownloadProgress(it.globalKey, COMPLETED) },
@@ -129,18 +136,23 @@ class DownloadsStoreTest {
         // The artwork files a completed download stored: the episode's still and the show's poster.
         fun stored(episode: MediaItem, path: String) =
             h.dms.storage.getArtworkPathFromThumb(ServerId(episode.serverId!!), artworkStorageKey(path)).also { writeFile(it) }
-        var mode = EpisodePosterMode.EPISODE_THUMBNAIL
-        val store = store(h) { mode }
+        var options = CardOptions()
+        val store = store(h) { options }
 
         for (episode in episodes) {
             val still = stored(episode, episode.thumbPath!!)
             val poster = stored(episode, "/show/poster")
-            mode = EpisodePosterMode.EPISODE_THUMBNAIL
-            assertEquals(CardShape.WIDE, store.card(episode).shape, "${episode.backend}")
-            assertEquals(Artwork.fixed(still), store.card(episode).artwork, "${episode.backend}")
-            mode = EpisodePosterMode.SERIES_POSTER
-            assertEquals(CardShape.POSTER, store.card(episode).shape, "${episode.backend}")
-            assertEquals(Artwork.fixed(poster), store.card(episode).artwork, "${episode.backend}")
+            options = CardOptions(EpisodePosterMode.EPISODE_THUMBNAIL)
+            val card = store.card(episode)
+            assertEquals(CardShape.WIDE, card.shape, "${episode.backend}")
+            assertEquals(Artwork.fixed(still), card.artwork, "${episode.backend}")
+            assertEquals("The Show", card.title, "${episode.backend}")
+            assertEquals("S1 E${episode.index} · ${episode.title}", card.caption, "${episode.backend}")
+            options = CardOptions(EpisodePosterMode.SERIES_POSTER, showEpisodeNumber = false)
+            val posterCard = store.card(episode)
+            assertEquals(CardShape.POSTER, posterCard.shape, "${episode.backend}")
+            assertEquals(Artwork.fixed(poster), posterCard.artwork, "${episode.backend}")
+            assertEquals("S1 · ${episode.title}", posterCard.caption, "${episode.backend}")
         }
     }
 }
