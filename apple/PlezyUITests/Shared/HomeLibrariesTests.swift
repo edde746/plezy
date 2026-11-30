@@ -193,10 +193,13 @@ final class HomeLibrariesTests: PlezyUITestCase {
         shot("library loaded")
     }
 
-    /// Home keeps its places as it loads: the test's proxy holds the server's Live TV answer 1.5 s, Continue Watching's
-    /// 3 s. From the first frame each shows on, the chip row, its Watch Together chip (after Live TV's), Continue
-    /// Watching's row (its loading shelf, then its cards) and the shelves under the chips keep their places as Live TV,
-    /// the libraries and Continue Watching arrive. A burst of shots is kept.
+    /// Home keeps its places as it loads: the test's proxy answers the server's Live TV check 1.5 s after it comes (within
+    /// the 3 s the chip row waits for it), timed by the proxy, so a slow snapshot of the app doesn't keep the answer back
+    /// longer, and holds Continue Watching's for the samples' first 3 s. The samples start once Home asks for Continue
+    /// Watching: the launch opens Home before it signs in, and the sign-in starts the screens anew. From the first frame
+    /// each shows on, the chip row, its Watch Together chip (after Live TV's), Continue Watching's row (its loading shelf,
+    /// then its cards) and the shelves under the chips keep their places as Live TV, the libraries and Continue Watching
+    /// arrive. A burst of shots is kept.
     func testHomeHoldsItsPlacesAsItLoads() throws {
         let spec = try server()
         guard let upstream = ServerProxy.upstream(of: spec), let proxy = ServerProxy(upstream: upstream) else {
@@ -209,18 +212,18 @@ final class HomeLibrariesTests: PlezyUITestCase {
             self.add(log)
             proxy.stop()
         }
-        let liveTv = "/LiveTv/Channels"
         let nextUp = "/Shows/NextUp"
-        proxy.hold(path: liveTv)
+        proxy.delay(path: "/LiveTv/Channels", by: 1.5)
         proxy.hold(path: nextUp)
         launchDev(arguments: ["--dev-server", proxy.server(for: spec), "--dev-open", "home"])
         require("home.screen", timeout: 60, "Home")
+        guard proxy.heldPath(within: 60) == nextUp else { return fail("Home never asked for Continue Watching") }
         let start = Date()
         var places: [String: [(time: TimeInterval, frame: CGRect)]] = [:]
         var shots = 0
-        // Samples the places, a shot each, for `seconds` or, given `until`, until it holds of the last sample (at most
+        // Samples the places, a shot each, for `seconds` or, given `until`, until it holds of the last snapshot (at most
         // 30 s).
-        func sample(for seconds: TimeInterval, until done: (([String: CGRect]) -> Bool)? = nil) {
+        func sample(for seconds: TimeInterval, until done: ((XCUIElementSnapshot) -> Bool)? = nil) {
             let end = Date().addingTimeInterval(done == nil ? seconds : 30)
             while Date() < end {
                 let time = Date().timeIntervalSince(start)
@@ -232,14 +235,13 @@ final class HomeLibrariesTests: PlezyUITestCase {
                 attachment.name = String(format: "burst %02d at %.2f s", shots, time)
                 attachment.lifetime = .keepAlways
                 add(attachment)
-                if let done, done(found) { return }
+                if let done, done(snapshot) { return }
             }
         }
-        sample(for: 1.5)
-        proxy.release(path: liveTv)
-        sample(for: 1.5)
+        sample(for: 3)
         proxy.release(path: nextUp)
-        sample(for: 0) { $0["Continue Watching"] != nil && $0["the shelves under the chips"] != nil && $0["the chip row"] != nil }
+        // Until Live TV's chip and Continue Watching's cards are in, then 2 s more.
+        sample(for: 0) { Self.holds($0, "home.liveTv") && Self.holds($0, "hub.continue_watching") }
         sample(for: 2)
         shot("home loaded")
         XCTAssertTrue(element("hub.continue_watching").exists, "Continue Watching's cards once its answer is in")
@@ -295,6 +297,11 @@ final class HomeLibrariesTests: PlezyUITestCase {
         }
         visit(snapshot)
         return found
+    }
+
+    /// Whether `snapshot` holds an element of `identifier`.
+    private static func holds(_ snapshot: XCUIElementSnapshot, _ identifier: String) -> Bool {
+        snapshot.identifier == identifier || snapshot.children.contains { holds($0, identifier) }
     }
 
     /// A hub's shelf other than Continue Watching (`hub.<id>`), not one of the elements in a shelf's heading.

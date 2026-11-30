@@ -2,17 +2,17 @@ import Foundation
 import Network
 
 /// A test server behind a proxy of the test's own on the loopback, for what the real server won't do on cue: hold a
-/// request until the test lets it through (`hold`, `release`), answer a request 404 (`respondNotFound`) or 204 without
-/// passing it on (`respondNoContent`: a deletion that deletes nothing), send a request
-/// to another path (`redirect`) or change what its JSON answers say (`rewriteJSON`). The app under test signs in through
-/// `url` (`--dev-server <kind>=<user>:<password>@<url>`, `server(for:)`): the simulator's apps and the Mac's share the
-/// test runner's loopback, and so does the system's background download daemon.
+/// request until the test lets it through (`hold`, `release`) or for a time of the proxy's own (`delay`), answer a
+/// request 404 (`respondNotFound`) or 204 without passing it on (`respondNoContent`: a deletion that deletes nothing),
+/// send a request to another path (`redirect`) or change what its JSON answers say (`rewriteJSON`). The app under test
+/// signs in through `url` (`--dev-server <kind>=<user>:<password>@<url>`, `server(for:)`): the simulator's apps and the
+/// Mac's share the test runner's loopback, and so does the system's background download daemon.
 ///
 /// Each request gets a connection of its own: its `Connection` header becomes `Connection: close`, so one request is one
 /// connection, only its head is read and the rest goes through as it is. `log` keeps each request's method and path
 /// (no query: it carries the token).
 final class ServerProxy: @unchecked Sendable {
-    private enum Action { case hold, notFound, noContent }
+    private enum Action: Equatable { case hold, delay(TimeInterval), notFound, noContent }
 
     private struct Rule {
         var fragment: String
@@ -98,6 +98,12 @@ final class ServerProxy: @unchecked Sendable {
     /// Holds every request whose path is `path` (no query), until `release`.
     func hold(path: String) {
         queue.sync { rules.append(Rule(fragment: path, action: .hold, narrows: false, exact: true)) }
+    }
+
+    /// Lets every request whose path is `path` (no query) through `seconds` after it arrives, from now until
+    /// `clearRules`. The proxy times it: a test busy meanwhile (a slow snapshot of the app) doesn't make the wait longer.
+    func delay(path: String, by seconds: TimeInterval) {
+        queue.sync { rules.append(Rule(fragment: path, action: .delay(seconds), narrows: false, exact: true)) }
     }
 
     /// Answers every request whose path contains `fragment` with a 404, from now until `clearRules`.
@@ -250,6 +256,8 @@ final class ServerProxy: @unchecked Sendable {
             })
         case .hold:
             held.append((path, { [self] in forward(client, request, rewriting: rewriting) }))
+        case .delay(let seconds):
+            queue.asyncAfter(deadline: .now() + seconds) { [self] in forward(client, request, rewriting: rewriting) }
         case nil:
             forward(client, request, rewriting: rewriting)
         }
