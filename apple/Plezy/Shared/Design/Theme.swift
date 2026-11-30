@@ -264,6 +264,10 @@ enum Palette {
     @MainActor static var focusedSurface: Color { colors.onBackground }
     @MainActor static var onFocusedSurface: Color { colors.background }
     static let scrim = Color.black
+    /// Progress on artwork (`ArtworkProgress`): white on a 30 % white track over the scrim in every theme and accent,
+    /// so it reads on dark artwork whatever the primary colour is.
+    static let artworkProgressFill = Color.white
+    static let artworkProgressTrack = Color.white.opacity(0.3)
     /// A switch that is on: the system's own green (iOS) or the Mac's accent colour, which keep the knob visible
     /// whatever the theme's accent.
     #if os(macOS)

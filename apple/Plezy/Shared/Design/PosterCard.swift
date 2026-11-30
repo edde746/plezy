@@ -391,9 +391,10 @@ struct CardMarks: View {
 }
 
 /// Progress on artwork (a poster, a Continue Watching card, an episode's thumbnail), one look wherever it sits there:
-/// a capsule filled to `value` (0–1) in the primary colour on a 30 % track of it, inset from the artwork's sides and
-/// bottom, over a scrim fading from 60 % black at the bottom edge to clear over the lowest 30 % of the artwork, so the
-/// bar reads on light artwork too. Laid over the artwork, whose size it takes.
+/// a capsule filled to `value` (0–1) in white on a 30 % white track (`Palette.artworkProgressFill`/`Track`) in every
+/// theme and accent, inset from the artwork's sides and bottom, over a scrim fading from 60 % black at the bottom edge
+/// to clear over the lowest 30 % of the artwork, so the bar reads on light and dark artwork alike. Laid over the
+/// artwork, whose size it takes.
 struct ArtworkProgress: View {
     let value: Double
 
@@ -412,8 +413,8 @@ struct ArtworkProgress: View {
                 LinearGradient(colors: [Palette.scrim.opacity(0.6), Palette.scrim.opacity(0)], startPoint: .bottom, endPoint: .top)
                     .frame(height: geometry.size.height * 0.3)
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Palette.primary.opacity(0.3))
-                    Capsule().fill(Palette.primary).frame(width: track * min(max(value, 0), 1))
+                    Capsule().fill(Palette.artworkProgressTrack)
+                    Capsule().fill(Palette.artworkProgressFill).frame(width: track * min(max(value, 0), 1))
                 }
                 .frame(width: track, height: Self.height)
                 .clipShape(Capsule())
