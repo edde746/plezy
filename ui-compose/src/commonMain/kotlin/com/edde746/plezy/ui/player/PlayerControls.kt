@@ -600,8 +600,9 @@ private fun ButtonRow(gap: Dp, modifier: Modifier, transport: @Composable () -> 
 
 /**
  * The transport ([PlayerBottomBar]). The chapter buttons are off without chapters, Previous and Next where there is no
- * episode that way; each off button stays in its place and keeps focus, dimmed. Previous is named "Restart" past the
- * first seconds, where it restarts what plays, and both name an episode only for an episode ([EpisodeButtons]). The
+ * episode that way, live changing the channel; each off button stays in its place and keeps focus, dimmed. Previous is
+ * named "Restart" past the first seconds, where it restarts what plays, and both name an episode only for an episode
+ * ([EpisodeButtons]). The
  * seek buttons' icons say their step where there is one for it (5, 10, 30 s). With [tooltips] (desktop) a pointer
  * resting on a chapter button names the chapter it goes to, and on Previous or Next what it does.
  */
@@ -615,13 +616,15 @@ private fun Transport(
 ) {
     val canControl = state.canControl
     val video = state.mode == PlaybackMode.VIDEO
+    // Live, Previous and Next change the channel ([PlayerUiState.episodes]).
+    val episodeButtons = video || state.episodes != null
     val whole = state.seekSeconds
     val seconds = whole.toDouble()
     val chapters = state.chapters.isNotEmpty()
     val seeks = state.showsSeekButtons || state.mode == PlaybackMode.LIVE_WINDOW
     val previousLabel = state.episodes?.previousLabel ?: T.videoControls.previousButton
     val nextLabel = state.episodes?.nextLabel ?: T.videoControls.nextButton
-    if (video) {
+    if (episodeButtons) {
         PlayerButton(
             PlezyIcons.SkipPrevious,
             previousLabel,
@@ -630,6 +633,8 @@ private fun Transport(
             available = state.episodes?.previous == true,
             tooltip = if (tooltips) previousLabel else null,
         )
+    }
+    if (video) {
         PlayerButton(
             PlezyIcons.FirstPage,
             T.videoControls.previousChapterButton,
@@ -675,6 +680,8 @@ private fun Transport(
             available = canControl && chapters,
             tooltip = if (tooltips) state.nextChapterTitle.orEmpty() else null,
         )
+    }
+    if (episodeButtons) {
         PlayerButton(
             PlezyIcons.SkipNext,
             nextLabel,
@@ -683,7 +690,8 @@ private fun Transport(
             available = state.episodes?.next == true,
             tooltip = if (tooltips) nextLabel else null,
         )
-    } else if (state.mode == PlaybackMode.LIVE_WINDOW) {
+    }
+    if (state.mode == PlaybackMode.LIVE_WINDOW) {
         // The go-to-live pill's own padding stands in for the label's gap: its text stays where it was. Live without a
         // window, the top bar's LIVE says it.
         LiveLabel(timeline, onGoToLive = { onCommand(PlayerCommand.GoToLive) })
@@ -693,7 +701,8 @@ private fun Transport(
 /**
  * A phone's or tablet's transport, centred over the video, each button on a black circle at half opacity so it reads
  * over any picture: Previous, back by the seek step, Play/Pause, forward by it and Next (a video; the seeks where
- * [PlayerUiState.showsSeekButtons]), Play/Pause alone (live). As iOS's centre transport: the episode buttons a size
+ * [PlayerUiState.showsSeekButtons]), Previous, Play/Pause and Next live (changing the channel). As iOS's centre
+ * transport: the episode buttons a size
  * smaller than the seek buttons, 36 dp between three buttons and between five on a tablet, 16 dp between five on a
  * phone (336 dp in all, inside a 360 dp phone's margins). The double tap on either side of the video and the timeline
  * seek too; the chapters are on the chapters and queue page a swipe up on the bar opens. Previous and Next where there
@@ -716,7 +725,7 @@ internal fun CentreTransport(
     val gap = if (episodes == null || tablet) 36.dp else 16.dp
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
-            if (video && episodes != null) {
+            if (episodes != null) {
                 PlayerButton(
                     PlezyIcons.SkipPrevious,
                     episodes.previousLabel,
@@ -763,7 +772,7 @@ internal fun CentreTransport(
                     background = CentreCircle,
                 )
             }
-            if (video && episodes != null) {
+            if (episodes != null) {
                 PlayerButton(
                     PlezyIcons.SkipNext,
                     episodes.nextLabel,
