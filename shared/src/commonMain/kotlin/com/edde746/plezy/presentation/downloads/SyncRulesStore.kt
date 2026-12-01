@@ -49,7 +49,9 @@ data class SyncRulesUiState(val rules: List<SyncRuleRow> = emptyList(), val mess
  * the edit on a press ([edit]: a list rule's filter, a show's or season's episode count, 0 offering removal) and the
  * removal ([remove], asking first; a list rule may also delete the downloads only it holds).
  *
- * @param servers the servers' state: which the profile reaches, which are online, which refuse it.
+ * @param servers the servers' state: which the profile reaches, which it should have, which are online, which refuse
+ *   it.
+ * @param offline the app has no server connection.
  * @param activeServerName a connected server's name, null when not connected.
  * @param knownServerName a server's name from the saved connections, null when unknown.
  *
@@ -59,6 +61,7 @@ class SyncRulesStore(
     private val controller: DownloadsController,
     private val actions: DownloadActions,
     private val servers: StateFlow<MultiServerState>,
+    private val offline: StateFlow<Boolean>,
     private val activeServerName: (ServerId) -> String?,
     private val knownServerName: (String) -> String?,
     parentScope: CoroutineScope,
@@ -69,7 +72,7 @@ class SyncRulesStore(
     val state: StateFlow<SyncRulesUiState> = mutableState.asStateFlow()
 
     init {
-        scope.launch { combine(controller.changes, servers) { _, _ -> }.collect { publish() } }
+        scope.launch { combine(controller.changes, servers, offline) { _, _, _ -> }.collect { publish() } }
     }
 
     fun setEnabled(globalKey: String, enabled: Boolean) = run { controller.updateSyncRuleOptions(globalKey, enabled = enabled); null }
@@ -121,14 +124,7 @@ class SyncRulesStore(
         val name = serverId?.let(activeServerName)?.takeIf { it.isNotEmpty() }
             ?: meta?.serverName?.takeIf { it.isNotEmpty() }
             ?: knownServerName(rule.serverId)?.takeIf { it.isNotEmpty() }
-        val status = when {
-            name == null -> T.downloads.syncRuleUnknownServer
-            serverId in state.authErrorServerIds -> T.downloads.syncRuleSignInRequired
-            state.accessDeniedServers.any { it.serverId == serverId } -> T.downloads.syncRuleAccessDenied
-            serverId !in state.serverIds -> T.downloads.syncRuleNotAvailableForProfile
-            serverId in state.onlineServerIds -> T.downloads.syncRuleAvailable
-            else -> T.downloads.syncRuleOffline
-        }
+        val status = if (name == null) T.downloads.syncRuleUnknownServer else syncRuleServerStatus(serverId, state, offline.value)
         return SyncRuleRow(
             globalKey = rule.globalKey,
             icon = when (rule.target) {
@@ -151,4 +147,18 @@ class SyncRulesStore(
     private companion object {
         const val TAG = "SyncRules"
     }
+}
+
+/**
+ * The status of a rule's [serverId] for the active profile: sign-in required or access denied as the server last
+ * answered; available when online; offline while the app has no server connection or when the server is one of the
+ * profile's that it can't reach; not available for the profile only when the app is online and the profile doesn't
+ * have that server.
+ */
+internal fun syncRuleServerStatus(serverId: ServerId?, state: MultiServerState, offline: Boolean): String = when {
+    serverId in state.authErrorServerIds -> T.downloads.syncRuleSignInRequired
+    state.accessDeniedServers.any { it.serverId == serverId } -> T.downloads.syncRuleAccessDenied
+    serverId in state.onlineServerIds -> T.downloads.syncRuleAvailable
+    offline || serverId in state.serverIds || serverId in state.expectedServerIds -> T.downloads.syncRuleOffline
+    else -> T.downloads.syncRuleNotAvailableForProfile
 }
