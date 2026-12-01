@@ -915,6 +915,7 @@ mixin _PlexLiveTvClientMethods on _PlexClientInternals implements LiveTvSupport,
     String channelKey, {
     String? dvrKey,
     TranscodeQualityPreset quality = TranscodeQualityPreset.original,
+    bool forceTranscode = false,
   }) {
     if (dvrKey == null) {
       appLogger.w('Plex live playback requires a dvrKey to tune $channelKey');
@@ -925,6 +926,7 @@ mixin _PlexLiveTvClientMethods on _PlexClientInternals implements LiveTvSupport,
       dvrKey: dvrKey,
       channelKey: channelKey,
       quality: quality,
+      directStream: !forceTranscode,
     );
   }
 

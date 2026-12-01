@@ -364,6 +364,8 @@ class _Translations$settings$hu extends Translations$settings$en {
 	@override String get cellularQualitySameAsDefault => 'Ugyanaz, mint az alapértelmezett minőség';
 	@override String get directPlayCoveredQuality => 'Kisebb videók lejátszása eredeti minőségben';
 	@override String get directPlayCoveredQualityDescription => 'A minőségi korláton belüli videók közvetlen lejátszása átkódolás helyett';
+	@override String get liveTvAlwaysTranscode => 'Élő TV mindig átkódolása';
+	@override String get liveTvAlwaysTranscodeDescription => 'A szerver kódolja újra az élő csatornákat továbbítás helyett, azokhoz a TV-khez, amelyek egyes csatornákon akadoznak vagy hibáznak';
 	@override String get videoCodecs => 'Videokodekek';
 	@override String get videoCodecsDescription => 'A nem bejelölt kodekeket a szerver átkódolja';
 	@override String get videoCodecsAlwaysAccepted => 'Mindig elfogadva';
@@ -3647,6 +3649,8 @@ extension on TranslationsHu {
 			'settings.cellularQualitySameAsDefault' => 'Ugyanaz, mint az alapértelmezett minőség',
 			'settings.directPlayCoveredQuality' => 'Kisebb videók lejátszása eredeti minőségben',
 			'settings.directPlayCoveredQualityDescription' => 'A minőségi korláton belüli videók közvetlen lejátszása átkódolás helyett',
+			'settings.liveTvAlwaysTranscode' => 'Élő TV mindig átkódolása',
+			'settings.liveTvAlwaysTranscodeDescription' => 'A szerver kódolja újra az élő csatornákat továbbítás helyett, azokhoz a TV-khez, amelyek egyes csatornákon akadoznak vagy hibáznak',
 			'settings.videoCodecs' => 'Videokodekek',
 			'settings.videoCodecsDescription' => 'A nem bejelölt kodekeket a szerver átkódolja',
 			'settings.videoCodecsAlwaysAccepted' => 'Mindig elfogadva',
@@ -3908,10 +3912,10 @@ extension on TranslationsHu {
 			'themeEditor.slots.bg' => 'Háttér',
 			'themeEditor.slots.surface' => 'Felület',
 			'themeEditor.slots.outline' => 'Körvonal',
-			'themeEditor.slots.text' => 'Szöveg',
-			'themeEditor.slots.textMuted' => 'Másodlagos szöveg',
 			_ => null,
 		} ?? switch (path) {
+			'themeEditor.slots.text' => 'Szöveg',
+			'themeEditor.slots.textMuted' => 'Másodlagos szöveg',
 			'themeEditor.slots.accent' => 'Kiemelőszín',
 			'themeEditor.opacity' => 'Átlátszatlanság',
 			'themeEditor.hexHint' => '#RRGGBB vagy #AARRGGBB',
@@ -4422,10 +4426,10 @@ extension on TranslationsHu {
 			'profiles.pinExplain' => '4 jegyű PIN-kód szükséges a profilváltáshoz.',
 			'profiles.continueButton' => 'Folytatás',
 			'profiles.pinsDontMatch' => 'A PIN-kódok nem egyeznek',
-			'profiles.tokenIdentityMismatch' => 'A Plex-profil tokenje nem a várt szerverhez tartozik',
-			'connections.sectionTitle' => 'Kapcsolatok',
 			_ => null,
 		} ?? switch (path) {
+			'profiles.tokenIdentityMismatch' => 'A Plex-profil tokenje nem a várt szerverhez tartozik',
+			'connections.sectionTitle' => 'Kapcsolatok',
 			'connections.addConnection' => 'Kapcsolat hozzáadása',
 			'connections.addConnectionSubtitleNoProfile' => 'Jelentkezz be Plexszel, vagy csatlakoztass egy Jellyfin- vagy Emby-szervert',
 			'connections.addConnectionSubtitleScoped' => ({required Object displayName}) => 'Hozzáadás a következőhöz (${displayName}): Plex, Jellyfin, Emby vagy más profilkapcsolat',
@@ -4936,10 +4940,10 @@ extension on TranslationsHu {
 			'liveTv.recordSettings.newOnly' => 'Csak új epizódok',
 			'liveTv.recordSettings.anyChannel' => 'Felvétel bármelyik csatornáról',
 			'liveTv.recordSettings.anyTime' => 'Felvétel bármikor',
-			'liveTv.recordSettings.skipInLibrary' => 'A könyvtárban már meglévő epizódok kihagyása',
-			'liveTv.recordSettings.keepUpTo' => 'Megtartandó epizódok',
 			_ => null,
 		} ?? switch (path) {
+			'liveTv.recordSettings.skipInLibrary' => 'A könyvtárban már meglévő epizódok kihagyása',
+			'liveTv.recordSettings.keepUpTo' => 'Megtartandó epizódok',
 			'liveTv.recordSettings.keepUpToHint' => 'A 0 minden epizódot megtart',
 			'liveTv.startingInMinutes' => ({required Object minutes}) => '${minutes} perc múlva kezdődik',
 			'liveTv.dayAtTime' => ({required Object day, required Object time}) => '${day}, ${time}',
@@ -5450,10 +5454,10 @@ extension on TranslationsHu {
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA HW',
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm HW',
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek HW',
-			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
-			'performanceOverlay.decoderSoftware' => 'Szoftveres',
 			_ => null,
 		} ?? switch (path) {
+			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
+			'performanceOverlay.decoderSoftware' => 'Szoftveres',
 			'performanceOverlay.decoderHardware' => 'Hardveres',
 			'performanceOverlay.tunnelingActive' => 'Aktív',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (${failures} sikertelen)',

@@ -271,6 +271,8 @@
     "cellularQualitySameAsDefault": "デフォルト画質と同じ",
     "directPlayCoveredQuality": "小さい動画をオリジナル画質で再生",
     "directPlayCoveredQualityDescription": "画質制限内の動画はトランスコードせずにダイレクト再生します",
+    "liveTvAlwaysTranscode": "ライブTVを常にトランスコード",
+    "liveTvAlwaysTranscodeDescription": "一部のチャンネルでカクつきや乱れが出るテレビ向けに、ライブチャンネルをそのまま送らずサーバーで再エンコードします",
     "videoCodecs": "ビデオコーデック",
     "videoCodecsDescription": "チェックを外したコーデックはサーバーがトランスコードします",
     "videoCodecsAlwaysAccepted": "常に許可",

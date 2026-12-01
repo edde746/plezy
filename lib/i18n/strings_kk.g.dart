@@ -364,6 +364,8 @@ class _Translations$settings$kk extends Translations$settings$en {
 	@override String get cellularQualitySameAsDefault => 'Әдепкі сапамен бірдей';
 	@override String get directPlayCoveredQuality => 'Кіші видеоларды түпнұсқа сапада ойнату';
 	@override String get directPlayCoveredQualityDescription => 'Сапа шегіне сәйкес келетін видеоларды транскодтаудың орнына тікелей ойнату';
+	@override String get liveTvAlwaysTranscode => 'Тікелей ТД-ны әрқашан транскодтау';
+	@override String get liveTvAlwaysTranscodeDescription => 'Кейбір арналарда кідіретін немесе ақау беретін теледидарлар үшін сервер тікелей арналарды тікелей жібермей, қайта кодтайды';
 	@override String get videoCodecs => 'Бейне кодектері';
 	@override String get videoCodecsDescription => 'Белгіленбеген кодектерді сервер транскодтайды';
 	@override String get videoCodecsAlwaysAccepted => 'Әрқашан қабылданады';
@@ -3647,6 +3649,8 @@ extension on TranslationsKk {
 			'settings.cellularQualitySameAsDefault' => 'Әдепкі сапамен бірдей',
 			'settings.directPlayCoveredQuality' => 'Кіші видеоларды түпнұсқа сапада ойнату',
 			'settings.directPlayCoveredQualityDescription' => 'Сапа шегіне сәйкес келетін видеоларды транскодтаудың орнына тікелей ойнату',
+			'settings.liveTvAlwaysTranscode' => 'Тікелей ТД-ны әрқашан транскодтау',
+			'settings.liveTvAlwaysTranscodeDescription' => 'Кейбір арналарда кідіретін немесе ақау беретін теледидарлар үшін сервер тікелей арналарды тікелей жібермей, қайта кодтайды',
 			'settings.videoCodecs' => 'Бейне кодектері',
 			'settings.videoCodecsDescription' => 'Белгіленбеген кодектерді сервер транскодтайды',
 			'settings.videoCodecsAlwaysAccepted' => 'Әрқашан қабылданады',
@@ -3908,10 +3912,10 @@ extension on TranslationsKk {
 			'themeEditor.slots.bg' => 'Фон',
 			'themeEditor.slots.surface' => 'Беткі қабат',
 			'themeEditor.slots.outline' => 'Контур',
-			'themeEditor.slots.text' => 'Мәтін',
-			'themeEditor.slots.textMuted' => 'Қосалқы мәтін',
 			_ => null,
 		} ?? switch (path) {
+			'themeEditor.slots.text' => 'Мәтін',
+			'themeEditor.slots.textMuted' => 'Қосалқы мәтін',
 			'themeEditor.slots.accent' => 'Акцент',
 			'themeEditor.opacity' => 'Мөлдірлік',
 			'themeEditor.hexHint' => '#RRGGBB немесе #AARRGGBB',
@@ -4422,10 +4426,10 @@ extension on TranslationsKk {
 			'profiles.pinExplain' => 'Профильдер арасында ауысу үшін 4 таңбалы PIN код қажет.',
 			'profiles.continueButton' => 'Жалғастыру',
 			'profiles.pinsDontMatch' => 'PIN кодтар сәйкес келмейді',
-			'profiles.tokenIdentityMismatch' => 'Plex профилінің токені күтілмеген серверді анықтады',
-			'connections.sectionTitle' => 'Қосылымдар',
 			_ => null,
 		} ?? switch (path) {
+			'profiles.tokenIdentityMismatch' => 'Plex профилінің токені күтілмеген серверді анықтады',
+			'connections.sectionTitle' => 'Қосылымдар',
 			'connections.addConnection' => 'Қосылым қосу',
 			'connections.addConnectionSubtitleNoProfile' => 'Plex арқылы кіріңіз немесе Jellyfin не Emby серверіне қосылыңыз',
 			'connections.addConnectionSubtitleScoped' => ({required Object displayName}) => '${displayName} профиліне қосу: Plex, Jellyfin, Emby немесе басқа қосылым',
@@ -4936,10 +4940,10 @@ extension on TranslationsKk {
 			'liveTv.recordSettings.newOnly' => 'Тек жаңа эпизодтар',
 			'liveTv.recordSettings.anyChannel' => 'Кез келген арнадан жазу',
 			'liveTv.recordSettings.anyTime' => 'Кез келген уақытта жазу',
-			'liveTv.recordSettings.skipInLibrary' => 'Кітапханада бар эпизодтарды өткізіп жіберу',
-			'liveTv.recordSettings.keepUpTo' => 'Сақталатын эпизодтар',
 			_ => null,
 		} ?? switch (path) {
+			'liveTv.recordSettings.skipInLibrary' => 'Кітапханада бар эпизодтарды өткізіп жіберу',
+			'liveTv.recordSettings.keepUpTo' => 'Сақталатын эпизодтар',
 			'liveTv.recordSettings.keepUpToHint' => '0 барлық эпизодты сақтайды',
 			'liveTv.startingInMinutes' => ({required Object minutes}) => '${minutes} мин кейін басталады',
 			'liveTv.dayAtTime' => ({required Object day, required Object time}) => '${day}, ${time}',
@@ -5450,10 +5454,10 @@ extension on TranslationsKk {
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA HW',
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm HW',
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek HW',
-			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
-			'performanceOverlay.decoderSoftware' => 'Бағдарламалық',
 			_ => null,
 		} ?? switch (path) {
+			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
+			'performanceOverlay.decoderSoftware' => 'Бағдарламалық',
 			'performanceOverlay.decoderHardware' => 'Аппараттық',
 			'performanceOverlay.tunnelingActive' => 'Белсенді',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (${failures} сәтсіз аяқталды)',

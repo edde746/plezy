@@ -364,6 +364,8 @@ class _Translations$settings$bg extends Translations$settings$en {
 	@override String get cellularQualitySameAsDefault => 'Същото като качеството по подразбиране';
 	@override String get directPlayCoveredQuality => 'Пускай по-малките видеа в оригинално качество';
 	@override String get directPlayCoveredQualityDescription => 'Възпроизвеждай директно видеата, които вече са в рамките на лимита за качество, вместо да ги транскодираш';
+	@override String get liveTvAlwaysTranscode => 'Винаги транскодирай телевизия на живо';
+	@override String get liveTvAlwaysTranscodeDescription => 'Сървърът да прекодира каналите на живо, вместо да ги предава директно – за телевизори, които накъсват или дават грешки при някои канали';
 	@override String get videoCodecs => 'Видео кодеци';
 	@override String get videoCodecsDescription => 'Сървърът транскодира кодеците без отметка';
 	@override String get videoCodecsAlwaysAccepted => 'Винаги се приема';
@@ -3647,6 +3649,8 @@ extension on TranslationsBg {
 			'settings.cellularQualitySameAsDefault' => 'Същото като качеството по подразбиране',
 			'settings.directPlayCoveredQuality' => 'Пускай по-малките видеа в оригинално качество',
 			'settings.directPlayCoveredQualityDescription' => 'Възпроизвеждай директно видеата, които вече са в рамките на лимита за качество, вместо да ги транскодираш',
+			'settings.liveTvAlwaysTranscode' => 'Винаги транскодирай телевизия на живо',
+			'settings.liveTvAlwaysTranscodeDescription' => 'Сървърът да прекодира каналите на живо, вместо да ги предава директно – за телевизори, които накъсват или дават грешки при някои канали',
 			'settings.videoCodecs' => 'Видео кодеци',
 			'settings.videoCodecsDescription' => 'Сървърът транскодира кодеците без отметка',
 			'settings.videoCodecsAlwaysAccepted' => 'Винаги се приема',
@@ -3908,10 +3912,10 @@ extension on TranslationsBg {
 			'themeEditor.slots.bg' => 'Фон',
 			'themeEditor.slots.surface' => 'Повърхност',
 			'themeEditor.slots.outline' => 'Контур',
-			'themeEditor.slots.text' => 'Текст',
-			'themeEditor.slots.textMuted' => 'Вторичен текст',
 			_ => null,
 		} ?? switch (path) {
+			'themeEditor.slots.text' => 'Текст',
+			'themeEditor.slots.textMuted' => 'Вторичен текст',
 			'themeEditor.slots.accent' => 'Акцент',
 			'themeEditor.opacity' => 'Непрозрачност',
 			'themeEditor.hexHint' => '#RRGGBB или #AARRGGBB',
@@ -4422,10 +4426,10 @@ extension on TranslationsBg {
 			'profiles.pinExplain' => 'Изисква се 4-цифрен PIN за смяна на профили.',
 			'profiles.continueButton' => 'Продължи',
 			'profiles.pinsDontMatch' => 'PIN кодовете не съвпадат',
-			'profiles.tokenIdentityMismatch' => 'Токенът на профила в Plex съответства на неочакван сървър',
-			'connections.sectionTitle' => 'Връзки',
 			_ => null,
 		} ?? switch (path) {
+			'profiles.tokenIdentityMismatch' => 'Токенът на профила в Plex съответства на неочакван сървър',
+			'connections.sectionTitle' => 'Връзки',
 			'connections.addConnection' => 'Добави връзка',
 			'connections.addConnectionSubtitleNoProfile' => 'Влезте с Plex или свържете Jellyfin или Emby сървър',
 			'connections.addConnectionSubtitleScoped' => ({required Object displayName}) => 'Добави към ${displayName}: Plex, Jellyfin, Emby или връзка от друг профил',
@@ -4936,10 +4940,10 @@ extension on TranslationsBg {
 			'liveTv.recordSettings.newOnly' => 'Само нови епизоди',
 			'liveTv.recordSettings.anyChannel' => 'Записване от всеки канал',
 			'liveTv.recordSettings.anyTime' => 'Записване по всяко време',
-			'liveTv.recordSettings.skipInLibrary' => 'Пропускане на епизоди, които вече са в библиотеката',
-			'liveTv.recordSettings.keepUpTo' => 'Епизоди за запазване',
 			_ => null,
 		} ?? switch (path) {
+			'liveTv.recordSettings.skipInLibrary' => 'Пропускане на епизоди, които вече са в библиотеката',
+			'liveTv.recordSettings.keepUpTo' => 'Епизоди за запазване',
 			'liveTv.recordSettings.keepUpToHint' => '0 запазва всички епизоди',
 			'liveTv.startingInMinutes' => ({required Object minutes}) => 'Започва след ${minutes} мин',
 			'liveTv.dayAtTime' => ({required Object day, required Object time}) => '${day} в ${time}',
@@ -5450,10 +5454,10 @@ extension on TranslationsBg {
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA HW',
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm HW',
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek HW',
-			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
-			'performanceOverlay.decoderSoftware' => 'Софтуерен',
 			_ => null,
 		} ?? switch (path) {
+			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
+			'performanceOverlay.decoderSoftware' => 'Софтуерен',
 			'performanceOverlay.decoderHardware' => 'Хардуерен',
 			'performanceOverlay.tunnelingActive' => 'Активно',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (неуспешни: ${failures})',

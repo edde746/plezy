@@ -364,6 +364,8 @@ class _Translations$settings$ja extends Translations$settings$en {
 	@override String get cellularQualitySameAsDefault => 'デフォルト画質と同じ';
 	@override String get directPlayCoveredQuality => '小さい動画をオリジナル画質で再生';
 	@override String get directPlayCoveredQualityDescription => '画質制限内の動画はトランスコードせずにダイレクト再生します';
+	@override String get liveTvAlwaysTranscode => 'ライブTVを常にトランスコード';
+	@override String get liveTvAlwaysTranscodeDescription => '一部のチャンネルでカクつきや乱れが出るテレビ向けに、ライブチャンネルをそのまま送らずサーバーで再エンコードします';
 	@override String get videoCodecs => 'ビデオコーデック';
 	@override String get videoCodecsDescription => 'チェックを外したコーデックはサーバーがトランスコードします';
 	@override String get videoCodecsAlwaysAccepted => '常に許可';
@@ -3635,6 +3637,8 @@ extension on TranslationsJa {
 			'settings.cellularQualitySameAsDefault' => 'デフォルト画質と同じ',
 			'settings.directPlayCoveredQuality' => '小さい動画をオリジナル画質で再生',
 			'settings.directPlayCoveredQualityDescription' => '画質制限内の動画はトランスコードせずにダイレクト再生します',
+			'settings.liveTvAlwaysTranscode' => 'ライブTVを常にトランスコード',
+			'settings.liveTvAlwaysTranscodeDescription' => '一部のチャンネルでカクつきや乱れが出るテレビ向けに、ライブチャンネルをそのまま送らずサーバーで再エンコードします',
 			'settings.videoCodecs' => 'ビデオコーデック',
 			'settings.videoCodecsDescription' => 'チェックを外したコーデックはサーバーがトランスコードします',
 			'settings.videoCodecsAlwaysAccepted' => '常に許可',
@@ -3896,10 +3900,10 @@ extension on TranslationsJa {
 			'themeEditor.slots.bg' => '背景',
 			'themeEditor.slots.surface' => 'サーフェス',
 			'themeEditor.slots.outline' => '枠線',
-			'themeEditor.slots.text' => 'テキスト',
-			'themeEditor.slots.textMuted' => '補助テキスト',
 			_ => null,
 		} ?? switch (path) {
+			'themeEditor.slots.text' => 'テキスト',
+			'themeEditor.slots.textMuted' => '補助テキスト',
 			'themeEditor.slots.accent' => 'アクセント',
 			'themeEditor.opacity' => '不透明度',
 			'themeEditor.hexHint' => '#RRGGBB または #AARRGGBB',
@@ -4410,10 +4414,10 @@ extension on TranslationsJa {
 			'profiles.pinExplain' => 'プロフィール切り替えには4桁のPINが必要です。',
 			'profiles.continueButton' => '続ける',
 			'profiles.pinsDontMatch' => 'PINが一致しません',
-			'profiles.tokenIdentityMismatch' => 'Plexプロフィールのトークンから予期しないサーバーが特定されました',
-			'connections.sectionTitle' => '接続',
 			_ => null,
 		} ?? switch (path) {
+			'profiles.tokenIdentityMismatch' => 'Plexプロフィールのトークンから予期しないサーバーが特定されました',
+			'connections.sectionTitle' => '接続',
 			'connections.addConnection' => '接続を追加',
 			'connections.addConnectionSubtitleNoProfile' => 'Plexでサインインするか、JellyfinまたはEmbyサーバーに接続',
 			'connections.addConnectionSubtitleScoped' => ({required Object displayName}) => '${displayName}に追加：Plex、Jellyfin、Emby、または別のプロフィールの接続',
@@ -4924,10 +4928,10 @@ extension on TranslationsJa {
 			'liveTv.recordSettings.newOnly' => '新しいエピソードのみ',
 			'liveTv.recordSettings.anyChannel' => 'すべてのチャンネルで録画',
 			'liveTv.recordSettings.anyTime' => 'すべての時間帯で録画',
-			'liveTv.recordSettings.skipInLibrary' => 'ライブラリにあるエピソードをスキップ',
-			'liveTv.recordSettings.keepUpTo' => '保持するエピソード数',
 			_ => null,
 		} ?? switch (path) {
+			'liveTv.recordSettings.skipInLibrary' => 'ライブラリにあるエピソードをスキップ',
+			'liveTv.recordSettings.keepUpTo' => '保持するエピソード数',
 			'liveTv.recordSettings.keepUpToHint' => '0 ですべてのエピソードを保持',
 			'liveTv.startingInMinutes' => ({required Object minutes}) => '${minutes}分後に開始',
 			'liveTv.dayAtTime' => ({required Object day, required Object time}) => '${day} ${time}',
@@ -5438,10 +5442,10 @@ extension on TranslationsJa {
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA HW',
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm HW',
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek HW',
-			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
-			'performanceOverlay.decoderSoftware' => 'ソフトウェア',
 			_ => null,
 		} ?? switch (path) {
+			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
+			'performanceOverlay.decoderSoftware' => 'ソフトウェア',
 			'performanceOverlay.decoderHardware' => 'ハードウェア',
 			'performanceOverlay.tunnelingActive' => '有効',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted}（${failures}件失敗）',

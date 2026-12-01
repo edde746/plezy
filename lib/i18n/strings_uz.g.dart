@@ -364,6 +364,8 @@ class _Translations$settings$uz extends Translations$settings$en {
 	@override String get cellularQualitySameAsDefault => 'Standart sifat bilan bir xil';
 	@override String get directPlayCoveredQuality => 'Kichik videolarni asl sifatda ijro etish';
 	@override String get directPlayCoveredQualityDescription => 'Sifat chegarasiga kiruvchi videolarni qayta kodlash oʻrniga toʻgʻridan-toʻgʻri ijro etish';
+	@override String get liveTvAlwaysTranscode => 'Jonli TV ni har doim transkod qilish';
+	@override String get liveTvAlwaysTranscodeDescription => 'Ba\'zi kanallarda qotib qoladigan yoki xato beradigan televizorlar uchun server jonli kanallarni to\'g\'ridan-to\'g\'ri uzatish o\'rniga qayta kodlaydi';
 	@override String get videoCodecs => 'Video kodeklar';
 	@override String get videoCodecsDescription => 'Belgilanmagan kodeklarni server qayta kodlaydi';
 	@override String get videoCodecsAlwaysAccepted => 'Har doim qabul qilinadi';
@@ -3647,6 +3649,8 @@ extension on TranslationsUz {
 			'settings.cellularQualitySameAsDefault' => 'Standart sifat bilan bir xil',
 			'settings.directPlayCoveredQuality' => 'Kichik videolarni asl sifatda ijro etish',
 			'settings.directPlayCoveredQualityDescription' => 'Sifat chegarasiga kiruvchi videolarni qayta kodlash oʻrniga toʻgʻridan-toʻgʻri ijro etish',
+			'settings.liveTvAlwaysTranscode' => 'Jonli TV ni har doim transkod qilish',
+			'settings.liveTvAlwaysTranscodeDescription' => 'Ba\'zi kanallarda qotib qoladigan yoki xato beradigan televizorlar uchun server jonli kanallarni to\'g\'ridan-to\'g\'ri uzatish o\'rniga qayta kodlaydi',
 			'settings.videoCodecs' => 'Video kodeklar',
 			'settings.videoCodecsDescription' => 'Belgilanmagan kodeklarni server qayta kodlaydi',
 			'settings.videoCodecsAlwaysAccepted' => 'Har doim qabul qilinadi',
@@ -3908,10 +3912,10 @@ extension on TranslationsUz {
 			'themeEditor.slots.bg' => 'Fon',
 			'themeEditor.slots.surface' => 'Sirt',
 			'themeEditor.slots.outline' => 'Kontur',
-			'themeEditor.slots.text' => 'Matn',
-			'themeEditor.slots.textMuted' => 'Ikkilamchi matn',
 			_ => null,
 		} ?? switch (path) {
+			'themeEditor.slots.text' => 'Matn',
+			'themeEditor.slots.textMuted' => 'Ikkilamchi matn',
 			'themeEditor.slots.accent' => 'Urgʻu rangi',
 			'themeEditor.opacity' => 'Noshaffoflik',
 			'themeEditor.hexHint' => '#RRGGBB yoki #AARRGGBB',
@@ -4422,10 +4426,10 @@ extension on TranslationsUz {
 			'profiles.pinExplain' => 'Profillar orasida oʻtish uchun 4 xonali PIN kod talab qilinadi.',
 			'profiles.continueButton' => 'Davom ettirish',
 			'profiles.pinsDontMatch' => 'PIN kodlar mos kelmadi',
-			'profiles.tokenIdentityMismatch' => 'Plex profil tokeni kutilmagan serverga tegishli boʻlib chiqdi',
-			'connections.sectionTitle' => 'Ulanishlar',
 			_ => null,
 		} ?? switch (path) {
+			'profiles.tokenIdentityMismatch' => 'Plex profil tokeni kutilmagan serverga tegishli boʻlib chiqdi',
+			'connections.sectionTitle' => 'Ulanishlar',
 			'connections.addConnection' => 'Ulanish qoʻshish',
 			'connections.addConnectionSubtitleNoProfile' => 'Plex orqali kiring yoki Jellyfin yoki Emby serveriga ulaning',
 			'connections.addConnectionSubtitleScoped' => ({required Object displayName}) => '${displayName} profiliga qoʻshish: Plex, Jellyfin, Emby yoki boshqa ulanish',
@@ -4936,10 +4940,10 @@ extension on TranslationsUz {
 			'liveTv.recordSettings.newOnly' => 'Faqat yangi epizodlar',
 			'liveTv.recordSettings.anyChannel' => 'Istalgan kanaldan yozib olish',
 			'liveTv.recordSettings.anyTime' => 'Istalgan vaqtda yozib olish',
-			'liveTv.recordSettings.skipInLibrary' => 'Kutubxonada mavjud epizodlarni oʻtkazib yuborish',
-			'liveTv.recordSettings.keepUpTo' => 'Saqlanadigan epizodlar',
 			_ => null,
 		} ?? switch (path) {
+			'liveTv.recordSettings.skipInLibrary' => 'Kutubxonada mavjud epizodlarni oʻtkazib yuborish',
+			'liveTv.recordSettings.keepUpTo' => 'Saqlanadigan epizodlar',
 			'liveTv.recordSettings.keepUpToHint' => '0 barcha epizodlarni saqlaydi',
 			'liveTv.startingInMinutes' => ({required Object minutes}) => '${minutes} daqiqadan keyin boshlanadi',
 			'liveTv.dayAtTime' => ({required Object day, required Object time}) => '${day}, soat ${time} da',
@@ -5450,10 +5454,10 @@ extension on TranslationsUz {
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA HW',
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm HW',
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek HW',
-			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
-			'performanceOverlay.decoderSoftware' => 'Dasturiy',
 			_ => null,
 		} ?? switch (path) {
+			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
+			'performanceOverlay.decoderSoftware' => 'Dasturiy',
 			'performanceOverlay.decoderHardware' => 'Apparat',
 			'performanceOverlay.tunnelingActive' => 'Faol',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (${failures} ta muvaffaqiyatsiz)',

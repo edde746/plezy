@@ -271,6 +271,8 @@
     "cellularQualitySameAsDefault": "Varsayılan Kaliteyle Aynı",
     "directPlayCoveredQuality": "Küçük Videoları Orijinal Kalitede Oynat",
     "directPlayCoveredQualityDescription": "Kalite sınırı içindeki videoları kod dönüştürme yerine doğrudan oynat",
+    "liveTvAlwaysTranscode": "Canlı TV'yi her zaman dönüştür",
+    "liveTvAlwaysTranscodeDescription": "Bazı kanallarda takılan veya bozulan TV'ler için sunucu canlı kanalları doğrudan iletmek yerine yeniden kodlar",
     "videoCodecs": "Video codec'leri",
     "videoCodecsDescription": "İşaretlenmemiş codec'lerin kodunu sunucu dönüştürür",
     "videoCodecsAlwaysAccepted": "Her zaman kabul edilir",

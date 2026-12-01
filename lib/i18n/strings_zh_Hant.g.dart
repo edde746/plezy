@@ -365,6 +365,8 @@ class _Translations$settings$zh_Hant extends Translations$settings$zh {
 	@override String get cellularQualitySameAsDefault => '與預設畫質相同';
 	@override String get directPlayCoveredQuality => '以原始畫質播放較小影片';
 	@override String get directPlayCoveredQualityDescription => '已在畫質限制內的影片直接播放，而非轉碼';
+	@override String get liveTvAlwaysTranscode => '一律轉碼直播電視';
+	@override String get liveTvAlwaysTranscodeDescription => '讓伺服器重新編碼直播頻道而非直接傳送，適用於某些頻道會卡頓或出現異常的電視';
 	@override String get videoCodecs => '影片編解碼器';
 	@override String get videoCodecsDescription => '未勾選的編解碼器將由伺服器轉碼';
 	@override String get videoCodecsAlwaysAccepted => '一律接受';
@@ -3636,6 +3638,8 @@ extension on TranslationsZhHant {
 			'settings.cellularQualitySameAsDefault' => '與預設畫質相同',
 			'settings.directPlayCoveredQuality' => '以原始畫質播放較小影片',
 			'settings.directPlayCoveredQualityDescription' => '已在畫質限制內的影片直接播放，而非轉碼',
+			'settings.liveTvAlwaysTranscode' => '一律轉碼直播電視',
+			'settings.liveTvAlwaysTranscodeDescription' => '讓伺服器重新編碼直播頻道而非直接傳送，適用於某些頻道會卡頓或出現異常的電視',
 			'settings.videoCodecs' => '影片編解碼器',
 			'settings.videoCodecsDescription' => '未勾選的編解碼器將由伺服器轉碼',
 			'settings.videoCodecsAlwaysAccepted' => '一律接受',
@@ -3897,10 +3901,10 @@ extension on TranslationsZhHant {
 			'themeEditor.slots.bg' => '背景',
 			'themeEditor.slots.surface' => '面板',
 			'themeEditor.slots.outline' => '外框',
-			'themeEditor.slots.text' => '文字',
-			'themeEditor.slots.textMuted' => '次要文字',
 			_ => null,
 		} ?? switch (path) {
+			'themeEditor.slots.text' => '文字',
+			'themeEditor.slots.textMuted' => '次要文字',
 			'themeEditor.slots.accent' => '強調色',
 			'themeEditor.opacity' => '不透明度',
 			'themeEditor.hexHint' => '#RRGGBB 或 #AARRGGBB',
@@ -4411,10 +4415,10 @@ extension on TranslationsZhHant {
 			'profiles.pinExplain' => '切換至此使用者設定檔時需要 4 位數 PIN 碼。',
 			'profiles.continueButton' => '繼續',
 			'profiles.pinsDontMatch' => 'PIN 碼不符合',
-			'profiles.tokenIdentityMismatch' => 'Plex 使用者設定檔權杖解析到非預期的伺服器',
-			'connections.sectionTitle' => '連線',
 			_ => null,
 		} ?? switch (path) {
+			'profiles.tokenIdentityMismatch' => 'Plex 使用者設定檔權杖解析到非預期的伺服器',
+			'connections.sectionTitle' => '連線',
 			'connections.addConnection' => '新增連線',
 			'connections.addConnectionSubtitleNoProfile' => '使用 Plex 登入或連線至 Jellyfin 或 Emby 伺服器',
 			'connections.addConnectionSubtitleScoped' => ({required Object displayName}) => '新增至 ${displayName}：Plex、Jellyfin、Emby 或其他設定檔連線',
@@ -4925,10 +4929,10 @@ extension on TranslationsZhHant {
 			'liveTv.recordSettings.newOnly' => '僅新劇集',
 			'liveTv.recordSettings.anyChannel' => '在任何頻道錄影',
 			'liveTv.recordSettings.anyTime' => '在任何時間錄影',
-			'liveTv.recordSettings.skipInLibrary' => '略過媒體庫中已有的劇集',
-			'liveTv.recordSettings.keepUpTo' => '要保留的劇集數',
 			_ => null,
 		} ?? switch (path) {
+			'liveTv.recordSettings.skipInLibrary' => '略過媒體庫中已有的劇集',
+			'liveTv.recordSettings.keepUpTo' => '要保留的劇集數',
 			'liveTv.recordSettings.keepUpToHint' => '0 表示保留所有劇集',
 			'liveTv.startingInMinutes' => ({required Object minutes}) => '${minutes} 分鐘後開始',
 			'liveTv.dayAtTime' => ({required Object day, required Object time}) => '${day} ${time}',
@@ -5439,10 +5443,10 @@ extension on TranslationsZhHant {
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA 硬體',
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm 硬體',
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek 硬體',
-			'performanceOverlay.decoderExynosHw' => 'Exynos 硬體',
-			'performanceOverlay.decoderSoftware' => '軟體',
 			_ => null,
 		} ?? switch (path) {
+			'performanceOverlay.decoderExynosHw' => 'Exynos 硬體',
+			'performanceOverlay.decoderSoftware' => '軟體',
 			'performanceOverlay.decoderHardware' => '硬體',
 			'performanceOverlay.tunnelingActive' => '已啟用',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted}（${failures} 個失敗）',

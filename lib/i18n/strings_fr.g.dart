@@ -364,6 +364,8 @@ class _Translations$settings$fr extends Translations$settings$en {
 	@override String get cellularQualitySameAsDefault => 'Identique à la qualité par défaut';
 	@override String get directPlayCoveredQuality => 'Lire les vidéos plus petites en qualité originale';
 	@override String get directPlayCoveredQualityDescription => 'Lire directement les vidéos déjà dans la limite de qualité au lieu de les transcoder';
+	@override String get liveTvAlwaysTranscode => 'Toujours transcoder la TV en direct';
+	@override String get liveTvAlwaysTranscodeDescription => 'Faire réencoder les chaînes en direct par le serveur au lieu de les transmettre telles quelles, pour les téléviseurs qui saccadent ou bugguent sur certaines chaînes';
 	@override String get videoCodecs => 'Codecs vidéo';
 	@override String get videoCodecsDescription => 'Le serveur transcode les codecs non cochés';
 	@override String get videoCodecsAlwaysAccepted => 'Toujours accepté';
@@ -3647,6 +3649,8 @@ extension on TranslationsFr {
 			'settings.cellularQualitySameAsDefault' => 'Identique à la qualité par défaut',
 			'settings.directPlayCoveredQuality' => 'Lire les vidéos plus petites en qualité originale',
 			'settings.directPlayCoveredQualityDescription' => 'Lire directement les vidéos déjà dans la limite de qualité au lieu de les transcoder',
+			'settings.liveTvAlwaysTranscode' => 'Toujours transcoder la TV en direct',
+			'settings.liveTvAlwaysTranscodeDescription' => 'Faire réencoder les chaînes en direct par le serveur au lieu de les transmettre telles quelles, pour les téléviseurs qui saccadent ou bugguent sur certaines chaînes',
 			'settings.videoCodecs' => 'Codecs vidéo',
 			'settings.videoCodecsDescription' => 'Le serveur transcode les codecs non cochés',
 			'settings.videoCodecsAlwaysAccepted' => 'Toujours accepté',
@@ -3908,10 +3912,10 @@ extension on TranslationsFr {
 			'themeEditor.slots.bg' => 'Arrière-plan',
 			'themeEditor.slots.surface' => 'Surface',
 			'themeEditor.slots.outline' => 'Contour',
-			'themeEditor.slots.text' => 'Texte',
-			'themeEditor.slots.textMuted' => 'Texte secondaire',
 			_ => null,
 		} ?? switch (path) {
+			'themeEditor.slots.text' => 'Texte',
+			'themeEditor.slots.textMuted' => 'Texte secondaire',
 			'themeEditor.slots.accent' => 'Accent',
 			'themeEditor.opacity' => 'Opacité',
 			'themeEditor.hexHint' => '#RRGGBB ou #AARRGGBB',
@@ -4422,10 +4426,10 @@ extension on TranslationsFr {
 			'profiles.pinExplain' => 'PIN à 4 chiffres requis pour changer de profil.',
 			'profiles.continueButton' => 'Continuer',
 			'profiles.pinsDontMatch' => 'Les PIN ne correspondent pas',
-			'profiles.tokenIdentityMismatch' => 'Le jeton du profil Plex correspond à un serveur inattendu',
-			'connections.sectionTitle' => 'Connexions',
 			_ => null,
 		} ?? switch (path) {
+			'profiles.tokenIdentityMismatch' => 'Le jeton du profil Plex correspond à un serveur inattendu',
+			'connections.sectionTitle' => 'Connexions',
 			'connections.addConnection' => 'Ajouter une connexion',
 			'connections.addConnectionSubtitleNoProfile' => 'Connectez-vous avec Plex ou connectez un serveur Jellyfin ou Emby',
 			'connections.addConnectionSubtitleScoped' => ({required Object displayName}) => 'Ajouter à ${displayName} : Plex, Jellyfin, Emby ou une autre connexion de profil',
@@ -4936,10 +4940,10 @@ extension on TranslationsFr {
 			'liveTv.recordSettings.newOnly' => 'Uniquement les nouveaux épisodes',
 			'liveTv.recordSettings.anyChannel' => 'Enregistrer sur n’importe quelle chaîne',
 			'liveTv.recordSettings.anyTime' => 'Enregistrer à n’importe quelle heure',
-			'liveTv.recordSettings.skipInLibrary' => 'Ignorer les épisodes déjà présents dans la bibliothèque',
-			'liveTv.recordSettings.keepUpTo' => 'Épisodes à conserver',
 			_ => null,
 		} ?? switch (path) {
+			'liveTv.recordSettings.skipInLibrary' => 'Ignorer les épisodes déjà présents dans la bibliothèque',
+			'liveTv.recordSettings.keepUpTo' => 'Épisodes à conserver',
 			'liveTv.recordSettings.keepUpToHint' => '0 conserve tous les épisodes',
 			'liveTv.startingInMinutes' => ({required Object minutes}) => 'Commence dans ${minutes} min',
 			'liveTv.dayAtTime' => ({required Object day, required Object time}) => '${day} à ${time}',
@@ -5450,10 +5454,10 @@ extension on TranslationsFr {
 			'performanceOverlay.decoderNvidiaHw' => 'Matériel NVIDIA',
 			'performanceOverlay.decoderQualcommHw' => 'Matériel Qualcomm',
 			'performanceOverlay.decoderMediatekHw' => 'Matériel MediaTek',
-			'performanceOverlay.decoderExynosHw' => 'Matériel Exynos',
-			'performanceOverlay.decoderSoftware' => 'Logiciel',
 			_ => null,
 		} ?? switch (path) {
+			'performanceOverlay.decoderExynosHw' => 'Matériel Exynos',
+			'performanceOverlay.decoderSoftware' => 'Logiciel',
 			'performanceOverlay.decoderHardware' => 'Matériel',
 			'performanceOverlay.tunnelingActive' => 'Actif',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (${failures} échecs)',

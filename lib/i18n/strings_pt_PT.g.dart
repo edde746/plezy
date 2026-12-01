@@ -366,6 +366,8 @@ class _Translations$settings$pt_PT extends Translations$settings$pt {
 	@override String get cellularQualitySameAsDefault => 'Igual à qualidade predefinida';
 	@override String get directPlayCoveredQuality => 'Reproduzir vídeos mais pequenos na qualidade original';
 	@override String get directPlayCoveredQualityDescription => 'Reproduzir diretamente os vídeos que já estão dentro do limite de qualidade em vez de transcodificá-los';
+	@override String get liveTvAlwaysTranscode => 'Transcodificar sempre a TV em direto';
+	@override String get liveTvAlwaysTranscodeDescription => 'O servidor recodifica os canais em direto em vez de os transmitir tal como estão, para televisores que encravam ou falham em alguns canais';
 	@override String get videoCodecs => 'Codecs de vídeo';
 	@override String get videoCodecsDescription => 'Codecs desmarcados são transcodificados pelo servidor';
 	@override String get videoCodecsAlwaysAccepted => 'Sempre aceite';
@@ -3684,6 +3686,8 @@ extension on TranslationsPtPt {
 			'settings.cellularQualitySameAsDefault' => 'Igual à qualidade predefinida',
 			'settings.directPlayCoveredQuality' => 'Reproduzir vídeos mais pequenos na qualidade original',
 			'settings.directPlayCoveredQualityDescription' => 'Reproduzir diretamente os vídeos que já estão dentro do limite de qualidade em vez de transcodificá-los',
+			'settings.liveTvAlwaysTranscode' => 'Transcodificar sempre a TV em direto',
+			'settings.liveTvAlwaysTranscodeDescription' => 'O servidor recodifica os canais em direto em vez de os transmitir tal como estão, para televisores que encravam ou falham em alguns canais',
 			'settings.videoCodecs' => 'Codecs de vídeo',
 			'settings.videoCodecsDescription' => 'Codecs desmarcados são transcodificados pelo servidor',
 			'settings.videoCodecsAlwaysAccepted' => 'Sempre aceite',
@@ -3945,10 +3949,10 @@ extension on TranslationsPtPt {
 			'themeEditor.slots.bg' => 'Fundo',
 			'themeEditor.slots.surface' => 'Superfície',
 			'themeEditor.slots.outline' => 'Contorno',
-			'themeEditor.slots.text' => 'Texto',
-			'themeEditor.slots.textMuted' => 'Texto secundário',
 			_ => null,
 		} ?? switch (path) {
+			'themeEditor.slots.text' => 'Texto',
+			'themeEditor.slots.textMuted' => 'Texto secundário',
 			'themeEditor.slots.accent' => 'Destaque',
 			'themeEditor.opacity' => 'Opacidade',
 			'themeEditor.hexHint' => '#RRGGBB ou #AARRGGBB',
@@ -4459,10 +4463,10 @@ extension on TranslationsPtPt {
 			'profiles.newProfile' => 'Novo perfil',
 			'profiles.profileNameHint' => 'Ex.: Visitas, Crianças, Sala',
 			'profiles.pinProtectionOptional' => 'Proteção por PIN (opcional)',
-			'profiles.pinExplain' => 'PIN de 4 dígitos necessário para mudar de perfil.',
-			'profiles.continueButton' => 'Continuar',
 			_ => null,
 		} ?? switch (path) {
+			'profiles.pinExplain' => 'PIN de 4 dígitos necessário para mudar de perfil.',
+			'profiles.continueButton' => 'Continuar',
 			'profiles.pinsDontMatch' => 'Os PINs não correspondem',
 			'profiles.tokenIdentityMismatch' => 'O token do perfil do Plex foi associado a um servidor inesperado',
 			'connections.sectionTitle' => 'Ligações',
@@ -4973,10 +4977,10 @@ extension on TranslationsPtPt {
 			'liveTv.recordingRuleUpdated' => 'Regra de gravação atualizada',
 			'liveTv.guideReloadRequested' => 'Atualização do guia pedida',
 			'liveTv.guideReloadFailed' => 'Não foi possível atualizar o guia',
-			'liveTv.rulesProcessRequested' => 'Reavaliação de regras pedida',
-			'liveTv.rulesProcessFailed' => 'Não foi possível reavaliar as regras de gravação',
 			_ => null,
 		} ?? switch (path) {
+			'liveTv.rulesProcessRequested' => 'Reavaliação de regras pedida',
+			'liveTv.rulesProcessFailed' => 'Não foi possível reavaliar as regras de gravação',
 			'liveTv.recordShow' => 'Gravar programa',
 			'liveTv.recordSettings.startEarly' => 'Começar antes (segundos)',
 			'liveTv.recordSettings.endLate' => 'Terminar depois (segundos)',
@@ -5487,10 +5491,10 @@ extension on TranslationsPtPt {
 			'performanceOverlay.cacheUsed' => 'Cache usada',
 			'performanceOverlay.cacheLimit' => 'Limite da cache',
 			'performanceOverlay.speed' => 'Velocidade',
-			'performanceOverlay.player' => 'Reprodutor',
-			'performanceOverlay.playMethod' => 'Método de reprodução',
 			_ => null,
 		} ?? switch (path) {
+			'performanceOverlay.player' => 'Reprodutor',
+			'performanceOverlay.playMethod' => 'Método de reprodução',
 			'performanceOverlay.memory' => 'Memória',
 			'performanceOverlay.uiFps' => 'UI FPS',
 			'performanceOverlay.fps' => 'FPS',

@@ -271,6 +271,8 @@
     "cellularQualitySameAsDefault": "Standart sifat bilan bir xil",
     "directPlayCoveredQuality": "Kichik videolarni asl sifatda ijro etish",
     "directPlayCoveredQualityDescription": "Sifat chegarasiga kiruvchi videolarni qayta kodlash oʻrniga toʻgʻridan-toʻgʻri ijro etish",
+    "liveTvAlwaysTranscode": "Jonli TV ni har doim transkod qilish",
+    "liveTvAlwaysTranscodeDescription": "Ba'zi kanallarda qotib qoladigan yoki xato beradigan televizorlar uchun server jonli kanallarni to'g'ridan-to'g'ri uzatish o'rniga qayta kodlaydi",
     "videoCodecs": "Video kodeklar",
     "videoCodecsDescription": "Belgilanmagan kodeklarni server qayta kodlaydi",
     "videoCodecsAlwaysAccepted": "Har doim qabul qilinadi",

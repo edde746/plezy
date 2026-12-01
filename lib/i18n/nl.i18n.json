@@ -271,6 +271,8 @@
     "cellularQualitySameAsDefault": "Zelfde als standaardkwaliteit",
     "directPlayCoveredQuality": "Kleinere video's op originele kwaliteit afspelen",
     "directPlayCoveredQualityDescription": "Speel video's die al binnen de kwaliteitslimiet vallen direct af in plaats van ze te transcoderen",
+    "liveTvAlwaysTranscode": "Live-tv altijd transcoderen",
+    "liveTvAlwaysTranscodeDescription": "Laat de server livekanalen opnieuw coderen in plaats van ze door te geven, voor tv's die op sommige kanalen haperen of storingen tonen",
     "videoCodecs": "Videocodecs",
     "videoCodecsDescription": "Niet-aangevinkte codecs worden door de server getranscodeerd",
     "videoCodecsAlwaysAccepted": "Altijd geaccepteerd",
