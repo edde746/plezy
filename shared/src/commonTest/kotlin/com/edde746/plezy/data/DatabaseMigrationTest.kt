@@ -24,8 +24,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 
 /**
- * Opening a database an earlier or a later release wrote. No release has a migration yet, so the tests make one: the
- * schema of a release after this one ([NextSchema]), whose migration from this one changes a table and adds an index.
+ * Opening a database an earlier or a later release wrote. The tests make the migration they open with: the schema of a
+ * release after this one ([NextSchema]), whose migration from this one changes a table and adds an index.
  */
 class DatabaseMigrationTest {
     private val databases = mutableListOf<FileDatabase>()

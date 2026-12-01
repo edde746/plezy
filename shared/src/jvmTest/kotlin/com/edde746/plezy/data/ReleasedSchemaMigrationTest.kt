@@ -1,7 +1,11 @@
 package com.edde746.plezy.data
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.data.db.PlezyDatabase
+import com.edde746.plezy.data.downloads.SyncRuleFilter
+import com.edde746.plezy.data.downloads.SyncRuleTarget
+import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
@@ -9,25 +13,24 @@ import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.nameWithoutExtension
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 /**
  * Each released schema (`src/commonMain/sqldelight/databases/<version>.db`, the release step's snapshot) with a row in
- * every table migrates, as the app opens it, to the schema of a fresh install, and keeps its rows. No release has a
- * snapshot yet; `DatabaseMigrationTest` runs the same checks over a made-up next version.
+ * every table migrates, as the app opens it, to the schema of a fresh install, and keeps its rows; `DatabaseMigrationTest`
+ * runs the same checks over a made-up next version. A sync rule the 3.0 betas (version 1) saved keeps its options.
  */
 class ReleasedSchemaMigrationTest {
+    private val snapshots = Path.of("src/commonMain/sqldelight/databases")
+
     @Test
     fun everyReleasedSchemaMigratesToAFreshInstallsSchemaAndKeepsItsRows() {
-        val snapshots = Path.of("src/commonMain/sqldelight/databases").takeIf(Files::isDirectory)
-            ?.listDirectoryEntries("*.db").orEmpty()
+        val versions = snapshots.takeIf(Files::isDirectory)?.listDirectoryEntries("*.db").orEmpty().map { it.nameWithoutExtension.toLong() }
         val fresh = open(Files.createTempDirectory("plezy-db").resolve(DATABASE_FILE_NAME)) { schemaShape(it) }
-        for (snapshot in snapshots) {
-            val version = snapshot.nameWithoutExtension.toLong()
-            val file = Files.createTempDirectory("plezy-db").resolve(DATABASE_FILE_NAME)
-            Files.copy(snapshot, file)
+        for (version in versions) {
+            val file = released(version)
             val rows = JdbcSqliteDriver("jdbc:sqlite:$file", Properties()).use { driver ->
-                // The snapshot holds the schema only: the version is the one its release opens it at.
-                driver.execute(null, "PRAGMA user_version = $version", 0)
                 seedEveryTable(driver)
                 readEveryRow(driver)
             }
@@ -38,6 +41,48 @@ class ReleasedSchemaMigrationTest {
                 assertRowsSurvive(rows, readEveryRow(driver))
             }
         }
+    }
+
+    @Test
+    fun aSyncRuleTheBetasSavedKeepsItsOptionsAndHasNoVersionSignature() {
+        val file = released(1)
+        JdbcSqliteDriver("jdbc:sqlite:$file", Properties()).use { driver ->
+            driver.execute(
+                null,
+                """
+                INSERT INTO sync_rules (
+                    profile_id, server_id, rating_key, global_key, target_type, episode_count, enabled, created_at,
+                    last_executed_at, media_index, download_filter, include_specials, download_links_initialized, transcode_quality
+                ) VALUES ('profile', 'plex-machine', 'playlist-1', 'profile|plex-machine:playlist-1', 'playlist', 0, 1, 1000,
+                    2000, 1, 'all', 1, 1, 'P720_2MBPS')
+                """.trimIndent(),
+                0,
+            )
+        }
+
+        val rule = LocalData(DatabaseFactory(file)).use { data ->
+            runBlocking {
+                data.open()
+                data.syncRules.rule("profile|plex-machine:playlist-1")
+            }
+        }
+
+        assertNotNull(rule)
+        assertEquals(SyncRuleTarget.PLAYLIST, rule.target)
+        assertEquals(1, rule.mediaIndex)
+        assertEquals(SyncRuleFilter.ALL, rule.downloadFilter)
+        assertEquals(TranscodeQualityPreset.P720_2MBPS, rule.transcodeQuality)
+        assertEquals(2000L, rule.lastExecutedAt)
+        assertEquals(true, rule.downloadLinksInitialized)
+        assertNull(rule.versionSignature)
+    }
+
+    /** A copy of the released schema [version] at the version its release opens it at (the snapshot holds the schema only). */
+    private fun released(version: Long): Path {
+        val file = Files.createTempDirectory("plezy-db").resolve(DATABASE_FILE_NAME)
+        Files.copy(snapshots.resolve("$version.db"), file)
+        JdbcSqliteDriver("jdbc:sqlite:$file", Properties()).use { it.execute(null, "PRAGMA user_version = $version", 0) }
+        return file
     }
 
     private fun <T> open(file: Path, block: (app.cash.sqldelight.db.SqlDriver) -> T): T =

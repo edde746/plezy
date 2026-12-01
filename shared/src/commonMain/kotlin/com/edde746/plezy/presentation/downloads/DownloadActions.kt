@@ -110,6 +110,7 @@ class DownloadActions(
                 episodeCount = maxCount ?: 0,
                 mediaIndex = versionConfig.mediaIndex,
                 transcodeQuality = versionConfig.quality,
+                versionSignature = versionConfig.acceptedSignatures.firstOrNull(),
                 includeSpecials = includeSpecials,
                 targetMetadata = item,
             )
@@ -149,16 +150,22 @@ class DownloadActions(
 
     /**
      * A collection's or playlist's version and quality, asked as a show's are ([resolveDownloadVersion]) on its first
-     * movie, episode, show or season: the version index and quality every movie and episode of the list takes. Nothing
-     * is asked of a list without one. Null when cancelled.
+     * movie, episode, show or season. A picked version is kept by its signature, so every movie and episode of the list
+     * takes its own matching version (its resolution at least: a 1080p optimized version wherever it is listed), else
+     * the one at the picked position. Nothing is asked of a list without a video. Null when cancelled.
      */
     private suspend fun resolveListDownloadVersion(items: List<MediaItem>, client: MediaBackend): DownloadVersionConfig? {
         val sample = items.firstOrNull { it.kind in LIST_VIDEO_KINDS } ?: return DownloadVersionConfig()
         val versions = downloadVersions(sample, client)
-        val mediaIndex = if (versions != null && versions.size > 1) pickVersion(versions, T.downloads.selectVersion) ?: return null else 0
-        if (!canTranscodeDownload(sample, client)) return DownloadVersionConfig(mediaIndex)
-        val quality = pickQuality(versions?.getOrNull(mediaIndex), single = false, durationMs = null) ?: return null
-        return DownloadVersionConfig(mediaIndex, quality = quality)
+        val config = if (versions != null && versions.size > 1) {
+            val index = pickVersion(versions, T.downloads.selectVersion) ?: return null
+            DownloadVersionConfig(index, setOf(versions[index].signature))
+        } else {
+            DownloadVersionConfig()
+        }
+        if (!canTranscodeDownload(sample, client)) return config
+        val quality = pickQuality(versions?.getOrNull(config.mediaIndex), single = false, durationMs = null) ?: return null
+        return config.copy(quality = quality)
     }
 
     private suspend fun pickVersion(versions: List<MediaVersion>, title: String): Int? =
@@ -241,6 +248,7 @@ class DownloadActions(
                 downloadFilter = ruleFilter,
                 targetMetadata = root,
                 transcodeQuality = versionConfig.quality,
+                versionSignature = versionConfig.acceptedSignatures.firstOrNull(),
             )
         }
         val count = controller.queueListDownload(items, client, filter, rule, versionConfig)

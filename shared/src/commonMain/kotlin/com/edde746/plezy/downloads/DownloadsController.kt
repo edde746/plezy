@@ -1089,7 +1089,7 @@ class DownloadsController internal constructor(
             val withServer = ensureServerId(item, client.serverId.value)
             if (hasActiveOwnedDownload(withServer.globalKey)) continue
             val config = versionConfig.forListMember(withServer)
-            val queued = queueSingleDownload(withServer, client, ownership, config.mediaIndex, relatedContext = context, quality = config.quality)
+            val queued = queueSingleDownload(withServer, client, ownership, config.mediaIndex, config, context, config.quality)
             if (syncRule != null) associateSyncRuleDownload(syncRule, withServer.globalKey, ownership)
             if (queued) count++
         }
@@ -1627,7 +1627,8 @@ class DownloadsController internal constructor(
 
     /**
      * Creates (or updates) the active profile's rule for a show, season, collection or playlist. [targetMetadata] gives
-     * the rule's title at once, for list rules no download would name.
+     * the rule's title at once, for list rules no download would name. [versionSignature]: the picked version's
+     * signature, which each download matches on its item before falling back to [mediaIndex].
      */
     suspend fun createSyncRule(
         serverId: ServerId,
@@ -1639,9 +1640,12 @@ class DownloadsController internal constructor(
         includeSpecials: Boolean = true,
         targetMetadata: MediaItem? = null,
         transcodeQuality: TranscodeQualityPreset = TranscodeQualityPreset.ORIGINAL,
+        versionSignature: String? = null,
     ): SyncRule {
         val profileId = requireActiveProfileId()
-        val rule = syncRuleRepository.upsert(profileId, serverId, ratingKey, target, episodeCount, mediaIndex, downloadFilter, includeSpecials, transcodeQuality)
+        val rule = syncRuleRepository.upsert(
+            profileId, serverId, ratingKey, target, episodeCount, mediaIndex, downloadFilter, includeSpecials, transcodeQuality, versionSignature,
+        )
         if (targetMetadata != null) {
             metadataMap[buildGlobalKey(serverId, ratingKey)] = targetMetadata.serverId?.let { targetMetadata } ?: targetMetadata.copy(serverId = serverId.value)
         }
@@ -1783,8 +1787,9 @@ class DownloadsController internal constructor(
             metadataMap.toMap(),
             associateDownload = { rule, key -> associateSyncRuleDownload(rule, key, ownership) },
             // A profile switch mid-pass stops queueing; what is queued is claimed for the rule's owner.
-            queueSingleDownload = { item, client, mediaIndex, quality ->
-                isCurrent(ownership) && queueSingleDownload(item, client, ownership, mediaIndex, relatedContext = context, quality = quality, automatic = true)
+            queueSingleDownload = { item, client, config ->
+                isCurrent(ownership) &&
+                    queueSingleDownload(item, client, ownership, config.mediaIndex, config, context, config.quality, automatic = true)
             },
             isOffline = isOffline,
             force = force,
@@ -1811,8 +1816,9 @@ class DownloadsController internal constructor(
             statusSnapshot(),
             metadataMap.toMap(),
             associateDownload = { rule, key -> associateSyncRuleDownload(rule, key, ownership) },
-            queueSingleDownload = { item, client, mediaIndex, quality ->
-                isCurrent(ownership) && queueSingleDownload(item, client, ownership, mediaIndex, relatedContext = context, quality = quality, automatic = true)
+            queueSingleDownload = { item, client, config ->
+                isCurrent(ownership) &&
+                    queueSingleDownload(item, client, ownership, config.mediaIndex, config, context, config.quality, automatic = true)
             },
             isOffline = isOffline,
         )

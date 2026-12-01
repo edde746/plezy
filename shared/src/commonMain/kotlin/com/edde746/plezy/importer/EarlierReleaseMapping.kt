@@ -138,7 +138,7 @@ internal class ImportPlan(
                 Sync_rules(
                     row.id, row.profileId, row.serverId, row.ratingKey, row.globalKey, row.targetType, row.episodeCount, row.enabled,
                     row.createdAt, row.lastExecutedAt, row.mediaIndex, row.downloadFilter, row.includeSpecials,
-                    row.downloadLinksInitialized, transcode_quality = null,
+                    row.downloadLinksInitialized, transcode_quality = null, version_signature = null,
                 ),
             )
         }
