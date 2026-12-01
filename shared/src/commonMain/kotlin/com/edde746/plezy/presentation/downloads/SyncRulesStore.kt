@@ -7,8 +7,10 @@ import com.edde746.plezy.downloads.DownloadFeedback
 import com.edde746.plezy.downloads.DownloadsController
 import com.edde746.plezy.backend.localizedErrorReason
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.buildGlobalKey
+import com.edde746.plezy.presentation.browse.playlistType
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.MultiServerState
 import com.edde746.plezy.strings.T
@@ -21,8 +23,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
-/** A rule's symbol: a show or season, a collection, a playlist. */
-enum class SyncRuleIcon { SHOW, COLLECTION, PLAYLIST }
+/** A rule's symbol: a show or season, a collection, a video playlist, a music playlist. */
+enum class SyncRuleIcon { SHOW, COLLECTION, PLAYLIST, MUSIC_PLAYLIST }
 
 /**
  * One rule of the Sync rules screen. [title] is its item's (the rating key until known); [subtitle] what it keeps;
@@ -127,11 +129,7 @@ class SyncRulesStore(
         val status = if (name == null) T.downloads.syncRuleUnknownServer else syncRuleServerStatus(serverId, state, offline.value)
         return SyncRuleRow(
             globalKey = rule.globalKey,
-            icon = when (rule.target) {
-                SyncRuleTarget.PLAYLIST -> SyncRuleIcon.PLAYLIST
-                SyncRuleTarget.COLLECTION -> SyncRuleIcon.COLLECTION
-                SyncRuleTarget.SHOW, SyncRuleTarget.SEASON -> SyncRuleIcon.SHOW
-            },
+            icon = syncRuleIcon(rule.target, meta),
             title = meta?.title ?: rule.ratingKey,
             subtitle = when {
                 !rule.isListRule -> T.downloads.keepNUnwatched(count = rule.episodeCount.toString())
@@ -161,4 +159,11 @@ internal fun syncRuleServerStatus(serverId: ServerId?, state: MultiServerState, 
     serverId in state.onlineServerIds -> T.downloads.syncRuleAvailable
     offline || serverId in state.serverIds || serverId in state.expectedServerIds -> T.downloads.syncRuleOffline
     else -> T.downloads.syncRuleNotAvailableForProfile
+}
+
+/** A rule's symbol: its target's kind, a playlist's by its items (a playlist not loaded yet as a video one). */
+internal fun syncRuleIcon(target: SyncRuleTarget, item: MediaItem?): SyncRuleIcon = when (target) {
+    SyncRuleTarget.PLAYLIST -> if (item?.playlistType() == "audio") SyncRuleIcon.MUSIC_PLAYLIST else SyncRuleIcon.PLAYLIST
+    SyncRuleTarget.COLLECTION -> SyncRuleIcon.COLLECTION
+    SyncRuleTarget.SHOW, SyncRuleTarget.SEASON -> SyncRuleIcon.SHOW
 }

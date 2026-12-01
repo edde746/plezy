@@ -136,6 +136,7 @@ private fun RuleRow(rule: SyncRuleRow, shape: Shape, removeLabel: String, onEnab
             Icon(
                 when (rule.icon) {
                     SyncRuleIcon.PLAYLIST -> PlezyIcons.PlaylistPlay
+                    SyncRuleIcon.MUSIC_PLAYLIST -> PlezyIcons.QueueMusic
                     SyncRuleIcon.COLLECTION -> PlezyIcons.Bookmark
                     SyncRuleIcon.SHOW -> PlezyIcons.Tv
                 },
