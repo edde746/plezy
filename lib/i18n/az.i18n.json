@@ -271,6 +271,8 @@
     "cellularQualitySameAsDefault": "Defolt keyfiyyətlə eyni",
     "directPlayCoveredQuality": "Kiçik videoları orijinal keyfiyyətdə oynat",
     "directPlayCoveredQualityDescription": "Keyfiyyət limitinə uyğun gələn videoları yenidən kodlaşdırmaq əvəzinə birbaşa oynat",
+    "liveTvAlwaysTranscode": "Canlı TV-ni həmişə transkod et",
+    "liveTvAlwaysTranscodeDescription": "Bəzi kanallarda donan və ya xəta verən televizorlar üçün server canlı kanalları ötürmək əvəzinə yenidən kodlasın",
     "videoCodecs": "Video kodekləri",
     "videoCodecsDescription": "İşarələnməmiş kodekləri server yenidən kodlaşdırır",
     "videoCodecsAlwaysAccepted": "Həmişə qəbul edilir",

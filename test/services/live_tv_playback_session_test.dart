@@ -537,6 +537,27 @@ void main() {
       expect(uri.queryParameters['X-Plex-Client-Profile-Extra'], isNot(contains('add-limitation')));
     });
 
+    test('forceTranscode asks for a video re-encode from the first stream', () async {
+      final client = makeClient((request) async {
+        if (request.url.path.endsWith('/tune')) {
+          return jsonResponse(tuneResponse());
+        }
+        if (request.url.path == '/video/:/transcode/universal/decision') {
+          return http.Response('ok', 200);
+        }
+        return jsonResponse(const {});
+      });
+      addTearDown(client.close);
+
+      final session = (await client.liveTv.startPlayback('ch-1', dvrKey: 'dvr-1', forceTranscode: true))!;
+      final uri = Uri.parse((await session.streamUrlAt())!);
+
+      expect(uri.queryParameters['directPlay'], '0');
+      expect(uri.queryParameters['directStream'], '0');
+      // Audio still copies; the failure ladder owns the audio re-encode.
+      expect(uri.queryParameters['directStreamAudio'], '1');
+    });
+
     test('a capped preset asks for a remux under a bitrate ceiling and survives recovery', () async {
       final decisions = <Uri>[];
       final client = makeClient((request) async {
@@ -641,6 +662,32 @@ void main() {
           async.flushMicrotasks();
         }
       });
+    });
+
+    test('${connection.dialect.productName} forceTranscode skips direct play for the transcode URL', () async {
+      final client = JellyfinClient.forTesting(
+        connection: connection,
+        httpClient: MockClient((request) async {
+          if (!request.url.path.endsWith('/PlaybackInfo')) return http.Response('', 204);
+          return jsonResponse({
+            'PlaySessionId': 'play-1',
+            'MediaSources': [
+              {
+                'Id': 'source-1',
+                'Container': 'ts',
+                'LiveStreamId': 'live-1',
+                'SupportsDirectPlay': true,
+                'SupportsDirectStream': true,
+                'TranscodingUrl': '/Videos/channel-1/live.m3u8',
+              },
+            ],
+          });
+        }),
+      );
+      addTearDown(client.close);
+
+      final session = (await client.liveTv.startPlayback('channel-1', forceTranscode: true))!;
+      expect(Uri.parse((await session.streamUrlAt())!).path, '/Videos/channel-1/live.m3u8');
     });
 
     test(

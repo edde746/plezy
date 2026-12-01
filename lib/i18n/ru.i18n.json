@@ -271,6 +271,8 @@
     "cellularQualitySameAsDefault": "Как качество по умолчанию",
     "directPlayCoveredQuality": "Воспроизводить меньшие видео в исходном качестве",
     "directPlayCoveredQualityDescription": "Воспроизводить напрямую видео, уже укладывающиеся в ограничение качества, вместо их транскодирования",
+    "liveTvAlwaysTranscode": "Всегда перекодировать ТВ в прямом эфире",
+    "liveTvAlwaysTranscodeDescription": "Сервер перекодирует каналы прямого эфира вместо прямой передачи — для телевизоров, которые подтормаживают или дают сбои на некоторых каналах",
     "videoCodecs": "Видеокодеки",
     "videoCodecsDescription": "Кодеки без отметки транскодирует сервер",
     "videoCodecsAlwaysAccepted": "Принимается всегда",

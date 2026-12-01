@@ -636,6 +636,7 @@ class _RecordingLiveTvSupport implements LiveTvSupport {
     String channelKey, {
     String? dvrKey,
     TranscodeQualityPreset quality = TranscodeQualityPreset.original,
+    bool forceTranscode = false,
   }) async {
     startedChannels.add(channelKey);
     final pending = firstStart;
@@ -778,6 +779,7 @@ class _ChannelLiveTvSupport implements LiveTvSupport {
     String channelKey, {
     String? dvrKey,
     TranscodeQualityPreset quality = TranscodeQualityPreset.original,
+    bool forceTranscode = false,
   }) async => _ChannelLiveSession(channelKey);
 
   @override

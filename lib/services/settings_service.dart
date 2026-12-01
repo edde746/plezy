@@ -782,6 +782,15 @@ class SettingsService extends BaseSharedPreferencesService {
   /// equivalent direct-play-vs-transcode call server-side.
   static const directPlayCoveredQuality = BoolPref('direct_play_covered_quality', defaultValue: true);
 
+  /// Have the server re-encode every live TV channel instead of remuxing it.
+  /// A re-encode rebuilds the bitstream and timestamps, so a TV whose decoder
+  /// trips over a messy broadcast or IPTV feed (mid-stream codec or
+  /// resolution changes, timestamp jumps, malformed headers) gets the same
+  /// normalized stream Plex Web and Jellyfin's own clients play. Costs server
+  /// transcoding time and some start latency. Off keeps the remux, with
+  /// re-encoding only as a failure fallback.
+  static const liveTvAlwaysTranscode = BoolPref('live_tv_always_transcode');
+
   /// Ids of the [RankedVideoCodec]s the user refused: the server transcodes
   /// them instead of sending them, and never picks them as a transcode output
   /// (#2443). Desktop-only because desktop has no hardware-decode probe; kept
@@ -1533,6 +1542,7 @@ class SettingsService extends BaseSharedPreferencesService {
     gesturePinchToZoom,
     rememberBrightnessLevel,
     directPlayCoveredQuality,
+    liveTvAlwaysTranscode,
     deinterlaceMode,
     playerAlwaysOnTop,
     specialsOrdering,

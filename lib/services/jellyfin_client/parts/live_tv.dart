@@ -371,8 +371,9 @@ class _JellyfinLiveTvSupport implements LiveTvSupport {
     String channelKey, {
     String? dvrKey,
     TranscodeQualityPreset quality = TranscodeQualityPreset.original,
+    bool forceTranscode = false,
   }) async {
-    final resolution = await _resolveStreamUrl(channelKey, quality: quality);
+    final resolution = await _resolveStreamUrl(channelKey, quality: quality, forceTranscode: forceTranscode);
     if (resolution == null) return null;
     return _JellyfinLiveTvPlaybackSession(_client, channelKey, quality, resolution);
   }

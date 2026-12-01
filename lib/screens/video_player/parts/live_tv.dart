@@ -164,6 +164,8 @@ extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
   /// holding it until an idle timeout, or forever (#2394).
   void _abandonLiveSession(LiveTvPlaybackSession session) => unawaited(session.discard());
 
+  bool get _liveAlwaysTranscode => SettingsService.instance.read(SettingsService.liveTvAlwaysTranscode);
+
   /// Resolve the owning live-TV server for [channel] and start a playback
   /// session on it — the shared resolution path for initial launch and
   /// channel zapping (Plex tunes a DVR, Jellyfin negotiates a direct URL).
@@ -179,7 +181,12 @@ extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
       appLogger.w('Live TV server ${serverInfo.serverId} is not connected');
       return null;
     }
-    return client.liveTv.startPlayback(channel.key, dvrKey: serverInfo.dvrKey, quality: _selectedQualityPreset);
+    return client.liveTv.startPlayback(
+      channel.key,
+      dvrKey: serverInfo.dvrKey,
+      quality: _selectedQualityPreset,
+      forceTranscode: _liveAlwaysTranscode,
+    );
   }
 
   /// The item that stands in for [channel] once a zap adopts its session.
@@ -246,7 +253,9 @@ extension _VideoPlayerLiveTvMethods on VideoPlayerScreenState {
         _isCurrentPlaybackGeneration(generation, currentPlayer) &&
         _transitionGate.owns(lease, expected: PlaybackTransition.recoveringLive);
 
-    final ds = _live.fallbackLevel < 1;
+    // Always-transcode starts the ladder at the video re-encode rung, so a
+    // recovery never falls back to the remux the viewer opted out of.
+    final ds = !_liveAlwaysTranscode && _live.fallbackLevel < 1;
     final dsa = _live.fallbackLevel < 2;
     appLogger.i('Retrying live stream: directStream=$ds directStreamAudio=$dsa');
 

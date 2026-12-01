@@ -197,11 +197,15 @@ abstract class LiveTvSupport {
   /// with no bitrate ceiling and falls back to an uncapped transcode, while a
   /// capped preset forces a transcode at that ceiling. Plex does not consume
   /// [quality] yet — its live path still hardcodes a transcode (#2072).
+  /// [forceTranscode] skips the copy path from the start: Plex re-encodes the
+  /// video instead of remuxing it, Jellyfin negotiates its transcode URL
+  /// instead of direct play (see [SettingsService.liveTvAlwaysTranscode]).
   /// Returns `null` when the channel can't be started.
   Future<LiveTvPlaybackSession?> startPlayback(
     String channelKey, {
     String? dvrKey,
     TranscodeQualityPreset quality = TranscodeQualityPreset.original,
+    bool forceTranscode = false,
   });
 
   /// Source URI to stamp into [FavoriteChannel] entries. Plex uses

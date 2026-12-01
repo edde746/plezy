@@ -338,6 +338,7 @@ class AgentSettingsCommands {
     'cellular_quality_preset',
     'music_quality_preset',
     'direct_play_covered_quality',
+    'live_tv_always_transcode',
     'audio_passthrough',
     'audio_normalization',
     'audio_channel_limit',

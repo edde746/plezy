@@ -364,6 +364,8 @@ class _Translations$settings$ko extends Translations$settings$en {
 	@override String get cellularQualitySameAsDefault => '기본 화질과 동일';
 	@override String get directPlayCoveredQuality => '작은 동영상을 원본 화질로 재생';
 	@override String get directPlayCoveredQualityDescription => '화질 제한 내의 동영상은 트랜스코딩하지 않고 Direct Play합니다';
+	@override String get liveTvAlwaysTranscode => '실시간 TV 항상 트랜스코딩';
+	@override String get liveTvAlwaysTranscodeDescription => '일부 채널에서 끊기거나 오류가 나는 TV를 위해 실시간 채널을 그대로 보내지 않고 서버에서 다시 인코딩합니다';
 	@override String get videoCodecs => '비디오 코덱';
 	@override String get videoCodecsDescription => '선택 해제한 코덱은 서버가 트랜스코딩합니다';
 	@override String get videoCodecsAlwaysAccepted => '항상 허용';
@@ -3635,6 +3637,8 @@ extension on TranslationsKo {
 			'settings.cellularQualitySameAsDefault' => '기본 화질과 동일',
 			'settings.directPlayCoveredQuality' => '작은 동영상을 원본 화질로 재생',
 			'settings.directPlayCoveredQualityDescription' => '화질 제한 내의 동영상은 트랜스코딩하지 않고 Direct Play합니다',
+			'settings.liveTvAlwaysTranscode' => '실시간 TV 항상 트랜스코딩',
+			'settings.liveTvAlwaysTranscodeDescription' => '일부 채널에서 끊기거나 오류가 나는 TV를 위해 실시간 채널을 그대로 보내지 않고 서버에서 다시 인코딩합니다',
 			'settings.videoCodecs' => '비디오 코덱',
 			'settings.videoCodecsDescription' => '선택 해제한 코덱은 서버가 트랜스코딩합니다',
 			'settings.videoCodecsAlwaysAccepted' => '항상 허용',
@@ -3896,10 +3900,10 @@ extension on TranslationsKo {
 			'themeEditor.slots.bg' => '배경',
 			'themeEditor.slots.surface' => '표면',
 			'themeEditor.slots.outline' => '윤곽선',
-			'themeEditor.slots.text' => '텍스트',
-			'themeEditor.slots.textMuted' => '보조 텍스트',
 			_ => null,
 		} ?? switch (path) {
+			'themeEditor.slots.text' => '텍스트',
+			'themeEditor.slots.textMuted' => '보조 텍스트',
 			'themeEditor.slots.accent' => '강조색',
 			'themeEditor.opacity' => '불투명도',
 			'themeEditor.hexHint' => '#RRGGBB 또는 #AARRGGBB',
@@ -4410,10 +4414,10 @@ extension on TranslationsKo {
 			'profiles.pinExplain' => '프로필 전환에는 4자리 PIN이 필요합니다.',
 			'profiles.continueButton' => '계속',
 			'profiles.pinsDontMatch' => 'PIN이 일치하지 않습니다',
-			'profiles.tokenIdentityMismatch' => 'Plex 프로필 토큰이 예상과 다른 서버로 확인되었습니다',
-			'connections.sectionTitle' => '연결',
 			_ => null,
 		} ?? switch (path) {
+			'profiles.tokenIdentityMismatch' => 'Plex 프로필 토큰이 예상과 다른 서버로 확인되었습니다',
+			'connections.sectionTitle' => '연결',
 			'connections.addConnection' => '연결 추가',
 			'connections.addConnectionSubtitleNoProfile' => 'Plex로 로그인하거나 Jellyfin 또는 Emby 서버에 연결',
 			'connections.addConnectionSubtitleScoped' => ({required Object displayName}) => '${displayName}에 추가: Plex, Jellyfin, Emby 또는 다른 프로필 연결',
@@ -4924,10 +4928,10 @@ extension on TranslationsKo {
 			'liveTv.recordSettings.newOnly' => '새 에피소드만',
 			'liveTv.recordSettings.anyChannel' => '모든 채널에서 녹화',
 			'liveTv.recordSettings.anyTime' => '모든 시간대에 녹화',
-			'liveTv.recordSettings.skipInLibrary' => '라이브러리에 이미 있는 에피소드 건너뛰기',
-			'liveTv.recordSettings.keepUpTo' => '보관할 에피소드 수',
 			_ => null,
 		} ?? switch (path) {
+			'liveTv.recordSettings.skipInLibrary' => '라이브러리에 이미 있는 에피소드 건너뛰기',
+			'liveTv.recordSettings.keepUpTo' => '보관할 에피소드 수',
 			'liveTv.recordSettings.keepUpToHint' => '0이면 모든 에피소드 보관',
 			'liveTv.startingInMinutes' => ({required Object minutes}) => '${minutes}분 후 시작',
 			'liveTv.dayAtTime' => ({required Object day, required Object time}) => '${day} ${time}',
@@ -5438,10 +5442,10 @@ extension on TranslationsKo {
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA HW',
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm HW',
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek HW',
-			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
-			'performanceOverlay.decoderSoftware' => '소프트웨어',
 			_ => null,
 		} ?? switch (path) {
+			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
+			'performanceOverlay.decoderSoftware' => '소프트웨어',
 			'performanceOverlay.decoderHardware' => '하드웨어',
 			'performanceOverlay.tunnelingActive' => '활성',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (${failures}개 실패)',

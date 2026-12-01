@@ -271,6 +271,8 @@
     "cellularQualitySameAsDefault": "Identique à la qualité par défaut",
     "directPlayCoveredQuality": "Lire les vidéos plus petites en qualité originale",
     "directPlayCoveredQualityDescription": "Lire directement les vidéos déjà dans la limite de qualité au lieu de les transcoder",
+    "liveTvAlwaysTranscode": "Toujours transcoder la TV en direct",
+    "liveTvAlwaysTranscodeDescription": "Faire réencoder les chaînes en direct par le serveur au lieu de les transmettre telles quelles, pour les téléviseurs qui saccadent ou bugguent sur certaines chaînes",
     "videoCodecs": "Codecs vidéo",
     "videoCodecsDescription": "Le serveur transcode les codecs non cochés",
     "videoCodecsAlwaysAccepted": "Toujours accepté",

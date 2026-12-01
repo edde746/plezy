@@ -271,6 +271,8 @@
     "cellularQualitySameAsDefault": "与默认画质相同",
     "directPlayCoveredQuality": "以原始画质播放较小视频",
     "directPlayCoveredQualityDescription": "已在画质限制内的视频直接播放，而非转码",
+    "liveTvAlwaysTranscode": "始终转码直播电视",
+    "liveTvAlwaysTranscodeDescription": "让服务器重新编码直播频道而不是直接传输，适用于某些频道会卡顿或出现异常的电视",
     "videoCodecs": "视频编解码器",
     "videoCodecsDescription": "未勾选的编解码器将由服务器转码",
     "videoCodecsAlwaysAccepted": "始终接受",

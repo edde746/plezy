@@ -124,6 +124,7 @@ class PlaybackSettingsScreen extends StatelessWidget {
                 // pattern; needs local/remote connection detection in the
                 // failover client.
                 _directPlayCoveredQualityTile(),
+                _liveTvAlwaysTranscodeTile(),
                 // Desktop has no hardware-decode probe, so this is where a
                 // machine too weak for a codec says so (#2443).
                 if (PlatformDetector.isDesktopOS()) _videoCodecsTile(),
@@ -706,6 +707,13 @@ class PlaybackSettingsScreen extends StatelessWidget {
     icon: Symbols.bolt_rounded,
     title: t.settings.directPlayCoveredQuality,
     subtitle: t.settings.directPlayCoveredQualityDescription,
+  );
+
+  Widget _liveTvAlwaysTranscodeTile() => SettingSwitchTile(
+    pref: SettingsService.liveTvAlwaysTranscode,
+    icon: Symbols.live_tv_rounded,
+    title: t.settings.liveTvAlwaysTranscode,
+    subtitle: t.settings.liveTvAlwaysTranscodeDescription,
   );
 
   Widget _videoCodecsTile() => SettingChecklistTile(

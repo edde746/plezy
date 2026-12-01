@@ -271,6 +271,8 @@
     "cellularQualitySameAsDefault": "Әдепкі сапамен бірдей",
     "directPlayCoveredQuality": "Кіші видеоларды түпнұсқа сапада ойнату",
     "directPlayCoveredQualityDescription": "Сапа шегіне сәйкес келетін видеоларды транскодтаудың орнына тікелей ойнату",
+    "liveTvAlwaysTranscode": "Тікелей ТД-ны әрқашан транскодтау",
+    "liveTvAlwaysTranscodeDescription": "Кейбір арналарда кідіретін немесе ақау беретін теледидарлар үшін сервер тікелей арналарды тікелей жібермей, қайта кодтайды",
     "videoCodecs": "Бейне кодектері",
     "videoCodecsDescription": "Белгіленбеген кодектерді сервер транскодтайды",
     "videoCodecsAlwaysAccepted": "Әрқашан қабылданады",
