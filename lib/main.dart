@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:io' show Directory, Platform, ProcessInfo;
-import 'dart:ui' show AppExitResponse;
+
 import 'package:flutter/foundation.dart';
 // ignore: depend_on_referenced_packages
 import 'package:shared_preferences_foundation/shared_preferences_foundation.dart';
@@ -35,6 +35,7 @@ import 'screens/auth_screen.dart';
 import 'screens/profile/pin_entry_dialog.dart';
 import 'screens/profile/profile_switch_screen.dart';
 import 'services/storage_service.dart';
+import 'services/app_exit_service.dart';
 import 'services/assistive_technology_service.dart';
 import 'services/device_performance.dart';
 import 'services/video_decode_capabilities.dart';
@@ -1354,7 +1355,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
   late final ConnectionRegistry _connections;
   late final ProfileConnectionRegistry _profileConnections;
   late final PlexHomeService _plexHomeService;
-  late final AppLifecycleListener _appLifecycleListener;
+  late final VoidCallback _unregisterDesktopShutdown;
   StreamSubscription<WatchStateEvent>? _watchStateSubscription;
 
   /// WiFi-reconnect sync trigger, listening on [OfflineModeProvider] — the
@@ -1429,12 +1430,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
     // The first read registers the link channel handler.
     DeepLinkService.instance.host = const _RootDeepLinkProfileHost();
 
-    _appLifecycleListener = AppLifecycleListener(
-      onExitRequested: () async {
-        await _shutdownForExit();
-        return AppExitResponse.exit;
-      },
-    );
+    _unregisterDesktopShutdown = AppExitService.registerDesktopShutdown(_shutdownForExit);
   }
 
   Future<void> _shutdownForExit() => _shutdownFuture ??= _runShutdownForExit().timeout(
@@ -1445,20 +1441,6 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
   );
 
   Future<void> _runShutdownForExit() async {
-    // Hide the window before anything else so the exit reads as an instant
-    // close: the teardown below runs against a still-mounted tree and its
-    // state churn must never be user-visible. Cmd+Q and OS-initiated exits
-    // arrive here directly, so the close-button path is not the only entry.
-    // Bounded — hide() is a platform-channel round trip and a stalled
-    // platform thread must not hold the already-accepted exit open.
-    if (PlatformDetector.isDesktopOS()) {
-      try {
-        await windowManager.hide().timeout(const Duration(seconds: 1));
-      } catch (e, st) {
-        appLogger.w('Failed to hide window before exit teardown', error: e, stackTrace: st);
-      }
-    }
-
     // The player owns the backend session. Flush it while its client and
     // native position still exist, before unrelated cleanup can delay exit.
     try {
@@ -1507,7 +1489,7 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
     _watchStateSubscription?.cancel();
     _removeConnectivitySyncListener();
     _memoryCheckTimer?.cancel();
-    _appLifecycleListener.dispose();
+    _unregisterDesktopShutdown();
     if (_shutdownFuture == null) {
       _libraryEventService.dispose();
       _downloadManager.dispose();

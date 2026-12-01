@@ -4,6 +4,8 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openwatchparty/openwatchparty.dart' show PartyException, WebSocketConnector;
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:plezy/connection/connection_registry.dart';
 import 'package:plezy/database/app_database.dart';
 import 'package:plezy/focus/covered_route_focus_boundary.dart';
@@ -20,24 +22,172 @@ import 'package:plezy/providers/discover_provider.dart';
 import 'package:plezy/providers/hidden_libraries_provider.dart';
 import 'package:plezy/providers/multi_server_provider.dart';
 import 'package:plezy/providers/trackers_provider.dart';
+import 'package:plezy/services/app_exit_service.dart';
 import 'package:plezy/services/multi_server_manager.dart';
 import 'package:plezy/services/offline_watch_sync_service.dart';
 import 'package:plezy/services/settings_service.dart';
 import 'package:plezy/services/storage_service.dart';
 import 'package:plezy/services/system_shelf_service.dart';
+import 'package:plezy/utils/platform_detector.dart';
+import 'package:plezy/watch_together/providers/watch_together_provider.dart';
 import 'package:provider/provider.dart';
 
 import '../test_helpers/io_fakes.dart';
 import '../test_helpers/multi_server_fixtures.dart';
 import '../test_helpers/prefs.dart';
+import '../test_helpers/watch_room_harness.dart';
+
+class _ProfileExitBinding extends AutomatedTestWidgetsFlutterBinding with AppExitBinding {}
+
+enum _QuitScenario { activeProfile, activeRetryScheduled, resumeSent, reconnectSocketOpening, retiredRetryScheduled }
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
+  final binding = _ProfileExitBinding();
 
   setUp(() async {
     resetSharedPreferencesForTest();
     SystemShelfService().debugReset();
   });
+
+  for (final scenario in _QuitScenario.values) {
+    testWidgets(
+      switch (scenario) {
+        _QuitScenario.activeProfile => 'quit hands off the active profile room before accepting native exit',
+        _QuitScenario.activeRetryScheduled => 'quit hands off when the host is still waiting to retry its connection',
+        _QuitScenario.resumeSent => 'quit waits for a reconnecting room from the previous profile',
+        _QuitScenario.reconnectSocketOpening =>
+          'quit waits for the previous profile when the reconnect socket was still opening',
+        _QuitScenario.retiredRetryScheduled => 'quit waits for the previous profile when its retry was still scheduled',
+      },
+      (tester) async {
+        final retryScheduled =
+            scenario == _QuitScenario.activeRetryScheduled || scenario == _QuitScenario.retiredRetryScheduled;
+        final switchProfile = scenario != _QuitScenario.activeProfile && scenario != _QuitScenario.activeRetryScheduled;
+        final holdSocket = scenario == _QuitScenario.reconnectSocketOpening;
+        PlatformDetector.debugSetIsDesktopOSOverride(true);
+        addTearDown(() => PlatformDetector.debugSetIsDesktopOSOverride(null));
+        PackageInfo.setMockInitialValues(
+          appName: 'Plezy',
+          packageName: 'com.plezy.test',
+          version: 'test',
+          buildNumber: '',
+          buildSignature: '',
+        );
+        final graph = await _SessionGraph.create();
+        final room = WatchRoomHarness(tester);
+        addTearDown(graph.dispose);
+
+        final settings = await SettingsService.getInstance();
+        await settings.write(SettingsService.watchPartyRelayUrl, 'http://relay.test');
+        await graph.profileRegistry.upsert(_owner);
+        await graph.profileRegistry.upsert(_kids);
+        await graph.storage.setActiveProfileId(_owner.id);
+        await graph.activeProfile.initialize();
+
+        final providers = <String?, WatchTogetherProvider>{};
+        final openingReconnect = Completer<void>();
+        final allowReconnect = Completer<void>();
+        var holdReconnect = false;
+        await graph.pump(
+          tester,
+          httpClientFactory: () => FakeHttpClient(200, const <int>[]),
+          connectRelay: (uri) async {
+            if (holdReconnect) {
+              if (!openingReconnect.isCompleted) openingReconnect.complete();
+              await allowReconnect.future;
+            }
+            return room.relay.connect(uri);
+          },
+          profileShellBuilder: (context) {
+            final id = context.read<ActiveProfileProvider>().activeId;
+            providers[id] = context.read<WatchTogetherProvider>();
+            return const Scaffold();
+          },
+        );
+        final host = providers[_owner.id]!;
+        final guest = room.guest();
+        final windowHidden = Completer<void>();
+        try {
+          await room.together(host, [guest]);
+          final hostId = host.myPeerId!;
+          final code = host.roomCode!;
+
+          if (retryScheduled) {
+            room.relay.allowResumes();
+            room.relay.drop(hostId);
+            await tester.pump();
+            expect(host.isReconnecting, isTrue);
+            expect(room.relay.sent('resume'), isEmpty);
+          }
+
+          if (switchProfile && !retryScheduled) {
+            holdReconnect = holdSocket;
+            room.relay.drop(hostId);
+            if (holdSocket) {
+              await room.until(() => openingReconnect.isCompleted, 'the host starts opening a reconnect socket');
+            } else {
+              await room.until(() => room.relay.sent('resume').isNotEmpty, 'the relay receives the host reconnect');
+            }
+          }
+          if (switchProfile) {
+            expect(await graph.activeProfile.activate(_kids), isTrue);
+            if (retryScheduled) {
+              await tester.pump();
+              expect(room.relay.sent('resume'), isEmpty);
+            } else {
+              await tester.pumpAndSettle();
+            }
+            expect(providers[_kids.id], allOf(isNotNull, isNot(same(host))));
+          } else {
+            // Hold the native hide so the lobby could still receive input.
+            const window = MethodChannel('window_manager');
+            binding.defaultBinaryMessenger.setMockMethodCallHandler(window, (call) async {
+              if (call.method == 'hide') await windowHidden.future;
+              return null;
+            });
+            addTearDown(() => binding.defaultBinaryMessenger.setMockMethodCallHandler(window, null));
+            addTearDown(AppExitService.registerDesktopShutdown(() async {}));
+          }
+
+          final codec = SystemChannels.platform.codec;
+          final reply = Completer<({Object? response, bool hostStillPresent})>();
+          unawaited(
+            binding.defaultBinaryMessenger.handlePlatformMessage(
+              SystemChannels.platform.name,
+              codec.encodeMethodCall(const MethodCall('System.requestAppExit')),
+              (data) => reply.complete((
+                response: codec.decodeEnvelope(data!),
+                hostStillPresent: room.relay.peerIds.contains(hostId),
+              )),
+            ),
+          );
+          await tester.pump();
+          final repliedBeforeReconnect = reply.isCompleted;
+          if (switchProfile) {
+            room.relay.allowResumes();
+            allowReconnect.complete();
+          } else {
+            // An accepted quit must reject new room work while the window hides.
+            final rejected = expectLater(host.joinRoom(code), throwsA(isA<PartyException>()));
+            await room.settle(rejected);
+            windowHidden.complete();
+          }
+
+          final outcome = await room.settle(reply.future);
+          expect(outcome.response, {'response': 'exit'});
+          expect(outcome.hostStillPresent, isFalse);
+          if (switchProfile) expect(repliedBeforeReconnect, isFalse);
+          await room.until(() => guest.isHost, 'the guest becomes host');
+        } finally {
+          if (!windowHidden.isCompleted) windowHidden.complete();
+          if (!allowReconnect.isCompleted) allowReconnect.complete();
+          room.relay.allowResumes();
+          await tester.pumpWidget(const SizedBox.shrink());
+          await room.close();
+        }
+      },
+    );
+  }
 
   testWidgets('profile switch disposes the profile navigator, routes, and providers', (tester) async {
     final graph = await _SessionGraph.create();
@@ -495,6 +645,7 @@ class _SessionGraph {
     required FakeHttpClient Function() httpClientFactory,
     required WidgetBuilder profileShellBuilder,
     GlobalKey<NavigatorState>? navigatorKey,
+    WebSocketConnector? connectRelay,
   }) => tester.pumpWidget(
     MultiProvider(
       providers: [
@@ -513,6 +664,7 @@ class _SessionGraph {
           initialPromptHandled: true,
           httpClientFactory: httpClientFactory,
           profileShellBuilder: profileShellBuilder,
+          connectRelay: connectRelay,
         ),
       ),
     ),

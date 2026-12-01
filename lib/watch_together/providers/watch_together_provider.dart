@@ -21,13 +21,10 @@ import '../services/player_adapter.dart';
 import '../services/recent_rooms_service.dart';
 import '../services/watch_party_relays.dart';
 
-typedef WatchPartyFactory =
-    owp.WatchParty<WatchCopy> Function({
-      required owp.Relays relays,
-      required String client,
-      required String name,
-      required owp.Resolver<WatchCopy>? resolver,
-    });
+/// The relay, connector and monotonic clock used by an in-process relay.
+typedef WatchPartyTransport = ({owp.Relays relays, owp.WebSocketConnector connect, int Function() nowMs});
+
+typedef UnregisterRoomDeparture = void Function({Future<void>? pendingDeparture});
 
 /// Opens [copy] for the room: in place in an open player, or by pushing one.
 /// Returns whether it is opening.
@@ -65,15 +62,19 @@ class WatchTogetherProvider extends ChangeNotifier {
     String? Function()? profileId,
     String? Function()? customRelayBaseUrl,
     Future<String> Function()? clientName,
-    WatchPartyFactory? partyFactory,
+    this._connectRelay,
+    this._transport,
+    this._desktopShutdownInProgress,
+    UnregisterRoomDeparture Function(Future<void> Function(Duration))? registerRoomDeparture,
     this.shareDurationWait = const Duration(seconds: 30),
   }) : _clientFor = clientFor ?? _noClient,
        _displayName = displayName ?? _defaultName,
        _profileId = profileId ?? _noProfile,
        _customRelayBaseUrl = customRelayBaseUrl ?? _relaySetting,
        _clientName = clientName ?? _plezyClientName,
-       _partyFactory = partyFactory ?? _defaultParty,
-       _resolver = LibraryResolver(clientFor: clientFor ?? _noClient, findCopies: findCopies ?? _noCopies);
+       _resolver = LibraryResolver(clientFor: clientFor ?? _noClient, findCopies: findCopies ?? _noCopies) {
+    _unregisterRoomDeparture = registerRoomDeparture?.call(leaveForExit);
+  }
 
   static MediaServerClient? _noClient(String serverId) => null;
   static String _defaultName() => 'Plezy';
@@ -92,13 +93,19 @@ class WatchTogetherProvider extends ChangeNotifier {
   final String? Function() _profileId;
   final String? Function() _customRelayBaseUrl;
   final Future<String> Function() _clientName;
-  final WatchPartyFactory _partyFactory;
+  final owp.WebSocketConnector? _connectRelay;
+  final WatchPartyTransport? _transport;
+  final bool Function()? _desktopShutdownInProgress;
+  final _relaySocketDrain = RelaySocketDrain();
+  late final UnregisterRoomDeparture? _unregisterRoomDeparture;
 
   /// How long a host's share waits for the player's length.
   final Duration shareDurationWait;
   final LibraryResolver _resolver;
 
   owp.WatchParty<WatchCopy>? _party;
+  int _partyRequest = 0;
+  bool _quitting = false;
   StreamSubscription<owp.PartyState<WatchCopy>>? _stateSubscription;
   StreamSubscription<owp.PartyEvent>? _eventSubscription;
   owp.PartyState<WatchCopy> _state = const owp.PartyState.initial();
@@ -133,19 +140,6 @@ class WatchTogetherProvider extends ChangeNotifier {
   ChoiceOpener? navigatorOpener;
 
   static Future<String> _plezyClientName() async => 'Plezy/${(await AppVersion.current()).versionOrUnknown}';
-
-  static owp.WatchParty<WatchCopy> _defaultParty({
-    required owp.Relays relays,
-    required String client,
-    required String name,
-    required owp.Resolver<WatchCopy>? resolver,
-  }) => owp.WatchParty<WatchCopy>(
-    relays: relays,
-    client: client,
-    name: name,
-    resolver: resolver,
-    connect: relayConnector(relays),
-  );
 
   // ---------------------------------------------------------------------------
   // State
@@ -250,9 +244,21 @@ class WatchTogetherProvider extends ChangeNotifier {
   String? get profileId => _profileId();
 
   Future<owp.WatchParty<WatchCopy>> _newParty() async {
+    final request = ++_partyRequest;
+    _checkRoomSetup(request);
     await _closeParty();
     final name = _sanitizedName(_displayName());
-    final party = _partyFactory(relays: _currentRelays(), client: await _clientName(), name: name, resolver: _resolver);
+    final relays = _transport?.relays ?? _currentRelays();
+    final client = await _clientName();
+    _checkRoomSetup(request);
+    final party = owp.WatchParty<WatchCopy>(
+      relays: relays,
+      client: client,
+      name: name,
+      resolver: _resolver,
+      connect: _relaySocketDrain.track(_connectRelay ?? _transport?.connect ?? relayConnector(relays)),
+      nowMs: _transport?.nowMs,
+    );
     _party = party;
     _openedKey = null;
     _playBlocked = false;
@@ -264,6 +270,12 @@ class WatchTogetherProvider extends ChangeNotifier {
       _attached = true;
     }
     return party;
+  }
+
+  void _checkRoomSetup(int request) {
+    if (_disposed || _quitting || _desktopShutdownInProgress?.call() == true || request != _partyRequest) {
+      throw const owp.PartyException(owp.ErrorCode.cancelled, 'room setup cancelled');
+    }
   }
 
   /// Creates a room and joins it as host; returns its code. Throws
@@ -324,6 +336,36 @@ class WatchTogetherProvider extends ChangeNotifier {
 
   /// Leaves the room, or cancels a create or join under way.
   void leave() => _party?.leave();
+
+  static const _defaultReconnectBudget = Duration(seconds: 1);
+
+  /// Leaves explicitly and lets the socket drain before the host can quit.
+  Future<void> leaveForExit([Duration reconnectBudget = _defaultReconnectBudget]) async {
+    _quitting = true;
+    final reconnect = _waitForReconnectBeforeLeave(_party, reconnectBudget);
+    if (reconnect != null) await reconnect;
+    leave();
+    await _closePartyAndWaitForSockets();
+  }
+
+  Future<void>? _waitForReconnectBeforeLeave(owp.WatchParty<WatchCopy>? party, Duration budget) {
+    if (party == null || party.state.connection != owp.Connection.reconnecting) return null;
+    // A resume can still fail after the socket opens. Allow the SDK to retry
+    // within the budget before leaving and draining its sockets.
+    return party.states
+        .where((state) => state.connection != owp.Connection.reconnecting)
+        .take(1)
+        .timeout(budget, onTimeout: (sink) => sink.close())
+        .drain<void>();
+  }
+
+  Future<void> _closePartyAndWaitForSockets({Duration? retiredReconnectBudget}) async {
+    try {
+      await _closeParty(retiredReconnectBudget: retiredReconnectBudget);
+    } finally {
+      await _relaySocketDrain.waitForCurrentSocketsToClose();
+    }
+  }
 
   /// Host: ends the room for everyone.
   void endRoom() => _guard(() => _party?.end());
@@ -778,19 +820,26 @@ class WatchTogetherProvider extends ChangeNotifier {
     if (!_disposed) _notices.add(notice);
   }
 
-  Future<void> _closeParty() async {
+  Future<void> _closeParty({Duration? retiredReconnectBudget}) async {
     final party = _party;
     if (party == null) return;
     _party = null;
     _attached = false;
-    // Cancelling stops the callbacks at once; the party closes now rather than
-    // after the cancels' futures, which may only complete on a later turn.
+    // Cancelling stops the profile's callbacks at once, even when the relay
+    // needs more time to finish leaving the room.
     unawaited(_stateSubscription?.cancel());
     unawaited(_eventSubscription?.cancel());
     _stateSubscription = null;
     _eventSubscription = null;
     // The last state stays readable (the end reason) until the next party.
     _state = party.state;
+    if (retiredReconnectBudget != null) {
+      final reconnect = _waitForReconnectBeforeLeave(party, retiredReconnectBudget);
+      if (reconnect != null) {
+        unawaited(party.detachPlayer());
+        await reconnect;
+      }
+    }
     await party.close();
     notifyListeners();
   }
@@ -813,7 +862,12 @@ class WatchTogetherProvider extends ChangeNotifier {
     _disposed = true;
     _player?.adapter.release();
     _player = null;
-    unawaited(_closeParty());
+    final unregister = _unregisterRoomDeparture;
+    if (unregister != null) {
+      unregister(pendingDeparture: _closePartyAndWaitForSockets(retiredReconnectBudget: _defaultReconnectBudget));
+    } else {
+      unawaited(_closeParty());
+    }
     unawaited(_notices.close());
     super.dispose();
   }

@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:openwatchparty/openwatchparty.dart' as owp;
@@ -66,6 +68,57 @@ owp.WebSocketConnector relayConnector(owp.Relays relays) => (url) async {
     rethrow;
   }
 };
+
+/// Tracks sockets until close finishes. A canceled join or resume can keep
+/// its socket open until the relay replies, then send leave and close it.
+final class RelaySocketDrain {
+  final _sockets = <_TrackedRelaySocket>{};
+
+  owp.WebSocketConnector track(owp.WebSocketConnector connect) => (url) async {
+    final socket = _TrackedRelaySocket(await connect(url), _sockets.remove);
+    _sockets.add(socket);
+    return socket;
+  };
+
+  /// Waits for currently tracked sockets to close. Connection attempts that
+  /// have yet to produce a socket are outside this snapshot.
+  Future<void> waitForCurrentSocketsToClose() async => Future.wait(_sockets.map((socket) => socket.closed));
+}
+
+final class _TrackedRelaySocket implements WebSocket {
+  _TrackedRelaySocket(this._socket, this._onClosed);
+
+  final WebSocket _socket;
+  final void Function(_TrackedRelaySocket) _onClosed;
+  final _closed = Completer<void>();
+  Future<void>? _closing;
+
+  Future<void> get closed => _closed.future;
+
+  @override
+  Stream<WebSocketEvent> get events => _socket.events;
+
+  @override
+  String get protocol => _socket.protocol;
+
+  @override
+  void sendText(String text) => _socket.sendText(text);
+
+  @override
+  void sendBytes(Uint8List bytes) => _socket.sendBytes(bytes);
+
+  @override
+  Future<void> close([int? code, String? reason]) => _closing ??= _close(code, reason);
+
+  Future<void> _close(int? code, String? reason) async {
+    try {
+      await _socket.close(code, reason);
+    } finally {
+      _onClosed(this);
+      _closed.complete();
+    }
+  }
+}
 
 /// The id of [relays]' relay at [url] (`na`, `custom`, …); its list can be
 /// refreshed under a party, so it is looked up at log time.

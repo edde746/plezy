@@ -93,7 +93,7 @@ void main() {
     final relay = FakeOwpRelay();
     final watchTogether = WatchTogetherProvider(
       clientFor: (serverId) => serverId == client.serverId ? client : null,
-      partyFactory: relay.party,
+      transport: relay.transport,
       clientName: () async => 'Plezy/1.0',
       displayName: () => 'Anna',
     );
@@ -570,7 +570,7 @@ void main() {
         final client = _ReloadClient();
         final (:watchTogether, :relay) = await hostRoom(tester, client);
         final guest = WatchTogetherProvider(
-          partyFactory: relay.party,
+          transport: relay.transport,
           clientName: () async => 'Plezy/1.0',
           displayName: () => 'Ben',
         );
@@ -625,7 +625,7 @@ void main() {
     final client = _ReloadClient();
     final (:watchTogether, :relay) = await hostRoom(tester, client);
     final guest = WatchTogetherProvider(
-      partyFactory: relay.party,
+      transport: relay.transport,
       clientName: () async => 'Plezy/1.0',
       displayName: () => 'Ben',
     );

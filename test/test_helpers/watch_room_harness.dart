@@ -146,7 +146,7 @@ final class WatchRoomHarness {
     TitleCopyFinder? findCopies,
   }) {
     final provider = WatchTogetherProvider(
-      partyFactory: relay.party,
+      transport: relay.transport,
       clientName: () async => 'Plezy/1.0',
       displayName: () => name,
       profileId: () => profileId,

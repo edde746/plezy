@@ -4,7 +4,7 @@ import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:openwatchparty/openwatchparty.dart' as owp;
-import 'package:plezy/watch_together/models/watch_copy.dart';
+import 'package:plezy/watch_together/providers/watch_together_provider.dart' show WatchPartyTransport;
 import 'package:web_socket/testing.dart';
 import 'package:web_socket/web_socket.dart';
 
@@ -17,8 +17,8 @@ import 'package:web_socket/web_socket.dart';
 /// with the action `ended` (SPEC.md §12.11). No barrier or end-of-media timer
 /// runs, so a widget test has no relay timers to drain.
 ///
-/// Pass [party] as a `WatchTogetherProvider`'s `partyFactory`. Relay time is
-/// [clock]'s, so `fakeAsync` and `testWidgets` drive it.
+/// Pass [transport] to the provider to use this relay and its clock. Relay
+/// time is [clock]'s, so `fakeAsync` and `testWidgets` drive it.
 final class FakeOwpRelay {
   FakeOwpRelay() : _stopwatch = clock.stopwatch()..start();
 
@@ -100,20 +100,7 @@ final class FakeOwpRelay {
   Map<String, Object?>? get media => _media;
   List<String> get peerIds => [for (final m in _members) m.peerId];
 
-  /// A party of `WatchTogetherProvider`'s factory shape that reaches this relay.
-  owp.WatchParty<WatchCopy> party({
-    required owp.Relays relays,
-    required String client,
-    required String name,
-    required owp.Resolver<WatchCopy>? resolver,
-  }) => owp.WatchParty<WatchCopy>(
-    relays: owp.Relays.at('http://relay.test'),
-    client: client,
-    name: name,
-    resolver: resolver,
-    connect: connect,
-    nowMs: nowMs,
-  );
+  WatchPartyTransport get transport => (relays: owp.Relays.at('http://relay.test'), connect: connect, nowMs: nowMs);
 
   Future<WebSocket> connect(Uri url) async {
     final (client, server) = fakes();

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openwatchparty/openwatchparty.dart' as owp;
@@ -24,6 +25,7 @@ import 'package:plezy/watch_together/services/library_resolver.dart';
 import 'package:plezy/watch_together/services/player_adapter.dart';
 import 'package:plezy/watch_together/services/recent_rooms_service.dart';
 import 'package:plezy/watch_together/services/watch_party_relays.dart';
+import 'package:web_socket/web_socket.dart';
 
 import '../test_helpers/fake_owp_relay.dart';
 import '../test_helpers/library_lookup.dart';
@@ -297,7 +299,7 @@ final class _FakeWorld extends _World {
     required TitleCopyFinder? findCopies,
     required Duration shareDurationWait,
   }) => WatchTogetherProvider(
-    partyFactory: relay.party,
+    transport: relay.transport,
     clientName: () async => 'Plezy/9.9.9',
     displayName: () => name,
     profileId: () => profileId,
@@ -319,6 +321,31 @@ void _roomTest(String description, Future<void> Function(_FakeWorld world) body)
       await world.close();
     }
   });
+}
+
+final class _HeldCloseSocket implements WebSocket {
+  _HeldCloseSocket(this.socket, this.allowClose);
+
+  final WebSocket socket;
+  final Future<void> allowClose;
+
+  @override
+  Stream<WebSocketEvent> get events => socket.events;
+
+  @override
+  String get protocol => socket.protocol;
+
+  @override
+  void sendText(String text) => socket.sendText(text);
+
+  @override
+  void sendBytes(Uint8List bytes) => socket.sendBytes(bytes);
+
+  @override
+  Future<void> close([int? code, String? reason]) async {
+    await allowClose;
+    await socket.close(code, reason);
+  }
 }
 
 Matcher _action(String kind, {String? name, int? positionMs, double? rate}) => isA<ActionNotice>()
@@ -381,6 +408,202 @@ void main() {
       await SettingsService.getInstance();
     });
 
+    _roomTest('a quitting host hands off the room and its media before departure completes', (world) async {
+      final allowClose = Completer<void>();
+      final host = _Member(
+        WatchTogetherProvider(
+          customRelayBaseUrl: () => 'http://relay.test',
+          clientName: () async => 'Plezy/9.9.9',
+          displayName: () => 'Host',
+          clientFor: (serverId) => serverId == 'host-nas' ? _hostServer : null,
+          connectRelay: (url) async => _HeldCloseSocket(await world.relay.connect(url), allowClose.future),
+        ),
+      );
+      addTearDown(() {
+        if (!allowClose.isCompleted) allowClose.complete();
+        host.dispose();
+      });
+      final firstGuest = world.guest('First');
+      final secondGuest = world.guest('Second');
+      await world.together(host, [firstGuest, secondGuest]);
+      await world.hostPlays(host, _hostAlien);
+      await world.until(() => secondGuest.provider.roomCopy != null, 'the guests see the shared file');
+      final shared = secondGuest.provider.roomCopy!.ref;
+
+      var finished = false;
+      final departure = host.provider.leaveForExit().then((_) => finished = true);
+      await world.until(() => firstGuest.provider.isHost, 'the first guest takes over');
+      expect(world.relay.sent('leave'), hasLength(1));
+      expect(finished, isFalse);
+
+      allowClose.complete();
+      await world.settle(departure);
+      expect(host.provider.isInSession, isFalse);
+      expect(secondGuest.provider.participantCount, 2);
+      expect(secondGuest.provider.roomCopy?.ref, shared);
+    });
+
+    _roomTest('quitting while room setup is pending does not create a room during shutdown', (world) async {
+      final readingClient = Completer<void>();
+      final client = Completer<String>();
+      final provider = WatchTogetherProvider(
+        transport: world.relay.transport,
+        clientName: () {
+          readingClient.complete();
+          return client.future;
+        },
+      );
+      addTearDown(provider.dispose);
+
+      final create = world.refusal(provider.createRoom());
+      await readingClient.future;
+      await provider.leaveForExit();
+      client.complete('Plezy/9.9.9');
+
+      expect(await create, owp.ErrorCode.cancelled);
+      expect(world.relay.sent('create'), isEmpty);
+    });
+
+    _roomTest('quit waits for a pending relay join so the relay can remove the departing guest', (world) async {
+      final host = world.host();
+      final code = await world.settle(host.provider.createRoom());
+      final guest = WatchTogetherProvider(
+        customRelayBaseUrl: () => 'http://relay.test',
+        clientName: () async => 'Plezy/test',
+        connectRelay: world.relay.connect,
+      );
+      addTearDown(guest.dispose);
+
+      world.relay.holdJoins = true;
+      final joinCanceled = expectLater(guest.joinRoom(code), throwsA(isA<owp.PartyException>()));
+      await world.until(() => world.relay.sent('join').isNotEmpty, 'the relay has the join request');
+
+      var canQuit = false;
+      final departure = guest.leaveForExit().then((_) => canQuit = true);
+      await world.wait(Duration.zero);
+      final quitBeforeReply = canQuit;
+
+      world.relay.releaseJoins();
+      await world.settle(departure);
+      await joinCanceled;
+      expect(quitBeforeReply, isFalse);
+      expect(world.relay.sent('leave'), isNotEmpty);
+      expect(world.relay.peerIds, [host.peerId]);
+    });
+
+    for (final relayRecovers in [true, false]) {
+      _roomTest(
+        relayRecovers
+            ? 'quit hands off the room when the reconnect socket opens during shutdown'
+            : 'quit cancels a reconnect that stalls and ignores a socket that opens later',
+        (world) async {
+          final openingReconnect = Completer<void>();
+          final allowConnect = Completer<void>();
+          var reconnecting = false;
+          final host = _Member(
+            WatchTogetherProvider(
+              customRelayBaseUrl: () => 'http://relay.test',
+              clientName: () async => 'Plezy/test',
+              connectRelay: (url) async {
+                if (reconnecting) {
+                  if (!openingReconnect.isCompleted) openingReconnect.complete();
+                  await allowConnect.future;
+                }
+                return world.relay.connect(url);
+              },
+            ),
+          );
+          final guest = world.guest();
+          try {
+            await world.together(host, [guest]);
+            final hostId = host.peerId;
+            reconnecting = true;
+            world.relay.allowResumes();
+            world.relay.drop(hostId);
+            await world.until(() => openingReconnect.isCompleted, 'the host starts opening another socket');
+
+            var canQuit = false;
+            final departure = host.provider.leaveForExit().then((_) => canQuit = true);
+            await world.wait(Duration.zero);
+            final quitBeforeReconnect = canQuit;
+
+            if (relayRecovers) allowConnect.complete();
+            await world.settle(departure);
+            expect(quitBeforeReconnect, isFalse);
+            expect(host.provider.isInSession, isFalse);
+            if (relayRecovers) {
+              expect(world.relay.peerIds, isNot(contains(hostId)));
+              await world.until(() => guest.provider.isHost, 'the remaining guest takes over');
+            } else {
+              allowConnect.complete();
+              await world.wait(Duration.zero);
+              expect(world.relay.sent('resume'), isEmpty);
+            }
+          } finally {
+            if (!allowConnect.isCompleted) allowConnect.complete();
+            host.dispose();
+            await world.wait(Duration.zero);
+          }
+        },
+      );
+    }
+
+    _roomTest('quit still hands off the room if an in-flight resume drops and the next retry succeeds', (world) async {
+      WebSocket? latestSocket;
+      final host = _Member(
+        WatchTogetherProvider(
+          customRelayBaseUrl: () => 'http://relay.test',
+          clientName: () async => 'Plezy/test',
+          connectRelay: (url) async => latestSocket = await world.relay.connect(url),
+        ),
+      );
+      final guest = world.guest();
+      try {
+        await world.together(host, [guest]);
+        final hostId = host.peerId;
+        world.relay.drop(hostId);
+        await world.until(() => world.relay.sent('resume').isNotEmpty, 'the first resume reaches the relay');
+
+        // Allow the next retry to run regardless of the SDK's backoff jitter.
+        final departure = host.provider.leaveForExit(const Duration(seconds: 2));
+        await latestSocket!.close();
+        await world.wait(Duration.zero);
+        world.relay.allowResumes();
+        await world.settle(departure);
+
+        expect(world.relay.peerIds, isNot(contains(hostId)));
+        await world.until(() => guest.provider.isHost, 'the guest takes over the room');
+      } finally {
+        host.dispose();
+        await world.wait(Duration.zero);
+      }
+    });
+
+    _roomTest('the departing user cannot rejoin from the lobby while quit is underway', (world) async {
+      final host = world.host();
+      final code = await world.settle(host.provider.createRoom());
+      final allowClose = Completer<void>();
+      final guest = WatchTogetherProvider(
+        customRelayBaseUrl: () => 'http://relay.test',
+        clientName: () async => 'Plezy/test',
+        connectRelay: (url) async => _HeldCloseSocket(await world.relay.connect(url), allowClose.future),
+      );
+      addTearDown(guest.dispose);
+
+      await world.settle(guest.joinRoom(code));
+      final initialJoins = world.relay.sent('join').length;
+      final departure = guest.leaveForExit();
+      try {
+        await world.until(() => !guest.isInSession, 'the departing user is back in the lobby');
+        expect(await world.refusal(guest.joinRoom(code)), isNotNull);
+        expect(world.relay.sent('join'), hasLength(initialJoins));
+      } finally {
+        allowClose.complete();
+        await world.settle(departure);
+      }
+      expect(world.relay.peerIds, [host.peerId]);
+    });
+
     _roomTest('create and join: the code, participants with their names and clients, a join notice', (world) async {
       final h = world.host(profileId: 'profile-host');
       final g = world.guest(' \u200FGuest\tOne\n', 'profile-guest');
@@ -441,7 +664,7 @@ void main() {
       );
       AppVersion.resetForTesting();
       addTearDown(AppVersion.resetForTesting);
-      final h = _Member(WatchTogetherProvider(partyFactory: world.relay.party, displayName: () => 'Host'));
+      final h = _Member(WatchTogetherProvider(transport: world.relay.transport, displayName: () => 'Host'));
       world._members.add(h);
 
       expect(await world.settle(h.provider.createRoom()), FakeOwpRelay.code);

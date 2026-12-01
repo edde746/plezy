@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:openwatchparty/openwatchparty.dart' show WebSocketConnector;
 import 'package:provider/provider.dart';
 
 import '../connection/connection_registry.dart';
@@ -29,6 +30,7 @@ import '../screens/main_screen.dart';
 import '../screens/video_player_screen.dart';
 import '../services/api_cache.dart';
 import '../services/agent_control_service.dart';
+import '../services/app_exit_service.dart';
 import '../services/catalog/catalog_library_matcher.dart';
 import '../services/music/music_playback_service.dart';
 import '../services/music/music_playback_service_impl.dart';
@@ -71,7 +73,8 @@ CatalogSourcesProvider _createCatalogSourcesProvider(BuildContext context) {
 class ProfileSessionScreen extends StatefulWidget {
   const ProfileSessionScreen({super.key, this.isOfflineMode = false, this.initialPromptHandled = false})
     : profileShellBuilder = null,
-      trackerHttpClientFactory = null;
+      trackerHttpClientFactory = null,
+      connectRelay = null;
 
   @visibleForTesting
   const ProfileSessionScreen.forTesting({
@@ -80,12 +83,14 @@ class ProfileSessionScreen extends StatefulWidget {
     this.initialPromptHandled = false,
     required this.profileShellBuilder,
     required http.Client Function() httpClientFactory,
+    this.connectRelay,
   }) : trackerHttpClientFactory = httpClientFactory;
 
   final bool isOfflineMode;
   final bool initialPromptHandled;
   final WidgetBuilder? profileShellBuilder;
   final http.Client Function()? trackerHttpClientFactory;
+  final WebSocketConnector? connectRelay;
 
   @override
   State<ProfileSessionScreen> createState() => _ProfileSessionScreenState();
@@ -310,6 +315,9 @@ class _ProfileSessionScreenState extends State<ProfileSessionScreen> {
                     findCopies: multiServer.aggregationService.findTitleCopiesAcrossServers,
                     displayName: () => activeProfile.active?.displayName ?? 'Plezy',
                     profileId: () => activeProfile.activeId,
+                    connectRelay: widget.connectRelay,
+                    desktopShutdownInProgress: () => AppExitService.desktopShutdownInProgress,
+                    registerRoomDeparture: AppExitService.registerRoomDeparture,
                   );
                 },
               ),

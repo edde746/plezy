@@ -3,7 +3,7 @@ import '../media/ids.dart';
 import '../media/media_server_client.dart';
 import '../navigation/main_screen_scope.dart';
 import '../navigation/page_refresh_shortcut.dart';
-import 'dart:io' show Platform, exit;
+import 'dart:io' show Platform;
 
 export '../navigation/main_screen_scope.dart'
     show MainScreenFocusScope, MainScreenScopeAspect, SideNavigationBleedBuilder;
@@ -408,7 +408,6 @@ class _MainScreenState extends State<MainScreen>
     with RouteAware, WindowListener, WidgetsBindingObserver, MountedSetStateMixin {
   NavigationTabId _currentTab = NavigationTabId.discover;
   String? _selectedLibraryGlobalKey;
-  Future<void>? _desktopExitFuture;
 
   /// Whether the app is in offline mode (no server connection)
   bool _isOffline = false;
@@ -1108,32 +1107,8 @@ class _MainScreenState extends State<MainScreen>
   @override
   void onWindowClose() => _requestDesktopExit();
 
-  /// Quits through the root exit observer so exit teardown runs. Shared by the
-  /// window close button and the root press-back-again exit; overlapping
-  /// requests join the one in flight.
-  void _requestDesktopExit() {
-    unawaited(
-      _desktopExitFuture ??= _exitDesktopGracefully().whenComplete(() {
-        _desktopExitFuture = null;
-      }),
-    );
-  }
-
-  /// The root exit observer owns the shutdown deadline. Do not time out its
-  /// dispatch here or interpret a canceled close as permission to force exit.
-  Future<void> _exitDesktopGracefully() async {
-    try {
-      await AppExitService.requestGracefulExit();
-    } catch (e, st) {
-      appLogger.w('Graceful window close failed; destroying window', error: e, stackTrace: st);
-      try {
-        await windowManager.destroy().timeout(const Duration(seconds: 3));
-      } catch (fallbackError, fallbackStack) {
-        appLogger.e('Window destruction failed; forcing exit', error: fallbackError, stackTrace: fallbackStack);
-        exit(1);
-      }
-    }
-  }
+  /// The close button and root Back shortcut share the same desktop quit.
+  void _requestDesktopExit() => unawaited(AppExitService.requestGracefulExit());
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -1563,8 +1538,7 @@ class _MainScreenState extends State<MainScreen>
     final lastBackPressAt = _lastBackPressAt;
     if (lastBackPressAt != null && now.difference(lastBackPressAt) < _backExitWindow) {
       _lastBackPressAt = null;
-      // AppExitService.requestExit is a required exit on desktop, which skips
-      // the root exit observer's teardown; quit the way the close button does.
+      // Use the same desktop exit and window fallback as the close button.
       if (PlatformDetector.isDesktopOS()) {
         _requestDesktopExit();
       } else {
