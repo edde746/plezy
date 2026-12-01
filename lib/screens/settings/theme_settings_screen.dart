@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
@@ -8,7 +7,6 @@ import '../../i18n/strings.g.dart';
 import '../../providers/theme_provider.dart';
 import '../../services/settings_mutation_service.dart';
 import '../../services/settings_service.dart' as settings;
-import '../../services/supporter/supporter_mode.dart';
 import '../../services/supporter/supporter_service.dart';
 import '../../theme/mono_theme.dart';
 import '../../theme/mono_tokens.dart';
@@ -38,12 +36,6 @@ const _presets = [
   settings.ThemeMode.paper,
 ];
 
-/// Whether this build carries the perk UI at all. Release builds without a
-/// Supporter mode compile the presets' tiles and the editor out. Debug and
-/// profile builds keep the code so tests can drive it; runtime availability
-/// still hides it there.
-const _perksCompiled = supporterBuildMode != SupporterMode.off || !kReleaseMode;
-
 /// Appearance → Theme: the free built-ins, then the Supporter presets and the
 /// Custom theme wherever this install offers the perks.
 ///
@@ -66,7 +58,7 @@ class ThemeSettingsScreen extends StatelessWidget {
   Widget _buildContent(BuildContext context) {
     final theme = context.watch<ThemeProvider>();
     final supporter = context.watch<SupporterService>();
-    final showPerks = _perksCompiled && supporter.isAvailable;
+    final showPerks = supporter.isAvailable;
     final locked = !supporter.isUnlocked;
     final current = theme.themeMode;
     final lockedStored = theme.lockedStoredThemeMode;
@@ -151,14 +143,12 @@ class ThemeSettingsScreen extends StatelessWidget {
 /// The editor starts from the saved Custom palette, or the first time from a
 /// copy of the theme on screen.
 Future<void> _openEditor(BuildContext context) async {
-  if (_perksCompiled) {
-    final theme = context.read<ThemeProvider>();
-    final initial = theme.customPalette ?? theme.activePalette;
-    await Navigator.push(
-      context,
-      MaterialPageRoute<void>(builder: (_) => CustomThemeEditorScreen(initialPalette: initial)),
-    );
-  }
+  final theme = context.read<ThemeProvider>();
+  final initial = theme.customPalette ?? theme.activePalette;
+  await Navigator.push(
+    context,
+    MaterialPageRoute<void>(builder: (_) => CustomThemeEditorScreen(initialPalette: initial)),
+  );
 }
 
 class _ThemeOptionTile extends StatelessWidget {

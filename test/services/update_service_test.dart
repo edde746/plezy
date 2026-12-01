@@ -75,15 +75,16 @@ void main() {
     });
   }
 
-  test('a manual check that finds no newer release returns null', () async {
+  test('a manual check reads the fork releases and returns null when none is newer', () async {
     final client = MediaServerHttpClient(
-      client: MockClient(
-        (_) async => http.Response(
+      client: MockClient((request) async {
+        expect(request.url, Uri.parse('https://api.github.com/repos/OpenMediaClient/plezy/releases/latest'));
+        return http.Response(
           jsonEncode({'tag_name': 'v1.0.0', 'html_url': 'https://example.com', 'published_at': '2026-01-01'}),
           200,
           headers: {'content-type': 'application/json'},
-        ),
-      ),
+        );
+      }),
     );
     addTearDown(client.close);
 

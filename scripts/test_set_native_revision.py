@@ -15,7 +15,7 @@ plus the same comment inside a packageReferences list and a product
 dependency (which must NOT match), and the SwiftPM locks are version-3 files
 with an unrelated pin that must survive untouched. The fixtures are staged at
 the pre-flip edde746/MPVKit state, so every successful run also exercises the
-repo flip to edde746/mpv-build: repositoryURL, SwiftPM identity, and the
+repo flip to OpenMediaClient/mpv-build: repositoryURL, SwiftPM identity, and the
 pbxproj comment strings move with the revision in one all-or-nothing pass.
 """
 
@@ -35,7 +35,7 @@ SCRIPT = SCRIPT_DIR / "set_native_revision.sh"
 
 OLD_SHA = "b" * 40
 OLD_URL = "https://github.com/edde746/MPVKit"
-NEW_REPO = "edde746/mpv-build"
+NEW_REPO = "OpenMediaClient/mpv-build"
 NEW_URL = f"https://github.com/{NEW_REPO}"
 NEW_KEY_ANDROID = "aa11bb22cc33"
 NEW_KEY_AAR = "ee77ff88aa99"
@@ -707,7 +707,7 @@ class SetNativeRevisionTest(unittest.TestCase):
         # release beside its name; the group's assetBase is the legacy release
         # it never uploaded to, and a lock naming it would 404.
         artifacts = artifacts_fixture()
-        run = "https://github.com/edde746/mpv-build/releases/download/binaries-2a005d0d6ff8"
+        run = f"{NEW_URL}/releases/download/binaries-2a005d0d6ff8"
         aar = artifacts["platforms"]["android"]["libraries"]["mpv-android"]
         aar["assetBase"] = run
         aar["symbols"] = {
@@ -732,7 +732,7 @@ class SetNativeRevisionTest(unittest.TestCase):
         artifacts["platforms"]["android"]["libraries"]["mpv-android"]["symbols"] = {
             "arm64-v8a": {
                 "asset": f"mpv-android-{NEW_KEY_AAR}-arm64-v8a-symbols.zip",
-                "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-2a005d0d6ff8",
+                "assetBase": f"{NEW_URL}/releases/download/binaries-2a005d0d6ff8",
                 "checksum": "d" * 64,
             }
         }

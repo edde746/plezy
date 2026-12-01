@@ -17,7 +17,7 @@ DEFAULT_SCRIPT = ROOT / "windows/build-installer.ps1"
 if len(sys.argv) > 2:
     raise SystemExit(f"Usage: {Path(sys.argv[0]).name} [build-installer-path]")
 SCRIPT = Path(sys.argv[1]).resolve() if len(sys.argv) == 2 else DEFAULT_SCRIPT
-APP_GUID = "4213385e-f7be-4f2b-95f9-54082a28bb8f"
+APP_GUID = "3ea6dc24-bbf1-5907-8d95-e609a5be4959"
 text = SCRIPT.read_text(encoding="utf-8")
 errors: list[str] = []
 
@@ -63,7 +63,7 @@ require(
 )
 require(
     "OutputBaseFilename=plezy-windows-installer" in iss,
-    "the release asset name is referenced by the appcast, winget and the website",
+    "the release asset name is referenced by the appcast and the website",
 )
 require(
     "ArchitecturesAllowed=$ArchAllowed" in iss
@@ -87,7 +87,7 @@ require(
 )
 require(
     overrides is None or "dialog" not in overrides.group(1),
-    "allowing dialog makes a silent install with no previous copy prompt; winget installs that way",
+    "allowing dialog can prompt during a silent update",
 )
 
 # Verify the elevation path.
@@ -120,16 +120,6 @@ require(
     "CustomMessage('ElevationRequired')" in iss
     and re.search(r"(?m)^ElevationRequired=\S", iss) is not None,
     "a refused elevation must explain itself instead of failing silently",
-)
-
-# Preserve behavior required by release tooling.
-require(
-    "{param:WINGET|0}" in iss and "{app}\\.winget" in iss,
-    "the winget marker file gates UpdateService.useNativeUpdater",
-)
-require(
-    "{param:NORUN|0}" in iss and "Check: not IsNoRun" in iss,
-    "the winget manifest passes /NORUN=1 and expects the launch entry to honor it",
 )
 
 if errors:

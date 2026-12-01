@@ -19,14 +19,14 @@ import 'fribb_index.dart';
 
 /// The anime mappings — Fribb's anime-lists and Anime-Lists' episode mappings
 /// in one ~0.65 MB file, released daily by
-/// https://github.com/edde746/anime-mappings.
+/// https://github.com/OpenMediaClient/anime-mappings.
 ///
 /// Owns the whole lifecycle: lazy download on first use, a disk copy in the
 /// app-support directory, decoding in a background isolate, and a daily
 /// conditional GET ([maybeRefresh], If-None-Match) to pick up new releases.
 class AnimeMappingsStore implements FribbMappingLookup, AnimeListsMappingLookup {
   static const String _sourceUrl =
-      'https://github.com/edde746/anime-mappings/releases/latest/download/anime-mappings.bin.gz';
+      'https://github.com/OpenMediaClient/anime-mappings/releases/latest/download/anime-mappings.bin.gz';
   static const String _diskFileName = 'anime-mappings.bin.gz';
   static const String _prefsEtagKey = 'anime_mappings_etag';
   static const String _prefsLastCheckKey = 'anime_mappings_last_check';

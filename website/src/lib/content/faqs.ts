@@ -24,18 +24,12 @@ export const faqs: Faq[] = [
   {
     id: "free",
     question: "Is Plezy free?",
-    answer:
-      "Plezy is open-source and free to download from GitHub. The App Store and Play Store versions are a paid, one-time purchase (price varies by region), which helps cover developer account fees, test devices, and the time spent developing and maintaining the app.<br><br>On the App Store and Play Store, the optional one-time Theme & Icon Pack adds cosmetic extras: preset themes, a custom theme, and alternate app icons. It doesn't unlock any features. The Microsoft Store, Amazon Appstore, macOS, and Linux versions include the themes at no extra charge.<br><br>There's no free trial because the app stores don't natively support trials for paid apps. If you'd like to try before you buy, you can sideload the binaries from GitHub or try it on desktop first.",
-  },
-  {
-    id: "apple-tv",
-    question: "Does Plezy work on Apple TV?",
-    answer: "Yes, Plezy is available for tvOS on the App Store.",
+    answer: "Yes. Plezy is free and open source.",
   },
   {
     id: "android-tv",
     question: "Does Plezy work on Android TV / Shield?",
-    answer: "Yes! The app is available for Android TV including the Shield.",
+    answer: "Yes. Plezy is available for Android TV, including the Shield, via the official Plezy F-Droid repository.",
   },
   {
     id: "watch-together",

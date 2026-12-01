@@ -113,8 +113,6 @@ import 'utils/dialogs.dart';
 import 'widgets/dialog_action_button.dart';
 import 'widgets/startup_failure_view.dart';
 
-const bool _enableSentry = bool.fromEnvironment('ENABLE_SENTRY', defaultValue: false);
-const String _sentryDsn = 'https://6a1a6ef8c72140099b2798973c1bfb2f@bugs.plezy.app/1';
 const String gitCommit = String.fromEnvironment('GIT_COMMIT');
 const String _sentryEnvironment = String.fromEnvironment('SENTRY_ENVIRONMENT');
 const String _sentryDist = String.fromEnvironment('SENTRY_DIST');
@@ -145,9 +143,6 @@ void _absorbZeroOffsetPointerEvent(PointerEvent event) {
 void _registerTvosPlatformPlugins() {
   if (!Platform.isIOS) return; // tvOS reports as iOS via dart:io.
   SharedPreferencesFoundation.registerWith();
-  // in_app_purchase needs no entry here: `InAppPurchase.instance` registers
-  // its StoreKit platform on first use (tvOS reports iOS), which
-  // SupporterService reaches only in SUPPORTER_MODE=iap builds.
 }
 
 void main() {
@@ -215,14 +210,10 @@ void _bootstrapApp() {
 /// detection has to come first: the `themeMode` default is TV-aware and
 /// [TvDetectionService.isTVSync] answers false until its singleton exists,
 /// which would make a fresh Android TV install resolve the light theme.
-///
-/// A stored Supporter perk is gated by the cached entitlement, the same rule
-/// [ThemeProvider] applies, so a locked perk never flashes and an unlocked one
-/// never flashes the fallback. That fallback is the same TV-aware default.
 Future<StartupThemeResolution> _resolveStartupTheme() async {
   final settings = await SettingsService.getInstance();
   await TvDetectionService.getInstance(forceTv: settings.read(SettingsService.forceTvMode));
-  final palette = ThemeProvider.resolveStored(settings, unlocked: SupporterService.startupUnlocked(settings)).palette;
+  final palette = ThemeProvider.resolveStored(settings, unlocked: true).palette;
   ThemeProvider.applyWindowChromeBrightness(
     ThemeProvider.isDarkFor(palette, WidgetsBinding.instance.platformDispatcher.platformBrightness),
   );
@@ -280,7 +271,7 @@ Future<_StartupDependencies> _initializeApplication() async {
   final settings = await _gatePhase(StartupPhase.preferences, SettingsService.getInstance);
   setLoggerLevel(settings.read(SettingsService.enableDebugLogging));
 
-  if (_enableSentry) {
+  if (SettingsService.crashReportingAvailable) {
     // Crash reporting is observability: it must never veto the launch it
     // exists to report on. `Sentry.init` runs its integrations eagerly, so an
     // integration throwing used to fail the gate before any Plezy code ran.
@@ -295,7 +286,7 @@ Future<_StartupDependencies> _initializeApplication() async {
     await _optionalGatePhase(StartupPhase.crashReporting, () async {
       final nativeDatabasePath = await _sentryNativeDatabasePath();
       await SentryFlutter.init((options) {
-        options.dsn = _sentryDsn;
+        options.dsn = SettingsService.crashReportingDsn;
         options.release = _sentryRelease();
         if (nativeDatabasePath != null) options.nativeDatabasePath = nativeDatabasePath;
         if (_sentryEnvironment.isNotEmpty) options.environment = _sentryEnvironment;
@@ -430,7 +421,7 @@ Future<void> flushPendingStartupFailure({
   if (record == null || record.reported) return;
 
   final optedIn = crashReportingEnabled ?? SettingsService.instanceOrNull?.read(SettingsService.crashReporting) ?? true;
-  final canEverReport = reportingCompiledIn ?? _enableSentry;
+  final canEverReport = reportingCompiledIn ?? SettingsService.crashReportingAvailable;
   if (!optedIn || !canEverReport) {
     // Deliberate suppression, not a delivery failure. Marking it reported is
     // what lets `consumePrevious` eventually drop the file; without this a
@@ -1891,21 +1882,12 @@ class _MainAppState extends State<MainApp> with WidgetsBindingObserver {
         ProxyProvider<AccountPreferencesController, AccountPreferencesRepository>(
           update: (_, controller, _) => controller.repository,
         ),
-        // App-global: a Supporter purchase belongs to the store account on this
-        // device, not to a profile.
-        ChangeNotifierProvider(
-          create: (context) {
-            final supporter = SupporterService();
-            unawaited(supporter.init());
-            return supporter;
-          },
-        ),
+        ChangeNotifierProvider(create: (_) => SupporterService()),
         ChangeNotifierProvider(create: (context) => ThemeProvider(supporter: context.read<SupporterService>())),
         // Shader presets are app-global — deliberately outside the
         // profile-scoped session in ProfileSessionScreen.
         ChangeNotifierProvider(create: (context) => ShaderProvider()),
-        // Created eagerly: it must be listening when a Supporter refund is
-        // confirmed, so the default app icon comes back even with Settings closed.
+        // Read the device's icon support and current choice before opening Settings.
         ChangeNotifierProvider(
           lazy: false,
           create: (context) {

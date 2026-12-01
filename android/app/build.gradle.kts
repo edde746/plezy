@@ -225,7 +225,7 @@ val doviArtifacts = mapOf(
     "eba59678f89b792f5c6f802962e237542fe8328f6aa03a0a90ee77353dac3194"
   )
 )
-val doviBaseUrl = "https://github.com/edde746/libdovi-builds/releases/download/v$doviVersion"
+val doviBaseUrl = "https://github.com/OpenMediaClient/libdovi-builds/releases/download/v$doviVersion"
 
 val downloadLibdovi = tasks.register("downloadLibdovi") {
   val manifest = File(doviDir, ".manifest")
@@ -287,7 +287,7 @@ val downloadLibdovi = tasks.register("downloadLibdovi") {
 }
 
 android {
-  namespace = "com.edde746.plezy"
+  namespace = "io.github.openmediaclient.plezy"
   compileSdk = flutter.compileSdkVersion
   buildToolsVersion = "36.1.0"
   ndkVersion = "29.0.14206865"
@@ -303,7 +303,7 @@ android {
   }
 
   defaultConfig {
-    applicationId = "com.edde746.plezy"
+    applicationId = "io.github.openmediaclient.plezy"
     minSdk = 25 // Fire OS 6.x (API 25); the mpv-android AAR shares the same floor
     targetSdk = flutter.targetSdkVersion
     versionCode = flutter.versionCode
@@ -317,13 +317,6 @@ android {
           "-DDOVI_LIBDOVI_PREBUILT_ROOT=${doviDir.absolutePath}",
           "-DMPV_FFMPEG_ROOT=${mpvFfmpegDevelopmentDir.absolutePath}"
         )
-      }
-    }
-
-    if (System.getenv("AMAZON") != null) {
-      versionCode = (flutter.versionCode ?: 0) + 3000
-      ndk {
-        abiFilters += listOf("armeabi-v7a", "arm64-v8a")
       }
     }
   }

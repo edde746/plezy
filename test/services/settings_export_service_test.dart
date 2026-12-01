@@ -40,6 +40,27 @@ void main() {
   });
 
   group('portable settings registry', () {
+    test('import can turn off Discord Rich Presence but cannot enable it', () async {
+      final prefs = await BaseSharedPreferencesService.sharedCache();
+      final key = SettingsService.enableDiscordRPC.key;
+      Map<String, dynamic> backup(bool enabled) => {
+        'formatVersion': SettingsExportService.formatVersion,
+        'prefs': {
+          key: {'type': 'bool', 'value': enabled},
+        },
+      };
+
+      final enable = await SettingsExportService.applyImportMap(backup(true), prefs, currentUserUuid: 'alice');
+      expect(enable.keysSkipped, 1);
+      expect(prefs.getBool(key), isNull);
+
+      // An existing installation can still use an import to switch it off.
+      await prefs.setBool(key, true);
+      final disable = await SettingsExportService.applyImportMap(backup(false), prefs, currentUserUuid: 'alice');
+      expect(disable.keysImported, 1);
+      expect(prefs.getBool(key), isFalse);
+    });
+
     test('exports scalar and JSON-backed values and strips only the active-user library scope', () async {
       final prefs = await BaseSharedPreferencesService.sharedCache();
       await prefs.setBool('enable_hardware_decoding', true);

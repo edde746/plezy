@@ -1,4 +1,4 @@
-appId: com.edde746.plezy
+appId: io.github.openmediaclient.plezy
 name: Codec sample - AV1 Opus ASS and SRT
 tags:
   - e2e

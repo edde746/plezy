@@ -1,4 +1,4 @@
-appId: com.edde746.plezy
+appId: io.github.openmediaclient.plezy
 name: System back dismisses a hosted sheet without leaving Settings
 
 tags:

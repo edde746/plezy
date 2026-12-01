@@ -635,6 +635,8 @@ class SettingsService extends BaseSharedPreferencesService {
   static const String defaultCreditsPattern = PlaybackExtras.defaultCreditsPattern;
 
   static const enableDebugLogging = BoolPref('enable_debug_logging', onWrite: setLoggerLevel);
+  static const crashReportingDsn = String.fromEnvironment('SENTRY_DSN');
+  static const crashReportingAvailable = bool.fromEnvironment('ENABLE_SENTRY') && crashReportingDsn != '';
   static const crashReporting = BoolPref('crash_reporting', defaultValue: true);
   static const enableHardwareDecoding = BoolPref('enable_hardware_decoding', defaultValue: true);
   static const enableHDR = BoolPref('enable_hdr', defaultValue: true);
@@ -739,6 +741,7 @@ class SettingsService extends BaseSharedPreferencesService {
   static const autoCheckUpdatesOnStartup = BoolPref('auto_check_updates_on_startup', defaultValue: true);
   static const showPerformanceOverlay = BoolPref('show_performance_overlay');
   static const autoHidePerformanceOverlay = BoolPref('auto_hide_performance_overlay', defaultValue: true);
+  static const discordRpcSetupEnabled = bool.fromEnvironment('ENABLE_DISCORD_RPC_SETUP');
   static const enableDiscordRPC = BoolPref('enable_discord_rpc');
   static const enableTraktWatchedSync = BoolPref('enable_trakt_watched_sync', defaultValue: true);
   static const matchContentFrameRate = BoolPref('match_content_frame_rate');
@@ -1700,6 +1703,9 @@ class SettingsService extends BaseSharedPreferencesService {
   }
 
   static void validateEditableValue(Pref<Object?> pref, Object? value) {
+    if (pref == enableDiscordRPC && value == true && !discordRpcSetupEnabled) {
+      throw const FormatException('New Discord Rich Presence setup is disabled');
+    }
     final bounds = numericBounds(pref);
     if (value is num && (!value.isFinite || (bounds != null && (value < bounds.$1 || value > bounds.$2)))) {
       throw const FormatException('Value is outside the supported range');

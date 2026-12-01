@@ -26,6 +26,10 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_BUILD=${FLUTT
 
 target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 
+if(NOT "$ENV{SPARKLE_PUBLIC_KEY}" STREQUAL "")
+  target_compile_definitions(${BINARY_NAME} PRIVATE "SPARKLE_PUBLIC_KEY=\"$ENV{SPARKLE_PUBLIC_KEY}\"")
+endif()
+
 add_library(simdutf STATIC "${simdutf_SOURCE_DIR}/simdutf.cpp")
 target_include_directories(simdutf PUBLIC "${simdutf_SOURCE_DIR}")
 target_compile_features(simdutf PUBLIC cxx_std_17)

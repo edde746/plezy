@@ -37,7 +37,7 @@ _spec = importlib.util.spec_from_file_location("build_packages", BUILD_PACKAGES)
 PACKAGING = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(PACKAGING)
 DISTROS = PACKAGING.DISTROS
-NAME = PACKAGING.METADATA["name"]
+NAME = PACKAGING.ARTIFACT_PREFIX
 
 # The tool each package format is read with, which is also what the fixtures stub.
 TOOLS = {"deb": "dpkg-deb", "rpm": "rpm", "pacman": "bsdtar"}

@@ -32,7 +32,7 @@ const _typeDict = 4;
 const _typeIntList = 5;
 const _typeStrList = 6;
 
-/// Decode `anime-mappings.bin.gz` from https://github.com/edde746/anime-mappings
+/// Decode `anime-mappings.bin.gz` from https://github.com/OpenMediaClient/anime-mappings
 /// (gzipped, or already inflated by a transport) into its two indexes.
 ///
 /// The file is a packed list: named tables of named, typed columns, specified

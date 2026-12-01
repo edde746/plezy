@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 
 import '../../mixins/disposable_change_notifier_mixin.dart';
 import '../../utils/app_logger.dart';
-import '../supporter/supporter_mode.dart';
 import '../supporter/supporter_service.dart';
 import 'app_icon_catalog.dart';
 
@@ -40,11 +39,9 @@ class AppIconService extends ChangeNotifier with DisposableChangeNotifierMixin {
 
   static const channel = MethodChannel('com.plezy/app_icon');
 
-  /// Alternate icons ship on iOS/iPadOS, tvOS (reported as iOS) and Android,
-  /// and only in builds that offer the Supporter perks. The native side still
-  /// answers whether this device's launcher can switch.
-  static bool get _defaultPlatformHasAlternateIcons =>
-      supporterBuildMode != SupporterMode.off && (Platform.isIOS || Platform.isAndroid);
+  /// Alternate icons ship on iOS/iPadOS, tvOS (reported as iOS) and Android.
+  /// The native side answers whether this device's launcher can switch.
+  static bool get _defaultPlatformHasAlternateIcons => Platform.isIOS || Platform.isAndroid;
 
   final SupporterService _supporter;
   final bool _platformHasAlternateIcons;

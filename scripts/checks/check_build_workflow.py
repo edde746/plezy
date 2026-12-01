@@ -61,6 +61,11 @@ def validate_windows_signing(block: str) -> None:
         "Windows signing must execute the locked auto_updater package",
     )
     require(
+        "SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}" in signing
+        and "scripts/release/verify_update_signature.dart plezy-windows-installer.exe" in signing,
+        "Windows releases must verify the signature against the embedded public key",
+    )
+    require(
         "$env:RUNNER_TEMP" in signing,
         "Windows signing key must live under RUNNER_TEMP",
     )
@@ -109,6 +114,31 @@ for legacy_job in (
 ):
     require(f"  {legacy_job}:\n" not in text, f"legacy job {legacy_job} must stay removed")
 
+fork_repository = "github.repository == 'OpenMediaClient/plezy'"
+bugs_enabled = f"{fork_repository} && vars.ENABLE_BUGS == 'true' && vars.SENTRY_DSN != ''"
+require(
+    f"--dart-define=ENABLE_SENTRY=${{{{ {bugs_enabled} }}}}" in text,
+    "Sentry must require the release repository, an explicit Bugs opt-in, and SENTRY_DSN",
+)
+for job_name, dist in (
+    ("build-android", "github-android-apk"),
+    ("build-ios", "github-ios"),
+    ("build-macos", "github-macos"),
+    ("build-windows", "github-windows-${{ matrix.arch }}"),
+    ("build-linux", "github-linux-${{ matrix.arch }}"),
+):
+    build = job(job_name)
+    upload = named_step(build, "Upload crash symbols")
+    require(
+        f"if: {bugs_enabled} && vars.SENTRY_URL != ''" in upload
+        and "SENTRY_URL: ${{ vars.SENTRY_URL }}" in upload,
+        f"{job_name} must upload symbols only from the release repository to a configured server",
+    )
+    require(
+        f"--dart-define=SENTRY_DIST={dist}" in build and f"SENTRY_DIST: {dist}" in upload,
+        f"{job_name} must use the same Sentry distribution for the build and symbols",
+    )
+
 windows = job("build-windows")
 require("runs-on: ${{ matrix.runner }}" in windows, "Windows must use its matrix runner")
 require("fail-fast: false" in windows, "Windows matrix must not cancel its other architecture")
@@ -139,7 +169,7 @@ for expected in (
     "if: matrix.flutter_setup == 'git'",
     "uses: ./.github/actions/setup-flutter-git",
     "flutter pub get --enforce-lockfile --no-example",
-    "--dart-define=SENTRY_DIST=github-windows-${{ matrix.arch }}",
+    "--dart-define=ENABLE_NATIVE_UPDATE=${{ vars.SPARKLE_PUBLIC_KEY != '' }}",
     "--split-debug-info=debug-info/windows-${{ matrix.arch }}",
     "name: windows-${{ matrix.arch }}-build",
     "path: build/windows/${{ matrix.arch }}/runner/Release/",
@@ -229,7 +259,6 @@ for expected in (
     "flutter-version: ${{ env.FLUTTER_VERSION }}",
     "flutter pub get --enforce-lockfile --no-example",
     "lib/${{ matrix.pkg_config_arch }}/pkgconfig",
-    "--dart-define=SENTRY_DIST=github-linux-${{ matrix.arch }}",
     "--split-debug-info=debug-info/linux-${{ matrix.arch }}",
     "BUILD_DIR=\"$BUNDLE_DIR\"",
     "ARCH_SUFFIX=${{ matrix.arch }}",
@@ -266,8 +295,6 @@ require("needs: build-windows" in package_windows, "Windows packaging must fan i
 for artifact in (
     "windows-x64-build",
     "windows-arm64-build",
-    "windows-x64-portable",
-    "windows-arm64-portable",
     "windows-installer",
 ):
     require(f"name: {artifact}" in package_windows, f"Windows packaging lost {artifact}")
@@ -299,13 +326,21 @@ for artifact in (
     "android-apk",
     "ios-ipa",
     "macos-dmg",
-    "windows-x64-portable",
-    "windows-arm64-portable",
     "windows-installer",
     "linux-x64",
     "linux-arm64",
 ):
     require(f"name: {artifact}" in release, f"release download lost {artifact}")
+
+appcast = named_step(release, "Generate appcast.xml")
+require(
+    "        if:" not in appcast
+    and "artifacts/windows-installer/win-ed-signature.txt" in appcast
+    and "plezy-windows-installer.exe" in appcast
+    and 'sparkle:edSignature="${WIN_ED_SIG}"' in appcast
+    and "echo appcast.xml" in named_step(release, "Collect release files"),
+    "every release must ship an appcast with the signed Windows installer",
+)
 
 release_if = re.search(r"(?m)^    if: (.+)$", release)
 require(release_if is not None, "release job must have an explicit condition")

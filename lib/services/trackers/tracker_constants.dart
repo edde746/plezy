@@ -2,6 +2,8 @@
 class TrackerConstants {
   TrackerConstants._();
 
+  static const accountSetupEnabled = bool.fromEnvironment('ENABLE_TRACKER_SETUP');
+
   /// Fallback watched threshold (percent) used only until the active server's
   /// threshold is known. The operative value follows
   /// [MediaServerClient.watchedThreshold] (captured per playback in

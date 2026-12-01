@@ -31,8 +31,7 @@
              Does NOT match *.plex.direct — user PMS keeps base-config. -->
         <domain includeSubdomains="true">plex.tv</domain>
         <!-- ice.plezy.app: /auth OAuth proxy + /logs + /posters
-             (lib/services/plezy_server.dart:4);
-             bugs.plezy.app: Sentry DSN (lib/main.dart:111). -->
+             (lib/services/plezy_server.dart). -->
         <domain includeSubdomains="true">plezy.app</domain>
         <!-- api.trakt.tv incl. /oauth/device/*, /oauth/token
              (lib/services/trakt/trakt_constants.dart:16,21-24). -->
@@ -47,11 +46,8 @@
         <domain includeSubdomains="true">simkl.com</domain>
         <!-- data.simkl.in (lib/services/trackers/simkl/simkl_constants.dart:22). -->
         <domain includeSubdomains="true">simkl.in</domain>
-        <!-- cdn.jsdelivr.net: appcast (lib/services/update_service.dart:19). -->
-        <domain includeSubdomains="true">jsdelivr.net</domain>
-        <!-- api.github.com: release check (lib/services/update_service.dart:157);
-             github.com: anime mappings release asset
-             (lib/services/trackers/anime_mappings_store.dart:29). -->
+        <!-- GitHub release checks and appcast (lib/services/update_service.dart)
+             and anime mappings (lib/services/trackers/anime_mappings_store.dart). -->
         <domain includeSubdomains="true">github.com</domain>
         <!-- release-assets.githubusercontent.com: where github.com redirects
              that release asset download. -->

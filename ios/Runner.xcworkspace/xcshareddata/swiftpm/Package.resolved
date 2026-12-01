@@ -30,9 +30,9 @@
     {
       "identity" : "mpv-build",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/edde746/mpv-build",
+      "location" : "https://github.com/OpenMediaClient/mpv-build",
       "state" : {
-        "revision" : "6dbda06021b128b7adc30161bf7870977e575135"
+        "revision" : "ec8e5d4697758c1fdd5a5531b54ec71186feadd7"
       }
     },
     {

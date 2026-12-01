@@ -111,7 +111,7 @@ def main() -> int:
         errors.append("build-packages.py defines no package formats, so there was nothing to read back")
 
     for distro, config in packaging.DISTROS.items():
-        package = arguments.directory / f"{packaging.METADATA['name']}-linux-{arguments.arch}.{config['ext']}"
+        package = arguments.directory / f"{packaging.ARTIFACT_PREFIX}-linux-{arguments.arch}.{config['ext']}"
         if not package.is_file():
             errors.append(f"{package} was not produced")
             continue

@@ -247,7 +247,7 @@ void main() {
     });
 
     testWidgets('a free build switches straight to the chosen icon', (tester) async {
-      final supporter = SupporterService.forTesting(availability: SupporterAvailability.free);
+      final supporter = SupporterService();
       addTearDown(supporter.dispose);
       var sheetOpened = false;
       await pumpPicker(

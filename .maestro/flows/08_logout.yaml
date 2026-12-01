@@ -1,4 +1,4 @@
-appId: com.edde746.plezy
+appId: io.github.openmediaclient.plezy
 name: Logout returns to authentication
 tags:
   - e2e

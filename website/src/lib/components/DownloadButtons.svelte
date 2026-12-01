@@ -1,17 +1,10 @@
 <script lang="ts">
   import AppleIcon from "~icons/simple-icons/apple";
-  import GooglePlayIcon from "~icons/simple-icons/googleplay";
+  import AndroidIcon from "~icons/simple-icons/android";
   import LinuxIcon from "~icons/devicon-plain/linux";
-  import AmazonIcon from "~icons/cib/amazon";
   import ChevronDownIcon from "~icons/heroicons/chevron-down-solid";
   import WindowsIcon from "./WindowsIcon.svelte";
-  import {
-    AMAZON_URL,
-    linuxArchitectures,
-    MICROSOFT_STORE_URL,
-    releaseAsset,
-    storeOptions,
-  } from "$lib/content/downloads";
+  import { ANDROID_INSTALL_URL, linuxArchitectures, releaseAsset } from "$lib/content/downloads";
 
   const componentId = $props.id();
   const linuxPanelId = `${componentId}-linux-downloads`;
@@ -37,43 +30,14 @@
 <svelte:window onclick={() => { linuxOpen = false; }} />
 
 <div class="download-buttons">
-  <div class="store-buttons">
-    <a
-      href={storeOptions.ios.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      class="store-button"
-    >
-      <AppleIcon />
-      App Store
-    </a>
-
-    <a
-      href={storeOptions.android.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      class="store-button"
-    >
-      <GooglePlayIcon />
-      Google Play
-    </a>
-
-    <a
-      href={AMAZON_URL}
-      target="_blank"
-      rel="noopener noreferrer"
-      class="store-button"
-    >
-      <AmazonIcon />
-      Fire TV
-    </a>
-  </div>
+  <a href={ANDROID_INSTALL_URL} class="android-button">
+    <AndroidIcon />
+    Android and Android TV via F-Droid
+  </a>
 
   <div class="desktop-buttons">
     <a
-      href={MICROSOFT_STORE_URL}
-      target="_blank"
-      rel="noopener noreferrer"
+      href={releaseAsset("plezy-windows-installer.exe")}
       class="desktop-button"
     >
       <WindowsIcon />
@@ -134,14 +98,13 @@
     gap: 0.75rem;
   }
 
-  .store-buttons,
   .desktop-buttons {
     display: flex;
     flex-wrap: wrap;
     gap: 0.5rem;
   }
 
-  .store-button,
+  .android-button,
   .desktop-button {
     display: inline-flex;
     min-height: 2.875rem;
@@ -159,18 +122,18 @@
       background-color var(--motion-fast) var(--ease-standard);
   }
 
-  .store-button {
+  .android-button {
     color: var(--color-on-primary);
     background: var(--color-text);
   }
 
-  .store-button:hover,
-  .store-button:focus-visible {
+  .android-button:hover,
+  .android-button:focus-visible {
     border-radius: var(--radius-md);
     background: #fff;
   }
 
-  .store-button :global(svg) {
+  .android-button :global(svg) {
     width: 1.125rem;
     height: 1.125rem;
   }
@@ -277,7 +240,7 @@
   }
 
   @media (max-width: 460px) {
-    .store-button,
+    .android-button,
     .desktop-button {
       flex: 1 1 auto;
     }

@@ -1,7 +1,7 @@
 #!/usr/bin/env pwsh
 # Windows Installer Build Script
-# Creates per-arch portable archives and a unified installer that auto-detects architecture.
-# Supports single-arch (backward compat) and dual-arch builds.
+# Builds one installer that auto-detects the architecture.
+# Supports single-architecture and dual-architecture builds.
 
 param(
     [string]$OutputDir = ".",
@@ -9,7 +9,7 @@ param(
     [string]$X64BuildDir,
     [string]$Arm64BuildDir,
     # Write setup.iss and stop. Lets the generated script be inspected or
-    # checked without 7-Zip, Inno Setup or a populated Flutter build output.
+    # checked without Inno Setup or a populated Flutter build output.
     [switch]$EmitScriptOnly
 )
 
@@ -22,7 +22,7 @@ function New-InnoSetupScript {
 
     # Uninstall registry keys are named "{AppId}_is1", so the installer and the
     # elevation code below have to agree on this GUID.
-    $AppGuid = '4213385e-f7be-4f2b-95f9-54082a28bb8f'
+    $AppGuid = '3ea6dc24-bbf1-5907-8d95-e609a5be4959'
 
     if ($HasX64 -and $HasArm64) {
         $ArchAllowed = 'x64compatible arm64'
@@ -41,7 +41,7 @@ Source: "staging\arm64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
     return @"
 #define Name "Plezy"
 #define Version "$Version"
-#define Publisher "edde746"
+#define Publisher "OpenMediaClient"
 #define ExeName "plezy.exe"
 
 [Setup]
@@ -68,7 +68,7 @@ ArchitecturesInstallIn64BitMode=$ArchAllowed
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
-ElevationRequired=Plezy is installed in %1, which requires administrator privileges to update.%n%nRe-run this installer using "Run as administrator", or download the latest installer from https://github.com/edde746/plezy/releases/latest
+ElevationRequired=Plezy is installed in %1, which requires administrator privileges to update.%n%nRe-run this installer using "Run as administrator", or download the latest installer from https://github.com/OpenMediaClient/plezy/releases/latest
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -82,17 +82,12 @@ Name: "{group}\{cm:UninstallProgram,{#Name}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#Name}"; Filename: "{app}\{#ExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#ExeName}"; Description: "{cm:LaunchProgram,{#Name}}"; Flags: nowait postinstall; Check: not IsNoRun
+Filename: "{app}\{#ExeName}"; Description: "{cm:LaunchProgram,{#Name}}"; Flags: nowait postinstall
 
 [Code]
 const
   UninstallSubkey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{$AppGuid}_is1';
   WriteProbeName = 'plezy-write-probe.tmp';
-
-function IsNoRun: Boolean;
-begin
-  Result := ExpandConstant('{param:NORUN|0}') = '1';
-end;
 
 function IsX64: Boolean;
 begin
@@ -195,16 +190,10 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  MarkerPath, PreviousDir, PreviousGroup: String;
+  PreviousDir, PreviousGroup: String;
 begin
   if CurStep = ssPostInstall then
   begin
-    MarkerPath := ExpandConstant('{app}\.winget');
-    if ExpandConstant('{param:WINGET|0}') = '1' then
-      SaveStringToFile(MarkerPath, '', False)
-    else
-      DeleteFile(MarkerPath);
-
     { A machine-wide install that took over a directory registered per-user
       leaves that user's uninstall entry and Start Menu group pointing at files
       this install now owns, listing Plezy twice in Apps & Features. }
@@ -228,7 +217,7 @@ end;
 
 $ErrorActionPreference = "Stop"
 
-Write-Host "Building Windows installer packages..." -ForegroundColor Cyan
+Write-Host "Building Windows installer..." -ForegroundColor Cyan
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = Split-Path -Parent $ScriptDir
@@ -264,50 +253,6 @@ if ($EmitScriptOnly) {
         Out-File -FilePath $EmittedScript -Encoding ASCII
     Write-Host "Created: $EmittedScript" -ForegroundColor Green
     exit 0
-}
-
-Write-Host "`nChecking for 7-Zip..." -ForegroundColor Cyan
-if (-not (Get-Command 7z -ErrorAction SilentlyContinue)) {
-    Write-Host "7-Zip not found in PATH. Installing via Chocolatey..." -ForegroundColor Yellow
-
-    if (-not (Get-Command choco -ErrorAction SilentlyContinue)) {
-        Write-Error "Chocolatey is not installed. Please install it from https://chocolatey.org/install"
-        exit 1
-    }
-
-    choco install 7zip -y
-    refreshenv
-
-    if (-not (Get-Command 7z -ErrorAction SilentlyContinue)) {
-        Write-Error "Failed to install 7-Zip"
-        exit 1
-    }
-}
-
-if ($HasX64) {
-    Write-Host "`nCreating x64 portable archive..." -ForegroundColor Cyan
-    $X64Portable = Join-Path $ResolvedOutput "plezy-windows-x64-portable.7z"
-    Push-Location $X64BuildDir
-    try {
-        if (Test-Path $X64Portable) { Remove-Item $X64Portable -Force }
-        7z a -mx=9 $X64Portable *
-        Write-Host "Created: $X64Portable" -ForegroundColor Green
-    } finally {
-        Pop-Location
-    }
-}
-
-if ($HasArm64) {
-    Write-Host "`nCreating arm64 portable archive..." -ForegroundColor Cyan
-    $Arm64Portable = Join-Path $ResolvedOutput "plezy-windows-arm64-portable.7z"
-    Push-Location $Arm64BuildDir
-    try {
-        if (Test-Path $Arm64Portable) { Remove-Item $Arm64Portable -Force }
-        7z a -mx=9 $Arm64Portable *
-        Write-Host "Created: $Arm64Portable" -ForegroundColor Green
-    } finally {
-        Pop-Location
-    }
 }
 
 Write-Host "`nStaging files for installer..." -ForegroundColor Cyan
@@ -360,6 +305,4 @@ if ($LASTEXITCODE -ne 0) {
 Remove-Item $StagingDir -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Host "`nBuild complete!" -ForegroundColor Green
-if ($HasX64)   { Write-Host "Portable (x64):   $X64Portable" -ForegroundColor White }
-if ($HasArm64) { Write-Host "Portable (arm64): $Arm64Portable" -ForegroundColor White }
 Write-Host "Installer:        $(Join-Path $ResolvedOutput 'plezy-windows-installer.exe')" -ForegroundColor White

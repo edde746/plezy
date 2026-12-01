@@ -422,7 +422,7 @@ void main() {
       await runUploadSymbols(
         ['android-aab'],
         repositoryRoot: repository,
-        environment: {...common, 'SENTRY_AUTH_TOKEN': 'fixture'},
+        environment: {...common, 'SENTRY_AUTH_TOKEN': 'fixture', 'SENTRY_URL': 'https://bugs.example.test'},
         command: cli,
         output: executionOutput,
         errors: warnings,
@@ -439,6 +439,21 @@ void main() {
     expect(operations.where((a) => a.first == 'releases').map((a) => a[1]), ['new', 'finalize']);
     final temporaryMap = operations.singleWhere((a) => a.first == 'dart-symbol-map')[2];
     expect(File(temporaryMap).existsSync(), isFalse);
+  });
+
+  test('an upload requires an explicit symbol server', () async {
+    expect(
+      await runUploadSymbols(
+        ['android-aab'],
+        repositoryRoot: repository,
+        environment: {'SENTRY_AUTH_TOKEN': 'fixture'},
+        command: cli,
+        errors: warnings,
+      ),
+      isNot(0),
+    );
+    expect(warnings.toString(), contains('SENTRY_URL or BUGS_URL required'));
+    expect(operations, isEmpty);
   });
 
   test('non-obfuscated iOS does not invent a map and cannot consume Android map', () async {

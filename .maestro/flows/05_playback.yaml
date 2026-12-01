@@ -1,4 +1,4 @@
-appId: com.edde746.plezy
+appId: io.github.openmediaclient.plezy
 name: Start and exit video playback
 tags:
   - e2e

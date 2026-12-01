@@ -62,25 +62,15 @@ PurchaseDetails _playBillingCancel() => PurchaseDetails(
 void main() {
   setUp(resetSharedPreferencesForTest);
 
-  group('supporterAvailabilityFor', () {
-    test('a Microsoft Store install gets the perks free; the same compile outside the Store hides them', () {
-      expect(supporterAvailabilityFor(SupporterMode.msstore, isPackagedInstall: true), SupporterAvailability.free);
-      expect(supporterAvailabilityFor(SupporterMode.msstore, isPackagedInstall: false), SupporterAvailability.hidden);
-    });
+  test('the app gives everyone the cosmetic extras without a cached purchase', () async {
+    final service = SupporterService();
+    addTearDown(service.dispose);
 
-    test('store and free builds ignore the packaged-install check', () {
-      for (final packaged in [true, false]) {
-        expect(
-          supporterAvailabilityFor(SupporterMode.iap, isPackagedInstall: packaged),
-          SupporterAvailability.purchasable,
-        );
-        expect(
-          supporterAvailabilityFor(SupporterMode.unlocked, isPackagedInstall: packaged),
-          SupporterAvailability.free,
-        );
-        expect(supporterAvailabilityFor(SupporterMode.off, isPackagedInstall: packaged), SupporterAvailability.hidden);
-      }
-    });
+    expect(service.availability, SupporterAvailability.free);
+    expect(service.isAvailable, isTrue);
+    expect(service.isUnlocked, isTrue);
+    await service.init();
+    expect(service.isUnlocked, isTrue);
   });
 
   group('cached entitlement', () {

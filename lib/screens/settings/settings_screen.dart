@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:plezy/widgets/app_icon.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../focus/focus_memory_tracker.dart';
 import '../../focus/focusable_text_field.dart';
@@ -20,7 +19,6 @@ import '../../providers/account_preferences_controller.dart';
 import '../../providers/hidden_libraries_provider.dart';
 import '../../providers/download_provider.dart';
 import '../../providers/libraries_provider.dart';
-import '../../services/donation_service.dart';
 import '../../services/download_storage_service.dart';
 import '../../services/file_picker_service.dart';
 import '../../services/saf_storage_service.dart';
@@ -32,7 +30,6 @@ import '../../services/keyboard_shortcuts_service.dart';
 import '../../services/background_work_diagnostics_service.dart';
 import '../../services/settings_service.dart' as settings;
 import '../../services/settings_mutation_service.dart';
-import '../../services/supporter/supporter_mode.dart';
 import '../../widgets/background_download_warning_banner.dart';
 import '../../services/update_service.dart';
 import '../../utils/dialogs.dart';
@@ -62,7 +59,6 @@ import 'playback_settings_screen.dart';
 import '../profile/profile_switch_screen.dart';
 import 'services_settings_screen.dart';
 import 'settings_utils.dart';
-import 'supporter_settings_tile.dart';
 import 'tracker_service_info.dart';
 import '../../widgets/loading_indicator_box.dart';
 
@@ -96,8 +92,6 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
   late final FocusMemoryTracker _focusTracker;
 
   // Focus tracking keys
-  static const _kDonate = 'donate';
-  static const _kSupporter = 'supporter';
   static const _kGeneral = 'general';
   static const _kAppearance = 'appearance';
   static const _kPlayback = 'playback';
@@ -151,17 +145,9 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
   @override
   void focusActiveTabIfReady() {
     if (InputModeTracker.isKeyboardMode(context, listen: false)) {
-      _focusTracker.restoreFocus(fallbackKey: _topTileKey);
+      _focusTracker.restoreFocus(fallbackKey: _kGeneral);
     }
   }
-
-  /// Focus key of the first tile: Supporter in purchasable builds, the
-  /// Liberapay link in donation builds (never both), else General.
-  static String get _topTileKey => supporterBuildMode == SupporterMode.iap
-      ? _kSupporter
-      : DonationService.isEnabled
-      ? _kDonate
-      : _kGeneral;
 
   void _navigateToSidebar() {
     MainScreenFocusScope.focusSidebarOf(context);
@@ -213,10 +199,6 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
                   const SizedBox(height: 8),
                   SettingsGroup(
                     children: [
-                      if (supporterBuildMode == SupporterMode.iap)
-                        SupporterSettingsTile(focusNode: _focusTracker.get(_kSupporter))
-                      else if (DonationService.isEnabled)
-                        _buildDonateTile(),
                       _buildGeneralTile(),
                       _buildAppearanceTile(),
                       _buildPlaybackTile(),
@@ -234,7 +216,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
 
                   _buildAdvancedSection(),
 
-                  if (UpdateService.isUpdateCheckAvailable) ...[_buildUpdateSection()],
+                  if (UpdateService.isUpdateCheckEnabled) ...[_buildUpdateSection()],
 
                   // Hidden on Android TV / tvOS (no document picker); desktop in
                   // force-TV mode keeps it — FilePickerService works there.
@@ -270,22 +252,6 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
       title: t.settings.general,
       subtitle: t.settings.generalDescription,
       destinationBuilder: (context) => const GeneralSettingsScreen(),
-    );
-  }
-
-  Widget _buildDonateTile() {
-    return SettingNavigationTile(
-      focusNode: _focusTracker.get(_kDonate),
-      icon: Symbols.favorite_rounded,
-      title: t.settings.supportDeveloper,
-      subtitle: t.settings.supportDeveloperDescription,
-      trailingIcon: Symbols.open_in_new_rounded,
-      onTap: () async {
-        final url = Uri.parse(DonationService.donationUrl);
-        if (await canLaunchUrl(url)) {
-          await launchUrl(url, mode: LaunchMode.externalApplication);
-        }
-      },
     );
   }
 
@@ -557,13 +523,14 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
           subtitle: t.settings.watchTogetherRelayDescription,
           onTap: () => _showRelayUrlDialog(),
         ),
-        SettingSwitchTile(
-          focusNode: _focusTracker.get(_kCrashReporting),
-          pref: settings.SettingsService.crashReporting,
-          icon: Symbols.monitoring_rounded,
-          title: t.settings.crashReporting,
-          subtitle: t.settings.crashReportingDescription,
-        ),
+        if (settings.SettingsService.crashReportingAvailable)
+          SettingSwitchTile(
+            focusNode: _focusTracker.get(_kCrashReporting),
+            pref: settings.SettingsService.crashReporting,
+            icon: Symbols.monitoring_rounded,
+            title: t.settings.crashReporting,
+            subtitle: t.settings.crashReportingDescription,
+          ),
         SettingSwitchTile(
           focusNode: _focusTracker.get(_kDebugLogging),
           pref: settings.SettingsService.enableDebugLogging,

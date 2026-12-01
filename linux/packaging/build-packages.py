@@ -11,13 +11,15 @@ PROJECT_ROOT = SCRIPT_DIR.parent.parent
 BUILD_DIR = Path(os.environ["BUILD_DIR"]) if "BUILD_DIR" in os.environ else PROJECT_ROOT / "build/linux/x64/release/bundle"
 OUTPUT_DIR = Path(os.environ.get("OUTPUT_DIR", PROJECT_ROOT))
 ARCH_SUFFIX = os.environ.get("ARCH_SUFFIX", "x64")
+APP_ID = "io.github.openmediaclient.plezy"
+ARTIFACT_PREFIX = "plezy"
 
 METADATA = {
-    "name": "plezy",
+    "name": APP_ID,
     "license": "GPL-3.0",
-    "vendor": "edde746",
-    "maintainer": "edde746 <noreply@github.com>",
-    "url": "https://github.com/edde746/plezy",
+    "vendor": "OpenMediaClient",
+    "maintainer": "OpenMediaClient <noreply@github.com>",
+    "url": "https://github.com/OpenMediaClient/plezy",
     "description": "A modern Plex and Jellyfin client for desktop and mobile",
 }
 
@@ -174,13 +176,14 @@ def get_file_mappings() -> list[str]:
     """Get file mappings for fpm."""
     mappings = [
         f"{BUILD_DIR}/=/opt/plezy/",
-        f"{SCRIPT_DIR}/com.edde746.plezy.desktop=/usr/share/applications/com.edde746.plezy.desktop",
+        f"{SCRIPT_DIR}/{APP_ID}.desktop=/usr/share/applications/{APP_ID}.desktop",
+        f"{SCRIPT_DIR}/flatpak/{APP_ID}.metainfo.xml=/usr/share/metainfo/{APP_ID}.metainfo.xml",
         f"{SCRIPT_DIR}/plezy.sh=/usr/bin/plezy",
     ]
 
     for size in ICON_SIZES:
         mappings.append(
-            f"{SCRIPT_DIR}/icons/{size}x{size}/plezy.png=/usr/share/icons/hicolor/{size}x{size}/apps/plezy.png"
+            f"{SCRIPT_DIR}/icons/{size}x{size}/plezy.png=/usr/share/icons/hicolor/{size}x{size}/apps/{APP_ID}.png"
         )
 
     return mappings
@@ -190,7 +193,7 @@ def build_package(distro: str, version: str):
     """Build a package for the specified distro."""
     config = DISTROS[distro]
     arch = ARCH_MAP[ARCH_SUFFIX][distro]
-    output_file = OUTPUT_DIR / f"{METADATA['name']}-linux-{ARCH_SUFFIX}.{config['ext']}"
+    output_file = OUTPUT_DIR / f"{ARTIFACT_PREFIX}-linux-{ARCH_SUFFIX}.{config['ext']}"
 
     print(f"Building .{config['ext']} package ({arch})...")
 

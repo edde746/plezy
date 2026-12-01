@@ -9,7 +9,7 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     environment:
-      OAUTH_BASE_URL: https://ice.plezy.app
+      OAUTH_BASE_URL: ${OAUTH_BASE_URL:-}
       TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:?Set TRUSTED_PROXY_CIDRS to the reverse proxy network CIDR}
       MAL_CLIENT_ID: ${MAL_CLIENT_ID:-}
       ANILIST_CLIENT_ID: ${ANILIST_CLIENT_ID:-}
@@ -21,9 +21,10 @@ services:
         max-file: "3"
 
   bugs:
+    profiles: [bugs]
     # Update the source-revision tag, index digest, and platforms together using CONTRIBUTING.md.
     # Platforms: linux/amd64, linux/arm64
-    image: ghcr.io/edde746/bugs:sha-1ed1ad6@sha256:47156e6c0d48eb669788f07098a161857e5cad74d1ff98f96b107bc2ffc823cb
+    image: ghcr.io/openmediaclient/bugs:sha-e30e786@sha256:07e4a99da2503743f0110455fe60822055588d82678f401fd28a855a988ad9fa
     restart: unless-stopped
     # Debug-file conversion peaked at ~500 MiB for Flutter's 265 MB Windows engine PDB
     # and its 505 MB macOS engine dSYM; the ~370 MB libmpv-2.pdb needs more.
@@ -31,8 +32,8 @@ services:
     volumes:
       - bugs_data:/data
     environment:
-      BUGS_AUTH__ADMIN_TOKEN: ${BUGS_AUTH__ADMIN_TOKEN}
-      BUGS_PUBLIC_URL: https://bugs.plezy.app
+      BUGS_AUTH__ADMIN_TOKEN: ${BUGS_AUTH__ADMIN_TOKEN:-}
+      BUGS_PUBLIC_URL: ${BUGS_PUBLIC_URL:-}
       BUGS_RETENTION_DAYS: 90
       BUGS_SYMBOLICATION__NATIVE_SYMCACHE_CACHE_BYTES_MB: 128
       BUGS_INGEST__MAX_RAW_REQUEST_BYTES: 536870912

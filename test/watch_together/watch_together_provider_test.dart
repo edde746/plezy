@@ -381,6 +381,25 @@ void main() {
       expect(provider.isInSession, isFalse);
     });
 
+    test('a saved relay overrides the public relays until it is reset', () async {
+      resetSharedPreferencesForTest();
+      final settings = await SettingsService.getInstance();
+      final provider = WatchTogetherProvider();
+      addTearDown(provider.dispose);
+      const customRelay = 'https://custom-relay.example.test';
+
+      expect(provider.customRelayBaseUrl, isNull);
+      expect(provider.relayScope, 'public');
+
+      await settings.write(SettingsService.watchPartyRelayUrl, customRelay);
+      expect(provider.customRelayBaseUrl, customRelay);
+      expect(provider.relayScope, relayScopeOf(customRelay));
+
+      await settings.write(SettingsService.watchPartyRelayUrl, null);
+      expect(provider.customRelayBaseUrl, isNull);
+      expect(provider.relayScope, 'public');
+    });
+
     test('a player opened outside a room is only remembered; another one releases it', () async {
       final provider = WatchTogetherProvider();
       addTearDown(provider.dispose);

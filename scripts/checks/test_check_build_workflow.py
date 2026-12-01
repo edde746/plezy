@@ -59,6 +59,18 @@ class BuildWorkflowGuardTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("architecture matrix checks passed", result.stdout)
 
+    def test_upstream_symbol_upload_repository_is_rejected(self) -> None:
+        workflow = self._workflow().replace(
+            "if: github.repository == 'OpenMediaClient/plezy' && vars.ENABLE_BUGS",
+            "if: github.repository == 'edde746/plezy' && vars.ENABLE_BUGS",
+            1,
+        )
+
+        result = self._run(workflow)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("build-android must upload symbols only from the release repository", result.stderr)
+
     def test_windows_arm_flutter_without_release_tag_is_rejected(self) -> None:
         action = self._action().replace(
             'git -C $root fetch --depth 1 origin "refs/tags/${version}:refs/tags/${version}"',

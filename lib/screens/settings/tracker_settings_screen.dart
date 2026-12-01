@@ -137,7 +137,7 @@ class TrackerConfig {
     username: (a) => a.simklUsername,
     disconnect: (a) => a.disconnectSimkl(),
     accountActions: (context, a) => [
-      if (a.isSimklLegacy)
+      if (TrackerConstants.accountSetupEnabled && a.isSimklLegacy)
         FocusableListTile(
           leading: const AppIcon(Symbols.sync_rounded, fill: 1),
           title: Text(t.services.simklReconnect.title),

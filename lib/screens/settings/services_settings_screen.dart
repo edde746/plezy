@@ -12,6 +12,7 @@ import '../../widgets/catalog_source_logo.dart';
 import '../../widgets/focused_scroll_scaffold.dart';
 import '../../widgets/focusable_list_tile.dart';
 import '../../widgets/setting_tile.dart';
+import '../../widgets/settings_builder.dart';
 import '../../widgets/settings_section.dart';
 import 'seerr_connect_screen.dart';
 import 'seerr_settings_screen.dart';
@@ -41,16 +42,22 @@ class ServicesSettingsScreen extends StatelessWidget {
             ),
             SettingsGroup(children: [for (final info in TrackerServiceInfo.all) _TrackerHubRow(info), _seerr()]),
             if (DiscordRPCService.isAvailable)
-              SettingsGroup(
-                title: t.services.integrations,
-                children: [
-                  SettingSwitchTile(
-                    pref: SettingsService.enableDiscordRPC,
-                    icon: Symbols.chat_rounded,
-                    title: t.settings.discordRichPresence,
-                    subtitle: t.settings.discordRichPresenceDescription,
-                  ),
-                ],
+              SettingValueBuilder<bool>(
+                pref: SettingsService.enableDiscordRPC,
+                builder: (_, enabled, _) {
+                  if (!SettingsService.discordRpcSetupEnabled && !enabled) return const SizedBox.shrink();
+                  return SettingsGroup(
+                    title: t.services.integrations,
+                    children: [
+                      SettingSwitchTile(
+                        pref: SettingsService.enableDiscordRPC,
+                        icon: Symbols.chat_rounded,
+                        title: t.settings.discordRichPresence,
+                        subtitle: t.settings.discordRichPresenceDescription,
+                      ),
+                    ],
+                  );
+                },
               ),
             const SizedBox(height: 24),
           ]),
@@ -90,13 +97,15 @@ class _TrackerHubRow extends StatelessWidget {
       leading: CatalogSourceLogo(info.logoSource, size: 24),
       title: info.displayName,
       username: connected ? info.username(context) : null,
-      onTap: () {
-        if (connected) {
-          Navigator.push(context, MaterialPageRoute(builder: (_) => info.buildSettingsScreen()));
-        } else {
-          info.startConnection(context);
-        }
-      },
+      onTap: connected || info.canConnect
+          ? () {
+              if (connected) {
+                Navigator.push(context, MaterialPageRoute(builder: (_) => info.buildSettingsScreen()));
+              } else {
+                info.startConnection(context);
+              }
+            }
+          : null,
     );
   }
 }
@@ -108,7 +117,7 @@ class _ServiceHubRow extends StatelessWidget {
   /// Non-null when connected. When null, the subtitle shows "Not connected".
   final String? username;
 
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   const _ServiceHubRow({required this.leading, required this.title, required this.username, required this.onTap});
 
@@ -117,8 +126,15 @@ class _ServiceHubRow extends StatelessWidget {
     return FocusableListTile(
       leading: leading,
       title: Text(title),
-      subtitle: Text(username != null ? t.services.connectedAs(username: username!) : t.services.notConnected),
-      trailing: const AppIcon(Symbols.chevron_right_rounded, fill: 1),
+      subtitle: Text(
+        onTap == null
+            ? t.common.notAvailable
+            : username != null
+            ? t.services.connectedAs(username: username!)
+            : t.services.notConnected,
+      ),
+      trailing: onTap == null ? null : const AppIcon(Symbols.chevron_right_rounded, fill: 1),
+      enabled: onTap != null,
       onTap: onTap,
     );
   }

@@ -797,12 +797,15 @@ Future<int> runUploadSymbols(
         : path.normalize(path.isAbsolute(arguments[1]) ? arguments[1] : path.join(root, arguments[1]));
     final env = Map<String, String>.of(environment ?? Platform.environment);
     final dryRun = (env['BUGS_UPLOAD_DRY_RUN'] ?? '').isNotEmpty;
-    env['SENTRY_URL'] = _first([env['SENTRY_URL'], env['BUGS_URL'], 'https://bugs.plezy.app']);
+    env['SENTRY_URL'] = _first([env['SENTRY_URL'], env['BUGS_URL'], '']);
     env['SENTRY_ORG'] = _first([env['SENTRY_ORG'], 'plezy']);
     env['SENTRY_PROJECT'] = _first([env['SENTRY_PROJECT'], 'plezy']);
     env['SENTRY_AUTH_TOKEN'] = _first([env['SENTRY_AUTH_TOKEN'], env['BUGS_ADMIN_TOKEN'], '']);
     if (!dryRun && env['SENTRY_AUTH_TOKEN']!.isEmpty) {
       throw SymbolFailure('SENTRY_AUTH_TOKEN or BUGS_ADMIN_TOKEN required');
+    }
+    if (!dryRun && env['SENTRY_URL']!.isEmpty) {
+      throw SymbolFailure('SENTRY_URL or BUGS_URL required');
     }
     if ((env['SENTRY_RELEASE'] ?? '').isEmpty) {
       final revision = await Process.run('git', ['rev-parse', '--short', 'HEAD'], workingDirectory: sourceRoot);

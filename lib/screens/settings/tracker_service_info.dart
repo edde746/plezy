@@ -7,6 +7,7 @@ import '../../providers/trackers_provider.dart';
 import '../../services/trackers/anilist/anilist_tracker.dart';
 import '../../services/trackers/mal/mal_tracker.dart';
 import '../../services/trackers/mdblist/mdblist_tracker.dart';
+import '../../services/trackers/oauth_proxy_client.dart';
 import '../../services/trackers/simkl/simkl_tracker.dart';
 import '../../services/trackers/tracker.dart';
 import '../../services/trackers/tracker_constants.dart';
@@ -33,6 +34,13 @@ class TrackerServiceInfo {
   final String? Function(BuildContext) username;
   final Future<void> Function(BuildContext) startConnection;
   final Widget Function() buildSettingsScreen;
+
+  bool get canConnect =>
+      TrackerConstants.accountSetupEnabled &&
+      switch (service) {
+        TrackerService.mal || TrackerService.anilist => OAuthProxyClient.isConfigured,
+        _ => true,
+      };
 
   const TrackerServiceInfo({
     required this.service,

@@ -1,4 +1,4 @@
-appId: com.edde746.plezy
+appId: io.github.openmediaclient.plezy
 name: TV Back dismisses Next Episode without leaving playback
 tags:
   - e2e

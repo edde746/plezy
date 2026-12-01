@@ -23,7 +23,7 @@ PROJECT_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 from pubspec_version import parse_pubspec_version
 
-APP_ID = "com.edde746.plezy"
+APP_ID = "io.github.openmediaclient.plezy"
 ARCHITECTURES = {"x64": ("x86_64", 62), "arm64": ("aarch64", 183)}
 
 
@@ -58,8 +58,7 @@ def main():
         stage = Path(temporary)
         for name in ("plezy", "relocate-caches.py"):
             shutil.copy2(template / name, stage / name)
-        desktop = (SCRIPT_DIR / f"{APP_ID}.desktop").read_text()
-        (stage / f"{APP_ID}.desktop").write_text(desktop.replace("Icon=plezy", f"Icon={APP_ID}"))
+        shutil.copy2(SCRIPT_DIR / f"{APP_ID}.desktop", stage)
         metadata = ET.parse(template / f"{APP_ID}.metainfo.xml")
         releases = ET.SubElement(metadata.getroot(), "releases")
         ET.SubElement(releases, "release", version=version.split("+", 1)[0],

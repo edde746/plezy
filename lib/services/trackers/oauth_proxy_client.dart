@@ -9,7 +9,6 @@ import '../../utils/app_logger.dart';
 import '../../utils/platform_http_client_stub.dart'
     if (dart.library.io) '../../utils/platform_http_client_io.dart'
     as platform;
-import '../plezy_server.dart';
 import 'tracker_constants.dart';
 
 /// Client for the Plezy server's `/auth/*` OAuth proxy.
@@ -19,12 +18,34 @@ import 'tracker_constants.dart';
 /// long-polls [poll] until tokens arrive. No local HTTP listener or custom URL
 /// scheme is required — works identically on TVs without a browser.
 class OAuthProxyClient {
-  /// Public base URL of the Plezy server.
-  static String get baseUrl => plezyServerBaseUrl;
+  static final String? _configuredBaseUrl = _parseBaseUrl(const String.fromEnvironment('TRACKER_OAUTH_BASE_URL'));
+  static bool get isConfigured => _configuredBaseUrl != null;
 
+  final String? _baseUrl;
   final http.Client _http;
 
-  OAuthProxyClient({http.Client? httpClient}) : _http = httpClient ?? platform.createPlatformClient();
+  OAuthProxyClient({http.Client? httpClient, String? baseUrl})
+    : _baseUrl = baseUrl == null ? _configuredBaseUrl : _parseBaseUrl(baseUrl),
+      _http = httpClient ?? platform.createPlatformClient();
+
+  static String? _parseBaseUrl(String value) {
+    final uri = Uri.tryParse(value.trim());
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      return null;
+    }
+    return uri.toString().replaceFirst(RegExp(r'/+$'), '');
+  }
+
+  Uri _endpoint(String operation) {
+    final baseUrl = _baseUrl;
+    if (baseUrl == null) throw const OAuthProxyException('Tracker sign-in is not configured');
+    return Uri.parse('$baseUrl/auth/$operation');
+  }
 
   void dispose() => _http.close();
 
@@ -34,7 +55,7 @@ class OAuthProxyClient {
     final res = await sendAbortableHttpRequest(
       _http,
       'POST',
-      Uri.parse('$baseUrl/auth/start'),
+      _endpoint('start'),
       headers: {'Content-Type': 'application/json'},
       body: json.encode({'service': service}),
       timeout: TrackerConstants.authRequestTimeout,
@@ -55,7 +76,7 @@ class OAuthProxyClient {
   /// 50 s; 204 responses are retried transparently, and 429 responses are
   /// retried until the session's own lifetime expires.
   Future<OAuthProxyResult?> poll(String session, {bool Function()? shouldCancel, Future<void>? onCancel}) async {
-    final uri = Uri.parse('$baseUrl/auth/result').replace(queryParameters: {'session': session});
+    final uri = _endpoint('result').replace(queryParameters: {'session': session});
     final deadline = clock.now().add(TrackerConstants.oauthProxySessionTimeout);
     final cancelSentinel = Object();
     // Subscribe to onCancel once; reusing this derived future avoids

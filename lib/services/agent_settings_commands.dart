@@ -190,7 +190,7 @@ class AgentSettingsCommands {
       case 'enable_discord_rpc':
         if (!DiscordRPCService.isAvailable) return 'Discord rich presence is unavailable on this platform.';
       case 'auto_check_updates_on_startup':
-        if (!UpdateService.isUpdateCheckAvailable) return 'Updates are managed externally on this platform.';
+        if (!UpdateService.isUpdateCheckEnabled) return 'Update checks are disabled in this build.';
       case 'force_tv_mode':
         if (!desktop && !Platform.isAndroid) return 'Forced TV mode requires Android or a desktop platform.';
       case 'visual_effects':

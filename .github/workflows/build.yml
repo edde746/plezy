@@ -32,8 +32,14 @@ on:
 env:
   # Only place this workflow names the SDK; .github/actions/setup-flutter-git pins the same release.
   FLUTTER_VERSION: "3.47.1"
-  # Shared by every release build command; SENTRY_DIST stays per-platform.
-  RELEASE_DART_DEFINES: --dart-define=ENABLE_UPDATE_CHECK=true ${{ github.repository == 'edde746/plezy' && '--dart-define=ENABLE_SENTRY=true' || '' }} --dart-define=GIT_COMMIT=${{ github.sha }} --dart-define=SENTRY_ENVIRONMENT=github --dart-define=ENABLE_DONATIONS=true
+  SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+  TRACKER_OAUTH_BASE_URL: ${{ vars.TRACKER_OAUTH_BASE_URL }}
+  # Shared by every release build. Each platform supplies its own SENTRY_DIST.
+  RELEASE_DART_DEFINES: >-
+    --dart-define=ENABLE_UPDATE_CHECK=true
+    --dart-define=ENABLE_SENTRY=${{ github.repository == 'OpenMediaClient/plezy' && vars.ENABLE_BUGS == 'true' && vars.SENTRY_DSN != '' }}
+    --dart-define=GIT_COMMIT=${{ github.sha }}
+    --dart-define=SENTRY_ENVIRONMENT=github
   TRUSTED_BUILD_CACHE_VERSION: trusted-build-v1
   LINUX_APT_PACKAGES: >
     clang cmake meson ninja-build pkg-config nasm libgtk-3-dev libevdev-dev liblzma-dev
@@ -116,12 +122,18 @@ jobs:
           EOF
 
       - name: Build APKs
-        run: flutter build apk --release --split-per-abi ${{ env.RELEASE_DART_DEFINES }} --dart-define=SENTRY_DIST=github-android-apk --obfuscate --split-debug-info=debug-info/android-apk --extra-gen-snapshot-options=--save-obfuscation-map=debug-info/android-apk/obfuscation.map.json
+        run: >-
+          flutter build apk --release --split-per-abi ${{ env.RELEASE_DART_DEFINES }}
+          "--dart-define=SENTRY_DSN=$SENTRY_DSN"
+          "--dart-define=TRACKER_OAUTH_BASE_URL=$TRACKER_OAUTH_BASE_URL"
+          --dart-define=SENTRY_DIST=github-android-apk --obfuscate --split-debug-info=debug-info/android-apk
+          --extra-gen-snapshot-options=--save-obfuscation-map=debug-info/android-apk/obfuscation.map.json
 
-      - name: Upload symbols to bugs.plezy.app
-        if: github.repository == 'edde746/plezy'
+      - name: Upload crash symbols
+        if: github.repository == 'OpenMediaClient/plezy' && vars.ENABLE_BUGS == 'true' && vars.SENTRY_DSN != '' && vars.SENTRY_URL != ''
         env:
           BUGS_ADMIN_TOKEN: ${{ secrets.BUGS_ADMIN_TOKEN }}
+          SENTRY_URL: ${{ vars.SENTRY_URL }}
           SENTRY_DIST: github-android-apk
         run: ./scripts/upload-symbols.sh android-apk
 
@@ -194,12 +206,17 @@ jobs:
         run: flutter pub get --enforce-lockfile --no-example
 
       - name: Build iOS (no codesign)
-        run: flutter build ios --release --no-codesign ${{ env.RELEASE_DART_DEFINES }} --dart-define=SENTRY_DIST=github-ios --split-debug-info=debug-info/ios
+        run: >-
+          flutter build ios --release --no-codesign ${{ env.RELEASE_DART_DEFINES }}
+          "--dart-define=SENTRY_DSN=$SENTRY_DSN"
+          "--dart-define=TRACKER_OAUTH_BASE_URL=$TRACKER_OAUTH_BASE_URL"
+          --dart-define=SENTRY_DIST=github-ios --split-debug-info=debug-info/ios
 
-      - name: Upload symbols to bugs.plezy.app
-        if: github.repository == 'edde746/plezy'
+      - name: Upload crash symbols
+        if: github.repository == 'OpenMediaClient/plezy' && vars.ENABLE_BUGS == 'true' && vars.SENTRY_DSN != '' && vars.SENTRY_URL != ''
         env:
           BUGS_ADMIN_TOKEN: ${{ secrets.BUGS_ADMIN_TOKEN }}
+          SENTRY_URL: ${{ vars.SENTRY_URL }}
           SENTRY_DIST: github-ios
         run: ./scripts/upload-symbols.sh ios
 
@@ -224,6 +241,9 @@ jobs:
     needs: validate-trusted-ref
     if: ${{ inputs.build_macos }}
     runs-on: macos-26
+    env:
+      USE_DEVELOPER_ID: ${{ secrets.MACOS_CERTIFICATE_BASE64 != '' }}
+      USE_NOTARIZATION: ${{ secrets.APPLE_ID != '' }}
     permissions:
       id-token: write
       attestations: write
@@ -262,16 +282,29 @@ jobs:
         run: flutter pub get --enforce-lockfile --no-example
 
       - name: Build macOS
-        run: flutter build macos --release ${{ env.RELEASE_DART_DEFINES }} --dart-define=SENTRY_DIST=github-macos --dart-define=SUPPORTER_MODE=unlocked --split-debug-info=debug-info/macos
+        env:
+          SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
+        run: |
+          flutter build macos --release ${{ env.RELEASE_DART_DEFINES }} \
+            "--dart-define=SENTRY_DSN=$SENTRY_DSN" \
+            "--dart-define=TRACKER_OAUTH_BASE_URL=$TRACKER_OAUTH_BASE_URL" \
+            --dart-define=SENTRY_DIST=github-macos --dart-define=ENABLE_NATIVE_UPDATE=${{ vars.SPARKLE_PUBLIC_KEY != '' }} \
+            --split-debug-info=debug-info/macos
+          if [[ -n "$SPARKLE_PUBLIC_KEY" ]]; then
+            /usr/libexec/PlistBuddy -c "Add :SUPublicEDKey string $SPARKLE_PUBLIC_KEY" \
+              "build/macos/Build/Products/Release/Plezy.app/Contents/Info.plist"
+          fi
 
-      - name: Upload symbols to bugs.plezy.app
-        if: github.repository == 'edde746/plezy'
+      - name: Upload crash symbols
+        if: github.repository == 'OpenMediaClient/plezy' && vars.ENABLE_BUGS == 'true' && vars.SENTRY_DSN != '' && vars.SENTRY_URL != ''
         env:
           BUGS_ADMIN_TOKEN: ${{ secrets.BUGS_ADMIN_TOKEN }}
+          SENTRY_URL: ${{ vars.SENTRY_URL }}
           SENTRY_DIST: github-macos
         run: ./scripts/upload-symbols.sh macos
 
       - name: Import Code Signing Certificate
+        if: env.USE_DEVELOPER_ID == 'true'
         env:
           MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
@@ -291,32 +324,37 @@ jobs:
           security list-keychains -d user -s $KEYCHAIN_PATH login.keychain
 
       - name: Sign Application
-        env:
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        shell: bash
         run: |
-          # Find the identity
-          IDENTITY=$(security find-identity -v -p codesigning | grep "Developer ID Application" | head -1 | grep -o '".*"' | tr -d '"')
-          echo "Signing with identity: $IDENTITY"
-
           APP_PATH="build/macos/Build/Products/Release/Plezy.app"
+          IDENTITY=-
+          SIGNING_OPTIONS=(--timestamp=none)
+          if [[ "$USE_DEVELOPER_ID" == true ]]; then
+            IDENTITY=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: .*\)".*/\1/p' | sed -n '1p')
+            if [[ -z "$IDENTITY" ]]; then
+              echo "::error::No Developer ID Application signing identity found."
+              exit 1
+            fi
+            SIGNING_OPTIONS=(--timestamp --options runtime)
+          fi
 
-          # Deep sign everything inside-out: executables, dylibs, XPC services, app bundles, frameworks
+          # Sign bare executables before sealing their containing bundles.
+          find "$APP_PATH/Contents/Frameworks" -type f -perm +111 ! -name "*.dylib" ! -path "*/Headers/*" ! -path "*/Modules/*" -print0 \
+            | while IFS= read -r -d '' exe; do
+              codesign --force --sign "$IDENTITY" "${SIGNING_OPTIONS[@]}" "$exe" 2>/dev/null || true
+            done
+
+          # Sign nested code from the inside out.
           find "$APP_PATH/Contents/Frameworks" \( -name "*.xpc" -o -name "*.app" -o -name "*.framework" -o -name "*.dylib" \) -print0 \
             | sort -zr \
             | while IFS= read -r -d '' item; do
               echo "Signing: $item"
-              codesign --force --sign "$IDENTITY" --timestamp --options runtime "$item"
+              codesign --force --sign "$IDENTITY" "${SIGNING_OPTIONS[@]}" "$item"
             done
 
-          # Sign any remaining bare executables (e.g. Sparkle's Autoupdate)
-          find "$APP_PATH/Contents/Frameworks" -type f -perm +111 ! -name "*.dylib" ! -path "*/Headers/*" ! -path "*/Modules/*" -print0 \
-            | while IFS= read -r -d '' exe; do
-              codesign --force --sign "$IDENTITY" --timestamp --options runtime "$exe" 2>/dev/null || true
-            done
-
-          # Sign the app bundle itself
+          # Reseal the app bundle after adding the Sparkle public key to Info.plist.
           echo "Signing app bundle: $APP_PATH"
-          codesign --force --sign "$IDENTITY" --timestamp --options runtime --entitlements macos/Runner/Release.entitlements "$APP_PATH"
+          codesign --force --sign "$IDENTITY" "${SIGNING_OPTIONS[@]}" --entitlements macos/Runner/Release.entitlements "$APP_PATH"
 
       - name: Verify Signature
         run: |
@@ -331,6 +369,7 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
 
       - name: Notarize Application
+        if: env.USE_DEVELOPER_ID == 'true' && env.USE_NOTARIZATION == 'true'
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
@@ -366,15 +405,17 @@ jobs:
           hdiutil create -format ULMO -srcfolder dmg-staging -volname "Plezy" plezy-macos.dmg
 
       - name: Sign DMG for Sparkle (EdDSA)
-        if: env.SPARKLE_PRIVATE_KEY != ''
+        if: vars.SPARKLE_PUBLIC_KEY != ''
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: |
-          printf -- "-----BEGIN ED25519 PRIVATE KEY-----\n%s\n-----END ED25519 PRIVATE KEY-----\n" "$SPARKLE_PRIVATE_KEY" > ed25519_key.pem
-          OUTPUT=$(dart run auto_updater:sign_update plezy-macos.dmg ed25519_key.pem)
-          rm ed25519_key.pem
+          KEY_PATH=$(mktemp "$RUNNER_TEMP/plezy-ed25519.XXXXXX")
+          trap 'rm -f "$KEY_PATH"' EXIT
+          printf '%s\n' "$SPARKLE_PRIVATE_KEY" > "$KEY_PATH"
+          OUTPUT=$(dart run auto_updater:sign_update plezy-macos.dmg "$KEY_PATH")
           # Extract edSignature value from output like: sparkle:edSignature="..." length="..."
           SIGNATURE=$(echo "$OUTPUT" | grep -o 'edSignature="[^"]*"' | sed 's/edSignature="//;s/"//')
+          test -n "$SIGNATURE"
           echo "MACOS_ED_SIGNATURE=$SIGNATURE" >> $GITHUB_ENV
           echo "MACOS_DMG_SIZE=$(stat -f%z plezy-macos.dmg)" >> $GITHUB_ENV
 
@@ -461,7 +502,14 @@ jobs:
 
       - name: Build Windows ${{ matrix.arch }}
         shell: pwsh
-        run: flutter build windows --release ${{ env.RELEASE_DART_DEFINES }} --dart-define=SENTRY_DIST=github-windows-${{ matrix.arch }} --dart-define=SUPPORTER_MODE=msstore --split-debug-info=debug-info/windows-${{ matrix.arch }}
+        env:
+          SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
+        run: >-
+          flutter build windows --release ${{ env.RELEASE_DART_DEFINES }}
+          "--dart-define=SENTRY_DSN=$env:SENTRY_DSN"
+          "--dart-define=TRACKER_OAUTH_BASE_URL=$env:TRACKER_OAUTH_BASE_URL"
+          --dart-define=SENTRY_DIST=github-windows-${{ matrix.arch }} --dart-define=ENABLE_NATIVE_UPDATE=${{ vars.SPARKLE_PUBLIC_KEY != '' }}
+          --split-debug-info=debug-info/windows-${{ matrix.arch }}
 
       - name: Verify Windows bundle contents
         shell: pwsh
@@ -532,11 +580,12 @@ jobs:
             throw "Windows bundle verification failed: $($bundleErrors -join '; ')"
           }
 
-      - name: Upload symbols to bugs.plezy.app
-        if: github.repository == 'edde746/plezy'
+      - name: Upload crash symbols
+        if: github.repository == 'OpenMediaClient/plezy' && vars.ENABLE_BUGS == 'true' && vars.SENTRY_DSN != '' && vars.SENTRY_URL != ''
         shell: pwsh
         env:
           BUGS_ADMIN_TOKEN: ${{ secrets.BUGS_ADMIN_TOKEN }}
+          SENTRY_URL: ${{ vars.SENTRY_URL }}
           SENTRY_DIST: github-windows-${{ matrix.arch }}
         run: .\scripts\upload-symbols.ps1 windows-${{ matrix.arch }}
 
@@ -591,17 +640,13 @@ jobs:
           VERSION=$(python3 scripts/pubspec_version.py pubspec.yaml)
           echo "version=${VERSION%%+*}" >> "$GITHUB_OUTPUT"
 
-      - name: Build installer and portables
+      - name: Build Windows installer
         run: .\windows\build-installer.ps1 -X64BuildDir "build-x64" -Arm64BuildDir "build-arm64" -Version "${{ steps.version.outputs.version }}"
 
-      # Unsigned on purpose: the Store re-signs the bundle during
-      # certification. See windows/build-msix.ps1.
-      - name: Build Store package (MSIX)
-        run: .\windows\build-msix.ps1 -X64BuildDir "build-x64" -Arm64BuildDir "build-arm64" -Version "${{ steps.version.outputs.version }}"
-
       - name: Sign installer for WinSparkle (EdDSA)
-        if: env.SPARKLE_PRIVATE_KEY != ''
+        if: vars.SPARKLE_PUBLIC_KEY != ''
         env:
+          SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         shell: pwsh
         run: |
@@ -616,32 +661,21 @@ jobs:
             if (-not $match.Success) {
               throw "WinSparkle signer returned no EdDSA signature"
             }
-            Set-Content -Path win-ed-signature.txt -Value $match.Groups[1].Value -Encoding ascii -NoNewline
+            $signature = $match.Groups[1].Value
+            & dart run scripts/release/verify_update_signature.dart plezy-windows-installer.exe $signature
+            if ($LASTEXITCODE -ne 0) {
+              throw "WinSparkle could not verify the installer with the configured public key"
+            }
+            Set-Content -Path win-ed-signature.txt -Value $signature -Encoding ascii -NoNewline
             Set-Content -Path win-installer-size.txt -Value (Get-Item plezy-windows-installer.exe).Length.ToString() -Encoding ascii -NoNewline
           } finally {
             Remove-Item -Path $keyPath -Force -ErrorAction SilentlyContinue
           }
 
-      - name: Attest Windows artifacts
+      - name: Attest Windows installer
         uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373 # v4
         with:
-          subject-path: |
-            plezy-windows-x64-portable.7z
-            plezy-windows-arm64-portable.7z
-            plezy-windows-installer.exe
-            plezy-windows.msixbundle
-
-      - name: Upload x64 portable
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: windows-x64-portable
-          path: plezy-windows-x64-portable.7z
-
-      - name: Upload arm64 portable
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: windows-arm64-portable
-          path: plezy-windows-arm64-portable.7z
+          subject-path: plezy-windows-installer.exe
 
       - name: Upload installer
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
@@ -651,15 +685,7 @@ jobs:
             plezy-windows-installer.exe
             win-ed-signature.txt
             win-installer-size.txt
-
-      # Deliberately not attached to the GitHub release in create-release: a
-      # Store-identity package cannot be installed without the Store's
-      # certificate, so it is only useful as a Partner Center upload.
-      - name: Upload Store package
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: windows-msix
-          path: plezy-windows.msixbundle
+          if-no-files-found: error
 
   build-linux:
     needs: validate-trusted-ref
@@ -757,15 +783,21 @@ jobs:
 
       - name: Build Linux ${{ matrix.arch }}
         shell: bash
-        run: flutter build linux --release ${{ env.RELEASE_DART_DEFINES }} --dart-define=SENTRY_DIST=github-linux-${{ matrix.arch }} --dart-define=SUPPORTER_MODE=unlocked --split-debug-info=debug-info/linux-${{ matrix.arch }}
+        run: >-
+          flutter build linux --release ${{ env.RELEASE_DART_DEFINES }}
+          "--dart-define=SENTRY_DSN=$SENTRY_DSN"
+          "--dart-define=TRACKER_OAUTH_BASE_URL=$TRACKER_OAUTH_BASE_URL"
+          --dart-define=SENTRY_DIST=github-linux-${{ matrix.arch }}
+          --split-debug-info=debug-info/linux-${{ matrix.arch }}
         env:
           PKG_CONFIG_PATH: ${{ github.workspace }}/libmpv-prefix/lib/pkgconfig:${{ github.workspace }}/libmpv-prefix/lib/${{ matrix.pkg_config_arch }}/pkgconfig
 
-      - name: Upload symbols to bugs.plezy.app
-        if: github.repository == 'edde746/plezy'
+      - name: Upload crash symbols
+        if: github.repository == 'OpenMediaClient/plezy' && vars.ENABLE_BUGS == 'true' && vars.SENTRY_DSN != '' && vars.SENTRY_URL != ''
         shell: bash
         env:
           BUGS_ADMIN_TOKEN: ${{ secrets.BUGS_ADMIN_TOKEN }}
+          SENTRY_URL: ${{ vars.SENTRY_URL }}
           SENTRY_DIST: github-linux-${{ matrix.arch }}
         run: ./scripts/upload-symbols.sh linux-${{ matrix.arch }}
 
@@ -976,20 +1008,6 @@ jobs:
           name: macos-dmg
           path: artifacts/macos-dmg
 
-      - name: Download Windows x64 artifact
-        if: ${{ inputs.build_windows }}
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-        with:
-          name: windows-x64-portable
-          path: artifacts/windows-x64-portable
-
-      - name: Download Windows arm64 artifact
-        if: ${{ inputs.build_windows }}
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-        with:
-          name: windows-arm64-portable
-          path: artifacts/windows-arm64-portable
-
       - name: Download Windows installer artifact
         if: ${{ inputs.build_windows }}
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
@@ -1018,26 +1036,13 @@ jobs:
         run: |
           VERSION="${{ steps.version.outputs.version }}"
           BUILD_NUMBER="${{ steps.version.outputs.build_number }}"
+          RELEASE_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases"
 
-          # Read macOS signature metadata (may be empty if secrets not configured)
-          MACOS_ED_SIG=""
-          MACOS_DMG_SIZE="0"
-          if [ -f artifacts/macos-dmg/macos-ed-signature.txt ]; then
-            MACOS_ED_SIG=$(cat artifacts/macos-dmg/macos-ed-signature.txt)
-          fi
-          if [ -f artifacts/macos-dmg/macos-dmg-size.txt ]; then
-            MACOS_DMG_SIZE=$(cat artifacts/macos-dmg/macos-dmg-size.txt)
-          fi
-
-          # Read Windows signature metadata (may be empty if secrets not configured)
-          WIN_ED_SIG=""
-          WIN_INSTALLER_SIZE="0"
-          if [ -f artifacts/windows-installer/win-ed-signature.txt ]; then
-            WIN_ED_SIG=$(cat artifacts/windows-installer/win-ed-signature.txt)
-          fi
-          if [ -f artifacts/windows-installer/win-installer-size.txt ]; then
-            WIN_INSTALLER_SIZE=$(cat artifacts/windows-installer/win-installer-size.txt)
-          fi
+          MACOS_ED_SIG=$(cat artifacts/macos-dmg/macos-ed-signature.txt)
+          MACOS_DMG_SIZE=$(cat artifacts/macos-dmg/macos-dmg-size.txt)
+          WIN_ED_SIG=$(cat artifacts/windows-installer/win-ed-signature.txt)
+          WIN_INSTALLER_SIZE=$(cat artifacts/windows-installer/win-installer-size.txt)
+          [[ -n "$MACOS_ED_SIG" && -n "$WIN_ED_SIG" ]]
 
           cat > appcast.xml << XMLEOF
           <?xml version="1.0" encoding="utf-8"?>
@@ -1048,38 +1053,20 @@ jobs:
                 <title>Version ${VERSION}</title>
                 <sparkle:version>${BUILD_NUMBER}</sparkle:version>
                 <sparkle:shortVersionString>${VERSION}</sparkle:shortVersionString>
-                <sparkle:releaseNotesLink>https://gh-html.edde746.dev/edde746/plezy/${VERSION}</sparkle:releaseNotesLink>
-          XMLEOF
-
-          # macOS enclosure
-          if [ -n "$MACOS_ED_SIG" ]; then
-            cat >> appcast.xml << XMLEOF
-                <enclosure url="https://github.com/edde746/plezy/releases/download/${VERSION}/plezy-macos.dmg"
+                <sparkle:releaseNotesLink>${RELEASE_URL}/tag/${VERSION}</sparkle:releaseNotesLink>
+                <enclosure url="${RELEASE_URL}/download/${VERSION}/plezy-macos.dmg"
                            length="${MACOS_DMG_SIZE}" type="application/octet-stream"
                            sparkle:edSignature="${MACOS_ED_SIG}"
                            sparkle:os="macos" />
-          XMLEOF
-          fi
-
-          # Windows enclosure
-          if [ -n "$WIN_ED_SIG" ]; then
-            cat >> appcast.xml << XMLEOF
-                <enclosure url="https://github.com/edde746/plezy/releases/download/${VERSION}/plezy-windows-installer.exe"
+                <enclosure url="${RELEASE_URL}/download/${VERSION}/plezy-windows-installer.exe"
                            length="${WIN_INSTALLER_SIZE}" type="application/octet-stream"
                            sparkle:edSignature="${WIN_ED_SIG}"
                            sparkle:installerArguments="/SILENT /SP-"
                            sparkle:os="windows" />
-          XMLEOF
-          fi
-
-          cat >> appcast.xml << 'XMLEOF'
               </item>
             </channel>
           </rss>
           XMLEOF
-
-          # Clean up leading whitespace from heredoc indentation
-          sed -i 's/^          //' appcast.xml
 
           echo "Generated appcast.xml:"
           cat appcast.xml
@@ -1101,8 +1088,6 @@ jobs:
               echo artifacts/macos-dmg/plezy-macos.dmg
             fi
             if [ "${{ inputs.build_windows }}" = "true" ]; then
-              echo artifacts/windows-x64-portable/plezy-windows-x64-portable.7z
-              echo artifacts/windows-arm64-portable/plezy-windows-arm64-portable.7z
               echo artifacts/windows-installer/plezy-windows-installer.exe
             fi
             if [ "${{ inputs.build_linux }}" = "true" ]; then

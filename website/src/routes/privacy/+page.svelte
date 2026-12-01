@@ -52,7 +52,7 @@
         When you use a connected feature, Plezy sends the data needed for it to the relevant provider. This can
         include authentication data, searches, library requests, media identifiers, playback state, and changes
         you make. Providers can include Plex, the Jellyfin or Seerr server you select, TMDB, Trakt, Simkl,
-        MyAnimeList, AniList, Discord, GitHub, jsDelivr, and artwork hosts returned by those services. They also
+        MyAnimeList, AniList, Discord, GitHub, and artwork hosts returned by those services. They also
         receive ordinary network information such as your IP address and user agent, and handle data under their
         own privacy terms.
       </p>
@@ -127,7 +127,7 @@
       <h2 id="contact">Contact and changes</h2>
       <p>
         For privacy questions or requests, contact us through the
-        <a href="https://github.com/edde746/plezy" target="_blank" rel="noopener noreferrer">Plezy GitHub project</a>.
+        <a href="https://github.com/OpenMediaClient/plezy" target="_blank" rel="noopener noreferrer">Plezy GitHub project</a>.
         GitHub activity is public, so do not include passwords, access tokens, support-log IDs, or other sensitive
         information. Material changes to this policy will be posted here with a new date.
       </p>

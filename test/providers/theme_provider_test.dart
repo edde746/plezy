@@ -439,13 +439,15 @@ void main() {
         }
       }
 
-      // This build's own policy: the startup check and the provider's service
-      // start from the same answer.
-      final svc = await settings.SettingsService.getInstance();
+      // A saved preset paints from the first frame without a purchase.
+      final svc = await _store(settings.ThemeMode.plum);
       final live = SupporterService();
       addTearDown(live.dispose);
+      final provider = _provider(live);
       await live.init();
-      expect(SupporterService.startupUnlocked(svc), live.isUnlocked);
+      await Future.delayed(Duration.zero);
+      expect(ThemeProvider.resolveStored(svc, unlocked: true).mode, settings.ThemeMode.plum);
+      expect(provider.themeMode, settings.ThemeMode.plum);
     });
 
     group('on TV, where a fresh install starts on OLED', () {

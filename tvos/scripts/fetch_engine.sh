@@ -11,7 +11,7 @@
 #
 # Env overrides:
 #   FLUTTER_TVOS_ENGINE_CACHE — root dir for cached engines (default: ~/.cache/flutter-tvos-engine)
-#   FLUTTER_TVOS_RELEASES_URL — base URL for release tarballs (default: github.com/edde746/flutter-tvos)
+#   FLUTTER_TVOS_RELEASES_URL — base URL for release tarballs (default: github.com/OpenMediaClient/flutter)
 
 set -euo pipefail
 
@@ -36,7 +36,7 @@ if [[ ! "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
 fi
 
 CACHE_ROOT="${FLUTTER_TVOS_ENGINE_CACHE:-$HOME/.cache/flutter-tvos-engine}"
-RELEASES_URL="${FLUTTER_TVOS_RELEASES_URL:-https://github.com/edde746/flutter-plezy}"
+RELEASES_URL="${FLUTTER_TVOS_RELEASES_URL:-https://github.com/OpenMediaClient/flutter}"
 
 ENGINE_DIR="${CACHE_ROOT}/v${VERSION}"
 TARBALL_URL="${RELEASES_URL}/releases/download/v${VERSION}/flutter-tvos-${VERSION}.tar.gz"

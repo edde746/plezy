@@ -181,8 +181,6 @@
   },
   "settings": {
     "title": "設定",
-    "supportDeveloper": "Plezyを支援",
-    "supportDeveloperDescription": "Liberapayで寄付して開発を支援",
     "language": "言語",
     "theme": "テーマ",
     "appearance": "外観",

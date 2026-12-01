@@ -14,12 +14,25 @@ import 'package:plezy/services/trackers/tracker_constants.dart';
 void main() {
   const tokenBody = '{"accessToken":"tok-abc","refreshToken":"ref-xyz","expiresIn":3600}';
 
+  test('disabled OAuth proxy never starts or polls a tracker sign-in', () async {
+    final client = OAuthProxyClient(
+      baseUrl: '',
+      httpClient: MockClient((_) async => fail('Tracker sign-in must make no request without a proxy URL')),
+    );
+    addTearDown(client.dispose);
+
+    await expectLater(client.start('mal'), throwsA(isA<OAuthProxyException>()));
+    await expectLater(client.poll('session'), throwsA(isA<OAuthProxyException>()));
+  });
+
   group('poll 429 handling', () {
     test('a 429 mid-poll honors Retry-After and the flow still completes', () {
       fakeAsync((async) {
         var calls = 0;
         final client = OAuthProxyClient(
+          baseUrl: 'https://tracker.example.test/trackers/',
           httpClient: MockClient((request) async {
+            expect(request.url, Uri.parse('https://tracker.example.test/trackers/auth/result?session=secret'));
             calls++;
             if (calls == 1) {
               return http.Response('Rate limited', 429, headers: {'retry-after': '3'});
@@ -51,6 +64,7 @@ void main() {
       fakeAsync((async) {
         var calls = 0;
         final client = OAuthProxyClient(
+          baseUrl: 'https://tracker.example.test',
           httpClient: MockClient((request) async {
             calls++;
             if (calls == 1) return http.Response('Rate limited', 429);
@@ -76,6 +90,7 @@ void main() {
       fakeAsync((async) {
         var calls = 0;
         final client = OAuthProxyClient(
+          baseUrl: 'https://tracker.example.test',
           httpClient: MockClient((request) async {
             calls++;
             return http.Response('Rate limited', 429);

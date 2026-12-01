@@ -91,7 +91,7 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.edde746" "\0"
+            VALUE "CompanyName", "io.github.openmediaclient" "\0"
             VALUE "FileDescription", "Plezy" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "Plezy" "\0"
@@ -111,7 +111,9 @@ END
 //
 // WinSparkle EdDSA public key for update signature verification
 //
-EdDSAPub EDDSA {"q7t6eu1txRrqv1PeWDCRV95rFxnmD/D3GZWbUPMwUyU="}
+#ifdef SPARKLE_PUBLIC_KEY
+EdDSAPub EDDSA {SPARKLE_PUBLIC_KEY}
+#endif
 
 #endif    // English (United States) resources
 /////////////////////////////////////////////////////////////////////////////

@@ -1,4 +1,4 @@
-appId: com.edde746.plezy
+appId: io.github.openmediaclient.plezy
 name: Removing a Jellyfin profile connection leaves no orphaned session
 
 tags:

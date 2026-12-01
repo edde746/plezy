@@ -27,7 +27,6 @@ import 'package:plezy/providers/theme_provider.dart';
 import 'package:plezy/providers/trackers_provider.dart';
 import 'package:plezy/screens/settings/settings_screen.dart';
 import 'package:plezy/services/background_work_diagnostics_service.dart';
-import 'package:plezy/services/donation_service.dart';
 import 'package:plezy/services/download_storage_service.dart';
 import 'package:plezy/services/download_manager_service.dart';
 import 'package:plezy/services/file_picker_service.dart';
@@ -119,16 +118,34 @@ void main() {
     expect(find.text('Settings launcher'), findsNothing, reason: 'system back must not pop the settings route');
   });
 
+  testWidgets('Services disables tracker setup and hides the inactive Discord switch', (tester) async {
+    PlatformDetector.debugSetIsDesktopOSOverride(true);
+    final harness = await _pumpSettingsScreen(tester);
+    addTearDown(() => harness.dispose(tester));
+
+    await tester.tap(find.text(t.settings.services));
+    await _pumpUi(tester);
+
+    for (final name in [
+      t.trakt.title,
+      t.services.names.mal,
+      t.services.names.anilist,
+      t.services.names.simkl,
+      t.services.names.mdblist,
+    ]) {
+      final row = tester.widget<FocusableListTile>(_focusableTileFor(name));
+      expect(row.enabled, isFalse, reason: name);
+      expect(row.onTap, isNull, reason: name);
+    }
+    expect(tester.widget<FocusableListTile>(_focusableTileFor(t.services.names.seerr)).enabled, isTrue);
+    expect(find.text(t.settings.discordRichPresence), findsNothing);
+  });
+
   testWidgets('migrated rows retain the shared compact row geometry and activation', (tester) async {
     final harness = await _pumpSettingsScreen(tester);
     addTearDown(() => harness.dispose(tester));
 
     final rows = <_MigratedRow>[
-      _MigratedRow(
-        title: t.settings.supportDeveloper,
-        focusLabel: 'settings_donate',
-        isVisible: DonationService.isEnabled,
-      ),
       _MigratedRow(title: t.settings.watchTogetherRelay, focusLabel: 'settings_watch_together_relay'),
       _MigratedRow(title: t.settings.clearImageCache, focusLabel: 'settings_clear_image_cache'),
       _MigratedRow(title: t.settings.resetSettings, focusLabel: 'settings_reset_settings'),
@@ -139,7 +156,7 @@ void main() {
       _MigratedRow(
         title: t.settings.checkForUpdates,
         focusLabel: 'settings_check_for_updates',
-        isVisible: UpdateService.isUpdateCheckAvailable && UpdateService.useNativeUpdater,
+        isVisible: UpdateService.useNativeUpdater,
         hasSubtitle: false,
       ),
     ];
@@ -241,7 +258,7 @@ void main() {
       await _pumpUi(tester);
     }
 
-    if (!UpdateService.isUpdateCheckAvailable) {
+    if (!UpdateService.isUpdateCheckEnabled) {
       expect(find.text(t.settings.checkForUpdates), findsNothing);
       return;
     }

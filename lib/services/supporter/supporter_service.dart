@@ -6,7 +6,6 @@ import 'package:in_app_purchase_platform_interface/in_app_purchase_platform_inte
 
 import '../../mixins/disposable_change_notifier_mixin.dart';
 import '../../utils/app_logger.dart';
-import '../../utils/platform_detector.dart';
 import '../settings_service.dart';
 import 'supporter_mode.dart';
 import 'supporter_store.dart';
@@ -115,16 +114,9 @@ class SupporterStoreState {
 /// not expose the verification result, so such a purchase unlocks. Every
 /// other StoreKit path (updates, history) drops unverified transactions.
 class SupporterService extends ChangeNotifier with DisposableChangeNotifierMixin {
-  /// Seeds the cached entitlement synchronously, so the first frame under the
-  /// providers already renders unlocked perks. Billing starts in [init].
-  SupporterService()
-    : this._(
-        supporterAvailabilityFor(supporterBuildMode, isPackagedInstall: PlatformDetector.isPackagedInstall()),
-        // Const guard: builds other than `iap` never reach the billing plugin.
-        createStore: supporterBuildMode == SupporterMode.iap ? SupporterStore.forThisDevice : null,
-      );
+  SupporterService() : this._(SupporterAvailability.free);
 
-  /// Without [purchased], seeds from the cache like the app does. [store]
+  /// Without [purchased], a purchasable test seeds from the cache. [store]
   /// stands in for the device's store in purchasable tests; without one, no
   /// billing runs and purchases report [SupporterError.storeUnavailable].
   @visibleForTesting
@@ -188,15 +180,6 @@ class SupporterService extends ChangeNotifier with DisposableChangeNotifierMixin
       _setStoreState(_storeState.value.copyWith(status: SupporterPurchaseStatus.pending));
     }
   }
-
-  /// [isUnlocked] for the pre-provider startup frame, from the same build
-  /// policy and entitlement cache this service starts from.
-  static bool startupUnlocked(SettingsService settings) =>
-      switch (supporterAvailabilityFor(supporterBuildMode, isPackagedInstall: PlatformDetector.isPackagedInstall())) {
-        SupporterAvailability.hidden => false,
-        SupporterAvailability.free => true,
-        SupporterAvailability.purchasable => settings.read(SettingsService.supporterEntitlementCached),
-      };
 
   /// Loads the Supporter product and its localized price, once per process.
   Future<void> loadProduct() async {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Move Plezy's native mpv dependency to an exact commit of the unified
-# mpv-build repository (github.com/edde746/mpv-build).
+# mpv-build repository (github.com/OpenMediaClient/mpv-build).
 #
 # Why this exists: the unified repo publishes content-addressed binaries on
 # every push to main -- each asset is named after a hash of the inputs that
@@ -26,7 +26,7 @@
 #
 #   {
 #     "formatVersion": 1,
-#     "repo": "edde746/mpv-build",         the GitHub repo the commit lives in
+#     "repo": "OpenMediaClient/mpv-build", the GitHub repo the commit lives in
 #     "commit": "<full-40-char-sha>",       must equal the nine Apple pin sites
 #     "artifacts": {                        one entry per published non-apple group
 #       "android": {                        the mpv-android library (artifacts.json's
@@ -89,14 +89,14 @@
 # The commit's artifacts.json and versions.json are read from, in order: the
 # --repo override (a local checkout or an https URL), a local checkout at
 # ../mpv-build that contains the commit, else
-# https://raw.githubusercontent.com/edde746/mpv-build. A commit without those
+# https://raw.githubusercontent.com/OpenMediaClient/mpv-build. A commit without those
 # manifests is refused: it predates the unified repo and cannot be pinned by
 # this script.
 #
 # The pin names a repository as well as a commit. The target repo is derived
 # from the source actually used: a GitHub --repo URL names it directly, a
 # local checkout is asked for its origin remote, and anything else falls back
-# to edde746/mpv-build. When the target differs from the repo the pin sites
+# to OpenMediaClient/mpv-build. When the target differs from the repo the pin sites
 # currently carry (e.g. the first flip away from edde746/MPVKit), the same
 # all-or-nothing pass also rewrites each pbxproj repositoryURL and the
 # package-name comments Xcode derives from it, and each Package.resolved
@@ -212,6 +212,7 @@ github_slug() {
   echo "$owner/${rest%%/*}"
 }
 
+CANONICAL_REPO="OpenMediaClient/mpv-build"
 SOURCE_KIND=""
 SOURCE=""
 if [ -n "$REPO_ARG" ]; then
@@ -240,12 +241,11 @@ else
     SOURCE="../mpv-build"
   else
     SOURCE_KIND="remote"
-    SOURCE="https://raw.githubusercontent.com/edde746/mpv-build"
+    SOURCE="https://raw.githubusercontent.com/$CANONICAL_REPO"
   fi
 fi
 
 # The GitHub repo the pins will name, derived from the actual source used.
-CANONICAL_REPO="edde746/mpv-build"
 TARGET_REPO=""
 case "$SOURCE_KIND" in
   local)

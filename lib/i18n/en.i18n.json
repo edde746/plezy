@@ -181,8 +181,6 @@
   },
   "settings": {
     "title": "Settings",
-    "supportDeveloper": "Support Plezy",
-    "supportDeveloperDescription": "Donate via Liberapay to fund development",
     "language": "Language",
     "theme": "Theme",
     "appearance": "Appearance",
