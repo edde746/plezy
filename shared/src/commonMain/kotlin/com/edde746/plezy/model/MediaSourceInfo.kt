@@ -215,6 +215,7 @@ data class MediaMarker(val id: Int, val type: String, val startTimeOffset: Long,
 
     companion object {
         const val INTRO = "intro"
+        const val RECAP = "recap"
         const val CREDITS = "credits"
     }
 }
@@ -310,7 +311,7 @@ data class PlaybackExtras(val chapters: List<MediaChapter>, val markers: List<Me
             if (markers.isEmpty()) return PlaybackExtras(chapters, synthetic)
 
             val reclassified = markers.map { m ->
-                if (m.type == MediaMarker.INTRO || m.type == MediaMarker.CREDITS) return@map m
+                if (m.type == MediaMarker.INTRO || m.type == MediaMarker.RECAP || m.type == MediaMarker.CREDITS) return@map m
                 when {
                     intro.containsMatchIn(m.type) -> m.copy(type = MediaMarker.INTRO)
                     credits.containsMatchIn(m.type) -> m.copy(type = MediaMarker.CREDITS)
