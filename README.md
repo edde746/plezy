@@ -191,7 +191,7 @@ sudo moss pad plezy
 - Customizable keyboard shortcuts[^desktop]
 - Metadata and artwork editing
 - Settings import/export
-- Localized in English plus 21 translations
+- Localized in English plus 23 translations
 
 [^jf]: Jellyfin only.
 [^mb]: Jellyfin and Emby only.

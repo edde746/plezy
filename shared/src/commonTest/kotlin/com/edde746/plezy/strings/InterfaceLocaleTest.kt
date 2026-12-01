@@ -117,7 +117,7 @@ class InterfaceLocaleTest {
 
     @Test
     fun everyLanguageTheSettingOffersHasItsOwnStrings() {
-        assertEquals(23, AppLocale.entries.size)
+        assertEquals(24, AppLocale.entries.size)
         assertEquals(AppLocale.entries.map { it.tag }.toSet(), InterfaceLocale.available.toSet())
         for (locale in AppLocale.entries) assertEquals(locale.tag, Locales.resolve(locale.tag), locale.name)
     }

@@ -48,9 +48,9 @@ class GeneralPageTest {
         val row = page.rowOf<SettingChoiceRow>(General.LANGUAGE)
         assertEquals(
             listOf(
-                "English", "Azərbaycanca", "Български", "Dansk", "Deutsch", "Español", "Français", "Magyar", "Italiano", "日本語", "Қазақша",
-                "한국어", "Norsk bokmål", "Nederlands", "Polski", "Português (Brasil)", "Português (Portugal)", "Русский", "Svenska", "Türkçe",
-                "Oʻzbekcha", "简体中文", "繁體中文",
+                "English", "Azərbaycanca", "Български", "Čeština", "Dansk", "Deutsch", "Español", "Français", "Magyar", "Italiano", "日本語",
+                "Қазақша", "한국어", "Norsk bokmål", "Nederlands", "Polski", "Português (Brasil)", "Português (Portugal)", "Русский", "Svenska",
+                "Türkçe", "Oʻzbekcha", "简体中文", "繁體中文",
             ),
             row.options.map { it.label },
         )

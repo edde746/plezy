@@ -52,6 +52,7 @@ class DurationTextTest {
     fun `other languages write their own units or english`() {
         assertEquals("1 Std 5 Min", formatDurationTextual(65.minutes, "de"))
         assertEquals("2 нед 1 д", formatDurationTextual(15.days, "ru"))
+        assertEquals("1 týd 2 d", formatDurationTextual(9.days, "cs"))
         assertEquals("1 h 5 min", formatDurationTextual(65.minutes, "da"), "a language without units of its own writes English")
     }
 }
