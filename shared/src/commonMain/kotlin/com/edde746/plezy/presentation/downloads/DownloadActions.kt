@@ -45,7 +45,8 @@ val SyncRule.isListRule: Boolean get() = target == SyncRuleTarget.COLLECTION || 
  *   several versions); a show or season first asks how many episodes ("Download now": all, unwatched, next 5, next 10,
  *   a custom count, and Delete when it has downloads), a show also whether to include Specials (remembered) and, for
  *   an unwatched choice, whether to keep it synced (a rule created before queueing);
- * - [showListDownloadOptionsAndQueue]: a collection or playlist (all or unwatched, then once or kept synced);
+ * - [showListDownloadOptionsAndQueue]: a collection or playlist (all or unwatched, then once or kept synced, then its
+ *   version and quality as a show's);
  * - the sync rule edits ([manageSyncRule], [confirmAndRemoveSyncRule]).
  *
  * Every user-initiated download first passes the background-restriction pre-flight ([warning]).
@@ -140,17 +141,35 @@ class DownloadActions(
             DownloadVersionConfig()
         }
         if (!canTranscodeDownload(item, client)) return config
-        val quality = pickQuality(item, versions?.getOrNull(config.mediaIndex)) ?: return null
+        // A show's or season's episodes differ in length and size: only a single item's are known.
+        val single = item.kind == MediaKind.MOVIE || item.kind == MediaKind.EPISODE
+        val quality = pickQuality(versions?.getOrNull(config.mediaIndex), single, item.durationMs) ?: return null
         return config.copy(quality = quality)
+    }
+
+    /**
+     * A collection's or playlist's version and quality, asked as a show's are ([resolveDownloadVersion]) on its first
+     * movie, episode, show or season: the version index and quality every movie and episode of the list takes. Nothing
+     * is asked of a list without one. Null when cancelled.
+     */
+    private suspend fun resolveListDownloadVersion(items: List<MediaItem>, client: MediaBackend): DownloadVersionConfig? {
+        val sample = items.firstOrNull { it.kind in LIST_VIDEO_KINDS } ?: return DownloadVersionConfig()
+        val versions = downloadVersions(sample, client)
+        val mediaIndex = if (versions != null && versions.size > 1) pickVersion(versions, T.downloads.selectVersion) ?: return null else 0
+        if (!canTranscodeDownload(sample, client)) return DownloadVersionConfig(mediaIndex)
+        val quality = pickQuality(versions?.getOrNull(mediaIndex), single = false, durationMs = null) ?: return null
+        return DownloadVersionConfig(mediaIndex, quality = quality)
     }
 
     private suspend fun pickVersion(versions: List<MediaVersion>, title: String): Int? =
         dialogs.pickOption(DownloadDialog.Options(title, versions.map { DownloadDialogOption(it.displayLabel, DownloadDialogIcon.VERSION) }))?.first
 
-    private suspend fun pickQuality(item: MediaItem, version: MediaVersion?): TranscodeQualityPreset? {
-        // A show's or season's episodes differ in length and size: only a single item's are known.
-        val single = item.kind == MediaKind.MOVIE || item.kind == MediaKind.EPISODE
-        val duration = item.durationMs.takeIf { single }
+    /**
+     * The quality of a download of [version]: for a [single] movie or episode lasting [durationMs] each row shows its
+     * size; a show's, season's or list's items differ in length and size, so theirs show none.
+     */
+    private suspend fun pickQuality(version: MediaVersion?, single: Boolean, durationMs: Long?): TranscodeQualityPreset? {
+        val duration = durationMs.takeIf { single }
         val rows = downloadQualities(version, duration)
         if (rows.size < 2) return TranscodeQualityPreset.ORIGINAL
         val options = rows.map { row ->
@@ -197,32 +216,35 @@ class DownloadActions(
 
     /**
      * A collection's or playlist's flow over its [items] ([root] is the list itself, [target] its rule target): all or
-     * unwatched, then once or kept synced (creating the rule, or updating an existing rule's filter). Null when cancelled.
+     * unwatched, then once or kept synced, then the version and quality ([resolveListDownloadVersion]); kept synced
+     * creates the rule with them, or updates an existing rule to them. Null when cancelled.
      */
     suspend fun showListDownloadOptionsAndQueue(root: MediaItem, target: SyncRuleTarget, items: List<MediaItem>, client: MediaBackend): DownloadResult? {
         require(target == SyncRuleTarget.COLLECTION || target == SyncRuleTarget.PLAYLIST) { "$target is not a list" }
         if (!warning.confirmBeforeDownload()) return null
         val filter = pickFilter(T.downloads.downloadNow) ?: return null
         val keepSynced = askSyncChoice() ?: return null
+        val versionConfig = resolveListDownloadVersion(items, client) ?: return null
         val serverId = ServerId(root.serverId ?: client.serverId.value)
         val ruleFilter = if (filter == DownloadFilter.UNWATCHED) SyncRuleFilter.UNWATCHED else SyncRuleFilter.ALL
 
-        var created = false
         var updated = false
         var rule: SyncRule? = null
         if (keepSynced) {
-            val ruleKey = controller.syncRuleKeyFor(serverId, root.id)
-            if (controller.hasSyncRule(ruleKey)) {
-                controller.updateSyncRuleOptions(ruleKey, downloadFilter = ruleFilter)
-                updated = true
-            } else {
-                controller.createSyncRule(serverId, root.id, target, episodeCount = 0, mediaIndex = 0, downloadFilter = ruleFilter, targetMetadata = root)
-                created = true
-            }
-            rule = controller.getSyncRule(ruleKey)
+            updated = controller.hasSyncRule(controller.syncRuleKeyFor(serverId, root.id))
+            rule = controller.createSyncRule(
+                serverId = serverId,
+                ratingKey = root.id,
+                target = target,
+                episodeCount = 0,
+                mediaIndex = versionConfig.mediaIndex,
+                downloadFilter = ruleFilter,
+                targetMetadata = root,
+                transcodeQuality = versionConfig.quality,
+            )
         }
-        val count = controller.queueListDownload(items, client, filter, rule)
-        return DownloadResult(count, syncRuleCreated = created, syncRuleUpdated = updated, isListRule = true, unit = QueuedUnit.of(items.map { it.kind }))
+        val count = controller.queueListDownload(items, client, filter, rule, versionConfig)
+        return DownloadResult(count, syncRuleCreated = keepSynced && !updated, syncRuleUpdated = updated, isListRule = true, unit = QueuedUnit.of(items.map { it.kind }))
     }
 
     /** Fetches the list's items with [fetchItems] (every page), then [showListDownloadOptionsAndQueue], as feedback. */
@@ -336,6 +358,9 @@ class DownloadActions(
 
     private companion object {
         const val TAG = "Downloads"
+
+        /** The members a list's version and quality are asked on: those [canTranscodeDownload] takes. */
+        val LIST_VIDEO_KINDS = setOf(MediaKind.MOVIE, MediaKind.EPISODE, MediaKind.SHOW, MediaKind.SEASON)
 
         /** The largest share of the source's bitrate a download's transcode cap may be: a transcode saves a fifth at least. */
         const val TRANSCODE_MAX_SHARE_PERCENT = 80

@@ -1047,14 +1047,16 @@ class DownloadsController internal constructor(
     }
 
     /**
-     * Queues every playable leaf of a collection's or playlist's [items] (expanded like the list sync rule). With
-     * [syncRule], the list's whole membership (not only what this pass queues) is linked to the rule.
+     * Queues every playable leaf of a collection's or playlist's [items] (expanded like the list sync rule), its movies
+     * and episodes at [versionConfig]'s version and quality ([DownloadVersionConfig.forListMember]). With [syncRule],
+     * the list's whole membership (not only what this pass queues) is linked to the rule.
      */
     suspend fun queueListDownload(
         items: List<MediaItem>,
         client: MediaBackend,
         filter: DownloadFilter = DownloadFilter.ALL,
         syncRule: SyncRule? = null,
+        versionConfig: DownloadVersionConfig = DownloadVersionConfig(),
     ): Int {
         if (!manager.downloadsSupported) return 0
         val ownership = captureQueueOwnership()
@@ -1086,7 +1088,8 @@ class DownloadsController internal constructor(
             if (!isCurrent(ownership)) return count
             val withServer = ensureServerId(item, client.serverId.value)
             if (hasActiveOwnedDownload(withServer.globalKey)) continue
-            val queued = queueSingleDownload(withServer, client, ownership, relatedContext = context)
+            val config = versionConfig.forListMember(withServer)
+            val queued = queueSingleDownload(withServer, client, ownership, config.mediaIndex, relatedContext = context, quality = config.quality)
             if (syncRule != null) associateSyncRuleDownload(syncRule, withServer.globalKey, ownership)
             if (queued) count++
         }
@@ -1912,7 +1915,7 @@ class DownloadsController internal constructor(
         )
         private val SKIP_EXISTING_STATUSES = setOf(DownloadedMediaStatus.COMPLETED, DownloadedMediaStatus.DOWNLOADING, DownloadedMediaStatus.QUEUED)
 
-        /** Checks the options each rule kind uses: list rules take a filter, episode rules a count and version. */
+        /** Checks the options each rule kind uses: list rules take a filter, episode rules a count; both a version. */
         fun validateSyncRuleOptions(
             rule: SyncRule,
             episodeCount: Int? = null,
@@ -1927,10 +1930,7 @@ class DownloadsController internal constructor(
             }
             if (downloadFilter != null && !isList) throw UnsupportedOperationException("Episode rules always select unwatched episodes")
             if (includeSpecials != null && rule.target != SyncRuleTarget.SHOW) throw UnsupportedOperationException("Only show rules use includeSpecials")
-            if (mediaIndex != null) {
-                if (isList) throw UnsupportedOperationException("List rules always use the default version")
-                require(mediaIndex >= 0) { "Version index must be nonnegative" }
-            }
+            if (mediaIndex != null) require(mediaIndex >= 0) { "Version index must be nonnegative" }
         }
     }
 }

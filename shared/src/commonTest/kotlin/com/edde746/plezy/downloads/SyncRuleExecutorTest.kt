@@ -233,6 +233,58 @@ class SyncRuleExecutorTest {
         assertFalse(client.calls.any { it.startsWith("fetchChildren") })
     }
 
+    /** Runs profile-a's rules on [client]: each queued item's id with the version and quality it took. */
+    private suspend fun queuedChoices(client: ListClient, metadata: Map<String, MediaItem> = emptyMap()): List<Triple<String, Int, TranscodeQualityPreset>> {
+        val queued = mutableListOf<Triple<String, Int, TranscodeQualityPreset>>()
+        run("profile-a", Servers(client), metadata = metadata, queue = { item, _, mediaIndex, quality -> queued += Triple(item.id, mediaIndex, quality); true })
+        return queued
+    }
+
+    @Test
+    fun aPlaylistRuleQueuesItsVideosAtTheRulesVersionAndQualityAndItsTracksAsOriginals() = runTest {
+        val playlist = listOf(
+            item("movie-1", MediaKind.MOVIE, BackendKind.JELLYFIN),
+            item("episode-1", MediaKind.EPISODE, BackendKind.JELLYFIN),
+            item("track-1", MediaKind.TRACK, BackendKind.JELLYFIN),
+        )
+        val client = ListClient("jf-machine", BackendKind.JELLYFIN, playlist = playlist)
+        data.syncRules.upsert(
+            "profile-a", ServerId("jf-machine"), "playlist-1", SyncRuleTarget.PLAYLIST, 0,
+            mediaIndex = 1, downloadFilter = SyncRuleFilter.ALL, transcodeQuality = TranscodeQualityPreset.P720_2MBPS,
+        )
+
+        assertEquals(
+            listOf(
+                Triple("movie-1", 1, TranscodeQualityPreset.P720_2MBPS),
+                Triple("episode-1", 1, TranscodeQualityPreset.P720_2MBPS),
+                Triple("track-1", 0, TranscodeQualityPreset.ORIGINAL),
+            ),
+            queuedChoices(client),
+        )
+    }
+
+    @Test
+    fun aCollectionRuleQueuesAtTheRulesQuality() = runTest {
+        val client = ListClient("jf-machine", BackendKind.JELLYFIN, collection = listOf(item("movie-1", MediaKind.MOVIE, BackendKind.JELLYFIN)))
+        val rule = data.syncRules.upsert(
+            "profile-a", ServerId("jf-machine"), "collection-1", SyncRuleTarget.COLLECTION, 0,
+            downloadFilter = SyncRuleFilter.ALL, transcodeQuality = TranscodeQualityPreset.P480_1_5MBPS,
+        )
+
+        val queued = queuedChoices(client, mapOf(rule.globalKey to item("collection-1", MediaKind.COLLECTION, BackendKind.JELLYFIN)))
+
+        assertEquals(listOf(Triple("movie-1", 0, TranscodeQualityPreset.P480_1_5MBPS)), queued)
+    }
+
+    @Test
+    fun aListRuleSavedWithoutAQualityQueuesTheOriginal() = runTest {
+        val client = ListClient("jf-machine", BackendKind.JELLYFIN, playlist = listOf(item("movie-1", MediaKind.MOVIE, BackendKind.JELLYFIN)))
+        // A rule saved before list rules took a quality: no quality stored.
+        data.syncRules.upsert("profile-a", ServerId("jf-machine"), "playlist-1", SyncRuleTarget.PLAYLIST, 0, downloadFilter = SyncRuleFilter.ALL)
+
+        assertEquals(listOf(Triple("movie-1", 0, TranscodeQualityPreset.ORIGINAL)), queuedChoices(client))
+    }
+
     @Test
     fun anUnwatchedCollectionRuleExpandsEachMemberOnceAndKeepsWatchedMembersInMembership() = runTest {
         val client = ListClient("plex-machine", BackendKind.PLEX, collection = listOf(item("show-1", MediaKind.SHOW))).apply {

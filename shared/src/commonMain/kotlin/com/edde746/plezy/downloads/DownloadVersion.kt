@@ -23,6 +23,13 @@ data class DownloadVersionConfig(
     val onVersionMismatch: (suspend (episode: MediaItem, versions: List<MediaVersion>) -> Int?)? = null,
     val quality: TranscodeQualityPreset = TranscodeQualityPreset.ORIGINAL,
 ) {
+    /**
+     * What [item], a member of a collection or playlist downloaded with this config, takes: a movie or episode this
+     * version and quality; anything else (a track) its first version as the original file.
+     */
+    fun forListMember(item: MediaItem): DownloadVersionConfig =
+        if (item.kind == MediaKind.MOVIE || item.kind == MediaKind.EPISODE) this else DownloadVersionConfig()
+
     companion object {
         fun fromSignature(
             signature: String,

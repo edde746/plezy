@@ -6,10 +6,12 @@ import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.data.downloads.SyncRuleFilter
 import com.edde746.plezy.data.downloads.SyncRuleTarget
+import com.edde746.plezy.data.downloads.transcodeQuality
 import com.edde746.plezy.data.testData
 import com.edde746.plezy.downloads.ControllerHarness
 import com.edde746.plezy.downloads.DownloadResult
 import com.edde746.plezy.downloads.FakeBackgroundWorkProbe
+import com.edde746.plezy.downloads.SupplementaryBackend
 import com.edde746.plezy.downloads.diagnostics
 import com.edde746.plezy.downloads.testMediaItem
 import com.edde746.plezy.format.formatByteSize
@@ -217,6 +219,48 @@ class DownloadActionsTest {
             assertEquals(TranscodeQualityPreset.ORIGINAL, actions.resolveDownloadVersion(movie, backend)?.quality, kind.name)
         }
         assertTrue(dialogs.dialog.value == null)
+    }
+
+    @Test
+    fun keepingAJellyfinPlaylistSyncedQueuesAndStoresTheVersionAndQualityPickedOnItsFirstVideo() = runTest {
+        val actions = actions()
+        val c = harness!!.controller
+        val playlist = testMediaItem("p1", MediaKind.PLAYLIST, "srv", title = "Road trip")
+        val versions = listOf(
+            MediaVersion("v1", height = 2160, bitrate = 20_000),
+            MediaVersion("v2", height = 1080, bitrate = 7_500),
+        )
+        val track = testMediaItem("t1", MediaKind.TRACK, "srv", title = "Song")
+        val movie = testMediaItem("m1", MediaKind.MOVIE, "srv", title = "Movie").copy(mediaVersions = versions)
+
+        val backend = object : SupplementaryBackend(movie, { DownloadResolution(null) }, backend = BackendKind.JELLYFIN), DownloadTranscoding {
+            override suspend fun resolveTranscodedDownload(item: MediaItem, mediaIndex: Int, mediaSourceId: String?, quality: TranscodeQualityPreset) =
+                DownloadResolution(null)
+
+            override suspend fun stopDownloadTranscode(downloadUrl: String) = Unit
+        }
+
+        val result = async { actions.showListDownloadOptionsAndQueue(playlist, SyncRuleTarget.PLAYLIST, listOf(track, movie), backend) }
+        pick(T.downloads.allEpisodes)
+        pick(T.downloads.keepSynced)
+        val versionPick = dialogs.dialog.first { it is DownloadDialog.Options && it.title == T.downloads.selectVersion } as DownloadDialog.Options
+        assertEquals(versions.map { it.displayLabel }, versionPick.options.map { it.label })
+        dialogs.choose(1)
+        val qualityPick = dialogs.dialog.first { it is DownloadDialog.Options && it.title == T.videoControls.qualityColumnHeader } as DownloadDialog.Options
+        // The list's items differ in length and size: no row shows one.
+        assertTrue(qualityPick.options.all { it.detail == null })
+        pick(PlayerStates.qualityLabel(TranscodeQualityPreset.P720_2MBPS, null))
+        assertEquals(true, result.await()?.syncRuleCreated)
+
+        val rule = c.getSyncRule(c.syncRuleKeyFor(srv, "p1"))!!
+        assertEquals(1, rule.mediaIndex)
+        assertEquals(TranscodeQualityPreset.P720_2MBPS, rule.transcodeQuality)
+        // The first pass takes the pick too: the movie at it, the track as its original.
+        val library = harness!!.dms.library
+        val queuedMovie = library.getDownloadedMedia("srv:m1")!!
+        assertEquals(1L to TranscodeQualityPreset.P720_2MBPS, queuedMovie.media_index to queuedMovie.transcodeQuality)
+        val queuedTrack = library.getDownloadedMedia("srv:t1")!!
+        assertEquals(0L to TranscodeQualityPreset.ORIGINAL, queuedTrack.media_index to queuedTrack.transcodeQuality)
     }
 
     @Test

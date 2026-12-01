@@ -256,7 +256,10 @@ class SyncRuleExecutor(
         return SyncRuleResult(rule.globalKey, metadata[rule.globalKey]?.title, queued)
     }
 
-    /** Mirrors a collection or playlist: every member not yet downloaded is queued, no cap; media index 0. */
+    /**
+     * Mirrors a collection or playlist: every member not yet downloaded is queued, no cap; its movies and episodes at
+     * the rule's version and quality, its tracks as their originals ([DownloadVersionConfig.forListMember]).
+     */
     private suspend fun executeListRule(
         rule: SyncRule,
         client: MediaBackend,
@@ -284,12 +287,14 @@ class SyncRuleExecutor(
         } else {
             membership
         }
+        val ruleConfig = DownloadVersionConfig(rule.mediaIndex, quality = rule.transcodeQuality)
         var queued = 0
         for (item in candidates) {
             val key = buildGlobalKey(serverId, item.id)
             if (isActiveDownload(downloads[key])) continue
             val withServer = if (item.serverId != null) item else item.copy(serverId = rule.serverId)
-            val ok = queueSingleDownload(withServer, client, 0, TranscodeQualityPreset.ORIGINAL)
+            val config = ruleConfig.forListMember(withServer)
+            val ok = queueSingleDownload(withServer, client, config.mediaIndex, config.quality)
             associateDownload(rule, key)
             if (ok) queued++
         }
