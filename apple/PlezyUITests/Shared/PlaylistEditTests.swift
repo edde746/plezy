@@ -383,7 +383,7 @@ final class PlaylistEditTests: PlezyUITestCase {
 
 /// A new account on a Jellyfin test server, added by the spec's administrator, with playlists of its own made through
 /// the server's API. `remove()` deletes those playlists still in the account's own listing, by Id, then the account.
-private final class PlaylistTestAccount {
+final class PlaylistTestAccount {
     struct Failure: LocalizedError, CustomStringConvertible {
         let description: String
         var errorDescription: String? { description }
@@ -454,8 +454,23 @@ private final class PlaylistTestAccount {
         let found = try Self.call("GET", "\(base)/Users/\(user)/Items?Recursive=true&IncludeItemTypes=\(types)&SortBy=SortName&Limit=4", token: token, body: nil)
         let ids = ((found["Items"] as? [[String: Any]]) ?? []).compactMap { $0["Id"] as? String }
         guard ids.count == 4 else { throw Failure(description: "the test server has \(ids.count) \(types) items, not 4") }
-        let name = audio ? "Edit Test Tracks" : "Edit Test Videos"
-        let answer = try Self.call("POST", "\(base)/Playlists", token: token, body: ["Name": name, "Ids": ids, "UserId": user, "MediaType": audio ? "Audio" : "Video"])
+        return try makePlaylist(audio ? "Edit Test Tracks" : "Edit Test Videos", ids: ids, mediaType: audio ? "Audio" : "Video")
+    }
+
+    /// A video playlist `name` of the account's own, of the server's movies titled `titles`, in that order; its Id.
+    func makeVideoPlaylist(_ name: String, of titles: [String]) throws -> String {
+        let ids = try titles.map { title in
+            let term = title.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? title
+            let found = try Self.call("GET", "\(base)/Users/\(user)/Items?Recursive=true&IncludeItemTypes=Movie&SearchTerm=\(term)", token: token, body: nil)
+            let match = ((found["Items"] as? [[String: Any]]) ?? []).first { $0["Name"] as? String == title }
+            guard let id = match?["Id"] as? String else { throw Failure(description: "the test server has no movie \(title)") }
+            return id
+        }
+        return try makePlaylist(name, ids: ids, mediaType: "Video")
+    }
+
+    private func makePlaylist(_ name: String, ids: [String], mediaType: String) throws -> String {
+        let answer = try Self.call("POST", "\(base)/Playlists", token: token, body: ["Name": name, "Ids": ids, "UserId": user, "MediaType": mediaType])
         guard let id = answer["Id"] as? String else { throw Failure(description: "the new playlist came without an Id") }
         made.append(id)
         return id
