@@ -146,6 +146,8 @@ class DownloadsController internal constructor(
     private val deletionProgress = mutableMapOf<String, DeletionProgress>()
     private val retryingKeys = mutableSetOf<String>()
     private val syncRulesMap = mutableMapOf<String, SyncRule>()
+    /** Rule targets fetched and pinned since the profile loaded: each is fetched once, so its title stays offline. */
+    private val pinnedRuleTargets = mutableSetOf<String>()
     private val removingSyncRuleKeys = mutableSetOf<String>()
     private var syncRuleCleanupInProgress = false
     private val collections = mutableMapOf<String, DownloadedCollection>()
@@ -232,6 +234,7 @@ class DownloadsController internal constructor(
         queueing.clear()
         ownedDownloadKeys.clear()
         syncRulesMap.clear()
+        pinnedRuleTargets.clear()
         collections.clear()
         metadataMap.clear()
         activeProfileId = profileId
@@ -490,12 +493,44 @@ class DownloadsController internal constructor(
             if (activeProfileId != profileId) return
             syncRulesMap.clear()
             rules.associateByTo(syncRulesMap) { it.globalKey }
+            loadSyncRuleTargets(fetch = false) { activeProfileId != profileId }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, e) { "Failed to load sync rules" }
         }
     }
+
+    /**
+     * Loads each rule's target (its show, season, collection or playlist), which no download may hold, from the
+     * profile's cache. With [fetch], a target not pinned since the profile loaded is fetched and pinned, so its title
+     * survives a restart offline. True when a target loaded.
+     */
+    private suspend fun loadSyncRuleTargets(fetch: Boolean, isStale: () -> Boolean): Boolean {
+        var loaded = false
+        for (rule in syncRulesMap.values.toList()) {
+            val serverId = ServerId.tryParse(rule.serverId) ?: continue
+            val key = buildGlobalKey(serverId, rule.ratingKey)
+            val item = try {
+                val fetched = if (fetch && key !in pinnedRuleTargets) pinSyncRuleTarget(serverId, rule.ratingKey) else null
+                fetched ?: if (key in metadataMap) null else manager.lookupMetadata(serverId, rule.ratingKey, preferActiveScope = true, activeProfileId = activeProfileId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.d(TAG, e) { "Failed to load the target of sync rule ${rule.globalKey}" }
+                null
+            }
+            if (isStale()) return false
+            if (item == null) continue
+            metadataMap[key] = item.serverId?.let { item } ?: item.copy(serverId = serverId.value)
+            loaded = true
+        }
+        return loaded
+    }
+
+    private suspend fun pinSyncRuleTarget(serverId: ServerId, ratingKey: String): MediaItem? =
+        manager.fetchAndPinMetadata(serverId, ratingKey, preferActiveScope = true, activeProfileId = activeProfileId)
+            ?.also { pinnedRuleTargets += buildGlobalKey(serverId, ratingKey) }
 
     private suspend fun loadDownloadOwners() {
         try {
@@ -524,17 +559,21 @@ class DownloadsController internal constructor(
     suspend fun refresh() = loadPersistedDownloads()
 
     /**
-     * Reloads the profile's downloaded metadata from the cache (after a watch-state sync), fetching and pinning what
-     * the cache misses, then reapplies the queued offline watch actions.
+     * Reloads the profile's downloaded metadata and its rules' targets from the cache (after a watch-state sync),
+     * fetching and pinning what the cache misses and each rule target once, then reapplies the queued offline watch
+     * actions.
      */
     suspend fun refreshMetadataFromCache() {
         val generation = profileGeneration
         val isStale = { disposed || generation != profileGeneration }
         ensureInitialized()
         if (isStale()) return
+        val targetsLoaded = loadSyncRuleTargets(fetch = true, isStale)
+        if (isStale()) return
         val keys = downloadsMap.keys.filter(::owns)
         if (keys.isEmpty()) {
             applyOfflineWatchOverlay(generation)
+            if (targetsLoaded && !isStale()) notifyChanged()
             return
         }
         val pinned = manager.getAllPinnedMetadata(activeProfileId)
@@ -555,7 +594,7 @@ class DownloadsController internal constructor(
         if (isStale()) return
         applyOfflineWatchOverlay(generation)
         if (isStale()) return
-        if (updated > 0) notifyChanged()
+        if (updated > 0 || targetsLoaded) notifyChanged()
     }
 
     // endregion
@@ -1627,8 +1666,9 @@ class DownloadsController internal constructor(
 
     /**
      * Creates (or updates) the active profile's rule for a show, season, collection or playlist. [targetMetadata] gives
-     * the rule's title at once, for list rules no download would name. [versionSignature]: the picked version's
-     * signature, which each download matches on its item before falling back to [mediaIndex].
+     * the rule's title at once, for list rules no download would name; the target is also fetched and pinned, so the
+     * title survives a restart offline. [versionSignature]: the picked version's signature, which each download matches
+     * on its item before falling back to [mediaIndex].
      */
     suspend fun createSyncRule(
         serverId: ServerId,
@@ -1646,8 +1686,10 @@ class DownloadsController internal constructor(
         val rule = syncRuleRepository.upsert(
             profileId, serverId, ratingKey, target, episodeCount, mediaIndex, downloadFilter, includeSpecials, transcodeQuality, versionSignature,
         )
-        if (targetMetadata != null) {
-            metadataMap[buildGlobalKey(serverId, ratingKey)] = targetMetadata.serverId?.let { targetMetadata } ?: targetMetadata.copy(serverId = serverId.value)
+        // Pinned now, so the rule keeps its title after a restart offline.
+        val pinned = pinSyncRuleTarget(serverId, ratingKey)
+        (targetMetadata ?: pinned)?.let { item ->
+            metadataMap[buildGlobalKey(serverId, ratingKey)] = item.serverId?.let { item } ?: item.copy(serverId = serverId.value)
         }
         syncRulesMap[rule.globalKey] = rule
         notifyChanged()
