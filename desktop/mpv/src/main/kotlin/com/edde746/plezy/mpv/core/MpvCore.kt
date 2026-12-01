@@ -3,6 +3,7 @@ package com.edde746.plezy.mpv.core
 import com.edde746.plezy.mpv.MpvNatives
 import com.edde746.plezy.mpv.ffi.MpvFfi
 import com.edde746.plezy.mpv.os.Posix
+import com.edde746.plezy.mpv.os.Win32
 import com.edde746.plezy.mpv.os.utf8
 import com.edde746.plezy.playback.COMMON_MPV_OPTIONS
 import java.lang.foreign.Arena
@@ -70,8 +71,13 @@ internal class MpvCore private constructor(val handle: MemorySegment) {
 
     fun wakeup() = MpvFfi.mpv_wakeup(handle)
 
-    /** Blocks until mpv has shut down (it may wait on network teardown); callers run it on a throwaway thread. */
-    fun terminateDestroy() = MpvFfi.mpv_terminate_destroy(handle)
+    /**
+     * Blocks until mpv has shut down (it may wait on network teardown); callers run it on a throwaway thread. On Windows
+     * COM's multithreaded apartment is held open meanwhile ([Win32.holdingMta]).
+     */
+    fun terminateDestroy() {
+        if (isWindows) Win32.holdingMta { MpvFfi.mpv_terminate_destroy(handle) } else MpvFfi.mpv_terminate_destroy(handle)
+    }
 
     /**
      * A weak client of this initialized core (mpv_create_weak_client), with its own events and log level, for another
@@ -88,6 +94,8 @@ internal class MpvCore private constructor(val handle: MemorySegment) {
     fun destroy() = MpvFfi.mpv_destroy(handle)
 
     companion object {
+        private val isWindows = System.getProperty("os.name").startsWith("Windows")
+
         /**
          * Creates, configures and initializes a core: the options every engine sets ([COMMON_MPV_OPTIONS]), then
          * [options], which win over them; then [setUp] on the initialized core. Throws with mpv's reason when a step
@@ -95,7 +103,7 @@ internal class MpvCore private constructor(val handle: MemorySegment) {
          */
         fun create(options: Map<String, String>, setUp: (MpvCore) -> Unit = {}): MpvCore {
             MpvNatives.library // fail with the setup hint rather than an ExceptionInInitializerError from MpvFfi
-            if (!System.getProperty("os.name").startsWith("Windows")) Posix.useCNumericLocale()
+            if (!isWindows) Posix.useCNumericLocale()
             val handle = MpvFfi.mpv_create()
             check(handle.address() != 0L) { "mpv_create failed" }
             val core = MpvCore(handle)
@@ -108,7 +116,7 @@ internal class MpvCore private constructor(val handle: MemorySegment) {
                 check(rc >= 0) { "mpv_initialize: ${errorString(rc)}" }
                 setUp(core)
             } catch (t: Throwable) {
-                MpvFfi.mpv_terminate_destroy(handle)
+                core.terminateDestroy()
                 throw t
             }
             return core
