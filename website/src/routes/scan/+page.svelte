@@ -2,10 +2,10 @@
   import Logo from "$lib/components/Logo.svelte";
   import PageMetadata from "$lib/components/PageMetadata.svelte";
   import AndroidIcon from "~icons/simple-icons/android";
-  import { ANDROID_INSTALL_URL } from "$lib/content/downloads";
+  import { ANDROID_INSTALL_URL, SITE_URL } from "$lib/content/downloads";
 </script>
 
-<PageMetadata title="Open in Plezy" description="Open this QR code with the Plezy app." url="https://plezy.app/scan" noindex />
+<PageMetadata title="Open in Plezy" description="Open this QR code with the Plezy app." url={`${SITE_URL}/scan/`} noindex />
 
 <div class="centered-page">
   <div class="centered-card">

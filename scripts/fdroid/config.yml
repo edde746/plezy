@@ -1,0 +1,16 @@
+---
+repo_name: Plezy
+repo_description: >-
+  Official F-Droid repository for Plezy on Android phones, tablets, and
+  TVs, serving APKs signed by the Plezy project.
+repo_icon: fdroid-icon.png
+archive_older: 0
+make_current_version_link: false
+keep_when_not_allowed: false
+apksigner: {env: FDROID_APKSIGNER_PATH}
+
+keystore: {env: FDROID_KEYSTORE_PATH}
+keystorepass: {env: FDROID_KEYSTORE_PASSWORD}
+keypass: {env: FDROID_KEY_PASSWORD}
+repo_keyalias: {env: FDROID_KEY_ALIAS}
+keydname: CN=Plezy F-Droid Repository, OU=F-Droid, O=OpenMediaClient

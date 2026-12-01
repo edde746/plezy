@@ -610,6 +610,15 @@ jobs:
       - name: Run website checks
         run: scripts/ci_website_checks.sh
 
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+
+      - name: Test F-Droid publishing
+        run: |
+          python3 -m pip install --disable-pip-version-check -r scripts/fdroid/requirements.txt
+          python3 -m unittest discover -s scripts/fdroid/tests
+
 
   # The only job that checks packaging against a real artifact. build.yml also
   # packages Linux, but refuses any ref but refs/heads/main, and

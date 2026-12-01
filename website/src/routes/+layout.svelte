@@ -1,6 +1,7 @@
 <script lang="ts">
 	import './layout.css';
 	import favicon from '$lib/assets/favicon.svg';
+	import { SITE_URL } from '$lib/content/downloads';
 
 	let { children } = $props();
 
@@ -8,15 +9,15 @@
 		"@context": "https://schema.org",
 		"@type": "WebSite",
 		"name": "Plezy",
-		"url": "https://plezy.app"
+		"url": SITE_URL
 	};
 
 	const orgSchema = {
 		"@context": "https://schema.org",
 		"@type": "Organization",
 		"name": "Plezy",
-		"url": "https://plezy.app",
-		"logo": "https://plezy.app/og/plezy-social.png",
+		"url": SITE_URL,
+		"logo": `${SITE_URL}/og/plezy-social.png`,
 		"sameAs": ["https://github.com/OpenMediaClient/plezy"]
 	};
 </script>

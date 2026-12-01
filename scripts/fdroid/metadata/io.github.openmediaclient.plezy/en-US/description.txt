@@ -1,0 +1,8 @@
+Plezy is a modern client for browsing and playing media from Plex and
+Jellyfin servers. It provides a native Android interface for libraries,
+collections, playlists, search, downloads, live TV, and synchronized
+playback.
+
+This is the F-Droid repository for Plezy on Android phones, tablets,
+and TVs. It verifies the Plezy project's APK signing certificate before
+publishing each release. F-Droid handles app updates.

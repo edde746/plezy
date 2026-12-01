@@ -1,16 +1,18 @@
 <script lang="ts">
+  import { resolve } from '$app/paths';
   import Logo from '$lib/components/Logo.svelte';
   import PageMetadata from '$lib/components/PageMetadata.svelte';
+  import { SITE_URL } from '$lib/content/downloads';
 
   const title = 'Privacy Policy - Plezy';
   const description = 'How Plezy stores data on your device and shares data when you use connected services.';
-  const url = 'https://plezy.app/privacy';
+  const url = `${SITE_URL}/privacy/`;
 </script>
 
 <PageMetadata {title} {description} {url} />
 
 <article class="privacy-article">
-  <a href="/" class="back-link">
+  <a href={resolve('/')} class="back-link">
     <span class="back-logo"><Logo /></span>
     <span>Back to Plezy</span>
   </a>

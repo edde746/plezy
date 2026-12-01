@@ -1,5 +1,7 @@
 <script lang="ts">
-  const image = 'https://plezy.app/og/plezy-social.png';
+  import { SITE_URL } from '$lib/content/downloads';
+
+  const image = `${SITE_URL}/og/plezy-social.png`;
 
   let {
     title,

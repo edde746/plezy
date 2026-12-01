@@ -9,7 +9,7 @@ test('links Android and Android TV downloads to the Plezy F-Droid repository', a
 	);
 	const scanPage = Bun.file(new URL('../src/routes/scan/+page.svelte', import.meta.url));
 
-	expect(ANDROID_INSTALL_URL).toBe('https://openmediaclient.github.io/fdroid/');
+	expect(ANDROID_INSTALL_URL).toBe('https://openmediaclient.github.io/plezy/fdroid/');
 	const pages = await Promise.all([downloadButtons.text(), scanPage.text()]);
 	for (const page of pages) {
 		expect(page).toContain('href={ANDROID_INSTALL_URL}');

@@ -7,6 +7,6 @@ cd "$ROOT_DIR/website"
 bun install --frozen-lockfile
 bun run test
 bun run check
-bun run build
+(cd "$ROOT_DIR" && python3 -m scripts.fdroid.tests.check_pages_artifact)
 python3 "$ROOT_DIR/scripts/checks/test_check_bun_audit.py"
 bun run audit

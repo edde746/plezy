@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import Logo from '$lib/components/Logo.svelte';
 </script>
@@ -16,7 +17,7 @@
     <p class="error-message">{page.error?.message || 'Page not found'}</p>
 
     <a
-      href="/"
+      href={resolve('/')}
       class="btn-pill"
     >
       Back to home
