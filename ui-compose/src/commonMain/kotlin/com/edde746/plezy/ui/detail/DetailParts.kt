@@ -394,14 +394,14 @@ internal fun MoreButton(intents: DetailIntents, onRow: Set<RowAction>, modifier:
 
 /**
  * The overview: three lines, then More opens the rest (Less closes it again); More and Less take focus, Up from them
- * going to Play ([up]) and Left and Right staying. Text that fits is plain text and takes no focus. Harness name of the
- * toggle `detail.overviewMore`.
+ * going to Play ([up]) and Left and Right staying. Text that fits is plain text and takes no focus. Harness names
+ * `detail.overview`, of the toggle `detail.overviewMore`.
  */
 @Composable
 internal fun Overview(text: String, focus: FocusMemory, up: FocusRequester?, modifier: Modifier = Modifier, lines: Int = 3) {
     var expanded by rememberSaveable(text) { mutableStateOf(false) }
     var overflows by remember(text) { mutableStateOf(false) }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier.fillMaxWidth().layoutProbe("detail.overview", reportsFocus = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             text,
             style = MaterialTheme.typography.bodyMedium.contentDirection(),
