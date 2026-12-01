@@ -2434,7 +2434,9 @@
     "format": {
       "seconds": "${value} s",
       "positive": "+${value}",
-      "negative": "−${value}"
+      "negative": "−${value}",
+      "later": "${value} plus tard",
+      "earlier": "${value} plus tôt"
     },
     "speed": {
       "normal": "Normale",

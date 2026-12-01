@@ -638,7 +638,7 @@ private struct DelayControl: View {
                     .focused(focus, equals: .delayDecrease)
                 Text(delay.label)
                     .font(.title2.monospacedDigit())
-                    .frame(minWidth: 200)
+                    .frame(minWidth: 320)
                     .accessibilityIdentifier("player.delay")
                 step("plus", label: delay.increaseLabel, id: "player.delay.increase", command: delay.increase, held: 1)
                     .disabled(!delay.canIncrease)

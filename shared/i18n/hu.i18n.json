@@ -2434,7 +2434,9 @@
     "format": {
       "seconds": "${value} mp",
       "positive": "+${value}",
-      "negative": "−${value}"
+      "negative": "−${value}",
+      "later": "${value} később",
+      "earlier": "${value} korábban"
     },
     "speed": {
       "normal": "Normál",

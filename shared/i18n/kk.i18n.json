@@ -2434,7 +2434,9 @@
     "format": {
       "seconds": "${value} сек",
       "positive": "+${value}",
-      "negative": "−${value}"
+      "negative": "−${value}",
+      "later": "${value} кешірек",
+      "earlier": "${value} ертерек"
     },
     "speed": {
       "normal": "Қалыпты",

@@ -14,9 +14,18 @@ internal object PlayerText {
     fun speed(speed: Double): String =
         if (abs(speed - 1.0) < SPEED_EPSILON) T.player.speed.normal else T.player.speed.value(decimal(speed))
 
-    /** "+0.3 s", "−1.25 s", "0.0 s". */
-    fun delay(seconds: Double): String =
-        signed(seconds, threshold = 0.0005, T.player.format.seconds(decimal(abs(seconds), 1, 2)))
+    /**
+     * "0.3 s later", "1.25 s earlier", "0.0 s": which way a delay moves its track, in words, so it reads without knowing
+     * what a sign means.
+     */
+    fun delay(seconds: Double): String {
+        val magnitude = T.player.format.seconds(decimal(abs(seconds), 1, 2))
+        return when {
+            seconds >= DELAY_THRESHOLD -> T.player.format.later(magnitude)
+            seconds <= -DELAY_THRESHOLD -> T.player.format.earlier(magnitude)
+            else -> magnitude
+        }
+    }
 
     /** "+1:20", "−0:30", "0:00": a scrub preview's distance from where it started. Timecodes count whole seconds. */
     fun offset(seconds: Double): String = signed(seconds, threshold = 1.0, formatTimecode(abs(seconds)))
@@ -37,4 +46,7 @@ internal object PlayerText {
 
     /** The least change of speed the speed toast tells: smaller ones are a rounding, not a new speed. */
     const val SPEED_TOAST_EPSILON = 0.005
+
+    /** The least delay told as earlier or later: half a millisecond, below the two decimals shown. */
+    private const val DELAY_THRESHOLD = 0.0005
 }

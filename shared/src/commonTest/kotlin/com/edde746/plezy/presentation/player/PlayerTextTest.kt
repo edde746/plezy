@@ -17,12 +17,12 @@ class PlayerTextTest {
         assertEquals("1.25×", PlayerText.speed(1.25))
         assertEquals("2×", PlayerText.speed(2.0))
         assertEquals("Normal", PlayerText.speed(1.0))
-        assertEquals("+0.3 s", PlayerText.delay(0.1 + 0.2))
-        assertEquals("−1.25 s", PlayerText.delay(-1.25))
+        assertEquals("0.3 s later", PlayerText.delay(0.1 + 0.2))
+        assertEquals("1.25 s earlier", PlayerText.delay(-1.25))
         assertEquals("0.0 s", PlayerText.delay(0.0))
         T.locale = "de"
         assertEquals("1,25×", PlayerText.speed(1.25))
-        assertEquals("−0,05 s", PlayerText.delay(-0.05))
+        assertEquals("0,05 s früher", PlayerText.delay(-0.05))
     }
 
     @Test

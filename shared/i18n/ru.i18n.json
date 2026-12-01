@@ -2458,7 +2458,9 @@
     "format": {
       "seconds": "${value} с",
       "positive": "+${value}",
-      "negative": "−${value}"
+      "negative": "−${value}",
+      "later": "на ${value} позже",
+      "earlier": "на ${value} раньше"
     },
     "speed": {
       "normal": "Обычная",

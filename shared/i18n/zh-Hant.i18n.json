@@ -2422,7 +2422,9 @@
     "format": {
       "seconds": "${value} 秒",
       "positive": "+${value}",
-      "negative": "−${value}"
+      "negative": "−${value}",
+      "later": "延後 ${value}",
+      "earlier": "提前 ${value}"
     },
     "speed": {
       "normal": "正常",

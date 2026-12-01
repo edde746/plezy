@@ -2434,7 +2434,9 @@
     "format": {
       "seconds": "${value} son",
       "positive": "+${value}",
-      "negative": "−${value}"
+      "negative": "−${value}",
+      "later": "${value} kechroq",
+      "earlier": "${value} ertaroq"
     },
     "speed": {
       "normal": "Oddiy",

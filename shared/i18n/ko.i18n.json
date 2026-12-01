@@ -2422,7 +2422,9 @@
     "format": {
       "seconds": "${value}초",
       "positive": "+${value}",
-      "negative": "−${value}"
+      "negative": "−${value}",
+      "later": "${value} 늦게",
+      "earlier": "${value} 빠르게"
     },
     "speed": {
       "normal": "보통",

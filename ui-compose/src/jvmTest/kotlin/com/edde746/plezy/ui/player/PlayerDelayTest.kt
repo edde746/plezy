@@ -51,7 +51,7 @@ class PlayerDelayTest {
                 onNodeWithContentDescription(delay.decreaseLabel).performClick()
                 onNodeWithContentDescription(delay.increaseLabel).performClick()
                 moved = true
-                onNodeWithText("+0.1 s").assertIsDisplayed()
+                onNodeWithText("0.1 s later").assertIsDisplayed()
                 reset.assertIsEnabled().performClick()
                 runOnIdle { assertEquals(listOf(delay.decrease, delay.increase, delay.reset), commands, "${delay.menu} on $formFactor") }
             }

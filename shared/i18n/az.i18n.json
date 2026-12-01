@@ -2434,7 +2434,9 @@
     "format": {
       "seconds": "${value}san",
       "positive": "+${value}",
-      "negative": "−${value}"
+      "negative": "−${value}",
+      "later": "${value} sonra",
+      "earlier": "${value} əvvəl"
     },
     "speed": {
       "normal": "Normal",

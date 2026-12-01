@@ -2422,7 +2422,9 @@
     "format": {
       "seconds": "${value}秒",
       "positive": "+${value}",
-      "negative": "−${value}"
+      "negative": "−${value}",
+      "later": "${value}遅く",
+      "earlier": "${value}早く"
     },
     "speed": {
       "normal": "標準",

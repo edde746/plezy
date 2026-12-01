@@ -2434,7 +2434,9 @@
     "format": {
       "seconds": "${value} сек.",
       "positive": "+${value}",
-      "negative": "−${value}"
+      "negative": "−${value}",
+      "later": "${value} по-късно",
+      "earlier": "${value} по-рано"
     },
     "speed": {
       "normal": "Нормална",
