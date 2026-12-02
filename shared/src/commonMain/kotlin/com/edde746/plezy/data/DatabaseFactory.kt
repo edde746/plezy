@@ -4,6 +4,7 @@ import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.db.SqlSchema
 import com.edde746.plezy.data.recovery.PurgeableDatabase
+import com.edde746.plezy.importer.openEarlierReleaseSqlite
 import com.edde746.plezy.log.Log
 import kotlinx.io.IOException
 import kotlinx.io.buffered
@@ -79,20 +80,22 @@ class DatabaseNewerThanAppException(val stored: Long, val supported: Long) :
     IllegalStateException("The database is schema version $stored, newer than this build's $supported: a later release wrote it")
 
 /**
- * Readies the [database] file for an open at [schemaVersion], with no connection to it open. A database a later
- * release wrote is refused ([DatabaseNewerThanAppException]). One an earlier release wrote is copied aside first,
- * with its write-ahead log, as `<name>.v<version>.bak` (and `-wal`): the drivers migrate in one transaction, so a
- * failed migration leaves the database at its version, and the copy is there besides. A database at [schemaVersion]
- * (its migration done) has its copies deleted.
+ * Readies the [database] file for an open at [schemaVersion], with no connection to it open. Its write-ahead log is
+ * folded into the file first ([foldWriteAheadLog]), so the file alone is the database as SQLite reads it. A database a
+ * later release wrote is then refused ([DatabaseNewerThanAppException]). One an earlier release wrote is copied aside
+ * first, as `<name>.v<version>.bak`: the drivers migrate in one transaction, so a failed migration leaves the database
+ * at its version, and the copy is there besides. A database at [schemaVersion] (its migration done) has its copies
+ * deleted.
  */
 internal fun prepareOpen(database: Path, schemaVersion: Long) {
+    foldWriteAheadLog(database)
     val stored = storedSchemaVersion(database) ?: return
     if (stored > schemaVersion) throw DatabaseNewerThanAppException(stored, schemaVersion)
     val dir = database.parent ?: return
     val prefix = "${database.name}.v"
     if (stored == schemaVersion) {
         for (old in SystemFileSystem.list(dir)) {
-            if (!old.name.startsWith(prefix) || !(old.name.endsWith(".bak") || old.name.endsWith(".bak-wal"))) continue
+            if (!old.name.startsWith(prefix) || !old.name.endsWith(".bak")) continue
             try {
                 SystemFileSystem.delete(old)
             } catch (e: IOException) {
@@ -104,17 +107,27 @@ internal fun prepareOpen(database: Path, schemaVersion: Long) {
     if (stored == 0L) return
     val aside = Path(dir, "$prefix$stored.bak")
     copy(database, aside)
-    val wal = Path("$database-wal")
-    val asideWal = Path("$aside-wal")
-    if (SystemFileSystem.exists(wal)) copy(wal, asideWal) else SystemFileSystem.delete(asideWal, mustExist = false)
     Log.i(TAG) { "Copied the version $stored database to ${aside.name} before migrating it to $schemaVersion" }
+}
+
+/**
+ * Checkpoints the [database]'s write-ahead log (`-wal`) into the file and empties it, when it holds anything. Until a
+ * checkpoint, the commits in the log (on an iPhone or a Mac, often every one since the database was created) aren't
+ * in the file: its header still has the schema version it had before them, and a copy of the file alone would lose
+ * them. Throws when another connection keeps the log from being folded whole.
+ */
+private fun foldWriteAheadLog(database: Path) {
+    val wal = Path("$database-wal")
+    if (!SystemFileSystem.exists(database) || (SystemFileSystem.metadataOrNull(wal)?.size ?: 0L) == 0L) return
+    val result = openEarlierReleaseSqlite(database.toString()).use { it.query("PRAGMA wal_checkpoint(TRUNCATE)").single() }
+    check(result.getValue("busy") == 0L) { "Couldn't fold ${wal.name} into ${database.name}: another connection has it open" }
 }
 
 /**
  * The schema version stored in the SQLite [database] file's header (`user_version`, bytes 60–63, big-endian); null when
  * there's no file, or it's no SQLite database (shorter than a header, or without its `SQLite format 3` mark): opening
- * it then fails as SQLite reports it. A database in WAL mode whose last change is still in its log stores the earlier
- * header there; the drivers read the log, and refuse a newer version themselves.
+ * it then fails as SQLite reports it. A database in WAL mode whose last changes are still in its log stores the earlier
+ * header there: [prepareOpen] folds the log in before it reads this.
  */
 internal fun storedSchemaVersion(database: Path): Long? {
     if (!SystemFileSystem.exists(database)) return null

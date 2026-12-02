@@ -1,6 +1,9 @@
 package com.edde746.plezy.importer
 
-/** A plain SQLite connection to a private copy of `plezy_downloads.db`, through each platform's SQLite. */
+/**
+ * A plain SQLite connection, through each platform's SQLite: to a private copy of `plezy_downloads.db`, and to the app's
+ * own database before its driver opens it (to fold its write-ahead log in).
+ */
 internal interface EarlierReleaseSqlite : AutoCloseable {
     /** Runs [sql], binding [args] to its `?` placeholders in order. */
     fun execute(sql: String, args: List<String> = emptyList())
