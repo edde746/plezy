@@ -709,7 +709,9 @@ private fun RailItem(
         verticalArrangement = Arrangement.spacedBy(RailLabelGap),
     ) {
         Box(Modifier.size(width = 52.dp, height = RailPillHeight).background(pill, CircleShape), contentAlignment = Alignment.Center) {
-            icon(if (showFocus) PlezyColors.OnPrimary else content)
+            // The icon follows the pill on the same curve, so it never shows its focused colour on the resting pill.
+            val iconColor by animateColorAsState(if (showFocus) PlezyColors.OnPrimary else content, tween(120), label = "railIcon")
+            icon(iconColor)
         }
         if (labelled) NavigationLabel(label, labelStyle, labelStyle.fontSize, content)
     }

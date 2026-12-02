@@ -130,7 +130,9 @@ private fun surfaceState(interactions: MutableInteractionSource, color: Color, c
         tvPrimary -> colors.text
         else -> contentColor
     }
-    return SurfaceState(animateColorAsState(target, tween(durationMillis = effectMillis(120)), label = "fill"), content)
+    // The content follows the fill on the same curve, so a control never shows its new content on its old fill.
+    val spec = tween<Color>(durationMillis = effectMillis(120))
+    return SurfaceState(animateColorAsState(target, spec, label = "fill"), animateColorAsState(content, spec, label = "content").value)
 }
 
 /** [fill] in [shape] behind the content, read while drawing. */
