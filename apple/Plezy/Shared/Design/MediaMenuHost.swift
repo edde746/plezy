@@ -58,9 +58,7 @@ final class MediaMenuModel {
 
     /// `peeked`'s entries (`MediaMenu.peek`), each running through `selectPeeked` under `request` as it is picked.
     func entries(of peeked: ItemMenu, request: @escaping () -> Void) -> [ItemMenuEntry] {
-        peeked.entries.map { entry in
-            ItemMenuEntry(entry) { [menu] id in menu.selectPeeked(request: request, entryId: id) }
-        }
+        peeked.itemEntries { [menu] id in menu.selectPeeked(request: request, entryId: id) }
     }
 }
 
@@ -329,9 +327,7 @@ private struct MediaMenuHost: ViewModifier {
             .entriesDialog(
                 open?.title ?? options?.title,
                 isPresented: open != nil || options != nil,
-                entries: open.map { open in
-                    open.entries.map { entry in ItemMenuEntry(entry) { menu.select(entryId: $0) } }
-                } ?? optionEntries(options, menu: menu),
+                entries: open.map { open in open.itemEntries { menu.select(entryId: $0) } } ?? optionEntries(options, menu: menu),
                 probe: open != nil ? "menu" : "menu.option",
                 identity: open != nil ? model.openings : nil,
                 onCancel: { open != nil ? menu.dismiss() : menu.choose(index: nil) }
@@ -662,6 +658,19 @@ extension MenuIcon {
     }
 }
 
+extension ItemMenu {
+    /// The menu's entries (`ItemMenuEntry(_:select:)`), a divider before each of its groups but the first.
+    func itemEntries(select: @escaping (String) -> Void) -> [ItemMenuEntry] {
+        groups.enumerated().flatMap { index, group in
+            group.enumerated().map { position, entry in
+                var item = ItemMenuEntry(entry, select: select)
+                item.dividerBefore = index > 0 && position == 0
+                return item
+            }
+        }
+    }
+}
+
 extension ItemMenuEntry {
     /// The shared menu's `entry` (`menu.<entry id>`), with its submenu where it has one; a pick runs `select` with the
     /// id of the entry picked. `choice`: the entry is one of its submenu's choices (one of them selected), checked when
@@ -683,7 +692,7 @@ extension ItemMenuEntry {
         let action = action
         return ItemMenuEntry(
             label: label, systemImage: systemImage, id: id, destructive: destructive, selected: selected,
-            submenu: submenu.map { $0.wrapped(wrap) }
+            submenu: submenu.map { $0.wrapped(wrap) }, dividerBefore: dividerBefore
         ) { wrap(action) }
     }
 

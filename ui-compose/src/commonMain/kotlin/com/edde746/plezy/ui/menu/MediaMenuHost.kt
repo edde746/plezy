@@ -68,8 +68,8 @@ import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.components.BusyOverlay
 import com.edde746.plezy.ui.components.ButtonStyle
 import com.edde746.plezy.ui.components.ConfirmDialog
-import com.edde746.plezy.ui.components.ItemMenu
 import com.edde746.plezy.ui.components.ItemMenuEntry
+import com.edde746.plezy.ui.components.ItemMenuSection
 import com.edde746.plezy.ui.components.LinkDialog
 import com.edde746.plezy.ui.components.MenuChoice
 import com.edde746.plezy.ui.components.ModalOverlay
@@ -78,6 +78,7 @@ import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.components.PlezySheet
 import com.edde746.plezy.ui.components.PlezyToggleSurface
 import com.edde746.plezy.ui.components.RowSwitch
+import com.edde746.plezy.ui.components.SectionedItemMenu
 import com.edde746.plezy.ui.components.SheetOption
 import com.edde746.plezy.ui.components.TextFieldDialog
 import com.edde746.plezy.ui.components.TimedToast
@@ -148,12 +149,12 @@ fun Modifier.atMenuAnchor(anchor: MenuAnchor): Modifier = layout { measurable, _
 }
 
 /**
- * Items' and playlists' menus ([MediaMenu]) over every screen: the menu itself ([ItemMenu]: a dropdown at the pointer's
- * last press on phones, tablets and desktop, a bottom sheet on TV; an entry's submenu, Add to… or Play Version, as its
- * page), then its action's question or sheet ([MenuPrompt]) and its message (a toast). Harness names: the menu
- * `menu.<entry id>` (a submenu's `menu.<entry id>.<child id>`), `menu.confirm.<ok|cancel>`, `menu.option.<i>`,
- * `menu.text.<field|ok|cancel>`, `menu.picker.<filter|create|<row id>|retry|cancel>`, `menu.fileInfo`, `menu.busy`,
- * `menu.link` (Show link's dialog), `menu.message`.
+ * Items' and playlists' menus ([MediaMenu]) over every screen: the menu itself ([SectionedItemMenu]: a dropdown at the
+ * pointer's last press on phones, tablets and desktop, a bottom sheet on TV; a divider between its groups; an entry's
+ * submenu, Add to… or Play Version, as its page), then its action's question or sheet ([MenuPrompt]) and its message (a
+ * toast). Harness names: the menu `menu.<entry id>` (a submenu's `menu.<entry id>.<child id>`), `menu.confirm.<ok|cancel>`,
+ * `menu.option.<i>`, `menu.text.<field|ok|cancel>`, `menu.picker.<filter|create|<row id>|retry|cancel>`, `menu.fileInfo`,
+ * `menu.busy`, `menu.link` (Show link's dialog), `menu.message`.
  */
 @Composable
 fun MediaMenuHost(menu: MediaMenu, anchor: MenuAnchor, modifier: Modifier = Modifier) {
@@ -162,10 +163,10 @@ fun MediaMenuHost(menu: MediaMenu, anchor: MenuAnchor, modifier: Modifier = Modi
     val message by menu.message.collectAsState()
     Box(modifier) {
         Box(Modifier.atMenuAnchor(anchor)) {
-            ItemMenu(
+            SectionedItemMenu(
                 expanded = open != null,
                 onDismiss = menu::dismiss,
-                entries = open?.entries.orEmpty().map { it.itemEntry(menu) },
+                sections = open?.groups.orEmpty().map { group -> ItemMenuSection(null, group.map { it.itemEntry(menu) }) },
                 probe = "menu",
                 title = open?.title,
                 media = true,

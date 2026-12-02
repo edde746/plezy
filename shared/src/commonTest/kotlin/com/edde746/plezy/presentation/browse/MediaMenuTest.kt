@@ -1358,6 +1358,69 @@ class MediaMenuTest {
     }
 
     @Test
+    fun anItemMenuSetsItsGroupsApartAndLeavesOutTheEmptyOnes() {
+        fun slot(id: String) = listOf(MenuEntry(id, id, MenuIcon.INFO))
+        val provided = mapOf(
+            MenuSlot.MUSIC to slot("music"),
+            MenuSlot.RATE to slot("rate"),
+            MenuSlot.METADATA to slot("edit"),
+            MenuSlot.DOWNLOADS to slot("download"),
+            MenuSlot.WATCHLIST to slot("watchlist"),
+        )
+        val gates = MenuGates(
+            isAdmin = true,
+            canTranscode = true,
+            serverOnline = true,
+            canRemoveFromContinueWatching = true,
+            canDeleteFromServer = true,
+            externalPlayers = true,
+        )
+        val inProgress = episode.copy(viewOffsetMs = 600_000, durationMs = 2_700_000)
+        fun groups(item: MediaItem, place: MenuPlace, gates: MenuGates, provided: Map<MenuSlot, List<MenuEntry>>, trailer: Boolean = false): List<List<String>> {
+            val entries = itemMenuEntries(item, place, gates, provided, trailer)
+            val groups = ItemMenu("title", entries).groups
+            assertEquals(entries, groups.flatten(), "every entry once, in order")
+            assertTrue(groups.none { it.isEmpty() }, "$groups")
+            return groups.map(::ids)
+        }
+
+        assertEquals(
+            listOf(
+                listOf(PLAY_FROM_BEGINNING, WATCH, UNWATCH, "rate", "watchlist"),
+                listOf(SERIES, PLAY_TRAILER),
+                listOf("download", ADD_TO, REMOVE_FROM_COLLECTION),
+                listOf(PLAY_VERSION, PLAY_EXTERNAL, FILE_INFO, SHOW_LINK),
+                listOf("edit"),
+                listOf(DELETE_MEDIA),
+            ),
+            groups(inProgress, MenuPlace(collectionId = "c-1"), gates, provided, trailer = true),
+        )
+        assertEquals(
+            listOf(PLAY_FROM_BEGINNING, WATCH, UNWATCH, "rate", "watchlist", REMOVE_FROM_CONTINUE_WATCHING),
+            groups(inProgress, MenuPlace(continueWatching = true), gates, provided).first(),
+        )
+        assertEquals(listOf(DETAILS), groups(inProgress, MenuPlace(continueWatching = true), gates, provided)[1])
+        // Without Go to, metadata edits or Delete, the groups around them meet under one divider.
+        val movie = MediaItem("m-1", BackendKind.PLEX, MediaKind.MOVIE, title = "Heat", serverId = "plex")
+        assertEquals(
+            listOf(listOf(WATCH), listOf(ADD_TO), listOf(FILE_INFO, SHOW_LINK)),
+            groups(movie, MenuPlace(), MenuGates(), emptyMap()),
+        )
+        val album = MediaItem("al-1", BackendKind.PLEX, MediaKind.ALBUM, title = "Album", serverId = "plex")
+        assertEquals(listOf("music"), groups(album, MenuPlace(), MenuGates(), provided).first())
+        assertEquals(emptyList<List<MenuEntry>>(), ItemMenu("title", emptyList()).groups)
+    }
+
+    @Test
+    fun aListMenuGroupsPlayAndShuffleThenItsDownloadsThenDelete() {
+        fun groups(provided: Map<MenuSlot, List<MenuEntry>>) = ItemMenu("title", listMenuEntries(provided)).groups.map(::ids)
+        val downloads = listOf(MenuEntry("download", "Download", MenuIcon.DOWNLOAD), MenuEntry("sync", "Keep synced", MenuIcon.SYNC))
+
+        assertEquals(listOf(listOf(PLAY, SHUFFLE), listOf("download", "sync"), listOf(DELETE)), groups(mapOf(MenuSlot.LIST_DOWNLOADS to downloads)))
+        assertEquals(listOf(listOf(PLAY, SHUFFLE), listOf(DELETE)), groups(emptyMap()))
+    }
+
+    @Test
     fun aDetailMenuLeavesOutTheEntriesItsRowShowsAsButtons() {
         fun slot(id: String) = listOf(MenuEntry(id, id, MenuIcon.INFO))
         val provided = mapOf(MenuSlot.DOWNLOADS to slot("download"), MenuSlot.WATCHLIST to slot("watchlist"))
@@ -1417,7 +1480,7 @@ class MediaMenuTest {
     }
 
     @Test
-    fun aLeadingExtraOpensFirstAndTheOthersStayLast() = runTest {
+    fun aLeadingExtraOpensFirstAndTheOthersStayLastEachInAGroupOfItsOwn() = runTest {
         val server = plex()
         admins += server.serverId
         val show = MediaItem("show-1", BackendKind.PLEX, MediaKind.SHOW, title = "Breaking Bad", serverId = "plex")
@@ -1432,6 +1495,9 @@ class MediaMenuTest {
         val ids = ids(menu.menu.value!!.entries)
         assertEquals(listOf("from_start", WATCH), ids.take(2))
         assertEquals(listOf(DELETE_MEDIA, "sleep_timer"), ids.takeLast(2))
+        val groups = menu.menu.value!!.groups.map(::ids)
+        assertEquals(listOf("from_start"), groups.first())
+        assertEquals(listOf(listOf(DELETE_MEDIA), listOf("sleep_timer")), groups.takeLast(2))
     }
 
     @Test
