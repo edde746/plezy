@@ -7,8 +7,9 @@ import XCTest
 /// `<kind>=<user>:<password>@<url>`, the default seeded Jellyfin or Emby). A Home card of the alphabet catalog (a movie no
 /// other seed touches) opens its menu (a long press, Select held on Apple TV, a right click on the Mac); Mark as Watched
 /// and Mark as Unwatched each go round, the menu reopened after each offering the other, so the server ends as it
-/// started. The playlist Binge opens (`--dev-playlist`) with its rows, and a row's menu opens. On Apple TV the closed
-/// menu gives focus back to the playlist's row that opened it.
+/// started. On iPhone and iPad a Browse card's menu keeps its entries' identifiers across its groups. The playlist Binge
+/// opens (`--dev-playlist`) with its rows, and a row's menu opens. On Apple TV the closed menu gives focus back to the
+/// playlist's row that opened it.
 final class MediaMenuTests: PlezyUITestCase {
     /// The alphabet catalog's titles: Alpha Archive … Zulu Zone 4.
     private static let titles =
@@ -58,6 +59,25 @@ final class MediaMenuTests: PlezyUITestCase {
         XCTAssertNotNil(focusedCard(id), "focus comes back to \(title) as its dismissed menu closes")
         #endif
     }
+
+    #if os(iOS)
+    /// A Browse card's menu (the grid's own) keeps every entry's identifier in its groups: the watched mark in the
+    /// first, Add to… and File Info in later ones.
+    func testABrowseCardsMenuKeepsItsEntriesAcrossItsGroups() throws {
+        let steps = LibrarySteps(test: self)
+        launchDev(arguments: ["--dev-server", try server(), "--dev-open", "libraries"])
+        require("libraries.screen", timeout: 60, "Libraries")
+        steps.pickLibrary("Movies")
+        let card = steps.card(prefix: "Alpha Archive")
+        XCTAssertTrue(card.exists(within: 30), "the first title")
+        openMenu(on: card, showing: ["menu.watch", "menu.unwatch"], "the menu of Alpha Archive")
+        for id in ["menu.title", "menu.add_to", "menu.fileinfo"] {
+            XCTAssertTrue(element(id).exists, "the menu offers \(id)")
+        }
+        shot("browse card menu")
+        dismissMenu()
+    }
+    #endif
 
     #if os(macOS)
     /// On the Mac a Control-click on a card opens its menu as a right click does, and doesn't open the card; a plain
