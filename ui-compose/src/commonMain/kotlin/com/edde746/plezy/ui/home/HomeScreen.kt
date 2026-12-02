@@ -109,6 +109,7 @@ import com.edde746.plezy.ui.focus.rememberFocusMemory
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.image.LocalArtworkDisplay
 import com.edde746.plezy.ui.image.SizedArtwork
+import com.edde746.plezy.ui.image.blurred
 import com.edde746.plezy.ui.image.toCoilBitmap
 import com.edde746.plezy.ui.image.toComposeBitmap
 import com.edde746.plezy.ui.navigation.ScrollEdgeScrim
@@ -359,14 +360,14 @@ private class FirstKey(var key: Any?, var card: String?)
 
 /**
  * The backgrounds of the card that has focus ([card], read only here so focus moves don't recompose Home) in turn
- * ([CyclingBackdrop]), in colour and faint, fading into the background towards the bottom and the start so the shelves
- * stay readable: its backgrounds, else its artwork unless blurred ([backdropArt]); a card with neither shows none, the
- * last one fading out. The first card's comes as soon as Home has it; later it follows focus once focus rests on a card
- * ([BACKDROP_SETTLE_MS]: a D-pad held down doesn't load every image) and fades in over the last one once loaded, with
- * no empty frame between them. It runs under the side navigation to the window's edge ([navigationInset]). Each image
- * comes baked with its dim and fades ([BackdropArtwork]) at half the area's resolution: one opaque image costs a
- * low-end TV's GPU about nothing as the shelves scroll over it. Harness name `home.backdrop`, whose state is the key of
- * the shown card's first picture.
+ * ([CyclingBackdrop]), in colour, blurred and faint, fading into the background towards the bottom and the start so the
+ * shelves stay readable: its backgrounds, else its artwork unless blurred ([backdropArt]); a card with neither shows
+ * none, the last one fading out. The first card's comes as soon as Home has it; later it follows focus once focus rests
+ * on a card ([BACKDROP_SETTLE_MS]: a D-pad held down doesn't load every image) and fades in over the last one once
+ * loaded, with no empty frame between them. It runs under the side navigation to the window's edge
+ * ([navigationInset]). Each image comes baked with its blur, dim and fades ([BackdropArtwork]) at a quarter of the
+ * area's resolution: one opaque image costs a low-end TV's GPU about nothing as the shelves scroll over it. Harness name
+ * `home.backdrop`, whose state is the key of the shown card's first picture.
  */
 @Composable
 internal fun Backdrop(card: () -> MediaCardUi?) {
@@ -423,9 +424,9 @@ private fun backdropArt(card: MediaCardUi): List<Artwork> =
     card.backdrops.ifEmpty { listOfNotNull(card.artwork?.takeUnless { card.blurred }) }
 
 /**
- * The backdrop as one opaque image of the requested size: the artwork at [BACKDROP_ALPHA] over [background], cropped
- * to fill it from its top end (left in [rtl]), fading into [background] towards the bottom (from 30 % of the height)
- * and towards the start (across [BACKDROP_FADE] of the width).
+ * The backdrop as one opaque image of the requested size: the artwork blurred ([blurred], [BACKDROP_BLUR] cells across)
+ * at [BACKDROP_ALPHA] over [background], cropped to fill it from its top end (left in [rtl]), fading into [background]
+ * towards the bottom (from 30 % of the height) and towards the start (across [BACKDROP_FADE] of the width).
  */
 private class BackdropArtwork(private val background: Color, private val rtl: Boolean) : Transformation() {
     override val cacheKey = "backdrop(${background.toArgb()},$rtl)"
@@ -433,7 +434,7 @@ private class BackdropArtwork(private val background: Color, private val rtl: Bo
     override suspend fun transform(input: Bitmap, size: ImageSize): Bitmap {
         val width = size.width.pxOrElse { input.width }
         val height = size.height.pxOrElse { input.height }
-        val artwork = input.toComposeBitmap()
+        val artwork = blurred(input.toComposeBitmap(), BACKDROP_BLUR)
         val baked = ImageBitmap(width, height, hasAlpha = false)
         val area = Size(width.toFloat(), height.toFloat())
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(baked), area) {
@@ -630,5 +631,11 @@ private const val BACKDROP_ALPHA = 0.3f
 /** How far across the backdrop, from its start edge, it takes to clear of the background. */
 private const val BACKDROP_FADE = 0.6f
 
-/** The backdrop's resolution: a half, under its fades. */
-private const val BACKDROP_SCALE = 2
+/** The backdrop's resolution: a quarter, which its blur and fades don't need more than. */
+private const val BACKDROP_SCALE = 4
+
+/**
+ * The backdrop's blur: cells across the artwork ([blurred]), a Gaussian of about 3 % of the width, which keeps the
+ * picture's shapes and leaves no edge to compete with the cards over it.
+ */
+private const val BACKDROP_BLUR = 48
