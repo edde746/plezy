@@ -512,7 +512,11 @@ final class HomeLibrariesTests: PlezyUITestCase {
             let name = library.label
             requireServerLibrary(name)
             let lastLibrary = libraries.element(boundBy: max(libraries.count - 1, 0))
-            XCTAssertLessThan(lastLibrary.frame.minX, require("home.userMenu", "iPhone's profile chip").frame.minX, "the profile chip last")
+            #if os(iOS)
+            XCTAssertFalse(element("home.userMenu").exists, "no profile chip on iPhone: its tab bar's profile tab holds the menu")
+            #else
+            XCTAssertLessThan(lastLibrary.frame.minX, require("home.userMenu", "the profile chip").frame.minX, "the profile chip last")
+            #endif
             shot("home shortcuts")
             scrollShortcuts(to: lastLibrary)
             // Lets the row's scroll come to rest before the shot.
@@ -525,6 +529,17 @@ final class HomeLibrariesTests: PlezyUITestCase {
             requireLibrarySelected(name)
             shot("library from its chip")
         }
+        #if os(iOS)
+        if !sidebarListsLibraries {
+            // iPhone's Settings is in its profile tab's menu.
+            require("nav.profile", "the profile's tab").tap()
+            let entry = app.buttons.matching(NSPredicate(format: "label == 'Settings' AND identifier == ''")).firstMatch
+            XCTAssertTrue(entry.exists(within: 5), "the profile menu's Settings")
+            entry.tap()
+            require("settings.screen", timeout: 15, "Settings from the profile menu")
+            return
+        }
+        #endif
         let settings = require("nav.settings", "the Settings tab")
         #if os(macOS)
         settings.click()

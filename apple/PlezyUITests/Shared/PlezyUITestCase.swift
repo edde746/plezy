@@ -360,28 +360,47 @@ class PlezyUITestCase: XCTestCase {
     /// reaches the content.
     var besideVerticalBar: CGRect {
         let window = app.windows.firstMatch.frame
-        let home = element("nav.home").frame, settings = element("nav.settings").frame
-        guard element("nav.home").exists, element("nav.settings").exists, abs(home.midX - settings.midX) < 1 else { return window }
-        let bar = home.union(settings)
+        let home = element("nav.home").frame, last = element(lastTab).frame
+        guard element("nav.home").exists, element(lastTab).exists, abs(home.midX - last.midX) < 1 else { return window }
+        let bar = home.union(last)
         return bar.midX > window.midX
             ? CGRect(x: window.minX, y: window.minY, width: bar.minX - window.minX, height: window.height)
             : CGRect(x: bar.maxX, y: window.minY, width: window.maxX - bar.maxX, height: window.height)
     }
 
+    /// The identifier of the tabs' last destination: Settings', on iPhone the running profile's tab, whose menu holds
+    /// Settings.
+    var lastTab: String {
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .phone { return "nav.profile" }
+        #endif
+        return "nav.settings"
+    }
+
     #if os(iOS)
+    /// Settings picked in the chrome: its tab, on iPhone the profile tab's menu's entry `label` (Settings' name in the
+    /// language the app runs in).
+    func pickSettings(_ label: String = "Settings") {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return require("nav.settings", "Settings' tab").tap() }
+        require("nav.profile", "the profile's tab").tap()
+        let entry = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier == ''", label)).firstMatch
+        if !entry.exists(within: 5) { return fail("the profile menu has no entry '\(label)'") }
+        entry.tap()
+    }
+
     /// The top of the floating tab bar: its Home button's top edge.
     func tabBarTop() -> CGFloat {
         require("nav.home", "the tab bar").frame.minY
     }
 
-    /// Skips unless the app lays its tabs out as a bar along the foot of the window (Home and Settings side by side in
-    /// its lower half), the premise of the floating tab bar's checks: a vertical rail (iPhone Duo) has no foot to clear.
+    /// Skips unless the app lays its tabs out as a bar along the foot of the window (Home and the last tab side by side
+    /// in its lower half), the premise of the floating tab bar's checks: a vertical rail (iPhone Duo) has no foot to clear.
     func requireBottomTabBar() throws {
         let home = require("nav.home", "the tab bar").frame
-        let settings = require("nav.settings", "the tab bar's Settings").frame
+        let last = require(lastTab, "the tab bar's last tab").frame
         let window = app.windows.firstMatch.frame
-        if abs(home.midY - settings.midY) > home.height / 2 || home.midY < window.midY {
-            throw XCTSkip("the tabs aren't a bar at the window's foot (Home at \(home), Settings at \(settings))")
+        if abs(home.midY - last.midY) > home.height / 2 || home.midY < window.midY {
+            throw XCTSkip("the tabs aren't a bar at the window's foot (Home at \(home), the last tab at \(last))")
         }
     }
 

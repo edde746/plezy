@@ -20,11 +20,11 @@ object NavigationTabs {
         }
 
     /**
-     * What a phone's bar leaves to its More menu among [visible]: Downloads and Settings while the destinations outnumber
-     * the bar's five places (Explore shown), else nothing.
+     * What a phone's bar leaves among [visible] to the menu of its last item, the running profile's: Settings, and
+     * Downloads too while the destinations outnumber the bar's places (Explore shown: four destinations and the profile).
      */
-    fun moreHeld(visible: List<TopLevelDestination>): List<TopLevelDestination> =
-        if (visible.size > 5) visible.filter { it == TopLevelDestination.DOWNLOADS || it == TopLevelDestination.SETTINGS } else emptyList()
+    fun profileMenuHeld(visible: List<TopLevelDestination>): List<TopLevelDestination> =
+        visible.filter { it == TopLevelDestination.SETTINGS || (it == TopLevelDestination.DOWNLOADS && visible.size > 5) }
 
     /** The destination to start on among [visible]: the [preferred] one while it shows, otherwise the first. */
     fun startup(visible: List<TopLevelDestination>, preferred: TopLevelDestination?): TopLevelDestination =

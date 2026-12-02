@@ -168,7 +168,7 @@ class HomeFocusTest {
 
     /**
      * Watch Together follows Live TV, then the libraries in the state's order, a namesake's server named after its
-     * title, then Home's other shortcuts, and the user menu still ends the row; a click on a library opens it.
+     * title, then Home's other shortcuts, Downloads ending the row; a click on a library opens it.
      */
     @Test
     fun watchTogetherAndTheLibrariesFollowLiveTvAndALibraryOpensOnClick() = runComposeUiTest {
@@ -186,8 +186,6 @@ class HomeFocusTest {
         onNodeWithText("Movies · Server B").assertIsFocused()
         key(Key.DirectionRight)
         onNodeWithText(DOWNLOADS).assertIsFocused()
-        key(Key.DirectionRight)
-        onNodeWithText(USER_MENU).assertIsFocused()
         onNodeWithText("Movies · Server B").performClick()
         assertEquals(listOf("b/movies"), opened)
     }
@@ -443,7 +441,6 @@ class HomeFocusTest {
                         item { PlezyChip(WATCH_TOGETHER, false, {}, Modifier.rememberFocus(memory, shortcutKey("watchTogether"))) }
                         libraryChips(LIBRARIES, memory) { opened += it }
                         item { PlezyChip(DOWNLOADS, false, {}, Modifier.rememberFocus(memory, shortcutKey("downloads"))) }
-                        item { PlezyChip(USER_MENU, false, {}, Modifier.rememberFocus(memory, shortcutKey("userMenu"))) }
                     }
                 }
                 ItemMenu(
@@ -467,7 +464,6 @@ class HomeFocusTest {
         const val WATCH_TOGETHER = "Watch Together"
         const val DOWNLOADS = "Downloads"
         const val VIEW_ALL = "View All"
-        const val USER_MENU = "maestro"
         val LIBRARIES = listOf(
             LibraryShortcutUi("a/movies", "Movies", "Server A", MediaKind.MOVIE),
             LibraryShortcutUi("a/shows", "Shows", null, MediaKind.SHOW),

@@ -97,6 +97,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -116,8 +117,6 @@ import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.LocalWindowSize
 import com.edde746.plezy.ui.adaptive.NavigationKind
 import com.edde746.plezy.ui.components.LocalOverlayOpeners
-import com.edde746.plezy.ui.components.PlezySheet
-import com.edde746.plezy.ui.components.SheetOption
 import com.edde746.plezy.ui.components.PlezySurface
 import com.edde746.plezy.ui.components.SystemBackHandler
 import com.edde746.plezy.ui.components.appArea
@@ -126,7 +125,6 @@ import com.edde746.plezy.ui.focus.focusEntry
 import com.edde746.plezy.ui.focus.isFocusVisible
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.libraries.libraryIcon
-import com.edde746.plezy.ui.player.MenuList
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.image.effectMillis
 import com.edde746.plezy.ui.probe.layoutProbe
@@ -190,7 +188,9 @@ private val ScrimFade = 24.dp
  * @param barLabels a phone's bar and rail show their labels under the icons (Show Navigation Bar Labels); without them
  *   the bar is [BarHeightWithoutLabels] high. The rail also drops them where they don't fit ([Rail]).
  * @param footer drawn at the bottom of the rail and the TV column (the running profile's avatar), given whether the TV
- *   column shows its labels; the bar has none (phones switch profiles from Settings).
+ *   column shows its labels.
+ * @param barProfile the phone bar's last item, the running profile and its menu ([BarProfile]); without one the bar holds
+ *   every destination.
  * @param railExtra one more item after the first destination in the rail and the TV column (music's Now Playing).
  * @param atRoot the current destination shows its root: Back steps to the navigation only there; on a pushed screen
  *   it pops the screen first.
@@ -209,6 +209,7 @@ fun NavigationScaffold(
     bottomAccessory: @Composable () -> Unit = {},
     atRoot: Boolean = true,
     footer: (@Composable (expanded: Boolean) -> Unit)? = null,
+    barProfile: BarProfile? = null,
     content: @Composable () -> Unit,
 ) {
     // The content keeps one call site whatever the layout, so neither hiding the chrome (entering the player) nor a
@@ -295,7 +296,7 @@ fun NavigationScaffold(
             }
             bottomAccessory()
             // The keyboard covers the bar, as it does the screen's foot: the screen keeps the room above the keyboard.
-            if (show && kind == NavigationKind.BAR && LocalKeyboardHeight.current() == 0) BottomBar(destinations, selected, libraryKind, onSelect, barLabels, Modifier)
+            if (show && kind == NavigationKind.BAR && LocalKeyboardHeight.current() == 0) BottomBar(destinations, selected, libraryKind, onSelect, barLabels, barProfile, Modifier)
         }
         if (side != null) {
             // Focus that sat on the navigation as an overlay opened goes to the screen as it closes.
@@ -487,11 +488,22 @@ fun Modifier.scrollEdge(shown: () -> Boolean): Modifier {
 internal val BarHeightWithoutLabels = 56.dp
 
 /**
+ * A phone bar's last item, the running profile: its [name] (cut short to the item's width) under its [avatar], drawn
+ * at the size given. Its pick opens [menu] at it (given the destinations the bar leaves to it, whether it is open, and
+ * its dismissal): the profile menu, which holds Settings and what the bar has no place for.
+ */
+class BarProfile(
+    val name: String,
+    val avatar: @Composable (size: Dp) -> Unit,
+    val menu: @Composable (held: List<TopLevelDestination>, open: Boolean, onDismiss: () -> Unit) -> Unit,
+)
+
+/**
  * The phone's bar: Material 3 Expressive's short navigation bar, icon over label ([labels]; icons alone in a 56 dp bar
  * without), a hairline above it. The labels take one size ([rememberLabelStyle]), each item an equal share of the width.
- * While the destinations outnumber its places, More ends the bar holding what it leaves ([NavigationTabs.moreHeld]):
- * its pick opens their menu, in the player's menu sheet, and More shows selected while one of them does. A destination
- * picked there goes through [onSelect] as a tab's pick does (the shown one picked again goes back to its root).
+ * With a [profile] the bar ends in its item, which leaves Settings, and Downloads while Explore shows, to its menu
+ * ([NavigationTabs.profileMenuHeld]): its pick opens the menu rather than showing a destination, and it shows selected
+ * while one of those destinations does. It reads as the profile's name and that it is the profile menu.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -501,6 +513,7 @@ private fun BottomBar(
     libraryKind: MediaKind?,
     onSelect: (TopLevelDestination) -> Unit,
     labels: Boolean,
+    profile: BarProfile?,
     modifier: Modifier,
 ) {
     val insets = ShortNavigationBarDefaults.windowInsets
@@ -509,11 +522,10 @@ private fun BottomBar(
         val density = LocalDensity.current
         val direction = LocalLayoutDirection.current
         val sides = with(density) { (insets.getLeft(density, direction) + insets.getRight(density, direction)).toDp() }
-        val held = NavigationTabs.moreHeld(destinations)
+        val held = if (profile != null) NavigationTabs.profileMenuHeld(destinations) else emptyList()
         val shown = destinations - held.toSet()
-        val more = T.navigation.more
-        val labelSize = rememberLabelStyle(shown.map { it.label } + listOfNotNull(more.takeIf { held.isNotEmpty() }), (maxWidth - sides) / (shown.size + if (held.isEmpty()) 0 else 1), tightenAtFloor = false).fontSize
-        var moreOpen by remember { mutableStateOf(false) }
+        // The profile's name doesn't size the set: a long one is cut short rather than shrinking every label.
+        val labelSize = rememberLabelStyle(shown.map { it.label }, (maxWidth - sides) / (shown.size + if (profile != null) 1 else 0), tightenAtFloor = false).fontSize
         Column {
             HorizontalDivider(color = PlezyColors.Hairline)
             ShortNavigationBar(
@@ -530,29 +542,25 @@ private fun BottomBar(
                     unselectedTextColor = PlezyColors.TextMuted,
                 )
                 for (destination in shown) {
-                    BarItem(destination.label, destination.icon(libraryKind), destination == selected, "nav.${destination.probeName}", labels, labelSize, colors) {
+                    BarItem(destination.label, { Icon(destination.icon(libraryKind), contentDescription = null) }, destination == selected, "nav.${destination.probeName}", labels, labelSize, colors) {
                         onSelect(destination)
                     }
                 }
-                if (held.isNotEmpty()) {
-                    BarItem(more, PlezyIcons.MoreHoriz, selected in held, "nav.more", labels, labelSize, colors) { moreOpen = true }
-                }
-            }
-        }
-        if (held.isNotEmpty()) {
-            PlezySheet(onDismiss = { moreOpen = false }, visible = moreOpen, probe = "nav.more.menu", label = more) {
-                MenuList(Modifier) {
-                    for (destination in held) {
-                        SheetOption(
-                            destination.label,
-                            onClick = {
-                                moreOpen = false
-                                onSelect(destination)
-                            },
-                            modifier = Modifier.layoutProbe("nav.more.${destination.probeName}"),
-                            selected = destination == selected,
-                            icon = destination.icon(libraryKind),
-                        )
+                if (profile != null) {
+                    var menuOpen by remember { mutableStateOf(false) }
+                    // The menu opens at the item: both in one box, which takes the item's place in the bar.
+                    Box(propagateMinConstraints = true) {
+                        BarItem(
+                            profile.name,
+                            { profile.avatar(BarIconSize) },
+                            selected in held,
+                            "nav.profile",
+                            labels,
+                            labelSize,
+                            colors,
+                            description = T.navigation.profileMenu(profile.name),
+                        ) { menuOpen = true }
+                        profile.menu(held, menuOpen) { menuOpen = false }
                     }
                 }
             }
@@ -560,32 +568,39 @@ private fun BottomBar(
     }
 }
 
-/** One of [BottomBar]'s items: its icon over its [label] ([labels]; else the icon alone, named [label]). */
+/**
+ * One of [BottomBar]'s items: its [icon] over its [label] ([labels]; else the icon alone, named [label]). The icon is
+ * never read out on its own (an avatar's initial): the item reads as [label], or as [description] where given.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BarItem(
     label: String,
-    icon: ImageVector,
+    icon: @Composable () -> Unit,
     selected: Boolean,
     probe: String,
     labels: Boolean,
     labelSize: TextUnit,
     colors: NavigationItemColors,
+    description: String? = null,
     onClick: () -> Unit,
 ) {
     ShortNavigationBarItem(
         selected = selected,
         onClick = onClick,
-        modifier = Modifier.layoutProbe(probe),
-        icon = { Icon(icon, contentDescription = if (labels) null else label) },
+        modifier = Modifier.layoutProbe(probe).then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier),
+        icon = { Box(Modifier.clearAndSetSemantics { if (!labels && description == null) contentDescription = label }) { icon() } },
         label = if (labels) {
-            { NavigationLabel(label, LocalTextStyle.current, labelSize) }
+            { Box(if (description != null) Modifier.clearAndSetSemantics {} else Modifier) { NavigationLabel(label, LocalTextStyle.current, labelSize) } }
         } else {
             null
         },
         colors = colors,
     )
 }
+
+/** A bar item's icon's side, Material's. */
+private val BarIconSize = 24.dp
 
 /** The on-screen keyboard's height in px over the window; the window's IME inset unless provided (tests). */
 internal val LocalKeyboardHeight = staticCompositionLocalOf<(@Composable () -> Int)> { { WindowInsets.ime.getBottom(LocalDensity.current) } }

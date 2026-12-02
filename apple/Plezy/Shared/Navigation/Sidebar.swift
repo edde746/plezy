@@ -247,7 +247,8 @@ struct ProfileHeader: View {
         .accessibilityIdentifier("nav.profile")
     }
 
-    private static func entry(_ action: UserMenuAction) -> (String, String) {
+    /// An action's identifier suffix and symbol, in each profile menu.
+    static func entry(_ action: UserMenuAction) -> (probe: String, symbol: String) {
         switch action {
         case .manageProfiles: ("manage", "person.2")
         case .settings: ("settings", "gearshape")

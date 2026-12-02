@@ -1007,7 +1007,11 @@ final class SettingsTourTests: PlezyUITestCase {
 
     /// Back to the hub: Settings picked again pops its stack.
     private func backToHub() {
+        #if os(iOS)
+        pickSettings()
+        #else
         pressNav(require("nav.settings", "the chrome's Settings"))
+        #endif
         require("settings.screen", "the hub")
         // The pop's animation ends before the next scroll or shot, with nothing to wait on.
         Thread.sleep(forTimeInterval: 1)

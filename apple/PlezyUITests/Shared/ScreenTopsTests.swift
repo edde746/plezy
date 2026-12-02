@@ -207,7 +207,7 @@ final class ScreenTopsTests: PlezyUITestCase {
     private func requireActionsWhereThePlatformPutsThem() {
         #if os(iOS)
         let tabs = require("nav.home", "the tabs").frame
-        let settings = require("nav.settings", "the tabs' Settings").frame
+        let settings = require(lastTab, "the tabs' last").frame
         guard abs(tabs.midX - settings.midX) < 1 else { return }
         let more = app.buttons.matching(NSPredicate(format: "label == %@", "Options")).firstMatch
         XCTAssertTrue(more.exists(within: 10), "Library's ⋯ shows")

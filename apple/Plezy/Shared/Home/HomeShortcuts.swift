@@ -8,8 +8,9 @@ import PlezyKit
 /// compact width, Apple TV; `libraries`: its kind's symbol, as the sidebar has it, its title and, beside a namesake on
 /// another server, its server's name; it opens the library in Libraries, `onOpenLibrary`), Downloads (the Downloads
 /// destination) where the device keeps them, Server Tasks where they show, Refresh on Apple TV (iPhone and iPad pull to
-/// refresh, and ⌘R refreshes wherever Home shows, `HomeView`), and the profile menu (`HomeUserMenu`) on iPhone and Apple
-/// TV (iPad and the Mac have it at the sidebar's foot). One line of chips (`ShortcutChip`) from the shelves' leading
+/// refresh, and ⌘R refreshes wherever Home shows, `HomeView`), and the profile menu (`HomeUserMenu`) on Apple TV and
+/// in an iPad window of compact width (iPhone's tab bar ends in the profile's tab; iPad and the Mac have it at the
+/// sidebar's foot). One line of chips (`ShortcutChip`) from the shelves' leading
 /// edge, scrolling sideways; on Apple TV a focus section that lands on its first chip (`firstKey`: Live TV, else Watch
 /// Together), so Down from Continue Watching and Up from the shelf under it reach it. The row
 /// shows whole, once `settled` (`HomeUiState.shortcutsSettled`,
@@ -82,8 +83,8 @@ struct HomeShortcuts: View {
                 #if os(tvOS)
                 ShortcutChip(title: T.shared.common.refresh, systemImage: "arrow.clockwise", id: "home.refresh", action: onRefresh)
                 HomeUserMenu(app: app)
-                #else
-                if formFactor == .compact { HomeUserMenu(app: app) }
+                #elseif os(iOS)
+                if formFactor == .compact, UIDevice.current.userInterfaceIdiom == .pad { HomeUserMenu(app: app) }
                 #endif
             }
             // The chips' glass (26 and later), one row of it, 8 pt apart.
@@ -139,8 +140,9 @@ struct HomeShortcuts: View {
     private static let wait = Duration.seconds(3)
 }
 
-/// The running profile's menu on Home where nothing else shows it (a shortcut chip on iPhone and Apple TV; iPad and the
-/// Mac have it at the sidebar's foot, `ProfileHeader`): the other profiles (a lock where a PIN guards one), then Manage
+/// The running profile's menu on Home where nothing else shows it (a shortcut chip on Apple TV and in an iPad window of
+/// compact width; iPhone has it on its tab bar's profile tab, iPad and the Mac at the sidebar's foot, `ProfileHeader`):
+/// the other profiles (a lock where a PIN guards one), then Manage
 /// profiles, Settings and Log out (`UserMenuStore`, which asks before logging out); off while a switch runs.
 /// Identifiers `home.userMenu`, its entries `home.userMenu.<i>` and `home.userMenu.<manage|settings|logout>`.
 struct HomeUserMenu: View {

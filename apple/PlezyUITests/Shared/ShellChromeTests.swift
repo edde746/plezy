@@ -212,16 +212,16 @@ final class ShellChromeTests: PlezyUITestCase {
     }
 
     /// The destinations' tabs (the bar's buttons, the Mac's sidebar rows) carry their identifiers and their names
-    /// (VoiceOver reads them) from launch, and again after the shell goes offline (Downloads and Settings alone) and comes
-    /// back online; each picked then shows its screen.
+    /// (VoiceOver reads them) from launch, and again after the shell goes offline (Downloads and Settings alone; on iPhone
+    /// the profile's tab, whose menu holds Settings) and comes back online; each picked then shows its screen.
     func testTabsKeepTheirNamesThroughOffline() throws {
         try launch()
         require("home.screen", timeout: 60, "Home")
         requireTabs("at launch")
         changeDevSetting("offline=true")
         require("offline.reconnect", timeout: 30, "the offline line")
-        let settings = require("nav.settings", timeout: 20, "Settings' tab while offline")
-        XCTAssertEqual(name(of: settings), "Settings", "Settings' tab keeps its name while offline")
+        let settings = require(settingsTab.id, timeout: 20, "Settings' tab while offline")
+        XCTAssertEqual(name(of: settings), settingsTab.name, "Settings' tab keeps its name while offline")
         let downloads = require("nav.downloads", timeout: 20, "Downloads' tab while offline")
         XCTAssertEqual(name(of: downloads), "Downloads", "Downloads' tab reads as Downloads while offline")
         XCTAssertFalse(element("nav.libraries").exists, "no Libraries tab while offline")
@@ -235,11 +235,11 @@ final class ShellChromeTests: PlezyUITestCase {
         shot("tabs back online")
     }
 
-    /// Home, Libraries, Downloads, Search and Settings' tabs, each with its identifier and its name; the Mac's sidebar has
-    /// no Libraries row online, its libraries standing for it. iPhone's bar holds the five, Search as its search tab: from
-    /// iOS 26 the round button past Settings.
+    /// Home, Libraries, Downloads, Search and Settings' tabs (on iPhone the profile's in Settings' place), each with its
+    /// identifier and its name; the Mac's sidebar has no Libraries row online, its libraries standing for it. iPhone's
+    /// bar holds the five, Search as its search tab: from iOS 26 the round button past the profile's.
     private func requireTabs(_ when: String) {
-        var tabs = [("nav.home", "Home"), ("nav.downloads", "Downloads"), ("nav.search", "Search"), ("nav.settings", "Settings")]
+        var tabs = [("nav.home", "Home"), ("nav.downloads", "Downloads"), ("nav.search", "Search"), settingsTab]
         #if os(macOS)
         XCTAssertFalse(element("nav.libraries").exists, "no Libraries row beside the libraries \(when)")
         #else
@@ -250,77 +250,137 @@ final class ShellChromeTests: PlezyUITestCase {
             XCTAssertEqual(self.name(of: tab), name, "\(id) reads as \(name) \(when)")
         }
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .phone {
+        if phone {
             XCTAssertEqual(app.tabBars.buttons.count, 5, "iPhone's bar holds five tabs \(when)")
+            XCTAssertFalse(element("nav.settings").exists, "no Settings tab on iPhone: the profile's menu holds it \(when)")
             if #available(iOS 26, *) {
-                let search = element("nav.search").frame, settings = element("nav.settings").frame
-                XCTAssertGreaterThan(search.minX, settings.maxX, "Search is the round button past Settings \(when)")
+                let search = element("nav.search").frame, profile = element("nav.profile").frame
+                XCTAssertGreaterThan(search.minX, profile.maxX, "Search is the round button past the profile's tab \(when)")
             }
         }
         #endif
     }
 
+    /// Settings' tab and the name it reads as: on iPhone the profile's tab, whose menu holds Settings.
+    private var settingsTab: (id: String, name: String) {
+        #if os(iOS)
+        if phone { return ("nav.profile", profileMenuName) }
+        #endif
+        return ("nav.settings", "Settings")
+    }
+
     #if os(iOS)
+    private var phone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+
+    /// What iPhone's profile tab reads as: the running profile's name (the local profile a dev session names after its
+    /// account, `PLEZY_DEV_SERVER`'s user) and that it is the profile menu.
+    private var profileMenuName: String {
+        let spec = (try? server()) ?? ""
+        let user = spec.split(separator: "=", maxSplits: 1).last?.split(separator: ":").first.map(String.init) ?? ""
+        return "\(user), profile menu"
+    }
+
     /// The fake Seerr (`PLEZY_SEERR_URL`, else the lab's), a run of its own: connected, it shows Explore.
     private let seerrUrl = "\(ProcessInfo.processInfo.environment["PLEZY_SEERR_URL"] ?? "http://192.168.0.15:28099")/run/\(UUID().uuidString)"
 
-    /// iPhone with Explore shown (a Seerr connected), six destinations: the bar holds Home, Libraries, Explore and More
-    /// beside Search; More opens a menu of Downloads and Settings, and each picked there shows with More the selected
-    /// tab, checked in the menu opened again. Without Explore the bar holds Downloads and Settings and no More.
-    func testExploreLeavesDownloadsAndSettingsToMore() throws {
-        guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("More is the iPhone's bar's") }
+    /// iPhone with Explore shown (a Seerr connected), six destinations: the bar holds Home, Libraries, Explore and the
+    /// profile's tab beside Search; its menu lists Downloads, then Settings, then the profiles and Log out, and each
+    /// destination picked there shows with the profile's tab selected, checked in the menu opened again. Without Explore
+    /// the bar holds Downloads and the menu Settings alone of the destinations.
+    func testExploreLeavesDownloadsAndSettingsToTheProfileMenu() throws {
+        guard phone else { throw XCTSkip("the profile's tab is iPhone's bar's") }
         try launch(extra: ["--dev-seerr", "maestro@plezy.test:maestro@\(seerrUrl)"])
         require("home.screen", timeout: 60, "Home")
         require("nav.explore", timeout: 30, "Explore's tab with a Seerr connected")
-        for (id, name) in [("nav.home", "Home"), ("nav.libraries", "Libraries"), ("nav.explore", "Explore"), ("nav.more", "More"), ("nav.search", "Search")] {
+        for (id, name) in [("nav.home", "Home"), ("nav.libraries", "Libraries"), ("nav.explore", "Explore"), ("nav.profile", profileMenuName), ("nav.search", "Search")] {
             XCTAssertEqual(self.name(of: require(id, "\(name)'s tab with Explore")), name, "\(id) reads as \(name)")
         }
         XCTAssertEqual(app.tabBars.buttons.count, 5, "the bar holds five tabs with Explore")
-        XCTAssertFalse(element("nav.downloads").exists, "no Downloads tab with Explore: More holds it")
-        XCTAssertFalse(element("nav.settings").exists, "no Settings tab with Explore: More holds it")
+        XCTAssertFalse(element("nav.downloads").exists, "no Downloads tab with Explore: the profile's menu holds it")
+        XCTAssertFalse(element("nav.settings").exists, "no Settings tab: the profile's menu holds it")
         if #available(iOS 26, *) {
-            XCTAssertGreaterThan(element("nav.search").frame.minX, element("nav.more").frame.maxX, "Search is the round button past More")
+            XCTAssertGreaterThan(element("nav.search").frame.minX, element("nav.profile").frame.maxX, "Search is the round button past the profile's tab")
         }
+        // The avatar's picture loads before the shot; nothing signals it.
+        sleep(3)
         shot("home with explore")
 
         for (label, screen) in [("Downloads", "downloads.screen"), ("Settings", "settings.screen")] {
-            hit(element("nav.more"))
-            let entry = moreEntry(label)
+            hit(element("nav.profile"))
+            let entry = menuEntry(label)
             if label == "Downloads" {
-                shot("more menu")
-                XCTAssertLessThan(entry.frame.minY, moreEntry("Settings").frame.minY, "Downloads lists above Settings, as in the bar's order")
+                shot("profile menu with explore")
+                XCTAssertLessThan(entry.frame.minY, menuEntry("Settings").frame.minY, "Downloads lists above Settings")
+                XCTAssertLessThan(menuEntry("Settings").frame.minY, menuEntry("Manage profiles").frame.minY, "Settings lists above the profiles")
+                XCTAssertLessThan(menuEntry("Manage profiles").frame.minY, menuEntry("Log out").frame.minY, "Log out lists last")
             }
             XCTAssertFalse(entry.isSelected, "\(label) isn't checked while it doesn't show")
             entry.tap()
-            require(screen, "More's \(label) shows \(screen)")
-            _ = waitUntil(5) { element("nav.more").isSelected }
-            XCTAssertTrue(element("nav.more").isSelected, "More is the selected tab while \(label) shows")
+            require(screen, "the profile menu's \(label) shows \(screen)")
+            _ = waitUntil(5) { element("nav.profile").isSelected }
+            XCTAssertTrue(element("nav.profile").isSelected, "the profile's tab is selected while \(label) shows")
             XCTAssertFalse(element("nav.home").isSelected, "Home isn't selected while \(label) shows")
-            shot("\(label.lowercased()) from more")
+            shot("\(label.lowercased()) from the profile menu")
         }
-        hit(element("nav.more"))
-        XCTAssertTrue(moreEntry("Settings").isSelected, "the menu opened again over Settings checks Settings")
-        XCTAssertFalse(moreEntry("Downloads").isSelected, "and not Downloads")
-        moreEntry("Downloads").tap()
+        hit(element("nav.profile"))
+        XCTAssertTrue(menuEntry("Settings").isSelected, "the menu opened again over Settings checks Settings")
+        XCTAssertFalse(menuEntry("Downloads").isSelected, "and not Downloads")
+        menuEntry("Downloads").tap()
         require("downloads.screen", "Downloads from the menu opened over Settings")
-        XCTAssertEqual(app.tabBars.buttons.count, 5, "the bar keeps its five tabs after More's menus")
+        XCTAssertEqual(app.tabBars.buttons.count, 5, "the bar keeps its five tabs after the profile's menus")
         pick("nav.home")
-        require("home.screen", "Home picked after More's destinations")
-        XCTAssertFalse(element("nav.more").isSelected, "More isn't selected while Home shows")
+        require("home.screen", "Home picked after the profile menu's destinations")
+        XCTAssertFalse(element("nav.profile").isSelected, "the profile's tab isn't selected while Home shows")
 
         try launch()
         require("home.screen", timeout: 60, "Home without Explore")
         requireTabs("without Explore")
-        XCTAssertFalse(element("nav.more").exists, "no More without Explore")
-        shot("home without explore")
+        hit(element("nav.profile"))
+        menuEntry("Settings")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label == 'Downloads' AND identifier == ''")).firstMatch.exists, "no Downloads in the menu without Explore")
+        shot("profile menu without explore")
     }
 
-    /// More's open menu's entry `label` (the system menu's entries carry no identifiers: not Home's Downloads shortcut,
-    /// which has one).
-    private func moreEntry(_ label: String) -> XCUIElement {
+    /// The open profile menu's entry `label` (the system menu's entries carry no identifiers: not Home's Downloads
+    /// shortcut, which has one).
+    @discardableResult
+    private func menuEntry(_ label: String) -> XCUIElement {
         let entry = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier == ''", label)).firstMatch
-        if !entry.exists(within: 5) { fail("More's menu has no entry '\(label)'") }
+        if !entry.exists(within: 5) { fail("the profile menu has no entry '\(label)'") }
         return entry
+    }
+
+    /// iPhone's profile tab in the dark theme and the light one, as the account of `PLEZY_DEV_SERVER` runs: its avatar
+    /// (the picture, else the initial) over the profile's name, read as the profile menu, unselected on Home; its pick
+    /// opens the profile menu (Settings, Manage profiles, Log out) over Home rather than a screen, and Settings picked
+    /// there shows Settings with the profile's tab selected.
+    func testProfileTabOpensTheProfileMenu() throws {
+        guard phone else { throw XCTSkip("the profile's tab is iPhone's bar's") }
+        for theme in ["dark", "light"] {
+            try launch(settings: ["theme_mode=\(theme)"])
+            require("home.screen", timeout: 60, "Home in the \(theme) theme")
+            let tab = require("nav.profile", timeout: 20, "the profile's tab in the \(theme) theme")
+            XCTAssertEqual(name(of: tab), profileMenuName, "the profile's tab reads as the profile menu in the \(theme) theme")
+            XCTAssertFalse(tab.isSelected, "the profile's tab isn't selected on Home in the \(theme) theme")
+            // The avatar's picture loads before the shot; nothing signals it.
+            sleep(3)
+            shot("home \(theme)")
+            hit(tab)
+            let settings = menuEntry("Settings")
+            menuEntry("Manage profiles")
+            menuEntry("Log out")
+            XCTAssertTrue(element("home.screen").exists, "Home still shows under the profile menu in the \(theme) theme")
+            XCTAssertFalse(element("nav.profile").isSelected, "the profile's pick doesn't select it in the \(theme) theme")
+            shot("profile menu \(theme)")
+            settings.tap()
+            require("settings.screen", "Settings from the profile menu in the \(theme) theme")
+            _ = waitUntil(5) { self.element("nav.profile").isSelected }
+            XCTAssertTrue(element("nav.profile").isSelected, "the profile's tab is selected on Settings in the \(theme) theme")
+            // Lets the tab's selection settle before the shot.
+            sleep(1)
+            shot("settings \(theme)")
+            app.terminate()
+        }
     }
     #endif
 
@@ -510,6 +570,13 @@ final class ShellChromeTests: PlezyUITestCase {
         if element("search.screen").exists, app.keyboards.count > 0 {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
             _ = waitUntil(3) { app.keyboards.count == 0 }
+        }
+        // iPhone's Settings is in the profile's tab's menu.
+        if id == "nav.settings", phone {
+            hit(element("nav.profile"))
+            menuEntry("Settings").tap()
+            sleep(1)
+            return
         }
         #endif
         hit(element(id))

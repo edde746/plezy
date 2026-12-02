@@ -34,11 +34,11 @@ class NavigationTabsTest {
     }
 
     @Test
-    fun aPhonesMoreHoldsDownloadsAndSettingsOnlyWhileExploreShows() {
-        assertEquals(listOf(DOWNLOADS, SETTINGS), NavigationTabs.moreHeld(NavigationTabs.visible(offline = false, hasExplore = true, downloads = true)))
-        assertEquals(emptyList(), NavigationTabs.moreHeld(NavigationTabs.visible(offline = false, hasExplore = false, downloads = true)))
-        assertEquals(emptyList(), NavigationTabs.moreHeld(NavigationTabs.visible(offline = false, hasExplore = true, downloads = false)))
-        assertEquals(emptyList(), NavigationTabs.moreHeld(NavigationTabs.visible(offline = true, hasExplore = true, downloads = true)))
+    fun aPhonesProfileMenuHoldsSettingsAndDownloadsOnlyWhileExploreShows() {
+        assertEquals(listOf(DOWNLOADS, SETTINGS), NavigationTabs.profileMenuHeld(NavigationTabs.visible(offline = false, hasExplore = true, downloads = true)))
+        assertEquals(listOf(SETTINGS), NavigationTabs.profileMenuHeld(NavigationTabs.visible(offline = false, hasExplore = false, downloads = true)))
+        assertEquals(listOf(SETTINGS), NavigationTabs.profileMenuHeld(NavigationTabs.visible(offline = false, hasExplore = true, downloads = false)))
+        assertEquals(listOf(SETTINGS), NavigationTabs.profileMenuHeld(NavigationTabs.visible(offline = true, hasExplore = true, downloads = true)))
     }
 
     @Test

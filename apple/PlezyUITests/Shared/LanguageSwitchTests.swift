@@ -32,11 +32,10 @@ final class LanguageSwitchTests: PlezyUITestCase {
         if text(beginningWith: "Recently Added in ").exists { fail("Home still shows an English 'Recently Added in …' row") }
         shot("german")
         #if !os(tvOS)
-        let settings = require("nav.settings", "the Settings destination")
         #if os(macOS)
-        settings.click()
+        require("nav.settings", "the Settings destination").click()
         #else
-        settings.tap()
+        pickSettings("Einstellungen")
         #endif
         require("settings.screen", timeout: 20, "Settings")
         #if os(macOS)

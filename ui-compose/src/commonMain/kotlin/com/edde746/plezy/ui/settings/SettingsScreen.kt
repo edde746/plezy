@@ -71,8 +71,6 @@ import com.edde746.plezy.presentation.settings.SettingsPageStore
 import com.edde746.plezy.presentation.settings.SettingsEmptyState
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
-import com.edde746.plezy.ui.adaptive.NavigationKind
-import com.edde746.plezy.ui.app.UserMenuNotices
 import com.edde746.plezy.ui.app.LocalPlezyPlatform
 import com.edde746.plezy.ui.app.SaveResult
 import com.edde746.plezy.ui.components.ButtonStyle
@@ -142,8 +140,6 @@ fun SettingsScreen(app: AppSession, route: Route, modifier: Modifier = Modifier)
             }
         }
         SupporterSheetHost(app)
-        // The hub's Log out asks first through the profile menu's confirmation, which a phone (no profile button) shows here.
-        if (page == SettingsPageId.HUB && LocalWindowLayout.current.navigation == NavigationKind.BAR) UserMenuNotices(app)
     }
 }
 

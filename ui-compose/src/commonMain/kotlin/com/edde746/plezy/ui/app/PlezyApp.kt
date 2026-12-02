@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -132,11 +134,14 @@ import com.edde746.plezy.ui.livetv.LiveTvScreen
 import com.edde746.plezy.ui.livetv.ShowScheduleScreen
 import com.edde746.plezy.ui.libraries.LibrariesDestination
 import com.edde746.plezy.ui.navigation.LocalStatusBarOverlap
+import com.edde746.plezy.ui.icons.PlezyIcons
+import com.edde746.plezy.ui.navigation.BarProfile
 import com.edde746.plezy.ui.navigation.NavigationScaffold
 import com.edde746.plezy.ui.navigation.statusBarOverlap
 import androidx.compose.foundation.layout.Column
 import com.edde746.plezy.ui.onboarding.OnboardingRoute
 import com.edde746.plezy.ui.onboarding.PinPrompt
+import com.edde746.plezy.ui.onboarding.ProfileAvatar
 import com.edde746.plezy.ui.player.PlayerRoute
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.trackers.LibraryFilterScreen
@@ -374,6 +379,7 @@ private fun ChromeContent(app: AppSession) {
         stacks.libraries,
         selectedLibrary,
     )?.kind
+    val profile = app.userMenu.state.collectAsState().value.active
     Box(Modifier.fillMaxSize().trackMenuAnchor(menuAnchor).then(backKeys).desktopShortcuts(app)) {
         // The navigation container hands Back on only at a stack's root.
         SystemBackHandler(enabled = backStack.size == 1) {
@@ -398,6 +404,13 @@ private fun ChromeContent(app: AppSession) {
             },
             atRoot = backStack.size == 1,
             footer = { expanded -> ProfileButton(app, shell.offline, expanded) },
+            barProfile = BarProfile(
+                name = profile?.name ?: T.profiles.sectionTitle,
+                avatar = { size ->
+                    if (profile != null) ProfileAvatar(profile.name, profile.avatarUrl, size, locked = false) else Icon(PlezyIcons.AccountCircle, contentDescription = null, Modifier.size(size))
+                },
+                menu = { held, open, onDismiss -> ProfileMenu(app, open, onDismiss, held, app.shell::select) },
+            ),
         ) {
             val lined = screen != Route.Player && screen != Route.NowPlaying
             val offlineLine = lined && shell.offline
