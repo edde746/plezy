@@ -187,6 +187,8 @@ class MpvPlayerEngine(
             // A GL vo's render target: what the display gets from it (EngineState.outputDynamicRange).
             "video-target-params" to PropertyFormat.String,
             "osd-dimensions" to PropertyFormat.String,
+            // The subtitle shown: whether the style's own place applies to it (SubtitleStyle.position).
+            "current-tracks/sub/codec" to PropertyFormat.String,
             // mpv-build's: vo_mediacodec cannot show the decoded frames and the video chain waits for a vo switch.
             "vo-format-rejected" to PropertyFormat.Flag,
         )
@@ -386,12 +388,14 @@ class MpvPlayerEngine(
     private var decoderMaxFps: Int? = null
 
     /**
-     * The latest subtitle style (the settings' until the player sets one), the controls' lift and the picture's frame
-     * in the subtitle plane (`osd-dimensions`), which `sub-pos` combines ([applySubtitlePosition]).
+     * The latest subtitle style (the settings' until the player sets one), the controls' lift, the picture's frame in
+     * the subtitle plane (`osd-dimensions`) and the shown subtitle's codec, which `sub-pos` combines
+     * ([applySubtitlePosition]).
      */
     private var subtitleStyle = SubtitleStyle.of(settings.subtitles)
     private var controlsLift = 0.0
     private var subtitleFrame = SubtitleFrame.SCREEN
+    private var subtitleCodec: String? = null
 
     /** mpv option -> the default it had before the cheap render tier replaced it; empty while the tier is off. */
     private val cheapRenderRestore = LinkedHashMap<String, String>()
@@ -792,7 +796,7 @@ class MpvPlayerEngine(
     /** `sub-pos` for the latest style and controls, in the screen with margins and in the picture without (executor). */
     private fun applySubtitlePosition() {
         val frame = if (subtitleMargins()) SubtitleFrame.SCREEN else subtitleFrame
-        player?.setAppProperty("sub-pos", subtitleStyle.position(controlsLift, frame).toString())
+        player?.setAppProperty("sub-pos", subtitleStyle.position(controlsLift, frame, subtitleCodec).toString())
     }
 
     override fun setVideoLayout(layout: VideoLayout) {
@@ -1896,6 +1900,15 @@ class MpvPlayerEngine(
                     submit("subtitle frame") {
                         if (frame != subtitleFrame) {
                             subtitleFrame = frame
+                            applySubtitlePosition()
+                        }
+                    }
+                }
+                "current-tracks/sub/codec" -> {
+                    val codec = change.string()
+                    submit("subtitle codec") {
+                        if (codec != subtitleCodec) {
+                            subtitleCodec = codec
                             applySubtitlePosition()
                         }
                     }

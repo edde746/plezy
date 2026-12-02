@@ -10,7 +10,8 @@ import UIKit
 /// - iPhone: paused, the controls stay up; played again, they hide on their timer.
 /// - iPhone: Previous past 3 s says it restarts the episode, and at the start (paused) plays the episode before.
 /// - iPhone, iPhone Duo and iPad: the picture is centred on the whole screen in every orientation, past the safe area.
-/// - iPhone: over a 2.39:1 picture a subtitle line stays above the controls, playing and paused, in either landscape.
+/// - iPhone: over a film a subtitle line (SRT or styled ASS) stays above the controls, playing and paused, in either
+///   landscape.
 /// - iPhone (the Duo's narrow landscape): the sleep timer's "Still watching?" card holds its texts whole, clear of the
 ///   centre transport.
 /// - iPhone: locked, a tap shows "Hold to unlock" on a dark pill that reads over the picture; a held finger unlocks.
@@ -313,13 +314,14 @@ final class PlayerBrokenTests: PlezyUITestCase {
         app.windows.allElementsBoundByIndex.map(\.frame).max { $0.width < $1.width } ?? .zero
     }
 
-    /// A phone in either landscape, a 2.39:1 film on a dark ground with one long yellow subtitle line throughout
-    /// (`PLEZY_SUB_URL`, played by `--url`): as the controls go and come up again, playing and paused, the line moves
-    /// down and then above the bottom controls' top (the title's over the timeline): its lowest yellow pixel, read from
-    /// the screen's pixels. Paused, each move is a redraw of the same frame.
+    /// A phone in either landscape, a film on a dark ground with one long yellow subtitle line throughout
+    /// (`PLEZY_SUB_URL`, played by `--url`: a 2.39:1 film with an SRT line, or a styled ASS track whose bottom line is
+    /// the yellow one and whose top sign stays where the file puts it): as the controls go and come up again, playing
+    /// and paused, the line moves down and then above the bottom controls' top (the title's over the timeline): its
+    /// lowest yellow pixel, read from the screen's pixels. Paused, each move is a redraw of the same frame.
     func testWideSubtitleStaysAboveTheControls() throws {
         guard let url = ProcessInfo.processInfo.environment["PLEZY_SUB_URL"], !url.isEmpty else {
-            throw XCTSkip("PLEZY_SUB_URL names a 2.39:1 film with a yellow subtitle line")
+            throw XCTSkip("PLEZY_SUB_URL names a film with a yellow subtitle line")
         }
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "a phone's landscape")
         addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
@@ -347,6 +349,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
                 // The line drawn without the controls before they come up.
                 sleep(1)
                 let resting = yellowBottom()
+                shot("\(state) controls down")
                 element("player.video").coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)).tap()
                 if !waitUntil(3, { self.state("controls") == "true" }) { fail("\(state): the controls didn't come up: \(stateReading)") }
                 // The lift reaches mpv and its next frame draws it.
