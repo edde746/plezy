@@ -96,9 +96,9 @@ internal val BackButtonSpace = 68.dp
 internal val WideLayoutWidth = 840.dp
 
 /**
- * On wide layouts: a movie's details' column, and a show's until its episodes reach [EpisodesMaxWidth], is at most this
- * wide; past that a show's details take the rest of the window. The details' text (the title, the metadata line, the
- * track status, the overview, the information) is at most this wide on every wide layout, so its lines stay readable.
+ * On wide layouts the details' text (the title, the metadata line, the track status, the overview, the information) is
+ * at most this wide, so its lines stay readable; a show's details' column is too until its episodes reach
+ * [EpisodesMaxWidth]. The rows (cast, extras, related hubs) fill the column.
  */
 private val InfoMaxWidth = 560.dp
 
@@ -262,9 +262,10 @@ internal fun RelatedHub(hub: HubUi, menus: Boolean, focus: FocusMemory, intents:
  * the page at the bottom. The details in a column on the left: the title, the metadata line, the ratings, the actions,
  * the track status, the overview, then the cast, the extras, the related hubs and the information; a show's season
  * chips and episode rows in a column on the right (at most [EpisodesMaxWidth], at the window's end), the backdrop
- * dimmed under them. A movie's column is at most [InfoMaxWidth]; a show's takes what the episodes leave, so nothing
- * but the gap lies between the two, its text still at most [InfoMaxWidth] while its rows fill it. A movie's details
- * start lower, under the backdrop's picture. While the item loads only the backdrop and the title show.
+ * dimmed under them. A movie's column runs to the window's end; a show's takes what the episodes leave, so nothing
+ * but the gap lies between the two. The text stays at most [InfoMaxWidth] wide while the rows fill the column, and the
+ * backdrop clears past the text. A movie's details start lower, under the backdrop's picture. While the item loads
+ * only the backdrop and the title show.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -279,6 +280,7 @@ internal fun WidePage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Focu
     // Past the episodes' cap a show's details take the rest.
     val infoWidth = if (series) usable - gap - paneWidth else baseWidth
     val textWidth = infoWidth.coerceAtMost(InfoMaxWidth)
+    val columnWidth = if (series) infoWidth else usable
     val top = BackButtonSpace
     val detailsTop = if (series) top else (height * 0.3f).coerceAtLeast(top)
     val box = DpSize(textWidth, WideLogoHeight)
@@ -291,7 +293,7 @@ internal fun WidePage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Focu
             Column(
                 Modifier
                     .padding(start = dimens.screenPadding - reach)
-                    .width(infoWidth + reach * 2)
+                    .width(columnWidth + reach * 2)
                     .fillMaxHeight()
                     .verticalScroll(scroll)
                     .padding(horizontal = reach)

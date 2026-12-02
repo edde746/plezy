@@ -31,11 +31,13 @@ import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
- * A show's detail on wide windows: past the width where the episodes stop growing, the details' column takes the rest,
- * so the space between it and the episodes stays the same, and its overview stays as wide as before. Drawn at a
- * density of 0.4 so the widest window fits the test's.
+ * The detail on wide windows. A show's: past the width where the episodes stop growing, the details' column takes the
+ * rest, so the space between it and the episodes stays the same, and its overview stays as wide as before. A movie's:
+ * the rows run to the window's end while the text stays at most 560 dp wide. Drawn at a density of 0.4 so the widest
+ * window fits the test's.
  */
 @OptIn(ExperimentalTestApi::class)
 class DetailWideLayoutTest {
@@ -55,6 +57,30 @@ class DetailWideLayoutTest {
         // Two pixels either way: at this density each of the layout's roundings can move an edge by a pixel (2.5 dp).
         assertEquals(narrower.space, wider.space, 2 / DENSITY, "the space between the details and the episodes")
         assertEquals(narrower.overview, wider.overview, 2 / DENSITY, "the overview's width")
+    }
+
+    @Test
+    fun aMoviesRowsRunToTheWindowsEndWhileItsTextStaysNarrow() = runComposeUiTest {
+        var width by mutableStateOf(1500.dp)
+        detail(DetailFixture.movie(tv = false)) { width }
+        val narrower = rows(width)
+
+        width = 2400.dp
+        waitForIdle()
+        val wider = rows(width)
+
+        for ((name, gap) in narrower) {
+            assertEquals(gap, wider.getValue(name), 2 / DENSITY, "the space between $name and the window's end")
+        }
+        for (name in listOf("detail.overview", "detail.info")) {
+            val text = checkNotNull(placed[name]) { "no $name in $placed" }.width / DENSITY
+            assertTrue(text <= 560 + 2 / DENSITY, "$name is $text dp wide")
+        }
+    }
+
+    /** In dp: the space between each of the movie's rows' ends and the window's end ([width]). */
+    private fun rows(width: Dp): Map<String, Float> = listOf("detail.cast", "detail.extras").associateWith { name ->
+        width.value - checkNotNull(placed[name]) { "no $name in $placed" }.right / DENSITY
     }
 
     /** In dp: the cast shelf's end, the episodes' start and the overview's width. */
