@@ -10,7 +10,9 @@ import com.edde746.plezy.app.SystemInputs
 import com.edde746.plezy.crash.StartupFailedException
 import com.edde746.plezy.crash.StartupPhase
 import com.edde746.plezy.data.db.PlezyDatabase
+import com.edde746.plezy.importer.openEarlierReleaseSqlite
 import com.edde746.plezy.secrets.MemorySecretStore
+import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.files.SystemTemporaryDirectory
@@ -91,6 +93,32 @@ class DatabaseMigrationTest {
     }
 
     @Test
+    fun anOlderDatabaseWhoseCommitsAreAllInItsLogIsCopiedWholeAndMigrates() {
+        val (unfolded, rows) = unfoldedDatabase(PlezyDatabase.Schema)
+
+        val migrated = unfolded.use(NextSchema()) { readEveryRow(it) to userVersion(it) }
+        assertRowsSurvive(rows, migrated.first)
+        assertEquals(PlezyDatabase.Schema.version + 1, migrated.second)
+
+        val restored = fileDatabase().also(databases::add)
+        copy(Path(unfolded.file.parent!!, "${unfolded.file.name}.v${PlezyDatabase.Schema.version}.bak"), restored.file)
+        restored.use(PlezyDatabase.Schema) {
+            assertEquals(PlezyDatabase.Schema.version, userVersion(it))
+            assertEquals(rows, readEveryRow(it))
+        }
+    }
+
+    @Test
+    fun aDatabaseALaterReleaseWroteIntoItsLogIsRefusedAndLeftAsItIs() {
+        val (unfolded, rows) = unfoldedDatabase(NextSchema())
+
+        val refused = assertFailsWith<DatabaseNewerThanAppException> { unfolded.use(PlezyDatabase.Schema) {} }
+        assertEquals(PlezyDatabase.Schema.version + 1, refused.stored)
+        assertEquals(PlezyDatabase.Schema.version, refused.supported)
+        unfolded.use(NextSchema()) { assertEquals(rows, readEveryRow(it)) }
+    }
+
+    @Test
     fun aDatabaseALaterReleaseWroteFailsTheStartAtTheDatabase() {
         val newer = fileDatabase().also(databases::add)
         newer.use(NextSchema()) {}
@@ -122,6 +150,30 @@ class DatabaseMigrationTest {
         } finally {
             driver.close()
         }
+    }
+
+    /**
+     * A database made by [schema] with one row in each table, and its rows, every page of it in its write-ahead log: its
+     * file is still the empty database SQLite wrote before the first commit, at version 0 (an app the system stopped
+     * before SQLite folded the log in). The log comes from a `VACUUM` in WAL mode, which writes every page to it.
+     */
+    private fun unfoldedDatabase(schema: SqlSchema<QueryResult.Value<Unit>>): Pair<FileDatabase, Rows> {
+        val folded = fileDatabase().also(databases::add)
+        folded.use(schema) { seedEveryTable(it) }
+        val rows = folded.use(schema) { readEveryRow(it) }
+        val unfolded = fileDatabase().also(databases::add)
+        SystemFileSystem.sink(unfolded.file).close()
+        openEarlierReleaseSqlite(unfolded.file.toString()).use { it.query("PRAGMA journal_mode = WAL") }
+        openEarlierReleaseSqlite(folded.file.toString()).use { db ->
+            db.execute("VACUUM")
+            copy(Path("${folded.file}-wal"), Path("${unfolded.file}-wal"))
+        }
+        assertEquals(0L, storedSchemaVersion(unfolded.file), "the file alone holds no version")
+        return unfolded to rows
+    }
+
+    private fun copy(from: Path, to: Path) {
+        SystemFileSystem.source(from).use { source -> SystemFileSystem.sink(to).buffered().use { it.transferFrom(source) } }
     }
 
     /**
