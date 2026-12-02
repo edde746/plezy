@@ -244,24 +244,23 @@ class DownloadManagerServiceReportsTest {
     }
 
     @Test
-    fun `a host that cannot be found fails for good instead of retrying`() = failsForGood(TaskException.Connection("UnknownHostException")) {
-        T.downloads.errorDownloadFailedWithReason(T.errors.reasonUnreachable)
-    }
+    fun `a host that cannot be found is retried instead of failing for good`() = retried(TaskException.Connection("UnknownHostException"))
 
     @Test
-    fun `a host that refuses the connection fails for good instead of retrying`() = failsForGood(TaskException.Connection("NSURLErrorDomain -1004")) {
-        T.downloads.errorDownloadFailedWithReason(T.errors.reasonUnreachable)
-    }
+    fun `a host that refuses the connection is retried instead of failing for good`() = retried(TaskException.Connection("NSURLErrorDomain -1004"))
 
     @Test
-    fun `a download that lost the network is retried`() = runTest {
+    fun `a download that lost the network is retried`() = retried(TaskException.Connection("NSURLErrorDomain -1009"))
+
+    /** A client resolves and retries come at once: the failure is queued again by now. */
+    private fun retried(exception: TaskException) = runTest {
         harness = DmsHarness.create()
         seed(DOWNLOADING, queued = true)
         val item = testMediaItem("item-1", MediaKind.MOVIE, "srv", title = "Movie")
         val client = SupplementaryBackend(item, { DownloadResolution("https://example.test/video") })
         started(harness.manager(clientResolver = { _, _ -> client }, downloader = downloader, autoRetryDelay = Duration.ZERO, queueProcessorOverride = {}))
 
-        report(TaskStatusUpdate(current, TaskStatus.FAILED, TaskException.Connection("NSURLErrorDomain -1009")))
+        report(TaskStatusUpdate(current, TaskStatus.FAILED, exception))
 
         assertEquals(QUEUED.code, row().status)
     }

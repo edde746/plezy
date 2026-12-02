@@ -24,8 +24,10 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * The one worker downloads run in ([DownloadScheduler] enqueues it): a foreground `dataSync` service with the
  * downloads' notification ([DownloadNotifications]) while tasks are under way, the transfers running in its coroutine
- * ([TransferHost.attach]). It ends once none has been under way for a moment; when tasks wait for the network then, it
- * ends as a retry, so WorkManager runs it again once its network constraint holds, starting the process if it has to.
+ * ([TransferHost.attach]). It ends once none has been under way for a moment; when tasks wait for the network or for
+ * their server then, it ends as a retry, so WorkManager runs it again after its backoff (30 s, doubling) once its
+ * network constraint holds, starting the process if it has to; each run first has the tasks waiting for their server
+ * try again ([AndroidDownloads.retryUnreachable]).
  * The system stopping it (the constraint gone, a time limit) cancels it: the transfers stop keeping their bytes, the
  * downloader queues them again, and they carry on in the next run.
  *
@@ -37,7 +39,10 @@ import kotlin.time.Duration.Companion.seconds
 internal class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val downloads = (applicationContext as PlezyApplication).downloads
-        withContext(Dispatchers.Main) { downloads.ensureInstalled() }
+        withContext(Dispatchers.Main) {
+            downloads.ensureInstalled()
+            downloads.retryUnreachable()
+        }
         // After a process start the downloader reads its tasks first (milliseconds): give it a moment to have work.
         if (withTimeoutOrNull(START_GRACE) { downloads.active.first { it } } == null) return end(downloads)
 

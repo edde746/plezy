@@ -274,6 +274,29 @@ class PlexClientHttpContractTest {
     }
 
     @Test
+    fun `a download queued on an endpoint the client has left goes to the current one`() = runTest {
+        val client = testPlexClient(
+            { request ->
+                if (request.url.host == "plex.example.com") throw ConnectTimeoutException("primary down")
+                jsonResponse(identity(TEST_SERVER_ID))
+            },
+            store,
+            baseUrl = "https://plex.example.com",
+            prioritizedEndpoints = listOf("https://plex.example.com", "https://plex-fallback.example.com"),
+        )
+        val queued = "https://plex.example.com/library/parts/7/1700000000/file.mkv?download=1"
+        assertEquals("$queued&X-Plex-Token=$TEST_TOKEN", client.authorizeDownloadUrl(queued))
+
+        client.getMachineIdentifier()
+
+        assertEquals(
+            "https://plex-fallback.example.com/library/parts/7/1700000000/file.mkv?download=1&X-Plex-Token=$TEST_TOKEN",
+            client.authorizeDownloadUrl(queued),
+        )
+        client.close()
+    }
+
+    @Test
     fun `a wrong machine candidate is skipped before one authenticated retry to a valid candidate`() = runTest {
         val events = mutableListOf<String>()
         val clientEvents = RecordingPlexClientEvents()

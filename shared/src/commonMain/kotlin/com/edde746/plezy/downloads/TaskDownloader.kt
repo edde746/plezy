@@ -51,9 +51,14 @@ import kotlin.time.TimeSource
  *   file once complete.
  * - **Failures:** a failed run is retried [DownloadTask.retries] times (`WAITING_TO_RETRY`, 2 s, 4 s, 8 s… apart),
  *   resuming; a 404 is `NOT_FOUND`; a volume too full fails at once with a storage-full message and its partial file
- *   deleted. A run the network or the platform stopped (Android's worker ending, the system stopping it) goes back to
- *   the queue, keeping its bytes when the task allows pausing: never `CANCELED`. `CANCELED` is reported for every
- *   cancel, the app's or the notification's.
+ *   deleted. A task whose server gave no answer through its retries while the network allows it (a name that doesn't
+ *   resolve, a refused connection, a timeout: the server is away, or the system holds back a background app's network)
+ *   doesn't fail: it waits, keeping its bytes and not counting as under way, until the network changes or
+ *   [retryUnreachable] (the app back in the foreground, Android's worker run again after WorkManager's backoff), then
+ *   resumes with its retries renewed. A task that fails keeps its partial file: [enqueue]d again under its id, it
+ *   continues from it; [deleteRecord] deletes it. A run the network or the platform stopped (Android's worker ending,
+ *   the system stopping it) goes back to the queue, keeping its bytes when the task allows pausing: never `CANCELED`.
+ *   `CANCELED` is reported for every cancel, the app's or the notification's.
  * - **Persistence:** every task and its last status and progress (its record) are kept in the database
  *   ([DownloadTaskRepository]); a task the last process left running is enqueued again by [rescheduleKilledTasks],
  *   after [resumeFromBackground] reattached what the platform still runs (Apple's background session). Tasks are kept
@@ -84,6 +89,10 @@ class TaskDownloader internal constructor(
     private val tasks = LinkedHashMap<String, StoredTask>()
     private val runs = mutableMapOf<String, Run>()
     private val retryWaits = mutableMapOf<String, Job>()
+
+    /** Enqueued tasks whose server gave no answer through their retries: they wait for [onNetwork] or [retryUnreachable]. */
+    private val unreachable = mutableSetOf<String>()
+
     private val persistedAt = mutableMapOf<String, TimeMark>()
     private var policy = RequireWiFi.AS_SET_BY_TASK
     private var nextSequence = 1L
@@ -147,15 +156,16 @@ class TaskDownloader internal constructor(
             Log.w(TAG) { "task ${task.taskId}: refused, its URL isn't http(s)" }
             return@onMain false
         }
+        val failed = existing?.takeIf { it.status == TaskStatus.FAILED }
         val stored = StoredTask(
             task = task.withoutCredentials(),
             status = TaskStatus.ENQUEUED,
-            progress = 0.0,
-            expectedFileSize = -1,
+            progress = failed?.progress ?: 0.0,
+            expectedFileSize = failed?.expectedFileSize ?: -1,
             exception = null,
             retriesRemaining = task.retries,
-            validator = null,
-            documentUri = null,
+            validator = failed?.validator,
+            documentUri = failed?.documentUri,
             sequence = nextSequence++,
         )
         tasks[task.taskId] = stored
@@ -173,10 +183,16 @@ class TaskDownloader internal constructor(
         tasks.values.map { TaskRecord(it.task, it.status, it.progress, it.expectedFileSize, it.exception) }
     }
 
-    /** Deletes [taskId]'s record; a task still under way keeps going, and its next update records it again. */
+    /**
+     * Deletes [taskId]'s record, and the partial file a failed task kept; a task still under way keeps going, and its
+     * next update records it again.
+     */
     override suspend fun deleteRecord(taskId: String) = onMain {
         val stored = tasks[taskId]
-        if (stored != null && stored.status.isFinal) tasks.remove(taskId)
+        if (stored != null && stored.status.isFinal) {
+            tasks.remove(taskId)
+            if (stored.status == TaskStatus.FAILED) withContext(io) { deletePart(stored) }
+        }
         store.delete(taskId)
     }
 
@@ -186,11 +202,22 @@ class TaskDownloader internal constructor(
     }
 
     override suspend fun pause(task: DownloadTask): Boolean = onMain {
-        val run = runs[task.taskId] ?: return@onMain false
-        if (!task.allowPause || run.reason != null) return@onMain false
+        if (!task.allowPause) return@onMain false
+        val run = runs[task.taskId] ?: return@onMain pauseWaiting(task.taskId)
+        if (run.reason != null) return@onMain false
         run.stop(StopReason.PAUSE)
         run.ended.await()
         tasks[task.taskId]?.status == TaskStatus.PAUSED
+    }
+
+    /** A task waiting to run (enqueued, waiting to retry or for its server) pauses where it is, keeping its bytes. */
+    private suspend fun pauseWaiting(id: String): Boolean {
+        val stored = tasks[id]?.takeIf { it.status == TaskStatus.ENQUEUED || it.status == TaskStatus.WAITING_TO_RETRY } ?: return false
+        retryWaits.remove(id)?.cancel()
+        unreachable -= id
+        report(update(stored.copy(status = TaskStatus.PAUSED)))
+        updateActive()
+        return true
     }
 
     override suspend fun resume(task: DownloadTask): Boolean = onMain {
@@ -213,7 +240,8 @@ class TaskDownloader internal constructor(
     }
 
     override suspend fun cleanUpOrphanedTempFiles(): Int = onMain {
-        val owned = tasks.values.filter { !it.status.isFinal }.map { tempName(it.task.taskId) }
+        // A failed task's partial file stays for its retry ([enqueue]).
+        val owned = tasks.values.filter { !it.status.isFinal || it.status == TaskStatus.FAILED }.map { tempName(it.task.taskId) }
         withContext(io) {
             fileSystem.listOrEmpty(Path(platform.tempDirectory))
                 .filter { file -> owned.none { file.name.startsWith(it) } }
@@ -266,11 +294,23 @@ class TaskDownloader internal constructor(
     override fun baseDirectoryPath(base: BaseDirectory): String = platform.baseDirectoryPath(base)
 
     /**
-     * Some task waits for the network (offline, or Wi-Fi only on a metered one) and none runs: Android's worker then
-     * ends asking to run again once its network constraint holds. Main thread.
+     * Some task waits for the network (offline, or Wi-Fi only on a metered one) or for its server and none runs:
+     * Android's worker then ends asking to run again, after WorkManager's backoff and once its network constraint holds.
+     * Main thread.
      */
     fun waitingForNetwork(): Boolean =
-        runs.isEmpty() && tasks.values.any { it.status == TaskStatus.ENQUEUED && !networkAllows(it.task) }
+        runs.isEmpty() && tasks.values.any { it.status == TaskStatus.ENQUEUED && (it.task.taskId in unreachable || !networkAllows(it.task)) }
+
+    /**
+     * The tasks waiting for their server try again now: the app came back to the foreground (its servers are probed
+     * again meanwhile), or Android's worker runs again after WorkManager's backoff.
+     */
+    suspend fun retryUnreachable() = withContext(main) {
+        if (unreachable.isEmpty()) return@withContext
+        Log.i(TAG) { "retrying ${unreachable.size} task(s) waiting for their server" }
+        unreachable.clear()
+        schedule()
+    }
 
     /** The task running now, for a notification's actions; null when none runs. Main thread. */
     fun runningTask(): DownloadTask? = runs.keys.firstOrNull()?.let { tasks[it]?.task }
@@ -293,6 +333,8 @@ class TaskDownloader internal constructor(
             val task = tasks[id]?.task ?: continue
             if (!networkAllows(task)) run.stop(StopReason.REQUEUE)
         }
+        // Another network may reach the server.
+        unreachable.clear()
         schedule()
     }
 
@@ -303,7 +345,7 @@ class TaskDownloader internal constructor(
             for (stored in tasks.values.sortedBy { it.sequence }) {
                 if (runs.size >= MAX_RUNNING) break
                 val id = stored.task.taskId
-                if (stored.status != TaskStatus.ENQUEUED || id in runs) continue
+                if (stored.status != TaskStatus.ENQUEUED || id in runs || id in unreachable) continue
                 val host = hostOf(stored.task.url)
                 if (hosts.count { it == host } >= MAX_PER_HOST || !networkAllows(stored.task)) continue
                 hosts += host
@@ -314,7 +356,9 @@ class TaskDownloader internal constructor(
     }
 
     private fun updateActive() {
-        val pending = tasks.values.filter { it.status == TaskStatus.ENQUEUED || it.status == TaskStatus.RUNNING || it.status == TaskStatus.WAITING_TO_RETRY }
+        val pending = tasks.values.filter {
+            (it.status == TaskStatus.ENQUEUED && it.task.taskId !in unreachable) || it.status == TaskStatus.RUNNING || it.status == TaskStatus.WAITING_TO_RETRY
+        }
         val now = pending.isNotEmpty() to (pending.isNotEmpty() && pending.all { needsWifi(it.task) })
         if (now == lastActive) return
         lastActive = now
@@ -466,7 +510,7 @@ class TaskDownloader internal constructor(
                 }
                 is TransferResult.Network -> {
                     Log.i(TAG) { "task $id: transfer failed (${result.kind})" }
-                    return if (networkAllows(task)) Outcome.Failed(TaskException.Connection(result.kind), retryable = true) else Outcome.Requeue
+                    return if (networkAllows(task)) Outcome.Failed(TaskException.Connection(result.kind), retryable = true, unanswered = true) else Outcome.Requeue
                 }
                 TransferResult.DiskFull -> return Outcome.Storage
                 TransferResult.WriteFailed ->
@@ -556,8 +600,15 @@ class TaskDownloader internal constructor(
             }
             return
         }
+        if (outcome.unanswered) {
+            // Away, not gone: it waits for another network, the app's return or Android's next worker run.
+            Log.i(TAG) { "task $id: its server gave no answer (${outcome.exception.description}); waiting for it" }
+            unreachable += id
+            report(update(stored.copy(status = TaskStatus.ENQUEUED, retriesRemaining = stored.task.retries, exception = null)))
+            return
+        }
+        // The partial file stays for a retry of the task ([enqueue]).
         Log.i(TAG) { "task $id failed: ${outcome.exception::class.simpleName} ${outcome.exception.description}" }
-        if (!stored.task.isDocumentTask) withContext(io) { deletePart(stored) }
         report(update(stored.copy(status = TaskStatus.FAILED, exception = outcome.exception)), outcome.httpStatus)
     }
 
@@ -568,6 +619,7 @@ class TaskDownloader internal constructor(
             return
         }
         retryWaits.remove(id)?.cancel()
+        unreachable -= id
         val stored = tasks[id]?.takeIf { !it.status.isFinal } ?: return
         cancelled(stored)
     }
@@ -730,7 +782,8 @@ class TaskDownloader internal constructor(
     private sealed interface Outcome {
         data class Complete(val bytes: Long) : Outcome
 
-        data class Failed(val exception: TaskException, val retryable: Boolean, val httpStatus: Int? = null) : Outcome
+        /** [unanswered]: the server gave no answer while the network allowed the task (a [TransferResult.Network]). */
+        data class Failed(val exception: TaskException, val retryable: Boolean, val httpStatus: Int? = null, val unanswered: Boolean = false) : Outcome
 
         data object NotFound : Outcome
 
