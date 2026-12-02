@@ -1,6 +1,7 @@
 package com.edde746.plezy.playback
 
 import com.edde746.plezy.data.settings.SubtitleAppearance
+import com.edde746.plezy.format.isImageSubtitleCodec
 import com.edde746.plezy.settings.AppSettings
 
 /**
@@ -18,11 +19,15 @@ import com.edde746.plezy.settings.AppSettings
  * @param backColor `sub-back-color`, `#AARRGGBB`: the box's colour at the background opacity.
  * @param box a box goes behind the text (`sub-border-style=background-box`): the background opacity isn't 0.
  * @param bold / [italic] `sub-bold`, `sub-italic`.
- * @param assOverride `sub-ass-override` (`no`, `yes`, `scale`, `force`, `strip`).
+ * @param assOverride the setting's `sub-ass-override` (`no`, `yes`, `scale`, `force`, `strip`); [properties] sends
+ *   `no` as `yes`.
  * @param subPos `sub-pos` without the player's controls: 100 is the bottom subtitles' own place, 0 the top, up to 150
  *   below it ([position] lifts them over the controls).
  * @param useMargins plain-text subtitles may sit in the bands around the picture (`sub-use-margins=yes`); an engine
  *   also lets them while the picture runs past the surface ([PlayerEngine.setVideoLayout]).
+ * @param font `sub-font`: the family plain-text subtitles are drawn in, the viewer's pick or the app's own
+ *   ([BUNDLED_SUBTITLE_FONT], which the engines keep as libass's fallback for the characters a font lacks). A
+ *   `sub-font` in the user's mpv.conf wins over it, as over every value here.
  */
 data class SubtitleStyle(
     val fontSize: Int,
@@ -36,13 +41,21 @@ data class SubtitleStyle(
     val assOverride: String,
     val subPos: Int,
     val useMargins: Boolean,
+    val font: String,
 ) {
     /**
      * The mpv properties of this style, as `name` to value; `sub-pos` is [position]'s and `sub-use-margins` the
      * engine's ([useMargins]). `sub-ass-video-aspect-override` gives styled subtitles the picture's aspect when the
      * player overrides it.
+     *
+     * An [assOverride] of `no` goes to mpv as `yes`: mpv ignores `sub-pos` for styled and image subtitles under `no`,
+     * so their bottom lines would stay under the player's controls. `yes` applies only the `--sub-ass-*` overrides,
+     * which the app leaves at mpv's defaults, so the file's styling is drawn as under `no`; libass then moves only its
+     * bottom lines without a position of their own, and signs, top lines and positioned events stay where the file
+     * puts them. [position] keeps them at the file's own place while the controls are hidden, as `no` did.
      */
     fun properties(): Map<String, String> = linkedMapOf(
+        "sub-font" to font,
         "sub-font-size" to fontSize.toString(),
         "sub-color" to color,
         "sub-outline-size" to outlineSize.toString(),
@@ -51,17 +64,20 @@ data class SubtitleStyle(
         "sub-italic" to yesNo(italic),
         "sub-back-color" to backColor,
         "sub-border-style" to if (box) BACKGROUND_BOX else OUTLINE,
-        "sub-ass-override" to assOverride,
+        "sub-ass-override" to if (assOverride == NO_OVERRIDE) "yes" else assOverride,
         "sub-ass-video-aspect-override" to "1",
     )
 
     /**
-     * mpv's `sub-pos`: [subPos] or, while the player's controls cover [controlsLift] of the surface's height from the
-     * bottom (`PlayerEngine.setSubtitleLift`), at least above the part of them over [frame], the frame mpv places the
-     * subtitles in ([SubtitleFrame.lift]). Every point under 100 lifts them by 1 % of the frame's height.
+     * mpv's `sub-pos` for the subtitle mpv shows in [codec] (`current-tracks/sub/codec`; null for none): [subPos] or,
+     * while the player's controls cover [controlsLift] of the surface's height from the bottom
+     * (`PlayerEngine.setSubtitleLift`), at least above the part of them over [frame], the frame mpv places the
+     * subtitles in ([SubtitleFrame.lift]). Every point under 100 lifts them by 1 % of the frame's height. Under an
+     * [assOverride] of `no` the setting's own place applies to plain-text subtitles only: styled (ASS/SSA) and image
+     * subtitles stay at the file's place (100) until the controls lift them.
      */
-    fun position(controlsLift: Double, frame: SubtitleFrame): Double {
-        val own = subPos.toDouble()
+    fun position(controlsLift: Double, frame: SubtitleFrame, codec: String?): Double {
+        val own = if (assOverride == NO_OVERRIDE && drawnAsTheFileStylesIt(codec)) 100.0 else subPos.toDouble()
         val clear = frame.lift(controlsLift)
         if (clear <= 0.0) return own
         return minOf(own, 100.0 * (1.0 - clear.coerceAtMost(1.0)))
@@ -88,6 +104,7 @@ data class SubtitleStyle(
                 assOverride = appearance.assOverride.name.lowercase(),
                 subPos = appearance.position.coerceIn(0, 150),
                 useMargins = appearance.useMargins,
+                font = appearance.font ?: BUNDLED_SUBTITLE_FONT,
             )
         }
 
@@ -104,6 +121,15 @@ data class SubtitleStyle(
         }
 
         private val HEX_COLOR = Regex("^[0-9A-F]{6}([0-9A-F]{2})?$")
+
+        private const val NO_OVERRIDE = "no"
+
+        /**
+         * mpv draws a subtitle in [codec] as the file has it, ASS/SSA or an image, rather than converting it to
+         * plain text styled by the settings.
+         */
+        private fun drawnAsTheFileStylesIt(codec: String?): Boolean =
+            codec?.lowercase().let { it == "ass" || it == "ssa" } || isImageSubtitleCodec(codec)
 
         private fun yesNo(value: Boolean) = if (value) "yes" else "no"
     }

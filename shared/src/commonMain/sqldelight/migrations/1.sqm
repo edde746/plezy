@@ -1,0 +1,2 @@
+-- Version 1 (the 3.0 betas) to 2: a sync rule keeps its picked version's signature, null on the rules a beta saved.
+ALTER TABLE sync_rules ADD COLUMN version_signature TEXT;

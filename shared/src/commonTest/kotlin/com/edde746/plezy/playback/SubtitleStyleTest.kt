@@ -7,6 +7,7 @@ import kotlin.test.assertEquals
 
 class SubtitleStyleTest {
     private val default = SubtitleAppearance.DEFAULT
+    private val srt = "subrip"
 
     private fun properties(appearance: SubtitleAppearance) = SubtitleStyle.of(appearance).properties()
 
@@ -14,6 +15,7 @@ class SubtitleStyleTest {
     fun theDefaultsAreThePlayersOwnStyleSettings() {
         assertEquals(
             mapOf(
+                "sub-font" to "Go Noto Current-Regular",
                 "sub-font-size" to "38",
                 "sub-color" to "#FFFFFF",
                 "sub-outline-size" to "3",
@@ -22,18 +24,19 @@ class SubtitleStyleTest {
                 "sub-italic" to "no",
                 "sub-back-color" to "#00000000",
                 "sub-border-style" to "outline-and-shadow",
-                "sub-ass-override" to "no",
+                "sub-ass-override" to "yes",
                 "sub-ass-video-aspect-override" to "1",
             ),
             properties(default),
         )
-        assertEquals(100.0, SubtitleStyle.DEFAULT.position(0.0, SubtitleFrame.SCREEN), "mpv's own place")
+        assertEquals(100.0, SubtitleStyle.DEFAULT.position(0.0, SubtitleFrame.SCREEN, srt), "mpv's own place")
         assertEquals(true, SubtitleStyle.DEFAULT.useMargins)
     }
 
     @Test
     fun theStoredValuesGoToMpvAsTheyAre() {
-        val style = properties(default.copy(fontSize = 55, borderSize = 0, bold = true, italic = true, assOverride = SubAssOverride.STRIP))
+        val style = properties(default.copy(fontSize = 55, borderSize = 0, bold = true, italic = true, assOverride = SubAssOverride.STRIP, font = "Georgia"))
+        assertEquals("Georgia", style["sub-font"])
         assertEquals("55", style["sub-font-size"])
         assertEquals("0", style["sub-outline-size"])
         assertEquals("yes", style["sub-bold"])
@@ -66,16 +69,38 @@ class SubtitleStyleTest {
     fun thePositionIsMpvsSubPosLiftedAboveTheControls() {
         val screen = SubtitleFrame.SCREEN
         val raised = SubtitleStyle.of(default.copy(position = 90))
-        assertEquals(90.0, raised.position(0.0, screen))
-        assertEquals(80.0, raised.position(0.2, screen), "controls above the line: above the controls")
-        assertEquals(90.0, raised.position(0.05, screen), "controls under the raised line: it stays")
-        assertEquals(90.0, raised.position(Double.NaN, screen), "no measured controls")
-        assertEquals(0.0, raised.position(1.5, screen), "never above the top")
+        assertEquals(90.0, raised.position(0.0, screen, srt))
+        assertEquals(80.0, raised.position(0.2, screen, srt), "controls above the line: above the controls")
+        assertEquals(90.0, raised.position(0.05, screen, srt), "controls under the raised line: it stays")
+        assertEquals(90.0, raised.position(Double.NaN, screen, srt), "no measured controls")
+        assertEquals(0.0, raised.position(1.5, screen, srt), "never above the top")
         val lowered = SubtitleStyle.of(default.copy(position = 130))
-        assertEquals(130.0, lowered.position(0.0, screen), "below their own place without controls")
-        assertEquals(75.0, lowered.position(0.25, screen), "above the controls while they show")
+        assertEquals(130.0, lowered.position(0.0, screen, srt), "below their own place without controls")
+        assertEquals(75.0, lowered.position(0.25, screen, srt), "above the controls while they show")
         assertEquals(150.0, SubtitleStyle.of(default.copy(position = 400)).subPos.toDouble(), "mpv's range")
-        assertEquals(75.0, SubtitleStyle.DEFAULT.position(0.25, screen))
+        assertEquals(75.0, SubtitleStyle.DEFAULT.position(0.25, screen, srt))
+    }
+
+    @Test
+    fun underNoOverrideStyledSubtitlesKeepTheFilesPlaceUntilTheControlsLiftThem() {
+        val screen = SubtitleFrame.SCREEN
+        val raised = SubtitleStyle.of(default.copy(position = 90))
+        assertEquals(100.0, raised.position(0.0, screen, "ass"), "the file's own place, as mpv drew it under no")
+        assertEquals(100.0, raised.position(0.0, screen, "SSA"))
+        assertEquals(100.0, raised.position(0.0, screen, "hdmv_pgs_subtitle"), "an image subtitle")
+        assertEquals(80.0, raised.position(0.2, screen, "ass"), "above the controls while they show")
+        assertEquals(95.0, raised.position(0.05, screen, "ass"), "lifted only as far as the controls reach")
+        assertEquals(90.0, raised.position(0.0, screen, "webvtt"), "plain text takes the setting's place")
+        assertEquals(90.0, raised.position(0.0, screen, null), "no subtitle shown")
+        val lowered = SubtitleStyle.of(default.copy(position = 130))
+        assertEquals(100.0, lowered.position(0.0, screen, "ass"))
+        assertEquals(75.0, lowered.position(0.25, screen, "ass"))
+        val overridden = SubtitleStyle.of(default.copy(position = 90, assOverride = SubAssOverride.YES))
+        assertEquals("yes", overridden.properties()["sub-ass-override"])
+        assertEquals(90.0, overridden.position(0.0, screen, "ass"), "the setting's place under yes, as in mpv")
+        val scaled = SubtitleStyle.of(default.copy(position = 90, assOverride = SubAssOverride.SCALE))
+        assertEquals("scale", scaled.properties()["sub-ass-override"])
+        assertEquals(90.0, scaled.position(0.0, screen, "hdmv_pgs_subtitle"))
     }
 
     @Test
@@ -84,18 +109,18 @@ class SubtitleStyleTest {
         // with a 1080 px band in its middle.
         val ipad = SubtitleFrame.picture(2064.0, 258.0, 258.0)
         val phone = SubtitleFrame.picture(2400.0, 660.0, 660.0)
-        assertEquals(100.0, SubtitleStyle.DEFAULT.position(0.12, ipad), "controls in the band below: no jump")
-        assertEquals(100.0, SubtitleStyle.DEFAULT.position(0.25, phone), "controls in the band below: no jump")
+        assertEquals(100.0, SubtitleStyle.DEFAULT.position(0.12, ipad, srt), "controls in the band below: no jump")
+        assertEquals(100.0, SubtitleStyle.DEFAULT.position(0.25, phone, "ass"), "controls in the band below: no jump")
         // Controls reaching 361.2 px up cover the picture's bottom 103.2 px: a fifteenth of its 1548 px.
         assertEquals(1.0 / 15, ipad.lift(0.175), 1e-9)
-        assertEquals(100.0 * (1 - 1.0 / 15), SubtitleStyle.DEFAULT.position(0.175, ipad), 1e-9)
+        assertEquals(100.0 * (1 - 1.0 / 15), SubtitleStyle.DEFAULT.position(0.175, ipad, srt), 1e-9)
         // A picture filling the height (a phone in landscape): the controls' share as on the screen.
         val filled = SubtitleFrame.picture(1080.0, 0.0, 0.0)
-        assertEquals(SubtitleStyle.DEFAULT.position(0.25, SubtitleFrame.SCREEN), SubtitleStyle.DEFAULT.position(0.25, filled))
+        assertEquals(SubtitleStyle.DEFAULT.position(0.25, SubtitleFrame.SCREEN, srt), SubtitleStyle.DEFAULT.position(0.25, filled, srt))
         val raised = SubtitleStyle.of(default.copy(position = 90))
-        assertEquals(90.0, raised.position(0.12, ipad), "controls in the band: the style's place")
-        assertEquals(90.0, raised.position(0.175, ipad), "a fifteenth is less than the style's tenth")
-        assertEquals(80.0, raised.position(0.2, filled), "controls over a fifth of the picture: above them")
+        assertEquals(90.0, raised.position(0.12, ipad, srt), "controls in the band: the style's place")
+        assertEquals(90.0, raised.position(0.175, ipad, srt), "a fifteenth is less than the style's tenth")
+        assertEquals(80.0, raised.position(0.2, filled, srt), "controls over a fifth of the picture: above them")
     }
 
     @Test
@@ -104,7 +129,7 @@ class SubtitleStyleTest {
         // share of the shorter picture.
         val topOnly = SubtitleFrame.picture(2000.0, 500.0, 0.0)
         assertEquals(0.2 / 1.5, topOnly.lift(0.1), 1e-9)
-        assertEquals(100.0 * (1 - 0.2 / 1.5), SubtitleStyle.DEFAULT.position(0.1, topOnly), 1e-9)
+        assertEquals(100.0 * (1 - 0.2 / 1.5), SubtitleStyle.DEFAULT.position(0.1, topOnly, srt), 1e-9)
         // A picture zoomed past the surface's bottom edge (negative band): its bottom 100 px are off the surface.
         assertEquals(0.3, SubtitleFrame.picture(1000.0, -100.0, -100.0).lift(0.26), 1e-9)
         // No output size yet: the whole surface.

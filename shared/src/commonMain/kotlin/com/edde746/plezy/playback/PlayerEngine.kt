@@ -42,13 +42,16 @@ interface PlayerEngine {
     /**
      * Keeps bottom subtitles clear of the player's controls while they cover [fraction] (0–1) of the video surface's
      * height from its bottom edge; 0 puts them back in the place the subtitle style gives them. mpv: `sub-pos` =
-     * [SubtitleStyle.position] of the latest style ([setSubtitleStyle]; [SubtitleStyle.DEFAULT] before one) in the
-     * frame the engine has mpv place text subtitles in ([SubtitleFrame]): the whole surface, where they move up by
-     * [fraction] of it, or the picture (`sub-use-margins=no`), where they move up by the part of the controls over the
-     * picture, from mpv's `osd-dimensions` (nothing while the controls stay in the band below it), again whenever those
-     * change (a rotation, a resize, another file). The style may lift them further. `sub-pos` moves text and image
-     * subtitles (the latter, and ASS files, by a share of the picture's height; lines an ASS file positions itself
-     * stay). The player store calls it as its controls come and go (`PlayerStore.onControlsHeightChanged`).
+     * [SubtitleStyle.position] of the latest style ([setSubtitleStyle]; [SubtitleStyle.DEFAULT] before one) for the
+     * subtitle shown (`current-tracks/sub/codec`) in the frame the engine has mpv place text subtitles in
+     * ([SubtitleFrame]): the whole surface, where they move up by [fraction] of it, or the picture
+     * (`sub-use-margins=no`), where they move up by the part of the controls over the picture, from mpv's
+     * `osd-dimensions` (nothing while the controls stay in the band below it), again whenever those or the subtitle
+     * change (a rotation, a resize, another file or track). The style may lift them further. `sub-pos` moves text,
+     * ASS and image subtitles (the latter two by a share of the picture's height; ASS lines with a position of their
+     * own, signs and top lines stay; [SubtitleStyle.properties] keeps mpv's `sub-ass-override` from `no`, under which
+     * mpv would move neither). The player store calls it as its controls come and go
+     * (`PlayerStore.onControlsHeightChanged`).
      */
     fun setSubtitleLift(fraction: Double)
 

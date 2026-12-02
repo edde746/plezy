@@ -864,10 +864,11 @@ final class PlayerSheetsTests: PlezyUITestCase {
         if !waitUntil(3, { delay() != before }) { fail("\(sync)'s + left the delay at \(before)") }
         shot("\(name) sync stepped")
         #if os(iOS)
-        // The delay in seconds: "+0.05 s", "−1.2 s".
+        // The delay in seconds: "0.05 s later", "1.2 s earlier".
         func seconds() -> Double {
-            let text = delay().replacingOccurrences(of: "\u{2212}", with: "-")
-            return Double(text.filter { $0.isNumber || $0 == "." || $0 == "-" }) ?? .nan
+            let text = delay()
+            let value = Double(text.filter { $0.isNumber || $0 == "." }) ?? .nan
+            return text.contains("earlier") ? -value : value
         }
         let stepped = seconds()
         // Held 1.6 s: a second at 0.5 s and every 0.2 s after, some 6; one step would be hundredths. Not on the Mac yet:

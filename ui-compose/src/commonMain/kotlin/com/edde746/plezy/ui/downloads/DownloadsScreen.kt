@@ -699,7 +699,10 @@ private fun TabContent(tab: DownloadsTab, content: DownloadsContent, card: (Medi
     }
 }
 
-/** Titles as the grid (or the list, per the view setting); [extra] adds section headers and their cards. */
+/**
+ * Titles as the grid (or the list, per the view setting), its cells sized for the first card's shape (an episode's
+ * 16:9 still, else a poster); [extra] adds section headers and their cards.
+ */
 @Composable
 private fun DownloadsGrid(
     items: List<MediaItem>,
@@ -718,7 +721,7 @@ private fun DownloadsGrid(
         return
     }
     LazyVerticalGrid(
-        columns = mediaGridCells(CardShape.POSTER, appearance),
+        columns = mediaGridCells(items.firstOrNull()?.let { card(it).shape } ?: CardShape.POSTER, appearance),
         state = rememberHeaderGridState(),
         contentPadding = padding,
         horizontalArrangement = Arrangement.spacedBy(LocalPlezyDimens.current.gutter),

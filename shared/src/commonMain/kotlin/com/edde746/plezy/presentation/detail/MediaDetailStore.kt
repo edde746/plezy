@@ -112,7 +112,7 @@ class DetailDeps(
     /** The season tabs show the seasons' posters (the setting). */
     val seasonPostersOnTabs: () -> Boolean = { false },
     /** The global key of the server item playing now ([com.edde746.plezy.app.AppSession.playingKey]); null while none is. */
-    val playingKey: () -> String? = { null },
+    val playingKey: StateFlow<String?> = MutableStateFlow(null),
     /**
      * Tells the navigation the library (its global key) the route's item belongs to, once the item is loaded
      * ([com.edde746.plezy.presentation.navigation.PlezyNavigator.placeIn]).
@@ -242,6 +242,12 @@ class MediaDetailStore(
     private var episodeDownloadsJob: Job? = null
     private var reloadJob: Job? = null
 
+    /**
+     * The global key of the item playing that turned watched as it played (its crossing): the server's on-deck moves
+     * on only as that playback ends, whose last report brings no event once watched, so the screen reads again then.
+     */
+    private var markedWhilePlaying: String? = null
+
     /** A deep link's episode is still being paged to: the selected list loads its next pages until it shows. */
     private var pagingToInitialEpisode = route.initialEpisodeId != null && !deps.tv
 
@@ -286,6 +292,13 @@ class MediaDetailStore(
             // Every row resolves against the session's watch state as it renders: a mark made anywhere shows at once.
             scope.launch { deps.watchState.changes.collect { if (item != null) render() } }
             scope.launch { deps.edited.collect(::onEdited) }
+            scope.launch {
+                deps.playingKey.collect { key ->
+                    if (markedWhilePlaying == null || markedWhilePlaying == key) return@collect
+                    markedWhilePlaying = null
+                    reload()
+                }
+            }
             deps.currentQuality?.let { lookup ->
                 scope.launch {
                     currentQuality = bestEffort("current quality") { lookup() } ?: return@launch
@@ -869,9 +882,10 @@ class MediaDetailStore(
         render()
         if (event.changeType == WatchStateChangeType.PROGRESS_UPDATE) {
             // Progress the server took for an item no longer playing: that playback's last report.
-            if (event.serverAcknowledged && deps.playingKey() != event.globalKey) reload()
+            if (event.serverAcknowledged && deps.playingKey.value != event.globalKey) reload()
             return
         }
+        if (event.globalKey == deps.playingKey.value) markedWhilePlaying = event.globalKey
         // The server's own counts and on-deck move with a mark: fetch them, keeping the seasons and episodes as they are.
         refreshItem()
         when {

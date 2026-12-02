@@ -6,17 +6,17 @@ import XCTest
 ///
 /// For a Jellyfin `--dev-server` (`jellyfin=<user>:<password>@<url>`) and a `--dev-play` naming that kind and an item
 /// id (`jellyfin:<32 hex digits>`); other servers and plays by title are left as they are. The class's first launch of
-/// the item reads its state (`UserData`) and clears its resume point, so the class starts at the item's start
-/// whatever other runs left (a player test resumed at 70 s has 20 s to play); its later tests find the item as the
-/// last one left it. The class's teardown (`PlezyUITestCase.tearDown()`) stops the app, so that no progress report of
-/// its comes after, and writes each state back.
+/// the item reads its state (`UserData`) and sets its resume point to the launch's start (the item's start unless the
+/// test names another), so the class starts there whatever other runs left (a player test resumed at 70 s has 20 s to
+/// play); its later tests find the item as the last one left it. The class's teardown (`PlezyUITestCase.tearDown()`)
+/// stops the app, so that no progress report of its comes after, and writes each state back.
 @MainActor
 enum WatchStateRestore {
     /// The items whose state goes back as the class ends: the server, signed in, and the state to write.
     private static var pending: [String: (server: Server, state: Data)] = [:]
 
-    /// Keeps the state of the item `arguments` play; the failure to report, if any.
-    static func keep(_ arguments: [String]) -> String? {
+    /// Keeps the state of the item `arguments` play, its resume point set to `seconds`; the failure to report, if any.
+    static func keep(_ arguments: [String], from seconds: Int = 0) -> String? {
         guard let spec = value(after: "--dev-server", in: arguments), spec.hasPrefix("jellyfin="),
               let play = value(after: "--dev-play", in: arguments)?.removingPercentEncoding,
               play.hasPrefix("jellyfin:") else { return nil }
@@ -31,12 +31,17 @@ enum WatchStateRestore {
         ]
         if let date = state["LastPlayedDate"] { restored["LastPlayedDate"] = date }
         guard let body = try? JSONSerialization.data(withJSONObject: restored),
-              let start = try? JSONSerialization.data(withJSONObject: ["PlaybackPositionTicks": 0, "Played": false]) else {
+              let start = try? JSONSerialization.data(withJSONObject: ["PlaybackPositionTicks": seconds * 10_000_000, "Played": false]) else {
             return "no JSON for \(state)"
         }
-        guard server.setUserData(item, start) else { return "clearing the resume point of \(item) failed" }
+        guard server.setUserData(item, start) else { return "setting the resume point of \(item) failed" }
         pending[item] = (server, body)
         return nil
+    }
+
+    /// The test server's watch state (`UserData`) of `item`, kept by `keep`, as it is now; nil when it can't be read.
+    static func current(_ item: String) -> [String: Any]? {
+        pending[item]?.server.userData(item)
     }
 
     /// Stops the app and writes every kept state back; the failures to report.

@@ -954,7 +954,20 @@
     "italic": "Italic",
     "renderResolution": "Render Resolution",
     "renderResolutionScreen": "Screen",
-    "renderResolutionVideo": "Video"
+    "renderResolutionVideo": "Video",
+    "font": "Font",
+    "fontDefault": "Default",
+    "fontDefaultDescription": "The app's own font, which covers every language",
+    "systemFonts": "System Fonts",
+    "importedFonts": "Imported Fonts",
+    "addFontFile": "Add Font File…",
+    "addFontFileDescription": "A TrueType or OpenType file (.ttf, .otf), copied into the app",
+    "removeFont": "Delete ${name}",
+    "removeFontTitle": "Delete Font?",
+    "removeFontMessage": "${name} is deleted from the app. Subtitles set in it go back to the default font.",
+    "notAFont": "This file isn't a TrueType or OpenType font",
+    "fontMissing": "Not on this device",
+    "fontFootnote": "Characters a font lacks, such as Chinese, Japanese or Korean, are drawn in the default font."
   },
   "mpvConfig": {
     "title": "mpv.conf",
@@ -2434,7 +2447,9 @@
     "format": {
       "seconds": "${value} s",
       "positive": "+${value}",
-      "negative": "−${value}"
+      "negative": "−${value}",
+      "later": "${value} later",
+      "earlier": "${value} earlier"
     },
     "speed": {
       "normal": "Normal",

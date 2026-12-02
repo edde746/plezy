@@ -24,6 +24,9 @@ struct PosterCard: View {
     var onOpen: (() -> Void)?
     var menu: [ItemMenuEntry] = []
     var onMenu: (() -> Void)?
+    /// iOS: false where the card's container shows its context menu and opens it for a controller itself
+    /// (`mediaMenuTrigger`'s `systemMenu`, `opener`).
+    var systemMenu = true
     /// Where the card sits in a grid ("Row 2 of 5, column 3 of 4"), read after its state.
     var position: String?
 
@@ -63,9 +66,15 @@ struct PosterCard: View {
             .background { FocusReporter(focused: $focused) }
             #endif
         if let onOpen {
-            // The artwork named too: on Apple TV the button the focus engine reports is the system's, named by its
-            // content, inside the element the modifiers below make.
-            Button(action: onOpen) { artwork.accessibilityElement(children: .ignore).accessibilityLabel(card.title) }
+            Button(action: onOpen) {
+                #if os(tvOS)
+                // The artwork named too: on Apple TV the button the focus engine reports is the system's, named by its
+                // content, inside the element the modifiers below make.
+                artwork.accessibilityElement(children: .ignore).accessibilityLabel(card.title)
+                #else
+                artwork
+                #endif
+            }
                 .cardButtonStyle(circular: card.placeholder.circular)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(card.title)
@@ -74,7 +83,7 @@ struct PosterCard: View {
                 .viewDetailsAction(card.titleLink, open: openRoute)
                 .cardFocus(focus)
                 .itemMenu(entries: menu, probe: "card.\(card.id).menu")
-                .mediaMenuTrigger(onMenu, item: card)
+                .mediaMenuTrigger(onMenu, item: card, opener: systemMenu, systemMenu: systemMenu)
         } else {
             artwork
                 #if os(tvOS)
@@ -100,29 +109,33 @@ struct PosterCard: View {
     private var captionLabel: some View {
         let lines = dynamicTypeSize.isAccessibilitySize ? 2 : 1
         let titleLimit = max(lines, titleLines)
+        let titleText = title(lines: titleLimit)
+            .font(Self.titleFont)
+            .foregroundStyle(Palette.onBackground)
+            .lineLimit(titleLimit, reservesSpace: true)
         return VStack(alignment: .leading, spacing: 2) {
-            title(lines: titleLimit)
-                .font(Self.titleFont)
-                .foregroundStyle(Palette.onBackground)
-                .lineLimit(titleLimit, reservesSpace: true)
-                .background(alignment: .topLeading) {
-                    if widensToWords {
-                        ZStack(alignment: .leading) {
-                            ForEach(Array(card.title.split(whereSeparator: \.isWhitespace).enumerated()), id: \.offset) { _, word in
-                                Text(word).font(Self.titleFont).fixedSize()
-                            }
+            if widensToWords {
+                titleText.background(alignment: .topLeading) {
+                    ZStack(alignment: .leading) {
+                        ForEach(Array(card.title.split(whereSeparator: \.isWhitespace).enumerated()), id: \.offset) { _, word in
+                            Text(word).font(Self.titleFont).fixedSize()
                         }
-                        .fixedSize()
-                        .hidden()
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { wordWidth = $0 }
                     }
+                    .fixedSize()
+                    .hidden()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { wordWidth = $0 }
                 }
+            } else {
+                titleText
+            }
             LinkedCaption(text: card.caption ?? " ", link: card.captionLink)
                 .font(.caption)
                 .foregroundStyle(Palette.onSurfaceVariant)
                 .lineLimit(lines, reservesSpace: true)
         }
+        #if os(tvOS)
         .opacity(showsCaption ? 1 : 0)
+        #endif
         .accessibilityHidden(true)
     }
 
@@ -149,13 +162,11 @@ struct PosterCard: View {
         #endif
     }
 
+    #if os(tvOS)
     private var showsCaption: Bool {
-        #if os(tvOS)
         caption || focused
-        #else
-        caption
-        #endif
     }
+    #endif
 
     /// Between the artwork and its caption in a row of cards (a shelf, a detail's row): 2, whatever the grid spacing
     /// (a grid's follows it: `GridCells.titleGap`); on tvOS the focused card lifts and grows, and the caption stays
@@ -330,42 +341,60 @@ struct CardArtwork: View {
             }
         }
         .frame(width: size.width, height: size.height)
-        .overlay(alignment: .topLeading) {
-            if !card.qualityLabels.isEmpty, !card.placeholder.circular {
-                // Hidden: the card's value says them.
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(card.qualityLabels.prefix(3), id: \.self) { BadgeView(text: $0) }
-                }
+        // One overlay for the marks a card may have, most cards none: each the artwork's size, its mark at its corner.
+        .overlay { CardMarks(card: card) }
+    }
+}
+
+/// The marks on a card's artwork (`CardArtwork`, the library grid's `PosterCell`), each the artwork's size with its
+/// mark at its corner: the quality labels down the leading corner, the watched check or the unwatched count at the
+/// trailing one, the progress along the foot.
+struct CardMarks: View {
+    let card: MediaCardUi
+
+    /// The card has a mark to show.
+    static func shows(_ card: MediaCardUi) -> Bool {
+        (!card.qualityLabels.isEmpty && !card.placeholder.circular) || (card.unwatchedLabel != nil && !card.watched) || card.watched
+            || card.progress != nil
+    }
+
+    var body: some View {
+        if !card.qualityLabels.isEmpty, !card.placeholder.circular {
+            // Hidden: the card's value says them.
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(card.qualityLabels.prefix(3), id: \.self) { BadgeView(text: $0) }
+            }
+            .padding(6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .accessibilityHidden(true)
+        }
+        if let label = card.unwatchedLabel, !card.watched {
+            BadgeView(text: label, emphasis: .strong)
                 .padding(6)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .accessibilityHidden(true)
-            }
+        } else if card.watched, card.progress == nil {
+            // Hidden: SwiftUI names a checkmark symbol "Selected"; the card's value says "Watched". White on the
+            // scrim whatever the theme: it sits on the artwork.
+            Image(systemName: "checkmark.circle.fill")
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(.white, Palette.scrim.opacity(0.55))
+                .font(.title3)
+                .padding(6)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .accessibilityHidden(true)
         }
-        .overlay(alignment: .topTrailing) {
-            if let label = card.unwatchedLabel, !card.watched {
-                BadgeView(text: label, emphasis: .strong).padding(6).accessibilityHidden(true)
-            } else if card.watched, card.progress == nil {
-                // Hidden: SwiftUI names a checkmark symbol "Selected"; the card's value says "Watched". White on the
-                // scrim whatever the theme: it sits on the artwork.
-                Image(systemName: "checkmark.circle.fill")
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(.white, Palette.scrim.opacity(0.55))
-                    .font(.title3)
-                    .padding(6)
-                    .accessibilityHidden(true)
-            }
-        }
-        .overlay {
-            if let progress = card.progress {
-                ArtworkProgress(value: progress.doubleValue)
-            }
+        if let progress = card.progress {
+            ArtworkProgress(value: progress.doubleValue)
         }
     }
 }
 
 /// Progress on artwork (a poster, a Continue Watching card, an episode's thumbnail), one look wherever it sits there:
-/// a capsule filled to `value` (0–1) in the primary colour on a 30 % track of it, inset from the artwork's sides and
-/// bottom, over a scrim fading from 60 % black at the bottom edge to clear over the lowest 30 % of the artwork, so the
-/// bar reads on light artwork too. Laid over the artwork, whose size it takes.
+/// a capsule filled to `value` (0–1) in white on a 30 % white track (`Palette.artworkProgressFill`/`Track`) in every
+/// theme and accent, inset from the artwork's sides and bottom, over a scrim fading from 60 % black at the bottom edge
+/// to clear over the lowest 30 % of the artwork, so the bar reads on light and dark artwork alike. Laid over the
+/// artwork, whose size it takes.
 struct ArtworkProgress: View {
     let value: Double
 
@@ -384,8 +413,8 @@ struct ArtworkProgress: View {
                 LinearGradient(colors: [Palette.scrim.opacity(0.6), Palette.scrim.opacity(0)], startPoint: .bottom, endPoint: .top)
                     .frame(height: geometry.size.height * 0.3)
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Palette.primary.opacity(0.3))
-                    Capsule().fill(Palette.primary).frame(width: track * min(max(value, 0), 1))
+                    Capsule().fill(Palette.artworkProgressTrack)
+                    Capsule().fill(Palette.artworkProgressFill).frame(width: track * min(max(value, 0), 1))
                 }
                 .frame(width: track, height: Self.height)
                 .clipShape(Capsule())

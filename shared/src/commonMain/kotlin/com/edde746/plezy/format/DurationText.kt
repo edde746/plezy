@@ -40,6 +40,7 @@ private class DurationUnits(val week: String, val day: String, val hour: String,
 /** Each language's abbreviated units, as Plezy has written them. */
 private val DURATION_UNITS: Map<String, DurationUnits> = mapOf(
     "en" to DurationUnits("w", "d", "h", "min", "s"),
+    "cs" to DurationUnits("týd", "d", "h", "min", "s"),
     "de" to DurationUnits("W", "T", "Std", "Min", "Sek"),
     "es" to DurationUnits("w", "d", "h", "m", "s"),
     "fr" to DurationUnits("sem", "j", "h", "min", "s"),

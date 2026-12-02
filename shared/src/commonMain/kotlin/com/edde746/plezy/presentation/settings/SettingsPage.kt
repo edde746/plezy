@@ -14,6 +14,9 @@ enum class SettingsPageId(val rows: Boolean) {
     APPEARANCE(true),
     VIDEO_PLAYBACK(true),
     SUBTITLE_STYLING(true),
+
+    /** Subtitle Styling's Font: [SubtitleFontPage]. */
+    SUBTITLE_FONT(true),
     ABOUT(true),
 
     /** Theme picker: [ThemePickerPage]. */
@@ -91,6 +94,12 @@ sealed interface SettingsEvent {
     /** Let the user pick a settings file; then [SettingsPageStore.imported] with its bytes (null: cancelled). */
     data object OpenFile : SettingsEvent
 
+    /**
+     * Let the user pick a font file (TrueType or OpenType); then [SettingsPageStore.imported] with its bytes (null:
+     * cancelled).
+     */
+    data object OpenFontFile : SettingsEvent
+
     /** A snackbar. */
     data class Message(val text: String, val error: Boolean = false) : SettingsEvent
 
@@ -158,8 +167,11 @@ interface SettingsPageStore {
 
     fun setColor(id: String, hex: String)
 
-    /** A link row was activated. */
+    /** A link row or an option row ([SettingOptionRow]) was activated. */
     fun activate(id: String)
+
+    /** The remove action of an option row ([SettingOptionRow.removeLabel]) was used. */
+    fun remove(id: String)
 
     /** A [SettingsEvent.Confirm] was confirmed. */
     fun confirm(id: String)

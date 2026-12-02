@@ -28,6 +28,8 @@ struct SettingRowView: View {
             } sheet: { close in
                 SettingColorSheet(row: color, onSave: { store.setColor(id: color.id, hex: $0) }, onClose: close)
             }
+        case .settingOptionRow(let option):
+            SettingOptionView(row: option, id: probe, onPick: { store.activate(id: option.id) }, onRemove: { store.remove(id: option.id) })
         case .settingSlotRow(let slot):
             SettingsSlots.row(slot.slot, app: app, id: probe)
         }
@@ -56,6 +58,7 @@ struct SettingRowView: View {
                 systemImage: link.icon?.systemImage,
                 trailingSymbol: link.trailing == .chevron ? "chevron.forward" : link.trailing == .external ? "arrow.up.right" : nil,
                 busy: link.busy,
+                valueBeside: link.valueBeside,
                 destructive: link.destructive,
                 iconTint: link.accent ? SettingsColors.warning : link.destructive ? Palette.error : nil,
                 id: probe
@@ -79,6 +82,39 @@ struct SettingRowView: View {
                 )
             }
             .environment(\.settingsSubtitleMonospaced, text.monospace)
+        }
+    }
+}
+
+/// One value of a list (`SettingOptionRow`): its title and subtitle, the check while it is the chosen one (a press picks
+/// it), and with `removeLabel` a Delete button beside it. Harness names: `id`, `<id>.remove`.
+private struct SettingOptionView: View {
+    let row: SettingOptionRow
+    let id: String
+    let onPick: () -> Void
+    let onRemove: () -> Void
+
+    var body: some View {
+        HStack {
+            SettingsLinkRow(
+                title: row.title, subtitle: row.subtitle, systemImage: row.icon?.systemImage, trailingSymbol: nil, id: id, action: onPick
+            ) {
+                if row.selected {
+                    Image(systemName: "checkmark")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.tint)
+                        .accessibilityHidden(true)
+                }
+            }
+            .accessibilityAddTraits(row.selected ? .isSelected : [])
+            if let removeLabel = row.removeLabel {
+                Button(role: .destructive, action: onRemove) { Image(systemName: "trash").destructiveLabel() }
+                    .accessibilityLabel(removeLabel)
+                    .accessibilityIdentifier("\(id).remove")
+                    #if !os(tvOS)
+                    .buttonStyle(.borderless)
+                    #endif
+            }
         }
     }
 }

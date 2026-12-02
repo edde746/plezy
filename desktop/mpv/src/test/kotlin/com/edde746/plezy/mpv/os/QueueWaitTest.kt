@@ -3,12 +3,21 @@ package com.edde746.plezy.mpv.os
 import java.lang.foreign.Arena
 import java.lang.foreign.ValueLayout
 import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Test
 
 class QueueWaitTest {
     private val fds = mutableListOf<Int>()
+
+    /**
+     * A [QueueWait] waits on a Wayland connection, which only Linux has; Windows' C runtime has neither the `poll` it
+     * waits with nor the `socketpair` that stands in for the connection here (the video there is [Win32]'s).
+     */
+    @BeforeTest
+    fun unixOnly() = assumeFalse("Wayland's event queue and libc's poll and socketpair exist only on Unix", System.getProperty("os.name").startsWith("Windows"))
 
     /** A connected AF_UNIX stream pair, as a Wayland connection's socket is. */
     private fun socketPair(): Pair<Int, Int> = Arena.ofConfined().use { a ->

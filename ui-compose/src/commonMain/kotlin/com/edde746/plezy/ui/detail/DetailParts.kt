@@ -269,12 +269,12 @@ internal fun PlaySplitButton(actions: DetailActionsUi, store: MediaDetailStore, 
     }
 }
 
-/** The start and the end of Play's split capsule ([PlaySplitButton]). */
+/** The start of Play's split capsule ([PlaySplitButton]); its end is [VersionsButton]'s. */
 private val SplitStart = RoundedCornerShape(topStartPercent = 50, bottomStartPercent = 50)
-private val SplitEnd = RoundedCornerShape(topEndPercent = 50, bottomEndPercent = 50)
 
 /**
- * Play's chevron, the end of Play's split capsule ([PlaySplitButton]), narrower than the row's circles, a hairline at
+ * Play's chevron, the end of Play's split capsule ([PlaySplitButton]), narrower than the row's circles but its end as
+ * round as Play's start (half the height), a hairline at
  * its start: a menu of the item's versions where it has several, the one Play plays
  * checked, then where the server transcodes the Quality submenu, the quality Play plays at checked (with one version,
  * its qualities are the menu); a pick plays it. Shown where [DetailActionsUi.versions] or [DetailActionsUi.qualities]
@@ -289,7 +289,7 @@ internal fun VersionsButton(actions: DetailActionsUi, store: MediaDetailStore, m
         PlezySurface(
             onClick = { open = true },
             modifier = modifier.height(size).width(size * 0.8f).layoutProbe("detail.versions"),
-            shape = SplitEnd,
+            shape = RoundedCornerShape(topEnd = size / 2, bottomEnd = size / 2),
             color = PlezyColors.Primary,
             contentColor = PlezyColors.OnPrimary,
             enabled = actions.playEnabled,
@@ -394,14 +394,14 @@ internal fun MoreButton(intents: DetailIntents, onRow: Set<RowAction>, modifier:
 
 /**
  * The overview: three lines, then More opens the rest (Less closes it again); More and Less take focus, Up from them
- * going to Play ([up]) and Left and Right staying. Text that fits is plain text and takes no focus. Harness name of the
- * toggle `detail.overviewMore`.
+ * going to Play ([up]) and Left and Right staying. Text that fits is plain text and takes no focus. Harness names
+ * `detail.overview`, of the toggle `detail.overviewMore`.
  */
 @Composable
 internal fun Overview(text: String, focus: FocusMemory, up: FocusRequester?, modifier: Modifier = Modifier, lines: Int = 3) {
     var expanded by rememberSaveable(text) { mutableStateOf(false) }
     var overflows by remember(text) { mutableStateOf(false) }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier.fillMaxWidth().layoutProbe("detail.overview", reportsFocus = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             text,
             style = MaterialTheme.typography.bodyMedium.contentDirection(),

@@ -104,12 +104,14 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     private var presentedFormat: DisplayFormat?
     /// mpv's `frame-drop-count` as last reported: frames the VO dropped, logged when a file ends and the handle goes.
     private var droppedFrames: Int64 = 0
-    /// The latest subtitle style, the controls' lift and the frame mpv places text subtitles in, which `sub-pos`
-    /// combines. Text subtitles may sit in the bands around the picture (`sub-use-margins`, `subtitleMargins` as last
-    /// written) when the style lets them or the picture runs past the surface (`videoLayout`), and then go by the
-    /// screen; otherwise by the picture, from `osd-dimensions` (`updateSubtitleFrame`).
+    /// The latest subtitle style, the controls' lift, the shown subtitle's codec (`current-tracks/sub/codec`) and the
+    /// frame mpv places text subtitles in, which `sub-pos` combines. Text subtitles may sit in the bands around the
+    /// picture (`sub-use-margins`, `subtitleMargins` as last written) when the style lets them or the picture runs past
+    /// the surface (`videoLayout`), and then go by the screen; otherwise by the picture, from `osd-dimensions`
+    /// (`updateSubtitleFrame`).
     private var subtitleStyle = SubtitleStyle.companion.DEFAULT
     private var controlsLift = 0.0
+    private var subtitleCodec: String?
     private var subtitleFrame = SubtitleFrame.companion.SCREEN
     private var subtitleMargins = ""
     /// The picture's place on the surface as mpv last reported it (`osd-dimensions`).
@@ -427,9 +429,10 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         }
     }
 
-    /// `sub-pos` for the latest style, controls and frame (on `queue`).
+    /// `sub-pos` for the latest style, controls, subtitle and frame (on `queue`).
     private func applySubtitlePosition() {
-        setAppProperty("sub-pos", String(subtitleStyle.position(controlsLift: controlsLift, frame: subtitleFrame)))
+        let position = subtitleStyle.position(controlsLift: controlsLift, frame: subtitleFrame, codec: subtitleCodec)
+        setAppProperty("sub-pos", String(position))
         #if DEBUG && os(iOS)
         debug.reportSubtitles(frame: subtitleFrame, controlsLift: controlsLift)
         #endif
@@ -760,9 +763,14 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         }
         colorspaceHint = startup.hdr ? "auto" : "no"
         check(mpv_set_option_string(handle, "target-colorspace-hint", colorspaceHint), "target-colorspace-hint")
-        if let directory = Self.subtitleFontDirectory {
+        // The app's own fonts and the imported ones (`AppleSubtitleFonts`); the subtitle style sets `sub-font`. The
+        // app's own back every font for the characters it lacks (`sub-fallback-font`), ahead of CoreText's fallback: for
+        // CJK ideographs that is PingFang, whose outlines (Apple's `hvgl` table, on iOS, tvOS and macOS 26) FreeType
+        // can't read, and libass drew boxes. libass maps every file in the folder (16.7 MB for the app's own).
+        if let directory = AppleSubtitleFonts.mpvDirectory() {
             check(mpv_set_option_string(handle, "sub-fonts-dir", directory), "sub-fonts-dir")
-            check(mpv_set_option_string(handle, "sub-font", Self.subtitleFontFamily), "sub-font")
+            check(mpv_set_option_string(handle, "sub-font", SubtitleFontsKt.BUNDLED_SUBTITLE_FONT), "sub-font")
+            check(mpv_set_option_string(handle, "sub-fallback-font", SubtitleFontsKt.BUNDLED_SUBTITLE_FONT), "sub-fallback-font")
         }
         #if DEBUG
         for (name, value) in EngineDebug.startupOptions { check(mpv_set_option_string(handle, name, value), name) }
@@ -808,23 +816,6 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         setAppProperty("volume-max", String(volumeMax))
         setProperty("volume", min(startup.volume, volumeMax))
     }
-
-    /// The bundled subtitle fonts (`subtitle-fonts` in the app's resources, shared with Android): Go Noto Current
-    /// (every living script but Hangul) and its Hangul companion, which carries Go Noto Current's family name and only
-    /// the Hangul syllables. They are `sub-fonts-dir` and their family `sub-font`, plain-text subtitles' font and
-    /// libass's fallback for a glyph a styled subtitle's font lacks, ahead of CoreText's: for CJK ideographs CoreText
-    /// falls back to PingFang, whose outlines (Apple's `hvgl` table, on iOS, tvOS and macOS 26) FreeType can't read,
-    /// and libass drew boxes. libass loads every file in the folder (16.7 MB). Nil, logged, when the folder is missing.
-    private static let subtitleFontDirectory: String? = {
-        guard let directory = Bundle.main.url(forResource: "subtitle-fonts", withExtension: nil) else {
-            log.error("no subtitle fonts in the app's resources")
-            return nil
-        }
-        return directory.path
-    }()
-
-    /// The bundled subtitle fonts' family (`subtitleFontDirectory`).
-    private static let subtitleFontFamily = "Go Noto Current-Regular"
 
     /// Platform output options, after the ones every engine sets (`COMMON_MPV_OPTIONS`); they stay
     /// inside the engine by contract. `hwdec` comes with each file (the shared `PlaybackOptions`).
@@ -928,6 +919,8 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
             // The surface's size, which a stretched picture takes the shape of, and (iOS) the picture's place on it,
             // which text subtitles are placed by: it changes with a rotation, a resize and another file's shape.
             ("osd-dimensions", MPV_FORMAT_STRING),
+            // The subtitle shown: whether the style's own place applies to it (`SubtitleStyle.position`).
+            ("current-tracks/sub/codec", MPV_FORMAT_STRING),
         ]
         #if os(macOS)
         // The outputs the player offers (iOS and tvOS route audio through the audio session).
@@ -1112,6 +1105,10 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
             #endif
         case "frame-drop-count": droppedFrames = value.int ?? 0
         case "osd-dimensions": osdDimensionsChanged(value.string)
+        case "current-tracks/sub/codec":
+            guard value.string != subtitleCodec else { break }
+            subtitleCodec = value.string
+            applySubtitlePosition()
         #if DEBUG && os(iOS)
         case "sub-pos": debug.subtitlePositionChanged(value.double, frame: subtitleFrame, controlsLift: controlsLift)
         #endif

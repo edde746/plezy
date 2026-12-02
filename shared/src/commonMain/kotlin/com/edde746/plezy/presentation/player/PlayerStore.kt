@@ -897,7 +897,7 @@ class PlayerStore(
         }
         // The sleep timer's question and the error card hold buttons of their own.
         if ((sleep.asking != null || info.failure != null) && (PlayerKeys.isDirection(key) || key == InputKey.SELECT)) return false
-        zapDirection(key, visible)?.let { up ->
+        zapDirection(key)?.let { up ->
             if (!event.repeat) zap(up)
             consumedKeys += key
             return true
@@ -985,17 +985,13 @@ class PlayerStore(
     }
 
     /**
-     * The channel a key zaps to while live: up (true) or down. A remote's channel keys always; on a TV, the D-pad's Up
-     * and Down with the controls down too, as a TV's live channels do (with the controls up they move between them).
-     * Null for any other key, or off live.
+     * The channel a key zaps to while live: up (true) or down. Only a remote's channel keys: the D-pad's Up and Down
+     * bring the controls up like any other key, so a stray press never retunes. Null for any other key, or off live.
      */
-    private fun zapDirection(key: InputKey, visible: Boolean): Boolean? = when {
+    private fun zapDirection(key: InputKey): Boolean? = when {
         !info.live -> null
         key == InputKey.CHANNEL_UP -> true
         key == InputKey.CHANNEL_DOWN -> false
-        config.profile != InputProfile.TV || visible -> null
-        key == InputKey.UP -> true
-        key == InputKey.DOWN -> false
         else -> null
     }
 

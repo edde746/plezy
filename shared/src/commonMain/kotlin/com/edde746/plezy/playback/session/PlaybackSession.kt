@@ -1301,6 +1301,12 @@ class PlaybackSession(
         decide(file, SimulatedHttpError.cause(status), SimulatedHttpError.of(status))
     }
 
+    override fun finishesIfClosed(): Boolean {
+        val file = file ?: return false
+        return !closed && file.rendered && !mutableInfo.value.live &&
+            pastCredits(currentItemSeconds(), itemDuration(mutableEngineState.value, file), segmentsCreditsStart()?.let { it / 1000.0 })
+    }
+
     override fun close() {
         if (closed) return
         val file = file
@@ -1308,9 +1314,7 @@ class PlaybackSession(
         // Left from its credits (or past 90% without them) the item is finished, as an advance from there finishes it:
         // its end is reported, since the servers mark played only past their own threshold and keep a resume point.
         val duration = file?.let { itemDuration(mutableEngineState.value, it) } ?: 0.0
-        val finished = file?.rendered == true && !mutableInfo.value.live &&
-            pastCredits(playhead, duration, segmentsCreditsStart()?.let { it / 1000.0 })
-        val position = if (finished) duration else playhead
+        val position = if (finishesIfClosed()) duration else playhead
         val tracker = tracker
         file?.let { trackStop(trackedNow(it)) }
         closed = true
@@ -2083,7 +2087,7 @@ class PlaybackSession(
         private const val ARTWORK_PX = 1280
 
         /**
-         * The server's intro and credits markers as skip segments; credits that run to within [CREDITS_TO_END_SECONDS]
+         * The server's intro, recap and credits markers as skip segments; credits that run to within [CREDITS_TO_END_SECONDS]
          * of the end are the credits to the end (up next and the watched mark start there). Null without markers.
          */
         fun segmentsOf(markers: List<MediaMarker>, durationSeconds: Double): List<SkipSegment>? {
@@ -2091,6 +2095,7 @@ class PlaybackSession(
             return markers.mapNotNull { marker ->
                 val kind = when (marker.type) {
                     MediaMarker.INTRO -> SkipKind.INTRO
+                    MediaMarker.RECAP -> SkipKind.RECAP
                     MediaMarker.CREDITS -> SkipKind.CREDITS
                     else -> return@mapNotNull null
                 }

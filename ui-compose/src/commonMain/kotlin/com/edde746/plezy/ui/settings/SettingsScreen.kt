@@ -45,6 +45,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.navigation.NavigationStacks
@@ -56,6 +58,7 @@ import com.edde746.plezy.presentation.settings.SettingChoiceRow
 import com.edde746.plezy.presentation.settings.SettingColorRow
 import com.edde746.plezy.presentation.settings.SettingLinkRow
 import com.edde746.plezy.presentation.settings.SettingNumberRow
+import com.edde746.plezy.presentation.settings.SettingOptionRow
 import com.edde746.plezy.presentation.settings.SettingRow
 import com.edde746.plezy.presentation.settings.SettingSliderRow
 import com.edde746.plezy.presentation.settings.SettingSlot
@@ -81,6 +84,8 @@ import com.edde746.plezy.ui.components.LoadingState
 import com.edde746.plezy.ui.components.ModalOverlay
 import com.edde746.plezy.ui.components.OverlayActions
 import com.edde746.plezy.ui.components.PlezyButton
+import com.edde746.plezy.ui.components.IconButtonStyle
+import com.edde746.plezy.ui.components.PlezyIconButton
 import com.edde746.plezy.ui.components.ScreenHeader
 import com.edde746.plezy.ui.components.TimedToast
 import com.edde746.plezy.ui.navigation.statusBarOverlap
@@ -124,7 +129,7 @@ fun SettingsScreen(app: AppSession, route: Route, modifier: Modifier = Modifier)
         SettingsSplit(app, route) {
             when (page) {
                 SettingsPageId.HUB, SettingsPageId.GENERAL, SettingsPageId.APPEARANCE, SettingsPageId.VIDEO_PLAYBACK,
-                SettingsPageId.SUBTITLE_STYLING, SettingsPageId.ABOUT, SettingsPageId.ACCOUNT_PREFERENCES,
+                SettingsPageId.SUBTITLE_STYLING, SettingsPageId.SUBTITLE_FONT, SettingsPageId.ABOUT, SettingsPageId.ACCOUNT_PREFERENCES,
                 -> RowsPage(app, route, page, arg)
                 SettingsPageId.THEME -> ThemePickerScreen(app, route)
                 SettingsPageId.CUSTOM_THEME -> CustomThemeEditorScreen(app, route)
@@ -254,7 +259,7 @@ private fun preparedPages(app: AppSession): PreparedPages =
 /** The pages drawn from rows, besides the hub ([RowsPage]). */
 private val RowPages = setOf(
     SettingsPageId.GENERAL, SettingsPageId.APPEARANCE, SettingsPageId.VIDEO_PLAYBACK, SettingsPageId.SUBTITLE_STYLING,
-    SettingsPageId.ABOUT, SettingsPageId.ACCOUNT_PREFERENCES,
+    SettingsPageId.SUBTITLE_FONT, SettingsPageId.ABOUT, SettingsPageId.ACCOUNT_PREFERENCES,
 )
 
 /** The longest a section waits to load before it shows anyway (its loading state: a real wait, an account's preferences). */
@@ -531,6 +536,14 @@ internal fun SettingsEvents(
                 } else {
                     store?.imported(null)
                 }
+                SettingsEvent.OpenFontFile -> if (platform.hasFileDialogs) {
+                    platform.openFont(
+                        opened = { bytes -> store?.imported(bytes) },
+                        failed = { toasts.show(SettingsEvent.Message(T.subtitlingStyling.notAFont, error = true)) },
+                    )
+                } else {
+                    store?.imported(null)
+                }
                 SettingsEvent.ClearImageCache -> {
                     val loader = SingletonImageLoader.get(images)
                     loader.memoryCache?.clear()
@@ -688,6 +701,7 @@ internal fun SettingRowItem(
         is SettingChecklistRow -> OverlayRow(row, shape, focus.layoutProbe(probe), subtitle = row.subtitle, onOpen = onOpen, value = row.trailingValue)
         is SettingTextRow -> OverlayRow(row, shape, focus.layoutProbe(probe), subtitle = row.subtitle, onOpen = onOpen, value = row.trailingValue, monospace = row.monospace)
         is SettingColorRow -> OverlayRow(row, shape, focus.layoutProbe(probe), subtitle = row.hex, onOpen = onOpen, trailing = { ColorDot(parseHex(row.hex), 28) })
+        is SettingOptionRow -> OptionItem(row, { store.activate(row.id) }, { store.remove(row.id) }, shape, focus.layoutProbe(probe), probe)
         is SettingSlotRow -> slot(row, shape, focus.layoutProbe(probe))
     }
 }
@@ -736,6 +750,7 @@ private fun LinkItem(row: SettingLinkRow, onActivate: () -> Unit, shape: Shape, 
         shape = shape,
         subtitle = row.subtitle,
         value = row.trailingValue,
+        valueBeside = row.valueBeside,
         icon = row.icon?.vector,
         enabled = row.enabled,
         selected = selected,
@@ -743,6 +758,32 @@ private fun LinkItem(row: SettingLinkRow, onActivate: () -> Unit, shape: Shape, 
         iconTint = if (row.accent) Warning else null,
         subtitleLines = row.subtitleLines,
         trailing = trailing,
+    )
+}
+
+/**
+ * One value of a list ([SettingOptionRow]): its title and subtitle, a check while it is the chosen one (a click picks
+ * it), and with [SettingOptionRow.removeLabel] a Delete button at its end, inside the row ([onRemove]). Harness name of
+ * the button: `[probe].remove`.
+ */
+@Composable
+private fun OptionItem(row: SettingOptionRow, onPick: () -> Unit, onRemove: () -> Unit, shape: Shape, modifier: Modifier, probe: String) {
+    val remove = row.removeLabel
+    GroupRow(
+        row.title,
+        onClick = onPick,
+        modifier = modifier.semantics { selected = row.selected },
+        shape = shape,
+        subtitle = row.subtitle,
+        icon = row.icon?.vector,
+        trailing = if (row.selected || remove != null) {
+            {
+                if (row.selected) Icon(PlezyIcons.Check, contentDescription = null, Modifier.size(22.dp))
+                if (remove != null) PlezyIconButton(SettingSymbols.Delete, remove, onRemove, Modifier.layoutProbe("$probe.remove"), style = IconButtonStyle.PLAIN)
+            }
+        } else {
+            null
+        },
     )
 }
 

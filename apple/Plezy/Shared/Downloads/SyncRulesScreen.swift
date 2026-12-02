@@ -123,7 +123,9 @@ extension SyncRuleIcon {
         switch self {
         case .show: "tv"
         case .collection: "rectangle.stack"
-        case .playlist: "music.note.list"
+        // The playlist symbols of the item menu's Add to playlist and the music playlists' placeholder.
+        case .playlist: "list.and.film"
+        case .musicPlaylist: "music.note.list"
         }
     }
 }

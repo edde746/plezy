@@ -245,8 +245,8 @@ class MenusTest {
         engine.echo = false
         repeat(3) { dispatch(PlayerCommand.AdjustSubtitleDelay(0.1)) }
         assertEquals(listOf(0.1, 0.2, 0.3), engine.subtitleDelays)
-        assertEquals("+0.3 s", state.subtitleDelay.label)
-        assertEquals("Subtitle delay +0.3 s", state.osd)
+        assertEquals("0.3 s later", state.subtitleDelay.label)
+        assertEquals("Subtitle delay 0.3 s later", state.osd)
         assertTrue(state.subtitleDelay.canReset)
         assertEquals(listOf("subtitle offset 0.1", "subtitle offset 0.2", "subtitle offset 0.3"), session.actions, "each offset goes to the session")
 
@@ -258,13 +258,13 @@ class MenusTest {
 
         dispatch(PlayerCommand.SetSubtitleDelay(-500.0))
         assertEquals(-10.0, engine.subtitleDelays.last())
-        assertEquals("−10.0 s", state.subtitleDelay.label)
+        assertEquals("10.0 s earlier", state.subtitleDelay.label)
         assertFalse(state.subtitleDelay.canDecrease)
 
         dispatch(PlayerCommand.AdjustAudioDelay(-0.1))
         dispatch(PlayerCommand.AdjustAudioDelay(-0.1))
         assertEquals(listOf(-0.1, -0.2), engine.audioDelays)
-        assertEquals("−0.2 s", state.audioDelay.label)
+        assertEquals("0.2 s earlier", state.audioDelay.label)
         assertEquals("audio offset -0.2", session.actions.last())
         dispatch(PlayerCommand.SetAudioDelay(0.0))
         assertEquals("0.0 s", state.audioDelay.label)
@@ -304,7 +304,7 @@ class MenusTest {
             dispatch(delay().increase)
             dispatch(delay().decrease)
             assertEquals(if (subtitles) listOf(0.05, 0.1, 0.05) else listOf(0.01, 0.02, 0.01), sent())
-            assertEquals(if (subtitles) "+0.05 s" else "+0.01 s", delay().label)
+            assertEquals(if (subtitles) "0.05 s later" else "0.01 s later", delay().label)
             assertTrue(delay().canReset, "$kind moved: Reset is enabled")
             dispatch(delay().reset)
             assertEquals(0.0, sent().last())

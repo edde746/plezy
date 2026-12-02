@@ -146,6 +146,8 @@ class DownloadsController internal constructor(
     private val deletionProgress = mutableMapOf<String, DeletionProgress>()
     private val retryingKeys = mutableSetOf<String>()
     private val syncRulesMap = mutableMapOf<String, SyncRule>()
+    /** Rule targets fetched and pinned since the profile loaded: each is fetched once, so its title stays offline. */
+    private val pinnedRuleTargets = mutableSetOf<String>()
     private val removingSyncRuleKeys = mutableSetOf<String>()
     private var syncRuleCleanupInProgress = false
     private val collections = mutableMapOf<String, DownloadedCollection>()
@@ -232,6 +234,7 @@ class DownloadsController internal constructor(
         queueing.clear()
         ownedDownloadKeys.clear()
         syncRulesMap.clear()
+        pinnedRuleTargets.clear()
         collections.clear()
         metadataMap.clear()
         activeProfileId = profileId
@@ -490,12 +493,44 @@ class DownloadsController internal constructor(
             if (activeProfileId != profileId) return
             syncRulesMap.clear()
             rules.associateByTo(syncRulesMap) { it.globalKey }
+            loadSyncRuleTargets(fetch = false) { activeProfileId != profileId }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, e) { "Failed to load sync rules" }
         }
     }
+
+    /**
+     * Loads each rule's target (its show, season, collection or playlist), which no download may hold, from the
+     * profile's cache. With [fetch], a target not pinned since the profile loaded is fetched and pinned, so its title
+     * survives a restart offline. True when a target loaded.
+     */
+    private suspend fun loadSyncRuleTargets(fetch: Boolean, isStale: () -> Boolean): Boolean {
+        var loaded = false
+        for (rule in syncRulesMap.values.toList()) {
+            val serverId = ServerId.tryParse(rule.serverId) ?: continue
+            val key = buildGlobalKey(serverId, rule.ratingKey)
+            val item = try {
+                val fetched = if (fetch && key !in pinnedRuleTargets) pinSyncRuleTarget(serverId, rule.ratingKey) else null
+                fetched ?: if (key in metadataMap) null else manager.lookupMetadata(serverId, rule.ratingKey, preferActiveScope = true, activeProfileId = activeProfileId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.d(TAG, e) { "Failed to load the target of sync rule ${rule.globalKey}" }
+                null
+            }
+            if (isStale()) return false
+            if (item == null) continue
+            metadataMap[key] = item.serverId?.let { item } ?: item.copy(serverId = serverId.value)
+            loaded = true
+        }
+        return loaded
+    }
+
+    private suspend fun pinSyncRuleTarget(serverId: ServerId, ratingKey: String): MediaItem? =
+        manager.fetchAndPinMetadata(serverId, ratingKey, preferActiveScope = true, activeProfileId = activeProfileId)
+            ?.also { pinnedRuleTargets += buildGlobalKey(serverId, ratingKey) }
 
     private suspend fun loadDownloadOwners() {
         try {
@@ -524,17 +559,21 @@ class DownloadsController internal constructor(
     suspend fun refresh() = loadPersistedDownloads()
 
     /**
-     * Reloads the profile's downloaded metadata from the cache (after a watch-state sync), fetching and pinning what
-     * the cache misses, then reapplies the queued offline watch actions.
+     * Reloads the profile's downloaded metadata and its rules' targets from the cache (after a watch-state sync),
+     * fetching and pinning what the cache misses and each rule target once, then reapplies the queued offline watch
+     * actions.
      */
     suspend fun refreshMetadataFromCache() {
         val generation = profileGeneration
         val isStale = { disposed || generation != profileGeneration }
         ensureInitialized()
         if (isStale()) return
+        val targetsLoaded = loadSyncRuleTargets(fetch = true, isStale)
+        if (isStale()) return
         val keys = downloadsMap.keys.filter(::owns)
         if (keys.isEmpty()) {
             applyOfflineWatchOverlay(generation)
+            if (targetsLoaded && !isStale()) notifyChanged()
             return
         }
         val pinned = manager.getAllPinnedMetadata(activeProfileId)
@@ -555,7 +594,7 @@ class DownloadsController internal constructor(
         if (isStale()) return
         applyOfflineWatchOverlay(generation)
         if (isStale()) return
-        if (updated > 0) notifyChanged()
+        if (updated > 0 || targetsLoaded) notifyChanged()
     }
 
     // endregion
@@ -1047,14 +1086,16 @@ class DownloadsController internal constructor(
     }
 
     /**
-     * Queues every playable leaf of a collection's or playlist's [items] (expanded like the list sync rule). With
-     * [syncRule], the list's whole membership (not only what this pass queues) is linked to the rule.
+     * Queues every playable leaf of a collection's or playlist's [items] (expanded like the list sync rule), its movies
+     * and episodes at [versionConfig]'s version and quality ([DownloadVersionConfig.forListMember]). With [syncRule],
+     * the list's whole membership (not only what this pass queues) is linked to the rule.
      */
     suspend fun queueListDownload(
         items: List<MediaItem>,
         client: MediaBackend,
         filter: DownloadFilter = DownloadFilter.ALL,
         syncRule: SyncRule? = null,
+        versionConfig: DownloadVersionConfig = DownloadVersionConfig(),
     ): Int {
         if (!manager.downloadsSupported) return 0
         val ownership = captureQueueOwnership()
@@ -1086,7 +1127,8 @@ class DownloadsController internal constructor(
             if (!isCurrent(ownership)) return count
             val withServer = ensureServerId(item, client.serverId.value)
             if (hasActiveOwnedDownload(withServer.globalKey)) continue
-            val queued = queueSingleDownload(withServer, client, ownership, relatedContext = context)
+            val config = versionConfig.forListMember(withServer)
+            val queued = queueSingleDownload(withServer, client, ownership, config.mediaIndex, config, context, config.quality)
             if (syncRule != null) associateSyncRuleDownload(syncRule, withServer.globalKey, ownership)
             if (queued) count++
         }
@@ -1624,7 +1666,9 @@ class DownloadsController internal constructor(
 
     /**
      * Creates (or updates) the active profile's rule for a show, season, collection or playlist. [targetMetadata] gives
-     * the rule's title at once, for list rules no download would name.
+     * the rule's title at once, for list rules no download would name; the target is also fetched and pinned, so the
+     * title survives a restart offline. [versionSignature]: the picked version's signature, which each download matches
+     * on its item before falling back to [mediaIndex].
      */
     suspend fun createSyncRule(
         serverId: ServerId,
@@ -1636,11 +1680,16 @@ class DownloadsController internal constructor(
         includeSpecials: Boolean = true,
         targetMetadata: MediaItem? = null,
         transcodeQuality: TranscodeQualityPreset = TranscodeQualityPreset.ORIGINAL,
+        versionSignature: String? = null,
     ): SyncRule {
         val profileId = requireActiveProfileId()
-        val rule = syncRuleRepository.upsert(profileId, serverId, ratingKey, target, episodeCount, mediaIndex, downloadFilter, includeSpecials, transcodeQuality)
-        if (targetMetadata != null) {
-            metadataMap[buildGlobalKey(serverId, ratingKey)] = targetMetadata.serverId?.let { targetMetadata } ?: targetMetadata.copy(serverId = serverId.value)
+        val rule = syncRuleRepository.upsert(
+            profileId, serverId, ratingKey, target, episodeCount, mediaIndex, downloadFilter, includeSpecials, transcodeQuality, versionSignature,
+        )
+        // Pinned now, so the rule keeps its title after a restart offline.
+        val pinned = pinSyncRuleTarget(serverId, ratingKey)
+        (targetMetadata ?: pinned)?.let { item ->
+            metadataMap[buildGlobalKey(serverId, ratingKey)] = item.serverId?.let { item } ?: item.copy(serverId = serverId.value)
         }
         syncRulesMap[rule.globalKey] = rule
         notifyChanged()
@@ -1780,8 +1829,9 @@ class DownloadsController internal constructor(
             metadataMap.toMap(),
             associateDownload = { rule, key -> associateSyncRuleDownload(rule, key, ownership) },
             // A profile switch mid-pass stops queueing; what is queued is claimed for the rule's owner.
-            queueSingleDownload = { item, client, mediaIndex, quality ->
-                isCurrent(ownership) && queueSingleDownload(item, client, ownership, mediaIndex, relatedContext = context, quality = quality, automatic = true)
+            queueSingleDownload = { item, client, config ->
+                isCurrent(ownership) &&
+                    queueSingleDownload(item, client, ownership, config.mediaIndex, config, context, config.quality, automatic = true)
             },
             isOffline = isOffline,
             force = force,
@@ -1808,8 +1858,9 @@ class DownloadsController internal constructor(
             statusSnapshot(),
             metadataMap.toMap(),
             associateDownload = { rule, key -> associateSyncRuleDownload(rule, key, ownership) },
-            queueSingleDownload = { item, client, mediaIndex, quality ->
-                isCurrent(ownership) && queueSingleDownload(item, client, ownership, mediaIndex, relatedContext = context, quality = quality, automatic = true)
+            queueSingleDownload = { item, client, config ->
+                isCurrent(ownership) &&
+                    queueSingleDownload(item, client, ownership, config.mediaIndex, config, context, config.quality, automatic = true)
             },
             isOffline = isOffline,
         )
@@ -1912,7 +1963,7 @@ class DownloadsController internal constructor(
         )
         private val SKIP_EXISTING_STATUSES = setOf(DownloadedMediaStatus.COMPLETED, DownloadedMediaStatus.DOWNLOADING, DownloadedMediaStatus.QUEUED)
 
-        /** Checks the options each rule kind uses: list rules take a filter, episode rules a count and version. */
+        /** Checks the options each rule kind uses: list rules take a filter, episode rules a count; both a version. */
         fun validateSyncRuleOptions(
             rule: SyncRule,
             episodeCount: Int? = null,
@@ -1927,10 +1978,7 @@ class DownloadsController internal constructor(
             }
             if (downloadFilter != null && !isList) throw UnsupportedOperationException("Episode rules always select unwatched episodes")
             if (includeSpecials != null && rule.target != SyncRuleTarget.SHOW) throw UnsupportedOperationException("Only show rules use includeSpecials")
-            if (mediaIndex != null) {
-                if (isList) throw UnsupportedOperationException("List rules always use the default version")
-                require(mediaIndex >= 0) { "Version index must be nonnegative" }
-            }
+            if (mediaIndex != null) require(mediaIndex >= 0) { "Version index must be nonnegative" }
         }
     }
 }

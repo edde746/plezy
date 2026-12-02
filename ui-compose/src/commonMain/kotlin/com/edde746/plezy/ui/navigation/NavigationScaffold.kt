@@ -488,7 +488,7 @@ internal val BarHeightWithoutLabels = 56.dp
 
 /**
  * The phone's bar: Material 3 Expressive's short navigation bar, icon over label ([labels]; icons alone in a 56 dp bar
- * without), a hairline above it. The labels take one size ([rememberLabelSize]), each item an equal share of the width.
+ * without), a hairline above it. The labels take one size ([rememberLabelStyle]), each item an equal share of the width.
  * While the destinations outnumber its places, More ends the bar holding what it leaves ([NavigationTabs.moreHeld]):
  * its pick opens their menu, in the player's menu sheet, and More shows selected while one of them does. A destination
  * picked there goes through [onSelect] as a tab's pick does (the shown one picked again goes back to its root).
@@ -512,7 +512,7 @@ private fun BottomBar(
         val held = NavigationTabs.moreHeld(destinations)
         val shown = destinations - held.toSet()
         val more = T.navigation.more
-        val labelSize = rememberLabelSize(shown.map { it.label } + listOfNotNull(more.takeIf { held.isNotEmpty() }), (maxWidth - sides) / (shown.size + if (held.isEmpty()) 0 else 1))
+        val labelSize = rememberLabelStyle(shown.map { it.label } + listOfNotNull(more.takeIf { held.isNotEmpty() }), (maxWidth - sides) / (shown.size + if (held.isEmpty()) 0 else 1), tightenAtFloor = false).fontSize
         var moreOpen by remember { mutableStateOf(false) }
         Column {
             HorizontalDivider(color = PlezyColors.Hairline)
@@ -644,12 +644,12 @@ private fun Rail(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val entered = selected ?: destinations.first()
-            val labelSize = rememberLabelSize(listOfNotNull(extra?.label) + destinations.map { it.label }, RailWidth)
+            val labelStyle = rememberLabelStyle(listOfNotNull(extra?.label) + destinations.map { it.label }, RailWidth, tightenAtFloor = true)
             for ((index, destination) in destinations.withIndex()) {
-                if (index == 1 && extra != null) RailItem(extra.label, labelSize, extra.probe, extra.icon, selected = false, spacing, labelled, Modifier, extra.onClick)
+                if (index == 1 && extra != null) RailItem(extra.label, labelStyle, extra.probe, extra.icon, selected = false, spacing, labelled, Modifier, extra.onClick)
                 RailItem(
                     destination.label,
-                    labelSize,
+                    labelStyle,
                     "nav.${destination.probeName}",
                     { tint -> Icon(destination.icon(libraryKind), contentDescription = null, Modifier.size(22.dp), tint = tint) },
                     destination == selected,
@@ -664,7 +664,7 @@ private fun Rail(
 }
 
 /**
- * A rail item: its icon over its label at [labelSize] ([labelled]; else the icon alone, named [label] for
+ * A rail item: its icon over its label in [labelStyle] ([labelled]; else the icon alone, named [label] for
  * accessibility), [spacing]'s room above and below them. The pill behind the icon is the one indication: a tone while
  * [selected], a step lighter under the pointer, the primary fill while it has visible focus (keyboard); the item around
  * it never fills.
@@ -672,7 +672,7 @@ private fun Rail(
 @Composable
 private fun RailItem(
     label: String,
-    labelSize: TextUnit,
+    labelStyle: TextStyle,
     probe: String,
     icon: @Composable (tint: Color) -> Unit,
     selected: Boolean,
@@ -709,37 +709,43 @@ private fun RailItem(
         verticalArrangement = Arrangement.spacedBy(RailLabelGap),
     ) {
         Box(Modifier.size(width = 52.dp, height = RailPillHeight).background(pill, CircleShape), contentAlignment = Alignment.Center) {
-            icon(if (showFocus) PlezyColors.OnPrimary else content)
+            // The icon follows the pill on the same curve, so it never shows its focused colour on the resting pill.
+            val iconColor by animateColorAsState(if (showFocus) PlezyColors.OnPrimary else content, tween(120), label = "railIcon")
+            icon(iconColor)
         }
-        if (labelled) NavigationLabel(label, MaterialTheme.typography.labelMedium, labelSize, content)
+        if (labelled) NavigationLabel(label, labelStyle, labelStyle.fontSize, content)
     }
 }
 
-/** A destination's label in the bar or the rail: one line in [style] at [size] (its set's, [rememberLabelSize]). */
+/** A destination's label in the bar or the rail: one line in [style] at [size] (its set's, [rememberLabelStyle]). */
 @Composable
 private fun NavigationLabel(label: String, style: TextStyle, size: TextUnit, color: Color = Color.Unspecified) {
     Text(label, color = color, style = style.copy(fontSize = size), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /**
- * The one size of a bar's or a rail's [labels], each [width] wide in Material's label style: the largest from its size
- * down to [NavigationLabelMin], in half points, at which every label fits whole on one line, so a long word
+ * The one style of a bar's or a rail's [labels], each [width] wide: Material's label style at the largest size from its
+ * own down to [NavigationLabelMin], in half points, at which every label fits whole on one line, so a long word
  * ("Einstellungen", "Tənzimləmələr") reads whole and the labels read as one set; at [NavigationLabelMin] one still too
- * long (a large font) ends in "…".
+ * long (a large font) ends in "…". With [tightenAtFloor] (the rail, 80 dp: its labels have no more room to take) a label
+ * too long at [NavigationLabelMin] first loses the style's letter spacing: "미디어 라이브러리" is a fraction of a point
+ * too wide with it where the line's ends keep their spacing (Android before 15, desktops), and whole without.
  */
 @Composable
-private fun rememberLabelSize(labels: List<String>, width: Dp): TextUnit {
+private fun rememberLabelStyle(labels: List<String>, width: Dp, tightenAtFloor: Boolean): TextStyle {
     val style = MaterialTheme.typography.labelMedium
     val measurer = rememberTextMeasurer()
     val room = with(LocalDensity.current) { width.roundToPx() }
-    return remember(labels, style, room, measurer) {
+    return remember(labels, style, room, measurer, tightenAtFloor) {
+        fun fits(sized: TextStyle) = labels.all { measurer.measure(it, sized, maxLines = 1, softWrap = false).size.width <= room }
         var size = style.fontSize.value
         while (size > NavigationLabelMin.value) {
             val sized = style.copy(fontSize = size.sp)
-            if (labels.all { measurer.measure(it, sized, maxLines = 1, softWrap = false).size.width <= room }) return@remember size.sp
+            if (fits(sized)) return@remember sized
             size -= 0.5f
         }
-        NavigationLabelMin
+        val floor = style.copy(fontSize = NavigationLabelMin)
+        if (tightenAtFloor && !fits(floor)) floor.copy(letterSpacing = 0.sp) else floor
     }
 }
 

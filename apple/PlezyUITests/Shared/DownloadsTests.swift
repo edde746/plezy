@@ -10,8 +10,9 @@ import XCTest
 ///   Libraries' view menu lists no Downloads; a session started offline lands on it;
 /// - a movie and a season downloaded from the dev Jellyfin server (`--dev-download`, `PLEZY_JELLYFIN` overriding the
 ///   server's address; `_` stands for a space in its titles) shown completed in Manage's tree, the show opened down to
-///   its episodes, and in the Movies and TV Shows tabs; then the device offline (the session's `offline` switch: the
-///   network reported gone and every request of the app failing) with its downloads still there, and back online;
+///   its episodes, and in the Movies and TV Shows tabs (TV Shows also grouped by Episodes); then the device offline (the
+///   session's `offline` switch: the network reported gone and every request of the app failing) with its downloads
+///   still there, its episodes, and back online;
 /// - Settings' Downloads section: the Mac's location row and its dialog, no location row on iPhone and iPad.
 final class DownloadsTests: PlezyUITestCase {
     /// The dev Jellyfin server: the Mac reaches it on its own loopback (a tunnel), a simulator at its LAN address.
@@ -241,6 +242,11 @@ final class DownloadsTests: PlezyUITestCase {
         Thread.sleep(forTimeInterval: 2)
         shot("downloads tv shows")
 
+        // The Episodes grouping: each episode on its own still, as the library's episode lists show it.
+        pickGrouping("Episodes")
+        Thread.sleep(forTimeInterval: 2)
+        shot("downloads episodes")
+
         show("Movies")
         require("downloads.items", "the Movies tab's titles")
         // The titles' artwork comes over the network before the screenshot; nothing signals it.
@@ -292,6 +298,10 @@ final class DownloadsTests: PlezyUITestCase {
 
         goOffline()
         shot("downloads offline")
+        show("TV Shows")
+        require("downloads.items", "the TV Shows tab's episodes offline")
+        Thread.sleep(forTimeInterval: 2)
+        shot("downloads episodes offline")
         goOnline()
         // The page reloads over the network before the screenshot; nothing signals it.
         Thread.sleep(forTimeInterval: 2)
@@ -414,6 +424,14 @@ final class DownloadsTests: PlezyUITestCase {
         press(require("downloads.tab", "the Downloads tab menu"))
         let entry = option("downloads.tab", label: label)
         if !entry.exists(within: 5) { fail("\(label) in the Downloads tab menu") }
+        LibrarySteps(test: self).pressOption(entry)
+    }
+
+    /// Picks the grouping `label` from the header row's grouping menu.
+    private func pickGrouping(_ label: String) {
+        press(require("downloads.grouping", "the grouping menu"))
+        let entry = option("downloads.grouping", label: label)
+        if !entry.exists(within: 5) { fail("\(label) in the grouping menu") }
         LibrarySteps(test: self).pressOption(entry)
     }
 

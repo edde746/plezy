@@ -954,7 +954,20 @@
     "italic": "Cursief",
     "renderResolution": "Renderresolutie",
     "renderResolutionScreen": "Scherm",
-    "renderResolutionVideo": "Video"
+    "renderResolutionVideo": "Video",
+    "font": "Lettertype",
+    "fontDefault": "Standaard",
+    "fontDefaultDescription": "Het eigen lettertype van de app, dat alle talen dekt",
+    "systemFonts": "Systeemlettertypen",
+    "importedFonts": "Geïmporteerde lettertypen",
+    "addFontFile": "Lettertypebestand toevoegen…",
+    "addFontFileDescription": "Een TrueType- of OpenType-bestand (.ttf, .otf), gekopieerd naar de app",
+    "removeFont": "${name} verwijderen",
+    "removeFontTitle": "Lettertype verwijderen?",
+    "removeFontMessage": "${name} wordt uit de app verwijderd. Ondertitels in dit lettertype gaan terug naar het standaardlettertype.",
+    "notAFont": "Dit bestand is geen TrueType- of OpenType-lettertype",
+    "fontMissing": "Niet op dit apparaat",
+    "fontFootnote": "Tekens die een lettertype mist, zoals Chinees, Japans of Koreaans, worden getekend in het standaardlettertype."
   },
   "mpvConfig": {
     "title": "mpv.conf",
@@ -2434,7 +2447,9 @@
     "format": {
       "seconds": "${value} s",
       "positive": "+${value}",
-      "negative": "−${value}"
+      "negative": "−${value}",
+      "later": "${value} later",
+      "earlier": "${value} eerder"
     },
     "speed": {
       "normal": "Normaal",

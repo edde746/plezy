@@ -25,7 +25,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -60,9 +59,7 @@ import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.navigation.rememberNavigationClearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import kotlin.math.abs
-import kotlin.math.exp
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 
@@ -77,10 +74,8 @@ import kotlinx.coroutines.launch
  *   each shows only while the row can scroll its way.
  * - A press of the left button that moves past the touch slop drags it, flung on release ([dragToScroll]): the card
  *   under the press doesn't open; a press that doesn't move is a click.
- * - The wheel over it scrolls it sideways, vertical turns too, smoothly ([wheelToScroll]), and only while it can move
- *   that way: at its end the wheel scrolls the page. A wheel already scrolling the page goes on doing so as the row comes
- *   under the pointer (a row takes the wheel once it has rested over it [LATCH_MS], or it took the last turn), so rows
- *   scrolling past don't catch the page's scroll.
+ * - The wheel scrolls it as a scroll view: Shift and the wheel, a trackpad's sideways swipe and a tilt wheel move it
+ *   sideways; a plain vertical wheel turn is the page's, never the row's.
  * Elsewhere it is a plain [LazyRow].
  *
  * [modifier] is the row's own (its focus handling, harness name), as [LazyRow]'s.
@@ -100,7 +95,6 @@ fun ScrollRow(
     }
     val scope = rememberCoroutineScope()
     val fling = ScrollableDefaults.flingBehavior()
-    val wheel = remember(state, scope) { WheelScroll(state, scope) }
     var hovered by remember { mutableStateOf(false) }
     var height by remember { mutableIntStateOf(0) }
     // Where the row reaches under the rail, its visible start is the rail's end.
@@ -112,7 +106,7 @@ fun ScrollRow(
         placed
             .onSizeChanged { height = it.height }
             .pointerInput(state, fling, rtl) { dragToScroll(state, fling, scope, if (rtl) 1f else -1f) }
-            .pointerInput(state) { wheelToScroll(state, wheel) { hovered = it } },
+            .pointerInput(Unit) { trackHover { hovered = it } },
     ) {
         LazyRow(
             Modifier.edgeFades(state, hidden).then(modifier),
@@ -249,82 +243,14 @@ private suspend fun PointerInputScope.dragToScroll(state: LazyListState, fling: 
     }
 }
 
-/**
- * The pointer over the row ([hover] as it comes and goes) and the wheel turned over it: a vertical turn (with Shift too)
- * not taken by anything inside scrolls the row sideways while it can move that way, a turn down towards its end. The
- * row takes a turn while it took the last one ([LATCH_MS]), else once the pointer has rested over it and the wheel has
- * scrolled nothing else for [LATCH_MS]; a turn it leaves goes on to the page.
- */
-private suspend fun PointerInputScope.wheelToScroll(state: LazyListState, wheel: WheelScroll, hover: (Boolean) -> Unit) = awaitPointerEventScope {
-    var since = NEVER
-    var taken = NEVER
-    var passed = NEVER
+/** The mouse's pointer coming over the row and leaving it ([hover]). */
+private suspend fun PointerInputScope.trackHover(hover: (Boolean) -> Unit) = awaitPointerEventScope {
     while (true) {
         val event = awaitPointerEvent()
-        val change = event.changes.firstOrNull() ?: continue
-        if (change.type != PointerType.Mouse) continue
-        val now = change.uptimeMillis
+        if (event.changes.firstOrNull()?.type != PointerType.Mouse) continue
         when (event.type) {
-            PointerEventType.Exit -> {
-                since = NEVER
-                hover(false)
-            }
-            PointerEventType.Enter, PointerEventType.Move -> if (since == NEVER) {
-                since = now
-                hover(true)
-            }
-            PointerEventType.Scroll -> {
-                if (since == NEVER) since = now
-                val turn = change.scrollDelta.y
-                when {
-                    // The row's own scroll took it (a trackpad's sideways swipe).
-                    change.isConsumed -> taken = now
-                    turn == 0f -> passed = now
-                    else -> {
-                        val latched = now - taken < LATCH_MS
-                        val rested = now - passed >= LATCH_MS && now - since >= LATCH_MS
-                        val movable = if (turn > 0f) state.canScrollForward else state.canScrollBackward
-                        if ((latched || rested) && movable) {
-                            change.consume()
-                            taken = now
-                            wheel.add(turn * WHEEL_STEP * state.layoutInfo.viewportSize.width)
-                        } else {
-                            passed = now
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * The wheel's scroll of a row, eased: each turn adds its distance to what is still to go, which the row covers frame by
- * frame, the bigger part first ([WHEEL_EASE_NANOS]), stopping at the row's end.
- */
-private class WheelScroll(private val state: LazyListState, private val scope: CoroutineScope) {
-    private var remaining = 0f
-    private var job: Job? = null
-
-    fun add(distance: Float) {
-        remaining += distance
-        if (job?.isActive == true) return
-        job = scope.launch {
-            try {
-                state.scroll(MutatePriority.UserInput) {
-                    var last = withFrameNanos { it }
-                    while (remaining != 0f) {
-                        val now = withFrameNanos { it }
-                        // The last pixel whole: the turns add up to their distance exactly.
-                        val step = if (abs(remaining) <= 1f) remaining else remaining * (1f - exp(-(now - last) / WHEEL_EASE_NANOS))
-                        last = now
-                        remaining -= step
-                        if (abs(scrollBy(step)) < abs(step) - 0.5f) break
-                    }
-                }
-            } finally {
-                remaining = 0f
-            }
+            PointerEventType.Exit -> hover(false)
+            PointerEventType.Enter, PointerEventType.Move -> hover(true)
         }
     }
 }
@@ -352,19 +278,5 @@ private val ButtonInset = 8.dp
 /** How much of a [ScrollRow]'s width a button scrolls it. */
 private const val PAGE = 0.8f
 
-/**
- * How much of a [ScrollRow]'s width one turn of the wheel scrolls it: three twentieths, as Compose scrolls a list on
- * Windows.
- */
-private const val WHEEL_STEP = 0.15f
-
-/** How quickly a [ScrollRow] covers the wheel's distance: about two thirds of what is left every 50 ms. */
-private const val WHEEL_EASE_NANOS = 50_000_000f
-
-/** How long a [ScrollRow]'s hold on the wheel, or the page's, outlasts the last turn; and the rest that hands it over. */
-private const val LATCH_MS = 300L
-
 /** How long a [ScrollRow]'s buttons take to fade in and out. */
 private const val FADE_MS = 200
-
-private const val NEVER = Long.MIN_VALUE / 2

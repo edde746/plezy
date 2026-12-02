@@ -374,6 +374,13 @@ object AppSettings {
     /** mpv's `sub-pos`. */
     val subtitlePosition = int("subtitle_position", 100, R_E, 0..150)
 
+    /**
+     * The family plain-text subtitles are drawn in (mpv's `sub-font`), one of this device's fonts, the system's or an
+     * imported one; null for the app's own ([com.edde746.plezy.playback.BUNDLED_SUBTITLE_FONT]). This device's: not
+     * exported, as the fonts aren't.
+     */
+    val subtitleFont = nullableString("subtitle_font", R) { it?.trim()?.takeIf(String::isNotEmpty) }
+
     // ---- Downloads ---------------------------------------------------------------------------------------------------
 
     /** A custom downloads folder (a path, or an Android tree URI); this device's. */
@@ -528,7 +535,7 @@ object AppSettings {
             audioDownmixNormalize, audioOutputDevice, maxVolume, downmixCenterBoost, musicQualityPreset, musicVolume,
             resumeMusicOnLaunch, subtitleFontSize, subtitleTextColor, subtitleBorderSize, subtitleBorderColor,
             subtitleBackgroundColor, subtitleBackgroundOpacity, subAssOverride, subtitleRenderResolution, subtitleBold,
-            subtitleItalic, subtitleUseMargins, subtitlePosition, customDownloadPath,
+            subtitleItalic, subtitleUseMargins, subtitlePosition, subtitleFont, customDownloadPath,
             customDownloadPathType, downloadOnWifiOnly, autoRemoveWatchedDownloads, backgroundDownloadWarningAck,
             downloadIncludeSpecials, downloadPathsNormalizedVersion, enableTraktWatchedSync, animeMappingsEtag,
             animeMappingsLastCheck, cleanedOldImageCache, supporterEntitlementCached, updateSkippedVersion,

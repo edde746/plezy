@@ -117,6 +117,7 @@ internal val SettingIcon.vector: ImageVector
         SettingIcon.TEXT_SELECT_START -> SettingSymbols.TextSelectStart
         SettingIcon.TEXT_SELECT_END -> SettingSymbols.TextSelectEnd
         SettingIcon.CELLULAR -> SettingSymbols.Cellular
+        SettingIcon.FONT_FAMILY -> SettingSymbols.FontFamily
     }
 
 /**
@@ -760,6 +761,12 @@ internal object SettingSymbols {
         "3-14.62 35.42Q360.76-160 339.88-160q-20.88 0-35.38-14.58Zm360 0Q650-189.17 650-210v-290h-80q-20.83 0-35.42-14." +
         "62Q520-529.24 520-550.12q0-20.88 14.58-35.38Q549.17-600 570-600h260q20.83 0 35.42 14.62Q880-570.76 880-549.88q" +
         "0 20.88-14.58 35.38Q850.83-500 830-500h-80v290q0 20.83-14.62 35.42Q720.76-160 699.88-160q-20.88 0-35.38-14.58Z",
+    )
+
+    val FontFamily by materialSymbol(
+        "M384-362h192l35 97q4 11 14 18t22 7q20 0 32.5-16.5T684-293L532-695q-5-11-15-18t-22-7h-30q-12 0-22 7t-15 18L276-293q-8 " +
+        "19 4 36t32 17q13 0 22.5-7t14.5-19l35-96Zm24-70 70-198h4l70 198H408ZM160-80q-33 0-56.5-23.5T80-160v-640q0-33 23.5-56." +
+        "5T160-880h640q33 0 56.5 23.5T880-800v640q0 33-23.5 56.5T800-80H160Zm0-80h640v-640H160v640Zm0-640v640-640Z",
     )
 
     val Color by materialSymbol(

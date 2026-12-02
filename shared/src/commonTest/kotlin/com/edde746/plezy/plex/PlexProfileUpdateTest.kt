@@ -230,6 +230,7 @@ class PlexProfileUpdateTest {
         platform = "Linux",
         device = "PC",
         deviceName = "Desk",
+        model = null,
         languageCode = { languageCode },
         refreshServers = {},
     )

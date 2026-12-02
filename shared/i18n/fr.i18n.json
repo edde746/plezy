@@ -954,7 +954,20 @@
     "italic": "Italique",
     "renderResolution": "Résolution de rendu",
     "renderResolutionScreen": "Écran",
-    "renderResolutionVideo": "Vidéo"
+    "renderResolutionVideo": "Vidéo",
+    "font": "Police",
+    "fontDefault": "Par défaut",
+    "fontDefaultDescription": "La police propre à l'app, qui couvre toutes les langues",
+    "systemFonts": "Polices système",
+    "importedFonts": "Polices importées",
+    "addFontFile": "Ajouter un fichier de police…",
+    "addFontFileDescription": "Un fichier TrueType ou OpenType (.ttf, .otf), copié dans l'app",
+    "removeFont": "Supprimer ${name}",
+    "removeFontTitle": "Supprimer la police ?",
+    "removeFontMessage": "${name} est supprimée de l'app. Les sous-titres qui l'utilisent reviennent à la police par défaut.",
+    "notAFont": "Ce fichier n'est pas une police TrueType ou OpenType",
+    "fontMissing": "Absente de cet appareil",
+    "fontFootnote": "Les caractères absents d'une police, comme le chinois, le japonais ou le coréen, sont affichés avec la police par défaut."
   },
   "mpvConfig": {
     "title": "Configuration mpv",
@@ -2434,7 +2447,9 @@
     "format": {
       "seconds": "${value} s",
       "positive": "+${value}",
-      "negative": "−${value}"
+      "negative": "−${value}",
+      "later": "${value} plus tard",
+      "earlier": "${value} plus tôt"
     },
     "speed": {
       "normal": "Normale",

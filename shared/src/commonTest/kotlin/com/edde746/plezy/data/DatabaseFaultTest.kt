@@ -153,7 +153,7 @@ class DatabaseFaultTest {
             assertTrue(data.db.read { connectionQueries.selectAll().executeAsList() }.isEmpty(), "the reset database still has connections")
         }
         // The copy moved aside is the database as it was.
-        assertEquals(1L, storedSchemaVersion(aside))
+        assertEquals(PlezyDatabase.Schema.version, storedSchemaVersion(aside))
     }
 
     @Test

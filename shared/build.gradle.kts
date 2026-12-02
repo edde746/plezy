@@ -257,10 +257,9 @@ kotlin.sourceSets.commonMain {
 
 // Persistence (SQLDelight). databases/<N>.db is the schema version N as a release shipped it; `check` runs
 // verifyCommonMainPlezyDatabaseMigration, which fails unless each, migrated by migrations/<N>.sqm onwards, equals the
-// schema the .sq files declare. Until the first release there's none: version 1 is edited in place (preview installs
-// are wiped). The release step, snapshotReleasedDatabaseSchema, writes the version it ships; from then on every
-// schema change is the next migrations/<N>.sqm (the schema version is the last one's N + 1), and the next release
-// snapshots that version.
+// schema the .sq files declare. Version 1 shipped in the 3.0 betas (databases/1.db), so every schema change is the
+// next migrations/<N>.sqm (the schema version is the last one's N + 1); a release step, snapshotReleasedDatabaseSchema,
+// writes the version a release ships.
 sqldelight {
     databases {
         create("PlezyDatabase") {
@@ -296,9 +295,9 @@ tasks.register("snapshotReleasedDatabaseSchema") {
     dependsOn(checkDatabaseSnapshotIsNew, "generateCommonMainPlezyDatabaseSchema")
 }
 
-// SQLDelight's verifier fails without a snapshot to migrate ("requires a database file"), so until the first release
-// snapshots one it is skipped and version 1 is edited in place. Its task doesn't count the snapshots among its inputs
-// (a new or changed databases/<N>.db reused an earlier result from the build cache), so they're added here.
+// SQLDelight's verifier fails without a snapshot to migrate ("requires a database file"), so it is skipped where there
+// is none. Its task doesn't count the snapshots among its inputs (a new or changed databases/<N>.db reused an earlier
+// result from the build cache), so they're added here.
 tasks.matching { it.name == "verifyCommonMainPlezyDatabaseMigration" }.configureEach {
     val snapshots = databaseSnapshots.asFile
     inputs.files(fileTree(snapshots) { include("*.db") }).withPropertyName("releaseSnapshots").withPathSensitivity(PathSensitivity.RELATIVE)

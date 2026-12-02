@@ -61,6 +61,8 @@ import kotlin.time.Duration
  *   its top ([MpvStartup]).
  * @param audioRecovery whether a lost audio output is reloaded and, after its budget, fails the file ([AudioRecovery]);
  *   off for a session that plays with no audio output at all (`ao=null`).
+ * @param importedFonts the folder of the subtitle fonts the viewer imported, which mpv gets beside the app's own
+ *   ([SubtitleFonts]); null for none.
  */
 data class MpvEngineOptions(
     val logFile: Path? = null,
@@ -68,6 +70,7 @@ data class MpvEngineOptions(
     val extraOptions: Map<String, String> = emptyMap(),
     val settings: DeviceSettings = DeviceSettings.DEFAULT,
     val audioRecovery: Boolean = true,
+    val importedFonts: Path? = null,
 )
 
 /**
@@ -132,12 +135,13 @@ class MpvPlayerEngine internal constructor(
     private val volumeMax = userConfig["volume-max"]?.toDoubleOrNull() ?: MpvStartup.volumeMax(options.settings)
 
     /**
-     * The latest subtitle style and the controls' lift, which `sub-pos` combines in the frame mpv places text subtitles
-     * in: the window while the style lets them use its margins (or the picture runs past it), else the picture, from
-     * `osd-dimensions` ([osdDimensions]).
+     * The latest subtitle style, the controls' lift and the shown subtitle's codec, which `sub-pos` combines in the
+     * frame mpv places text subtitles in: the window while the style lets them use its margins (or the picture runs
+     * past it), else the picture, from `osd-dimensions` ([osdDimensions]).
      */
     private var subtitleStyle = SubtitleStyle.DEFAULT
     private var controlsLift = 0.0
+    private var subtitleCodec: String? = null
     private var osdDimensions: String? = null
 
     /** The picture's layout, the output's shape (`osd-dimensions`) and the layout's properties as last written. */
@@ -301,7 +305,7 @@ class MpvPlayerEngine internal constructor(
         val margins = subtitleStyle.useMargins || videoLayout.overflows
         setAppProperty("sub-use-margins", yesNo(margins))
         val frame = if (margins) SubtitleFrame.SCREEN else MpvState.subtitleFrame(osdDimensions)
-        setAppProperty("sub-pos", num(subtitleStyle.position(controlsLift, frame)))
+        setAppProperty("sub-pos", num(subtitleStyle.position(controlsLift, frame, subtitleCodec)))
     }
 
     /**
@@ -805,6 +809,10 @@ class MpvPlayerEngine internal constructor(
                 }
                 if (!subtitleStyle.useMargins && !videoLayout.overflows) applySubtitlePlacement()
             }
+            "current-tracks/sub/codec" -> if (string != subtitleCodec) {
+                subtitleCodec = string
+                applySubtitlePlacement()
+            }
             "video-target-params" -> update { outputRange(MpvState.outputRange(string)) }
             "video-params" -> {
                 host.videoParams(string)
@@ -908,8 +916,8 @@ class MpvPlayerEngine internal constructor(
         "screenshot-directory" to DESKTOP_SCREENSHOT_DIRECTORY,
     ).apply {
         options.shaderCache?.let { put("gpu-shader-cache-dir", Files.createDirectories(it).toString()) }
-        // The app's subtitle fonts, every script but none of the system's needed.
-        putAll(SubtitleFonts.options())
+        // The app's subtitle fonts, every script but none of the system's needed, and the imported ones.
+        putAll(SubtitleFonts.options(options.importedFonts))
     }
 
     private companion object {
@@ -926,6 +934,8 @@ class MpvPlayerEngine internal constructor(
             listOf(
                 // The output's shape, which a stretched picture takes.
                 "osd-dimensions" to MpvFfi.MPV_FORMAT_STRING(),
+                // The subtitle shown: whether the style's own place applies to it (SubtitleStyle.position).
+                "current-tracks/sub/codec" to MpvFfi.MPV_FORMAT_STRING(),
                 // The colour space mpv renders to for the display: what the display gets (HDR or SDR).
                 "video-target-params" to MpvFfi.MPV_FORMAT_STRING(),
                 // The audio output in use: `null` once mpv fell back from a device that failed (AudioRecovery).

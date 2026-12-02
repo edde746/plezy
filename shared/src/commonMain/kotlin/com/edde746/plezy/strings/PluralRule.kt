@@ -27,7 +27,10 @@ internal enum class PluralRule {
     RUSSIAN,
 
     /** pl: one = 1; few = …2-…4 except …12-…14; many = the rest. */
-    POLISH;
+    POLISH,
+
+    /** cs: one = 1; few = 2-4; other = the rest. CLDR's many (a fraction) never meets an integer count. */
+    CZECH;
 
     fun select(count: Int): PluralCategory {
         val n = abs(count.toLong())
@@ -57,6 +60,11 @@ internal enum class PluralRule {
                 mod10 in 2L..4L && mod100 !in 12L..14L -> PluralCategory.FEW
                 else -> PluralCategory.MANY
             }
+            CZECH -> when (n) {
+                1L -> PluralCategory.ONE
+                in 2L..4L -> PluralCategory.FEW
+                else -> PluralCategory.OTHER
+            }
         }
     }
 
@@ -71,6 +79,7 @@ internal enum class PluralRule {
                 "fr" -> ZERO_ONE_MILLIONS
                 "ru" -> RUSSIAN
                 "pl" -> POLISH
+                "cs" -> CZECH
                 else -> ONE
             }
         }

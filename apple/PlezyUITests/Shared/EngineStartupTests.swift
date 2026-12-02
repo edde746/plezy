@@ -18,12 +18,14 @@ final class EngineStartupTests: PlezyUITestCase {
     private let exclusive = "audio-exclusive=yes"
     #endif
 
+    /// The ASS override setting's default, No, reaches mpv as `yes`: the file's styling as drawn under `no`, with
+    /// `sub-pos` moving its bottom lines above the controls.
     func testDefaultSettings() {
         let engine = play(settings: [])
         for field in [
             "msg-level=all=error", "volume-max=100.", "avfoundation-osd-video-res=no", exclusive,
             "sub-use-margins=yes", "sub-font=Go Noto Current-Regular", "sub-ass=yes", "deinterlace=no",
-            "sub-bold=no", "sub-ass-override=no", "demuxer-max-bytes=157286400",
+            "sub-bold=no", "sub-ass-override=yes", "demuxer-max-bytes=157286400",
         ] {
             XCTAssertTrue(engine.contains(field), "\(field) in \(engine)")
         }

@@ -13,6 +13,7 @@ import com.edde746.plezy.model.hiddenEpisodeLabel
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.parseGlobalKey
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.browse.MediaCardUi
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.WatchActions
@@ -104,7 +105,8 @@ data class DownloadsUiState(
  * the background-restriction banner, and the empty states.
  *
  * Deleting asks first ([dialogs]) and shows progress when slow ([deletion]); resuming and retrying need the item's
- * server ([clientFor], null while it isn't reachable).
+ * server ([clientFor], null while it isn't reachable). Episode cards follow the card settings ([cardOptions]: episode
+ * poster mode, episode numbers), as the library's do.
  *
  * Its [state] is the downloads' from the start: a screen opened after downloads changed lists them in its first frame.
  *
@@ -119,6 +121,7 @@ class DownloadsStore(
     private val offline: StateFlow<Boolean>,
     private val clientFor: (serverId: String) -> MediaBackend?,
     private val serverNameOf: (serverId: String) -> String?,
+    private val cardOptions: () -> CardOptions,
     val dialogs: DownloadDialogs,
     val deletion: SmartDeletion,
     parentScope: CoroutineScope,
@@ -217,16 +220,13 @@ class DownloadsStore(
     /** The downloaded titles of a collection folder, for its screen. */
     fun folderItems(folder: MediaItem): List<MediaItem> = controller.downloadedCollectionItems(folder.globalKey)
 
-    /** [item] as its card ([downloadCard]): its stored poster, a folder's title count. */
+    /** [item] as its card ([downloadCard]): its stored artwork and caption as the library has them, a folder's title count. */
     fun card(item: MediaItem): MediaCardUi = card(item, hideSpoilers.value)
 
     fun card(item: MediaItem, hideSpoilers: Boolean): MediaCardUi {
-        val stored = ServerId.tryParse(item.serverId)?.let { controller.getArtworkLocalPath(it, item.posterThumb()) }
-        return downloadCard(
-            item, stored ?: controller.getArtworkPath(item.globalKey),
-            folderCount = if (item.isDownloadsFolder) folderItems(item).size else null,
-            hideSpoilers = hideSpoilers,
-        )
+        val options = cardOptions().copy(hideSpoilers = hideSpoilers)
+        val stored = ServerId.tryParse(item.serverId)?.let { controller.getArtworkLocalPath(it, item.posterThumb(options.episodePosterMode)) }
+        return downloadCard(item, stored ?: controller.getArtworkPath(item.globalKey), options, folderCount = if (item.isDownloadsFolder) folderItems(item).size else null)
     }
 
     /** A music album header's or track's stored artwork (a local file). */

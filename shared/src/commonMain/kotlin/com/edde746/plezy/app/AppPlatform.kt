@@ -8,6 +8,7 @@ import com.edde746.plezy.music.engine.AudioPlayer
 import com.edde746.plezy.playback.HardwareDecoder
 import com.edde746.plezy.playback.PlayerEngine
 import com.edde746.plezy.playback.ShaderFiles
+import com.edde746.plezy.playback.SubtitleFonts
 import com.edde746.plezy.playback.output.PlaybackOutputHost
 import com.edde746.plezy.playback.output.VideoCapabilities
 import com.edde746.plezy.playback.players.ExternalPlayerLauncher
@@ -156,6 +157,13 @@ interface AppPlatform {
      * runs. Null hides the player's Shaders option (tests, tools).
      */
     val shaderFiles: ShaderFiles? get() = null
+
+    /**
+     * The fonts the subtitles can be drawn in on this device ([SubtitleFonts]): Subtitle Styling's Font page lists them
+     * and, where [SubtitleFonts.imported] isn't null, imports more. Null leaves the subtitles in the app's own font and
+     * the page out (tests, tools).
+     */
+    val subtitleFonts: SubtitleFonts? get() = null
 
     /**
      * Discord's Rich Presence on this computer: the desktop and the Mac speak to the Discord app over its local IPC, and

@@ -31,8 +31,12 @@ import com.edde746.plezy.ui.adaptive.WindowLayout
  * @param focusRing the width of the focus ring.
  * @param contentMaxWidth lists and text columns stay this narrow on wide windows, centred
  *   ([com.edde746.plezy.ui.components.contentColumn]).
- * @param gridPosterMaxWidth on TV, the widest a grid's poster is at the middle density (null elsewhere): TV grids round
- *   their columns up under a most width ([gridCardMaxWidth]) instead of fitting cards of at least [gridCardWidth].
+ * @param gridPosterMaxWidth on TV and desktop, the widest a grid's poster is at the middle density (null elsewhere):
+ *   these grids round their columns up under a most width ([gridCardMaxWidth]) instead of fitting cards of at least
+ *   [gridCardWidth].
+ * @param wideCardWidth the width of a wide (16:9) card in a row: 1.9 posters, so its row keeps about a poster row's
+ *   height; narrower on a TV itself (not a TV layout in Force TV mode), where a row of them across the screen holds one
+ *   more than at 1.9 posters.
  */
 @Immutable
 data class PlezyDimens(
@@ -50,15 +54,16 @@ data class PlezyDimens(
     val focusRing: Dp,
     val contentMaxWidth: Dp,
     val gridPosterMaxWidth: Dp? = null,
+    val wideCardWidth: Dp = posterWidth * 1.9f,
 ) {
     /** Whether focused elements grow (TV). */
     val focusGrows: Boolean get() = controlFocusScale > 1f
 
-    /** The width of a card in a row for [shape]: wide and square cards are wider so rows keep a similar height. */
+    /** The width of a card in a row for [shape]: square ones are wider so rows keep a similar height, wide ones [wideCardWidth]. */
     fun cardWidth(shape: CardShape): Dp = when (shape) {
         CardShape.POSTER -> posterWidth
         CardShape.SQUARE -> posterWidth * 1.2f
-        CardShape.WIDE -> posterWidth * 1.9f
+        CardShape.WIDE -> wideCardWidth
     }
 
     /**
@@ -69,9 +74,9 @@ data class PlezyDimens(
     fun gridCardWidth(shape: CardShape, density: Int): Dp = cardWidth(shape) * (0.8f + 0.4f * densityFactor(density).toFloat())
 
     /**
-     * On TV, a grid's most column width for [shape] at the library density setting ([density]): [gridPosterMaxWidth]
-     * at the middle setting, from a third narrower to a third wider; a square card as wide as a poster, an episode
-     * thumbnail 1.9 times. Null elsewhere.
+     * On TV and desktop, a grid's most column width for [shape] at the library density setting ([density]):
+     * [gridPosterMaxWidth] at the middle setting, from a third narrower to a third wider; a square card as wide as a
+     * poster, an episode thumbnail 1.9 times. Null elsewhere.
      */
     fun gridCardMaxWidth(shape: CardShape, density: Int): Dp? = gridPosterMaxWidth?.let { poster ->
         val width = poster * (2f / 3f + 2f / 3f * densityFactor(density).toFloat())
@@ -79,12 +84,16 @@ data class PlezyDimens(
     }
 
     companion object {
-        fun of(layout: WindowLayout): PlezyDimens = when {
+        /**
+         * The tokens for [layout] on [device], the form factor the device itself has: a TV layout on a handheld or a
+         * desktop (Force TV mode) keeps its wide cards at 1.9 posters, larger than in the device's own layout.
+         */
+        fun of(layout: WindowLayout, device: FormFactor = layout.formFactor): PlezyDimens = when {
             layout.formFactor == FormFactor.TV -> PlezyDimens(
                 screenPadding = 48.dp, gutter = 16.dp, sectionSpacing = 24.dp, shelfHeaderGap = 6.dp, posterWidth = 150.dp,
                 sectionTitleSize = 22.sp, chipHeight = 40.dp, controlHeight = 48.dp, iconButtonSize = 48.dp,
                 controlFocusScale = 1.05f, posterFocusScale = 1.06f, focusRing = 2.dp, contentMaxWidth = 1100.dp,
-                gridPosterMaxWidth = 105.dp,
+                gridPosterMaxWidth = 105.dp, wideCardWidth = if (device == FormFactor.TV) 208.dp else 150.dp * 1.9f,
             )
             layout.widthClass == WidthClass.COMPACT -> PlezyDimens(
                 screenPadding = 16.dp, gutter = 10.dp, sectionSpacing = 16.dp, shelfHeaderGap = 4.dp, posterWidth = 104.dp,
@@ -95,6 +104,7 @@ data class PlezyDimens(
                 screenPadding = 24.dp, gutter = 12.dp, sectionSpacing = 20.dp, shelfHeaderGap = 4.dp, posterWidth = 132.dp,
                 sectionTitleSize = 18.sp, chipHeight = 32.dp, controlHeight = 40.dp, iconButtonSize = 40.dp,
                 controlFocusScale = 1f, posterFocusScale = 1f, focusRing = 2.dp, contentMaxWidth = 960.dp,
+                gridPosterMaxWidth = 210.dp,
             )
             else -> PlezyDimens(
                 screenPadding = 24.dp, gutter = 12.dp, sectionSpacing = 16.dp, shelfHeaderGap = 4.dp, posterWidth = 120.dp,

@@ -30,6 +30,7 @@ import com.edde746.plezy.playback.ANDROID_LOUDNESS_NORMALIZATION_FILTER
 import com.edde746.plezy.playback.AudioChannels
 import com.edde746.plezy.playback.AudioState
 import com.edde746.plezy.playback.AudioStateReconciler
+import com.edde746.plezy.playback.BUNDLED_SUBTITLE_FONT
 import com.edde746.plezy.playback.COMMON_MPV_OPTIONS
 import com.edde746.plezy.playback.DolbyVisionRoute
 import com.edde746.plezy.playback.DolbyVisionStats
@@ -113,6 +114,8 @@ import java.util.concurrent.atomic.AtomicLong
  * @param settings this device's settings as the playback starts: Dolby Vision, HDR, logging, volume, the read-ahead
  *   cache and the subtitles' look and render resolution.
  * @param tv the device is a TV box: the subtitle plane's timing depends on it ([OsdPlanePolicy.socOptions]).
+ * @param subtitleFonts the fonts mpv gets for the subtitles ([AndroidSubtitleFonts.directory]): the app's own alone
+ *   when null (device tests).
  */
 class MpvPlayerEngine(
     context: Context,
@@ -120,6 +123,7 @@ class MpvPlayerEngine(
     private val events: ((String) -> Unit)? = null,
     private val settings: DeviceSettings = DeviceSettings.DEFAULT,
     private val tv: Boolean = false,
+    subtitleFonts: AndroidSubtitleFonts? = null,
 ) : PlayerEngine {
     companion object {
         private const val TAG = "MpvPlayerEngine"
@@ -183,17 +187,11 @@ class MpvPlayerEngine(
             // A GL vo's render target: what the display gets from it (EngineState.outputDynamicRange).
             "video-target-params" to PropertyFormat.String,
             "osd-dimensions" to PropertyFormat.String,
+            // The subtitle shown: whether the style's own place applies to it (SubtitleStyle.position).
+            "current-tracks/sub/codec" to PropertyFormat.String,
             // mpv-build's: vo_mediacodec cannot show the decoded frames and the video chain waits for a vo switch.
             "vo-format-rejected" to PropertyFormat.Flag,
         )
-
-        /**
-         * The subtitle fonts in the APK's assets: Go Noto Current (every living script but Hangul, CJK ideographs
-         * included; satbyy/go-noto-universal v7.0, SIL OFL 1.1) and the Hangul companion of it, which carries
-         * the same family name ([SUBTITLE_FONT_FAMILY]).
-         */
-        private const val SUBTITLE_FONT_ASSETS = "subtitle-fonts"
-        private const val SUBTITLE_FONT_FAMILY = "Go Noto Current-Regular"
 
         private val ids = AtomicInteger()
 
@@ -238,6 +236,7 @@ class MpvPlayerEngine(
     }
 
     private val appContext = context.applicationContext
+    private val subtitleFonts = subtitleFonts ?: AndroidSubtitleFonts(appContext, importing = false)
     private val executor: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "mpv-engine-${ids.incrementAndGet()}") }
     private val released = AtomicBoolean()
 
@@ -389,12 +388,14 @@ class MpvPlayerEngine(
     private var decoderMaxFps: Int? = null
 
     /**
-     * The latest subtitle style (the settings' until the player sets one), the controls' lift and the picture's frame
-     * in the subtitle plane (`osd-dimensions`), which `sub-pos` combines ([applySubtitlePosition]).
+     * The latest subtitle style (the settings' until the player sets one), the controls' lift, the picture's frame in
+     * the subtitle plane (`osd-dimensions`) and the shown subtitle's codec, which `sub-pos` combines
+     * ([applySubtitlePosition]).
      */
     private var subtitleStyle = SubtitleStyle.of(settings.subtitles)
     private var controlsLift = 0.0
     private var subtitleFrame = SubtitleFrame.SCREEN
+    private var subtitleCodec: String? = null
 
     /** mpv option -> the default it had before the cheap render tier replaced it; empty while the tier is off. */
     private val cheapRenderRestore = LinkedHashMap<String, String>()
@@ -767,9 +768,14 @@ class MpvPlayerEngine(
         }
     }
 
-    /** The style's properties, its margins ([applyVideoLayout]) and position; a property mpv refuses is logged and skipped. */
+    /**
+     * The style's properties, its margins ([applyVideoLayout]) and position; a property mpv refuses is logged and
+     * skipped. Another font has its files linked into the fonts directory: libass reads the directory as a subtitle
+     * track starts, so a system font picked while one plays shows from the next track or video on.
+     */
     override fun setSubtitleStyle(style: SubtitleStyle) {
         submit("subtitle style") {
+            if (style.font != subtitleStyle.font) subtitleFonts.directory(style.font)
             subtitleStyle = style
             val p = player ?: return@submit
             for ((name, value) in style.properties()) {
@@ -790,7 +796,7 @@ class MpvPlayerEngine(
     /** `sub-pos` for the latest style and controls, in the screen with margins and in the picture without (executor). */
     private fun applySubtitlePosition() {
         val frame = if (subtitleMargins()) SubtitleFrame.SCREEN else subtitleFrame
-        player?.setAppProperty("sub-pos", subtitleStyle.position(controlsLift, frame).toString())
+        player?.setAppProperty("sub-pos", subtitleStyle.position(controlsLift, frame, subtitleCodec).toString())
     }
 
     override fun setVideoLayout(layout: VideoLayout) {
@@ -1243,7 +1249,7 @@ class MpvPlayerEngine(
             val surface = MpvPlaceholderSurface.create()
             placeholder = surface
             val displayFps = displayRefreshRate()
-            val subtitleFonts = subtitleFonts()
+            val fontsDirectory = subtitleFonts.directory(subtitleStyle.font)
             // The GL vo's compiled shader programs, kept across playbacks: with them, Anime4K's first frame came about
             // 1.3 s sooner on a Fire TV Stick 4K.
             val shaderCache = File(appContext.cacheDir, "mpv-shaders").apply { mkdirs() }
@@ -1263,9 +1269,11 @@ class MpvPlayerEngine(
                 setOption("gpu-shader-cache-dir", shaderCache.path)
                 if (displayFps != null) setOption("display-fps-override", displayFps.toString())
                 setOption("ao", "audiotrack,opensles")
-                if (subtitleFonts != null) {
-                    setOption("sub-fonts-dir", subtitleFonts.absolutePath)
-                    setOption("sub-font", SUBTITLE_FONT_FAMILY)
+                if (fontsDirectory != null) {
+                    setOption("sub-fonts-dir", fontsDirectory.absolutePath)
+                    setOption("sub-font", subtitleStyle.font)
+                    // The app's own family draws what a picked font lacks (Chinese, Japanese, Korean in a Latin font).
+                    setOption("sub-fallback-font", BUNDLED_SUBTITLE_FONT)
                 }
                 // On an upright phone the surface is the whole screen and the video a band across it: text subtitles
                 // sized by the screen came out about three times the video's size, below the band. Sized and placed by
@@ -1407,35 +1415,6 @@ class MpvPlayerEngine(
     }
 
     private fun defaultDisplay(): Display? = appContext.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
-
-    /**
-     * libass on Android has no system font provider (mpv-build compiles it without fontconfig): it draws only the
-     * fonts in `sub-fonts-dir` and those a file embeds, and looks a glyph a style's font lacks up in `sub-font`'s
-     * family alone. So every script comes from one family: the bundled Go Noto Current and its Hangul companion,
-     * copied out of the APK into a directory of their own (again only when a size differs). libass
-     * loads every file in that directory into memory (16.7 MB). Null (no subtitle text) when the copy fails.
-     */
-    private fun subtitleFonts(): File? = try {
-        val assets = appContext.assets
-        val fonts = assets.list(SUBTITLE_FONT_ASSETS).orEmpty().filter { it.endsWith(".ttf") }
-        val dir = File(appContext.cacheDir, "mpv-fonts").apply { mkdirs() }
-        dir.listFiles()?.filter { it.name !in fonts }?.forEach { it.delete() }
-        for (name in fonts) {
-            val target = File(dir, name)
-            assets.open("$SUBTITLE_FONT_ASSETS/$name").use { input ->
-                // An asset stream's available() is its whole uncompressed length.
-                if (target.length() != input.available().toLong()) {
-                    val partial = File(dir, "$name.partial")
-                    partial.outputStream().use { input.copyTo(it) }
-                    if (!partial.renameTo(target)) throw IOException("can't move $partial to $target")
-                }
-            }
-        }
-        dir
-    } catch (e: IOException) {
-        Log.w(TAG, "Subtitle font setup failed", e)
-        null
-    }
 
     /**
      * Binds mpv to the current Surfaces: the host's video Surface when there is one, else the placeholder; the OSD
@@ -1921,6 +1900,15 @@ class MpvPlayerEngine(
                     submit("subtitle frame") {
                         if (frame != subtitleFrame) {
                             subtitleFrame = frame
+                            applySubtitlePosition()
+                        }
+                    }
+                }
+                "current-tracks/sub/codec" -> {
+                    val codec = change.string()
+                    submit("subtitle codec") {
+                        if (codec != subtitleCodec) {
+                            subtitleCodec = codec
                             applySubtitlePosition()
                         }
                     }

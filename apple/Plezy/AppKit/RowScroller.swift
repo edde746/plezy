@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 /// The AppKit scroll view under a row that scrolls sideways (`SideScroll`), scrolled to an offset as SwiftUI can't
-/// before macOS 15: a page at a time by the row's buttons, along with a drag, and by a mouse's wheel. A row finds its
-/// scroll view through `RowScrollerAnchor` in its content.
+/// before macOS 15: a page at a time by the row's buttons, along with a drag, and by shift and the wheel. A row finds
+/// its scroll view through `RowScrollerAnchor` in its content.
 @MainActor
 final class RowScroller {
     fileprivate weak var scrollView: NSScrollView?
@@ -36,14 +36,14 @@ final class RowScroller {
         scroll(to: from - flingTo, duration: Self.flingDuration)
     }
 
-    /// Takes a mouse's wheel turned over the row (`over`, its hover) to scroll it along; the pointer leaving it, or
-    /// the row going, gives the wheel back to the page.
-    func followWheel(_ over: Bool) {
+    /// Takes shift and the wheel over the row (`over`, its hover) to scroll it along; the pointer leaving it, or the row
+    /// going, stops that.
+    func followShiftWheel(_ over: Bool) {
         if over, monitor == nil {
             monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
                 // On the main thread, before the event goes to its window.
                 nonisolated(unsafe) let event = event
-                return MainActor.assumeIsolated { self?.wheel(event) ?? false } ? nil : event
+                return MainActor.assumeIsolated { self?.shiftWheel(event) ?? false } ? nil : event
             }
         } else if !over, let monitor {
             NSEvent.removeMonitor(monitor)
@@ -51,38 +51,17 @@ final class RowScroller {
         }
     }
 
-    /// A mouse wheel's turn up or down over the row (not a trackpad's or a Magic Mouse's scroll, which have precise
-    /// deltas and their own sideways swipe, nor shift and the wheel, which macOS sends sideways already) sent to the row
-    /// as the same turn sideways, so it scrolls as the page would by it. Up scrolls back. Nothing at the end it would
-    /// scroll towards: the page takes it. True where the row took it.
-    private func wheel(_ event: NSEvent) -> Bool {
-        guard let scrollView, let window = scrollView.window, event.window === window, !event.hasPreciseScrollingDeltas,
-              event.deltaX == 0, event.deltaY != 0,
+    /// A vertical scroll with shift held over the row scrolls it by as much sideways, up (or away) back towards its
+    /// start. macOS turns a mouse's shift and wheel sideways itself, but not every source's (a synthesized scroll keeps
+    /// it vertical). True where the row took it.
+    private func shiftWheel(_ event: NSEvent) -> Bool {
+        guard let scrollView, let window = scrollView.window, event.window === window,
+              event.modifierFlags.contains(.shift), event.scrollingDeltaX == 0, event.scrollingDeltaY != 0,
               scrollView.bounds.contains(scrollView.convert(event.locationInWindow, from: nil)) else { return false }
-        let clip = scrollView.contentView
-        let (start, end) = range(of: clip)
-        let x = clip.bounds.origin.x
-        guard event.deltaY > 0 ? x > start + 0.5 : x < end - 0.5, let sideways = Self.sideways(event) else { return false }
-        scrollView.scrollWheel(with: sideways)
+        // A wheel without precise deltas counts lines.
+        let step = event.hasPreciseScrollingDeltas ? 1 : scrollView.horizontalLineScroll
+        scroll(to: scrollView.contentView.bounds.origin.x - event.scrollingDeltaY * step, duration: 0)
         return true
-    }
-
-    /// `event` with its vertical scroll moved to the horizontal axis.
-    private static func sideways(_ event: NSEvent) -> NSEvent? {
-        guard let copy = event.cgEvent?.copy() else { return nil }
-        let pairs: [(CGEventField, CGEventField)] = [
-            (.scrollWheelEventDeltaAxis1, .scrollWheelEventDeltaAxis2),
-            (.scrollWheelEventPointDeltaAxis1, .scrollWheelEventPointDeltaAxis2),
-        ]
-        for (vertical, horizontal) in pairs {
-            copy.setIntegerValueField(horizontal, value: copy.getIntegerValueField(vertical))
-            copy.setIntegerValueField(vertical, value: 0)
-        }
-        copy.setDoubleValueField(
-            .scrollWheelEventFixedPtDeltaAxis2, value: copy.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
-        )
-        copy.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: 0)
-        return NSEvent(cgEvent: copy)
     }
 
     /// Scrolls the row to `x`, kept within its content, over `duration` (0: at once), easing out. A scroll started

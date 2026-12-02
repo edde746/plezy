@@ -950,7 +950,20 @@
     "italic": "斜体",
     "renderResolution": "レンダリング解像度",
     "renderResolutionScreen": "画面",
-    "renderResolutionVideo": "動画"
+    "renderResolutionVideo": "動画",
+    "font": "フォント",
+    "fontDefault": "デフォルト",
+    "fontDefaultDescription": "アプリ内蔵のフォントで、すべての言語に対応します",
+    "systemFonts": "システムフォント",
+    "importedFonts": "取り込んだフォント",
+    "addFontFile": "フォントファイルを追加…",
+    "addFontFileDescription": "TrueType または OpenType ファイル(.ttf、.otf)をアプリにコピーします",
+    "removeFont": "${name} を削除",
+    "removeFontTitle": "フォントを削除しますか?",
+    "removeFontMessage": "${name} をアプリから削除します。このフォントを使っている字幕はデフォルトのフォントに戻ります。",
+    "notAFont": "このファイルは TrueType または OpenType フォントではありません",
+    "fontMissing": "このデバイスにありません",
+    "fontFootnote": "フォントにない文字(中国語、日本語、韓国語など)はデフォルトのフォントで表示されます。"
   },
   "mpvConfig": {
     "title": "mpv.conf",
@@ -2422,7 +2435,9 @@
     "format": {
       "seconds": "${value}秒",
       "positive": "+${value}",
-      "negative": "−${value}"
+      "negative": "−${value}",
+      "later": "${value}遅く",
+      "earlier": "${value}早く"
     },
     "speed": {
       "normal": "標準",

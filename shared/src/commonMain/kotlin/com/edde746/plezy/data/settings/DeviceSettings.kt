@@ -151,6 +151,7 @@ data class DeviceSettings(
                     assOverride = AppSettings.subAssOverride.value(),
                     position = AppSettings.subtitlePosition.value(),
                     useMargins = AppSettings.subtitleUseMargins.value(),
+                    font = AppSettings.subtitleFont.value(),
                 ),
                 audioNormalization = AppSettings.audioNormalization.value(),
                 audioChannels = AppSettings.audioChannelLimit.value(),

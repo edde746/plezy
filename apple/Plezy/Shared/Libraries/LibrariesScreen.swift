@@ -480,7 +480,7 @@ struct LibrariesScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .environment(\.libraryTabActive, active)
         #if os(iOS)
-        .onScrolledUnderTop { scrolled in
+        .onScrolledUnderTop(tab) { scrolled in
             if scrolled { scrolledTabs.insert(tab) } else { scrolledTabs.remove(tab) }
         }
         #endif
@@ -509,16 +509,27 @@ private extension View {
         }
     }
 
-    /// `action` with whether this page's own content is scrolled up under the top of the screen, as that changes (iOS
-    /// 26 and later, where the pager draws the scroll edge for it).
+    /// `action` with whether `page`'s own content is scrolled up under the top of the screen, as that changes (iOS 26 and
+    /// later, where the pager draws the scroll edge for it): its scroll views' (`onScrollGeometryChange`), and the grid's
+    /// collection view's, which tells it through `scrolledUnderTop`.
     @ViewBuilder
-    func onScrolledUnderTop(_ action: @escaping (Bool) -> Void) -> some View {
+    func onScrolledUnderTop(_ page: LibraryTab, _ action: @escaping (Bool) -> Void) -> some View {
         if #available(iOS 26, *) {
             onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0.5 } action: { action($1) }
+                .environment(\.scrolledUnderTop, ScrolledUnderTop(page: page, report: action))
         } else {
             self
         }
     }
+}
+
+/// A Libraries page's report of whether its content is scrolled up under the top of the screen (`onScrolledUnderTop`):
+/// one for as long as the page is.
+struct ScrolledUnderTop: Equatable {
+    let page: LibraryTab
+    let report: (Bool) -> Void
+
+    static func == (lhs: ScrolledUnderTop, rhs: ScrolledUnderTop) -> Bool { lhs.page == rhs.page }
 }
 #endif
 
@@ -531,6 +542,11 @@ extension EnvironmentValues {
     /// The times the Libraries tab was picked again while it showed (`LibrariesDestination`): each brings the shown
     /// tab's or the downloads' scroll views back to their tops (`scrollsBackToTop`).
     @Entry var scrollToTopRequests = 0
+    #if os(iOS)
+    /// Tells a Libraries page whether its content is scrolled up under the top of the screen (`onScrolledUnderTop`), from
+    /// a scroll view SwiftUI's scroll geometry doesn't reach (the grid's collection view).
+    @Entry var scrolledUnderTop: ScrolledUnderTop?
+    #endif
 }
 
 extension View {

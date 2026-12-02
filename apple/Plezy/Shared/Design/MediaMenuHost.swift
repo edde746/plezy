@@ -58,9 +58,7 @@ final class MediaMenuModel {
 
     /// `peeked`'s entries (`MediaMenu.peek`), each running through `selectPeeked` under `request` as it is picked.
     func entries(of peeked: ItemMenu, request: @escaping () -> Void) -> [ItemMenuEntry] {
-        peeked.entries.map { entry in
-            ItemMenuEntry(entry) { [menu] id in menu.selectPeeked(request: request, entryId: id) }
-        }
+        peeked.itemEntries { [menu] id in menu.selectPeeked(request: request, entryId: id) }
     }
 }
 
@@ -92,11 +90,12 @@ extension View {
     /// false: the screen publishes one opener for whichever of its items has focus (`itemMenuOpener`), so a list's
     /// rows add no focused value each: the Mac's menu bar is built again from the focused values as rows come and go.
     /// `anchor`: on the Mac, where VoiceOver's and the controller's menu opens, read as it opens; without one the item's
-    /// own frame, kept as it moves.
+    /// own frame, kept as it moves. `systemMenu` false (iOS): the item's container shows its context menu itself (the
+    /// library grid's collection view: `CardCollectionModel`), the other ways in stay.
     func mediaMenuTrigger(
-        _ open: (() -> Void)?, item: AnyHashable, opener: Bool = true, anchor: (() -> CGRect?)? = nil
+        _ open: (() -> Void)?, item: AnyHashable, opener: Bool = true, anchor: (() -> CGRect?)? = nil, systemMenu: Bool = true
     ) -> some View {
-        modifier(MediaMenuTrigger(open: open, item: item, opener: opener, anchor: anchor))
+        modifier(MediaMenuTrigger(open: open, item: item, opener: opener, anchor: anchor, systemMenu: systemMenu))
     }
 }
 
@@ -105,6 +104,7 @@ private struct MediaMenuTrigger: ViewModifier {
     let item: AnyHashable
     let opener: Bool
     let anchor: (() -> CGRect?)?
+    let systemMenu: Bool
 
     #if os(macOS)
     /// The item's frame in its window, kept out of the view's state: it changes on every frame of a scroll.
@@ -131,9 +131,15 @@ private struct MediaMenuTrigger: ViewModifier {
         #elseif os(tvOS)
         content.modifier(SystemItemMenu(open: open, item: item, kind: .contextMenu))
         #else
-        content.modifier(SystemItemMenu(open: open, item: item, kind: .contextMenu))
-            .itemMenuOpener(opener ? open : nil)
-            .showMenuAction(open)
+        Group {
+            if systemMenu {
+                content.modifier(SystemItemMenu(open: open, item: item, kind: .contextMenu))
+            } else {
+                content
+            }
+        }
+        .itemMenuOpener(opener ? open : nil)
+        .showMenuAction(open)
         #endif
     }
 }
@@ -321,9 +327,7 @@ private struct MediaMenuHost: ViewModifier {
             .entriesDialog(
                 open?.title ?? options?.title,
                 isPresented: open != nil || options != nil,
-                entries: open.map { open in
-                    open.entries.map { entry in ItemMenuEntry(entry) { menu.select(entryId: $0) } }
-                } ?? optionEntries(options, menu: menu),
+                entries: open.map { open in open.itemEntries { menu.select(entryId: $0) } } ?? optionEntries(options, menu: menu),
                 probe: open != nil ? "menu" : "menu.option",
                 identity: open != nil ? model.openings : nil,
                 onCancel: { open != nil ? menu.dismiss() : menu.choose(index: nil) }
@@ -654,6 +658,19 @@ extension MenuIcon {
     }
 }
 
+extension ItemMenu {
+    /// The menu's entries (`ItemMenuEntry(_:select:)`), a divider before each of its groups but the first.
+    func itemEntries(select: @escaping (String) -> Void) -> [ItemMenuEntry] {
+        groups.enumerated().flatMap { index, group in
+            group.enumerated().map { position, entry in
+                var item = ItemMenuEntry(entry, select: select)
+                item.dividerBefore = index > 0 && position == 0
+                return item
+            }
+        }
+    }
+}
+
 extension ItemMenuEntry {
     /// The shared menu's `entry` (`menu.<entry id>`), with its submenu where it has one; a pick runs `select` with the
     /// id of the entry picked. `choice`: the entry is one of its submenu's choices (one of them selected), checked when
@@ -675,7 +692,7 @@ extension ItemMenuEntry {
         let action = action
         return ItemMenuEntry(
             label: label, systemImage: systemImage, id: id, destructive: destructive, selected: selected,
-            submenu: submenu.map { $0.wrapped(wrap) }
+            submenu: submenu.map { $0.wrapped(wrap) }, dividerBefore: dividerBefore
         ) { wrap(action) }
     }
 

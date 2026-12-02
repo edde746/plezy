@@ -12,9 +12,8 @@ import PlezyKit
 ///   its width, less the fades, so what was faded at that end shows whole;
 /// - a press dragged along it more than `rowDragStart` scrolls it with the pointer, and flings on as the press
 ///   lets go at speed; the press then opens nothing. A press that hardly moves is a click on what it is on;
-/// - a mouse's wheel turned over it scrolls it along (the wheel away from the user, back), until it reaches that end,
-///   where the wheel scrolls the page again; shift and the wheel, and a trackpad's or a Magic Mouse's swipe, scroll it
-///   as macOS does.
+/// - a mouse's plain wheel turned over it scrolls the page, never the row; shift and the wheel (taken sideways where
+///   macOS leaves it vertical), and a trackpad's or a Magic Mouse's swipe, scroll it sideways.
 struct SideScroll<Content: View>: View {
     @ViewBuilder let content: Content
 
@@ -72,8 +71,8 @@ struct RowFade: View {
 }
 
 #if os(macOS)
-/// `SideScroll` on the Mac: the row's scroll view in AppKit (`RowScroller`) scrolled by its buttons, a drag and the
-/// wheel, faded where more lies past an end.
+/// `SideScroll` on the Mac: the row's scroll view in AppKit (`RowScroller`) scrolled by its buttons, a drag and shift
+/// and the wheel, faded where more lies past an end.
 private struct PointerRow<Content: View>: View {
     let content: Content
 
@@ -82,7 +81,7 @@ private struct PointerRow<Content: View>: View {
     @State private var hovered = false
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             // On the content, its gaps too: the scroll view's own content takes the presses in it.
             content
                 .contentShape(Rectangle())
@@ -90,6 +89,10 @@ private struct PointerRow<Content: View>: View {
                 .onGeometryChange(for: RowEnds.self) { RowEnds($0) } action: { ends = $0 }
                 .background(alignment: .topLeading) { RowScrollerAnchor(scroller: scroller).frame(width: 0, height: 0) }
         }
+        // No scroll bar even where the system shows them always (its setting, or a mouse under Automatically), which
+        // `.hidden` keeps: one there takes its height from the row's, and a shelf (`ShelfRow`), as tall as its cards
+        // measure, then shows none of them.
+        .scrollIndicators(.never)
         // The fade's ends alone: what the row lets draw past its top and bottom (a focus ring, a lifted card) stays.
         .mask { RowFade(ends: ends).padding(.vertical, -rowOverflow) }
         .overlay(alignment: .leading) {
@@ -104,9 +107,9 @@ private struct PointerRow<Content: View>: View {
         }
         .onHover { inside in
             hovered = inside
-            scroller.followWheel(inside)
+            scroller.followShiftWheel(inside)
         }
-        .onDisappear { scroller.followWheel(false) }
+        .onDisappear { scroller.followShiftWheel(false) }
     }
 
     /// A scroll button inside the row's end, while the pointer is over the row and more of it lies past that end.

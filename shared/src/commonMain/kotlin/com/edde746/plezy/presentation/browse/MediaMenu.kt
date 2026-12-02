@@ -399,7 +399,8 @@ class MediaMenu(
             }
         }
         val (leading, trailing) = extras.partition { it.leading }
-        fun List<MenuExtra>.rows() = map { MenuEntry(it.id, it.label, it.icon) to it }
+        // Each side's extras are a group of their own: the leading ones keep group 0, the trailing ones take -1.
+        fun List<MenuExtra>.rows() = map { MenuEntry(it.id, it.label, it.icon, group = if (it.leading) 0 else -1) to it }
         return Opened(target, place, leading.rows() + entries.map { it to null } + trailing.rows(), owners, playTrailer)
     }
 

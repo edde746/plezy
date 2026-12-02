@@ -61,7 +61,7 @@ class SyncRuleExecutorTest {
         downloads: Map<String, DownloadedMediaStatus> = emptyMap(),
         metadata: Map<String, MediaItem> = emptyMap(),
         associated: MutableList<String> = mutableListOf(),
-        queue: QueueSyncRuleDownload = { _, _, _, _ -> true },
+        queue: QueueSyncRuleDownload = { _, _, _ -> true },
         force: Boolean = true,
     ) = executor.executeSyncRules(profileId, servers, downloads, metadata, { _, key -> associated += key }, queue, isOffline = false, force = force)
 
@@ -79,7 +79,7 @@ class SyncRuleExecutorTest {
         data.offlineWatch.insertMark("profile-b", ServerId("jf-machine"), "jf-machine/user-a", "ep-1", OfflineWatchActionType.WATCHED)
 
         val queued = mutableListOf<Pair<MediaItem, MediaBackend>>()
-        val results = run("profile-a", Servers(userA), queue = { item, client, _, _ -> queued += item to client; true })
+        val results = run("profile-a", Servers(userA), queue = { item, client, _ -> queued += item to client; true })
 
         assertEquals(1, results.single().queuedCount)
         assertSame(userA, queued.single().second)
@@ -87,14 +87,17 @@ class SyncRuleExecutorTest {
     }
 
     @Test
-    fun aShowRuleQueuesLaterEpisodesAtTheRulesQuality() = runTest {
+    fun aShowRuleQueuesLaterEpisodesAtTheRulesVersionAndQuality() = runTest {
         val userA = jellyfinShow("jf-machine/user-a")
-        data.syncRules.upsert("profile-a", ServerId("jf-machine"), "show-1", SyncRuleTarget.SHOW, 1, transcodeQuality = TranscodeQualityPreset.P720_2MBPS)
+        data.syncRules.upsert(
+            "profile-a", ServerId("jf-machine"), "show-1", SyncRuleTarget.SHOW, 1,
+            mediaIndex = 1, transcodeQuality = TranscodeQualityPreset.P720_2MBPS, versionSignature = "1080:h264:mkv",
+        )
 
-        val qualities = mutableListOf<TranscodeQualityPreset>()
-        run("profile-a", Servers(userA), queue = { _, _, _, quality -> qualities += quality; true })
+        val configs = mutableListOf<DownloadVersionConfig>()
+        run("profile-a", Servers(userA), queue = { _, _, config -> configs += config; true })
 
-        assertEquals(listOf(TranscodeQualityPreset.P720_2MBPS), qualities)
+        assertEquals(listOf(DownloadVersionConfig(1, setOf("1080:h264:mkv"), quality = TranscodeQualityPreset.P720_2MBPS)), configs)
     }
 
     @Test
@@ -104,7 +107,7 @@ class SyncRuleExecutorTest {
         data.offlineWatch.insertMark("profile-a", ServerId("jf-machine"), "jf-machine/user-a", "ep-1", OfflineWatchActionType.WATCHED)
 
         val queued = mutableListOf<MediaItem>()
-        val results = run("profile-a", Servers(userA), queue = { item, _, _, _ -> queued += item; true })
+        val results = run("profile-a", Servers(userA), queue = { item, _, _ -> queued += item; true })
 
         assertTrue(results.isEmpty())
         assertTrue(queued.isEmpty())
@@ -134,7 +137,7 @@ class SyncRuleExecutorTest {
             Servers(userB),
             downloads = mapOf("jf-machine:ep-1" to DownloadedMediaStatus.COMPLETED),
             associated = associated,
-            queue = { item, _, _, _ -> queued += item; true },
+            queue = { item, _, _ -> queued += item; true },
         )
 
         assertTrue(results.isEmpty())
@@ -161,7 +164,7 @@ class SyncRuleExecutorTest {
             "profile-a",
             Servers(client),
             metadata = mapOf(rule.globalKey to item("show-1", MediaKind.SHOW)),
-            queue = { item, _, _, _ -> queued += item; true },
+            queue = { item, _, _ -> queued += item; true },
         )
 
         assertEquals(2, results.single().queuedCount)
@@ -201,7 +204,7 @@ class SyncRuleExecutorTest {
             Servers(client),
             downloads = mapOf("jf-machine:episode-1" to DownloadedMediaStatus.COMPLETED),
             associated = associated,
-            queue = { _, _, _, _ -> fail("an already-downloaded playlist member must not be queued") },
+            queue = { _, _, _ -> fail("an already-downloaded playlist member must not be queued") },
         )
 
         assertTrue(results.isEmpty())
@@ -222,7 +225,7 @@ class SyncRuleExecutorTest {
             Servers(client),
             metadata = mapOf(rule.globalKey to item("collection-1", MediaKind.COLLECTION)),
             associated = associated,
-            queue = { item, _, _, _ -> queued += item; true },
+            queue = { item, _, _ -> queued += item; true },
         )
 
         assertEquals(1, results.single().queuedCount)
@@ -231,6 +234,52 @@ class SyncRuleExecutorTest {
         assertTrue(data.syncRules.rule(rule.globalKey)!!.downloadLinksInitialized)
         assertEquals(listOf<Pair<Int?, Int?>>(0 to 100), client.pageCalls)
         assertFalse(client.calls.any { it.startsWith("fetchChildren") })
+    }
+
+    /** Runs profile-a's rules on [client]: each queued item's id with the version and quality it was queued at. */
+    private suspend fun queuedChoices(client: ListClient, metadata: Map<String, MediaItem> = emptyMap()): List<Pair<String, DownloadVersionConfig>> {
+        val queued = mutableListOf<Pair<String, DownloadVersionConfig>>()
+        run("profile-a", Servers(client), metadata = metadata, queue = { item, _, config -> queued += item.id to config; true })
+        return queued
+    }
+
+    @Test
+    fun aPlaylistRuleQueuesItsVideosAtTheRulesVersionAndQualityAndItsTracksAsOriginals() = runTest {
+        val playlist = listOf(
+            item("movie-1", MediaKind.MOVIE, BackendKind.JELLYFIN),
+            item("episode-1", MediaKind.EPISODE, BackendKind.JELLYFIN),
+            item("track-1", MediaKind.TRACK, BackendKind.JELLYFIN),
+        )
+        val client = ListClient("jf-machine", BackendKind.JELLYFIN, playlist = playlist)
+        data.syncRules.upsert(
+            "profile-a", ServerId("jf-machine"), "playlist-1", SyncRuleTarget.PLAYLIST, 0,
+            mediaIndex = 1, downloadFilter = SyncRuleFilter.ALL, transcodeQuality = TranscodeQualityPreset.P720_2MBPS, versionSignature = "1080:h264:mp4",
+        )
+
+        val picked = DownloadVersionConfig(1, setOf("1080:h264:mp4"), quality = TranscodeQualityPreset.P720_2MBPS)
+        assertEquals(listOf("movie-1" to picked, "episode-1" to picked, "track-1" to DownloadVersionConfig()), queuedChoices(client))
+    }
+
+    @Test
+    fun aCollectionRuleQueuesAtTheRulesQuality() = runTest {
+        val client = ListClient("jf-machine", BackendKind.JELLYFIN, collection = listOf(item("movie-1", MediaKind.MOVIE, BackendKind.JELLYFIN)))
+        val rule = data.syncRules.upsert(
+            "profile-a", ServerId("jf-machine"), "collection-1", SyncRuleTarget.COLLECTION, 0,
+            downloadFilter = SyncRuleFilter.ALL, transcodeQuality = TranscodeQualityPreset.P480_1_5MBPS,
+        )
+
+        val queued = queuedChoices(client, mapOf(rule.globalKey to item("collection-1", MediaKind.COLLECTION, BackendKind.JELLYFIN)))
+
+        assertEquals(listOf("movie-1" to DownloadVersionConfig(quality = TranscodeQualityPreset.P480_1_5MBPS)), queued)
+    }
+
+    @Test
+    fun aListRuleSavedWithoutAVersionOrQualityQueuesTheFirstOriginal() = runTest {
+        val client = ListClient("jf-machine", BackendKind.JELLYFIN, playlist = listOf(item("movie-1", MediaKind.MOVIE, BackendKind.JELLYFIN)))
+        // A rule saved before list rules took a version and quality: neither stored.
+        data.syncRules.upsert("profile-a", ServerId("jf-machine"), "playlist-1", SyncRuleTarget.PLAYLIST, 0, downloadFilter = SyncRuleFilter.ALL)
+
+        assertEquals(listOf("movie-1" to DownloadVersionConfig()), queuedChoices(client))
     }
 
     @Test
@@ -248,7 +297,7 @@ class SyncRuleExecutorTest {
             downloads = mapOf("plex-machine:ep-2" to DownloadedMediaStatus.COMPLETED),
             metadata = mapOf(rule.globalKey to item("collection-1", MediaKind.COLLECTION)),
             associated = associated,
-            queue = { item, _, _, _ -> queued += item; true },
+            queue = { item, _, _ -> queued += item; true },
         )
 
         assertEquals(listOf("fetchPlayableDescendants:show-1"), client.calls.filter { it.startsWith("fetchPlayableDescendants") })
@@ -281,7 +330,7 @@ class SyncRuleExecutorTest {
         val client = jellyfinShow("jf-machine/user-a")
         data.syncRules.upsert("profile-a", ServerId("jf-machine"), "show-1", SyncRuleTarget.SHOW, 0)
         var queued = 0
-        val queue: QueueSyncRuleDownload = { _, _, _, _ -> queued++; true }
+        val queue: QueueSyncRuleDownload = { _, _, _ -> queued++; true }
 
         run("profile-a", Servers(client), queue = queue, force = false)
         assertEquals(1, queued)

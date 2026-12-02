@@ -252,6 +252,9 @@ struct AppShell: View {
                         .environment(\.visualEffects, appearance.visualEffects)
                         .environment(\.reducedEffects, reduced)
                 }
+                // Nothing of the player goes in iOS 27.1's vertical bar, whose column would otherwise take one side's
+                // safe area (the iPhone Duo's screens) and push the controls off the screen's centre.
+                .verticalBarDisabled()
             }
             .onChange(of: playerShown, initial: true) { _, shown in
                 coverWait?.cancel()

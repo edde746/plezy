@@ -954,7 +954,20 @@
     "italic": "Kursiv",
     "renderResolution": "Render-Auflösung",
     "renderResolutionScreen": "Bildschirm",
-    "renderResolutionVideo": "Video"
+    "renderResolutionVideo": "Video",
+    "font": "Schriftart",
+    "fontDefault": "Standard",
+    "fontDefaultDescription": "Die App-eigene Schriftart, die alle Sprachen abdeckt",
+    "systemFonts": "Systemschriftarten",
+    "importedFonts": "Importierte Schriftarten",
+    "addFontFile": "Schriftdatei hinzufügen…",
+    "addFontFileDescription": "Eine TrueType- oder OpenType-Datei (.ttf, .otf), die in die App kopiert wird",
+    "removeFont": "${name} löschen",
+    "removeFontTitle": "Schriftart löschen?",
+    "removeFontMessage": "${name} wird aus der App gelöscht. Untertitel in dieser Schriftart verwenden wieder die Standardschriftart.",
+    "notAFont": "Diese Datei ist keine TrueType- oder OpenType-Schriftart",
+    "fontMissing": "Nicht auf diesem Gerät",
+    "fontFootnote": "Zeichen, die einer Schriftart fehlen, etwa Chinesisch, Japanisch oder Koreanisch, werden in der Standardschriftart dargestellt."
   },
   "mpvConfig": {
     "title": "mpv-Konfiguration",
@@ -2434,7 +2447,9 @@
     "format": {
       "seconds": "${value} s",
       "positive": "+${value}",
-      "negative": "−${value}"
+      "negative": "−${value}",
+      "later": "${value} später",
+      "earlier": "${value} früher"
     },
     "speed": {
       "normal": "Normal",

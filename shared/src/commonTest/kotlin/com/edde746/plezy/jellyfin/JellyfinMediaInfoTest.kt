@@ -4,6 +4,8 @@ import com.edde746.plezy.model.MediaDisplayColorTags
 import com.edde746.plezy.model.MediaDisplayColorType
 import com.edde746.plezy.model.MediaStreamKind
 import com.edde746.plezy.model.MediaVideoRange
+import com.edde746.plezy.playback.SkipKind
+import com.edde746.plezy.playback.session.PlaybackSession
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -413,12 +415,23 @@ class JellyfinMediaInfoTest {
                 """{"Items":[{"Type":"Intro","StartTicks":${ticks(5000)},"EndTicks":${ticks(45_000)}},
                   {"Type":"Outro","StartTicks":${ticks(90_000)},"EndTicks":${ticks(100_000)}},
                   {"Type":"Recap","StartTicks":${ticks(0)},"EndTicks":${ticks(4000)}},
+                  {"Type":"Preview","StartTicks":${ticks(100_000)},"EndTicks":${ticks(105_000)}},
                   {"Type":"Credits","StartTicks":${ticks(110_000)},"EndTicks":${ticks(110_000)}}]}""",
             ),
         )
-        assertEquals(listOf("intro", "credits"), markers.map { it.type })
+        assertEquals(listOf("intro", "credits", "recap"), markers.map { it.type })
         assertEquals(5000L to 45_000L, markers[0].startTimeOffset to markers[0].endTimeOffset)
         assertEquals(90_000L to 100_000L, markers[1].startTimeOffset to markers[1].endTimeOffset)
+        assertEquals(0L to 4000L, markers[2].startTimeOffset to markers[2].endTimeOffset)
+    }
+
+    @Test fun recapSegmentsBecomeRecapSkips() {
+        val markers = JellyfinMediaInfo.segmentMarkers(
+            obj("""{"Items":[{"Type":"Recap","StartTicks":${ticks(0)},"EndTicks":${ticks(40_000)}}]}"""),
+        )
+        val segment = PlaybackSession.segmentsOf(markers, 1200.0)!!.single()
+        assertEquals(SkipKind.RECAP, segment.kind)
+        assertEquals(0.0 to 40.0, segment.startSeconds to segment.endSeconds)
     }
 
     @Test fun keepsNativeSegmentsAndFillsMissingTypesFromChapters() {

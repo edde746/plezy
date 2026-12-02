@@ -565,7 +565,7 @@ data class UnlockButton(val label: String, val holding: Boolean) {
  * ([menu]), which shows − the delay + and Reset.
  * @param menu the page: [PlayerMenu.SUBTITLE_DELAY] or [PlayerMenu.AUDIO_DELAY].
  * @param title the control's name ("Subtitle delay"): its entry's and its page's title.
- * @param label the delay (`+0.3 s`).
+ * @param label the delay in words, which way it moves the track ("0.3 s later", "1.2 s earlier", "0.0 s").
  * @param decreaseLabel / [increaseLabel] − and + by the way they move the delay ("Subtitle delay: earlier"), the names
  *   screen readers say.
  * @param decrease / [increase] one step ([com.edde746.plezy.input.InputSteps.delaySeconds]) each way; [canDecrease]

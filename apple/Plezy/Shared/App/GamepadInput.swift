@@ -34,6 +34,16 @@ final class GamepadInput {
     weak var menu: ItemMenuOpener?
 
     #if os(iOS)
+    /// The menu of the focused cell of a collection that opens its items' menus itself (the library grid,
+    /// `CardCollectionModel`), whose cards publish no focused value: kept while focus is on one of its cells.
+    weak var cellMenu: ItemMenuOpener?
+
+    private var focusedMenu: ItemMenuOpener? { menu ?? cellMenu }
+    #else
+    private var focusedMenu: ItemMenuOpener? { menu }
+    #endif
+
+    #if os(iOS)
     /// The running app's Back for B (`gamepadInput`); the Mac's is the window's (`WindowBack`).
     var back: (@MainActor () -> Void)?
     #endif
@@ -198,10 +208,10 @@ final class GamepadInput {
     private func keyDown(_ key: InputKey, repeating: Bool) {
         switch key {
         case .menu:
-            menu?.open()
+            focusedMenu?.open()
         case .select:
             // A press on an item with a menu waits to see whether it is a hold, which opens the menu.
-            if let menu {
+            if let menu = focusedMenu {
                 let hold = HeldSelect(menu: menu)
                 heldSelect = hold
                 hold.start()

@@ -18,8 +18,9 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * What the app leaving the foreground does to the video, by device ([of]): [pauses] it (phones, tablets, TVs, cars; a
- * desktop window plays on behind others), [tv] holds its OS media controls while away, and [suspends] (an Android TV,
- * whose decoders other apps share) gives the engine's decoders back after [PlayerLifecycle.SUSPEND_GRACE].
+ * desktop window plays on behind others), [tv] closes a video past its credits instead and holds its OS media controls
+ * while away, and [suspends] (an Android TV, whose decoders other apps share) gives the engine's decoders back after
+ * [PlayerLifecycle.SUSPEND_GRACE].
  */
 data class BackgroundPolicy(val pauses: Boolean, val tv: Boolean, val suspends: Boolean) {
     companion object {
@@ -36,7 +37,9 @@ data class BackgroundPolicy(val pauses: Boolean, val tv: Boolean, val suspends: 
  * in order:
  *
  * - Leaving, where the [policy] pauses, unless picture in picture takes the video ([skipsForPictureInPicture]: its
- *   window is up or on its way): a video that plays pauses, remembered until it plays again on the way back (a car's
+ *   window is up or on its way): on a TV, an on-demand video past its credits ([PlayerSession.finishesIfClosed]) closes
+ *   instead ([close], as Back closes it: it counts as watched, and the screen under the player is there on return).
+ *   Otherwise a video that plays pauses, remembered until it plays again on the way back (a car's
  *   pause and stop both arrive; the first one's playing counts); the OS media controls go until then ([MediaControls.suspend]).
  *   On a TV, nothing starts the video meanwhile ([holdsPlayback]): the session's playback gate pauses any start. On an
  *   Android TV an on-demand video still in the background after [SUSPEND_GRACE] gives the engine's decoders back and
@@ -55,6 +58,7 @@ internal class PlayerLifecycle(
     private val output: PlaybackOutput?,
     private val policy: BackgroundPolicy,
     private val skipsForPictureInPicture: () -> Boolean,
+    private val close: () -> Unit,
     foreground: StateFlow<Boolean>,
     private val scope: CoroutineScope,
 ) {
@@ -76,6 +80,10 @@ internal class PlayerLifecycle(
     private fun onBackground() {
         if (!policy.pauses) return
         if (skipsForPictureInPicture()) return breadcrumb("hidden", "skipped for picture in picture")
+        if (policy.tv && !session.info.value.live && session.finishesIfClosed()) {
+            breadcrumb("hidden", "closed past the credits")
+            return close()
+        }
         away = true
         wasPlaying = store.pauseForBackground() || wasPlaying
         controls?.suspend()

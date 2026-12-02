@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.ScrollWheel
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
@@ -39,8 +40,8 @@ import kotlin.test.assertTrue
 
 /**
  * A row on the desktop as a mouse uses it: its edges fade only where more of it lies beyond them, its buttons page it
- * and hide at its ends, a drag scrolls it without opening the card under the press while a click opens it, and the
- * wheel scrolls it while it can move, the page once it can't or while the wheel is already scrolling the page.
+ * and hide at its ends, a drag scrolls it without opening the card under the press while a click opens it, a vertical
+ * wheel scrolls the page and never the row, and a horizontal wheel (Shift and the wheel, a sideways swipe) the row.
  */
 @OptIn(ExperimentalTestApi::class)
 class ScrollRowTest {
@@ -143,39 +144,23 @@ class ScrollRowTest {
     }
 
     @Test
-    fun `the wheel scrolls the row and then the page at its end`() = runComposeUiTest {
+    fun `a vertical wheel over the row scrolls the page and leaves the row`() = runComposeUiTest {
         row()
         hover()
         onNodeWithTag("row").performMouseInput { scroll(3f) }
         waitForIdle()
-        assertTrue(state.firstVisibleItemIndex > 0, "the row scrolled")
-        assertEquals(0, page.value, "the page stayed")
-        onNodeWithTag("row").performMouseInput { scroll(-3f) }
-        waitForIdle()
-        assertEquals(0 to 0, state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset, "the row back at its start")
-        runOnIdle { state.requestScrollToItem(CARDS - 1) }
-        waitForIdle()
-        onNodeWithTag("row").performMouseInput { scroll(3f) }
-        waitForIdle()
-        assertTrue(page.value > 0, "the page scrolled past the row's end")
+        assertTrue(page.value > 0, "the page scrolled")
+        assertEquals(0 to 0, state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset, "the row stayed")
     }
 
     @Test
-    fun `the wheel scrolling the page goes on over a row it brings under the pointer`() = runComposeUiTest {
+    fun `a horizontal wheel over the row scrolls the row and leaves the page`() = runComposeUiTest {
         row()
-        onNodeWithTag("above").performMouseInput { moveTo(center) }
-        mainClock.advanceTimeBy(500)
-        onNodeWithTag("page").performMouseInput { scroll(1f) }
+        hover()
+        onNodeWithTag("row").performMouseInput { scroll(3f, ScrollWheel.Horizontal) }
         waitForIdle()
-        val before = page.value
-        assertTrue(before > 0, "the page scrolled")
-        onNodeWithTag("row").performMouseInput {
-            moveTo(center)
-            scroll(1f)
-        }
-        waitForIdle()
-        assertTrue(page.value > before, "the page went on")
-        assertEquals(0 to 0, state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset, "the row stayed")
+        assertTrue(state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 0, "the row scrolled")
+        assertEquals(0, page.value, "the page stayed")
     }
 
     private companion object {

@@ -954,7 +954,20 @@
     "italic": "Kursiv",
     "renderResolution": "Gjengivelsesoppløsning",
     "renderResolutionScreen": "Skjerm",
-    "renderResolutionVideo": "Video"
+    "renderResolutionVideo": "Video",
+    "font": "Skrifttype",
+    "fontDefault": "Standard",
+    "fontDefaultDescription": "Appens egen skrifttype, som dekker alle språk",
+    "systemFonts": "Systemskrifttyper",
+    "importedFonts": "Importerte skrifttyper",
+    "addFontFile": "Legg til skrifttypefil…",
+    "addFontFileDescription": "En TrueType- eller OpenType-fil (.ttf, .otf), kopiert inn i appen",
+    "removeFont": "Slett ${name}",
+    "removeFontTitle": "Slette skrifttypen?",
+    "removeFontMessage": "${name} slettes fra appen. Undertekster som bruker den, går tilbake til standard skrifttype.",
+    "notAFont": "Denne filen er ikke en TrueType- eller OpenType-skrifttype",
+    "fontMissing": "Ikke på denne enheten",
+    "fontFootnote": "Tegn som en skrifttype mangler, for eksempel kinesisk, japansk eller koreansk, tegnes med standard skrifttype."
   },
   "mpvConfig": {
     "title": "mpv.conf",
@@ -2434,7 +2447,9 @@
     "format": {
       "seconds": "${value} s",
       "positive": "+${value}",
-      "negative": "−${value}"
+      "negative": "−${value}",
+      "later": "${value} senere",
+      "earlier": "${value} tidligere"
     },
     "speed": {
       "normal": "Normal",

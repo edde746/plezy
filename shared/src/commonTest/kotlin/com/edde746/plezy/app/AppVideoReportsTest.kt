@@ -10,10 +10,12 @@ import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.jellyfin.FakeResponse
 import com.edde746.plezy.jellyfin.JellyfinTestServer
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.session.PlayRequest
+import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.profiles.LocalProfile
 import com.edde746.plezy.profiles.ProfileConnection
 import com.edde746.plezy.profiles.ProfileConnectionRegistry
@@ -25,6 +27,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -69,6 +72,30 @@ class AppVideoReportsTest {
     }
 
     @Test
+    fun `a TV leaving a video past its credits closes it as finished and refreshes continue watching`() = runTest {
+        val app = appWithJellyfin(tv)
+        app.graph.setForeground(true)
+        val movie = MediaItem("movie-1", BackendKind.JELLYFIN, MediaKind.MOVIE, title = "Heat", serverId = "machine-1", durationMs = 600_000)
+        app.play(PlayRequest.Item(ServerId("machine-1"), "movie-1", item = movie))
+        runCurrent()
+        val engine = tv.playbacks.single().scripted
+        engine.open(600.0)
+        engine.play(590.0)
+        runCurrent()
+        fun resumeReads() = server.requests.count { it.path.endsWith("/Items/Resume") || it.path == "/UserItems/Resume" }
+        val before = resumeReads()
+
+        app.graph.setForeground(false)
+        runCurrent()
+        assertFalse(Route.Player in app.navigator.stacks.value, "the player closed")
+        assertTrue(engine.released)
+        val stopped = server.requests.single { it.path == "/Sessions/Playing/Stopped" }
+        assertTrue("\"PositionTicks\":6000000000" in stopped.body, "reported at its end: ${stopped.body}")
+        assertTrue(resumeReads() > before, "continue watching refreshed: ${server.requests.map { it.path }}")
+        app.close()
+    }
+
+    @Test
     fun `the pause key while the file reopens opens the new file paused`() = runTest {
         val app = appWithJellyfin()
         val movie = MediaItem("movie-1", BackendKind.JELLYFIN, MediaKind.MOVIE, title = "Heat", serverId = "machine-1", durationMs = 600_000)
@@ -89,9 +116,10 @@ class AppVideoReportsTest {
     }
 
     private val platform = FakeAppPlatform()
+    private val tv = FakeAppPlatform(formFactor = FormFactor.TV)
 
-    /** The app with [server]'s Jellyfin connection bound to the active profile, its libraries loaded. */
-    private suspend fun TestScope.appWithJellyfin(): AppSession {
+    /** The app on [platform] with [server]'s Jellyfin connection bound to the active profile, its libraries loaded. */
+    private suspend fun TestScope.appWithJellyfin(platform: FakeAppPlatform = this@AppVideoReportsTest.platform): AppSession {
         val data = testData()
         val secrets = MemorySecretStore()
         val connection = server.connection()

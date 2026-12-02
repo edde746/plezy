@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
 
@@ -86,11 +85,16 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
         }
         scope.launch {
             var session: LinkSession? = null
-            combine(profiles.active, profiles.hydrated, profiles.bindState) { active, hydrated, bind ->
-                active?.id?.takeIf { hydrated && !bind.binding }
-            }.distinctUntilChanged().collect { profileId ->
+            // A profile's session starts once its bind has settled ([ProfileBindState.unsettled] is also true before
+            // the first bind starts, right after the profile is read). The three are read together at each change, not
+            // from combine's arguments, which can pair one flow's new value with another's old one: a link handed to a
+            // session that detaches a moment later is cancelled and gone.
+            combine(profiles.active, profiles.hydrated, profiles.bindState) { _, _, _ -> }.collect {
+                val profileId = profiles.active.value?.id?.takeIf { profiles.hydrated.value }
+                // A session stays through its own profile's rebinds: a link it acts on waits for the servers again.
+                if (profileId != null && session?.profileId == profileId) return@collect
                 session?.let(queue::detach)
-                session = profileId?.let { id ->
+                session = profileId?.takeIf { !profiles.bindState.value.unsettled }?.let { id ->
                     LinkSession(id) { link ->
                         val store = servers.store
                         val plex = plexCatalog()
