@@ -962,7 +962,20 @@
     "italic": "Kurzíva",
     "renderResolution": "Rozlišení vykreslování",
     "renderResolutionScreen": "Obrazovka",
-    "renderResolutionVideo": "Video"
+    "renderResolutionVideo": "Video",
+    "font": "Písmo",
+    "fontDefault": "Výchozí",
+    "fontDefaultDescription": "Vlastní písmo aplikace, které pokrývá všechny jazyky",
+    "systemFonts": "Systémová písma",
+    "importedFonts": "Importovaná písma",
+    "addFontFile": "Přidat soubor písma…",
+    "addFontFileDescription": "Soubor TrueType nebo OpenType (.ttf, .otf), zkopírovaný do aplikace",
+    "removeFont": "Smazat ${name}",
+    "removeFontTitle": "Smazat písmo?",
+    "removeFontMessage": "${name} bude z aplikace smazáno. Titulky v něm nastavené se vrátí k výchozímu písmu.",
+    "notAFont": "Tento soubor není písmo TrueType ani OpenType",
+    "fontMissing": "Není v tomto zařízení",
+    "fontFootnote": "Znaky, které písmo neobsahuje, například čínské, japonské nebo korejské, se vykreslí výchozím písmem."
   },
   "mpvConfig": {
     "title": "mpv.conf",

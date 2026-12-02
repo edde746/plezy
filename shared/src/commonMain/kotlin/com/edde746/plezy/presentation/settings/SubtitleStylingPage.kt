@@ -10,12 +10,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Settings → Video Playback → Subtitle Styling: Text (ASS override, render resolution on Apple and Android,
- * size, colour, position, margins, bold, italic), Border and Background.
+ * Settings → Video Playback → Subtitle Styling: Text (ASS override, render resolution on Apple and Android, font
+ * where the device lists its fonts ([fontsOffered]: the Font page, [SubtitleFontPage]), size, colour, position,
+ * margins, bold, italic), Border and Background.
  */
 internal class SubtitleStylingPage(
     settings: DeviceSettingsRepository,
     private val facts: StateFlow<SettingsFacts>,
+    private val fontsOffered: Boolean,
     parentScope: CoroutineScope,
 ) : RowPageStore(settings, parentScope, { T.screens.subtitleStyling }) {
     init {
@@ -25,7 +27,7 @@ internal class SubtitleStylingPage(
                 AppSettings.subAssOverride, AppSettings.subtitleRenderResolution, AppSettings.subtitleFontSize,
                 AppSettings.subtitleTextColor, AppSettings.subtitlePosition, AppSettings.subtitleUseMargins,
                 AppSettings.subtitleBold, AppSettings.subtitleItalic, AppSettings.subtitleBorderSize, AppSettings.subtitleBorderColor,
-                AppSettings.subtitleBackgroundOpacity, AppSettings.subtitleBackgroundColor,
+                AppSettings.subtitleBackgroundOpacity, AppSettings.subtitleBackgroundColor, AppSettings.subtitleFont,
             ),
         )
     }
@@ -46,6 +48,14 @@ internal class SubtitleStylingPage(
                     RENDER_RESOLUTION, AppSettings.subtitleRenderResolution, T.subtitlingStyling.renderResolution,
                     choices(resolutions, ::resolutionLabel), SettingIcon.ASPECT,
                 )
+            },
+            if (fontsOffered) {
+                rows.page(
+                    FONT, T.subtitlingStyling.font, null, SettingIcon.FONT_FAMILY, SettingsPageId.SUBTITLE_FONT,
+                    valueLabel = value(AppSettings.subtitleFont) ?: T.subtitlingStyling.fontDefault, valueBeside = true,
+                )
+            } else {
+                null
             },
             rows.number(FONT_SIZE, AppSettings.subtitleFontSize, T.subtitlingStyling.fontSize, { it.toString() }, T.subtitlingStyling.fontSize, "", SettingIcon.FONT),
             rows.color(TEXT_COLOR, AppSettings.subtitleTextColor, T.subtitlingStyling.textColor, SettingIcon.COLOR),
@@ -74,6 +84,7 @@ internal class SubtitleStylingPage(
 
     companion object {
         const val ASS_OVERRIDE = "sub_ass_override"
+        const val FONT = "subtitle_font"
         const val RENDER_RESOLUTION = "subtitle_render_resolution"
         const val FONT_SIZE = "subtitle_font_size"
         const val TEXT_COLOR = "subtitle_text_color"

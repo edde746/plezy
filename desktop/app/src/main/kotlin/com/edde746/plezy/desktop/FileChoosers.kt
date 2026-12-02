@@ -141,11 +141,23 @@ private fun read(file: File, opened: (name: String, text: String) -> Unit, faile
  * Shows the open dialog for an image (the metadata editor's artwork upload), then reads the chosen file on a thread of
  * its own: its name and bytes to [opened], else [failed], on the AWT event thread; nothing when cancelled.
  */
-internal fun openImageFile(parent: Window, opened: (name: String, bytes: ByteArray) -> Unit, failed: () -> Unit) {
+internal fun openImageFile(parent: Window, opened: (name: String, bytes: ByteArray) -> Unit, failed: () -> Unit) =
+    openBytes(parent, null, failed) { file, bytes -> opened(file.name, bytes) }
+
+/**
+ * Shows the open dialog for a font (Subtitle Styling's Add Font File…), listing TrueType and OpenType files (the
+ * portal's dialog lists every file), then reads the chosen file on a thread of its own: its bytes to [opened], else
+ * [failed], on the AWT event thread; nothing when cancelled.
+ */
+internal fun openFontFile(parent: Window, opened: (bytes: ByteArray) -> Unit, failed: () -> Unit) =
+    openBytes(parent, FileNameExtensionFilter("TrueType, OpenType", "ttf", "otf"), failed) { _, bytes -> opened(bytes) }
+
+/** The open dialog, its files narrowed to [filter] where given; the chosen file's bytes ([readBytes]) to [opened], else [failed]. */
+private fun openBytes(parent: Window, filter: FileNameExtensionFilter?, failed: () -> Unit, opened: (File, ByteArray) -> Unit) {
     val readChosen = { file: File ->
-        thread(name = "Files.openImage", isDaemon = true) {
+        thread(name = "Files.openBytes", isDaemon = true) {
             val bytes = readBytes(file)
-            EventQueue.invokeLater { if (bytes != null) opened(file.name, bytes) else failed() }
+            EventQueue.invokeLater { if (bytes != null) opened(file, bytes) else failed() }
         }
     }
     if (inFlatpak) {
@@ -157,6 +169,7 @@ internal fun openImageFile(parent: Window, opened: (name: String, bytes: ByteArr
     }
     inOwnEvent {
         val chooser = inSystemLook { JFileChooser() }
+        filter?.let { chooser.fileFilter = it }
         if (chooser.showOpenDialog(parent) == JFileChooser.APPROVE_OPTION) readChosen(chooser.selectedFile)
     }
 }

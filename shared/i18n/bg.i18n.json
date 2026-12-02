@@ -954,7 +954,20 @@
     "italic": "Курсив",
     "renderResolution": "Резолюция на изобразяване",
     "renderResolutionScreen": "Екран",
-    "renderResolutionVideo": "Видео"
+    "renderResolutionVideo": "Видео",
+    "font": "Шрифт",
+    "fontDefault": "По подразбиране",
+    "fontDefaultDescription": "Собственият шрифт на приложението, който покрива всички езици",
+    "systemFonts": "Системни шрифтове",
+    "importedFonts": "Импортирани шрифтове",
+    "addFontFile": "Добавяне на файл с шрифт…",
+    "addFontFileDescription": "Файл TrueType или OpenType (.ttf, .otf), копиран в приложението",
+    "removeFont": "Изтрий ${name}",
+    "removeFontTitle": "Изтриване на шрифта?",
+    "removeFontMessage": "${name} се изтрива от приложението. Субтитрите с него се връщат към шрифта по подразбиране.",
+    "notAFont": "Този файл не е шрифт TrueType или OpenType",
+    "fontMissing": "Не е на това устройство",
+    "fontFootnote": "Символите, които липсват в шрифта, като китайски, японски или корейски, се изобразяват с шрифта по подразбиране."
   },
   "mpvConfig": {
     "title": "mpv.conf",

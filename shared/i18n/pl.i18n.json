@@ -962,7 +962,20 @@
     "italic": "Kursywa",
     "renderResolution": "Rozdzielczość renderowania",
     "renderResolutionScreen": "Ekran",
-    "renderResolutionVideo": "Wideo"
+    "renderResolutionVideo": "Wideo",
+    "font": "Czcionka",
+    "fontDefault": "Domyślna",
+    "fontDefaultDescription": "Własna czcionka aplikacji, obejmująca wszystkie języki",
+    "systemFonts": "Czcionki systemowe",
+    "importedFonts": "Zaimportowane czcionki",
+    "addFontFile": "Dodaj plik czcionki…",
+    "addFontFileDescription": "Plik TrueType lub OpenType (.ttf, .otf), kopiowany do aplikacji",
+    "removeFont": "Usuń ${name}",
+    "removeFontTitle": "Usunąć czcionkę?",
+    "removeFontMessage": "${name} zostanie usunięta z aplikacji. Napisy z tą czcionką wrócą do czcionki domyślnej.",
+    "notAFont": "Ten plik nie jest czcionką TrueType ani OpenType",
+    "fontMissing": "Brak na tym urządzeniu",
+    "fontFootnote": "Znaki, których brakuje w czcionce, np. chińskie, japońskie lub koreańskie, są rysowane czcionką domyślną."
   },
   "mpvConfig": {
     "title": "mpv.conf",

@@ -113,6 +113,8 @@ import java.util.concurrent.atomic.AtomicLong
  * @param settings this device's settings as the playback starts: Dolby Vision, HDR, logging, volume, the read-ahead
  *   cache and the subtitles' look and render resolution.
  * @param tv the device is a TV box: the subtitle plane's timing depends on it ([OsdPlanePolicy.socOptions]).
+ * @param subtitleFonts the fonts mpv gets for the subtitles ([AndroidSubtitleFonts.directory]): the app's own alone
+ *   when null (device tests).
  */
 class MpvPlayerEngine(
     context: Context,
@@ -120,6 +122,7 @@ class MpvPlayerEngine(
     private val events: ((String) -> Unit)? = null,
     private val settings: DeviceSettings = DeviceSettings.DEFAULT,
     private val tv: Boolean = false,
+    subtitleFonts: AndroidSubtitleFonts? = null,
 ) : PlayerEngine {
     companion object {
         private const val TAG = "MpvPlayerEngine"
@@ -187,14 +190,6 @@ class MpvPlayerEngine(
             "vo-format-rejected" to PropertyFormat.Flag,
         )
 
-        /**
-         * The subtitle fonts in the APK's assets: Go Noto Current (every living script but Hangul, CJK ideographs
-         * included; satbyy/go-noto-universal v7.0, SIL OFL 1.1) and the Hangul companion of it, which carries
-         * the same family name ([SUBTITLE_FONT_FAMILY]).
-         */
-        private const val SUBTITLE_FONT_ASSETS = "subtitle-fonts"
-        private const val SUBTITLE_FONT_FAMILY = "Go Noto Current-Regular"
-
         private val ids = AtomicInteger()
 
         /**
@@ -238,6 +233,7 @@ class MpvPlayerEngine(
     }
 
     private val appContext = context.applicationContext
+    private val subtitleFonts = subtitleFonts ?: AndroidSubtitleFonts(appContext, importing = false)
     private val executor: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "mpv-engine-${ids.incrementAndGet()}") }
     private val released = AtomicBoolean()
 
@@ -767,9 +763,14 @@ class MpvPlayerEngine(
         }
     }
 
-    /** The style's properties, its margins ([applyVideoLayout]) and position; a property mpv refuses is logged and skipped. */
+    /**
+     * The style's properties, its margins ([applyVideoLayout]) and position; a property mpv refuses is logged and
+     * skipped. Another font has its files linked into the fonts directory: libass reads the directory as a subtitle
+     * track starts, so a system font picked while one plays shows from the next track or video on.
+     */
     override fun setSubtitleStyle(style: SubtitleStyle) {
         submit("subtitle style") {
+            if (style.font != subtitleStyle.font) subtitleFonts.directory(style.font)
             subtitleStyle = style
             val p = player ?: return@submit
             for ((name, value) in style.properties()) {
@@ -1243,7 +1244,7 @@ class MpvPlayerEngine(
             val surface = MpvPlaceholderSurface.create()
             placeholder = surface
             val displayFps = displayRefreshRate()
-            val subtitleFonts = subtitleFonts()
+            val fontsDirectory = subtitleFonts.directory(subtitleStyle.font)
             // The GL vo's compiled shader programs, kept across playbacks: with them, Anime4K's first frame came about
             // 1.3 s sooner on a Fire TV Stick 4K.
             val shaderCache = File(appContext.cacheDir, "mpv-shaders").apply { mkdirs() }
@@ -1263,9 +1264,9 @@ class MpvPlayerEngine(
                 setOption("gpu-shader-cache-dir", shaderCache.path)
                 if (displayFps != null) setOption("display-fps-override", displayFps.toString())
                 setOption("ao", "audiotrack,opensles")
-                if (subtitleFonts != null) {
-                    setOption("sub-fonts-dir", subtitleFonts.absolutePath)
-                    setOption("sub-font", SUBTITLE_FONT_FAMILY)
+                if (fontsDirectory != null) {
+                    setOption("sub-fonts-dir", fontsDirectory.absolutePath)
+                    setOption("sub-font", subtitleStyle.font)
                 }
                 // On an upright phone the surface is the whole screen and the video a band across it: text subtitles
                 // sized by the screen came out about three times the video's size, below the band. Sized and placed by
@@ -1407,35 +1408,6 @@ class MpvPlayerEngine(
     }
 
     private fun defaultDisplay(): Display? = appContext.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
-
-    /**
-     * libass on Android has no system font provider (mpv-build compiles it without fontconfig): it draws only the
-     * fonts in `sub-fonts-dir` and those a file embeds, and looks a glyph a style's font lacks up in `sub-font`'s
-     * family alone. So every script comes from one family: the bundled Go Noto Current and its Hangul companion,
-     * copied out of the APK into a directory of their own (again only when a size differs). libass
-     * loads every file in that directory into memory (16.7 MB). Null (no subtitle text) when the copy fails.
-     */
-    private fun subtitleFonts(): File? = try {
-        val assets = appContext.assets
-        val fonts = assets.list(SUBTITLE_FONT_ASSETS).orEmpty().filter { it.endsWith(".ttf") }
-        val dir = File(appContext.cacheDir, "mpv-fonts").apply { mkdirs() }
-        dir.listFiles()?.filter { it.name !in fonts }?.forEach { it.delete() }
-        for (name in fonts) {
-            val target = File(dir, name)
-            assets.open("$SUBTITLE_FONT_ASSETS/$name").use { input ->
-                // An asset stream's available() is its whole uncompressed length.
-                if (target.length() != input.available().toLong()) {
-                    val partial = File(dir, "$name.partial")
-                    partial.outputStream().use { input.copyTo(it) }
-                    if (!partial.renameTo(target)) throw IOException("can't move $partial to $target")
-                }
-            }
-        }
-        dir
-    } catch (e: IOException) {
-        Log.w(TAG, "Subtitle font setup failed", e)
-        null
-    }
 
     /**
      * Binds mpv to the current Surfaces: the host's video Surface when there is one, else the placeholder; the OSD

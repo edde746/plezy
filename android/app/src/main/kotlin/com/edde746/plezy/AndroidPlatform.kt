@@ -53,6 +53,7 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.media.AndroidMediaControls
 import com.edde746.plezy.media.AndroidMusicSystem
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.mpv.AndroidSubtitleFonts
 import com.edde746.plezy.mpv.MpvPlayerEngine
 import com.edde746.plezy.mpv.MpvVideoView
 import com.edde746.plezy.mpv.androidAudioPlayer
@@ -242,8 +243,11 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
     /** DNS-SD for casting through the system's NsdManager. */
     override val castDiscovery = NsdCastDiscovery(this.context)
 
+    /** The subtitles' fonts: the system's, and the imported ones on phones and tablets (a TV has no file picker). */
+    override val subtitleFonts = AndroidSubtitleFonts(this.context, importing = !isTelevision)
+
     override fun createPlayback(settings: DeviceSettings): PlatformPlayback {
-        val mpv = MpvPlayerEngine(context, mpvOptions, mpvEvents, settings, isTelevision)
+        val mpv = MpvPlayerEngine(context, mpvOptions, mpvEvents, settings, isTelevision, subtitleFonts)
         return object : PlatformPlayback {
             override val engine: PlayerEngine = mpv
             override val hardwareDecoder = HardwareDecoder.ANDROID
@@ -477,6 +481,8 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
     override fun openFile(opened: (name: String, text: String) -> Unit, failed: () -> Unit) = files.open(opened, failed)
 
     override fun openImage(opened: (name: String, bytes: ByteArray) -> Unit, failed: () -> Unit) = files.openImage(opened, failed)
+
+    override fun openFont(opened: (bytes: ByteArray) -> Unit, failed: () -> Unit) = files.openFont(opened, failed)
 
     /**
      * The player's shaders, run by mpv's GL vo on OpenGL ES ([ShaderRenderer.OPENGL_ES]). mpv reads files, not the APK's

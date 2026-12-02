@@ -150,6 +150,8 @@ internal abstract class RowPageStore(
 
     override fun activate(id: String) = handler(handlers.links, id)()
 
+    override fun remove(id: String) = handler(handlers.removes, id)()
+
     override fun confirm(id: String) {
         val action = confirms.remove(id) ?: throw IllegalArgumentException("Nothing awaits confirming $id")
         action()
@@ -179,6 +181,7 @@ internal abstract class RowPageStore(
         val textResets = HashMap<String, () -> String?>()
         val colors = HashMap<String, (String) -> Unit>()
         val links = HashMap<String, () -> Unit>()
+        val removes = HashMap<String, () -> Unit>()
     }
 
     /** The row helpers of one [build]: each makes a row and registers its intent. */
@@ -257,7 +260,10 @@ internal abstract class RowPageStore(
             return SettingNumberRow(id, title, valueLabel(current), current, min, max, suffix, T.settings.durationHint(min.toString(), max.toString()), icon)
         }
 
-        /** A link row saying what it does in [caption] and, where it opens a setting, its current [valueLabel]; [onActivate] runs when it is activated. */
+        /**
+         * A link row saying what it does in [caption] and, where it opens a setting, its current [valueLabel] (beside
+         * the title however long with [valueBeside]); [onActivate] runs when it is activated.
+         */
         fun link(
             id: String,
             title: String,
@@ -269,15 +275,45 @@ internal abstract class RowPageStore(
             accent: Boolean = false,
             subtitleLines: Int = 1,
             valueLabel: String? = null,
+            valueBeside: Boolean = false,
             onActivate: () -> Unit,
         ): SettingLinkRow {
             handlers.links[id] = { if (!busy) onActivate() }
-            return SettingLinkRow(id, title, caption, icon, trailing, busy = busy, destructive = destructive, accent = accent, subtitleLines = subtitleLines, valueLabel = valueLabel)
+            return SettingLinkRow(
+                id, title, caption, icon, trailing, busy = busy, destructive = destructive, accent = accent,
+                subtitleLines = subtitleLines, valueLabel = valueLabel, valueBeside = valueBeside,
+            )
         }
 
         /** A link to the settings page [page]. */
-        fun page(id: String, title: String, caption: String?, icon: SettingIcon?, page: SettingsPageId, arg: String? = null, valueLabel: String? = null) =
-            link(id, title, caption, icon, valueLabel = valueLabel) { emit(SettingsEvent.Open(page, arg)) }
+        fun page(
+            id: String,
+            title: String,
+            caption: String?,
+            icon: SettingIcon?,
+            page: SettingsPageId,
+            arg: String? = null,
+            valueLabel: String? = null,
+            valueBeside: Boolean = false,
+        ) = link(id, title, caption, icon, valueLabel = valueLabel, valueBeside = valueBeside) { emit(SettingsEvent.Open(page, arg)) }
+
+        /**
+         * One value of a list of them ([SettingOptionRow]): [onPick] runs when it is activated; [onRemove], where it
+         * can be deleted, from its remove action, labelled [removeLabel].
+         */
+        fun option(
+            id: String,
+            title: String,
+            subtitle: String?,
+            selected: Boolean,
+            removeLabel: String? = null,
+            onRemove: (() -> Unit)? = null,
+            onPick: () -> Unit,
+        ): SettingOptionRow {
+            handlers.links[id] = onPick
+            if (onRemove != null) handlers.removes[id] = onRemove
+            return SettingOptionRow(id, title, subtitle, selected, removeLabel.takeIf { onRemove != null })
+        }
 
         fun slider(id: String, title: String, value: Double, min: Double, max: Double, steps: Int, valueLabel: String?, startLabel: String?, endLabel: String?, icon: SettingIcon?, onChange: (Double) -> Unit): SettingSliderRow {
             handlers.sliders[id] = { onChange(it.coerceIn(min, max)) }

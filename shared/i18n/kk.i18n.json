@@ -954,7 +954,20 @@
     "italic": "Көлбеу",
     "renderResolution": "Рендеринг ажыратымдылығы",
     "renderResolutionScreen": "Экран",
-    "renderResolutionVideo": "Видео"
+    "renderResolutionVideo": "Видео",
+    "font": "Қаріп",
+    "fontDefault": "Әдепкі",
+    "fontDefaultDescription": "Қолданбаның өз қарпі, барлық тілдерді қамтиды",
+    "systemFonts": "Жүйелік қаріптер",
+    "importedFonts": "Импортталған қаріптер",
+    "addFontFile": "Қаріп файлын қосу…",
+    "addFontFileDescription": "TrueType немесе OpenType файлы (.ttf, .otf), қолданбаға көшіріледі",
+    "removeFont": "${name} өшіру",
+    "removeFontTitle": "Қаріп өшірілсін бе?",
+    "removeFontMessage": "${name} қолданбадан өшіріледі. Онымен орнатылған субтитрлер әдепкі қаріпке оралады.",
+    "notAFont": "Бұл файл TrueType немесе OpenType қарпі емес",
+    "fontMissing": "Бұл құрылғыда жоқ",
+    "fontFootnote": "Қаріпте жоқ таңбалар, мысалы қытай, жапон немесе корей, әдепкі қаріппен сызылады."
   },
   "mpvConfig": {
     "title": "mpv.conf",

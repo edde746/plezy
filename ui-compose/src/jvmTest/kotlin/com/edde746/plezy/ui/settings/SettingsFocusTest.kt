@@ -202,6 +202,7 @@ class SettingsFocusTest {
         override fun resetText(id: String): String? = ""
         override fun setColor(id: String, hex: String) = Unit
         override fun activate(id: String) = Unit
+        override fun remove(id: String) = Unit
         override fun confirm(id: String) = Unit
         override fun exported(saved: Boolean, error: String?) = Unit
         override fun imported(bytes: ByteArray?) = Unit

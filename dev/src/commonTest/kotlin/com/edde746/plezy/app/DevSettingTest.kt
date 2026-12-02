@@ -82,6 +82,16 @@ class DevSettingTest {
     }
 
     @Test
+    fun theSubtitleFontTakesAFamilyAsGivenOrNothingForTheDefault() {
+        assertEquals(DevSetting.Value(AppSettings.subtitleFont, "Comic Sans MS", "Comic Sans MS"), DevSetting.parse("subtitle_font=Comic Sans MS"))
+        assertEquals(DevSetting.Value<String?>(AppSettings.subtitleFont, null, ""), DevSetting.parse("subtitle_font="))
+        assertEquals(
+            DevSetting.Later(DevSetting.Value(AppSettings.subtitleFont, "OpenDyslexic", "OpenDyslexic"), 15.0),
+            DevSetting.parse("subtitle_font=OpenDyslexic@15"),
+        )
+    }
+
+    @Test
     fun theRelayTakesARelayUrlStoredCanonicalOrPublic() {
         assertEquals(
             DevSetting.Value(AppSettings.watchPartyRelayUrl, "http://127.0.0.1:18180", "HTTP://127.0.0.1:18180/"),

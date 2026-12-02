@@ -950,7 +950,20 @@
     "italic": "斜體",
     "renderResolution": "渲染解析度",
     "renderResolutionScreen": "螢幕",
-    "renderResolutionVideo": "影片"
+    "renderResolutionVideo": "影片",
+    "font": "字型",
+    "fontDefault": "預設",
+    "fontDefaultDescription": "應用程式內建的字型,涵蓋所有語言",
+    "systemFonts": "系統字型",
+    "importedFonts": "已匯入的字型",
+    "addFontFile": "新增字型檔案…",
+    "addFontFileDescription": "複製到應用程式中的 TrueType 或 OpenType 檔案(.ttf、.otf)",
+    "removeFont": "刪除 ${name}",
+    "removeFontTitle": "刪除字型?",
+    "removeFontMessage": "${name} 將從應用程式中刪除。使用此字型的字幕會恢復為預設字型。",
+    "notAFont": "此檔案不是 TrueType 或 OpenType 字型",
+    "fontMissing": "此裝置上沒有",
+    "fontFootnote": "字型缺少的字元(例如中文、日文或韓文)會以預設字型顯示。"
   },
   "mpvConfig": {
     "title": "mpv 設定",

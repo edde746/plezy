@@ -954,7 +954,20 @@
     "italic": "İtalik",
     "renderResolution": "İşleme Çözünürlüğü",
     "renderResolutionScreen": "Ekran",
-    "renderResolutionVideo": "Video"
+    "renderResolutionVideo": "Video",
+    "font": "Yazı Tipi",
+    "fontDefault": "Varsayılan",
+    "fontDefaultDescription": "Uygulamanın tüm dilleri kapsayan kendi yazı tipi",
+    "systemFonts": "Sistem Yazı Tipleri",
+    "importedFonts": "İçe Aktarılan Yazı Tipleri",
+    "addFontFile": "Yazı Tipi Dosyası Ekle…",
+    "addFontFileDescription": "Uygulamaya kopyalanan bir TrueType veya OpenType dosyası (.ttf, .otf)",
+    "removeFont": "${name} öğesini sil",
+    "removeFontTitle": "Yazı Tipi Silinsin mi?",
+    "removeFontMessage": "${name} uygulamadan silinir. Bu yazı tipiyle ayarlanan altyazılar varsayılan yazı tipine döner.",
+    "notAFont": "Bu dosya bir TrueType veya OpenType yazı tipi değil",
+    "fontMissing": "Bu cihazda yok",
+    "fontFootnote": "Bir yazı tipinde bulunmayan karakterler (Çince, Japonca veya Korece gibi) varsayılan yazı tipiyle çizilir."
   },
   "mpvConfig": {
     "title": "mpv.conf",

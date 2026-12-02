@@ -332,6 +332,9 @@ final class AppleAppPlatform: @preconcurrency AppPlatform {
         )
     }()
 
+    /// The subtitles' fonts (`AppleSubtitleFonts`): the system's, and the imported ones but on Apple TV.
+    let subtitleFonts: (any SubtitleFonts)? = AppleSubtitleFonts()
+
     /// The TV's home screen beside the app (`AppPlatform.homeScreen`): the Apple TV's Top Shelf; iOS, iPadOS and macOS
     /// have none.
     #if os(tvOS)

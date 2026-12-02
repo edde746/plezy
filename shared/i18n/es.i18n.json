@@ -954,7 +954,20 @@
     "italic": "Cursiva",
     "renderResolution": "Resolución de renderizado",
     "renderResolutionScreen": "Pantalla",
-    "renderResolutionVideo": "Video"
+    "renderResolutionVideo": "Video",
+    "font": "Fuente",
+    "fontDefault": "Predeterminada",
+    "fontDefaultDescription": "La fuente propia de la app, que cubre todos los idiomas",
+    "systemFonts": "Fuentes del sistema",
+    "importedFonts": "Fuentes importadas",
+    "addFontFile": "Añadir archivo de fuente…",
+    "addFontFileDescription": "Un archivo TrueType u OpenType (.ttf, .otf), copiado en la app",
+    "removeFont": "Eliminar ${name}",
+    "removeFontTitle": "¿Eliminar fuente?",
+    "removeFontMessage": "${name} se elimina de la app. Los subtítulos que la usen volverán a la fuente predeterminada.",
+    "notAFont": "Este archivo no es una fuente TrueType u OpenType",
+    "fontMissing": "No está en este dispositivo",
+    "fontFootnote": "Los caracteres que le faltan a una fuente, como chino, japonés o coreano, se dibujan con la fuente predeterminada."
   },
   "mpvConfig": {
     "title": "Configuración de mpv",

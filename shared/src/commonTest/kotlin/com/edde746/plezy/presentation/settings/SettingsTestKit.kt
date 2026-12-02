@@ -13,6 +13,7 @@ import com.edde746.plezy.playback.players.ExternalPlayerLaunch
 import com.edde746.plezy.playback.players.ExternalPlayerLauncher
 import com.edde746.plezy.playback.players.ExternalPlayerPlatform
 import com.edde746.plezy.playback.players.FakeProbe
+import com.edde746.plezy.playback.SubtitleFonts
 import com.edde746.plezy.playback.players.PlayerInstallProbe
 import com.edde746.plezy.profiles.Profile
 import com.edde746.plezy.settings.AccountPreferencesController
@@ -45,6 +46,7 @@ internal class SettingsPlatform(
     override val appleTv: Boolean = false,
     override val hasFileDialogs: Boolean = true,
     override val externalPlayers: ExternalPlayerLauncher? = null,
+    override val subtitleFonts: SubtitleFonts? = null,
     private val features: DeviceFeatures = DeviceFeatures(hardwareDecoding = true, hdr = false, matchFrameRate = false, audioPassthrough = false),
     private val base: FakeAppPlatform = FakeAppPlatform(),
 ) : AppPlatform by base {

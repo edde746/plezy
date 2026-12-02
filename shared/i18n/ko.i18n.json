@@ -950,7 +950,20 @@
     "italic": "기울임꼴",
     "renderResolution": "렌더링 해상도",
     "renderResolutionScreen": "화면",
-    "renderResolutionVideo": "영상"
+    "renderResolutionVideo": "영상",
+    "font": "글꼴",
+    "fontDefault": "기본",
+    "fontDefaultDescription": "모든 언어를 지원하는 앱 자체 글꼴",
+    "systemFonts": "시스템 글꼴",
+    "importedFonts": "가져온 글꼴",
+    "addFontFile": "글꼴 파일 추가…",
+    "addFontFileDescription": "앱에 복사되는 TrueType 또는 OpenType 파일(.ttf, .otf)",
+    "removeFont": "${name} 삭제",
+    "removeFontTitle": "글꼴을 삭제할까요?",
+    "removeFontMessage": "${name}이(가) 앱에서 삭제됩니다. 이 글꼴을 사용하던 자막은 기본 글꼴로 돌아갑니다.",
+    "notAFont": "이 파일은 TrueType 또는 OpenType 글꼴이 아닙니다",
+    "fontMissing": "이 기기에 없음",
+    "fontFootnote": "글꼴에 없는 문자(중국어, 일본어, 한국어 등)는 기본 글꼴로 표시됩니다."
   },
   "mpvConfig": {
     "title": "mpv.conf",

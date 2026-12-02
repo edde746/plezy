@@ -16,6 +16,7 @@ import com.edde746.plezy.settings.SubAssOverride
  * @param position `subtitle_position`, mpv's `sub-pos`: 100 is the bottom subtitles' own place, less lifts them by
  *   a share of the picture's height, more (up to 150) lowers them.
  * @param useMargins mpv's text subtitles may sit in the bands outside the picture (`sub-use-margins`).
+ * @param font `subtitle_font`: the family plain-text subtitles are drawn in; null for the app's own.
  */
 data class SubtitleAppearance(
     val fontSize: Int,
@@ -29,6 +30,7 @@ data class SubtitleAppearance(
     val assOverride: SubAssOverride,
     val position: Int,
     val useMargins: Boolean,
+    val font: String?,
 ) {
     companion object {
         val DEFAULT: SubtitleAppearance get() = DeviceSettings.DEFAULT.subtitles

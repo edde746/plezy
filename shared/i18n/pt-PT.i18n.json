@@ -954,7 +954,20 @@
     "italic": "Itálico",
     "renderResolution": "Resolução de renderização",
     "renderResolutionScreen": "Ecrã",
-    "renderResolutionVideo": "Vídeo"
+    "renderResolutionVideo": "Vídeo",
+    "font": "Tipo de letra",
+    "fontDefault": "Predefinido",
+    "fontDefaultDescription": "O tipo de letra da própria app, que abrange todos os idiomas",
+    "systemFonts": "Tipos de letra do sistema",
+    "importedFonts": "Tipos de letra importados",
+    "addFontFile": "Adicionar ficheiro de tipo de letra…",
+    "addFontFileDescription": "Um ficheiro TrueType ou OpenType (.ttf, .otf), copiado para a app",
+    "removeFont": "Eliminar ${name}",
+    "removeFontTitle": "Eliminar tipo de letra?",
+    "removeFontMessage": "${name} é eliminado da app. As legendas definidas com ele voltam ao tipo de letra predefinido.",
+    "notAFont": "Este ficheiro não é um tipo de letra TrueType ou OpenType",
+    "fontMissing": "Não está neste dispositivo",
+    "fontFootnote": "Os carateres que um tipo de letra não tem, como chinês, japonês ou coreano, são desenhados com o tipo de letra predefinido."
   },
   "mpvConfig": {
     "title": "mpv.conf",

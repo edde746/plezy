@@ -21,7 +21,7 @@ struct SettingsScreen: View {
         let page = pageRoute?.page ?? .hub
         let arg = pageRoute?.arg
         switch page {
-        case .hub, .general, .appearance, .videoPlayback, .subtitleStyling, .about, .accountPreferences:
+        case .hub, .general, .appearance, .videoPlayback, .subtitleStyling, .subtitleFont, .about, .accountPreferences:
             SettingsRowsPage(app: app, route: route, page: page, arg: arg)
         case .theme:
             ThemePickerScreen(app: app, route: route)
@@ -60,6 +60,7 @@ extension SettingsPageId {
         case .appearance: "settings.page.appearance"
         case .videoPlayback: "settings.page.video_playback"
         case .subtitleStyling: "settings.page.subtitle_styling"
+        case .subtitleFont: "settings.page.subtitle_font"
         case .about: "settings.page.about"
         case .theme: "settings.page.theme"
         case .customTheme: "settings.page.custom_theme"
@@ -426,6 +427,8 @@ struct SettingsEvents: ViewModifier {
     #if !os(tvOS)
     @State private var export: (name: String, file: SettingsFile)?
     @State private var importing = false
+    /// What the open dialog picks: a font (Add Font File…) or a settings file.
+    @State private var importingFont = false
     #endif
 
     func body(content: Content) -> some View {
@@ -460,16 +463,24 @@ struct SettingsEvents: ViewModifier {
                     store?.exported(saved: false, error: cancelled ? nil : T.shared.settings.saveFailed)
                 }
             }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.json, .plainText, .data], allowsMultipleSelection: false) { result in
+            .fileImporter(
+                isPresented: $importing,
+                allowedContentTypes: importingFont ? [.font] : [.json, .plainText, .data],
+                allowsMultipleSelection: false
+            ) { result in
+                let font = importingFont
+                let unreadable = font ? T.shared.subtitlingStyling.notAFont : T.shared.settings.importSettingsInvalidFile
                 guard case .success(let urls) = result, let url = urls.first else {
-                    toast = T.shared.settings.importSettingsInvalidFile
+                    toast = unreadable
                     return
                 }
                 Task {
-                    if let text = await importedText(url) {
+                    if font, let data = await importedData(url) {
+                        store?.imported(bytes: KotlinByteArray.of(data))
+                    } else if !font, let text = await importedText(url) {
                         store?.imported(bytes: KotlinByteArray.of(Data(text.utf8)))
                     } else {
-                        toast = T.shared.settings.importSettingsInvalidFile
+                        toast = unreadable
                     }
                 }
             } onCancellation: {
@@ -494,10 +505,11 @@ struct SettingsEvents: ViewModifier {
             #else
             export = (save.fileName, SettingsFile(data: save.bytes.data))
             #endif
-        case .openFile:
+        case .openFile, .openFontFile:
             #if os(tvOS)
             store?.imported(bytes: nil)
             #else
+            importingFont = event is SettingsEventOpenFontFile
             importing = true
             #endif
         case .clearImageCache:

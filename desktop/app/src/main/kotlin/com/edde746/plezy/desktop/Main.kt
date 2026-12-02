@@ -60,6 +60,7 @@ import com.edde746.plezy.playback.BundledShaders
 import com.edde746.plezy.playback.PlayerEngine
 import com.edde746.plezy.playback.ShaderDirectories
 import com.edde746.plezy.playback.ShaderRenderer
+import com.edde746.plezy.playback.SubtitleFonts
 import com.edde746.plezy.playback.output.PlaybackOutputHost
 import com.edde746.plezy.playback.players.ExternalPlayerLauncher
 import com.edde746.plezy.presentation.player.BuildDiscordConfig
@@ -505,6 +506,16 @@ private class DesktopApp(
      */
     private val shaderCache: Path = (test?.dataDir ?: DatabaseFactory.defaultDirectory()).resolve("cache").resolve("mpv-shaders")
 
+    /**
+     * The subtitles' fonts ([DesktopSubtitleFonts]): the imported ones in subtitle_fonts/ beside the database; a test
+     * session whose database is in memory imports into a temporary folder.
+     */
+    private val subtitleFonts by lazy {
+        val data = test?.dataDir ?: DatabaseFactory.defaultDirectory().takeUnless { test?.session != null }
+            ?: Files.createTempDirectory("plezy-fonts")
+        DesktopSubtitleFonts(data.resolve("subtitle_fonts"))
+    }
+
     private val platform = object : PlezyPlatform {
         override val formFactor = FormFactor.DESKTOP
         override val appleTv = false
@@ -534,7 +545,7 @@ private class DesktopApp(
             playbacks++
             // Every playback gets its own engine; a later one logs next to the first (each starts its log file anew).
             val log = cli.mpvLog?.let { if (playbacks == 1) it else it.resolveSibling("${it.fileName.toString().substringBeforeLast('.')}-$playbacks.log") }
-            val mpv = MpvPlayerEngine(engineOptions(cli, test?.session, log, shaderCache, settings))
+            val mpv = MpvPlayerEngine(engineOptions(cli, test?.session, log, shaderCache, settings, this@DesktopApp.subtitleFonts.directory))
             // Linux's video plane: who tone-maps HDR shown as HDR (the HDR tone mapping setting).
             if (isLinux) mpv.setHdrToneMapping(settings.hdrToneMapping == HdrToneMapping.PLAYER)
             engines += mpv
@@ -560,6 +571,8 @@ private class DesktopApp(
         override fun VideoSurface(engine: PlayerEngine, modifier: Modifier) = MpvVideoSurface(engine as MpvPlayerEngine, window, modifier)
 
         override fun deviceFeatures(): DeviceFeatures = this@DesktopApp.deviceFeatures
+
+        override val subtitleFonts: SubtitleFonts get() = this@DesktopApp.subtitleFonts
 
         override val discordPresence: DiscordPresenceHost? = this@DesktopApp.discord
 
@@ -634,6 +647,8 @@ private class DesktopApp(
         override fun openFile(opened: (name: String, text: String) -> Unit, failed: () -> Unit) = openTextFile(window, opened, failed)
 
         override fun openImage(opened: (name: String, bytes: ByteArray) -> Unit, failed: () -> Unit) = openImageFile(window, opened, failed)
+
+        override fun openFont(opened: (bytes: ByteArray) -> Unit, failed: () -> Unit) = openFontFile(window, opened, failed)
 
         /**
          * The files under [folder] in the app's resources folder (`compose.application.resources.dir`, which the

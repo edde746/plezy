@@ -157,9 +157,10 @@ struct SettingsRowIcon: View {
 /// (`SettingsRowText`), an `accessory` (a colour's swatch) and a `value` on the trailing side and `trailingSymbol` (a
 /// chevron, as a navigation link has; an arrow for a page outside the app), the value and symbol beside the text or
 /// under it (`SettingsRowLayout`; on tvOS always beside). On iOS and macOS the value sits beside the title only while
-/// the title keeps one line beside it (`SettingsRowLayout.fitsBeside`); else it leads the subtitle. The whole row is the
-/// button; `id` is its accessibility identifier. While `busy` a spinner replaces the value and symbol and a press does
-/// nothing; `destructive` paints the title in the error colour, `iconTint` the icon.
+/// the title keeps one line beside it (`SettingsRowLayout.fitsBeside`); else it leads the subtitle. With `valueBeside`
+/// (a font's name) it always sits beside the title on one line, cut short with "…" where the row is too narrow. The
+/// whole row is the button; `id` is its accessibility identifier. While `busy` a spinner replaces the value and symbol
+/// and a press does nothing; `destructive` paints the title in the error colour, `iconTint` the icon.
 struct SettingsLinkRow<Accessory: View>: View {
     let title: String
     var subtitle: String?
@@ -168,6 +169,7 @@ struct SettingsLinkRow<Accessory: View>: View {
     var systemImage: String?
     var trailingSymbol: String? = "chevron.forward"
     var busy = false
+    var valueBeside = false
     var destructive = false
     var iconTint: Color?
     let id: String
@@ -192,7 +194,7 @@ struct SettingsLinkRow<Accessory: View>: View {
             }
             .contentShape(Rectangle())
             #else
-            let beside = value.map {
+            let beside = valueBeside || value.map {
                 SettingsRowLayout.fitsBeside(
                     title: title, value: $0, width: width, markWidth: trailingSymbol == nil ? 0 : 26, dynamicTypeSize: dynamicTypeSize
                 )
@@ -229,9 +231,16 @@ struct SettingsLinkRow<Accessory: View>: View {
                 .controlSize(.small)
         } else {
             if let value {
-                Text(value)
-                    .multilineTextAlignment(.trailing)
-                    .mutedForeground()
+                if valueBeside {
+                    Text(value)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .mutedForeground()
+                } else {
+                    Text(value)
+                        .multilineTextAlignment(.trailing)
+                        .mutedForeground()
+                }
             }
             if let trailingSymbol {
                 Image(systemName: trailingSymbol)
@@ -246,12 +255,13 @@ struct SettingsLinkRow<Accessory: View>: View {
 extension SettingsLinkRow where Accessory == EmptyView {
     init(
         title: String, subtitle: String? = nil, value: String? = nil, error: String? = nil, systemImage: String? = nil,
-        trailingSymbol: String? = "chevron.forward", busy: Bool = false, destructive: Bool = false, iconTint: Color? = nil,
-        id: String, action: @escaping () -> Void
+        trailingSymbol: String? = "chevron.forward", busy: Bool = false, valueBeside: Bool = false, destructive: Bool = false,
+        iconTint: Color? = nil, id: String, action: @escaping () -> Void
     ) {
         self.init(
             title: title, subtitle: subtitle, value: value, error: error, systemImage: systemImage, trailingSymbol: trailingSymbol,
-            busy: busy, destructive: destructive, iconTint: iconTint, id: id, action: action, accessory: { EmptyView() }
+            busy: busy, valueBeside: valueBeside, destructive: destructive, iconTint: iconTint, id: id, action: action,
+            accessory: { EmptyView() }
         )
     }
 }

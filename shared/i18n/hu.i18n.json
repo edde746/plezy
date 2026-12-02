@@ -954,7 +954,20 @@
     "italic": "Dőlt",
     "renderResolution": "Renderelési felbontás",
     "renderResolutionScreen": "Képernyő",
-    "renderResolutionVideo": "Videó"
+    "renderResolutionVideo": "Videó",
+    "font": "Betűtípus",
+    "fontDefault": "Alapértelmezett",
+    "fontDefaultDescription": "Az alkalmazás saját betűtípusa, amely minden nyelvet lefed",
+    "systemFonts": "Rendszer-betűtípusok",
+    "importedFonts": "Importált betűtípusok",
+    "addFontFile": "Betűtípusfájl hozzáadása…",
+    "addFontFileDescription": "TrueType vagy OpenType fájl (.ttf, .otf), amely az alkalmazásba kerül másolásra",
+    "removeFont": "${name} törlése",
+    "removeFontTitle": "Törli a betűtípust?",
+    "removeFontMessage": "A(z) ${name} törlődik az alkalmazásból. Az ezzel beállított feliratok visszaállnak az alapértelmezett betűtípusra.",
+    "notAFont": "Ez a fájl nem TrueType vagy OpenType betűtípus",
+    "fontMissing": "Nincs ezen az eszközön",
+    "fontFootnote": "A betűtípusból hiányzó karaktereket, például kínai, japán vagy koreai karaktereket az alapértelmezett betűtípussal rajzolja ki."
   },
   "mpvConfig": {
     "title": "mpv.conf",

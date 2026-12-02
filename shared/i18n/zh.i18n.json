@@ -950,7 +950,20 @@
     "italic": "斜体",
     "renderResolution": "渲染分辨率",
     "renderResolutionScreen": "屏幕",
-    "renderResolutionVideo": "视频"
+    "renderResolutionVideo": "视频",
+    "font": "字体",
+    "fontDefault": "默认",
+    "fontDefaultDescription": "应用自带的字体,涵盖所有语言",
+    "systemFonts": "系统字体",
+    "importedFonts": "已导入的字体",
+    "addFontFile": "添加字体文件…",
+    "addFontFileDescription": "复制到应用中的 TrueType 或 OpenType 文件(.ttf、.otf)",
+    "removeFont": "删除 ${name}",
+    "removeFontTitle": "删除字体?",
+    "removeFontMessage": "${name} 将从应用中删除。使用该字体的字幕会恢复为默认字体。",
+    "notAFont": "此文件不是 TrueType 或 OpenType 字体",
+    "fontMissing": "此设备上没有",
+    "fontFootnote": "字体缺少的字符(例如中文、日文或韩文)会以默认字体显示。"
   },
   "mpvConfig": {
     "title": "mpv 配置",

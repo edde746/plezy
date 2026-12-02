@@ -23,6 +23,9 @@ import com.edde746.plezy.settings.AppSettings
  *   below it ([position] lifts them over the controls).
  * @param useMargins plain-text subtitles may sit in the bands around the picture (`sub-use-margins=yes`); an engine
  *   also lets them while the picture runs past the surface ([PlayerEngine.setVideoLayout]).
+ * @param font `sub-font`: the family plain-text subtitles are drawn in, the viewer's pick or the app's own
+ *   ([BUNDLED_SUBTITLE_FONT], which the engines keep as libass's fallback for the characters a font lacks). A
+ *   `sub-font` in the user's mpv.conf wins over it, as over every value here.
  */
 data class SubtitleStyle(
     val fontSize: Int,
@@ -36,6 +39,7 @@ data class SubtitleStyle(
     val assOverride: String,
     val subPos: Int,
     val useMargins: Boolean,
+    val font: String,
 ) {
     /**
      * The mpv properties of this style, as `name` to value; `sub-pos` is [position]'s and `sub-use-margins` the
@@ -43,6 +47,7 @@ data class SubtitleStyle(
      * player overrides it.
      */
     fun properties(): Map<String, String> = linkedMapOf(
+        "sub-font" to font,
         "sub-font-size" to fontSize.toString(),
         "sub-color" to color,
         "sub-outline-size" to outlineSize.toString(),
@@ -88,6 +93,7 @@ data class SubtitleStyle(
                 assOverride = appearance.assOverride.name.lowercase(),
                 subPos = appearance.position.coerceIn(0, 150),
                 useMargins = appearance.useMargins,
+                font = appearance.font ?: BUNDLED_SUBTITLE_FONT,
             )
         }
 

@@ -6,46 +6,49 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 
 /**
- * The subtitle fonts the app ships (resources under `subtitle-fonts/`): Go Noto Current, every living script but
- * Hangul, CJK ideographs included, and its Hangul companion under the same family name ([FAMILY]). libass reads fonts
- * from a directory only, so they are written out once per process to the system's temporary directory: a file of the
- * wrong length is written again, through a `.partial` file and a rename, and files that aren't the fonts go. mpv gets
- * the directory as `sub-fonts-dir` and the family as `sub-font`; a failure is a warning, and subtitles fall back to the
- * system's fonts.
+ * mpv's fonts directory on Windows and Linux (`sub-fonts-dir`): the subtitle fonts the app ships (resources under
+ * `subtitle-fonts/`: Go Noto Current, every living script but Hangul, CJK ideographs included, and its Hangul companion
+ * under the same family name) and copies of the fonts the viewer imported. libass reads fonts from one directory, so
+ * they are written to the system's temporary directory as each engine starts: a file of the wrong length is written
+ * again, through a `.partial` file and a rename, and files that are neither go. The system's own fonts libass finds
+ * through DirectWrite or fontconfig by their family. A failure is a warning, and subtitles fall back to the system's
+ * fonts.
  */
 internal object SubtitleFonts {
-    const val FAMILY = "Go Noto Current-Regular"
-
     private val FILES = listOf("go-noto-current-regular.ttf", "go-noto-kurrent-hangul.ttf")
     private val log = System.getLogger(SubtitleFonts::class.java.name)
 
-    /** The fonts' directory, or null when they couldn't be written. */
-    val directory: Path? by lazy {
-        try {
-            write(Path.of(System.getProperty("java.io.tmpdir"), "plezy-subtitle-fonts"))
-        } catch (e: IOException) {
-            log.log(System.Logger.Level.WARNING, "subtitle fonts not set up: subtitles use the system's fonts", e)
-            null
-        }
+    /** mpv's options for the fonts and the imported ones in [imported]: `sub-fonts-dir`; none when they can't be written. */
+    fun options(imported: Path?): Map<String, String> = try {
+        mapOf("sub-fonts-dir" to write(Path.of(System.getProperty("java.io.tmpdir"), "plezy-subtitle-fonts"), imported).toString())
+    } catch (e: IOException) {
+        log.log(System.Logger.Level.WARNING, "subtitle fonts not set up: subtitles use the system's fonts", e)
+        emptyMap()
     }
 
-    /** mpv's options for the fonts: `sub-fonts-dir` and `sub-font`; none without them. */
-    fun options(): Map<String, String> =
-        directory?.let { mapOf("sub-fonts-dir" to it.toString(), "sub-font" to FAMILY) }.orEmpty()
-
-    /** Writes the fonts into [dir], keeping those already there at their length, and returns it. */
-    internal fun write(dir: Path): Path {
+    /** Writes the app's fonts and the `.ttf` and `.otf` files of [imported] into [dir], keeping those already there at their length, and returns it. */
+    internal fun write(dir: Path, imported: Path?): Path {
         Files.createDirectories(dir)
-        Files.list(dir).use { files -> files.filter { it.fileName.toString() !in FILES }.forEach(Files::delete) }
-        for (name in FILES) {
+        val fonts = FILES.associateWith { name ->
             val resource = SubtitleFonts::class.java.getResource("/subtitle-fonts/$name") ?: throw IOException("the app has no $name")
-            val length = resource.openConnection().contentLengthLong
+            resource.openConnection().contentLengthLong to { resource.openStream() }
+        } + importedFiles(imported).associate { file -> "imported-${file.fileName}" to (Files.size(file) to { Files.newInputStream(file) }) }
+        Files.list(dir).use { files -> files.filter { it.fileName.toString() !in fonts }.forEach(Files::delete) }
+        for ((name, source) in fonts) {
+            val (length, open) = source
             val target = dir.resolve(name)
             if (Files.exists(target) && Files.size(target) == length) continue
             val partial = dir.resolve("$name.partial")
-            resource.openStream().use { Files.copy(it, partial, StandardCopyOption.REPLACE_EXISTING) }
+            open().use { Files.copy(it, partial, StandardCopyOption.REPLACE_EXISTING) }
             Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         }
         return dir
+    }
+
+    private fun importedFiles(dir: Path?): List<Path> {
+        if (dir == null || !Files.isDirectory(dir)) return emptyList()
+        return Files.list(dir).use { files ->
+            files.filter { it.fileName.toString().let { name -> name.endsWith(".ttf") || name.endsWith(".otf") } }.toList()
+        }
     }
 }

@@ -44,7 +44,8 @@ import kotlin.time.Duration.Companion.seconds
  * `audio_channel_limit=stereo`, `dv_conversion_mode=hevc_strip`, `default_quality_preset=p720_4mbps`), the subtitle style
  * (`subtitle_*`, `sub_ass_override`) a value of the setting: a
  * whole number within its range, `true` or `false`, a colour as `#RRGGBB` or a choice by name
- * (`subtitle_text_color=#FFFF00`, `sub_ass_override=force`), Deinterlacing (`deinterlace_mode=film`), the skip modes
+ * (`subtitle_text_color=#FFFF00`, `sub_ass_override=force`), the font a family as given, nothing for the default
+ * (`subtitle_font=Comic Sans MS`), Deinterlacing (`deinterlace_mode=film`), the skip modes
  * (`skip_intro_mode`, `skip_credits_mode`) `off`, `button` or `auto`, the Small Skip Duration (`seek_time_small`)
  * seconds from 1 to 120, the
  * watch-together relay (`watch_party_relay_url`) a relay's
@@ -300,6 +301,8 @@ private fun valueSetting(key: String, value: String, spec: String): DevSetting? 
         AppSettings.maxVolume.key -> number(AppSettings.maxVolume, SettingRange(100, 300))
         AppSettings.seekTimeSmall.key -> number(AppSettings.seekTimeSmall, SettingRange(1, 120))
         AppSettings.subtitleRenderResolution.key -> named(AppSettings.subtitleRenderResolution, SubtitleRenderResolution.entries)
+        // A family as given (none stored: the default), on this device or not.
+        AppSettings.subtitleFont.key -> DevSetting.Value(AppSettings.subtitleFont, value.trim().takeIf(String::isNotEmpty), value)
         // The user's mpv.conf as given.
         AppSettings.mpvConfigText.key -> DevSetting.Value(AppSettings.mpvConfigText, value, value)
         AppSettings.skipIntroMode.key -> named(AppSettings.skipIntroMode, SkipMode.entries)

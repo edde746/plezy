@@ -110,10 +110,10 @@ internal interface TestSession {
 
 /**
  * The mpv options a playback engine starts with: `--mpv` options last, so they win, over `ao=null` and no audio
- * recovery for a [TestSession.noAudio] session.
+ * recovery for a [TestSession.noAudio] session; the subtitle fonts imported into [importedFonts].
  */
-internal fun engineOptions(cli: Cli, session: TestSession?, logFile: Path?, shaderCache: Path?, settings: DeviceSettings): MpvEngineOptions {
+internal fun engineOptions(cli: Cli, session: TestSession?, logFile: Path?, shaderCache: Path?, settings: DeviceSettings, importedFonts: Path? = null): MpvEngineOptions {
     val noAudio = session?.noAudio == true
     val extra = if (noAudio) mapOf("ao" to "null") + cli.mpvOptions else cli.mpvOptions
-    return MpvEngineOptions(logFile = logFile, shaderCache = shaderCache, extraOptions = extra, settings = settings, audioRecovery = !noAudio)
+    return MpvEngineOptions(logFile = logFile, shaderCache = shaderCache, extraOptions = extra, settings = settings, audioRecovery = !noAudio, importedFonts = importedFonts)
 }
