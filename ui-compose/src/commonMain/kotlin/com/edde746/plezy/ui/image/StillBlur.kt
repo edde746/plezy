@@ -23,6 +23,25 @@ internal object StillBlur : Transformation() {
 }
 
 /**
+ * A screen's ambient backdrop blurred ([blurred] over a grid [BACKDROP_BLUR] across), as small as the grid: drawn over
+ * the backdrop's bounds, the screen's filtering spreads it smoothly. Load it at 1/[BACKDROP_SCALE] of the bounds.
+ */
+internal object BackdropBlur : Transformation() {
+    override val cacheKey = "backdropBlur"
+
+    override suspend fun transform(input: Bitmap, size: Size): Bitmap = blurred(input.toComposeBitmap(), BACKDROP_BLUR).toCoilBitmap()
+}
+
+/**
+ * An ambient backdrop's blur: cells across the artwork ([blurred]), a Gaussian of about 3 % of the width, which keeps
+ * the picture's shapes and leaves no edge to compete with the cards over it.
+ */
+internal const val BACKDROP_BLUR = 48
+
+/** An ambient backdrop's resolution: a quarter of its bounds, which its blur and fades don't need more than. */
+internal const val BACKDROP_SCALE = 4
+
+/**
  * [image] blurred, as a small grid [columns] across (the image's aspect kept): each cell is the average of the pixels
  * under it, and the grid is box-blurred [PASSES] times, close to a Gaussian of 1.4 cells. Drawn at the image's size,
  * the screen's filtering spreads it smoothly.

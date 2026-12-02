@@ -107,6 +107,8 @@ import com.edde746.plezy.ui.focus.rememberFocus
 import com.edde746.plezy.ui.focus.StayInViewSpec
 import com.edde746.plezy.ui.focus.rememberFocusMemory
 import com.edde746.plezy.ui.icons.PlezyIcons
+import com.edde746.plezy.ui.image.BACKDROP_BLUR
+import com.edde746.plezy.ui.image.BACKDROP_SCALE
 import com.edde746.plezy.ui.image.LocalArtworkDisplay
 import com.edde746.plezy.ui.image.SizedArtwork
 import com.edde746.plezy.ui.image.blurred
@@ -630,12 +632,3 @@ private const val BACKDROP_ALPHA = 0.3f
 
 /** How far across the backdrop, from its start edge, it takes to clear of the background. */
 private const val BACKDROP_FADE = 0.6f
-
-/** The backdrop's resolution: a quarter, which its blur and fades don't need more than. */
-private const val BACKDROP_SCALE = 4
-
-/**
- * The backdrop's blur: cells across the artwork ([blurred]), a Gaussian of about 3 % of the width, which keeps the
- * picture's shapes and leaves no edge to compete with the cards over it.
- */
-private const val BACKDROP_BLUR = 48
