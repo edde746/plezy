@@ -27,8 +27,17 @@ internal const val MAX_OPENED_BYTES = 32 * 1024 * 1024
  * Windows' file dialog style on Windows, GTK's on GNOME, and Swing's own Metal look on any other Linux desktop, KDE
  * included; the app's look and feel is left as it was. Inside the Flatpak the desktop portal's dialogs instead
  * (FileChooserPortal): a JFileChooser there sees only the sandbox, whose home folder is in memory and gone when the app
- * exits. Call each on the AWT event thread (Compose's main thread). None logs a path or a file's text.
+ * exits. Call each on the AWT event thread (Compose's main thread); a JFileChooser's modal loop runs in an event of
+ * its own (inOwnEvent). None logs a path or a file's text.
  */
+
+/**
+ * Runs [show], a modal dialog, in an AWT event of its own. Entered from a coroutine Compose's UI dispatcher is flushing
+ * (a settings event collected after a click, a question's button), the dialog's nested frames flushed that dispatcher
+ * again, which threw (CoroutinesInternalError, then a ConcurrentModificationException) and broke the page's later
+ * events.
+ */
+private fun inOwnEvent(show: () -> Unit) = EventQueue.invokeLater(show)
 
 /**
  * The folder picker of Settings → Downloads location over [parent], titled [title], opened at [initial] where that
@@ -42,15 +51,17 @@ internal fun chooseDirectory(parent: Window, title: String, initial: String?, ch
             chosen(folder?.absolutePath)
         }
     }
-    val chooser = inSystemLook { JFileChooser() }
-    chooser.dialogTitle = title
-    chooser.fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-    chooser.isAcceptAllFileFilterUsed = false
-    initial?.let(::File)?.takeIf { it.isDirectory }?.let { folder ->
-        chooser.currentDirectory = folder.parentFile ?: folder
-        chooser.selectedFile = folder
+    inOwnEvent {
+        val chooser = inSystemLook { JFileChooser() }
+        chooser.dialogTitle = title
+        chooser.fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
+        chooser.isAcceptAllFileFilterUsed = false
+        initial?.let(::File)?.takeIf { it.isDirectory }?.let { folder ->
+            chooser.currentDirectory = folder.parentFile ?: folder
+            chooser.selectedFile = folder
+        }
+        chosen(if (chooser.showOpenDialog(parent) == JFileChooser.APPROVE_OPTION) chooser.selectedFile?.absolutePath else null)
     }
-    chosen(if (chooser.showOpenDialog(parent) == JFileChooser.APPROVE_OPTION) chooser.selectedFile?.absolutePath else null)
 }
 
 /**
@@ -69,12 +80,17 @@ internal fun saveTextFile(parent: Window, fileName: String, text: String, done: 
             if (file == null) done(SaveResult.CANCELLED) else write(file, text, done)
         }
     }
-    val chooser = inSystemLook { JFileChooser() }
-    chooser.fileFilter = FileNameExtensionFilter("JSON", "json")
-    chooser.selectedFile = File(chooser.currentDirectory, fileName)
-    if (chooser.showSaveDialog(parent) != JFileChooser.APPROVE_OPTION) return done(SaveResult.CANCELLED)
-    val chosen = chooser.selectedFile
-    write(if (chosen.extension.isEmpty()) File(chosen.path + ".json") else chosen, text, done)
+    inOwnEvent {
+        val chooser = inSystemLook { JFileChooser() }
+        chooser.fileFilter = FileNameExtensionFilter("JSON", "json")
+        chooser.selectedFile = File(chooser.currentDirectory, fileName)
+        if (chooser.showSaveDialog(parent) != JFileChooser.APPROVE_OPTION) {
+            done(SaveResult.CANCELLED)
+        } else {
+            val chosen = chooser.selectedFile
+            write(if (chosen.extension.isEmpty()) File(chosen.path + ".json") else chosen, text, done)
+        }
+    }
 }
 
 /**
@@ -92,9 +108,10 @@ internal fun openTextFile(parent: Window, opened: (name: String, text: String) -
             file?.let { read(it, opened, failed) }
         }
     }
-    val chooser = inSystemLook { JFileChooser() }
-    if (chooser.showOpenDialog(parent) != JFileChooser.APPROVE_OPTION) return
-    read(chooser.selectedFile, opened, failed)
+    inOwnEvent {
+        val chooser = inSystemLook { JFileChooser() }
+        if (chooser.showOpenDialog(parent) == JFileChooser.APPROVE_OPTION) read(chooser.selectedFile, opened, failed)
+    }
 }
 
 /** Writes [text] into [file] as UTF-8 on a thread of its own, then [done] on the AWT event thread. */
@@ -138,9 +155,10 @@ internal fun openImageFile(parent: Window, opened: (name: String, bytes: ByteArr
             file?.let { readChosen(it) }
         }
     }
-    val chooser = inSystemLook { JFileChooser() }
-    if (chooser.showOpenDialog(parent) != JFileChooser.APPROVE_OPTION) return
-    readChosen(chooser.selectedFile)
+    inOwnEvent {
+        val chooser = inSystemLook { JFileChooser() }
+        if (chooser.showOpenDialog(parent) == JFileChooser.APPROVE_OPTION) readChosen(chooser.selectedFile)
+    }
 }
 
 /**
