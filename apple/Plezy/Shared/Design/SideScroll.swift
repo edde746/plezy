@@ -81,7 +81,7 @@ private struct PointerRow<Content: View>: View {
     @State private var hovered = false
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             // On the content, its gaps too: the scroll view's own content takes the presses in it.
             content
                 .contentShape(Rectangle())
@@ -89,6 +89,10 @@ private struct PointerRow<Content: View>: View {
                 .onGeometryChange(for: RowEnds.self) { RowEnds($0) } action: { ends = $0 }
                 .background(alignment: .topLeading) { RowScrollerAnchor(scroller: scroller).frame(width: 0, height: 0) }
         }
+        // No scroll bar even where the system shows them always (its setting, or a mouse under Automatically), which
+        // `.hidden` keeps: one there takes its height from the row's, and a shelf (`ShelfRow`), as tall as its cards
+        // measure, then shows none of them.
+        .scrollIndicators(.never)
         // The fade's ends alone: what the row lets draw past its top and bottom (a focus ring, a lifted card) stays.
         .mask { RowFade(ends: ends).padding(.vertical, -rowOverflow) }
         .overlay(alignment: .leading) {
