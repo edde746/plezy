@@ -763,6 +763,33 @@ final class LibraryOptionsTests: PlezyUITestCase {
         steps.dismissMenu()
     }
 
+    #if os(macOS)
+    /// Manage libraries' list reorders by a drag on the Mac, whose form has no drag of its own: the first library's
+    /// handle dragged onto the second library's row puts it in the second place, and the second library moves up to the
+    /// first.
+    func testDragReordersLibraries() throws {
+        try launch()
+        steps.openManageLibraries()
+        let first = element("settings.libraries.row.0")
+        let second = element("settings.libraries.row.1")
+        XCTAssertTrue(second.exists(within: 20), "two libraries")
+        let names = (first.label, second.label)
+        let handle = require("settings.libraries.row.0.handle", timeout: 5, "the first library's drag handle")
+        let onto = element("settings.page.manage_libraries").staticTexts[names.1].firstMatch
+        XCTAssertTrue(onto.exists, "the second library's name")
+        // Lets the page finish pushing in before the shot.
+        sleep(1)
+        shot("manage libraries before the drag")
+        handle.click(forDuration: 0.5, thenDragTo: onto, withVelocity: .slow, thenHoldForDuration: 0.5)
+        let moved = waitUntil(10) { self.element("settings.libraries.row.0").label == names.1 }
+        // The rows' move animation.
+        sleep(1)
+        shot("manage libraries after the drag")
+        XCTAssertTrue(moved, "\(names.1) first after the drag, not \(element("settings.libraries.row.0").label)")
+        XCTAssertEqual(element("settings.libraries.row.1").label, names.0, "\(names.0) second after the drag")
+    }
+    #endif
+
     #if os(macOS) || os(tvOS)
     /// A collection's page names itself in its heading; the window's toolbar (Apple TV's bar) shows no second title.
     func testCollectionTitleOnce() throws {

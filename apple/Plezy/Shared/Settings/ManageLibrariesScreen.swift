@@ -3,13 +3,14 @@ import PlezyKit
 
 /// Manage libraries (`SettingsPageId.MANAGE_LIBRARIES`) over the Libraries destination's store (`AppSession.libraries`):
 /// every library in the Libraries order, each a switch for whether it shows, its server under its name where they come
-/// from several. On iPhone, iPad and the Mac the list's own drag reorders it (`onMove`); every row's context menu
-/// (a long press, a right click, a held Select on Apple TV) has Move up and Move down where the library can go, then,
-/// where the user administers its server, the admin actions, each asked first in an alert. Each change goes to the store
-/// at once.
+/// from several. On iPhone and iPad the list's own drag reorders it (`onMove`); on the Mac, whose form has no drag of its
+/// own, a row dragged by its handle (`TrackDragHandle`, while there are several libraries) onto another takes its place.
+/// Every row's context menu (a long press, a right click, a held Select on Apple TV) has Move up and Move down where the
+/// library can go, then, where the user administers its server, the admin actions, each asked first in an alert. Each
+/// change goes to the store at once.
 ///
-/// Accessibility identifiers: `settings.libraries.row.<i>` (the switch), the menu's `.up`, `.down` and `.<action>`
-/// (`scan`, `analyze`, `refresh_metadata`, `empty_trash`).
+/// Accessibility identifiers: `settings.libraries.row.<i>` (the switch), `.handle` (the Mac's drag handle), the menu's
+/// `.up`, `.down` and `.<action>` (`scan`, `analyze`, `refresh_metadata`, `empty_trash`).
 struct ManageLibrariesScreen: View {
     let app: AppModel
 
@@ -31,15 +32,26 @@ struct ManageLibrariesScreen: View {
                     Section {
                         ForEach(Array(libraries.enumerated()), id: \.element.globalKey) { index, library in
                             let id = "settings.libraries.row.\(index)"
-                            SettingsToggleRow(
-                                title: library.title,
-                                subtitle: multiple ? library.serverName : nil,
-                                checked: !state.hiddenKeys.contains(library.globalKey),
-                                id: id
-                            ) { model.store.setHidden(globalKey: library.globalKey, hide: !$0) }
+                            row(library, id: id, handle: libraries.count > 1) {
+                                SettingsToggleRow(
+                                    title: library.title,
+                                    subtitle: multiple ? library.serverName : nil,
+                                    checked: !state.hiddenKeys.contains(library.globalKey),
+                                    id: id
+                                ) { model.store.setHidden(globalKey: library.globalKey, hide: !$0) }
+                            }
                             .contextMenu { menu(model.store, library, index: index, count: libraries.count, id: id) }
+                            #if os(macOS)
+                            // A library dragged by its handle onto this row takes its place.
+                            .dropDestination(for: String.self) { keys, _ in
+                                guard let key = keys.first, key != library.globalKey,
+                                      libraries.contains(where: { $0.globalKey == key }) else { return false }
+                                model.store.moveLibrary(globalKey: key, toIndex: Int32(index))
+                                return true
+                            }
+                            #endif
                         }
-                        #if !os(tvOS)
+                        #if os(iOS)
                         .onMove { from, to in
                             guard let source = from.first else { return }
                             // `to` counts the list with the row still in place; the store takes the index it ends at.
@@ -70,6 +82,23 @@ struct ManageLibrariesScreen: View {
             )
             .task { await model.state.observe() }
         }
+    }
+
+    /// A library's row (`content`, its switch): on the Mac after its drag handle where `handle`.
+    @ViewBuilder
+    private func row<Content: View>(_ library: MediaLibrary, id: String, handle: Bool, @ViewBuilder content: () -> Content) -> some View {
+        #if os(macOS)
+        HStack(spacing: 8) {
+            if handle {
+                TrackDragHandle(key: library.globalKey, id: "\(id).handle", height: 28)
+                    // Its target reaches into the row's margins: the row stays as tall as its switch's.
+                    .padding(.vertical, -6)
+            }
+            content()
+        }
+        #else
+        content()
+        #endif
     }
 
     /// Move up and Move down where `library` can go, then its admin actions.

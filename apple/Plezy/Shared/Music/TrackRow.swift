@@ -135,18 +135,20 @@ private struct TrackLeading: View {
 }
 
 #if os(macOS)
-/// A track row's drag handle on the Mac (the queue's, a playlist's in Edit mode; a list's own reorder starts on a row,
-/// and the row is a button there, which takes the mouse): a drag from it carries the row's key to the row it is
-/// dropped on (`dropDestination`).
+/// A row's drag handle on the Mac (a track row's in the queue, a playlist's in Edit mode, a library's in Manage
+/// libraries; a list's own reorder starts on a row, and the row is a button there, which takes the mouse, and a form
+/// has none): a drag from it carries the row's key to the row it is dropped on (`dropDestination`). `height` is its
+/// target's, its row's height at most.
 struct TrackDragHandle: View {
     let key: String
     let id: String
+    var height: CGFloat = 44
 
     var body: some View {
         Image(systemName: "line.3.horizontal")
             .font(.body)
             .foregroundStyle(Palette.onSurfaceVariant)
-            .frame(width: 24, height: 44)
+            .frame(width: 24, height: height)
             .contentShape(Rectangle())
             .draggable(key)
             .help(T.shared.libraries.dragToReorder)
