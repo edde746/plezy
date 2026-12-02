@@ -914,7 +914,8 @@ internal fun PagedItemsGrid(
                     total,
                     card,
                     shape,
-                    PaddingValues(start = side, end = side + if (bar) ALPHA_BAR_WIDTH + 8.dp else 0.dp, top = dimens.focusReach, bottom = dimens.sectionSpacing),
+                    // The alphabet bar in the side padding: the grid as wide as the screen's content, but past the bar.
+                    PaddingValues(start = side, end = if (bar) maxOf(side, dimens.alphaBarWidth + dimens.alphaBarGap) else side, top = dimens.focusReach, bottom = dimens.sectionSpacing),
                     onClick = onClick,
                     // Up from the first row goes to the letter control wherever the column, else to what lies above.
                     modifier = Modifier
@@ -952,7 +953,7 @@ internal fun PagedItemsGrid(
                 currentLetter,
                 alphaRows,
                 Modifier.align(Alignment.CenterEnd)
-                    .padding(end = side, top = dimens.focusReach)
+                    .padding(end = dimens.alphaBarGap, top = dimens.focusReach)
                     .onFocusChanged { barFocused = it.hasFocus }
                     .focusRequester(focus.alphaBar),
                 onJump = { picked ->

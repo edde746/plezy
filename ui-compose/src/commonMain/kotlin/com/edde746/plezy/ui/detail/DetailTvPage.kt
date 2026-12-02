@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import com.edde746.plezy.ui.components.ScrollRow
+import com.edde746.plezy.ui.components.rowCardWidth
+import com.edde746.plezy.presentation.layout.CardShape
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
@@ -351,13 +353,12 @@ private fun TvEpisodes(state: MediaDetailUiState, focus: FocusMemory, intents: D
                 }
             }
             if (episodes.moreFailed || episodes.hasMore) {
-                item(key = "tail") { EpisodesTail(state, intents, Modifier.width(EpisodeWidth)) }
+                item(key = "tail") { EpisodesTail(state, intents, Modifier.width(rowCardWidth(CardShape.WIDE))) }
             }
         }
     }
 }
 
-private val EpisodeWidth = 260.dp
 private val EpisodeGap = 16.dp
 
 /** The focused episode large above the row: its numbered title, its metadata, three lines of summary. Harness name `detail.episodeDetails`. */
@@ -385,7 +386,7 @@ private fun TvEpisodeCard(episode: EpisodeRowUi, index: Int, focus: FocusMemory,
     val openMenu = { intents.openEpisodeMenu(episode.id) }
     Box(
         Modifier
-            .width(EpisodeWidth)
+            .width(rowCardWidth(CardShape.WIDE))
             .rememberFocus(focus, episodeFocusKey(episode.id))
             .onFocusChanged { if (it.isFocused) onFocused() }
             .menuGestures(openMenu)

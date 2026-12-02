@@ -1,0 +1,86 @@
+package com.edde746.plezy.ui.components
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
+import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.presentation.browse.MediaCardUi
+import com.edde746.plezy.presentation.browse.PlaceholderKind
+import com.edde746.plezy.presentation.layout.CardShape
+import com.edde746.plezy.presentation.theme.Appearance
+import com.edde746.plezy.presentation.theme.AppearanceSettings
+import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.theme.LocalAppearance
+import com.edde746.plezy.ui.theme.LocalPlezyDimens
+import com.edde746.plezy.ui.theme.PlezyTheme
+import kotlin.math.abs
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+/**
+ * A card in a row is the size of the card in the grid under the same window (a hub's View all, the library's): for every
+ * shape at the most compact and the default density, on a desktop, a phone and a TV.
+ */
+@OptIn(ExperimentalTestApi::class)
+class RowCardWidthTest {
+    @Test
+    fun aRowsCardIsTheGridsCardForEveryShapeAtTwoDensities() {
+        val windows = mapOf(
+            FormFactor.DESKTOP to DpSize(1280.dp, 720.dp),
+            FormFactor.HANDHELD to DpSize(412.dp, 860.dp),
+            FormFactor.TV to DpSize(960.dp, 540.dp),
+        )
+        for ((formFactor, window) in windows) {
+            for (density in listOf(1, 3)) {
+                for (shape in CardShape.entries) {
+                    val (row, grid) = widths(formFactor, window, density, shape)
+                    assertTrue(abs((row - grid).value) <= 1f, "$formFactor density $density $shape: the row's card $row, the grid's $grid")
+                }
+            }
+        }
+    }
+
+    /** The width of a row's first card and of a grid's first card of [shape] at [density] in a [formFactor] [window]. */
+    private fun widths(formFactor: FormFactor, window: DpSize, density: Int, shape: CardShape): Pair<Dp, Dp> {
+        var widths = 0.dp to 0.dp
+        runComposeUiTest {
+            val appearance = Appearance.of(AppearanceSettings(libraryDensity = density), formFactor, supporterUnlocked = false)
+            val row = cards("row", shape)
+            val grid = cards("grid", shape)
+            setContent {
+                PlezyTheme {
+                    Box(Modifier.requiredSize(window)) {
+                        AdaptiveLayout(formFactor) {
+                            CompositionLocalProvider(LocalAppearance provides appearance) {
+                                Column {
+                                    ShelfRow("Row", row, key = { it.id }) { _, card -> PosterCard(card, onClick = {}, shape = shape) }
+                                    // A View all's grid: the screen's padding at its sides.
+                                    val side = LocalPlezyDimens.current.screenPadding
+                                    MediaGrid(grid.size, grid::getOrNull, shape, PaddingValues(horizontal = side), onClick = {}, appearance = appearance)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            waitForIdle()
+            widths = onNodeWithContentDescription("row 0").getBoundsInRoot().width to onNodeWithContentDescription("grid 0").getBoundsInRoot().width
+        }
+        return widths
+    }
+
+    private fun cards(prefix: String, shape: CardShape): List<MediaCardUi> = (0 until 6).map {
+        MediaCardUi(id = "$prefix$it", title = "$prefix $it", caption = null, shape = shape, placeholder = PlaceholderKind.MOVIE, artwork = null)
+    }
+}

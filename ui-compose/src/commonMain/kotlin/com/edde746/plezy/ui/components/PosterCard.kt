@@ -130,7 +130,7 @@ fun PosterCard(
     modifier: Modifier = Modifier,
     shape: CardShape = item.shape,
     onLongClick: (() -> Unit)? = null,
-    width: Dp = LocalPlezyDimens.current.cardWidth(shape),
+    width: Dp = rowCardWidth(shape),
     caption: Boolean = true,
     position: String? = null,
     titleLines: Int = 1,
@@ -521,7 +521,7 @@ fun ArtworkProgress(progress: Float, modifier: Modifier = Modifier) {
  * its style ([BlankLine]), so the cards that take its place are as tall. Takes no focus.
  */
 @Composable
-fun BlankCard(shape: CardShape, modifier: Modifier = Modifier, width: Dp = LocalPlezyDimens.current.cardWidth(shape)) {
+fun BlankCard(shape: CardShape, modifier: Modifier = Modifier, width: Dp = rowCardWidth(shape)) {
     val fill = PlezyColors.SurfaceHigh
     val tv = LocalPlezyDimens.current.focusGrows
     val lines = if (largeFontScale()) 2 else 1

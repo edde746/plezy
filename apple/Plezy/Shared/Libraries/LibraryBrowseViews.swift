@@ -452,7 +452,7 @@ private extension View {
 /// - tvOS: each letter takes focus (a white surface under it, as a panel's rows; the screen has room for every letter):
 ///   Up and Down jump 150 ms after the last move, Select at once; Left and the remote's Menu go back to the grid
 ///   (`onLeave`).
-private struct AlphabetIndex: View {
+struct AlphabetIndex: View {
     let letters: [String]
     let current: String?
     /// The rows for a number of rows, where every letter doesn't get one.
@@ -485,7 +485,7 @@ private struct AlphabetIndex: View {
         let pinned: String?
     }
 
-    private static let width: CGFloat = {
+    static let width: CGFloat = {
         #if os(tvOS)
         48
         #else
@@ -528,9 +528,17 @@ private struct AlphabetIndex: View {
         #endif
     }
 
-    /// What the index and the space after it take of the grid's trailing `side`, which the grid counts its columns on;
-    /// less than none where the index sits past it (tvOS), the grid's frame then reaching past its side. The Mac: none,
-    /// the index sitting past the grid's own side.
+    #if os(macOS)
+    /// The Mac's lane past a grid's side for the index and the space after it: a page's rows count on the content
+    /// width less it (`RouteStack`), so their cards are those of a grid beside the index.
+    static func lane(side: CGFloat) -> CGFloat {
+        width + gap(side: side)
+    }
+    #endif
+
+    /// What the index and the space after it take of the grid's trailing `side`, which the grid counts its columns on,
+    /// so its cards are a row's (`Dimens.rows`); less than none where the index sits past it (tvOS), the grid's frame
+    /// then reaching past its side. The Mac: none, the index sitting past the grid's own side, in its `lane`.
     static func room(side: CGFloat) -> CGFloat {
         #if os(macOS)
         0
@@ -843,7 +851,7 @@ struct GenresTab: View {
             case .empty: EmptyStateView(message: T.shared.libraries.noGenres, systemImage: "theatermasks")
             default:
                 let width = proxy.size.width - sides.horizontal
-                let minimum = dimens.cardWidth(.wide) * 1.2
+                let minimum = dimens.posterWidth * 1.9 * 1.2
                 let columns = max(2, Int((width + dimens.gutter) / (minimum + dimens.gutter)))
                 let genres = current.items.compactMap { $0 as? GenreTileUi }
                 ScrollView(.vertical) {

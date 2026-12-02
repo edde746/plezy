@@ -252,7 +252,7 @@ internal fun PlezyFrame(
                 // The theme's background drawn before [modifier]'s insets: under the system bars too.
                 val background = if (transparent) Color.Transparent else MaterialTheme.colorScheme.background
                 val frame = Modifier.background(background).then(modifier)
-                AdaptiveLayout(formFactor, frame.trackFocusVisibility(focusVisibility, tv = formFactor == FormFactor.TV).arrowKeyFocus(), device = platform.formFactor) {
+                AdaptiveLayout(formFactor, frame.trackFocusVisibility(focusVisibility, tv = formFactor == FormFactor.TV).arrowKeyFocus()) {
                     CompositionLocalProvider(LocalAppearance provides (appearance ?: LocalAppearance.current)) {
                         OverlayHostBox(Modifier.fillMaxSize().layoutProbe("app", reportsFocus = false)) { content() }
                     }

@@ -56,7 +56,9 @@ import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
 import com.edde746.plezy.ui.theme.PlezyDimens
 import coil3.request.Disposable
-import kotlin.math.ceil
+import com.edde746.plezy.ui.adaptive.LocalWindowSize
+import com.edde746.plezy.ui.navigation.navigationInset
+import androidx.compose.runtime.derivedStateOf
 
 /**
  * The app's grid of items; every grid of cards is one. [count] cells, [card] each, as [PosterCard]s of [shape] in the
@@ -194,22 +196,30 @@ fun MoreFooter(error: String?, onRetry: () -> Unit, modifier: Modifier = Modifie
     }
 }
 
+/** A media grid's columns at the density setting ([PlezyDimens.gridColumns]). */
+@Composable
+fun mediaGridCells(shape: CardShape, appearance: Appearance): GridCells = MediaGridCells(LocalPlezyDimens.current, shape, appearance.libraryDensity)
+
 /**
- * A media grid's columns at the density setting: as many as fit, each at least its card width for [shape]; on TV and
- * desktop as few as keep each at most its card width ([PlezyDimens.gridCardMaxWidth]), which fills a big screen with
- * larger cards.
+ * The width of a card of [shape] in a row (a shelf, a page's row of cards): the card of a grid across the screen's
+ * content width, the window less the rail or the TV column and the screen's padding at both sides, at the library
+ * density ([PlezyDimens.cardWidth]). A row's card is so the card of its View all grid and of the library's.
  */
 @Composable
-fun mediaGridCells(shape: CardShape, appearance: Appearance): GridCells {
+fun rowCardWidth(shape: CardShape): Dp {
     val dimens = LocalPlezyDimens.current
-    val density = appearance.libraryDensity
-    return dimens.gridCardMaxWidth(shape, density)?.let(::AtMostCells) ?: GridCells.Adaptive(dimens.gridCardWidth(shape, density))
+    val density = LocalAppearance.current.libraryDensity
+    val window = LocalWindowSize.current
+    val beside = navigationInset + dimens.screenPadding * 2
+    // Read through a derived state: the window's height changing (the keyboard's slide) doesn't recompose the card.
+    val width by remember(dimens, density, window, beside, shape) { derivedStateOf { dimens.cardWidth(shape, density, window.value.width - beside) } }
+    return width
 }
 
-/** Columns at most [width] wide: the grid's width over the width with a gap after it, rounded up. */
-private data class AtMostCells(val width: Dp) : GridCells {
+/** [PlezyDimens.gridColumns]' columns, the gap between them; the pixels a whole division leaves go to the first. */
+private data class MediaGridCells(val dimens: PlezyDimens, val shape: CardShape, val libraryDensity: Int) : GridCells {
     override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
-        val count = ceil(availableSize / (width.toPx() + spacing)).toInt().coerceAtLeast(1)
+        val count = dimens.gridColumns(shape, libraryDensity, availableSize.toDp())
         val cells = (availableSize - spacing * (count - 1)).coerceAtLeast(0)
         return List(count) { cells / count + if (it < cells % count) 1 else 0 }
     }

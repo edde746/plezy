@@ -34,7 +34,8 @@ struct Dimens: Sendable {
     var headingGap: CGFloat
     /// Room around a row of cards for what grows out of them: the tvOS card lift, the keyboard focus ring.
     var focusRoom: CGFloat
-    /// The width of a portrait (2:3) poster; wide and square cards derive from it.
+    /// A poster's base width: a grid's least poster at the middle density where the grid fits columns of at least it
+    /// (`grid`); list rows' artwork and cast portraits derive from it.
     var posterWidth: CGFloat
     /// Lists and text columns stay this narrow on wide windows.
     var contentMaxWidth: CGFloat
@@ -48,25 +49,39 @@ struct Dimens: Sendable {
     /// metrics): 2 on an Apple TV, which lays out 1920 × 1080 points; 1 elsewhere.
     var unit: CGFloat = 1
     /// On TV and the Mac, the widest a grid's poster is at the middle density (nil elsewhere): these grids round their
-    /// columns up under a most width instead of fitting columns of at least the card width (`grid`).
+    /// columns up under a most width instead of fitting columns of at least `posterWidth` (`grid`).
     var gridPosterMaxWidth: CGFloat?
-    /// A wide (16:9) card's width in a row: 1.9 posters (nil), so its row keeps about a poster row's height; narrower on
-    /// an Apple TV, where a row of them across the screen holds one more than at 1.9 posters (Force TV mode on iPad or
-    /// the Mac keeps 1.9 posters, larger than the device's own layout's).
-    var wideCardWidth: CGFloat?
+    /// The widths of a row's cards (`cardWidth`), set for each page (`rows(width:appearance:)`).
+    private var rowCards = RowCards()
 
-    /// The width of a card in a row for `shape`: square ones are wider so rows keep a similar height, wide ones
-    /// `wideCardWidth`.
+    /// The width of a card in a row (a shelf, a page's row of cards) for `shape`: the card of a grid across the page's
+    /// content width at the library density (`grid`, `rows(width:appearance:)`), so a row's card is the card of its
+    /// View all grid and of the library's.
     func cardWidth(_ shape: CardShape_) -> CGFloat {
         switch shape {
-        case .poster: posterWidth
-        case .square: posterWidth * 1.2
-        case .wide: wideCardWidth ?? posterWidth * 1.9
+        case .poster: rowCards.poster
+        case .square: rowCards.square
+        case .wide: rowCards.wide
         }
     }
 
-    /// A grid of `shape` cards across `width` points of content: as many columns of about the card width as fit, the
-    /// library density (1–5, 3 the card width itself) scaling that minimum from 0.7 to 1.3 of it; on TV and the Mac as
+    /// These dimens with a row's cards (`cardWidth`) the cards of a grid across `width` points of a page's content, at
+    /// `appearance`'s density and grid spacing (`grid`).
+    func rows(width: CGFloat, appearance: Appearance) -> Dimens {
+        var dimens = self
+        dimens.rowCards = RowCards()
+        let page = dimens
+        dimens.rowCards = RowCards(
+            poster: page.grid(width: width, shape: .poster, appearance: appearance).cell,
+            square: page.grid(width: width, shape: .square, appearance: appearance).cell,
+            wide: page.grid(width: width, shape: .wide, appearance: appearance).cell
+        )
+        return dimens
+    }
+
+    /// A grid of `shape` cards across `width` points of content: as many columns of about `posterWidth` (a square card
+    /// 1.2 times, an episode thumbnail 1.9 times) as fit, the
+    /// library density (1–5, 3 the width itself) scaling that minimum from 0.7 to 1.3 of it; on TV and the Mac as
     /// few columns as keep each at most `gridPosterMaxWidth` (a square card as wide, an episode thumbnail 1.9 times),
     /// the density scaling it from 2/3 to 4/3, so a TV screen holds 7 posters or 4 thumbnails across and a Mac poster
     /// is at most 140 to 280 points wide. The cell width fills the width
@@ -88,7 +103,7 @@ struct Dimens: Sendable {
             let most = poster * (2 + density / 2) / 3 * (shape == .wide ? 1.9 : 1)
             columns = max(Int((available / (most + gutter)).rounded(.up)), 1)
         } else {
-            let minimum = cardWidth(shape) * (0.7 + 0.15 * density)
+            let minimum = posterWidth * (shape == .square ? 1.2 : shape == .wide ? 1.9 : 1) * (0.7 + 0.15 * density)
             columns = max(Int((available + gutter) / (minimum + gutter)), 1)
         }
         let cell = max((available - CGFloat(columns - 1) * gutter) / CGFloat(columns), 0)
@@ -98,6 +113,16 @@ struct Dimens: Sendable {
         let titleGap = CGFloat(setting.titleGap) * unit
         #endif
         let titleLines = Int(layout.titleLines(density: appearance.libraryDensity))
+        #if os(macOS)
+        // The page's row cards (`rows`), as many as fit: the rows count on the width a grid has beside the alphabet
+        // index's lane, so a grid without the index ends a lane short of its side. A hair over, so cards that fit
+        // exactly still count after rounding.
+        let row = cardWidth(shape)
+        if row > 0 {
+            let fit = max(Int((available + gutter) / (row + gutter) + 0.001), 1)
+            return GridCells(columns: fit, cell: row, spacing: gutter, titleGap: titleGap, titleLines: titleLines)
+        }
+        #endif
         return GridCells(columns: columns, cell: cell, spacing: gutter, titleGap: titleGap, titleLines: titleLines)
     }
 
@@ -108,8 +133,7 @@ struct Dimens: Sendable {
             // tvOS lays out 1920×1080 points inside an 80 pt safe area at the sides.
             return Dimens(
                 screenPadding: 0, gutter: 40, sectionSpacing: 24, headingGap: 24, focusRoom: 24, posterWidth: 240,
-                contentMaxWidth: 1400, qrSize: 420, pinKey: 110, avatar: 200, unit: 2, gridPosterMaxWidth: 240,
-                wideCardWidth: 344
+                contentMaxWidth: 1400, qrSize: 420, pinKey: 110, avatar: 200, unit: 2, gridPosterMaxWidth: 240
             )
             #else
             // Force TV mode on iPad or the Mac: the TV's layout inside the window's padding.
@@ -137,6 +161,13 @@ struct Dimens: Sendable {
             #endif
         }
     }
+}
+
+/// A row's cards' widths by shape (`Dimens.cardWidth`).
+private struct RowCards: Sendable {
+    var poster: CGFloat = 0
+    var square: CGFloat = 0
+    var wide: CGFloat = 0
 }
 
 /// A grid's fixed columns (`Dimens.grid`): `columns` cells `cell` wide, `spacing` apart, each card's caption

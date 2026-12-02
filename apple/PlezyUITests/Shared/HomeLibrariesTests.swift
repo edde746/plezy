@@ -643,10 +643,21 @@ final class HomeLibrariesTests: PlezyUITestCase {
         let chips = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'home.'"))
             .allElementsBoundByIndex.map(\.identifier).filter { $0 != "home.shortcuts" && $0 != "home.screen" && $0 != "home.rail" }
         let sheets = ["menu.rate": "ratingSheet", "menu.show_link": "menu.link", "menu.fileinfo": "menu.fileInfo"]
-        guard let entry = menuEntryOverGlass(
-            chips, pressing: NSPredicate(format: "identifier BEGINSWITH 'card.' AND NOT identifier ENDSWITH '.menu'"),
-            below: shortcuts.frame.maxY, allowed: Set(sheets.keys)
-        ) else {
+        let cards = NSPredicate(format: "identifier BEGINSWITH 'card.' AND NOT identifier ENDSWITH '.menu'")
+        // A card low on the screen opens its menu upwards over the chips: Home moves up a little at a time, its chips
+        // still on screen, until one does.
+        var found: EntryOverGlass?
+        for _ in 0..<4 {
+            found = menuEntryOverGlass(chips, pressing: cards, below: shortcuts.frame.maxY, allowed: Set(sheets.keys))
+            // The presses and the taps closing their menus can leave Home on iPad: nothing more to scroll then.
+            if found != nil || !element("home.screen").exists { break }
+            let foot = element("home.screen").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+            // Held at its end, so Home stops where the drag does rather than flinging past the chips.
+            foot.press(forDuration: 0.1, thenDragTo: foot.withOffset(CGVector(dx: 0, dy: -130)), withVelocity: .slow, thenHoldForDuration: 0.5)
+            sleep(1)
+            if shortcuts.frame.minY < app.windows.firstMatch.frame.minY + 60 { break }
+        }
+        guard let entry = found else {
             if UIDevice.current.userInterfaceIdiom == .pad { throw XCTSkip("no card's menu opens over Home's chips") }
             return fail("no card's menu opens over Home's chips")
         }

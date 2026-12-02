@@ -538,7 +538,7 @@ struct DetailCastRow: View {
     var body: some View {
         ShelfRow(title: T.shared.discover.cast, items: Array(cast.enumerated()), id: \.offset) { entry in
             // The size of the catalog detail's cast portraits.
-            DetailCastCard(member: entry.element, width: dimens.posterWidth * 0.8) {
+            DetailCastCard(member: entry.element, width: dimens.cardWidth(.poster) * 0.8) {
                 if let route = store.castRoute(index: Int32(entry.offset)) { navigate(route) }
             }
             .accessibilityIdentifier("detail.cast.\(entry.offset)")

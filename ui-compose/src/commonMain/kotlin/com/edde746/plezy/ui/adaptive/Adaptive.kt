@@ -77,20 +77,19 @@ val LocalWindowSize = compositionLocalOf<State<DpSize>> { mutableStateOf(DpSize(
 
 /**
  * Measures the space the app has and provides [LocalWindowLayout], [LocalWindowSize] and the matching
- * [LocalPlezyDimens] to [content]. Placed once at the root, so every screen adapts to the window, not the device;
- * [device] is the form factor the device itself has, which [formFactor] overrides in Force TV mode. On
+ * [LocalPlezyDimens] to [content]. Placed once at the root, so every screen adapts to the window, not the device. On
  * TV a hold of Select is a long press after 500 ms, whatever the system's timeout (400 ms from Android 12):
  * it opens an item's menu, a shorter press activates the item.
  */
 @Composable
-fun AdaptiveLayout(formFactor: FormFactor, modifier: Modifier = Modifier, device: FormFactor = formFactor, content: @Composable () -> Unit) {
+fun AdaptiveLayout(formFactor: FormFactor, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         // The space in the composition's density, not the measure's: a new density (the car's scale changed) over the
         // same pixels recomposes this before it measures again.
         val (width, height) = with(LocalDensity.current) { constraints.maxWidth.toDp() to constraints.maxHeight.toDp() }
         val widthClass = WidthClass.of(width)
         val layout = remember(formFactor, widthClass) { WindowLayout(formFactor, widthClass) }
-        val dimens = remember(layout, device) { PlezyDimens.of(layout, device) }
+        val dimens = remember(layout) { PlezyDimens.of(layout) }
         val measured = DpSize(width, height)
         val size = remember { mutableStateOf(measured) }
         SideEffect { size.value = measured }
