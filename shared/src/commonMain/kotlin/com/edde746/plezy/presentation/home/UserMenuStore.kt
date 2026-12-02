@@ -1,5 +1,6 @@
 package com.edde746.plezy.presentation.home
 
+import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.onboarding.AccountsHost
@@ -7,9 +8,12 @@ import com.edde746.plezy.presentation.onboarding.ConfirmUi
 import com.edde746.plezy.presentation.onboarding.PinPrompter
 import com.edde746.plezy.presentation.onboarding.profileSwitchBusy
 import com.edde746.plezy.profiles.Profile
+import com.edde746.plezy.profiles.ProfileConnectionRegistry
 import com.edde746.plezy.profiles.ProfileRemoval
 import com.edde746.plezy.profiles.ProfileServices
 import com.edde746.plezy.profiles.ProfileSwitchResult
+import com.edde746.plezy.profiles.groupConnectionsByProfile
+import com.edde746.plezy.profiles.resolveProfileAvatarUrls
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
@@ -22,7 +26,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** A profile in Home's user menu: its avatar ([avatarUrl], else its initial) and a lock where a PIN guards it. */
+/**
+ * A profile in Home's user menu: its avatar ([avatarUrl]: its Plex Home user's picture, else its oldest connection's
+ * user picture, as the profile picker shows it; else its initial) and a lock where a PIN guards it.
+ */
 data class UserMenuProfile(val id: String, val name: String, val avatarUrl: String?, val locked: Boolean)
 
 /** The user menu's entries after the profiles (a divider between), in this order. */
@@ -65,6 +72,8 @@ data class UserMenuUiState(
 class UserMenuStore(
     private val profiles: ProfileServices,
     private val removal: ProfileRemoval,
+    connections: ConnectionStore,
+    bindings: ProfileConnectionRegistry,
     private val pins: PinPrompter,
     private val host: AccountsHost,
     private val openSettings: () -> Unit,
@@ -72,6 +81,9 @@ class UserMenuStore(
 ) {
     private val scope = parentScope.childScope()
     private var others: List<Profile> = othersOf(profiles.profiles.value, profiles.active.value)
+
+    /** Each profile's picture by id ([resolveProfileAvatarUrls]); until the connections are read, none. */
+    private var avatars: Map<String, String?> = emptyMap()
 
     // Seeded from the profiles as they are now, so a screen that opens with the store draws the profile at once.
     private val mutableState = MutableStateFlow(UserMenuUiState(active = profiles.active.value?.let(::entry), profiles = others.map(::entry)))
@@ -81,7 +93,10 @@ class UserMenuStore(
 
     init {
         scope.launch {
-            combine(profiles.profiles, profiles.active, ::Pair).collect { (all, active) ->
+            combine(profiles.profiles, profiles.active, combine(connections.observe(), bindings.observeAll(), profiles.plexHomeUsers, ::Triple)) { all, active, (stored, rows, homeUsers) ->
+                avatars = resolveProfileAvatarUrls(all, groupConnectionsByProfile(rows), stored.associateBy { it.id }, homeUsers)
+                all to active
+            }.collect { (all, active) ->
                 others = othersOf(all, active)
                 mutableState.update { it.copy(active = active?.let(::entry), profiles = others.map(::entry)) }
             }
@@ -142,7 +157,7 @@ class UserMenuStore(
 
     fun close() = scope.cancel()
 
-    private fun entry(profile: Profile) = UserMenuProfile(profile.id, profile.displayName, profile.avatarThumbUrl, profile.isPinProtected)
+    private fun entry(profile: Profile) = UserMenuProfile(profile.id, profile.displayName, avatars[profile.id] ?: profile.avatarThumbUrl, profile.isPinProtected)
 
     private companion object {
         const val TAG = "UserMenu"

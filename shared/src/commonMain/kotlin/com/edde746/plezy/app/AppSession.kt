@@ -1329,7 +1329,7 @@ class AppSession(
     }
 
     /** Home's user menu: the other profiles to switch to, Manage profiles, Settings, Log out. */
-    val userMenu = UserMenuStore(profiles, removal, onboarding.pin, onboarding, { openSettings() }, scope)
+    val userMenu = UserMenuStore(profiles, removal, servers.connections, servers.bindings, onboarding.pin, onboarding, { openSettings() }, scope)
 
     /** Home's Server Tasks button and panel, over the online Plex servers' tasks. */
     val serverTasks = ServerTasksStore(serverTaskServers ?: PlexServerTasks(servers.manager, servers.store), appearance.map { it.formFactor }, scope)
