@@ -487,13 +487,12 @@ final class MediaMenuTests: PlezyUITestCase {
         return focused.exists ? focused : nil
     }
 
-    /// Whether the system menu's entry `target` has focus: itself, or the focused cell around it.
+    /// Whether the system menu's entry `target` has focus: itself, or the focused cell it is in. Read by what the cell
+    /// holds, not by frames: a menu scrolling to the focused entry moves its frames between two reads.
     private func entryHasFocus(_ target: XCUIElement) -> Bool {
-        guard let there = try? target.snapshot() else { return false }
-        if there.hasFocus { return true }
-        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-        guard let here = try? focused.snapshot(), !here.frame.isEmpty else { return false }
-        return here.frame.insetBy(dx: -4, dy: -4).contains(there.frame) && here.frame.height < app.frame.height / 2
+        if (try? target.snapshot())?.hasFocus == true { return true }
+        let cell = app.cells.matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        return cell.descendants(matching: .any).matching(identifier: target.identifier).firstMatch.exists
     }
     #endif
 
