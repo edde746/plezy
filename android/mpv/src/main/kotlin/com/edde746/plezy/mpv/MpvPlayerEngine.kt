@@ -30,6 +30,7 @@ import com.edde746.plezy.playback.ANDROID_LOUDNESS_NORMALIZATION_FILTER
 import com.edde746.plezy.playback.AudioChannels
 import com.edde746.plezy.playback.AudioState
 import com.edde746.plezy.playback.AudioStateReconciler
+import com.edde746.plezy.playback.BUNDLED_SUBTITLE_FONT
 import com.edde746.plezy.playback.COMMON_MPV_OPTIONS
 import com.edde746.plezy.playback.DolbyVisionRoute
 import com.edde746.plezy.playback.DolbyVisionStats
@@ -1267,6 +1268,8 @@ class MpvPlayerEngine(
                 if (fontsDirectory != null) {
                     setOption("sub-fonts-dir", fontsDirectory.absolutePath)
                     setOption("sub-font", subtitleStyle.font)
+                    // The app's own family draws what a picked font lacks (Chinese, Japanese, Korean in a Latin font).
+                    setOption("sub-fallback-font", BUNDLED_SUBTITLE_FONT)
                 }
                 // On an upright phone the surface is the whole screen and the video a band across it: text subtitles
                 // sized by the screen came out about three times the video's size, below the band. Sized and placed by

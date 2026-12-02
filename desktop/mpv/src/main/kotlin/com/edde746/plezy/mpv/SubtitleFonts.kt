@@ -1,5 +1,6 @@
 package com.edde746.plezy.mpv
 
+import com.edde746.plezy.playback.BUNDLED_SUBTITLE_FONT
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -18,9 +19,15 @@ internal object SubtitleFonts {
     private val FILES = listOf("go-noto-current-regular.ttf", "go-noto-kurrent-hangul.ttf")
     private val log = System.getLogger(SubtitleFonts::class.java.name)
 
-    /** mpv's options for the fonts and the imported ones in [imported]: `sub-fonts-dir`; none when they can't be written. */
+    /**
+     * mpv's options for the fonts and the imported ones in [imported]: `sub-fonts-dir`, and the app's own family as
+     * libass's fallback for the characters a picked font lacks (`sub-fallback-font`); none when they can't be written.
+     */
     fun options(imported: Path?): Map<String, String> = try {
-        mapOf("sub-fonts-dir" to write(Path.of(System.getProperty("java.io.tmpdir"), "plezy-subtitle-fonts"), imported).toString())
+        mapOf(
+            "sub-fonts-dir" to write(Path.of(System.getProperty("java.io.tmpdir"), "plezy-subtitle-fonts"), imported).toString(),
+            "sub-fallback-font" to BUNDLED_SUBTITLE_FONT,
+        )
     } catch (e: IOException) {
         log.log(System.Logger.Level.WARNING, "subtitle fonts not set up: subtitles use the system's fonts", e)
         emptyMap()

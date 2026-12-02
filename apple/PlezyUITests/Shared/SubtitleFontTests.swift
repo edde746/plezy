@@ -118,6 +118,19 @@ final class SubtitleFontTests: PlezyUITestCase {
         try playAndShoot(server, play, settings: [], windows: [(2.0...8.0, "scripts default font")])
     }
 
+    /// With a Latin family picked (`PLEZY_SYSTEM_FONT`), the scripts it lacks still draw, in the app's own font: picked
+    /// before the playback, then on a second playback changed while the cue shows.
+    func testChineseJapaneseAndKoreanDrawWithALatinFont() throws {
+        let server = try required("SERVER")
+        let play = try required("SCRIPTS_PLAY")
+        let family = try required("SYSTEM_FONT")
+        try playAndShoot(server, play, settings: ["subtitle_font=\(family)"], windows: [(2.0...8.0, "scripts \(family)")])
+        try playAndShoot(
+            server, play, settings: [], windows: [(2.0...6.0, "scripts live before"), (12.0...18.0, "scripts live \(family)")],
+            change: (8.0, "subtitle_font=\(family)")
+        )
+    }
+
     // MARK: Steps
 
     /// Settings → Video Playback → Subtitle Styling → Font.

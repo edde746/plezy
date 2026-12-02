@@ -761,12 +761,13 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         colorspaceHint = startup.hdr ? "auto" : "no"
         check(mpv_set_option_string(handle, "target-colorspace-hint", colorspaceHint), "target-colorspace-hint")
         // The app's own fonts and the imported ones (`AppleSubtitleFonts`); the subtitle style sets `sub-font`. The
-        // app's own back every font for the characters it lacks, ahead of CoreText's fallback: for CJK ideographs that
-        // is PingFang, whose outlines (Apple's `hvgl` table, on iOS, tvOS and macOS 26) FreeType can't read, and libass
-        // drew boxes. libass maps every file in the folder (16.7 MB for the app's own).
+        // app's own back every font for the characters it lacks (`sub-fallback-font`), ahead of CoreText's fallback: for
+        // CJK ideographs that is PingFang, whose outlines (Apple's `hvgl` table, on iOS, tvOS and macOS 26) FreeType
+        // can't read, and libass drew boxes. libass maps every file in the folder (16.7 MB for the app's own).
         if let directory = AppleSubtitleFonts.mpvDirectory() {
             check(mpv_set_option_string(handle, "sub-fonts-dir", directory), "sub-fonts-dir")
             check(mpv_set_option_string(handle, "sub-font", SubtitleFontsKt.BUNDLED_SUBTITLE_FONT), "sub-font")
+            check(mpv_set_option_string(handle, "sub-fallback-font", SubtitleFontsKt.BUNDLED_SUBTITLE_FONT), "sub-fallback-font")
         }
         #if DEBUG
         for (name, value) in EngineDebug.startupOptions { check(mpv_set_option_string(handle, name, value), name) }
