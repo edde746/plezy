@@ -136,6 +136,7 @@ private fun RuleRow(rule: SyncRuleRow, shape: Shape, removeLabel: String, onEnab
             Icon(
                 when (rule.icon) {
                     SyncRuleIcon.PLAYLIST -> PlezyIcons.PlaylistPlay
+                    SyncRuleIcon.MUSIC_PLAYLIST -> PlezyIcons.QueueMusic
                     SyncRuleIcon.COLLECTION -> PlezyIcons.Bookmark
                     SyncRuleIcon.SHOW -> PlezyIcons.Tv
                 },
@@ -145,7 +146,8 @@ private fun RuleRow(rule: SyncRuleRow, shape: Shape, removeLabel: String, onEnab
             Column(Modifier.weight(1f)) {
                 Text(rule.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(rule.subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(rule.serverLine, style = MaterialTheme.typography.bodySmall, color = PlezyColors.MutedContent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Two lines, as the title: a long server name never cuts off its status.
+                Text(rule.serverLine, style = MaterialTheme.typography.bodySmall, color = PlezyColors.MutedContent, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PlezyToggleSurface(

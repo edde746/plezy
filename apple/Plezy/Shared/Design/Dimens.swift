@@ -47,8 +47,8 @@ struct Dimens: Sendable {
     /// Points per unit of the shared layouts sized for a TV of 960 × 540 units (`GuideLayout`, the side rail's
     /// metrics): 2 on an Apple TV, which lays out 1920 × 1080 points; 1 elsewhere.
     var unit: CGFloat = 1
-    /// On TV, the widest a grid's poster is at the middle density (nil elsewhere): TV grids round their columns up under
-    /// a most width instead of fitting columns of at least the card width (`grid`).
+    /// On TV and the Mac, the widest a grid's poster is at the middle density (nil elsewhere): these grids round their
+    /// columns up under a most width instead of fitting columns of at least the card width (`grid`).
     var gridPosterMaxWidth: CGFloat?
 
     /// The width of a card in a row for `shape`: wide cards are wider so rows keep a similar height.
@@ -61,9 +61,10 @@ struct Dimens: Sendable {
     }
 
     /// A grid of `shape` cards across `width` points of content: as many columns of about the card width as fit, the
-    /// library density (1–5, 3 the card width itself) scaling that minimum from 0.7 to 1.3 of it; on TV as few columns as
-    /// keep each at most `gridPosterMaxWidth` (a square card as wide, an episode thumbnail 1.9 times), the density
-    /// scaling it from 2/3 to 4/3, so a TV screen holds 7 posters or 4 thumbnails across. The cell width fills the width
+    /// library density (1–5, 3 the card width itself) scaling that minimum from 0.7 to 1.3 of it; on TV and the Mac as
+    /// few columns as keep each at most `gridPosterMaxWidth` (a square card as wide, an episode thumbnail 1.9 times),
+    /// the density scaling it from 2/3 to 4/3, so a TV screen holds 7 posters or 4 thumbnails across and a Mac poster
+    /// is at most 140 to 280 points wide. The cell width fills the width
     /// exactly, so the grid starts and ends at the content edges. The gutter follows the grid
     /// spacing setting (`GridLayout.spacing`: tight 0, normal 6, spacious 12, square cells at least 8) plus the shared
     /// layout's card padding at both sides (`GridLayout.CARD_PADDING_START`, `_END`), which these cards draw without, so
@@ -117,10 +118,17 @@ struct Dimens: Sendable {
                 contentMaxWidth: 600, qrSize: 200, pinKey: 64, avatar: 96
             )
         case .regular:
+            #if os(macOS)
+            return Dimens(
+                screenPadding: 24, gutter: 12, sectionSpacing: 20, headingGap: 8, focusRoom: 6, posterWidth: 132,
+                contentMaxWidth: 960, qrSize: 232, pinKey: 64, avatar: 96, gridPosterMaxWidth: 210
+            )
+            #else
             return Dimens(
                 screenPadding: 24, gutter: 12, sectionSpacing: 20, headingGap: 8, focusRoom: 6, posterWidth: 132,
                 contentMaxWidth: 960, qrSize: 232, pinKey: 64, avatar: 96
             )
+            #endif
         }
     }
 }

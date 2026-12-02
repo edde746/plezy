@@ -108,8 +108,9 @@ val CardShape.aspectRatio: Float get() = aspect.toFloat()
 /**
  * An item as a card: its artwork in [shape] ([CardArtwork]: a circle for an artist), then its title on [titleLines]
  * lines (a grid's at its density: `GridLayout.titleLines`) and its caption on one more (both preformatted by the store;
- * the title and a caption's season open their detail on a click or a tap, [DetailLinkText]; the lines stay reserved
- * where the text is shorter or there is none, so the cards of a row or a grid keep one height); at a large font scale
+ * the title and a caption's season open their detail on a click or a tap, [DetailLinkText]; the lines stay reserved,
+ * under the caption, where the text is shorter or there is none, so the cards of a row or a grid keep one height and
+ * the caption sits right under its title); at a large font scale
  * ([largeFontScale]) two lines each at least. A word wider than the card breaks between syllables ([hyphenated]). In a
  * grid, pass `Modifier.fillMaxWidth()` to fill the cell.
  *
@@ -181,9 +182,16 @@ fun PosterCard(
             // Links under a pointer or a touch; the text under the artwork is hidden from screen readers: one cleared
             // node, not one per line.
             val alpha = if (shown) Modifier else Modifier.alpha(0f)
-            Column(Modifier.clearAndSetSemantics {}) {
-                DetailLinkText(item.title, item.titleLink, titleStyle, LocalContentColor.current, alpha, maxOf(lines, titleLines))
-                LinkedLine(captionText, item.captionLink, captionStyle, PlezyColors.TextMuted, alpha, lines)
+            // The title's reserved lines as room under the caption (a one-line title keeps its caption close), behind.
+            Box(Modifier.clearAndSetSemantics {}) {
+                Column(Modifier.alpha(0f)) {
+                    Text("", style = titleStyle, minLines = maxOf(lines, titleLines))
+                    Text("", style = captionStyle, minLines = lines)
+                }
+                Column {
+                    DetailLinkText(item.title, item.titleLink, titleStyle, LocalContentColor.current, alpha, maxOf(lines, titleLines), minLines = lines)
+                    LinkedLine(captionText, item.captionLink, captionStyle, PlezyColors.TextMuted, alpha, lines)
+                }
             }
         } else {
             CardLabel(
@@ -416,9 +424,13 @@ private class CardLabelNode(
     override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
         val results = lines.map { lay(it, constraints.maxWidth) }
         val tops = IntArray(lines.size)
+        // Each line sits right under the text above it; the room a shorter text leaves goes under the last line, so a
+        // one-line title keeps its caption close and the label stays as tall as its reserved lines.
+        var top = 0
         var height = 0
         results.forEachIndexed { i, line ->
-            tops[i] = height
+            tops[i] = top
+            top += line.textHeight
             height += line.height
         }
         if (results.map { it.parts } != laid.map { it.parts }) invalidateDraw()
@@ -436,13 +448,14 @@ private class CardLabelNode(
         val prefix = line.prefix?.takeIf { line.text.startsWith(it) }
         if (prefix == null) {
             val result = measurer.measure(line.text, line.style, TextOverflow.Ellipsis, maxLines = line.lines, constraints = Constraints(maxWidth = maxWidth))
-            return LaidLine(listOf(result), result.size.width, maxOf(result.size.height, text.reservedHeight(line.style, line.lines)))
+            return LaidLine(listOf(result), result.size.width, maxOf(result.size.height, text.reservedHeight(line.style, line.lines)), result.size.height)
         }
         // As a row of two texts: the prefix, then the rest in the width left.
         val head = measurer.measure(prefix, line.style, TextOverflow.Ellipsis, maxLines = 1, constraints = Constraints(maxWidth = maxWidth))
         val left = (maxWidth - head.size.width).coerceAtLeast(0)
         val rest = measurer.measure(line.text.removePrefix(prefix), line.style, TextOverflow.Ellipsis, maxLines = 1, constraints = Constraints(maxWidth = left))
-        return LaidLine(listOf(head, rest), head.size.width + rest.size.width, maxOf(head.size.height, rest.size.height))
+        val one = maxOf(head.size.height, rest.size.height)
+        return LaidLine(listOf(head, rest), head.size.width + rest.size.width, one, one)
     }
 
     override fun ContentDrawScope.draw() {
@@ -461,8 +474,8 @@ private class CardLabelNode(
     }
 }
 
-/** A laid out [LabelLine]: its texts (a prefix's first) and its room. */
-private class LaidLine(val parts: List<TextLayoutResult>, val width: Int, val height: Int)
+/** A laid out [LabelLine]: its texts (a prefix's first), its room and the height its text takes of it. */
+private class LaidLine(val parts: List<TextLayoutResult>, val width: Int, val height: Int, val textHeight: Int)
 
 /** The reference line [Text] measures its reserved lines with. */
 private const val REFERENCE_LINE = "HHHHHHHHHH"

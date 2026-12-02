@@ -116,7 +116,9 @@ data class SettingSliderRow(
  * A row that does something when activated ([SettingsPageStore.activate]): opens a page, a dialog or a link.
  * [caption] says what; [valueLabel], where the row opens a setting, is that setting's current value (Theme: "Dark").
  * [trailing] is what sits at its end; [busy] replaces it with a spinner and taps are ignored. [destructive] paints
- * the title in the error colour. [accent] paints the icon in the warning colour (an update available).
+ * the title in the error colour. [accent] paints the icon in the warning colour (an update available). With
+ * [valueBeside] the value always sits beside the title, however long (a font's name; cut short with "…" where the row
+ * is too narrow), and the subtitle is the caption alone.
  */
 data class SettingLinkRow(
     override val id: String,
@@ -130,12 +132,27 @@ data class SettingLinkRow(
     val accent: Boolean = false,
     val subtitleLines: Int = 1,
     val valueLabel: String? = null,
+    val valueBeside: Boolean = false,
 ) : SettingValueRow {
-    override val trailingValue: String? get() = trailingValueOf(valueLabel)
-    override val subtitle: String? get() = valueSubtitleOf(valueLabel, caption)
+    override val trailingValue: String? get() = if (valueBeside) valueLabel?.ifEmpty { null } else trailingValueOf(valueLabel)
+    override val subtitle: String? get() = if (valueBeside) caption else valueSubtitleOf(valueLabel, caption)
 }
 
 enum class LinkTrailing { CHEVRON, EXTERNAL, NONE }
+
+/**
+ * One value of a page that lists a setting's values as rows (a font among many): [selected] marks the chosen one,
+ * activating a row picks it ([SettingsPageStore.activate]). [removeLabel], where the value can be deleted (a font the
+ * viewer imported), names the remove action beside it, which calls [SettingsPageStore.remove].
+ */
+data class SettingOptionRow(
+    override val id: String,
+    override val title: String,
+    val subtitle: String?,
+    val selected: Boolean,
+    val removeLabel: String? = null,
+    override val icon: SettingIcon? = null,
+) : SettingRow
 
 /**
  * Several values checked at once, in a dialog with Save and Cancel ([SettingsPageStore.setChecked] receives the
@@ -215,7 +232,7 @@ enum class SettingIcon {
     LIVE_TV, SCOPE, SHADER, ASPECT, SYNC_OFFSET, POSITION, BOLD, ITALIC, OPACITY, SPEAKER, CHAPTERS, ORDER, MOUSE,
     EXIT_FULLSCREEN, ADD, REMOVE, SHOW_CHART, LOGOUT, REPLAY_10, REPLAY_30, FAST_FORWARD, PLAYLIST_PLAY, HDR_OFF, HDR_STRONG,
     TONALITY, GRAPHIC_EQ, VOICE, SPEED, BEDTIME, HOURGLASS, SCHEDULE, CROP_FREE, TEXT_SELECT_START, TEXT_SELECT_END,
-    CELLULAR,
+    CELLULAR, FONT_FAMILY,
 }
 
 /**

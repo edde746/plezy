@@ -97,6 +97,13 @@ interface PlezyPlatform : AppPlatform {
     fun openImage(opened: (name: String, bytes: ByteArray) -> Unit, failed: () -> Unit) {}
 
     /**
+     * Shows the system's open dialog for a font file (TrueType or OpenType), reads the chosen file off the main thread,
+     * then hands its bytes to [opened] on the main thread, or calls [failed] when it can't be read; nothing when the user
+     * cancels. Only where [hasFileDialogs] is true (Subtitle Styling's Add Font File…).
+     */
+    fun openFont(opened: (bytes: ByteArray) -> Unit, failed: () -> Unit) {}
+
+    /**
      * The home-screen icon [id] (`AppIconCatalog`) as this device's launcher draws it, filling [modifier]'s bounds, for
      * the app icon picker: Android draws the alternates' thumbnails and the default as its launcher does; elsewhere
      * (no alternate icons) nothing.

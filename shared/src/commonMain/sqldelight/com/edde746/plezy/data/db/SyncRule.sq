@@ -20,7 +20,10 @@ CREATE TABLE sync_rules (
     include_specials INTEGER AS kotlin.Boolean NOT NULL DEFAULT 1,
     download_links_initialized INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0,
     -- The transcode quality preset's name the rule's downloads take; null for the original files.
-    transcode_quality TEXT
+    transcode_quality TEXT,
+    -- The picked version's signature (`<resolution>:<codec>:<container>`): each download takes its item's version that
+    -- matches it, else the one at media_index. Null on rules made without a version pick.
+    version_signature TEXT
 );
 
 CREATE INDEX idx_sync_rules_profile ON sync_rules(profile_id);
@@ -91,14 +94,14 @@ ORDER BY id;
 insertRule:
 INSERT INTO sync_rules(
     profile_id, server_id, rating_key, global_key, target_type, episode_count, created_at, media_index, download_filter,
-    include_specials, transcode_quality
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    include_specials, transcode_quality, version_signature
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- Re-creating a rule for the same key keeps whether it is enabled, when it last ran and its download links.
 updateRuleTarget:
 UPDATE sync_rules
 SET profile_id = ?, server_id = ?, rating_key = ?, target_type = ?, episode_count = ?, media_index = ?,
-    download_filter = ?, include_specials = ?, transcode_quality = ?
+    download_filter = ?, include_specials = ?, transcode_quality = ?, version_signature = ?
 WHERE global_key = ?;
 
 updateOptions:

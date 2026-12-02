@@ -35,6 +35,8 @@ class TTest {
         assertEquals(listOf("1 трек", "2 трека", "5 треков", "11 треков", "21 трек"), listOf(1, 2, 5, 11, 21).map(T.music::trackCount))
         T.locale = "pl"
         assertEquals(listOf("1 utwór", "2 utwory", "5 utworów", "12 utworów", "22 utwory"), listOf(1, 2, 5, 12, 22).map(T.music::trackCount))
+        T.locale = "cs"
+        assertEquals(listOf("1 skladba", "2 skladby", "4 skladby", "5 skladeb", "22 skladeb"), listOf(1, 2, 4, 5, 22).map(T.music::trackCount))
         // French and Portuguese put 0 in the singular.
         T.locale = "fr"
         assertEquals(listOf("0 titre", "1 titre", "2 titres"), listOf(0, 1, 2).map(T.music::trackCount))

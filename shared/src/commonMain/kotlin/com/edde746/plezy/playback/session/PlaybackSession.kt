@@ -2085,7 +2085,7 @@ class PlaybackSession(
         private const val ARTWORK_PX = 1280
 
         /**
-         * The server's intro and credits markers as skip segments; credits that run to within [CREDITS_TO_END_SECONDS]
+         * The server's intro, recap and credits markers as skip segments; credits that run to within [CREDITS_TO_END_SECONDS]
          * of the end are the credits to the end (up next and the watched mark start there). Null without markers.
          */
         fun segmentsOf(markers: List<MediaMarker>, durationSeconds: Double): List<SkipSegment>? {
@@ -2093,6 +2093,7 @@ class PlaybackSession(
             return markers.mapNotNull { marker ->
                 val kind = when (marker.type) {
                     MediaMarker.INTRO -> SkipKind.INTRO
+                    MediaMarker.RECAP -> SkipKind.RECAP
                     MediaMarker.CREDITS -> SkipKind.CREDITS
                     else -> return@mapNotNull null
                 }

@@ -143,7 +143,7 @@ internal fun testDelay(subtitles: Boolean, moved: Boolean = false): DelayState {
     return DelayState(
         menu = if (subtitles) PlayerMenu.SUBTITLE_DELAY else PlayerMenu.AUDIO_DELAY,
         title = if (subtitles) text.subtitleDelay else text.audioDelay,
-        label = if (moved) "+0.1 s" else "0.0 s",
+        label = if (moved) "0.1 s later" else "0.0 s",
         decreaseLabel = if (subtitles) text.subtitleDelayEarlier else text.audioDelayEarlier,
         increaseLabel = if (subtitles) text.subtitleDelayLater else text.audioDelayLater,
         decrease = if (subtitles) PlayerCommand.AdjustSubtitleDelay(-step) else PlayerCommand.AdjustAudioDelay(-step),

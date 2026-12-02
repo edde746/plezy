@@ -72,7 +72,7 @@ fun activationOf(
 }
 
 /** A playlist row's type, lowercased, as its server gave it: Plex's `playlistType`, MediaBrowser's `MediaType` (Emby leaves it out). */
-private fun MediaItem.playlistType(): String? {
+internal fun MediaItem.playlistType(): String? {
     val field = if (backend == BackendKind.PLEX) "playlistType" else "MediaType"
     return (raw?.get(field) as? JsonPrimitive)?.contentOrNull?.lowercase()
 }

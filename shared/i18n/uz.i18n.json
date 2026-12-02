@@ -954,7 +954,20 @@
     "italic": "Qiya",
     "renderResolution": "Renderlash oʻlchamlari",
     "renderResolutionScreen": "Ekran",
-    "renderResolutionVideo": "Video"
+    "renderResolutionVideo": "Video",
+    "font": "Shrift",
+    "fontDefault": "Standart",
+    "fontDefaultDescription": "Ilovaning oʻz shrifti, barcha tillarni qamrab oladi",
+    "systemFonts": "Tizim shriftlari",
+    "importedFonts": "Import qilingan shriftlar",
+    "addFontFile": "Shrift faylini qoʻshish…",
+    "addFontFileDescription": "Ilovaga nusxalanadigan TrueType yoki OpenType fayli (.ttf, .otf)",
+    "removeFont": "${name} shriftini oʻchirish",
+    "removeFontTitle": "Shrift oʻchirilsinmi?",
+    "removeFontMessage": "${name} ilovadan oʻchiriladi. Shu shrift bilan sozlangan taglavhalar standart shriftga qaytadi.",
+    "notAFont": "Bu fayl TrueType yoki OpenType shrifti emas",
+    "fontMissing": "Bu qurilmada yoʻq",
+    "fontFootnote": "Shriftda yoʻq belgilar, masalan xitoy, yapon yoki koreys, standart shrift bilan chiziladi."
   },
   "mpvConfig": {
     "title": "mpv.conf",
@@ -2434,7 +2447,9 @@
     "format": {
       "seconds": "${value} son",
       "positive": "+${value}",
-      "negative": "−${value}"
+      "negative": "−${value}",
+      "later": "${value} kechroq",
+      "earlier": "${value} ertaroq"
     },
     "speed": {
       "normal": "Oddiy",

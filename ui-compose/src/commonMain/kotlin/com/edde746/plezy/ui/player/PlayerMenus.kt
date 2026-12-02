@@ -991,7 +991,8 @@ private fun DelayEntry(delay: DelayState, onCommand: (PlayerCommand) -> Unit) {
 }
 
 /**
- * − value +, a slider of ±[DelayState.limitSeconds] and Reset ([DelayState]): − and + step the delay
+ * − value +, a slider of ±[DelayState.limitSeconds] and Reset ([DelayState]): the value says the delay in words ("0.3 s
+ * later"), so which way − and + move it reads off the control. − and + step the delay
  * ([DelayState.stepSeconds]: 10 ms audio, 50 ms subtitles), and held step it by a second every [RepeatMillis] until let
  * go. The slider moves on the same grid and sets the delay where it is let go; with focus, D-pad or arrow left and
  * right step it. Reset (enabled away from zero) puts it back at zero. The buttons disable at the ends of the range;
@@ -1017,9 +1018,10 @@ private fun DelayControl(delay: DelayState, initial: FocusRequester, onCommand: 
             )
             Text(
                 delay.label,
-                style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 textAlign = TextAlign.Center,
-                modifier = Modifier.width(112.dp).layoutProbe("player.delay.value", reportsFocus = false),
+                maxLines = 2,
+                modifier = Modifier.width(144.dp).layoutProbe("player.delay.value", reportsFocus = false),
             )
             RepeatButton(
                 PlezyIcons.Add,

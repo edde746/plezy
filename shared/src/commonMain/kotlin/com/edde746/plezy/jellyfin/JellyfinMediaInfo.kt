@@ -194,7 +194,10 @@ internal object JellyfinMediaInfo {
         )
     }
 
-    /** `/MediaSegments/{id}` items: Intro → intro, Outro/Credits → credits; other types and empty spans are dropped. */
+    /**
+     * `/MediaSegments/{id}` items: Intro → intro, Recap → recap, Outro/Credits → credits. Other types (Preview,
+     * Commercial, Unknown) and empty spans are dropped: no skip setting covers them.
+     */
     fun segmentMarkers(raw: JsonElement?): List<MediaMarker> {
         val items = (raw as? JsonObject)?.get("Items") ?: raw
         if (items !is JsonArray) return emptyList()
@@ -202,6 +205,7 @@ internal object JellyfinMediaInfo {
             if (entry !is JsonObject) return@mapIndexedNotNull null
             val type = when ((entry["Type"] as? JsonPrimitive)?.content?.lowercase()) {
                 "intro" -> MediaMarker.INTRO
+                "recap" -> MediaMarker.RECAP
                 "outro", "credits" -> MediaMarker.CREDITS
                 else -> return@mapIndexedNotNull null
             }

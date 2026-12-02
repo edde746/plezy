@@ -168,9 +168,11 @@ enum DetailMetrics {
     /// Windows at least this wide whose page is at least `widePageWidth` put the details and the episodes side by side.
     static let wideWindowWidth: CGFloat = 1000
     static let widePageWidth: CGFloat = 840
-    /// The details' column on wide windows is at most this wide.
+    /// On wide windows a movie's details' column, and a show's until its episodes reach `episodesMaxWidth`, is at most
+    /// this wide; past that a show's details take the rest of the window. The details' headline and information are at
+    /// most this wide on every wide window, so their lines stay readable.
     static let infoMaxWidth: CGFloat = 560
-    /// The episodes' column on wide windows is at most this wide.
+    /// The episodes' column on wide windows is at most this wide; the details take the rest.
     static let episodesMaxWidth: CGFloat = 960
     /// An episode row's inset around its thumbnail and text: its hover and focus fill reach this far.
     static let rowInset: CGFloat = 12
@@ -461,8 +463,9 @@ struct DetailTitleBar: View {
 }
 
 /// Wide windows: the backdrop behind the whole window, dark at the leading edge and the bottom. The details in a
-/// column at the leading edge (at most `DetailMetrics.infoMaxWidth`) with the shelves and the information under them;
-/// a show's episodes in a column beside them, the backdrop dimmed under them. A movie's details start
+/// column at the leading edge with the shelves and the information under them; a show's episodes in a column beside
+/// them (at most `DetailMetrics.episodesMaxWidth`), the backdrop dimmed under them, the details' column taking what the
+/// episodes leave; the headline and the information at most `DetailMetrics.infoMaxWidth`. A movie's details start
 /// lower, under the backdrop's picture. On the Mac each column is a focus section, and once the details' title has
 /// scrolled under the toolbar (`top` tall), a bar with it fades in over the page (`titleBand`). While the item loads
 /// (`itemLoading`) only the backdrop and the title show.
@@ -479,23 +482,26 @@ private struct DetailWideLayout: View {
         let series = parts.hasEpisodes
         let usable = max(size.width - sides.horizontal, 0)
         let gap: CGFloat = 40
-        let infoWidth = series ? min(max(usable * 0.4, 340), DetailMetrics.infoMaxWidth) : min(usable, DetailMetrics.infoMaxWidth)
+        let baseWidth = series ? min(max(usable * 0.4, 340), DetailMetrics.infoMaxWidth) : min(usable, DetailMetrics.infoMaxWidth)
+        let episodesWidth = min(max(usable - baseWidth - gap, 0), DetailMetrics.episodesMaxWidth)
+        // Past the episodes' cap a show's details take the rest.
+        let infoWidth = series ? max(usable - gap - episodesWidth, baseWidth) : baseWidth
+        let textWidth = min(infoWidth, DetailMetrics.infoMaxWidth)
         let columnWidth = series ? infoWidth : usable
-        let episodesWidth = min(max(usable - infoWidth - gap, 0), DetailMetrics.episodesMaxWidth)
         let reach = dimens.focusRoom
         let columnTop: CGFloat = series || parts.hero.backdrops.isEmpty ? 16 : max(size.height * 0.3, 16)
         HStack(alignment: .top, spacing: gap - 2 * reach) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    parts.headline(centred: false, logoWidth: infoWidth)
-                        .frame(width: infoWidth, alignment: .leading)
+                    parts.headline(centred: false, logoWidth: textWidth)
+                        .frame(width: textWidth, alignment: .leading)
                     if !parts.state.itemLoading {
                         // The shelves scroll across the column, their headings at its start.
                         parts.shelves()
                             .environment(\.dimens.screenPadding, 0)
                             .padding(.vertical, 8)
                         if !parts.state.info.isEmpty {
-                            DetailInformation(rows: parts.state.info).frame(width: infoWidth, alignment: .leading)
+                            DetailInformation(rows: parts.state.info).frame(width: textWidth, alignment: .leading)
                         }
                     }
                 }

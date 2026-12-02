@@ -95,6 +95,17 @@ internal class AndroidFiles(context: Context) {
         if (!shown) failed()
     }
 
+    /**
+     * The open dialog for a font file: any document is offered (the providers name fonts' types differently, often a
+     * plain binary), and the store checks it is one; its bytes go to [opened], or [failed]; nothing when cancelled.
+     */
+    fun openFont(opened: (bytes: ByteArray) -> Unit, failed: () -> Unit) {
+        val shown = show(openIntent()) { uri ->
+            if (uri != null) work("Files.openFont", { readBytes(uri) }) { bytes -> if (bytes != null) opened(bytes) else failed() }
+        }
+        if (!shown) failed()
+    }
+
     private fun show(intent: Intent, onAnswer: (Uri?) -> Unit): Boolean {
         val launcher = launcher ?: return false.also { Log.w(TAG) { "No activity for the document picker" } }
         answer(null)

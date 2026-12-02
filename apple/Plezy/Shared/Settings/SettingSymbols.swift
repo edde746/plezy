@@ -113,6 +113,7 @@ extension SettingIcon {
         case .textSelectStart: "text.insert"
         case .textSelectEnd: "text.append"
         case .cellular: "cellularbars"
+        case .fontFamily: "character.textbox"
         }
     }
 }

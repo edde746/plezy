@@ -14,6 +14,7 @@ class SubtitleStyleTest {
     fun theDefaultsAreThePlayersOwnStyleSettings() {
         assertEquals(
             mapOf(
+                "sub-font" to "Go Noto Current-Regular",
                 "sub-font-size" to "38",
                 "sub-color" to "#FFFFFF",
                 "sub-outline-size" to "3",
@@ -33,7 +34,8 @@ class SubtitleStyleTest {
 
     @Test
     fun theStoredValuesGoToMpvAsTheyAre() {
-        val style = properties(default.copy(fontSize = 55, borderSize = 0, bold = true, italic = true, assOverride = SubAssOverride.STRIP))
+        val style = properties(default.copy(fontSize = 55, borderSize = 0, bold = true, italic = true, assOverride = SubAssOverride.STRIP, font = "Georgia"))
+        assertEquals("Georgia", style["sub-font"])
         assertEquals("55", style["sub-font-size"])
         assertEquals("0", style["sub-outline-size"])
         assertEquals("yes", style["sub-bold"])

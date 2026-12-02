@@ -242,6 +242,7 @@ class AppDownloads internal constructor(
         controller = controller,
         actions = actions,
         servers = servers.store.state,
+        offline = servers.offlineMode.isOffline,
         activeServerName = { servers.manager.client(it)?.serverName },
         knownServerName = { knownServerNames.value[it] },
         parentScope = parentScope,

@@ -195,8 +195,9 @@ fun MoreFooter(error: String?, onRetry: () -> Unit, modifier: Modifier = Modifie
 }
 
 /**
- * A media grid's columns at the density setting: as many as fit, each at least its card width for [shape]; on TV as few
- * as keep each at most its card width ([PlezyDimens.gridCardMaxWidth]), which fills a TV screen with more cards.
+ * A media grid's columns at the density setting: as many as fit, each at least its card width for [shape]; on TV and
+ * desktop as few as keep each at most its card width ([PlezyDimens.gridCardMaxWidth]), which fills a big screen with
+ * larger cards.
  */
 @Composable
 fun mediaGridCells(shape: CardShape, appearance: Appearance): GridCells {

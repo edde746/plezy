@@ -59,6 +59,11 @@ data class SyncRule(
     val downloadLinksInitialized: Boolean,
     /** The quality the rule's downloads take: the original files, or a server transcode. */
     val transcodeQuality: TranscodeQualityPreset = TranscodeQualityPreset.ORIGINAL,
+    /**
+     * The picked version's [com.edde746.plezy.model.MediaVersion.signature]: each download takes its item's matching
+     * version, else the one at [mediaIndex]. Null on rules made without a version pick.
+     */
+    val versionSignature: String? = null,
 )
 
 /**
@@ -95,6 +100,7 @@ class SyncRuleRepository internal constructor(private val db: Db) {
         downloadFilter: SyncRuleFilter = SyncRuleFilter.UNWATCHED,
         includeSpecials: Boolean = true,
         transcodeQuality: TranscodeQualityPreset = TranscodeQualityPreset.ORIGINAL,
+        versionSignature: String? = null,
     ): SyncRule {
         val globalKey = syncRuleKey(profileId, serverId, ratingKey)
         return db.write {
@@ -102,12 +108,12 @@ class SyncRuleRepository internal constructor(private val db: Db) {
             if (queries.selectByKey(globalKey).executeAsOneOrNull() == null) {
                 queries.insertRule(
                     profileId, serverId.value, ratingKey, globalKey, target.id, episodeCount.toLong(), now(), mediaIndex.toLong(),
-                    downloadFilter.id, includeSpecials, transcodeQuality.storedName,
+                    downloadFilter.id, includeSpecials, transcodeQuality.storedName, versionSignature,
                 )
             } else {
                 queries.updateRuleTarget(
                     profileId, serverId.value, ratingKey, target.id, episodeCount.toLong(), mediaIndex.toLong(), downloadFilter.id,
-                    includeSpecials, transcodeQuality.storedName, globalKey,
+                    includeSpecials, transcodeQuality.storedName, versionSignature, globalKey,
                 )
             }
             queries.selectByKey(globalKey).executeAsOne().toModel()
@@ -243,6 +249,7 @@ private fun Sync_rules.toModel() = SyncRule(
     includeSpecials = include_specials,
     downloadLinksInitialized = download_links_initialized,
     transcodeQuality = storedTranscodeQuality(transcode_quality),
+    versionSignature = version_signature,
 )
 
 /** How a download's or rule's quality is stored: the preset's name, null for the original file. */

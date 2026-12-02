@@ -61,6 +61,8 @@ import kotlin.time.Duration
  *   its top ([MpvStartup]).
  * @param audioRecovery whether a lost audio output is reloaded and, after its budget, fails the file ([AudioRecovery]);
  *   off for a session that plays with no audio output at all (`ao=null`).
+ * @param importedFonts the folder of the subtitle fonts the viewer imported, which mpv gets beside the app's own
+ *   ([SubtitleFonts]); null for none.
  */
 data class MpvEngineOptions(
     val logFile: Path? = null,
@@ -68,6 +70,7 @@ data class MpvEngineOptions(
     val extraOptions: Map<String, String> = emptyMap(),
     val settings: DeviceSettings = DeviceSettings.DEFAULT,
     val audioRecovery: Boolean = true,
+    val importedFonts: Path? = null,
 )
 
 /**
@@ -908,8 +911,8 @@ class MpvPlayerEngine internal constructor(
         "screenshot-directory" to DESKTOP_SCREENSHOT_DIRECTORY,
     ).apply {
         options.shaderCache?.let { put("gpu-shader-cache-dir", Files.createDirectories(it).toString()) }
-        // The app's subtitle fonts, every script but none of the system's needed.
-        putAll(SubtitleFonts.options())
+        // The app's subtitle fonts, every script but none of the system's needed, and the imported ones.
+        putAll(SubtitleFonts.options(options.importedFonts))
     }
 
     private companion object {

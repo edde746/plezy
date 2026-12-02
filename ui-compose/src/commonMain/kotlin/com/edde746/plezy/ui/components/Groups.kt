@@ -84,7 +84,7 @@ fun GroupHeader(text: String, modifier: Modifier = Modifier) {
  * (focus fills it, as every control, and as a row of a list it doesn't grow); [selected] marks the section shown
  * beside a list; [destructive] rows (sign out, delete) read in the error colour. [iconTint] paints the icon (an update
  * waiting: the warning colour); [subtitleLines] caps the subtitle's lines; [subtitleMonospace] sets it in a monospace
- * face (a pattern).
+ * face (a pattern). With [valueBeside] the value always sits beside the title on one line, cut short with "…".
  */
 @Composable
 fun GroupRow(
@@ -102,6 +102,7 @@ fun GroupRow(
     iconTint: Color? = null,
     subtitleLines: Int = Int.MAX_VALUE,
     subtitleMonospace: Boolean = false,
+    valueBeside: Boolean = false,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
@@ -124,7 +125,7 @@ fun GroupRow(
                 val measurer = rememberTextMeasurer()
                 val titleStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
                 val valueStyle = MaterialTheme.typography.bodyMedium
-                val beside = value == null || !constraints.hasBoundedWidth || with(LocalDensity.current) {
+                val beside = value == null || valueBeside || !constraints.hasBoundedWidth || with(LocalDensity.current) {
                     val titleWidth = measurer.measure(title, titleStyle, maxLines = 1).size.width
                     val valueWidth = minOf(measurer.measure(value, valueStyle).size.width, ValueMaxWidth.roundToPx())
                     val end = if (trailing != null) (TrailingGap + TrailingMark).roundToPx() else 0
@@ -155,6 +156,8 @@ fun GroupRow(
                                         shownValue,
                                         style = valueStyle,
                                         color = PlezyColors.MutedContent,
+                                        maxLines = if (valueBeside) 1 else Int.MAX_VALUE,
+                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.widthIn(max = ValueMaxWidth),
                                     )
                                 }

@@ -50,6 +50,7 @@ internal val LANGUAGE_CHOICES: List<Pair<AppLocale, String>> = listOf(
     AppLocale.EN to "English",
     AppLocale.AZ to "Azərbaycanca",
     AppLocale.BG to "Български",
+    AppLocale.CS to "Čeština",
     AppLocale.DA to "Dansk",
     AppLocale.DE to "Deutsch",
     AppLocale.ES to "Español",

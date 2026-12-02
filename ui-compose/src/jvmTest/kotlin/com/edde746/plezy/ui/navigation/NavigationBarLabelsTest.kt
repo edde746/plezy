@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.strings.T
+import com.edde746.plezy.ui.AndroidFonts
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
 import com.edde746.plezy.ui.interfaceLanguages
 import com.edde746.plezy.ui.theme.PlezyTheme
@@ -103,7 +104,8 @@ class NavigationBarLabelsTest {
 
     /**
      * In every interface language each destination's label shows whole on one line, a long one ("Einstellungen") at a
-     * smaller size: in a phone's bar upright (411 dp wide) and in its rail held sideways (411 dp tall).
+     * smaller size: in a phone's bar upright (411 dp wide) and in its rail held sideways (411 dp tall), in Android's
+     * fonts ([AndroidFonts]).
      */
     @Test
     fun everyLanguagesLabelsShowWholeInAPhonesBarAndRail() {
@@ -114,10 +116,12 @@ class NavigationBarLabelsTest {
                 for ((width, height) in listOf(411 to 891, 891 to 411)) runComposeUiTest {
                     setContent {
                         PlezyTheme {
-                            Box(Modifier.size(width.dp, height.dp)) {
-                                AdaptiveLayout(FormFactor.HANDHELD) {
-                                    NavigationScaffold(phone, TopLevelDestination.HOME, onSelect = {}, showNavigation = true, barLabels = true) {
-                                        Box(Modifier.fillMaxSize())
+                            AndroidFonts {
+                                Box(Modifier.size(width.dp, height.dp)) {
+                                    AdaptiveLayout(FormFactor.HANDHELD) {
+                                        NavigationScaffold(phone, TopLevelDestination.HOME, onSelect = {}, showNavigation = true, barLabels = true) {
+                                            Box(Modifier.fillMaxSize())
+                                        }
                                     }
                                 }
                             }
@@ -148,8 +152,9 @@ class NavigationBarLabelsTest {
         T.locale = "de"
         try {
             runComposeUiTest {
-                var ellipsis = 0
-                bar(fontScale = 2f) { ellipsis = it.measure("…", MaterialTheme.typography.labelMedium.copy(fontSize = NavigationLabelMin)).size.width }
+                // The "…"'s advance, unrounded: a measured size's whole pixels overstate it by up to one.
+                var ellipsis = 0f
+                bar(fontScale = 2f) { ellipsis = it.measure("…", MaterialTheme.typography.labelMedium.copy(fontSize = NavigationLabelMin)).getLineRight(0) }
                 val label = TopLevelDestination.SETTINGS.label
                 val layout = layoutOf(label)
                 // The semantics' layout doesn't flag the ellipsis; the letters it shows leave room for it after them, where
@@ -167,9 +172,9 @@ class NavigationBarLabelsTest {
     }
 
     /**
-     * The bar's labels read as one set: one size for all, the one the tightest label needs ("Einstellungen" in German
-     * on a 411 dp phone: below full size at font scale 1, the 10 sp floor at 2), not "Start" at full size beside a
-     * shrunk "Einstellungen".
+     * The bar's labels read as one set: one size for all, the one the tightest label needs (German on a 411 dp phone:
+     * full size at font scale 1 while every label fits its item at full size, below it only when one doesn't; the 10 sp
+     * floor at 2), not "Start" at full size beside a shrunk "Einstellungen".
      */
     @Test
     fun theBarsLabelsShareOneSize() {
@@ -181,17 +186,23 @@ class NavigationBarLabelsTest {
                 val reference = HashMap<String, Float>()
                 // The bar's labels are Material's labelMedium at full size.
                 var full = 0f
+                // Each label's width at full size, for whether all of them fit their items at it.
+                val atFull = HashMap<String, Int>()
                 bar(fontScale) { measurer ->
                     full = MaterialTheme.typography.labelMedium.fontSize.value
                     val style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp)
                     for (destination in phone) {
                         reference[destination.label] = measurer.measure(destination.label, style).getBoundingBox(0).width
+                        atFull[destination.label] = measurer.measure(destination.label, MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false).size.width
                     }
                 }
-                val sizes = phone.associate { it.label to layoutOf(it.label).getBoundingBox(0).width / reference.getValue(it.label) * 10 }
+                val layouts = phone.associate { it.label to layoutOf(it.label) }
+                val fitAtFull = layouts.all { (label, layout) -> atFull.getValue(label) <= layout.layoutInput.constraints.maxWidth }
+                val sizes = layouts.mapValues { (label, layout) -> layout.getBoundingBox(0).width / reference.getValue(label) * 10 }
                 val read = sizes.entries.joinToString { (label, size) -> "\"" + label + "\" " + "%.1f".format(size) + " sp" }
                 if (sizes.values.max() - sizes.values.min() > 0.3f) wrong += "at font scale $fontScale: $read"
-                if (fontScale == 1f && sizes.values.max() > full - 0.3f) wrong += "at font scale 1 the labels keep full size: $read"
+                if (fontScale == 1f && fitAtFull && sizes.values.min() < full - 0.3f) wrong += "at font scale 1 every label fits at full size, yet they shrink: $read"
+                if (fontScale == 1f && !fitAtFull && sizes.values.max() > full - 0.3f) wrong += "at font scale 1 a label too long at full size keeps it: $read"
                 if (fontScale == 2f && sizes.values.any { abs(it - NavigationLabelMin.value) > 0.3f }) wrong += "at font scale 2 the labels aren't at the floor: $read"
             }
         } finally {
@@ -200,15 +211,20 @@ class NavigationBarLabelsTest {
         assertTrue(wrong.isEmpty(), wrong.joinToString("\n"))
     }
 
-    /** Every destination in a 411 dp phone's bar with its labels, at [fontScale]; [measure] gets a text measurer there. */
+    /**
+     * Every destination in a 411 dp phone's bar with its labels, at [fontScale], in Android's fonts ([AndroidFonts]);
+     * [measure] gets a text measurer there.
+     */
     private fun ComposeUiTest.bar(fontScale: Float, measure: @Composable (TextMeasurer) -> Unit) = setContent {
         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
             PlezyTheme {
-                measure(rememberTextMeasurer())
-                Box(Modifier.size(411.dp, 891.dp)) {
-                    AdaptiveLayout(FormFactor.HANDHELD) {
-                        NavigationScaffold(phone, TopLevelDestination.HOME, onSelect = {}, showNavigation = true, barLabels = true) {
-                            Box(Modifier.fillMaxSize())
+                AndroidFonts {
+                    measure(rememberTextMeasurer())
+                    Box(Modifier.size(411.dp, 891.dp)) {
+                        AdaptiveLayout(FormFactor.HANDHELD) {
+                            NavigationScaffold(phone, TopLevelDestination.HOME, onSelect = {}, showNavigation = true, barLabels = true) {
+                                Box(Modifier.fillMaxSize())
+                            }
                         }
                     }
                 }

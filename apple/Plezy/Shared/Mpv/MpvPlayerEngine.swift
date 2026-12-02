@@ -760,9 +760,14 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         }
         colorspaceHint = startup.hdr ? "auto" : "no"
         check(mpv_set_option_string(handle, "target-colorspace-hint", colorspaceHint), "target-colorspace-hint")
-        if let directory = Self.subtitleFontDirectory {
+        // The app's own fonts and the imported ones (`AppleSubtitleFonts`); the subtitle style sets `sub-font`. The
+        // app's own back every font for the characters it lacks (`sub-fallback-font`), ahead of CoreText's fallback: for
+        // CJK ideographs that is PingFang, whose outlines (Apple's `hvgl` table, on iOS, tvOS and macOS 26) FreeType
+        // can't read, and libass drew boxes. libass maps every file in the folder (16.7 MB for the app's own).
+        if let directory = AppleSubtitleFonts.mpvDirectory() {
             check(mpv_set_option_string(handle, "sub-fonts-dir", directory), "sub-fonts-dir")
-            check(mpv_set_option_string(handle, "sub-font", Self.subtitleFontFamily), "sub-font")
+            check(mpv_set_option_string(handle, "sub-font", SubtitleFontsKt.BUNDLED_SUBTITLE_FONT), "sub-font")
+            check(mpv_set_option_string(handle, "sub-fallback-font", SubtitleFontsKt.BUNDLED_SUBTITLE_FONT), "sub-fallback-font")
         }
         #if DEBUG
         for (name, value) in EngineDebug.startupOptions { check(mpv_set_option_string(handle, name, value), name) }
@@ -808,23 +813,6 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         setAppProperty("volume-max", String(volumeMax))
         setProperty("volume", min(startup.volume, volumeMax))
     }
-
-    /// The bundled subtitle fonts (`subtitle-fonts` in the app's resources, shared with Android): Go Noto Current
-    /// (every living script but Hangul) and its Hangul companion, which carries Go Noto Current's family name and only
-    /// the Hangul syllables. They are `sub-fonts-dir` and their family `sub-font`, plain-text subtitles' font and
-    /// libass's fallback for a glyph a styled subtitle's font lacks, ahead of CoreText's: for CJK ideographs CoreText
-    /// falls back to PingFang, whose outlines (Apple's `hvgl` table, on iOS, tvOS and macOS 26) FreeType can't read,
-    /// and libass drew boxes. libass loads every file in the folder (16.7 MB). Nil, logged, when the folder is missing.
-    private static let subtitleFontDirectory: String? = {
-        guard let directory = Bundle.main.url(forResource: "subtitle-fonts", withExtension: nil) else {
-            log.error("no subtitle fonts in the app's resources")
-            return nil
-        }
-        return directory.path
-    }()
-
-    /// The bundled subtitle fonts' family (`subtitleFontDirectory`).
-    private static let subtitleFontFamily = "Go Noto Current-Regular"
 
     /// Platform output options, after the ones every engine sets (`COMMON_MPV_OPTIONS`); they stay
     /// inside the engine by contract. `hwdec` comes with each file (the shared `PlaybackOptions`).

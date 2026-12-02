@@ -954,7 +954,20 @@
     "italic": "Itálico",
     "renderResolution": "Resolução de renderização",
     "renderResolutionScreen": "Tela",
-    "renderResolutionVideo": "Vídeo"
+    "renderResolutionVideo": "Vídeo",
+    "font": "Fonte",
+    "fontDefault": "Padrão",
+    "fontDefaultDescription": "A fonte própria do app, que cobre todos os idiomas",
+    "systemFonts": "Fontes do Sistema",
+    "importedFonts": "Fontes Importadas",
+    "addFontFile": "Adicionar Arquivo de Fonte…",
+    "addFontFileDescription": "Um arquivo TrueType ou OpenType (.ttf, .otf), copiado para o app",
+    "removeFont": "Excluir ${name}",
+    "removeFontTitle": "Excluir Fonte?",
+    "removeFontMessage": "${name} é excluída do app. As legendas definidas com ela voltam à fonte padrão.",
+    "notAFont": "Este arquivo não é uma fonte TrueType ou OpenType",
+    "fontMissing": "Não está neste dispositivo",
+    "fontFootnote": "Caracteres que uma fonte não tem, como chinês, japonês ou coreano, são desenhados com a fonte padrão."
   },
   "mpvConfig": {
     "title": "mpv.conf",
@@ -2434,7 +2447,9 @@
     "format": {
       "seconds": "${value} s",
       "positive": "+${value}",
-      "negative": "−${value}"
+      "negative": "−${value}",
+      "later": "${value} depois",
+      "earlier": "${value} antes"
     },
     "speed": {
       "normal": "Normal",

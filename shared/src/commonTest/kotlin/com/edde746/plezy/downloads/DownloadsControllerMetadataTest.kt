@@ -2,6 +2,7 @@ package com.edde746.plezy.downloads
 
 import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.COMPLETED
+import com.edde746.plezy.data.downloads.SyncRuleTarget
 import com.edde746.plezy.jellyfin.JellyfinApiCache
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
@@ -451,6 +452,61 @@ class DownloadsControllerMetadataTest {
         assertNull(h.controller.getMetadata("srv:ep-2"))
         assertEquals("Shared Show", h.controller.getMetadata("srv:show-1")?.title)
         assertEquals("Season 1", h.controller.getMetadata("srv:season-1")?.title)
+    }
+
+    private fun DmsHarness.plexPlaylistOwner(profile: String): String {
+        connection("srv", "plex")
+        profile(profile)
+        return plexScope(profile)
+    }
+
+    /** A Plex client whose fetch caches the item's row, unpinned, as the real one does; [fetches] counts its fetches. */
+    private class CachingPlexClient(dms: DmsHarness, scope: String, title: String) : FakeMediaBackend("srv", scopeId = scope) {
+        var fetches = 0
+
+        init {
+            items = { id ->
+                fetches++
+                dms.putPlexMetadata(scope, id, plexFields("ratingKey" to id, "type" to "playlist", "title" to title))
+                dms.plexCache.getMetadata(scope, id)
+            }
+        }
+    }
+
+    @Test
+    fun aPlaylistRuleKeepsItsTitleAfterARestartOffline() = runTest {
+        val dms = dms()
+        val scope = dms.plexPlaylistOwner("profile-a")
+        val online = controller(dms, "profile-a") { servers.register(CachingPlexClient(dms, scope, "Road Trip")) }
+        online.controller.createSyncRule(srv, "pl-1", SyncRuleTarget.PLAYLIST, 0, targetMetadata = testMediaItem("pl-1", MediaKind.PLAYLIST, "srv", title = "Road Trip"))
+        // A rebind (an upgrade's first start) drops what is not pinned.
+        dms.data.apiCache.clearVolatile()
+
+        val restarted = controller(dms, "profile-a")
+        restarted.load()
+
+        assertEquals("Road Trip", restarted.controller.getMetadata("srv:pl-1")?.title)
+    }
+
+    @Test
+    fun aRuleWithoutACachedTargetFetchesItsTitleOnceOnlineAndKeepsItOffline() = runTest {
+        val dms = dms()
+        val scope = dms.plexPlaylistOwner("profile-a")
+        controller(dms, "profile-a").controller.createSyncRule(srv, "pl-1", SyncRuleTarget.PLAYLIST, 0)
+        val client = CachingPlexClient(dms, scope, "Road Trip")
+        val online = controller(dms, "profile-a") { servers.register(client) }
+        online.load()
+        assertNull(online.controller.getMetadata("srv:pl-1"))
+
+        online.controller.refreshMetadataFromCache()
+        online.controller.refreshMetadataFromCache()
+
+        assertEquals("Road Trip", online.controller.getMetadata("srv:pl-1")?.title)
+        assertEquals(1, client.fetches)
+        dms.data.apiCache.clearVolatile()
+        val offline = controller(dms, "profile-a")
+        offline.load()
+        assertEquals("Road Trip", offline.controller.getMetadata("srv:pl-1")?.title)
     }
 
     @Test

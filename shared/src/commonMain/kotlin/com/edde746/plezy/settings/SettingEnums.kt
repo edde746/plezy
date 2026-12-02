@@ -157,6 +157,7 @@ enum class AppLocale(val tag: String) {
     EN("en"),
     AZ("az"),
     BG("bg"),
+    CS("cs"),
     DA("da"),
     DE("de"),
     ES("es"),

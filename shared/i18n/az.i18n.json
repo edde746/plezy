@@ -954,7 +954,20 @@
     "italic": "Kursiv",
     "renderResolution": "Emal imkanı (Resolution)",
     "renderResolutionScreen": "Ekran",
-    "renderResolutionVideo": "Video"
+    "renderResolutionVideo": "Video",
+    "font": "Şrift",
+    "fontDefault": "Defolt",
+    "fontDefaultDescription": "Tətbiqin öz şrifti, bütün dilləri əhatə edir",
+    "systemFonts": "Sistem şriftləri",
+    "importedFonts": "İdxal edilmiş şriftlər",
+    "addFontFile": "Şrift faylı əlavə et…",
+    "addFontFileDescription": "TrueType və ya OpenType faylı (.ttf, .otf), tətbiqə kopyalanır",
+    "removeFont": "${name} şriftini sil",
+    "removeFontTitle": "Şrift silinsin?",
+    "removeFontMessage": "${name} tətbiqdən silinir. Bu şriftlə göstərilən altyazılar defolt şrifta qayıdır.",
+    "notAFont": "Bu fayl TrueType və ya OpenType şrifti deyil",
+    "fontMissing": "Bu cihazda yoxdur",
+    "fontFootnote": "Şriftdə olmayan simvollar, məsələn çin, yapon və ya koreya, defolt şriftlə çəkilir."
   },
   "mpvConfig": {
     "title": "mpv.conf",
@@ -2434,7 +2447,9 @@
     "format": {
       "seconds": "${value}san",
       "positive": "+${value}",
-      "negative": "−${value}"
+      "negative": "−${value}",
+      "later": "${value} sonra",
+      "earlier": "${value} əvvəl"
     },
     "speed": {
       "normal": "Normal",
