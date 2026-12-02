@@ -582,8 +582,13 @@ final class LibraryOptionsTests: PlezyUITestCase {
     #if os(iOS)
     /// An index too short for a 20 pt row per letter (a landscape phone) draws some letters and a dot for each
     /// run between them, every row at least 20 pt; a drag ending in a run's row on one of its letters picks it, the row
-    /// showing it marked, no row moved; a tap on that row picks it again and clears it.
+    /// showing it marked, no row moved; a tap on that row picks it again and clears it. iPhone only: an iPad's index
+    /// has a row for every letter either way up (its landscape window is over 1000 pt tall), so there the test would
+    /// only turn the iPad to find nothing to drag.
     func testAShortIndexReachesTheLettersItDoesNotDraw() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else {
+            throw XCTSkip("an iPad's index has a row for every letter")
+        }
         try launch()
         XCUIDevice.shared.orientation = .landscapeLeft
         addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
