@@ -67,7 +67,7 @@ final class ShellScreens: PlezyUITestCase {
     @discardableResult
     private func iPadLandscape() -> Bool {
         guard UIDevice.current.userInterfaceIdiom == .pad else { return false }
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         // Lets the rotation's animation and the new layout finish before the shot.
         Thread.sleep(forTimeInterval: 3)
         return true
@@ -91,7 +91,7 @@ final class ShellScreens: PlezyUITestCase {
 
     func testHomeLandscapeEmber() {
         open("home", screen: "home.screen", settings: ["theme_mode=ember"])
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         // Lets the rotation's animation and the new layout finish before the shot.
         Thread.sleep(forTimeInterval: 4)
         shot("\(device) home landscape ember")
@@ -166,7 +166,7 @@ final class ShellScreens: PlezyUITestCase {
             ("settings", "settings.screen", nil, []),
         ]
         for (orientation, turned) in [(UIDeviceOrientation.landscapeLeft, "landscape"), (.portrait, "portrait")] {
-            XCUIDevice.shared.orientation = orientation
+            turn(to: orientation)
             for sidebar in [false, true] {
                 for (destination, screen, row, extra) in screens {
                     open(destination, screen: screen, settings: ["theme_mode=dark", "always_keep_sidebar_open=\(sidebar)"], extra: extra)

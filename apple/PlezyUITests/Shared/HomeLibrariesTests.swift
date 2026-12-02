@@ -470,8 +470,8 @@ final class HomeLibrariesTests: PlezyUITestCase {
         #if os(iOS)
         if sidebarListsLibraries {
             // Landscape, where the kept sidebar sits beside Home rather than over it.
-            XCUIDevice.shared.orientation = .landscapeLeft
-            addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+            turn(to: .landscapeLeft)
+            addTeardownBlock { self.turn(to: .portrait) }
         }
         #endif
         try launch("home", settings: sidebarListsLibraries ? ["always_keep_sidebar_open=true"] : [])
@@ -902,7 +902,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
     /// (iOS 27.0).
     func testSidebarLibrariesOpenAtOnce() throws {
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad's sidebar") }
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         try launch("home")
         require("home.screen", timeout: 60, "Home")
         func row(_ title: String) -> XCUIElement {

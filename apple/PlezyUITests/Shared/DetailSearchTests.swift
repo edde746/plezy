@@ -199,7 +199,7 @@ final class DetailSearchTests: PlezyUITestCase {
             throw error
         }
         for (orientation, name) in [(UIDeviceOrientation.portrait, "portrait"), (.landscapeLeft, "landscape")] {
-            XCUIDevice.shared.orientation = orientation
+            turn(to: orientation)
             // Settle: the rotation and relayout finish before the screenshot.
             Thread.sleep(forTimeInterval: 2)
             shot("large text \(name) detail")

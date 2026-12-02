@@ -48,11 +48,11 @@ final class WatchTogetherTests: PlezyUITestCase {
         // The lobby's buttons clear the floating tab bar, the phone upright and on its side.
         assertLobbyClearsTabBar("portrait")
         if UIDevice.current.userInterfaceIdiom == .phone {
-            XCUIDevice.shared.orientation = .landscapeLeft
+            turn(to: .landscapeLeft)
             _ = waitUntil(5) { let bounds = self.app.windows.firstMatch.frame; return bounds.width > bounds.height }
             shot("lobby-landscape")
             assertLobbyClearsTabBar("landscape")
-            XCUIDevice.shared.orientation = .portrait
+            turn(to: .portrait)
             _ = waitUntil(5) { let bounds = self.app.windows.firstMatch.frame; return bounds.height > bounds.width }
         }
         #endif
@@ -160,10 +160,10 @@ final class WatchTogetherTests: PlezyUITestCase {
     func testLandscapeSideSafeAreaInsetsOnce() throws {
         guard let relay = Self.relay else { throw XCTSkip("needs PLEZY_WATCH_RELAY") }
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("an iPhone's landscape") }
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         launchDev(settings: ["watch_party_relay_url=\(relay)"], arguments: ["--dev-watch-room", Self.newCode()])
         require("watch.code", timeout: 60, "the room's code")
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         _ = waitUntil(5) { let bounds = self.app.windows.firstMatch.frame; return bounds.width > bounds.height }
         let window = app.windows.firstMatch.frame
         if window.width <= window.height { throw XCTSkip("the app's window stays portrait (\(window)): no landscape here") }
@@ -201,7 +201,7 @@ final class WatchTogetherTests: PlezyUITestCase {
         try requireBottomTabBar()
         let screen = element("watch.screen")
         for (orientation, name) in [(UIDeviceOrientation.portrait, "portrait"), (.landscapeLeft, "landscape")] {
-            XCUIDevice.shared.orientation = orientation
+            turn(to: orientation)
             _ = waitUntil(5) {
                 let bounds = self.app.windows.firstMatch.frame
                 return (bounds.width > bounds.height) == (orientation == .landscapeLeft)
@@ -228,7 +228,7 @@ final class WatchTogetherTests: PlezyUITestCase {
         for _ in 0..<3 where !create.exists(within: 5) { tap(button) }
         require("watch.create", "the lobby's Create Room")
         try requireBottomTabBar()
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         _ = waitUntil(5) { let bounds = self.app.windows.firstMatch.frame; return bounds.width > bounds.height }
         let window = app.windows.firstMatch.frame
         if window.width <= window.height { throw XCTSkip("the app's window stays portrait (\(window)): no landscape here") }
@@ -240,7 +240,7 @@ final class WatchTogetherTests: PlezyUITestCase {
         XCTAssertTrue(window.contains(frame), "the failure whole on screen: \(frame) in \(window)")
         XCTAssertLessThanOrEqual(frame.maxY, tabBarTop() + 1, "the failure clear of the tab bar: \(frame), bar top \(tabBarTop())")
         assertLobbyClearsTabBar("landscape after the failure")
-        XCUIDevice.shared.orientation = .portrait
+        turn(to: .portrait)
     }
     #endif
 

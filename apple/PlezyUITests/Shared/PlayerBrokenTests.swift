@@ -256,7 +256,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
         guard let url = ProcessInfo.processInfo.environment["PLEZY_WIDE_URL"], !url.isEmpty else {
             throw XCTSkip("PLEZY_WIDE_URL names a 2.39:1 film")
         }
-        if UIDevice.current.userInterfaceIdiom == .phone { XCUIDevice.shared.orientation = .landscapeLeft }
+        if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
         launchDev(arguments: ["--url", url])
         require("player.video", timeout: 90, "the player opening on \(url)")
         continueAfterFailure = true
@@ -270,7 +270,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
     /// the controls' frames. The iPhone Duo (two screens) only in landscape: its cover keeps the player there with the
     /// rotation lock off.
     private func checkPictureCentred(aspect: CGSize) {
-        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        addTeardownBlock { self.turn(to: .portrait) }
         let phone = UIDevice.current.userInterfaceIdiom == .phone
         let landscape: [(UIDeviceOrientation, String)] = phone
             ? [(.landscapeLeft, "landscape left"), (.landscapeRight, "landscape right")]
@@ -281,7 +281,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
                 tapControl("player.more")
                 if let unlock = menuEntry("Unlock Rotation") { unlock.tap() } else { fail("no Unlock Rotation in the options menu: \(stateReading)") }
             }
-            XCUIDevice.shared.orientation = orientation
+            turn(to: orientation)
             if !waitUntil(10, { (self.screenFrame.width > self.screenFrame.height) == orientation.isLandscape }) {
                 fail("\(name): the window never took the orientation's shape: \(screenFrame)")
             }
@@ -309,11 +309,6 @@ final class PlayerBrokenTests: PlezyUITestCase {
         }
     }
 
-    /// The app's window as wide as the screen: its first window can be an empty one (the iPad's is 0 × 0).
-    private var screenFrame: CGRect {
-        app.windows.allElementsBoundByIndex.map(\.frame).max { $0.width < $1.width } ?? .zero
-    }
-
     /// A phone in either landscape, a film on a dark ground with one long yellow subtitle line throughout
     /// (`PLEZY_SUB_URL`, played by `--url`: a 2.39:1 film with an SRT line, or a styled ASS track whose bottom line is
     /// the yellow one and whose top sign stays where the file puts it): as the controls go and come up again, playing
@@ -324,14 +319,14 @@ final class PlayerBrokenTests: PlezyUITestCase {
             throw XCTSkip("PLEZY_SUB_URL names a film with a yellow subtitle line")
         }
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "a phone's landscape")
-        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
-        XCUIDevice.shared.orientation = .landscapeLeft
+        addTeardownBlock { self.turn(to: .portrait) }
+        turn(to: .landscapeLeft)
         launchDev(arguments: ["--url", url])
         require("player.video", timeout: 90, "the player opening on \(url)")
         continueAfterFailure = true
         guard waitForFirstFrame() else { return }
         for (orientation, name) in [(UIDeviceOrientation.landscapeLeft, "landscape left"), (.landscapeRight, "landscape right")] {
-            XCUIDevice.shared.orientation = orientation
+            turn(to: orientation)
             _ = waitUntil(10) { self.screenFrame.width > self.screenFrame.height }
             for paused in [false, true] {
                 let state = "\(name) \(paused ? "paused" : "playing")"
@@ -606,7 +601,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
         shot("movies")
         pressShuffle()
         #if os(iOS)
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         #endif
         guard require("player.video", timeout: 90, "the shuffled player").exists, waitForFirstFrame() else { return }
         _ = waitUntil(10) { self.position() >= 3 }
@@ -639,7 +634,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
         note("anime card", "\(card.label) / \(card.value as? String ?? "")")
         #if os(iOS)
         card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         #else
         card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).click()
         #endif
@@ -739,7 +734,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
     /// landscape, which the player holds.
     private func openEpisode(_ title: String, settings: [String] = []) throws {
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .phone { XCUIDevice.shared.orientation = .landscapeLeft }
+        if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
         #endif
         try launchAsNewAccount(settings: settings, ["--dev-play", "\(Self.kind):\(title)"])
         require("player.video", timeout: 90, "the player opening on \(title)")

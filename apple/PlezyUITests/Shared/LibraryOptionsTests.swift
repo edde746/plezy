@@ -79,12 +79,12 @@ final class LibraryOptionsTests: PlezyUITestCase {
         let alpha = steps.card(prefix: "Alpha Archive")
         XCTAssertTrue(alpha.exists(within: 30), "the first title")
         _ = waitUntil(5) { alpha.isHittable }
-        defer { XCUIDevice.shared.orientation = .portrait }
+        defer { turn(to: .portrait) }
         var widths: Set<CGFloat> = []
         for (orientation, name) in [(UIDeviceOrientation.landscapeLeft, "landscape"), (.portrait, "portrait")] {
             steps.press(alpha)
             require("detail.screen", timeout: 20, "Alpha Archive's detail")
-            XCUIDevice.shared.orientation = orientation
+            turn(to: orientation)
             // Lets the rotation finish before the window's width is read; nothing signals its end.
             sleep(2)
             widths.insert(app.windows.firstMatch.frame.width)
@@ -319,12 +319,12 @@ final class LibraryOptionsTests: PlezyUITestCase {
         steps.openFilterMenu("libraries.sort")
         steps.pickOption("libraries.sort", label: "Date Added")
         #if os(iOS)
-        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
-        XCUIDevice.shared.orientation = .portrait
+        addTeardownBlock { self.turn(to: .portrait) }
+        turn(to: .portrait)
         // Lets the rotation finish; nothing signals its end.
         sleep(2)
         reachEverySort("portrait", then: false)
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         // Lets the rotation finish; nothing signals its end.
         sleep(2)
         reachEverySort("landscape", then: true)
@@ -590,8 +590,8 @@ final class LibraryOptionsTests: PlezyUITestCase {
             throw XCTSkip("an iPad's index has a row for every letter")
         }
         try launch()
-        XCUIDevice.shared.orientation = .landscapeLeft
-        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        turn(to: .landscapeLeft)
+        addTeardownBlock { self.turn(to: .portrait) }
         steps.pickLibrary("Movies")
         require("libraries.grid", timeout: 30, "the Browse grid")
         require("libraries.alpha.Z", timeout: 20, "the index's Z")

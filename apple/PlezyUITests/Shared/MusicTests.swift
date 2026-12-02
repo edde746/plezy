@@ -661,9 +661,9 @@ final class MusicTests: PlezyUITestCase {
     /// between the bar and the title. The artwork is hidden from accessibility: its room is read from its neighbours.
     func testNowPlayingLandscapeAtAX3Text() {
         guard UIDevice.current.userInterfaceIdiom == .phone else { return }
-        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        addTeardownBlock { self.turn(to: .portrait) }
         openArtist(arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         _ = waitUntil(5) { app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height }
         press(require(label: "Sine Album", "the album card"))
         press(require("music.track.1", "Low Hum's row"))
@@ -704,7 +704,7 @@ final class MusicTests: PlezyUITestCase {
     func testLandscapeWide() {
         guard UIDevice.current.userInterfaceIdiom == .pad else { return }
         openArtist()
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         _ = waitUntil(5) { app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height }
         press(require(label: "Sine Album", "the album card"))
         press(require("music.track.1", "Low Hum's row"))

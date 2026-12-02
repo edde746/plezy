@@ -556,7 +556,7 @@ final class SettingsTourTests: PlezyUITestCase {
     func testAlwaysKeepSidebarOpen() throws {
         #if os(iOS)
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPhone has no sidebar") }
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         #endif
         launchDev(settings: ["theme_mode=dark", "always_keep_sidebar_open=true"], arguments: ["--dev-open", "home", "--dev-server", server])
         require("home.screen", timeout: 90, "Home")

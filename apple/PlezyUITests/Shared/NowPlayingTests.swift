@@ -16,7 +16,7 @@ final class NowPlayingTests: PlezyUITestCase {
 
     func testNowPlayingAndIdleTimerFollowThePlayback() {
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .phone { XCUIDevice.shared.orientation = .landscapeLeft }
+        if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
         #endif
         let env = ProcessInfo.processInfo.environment
         if let server = env["PLEZY_SERVER"], let play = env["PLEZY_PLAY"]?.removingPercentEncoding {
@@ -59,7 +59,7 @@ final class NowPlayingTests: PlezyUITestCase {
     /// while the video plays reaches both.
     func testTheSkipIntervalIsTheSmallSkipDuration() {
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .phone { XCUIDevice.shared.orientation = .landscapeLeft }
+        if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
         #endif
         let env = ProcessInfo.processInfo.environment
         if let server = env["PLEZY_SERVER"], let play = env["PLEZY_PLAY"]?.removingPercentEncoding {

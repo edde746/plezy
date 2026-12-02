@@ -15,10 +15,18 @@ class PlezyUITestCase: XCTestCase {
 
     #if os(iOS)
     /// Starts every test with the device upright: the simulator keeps the orientation a test turned it to (the player's
-    /// landscape on a phone, an iPad's wide layout) into the tests after it, in its run and the next.
+    /// landscape on a phone, an iPad's wide layout) into the tests after it, in its run and the next. On iPad without
+    /// XCUIDevice's wait for the apps in front (`turnWithoutWaiting`): the last test's app is still there, and the
+    /// animation its turns can leave counted as running made the wait last 60 s. This test's launch replaces that app.
     nonisolated override func setUp() {
         super.setUp()
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
+        MainActor.assumeIsolated {
+            if UIDevice.current.userInterfaceIdiom != .pad {
+                XCUIDevice.shared.orientation = .portrait
+            } else if let problem = Self.turnWithoutWaiting(.portrait) {
+                XCTFail(problem)
+            }
+        }
     }
     #elseif os(macOS)
     /// The crash alerts closed as they came up during the running test (`closeCrashAlertsMidTest`).
@@ -174,13 +182,71 @@ class PlezyUITestCase: XCTestCase {
     /// context menu on a row the list also drags (Manage libraries' rows on iPad): the press lifts the row for a drag
     /// first, and the menu taking over leaves UIKit's lift animator paused (`_UIDragSourceLiftEffect`, its animations on
     /// a view of no size outside the window's bounds) until the next touch, which XCTest counts as an animation running.
-    /// Each test launches the app anew, so this lasts the test. A launch's tests wait for what they need themselves.
+    /// And off once the iPad has turned (`turn(to:)`): in the turn's animations, now and then one gets
+    /// `animationDidStart:` twice and `animationDidStop:finished:` once (a scroll edge effect's, the floating tab bar's,
+    /// the sidebar's scroll indicator's, a different one each time), so XCTest counts one animation running for good
+    /// though none is. Each test launches the app anew, so this lasts the test. A launch's tests wait for what they need
+    /// themselves.
     func waitForAnimations(_ wait: Bool) {
         let setter = NSSelectorFromString("setIdleAnimationWaitEnabled:")
         guard app.responds(to: setter) else {
             return fail("XCUIApplication has no idleAnimationWaitEnabled any more: iPad's player launches wait 60 s per action")
         }
         app.setValue(wait, forKey: "idleAnimationWaitEnabled")
+    }
+
+    /// The app's window as wide as the screen: its first window can be an empty one (the iPad's is 0 × 0).
+    var screenFrame: CGRect {
+        app.windows.allElementsBoundByIndex.map(\.frame).max { $0.width < $1.width } ?? .zero
+    }
+
+    /// Turns the device to `orientation`. On iPad XCTest no longer waits for the app's animations after it
+    /// (`waitForAnimations`), and the turn goes without the wait XCUIDevice's own turn ends with (`turnWithoutWaiting`):
+    /// instead the app's window takes the orientation's shape and the turn's animation (0.4 s) gets its time. A window
+    /// held to its orientation (the player's rotation lock) keeps its shape, which the test checks where it matters.
+    func turn(to orientation: UIDeviceOrientation) {
+        guard UIDevice.current.userInterfaceIdiom == .pad else {
+            XCUIDevice.shared.orientation = orientation
+            return
+        }
+        waitForAnimations(false)
+        if let problem = Self.turnWithoutWaiting(orientation) { return fail(problem) }
+        guard app.state == .runningForeground, orientation.isPortrait || orientation.isLandscape else { return }
+        _ = waitUntil(3) { (self.screenFrame.width > self.screenFrame.height) == orientation.isLandscape }
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// Turns the device to `orientation` as XCUIDevice does, through XCTest's daemon (`deviceEventAndStateInterface`'s
+    /// `updateDeviceOrientation:completion:`), but without the wait XCUIDevice's turn ends with: for every app in front
+    /// to go idle with its animations ended, whatever their `idleAnimationWaitEnabled`, so the animation an iPad's turn
+    /// can leave counted as running (`waitForAnimations`) made the test's next turn, or the next test's `setUp`, wait 60
+    /// s. What went wrong, or nil.
+    static func turnWithoutWaiting(_ orientation: UIDeviceOrientation) -> String? {
+        let device = XCUIDevice.shared
+        let getter = NSSelectorFromString("deviceEventAndStateInterface")
+        let update = NSSelectorFromString("updateDeviceOrientation:completion:")
+        guard device.responds(to: getter), let interface = device.perform(getter)?.takeUnretainedValue() as? NSObject,
+              interface.responds(to: update) else {
+            return "XCUIDevice has no deviceEventAndStateInterface's updateDeviceOrientation:completion: any more: "
+                + "an iPad's turns wait 60 s"
+        }
+        typealias Completion = @Sendable @convention(block) (Bool, NSError?) -> Void
+        typealias Update = @convention(c) (NSObject, Selector, Int, @escaping Completion) -> Void
+        let done = XCTestExpectation(description: "the device turned")
+        let outcome = TurnOutcome()
+        let call = unsafeBitCast(interface.method(for: update), to: Update.self)
+        call(interface, update, orientation.rawValue) { turned, error in
+            if !turned { outcome.error = error ?? NSError(domain: "turn", code: 0) }
+            done.fulfill()
+        }
+        guard XCTWaiter().wait(for: [done], timeout: 30) == .completed else { return "the device never turned" }
+        return outcome.error.map { "the device didn't turn: \($0)" }
+    }
+
+    /// What XCTest's daemon answered a turn (`turnWithoutWaiting`), set on the queue it answers on before the waiter
+    /// reads it.
+    private final class TurnOutcome: @unchecked Sendable {
+        var error: NSError?
     }
     #endif
 

@@ -62,8 +62,8 @@ final class SubtitleTests: PlezyUITestCase {
         }
         #if os(iOS)
         if UIDevice.current.userInterfaceIdiom == .phone {
-            XCUIDevice.shared.orientation = .landscapeLeft
-            addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+            turn(to: .landscapeLeft)
+            addTeardownBlock { self.turn(to: .portrait) }
         }
         #endif
         launchDev(settings: settings, arguments: ["--dev-server", server, "--dev-play", play])

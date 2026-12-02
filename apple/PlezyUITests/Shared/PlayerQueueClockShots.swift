@@ -218,7 +218,7 @@ final class PlayerQueueClockShots: PlezyUITestCase {
 
     /// The player as it opened: paused with its controls up (shot), then its queue sheet (shot), each with a note.
     private func capturePlayer(_ name: String) {
-        if UIDevice.current.userInterfaceIdiom == .phone { XCUIDevice.shared.orientation = .landscapeLeft }
+        if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
         require("player.video", timeout: 90, "the player")
         if !waitUntil(30, { self.state("firstFrame") == "true" }) { fail("no first frame: \(stateReading)") }
         // The episode plays a few seconds before the pause.

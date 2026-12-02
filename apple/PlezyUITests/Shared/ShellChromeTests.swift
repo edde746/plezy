@@ -49,7 +49,7 @@ final class ShellChromeTests: PlezyUITestCase {
         if pad {
             launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", try server(), "--dev-open", "home"])
             // The sidebar beside the screens, as on the Mac.
-            XCUIDevice.shared.orientation = .landscapeLeft
+            turn(to: .landscapeLeft)
         } else {
             try launch()
         }
@@ -165,7 +165,7 @@ final class ShellChromeTests: PlezyUITestCase {
             launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", try server(), "--dev-open", "home"])
             // The sidebar beside the screens, as on the Mac: in portrait it overlays Home, and a tap on a card only
             // closes it.
-            XCUIDevice.shared.orientation = .landscapeLeft
+            turn(to: .landscapeLeft)
         } else {
             try launch()
         }
@@ -459,7 +459,7 @@ final class ShellChromeTests: PlezyUITestCase {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "the iPhone's tab bar has no library rows")
         launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", try server(), "--dev-open", "home"])
         // In portrait the sidebar overlays Home, and a tap on a card only closes it.
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         #else
         launchDev(arguments: ["--dev-server", try server(), "--dev-open", "home"])
         #endif
@@ -498,7 +498,7 @@ final class ShellChromeTests: PlezyUITestCase {
         #if os(iOS)
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "the iPhone's tab bar has no library rows")
         launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", try server(), "--dev-open", "downloads"])
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         #else
         launchDev(arguments: ["--dev-server", try server(), "--dev-open", "downloads"])
         #endif
@@ -519,7 +519,7 @@ final class ShellChromeTests: PlezyUITestCase {
         #if os(iOS)
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "the iPhone's tab bar has no library rows")
         launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", try server(), "--dev-open", "home"])
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         #else
         try launch()
         #endif
