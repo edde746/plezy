@@ -61,7 +61,8 @@ data class PlezyDimens(
      * ([density], 1 most compact to 5 most comfortable), the [gutter] between them. On phones and tablets as many as
      * fit, each at least [posterWidth] at the middle setting, from 20 % narrower to 20 % wider (a square card 1.2
      * posters, a wide one 1.9). With [gridRoundsUp] as few as keep each at most [posterWidth] at the middle setting,
-     * from a third narrower to a third wider (a square card as wide as a poster, a wide one 1.9 times).
+     * from a third narrower to a third wider (a square card as wide as a poster, a wide one 1.9 times). Wide cards
+     * stand at least two across: one would take the whole width.
      */
     fun gridColumns(shape: CardShape, density: Int, width: Dp): Int {
         val factor = densityFactor(density).toFloat()
@@ -76,7 +77,7 @@ data class PlezyDimens(
             }
             ((width + gutter) / (posterWidth * shaped * (0.8f + 0.4f * factor) + gutter)).toInt()
         }
-        return columns.coerceAtLeast(1)
+        return columns.coerceAtLeast(if (shape == CardShape.WIDE) 2 else 1)
     }
 
     /**

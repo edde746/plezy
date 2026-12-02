@@ -51,6 +51,16 @@ class RowCardWidthTest {
         }
     }
 
+    @Test
+    fun aPhonesWideCardsStandAtLeastTwoAcrossAtEveryDensity() {
+        for (width in listOf(320.dp, 360.dp, 412.dp)) for (density in listOf(1, 3, 5)) {
+            val (row, grid) = widths(FormFactor.HANDHELD, DpSize(width, 860.dp), density, CardShape.WIDE)
+            // The content between the phone's 16 dp sides holds two of them and the gap between.
+            val content = width - 32.dp
+            assertTrue(row * 2 < content && abs((row - grid).value) <= 1f, "a $width phone at density $density: the row's wide card $row, the grid's $grid, across $content")
+        }
+    }
+
     /** The width of a row's first card and of a grid's first card of [shape] at [density] in a [formFactor] [window]. */
     private fun widths(formFactor: FormFactor, window: DpSize, density: Int, shape: CardShape): Pair<Dp, Dp> {
         var widths = 0.dp to 0.dp

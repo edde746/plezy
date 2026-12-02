@@ -84,7 +84,8 @@ struct Dimens: Sendable {
     /// library density (1–5, 3 the width itself) scaling that minimum from 0.7 to 1.3 of it; on TV and the Mac as
     /// few columns as keep each at most `gridPosterMaxWidth` (a square card as wide, an episode thumbnail 1.9 times),
     /// the density scaling it from 2/3 to 4/3, so a TV screen holds 7 posters or 4 thumbnails across and a Mac poster
-    /// is at most 140 to 280 points wide. The cell width fills the width
+    /// is at most 140 to 280 points wide; episode thumbnails at least two across, as one would take the whole width.
+    /// The cell width fills the width
     /// exactly, so the grid starts and ends at the content edges. The gutter follows the grid
     /// spacing setting (`GridLayout.spacing`: tight 0, normal 6, spacious 12, square cells at least 8) plus the shared
     /// layout's card padding at both sides (`GridLayout.CARD_PADDING_START`, `_END`), which these cards draw without, so
@@ -98,13 +99,14 @@ struct Dimens: Sendable {
         let gutter = CGFloat(spacing + layout.CARD_PADDING_START + layout.CARD_PADDING_END) * unit
         let density = CGFloat(min(max(appearance.libraryDensity, 1), 5) - 1)
         let available = max(width, 0)
+        let fewest = shape == .wide ? 2 : 1
         let columns: Int
         if let poster = gridPosterMaxWidth {
             let most = poster * (2 + density / 2) / 3 * (shape == .wide ? 1.9 : 1)
-            columns = max(Int((available / (most + gutter)).rounded(.up)), 1)
+            columns = max(Int((available / (most + gutter)).rounded(.up)), fewest)
         } else {
             let minimum = posterWidth * (shape == .square ? 1.2 : shape == .wide ? 1.9 : 1) * (0.7 + 0.15 * density)
-            columns = max(Int((available + gutter) / (minimum + gutter)), 1)
+            columns = max(Int((available + gutter) / (minimum + gutter)), fewest)
         }
         let cell = max((available - CGFloat(columns - 1) * gutter) / CGFloat(columns), 0)
         #if os(tvOS)
