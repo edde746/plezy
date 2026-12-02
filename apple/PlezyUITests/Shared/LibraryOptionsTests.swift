@@ -1023,11 +1023,14 @@ final class LibraryOptionsTests: PlezyUITestCase {
             .firstMatch
     }
 
-    /// The row's context menu: a long press, a right click, a held Select.
+    /// The row's context menu: a long press, a right click, a held Select. On iPhone and iPad XCTest stops waiting for
+    /// the app's animations first: the press lifts the row for the list's drag, and the lift's animator stays paused
+    /// under the menu (`waitForAnimations`).
     private func openRowMenu(_ row: XCUIElement) {
         #if os(macOS)
         row.rightClick()
         #elseif os(iOS)
+        waitForAnimations(false)
         row.press(forDuration: 1.0)
         #else
         steps.tvFocus([(.down, 12), (.up, 12)]) { steps.hasFocus(row) }

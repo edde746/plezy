@@ -170,9 +170,12 @@ class PlezyUITestCase: XCTestCase {
     /// the player's cover comes up, and makes SwiftUI give each of the floating tab bar's tabs its accessibility label
     /// and identifier, for each of which the bar rebuilds its items with an animation. The cover, done meanwhile, takes
     /// the bar out of the window, and those animations never end: nothing moves and the app's main thread is idle, but
-    /// XCTest counts them as running and waited 60 s for them before each action. A launch's tests wait for what they
-    /// need themselves.
-    private func waitForAnimations(_ wait: Bool) {
+    /// XCTest counts them as running and waited 60 s for them before each action. Off too once a long press has opened a
+    /// context menu on a row the list also drags (Manage libraries' rows on iPad): the press lifts the row for a drag
+    /// first, and the menu taking over leaves UIKit's lift animator paused (`_UIDragSourceLiftEffect`, its animations on
+    /// a view of no size outside the window's bounds) until the next touch, which XCTest counts as an animation running.
+    /// Each test launches the app anew, so this lasts the test. A launch's tests wait for what they need themselves.
+    func waitForAnimations(_ wait: Bool) {
         let setter = NSSelectorFromString("setIdleAnimationWaitEnabled:")
         guard app.responds(to: setter) else {
             return fail("XCUIApplication has no idleAnimationWaitEnabled any more: iPad's player launches wait 60 s per action")
