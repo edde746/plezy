@@ -65,9 +65,8 @@ internal fun desktopShortcut(key: Key, ctrl: Boolean, meta: Boolean, shift: Bool
  *   offline, where there is no Search, the key is taken and nothing happens.
  * - Refresh loads the shown destination's content again ([AppSession.manualRefresh]); a destination with nothing to
  *   refresh leaves the key.
- * - Settings shows the Settings destination ([AppSession.openSettings]: a tab of the sidebar or rail, the bar's hidden
- *   one on a narrow window);
- *   while it shows already (a page of it open) it stays as it is.
+ * - Settings shows the Settings destination ([AppSession.openSettings]: the rail's avatar menu holds it, the bar's
+ *   profile menu on a narrow window); while it shows already (a page of it open) it stays as it is.
  */
 internal fun AppSession.perform(shortcut: DesktopShortcut, platform: PlezyPlatform): Boolean {
     when (shortcut) {

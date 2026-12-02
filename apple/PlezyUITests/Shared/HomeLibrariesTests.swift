@@ -529,24 +529,9 @@ final class HomeLibrariesTests: PlezyUITestCase {
             requireLibrarySelected(name)
             shot("library from its chip")
         }
-        #if os(iOS)
-        if !sidebarListsLibraries {
-            // iPhone's Settings is in its profile tab's menu.
-            require("nav.profile", "the profile's tab").tap()
-            let entry = app.buttons.matching(NSPredicate(format: "label == 'Settings' AND identifier == ''")).firstMatch
-            XCTAssertTrue(entry.exists(within: 5), "the profile menu's Settings")
-            entry.tap()
-            require("settings.screen", timeout: 15, "Settings from the profile menu")
-            return
-        }
-        #endif
-        let settings = require("nav.settings", "the Settings tab")
-        #if os(macOS)
-        settings.click()
-        #else
-        settings.tap()
-        #endif
-        require("settings.screen", timeout: 15, "Settings from its tab")
+        // Settings in the chrome: iPhone's profile tab's menu, the Mac's sidebar profile's menu, iPad's tab.
+        pickSettings()
+        require("settings.screen", timeout: 15, "Settings from the chrome")
     }
 
     /// A sidebar lists the libraries, so Home leaves out their chips: iPad (full screen, regular width) and the Mac.

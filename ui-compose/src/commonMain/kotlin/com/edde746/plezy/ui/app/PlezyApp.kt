@@ -403,7 +403,7 @@ private fun ChromeContent(app: AppSession) {
                 }
             },
             atRoot = backStack.size == 1,
-            footer = { expanded -> ProfileButton(app, shell.offline, expanded) },
+            footer = { expanded, selected -> ProfileButton(app, shell.offline, expanded, selected) },
             barProfile = BarProfile(
                 name = profile?.name ?: T.profiles.sectionTitle,
                 avatar = { size ->

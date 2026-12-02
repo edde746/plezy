@@ -881,18 +881,20 @@ final class SettingsTourTests: PlezyUITestCase {
     // MARK: Helpers
 
     /// Shows the top-level destination `destination`: its tab (on Apple TV the top tab bar, reached with Menu and Up,
-    /// then along it; the Search tab takes focus into its field as focus passes it, and Up brings it back; on iPhone
-    /// Settings through the profile tab's menu, `pickSettings`).
+    /// then along it; the Search tab takes focus into its field as focus passes it, and Up brings it back).
     private func goTo(_ destination: String, screen: String) {
         #if os(tvOS)
         XCUIRemote.shared.press(.menu)
         _ = waitUntil(5) { app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch.identifier.hasPrefix("nav.") }
         reachTab(destination)
         XCUIRemote.shared.press(.select)
-        #elseif os(iOS)
-        if destination == "settings" { pickSettings() } else { pressNav(require("nav.\(destination)", "the chrome's \(destination)")) }
         #else
-        pressNav(require("nav.\(destination)", "the chrome's \(destination)"))
+        // Settings is in the profile's menu on iPhone and the Mac.
+        if destination == "settings" {
+            pickSettings()
+        } else {
+            pressNav(require("nav.\(destination)", "the chrome's \(destination)"))
+        }
         #endif
         require(screen, timeout: 30, "the \(destination) screen")
     }
@@ -1010,10 +1012,10 @@ final class SettingsTourTests: PlezyUITestCase {
 
     /// Back to the hub: Settings picked again pops its stack.
     private func backToHub() {
-        #if os(iOS)
-        pickSettings()
-        #else
+        #if os(tvOS)
         pressNav(require("nav.settings", "the chrome's Settings"))
+        #else
+        pickSettings()
         #endif
         require("settings.screen", "the hub")
         // The pop's animation ends before the next scroll or shot, with nothing to wait on.

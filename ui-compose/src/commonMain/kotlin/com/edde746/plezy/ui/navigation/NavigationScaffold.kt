@@ -188,7 +188,8 @@ private val ScrimFade = 24.dp
  * @param barLabels a phone's bar and rail show their labels under the icons (Show Navigation Bar Labels); without them
  *   the bar is [BarHeightWithoutLabels] high. The rail also drops them where they don't fit ([Rail]).
  * @param footer drawn at the bottom of the rail and the TV column (the running profile's avatar), given whether the TV
- *   column shows its labels.
+ *   column shows its labels and whether it stands for the screen shown: the rail leaves Settings to its menu, so there
+ *   it is selected while Settings shows; the TV column keeps Settings' item and never selects it.
  * @param barProfile the phone bar's last item, the running profile and its menu ([BarProfile]); without one the bar holds
  *   every destination.
  * @param railExtra one more item after the first destination in the rail and the TV column (music's Now Playing).
@@ -208,7 +209,7 @@ fun NavigationScaffold(
     railExtra: RailExtra? = null,
     bottomAccessory: @Composable () -> Unit = {},
     atRoot: Boolean = true,
-    footer: (@Composable (expanded: Boolean) -> Unit)? = null,
+    footer: (@Composable (expanded: Boolean, selected: Boolean) -> Unit)? = null,
     barProfile: BarProfile? = null,
     content: @Composable () -> Unit,
 ) {
@@ -607,10 +608,11 @@ internal val LocalKeyboardHeight = staticCompositionLocalOf<(@Composable () -> I
 
 /**
  * The rail: the destinations (and [extra] after the first) as icon and label, centred as a group, and [footer] (the
- * profile's avatar) at the bottom edge. Where the rail is too short for that ([RailSpacing.DENSE]: a phone in landscape)
- * the items sit closer and the group is centred in the space above the footer; a group still taller than its space
- * scrolls there, never under the footer. It never expands and has no background of its own. [nav] holds its focus: the
- * entry on the selected destination, else the first.
+ * profile's avatar, whose menu holds Settings: with a footer the rail has no Settings item, and the footer shows
+ * selected while Settings shows) at the bottom edge. Where the rail is too short for that ([RailSpacing.DENSE]: a phone
+ * in landscape) the items sit closer and the group is centred in the space above the footer; a group still taller than
+ * its space scrolls there, never under the footer. It never expands and has no background of its own. [nav] holds its
+ * focus: the entry on the selected destination, else the first.
  *
  * On a phone the labels follow [labels] (Show Navigation Bar Labels) and show only while every item fits with its label
  * ([RailLabelledExtent] each, plus the footer) in the window's height; without them the icons stand alone, each named
@@ -618,15 +620,16 @@ internal val LocalKeyboardHeight = staticCompositionLocalOf<(@Composable () -> I
  */
 @Composable
 private fun Rail(
-    destinations: List<TopLevelDestination>,
+    all: List<TopLevelDestination>,
     selected: TopLevelDestination?,
     libraryKind: MediaKind?,
     onSelect: (TopLevelDestination) -> Unit,
     extra: RailExtra?,
-    footer: (@Composable (expanded: Boolean) -> Unit)?,
+    footer: (@Composable (expanded: Boolean, selected: Boolean) -> Unit)?,
     nav: SideFocus,
     labels: Boolean,
 ) {
+    val destinations = if (footer != null) all.filter { it != TopLevelDestination.SETTINGS } else all
     // While the keyboard is up the window is short (a fold's inner screen in landscape): the rail drops its footer and
     // packs its items, so the destinations stay in view rather than the footer taking the room.
     val keyboard = LocalKeyboardHeight.current() > 0
@@ -658,7 +661,7 @@ private fun Rail(
             verticalArrangement = Arrangement.spacedBy(spacing.itemGap, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val entered = selected ?: destinations.first()
+            val entered = selected?.takeIf { it in destinations } ?: destinations.first()
             val labelStyle = rememberLabelStyle(listOfNotNull(extra?.label) + destinations.map { it.label }, RailWidth, tightenAtFloor = true)
             for ((index, destination) in destinations.withIndex()) {
                 if (index == 1 && extra != null) RailItem(extra.label, labelStyle, extra.probe, extra.icon, selected = false, spacing, labelled, Modifier, extra.onClick)
@@ -674,7 +677,7 @@ private fun Rail(
                 ) { onSelect(destination) }
             }
         }
-        if (!keyboard) footer?.invoke(false)
+        if (!keyboard) footer?.invoke(false, selected == TopLevelDestination.SETTINGS)
     }
 }
 
@@ -781,7 +784,7 @@ private fun TvSideNavigation(
     libraryKind: MediaKind?,
     onSelect: (TopLevelDestination) -> Unit,
     extra: RailExtra?,
-    footer: (@Composable (expanded: Boolean) -> Unit)?,
+    footer: (@Composable (expanded: Boolean, selected: Boolean) -> Unit)?,
     nav: SideFocus,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -828,7 +831,7 @@ private fun TvSideNavigation(
                     ) { onSelect(destination) }
                 }
             }
-            footer?.invoke(open)
+            footer?.invoke(open, false)
         }
         // The screen under the open column dims towards it, eased so the dim shows no edge.
         AnimatedVisibility(open, enter = fadeIn(tween(effectMillis(180))), exit = fadeOut(tween(effectMillis(180)))) {

@@ -377,6 +377,18 @@ class PlezyUITestCase: XCTestCase {
         return "nav.settings"
     }
 
+    #if os(macOS)
+    /// Settings picked in the chrome: the sidebar's running profile's menu's entry `label` (Settings' name in the
+    /// language the app runs in), the sidebar having no Settings row. AppKit's open menu isn't in the accessibility tree:
+    /// the entry is picked by typing its title, as its menus take.
+    func pickSettings(_ label: String = "Settings") {
+        require("nav.profile", "the sidebar's profile").click()
+        sleep(1)
+        app.typeText(label)
+        app.typeKey(.return, modifierFlags: [])
+    }
+    #endif
+
     #if os(iOS)
     /// Settings picked in the chrome: its tab, on iPhone the profile tab's menu's entry `label` (Settings' name in the
     /// language the app runs in).

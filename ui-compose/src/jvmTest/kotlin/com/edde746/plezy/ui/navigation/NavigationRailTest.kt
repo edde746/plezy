@@ -131,8 +131,8 @@ class NavigationRailTest {
 
     /**
      * A fold's inner screen in landscape with the keyboard up leaves a short window (914 × 300 dp): the rail drops the
-     * profile's avatar and packs its items, so every destination stays inside the window; without the keyboard the
-     * avatar is back.
+     * profile's avatar and packs its items, so every destination it holds (all but Settings, the avatar's menu's) stays
+     * inside the window; without the keyboard the avatar is back.
      */
     @Test
     fun withTheKeyboardUpTheRailKeepsItsDestinationsAndDropsItsFooter() {
@@ -147,7 +147,7 @@ class NavigationRailTest {
                                     selected = TopLevelDestination.HOME,
                                     onSelect = {},
                                     showNavigation = true,
-                                    footer = { Box(Modifier.size(48.dp).testTag("footer")) },
+                                    footer = { _, _ -> Box(Modifier.size(48.dp).testTag("footer")) },
                                 ) {
                                     Box(Modifier.fillMaxSize().testTag("content"))
                                 }
@@ -158,12 +158,51 @@ class NavigationRailTest {
             }
             if (keyboard) {
                 onAllNodes(hasTestTag("footer")).assertCountEquals(0)
-                for (destination in destinations) {
+                for (destination in destinations - TopLevelDestination.SETTINGS) {
                     val item = shown(named(destination.label))
                     assertTrue(item.top >= 0.dp && item.bottom <= 300.dp, "${destination.label} at ${item.top}–${item.bottom} is out of the window")
                 }
             } else {
                 onNode(hasTestTag("footer")).assertExists()
+            }
+        }
+    }
+
+    /**
+     * Beside the profile's avatar (the footer, whose menu holds Settings) the desktop's rail and a tablet's have no
+     * Settings item, and the avatar shows selected while Settings shows, not while another destination does; the TV
+     * column keeps Settings' item and never selects the avatar.
+     */
+    @Test
+    fun theRailLeavesSettingsToTheAvatarWhichShowsSelectedWhileSettingsShows() {
+        for ((formFactor, size) in listOf(FormFactor.DESKTOP to (1280 to 800), FormFactor.HANDHELD to (800 to 1280), FormFactor.TV to (960 to 540))) {
+            for (selected in listOf(TopLevelDestination.HOME, TopLevelDestination.SETTINGS)) runComposeUiTest {
+                val placed = ConcurrentHashMap<String, Rect>()
+                val probe = LayoutProbe { name, bounds -> if (bounds == null) placed.remove(name) else placed[name] = bounds }
+                setContent {
+                    CompositionLocalProvider(LocalLayoutProbe provides probe) {
+                        PlezyTheme {
+                            Box(Modifier.size(size.first.dp, size.second.dp)) {
+                                AdaptiveLayout(formFactor) {
+                                    NavigationScaffold(
+                                        destinations = destinations,
+                                        selected = selected,
+                                        onSelect = {},
+                                        showNavigation = true,
+                                        footer = { _, avatarSelected -> Box(Modifier.size(48.dp).testTag(if (avatarSelected) "avatar selected" else "avatar")) },
+                                    ) { Box(Modifier.fillMaxSize()) }
+                                }
+                            }
+                        }
+                    }
+                }
+                waitForIdle()
+                val case = "$formFactor, ${selected.label} shown"
+                val tv = formFactor == FormFactor.TV
+                assertEquals(tv, placed.containsKey("nav.${TopLevelDestination.SETTINGS.probeName}"), "$case: Settings' item")
+                for (destination in destinations - TopLevelDestination.SETTINGS) assertTrue(placed.containsKey("nav.${destination.probeName}"), "$case: no ${destination.label} item")
+                val avatarSelected = !tv && selected == TopLevelDestination.SETTINGS
+                onNode(hasTestTag(if (avatarSelected) "avatar selected" else "avatar")).assertExists("$case: the avatar isn't ${if (avatarSelected) "selected" else "unselected"}")
             }
         }
     }

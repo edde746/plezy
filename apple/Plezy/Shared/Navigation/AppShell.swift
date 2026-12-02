@@ -19,8 +19,8 @@ import PlezyKit
 ///   (the visible ones, then Hidden libraries) and at its bottom the running profile (`SidebarBarProfile`). With Always
 ///   Keep Sidebar Open the sidebar shows from the start and stays where it fits beside the screen (`keepsSidebarShown`).
 /// - Mac: the window's sidebar (`NavigationSplitView`, `Sidebar`) with the destinations, the libraries and the running
-///   profile at its bottom, which Always Keep Sidebar Open keeps shown; the toolbar is compact (the window's
-///   `unifiedCompact` style) and holds navigation only.
+///   profile at its bottom, whose menu holds Settings (no row of its own), which Always Keep Sidebar Open keeps shown;
+///   the toolbar is compact (the window's `unifiedCompact` style) and holds navigation only.
 /// - Apple TV: the top tab bar.
 ///
 /// A stack with no top-level destination (the sign-in, the required profile picker, a `--dev-open` start on another
@@ -431,15 +431,15 @@ struct AppShell: View {
                 state: action == .settings && shown == .settings ? .on : .off
             ) { _ in store.act(action: action) }
         }
-        let settings = state.actions.filter { $0 == .settings }.map(entry)
         let profiles = state.profiles.map { profile in
             UIAction(title: profile.name, image: UIImage(systemName: profile.locked ? "lock.fill" : "person.crop.circle")) { _ in
                 store.switchTo(id: profile.id)
             }
-        } + state.actions.filter { $0 == .manageProfiles }.map(entry)
-        let logout = state.actions.filter { $0 == .logout }.map(entry)
-        // One list without dividers, Log out last: the menu is short.
-        return ProfileTabMenu(menu: UIMenu(children: destinations + settings + profiles + logout), title: profileTitle, request: profileMenuRequest)
+        }
+        // One list without dividers in the store's order (Settings, the profiles, Manage profiles, Log out): the menu
+        // is short.
+        let entries = destinations + state.leadingActions.map(entry) + profiles + state.trailingActions.map(entry)
+        return ProfileTabMenu(menu: UIMenu(children: entries), title: profileTitle, request: profileMenuRequest)
     }
     #endif
 

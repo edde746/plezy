@@ -10,8 +10,8 @@ final class LanguageSwitchTests: PlezyUITestCase {
         // German is stored 25 s into the session, as a pick in Settings stores it.
         launchDev(settings: ["app_locale=de@25"], arguments: server.isEmpty ? [] : ["--dev-server", server])
         #if os(macOS)
-        // The Mac's sidebar has no Libraries row online, its libraries standing for it: Settings' row.
-        let (id, english, german) = ("nav.settings", "Settings", "Einstellungen")
+        // The Mac's sidebar has no Libraries row online, its libraries standing for it, nor a Settings row: Home's row.
+        let (id, english, german) = ("nav.home", "Home", "Start")
         #else
         let (id, english, german) = ("nav.libraries", "Libraries", "Mediatheken")
         #endif
@@ -32,11 +32,7 @@ final class LanguageSwitchTests: PlezyUITestCase {
         if text(beginningWith: "Recently Added in ").exists { fail("Home still shows an English 'Recently Added in …' row") }
         shot("german")
         #if !os(tvOS)
-        #if os(macOS)
-        require("nav.settings", "the Settings destination").click()
-        #else
         pickSettings("Einstellungen")
-        #endif
         require("settings.screen", timeout: 20, "Settings")
         #if os(macOS)
         // The Mac titles the window: the toolbar shows no title of its own.

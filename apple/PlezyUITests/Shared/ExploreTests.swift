@@ -326,10 +326,10 @@ final class ExploreTests: PlezyUITestCase {
 
     /// Another tab picked, then Explore's again.
     private func showAgain() {
-        #if os(iOS)
-        pickSettings()
-        #else
+        #if os(tvOS)
         press(require("nav.settings", "Settings' tab"))
+        #else
+        pickSettings()
         #endif
         require("settings.screen", timeout: 20, "Settings")
         _ = waitUntil(5) { self.element("nav.explore").isHittable }

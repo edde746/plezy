@@ -1,5 +1,6 @@
 package com.edde746.plezy.ui.app
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -51,11 +52,13 @@ import com.edde746.plezy.ui.theme.LocalPlezyDimens
 
 /**
  * The running profile's avatar at the foot of the rail and the TV column ([expanded]: its name beside it, the open TV
- * column), with an offline mark on its corner while the device is offline. It opens the profile menu ([ProfileMenu]).
+ * column), with an offline mark on its corner while the device is offline. It opens the profile menu ([ProfileMenu]),
+ * which holds the rail's Settings: [selected] (Settings shows, beside the rail) draws the rail's selected tone round it
+ * and a ring in the text colour, as the tone alone shows only as a thin edge round the avatar.
  * Phones have the menu on their bar's profile item instead. Harness names: `nav.profile`, `nav.offline`.
  */
 @Composable
-internal fun ProfileButton(app: AppSession, offline: Boolean, expanded: Boolean) {
+internal fun ProfileButton(app: AppSession, offline: Boolean, expanded: Boolean, selected: Boolean) {
     val state by app.userMenu.state.collectAsState()
     var open by remember { mutableStateOf(false) }
     val active = state.active
@@ -64,8 +67,12 @@ internal fun ProfileButton(app: AppSession, offline: Boolean, expanded: Boolean)
             onClick = { open = true },
             enabled = !state.switching,
             shape = CircleShape,
-            color = Color.Transparent,
-            modifier = Modifier.layoutProbe("nav.profile").semantics { contentDescription = T.screens.switchProfile },
+            color = if (selected) PlezyColors.Text.copy(alpha = 0.16f) else Color.Transparent,
+            selected = selected,
+            modifier = Modifier
+                .layoutProbe("nav.profile")
+                .then(if (selected) Modifier.border(2.dp, PlezyColors.Text, CircleShape) else Modifier)
+                .semantics { contentDescription = T.screens.switchProfile },
         ) {
             Row(
                 Modifier.padding(AvatarInset).then(if (expanded) Modifier.padding(end = 12.dp) else Modifier),
@@ -119,13 +126,16 @@ internal fun ProfileMenu(
     val destinations = held.filter { it != TopLevelDestination.SETTINGS }.map { destination ->
         ItemMenuEntry(destination.label, probe = "destination.${destination.probeName}", icon = destination.icon(null)) { onSelect(destination) }
     }
-    fun action(action: UserMenuAction, icon: ImageVector) = ItemMenuEntry(
+    fun action(action: UserMenuAction) = ItemMenuEntry(
         action.label,
         probe = action.name.lowercase(),
-        icon = icon,
+        icon = when (action) {
+            UserMenuAction.SETTINGS -> PlezyIcons.Settings
+            UserMenuAction.MANAGE_PROFILES -> PlezyIcons.Group
+            UserMenuAction.LOGOUT -> PlezyIcons.Logout
+        },
         destructive = action == UserMenuAction.LOGOUT,
     ) { app.userMenu.act(action) }
-    val settings = state.actions.filter { it == UserMenuAction.SETTINGS }.map { action(it, PlezyIcons.Settings) }
     val profiles = state.profiles.map { profile ->
         ItemMenuEntry(
             profile.name,
@@ -134,10 +144,9 @@ internal fun ProfileMenu(
             leading = { ProfileAvatar(profile.name, profile.avatarUrl, 24.dp, locked = false) },
             trailing = if (profile.locked) ({ Icon(PlezyIcons.Lock, contentDescription = null, Modifier.size(14.dp), tint = muted) }) else null,
         ) { app.userMenu.switchTo(profile.id) }
-    } + state.actions.filter { it == UserMenuAction.MANAGE_PROFILES }.map { action(it, PlezyIcons.Group) }
-    val logout = state.actions.filter { it == UserMenuAction.LOGOUT }.map { action(it, PlezyIcons.Logout) }
-    // One list without dividers, Log out last: the menu is short.
-    val entries = destinations + settings + profiles + logout
+    }
+    // One list without dividers in the store's order (Settings, the profiles, Manage profiles, Log out): the menu is short.
+    val entries = destinations + state.leadingActions.map(::action) + profiles + state.trailingActions.map(::action)
     SectionedItemMenu(open, onDismiss, listOf(ItemMenuSection(null, entries)), "nav.profile.menu", title = state.active?.name, contentTitle = state.active != null)
     UserMenuNotices(app)
 }

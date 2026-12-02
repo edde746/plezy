@@ -386,7 +386,7 @@ final class ShellScreens: PlezyUITestCase {
         open("home", screen: "home.screen", settings: ["theme_mode=oled"])
         let regular = firstCardWidth()
         XCTAssertGreaterThan(tv, regular + 10, "a Force TV launch's cards are larger")
-        require("nav.settings", "the sidebar's Settings").click()
+        pickSettings()
         require("settings.row.general", timeout: 20, "Settings → General").click()
         let force = require("settings.row.force_tv_mode", timeout: 20, "Force TV mode")
         force.click()

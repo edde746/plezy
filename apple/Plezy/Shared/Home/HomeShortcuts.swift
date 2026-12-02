@@ -142,9 +142,10 @@ struct HomeShortcuts: View {
 
 /// The running profile's menu on Home where nothing else shows it (a shortcut chip on Apple TV and in an iPad window of
 /// compact width; iPhone has it on its tab bar's profile tab, iPad and the Mac at the sidebar's foot, `ProfileHeader`):
-/// the other profiles (a lock where a PIN guards one), then Manage
-/// profiles, Settings and Log out (`UserMenuStore`, which asks before logging out); off while a switch runs.
-/// Identifiers `home.userMenu`, its entries `home.userMenu.<i>` and `home.userMenu.<manage|settings|logout>`.
+/// one list in the profile menus' order (`UserMenuStore`'s `leadingActions`, `profiles`, `trailingActions`): Settings,
+/// the other profiles (a lock where a PIN guards one), Manage profiles and Log out (which asks first); off while a
+/// switch runs. Identifiers `home.userMenu`, its entries `home.userMenu.<i>` and
+/// `home.userMenu.<manage|settings|logout>`.
 struct HomeUserMenu: View {
     let app: AppModel
 
@@ -153,23 +154,14 @@ struct HomeUserMenu: View {
         let store = app.session.userMenu
         let name = state.active?.name ?? T.shared.profiles.sectionTitle
         Menu {
-            Section {
-                ForEach(Array(state.profiles.enumerated()), id: \.offset) { index, profile in
-                    Button { store.switchTo(id: profile.id) } label: {
-                        Label(profile.name, systemImage: profile.locked ? "lock.fill" : "person.crop.circle")
-                    }
-                    .accessibilityIdentifier("home.userMenu.\(index)")
+            ForEach(state.leadingActions, id: \.self) { action(store, $0) }
+            ForEach(Array(state.profiles.enumerated()), id: \.offset) { index, profile in
+                Button { store.switchTo(id: profile.id) } label: {
+                    Label(profile.name, systemImage: profile.locked ? "lock.fill" : "person.crop.circle")
                 }
+                .accessibilityIdentifier("home.userMenu.\(index)")
             }
-            Section {
-                ForEach(state.actions, id: \.self) { action in
-                    let (probe, symbol) = Self.entry(action)
-                    Button(role: action == .logout ? .destructive : nil) { store.act(action: action) } label: {
-                        Label(action.label, systemImage: symbol)
-                    }
-                    .accessibilityIdentifier("home.userMenu.\(probe)")
-                }
-            }
+            ForEach(state.trailingActions, id: \.self) { action(store, $0) }
         } label: {
             ShortcutChipLabel(title: name, systemImage: "person.crop.circle")
         }
@@ -180,12 +172,12 @@ struct HomeUserMenu: View {
         .accessibilityIdentifier("home.userMenu")
     }
 
-    private static func entry(_ action: UserMenuAction) -> (String, String) {
-        switch action {
-        case .manageProfiles: ("manage", "person.2")
-        case .settings: ("settings", "gearshape")
-        case .logout: ("logout", "rectangle.portrait.and.arrow.right")
+    private func action(_ store: UserMenuStore, _ action: UserMenuAction) -> some View {
+        let (probe, symbol) = ProfileHeader.entry(action)
+        return Button(role: action == .logout ? .destructive : nil) { store.act(action: action) } label: {
+            Label(action.label, systemImage: symbol)
         }
+        .accessibilityIdentifier("home.userMenu.\(probe)")
     }
 }
 

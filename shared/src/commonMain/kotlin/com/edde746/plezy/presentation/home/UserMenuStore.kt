@@ -53,7 +53,8 @@ enum class UserMenuAction {
 /**
  * Home's user menu: the button shows [active]'s avatar (none: the account icon); the menu lists the other [profiles],
  * then [actions]. [switching] covers the screen with "Switching profile…" and disables the menu; [confirm] is Log out's
- * question; [message] a snackbar to show once.
+ * question; [message] a snackbar to show once. The profile menus of the bar, the rail and the sidebar list
+ * [leadingActions], the [profiles], then [trailingActions].
  */
 data class UserMenuUiState(
     val active: UserMenuProfile? = null,
@@ -62,7 +63,15 @@ data class UserMenuUiState(
     val switching: Boolean = false,
     val confirm: ConfirmUi? = null,
     val message: String? = null,
-)
+) {
+    /** The actions a profile menu lists before the [profiles]: Settings, at its head. */
+    val leadingActions: List<UserMenuAction>
+        get() = actions.filter { it == UserMenuAction.SETTINGS }
+
+    /** The actions a profile menu lists after the [profiles]: Manage profiles, then Log out, last. */
+    val trailingActions: List<UserMenuAction>
+        get() = actions.filter { it != UserMenuAction.SETTINGS }
+}
 
 /**
  * Home's user menu (the toolbar's last action). A profile switches to it, its PIN asked through [pins]; Manage profiles

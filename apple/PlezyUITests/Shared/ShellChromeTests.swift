@@ -112,8 +112,10 @@ final class ShellChromeTests: PlezyUITestCase {
         let bitmap = NSBitmapImageRep(cgImage: cg)
         let scale = CGFloat(cg.width) / window.frame.width
         let xs = (list.frame.minX + 8)...(list.frame.maxX - 24)
-        // Clear of the profile's edge and of the window's bottom edge, its border drawn there.
-        for band in [(list.frame.maxY + 1)...(profile.frame.minY - 1), (profile.frame.maxY + 4)...(window.frame.maxY - 8)] where band.lowerBound < band.upperBound {
+        // Clear of the profile's edge and of the window's bottom edge, its border drawn there; a band with no room left
+        // (the profile's row reaching that edge) isn't read.
+        let bands = [(list.frame.maxY + 1, profile.frame.minY - 1), (profile.frame.maxY + 4, window.frame.maxY - 8)]
+        for band in bands.filter({ $0.0 < $0.1 }).map({ $0.0...$0.1 }) {
             var lightest: CGFloat = 0, darkest: CGFloat = 1
             for y in stride(from: band.lowerBound, through: band.upperBound, by: 1) {
                 for x in stride(from: xs.lowerBound, through: xs.upperBound, by: 1) {
@@ -213,7 +215,7 @@ final class ShellChromeTests: PlezyUITestCase {
 
     /// The destinations' tabs (the bar's buttons, the Mac's sidebar rows) carry their identifiers and their names
     /// (VoiceOver reads them) from launch, and again after the shell goes offline (Downloads and Settings alone; on iPhone
-    /// the profile's tab, whose menu holds Settings) and comes back online; each picked then shows its screen.
+    /// and the Mac the profile, whose menu holds Settings) and comes back online; each picked then shows its screen.
     func testTabsKeepTheirNamesThroughOffline() throws {
         try launch()
         require("home.screen", timeout: 60, "Home")
@@ -235,13 +237,46 @@ final class ShellChromeTests: PlezyUITestCase {
         shot("tabs back online")
     }
 
-    /// Home, Libraries, Downloads, Search and Settings' tabs (on iPhone the profile's in Settings' place), each with its
-    /// identifier and its name; the Mac's sidebar has no Libraries row online, its libraries standing for it. iPhone's
-    /// bar holds the five, Search as its search tab: from iOS 26 the round button past the profile's.
+    #if os(macOS)
+    /// The Mac's sidebar has no Settings row: the running profile's menu at its foot holds Settings, and the profile
+    /// shows selected while Settings or a page of it shows, not while another destination does.
+    func testSidebarProfileHoldsSettings() throws {
+        try launch()
+        require("home.screen", timeout: 60, "Home")
+        XCTAssertFalse(element("nav.settings").exists, "no Settings row in the sidebar")
+        let profile = require("nav.profile", "the sidebar's profile")
+        XCTAssertFalse(profile.isSelected, "the profile isn't selected on Home")
+        // Lets the sidebar's avatar load before the shot.
+        sleep(2)
+        shot("home")
+        profile.click()
+        // The open menu shows to the eye but not to the accessibility tree: shot from the screen.
+        sleep(1)
+        shot("profile menu", of: XCUIScreen.main)
+        app.typeText("Settings")
+        app.typeKey(.return, modifierFlags: [])
+        require("settings.screen", timeout: 20, "Settings from the profile's menu")
+        _ = waitUntil(5) { self.element("nav.profile").isSelected }
+        XCTAssertTrue(element("nav.profile").isSelected, "the profile is selected while Settings shows")
+        sleep(1)
+        shot("settings")
+        hit(require("settings.row.general", timeout: 20, "Settings' General row"))
+        require("settings.page.general", "General")
+        XCTAssertTrue(element("nav.profile").isSelected, "the profile is selected on a page of Settings")
+        pick("nav.home")
+        require("home.screen", "Home picked")
+        XCTAssertFalse(element("nav.profile").isSelected, "the profile isn't selected once Home shows")
+    }
+    #endif
+
+    /// Home, Libraries, Downloads, Search and Settings' tabs (on iPhone and the Mac the profile's in Settings' place),
+    /// each with its identifier and its name; the Mac's sidebar has no Libraries row online, its libraries standing for
+    /// it. iPhone's bar holds the five, Search as its search tab: from iOS 26 the round button past the profile's.
     private func requireTabs(_ when: String) {
         var tabs = [("nav.home", "Home"), ("nav.downloads", "Downloads"), ("nav.search", "Search"), settingsTab]
         #if os(macOS)
         XCTAssertFalse(element("nav.libraries").exists, "no Libraries row beside the libraries \(when)")
+        XCTAssertFalse(element("nav.settings").exists, "no Settings row: the profile's menu holds it \(when)")
         #else
         tabs.insert(("nav.libraries", "Libraries"), at: 1)
         #endif
@@ -261,24 +296,30 @@ final class ShellChromeTests: PlezyUITestCase {
         #endif
     }
 
-    /// Settings' tab and the name it reads as: on iPhone the profile's tab, whose menu holds Settings.
+    /// Settings' tab and the name it reads as: on iPhone the profile's tab (read as the profile menu) and on the Mac the
+    /// sidebar's profile (read as its name), whose menus hold Settings.
     private var settingsTab: (id: String, name: String) {
+        #if os(macOS)
+        return ("nav.profile", profileUser)
+        #else
         #if os(iOS)
         if phone { return ("nav.profile", profileMenuName) }
         #endif
         return ("nav.settings", "Settings")
+        #endif
+    }
+
+    /// The running profile's name: the local profile a dev session names after its account, `PLEZY_DEV_SERVER`'s user.
+    private var profileUser: String {
+        let spec = (try? server()) ?? ""
+        return spec.split(separator: "=", maxSplits: 1).last?.split(separator: ":").first.map(String.init) ?? ""
     }
 
     #if os(iOS)
     private var phone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
-    /// What iPhone's profile tab reads as: the running profile's name (the local profile a dev session names after its
-    /// account, `PLEZY_DEV_SERVER`'s user) and that it is the profile menu.
-    private var profileMenuName: String {
-        let spec = (try? server()) ?? ""
-        let user = spec.split(separator: "=", maxSplits: 1).last?.split(separator: ":").first.map(String.init) ?? ""
-        return "\(user), profile menu"
-    }
+    /// What iPhone's profile tab reads as: the running profile's name and that it is the profile menu.
+    private var profileMenuName: String { "\(profileUser), profile menu" }
 
     /// The fake Seerr (`PLEZY_SEERR_URL`, else the lab's), a run of its own: connected, it shows Explore.
     private let seerrUrl = "\(ProcessInfo.processInfo.environment["PLEZY_SEERR_URL"] ?? "http://192.168.0.15:28099")/run/\(UUID().uuidString)"
@@ -514,10 +555,13 @@ final class ShellChromeTests: PlezyUITestCase {
         element(id).isSelected
     }
 
-    /// A tab's name as VoiceOver reads it: the bar button's label, or on the Mac the sidebar row's text (its value).
+    /// A tab's name as VoiceOver reads it: the bar button's label, or on the Mac the sidebar row's text (its value), the
+    /// profile's menu button's title.
     private func name(of tab: XCUIElement) -> String {
         #if os(macOS)
-        tab.label.isEmpty ? (tab.value as? String) ?? "" : tab.label
+        if !tab.label.isEmpty { return tab.label }
+        if let value = tab.value as? String, !value.isEmpty { return value }
+        return tab.title
         #else
         tab.label
         #endif
@@ -562,9 +606,16 @@ final class ShellChromeTests: PlezyUITestCase {
         return !frame.isEmpty && app.windows.firstMatch.frame.insetBy(dx: 0, dy: 40).contains(frame)
     }
 
-    /// A destination of the chrome picked: its tab, or its row in the Mac's sidebar. On iPhone Search's keyboard covers
-    /// the tab bar: dragged away first.
+    /// A destination of the chrome picked: its tab, or its row in the Mac's sidebar; Settings on iPhone and the Mac from
+    /// the profile's menu. On iPhone Search's keyboard covers the tab bar: dragged away first.
     private func pick(_ id: String) {
+        #if os(macOS)
+        if id == "nav.settings" {
+            pickSettings()
+            sleep(1)
+            return
+        }
+        #endif
         #if os(iOS)
         // On Search, a tap off the field (its empty prompt) puts the keyboard away, as in the system's apps.
         if element("search.screen").exists, app.keyboards.count > 0 {
