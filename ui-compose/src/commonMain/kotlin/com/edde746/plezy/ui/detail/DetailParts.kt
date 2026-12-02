@@ -269,12 +269,12 @@ internal fun PlaySplitButton(actions: DetailActionsUi, store: MediaDetailStore, 
     }
 }
 
-/** The start and the end of Play's split capsule ([PlaySplitButton]). */
+/** The start of Play's split capsule ([PlaySplitButton]); its end is [VersionsButton]'s. */
 private val SplitStart = RoundedCornerShape(topStartPercent = 50, bottomStartPercent = 50)
-private val SplitEnd = RoundedCornerShape(topEndPercent = 50, bottomEndPercent = 50)
 
 /**
- * Play's chevron, the end of Play's split capsule ([PlaySplitButton]), narrower than the row's circles, a hairline at
+ * Play's chevron, the end of Play's split capsule ([PlaySplitButton]), narrower than the row's circles but its end as
+ * round as Play's start (half the height), a hairline at
  * its start: a menu of the item's versions where it has several, the one Play plays
  * checked, then where the server transcodes the Quality submenu, the quality Play plays at checked (with one version,
  * its qualities are the menu); a pick plays it. Shown where [DetailActionsUi.versions] or [DetailActionsUi.qualities]
@@ -289,7 +289,7 @@ internal fun VersionsButton(actions: DetailActionsUi, store: MediaDetailStore, m
         PlezySurface(
             onClick = { open = true },
             modifier = modifier.height(size).width(size * 0.8f).layoutProbe("detail.versions"),
-            shape = SplitEnd,
+            shape = RoundedCornerShape(topEnd = size / 2, bottomEnd = size / 2),
             color = PlezyColors.Primary,
             contentColor = PlezyColors.OnPrimary,
             enabled = actions.playEnabled,
