@@ -287,7 +287,7 @@ struct DetailTvPage: View {
                                     Button(T.shared.common.retry, action: store.retryEpisodes)
                                         .accessibilityIdentifier("detail.section.retry")
                                 } else if list.hasMore {
-                                    ProgressView().frame(width: dimens.cardWidth(.wide) / 2)
+                                    ProgressView().frame(width: DetailTvEpisodeCard.width(dimens) / 2)
                                 }
                             }
                             .padding(.horizontal, sides)
@@ -333,8 +333,14 @@ private struct DetailTvEpisodeCard: View {
 
     @Environment(\.dimens) private var dimens
 
+    /// The card's width: 1.9 posters, larger than a shelf's wide cards on TV (`Dimens.wideCardWidth`), the page's
+    /// episodes being its main row.
+    static func width(_ dimens: Dimens) -> CGFloat {
+        dimens.posterWidth * 1.9
+    }
+
     var body: some View {
-        let width = dimens.cardWidth(.wide)
+        let width = Self.width(dimens)
         VStack(alignment: .leading, spacing: PosterCard.captionGap) {
             Button(action: { store.playEpisode(episodeId: row.id) }) {
                 EpisodeThumbnail(row: row, size: CGSize(width: width, height: width * 9 / 16))

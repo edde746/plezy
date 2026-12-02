@@ -50,13 +50,18 @@ struct Dimens: Sendable {
     /// On TV and the Mac, the widest a grid's poster is at the middle density (nil elsewhere): these grids round their
     /// columns up under a most width instead of fitting columns of at least the card width (`grid`).
     var gridPosterMaxWidth: CGFloat?
+    /// A wide (16:9) card's width in a row: 1.9 posters (nil), so its row keeps about a poster row's height; narrower on
+    /// an Apple TV, where a row of them across the screen holds one more than at 1.9 posters (Force TV mode on iPad or
+    /// the Mac keeps 1.9 posters, larger than the device's own layout's).
+    var wideCardWidth: CGFloat?
 
-    /// The width of a card in a row for `shape`: wide cards are wider so rows keep a similar height.
+    /// The width of a card in a row for `shape`: square ones are wider so rows keep a similar height, wide ones
+    /// `wideCardWidth`.
     func cardWidth(_ shape: CardShape_) -> CGFloat {
         switch shape {
         case .poster: posterWidth
         case .square: posterWidth * 1.2
-        case .wide: posterWidth * 1.9
+        case .wide: wideCardWidth ?? posterWidth * 1.9
         }
     }
 
@@ -103,7 +108,8 @@ struct Dimens: Sendable {
             // tvOS lays out 1920×1080 points inside an 80 pt safe area at the sides.
             return Dimens(
                 screenPadding: 0, gutter: 40, sectionSpacing: 24, headingGap: 24, focusRoom: 24, posterWidth: 240,
-                contentMaxWidth: 1400, qrSize: 420, pinKey: 110, avatar: 200, unit: 2, gridPosterMaxWidth: 240
+                contentMaxWidth: 1400, qrSize: 420, pinKey: 110, avatar: 200, unit: 2, gridPosterMaxWidth: 240,
+                wideCardWidth: 344
             )
             #else
             // Force TV mode on iPad or the Mac: the TV's layout inside the window's padding.
