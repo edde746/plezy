@@ -1375,7 +1375,8 @@
     "downloads": "Descargas",
     "downloadsTab": "Descargas",
     "liveTv": "TV en vivo",
-    "explore": "Explorar"
+    "explore": "Explorar",
+    "profileMenu": "${name}, menú de perfil"
   },
   "explore": {
     "title": "Explorar",

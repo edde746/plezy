@@ -1375,7 +1375,8 @@
     "downloads": "Жүктеулер",
     "downloadsTab": "Жүктеулер",
     "liveTv": "Тікелей TV",
-    "explore": "Шолу"
+    "explore": "Шолу",
+    "profileMenu": "${name}, профиль мәзірі"
   },
   "explore": {
     "title": "Шолу",

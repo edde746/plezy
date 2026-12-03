@@ -1375,7 +1375,8 @@
     "downloads": "Downloads",
     "downloadsTab": "Downloads",
     "liveTv": "Live TV",
-    "explore": "Udforsk"
+    "explore": "Udforsk",
+    "profileMenu": "${name}, profilmenu"
   },
   "explore": {
     "title": "Udforsk",

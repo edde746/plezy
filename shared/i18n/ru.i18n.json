@@ -1385,7 +1385,8 @@
     "downloads": "Загрузки",
     "downloadsTab": "Загрузки",
     "liveTv": "Прямой эфир",
-    "explore": "Обзор"
+    "explore": "Обзор",
+    "profileMenu": "${name}, меню профиля"
   },
   "explore": {
     "title": "Обзор",

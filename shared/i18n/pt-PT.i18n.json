@@ -1375,7 +1375,8 @@
     "downloads": "Transferências",
     "downloadsTab": "Transferências",
     "liveTv": "TV em direto",
-    "explore": "Explorar"
+    "explore": "Explorar",
+    "profileMenu": "${name}, menu do perfil"
   },
   "explore": {
     "title": "Explorar",

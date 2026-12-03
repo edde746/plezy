@@ -1375,7 +1375,8 @@
     "downloads": "Yükləmələr",
     "downloadsTab": "Yükləmələr",
     "liveTv": "Canlı TV",
-    "explore": "Kəşf et"
+    "explore": "Kəşf et",
+    "profileMenu": "${name}, profil menyusu"
   },
   "explore": {
     "title": "Kəşf et",

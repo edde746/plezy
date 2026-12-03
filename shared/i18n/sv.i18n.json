@@ -1375,7 +1375,8 @@
     "downloads": "Nedladdningar",
     "downloadsTab": "Nedladdningar",
     "liveTv": "Live-TV",
-    "explore": "Utforska"
+    "explore": "Utforska",
+    "profileMenu": "${name}, profilmeny"
   },
   "explore": {
     "title": "Utforska",

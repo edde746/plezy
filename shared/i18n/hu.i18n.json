@@ -1375,7 +1375,8 @@
     "downloads": "Letöltések",
     "downloadsTab": "Letöltések",
     "liveTv": "Élő TV",
-    "explore": "Böngészés"
+    "explore": "Böngészés",
+    "profileMenu": "${name}, profilmenü"
   },
   "explore": {
     "title": "Böngészés",

@@ -1375,7 +1375,8 @@
     "downloads": "Yuklamalar",
     "downloadsTab": "Yuklamalar",
     "liveTv": "Jonli TV",
-    "explore": "Kashf qilish"
+    "explore": "Kashf qilish",
+    "profileMenu": "${name}, profil menyusi"
   },
   "explore": {
     "title": "Kashf qilish",

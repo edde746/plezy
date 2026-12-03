@@ -1375,7 +1375,8 @@
     "downloads": "İndirmeler",
     "downloadsTab": "İndirmeler",
     "liveTv": "Canlı TV",
-    "explore": "Keşfet"
+    "explore": "Keşfet",
+    "profileMenu": "${name}, profil menüsü"
   },
   "explore": {
     "title": "Keşfet",
