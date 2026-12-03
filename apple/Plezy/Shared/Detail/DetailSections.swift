@@ -882,7 +882,7 @@ struct DetailCastCard: View {
         let width = max(self.width, ceil(wordWidth))
         VStack(alignment: .center, spacing: PosterCard.captionGap) {
             Button(action: action) {
-                RemoteImage(artwork: member.image) { failed in
+                RemoteImage(artwork: member.image, size: CGSize(width: width, height: width)) { failed in
                     if failed { ArtworkPlaceholder(kind: .person) }
                 }
                 .frame(width: width, height: width)
