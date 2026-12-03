@@ -259,6 +259,10 @@ class ExoPlayerCore(private val activity: Activity) :
   private var audioDownmixCenterBoostDb: Int = 0
   private var audioDownmixNormalize: Boolean = true
   private val audioNormalization = AudioNormalizationEffect(::emitLog)
+
+  // The live AudioTrack the normalization effect may attach to; null until the
+  // current item's first track is up. See AudioNormalizationAttachPolicy.
+  private var normalizationOutput: AudioNormalizationAttachPolicy.Output? = null
   private var pendingAudioRendererBounce: Boolean = false
   private val audioBounceTimeout = Runnable { completeAudioRendererBounce("audio renderer bounce timeout") }
   private var lastSeekable: Boolean? = null
@@ -1566,6 +1570,7 @@ class ExoPlayerCore(private val activity: Activity) :
     pendingPlayWhenReady = savedPlayWhenReady
     audioDecoderInitName = null
     lastAudioTrackConfig = null
+    resetNormalizationOutput()
     lastAudioRecoveryAction = actions.joinToString(",")
     lastAudioRecoveryReason = reason
 
@@ -2988,14 +2993,21 @@ class ExoPlayerCore(private val activity: Activity) :
           updateTunnelingState("encoded passthrough output initialized", forceSelector = true)
         }
       }
-      // Re-key the normalization effect to the actual output channel count
-      // (DynamicsProcessing parameters are per-channel).
-      if (audioNormalizationEnabled) attachNormalizationEffect()
+      // Attach (or re-key to the actual output channel count, since
+      // DynamicsProcessing parameters are per-channel) only now that a track
+      // is live; see AudioNormalizationAttachPolicy.
+      normalizationOutput = AudioNormalizationAttachPolicy.Output(
+        encoding = audioTrackConfig.encoding,
+        channelConfig = audioTrackConfig.channelConfig,
+        tunneling = audioTrackConfig.tunneling,
+        offload = audioTrackConfig.offload
+      )
+      syncNormalizationEffect()
     }
 
     override fun onAudioSessionIdChanged(eventTime: AnalyticsListener.EventTime, audioSessionId: Int) {
       emitLog("debug", "audio", "Audio session id: $audioSessionId")
-      if (audioNormalizationEnabled) attachNormalizationEffect()
+      syncNormalizationEffect()
     }
 
     override fun onAudioTrackReleased(
@@ -3427,6 +3439,8 @@ class ExoPlayerCore(private val activity: Activity) :
     decoderInitName = null
     audioDecoderInitName = null
     lastAudioTrackConfig = null
+    // The next item's AudioTrack must not be built into this item's effect chain.
+    resetNormalizationOutput()
     lastAudioSinkError = null
     audioRecoveryAttempts = 0
     lastAudioRecoveryAction = null
@@ -3563,7 +3577,9 @@ class ExoPlayerCore(private val activity: Activity) :
     audioNormalizationEnabled = enabled
     persistRuntimePlaybackDiagnostics(decoderName = audioDecoderInitName)
     emitLog("info", "audio-normalization", "Loudness normalization ${if (enabled) "enabled" else "disabled"}")
-    if (enabled) attachNormalizationEffect() else audioNormalization.release()
+    // On a live decoded-PCM track this attaches right away; otherwise the
+    // effect waits for the AudioTrack the bounce or tunneling flip below builds.
+    syncNormalizationEffect()
 
     if (exoPlayer == null) return
     // A selector-parameter change only re-inits the audio renderer when the
@@ -3652,14 +3668,26 @@ class ExoPlayerCore(private val activity: Activity) :
     }
   }
 
-  private fun attachNormalizationEffect() {
+  // Never attach to a session without a live decoded-PCM AudioTrack: an effect
+  // created first (the session id exists before the first track) made playback
+  // that started with normalization on run audio behind video, while toggling
+  // it on mid-playback, which attaches to the running track, stayed in sync.
+  private fun syncNormalizationEffect() {
+    val channels = AudioNormalizationAttachPolicy.attachChannels(audioNormalizationEnabled, normalizationOutput)
     val sessionId = exoPlayer?.audioSessionId ?: C.AUDIO_SESSION_ID_UNSET
-    if (sessionId == C.AUDIO_SESSION_ID_UNSET) {
-      emitLog("debug", "audio-normalization", "Audio session id not ready; attach deferred")
-      return // onAudioSessionIdChanged re-attaches
+    if (channels == null || sessionId == C.AUDIO_SESSION_ID_UNSET) {
+      if (audioNormalization.isActive) audioNormalization.release()
+      if (audioNormalizationEnabled) {
+        emitLog("debug", "audio-normalization", "Attach deferred until a decoded PCM AudioTrack is up")
+      }
+      return
     }
-    val channels = lastAudioTrackConfig?.channelConfig?.let { Integer.bitCount(it) }
     audioNormalization.attach(sessionId, channels)
+  }
+
+  private fun resetNormalizationOutput() {
+    normalizationOutput = null
+    audioNormalization.release()
   }
 
   // Two-phase audio renderer bounce: disable, wait for the playback thread to
@@ -4358,7 +4386,7 @@ class ExoPlayerCore(private val activity: Activity) :
     audioFocusManager?.release()
     audioFocusManager = null
 
-    audioNormalization.release()
+    resetNormalizationOutput()
     pendingAudioRendererBounce = false
 
     decoderInitName = null
