@@ -607,7 +607,9 @@ final class ShellChromeTests: PlezyUITestCase {
     }
 
     /// A destination of the chrome picked: its tab, or its row in the Mac's sidebar; Settings on iPhone and the Mac from
-    /// the profile's menu. On iPhone Search's keyboard covers the tab bar: dragged away first.
+    /// the profile's menu. On iPhone Search's keyboard covers the tab bar: dragged away first. On iPad, Search's field
+    /// takes the focus as it shows and the keyboard comes up, so XCTest stops waiting for the app's animations from then
+    /// on (`waitForAnimations`).
     private func pick(_ id: String) {
         #if os(macOS)
         if id == "nav.settings" {
@@ -629,6 +631,7 @@ final class ShellChromeTests: PlezyUITestCase {
             sleep(1)
             return
         }
+        if id == "nav.search", UIDevice.current.userInterfaceIdiom == .pad { waitForAnimations(false) }
         #endif
         hit(element(id))
     }

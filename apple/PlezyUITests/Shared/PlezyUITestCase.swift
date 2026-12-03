@@ -185,8 +185,10 @@ class PlezyUITestCase: XCTestCase {
     /// And off once the iPad has turned (`turn(to:)`): in the turn's animations, now and then one gets
     /// `animationDidStart:` twice and `animationDidStop:finished:` once (a scroll edge effect's, the floating tab bar's,
     /// the sidebar's scroll indicator's, a different one each time), so XCTest counts one animation running for good
-    /// though none is. Each test launches the app anew, so this lasts the test. A launch's tests wait for what they need
-    /// themselves.
+    /// though none is. The keyboard's coming up on iPad does the same now and then (a scrolled screen's scroll edge
+    /// effect's, the keyboard's own placeholder view's), so it's off too once a tab that shows the keyboard is picked
+    /// (Search, in ShellChromeTests). Each test launches the app anew, so this lasts the test. A launch's tests wait for
+    /// what they need themselves.
     func waitForAnimations(_ wait: Bool) {
         let setter = NSSelectorFromString("setIdleAnimationWaitEnabled:")
         guard app.responds(to: setter) else {
