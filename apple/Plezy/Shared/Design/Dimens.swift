@@ -51,6 +51,9 @@ struct Dimens: Sendable {
     /// On TV and the Mac, the widest a grid's poster is at the middle density (nil elsewhere): these grids round their
     /// columns up under a most width instead of fitting columns of at least `posterWidth` (`grid`).
     var gridPosterMaxWidth: CGFloat?
+    /// Force TV mode on an iPhone, an iPad or the Mac: the device's own poster widths (`posterWidth`,
+    /// `gridPosterMaxWidth`), which its grids size from (`grid`).
+    var devicePosters: (width: CGFloat, max: CGFloat?)?
     /// The widths of a row's cards (`cardWidth`), set for each page (`rows(width:appearance:)`).
     private var rowCards = RowCards()
 
@@ -101,7 +104,17 @@ struct Dimens: Sendable {
         let available = max(width, 0)
         let fewest = shape == .wide ? 2 : 1
         let columns: Int
-        if let poster = gridPosterMaxWidth {
+        if let own = devicePosters {
+            var device = self
+            device.posterWidth = own.width
+            device.gridPosterMaxWidth = own.max
+            device.devicePosters = nil
+            device.rowCards = RowCards()
+            let cells = device.grid(width: width, shape: shape, appearance: appearance)
+            // Wide cards as many across as on the device; posters and squares as many as are each at least 1.2 times
+            // the device's own, so they read from across a room.
+            columns = shape == .wide ? cells.columns : max(Int((available + gutter) / (cells.cell * 1.2 + gutter)), 1)
+        } else if let poster = gridPosterMaxWidth {
             let most = poster * (2 + density / 2) / 3 * (shape == .wide ? 1.9 : 1)
             columns = max(Int((available / (most + gutter)).rounded(.up)), fewest)
         } else {
@@ -128,6 +141,16 @@ struct Dimens: Sendable {
         return GridCells(columns: columns, cell: cell, spacing: gutter, titleGap: titleGap, titleLines: titleLines)
     }
 
+    /// The dimens of `formFactor`'s layout on a device whose own is `device`: Force TV mode on an iPhone, an iPad or
+    /// the Mac (a TV layout on a device that isn't one) sizes its grids from the device's own (`devicePosters`).
+    static func of(_ formFactor: FormFactor, device: FormFactor) -> Dimens {
+        guard formFactor == .tv, device != .tv else { return of(formFactor) }
+        let own = of(device)
+        var dimens = of(.tv)
+        dimens.devicePosters = (own.posterWidth, own.gridPosterMaxWidth)
+        return dimens
+    }
+
     static func of(_ formFactor: FormFactor) -> Dimens {
         switch formFactor {
         case .tv:
@@ -138,10 +161,11 @@ struct Dimens: Sendable {
                 contentMaxWidth: 1400, qrSize: 420, pinKey: 110, avatar: 200, unit: 2, gridPosterMaxWidth: 240
             )
             #else
-            // Force TV mode on iPad or the Mac: the TV's layout inside the window's padding.
+            // Force TV mode on an iPhone, an iPad or the Mac: the TV's layout inside the window's padding, its grids
+            // the device's own (`of(_:device:)`).
             return Dimens(
                 screenPadding: 24, gutter: 16, sectionSpacing: 20, headingGap: 12, focusRoom: 12, posterWidth: 150,
-                contentMaxWidth: 1200, qrSize: 320, pinKey: 80, avatar: 120, gridPosterMaxWidth: 120
+                contentMaxWidth: 1200, qrSize: 320, pinKey: 80, avatar: 120
             )
             #endif
         case .compact:
@@ -257,14 +281,15 @@ private struct FormFactorEnvironment: ViewModifier {
 
     func body(content: Content) -> some View {
         #if os(tvOS)
-        let formFactor = FormFactor.tv
+        let device = FormFactor.tv
         #elseif os(macOS)
-        let formFactor = tv ? FormFactor.tv : .regular
+        let device = FormFactor.regular
         #else
-        let formFactor = tv ? FormFactor.tv : FormFactor.current(horizontalSizeClass)
+        let device = FormFactor.current(horizontalSizeClass)
         #endif
+        let formFactor = tv ? FormFactor.tv : device
         return content
             .environment(\.formFactor, formFactor)
-            .environment(\.dimens, .of(formFactor))
+            .environment(\.dimens, .of(formFactor, device: device))
     }
 }

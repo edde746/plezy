@@ -378,16 +378,17 @@ final class ShellScreens: PlezyUITestCase {
         XCTAssertTrue(loaded, "the library picked after a Live TV launch shows its items")
     }
 
-    /// Force TV mode lays Home out as a TV's (larger cards): at the launch, and at once when Settings › General's switch
-    /// turns it on while the app runs, as it does at the launch.
+    /// Force TV mode lays Home out as a TV's (larger posters, wide cards as many across as without it): at the launch,
+    /// and at once when Settings › General's switch turns it on while the app runs, as it does at the launch.
     func testForceTv() {
         open("home", screen: "home.screen", settings: ["theme_mode=oled", "force_tv_mode=true"])
         shot("mac home force tv oled")
-        let tv = firstCardWidth()
+        let tv = (poster: firstCardWidth(poster: true), wide: firstCardWidth(poster: false))
 
         open("home", screen: "home.screen", settings: ["theme_mode=oled"])
-        let regular = firstCardWidth()
-        XCTAssertGreaterThan(tv, regular + 10, "a Force TV launch's cards are larger")
+        let regular = (poster: firstCardWidth(poster: true), wide: firstCardWidth(poster: false))
+        XCTAssertGreaterThan(tv.poster, regular.poster * 1.15, "a Force TV launch's posters are larger")
+        XCTAssertLessThanOrEqual(tv.wide, tv.poster * 2 + 20, "a Force TV launch's wide cards are at most two posters wide")
         pickSettings()
         require("settings.row.general", timeout: 20, "Settings → General").click()
         let force = require("settings.row.force_tv_mode", timeout: 20, "Force TV mode")
@@ -398,15 +399,19 @@ final class ShellScreens: PlezyUITestCase {
         require("home.screen", timeout: 20, "Home again")
         Thread.sleep(forTimeInterval: 3)
         shot("mac home force tv switched on live oled")
-        XCTAssertEqual(firstCardWidth(), tv, accuracy: 1, "switched on while running, Home lays out as at a Force TV launch")
+        XCTAssertEqual(firstCardWidth(poster: true), tv.poster, accuracy: 1, "switched on while running, Home lays out as at a Force TV launch")
     }
 
-    /// The width of Home's first card (Continue Watching's).
-    private func firstCardWidth() -> CGFloat {
-        let card = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND NOT identifier ENDSWITH '.menu'")).firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 30), "Home's first card")
-        return card.frame.width
+    /// The width of Home's first poster card, taller than wide, or of its first wide card (Continue Watching's).
+    private func firstCardWidth(poster: Bool) -> CGFloat {
+        let cards = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND NOT identifier ENDSWITH '.menu'"))
+        XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 30), "Home's first card")
+        // Lets the rows below Continue Watching lay out their cards.
+        Thread.sleep(forTimeInterval: 2)
+        let frame = cards.allElementsBoundByIndex.map(\.frame).first { !$0.isEmpty && ($0.height > $0.width) == poster }
+        XCTAssertNotNil(frame, poster ? "Home's first poster card" : "Home's first wide card")
+        return frame?.width ?? 0
     }
 
     func testOverlays() {

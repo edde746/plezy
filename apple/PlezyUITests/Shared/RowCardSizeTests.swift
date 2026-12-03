@@ -27,8 +27,12 @@ final class RowCardSizeTests: PlezyUITestCase {
 
     func testRowCardsAreTheGridsCardsAtTheMostCompactDensity() { check(density: 1) }
 
-    private func check(density: Int) {
-        launch("home", density: density)
+    #if os(macOS)
+    func testRowCardsAreTheGridsCardsInForceTvMode() { check(density: 3, settings: ["force_tv_mode=true"]) }
+    #endif
+
+    private func check(density: Int, settings: [String] = []) {
+        launch("home", density: density, settings: settings)
         require("home.screen", timeout: 60, "Home")
         var rows: [String: CGFloat] = [:]
         // The window each launch has: the rows and the grids compare in windows of one size.
@@ -46,7 +50,7 @@ final class RowCardSizeTests: PlezyUITestCase {
         }
 
         app.terminate()
-        launch("libraries", density: density)
+        launch("libraries", density: density, settings: settings)
         require("libraries.screen", timeout: 60, "Libraries")
         let steps = LibrarySteps(test: self)
         for library in Self.libraries {
@@ -74,8 +78,8 @@ final class RowCardSizeTests: PlezyUITestCase {
         app.windows.firstMatch.exists ? app.windows.firstMatch.frame.width : app.frame.width
     }
 
-    private func launch(_ destination: String, density: Int) {
-        launchDev(settings: ["library_density=\(density)"], arguments: ["--dev-server", Self.server, "--dev-open", destination])
+    private func launch(_ destination: String, density: Int, settings: [String]) {
+        launchDev(settings: ["library_density=\(density)"] + settings, arguments: ["--dev-server", Self.server, "--dev-open", destination])
     }
 
     private func cards(of root: XCUIElement) -> XCUIElementQuery {

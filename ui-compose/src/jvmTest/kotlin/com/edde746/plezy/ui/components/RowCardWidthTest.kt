@@ -61,8 +61,29 @@ class RowCardWidthTest {
         }
     }
 
-    /** The width of a row's first card and of a grid's first card of [shape] at [density] in a [formFactor] [window]. */
-    private fun widths(formFactor: FormFactor, window: DpSize, density: Int, shape: CardShape): Pair<Dp, Dp> {
+    @Test
+    fun forceTvPostersAreLargerThanTheDevicesOwnAndItsWideCardsAtMostTwoPosters() {
+        val windows = listOf(FormFactor.HANDHELD to DpSize(412.dp, 860.dp), FormFactor.HANDHELD to DpSize(800.dp, 1280.dp), FormFactor.DESKTOP to DpSize(1280.dp, 720.dp))
+        for ((device, window) in windows) {
+            for (density in listOf(1, 3, 5)) {
+                for (shape in listOf(CardShape.POSTER, CardShape.SQUARE)) {
+                    val own = widths(device, window, density, shape).first
+                    val (row, grid) = widths(FormFactor.TV, window, density, shape, device)
+                    assertTrue(row > own && abs((row - grid).value) <= 1f, "$device ${window.width} density $density $shape: Force TV's row card $row, grid card $grid, the device's own $own")
+                }
+                val poster = widths(FormFactor.TV, window, density, CardShape.POSTER, device).first
+                val (wide, grid) = widths(FormFactor.TV, window, density, CardShape.WIDE, device)
+                // Two posters and the TV's 16 dp gap between them.
+                assertTrue(wide <= poster * 2 + 17.dp && abs((wide - grid).value) <= 1f, "$device ${window.width} density $density: Force TV's wide card $wide, grid card $grid, its poster $poster")
+            }
+        }
+    }
+
+    /**
+     * The width of a row's first card and of a grid's first card of [shape] at [density] in a [formFactor] [window], on a
+     * [device] of its own form factor (another in Force TV mode).
+     */
+    private fun widths(formFactor: FormFactor, window: DpSize, density: Int, shape: CardShape, device: FormFactor = formFactor): Pair<Dp, Dp> {
         var widths = 0.dp to 0.dp
         runComposeUiTest {
             val appearance = Appearance.of(AppearanceSettings(libraryDensity = density), formFactor, supporterUnlocked = false)
@@ -71,7 +92,7 @@ class RowCardWidthTest {
             setContent {
                 PlezyTheme {
                     Box(Modifier.requiredSize(window)) {
-                        AdaptiveLayout(formFactor) {
+                        AdaptiveLayout(formFactor, device = device) {
                             CompositionLocalProvider(LocalAppearance provides appearance) {
                                 Column {
                                     ShelfRow("Row", row, key = { it.id }) { _, card -> PosterCard(card, onClick = {}, shape = shape) }

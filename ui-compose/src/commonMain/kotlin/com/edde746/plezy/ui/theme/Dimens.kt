@@ -35,6 +35,8 @@ import kotlin.math.ceil
  *   ([com.edde746.plezy.ui.components.contentColumn]).
  * @param gridRoundsUp on TV and desktop, grids round their columns up under a most width instead of fitting columns of
  *   at least a width, which fills a big screen with larger cards.
+ * @param device in Force TV mode on a device that isn't a TV, the device's own tokens, which its grids size from
+ *   ([gridColumns]).
  */
 @Immutable
 data class PlezyDimens(
@@ -52,6 +54,7 @@ data class PlezyDimens(
     val focusRing: Dp,
     val contentMaxWidth: Dp,
     val gridRoundsUp: Boolean = false,
+    val device: PlezyDimens? = null,
 ) {
     /** Whether focused elements grow (TV). */
     val focusGrows: Boolean get() = controlFocusScale > 1f
@@ -62,9 +65,16 @@ data class PlezyDimens(
      * fit, each at least [posterWidth] at the middle setting, from 20 % narrower to 20 % wider (a square card 1.2
      * posters, a wide one 1.9). With [gridRoundsUp] as few as keep each at most [posterWidth] at the middle setting,
      * from a third narrower to a third wider (a square card as wide as a poster, a wide one 1.9 times). Wide cards
-     * stand at least two across: one would take the whole width.
+     * stand at least two across: one would take the whole width. With [device] (Force TV mode on a device that isn't a
+     * TV), wide cards stand as many across as in the device's own grid and posters and squares as many as are each at
+     * least 1.2 times the device's own, so they read from across a room.
      */
     fun gridColumns(shape: CardShape, density: Int, width: Dp): Int {
+        device?.let { own ->
+            if (shape == CardShape.WIDE) return own.gridColumns(shape, density, width)
+            val least = own.cardWidth(shape, density, width) * 1.2f
+            return ((width + gutter) / (least + gutter)).toInt().coerceAtLeast(1)
+        }
         val factor = densityFactor(density).toFloat()
         val columns = if (gridRoundsUp) {
             val most = posterWidth * (2f / 3f + 2f / 3f * factor) * (if (shape == CardShape.WIDE) 1.9f else 1f)
@@ -91,7 +101,17 @@ data class PlezyDimens(
     }
 
     companion object {
-        fun of(layout: WindowLayout): PlezyDimens = when {
+        /**
+         * The tokens for [layout] on [device], the form factor the device itself has. A TV layout on a handheld or a
+         * desktop (Force TV mode) sizes its grids from the device's own ([PlezyDimens.device]).
+         */
+        fun of(layout: WindowLayout, device: FormFactor = layout.formFactor): PlezyDimens {
+            if (layout.formFactor != FormFactor.TV || device == FormFactor.TV) return own(layout)
+            return own(layout).copy(device = own(WindowLayout(device, layout.widthClass)))
+        }
+
+        /** The tokens of [layout]'s own form factor. */
+        private fun own(layout: WindowLayout): PlezyDimens = when {
             layout.formFactor == FormFactor.TV -> PlezyDimens(
                 screenPadding = 48.dp, gutter = 16.dp, sectionSpacing = 24.dp, shelfHeaderGap = 6.dp, posterWidth = 105.dp,
                 sectionTitleSize = 22.sp, chipHeight = 40.dp, controlHeight = 48.dp, iconButtonSize = 48.dp,
