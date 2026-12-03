@@ -64,6 +64,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -468,20 +469,21 @@ internal fun ScrollEdgeScrim(shown: () -> Boolean, height: Dp, modifier: Modifie
 fun Modifier.scrollEdge(shown: () -> Boolean): Modifier {
     val current by rememberUpdatedState(shown)
     val scrolled by remember { derivedStateOf { current() } }
-    val alpha by animateFloatAsState(if (scrolled) 1f else 0f, tween(160), label = "scrollEdge")
+    val alpha = animateFloatAsState(if (scrolled) 1f else 0f, tween(160), label = "scrollEdge")
     val background = PlezyColors.Background
     val inset = LocalSideNavigation.current?.inset ?: 0.dp
-    return drawBehind {
-        if (alpha == 0f) return@drawBehind
+    return drawWithCache {
         val height = size.height + ScrimFade.toPx()
         val stops = arrayOf(0f to background) + fadeStops(background, size.height / height, 1f, from = 1f)
+        val brush = Brush.verticalGradient(*stops, startY = 0f, endY = height)
         val reach = inset.toPx()
-        drawRect(
-            Brush.verticalGradient(*stops, startY = 0f, endY = height),
-            topLeft = Offset(if (layoutDirection == LayoutDirection.Rtl) 0f else -reach, 0f),
-            size = Size(size.width + reach, height),
-            alpha = alpha,
-        )
+        val topLeft = Offset(if (layoutDirection == LayoutDirection.Rtl) 0f else -reach, 0f)
+        val rectSize = Size(size.width + reach, height)
+        onDrawBehind {
+            val currentAlpha = alpha.value
+            if (currentAlpha == 0f) return@onDrawBehind
+            drawRect(brush, topLeft = topLeft, size = rectSize, alpha = currentAlpha)
+        }
     }
 }
 

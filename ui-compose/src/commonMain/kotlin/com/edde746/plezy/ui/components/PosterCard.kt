@@ -47,11 +47,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -337,13 +336,14 @@ private fun ScrollingCardLabel(lines: List<LabelLine>, text: CardText) {
 
 /** Fades out the first and last [MARQUEE_FADE] of a scrolling title's line: where its text leaves and comes back. */
 private fun Modifier.marqueeEdges(): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
+    .drawWithCache {
+        if (size.width <= 0f) return@drawWithCache onDrawWithContent { drawContent() }
         val fade = (MARQUEE_FADE.toPx() / size.width).coerceAtMost(0.5f)
-        drawRect(
-            Brush.horizontalGradient(0f to Color.Transparent, fade to Color.Black, 1f - fade to Color.Black, 1f to Color.Transparent),
-            blendMode = BlendMode.DstIn,
-        )
+        val brush = Brush.horizontalGradient(0f to Color.Transparent, fade to Color.Black, 1f - fade to Color.Black, 1f to Color.Transparent)
+        onDrawWithContent {
+            drawContent()
+            drawRect(brush, blendMode = BlendMode.DstIn)
+        }
     }
 
 /** How long a focused card's cut short title holds still before it scrolls ([ScrollingCardLabel]). */
@@ -493,23 +493,30 @@ fun ArtworkProgress(progress: Float, modifier: Modifier = Modifier) {
     val barHeight = if (tv) 6.dp else 4.dp
     val inset = if (tv) 10.dp else 8.dp
     Spacer(
-        modifier.drawBehind {
+        modifier.drawWithCache {
             val scrimTop = size.height * 0.7f
-            drawRect(
-                Brush.verticalGradient(listOf(Color.Transparent, PlezyColors.ArtworkScrim), startY = scrimTop, endY = size.height),
-                topLeft = Offset(0f, scrimTop),
-                size = Size(size.width, size.height - scrimTop),
-            )
+private val ArtworkScrimColors = listOf(Color.Transparent, PlezyColors.ArtworkScrim)
+
+            val scrimBrush = Brush.verticalGradient(ArtworkScrimColors, startY = scrimTop, endY = size.height)
+            val scrimOrigin = Offset(0f, scrimTop)
+            val scrimSize = Size(size.width, size.height - scrimTop)
             val bar = barHeight.toPx()
-            val track = Size((size.width - inset.toPx() * 2).coerceAtLeast(0f), bar)
-            val origin = Offset(inset.toPx(), size.height - inset.toPx() - bar)
+            val insetPx = inset.toPx()
+            val track = Size((size.width - insetPx * 2).coerceAtLeast(0f), bar)
+            val origin = Offset(insetPx, size.height - insetPx - bar)
             val radius = CornerRadius(bar / 2)
-            drawRoundRect(PlezyColors.ArtworkProgressTrack, origin, track, radius)
-            // A started item shows at least a round dot.
-            if (watched > 0f) {
-                val fill = minOf(maxOf(track.width * watched, bar), track.width)
-                val start = if (layoutDirection == LayoutDirection.Rtl) origin.x + track.width - fill else origin.x
-                drawRoundRect(PlezyColors.ArtworkProgressFill, Offset(start, origin.y), Size(fill, bar), radius)
+            val fillWidth = if (watched > 0f) minOf(maxOf(track.width * watched, bar), track.width) else 0f
+            val fillOrigin = if (fillWidth > 0f) {
+                Offset(if (layoutDirection == LayoutDirection.Rtl) origin.x + track.width - fillWidth else origin.x, origin.y)
+            } else {
+                Offset.Zero
+            }
+            val fillSize = Size(fillWidth, bar)
+            onDrawBehind {
+                drawRect(scrimBrush, topLeft = scrimOrigin, size = scrimSize)
+                drawRoundRect(PlezyColors.ArtworkProgressTrack, origin, track, radius)
+                // A started item shows at least a round dot.
+                if (fillWidth > 0f) drawRoundRect(PlezyColors.ArtworkProgressFill, fillOrigin, fillSize, radius)
             }
         },
     )
