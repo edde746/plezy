@@ -49,8 +49,11 @@ struct GuideView: View {
     @Environment(\.formFactor) private var formFactor
     @Environment(\.screenSides) private var sides
     @FocusState private var focus: GuideFocusKey?
-    /// How far the grid is scrolled, in points.
-    @State private var scrolled = CGPoint.zero
+    /// How far the grid is scrolled sideways, in points: the held channel column, the ruler and the day pill follow it.
+    @State private var scrolledX: CGFloat = 0
+    /// How far the grid is scrolled down, read only by a scroll the store asks for: kept where a change doesn't draw
+    /// the guide again, as nothing drawn follows it.
+    @State private var scrollPosition = GuideScrollY()
     /// The grid's visible area, in points.
     @State private var viewport = CGSize.zero
     /// A scroll the store asked for before the grid was measured.
@@ -191,7 +194,10 @@ struct GuideView: View {
                 .onGeometryChange(for: CGPoint.self) { geometry in
                     let frame = geometry.frame(in: .scrollView)
                     return CGPoint(x: max(0, -frame.minX).rounded(), y: max(0, -frame.minY).rounded())
-                } action: { scrolled = $0 }
+                } action: { offset in
+                    scrollPosition.y = offset.y
+                    if scrolledX != offset.x { scrolledX = offset.x }
+                }
                 .id(Self.contentId)
             }
             .scrollIndicators(.hidden)
@@ -213,13 +219,13 @@ struct GuideView: View {
                 }
             }
             // The store names what is in view (the day pill and the time beside it).
-            .onChange(of: scrolled.x) { reportView() }
+            .onChange(of: scrolledX) { reportView() }
             .onChange(of: viewport.width) { reportView() }
             #if os(tvOS)
             // The focus engine counts a block under the channel column held over the airings (one begun before the time
             // shown) as in view: the time scrolls back to its start, so the focused block shows whole.
             .onChange(of: focus) { _, key in
-                guard case .program(_, let left) = key, left < Double(scrolled.x / unit) else { return }
+                guard case .program(_, let left) = key, left < Double(scrolledX / unit) else { return }
                 perform(GuideScroll(id: 0, rowTop: nil, horizontal: GuideHorizontalScrollToProgram(left: left)), proxy: proxy)
             }
             #endif
@@ -255,14 +261,14 @@ struct GuideView: View {
                     .frame(maxHeight: .infinity, alignment: .leading)
                     .layoutValue(
                         key: TimeSpan.self,
-                        value: TimeSpan(x: channelWidth + mark.left * unit, width: layout.SLOT_WIDTH * unit, held: scrolled.x + channelWidth, next: next)
+                        value: TimeSpan(x: channelWidth + mark.left * unit, width: layout.SLOT_WIDTH * unit, held: scrolledX + channelWidth, next: next)
                     )
             }
             // Its background reaches back to the content's leading edge: what has scrolled past the column never shows
             // in the margin before it (Apple TV's grid draws past its leading edge).
             Palette.background
-                .padding(.leading, -scrolled.x)
-                .layoutValue(key: TimeSpan.self, value: TimeSpan(x: scrolled.x, width: channelWidth))
+                .padding(.leading, -scrolledX)
+                .layoutValue(key: TimeSpan.self, value: TimeSpan(x: scrolledX, width: channelWidth))
         }
         .frame(width: (layout.CHANNEL_COLUMN_WIDTH + layout.GRID_WIDTH) * unit, height: layout.TIME_HEADER_HEIGHT * unit)
         .background(Palette.background)
@@ -280,7 +286,7 @@ struct GuideView: View {
                 .lineLimit(1)
                 .padding(.leading, 8 * unit)
                 .frame(maxHeight: .infinity, alignment: .leading)
-                .layoutValue(key: TimeSpan.self, value: TimeSpan(x: scrolled.x, width: 2 * layout.SLOT_WIDTH * unit))
+                .layoutValue(key: TimeSpan.self, value: TimeSpan(x: scrolledX, width: 2 * layout.SLOT_WIDTH * unit))
         }
         .frame(width: (layout.CHANNEL_COLUMN_WIDTH + layout.GRID_WIDTH) * unit, height: header.height * unit)
         .accessibilityAddTraits(.isHeader)
@@ -300,7 +306,7 @@ struct GuideView: View {
                     .foregroundStyle(Palette.onSurfaceVariant)
                     .padding(.leading, 12 * unit)
                     .frame(maxHeight: .infinity, alignment: .leading)
-                    .layoutValue(key: TimeSpan.self, value: TimeSpan(x: scrolled.x + channelWidth, width: 2 * layout.SLOT_WIDTH * unit))
+                    .layoutValue(key: TimeSpan.self, value: TimeSpan(x: scrolledX + channelWidth, width: 2 * layout.SLOT_WIDTH * unit))
             }
             ForEach(Array(row.programs.enumerated()), id: \.offset) { index, cell in
                 GuideProgramButton(
@@ -317,7 +323,7 @@ struct GuideView: View {
                 // An airing that starts under the held channel cell overlaps it, so the focus engine finds nothing to
                 // its left: Left goes to the channel.
                 .onMoveCommand { direction in
-                    if direction == .left, channelWidth + cell.left * unit < scrolled.x + channelWidth + gap {
+                    if direction == .left, channelWidth + cell.left * unit < scrolledX + channelWidth + gap {
                         focus = .channel(row.channelIndex)
                     }
                 }
@@ -334,8 +340,8 @@ struct GuideView: View {
             .focused($focus, equals: .channel(row.channelIndex))
             .padding(.trailing, gap)
             // Back to the content's leading edge, as the ruler's corner.
-            .background(Palette.background.padding(.leading, -scrolled.x))
-            .layoutValue(key: TimeSpan.self, value: TimeSpan(x: scrolled.x, width: channelWidth))
+            .background(Palette.background.padding(.leading, -scrolledX))
+            .layoutValue(key: TimeSpan.self, value: TimeSpan(x: scrolledX, width: channelWidth))
         }
         .padding(.bottom, gap)
         .frame(width: (layout.CHANNEL_COLUMN_WIDTH + layout.GRID_WIDTH) * unit, height: row.height * unit, alignment: .topLeading)
@@ -363,7 +369,7 @@ struct GuideView: View {
     /// block shows too little of itself for its text.
     private func textInset(_ cell: GuideProgramCell) -> CGFloat? {
         let unit = dimens.unit
-        let inset = GuideLayoutKt.guideBlockTextInset(left: cell.left, width: cell.width, scrollOffset: Double(scrolled.x / unit), gap: Self.gap)
+        let inset = GuideLayoutKt.guideBlockTextInset(left: cell.left, width: cell.width, scrollOffset: Double(scrolledX / unit), gap: Self.gap)
         return inset.map { CGFloat($0.doubleValue) * unit }
     }
 
@@ -371,7 +377,7 @@ struct GuideView: View {
     private func reportView() {
         guard viewport.width > 0 else { return }
         let unit = dimens.unit
-        store.setView(start: Double(scrolled.x / unit), width: Double(viewport.width / unit) - GuideLayout.shared.CHANNEL_COLUMN_WIDTH)
+        store.setView(start: Double(scrolledX / unit), width: Double(viewport.width / unit) - GuideLayout.shared.CHANNEL_COLUMN_WIDTH)
     }
 
     /// Performs a scroll the store asked for: the row into view, the time to now or to the block, in `GuideLayout`'s
@@ -383,8 +389,8 @@ struct GuideView: View {
         let maxY = Double((layout.TIME_HEADER_HEIGHT + state.contentHeight) * unit - viewport.height) / Double(unit)
         let viewWidth = Double(viewport.width / unit) - layout.CHANNEL_COLUMN_WIDTH
         let viewHeight = Double(viewport.height / unit) - layout.TIME_HEADER_HEIGHT
-        var x = Double(scrolled.x / unit)
-        var y = Double(scrolled.y / unit)
+        var x = Double(scrolledX / unit)
+        var y = Double(scrollPosition.y / unit)
         if let top = scroll.rowTop?.doubleValue,
            let target = GuideLayoutKt.guideRowScrollOffset(rowTop: top, viewportTop: y, viewportHeight: viewHeight, maxScroll: maxY)?.doubleValue {
             y = target
@@ -431,6 +437,12 @@ struct GuideView: View {
     private static let contentId = "livetv.guide.content"
     /// Between two blocks, sideways and down, in units.
     private static let gap = 4.0
+}
+
+/// The guide's scroll down, in points (`GuideView.scrollPosition`): a box SwiftUI doesn't watch.
+@MainActor
+private final class GuideScrollY {
+    var y: CGFloat = 0
 }
 
 /// When the guide gives focus to its first channel: asked for, once its rows show.
