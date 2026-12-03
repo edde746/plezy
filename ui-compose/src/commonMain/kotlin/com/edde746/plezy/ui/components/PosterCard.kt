@@ -138,7 +138,14 @@ fun PosterCard(
     val corner = if (item.placeholder.circular) CircleShape else MaterialTheme.shapes.medium
     val tv = dimens.focusGrows
     val focus = remember { mutableStateOf(false) }
-    val state = listOfNotNull(item.cardState(), position).joinToString(", ").ifEmpty { null }
+    val state = remember(item, position) {
+        val cardState = item.cardState()
+        when {
+            cardState != null && position != null -> "$cardState, $position"
+            cardState != null -> cardState
+            else -> position
+        }
+    }
     Column(modifier.width(width).then(InViewOnFocusElement(focus))) {
         CardArtwork(
             item,
@@ -433,7 +440,7 @@ private class CardLabelNode(
             top += line.textHeight
             height += line.height
         }
-        if (results.map { it.parts } != laid.map { it.parts }) invalidateDraw()
+        if (!sameParts(results, laid)) invalidateDraw()
         laid = results
         this@CardLabelNode.tops = tops
         overflows?.value = results.first().parts.first().hasVisualOverflow
@@ -477,8 +484,18 @@ private class CardLabelNode(
 /** A laid out [LabelLine]: its texts (a prefix's first), its room and the height its text takes of it. */
 private class LaidLine(val parts: List<TextLayoutResult>, val width: Int, val height: Int, val textHeight: Int)
 
+private fun sameParts(a: List<LaidLine>, b: List<LaidLine>): Boolean {
+    if (a.size != b.size) return false
+    for (i in a.indices) {
+        if (a[i].parts != b[i].parts) return false
+    }
+    return true
+}
+
 /** The reference line [Text] measures its reserved lines with. */
 private const val REFERENCE_LINE = "HHHHHHHHHH"
+
+private val ArtworkScrimColors = listOf(Color.Transparent, PlezyColors.ArtworkScrim)
 
 /**
  * How much of an item is watched, over its artwork (a poster, a thumbnail; place it with `matchParentSize()`): a
@@ -495,8 +512,6 @@ fun ArtworkProgress(progress: Float, modifier: Modifier = Modifier) {
     Spacer(
         modifier.drawWithCache {
             val scrimTop = size.height * 0.7f
-private val ArtworkScrimColors = listOf(Color.Transparent, PlezyColors.ArtworkScrim)
-
             val scrimBrush = Brush.verticalGradient(ArtworkScrimColors, startY = scrimTop, endY = size.height)
             val scrimOrigin = Offset(0f, scrimTop)
             val scrimSize = Size(size.width, size.height - scrimTop)
@@ -555,13 +570,17 @@ private fun BlankLine(style: TextStyle, lines: Int, fraction: Float, bar: Dp) {
  */
 internal fun MediaCardUi.cardState(): String? {
     val progress = progress
+    val unwatched = unwatchedLabel
+    val hasWatchState = progress != null || watched
+    // Common case (unwatched card with just a year caption and no badges): return caption directly without allocating.
+    if (!hasWatchState && unwatched == null && qualityLabels.isEmpty()) return caption
     val parts = buildList {
         caption?.let(::add)
         when {
             progress != null -> add(T.accessibility.mediaCardPartiallyWatched(percent = (progress * 100).roundToInt().toString()))
             watched -> add(T.accessibility.mediaCardWatched)
         }
-        unwatchedLabel?.let(::add)
+        unwatched?.let(::add)
         addAll(qualityLabels)
     }
     return parts.takeIf { it.isNotEmpty() }?.joinToString(", ")

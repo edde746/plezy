@@ -210,7 +210,7 @@ internal fun HomeContent(
     var keyed by rememberSaveable { mutableStateOf(false) }
     val continueWatching = state.continueWatching
     val hubs = state.hubs
-    val shelves = listOfNotNull(continueWatching) + hubs
+    val shelves = remember(continueWatching, hubs) { listOfNotNull(continueWatching) + hubs }
     val currentShelves by rememberUpdatedState(shelves)
     val firstCard = shelves.firstOrNull()?.let(::firstKey)
     val loading = state.load == LoadState.LOADING
@@ -227,10 +227,12 @@ internal fun HomeContent(
         val navigation = rememberShelfNavigation(list)
         val platformScroll = LocalBringIntoViewSpec.current
         val stayInView = remember(platformScroll) { StayInViewSpec(platformScroll) }
-        val keys = buildList {
-            if (continueWatching != null || loading) add(CONTINUE_WATCHING)
-            add(SHORTCUTS)
-            hubs.forEach { add(it.id) }
+        val keys = remember(continueWatching, loading, hubs) {
+            buildList {
+                if (continueWatching != null || loading) add(CONTINUE_WATCHING)
+                add(SHORTCUTS)
+                hubs.forEach { add(it.id) }
+            }
         }
         KeepAtTop(list, keys.first(), memory, firstCard) { key -> keys.indexOf(key).takeIf { it >= 0 } }
         val cardModifier = @Composable { hub: HubUi, card: MediaCardUi ->

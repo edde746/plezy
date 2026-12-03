@@ -32,6 +32,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.LocalPlatformContext
 import com.edde746.plezy.presentation.browse.MediaCardUi
+import com.edde746.plezy.presentation.browse.primaryArtwork
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.layout.GridLayout
 import com.edde746.plezy.presentation.theme.Appearance
@@ -107,6 +109,7 @@ fun MediaGrid(
     val reachDp = with(LocalDensity.current) { reach.toDp() }
     val gutter = with(LocalDensity.current) { dimens.gutter.toPx() }
     val direction = LocalLayoutDirection.current
+    val keepSemantics = keepsListSemantics()
     CompositionLocalProvider(LocalBringIntoViewSpec provides if (motion != null) StaysPut else platformScroll) {
         LazyVerticalGrid(
             columns = if (list) GridCells.Fixed(1) else mediaGridCells(shape, appearance),
@@ -123,7 +126,7 @@ fun MediaGrid(
             },
             horizontalArrangement = Arrangement.spacedBy(dimens.gutter),
             verticalArrangement = Arrangement.spacedBy(if (list) GroupGap else dimens.gutter),
-            modifier = modifier.fillMaxSize().then(if (motion != null) Modifier.gridMotion(motion, reach, platformScroll) else Modifier).semanticsForReaders(),
+            modifier = modifier.fillMaxSize().then(if (motion != null) Modifier.gridMotion(motion, reach, platformScroll) else Modifier).then(if (keepSemantics) Modifier else Modifier.clearAndSetSemantics {}),
         ) {
             header()
             items(
@@ -136,21 +139,21 @@ fun MediaGrid(
                     item == null -> if (list) Box(Modifier.fillMaxWidth().height(rowArtworkWidth(shape) / shape.aspectRatio + RowInset * 2)) else BlankCard(shape, Modifier.fillMaxWidth())
                     list -> MediaRow(
                         item,
-                        onClick = { onClick(item) },
+                        onClick = remember(onClick, item) { { onClick(item) } },
                         modifier = cardModifier(index, item),
                         shape = shape,
                         density = appearance.libraryDensity,
-                        onLongClick = onLongClick?.let { { it(item) } },
+                        onLongClick = remember(onLongClick, item) { onLongClick?.let { cb -> { cb(item) } } },
                     )
                     // One text measurer for every card's labels, and their reserved line heights measured once.
                     else -> CompositionLocalProvider(LocalCardText provides cardText) {
                         PosterCard(
                             item,
-                            onClick = { onClick(item) },
+                            onClick = remember(onClick, item) { { onClick(item) } },
                             modifier = (if (motion != null) Modifier.drawnNearView(motion, gutter) else Modifier).then(cardModifier(index, item)).fillMaxWidth(),
                             shape = shape,
-                            onLongClick = onLongClick?.let { { it(item) } },
-                            position = position(index, count, columns),
+                            onLongClick = remember(onLongClick, item) { onLongClick?.let { cb -> { cb(item) } } },
+                            position = if (keepSemantics) position(index, count, columns) else null,
                             titleLines = GridLayout.titleLines(appearance.libraryDensity),
                         )
                     }
@@ -267,7 +270,7 @@ private fun PrefetchPosters(grid: LazyGridState, card: (Int) -> MediaCardUi?, sh
                 Shown(last + 1..last + 2 * info.maxSpan, sized.size.width, (sized.size.width / shape.aspectRatio).toInt(), cards)
             }.collect { shown ->
                 if (shown == null || shown.width <= 0 || shown.height <= 0) return@collect
-                val ahead = shown.range.mapNotNull { shown.cards(it)?.artwork }.associateBy { it.key }
+                val ahead = shown.range.mapNotNull { shown.cards(it)?.primaryArtwork }.associateBy { it.key }
                 asked.entries.removeAll { (key, fetch) -> (key !in ahead).also { gone -> if (gone) fetch.dispose() } }
                 for ((key, artwork) in ahead) {
                     if (key !in asked) asked[key] = prefetchImage(context, artwork, display, density, shown.width, shown.height)

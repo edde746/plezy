@@ -518,11 +518,16 @@ private fun ChannelRow(state: GuideUiState, row: GuideRow.Channel, guide: GuideS
             return@Row
         }
         // Only the airings near the view (a slot of overscan each side), plus the D-pad's target; a scroll composes the
-        // row again only as an airing comes in or leaves.
-        val visible by remember(row, state.focus, state.hasFocus) {
+        // row again only as an airing comes in or leaves, and focus moving on another channel leaves this row untouched.
+        val focusedProgram = if (state.hasFocus && state.focus.zone == GuideZone.GRID && state.focus.column == GuideColumn.PROGRAM && state.focus.channelIndex == index) {
+            state.focus.program
+        } else {
+            null
+        }
+        val visible by remember(row, focusedProgram) {
             derivedStateOf {
                 row.programs.filter { cell ->
-                    state.isFocused(row, cell) ||
+                    cell.program == focusedProgram ||
                         guideBlockVisible(cell.left, cell.width, scroll.offset.toDouble(), scroll.viewport.toDouble())
                 }
             }
@@ -639,20 +644,22 @@ private fun ChannelCell(row: GuideRow.Channel, focused: Boolean, menuOpen: Boole
 private fun ProgramCell(row: GuideRow.Channel, cell: GuideProgramCell, tone: GuideCellTone, guide: GuideStore, scroll: GuideScrollState, nowOffset: Double?) {
     val index = row.channelIndex
     val program = cell.program
-    val label = listOfNotNull(cell.title, cell.subtitle, cell.timeText).joinToString(", ")
+    val label = remember(cell.title, cell.subtitle, cell.timeText) { listOfNotNull(cell.title, cell.subtitle, cell.timeText).joinToString(", ") }
     val focused = tone == GuideCellTone.FOCUSED
+    val onTap = remember(guide, index, program) { { guide.tapProgram(index, program) } }
+    val onMenu = remember(guide, index, program) { { guide.longPressProgram(index, program) } }
     PlezySurface(
-        onClick = { guide.tapProgram(index, program) },
+        onClick = onTap,
         modifier = Modifier
             .focusProperties { canFocus = false }
-            .menuGestures { guide.longPressProgram(index, program) }
+            .menuGestures(onMenu)
             .semantics { contentDescription = label }
             .then(if (cell.timing == GuideTiming.AIRING) Modifier.layoutProbe("guide.onNow.$index", reportsFocus = false) else Modifier),
         shape = MaterialTheme.shapes.small,
         color = if (tone == GuideCellTone.AIRING) PlezyColors.SurfaceHighest else PlezyColors.SurfaceHigh,
         selected = focused,
         drawnFocused = focused,
-        onLongClick = { guide.longPressProgram(index, program) },
+        onLongClick = onMenu,
         grows = false,
     ) {
         val content = LocalContentColor.current
