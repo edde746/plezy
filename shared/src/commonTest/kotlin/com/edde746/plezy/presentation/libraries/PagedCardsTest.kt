@@ -1,12 +1,15 @@
 package com.edde746.plezy.presentation.libraries
 
+import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.browse.PlaceholderKind
 import com.edde746.plezy.presentation.browse.MediaCardUi
 import com.edde746.plezy.presentation.layout.CardShape
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class PagedCardsTest {
     private val made = mutableListOf<String>()
@@ -35,5 +38,16 @@ class PagedCardsTest {
         val resettled = cards.cards(mapOf(0 to "a"), "other", ::card)
         assertEquals(3, made.size)
         assertNotSame(replaced[0], resettled[0])
+    }
+
+    @Test
+    fun `a grid state holds the same cards only with its slots and its cards map unchanged`() {
+        val cards = PagedCards<String>().cards(mapOf(0 to "a", 2 to "c"), "key", ::card)
+        val state = PagedGridUiState(LoadState.CONTENT, total = 3, cards = cards, shape = CardShape.POSTER, error = null)
+        assertTrue(state.hasSameCards(state.copy(load = LoadState.LOADING)))
+        assertFalse(state.hasSameCards(state.copy(total = 4)))
+        val visited = mutableListOf<Pair<Int, String>>()
+        state.forEachCard { index, card -> visited += index to card.id }
+        assertEquals(listOf(0 to "a", 2 to "c"), visited.sortedBy { it.first })
     }
 }

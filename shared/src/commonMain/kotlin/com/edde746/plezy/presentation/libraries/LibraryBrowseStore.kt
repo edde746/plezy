@@ -96,6 +96,17 @@ data class BrowseUiState(
         get() = if (filterCount == 0) T.libraries.filters else T.libraries.filtersWithCount(filterCount.toString())
 
     fun card(index: Int): MediaCardUi? = cards[index]
+
+    /**
+     * Whether [other] has as many slots and the very same [cards] (a state copied for another field), told without
+     * reading the cards, which a native grid would otherwise compare one by one.
+     */
+    fun hasSameCards(other: BrowseUiState): Boolean = total == other.total && cards === other.cards
+
+    /** Calls [block] with each loaded card and its slot, in no order; the slots still loading are left out. */
+    fun forEachCard(block: (Int, MediaCardUi) -> Unit) {
+        for ((index, card) in cards) block(index, card)
+    }
 }
 
 /**

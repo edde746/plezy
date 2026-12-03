@@ -49,7 +49,11 @@ struct BrowseTab: View {
                     EmptyStateView(message: T.shared.libraries.thisLibraryIsEmpty, systemImage: "folder")
                 } else {
                     LibraryPagedGrid(
-                        app: app, total: Int(current.total), card: { current.card(index: Int32($0)) }, shape: current.shape,
+                        app: app, total: Int(current.total), card: { current.card(index: Int32($0)) },
+                        cardsToken: current,
+                        sameCards: { ($0 as? BrowseUiState).map { current.hasSameCards(other: $0) } ?? false },
+                        forEachCard: { visit in current.forEachCard { index, card in visit(index.intValue, card) } },
+                        shape: current.shape,
                         caption: !(app.appearance.state.tv && app.appearance.state.tvFullCardLayout) || current.captionsAlways,
                         jump: jump, jumps: browse, claimsFocus: !indexFocused, focusRequest: gridFocusRequest,
                         trailingRoom: index ? AlphabetIndex.room(side: sides.trailing) : 0,
@@ -128,7 +132,11 @@ struct PagedTab<Item: AnyObject>: View {
             case .empty: EmptyStateView(message: empty, systemImage: "rectangle.stack")
             default:
                 LibraryPagedGrid(
-                    app: app, total: Int(current.total), card: { current.card(index: Int32($0)) }, shape: current.shape,
+                    app: app, total: Int(current.total), card: { current.card(index: Int32($0)) },
+                    cardsToken: current,
+                    sameCards: { ($0 as? PagedGridUiState).map { current.hasSameCards(other: $0) } ?? false },
+                    forEachCard: { visit in current.forEachCard { index, card in visit(index.intValue, card) } },
+                    shape: current.shape,
                     caption: !(app.appearance.state.tv && app.appearance.state.tvFullCardLayout) || current.shape == .square,
                     onMissing: { tab.ensureIndexLoaded(index: Int32($0)) },
                     onOpen: { store.open(cardId: $0.id) },
@@ -162,6 +170,9 @@ struct LibraryPagedGrid: View {
     let app: AppModel
     let total: Int
     let card: (Int) -> MediaCardUi?
+    let cardsToken: AnyObject
+    let sameCards: (AnyObject) -> Bool
+    let forEachCard: (@escaping (Int, MediaCardUi) -> Void) -> Void
     let shape: CardShape_
     var caption = true
     var jump: GridJump?
@@ -222,7 +233,8 @@ struct LibraryPagedGrid: View {
                 }
                 if list || height > 0 {
                     CardCollection(
-                        model: collection, total: total, card: card, shape: shape, caption: caption, list: list,
+                        model: collection, total: total, card: card, cardsToken: cardsToken, sameCards: sameCards,
+                        forEachCard: forEachCard, shape: shape, caption: caption, list: list,
                         density: appearance.libraryDensity, cells: layout, cardHeight: height,
                         margins: EdgeInsets(top: dimens.focusRoom + 4, leading: sides.leading, bottom: dimens.focusRoom + 4, trailing: sides.trailing - trailingRoom),
                         safeArea: proxy.safeAreaInsets, active: active, tv: appearance.tv, visualEffects: appearance.visualEffects,
