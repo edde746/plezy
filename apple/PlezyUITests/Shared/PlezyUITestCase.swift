@@ -360,21 +360,26 @@ class PlezyUITestCase: XCTestCase {
     /// reaches the content.
     var besideVerticalBar: CGRect {
         let window = app.windows.firstMatch.frame
+        guard element("nav.home").exists, element(lastTab).exists else { return window }
         let home = element("nav.home").frame, last = element(lastTab).frame
-        guard element("nav.home").exists, element(lastTab).exists, abs(home.midX - last.midX) < 1 else { return window }
+        guard abs(home.midX - last.midX) < 1 else { return window }
         let bar = home.union(last)
         return bar.midX > window.midX
             ? CGRect(x: window.minX, y: window.minY, width: bar.minX - window.minX, height: window.height)
             : CGRect(x: bar.maxX, y: window.minY, width: window.maxX - bar.maxX, height: window.height)
     }
 
-    /// The identifier of the tabs' last destination: Settings', on iPhone the running profile's tab, whose menu holds
-    /// Settings.
+    /// The identifier of the tabs' last destination: Settings', on iPhone the running profile's tab and on the Mac the
+    /// sidebar's profile, whose menus hold Settings.
     var lastTab: String {
+        #if os(macOS)
+        return "nav.profile"
+        #else
         #if os(iOS)
         if UIDevice.current.userInterfaceIdiom == .phone { return "nav.profile" }
         #endif
         return "nav.settings"
+        #endif
     }
 
     #if os(macOS)
