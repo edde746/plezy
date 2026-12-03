@@ -291,7 +291,7 @@ final class MusicTests: PlezyUITestCase {
         shot("\(device) watch together")
         requireNoBarTitle("Watch Together", "Watch Together's lobby")
 
-        goTab("settings")
+        pickSettings()
         let hub = require("settings.screen", "the Settings hub")
         _ = waitUntil(5) { hub.staticTexts.firstMatch.exists }
         requireEndClears(mini, hub, "the Settings hub")
