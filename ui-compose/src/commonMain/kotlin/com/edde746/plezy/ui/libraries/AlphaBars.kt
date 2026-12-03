@@ -106,7 +106,9 @@ internal fun AlphaJumpBar(
     BoxWithConstraints(modifier.width(width).fillMaxSize().padding(vertical = 8.dp)) {
         val letterMin = with(LocalDensity.current) { MaterialTheme.typography.labelSmall.lineHeight.toDp() }
         val fits = (maxHeight / letterMin).toInt().coerceAtLeast(1)
-        val shown = if (letters.size <= fits) letters.map(::listOf) else rows(fits)
+        val shown = remember(letters, fits, rows) {
+            if (letters.size <= fits) letters.map(::listOf) else rows(fits)
+        }
         val slot = (maxHeight.value / shown.size.coerceAtLeast(1)).coerceAtMost(28f)
         val drawn by rememberUpdatedState(shown)
         var focused by remember { mutableStateOf(false) }
