@@ -398,11 +398,31 @@ class PlezyUITestCase: XCTestCase {
     /// Settings picked in the chrome: its tab, on iPhone the profile tab's menu's entry `label` (Settings' name in the
     /// language the app runs in).
     func pickSettings(_ label: String = "Settings") {
-        guard UIDevice.current.userInterfaceIdiom == .phone else { return require("nav.settings", "Settings' tab").tap() }
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return revealTab("nav.settings").tap() }
         require("nav.profile", "the profile's tab").tap()
         let entry = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier == ''", label)).firstMatch
         if !entry.exists(within: 5) { return fail("the profile menu has no entry '\(label)'") }
         entry.tap()
+    }
+
+    /// The chrome's tab `id` (`nav.home`), shown whole where a tap reaches it. iPad's floating tab bar scrolls when its
+    /// tabs don't fit (Explore's or a picked library's tab with the others), past its ends a Previous Page or Next Page
+    /// button: these page it until the tab shows clear of both.
+    func revealTab(_ id: String) -> XCUIElement {
+        let tab = element(id)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let pages = ["Previous Page", "Next Page"].map {
+                app.buttons.matching(NSPredicate(format: "label == %@ AND identifier == ''", $0)).firstMatch
+            }
+            let whole = { tab.exists && tab.isHittable && !pages.contains { $0.exists && $0.frame.intersects(tab.frame) } }
+            for page in pages {
+                for _ in 0..<4 where !whole() && page.exists && page.isHittable {
+                    page.tap()
+                    _ = waitUntil(2, whole)
+                }
+            }
+        }
+        return require(id, "the chrome's \(id)")
     }
 
     /// The top of the floating tab bar: its Home button's top edge.

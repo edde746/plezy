@@ -174,7 +174,7 @@ final class ShellScreens: PlezyUITestCase {
                     shot("ipad \(turned) \(sidebar ? "sidebar" : "tabs") \(destination)")
                     guard !sidebar, let row else { continue }
                     let top = require(row, timeout: 30, "\(destination)'s header row").frame.minY
-                    let tabs = require("nav.home", "the floating tab bar's Home").frame.maxY
+                    let tabs = revealTab("nav.home").frame.maxY
                     continueAfterFailure = true
                     XCTAssertGreaterThanOrEqual(top, tabs, "\(turned): \(destination)'s header row under the tabs")
                     continueAfterFailure = false
@@ -184,15 +184,17 @@ final class ShellScreens: PlezyUITestCase {
     }
 
     /// Hides iPad's sidebar where it shows (landscape starts with it), for the floating tab bar, which holds Home on its
-    /// toggle's line.
+    /// toggle's line (paged to it where the bar scrolls).
     private func hideSidebar() {
-        let home = require("nav.home", "the chrome's Home")
+        let home = revealTab("nav.home")
         let toggle = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'sidebar'")).firstMatch
         XCTAssertTrue(toggle.exists(within: 10), "the sidebar's toggle")
-        let onTabBar = { abs(home.frame.midY - toggle.frame.midY) < 3 }
+        let onTabBar = { home.exists && abs(home.frame.midY - toggle.frame.midY) < 3 }
         if onTabBar() { return }
         toggle.tap()
-        _ = waitUntil(10, every: 0.5, onTabBar)
+        // Gone with the sidebar, Home is on the bar or paged out of it.
+        _ = waitUntil(10, every: 0.5) { !home.exists || onTabBar() }
+        _ = revealTab("nav.home")
         XCTAssertTrue(onTabBar(), "the sidebar hidden by its toggle")
         // Lets the sidebar's closing animation finish before the shot.
         Thread.sleep(forTimeInterval: 1)

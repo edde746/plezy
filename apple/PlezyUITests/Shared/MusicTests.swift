@@ -314,14 +314,14 @@ final class MusicTests: PlezyUITestCase {
         shot("\(device) appearance end")
     }
 
-    /// The tab `name` (`nav.<name>`): the tab bar's button, else the rail's or the sidebar's; Settings from the profile's
-    /// menu where the chrome has no Settings tab (iPhone, the Mac).
+    /// The tab `name` (`nav.<name>`): the tab bar's button, else the floating bar's (paged to it) or the sidebar's;
+    /// Settings from the profile's menu where the chrome has no Settings tab (iPhone, the Mac).
     private func goTab(_ name: String) {
         #if !os(tvOS)
         if name == "settings" { return pickSettings() }
         #endif
         let bar = app.tabBars.buttons.matching(identifier: "nav.\(name)").firstMatch
-        press(bar.exists(within: 5) ? bar : require("nav.\(name)", "the \(name) tab"))
+        press(bar.exists(within: 5) ? bar : revealTab("nav.\(name)"))
     }
 
     /// Fails with `what` where the navigation bar shows `title`, which the page's header already shows.
