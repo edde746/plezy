@@ -137,7 +137,8 @@ fun RemoteImage(
             // The loader crossfades by default (for its other images); this one shows at once.
             val context = LocalPlatformContext.current
             val display = LocalArtworkDisplay.current
-            val sized = SizedArtwork(shown, display, LocalDensity.current.density)
+            val density = LocalDensity.current.density
+            val sized = remember(shown, display, density) { SizedArtwork(shown, display, density) }
             val ink = logo?.let { logoInk(LocalPlezyColors.current.palette) }
             val request = remember(sized, context, blur, ink, logo) {
                 val transformations = when {
@@ -202,6 +203,9 @@ internal expect fun ImageBitmap.toCoilBitmap(): Bitmap
 
 /** A Coil bitmap holding straight-alpha `0xAARRGGBB` [pixels], [width] wide. */
 internal expect fun argbBitmap(pixels: IntArray, width: Int, height: Int): Bitmap
+
+/** A Compose [ImageBitmap] holding straight-alpha `0xAARRGGBB` [pixels], [width] wide. */
+internal expect fun argbImageBitmap(pixels: IntArray, width: Int, height: Int): ImageBitmap
 
 /** The image has no transparency: every pixel is opaque. */
 internal expect val coil3.Image.opaque: Boolean
