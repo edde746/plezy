@@ -16,8 +16,8 @@ import GameController
 ///   - title: the row's heading: one line, but whole at the accessibility text sizes ("Recently Added in Movies" says
 ///     which library).
 ///   - id: the key path of an item's stable identity.
-///   - loading: the row is loading: a spinner in the heading, before `action`, centred on the title's line. Its place
-///     is kept while idle, so the heading neither grows nor moves as it comes and goes.
+///   - loading: the row is loading: a spinner in the heading, before `action`, centred on the title's line, which keeps
+///     its height; none at all while idle (a hidden spinner still costs every shelf a platform view).
 ///   - action: a trailing element in the heading (View all, the hub's server).
 ///   - end: a card after the last item (a hub's View all card on tvOS).
 struct ShelfRow<Data: RandomAccessCollection, ID: Hashable, Action: View, Content: View, End: View>: View {
@@ -52,11 +52,13 @@ struct ShelfRow<Data: RandomAccessCollection, ID: Hashable, Action: View, Conten
                 // would push the cards down from the heading: there it is the small one.
                 ZStack {
                     Text(verbatim: " ").font(shelfTitleFont).hidden()
-                    Group { if loading { ProgressView() } else { ProgressView().hidden() } }
-                        #if os(macOS)
-                        .controlSize(.small)
-                        #endif
-                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] }
+                    if loading {
+                        ProgressView()
+                            #if os(macOS)
+                            .controlSize(.small)
+                            #endif
+                            .alignmentGuide(.firstTextBaseline) { $0[.bottom] }
+                    }
                 }
                 // On the title's baseline but no height of its own in the heading: its smaller line, set lower on the
                 // baseline, would reach a fraction of a point under the title's, so a heading with View all would sit
