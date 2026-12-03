@@ -1,4 +1,5 @@
 import Accelerate
+import Darwin
 import Nuke
 import NukeUI
 import PlezyKit
@@ -177,8 +178,20 @@ enum ArtworkOutcome {
 /// Apple devices report none of the low-end hardware signals).
 @MainActor
 enum ArtworkScreen {
+    private struct Key: Hashable {
+        let scale: CGFloat
+        let tv: Bool
+        let visualEffects: VisualEffects
+    }
+
+    private static var displays: [Key: ArtworkDisplay] = [:]
+
     static func display(scale: CGFloat, tv: Bool, visualEffects: VisualEffects) -> ArtworkDisplay {
-        ArtworkDisplay.companion.of(reportedPixelRatio: Double(scale), tv: tv, visualEffects: visualEffects, device: device)
+        let key = Key(scale: scale, tv: tv, visualEffects: visualEffects)
+        if let cached = displays[key] { return cached }
+        let display = ArtworkDisplay.companion.of(reportedPixelRatio: Double(scale), tv: tv, visualEffects: visualEffects, device: device)
+        displays[key] = display
+        return display
     }
 
     /// The screen's size in pixels, read once: the budgets stay the same for the session.
@@ -207,6 +220,13 @@ enum ArtworkPrefetch {
 
     static func start(_ artworks: [Artwork], size: CGSize, displayScale: CGFloat, tv: Bool, visualEffects: VisualEffects) {
         prefetcher.startPrefetching(with: artworks.compactMap {
+            request($0, filling: size, displayScale: displayScale, tv: tv, visualEffects: visualEffects)
+        })
+    }
+
+    /// Cancels prefetches for cells that scrolled out of the upcoming window before finishing.
+    static func stop(_ artworks: [Artwork], size: CGSize, displayScale: CGFloat, tv: Bool, visualEffects: VisualEffects) {
+        prefetcher.stopPrefetching(with: artworks.compactMap {
             request($0, filling: size, displayScale: displayScale, tv: tv, visualEffects: visualEffects)
         })
     }
@@ -272,9 +292,18 @@ enum LastMade {
     }
 
     static func keep(_ response: ImageResponse, for key: String) {
-        let key = ArtworkPipeline.redacted(key)
-        let bytes = response.image.uprightCGImage.map { $0.bytesPerRow * $0.height } ?? 0
-        images.setObject(response.image, forKey: key as NSString, cost: bytes)
+        keepImage(response.image, for: key)
+    }
+
+    static func keepImage(_ image: PlatformImage, for key: String) {
+        let redacted = ArtworkPipeline.redacted(key) as NSString
+        if images.object(forKey: redacted) === image { return }
+        let bytes = image.uprightCGImage.map { $0.bytesPerRow * $0.height } ?? 0
+        images.setObject(image, forKey: redacted, cost: bytes)
+    }
+
+    static func removeAll() {
+        images.removeAllObjects()
     }
 }
 
@@ -358,21 +387,46 @@ struct ArtworkResize: ImageProcessing, Hashable {
 
 private extension CGImage {
     /// This image decoded into a bitmap of `width` × `height`, by vImage's Lanczos when that isn't its own size, in
-    /// premultiplied BGRA in its own RGB colour space (else sRGB); nil when vImage can't take it. Decoded here, on
+    /// BGRA in its own RGB colour space (else sRGB), opaque (`noneSkipFirst`) when the source has no alpha so
+    /// CoreAnimation skips blending, else premultiplied; nil when vImage can't take it. Transfers the vImage buffer's
+    /// memory straight to the `CGImage` (`kvImageNoAllocate`) instead of copying it a second time. Decoded here, on
     /// Nuke's processing queue: Nuke decompresses only the images it decodes, so a cropped JPEG left as it is would
     /// decode on the main thread when first drawn.
     func bitmap(width: Int, height: Int) -> CGImage? {
         guard width > 0, height > 0 else { return nil }
         let space = colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        let opaque = alphaInfo == .none || alphaInfo == .noneSkipFirst || alphaInfo == .noneSkipLast
+        let alpha: CGImageAlphaInfo = opaque ? .noneSkipFirst : .premultipliedFirst
+        let info = CGBitmapInfo(rawValue: alpha.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
         guard let format = vImage_CGImageFormat(bitsPerComponent: 8, bitsPerPixel: 32, colorSpace: space, bitmapInfo: info),
               var input = try? vImage_Buffer(cgImage: self, format: format) else { return nil }
+        if width == self.width && height == self.height {
+            return input.takeCGImage(format: format)
+        }
         defer { input.free() }
-        guard width != self.width || height != self.height else { return try? input.createCGImage(format: format) }
         guard var output = try? vImage_Buffer(width: width, height: height, bitsPerPixel: 32) else { return nil }
-        defer { output.free() }
-        guard vImageScale_ARGB8888(&input, &output, nil, vImage_Flags(kvImageHighQualityResampling)) == kvImageNoError else { return nil }
-        return try? output.createCGImage(format: format)
+        guard vImageScale_ARGB8888(&input, &output, nil, vImage_Flags(kvImageHighQualityResampling)) == kvImageNoError else {
+            output.free()
+            return nil
+        }
+        return output.takeCGImage(format: format)
+    }
+}
+
+private extension vImage_Buffer {
+    /// Hands this buffer's storage directly to a `CGImage` without allocating or copying a second bitmap; frees the
+    /// buffer on failure.
+    mutating func takeCGImage(format: vImage_CGImageFormat) -> CGImage? {
+        var format = format
+        var error = kvImageNoError
+        let created = vImageCreateCGImageFromBuffer(
+            &self, &format, { _, data in Darwin.free(data) }, nil, vImage_Flags(kvImageNoAllocate), &error
+        )
+        if error == kvImageNoError, let image = created?.takeRetainedValue() {
+            return image
+        }
+        free()
+        return nil
     }
 }
 

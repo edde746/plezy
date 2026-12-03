@@ -217,7 +217,7 @@ final class PosterCell: UICollectionViewCell {
         }
         if let cached = ImagePipeline.shared.cache[request] {
             image.image = cached.image
-            LastMade.keep(ImageResponse(container: cached, request: request), for: artwork.key)
+            LastMade.keepImage(cached.image, for: artwork.key)
             return
         }
         image.image = LastMade.platformImage(for: artwork.key)

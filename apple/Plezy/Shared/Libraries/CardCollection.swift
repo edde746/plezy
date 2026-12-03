@@ -382,13 +382,14 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     // MARK: Prefetching
 
     /// The cells UIKit expects next: their pages asked for, and the page `pageAhead` items past them, so a fast fling
-    /// meets loaded items rather than blank cards; their artwork fetched at the cards' size (grid).
+    /// meets loaded items rather than blank cards; their artwork fetched at the cards' size (grid), the artwork the
+    /// cells load first (`primaryArtwork`).
     func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
         guard let props else { return }
         var artworks: [Artwork] = []
         for path in indexPaths where path.item < props.total {
             if let card = props.card(path.item) {
-                if let artwork = card.artwork { artworks.append(artwork) }
+                if let artwork = card.primaryArtwork { artworks.append(artwork) }
             } else {
                 ask(missing: path.item)
             }
@@ -398,6 +399,21 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         }
         guard !props.list, !artworks.isEmpty else { return }
         ArtworkPrefetch.start(
+            artworks, size: CGSize(width: props.cells.cell, height: props.cells.cell / CGFloat(props.shape.aspect)),
+            displayScale: collectionView.traitCollection.displayScale, tv: props.tv, visualEffects: props.visualEffects
+        )
+    }
+
+    /// The cells UIKit no longer expects (the fling turned back): their artwork's fetches that haven't finished are
+    /// dropped.
+    func collectionView(_ collectionView: UICollectionView, cancelPrefetchingForItemsAt indexPaths: [IndexPath]) {
+        guard let props, !props.list else { return }
+        var artworks: [Artwork] = []
+        for path in indexPaths where path.item < props.total {
+            if let artwork = props.card(path.item)?.primaryArtwork { artworks.append(artwork) }
+        }
+        guard !artworks.isEmpty else { return }
+        ArtworkPrefetch.stop(
             artworks, size: CGSize(width: props.cells.cell, height: props.cells.cell / CGFloat(props.shape.aspect)),
             displayScale: collectionView.traitCollection.displayScale, tv: props.tv, visualEffects: props.visualEffects
         )
