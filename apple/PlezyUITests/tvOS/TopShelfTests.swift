@@ -10,7 +10,10 @@ final class TopShelfTests: PlezyUITestCase {
     func testContinueWatchingPayloadHasLocalPosters() throws {
         launchDev(arguments: ["--dev-server", try server()])
         requireShelf()
-        XCTAssertTrue(element("app.topShelf").label.hasSuffix(" remote=0"), "every poster is a file: \(element("app.topShelf").label)")
+        let label = element("app.topShelf").label
+        XCTAssertTrue(label.contains(" remote=0 "), "every poster is a file: \(label)")
+        // A device lets the app write only under its containers' Library/Caches.
+        XCTAssertTrue(label.hasSuffix(" root=Library/Caches/SystemShelfArtwork"), "the posters sit in the App Group's caches: \(label)")
         shot("app")
         XCUIRemote.shared.press(.home)
         // Lets the system's home screen come in before the shot, which is for the eye only.
