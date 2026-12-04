@@ -102,6 +102,7 @@ import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.LocalWindowSize
 import com.edde746.plezy.ui.focus.StayInViewSpec
+import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.focus.arrowKeyFocus
 import com.edde746.plezy.ui.focus.focusReach
 import com.edde746.plezy.ui.icons.PlezyIcons
@@ -295,7 +296,8 @@ class ItemMenuSection(val title: String?, val entries: List<ItemMenuEntry>)
 /**
  * An item's menu (mark as watched, remove, …): on TV a [PlezySheet] (a panel along the right edge, [title] at its
  * top), on phones, tablets and desktop a [PlezyDropdownMenu] opened at the element it belongs to (place it next to that
- * element in a Box around both). The first entry takes focus when it opens, so a keyboard or remote user can act at once; picking an
+ * element in a Box around both); a [media] item's menu on a phone ([phoneWindow]) is a bottom sheet headed by [title],
+ * clear of the navigation bar, as on TV. The first entry takes focus when it opens, so a keyboard or remote user can act at once; picking an
  * entry closes the menu, then acts. [probe] names the entries `<probe>.0`, `<probe>.1`, … (or `<probe>.<entry's probe>`) for the
  * harness. A [media] item's menu (a poster, a Continue Watching card, a library item, an episode: [MediaMenu],
  * [itemEntry]) shows each entry's icon before its label on TV too.
@@ -323,10 +325,10 @@ fun ItemMenu(
 }
 
 /**
- * An [ItemMenu] in [sections]: each section's title over its entries, a divider between sections in the dropdown.
- * Entries are counted across the sections for their harness names; a submenu's entries are named under its entry's
- * name (`<probe>.<entry>.<child>`), its row back `<probe>.back`. The selected entry of the page shown takes focus, else
- * its first.
+ * An [ItemMenu] in [sections]: each section's title over its entries, a divider between sections. Entries are counted
+ * across the sections for their harness names; a submenu's entries are named under its entry's name
+ * (`<probe>.<entry>.<child>`), its row back `<probe>.back` (in a touch screen's sheet, the back button beside the
+ * submenu's title). The selected entry of the page shown takes focus, else its first.
  */
 @Composable
 fun SectionedItemMenu(
@@ -362,15 +364,27 @@ fun SectionedItemMenu(
     val target = remember { FocusRequester() }
     // Back from a submenu: its entry; else the page's selected entry, else its first.
     val focusIndex = pages.left ?: page.sections.flatMap { it.entries }.indexOfFirst { it.selected }.coerceAtLeast(0)
-    if (!menusAnchored()) {
+    val tv = !menusAnchored()
+    if (tv || (media && phoneWindow())) {
+        val parent = page.parent
         PlezySheet(
             onDismiss = onDismiss,
-            title = page.parent?.label ?: title,
+            title = parent?.label ?: title,
             visible = expanded && !picked.closing,
             initialFocus = target,
             probe = "$probe.sheet",
-            onBack = if (page.parent != null) back else onDismiss,
-            contentTitle = if (page.parent != null) page.parent.contentLabel else contentTitle,
+            onBack = if (parent != null) back else onDismiss,
+            contentTitle = parent?.contentLabel ?: contentTitle,
+            // A submenu's page on a touch screen: its way back beside its title (TV goes back by the remote's Back).
+            header = if (parent == null || tv) {
+                null
+            } else {
+                {
+                    PlezyIconButton(PlezyIcons.ArrowBack, T.common.back, onClick = back, style = IconButtonStyle.PLAIN, modifier = Modifier.layoutProbe("$probe.back"))
+                    val style = MaterialTheme.typography.titleLarge
+                    Text(parent.label, style = if (parent.contentLabel) style.contentDirection() else style, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                }
+            },
         ) {
             // A long menu (a series' download choices) scrolls; focus brings the entry it moves to into view.
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -459,6 +473,16 @@ fun menusAnchored(): Boolean = LocalWindowLayout.current.formFactor != FormFacto
 /** A submenu's mark after its entry's label, the way it opens. */
 private fun ItemMenuEntry.submenuMark(): (@Composable () -> Unit)? =
     if (children.isEmpty()) null else ({ Icon(PlezyIcons.ChevronRight, contentDescription = null) })
+/**
+ * Whether the window is a phone's (a handheld's whose shorter side is under 600 dp, upright or on its side), where an
+ * item's menu opens as a bottom sheet rather than a dropdown that would cover the screen's bars.
+ */
+@Composable
+internal fun phoneWindow(): Boolean {
+    val window = LocalWindowSize.current.value
+    return LocalWindowLayout.current.formFactor == FormFactor.HANDHELD && minOf(window.width, window.height) < 600.dp
+}
+
 
 /** The page of a [SectionedItemMenu] shown: its [parent] entry (null at the top), [sections] and harness name [probe]. */
 private class MenuPage(val parent: ItemMenuEntry?, val sections: List<ItemMenuSection>, val probe: String)
