@@ -253,15 +253,15 @@ private fun onFocusFill(): Boolean = (LocalContentColor.current.luminance() < 0.
 
 /**
  * The switch at the end of a toggle row ([PlezyToggleSurface]): it shows the state, the row is the control. At rest
- * the theme's standard colours; on a focus fill (the focused row: its content colour turns to the fill's) its colours
- * invert, so its track never vanishes into the fill.
+ * the theme's standard colours; on a focus fill (the focused row: its content colour turns to the fill's) the track
+ * takes an outline in the fill's content colour, so it never vanishes into the fill, and an on switch keeps its rest
+ * colours (the primary track, its thumb at the end), so it still reads as on.
  */
 @Composable
 fun RowSwitch(checked: Boolean, enabled: Boolean = true) {
     val colors = if (onFocusFill()) {
         SwitchDefaults.colors(
-            checkedThumbColor = MaterialTheme.colorScheme.primary,
-            checkedTrackColor = PlezyColors.OnPrimary,
+            checkedBorderColor = PlezyColors.OnPrimary,
             uncheckedThumbColor = PlezyColors.OnPrimary,
             uncheckedTrackColor = Color.Transparent,
             uncheckedBorderColor = PlezyColors.OnPrimary,
@@ -274,7 +274,7 @@ fun RowSwitch(checked: Boolean, enabled: Boolean = true) {
 
 /**
  * The tick box at the end of a tick box row ([PlezyToggleSurface] with [Role.Checkbox]): it shows the state, the row
- * is the control. On a focus fill (the focused row) its colours invert, as [RowSwitch]'s do.
+ * is the control. On a focus fill (the focused row) its colours invert.
  */
 @Composable
 fun RowCheckbox(checked: Boolean) {
