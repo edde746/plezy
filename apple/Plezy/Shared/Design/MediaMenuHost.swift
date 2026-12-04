@@ -145,12 +145,14 @@ private struct MediaMenuTrigger: ViewModifier {
 }
 
 private extension View {
-    /// "Show menu" among this element's accessibility actions where `open` is given, opening the menu.
+    /// "Show menu" among this element's accessibility actions where `open` is given, opening the menu. A named action, as
+    /// `viewDetailsAction`'s.
+    @ViewBuilder
     func showMenuAction(_ open: (() -> Void)?) -> some View {
-        accessibilityActions {
-            if let open {
-                Button(T.shared.mediaMenu.showMenu, action: open)
-            }
+        if let open {
+            accessibilityAction(named: T.shared.mediaMenu.showMenu, open)
+        } else {
+            self
         }
     }
 }
