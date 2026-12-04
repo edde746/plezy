@@ -53,6 +53,7 @@ struct SurfaceButtonStyle: ButtonStyle {
             #else
             configuration.label
                 .background(fill, in: shape)
+                .hoverHighlight(shape)
                 .contentShape(shape)
                 .opacity(configuration.isPressed ? 0.7 : enabled ? 1 : 0.5)
                 .focusRing(radius: radius)
@@ -148,6 +149,39 @@ extension View {
         modifier(FocusRing(radius: radius))
     }
 }
+
+extension View {
+    /// On the Mac, while the pointer is over this view, a faint wash of its foreground colour over `shape`
+    /// (`HoverHighlight`): the app's one hover look, on cards, chips, glass controls and pills. Elsewhere nothing: iPad's
+    /// pointer has the system's hover effect, and Apple TV has no pointer.
+    func hoverHighlight(_ shape: some Shape) -> some View {
+        #if os(macOS)
+        modifier(HoverHighlight(shape: AnyShape(shape)))
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(macOS)
+struct HoverHighlight: ViewModifier {
+    /// The wash: the foreground colour at this opacity (a sidebar row's hover takes it too).
+    static let wash: Double = 0.1
+
+    let shape: AnyShape
+
+    @State private var hovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                shape.fill(.foreground.opacity(hovered ? Self.wash : 0)).allowsHitTesting(false)
+            }
+            .onHover { hovered = $0 }
+            .animation(.easeOut(duration: 0.12), value: hovered)
+    }
+}
+#endif
 
 #if os(tvOS)
 extension View {

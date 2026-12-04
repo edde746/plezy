@@ -164,6 +164,7 @@ private struct GlassShape<S: Shape>: ViewModifier {
     func body(content: Content) -> some View {
         let styled = content
             .buttonStyle(.plain)
+            .hoverHighlight(shape)
             .foregroundStyle(filled ? Palette.onPrimary : Palette.onBackground)
             // Disabled, the label fades; the glass stays.
             .opacity(enabled ? 1 : 0.45)
@@ -208,7 +209,7 @@ private struct GlassButtonStyle: ViewModifier {
         }
         #elseif os(macOS)
         if #available(macOS 26, *) {
-            content.buttonStyle(.glass).tint(Color?.none)
+            content.buttonStyle(.glass).tint(Color?.none).hoverHighlight(Capsule())
         } else {
             content.buttonStyle(.bordered)
         }
@@ -414,7 +415,7 @@ private struct ProminenceStyle: ViewModifier {
         }
         #else
         if #available(macOS 26, *) {
-            content.buttonStyle(.glassProminent)
+            content.buttonStyle(.glassProminent).hoverHighlight(Capsule())
         } else {
             content.buttonStyle(.borderedProminent)
         }

@@ -143,12 +143,7 @@ struct Sidebar: View {
         .buttonStyle(.plain)
         // The Mac draws sidebar icons in the system accent colour; the palette's own instead: the row's tint.
         .listItemTint(Palette.onBackground)
-        // The list's selection colours: emphasized while the list has the keyboard.
-        .listRowBackground(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(selected ? Color(nsColor: listFocused ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor) : .clear)
-                .padding(.horizontal, 10)
-        )
+        .modifier(SidebarRowBackground(selected: selected, emphasized: listFocused))
         .accessibilityAddTraits(selected ? .isSelected : [])
         #else
         return label
@@ -184,6 +179,26 @@ struct Sidebar: View {
             .accessibilityIdentifier("nav.library.\(row.library.title)")
             // A name the column's width cuts short shows whole on hover.
             .help(row.library.title)
+    }
+}
+#endif
+
+#if os(macOS)
+/// A Mac sidebar row's background: the list's selection colours while `selected` (emphasized while the list has the
+/// keyboard), else while the pointer is over it the app's hover wash (`HoverHighlight`).
+private struct SidebarRowBackground: ViewModifier {
+    let selected: Bool
+    let emphasized: Bool
+
+    @State private var hovered = false
+
+    func body(content: Content) -> some View {
+        let fill: Color = selected
+            ? Color(nsColor: emphasized ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor)
+            : Palette.onBackground.opacity(hovered ? HoverHighlight.wash : 0)
+        content
+            .onHover { hovered = $0 }
+            .listRowBackground(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(fill).padding(.horizontal, 10))
     }
 }
 #endif
