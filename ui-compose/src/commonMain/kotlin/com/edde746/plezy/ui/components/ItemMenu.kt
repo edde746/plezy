@@ -521,7 +521,7 @@ internal fun MenuSectionTitle(text: String) {
 /**
  * A dropdown menu in the app's look: a [PlezyColors.SurfaceHighest] card with rounded corners and Material's menu
  * shadow, a step above the rows and sheets it opens over, no tonal tint. It opens at its anchor, the layout it is placed
- * in ([MenuAtAnchor]), inside the window's safe area ([InSafeArea]: clear of the status and navigation bars, a display
+ * in ([menuAtAnchor]), inside the window's safe area ([InSafeArea]: clear of the status and navigation bars, a display
  * cutout and the keyboard) and [MenuMargin] clear of that area's top and bottom; a longer menu scrolls inside that
  * height, with a thumb down its end that says so ([scrollThumb]), and the arrow keys walk its entries. Closed while it
  * has focus (Esc, an entry picked), it gives focus back to the control that had it as it opened ([OverlayHost.closed]),
@@ -546,7 +546,7 @@ fun PlezyDropdownMenu(expanded: Boolean, onDismiss: () -> Unit, modifier: Modifi
     DropdownMenuPopup(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        popupPositionProvider = rememberInSafeArea(MenuDefaults.rememberDropdownMenuPopupPositionProvider(MenuAtAnchor), focus.pin),
+        popupPositionProvider = rememberInSafeArea(MenuDefaults.rememberDropdownMenuPopupPositionProvider(rememberMenuAtAnchor()), focus.pin),
     ) {
         Surface(shape = MaterialTheme.shapes.medium, color = PlezyColors.SurfaceHighest, shadowElevation = MenuDefaults.ShadowElevation) {
             val scroll = rememberScrollState()
@@ -641,16 +641,23 @@ private fun Modifier.maxHeightOf(window: State<DpSize>, pin: MenuPin): Modifier 
  * rows have no room below them) its bottom at the row's bottom. It never opens off at the row's start or beside the
  * row, over the row before or after it, where it would read as that row's. From anything smaller (a chip, a button) it
  * is Material's dropdown: its start at the anchor's start, else its end at the anchor's end; below the anchor, else
- * above it, else centred on its top edge, else at the window's edge nearer to it.
+ * above it, else centred on its top edge, else at the window's edge nearer to it. A menu with room neither below nor
+ * above the small anchor (inside [margin] of the window's edges) opens beside it, after it else before it, so it never
+ * covers the button that opened it.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private val MenuAtAnchor = MenuAnchorPosition.Custom(
+private fun menuAtAnchor(margin: Int) = MenuAnchorPosition.Custom(
     xCandidates = {
         val ltr = layoutDirection == LayoutDirection.Ltr
         val start = if (ltr) anchorBounds.left else anchorBounds.right - menuSize.width
         val end = if (ltr) anchorBounds.right - menuSize.width else anchorBounds.left
+        val below = anchorBounds.bottom + menuSize.height <= windowSize.height - margin
+        val above = anchorBounds.top - menuSize.height >= margin
+        val after = if (ltr) anchorBounds.right else anchorBounds.left - menuSize.width
+        val before = if (ltr) anchorBounds.left - menuSize.width else anchorBounds.right
         when {
             anchorBounds.width > menuSize.width -> intListOf(end)
+            !below && !above -> intListOf(after, before, start, end)
             anchorBounds.center.x < windowSize.width / 2 -> intListOf(start, end, 0)
             else -> intListOf(start, end, windowSize.width - menuSize.width)
         }
@@ -670,6 +677,13 @@ private val MenuAtAnchor = MenuAnchorPosition.Custom(
  * inside it opens at its anchor, one taller than the window without it is centred over the whole window.
  */
 private val MenuMargin = 48.dp
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun rememberMenuAtAnchor(): MenuAnchorPosition {
+    val margin = with(LocalDensity.current) { MenuMargin.roundToPx() }
+    return remember(margin) { menuAtAnchor(margin) }
+}
 
 @Composable
 private fun rememberInSafeArea(material: DropdownMenuPopupPositionProvider, pin: MenuPin): DropdownMenuPopupPositionProvider {

@@ -375,10 +375,11 @@ internal fun ActionButton(action: DetailAction, state: MediaDetailUiState, inten
     }
 }
 
-/** ⋮: the item's media menu (online only), without the entries of the buttons the row shows ([onRow]). Harness name `detail.more`. */
+/** ⋮: the item's media menu (online only), without the entries of the buttons the row shows ([onRow]), opening at ⋮
+ * rather than at the click's point ([anchorsMenus]). Harness name `detail.more`. */
 @Composable
 internal fun MoreButton(intents: DetailIntents, onRow: Set<RowAction>, modifier: Modifier = Modifier) {
-    PlezyIconButton(PlezyIcons.MoreVert, T.common.options, { intents.openMenu(onRow) }, modifier.overlayOpener().layoutProbe("detail.more"), style = IconButtonStyle.OVER_PICTURE)
+    PlezyIconButton(PlezyIcons.MoreVert, T.common.options, { intents.openMenu(onRow) }, modifier.overlayOpener().anchorsMenus().layoutProbe("detail.more"), style = IconButtonStyle.OVER_PICTURE)
 }
 
 /**
