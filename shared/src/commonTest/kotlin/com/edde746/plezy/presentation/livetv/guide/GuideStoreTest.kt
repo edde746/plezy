@@ -5,6 +5,7 @@ import com.edde746.plezy.livetv.LiveTvProgram
 import com.edde746.plezy.livetv.groupLiveTvChannelsBySource
 import com.edde746.plezy.livetv.scopeKey
 import com.edde746.plezy.presentation.livetv.localWallTime
+import com.edde746.plezy.strings.T
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -45,6 +46,31 @@ class GuideStoreTest {
         // 70 minutes in: two slots and a third of one.
         assertEquals(420.0, state.nowOffset)
         assertEquals(GuideHorizontalScroll.ToNow(420.0), state.scroll?.horizontal)
+    }
+
+    @Test
+    fun theRulerFollowsTheWindowTheClockAndTheLanguage() = runTest {
+        val h = GuideHarness.oneServer(this, isTv = true)
+        h.completeInitial()
+        fun firstMarks() = h.state.timeMarks.take(2).map { it.label.replace('\u202F', ' ') }
+        assertEquals(listOf("18:30", "19:00"), firstMarks())
+
+        h.store.selectTimeNav(GuideTimeNavItem.LATER)
+        runCurrent()
+        assertEquals(listOf("20:30", "21:00"), firstMarks())
+
+        h.store.setUse24HourClock(false)
+        assertEquals(listOf("8:30 PM", "9:00 PM"), firstMarks())
+
+        h.store.setUse24HourClock(true)
+        T.locale = "fi"
+        try {
+            // Anything that shows the guide again shows its times in the new language.
+            h.press(InputKey.DOWN)
+            assertEquals(listOf("20.30", "21.00"), firstMarks())
+        } finally {
+            T.locale = "en"
+        }
     }
 
     @Test
