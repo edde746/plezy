@@ -450,6 +450,7 @@ private fun RowsPageContent(app: AppSession, route: Route, id: SettingsPageId, s
                                 SettingRowItem(
                                     row, store, shape, memory, onOpen = { dialogs.row = it },
                                     selected = selection != null && row.id == (if (stack.size > 1) selection.id else HubGeneral),
+                                    beside = selection != null,
                                     onActivated = { selection?.id = row.id },
                                 ) { slot, slotShape, slotModifier -> SettingSlotContent(slot.slot, app, slotShape, toasts, slotModifier) }
                             }
@@ -670,7 +671,8 @@ private fun UploadedDialog(id: String, onDismiss: () -> Unit) {
  * One row of a row page, bound to [store] by its id, in [shape] (its place in its group), its focus kept in [memory]
  * under its id; a slot row is drawn by [slot]. A number, checklist, text or colour row hands itself to [onOpen], which
  * shows its overlay outside the list ([SettingsDialogs.row]). A link row that is [selected] is marked (the hub's row of
- * the section shown beside it) and tells [onActivated] as it acts. Harness name: `settings.row.<id>`.
+ * the section shown beside it) and tells [onActivated] as it acts; [beside] (the hub's list beside a section, a third of
+ * the width) gives its subtitle two lines. Harness name: `settings.row.<id>`.
  */
 @Composable
 internal fun SettingRowItem(
@@ -680,6 +682,7 @@ internal fun SettingRowItem(
     memory: FocusMemory,
     onOpen: (SettingRow) -> Unit,
     selected: Boolean = false,
+    beside: Boolean = false,
     onActivated: () -> Unit = {},
     slot: @Composable (SettingSlotRow, Shape, Modifier) -> Unit,
 ) {
@@ -693,7 +696,7 @@ internal fun SettingRowItem(
         is SettingLinkRow -> LinkItem(row, {
             if (row.trailing == LinkTrailing.CHEVRON) onActivated()
             store.activate(row.id)
-        }, shape, focus.layoutProbe(probe), selected)
+        }, shape, focus.layoutProbe(probe), selected, beside)
         is SettingChecklistRow -> OverlayRow(row, shape, focus.layoutProbe(probe), subtitle = row.subtitle, onOpen = onOpen, value = row.trailingValue)
         is SettingTextRow -> OverlayRow(row, shape, focus.layoutProbe(probe), subtitle = row.subtitle, onOpen = onOpen, value = row.trailingValue, monospace = row.monospace)
         is SettingColorRow -> OverlayRow(row, shape, focus.layoutProbe(probe), subtitle = row.hex, onOpen = onOpen, trailing = { ColorDot(parseHex(row.hex), 28) })
@@ -732,7 +735,7 @@ private fun OverlayRow(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LinkItem(row: SettingLinkRow, onActivate: () -> Unit, shape: Shape, modifier: Modifier, selected: Boolean) {
+private fun LinkItem(row: SettingLinkRow, onActivate: () -> Unit, shape: Shape, modifier: Modifier, selected: Boolean, beside: Boolean) {
     val trailing: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = when {
         row.busy -> { { LoadingIndicator(Modifier.size(20.dp), color = LocalContentColor.current) } }
         row.trailing == LinkTrailing.CHEVRON -> { { Chevron() } }
@@ -752,7 +755,7 @@ private fun LinkItem(row: SettingLinkRow, onActivate: () -> Unit, shape: Shape, 
         selected = selected,
         destructive = row.destructive,
         iconTint = if (row.accent) Warning else null,
-        subtitleLines = row.subtitleLines,
+        subtitleLines = if (beside) maxOf(row.subtitleLines, 2) else row.subtitleLines,
         trailing = trailing,
     )
 }
