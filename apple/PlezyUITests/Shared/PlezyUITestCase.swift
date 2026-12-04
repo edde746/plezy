@@ -427,13 +427,14 @@ class PlezyUITestCase: XCTestCase {
     var backButton: XCUIElement { app.buttons.matching(identifier: "BackButton").firstMatch }
 
     /// The part of the window beside the tabs where they stand one under another along a side (the column iOS 27.1 lays
-    /// along the iPhone Duo's screen, which the content runs under), else the whole window: where a drag or a tap
-    /// reaches the content.
+    /// along the iPhone Duo's screen, which the content runs under; the Mac's and iPad's sidebar), else the whole window:
+    /// where a drag or a tap reaches the content. One under another: their middles less than half the narrower apart, as
+    /// the Mac's sidebar profile is a little wider than the sidebar's rows.
     var besideVerticalBar: CGRect {
         let window = app.windows.firstMatch.frame
         guard element("nav.home").exists, element(lastTab).exists else { return window }
         let home = element("nav.home").frame, last = element(lastTab).frame
-        guard abs(home.midX - last.midX) < 1 else { return window }
+        guard abs(home.midX - last.midX) < min(home.width, last.width) / 2 else { return window }
         let bar = home.union(last)
         return bar.midX > window.midX
             ? CGRect(x: window.minX, y: window.minY, width: bar.minX - window.minX, height: window.height)
