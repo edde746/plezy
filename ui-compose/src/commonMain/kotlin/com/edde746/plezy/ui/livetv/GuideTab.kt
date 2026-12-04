@@ -3,14 +3,19 @@ package com.edde746.plezy.ui.livetv
 
 import com.edde746.plezy.ui.components.ArtworkPlaceholder
 import com.edde746.plezy.presentation.browse.PlaceholderKind
+import androidx.compose.animation.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,6 +37,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -47,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -56,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -63,6 +71,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorProducer
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -77,7 +87,9 @@ import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -125,11 +137,14 @@ import com.edde746.plezy.ui.components.overlayOpener
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.image.LogoRecolour
 import com.edde746.plezy.ui.image.RemoteImage
+import com.edde746.plezy.ui.image.effectMillis
 import com.edde746.plezy.ui.player.toInputKey
 import com.edde746.plezy.ui.probe.layoutProbe
+import com.edde746.plezy.ui.theme.LocalPlezyColors
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * How the guide is laid out, by the window: for a remote ([TV], the focused airing's details over the channels); for
@@ -580,7 +595,7 @@ private fun ChannelRow(state: State<GuideUiState>, row: GuideRow.Channel, guide:
         Layout(
             content = {
                 for ((slot, cell) in shown.value) {
-                    key(slot) { ProgramCell(row, cell, if (cell.program == focusedProgram) GuideCellTone.FOCUSED else cell.timing.tone, guide, scroll, nowOffset) }
+                    key(slot) { ProgramCell(row, cell, if (cell.program == focusedProgram) GuideCellTone.FOCUSED else cell.timing.tone, guide, form, scroll, nowOffset) }
                 }
             },
             modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds().drawBehind {
@@ -692,29 +707,81 @@ private fun ChannelCell(row: GuideRow.Channel, focused: Boolean, menuOpen: Boole
  * click) opens the details. Harness name `guide.onNow.<channel index>` on the airing on now.
  */
 @Composable
-private fun ProgramCell(row: GuideRow.Channel, cell: GuideProgramCell, tone: GuideCellTone, guide: GuideStore, scroll: GuideScrollState, nowOffset: Double?) {
+private fun ProgramCell(
+    row: GuideRow.Channel,
+    cell: GuideProgramCell,
+    tone: GuideCellTone,
+    guide: GuideStore,
+    form: GuideForm,
+    scroll: GuideScrollState,
+    nowOffset: Double?,
+) {
     val index = row.channelIndex
     val program = cell.program
     val label = remember(cell.title, cell.subtitle, cell.timeText) { listOfNotNull(cell.title, cell.subtitle, cell.timeText).joinToString(", ") }
     val focused = tone == GuideCellTone.FOCUSED
     val onTap = remember(guide, index, program) { { guide.tapProgram(index, program) } }
     val onMenu = remember(guide, index, program) { { guide.longPressProgram(index, program) } }
-    PlezySurface(
-        onClick = onTap,
-        modifier = Modifier
+    // Not a PlezySurface: its content reads LocalContentColor while composing, so its colour animation recomposes the
+    // cell every frame. Here the fill and the text's colour change in the draw phase, so a focus move recomposes no cell
+    // per frame; a cell gets its animations once it is first focused, hovered or pressed, so the cells a scroll brings in
+    // allocate none.
+    val interactions = if (form != GuideForm.TV) remember { MutableInteractionSource() } else null
+    val hovered = interactions?.collectIsHoveredAsState()?.value == true
+    val pressed = interactions?.collectIsPressedAsState()?.value == true
+    val colors = LocalPlezyColors.current
+    val tv = LocalPlezyDimens.current.focusGrows
+    val targetFill = when {
+        focused -> colors.focusFill(tv)
+        hovered || pressed || tone == GuideCellTone.AIRING -> colors.surfaceHighest
+        else -> colors.surfaceHigh
+    }
+    val targetContent = if (focused) colors.onFocusFill(tv) else MaterialTheme.colorScheme.onSurface
+    var animated by remember { mutableStateOf(false) }
+    if (focused || hovered || pressed) animated = true
+    val fill: State<Color>?
+    val content: State<Color>?
+    if (animated) {
+        val duration = effectMillis(120)
+        var shownProgram by remember { mutableStateOf(program) }
+        val fillAnimation = remember { Animatable(targetFill) }
+        val contentAnimation = remember { Animatable(targetContent) }
+        LaunchedEffect(program, targetFill, targetContent, duration) {
+            // A slot handed to another airing takes its colours at once.
+            if (shownProgram != program || duration == 0) {
+                shownProgram = program
+                fillAnimation.snapTo(targetFill)
+                contentAnimation.snapTo(targetContent)
+            } else {
+                launch { fillAnimation.animateTo(targetFill, tween(duration)) }
+                launch { contentAnimation.animateTo(targetContent, tween(duration)) }
+            }
+        }
+        fill = fillAnimation.asState()
+        content = contentAnimation.asState()
+    } else {
+        fill = null
+        content = null
+    }
+    val contentColor = { content?.value ?: targetContent }
+    val mutedColor = { colors.muted(contentColor()) }
+    val shape = MaterialTheme.shapes.small
+    Box(
+        Modifier
             .focusProperties { canFocus = false }
             .menuGestures(onMenu)
-            .semantics { contentDescription = label }
-            .then(if (cell.timing == GuideTiming.AIRING) Modifier.layoutProbe("guide.onNow.$index", reportsFocus = false) else Modifier),
-        shape = MaterialTheme.shapes.small,
-        color = if (tone == GuideCellTone.AIRING) PlezyColors.SurfaceHighest else PlezyColors.SurfaceHigh,
-        selected = focused,
-        drawnFocused = focused,
-        onLongClick = onMenu,
-        grows = false,
+            .semantics {
+                contentDescription = label
+                selected = focused
+            }
+            .then(if (cell.timing == GuideTiming.AIRING) Modifier.layoutProbe("guide.onNow.$index", reportsFocus = false) else Modifier)
+            .combinedClickable(interactionSource = interactions, indication = null, role = Role.Button, onLongClick = onMenu, onClick = onTap)
+            .clip(shape)
+            .drawWithCache {
+                val outline = shape.createOutline(size, layoutDirection, this)
+                onDrawBehind { drawOutline(outline, fill?.value ?: targetFill) }
+            },
     ) {
-        val content = LocalContentColor.current
-        val muted = PlezyColors.MutedContent
         Column(
             Modifier
                 .fillMaxHeight()
@@ -722,7 +789,7 @@ private fun ProgramCell(row: GuideRow.Channel, cell: GuideProgramCell, tone: Gui
                     if (cell.timing != GuideTiming.AIRING) return@drawBehind
                     val run = (((nowOffset ?: return@drawBehind) - cell.left) * scroll.pxPerPoint).toFloat().coerceIn(0f, size.width)
                     val bar = NOW_LINE.toPx()
-                    drawRect(content, Offset(0f, size.height - 2 * bar), Size(run, bar))
+                    drawRect(contentColor(), Offset(0f, size.height - 2 * bar), Size(run, bar))
                 }
                 .layout { measurable, constraints ->
                     val inset = guideBlockTextInset(cell.left, cell.width, scroll.offset.toDouble(), CELL_GAP.value.toDouble())
@@ -736,31 +803,31 @@ private fun ProgramCell(row: GuideRow.Channel, cell: GuideProgramCell, tone: Gui
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (cell.isRecordingScheduled) RecordingDot()
-                if (cell.isPremiere) StatusPill(T.liveTv.premiereBadge, content, dense = true)
-                Text(
+                if (cell.isPremiere) StatusPill(T.liveTv.premiereBadge, contentColor(), dense = true)
+                BasicText(
                     cell.title,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (tone == GuideCellTone.PAST) muted else content,
+                    color = if (tone == GuideCellTone.PAST) mutedColor else contentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            cell.subtitle?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            cell.subtitle?.let { BasicText(it, style = MaterialTheme.typography.labelSmall, color = mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             val times = cell.timeText
             val start = cell.startText
-            if (times != null && start != null) Times(times, start, muted)
+            if (times != null && start != null) Times(times, start, mutedColor)
         }
     }
 }
 
 /** An airing's [times] on one line, or its [start] alone where the room can't hold [times] whole. */
 @Composable
-private fun Times(times: String, start: String, color: Color) {
+private fun Times(times: String, start: String, color: ColorProducer) {
     val style = MaterialTheme.typography.labelSmall
     Layout(
         content = {
-            Text(times, style = style, color = color, maxLines = 1, softWrap = false)
-            Text(start, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(times, style = style, color = color, maxLines = 1, softWrap = false)
+            BasicText(start, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
         },
     ) { measurables, constraints ->
         val whole = measurables[0].measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
