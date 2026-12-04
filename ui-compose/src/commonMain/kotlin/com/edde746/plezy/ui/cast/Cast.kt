@@ -33,7 +33,6 @@ import com.edde746.plezy.ui.adaptive.WidthClass
 import com.edde746.plezy.ui.components.IconButtonStyle
 import com.edde746.plezy.ui.components.PlezyIconButton
 import com.edde746.plezy.ui.icons.PlezyIcons
-import com.edde746.plezy.ui.navigation.RailExtra
 import com.edde746.plezy.ui.probe.layoutProbe
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -167,20 +166,6 @@ internal fun thisDeviceIcon(): ImageVector = when (LocalWindowLayout.current.for
     FormFactor.TV -> PlezyIcons.Tv
     FormFactor.DESKTOP -> PlezyIcons.Computer
     FormFactor.HANDHELD -> PlezyIcons.PhoneAndroid
-}
-
-/**
- * The rail's and the TV column's cast item while casting ([CastSenderUiState.casting]): "Casting to <device>" over what
- * plays there (or that it is ready); a pick opens the control sheet. Harness name `nav.cast`.
- */
-@Composable
-fun castRailItem(state: CastSenderUiState, onOpen: () -> Unit): RailExtra? {
-    val target = state.target?.takeIf { state.casting } ?: return null
-    val label = T.cast.bar.castingTo(name = target.name)
-    val subtitle = state.nowPlaying?.title ?: state.barIdleText
-    return remember(label, subtitle, onOpen) {
-        RailExtra(label, "nav.cast", { tint -> Icon(PlezyIcons.CastConnected, contentDescription = null, Modifier.size(24.dp), tint = tint) }, onOpen, subtitle = subtitle)
-    }
 }
 
 /**

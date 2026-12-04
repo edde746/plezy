@@ -66,7 +66,6 @@ import com.edde746.plezy.presentation.detail.EpisodeRowUi
 import com.edde746.plezy.presentation.detail.MediaDetailUiState
 import com.edde746.plezy.presentation.detail.SectionLoad
 import com.edde746.plezy.strings.T
-import com.edde746.plezy.ui.cast.CastButton
 import com.edde746.plezy.ui.components.ActionRow
 import com.edde746.plezy.ui.components.CyclingBackdrop
 import com.edde746.plezy.ui.components.SectionTitle
@@ -291,9 +290,9 @@ private val TextColumnWidth = 720.dp
 private val LogoBox = DpSize(480.dp, 140.dp)
 
 /**
- * The action row across the page ([ActionRow]): Play (with its label), the versions, the cast button, then every
- * offered round button ([offeredActions]: the trailer, Shuffle, the download, the watched mark, the watchlist) and ⋮,
- * whose menu leaves those out; on TV nothing is shed. Left and Right move along it; a move into it lands on the button
+ * The action row across the page ([ActionRow]): Play (with its label), the versions, then every offered round button
+ * ([offeredActions]: the trailer, Shuffle, the download, the watched mark, the watchlist) and ⋮, whose menu leaves
+ * those out; on TV nothing is shed. Left and Right move along it; a move into it lands on the button
  * that had focus last, else Play. Harness name `detail.actions`.
  */
 @Composable
@@ -302,7 +301,6 @@ private fun TvActionRow(state: MediaDetailUiState, focus: FocusMemory, intents: 
     val offered = offeredActions(state, intents)
     ActionRow("detail.actions", Modifier.tvRow { focus.focus(PLAY_KEY) }) {
         PlaySplitButton(actions, intents.store, focus)
-        CastButton(Modifier.rememberFocus(focus, "cast"), overPicture = true)
         for (action in offered) {
             ActionButton(action, state, intents, Modifier.rememberFocus(focus, "action/${action.name}"))
         }

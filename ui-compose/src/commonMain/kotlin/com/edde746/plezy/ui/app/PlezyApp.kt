@@ -119,7 +119,6 @@ import com.edde746.plezy.ui.cast.CastBar
 import com.edde746.plezy.ui.cast.CastOverlays
 import com.edde746.plezy.ui.cast.LocalCastSender
 import com.edde746.plezy.ui.cast.castIntents
-import com.edde746.plezy.ui.cast.castRailItem
 import com.edde746.plezy.ui.music.AlbumScreen
 import com.edde746.plezy.ui.music.ArtistScreen
 import com.edde746.plezy.ui.music.MiniPlayer
@@ -281,12 +280,13 @@ internal fun scaledDensity(density: Density, scale: Double): Density =
  * the window out of fullscreen. A profile switch ([AppSession.profileSession]) makes every screen anew. A desktop window
  * has its own shortcuts and the mouse's back button ([desktopShortcuts]). Once the app has drawn its first frame, the
  * start's remaining work runs ([afterFirstFrame]). Casting's overlays lie over all of it ([CastOverlays]), and its
- * sender is the cast buttons' ([LocalCastSender]).
+ * sender is the cast buttons' ([LocalCastSender]); a TV casts nowhere (it is what others cast to), so it has none.
  */
 @Composable
 internal fun AppContent(app: AppSession) {
     val profileSession by app.profileSession.collectAsState()
-    CompositionLocalProvider(LocalCastSender provides app.castSender) {
+    val tv = LocalWindowLayout.current.formFactor == FormFactor.TV
+    CompositionLocalProvider(LocalCastSender provides app.castSender.takeIf { !tv }) {
         key(profileSession) { ProfileContent(app) }
         CastOverlays(app)
     }
@@ -356,7 +356,6 @@ private fun ChromeContent(app: AppSession) {
     val backKeys = Modifier.backOnKeyUp(escapeIsBack = { tv || !app.shell.atFirstRoot }, onEscape = { platform.setFullscreen(false) })
     val cast by app.castSender.state.collectAsState()
     val castActions = remember(app) { castIntents(app.castSender) }
-    val castRail = castRailItem(cast, castActions.openControls)
     val musicRailItem = nowPlayingRailItem(app.musicMiniPlayer)
     // The navigation highlights the destination whose stack shows, whatever the screen on top: a movie opened from
     // Search keeps Search highlighted.
@@ -375,8 +374,8 @@ private fun ChromeContent(app: AppSession) {
             showNavigation = screen != Route.Player && screen != Route.NowPlaying && TopLevelDestination.of(backStack.first()) != null &&
                 (!compact || TopLevelDestination.of(screen) != null),
             barLabels = appearance.showNavBarLabels,
-            railExtra = castRail?.takeIf { tv } ?: musicRailItem,
-            // While casting, the cast bar over the music mini-player on every screen but the players (TV: the rail's item).
+            railExtra = musicRailItem,
+            // While casting, the cast bar over the music mini-player on every screen but the players (never on TV).
             bottomAccessory = {
                 Column {
                     if (!tv && screen != Route.Player && screen != Route.NowPlaying) CastBar(cast, castActions)
