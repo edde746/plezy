@@ -465,11 +465,11 @@ private struct HeldArrowRepeat: UIViewRepresentable {
 
 /// A setting with a fixed list of values (`SettingChoiceRow`): on iOS and macOS the title, then the menu showing a short
 /// value beside it (`SettingsControlRow`); a long value shows under the title (`row.subtitle`) and the menu beside it is
-/// its symbol alone. On iOS the whole row is the menu's button, at least 44 pt tall, so a press anywhere on it opens the
-/// values; on macOS the system's menu picker sits beside the title. On tvOS, whose menu picker in a form shows the value
-/// alone, without the row's title, a row like the others (title, subtitle and value) that opens the values as a list,
-/// the chosen one checked (`SettingChoiceList`). `onSelect` takes the option's id. Not `row.enabled`, it is dimmed and
-/// doesn't open.
+/// its symbol alone. On iOS the whole row is the menu's button, as tall as the form's other rows, so a press anywhere on
+/// it opens the values; on macOS the system's menu picker sits beside the title. On tvOS, whose menu picker in a form
+/// shows the value alone, without the row's title, a row like the others (title, subtitle and value) that opens the
+/// values as a list, the chosen one checked (`SettingChoiceList`). `onSelect` takes the option's id. Not `row.enabled`,
+/// it is dimmed and doesn't open.
 ///
 /// With `valueBeside` (a form outside Settings, such as a request's options), the value always sits beside the title,
 /// however long, and the subtitle is the caption alone.
@@ -525,8 +525,9 @@ struct SettingsChoicePicker: View {
                 }
                 .foregroundStyle(.tint)
             }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .contentShape(Rectangle())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // As tall as the form's other rows, its press reaching into the row's margins above and below.
+            .contentShape(Rectangle().inset(by: -11))
         }
         // Measured outside the menu: its label is laid out at its own ideal width.
         .frame(maxWidth: .infinity, alignment: .leading)
