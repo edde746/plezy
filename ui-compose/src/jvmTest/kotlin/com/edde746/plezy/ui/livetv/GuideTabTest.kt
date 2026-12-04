@@ -323,7 +323,7 @@ class GuideTabTest {
         onNode(hasClickAction() and hasText("Favorite")).assertExists()
         runOnIdle { assertEquals(emptyList(), events) }
 
-        onNode(hasClickAction() and hasText("View details")).performClick()
+        onNode(hasClickAction() and hasText("View Details")).performClick()
         waitUntil { events.isNotEmpty() }
         val details = events.single() as GuideEvent.ShowDetails
         assertEquals("Plezy One", details.channel.title)
@@ -370,7 +370,7 @@ class GuideTabTest {
         waitForIdle()
         onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         waitForIdle()
-        onNodeWithText("View details").assertIsFocused()
+        onNodeWithText("View Details").assertIsFocused()
         onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         waitForIdle()
         onNodeWithText(PLAY).assertIsFocused()

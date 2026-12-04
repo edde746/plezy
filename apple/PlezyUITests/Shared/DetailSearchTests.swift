@@ -837,7 +837,7 @@ final class DetailSearchTests: PlezyUITestCase {
     private static let bigMovie = "Codec Numbered Chapters"
     /// A film of the Movies library apart from the collection OfflineCollectionTests downloads.
     private static let secondMovie = "Alpha Archive"
-    private static let downloadDone = "Delete download"
+    private static let downloadDone = "Delete Download"
 
     /// The button's label, with its value after it where it has one (the spinner's "Loading").
     private func downloadState(_ button: XCUIElement) -> String {

@@ -86,8 +86,8 @@ final class LiveTvTests: PlezyUITestCase {
         let channel = element("livetv.guide.channel.0")
         focus(channel, pressing: .left, limit: 3, "the first channel, back from the details")
         XCUIRemote.shared.press(.select, forDuration: 1.5)
-        _ = waitUntil(5) { self.element("livetv.guide.details").exists || self.app.buttons["View details"].exists }
-        focus(entry("livetv.guide.details", "View details"), pressing: .down, "the channel menu's View details")
+        _ = waitUntil(5) { self.element("livetv.guide.details").exists || self.app.buttons["View Details"].exists }
+        focus(entry("livetv.guide.details", "View Details"), pressing: .down, "the channel menu's View Details")
         shot("livetv channel menu details focused")
         XCUIRemote.shared.press(.select)
         require("livetv.details", timeout: 10, "the details of what the channel airs")
