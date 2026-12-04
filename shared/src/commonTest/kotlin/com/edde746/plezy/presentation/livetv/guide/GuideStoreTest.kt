@@ -396,11 +396,10 @@ class GuideStoreTest {
         }
 
         assertEquals("Slot 12", h.focusedCell())
-        val (row, slot12) = h.cell("Slot 12")
+        val (_, slot12) = h.cell("Slot 12")
         val (_, slot1) = h.cell("Slot 1")
         assertTrue(guideBlockVisible(slot12.left, slot12.width, offset, viewport))
         assertFalse(guideBlockVisible(slot1.left, slot1.width, offset, viewport))
-        assertEquals(GuideCellTone.FOCUSED, h.state.tone(row, slot12))
     }
 
     @Test

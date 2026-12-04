@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -97,6 +98,7 @@ import com.edde746.plezy.presentation.livetv.guide.GuideProgramCell
 import com.edde746.plezy.presentation.livetv.guide.GuideRow
 import com.edde746.plezy.presentation.livetv.guide.GuideStore
 import com.edde746.plezy.presentation.livetv.guide.GuideTiming
+import com.edde746.plezy.presentation.livetv.guide.GuideTimeMark
 import com.edde746.plezy.presentation.livetv.guide.GuideTimeNavItem
 import com.edde746.plezy.presentation.livetv.guide.GuideUiState
 import com.edde746.plezy.presentation.livetv.guide.GuideZone
@@ -162,11 +164,13 @@ internal fun GuideTab(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester = remember { FocusRequester() },
 ) {
-    val state by guide.state.collectAsState()
+    val state = guide.state.collectAsState()
     // The store asks for the platform's focus (a search jump, a closed menu, the first load): taken in keyboard or D-pad
     // mode only. Remembered while the spinner shows, so a request the first load answers still reaches the grid.
-    var handledRequest by rememberSaveable { mutableIntStateOf(state.focusRequest) }
-    if (state.showsFullSpinner) {
+    var handledRequest by rememberSaveable { mutableIntStateOf(state.value.focusRequest) }
+    // Each part reads the state it shows (derivedStateOf): a D-pad move recomposes what it changed, not the guide.
+    val showsFullSpinner by remember(state) { derivedStateOf { state.value.showsFullSpinner } }
+    if (showsFullSpinner) {
         LoadingState(modifier)
         return
     }
@@ -183,13 +187,15 @@ internal fun GuideTab(
         guide.onKeyDown(InputKey.BACK)
         guide.onKeyUp(InputKey.BACK)
     }
-    LaunchedEffect(state.focusRequest) {
-        if (state.focusRequest == handledRequest) return@LaunchedEffect
-        handledRequest = state.focusRequest
+    val focusRequest by remember(state) { derivedStateOf { state.value.focusRequest } }
+    LaunchedEffect(focusRequest) {
+        if (focusRequest == handledRequest) return@LaunchedEffect
+        handledRequest = focusRequest
         if (inputMode.inputMode != InputMode.Touch) focusRequester.requestFocus()
     }
     // Android 13's predictive back reaches the newest back handler before the key's release.
-    SystemBackHandler(enabled = state.hasFocus && state.menu == null) { back() }
+    val backEnabled by remember(state) { derivedStateOf { state.value.hasFocus && state.value.menu == null } }
+    SystemBackHandler(enabled = backEnabled) { back() }
 
     fun onKey(event: KeyEvent): Boolean {
         val key = when (event.type) {
@@ -226,7 +232,8 @@ internal fun GuideTab(
             if (form == GuideForm.TV) Details(state, scroll, logo, thumb)
             GuideGrid(state, guide, form, scroll, list, logo, Modifier.weight(1f))
         }
-        if (state.showsReloadOverlay) {
+        val reloading by remember(state) { derivedStateOf { state.value.showsReloadOverlay } }
+        if (reloading) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = GuideLayout.RELOAD_SCRIM_ALPHA.toFloat())), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(GuideLayout.RELOAD_SPINNER_SIZE.dp), strokeWidth = 3.dp)
             }
@@ -256,13 +263,22 @@ private class GuideScrollState {
     }
 }
 
+/** What the time choices show: the rest of the guide's state leaves them alone. */
+private data class TimeChoicesUi(val dayLabel: String, val timeLabel: String?, val menu: GuideMenu?, val focused: GuideTimeNavItem?)
+
 /**
  * The choices row for the store's time navigation: ◀ (two hours back), the day chip (the day picker) with the
  * window's start time beside it, ▶ (two hours on). They never take the platform's focus (the guide holds it): the
  * store's D-pad focus fills them.
  */
 @Composable
-private fun TimeChoices(state: GuideUiState, guide: GuideStore) {
+private fun TimeChoices(state: State<GuideUiState>, guide: GuideStore) {
+    val ui by remember(state) {
+        derivedStateOf {
+            val s = state.value
+            TimeChoicesUi(s.dayLabel, s.timeLabel, s.menu, GuideTimeNavItem.entries.firstOrNull(s::isFocused))
+        }
+    }
     val dimens = LocalPlezyDimens.current
     val unfocusable = Modifier.focusProperties { canFocus = false }
     Row(
@@ -270,32 +286,32 @@ private fun TimeChoices(state: GuideUiState, guide: GuideStore) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ShiftButton(state, guide, GuideTimeNavItem.EARLIER, PlezyIcons.ChevronLeft, "−", unfocusable.layoutProbe("guide.earlier", reportsFocus = false))
+        ShiftButton(ui.focused, guide, GuideTimeNavItem.EARLIER, PlezyIcons.ChevronLeft, "−", unfocusable.layoutProbe("guide.earlier", reportsFocus = false))
         Box {
             PlezyChip(
-                state.dayLabel,
+                ui.dayLabel,
                 selected = false,
-                drawnFocused = state.isFocused(GuideTimeNavItem.DAY),
+                drawnFocused = ui.focused == GuideTimeNavItem.DAY,
                 onClick = { guide.selectTimeNav(GuideTimeNavItem.DAY) },
                 modifier = unfocusable.layoutProbe("guide.day", reportsFocus = false),
                 dropdown = true,
             )
-            DayMenu(state.menu, guide)
+            DayMenu(ui.menu, guide)
         }
-        ShiftButton(state, guide, GuideTimeNavItem.LATER, PlezyIcons.ChevronRight, "+", unfocusable.layoutProbe("guide.later", reportsFocus = false))
-        state.timeLabel?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = PlezyColors.TextMuted, maxLines = 1) }
+        ShiftButton(ui.focused, guide, GuideTimeNavItem.LATER, PlezyIcons.ChevronRight, "+", unfocusable.layoutProbe("guide.later", reportsFocus = false))
+        ui.timeLabel?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = PlezyColors.TextMuted, maxLines = 1) }
     }
 }
 
 /** ◀ or ▶ as a round button of a chip's height, filled while the store's focus is on it. */
 @Composable
-private fun ShiftButton(state: GuideUiState, guide: GuideStore, item: GuideTimeNavItem, icon: androidx.compose.ui.graphics.vector.ImageVector, sign: String, modifier: Modifier) {
+private fun ShiftButton(focused: GuideTimeNavItem?, guide: GuideStore, item: GuideTimeNavItem, icon: androidx.compose.ui.graphics.vector.ImageVector, sign: String, modifier: Modifier) {
     PlezyIconButton(
         icon,
         sign + T.liveTv.durationHours(n = GuideLayout.SHIFT_HOURS.toString()),
         { guide.selectTimeNav(item) },
         modifier,
-        drawnFocused = state.isFocused(item),
+        drawnFocused = focused == item,
         size = LocalPlezyDimens.current.chipHeight,
         focusInset = true,
     )
@@ -338,13 +354,13 @@ private fun GuideUiState.shown(viewStart: Float, viewEnd: Float): Pair<GuideRow.
  * they show; [scroll] says which airings are in view.
  */
 @Composable
-private fun Details(state: GuideUiState, scroll: GuideScrollState, logo: (LiveTvChannel) -> Artwork?, thumb: (LiveTvProgram) -> Artwork?) {
+private fun Details(state: State<GuideUiState>, scroll: GuideScrollState, logo: (LiveTvChannel) -> Artwork?, thumb: (LiveTvProgram) -> Artwork?) {
     val type = MaterialTheme.typography
     val height = with(LocalDensity.current) {
         type.labelLarge.lineHeight.toDp() + type.titleLarge.lineHeight.toDp() + type.bodyMedium.lineHeight.toDp() * (1 + SYNOPSIS_LINES) + DETAILS_LINE_GAP * 3
     }
     // Read while scrolling: only a change of airing recomposes the details.
-    val shown by remember(state) { derivedStateOf { state.shown(scroll.offset, scroll.offset + scroll.viewport) } }
+    val shown by remember(state) { derivedStateOf { state.value.shown(scroll.offset, scroll.offset + scroll.viewport) } }
     Row(
         Modifier.fillMaxWidth().height(height).padding(horizontal = LocalPlezyDimens.current.screenPadding).layoutProbe("guide.details", reportsFocus = false),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -379,10 +395,12 @@ private fun Details(state: GuideUiState, scroll: GuideScrollState, logo: (LiveTv
 }
 
 @Composable
-private fun GuideGrid(state: GuideUiState, guide: GuideStore, form: GuideForm, scroll: GuideScrollState, list: LazyListState, logo: (LiveTvChannel) -> Artwork?, modifier: Modifier) {
+private fun GuideGrid(state: State<GuideUiState>, guide: GuideStore, form: GuideForm, scroll: GuideScrollState, list: LazyListState, logo: (LiveTvChannel) -> Artwork?, modifier: Modifier) {
     val dimens = LocalPlezyDimens.current
     val density = LocalDensity.current
     scroll.pxPerPoint = with(density) { 1.dp.toPx() }
+    val rows by remember(state) { derivedStateOf { state.value.rows } }
+    val marks by remember(state) { derivedStateOf { state.value.timeMarks } }
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
@@ -402,9 +420,9 @@ private fun GuideGrid(state: GuideUiState, guide: GuideStore, form: GuideForm, s
             snapshotFlow { scroll.offset to scroll.viewport }.collect { (start, width) -> if (width > 0f) guide.setView(start.toDouble(), width.toDouble()) }
         }
         Column(Modifier.fillMaxSize()) {
-            Ruler(state, form, scroll)
+            Ruler(marks, form, scroll)
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = dimens.sectionSpacing)) {
-                itemsIndexed(state.rows, key = { index, row -> rowKey(index, row) }) { _, row ->
+                itemsIndexed(rows, key = { index, row -> rowKey(index, row) }) { _, row ->
                     when (row) {
                         is GuideRow.SourceHeader -> SourceHeaderRow(row.label)
                         is GuideRow.Channel -> ChannelRow(state, row, guide, form, scroll, logo)
@@ -422,8 +440,8 @@ private fun rowKey(index: Int, row: GuideRow): String = when (row) {
 
 /** Performs each scroll the store asks for once: the row into view (animated), the window sideways (at once). */
 @Composable
-private fun PerformScroll(state: GuideUiState, scroll: GuideScrollState, list: LazyListState) {
-    val request = state.scroll ?: return
+private fun PerformScroll(state: State<GuideUiState>, scroll: GuideScrollState, list: LazyListState) {
+    val request = remember(state) { derivedStateOf { state.value.scroll } }.value ?: return
     val density = LocalDensity.current
     val ready = scroll.viewport > 0f
     LaunchedEffect(request.id, ready) {
@@ -435,11 +453,11 @@ private fun PerformScroll(state: GuideUiState, scroll: GuideScrollState, list: L
             null -> Unit
         }
         val rowTop = request.rowTop ?: return@LaunchedEffect
-        val rows = state.rows
+        val rows = state.value.rows
         val info = list.layoutInfo
         val viewportHeight = with(density) { info.viewportSize.height.toDp().value.toDouble() }
         val top = rows.take(list.firstVisibleItemIndex).sumOf { it.height } + with(density) { list.firstVisibleItemScrollOffset.toDp().value.toDouble() }
-        val target = guideRowScrollOffset(rowTop, top, viewportHeight, state.contentHeight - viewportHeight) ?: return@LaunchedEffect
+        val target = guideRowScrollOffset(rowTop, top, viewportHeight, state.value.contentHeight - viewportHeight) ?: return@LaunchedEffect
         val by = with(density) { (target - top).toFloat().dp.toPx() }
         list.animateScrollBy(by, tween(GuideLayout.VERTICAL_SCROLL_MILLIS, easing = EaseOut))
     }
@@ -450,12 +468,12 @@ private fun PerformScroll(state: GuideUiState, scroll: GuideScrollState, list: L
  * the start until the next time comes too close, then gives the start up to it: no time is ever drawn cut.
  */
 @Composable
-private fun Ruler(state: GuideUiState, form: GuideForm, scroll: GuideScrollState) {
+private fun Ruler(marks: List<GuideTimeMark>, form: GuideForm, scroll: GuideScrollState) {
     Row(Modifier.fillMaxWidth().height(RULER_HEIGHT)) {
         Spacer(Modifier.width(form.channelWidth))
         Layout(
             content = {
-                state.timeMarks.forEach { mark ->
+                marks.forEach { mark ->
                     Text(mark.label, style = MaterialTheme.typography.labelMedium, color = PlezyColors.TextMuted, maxLines = 1)
                 }
             },
@@ -465,7 +483,6 @@ private fun Ruler(state: GuideUiState, form: GuideForm, scroll: GuideScrollState
             val gap = RULER_GAP.roundToPx()
             layout(constraints.maxWidth, constraints.maxHeight) {
                 val start = scroll.offset
-                val marks = state.timeMarks
                 fun at(i: Int) = ((marks[i].left - start) * scroll.pxPerPoint).toFloat()
                 placeables.forEachIndexed { i, placeable ->
                     val x = rulerLabelX(at(i), if (i < marks.lastIndex) at(i + 1) else Float.MAX_VALUE, placeable.width, gap) ?: return@forEachIndexed
@@ -495,19 +512,29 @@ private fun SourceHeaderRow(label: String) {
     }
 }
 
+/** What of the guide's state one channel's row draws: a change elsewhere leaves the row alone. */
+private data class RowState(val channelFocused: Boolean, val menuOpen: Boolean, val focusedProgram: LiveTvProgram?, val nowOffset: Double?)
+
 /**
  * A channel: its cell (logo and name, on a phone its logo alone, its name while the logo is missing; a star for a
  * favourite), then its airings near the view placed on the time shown, or one cell saying there are none. A tap on the
  * channel tunes it, a long press (a secondary click) opens its menu ([ChannelCell]).
  */
 @Composable
-private fun ChannelRow(state: GuideUiState, row: GuideRow.Channel, guide: GuideStore, form: GuideForm, scroll: GuideScrollState, logo: (LiveTvChannel) -> Artwork?) {
+private fun ChannelRow(state: State<GuideUiState>, row: GuideRow.Channel, guide: GuideStore, form: GuideForm, scroll: GuideScrollState, logo: (LiveTvChannel) -> Artwork?) {
     val index = row.channelIndex
+    val shows by remember(state, index) {
+        derivedStateOf {
+            val s = state.value
+            val programFocused = s.hasFocus && s.focus.zone == GuideZone.GRID && s.focus.column == GuideColumn.PROGRAM && s.focus.channelIndex == index
+            RowState(s.isFocused(row), s.channelMenu == index, s.focus.program.takeIf { programFocused }, s.nowOffset)
+        }
+    }
     Row(
         Modifier.fillMaxWidth().height(GuideLayout.ROW_HEIGHT.dp).padding(vertical = CELL_GAP / 2).layoutProbe("guide.row.$index", reportsFocus = false),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ChannelCell(row, state.isFocused(row), state.channelMenu == index, logo(row.channel), form, guide)
+        ChannelCell(row, shows.channelFocused, shows.menuOpen, logo(row.channel), form, guide)
         if (row.programs.isEmpty()) {
             Box(
                 Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.small).background(PlezyColors.SurfaceHigh).padding(horizontal = 10.dp),
@@ -519,11 +546,7 @@ private fun ChannelRow(state: GuideUiState, row: GuideRow.Channel, guide: GuideS
         }
         // Only the airings near the view (a slot of overscan each side), plus the D-pad's target; a scroll composes the
         // row again only as an airing comes in or leaves, and focus moving on another channel leaves this row untouched.
-        val focusedProgram = if (state.hasFocus && state.focus.zone == GuideZone.GRID && state.focus.column == GuideColumn.PROGRAM && state.focus.channelIndex == index) {
-            state.focus.program
-        } else {
-            null
-        }
+        val focusedProgram = shows.focusedProgram
         val visible by remember(row, focusedProgram) {
             derivedStateOf {
                 row.programs.filter { cell ->
@@ -533,12 +556,12 @@ private fun ChannelRow(state: GuideUiState, row: GuideRow.Channel, guide: GuideS
             }
         }
         val shown = visible
-        val nowOffset = state.nowOffset
+        val nowOffset = shows.nowOffset
         val primary = MaterialTheme.colorScheme.primary
         Layout(
             content = {
                 for (cell in shown) {
-                    key(cell.program) { ProgramCell(row, cell, state.tone(row, cell), guide, scroll, nowOffset) }
+                    key(cell.program) { ProgramCell(row, cell, if (cell.program == focusedProgram) GuideCellTone.FOCUSED else cell.timing.tone, guide, scroll, nowOffset) }
                 }
             },
             modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds().drawBehind {
