@@ -148,7 +148,7 @@ fun OrderedRow(
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MovableRow(actions: OrderedRowActions, probe: String, index: Int, surface: @Composable (Modifier) -> Unit, row: FocusRequester, control: FocusRequester?) {
+internal fun MovableRow(actions: OrderedRowActions, probe: String, index: Int, surface: @Composable (Modifier) -> Unit, row: FocusRequester, control: FocusRequester?) {
     val up = remember { FocusRequester() }
     val down = remember { FocusRequester() }
     val inView = remember { BringIntoViewRequester() }

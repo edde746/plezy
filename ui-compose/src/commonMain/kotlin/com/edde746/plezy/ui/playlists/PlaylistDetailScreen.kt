@@ -60,6 +60,12 @@ import com.edde746.plezy.ui.components.ErrorState
 import com.edde746.plezy.ui.components.IconButtonStyle
 import com.edde746.plezy.ui.components.LoadingState
 import com.edde746.plezy.ui.components.MoreFooter
+import com.edde746.plezy.ui.components.MovableRow
+import com.edde746.plezy.ui.components.ItemMenuEntry
+import com.edde746.plezy.ui.components.OrderedRowActions
+import com.edde746.plezy.ui.adaptive.LocalWindowLayout
+import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.strings.isolate
 import com.edde746.plezy.ui.components.gridTop
 import com.edde746.plezy.ui.components.CardArtwork
 import com.edde746.plezy.ui.components.RowInset
@@ -94,10 +100,11 @@ import com.edde746.plezy.ui.theme.PlezyColors
  * plays from itself; a long press, a right click or the Menu key opens the item's menu. Edit mode (Done in the top
  * bar, or Back, leaves it; Play, the cast button and Shuffle leave the action row meanwhile), as on the music playlist
  * page: a row's handle drags it to a new place (pointer) or, selected, starts move mode (Up and Down move it, Select
- * saves, Back puts it back), its ✕ removes it. Under a keyboard or remote focus starts on Play (on the first entry
- * where there is no Play); from a row Left goes to its handle, Right to its ✕, and in Edit mode Down from Done goes to
- * the first row's handle. Harness names: `playlist`, `playlist.actions`,
- * `playlist.<play|shuffle|edit|delete|done|more|retry>`, `playlist.row.<i>[.handle|.remove]`.
+ * saves, Back puts it back), its ✕ removes it; on TV, in the handle's place, round ↑ and ↓ buttons after its ✕ move
+ * it a place at a time, as Manage Libraries' rows do ([MovableRow]). Under a keyboard or remote focus starts on Play
+ * (on the first entry where there is no Play); from a row Left goes to its handle, Right to its ✕, and in Edit mode
+ * Down from Done goes to the first row's handle (on TV the first row). Harness names: `playlist`, `playlist.actions`,
+ * `playlist.<play|shuffle|edit|delete|done|more|retry>`, `playlist.row.<i>[.handle|.remove|.up|.down]`.
  */
 @Composable
 fun PlaylistDetailScreen(app: AppSession, route: Route.PlaylistDetail, modifier: Modifier = Modifier) {
@@ -284,6 +291,7 @@ internal fun PlaylistRows(
             PlaylistRowItem(
                 row = row,
                 index = index,
+                count = rows.size,
                 editing = editing,
                 editable = editable,
                 moving = moving == index,
@@ -305,13 +313,15 @@ internal fun PlaylistRows(
  * mode) before it, then its artwork (a poster, a thumbnail, a square for a track, which stays beside the text at a
  * large font scale), its title, its subtitle and length on one line, and in Edit mode ✕ at its end. Move mode tints the
  * whole row, handle to ✕ ([editRowFrame]), and turns Up and Down into moves, Select into the save; the handle takes focus as
- * it starts, so the keys move the row however move mode began (a click included). While a change is on its way
+ * it starts, so the keys move the row however move mode began (a click included). On TV Edit mode has no handle: ↑ and
+ * ↓ follow the ✕ ([MovableRow]), each moving the row one place among the [count]. While a change is on its way
  * ([editable] false) the handle and ✕ wait; in Edit mode the row has no menu.
  */
 @Composable
 private fun PlaylistRowItem(
     row: PlaylistRow,
     index: Int,
+    count: Int,
     editing: Boolean,
     editable: Boolean,
     moving: Boolean,
@@ -322,59 +332,77 @@ private fun PlaylistRowItem(
     handle: Modifier,
 ) {
     val handleFocus = remember { FocusRequester() }
+    val rowFocus = remember { FocusRequester() }
+    val removeFocus = remember { FocusRequester() }
+    val arrows = editing && LocalWindowLayout.current.formFactor == FormFactor.TV
     val shape = if (row.square) CardShape.SQUARE else row.card.shape
-    Row(modifier.fillMaxWidth().editRowFrame(editing, moving), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(EditRowGap)) {
-        if (editing) {
-            handles.Register(index, handleFocus)
-            PlezyIconButton(
-                if (moving) PlezyIcons.SwapVert else PlezyIcons.DragIndicator,
-                T.libraries.dragToReorderNamed(row.card.title),
-                {
-                    if (moving) {
-                        store.confirmMove()
-                    } else {
-                        store.startMove(index)
-                        handleFocus.requestFocus()
-                    }
-                },
-                handle
-                    .focusRequester(handleFocus)
-                    .onPreviewKeyEvent { event ->
-                        if (!moving || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                        when (event.key) {
-                            Key.DirectionUp -> store.step(-1).let { true }
-                            Key.DirectionDown -> store.step(1).let { true }
-                            else -> false
+    val entry = @Composable { placement: Modifier ->
+        Row(placement.fillMaxWidth().editRowFrame(editing, moving), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(EditRowGap)) {
+            if (editing && !arrows) {
+                handles.Register(index, handleFocus)
+                PlezyIconButton(
+                    if (moving) PlezyIcons.SwapVert else PlezyIcons.DragIndicator,
+                    T.libraries.dragToReorderNamed(row.card.title),
+                    {
+                        if (moving) {
+                            store.confirmMove()
+                        } else {
+                            store.startMove(index)
+                            handleFocus.requestFocus()
                         }
-                    }
-                    .layoutProbe("playlist.row.$index.handle"),
-                style = IconButtonStyle.PLAIN,
-                enabled = editable || moving,
-            )
-        }
-        EpisodeListRow(
-            title = row.card.title,
-            infoLine = listOfNotNull(row.subtitle.ifEmpty { null }, row.duration).joinToString("  ·  ").ifEmpty { null },
-            overview = null,
-            onClick = { store.playFrom(index) },
-            modifier = Modifier.weight(1f).then(focus).then(if (editing) Modifier else Modifier.menuGestures { store.openMenu(index) }).layoutProbe("playlist.row.$index"),
-            keepsArtworkBeside = row.square,
-            onLongClick = if (editing) null else ({ store.openMenu(index) }),
-        ) {
-            CardArtwork(row.card, Modifier.width(rowArtworkWidth(shape)).aspectRatio(shape.aspectRatio), MaterialTheme.shapes.small)
-        }
-        // Beside the row rather than inside it, so Right from the row reaches it.
-        if (editing) {
-            PlezyIconButton(
-                PlezyIcons.Close,
-                T.playlists.removeItem,
-                { store.remove(index) },
-                Modifier.layoutProbe("playlist.row.$index.remove"),
-                style = IconButtonStyle.PLAIN,
-                enabled = editable,
-            )
+                    },
+                    handle
+                        .focusRequester(handleFocus)
+                        .onPreviewKeyEvent { event ->
+                            if (!moving || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            when (event.key) {
+                                Key.DirectionUp -> store.step(-1).let { true }
+                                Key.DirectionDown -> store.step(1).let { true }
+                                else -> false
+                            }
+                        }
+                        .layoutProbe("playlist.row.$index.handle"),
+                    style = IconButtonStyle.PLAIN,
+                    enabled = editable || moving,
+                )
+            }
+            EpisodeListRow(
+                title = row.card.title,
+                infoLine = listOfNotNull(row.subtitle.ifEmpty { null }, row.duration).joinToString("  ·  ").ifEmpty { null },
+                overview = null,
+                onClick = { store.playFrom(index) },
+                modifier = Modifier.weight(1f).then(focus).focusRequester(rowFocus)
+                    .then(if (editing) Modifier else Modifier.menuGestures { store.openMenu(index) }).layoutProbe("playlist.row.$index"),
+                keepsArtworkBeside = row.square,
+                onLongClick = if (editing) null else ({ store.openMenu(index) }),
+            ) {
+                CardArtwork(row.card, Modifier.width(rowArtworkWidth(shape)).aspectRatio(shape.aspectRatio), MaterialTheme.shapes.small)
+            }
+            // Beside the row rather than inside it, so Right from the row reaches it.
+            if (editing) {
+                PlezyIconButton(
+                    PlezyIcons.Close,
+                    T.playlists.removeItem,
+                    { store.remove(index) },
+                    Modifier.focusRequester(removeFocus).layoutProbe("playlist.row.$index.remove"),
+                    style = IconButtonStyle.PLAIN,
+                    enabled = editable,
+                )
+            }
         }
     }
+    if (!arrows) return entry(modifier)
+    handles.Register(index, rowFocus)
+    val name = isolate(row.card.title)
+    val actions = OrderedRowActions(
+        moveUp = ItemMenuEntry(T.libraries.moveUp, "up", icon = PlezyIcons.ArrowUpward) { store.move(index, index - 1) },
+        moveDown = ItemMenuEntry(T.libraries.moveDown, "down", icon = PlezyIcons.ArrowDownward) { store.move(index, index + 1) },
+        moveUpName = T.libraries.moveUpNamed(name),
+        moveDownName = T.libraries.moveDownNamed(name),
+        canMoveUp = index > 0,
+        canMoveDown = index < count - 1,
+    )
+    Box(modifier) { MovableRow(actions, "playlist.row.$index", index, entry, rowFocus, removeFocus) }
 }
 
 /**
