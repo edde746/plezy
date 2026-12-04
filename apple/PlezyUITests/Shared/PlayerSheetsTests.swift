@@ -1107,6 +1107,8 @@ final class PlayerSheetsTests: PlezyUITestCase {
         raiseControls()
         activate(button)
         guard element(sheet).exists(within: 5), row.exists(within: 2) else { return }
+        // The sheet's presentation ends before the tap: a tap read mid-slide (iPad's form sheet) lands where the row was.
+        sleep(1)
         tap(row)
         if !waitUntil(5, { !self.element(sheet).exists }) { fail("picking a row of \(name) leaves its sheet open") }
         raiseControls()
