@@ -51,8 +51,8 @@ import kotlin.test.assertTrue
 /**
  * A narrow library header: its forms turn with the window's width only, never with the tab or the sort. As the row
  * narrows the buttons turn to their icons before the library's name gives way (never its arrow): Shuffle and the ⋮
- * first, the secondary ones, which here show their icons alone in every form; then the sort chip, then the view chip,
- * then the Filters chip; then the name is cut short; then Shuffle moves into the ⋮. No label but the name is ever cut
+ * first, the secondary ones, which here show their icons alone in every form; then the sort chip, then the grouping
+ * chip, then the view chip, then the Filters chip; then the name is cut short; then Shuffle moves into the ⋮. No label but the name is ever cut
  * short. Every control of the row stands on one centre line, every round button is one size, and each draws its icon
  * in its middle.
  */
@@ -63,16 +63,21 @@ class LibrariesNarrowHeaderTest {
     /** The order the row gives way in, each step taken only once the one before would cut the name. */
     @Test
     fun theChipsTurnRoundBeforeTheNameGivesWayThenShuffleMoves() {
-        // Beside the name at the row's widest: 50 px, the sort chip's label 100 more, the view chip's 80, Filters' 60.
-        val widest = { forms: FittedForms -> 50 + (if (forms.sortLabel) 100 else 0) + (if (forms.viewLabel) 80 else 0) + if (forms.filtersLabel) 60 else 0 }
+        // Beside the name at the row's widest: 50 px, the sort chip's label 100 more, the grouping chip's 40, the view
+        // chip's 80, Filters' 60.
+        val widest = { forms: FittedForms ->
+            50 + (if (forms.sortLabel) 100 else 0) + (if (forms.groupingLabel) 40 else 0) + (if (forms.viewLabel) 80 else 0) + if (forms.filtersLabel) 60 else 0
+        }
         fun at(row: Int) = fittedForms(row, shuffle = 56, nameWhole = 150, nameLeast = 88, iconNeed = 200, widest = widest)
         val labelled = FittedForms()
-        val round = FittedForms(pickerIcon = false, sortLabel = false, viewLabel = false, filtersLabel = false)
-        assertEquals(labelled, at(546), "room for every label and the library's icon")
-        assertEquals(labelled.copy(pickerIcon = false), at(545), "the library's icon goes first")
-        assertEquals(labelled.copy(pickerIcon = false), at(496), "every label, the name whole")
-        assertEquals(labelled.copy(pickerIcon = false, sortLabel = false), at(495), "then the sort chip turns round, the icon not back")
-        assertEquals(labelled.copy(pickerIcon = false, sortLabel = false), at(396))
+        val round = FittedForms(pickerIcon = false, sortLabel = false, groupingLabel = false, viewLabel = false, filtersLabel = false)
+        assertEquals(labelled, at(586), "room for every label and the library's icon")
+        assertEquals(labelled.copy(pickerIcon = false), at(585), "the library's icon goes first")
+        assertEquals(labelled.copy(pickerIcon = false), at(536), "every label, the name whole")
+        assertEquals(labelled.copy(pickerIcon = false, sortLabel = false), at(535), "then the sort chip turns round, the icon not back")
+        assertEquals(labelled.copy(pickerIcon = false, sortLabel = false), at(436))
+        assertEquals(labelled.copy(pickerIcon = false, sortLabel = false, groupingLabel = false), at(435), "then the grouping chip")
+        assertEquals(labelled.copy(pickerIcon = false, sortLabel = false, groupingLabel = false), at(396))
         assertEquals(round.copy(filtersLabel = true), at(395), "then the view chip")
         assertEquals(round.copy(filtersLabel = true), at(316))
         assertEquals(round, at(315), "then the Filters chip, the name still whole")
@@ -105,7 +110,12 @@ class LibrariesNarrowHeaderTest {
                     val state = "${at.name}, ${tab.label}, $label: $form"
                     assertTrue(arrowRoom() >= 30.dp, "the library chip keeps its arrow ($state): ${arrowRoom()} after its name")
                     assertTrue(actionsShowIconsAlone(), "Shuffle and the ⋮ show labels while a chip gives way ($state)")
-                    val labels = listOfNotNull(tab.label.takeIf { form.viewNamed }, FILTERS.takeIf { onScreen(hasText(FILTERS), unmerged = true).isNotEmpty() }, label.takeIf { sortNamed(label) == true })
+                    val labels = listOfNotNull(
+                        tab.label.takeIf { form.viewNamed },
+                        FILTERS.takeIf { onScreen(hasText(FILTERS), unmerged = true).isNotEmpty() },
+                        label.takeIf { sortNamed(label) == true },
+                        GROUPINGS.first().takeIf { onScreen(hasText(it), unmerged = true).isNotEmpty() },
+                    )
                     for (text in labels) {
                         assertTrue(!cut(text), "only the library's name is cut short, not $text ($state)")
                     }
@@ -219,8 +229,8 @@ class LibrariesNarrowHeaderTest {
 
     /**
      * The header on [tab] in a [width] wide window of [formFactor]: the library chip, the view chip, on Browse its
-     * options as the app shows them there (on phones the Library options and grouping chips, else the Filters chip, the
-     * sort chip of [sort] and the grouping chip), Shuffle and the ⋮.
+     * options as the app shows them there (on phones the Sort & Filter chip, else the Filters chip, the sort chip of
+     * [sort] and the grouping chip), Shuffle and the ⋮.
      */
     @Composable
     private fun Header(width: Dp, tab: () -> LibraryTab, formFactor: FormFactor, sort: () -> String = { SORTS.first() }) {
@@ -243,13 +253,12 @@ class LibrariesNarrowHeaderTest {
                             options = when {
                                 shown != LibraryTab.BROWSE -> null
                                 compact -> { _ ->
-                                    PlezyChip("", selected = false, onClick = {}, leadingIcon = PlezyIcons.Tune, dropdown = true, modifier = Modifier.semantics { contentDescription = OPTIONS })
-                                    PlezyChip("", selected = false, onClick = {}, leadingIcon = PlezyIcons.Category, dropdown = true, modifier = Modifier.semantics { contentDescription = GROUPING })
+                                    PlezyChip("", selected = false, onClick = {}, leadingIcon = PlezyIcons.FilterList, dropdown = true, modifier = Modifier.semantics { contentDescription = SORT_AND_FILTER })
                                 }
                                 else -> { forms ->
                                     PlezyChip(if (forms.filtersLabel) FILTERS else "", selected = false, onClick = {}, leadingIcon = PlezyIcons.FilterAlt, dropdown = true, modifier = Modifier.semantics { contentDescription = FILTERS })
                                     PlezyChip(if (forms.sortLabel) sort() else "", selected = false, onClick = {}, leadingIcon = PlezyIcons.ArrowUpward, dropdown = true, modifier = Modifier.semantics { contentDescription = SORT })
-                                    PlezyChip("", selected = false, onClick = {}, leadingIcon = PlezyIcons.Category, dropdown = true, modifier = Modifier.semantics { contentDescription = GROUPING })
+                                    PlezyChip(if (forms.groupingLabel) GROUPINGS.first() else "", selected = false, onClick = {}, leadingIcon = PlezyIcons.Category, dropdown = true, modifier = Modifier.semantics { contentDescription = GROUPING })
                                 }
                             },
                             name = NAME,
@@ -258,7 +267,12 @@ class LibrariesNarrowHeaderTest {
                                 SideEffect { shuffleInMore = shuffle != null }
                                 HeaderAction(PlezyIcons.MoreVert, MORE, {}, "more")
                             },
-                            optionsRoom = browseOptionsRoom(compact, filtersLabel = FILTERS.takeIf { !compact }, sorts = if (compact) emptyList() else SORTS),
+                            optionsRoom = browseOptionsRoom(
+                                compact,
+                                filtersLabel = FILTERS.takeIf { !compact },
+                                sorts = if (compact) emptyList() else SORTS,
+                                groupings = if (compact) emptyList() else GROUPINGS,
+                            ),
                         ) {}
                     }
                 }
@@ -271,7 +285,7 @@ class LibrariesNarrowHeaderTest {
 
     private companion object {
         const val NAME = "Codec Samples"
-        const val OPTIONS = "Library options"
+        const val SORT_AND_FILTER = "Sort & Filter"
         const val FILTERS = "Filters"
         const val SORT = "Sort By"
         const val GROUPING = "Type"
@@ -280,6 +294,7 @@ class LibrariesNarrowHeaderTest {
         const val PICKER_ICON = "picker with its icon"
         val TABS = listOf(LibraryTab.RECOMMENDED, LibraryTab.BROWSE, LibraryTab.COLLECTIONS, LibraryTab.PLAYLISTS)
         val SORTS = listOf("Title", "Date Added", "Release Date", "Community Rating", "Random")
+        val GROUPINGS = listOf("TV Shows", "Folders")
 
         /**
          * The Fold's inner and cover screens and the Pixel (1768, 840 and 1080 px wide at 420 dpi), the app's least

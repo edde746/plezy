@@ -118,11 +118,8 @@ import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
 
-/** The Libraries screen's sheets: the phone's Library options, or one of Browse's options on TV and touch screens. */
+/** One of Browse's options as a sheet: the sort on TV, the filters on TV and on phones (from Sort & Filter). */
 sealed interface LibrarySheet {
-    /** The phone's Library options: filters and sort, each a page of the same sheet. */
-    data object Options : LibrarySheet
-
     data object Sort : LibrarySheet
 
     data object Filters : LibrarySheet
@@ -131,7 +128,7 @@ sealed interface LibrarySheet {
 @Composable
 internal fun LibrarySheets(sheet: LibrarySheet, store: LibrariesScreenStore, onDismiss: () -> Unit) {
     val browse = store.browse() ?: return onDismiss()
-    BrowseOptionsSheet(browse, start = sheet, root = sheet == LibrarySheet.Options, onDismiss = onDismiss)
+    BrowseOptionsSheet(browse, start = sheet, onDismiss = onDismiss)
 }
 
 /**
@@ -188,7 +185,7 @@ internal fun LibraryPicker(
 }
 
 /**
- * The Browse options as sheets: the mobile Library options' list of pages, or one page (sort, filters). Filter edits are
+ * One of Browse's options as a sheet (sort, filters). Filter edits are
  * staged and committed once as the sheet closes; on touch screens the filters pages end with Cancel, which drops them,
  * and Apply (harness names `libraries.filters.cancel`, `libraries.filters.apply`), a swipe down still committing them.
  * The sort page opens with focus on the shown field. A focused row already on screen and clear of the page's fades
@@ -196,9 +193,9 @@ internal fun LibraryPicker(
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BrowseOptionsSheet(browse: LibraryBrowseStore, start: LibrarySheet, root: Boolean, onDismiss: () -> Unit) {
+private fun BrowseOptionsSheet(browse: LibraryBrowseStore, start: LibrarySheet, onDismiss: () -> Unit) {
     val state by browse.state.collectAsState()
-    var page by remember { mutableStateOf(start) }
+    val page = start
     var staged by remember { mutableStateOf(state.selectedFilters) }
     var field by remember { mutableStateOf<MediaFilter?>(null) }
     val libraryKey = remember { browse.libraryKey }
@@ -207,19 +204,14 @@ private fun BrowseOptionsSheet(browse: LibraryBrowseStore, start: LibrarySheet, 
         browse.applyFilters(staged, libraryKey)
         onDismiss()
     }
-    val back: () -> Unit = when {
-        field != null -> ({ field = null })
-        root && page != LibrarySheet.Options -> ({ page = LibrarySheet.Options })
-        else -> close
-    }
+    val back: () -> Unit = if (field != null) ({ field = null }) else close
     val title = when {
         field != null -> field?.title
-        page == LibrarySheet.Options -> T.libraries.libraryOptions
         page == LibrarySheet.Sort -> T.libraries.sort
         else -> T.libraries.filters
     }
     val touch = LocalWindowLayout.current.formFactor == FormFactor.HANDHELD
-    // The header as one row: Back (on a page under the options) or the options' icon, then the title. A partial sheet
+    // The header as one row: Back (on a field's page), then the title. A partial sheet
     // closes by its drag handle, a swipe down, the scrim or Back; a docked panel adds its close button to this row.
     PlezySheet(
         onDismiss = close,
@@ -230,8 +222,6 @@ private fun BrowseOptionsSheet(browse: LibraryBrowseStore, start: LibrarySheet, 
         header = {
             if (back !== close) {
                 PlezyIconButton(PlezyIcons.ArrowBack, T.common.back, onClick = back, style = IconButtonStyle.PLAIN, modifier = Modifier.layoutProbe("libraries.sheet.back"))
-            } else if (page == LibrarySheet.Options) {
-                Icon(PlezyIcons.Tune, contentDescription = null, Modifier.padding(horizontal = 12.dp).size(22.dp))
             }
             Text(title.orEmpty(), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
         },
@@ -253,14 +243,6 @@ private fun BrowseOptionsSheet(browse: LibraryBrowseStore, start: LibrarySheet, 
                     .padding(vertical = reach),
             ) {
                 when (page) {
-                    LibrarySheet.Options -> {
-                        if (state.showsFilters) {
-                            SheetOption(state.filtersLabel, onClick = { page = LibrarySheet.Filters }, choice = false, icon = PlezyIcons.FilterAlt, modifier = Modifier.layoutProbe("libraries.options.filters"))
-                        }
-                        if (state.showsSort) {
-                            SheetOption(T.libraries.sort, onClick = { page = LibrarySheet.Sort }, detail = state.shownSort?.title, choice = false, icon = PlezyIcons.Sort, modifier = Modifier.layoutProbe("libraries.options.sort"))
-                        }
-                    }
                     LibrarySheet.Sort -> SortSheetBody(
                         state,
                         onPick = { browse.pickSort(it); close() },

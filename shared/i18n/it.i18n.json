@@ -1232,7 +1232,6 @@
     "ascending": "Crescente",
     "descending": "Decrescente",
     "filters": "Filtri",
-    "libraryOptions": "Opzioni libreria",
     "moveUp": "Sposta su",
     "moveUpNamed": "Sposta ${name} su",
     "moveDown": "Sposta giù",

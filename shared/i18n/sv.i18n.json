@@ -1232,7 +1232,6 @@
     "ascending": "Stigande",
     "descending": "Fallande",
     "filters": "Filter",
-    "libraryOptions": "Biblioteksalternativ",
     "moveUp": "Flytta upp",
     "moveUpNamed": "Flytta ${name} upp",
     "moveDown": "Flytta ned",

@@ -1242,7 +1242,6 @@
     "ascending": "Vzestupně",
     "descending": "Sestupně",
     "filters": "Filtry",
-    "libraryOptions": "Možnosti knihovny",
     "moveUp": "Přesunout nahoru",
     "moveUpNamed": "Přesunout ${name} nahoru",
     "moveDown": "Přesunout dolů",

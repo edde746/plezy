@@ -1232,7 +1232,6 @@
     "ascending": "Възходящ ред",
     "descending": "Низходящ ред",
     "filters": "Филтри",
-    "libraryOptions": "Опции на библиотеката",
     "moveUp": "Премести нагоре",
     "moveUpNamed": "Премести ${name} нагоре",
     "moveDown": "Премести надолу",

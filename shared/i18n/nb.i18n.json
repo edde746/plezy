@@ -1232,7 +1232,6 @@
     "ascending": "Stigende",
     "descending": "Synkende",
     "filters": "Filtre",
-    "libraryOptions": "Bibliotekalternativer",
     "moveUp": "Flytt opp",
     "moveUpNamed": "Flytt ${name} opp",
     "moveDown": "Flytt ned",

@@ -1232,7 +1232,6 @@
     "ascending": "Ascendente",
     "descending": "Descendente",
     "filters": "Filtros",
-    "libraryOptions": "Opciones de biblioteca",
     "moveUp": "Mover hacia arriba",
     "moveUpNamed": "Mover ${name} hacia arriba",
     "moveDown": "Mover hacia abajo",

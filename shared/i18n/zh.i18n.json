@@ -1227,7 +1227,6 @@
     "ascending": "升序",
     "descending": "降序",
     "filters": "筛选",
-    "libraryOptions": "媒体库选项",
     "moveUp": "上移",
     "moveUpNamed": "上移 ${name}",
     "moveDown": "下移",

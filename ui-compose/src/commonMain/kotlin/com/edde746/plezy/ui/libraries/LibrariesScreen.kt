@@ -38,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -71,10 +72,12 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -147,6 +150,7 @@ import com.edde746.plezy.ui.image.LocalArtworkDisplay
 import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.image.prefetchImage
 import com.edde746.plezy.ui.probe.layoutProbe
+import com.edde746.plezy.ui.probe.LocalLayoutProbe
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
@@ -165,7 +169,7 @@ import kotlinx.coroutines.launch
 
 /**
  * How the screen lays itself out: [mobile] a phone's or tablet's (tabs that swipe), [phone] a phone's (Browse's options
- * as one Library options chip), [tv], and [anchoredMenus] where the Browse options open as menus at their chips
+ * as one Sort & Filter chip, [BrowseOptionsMenu]), [tv], and [anchoredMenus] where the Browse options open as menus at their chips
  * ([menusAnchored]: all but TV) rather than sheets.
  */
 internal data class LibrariesChrome(val mobile: Boolean, val phone: Boolean, val tv: Boolean, val anchoredMenus: Boolean)
@@ -212,8 +216,8 @@ internal fun itemKey(id: String) = "item/$id"
  * Libraries: one header row ([HeaderScaffold]), the screen's only title, over the selected tab. The row starts with the
  * library chip (it picks a library), then
  * the tabs; on Browse its filters, sort and grouping. Where they don't fit side by side (phones) the tabs are one
- * dropdown chip naming the shown tab, Browse's filters and sort one Library options chip (filled while filters narrow
- * the grid) on phones, then the grouping's icon chip; the chips turn to their icons before the library's name gives
+ * dropdown chip naming the shown tab, and on phones Browse's sort, grouping and filters are one Sort & Filter chip
+ * (filled while filters narrow the grid, [BrowseOptionsMenu]); the chips turn to their icons before the library's name gives
  * way ([LibrariesBar]). Shuffle and the ⋮ (Manage libraries, Refresh) end the row.
  *
  * Under a keyboard or remote focus goes to the shown tab's first item once it has loaded, until then to its chip (and
@@ -281,9 +285,8 @@ fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
 }
 
 /**
- * Browse's options in the filter row: its chips where they fit ([compact] false; the sort and Filters chips with their
- * labels where the row's forms give them: [FittedForms]), else the Library options chip, left out while it would hold
- * nothing (Folders).
+ * Browse's options in the filter row: its chips where they fit ([compact] false; the sort, grouping and Filters chips
+ * with their labels where the row's forms give them: [FittedForms]), else the Sort & Filter chip ([BrowseOptionsMenu]).
  */
 private fun browseOptions(
     state: LibrariesUiState,
@@ -297,21 +300,9 @@ private fun browseOptions(
         val browse = remember(store, state.selected?.globalKey) { store.browse() }
         if (browse != null) {
             if (compact) {
-                val (flow, initial) = remember(browse) { browse.project { it.showsFilters || it.showsSort } }
-                val showsOptions by flow.collectAsState(initial)
-                if (showsOptions) {
-                    PlezyChip(
-                        "",
-                        selected = state.filtersActive,
-                        onClick = { onSheet(LibrarySheet.Options) },
-                        leadingIcon = PlezyIcons.Tune,
-                        dropdown = true,
-                        modifier = Modifier.semantics { contentDescription = T.libraries.libraryOptions }.layoutProbe("libraries.options"),
-                    )
-                }
-                GroupingChip(browse)
+                BrowseOptionsMenu(browse, filtersActive = state.filtersActive, onSheet)
             } else {
-                BrowseOptionChips(browse, chrome.anchoredMenus, forms.sortLabel, forms.filtersLabel, onSheet)
+                BrowseOptionChips(browse, chrome.anchoredMenus, forms.sortLabel, forms.filtersLabel, forms.groupingLabel, onSheet)
             }
         }
     }
@@ -319,19 +310,20 @@ private fun browseOptions(
 
 /**
  * The room (px) Browse's options take in a fitted header row, a gap before each: [narrow] with every chip its round
- * icon, [sortLabel] more with the sort chip labelled at its widest, [filtersLabel] more with the Filters chip labelled.
- * None: a library without Browse.
+ * icon, [sortLabel] more with the sort chip labelled at its widest, [filtersLabel] more with the Filters chip labelled,
+ * [groupingLabel] more with the grouping chip labelled at its widest. None: a library without Browse.
  */
-internal data class OptionsRoom(val narrow: Int = 0, val sortLabel: Int = 0, val filtersLabel: Int = 0)
+internal data class OptionsRoom(val narrow: Int = 0, val sortLabel: Int = 0, val filtersLabel: Int = 0, val groupingLabel: Int = 0)
 
 private data class BrowseRoomInputs(
     val showsFilters: Boolean,
     val filtersLabel: String,
     val showsSort: Boolean,
     val sorts: List<MediaSort>,
+    val groupings: List<BrowseGrouping>,
 )
 
-private fun BrowseUiState.roomInputs() = BrowseRoomInputs(showsFilters, filtersLabel, showsSort, sorts)
+private fun BrowseUiState.roomInputs() = BrowseRoomInputs(showsFilters, filtersLabel, showsSort, sorts, groupings)
 
 private data class BrowseChipInputs(
     val showsFilters: Boolean,
@@ -357,48 +349,52 @@ private fun <R> LibraryBrowseStore.project(select: (BrowseUiState) -> R): Pair<F
 /** [browse]'s options' room in a fitted header row ([browseOptionsRoom]). */
 @Composable
 private fun browseOptionsRoom(browse: LibraryBrowseStore, compact: Boolean): OptionsRoom {
-    // On phones the fitted row reserves two round icon chips regardless of Browse's state: don't subscribe the root
+    // On phones the fitted row reserves one round icon chip regardless of Browse's state: don't subscribe the root
     // screen to scroll and page updates.
-    if (compact) return browseOptionsRoom(compact = true, filtersLabel = null, sorts = emptyList())
+    if (compact) return browseOptionsRoom(compact = true, filtersLabel = null, sorts = emptyList(), groupings = emptyList())
     val (flow, initial) = remember(browse) { browse.project(BrowseUiState::roomInputs) }
     val inputs by flow.collectAsState(initial)
     val sorts = remember(inputs.showsSort, inputs.sorts) {
         if (inputs.showsSort) inputs.sorts.map { it.title } else emptyList()
     }
+    val groupings = remember(inputs.groupings) { inputs.groupings.map { it.label } }
     return browseOptionsRoom(
         compact = false,
         filtersLabel = inputs.filtersLabel.takeIf { inputs.showsFilters },
         sorts = sorts,
+        groupings = groupings,
     )
 }
 
 /**
- * The room Browse's options take in a fitted header row ([OptionsRoom]): on phones ([compact]) the Library options chip
- * and the grouping chip; else the Filters chip (none without [filtersLabel]: no Filters) with its label or its icon,
- * the sort chip (none without [sorts]) at the longest label it shows for the library (each of [sorts], Sort with none
- * shown) or its icon, and the grouping chip.
+ * The room Browse's options take in a fitted header row ([OptionsRoom]): on phones ([compact]) the Sort & Filter chip;
+ * else the Filters chip (none without [filtersLabel]: no Filters) with its label or its icon, the sort chip (none
+ * without [sorts]) at the longest label it shows for the library (each of [sorts], Sort with none shown) or its icon,
+ * and the grouping chip at the longest of [groupings] or its icon.
  */
 @Composable
-internal fun browseOptionsRoom(compact: Boolean, filtersLabel: String?, sorts: List<String>): OptionsRoom {
+internal fun browseOptionsRoom(compact: Boolean, filtersLabel: String?, sorts: List<String>, groupings: List<String>): OptionsRoom {
     val density = LocalDensity.current
     val gap = with(density) { FILTER_GAP.roundToPx() }
     val round = with(density) { LocalPlezyDimens.current.chipHeight.roundToPx() }
-    if (compact) return OptionsRoom(2 * (round + gap))
+    if (compact) return OptionsRoom(round + gap)
     val filters = if (filtersLabel == null) 0 else round + gap
     val filtersLabelled = filtersLabel?.let { dropdownChipWidths(listOf(it), icon = true).single() - round } ?: 0
     val sort = if (sorts.isEmpty()) 0 else round + gap
     val sortLabel = if (sorts.isEmpty()) 0 else dropdownChipWidths(sorts + T.libraries.sort, icon = true).max() - round
-    return OptionsRoom(filters + sort + round + gap, sortLabel, filtersLabelled)
+    val groupingLabel = if (groupings.isEmpty()) 0 else dropdownChipWidths(groupings, icon = true).max() - round
+    return OptionsRoom(filters + sort + round + gap, sortLabel, filtersLabelled, groupingLabel)
 }
 
 /**
  * A fitted header row's forms ([LibrariesBar]): the library chip's icon ([pickerIcon]), the sort chip's label (else its
- * round icon), the view chip's label (else its round icon), the Filters chip's label (else its round icon), Shuffle in
- * the ⋮.
+ * round icon), the grouping chip's label (else its round icon), the view chip's label (else its round icon), the
+ * Filters chip's label (else its round icon), Shuffle in the ⋮.
  */
 internal data class FittedForms(
     val pickerIcon: Boolean = true,
     val sortLabel: Boolean = true,
+    val groupingLabel: Boolean = true,
     val viewLabel: Boolean = true,
     val filtersLabel: Boolean = true,
     val shuffleInMenu: Boolean = false,
@@ -406,20 +402,21 @@ internal data class FittedForms(
 
 /**
  * The forms of a fitted row [row] px wide with Shuffle's place ([shuffle] px, none without Shuffle), the ⋮'s not. The
- * chips give way before the library's name: the first of everything labelled, the sort chip round, the view chip round
- * too, the Filters chip round too, that leaves the name whole ([nameWhole]) beside the row's widest case ([widest]:
- * what a tab's view chip and options take at most in those forms); else every chip round while that leaves the name
- * its least ([nameLeast]), the name cut short; else Shuffle in the ⋮ too. The picker's icon goes first: it shows only
- * beside every label, where its name stays whole beside it ([iconNeed]). As the row narrows, nothing that gave way
- * comes back.
+ * chips give way before the library's name: the first of everything labelled, the sort chip round, the grouping chip
+ * round too, the view chip round too, the Filters chip round too, that leaves the name whole ([nameWhole]) beside the
+ * row's widest case ([widest]: what a tab's view chip and options take at most in those forms); else every chip round
+ * while that leaves the name its least ([nameLeast]), the name cut short; else Shuffle in the ⋮ too. The picker's icon
+ * goes first: it shows only beside every label, where its name stays whole beside it ([iconNeed]). As the row
+ * narrows, nothing that gave way comes back.
  */
 internal fun fittedForms(row: Int, shuffle: Int, nameWhole: Int, nameLeast: Int, iconNeed: Int, widest: (FittedForms) -> Int): FittedForms {
     val labelled = FittedForms()
-    val round = FittedForms(sortLabel = false, viewLabel = false, filtersLabel = false)
+    val round = FittedForms(sortLabel = false, groupingLabel = false, viewLabel = false, filtersLabel = false)
     val stages = listOf(
         labelled to nameWhole,
         FittedForms(sortLabel = false) to nameWhole,
-        FittedForms(sortLabel = false, viewLabel = false) to nameWhole,
+        FittedForms(sortLabel = false, groupingLabel = false) to nameWhole,
+        FittedForms(sortLabel = false, groupingLabel = false, viewLabel = false) to nameWhole,
         round to nameLeast,
     )
     val name = { forms: FittedForms -> row - (if (forms.shuffleInMenu) 0 else shuffle) - widest(forms) }
@@ -429,18 +426,21 @@ internal fun fittedForms(row: Int, shuffle: Int, nameWhole: Int, nameLeast: Int,
 
 /**
  * The screen's [HeaderScaffold] over [content]: [picker] (the library chip), then [tabs] as chips and [options] after a
- * hairline, where they all fit side by side; else (always on phones) the picker, the tabs as one dropdown chip
- * ([MenuChip]) naming the shown tab, and [options], fitted to the row. [onShuffle] (Shuffle's round button) and [more]
- * (the ⋮) end the row.
+ * hairline, where they all fit side by side (the grouping chip at its icon, labelled where the side-by-side row has
+ * room for its label too: the tabs never give way to it); else (always on phones) the picker, the tabs as one dropdown
+ * chip ([MenuChip]) naming the shown tab, and [options], fitted to the row. [onShuffle] (Shuffle's round button) and
+ * [more] (the ⋮) end the row.
  *
  * The row's forms never turn with the tab or the sort, only with its width: whether the chips go side by side, and each
  * part's form in the fitted row ([fittedForms]), are judged on the row's widest case, the tab whose view chip and
- * options (Browse's, [optionsRoom]: its Filters label, its sort chip at the longest label it shows for the library)
- * take the most of it. As the row narrows, its buttons turn to their icons before the library's name gives way: Shuffle
+ * options (Browse's, [optionsRoom]: its Filters label, its sort chip at the longest label it shows for the library, its
+ * grouping chip at its longest) take the most of it. As the row narrows, its buttons turn to their icons before the
+ * library's name gives way: Shuffle
  * and the ⋮, the secondary ones and so the first, show their icons alone in every form; then the picker drops its icon
  * (it shows it only where the row leaves it the room for its icon and whole name: [picker]'s `icon`), then the sort
- * chip shows its round icon (its direction, or the sort icon), then the view chip, then the Filters chip; only once
- * every chip is round is the name cut short, down to a fitted row's least ([NAME_MIN]), never its arrow; then Shuffle
+ * chip shows its round icon (its direction, or the sort icon), then the grouping chip, then the view chip, then the
+ * Filters chip; only once every chip is round is the name cut short, down to a fitted row's least ([NAME_MIN]), never
+ * its arrow; then Shuffle
  * moves into the ⋮ (its first entry: [more] is given it). Down from the row goes into the shown tab ([tab]).
  * Harness names: `libraries.bar`, the chips `libraries.tab.<key>`, the view menu `libraries.view`, Shuffle
  * `libraries.shuffle`.
@@ -476,7 +476,8 @@ internal fun LibrariesBar(
             val options = if (tabs[index] != LibraryTab.BROWSE) {
                 0
             } else {
-                optionsRoom.narrow + (if (forms.sortLabel) optionsRoom.sortLabel else 0) + (if (forms.filtersLabel) optionsRoom.filtersLabel else 0)
+                optionsRoom.narrow + (if (forms.sortLabel) optionsRoom.sortLabel else 0) + (if (forms.filtersLabel) optionsRoom.filtersLabel else 0) +
+                    (if (forms.groupingLabel) optionsRoom.groupingLabel else 0)
             }
             gap + (if (forms.viewLabel) labels[index] else round) + options
         } ?: 0
@@ -491,34 +492,39 @@ internal fun LibrariesBar(
     }
     HeaderScaffold(
         filters = { padding, measuring ->
-            Row(
-                Modifier.padding(padding).then(if (measuring) Modifier else Modifier.focusGroup()),
-                horizontalArrangement = Arrangement.spacedBy(FILTER_GAP),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                picker(true)
-                for (each in tabs) {
-                    PlezyChip(
-                        each.label,
-                        selected = each == tab,
-                        onClick = { onTab(each) },
-                        modifier = if (measuring) Modifier else Modifier.rememberFocus(focus.memory, chipKey(each)).layoutProbe("libraries.tab.${each.key}"),
-                        tab = true,
-                    )
+            // The side-by-side row, [labelled] the grouping chip's label; measured only ([measure]) with Browse's
+            // options at their widest on every tab, so whether the chips fit side by side never turns with the tab or
+            // the sort.
+            val row = @Composable { measure: Boolean, labelled: Boolean ->
+                Row(
+                    Modifier.padding(padding).then(if (measure) Modifier else Modifier.focusGroup()),
+                    horizontalArrangement = Arrangement.spacedBy(FILTER_GAP),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    picker(true)
+                    for (each in tabs) {
+                        PlezyChip(
+                            each.label,
+                            selected = each == tab,
+                            onClick = { onTab(each) },
+                            modifier = if (measure) Modifier else Modifier.rememberFocus(focus.memory, chipKey(each)).layoutProbe("libraries.tab.${each.key}"),
+                            tab = true,
+                        )
+                    }
+                    if (measure && optionsRoom.narrow > 0) {
+                        VerticalDivider(Modifier.padding(horizontal = 4.dp).height(20.dp), color = PlezyColors.Hairline)
+                        val labels = optionsRoom.sortLabel + optionsRoom.filtersLabel + if (labelled) optionsRoom.groupingLabel else 0
+                        Spacer(Modifier.width(with(density) { (optionsRoom.narrow + labels - gap).toDp() }))
+                    } else if (options != null) {
+                        VerticalDivider(Modifier.padding(horizontal = 4.dp).height(20.dp), color = PlezyColors.Hairline)
+                        options(FittedForms(groupingLabel = labelled))
+                    }
+                    // Shuffle, which the side-by-side row shows among the actions, measured here while the fitted row has
+                    // it in the ⋮: else the room it frees would turn the row back to side by side, and round again.
+                    if (measure && onShuffle != null && forms.shuffleInMenu) Spacer(Modifier.width(with(density) { round.toDp() }))
                 }
-                if (measuring && optionsRoom.narrow > 0) {
-                    // Measured with Browse's options at their widest on every tab, so whether the chips fit side by
-                    // side never turns with the tab or the sort.
-                    VerticalDivider(Modifier.padding(horizontal = 4.dp).height(20.dp), color = PlezyColors.Hairline)
-                    Spacer(Modifier.width(with(density) { (optionsRoom.narrow + optionsRoom.sortLabel + optionsRoom.filtersLabel - gap).toDp() }))
-                } else if (options != null) {
-                    VerticalDivider(Modifier.padding(horizontal = 4.dp).height(20.dp), color = PlezyColors.Hairline)
-                    options(FittedForms())
-                }
-                // Shuffle, which the side-by-side row shows among the actions, measured here while the fitted row has
-                // it in the ⋮: else the room it frees would turn the row back to side by side, and round again.
-                if (measuring && onShuffle != null && forms.shuffleInMenu) Spacer(Modifier.width(with(density) { round.toDp() }))
             }
+            if (measuring) row(true, false) else WhereItFits(measure = { row(true, true) }) { fits -> row(false, fits) }
         },
         modifier = modifier,
         headerModifier = Modifier
@@ -554,6 +560,18 @@ internal fun LibrariesBar(
         },
         content = content,
     )
+}
+
+/** [content] given whether [measure] (measured only, never placed) fits the width it has. */
+@Composable
+private fun WhereItFits(measure: @Composable () -> Unit, content: @Composable (fits: Boolean) -> Unit) {
+    SubcomposeLayout { constraints ->
+        val wanted = subcompose("measure") {
+            CompositionLocalProvider(LocalLayoutProbe provides null) { Box(Modifier.clearAndSetSemantics {}) { measure() } }
+        }.single().maxIntrinsicWidth(constraints.maxHeight)
+        val row = subcompose("row") { content(wanted <= constraints.maxWidth) }.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+        layout(row.maxOfOrNull { it.width } ?: 0, row.maxOfOrNull { it.height } ?: 0) { row.forEach { it.placeRelative(0, 0) } }
+    }
 }
 
 /** The ⋮ at the row's end: Shuffle where the row has no room for it ([onShuffle]), Manage libraries ([manage]: where there are libraries) and Refresh. */
@@ -749,11 +767,18 @@ private fun BrowseTab(browse: LibraryBrowseStore, store: LibrariesScreenStore, f
  * ([anchored]), else a sheet, then the [GroupingChip]. The sort chip names the field shown after its direction's arrow,
  * or where the row gives it no room for that ([sortLabel] false) is a round chip of the arrow alone (the sort icon while
  * none is shown), named for screen readers; the Filters chip alike shows its icon alone where the row gives it no room
- * for its label ([filtersLabel] false), filled while filters narrow the grid. Harness names:
- * `libraries.chip.<filters|sort>`.
+ * for its label ([filtersLabel] false), filled while filters narrow the grid, and the grouping chip ([groupingLabel]).
+ * Harness names: `libraries.chip.<filters|sort>`.
  */
 @Composable
-private fun BrowseOptionChips(browse: LibraryBrowseStore, anchored: Boolean, sortLabel: Boolean, filtersLabel: Boolean, onSheet: (LibrarySheet) -> Unit) {
+private fun BrowseOptionChips(
+    browse: LibraryBrowseStore,
+    anchored: Boolean,
+    sortLabel: Boolean,
+    filtersLabel: Boolean,
+    groupingLabel: Boolean,
+    onSheet: (LibrarySheet) -> Unit,
+) {
     val (flow, initial) = remember(browse) { browse.project(BrowseUiState::chipInputs) }
     val chips by flow.collectAsState(initial)
     if (chips.showsFilters) {
@@ -787,12 +812,16 @@ private fun BrowseOptionChips(browse: LibraryBrowseStore, anchored: Boolean, sor
             SortMenu(state, onPick = { browse.pickSort(it); close() }, onDirection = { browse.pickDirection(it); close() }, onClear = { browse.applySort(null, false); close() })
         }
     }
-    GroupingChip(browse)
+    GroupingChip(browse, groupingLabel)
 }
 
-/** Browse's grouping, the type control last among the filters: a [MenuChip] of its icon alone, named for screen readers. Harness name `libraries.chip.grouping`. */
+/**
+ * Browse's grouping, the type control last among the filters: a [MenuChip] of its icon and the grouping shown, as the
+ * sort chip names its field; where the row gives it no room for that ([label] false) its icon alone, named for screen
+ * readers. Harness name `libraries.chip.grouping`.
+ */
 @Composable
-private fun GroupingChip(browse: LibraryBrowseStore) {
+private fun GroupingChip(browse: LibraryBrowseStore, label: Boolean) {
     val (flow, initial) = remember(browse) { browse.project(BrowseUiState::groupingInputs) }
     val state by flow.collectAsState(initial)
     val choices = remember(state.groupings, state.grouping) {
@@ -804,8 +833,83 @@ private fun GroupingChip(browse: LibraryBrowseStore) {
         onPick = { browse.setGrouping(state.groupings[it]) },
         probe = "libraries.chip.grouping",
         leadingIcon = PlezyIcons.Category,
-        iconOnly = true,
+        iconOnly = !label,
     )
+}
+
+private data class BrowseMenuInputs(
+    val grouping: BrowseGrouping,
+    val groupings: List<BrowseGrouping>,
+    val showsSort: Boolean,
+    val sorts: List<MediaSort>,
+    val sorted: Boolean,
+    val shownSort: MediaSort?,
+    val shownDescending: Boolean,
+    val showsFilters: Boolean,
+    val filtersLabel: String,
+)
+
+private fun BrowseUiState.menuInputs() =
+    BrowseMenuInputs(grouping, groupings, showsSort, sorts, sort != null, shownSort, shownDescending, showsFilters, filtersLabel)
+
+/**
+ * A phone's Browse options, one round chip of the filter icon (filled while filters narrow the grid, [filtersActive])
+ * named Sort & Filter, opening one menu at it: Sort By (its submenu: Clear while a sort is set, the shown field's
+ * Ascending and Descending, then the fields, the shown direction and field checked), Grouping (its submenu: the
+ * groupings, the shown one checked), each naming its pick under it, then the Filters (opening the filters sheet,
+ * [onSheet]). Sort By and Filters are left out where Browse has none (Folders). Harness names: the chip
+ * `libraries.options`, its entries `libraries.options.<sort|grouping|filters>`, their picks under them
+ * (`libraries.options.sort.<key|ascending|descending|clear>`, `libraries.options.grouping.<grouping>`).
+ */
+@Composable
+private fun BrowseOptionsMenu(browse: LibraryBrowseStore, filtersActive: Boolean, onSheet: (LibrarySheet) -> Unit) {
+    val (flow, initial) = remember(browse) { browse.project(BrowseUiState::menuInputs) }
+    val state by flow.collectAsState(initial)
+    var open by remember { mutableStateOf(false) }
+    Box {
+        PlezyChip(
+            "",
+            selected = filtersActive,
+            onClick = { open = true },
+            leadingIcon = PlezyIcons.FilterList,
+            dropdown = true,
+            modifier = Modifier.semantics { contentDescription = T.libraries.sortAndFilter }.layoutProbe("libraries.options"),
+            tooltip = T.libraries.sortAndFilter,
+        )
+        val entries = buildList {
+            if (state.showsSort) {
+                val shown = state.shownSort
+                val directions = if (shown == null) {
+                    emptyList()
+                } else {
+                    listOf(false, true).map { descending ->
+                        ItemMenuEntry(
+                            if (descending) T.libraries.descending else T.libraries.ascending,
+                            probe = if (descending) "descending" else "ascending",
+                            selected = descending == state.shownDescending,
+                            icon = if (descending) PlezyIcons.ArrowDownward else PlezyIcons.ArrowUpward,
+                        ) { browse.pickDirection(descending) }
+                    }
+                }
+                val clear = if (state.sorted) listOf(ItemMenuEntry(T.common.clear, "clear", icon = PlezyIcons.Close) { browse.applySort(null, false) }) else emptyList()
+                val fields = state.sorts.map { sort -> ItemMenuEntry(sort.title, sort.key, selected = sort.key == shown?.key) { browse.pickSort(sort) } }
+                add(ItemMenuEntry(T.libraries.sortBy, "sort", icon = PlezyIcons.Sort, detail = shown?.title, children = clear + directions + fields))
+            }
+            add(
+                ItemMenuEntry(
+                    T.libraries.groupings.title,
+                    "grouping",
+                    icon = PlezyIcons.Category,
+                    detail = state.grouping.label,
+                    children = state.groupings.map { grouping ->
+                        ItemMenuEntry(grouping.label, grouping.name.lowercase(), selected = grouping == state.grouping) { browse.setGrouping(grouping) }
+                    },
+                ),
+            )
+            if (state.showsFilters) add(ItemMenuEntry(state.filtersLabel, "filters", icon = PlezyIcons.FilterAlt) { onSheet(LibrarySheet.Filters) })
+        }
+        ItemMenu(expanded = open, onDismiss = { open = false }, entries = entries, probe = "libraries.options", title = T.libraries.sortAndFilter)
+    }
 }
 
 /**
