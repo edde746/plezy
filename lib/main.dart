@@ -2372,9 +2372,19 @@ class _SetupScreenState extends State<SetupScreen> with MountedSetStateMixin {
 
       var bindingSucceeded = activeProfile.lastBindingSucceeded;
       if (shouldPrompt) {
-        await Navigator.of(
-          context,
-        ).push(MaterialPageRoute(builder: (_) => const ProfileSwitchScreen(requireSelection: true)));
+        // Resume interrupted Plex onboarding without exposing connection edits
+        // on the normal profile lock screen for an existing active profile.
+        final plexSetupAccount = hasNoActive
+            ? allConnections
+                  .whereType<PlexAccountConnection>()
+                  .where((account) => account.servers.isNotEmpty)
+                  .singleOrNull
+            : null;
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => ProfileSwitchScreen(requireSelection: true, plexSetupAccount: plexSetupAccount),
+          ),
+        );
         if (!mounted) return;
         bindingSucceeded = activeProfile.active != null && activeProfile.lastBindingSucceeded;
       } else if (!linkSwitches) {

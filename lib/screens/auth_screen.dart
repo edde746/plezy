@@ -203,9 +203,11 @@ class _AuthScreenState extends State<AuthScreen> {
         requireProfileSelectionOnOpen: activeProfiles.requiresSelectionOnOpen(settings),
       );
       if (promptHandled) {
-        final selected = await Navigator.of(
-          context,
-        ).push<bool>(MaterialPageRoute(builder: (_) => const ProfileSwitchScreen(requireSelection: true)));
+        final selected = await Navigator.of(context).push<bool>(
+          MaterialPageRoute(
+            builder: (_) => ProfileSwitchScreen(requireSelection: true, plexSetupAccount: accountConnection),
+          ),
+        );
         if (!mounted) return;
         if (selected != true || activeProfiles.active == null) {
           setState(() => _isAuthenticating = false);

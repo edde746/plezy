@@ -15,9 +15,10 @@ import 'async_form_state_mixin.dart';
 /// Overrides belong to the server on this device, not to the Plex account
 /// or a single Plex Home profile.
 class EditPlexAddressesScreen extends StatefulWidget {
-  const EditPlexAddressesScreen({super.key, required this.connection});
+  const EditPlexAddressesScreen({super.key, required this.connection, this.rebindOnSave = true});
 
   final PlexAccountConnection connection;
+  final bool rebindOnSave;
 
   @override
   State<EditPlexAddressesScreen> createState() => _EditPlexAddressesScreenState();
@@ -26,7 +27,7 @@ class EditPlexAddressesScreen extends StatefulWidget {
 class _EditPlexAddressesScreenState extends State<EditPlexAddressesScreen> {
   Future<void> _edit(PlexServer server) async {
     final storage = context.read<StorageService>();
-    final binder = context.read<ActiveProfileBinder>();
+    final binder = widget.rebindOnSave ? context.read<ActiveProfileBinder>() : null;
     final key = ServerId(server.clientIdentifier);
     final changed = await showDialog<bool>(
       context: context,
@@ -34,7 +35,7 @@ class _EditPlexAddressesScreenState extends State<EditPlexAddressesScreen> {
     );
     if (changed != true) return;
     if (mounted) setState(() {});
-    await binder.rebindActive();
+    await binder?.rebindActive();
   }
 
   @override
@@ -78,6 +79,8 @@ class _PlexAddressDialogState extends State<_PlexAddressDialog> with AsyncFormSt
     _saveFocus.dispose();
     super.dispose();
   }
+
+  void _cancel() => Navigator.of(context).pop();
 
   Future<void> _save() async {
     final value = _controller.text.trim();
@@ -126,8 +129,16 @@ class _PlexAddressDialogState extends State<_PlexAddressDialog> with AsyncFormSt
       ),
     ),
     actions: [
-      FocusableButton(onPressed: busy ? null : () => Navigator.of(context).pop(), child: Text(t.common.cancel)),
-      FocusableButton(focusNode: _saveFocus, onPressed: busy ? null : _save, child: Text(t.common.save)),
+      FocusableButton(
+        onPressed: busy ? null : _cancel,
+        child: TextButton(onPressed: busy ? null : _cancel, child: Text(t.common.cancel)),
+      ),
+      FocusableButton(
+        focusNode: _saveFocus,
+        useBackgroundFocus: true,
+        onPressed: busy ? null : _save,
+        child: FilledButton(onPressed: busy ? null : _save, child: Text(t.common.save)),
+      ),
     ],
   );
 }

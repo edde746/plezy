@@ -22,6 +22,7 @@ import 'package:plezy/screens/profile/pin_entry_dialog.dart';
 import 'package:plezy/screens/profile/profile_detail_screen.dart';
 import 'package:plezy/screens/profile/profile_switch_screen.dart';
 import 'package:plezy/services/deep_links/deep_link.dart';
+import 'package:plezy/services/plex_auth_service.dart';
 import 'package:plezy/services/storage_service.dart';
 import 'package:plezy/theme/mono_theme.dart';
 import 'package:plezy/utils/platform_detector.dart';
@@ -36,6 +37,44 @@ void main() {
   setUp(() {
     resetSharedPreferencesForTest();
     LocaleSettings.setLocaleSync(AppLocale.en);
+  });
+
+  testWidgets('Plex setup can edit an address before selecting a profile', (tester) async {
+    final account = _plexAccount(
+      'Test Plex',
+      servers: [
+        PlexServer(
+          name: 'Test Server',
+          clientIdentifier: 'server-id',
+          accessToken: 'test',
+          connections: [],
+          owned: true,
+        ),
+      ],
+    );
+    await _pumpPicker(
+      tester,
+      profiles: [Profile.local(id: 'not-selected', displayName: 'Not selected', createdAt: DateTime(2026, 1, 1))],
+      connections: [account],
+      plexSetupAccount: account,
+      requireSelection: true,
+    );
+    final button = find.widgetWithText(OutlinedButton, t.connections.plexServerAddresses);
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Test Server'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.tap(find.text(t.common.save));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Test Server'), findsOneWidget);
+  });
+
+  testWidgets('normal picker does not expose Plex onboarding settings', (tester) async {
+    await _pumpPicker(tester, profiles: [], connections: const []);
+    expect(find.text(t.connections.plexServerAddresses), findsNothing);
   });
 
   testWidgets('D-pad can focus profile actions and open the manage menu', (tester) async {
@@ -584,6 +623,8 @@ Future<void> _pumpPicker(
   String? activeProfileId,
   Map<String, DateTime> lastUsedAt = const {},
   bool settle = true,
+  bool requireSelection = false,
+  PlexAccountConnection? plexSetupAccount,
 }) async {
   final db = AppDatabase.forTesting(NativeDatabase.memory());
   final profileRegistry = _FakeProfileRegistry(db, profiles);
@@ -633,19 +674,27 @@ Future<void> _pumpPicker(
           Provider<PlexHomeService>.value(value: plexHome),
           ChangeNotifierProvider<ActiveProfileProvider>.value(value: activeProfile),
         ],
-        child: MaterialApp(theme: monoTheme(MonoPalette.dark), home: const ProfileSwitchScreen()),
+        child: MaterialApp(
+          theme: monoTheme(MonoPalette.dark),
+          home: ProfileSwitchScreen(requireSelection: requireSelection, plexSetupAccount: plexSetupAccount),
+        ),
       ),
     ),
   );
   if (settle) await tester.pumpAndSettle();
 }
 
-PlexAccountConnection _plexAccount(String accountLabel, {String id = 'plex-account'}) {
+PlexAccountConnection _plexAccount(
+  String accountLabel, {
+  String id = 'plex-account',
+  List<PlexServer> servers = const [],
+}) {
   return PlexAccountConnection(
     id: id,
     accountToken: 'token',
     clientIdentifier: 'client',
     accountLabel: accountLabel,
+    servers: servers,
     createdAt: DateTime(2026, 1, 1),
   );
 }
