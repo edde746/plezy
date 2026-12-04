@@ -122,6 +122,18 @@ class HubPageTest {
         runCurrent()
         assertTrue(hub.has(Hub.BACKGROUND_DOWNLOADS))
         assertFalse(hub.has(Hub.VIDEO_PLAYER_CONTROLS))
+        assertTrue(hub.has(Hub.DOWNLOAD_ON_WIFI_ONLY))
+        assertEquals(T.settings.generalDescriptionNoWindow, hub.rowOf<SettingLinkRow>(Hub.GENERAL).subtitle, "a phone has no window settings")
+    }
+
+    @Test
+    fun aMacHasNoCellularDownloadRowAndNamesItsWindowSettings() = runTest {
+        val fixture = settingsFixture(SettingsPlatform(os = "macOS"))
+        val hub = fixture.page(SettingsPageId.HUB)
+        runCurrent()
+        assertFalse(hub.has(Hub.DOWNLOAD_ON_WIFI_ONLY))
+        assertTrue(hub.has(Hub.AUTO_REMOVE_WATCHED))
+        assertEquals(T.settings.generalDescription, hub.rowOf<SettingLinkRow>(Hub.GENERAL).subtitle)
     }
 
     @Test
@@ -553,5 +565,23 @@ class HubPageTest {
         runCurrent()
         assertFalse(fixture.data.deviceSettings.value(AppSettings.crashReporting))
         assertFalse(hub.rowOf<SettingToggleRow>(Hub.CRASH_REPORTING).checked)
+    }
+
+    @Test
+    fun autoHidePlaybackInfoTakesNoChangeWhileThePlaybackInfoIsOff() = runTest {
+        val fixture = settingsFixture()
+        val hub = fixture.page(SettingsPageId.HUB)
+        runCurrent()
+        assertFalse(hub.rowOf<SettingToggleRow>(Hub.AUTO_HIDE_PLAYBACK_INFO).enabled)
+        hub.store.toggle(Hub.AUTO_HIDE_PLAYBACK_INFO, false)
+        runCurrent()
+        assertTrue(fixture.data.deviceSettings.value(AppSettings.autoHidePlaybackInfo), "a disabled switch stores nothing")
+
+        hub.store.toggle(Hub.SHOW_PLAYBACK_INFO, true)
+        runCurrent()
+        assertTrue(hub.rowOf<SettingToggleRow>(Hub.AUTO_HIDE_PLAYBACK_INFO).enabled)
+        hub.store.toggle(Hub.AUTO_HIDE_PLAYBACK_INFO, false)
+        runCurrent()
+        assertFalse(fixture.data.deviceSettings.value(AppSettings.autoHidePlaybackInfo))
     }
 }

@@ -459,6 +459,7 @@
     "liveTvDefaultFavoritesDescription": "Show only favorite channels when opening Live TV",
     "general": "General",
     "generalDescription": "Language, startup, and window behavior",
+    "generalDescriptionNoWindow": "Language and startup",
     "languageAndRegion": "Language & Region",
     "startup": "Startup",
     "display": "Display",

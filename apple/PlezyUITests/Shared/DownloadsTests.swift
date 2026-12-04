@@ -201,6 +201,7 @@ final class DownloadsTests: PlezyUITestCase {
         let cancel = require("settings.downloads.location.cancel", "the location dialog's Cancel")
         press(cancel)
         if !cancel.waitForNonExistence(timeout: 5) { fail("the location dialog stays after its Cancel") }
+        if element("settings.row.download_on_wifi_only").exists { fail("the Mac, which has no cellular data, shows Download on Wi-Fi only") }
         #else
         require("settings.row.download_on_wifi_only", "Downloads' Download on Wi-Fi only")
         if element("settings.row.download_location").exists { fail("iPhone and iPad show a download location row") }
