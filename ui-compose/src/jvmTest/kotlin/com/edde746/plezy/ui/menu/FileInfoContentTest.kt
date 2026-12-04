@@ -67,7 +67,7 @@ class FileInfoContentTest {
     fun theFieldGridHasTwoColumnsWhenWide() = runComposeUiTest {
         content(520.dp)
         val name = onNodeWithText(T.fileInfo.fileName).getUnclippedBoundsInRoot()
-        val size = onNodeWithText(T.fileInfo.size).getUnclippedBoundsInRoot()
+        val size = onNodeWithText(T.fileInfo.container).getUnclippedBoundsInRoot()
         assertEquals(name.top, size.top, "side by side")
         assertNotEquals(name.left, size.left)
     }
@@ -76,7 +76,7 @@ class FileInfoContentTest {
     fun theFieldGridHasOneColumnWhenNarrow() = runComposeUiTest {
         content(400.dp)
         val name = onNodeWithText(T.fileInfo.fileName).getUnclippedBoundsInRoot()
-        val size = onNodeWithText(T.fileInfo.size).getUnclippedBoundsInRoot()
+        val size = onNodeWithText(T.fileInfo.container).getUnclippedBoundsInRoot()
         assertEquals(name.left, size.left, "one column")
         assertNotEquals(name.top, size.top)
     }
