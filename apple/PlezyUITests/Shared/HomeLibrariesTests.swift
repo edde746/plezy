@@ -278,17 +278,24 @@ final class HomeLibrariesTests: PlezyUITestCase {
     }
 
     /// The frames of Home's places in `snapshot`: the chip row, its Watch Together chip, Continue Watching's row (its
-    /// loading shelf or its cards) and the first shelf under the chips (the loading shelves or the first hub).
+    /// loading shelf or its cards) and the first shelf under the chips (the loading shelves or the first hub). A shelf's
+    /// top is its own, not its heading's View all link's, whose press area reaches above the heading's line.
     private static func homePlaces(in snapshot: XCUIElementSnapshot) -> [String: CGRect] {
         var found: [String: CGRect] = [:]
+        func shelf(_ element: XCUIElementSnapshot) -> CGRect {
+            let link = { (child: any XCUIElementSnapshot) in child.identifier.hasSuffix(".viewAll") }
+            guard element.children.contains(where: link),
+                  let top = element.children.filter({ !link($0) }).map(\.frame.minY).min(), top > element.frame.minY else { return element.frame }
+            return CGRect(x: element.frame.minX, y: top, width: element.frame.width, height: element.frame.maxY - top)
+        }
         func visit(_ element: XCUIElementSnapshot) {
             let id = element.identifier
             switch id {
             case "home.shortcuts": found["the chip row"] = element.frame
             case "home.watchTogether": found["Watch Together's chip"] = element.frame
-            case "hub.continue_watching", "home.continueWatching.loading": found["Continue Watching"] = element.frame
+            case "hub.continue_watching", "home.continueWatching.loading": found["Continue Watching"] = shelf(element)
             case "browse.loading", _ where Self.isHub(id):
-                if found["the shelves under the chips"] == nil { found["the shelves under the chips"] = element.frame }
+                if found["the shelves under the chips"] == nil { found["the shelves under the chips"] = shelf(element) }
             default:
                 break
             }
