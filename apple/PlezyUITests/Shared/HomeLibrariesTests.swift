@@ -611,8 +611,10 @@ final class HomeLibrariesTests: PlezyUITestCase {
     /// Home's chips press like glass buttons, lighting up and swelling under a finger (a held press on
     /// Watch Together, slid off so it doesn't run; the run's recording shows it mid-press), and a card's menu entry over
     /// the chips still runs: the chips' glass stops taking touches while a menu is open (`OpenItemMenu`). The entry is
-    /// one that changes nothing (Rate, Show link, File Info): its sheet shows it ran. Rate sits near the top of a card's
-    /// menu, so over the chips when a Movies card's menu opens upwards; Show link and File Info sit near its foot.
+    /// one that changes nothing for good: Rate, Show link or File Info, whose sheet shows it ran, or Favorite (Rate's place
+    /// where the server keeps favorites, not ratings: the development Jellyfin), checked in the card's menu opened again
+    /// and turned back there. Rate and Favorite sit near the top of a card's menu, so over the chips when a Movies card's
+    /// menu opens upwards; Show link and File Info sit near its foot.
     /// Home Videos is hidden first (Manage libraries, this session's own setting): its short shelf would sit between
     /// Codec Samples' and Movies', leaving Movies' cards too low on the screen to press, and the cards above open their
     /// menus below the chips.
@@ -635,12 +637,13 @@ final class HomeLibrariesTests: PlezyUITestCase {
         let chips = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'home.'"))
             .allElementsBoundByIndex.map(\.identifier).filter { $0 != "home.shortcuts" && $0 != "home.screen" && $0 != "home.rail" }
         let sheets = ["menu.rate": "ratingSheet", "menu.show_link": "menu.link", "menu.fileinfo": "menu.fileInfo"]
+        let favorite = "menu.favorite"
         let cards = NSPredicate(format: "identifier BEGINSWITH 'card.' AND NOT identifier ENDSWITH '.menu'")
         // A card low on the screen opens its menu upwards over the chips: Home moves up a little at a time, its chips
         // still on screen, until one does.
         var found: EntryOverGlass?
         for _ in 0..<4 {
-            found = menuEntryOverGlass(chips, pressing: cards, below: shortcuts.frame.maxY, allowed: Set(sheets.keys))
+            found = menuEntryOverGlass(chips, pressing: cards, below: shortcuts.frame.maxY, allowed: Set(sheets.keys).union([favorite]))
             // The presses and the taps closing their menus can leave Home on iPad: nothing more to scroll then.
             if found != nil || !element("home.screen").exists { break }
             let foot = element("home.screen").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
@@ -658,8 +661,21 @@ final class HomeLibrariesTests: PlezyUITestCase {
         if !element(entry.id).waitForNonExistence(timeout: 5) {
             fail("\(entry.id) over \(entry.glass) doesn't run: the menu stays open")
         }
-        require(sheets[entry.id]!, timeout: 15, "\(entry.id)'s sheet")
+        if let sheet = sheets[entry.id] {
+            require(sheet, timeout: 15, "\(entry.id)'s sheet")
+            shot("after \(entry.id)")
+            return
+        }
+        let card = element(entry.target).frame
+        tap(at: CGPoint(x: card.midX, y: card.midY), pressing: 1.0)
+        let again = require(favorite, timeout: 10, "\(entry.target)'s menu opened again")
+        XCTAssertTrue(
+            again.isSelected || again.images.matching(NSPredicate(format: "identifier == 'checkmark' OR label == 'selected'")).firstMatch.exists,
+            "Favorite, picked over \(entry.glass), is on"
+        )
         shot("after \(entry.id)")
+        again.tap()
+        if !again.waitForNonExistence(timeout: 5) { fail("Favorite picked again doesn't run: the menu stays open") }
     }
     #endif
     #endif
