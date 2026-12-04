@@ -184,6 +184,7 @@ import com.edde746.plezy.trackers.TrackerHub
 import com.edde746.plezy.strings.Locales
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.trackers.TrackerBinding
+import com.edde746.plezy.trackers.Rating
 import com.edde746.plezy.trackers.TrackerService
 import com.edde746.plezy.trackers.anilist.AnilistProvider
 import com.edde746.plezy.trackers.mal.MalProvider
@@ -976,6 +977,16 @@ class AppSession(
     ) { accounts, _ -> servicesRowSubtitle(accounts) }
         .stateIn(scope, SharingStarted.Eagerly, servicesRowSubtitle(emptyList()))
 
+    /**
+     * Whether the active profile has a tracker it rates at connected: without one, Rate on a server that keeps favorites
+     * but no ratings is a favorite switch in the item's menu ([RateMenuEntries]).
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val ratingTrackerConnected: StateFlow<Boolean> =
+        profiles.active.flatMapLatest { profile -> profile?.let { graph.trackers.accounts.bindings(it.id) } ?: flowOf(emptyList()) }
+            .map { bindings -> bindings.any { it.tracker is Rating } }
+            .stateIn(scope, SharingStarted.Eagerly, false)
+
     private fun <T> setting(setting: DeviceSetting<T>): StateFlow<T> =
         graph.data.deviceSettings.observe(setting).stateIn(scope, SharingStarted.Eagerly, setting.default)
 
@@ -1126,7 +1137,7 @@ class AppSession(
     private fun trackerMenuEntries(): List<MenuEntryProvider> {
         val online = { id: ServerId -> servers.manager.isClientOnline(id, null) }
         return listOf(
-            RateMenuEntries(servers.manager::client, online) { item, backend ->
+            RateMenuEntries(servers.manager::client, online, { ratingTrackerConnected.value }, ::itemUpdated) { item, backend ->
                 val profileId = profiles.active.value?.id ?: return@RateMenuEntries
                 val store = RatingSheetStore.open(
                     graph.trackers.userRatings, profileId, item, backend, graph.scope,

@@ -656,6 +656,7 @@ extension MenuIcon {
         case .timer: "timer"
         case .arrowUp: "arrow.up"
         case .arrowDown: "arrow.down"
+        case .favorite: "heart"
         }
     }
 }

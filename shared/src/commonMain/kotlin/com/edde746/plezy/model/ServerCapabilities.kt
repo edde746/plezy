@@ -24,6 +24,9 @@ data class ServerCapabilities(
     val instantMix: Boolean = false,
     val libraryChangeEvents: Boolean = false,
 ) {
+    /** The server keeps a user's favorites but no ratings: rating an item there is marking it a favorite. */
+    val favoriteOnlyRating: Boolean get() = !numericUserRating && userFavorites
+
     companion object {
         val PLEX = ServerCapabilities(
             liveTv = true,

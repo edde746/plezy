@@ -426,6 +426,7 @@ val MenuIcon.vector: ImageVector
         MenuIcon.TIMER -> PlezyIcons.Timer
         MenuIcon.ARROW_UP -> PlezyIcons.ArrowUpward
         MenuIcon.ARROW_DOWN -> PlezyIcons.ArrowDownward
+        MenuIcon.FAVORITE -> PlezyIcons.FavoriteBorder
     }
 
 /** A shared menu option as a [ChoiceMenu]'s choice: its icon's glyph, its group's heading. */
