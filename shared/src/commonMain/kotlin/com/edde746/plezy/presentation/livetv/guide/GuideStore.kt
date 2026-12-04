@@ -199,6 +199,17 @@ class GuideStore(
         publish()
     }
 
+    /**
+     * Puts the D-pad focus on the time choices' [item] and asks for the platform's focus: where the time choices sit
+     * beside the screen's tab chips and actions, Right from the last chip and Left from the first action come to them.
+     */
+    fun focusTimeNav(item: GuideTimeNavItem) {
+        pendingFocus = false
+        focus = focus.copy(zone = GuideZone.TIME_NAV, timeNavItem = item)
+        focusRequest++
+        publish()
+    }
+
     override fun jumpToChannel(channel: LiveTvChannel) {
         if (isLoading) {
             pendingJump = channel to null

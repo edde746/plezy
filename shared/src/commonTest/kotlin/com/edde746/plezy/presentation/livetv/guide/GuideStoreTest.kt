@@ -366,6 +366,24 @@ class GuideStoreTest {
     }
 
     @Test
+    fun focusFromBesideTheTimeChoicesLandsOnTheChoiceAskedForAndDownStillEntersTheChannels() = runTest {
+        val h = GuideHarness.oneServer(this)
+        h.completeInitial()
+        val requests = h.state.focusRequest
+
+        // Left from the header row's first action: ▶.
+        h.store.focusTimeNav(GuideTimeNavItem.LATER)
+        assertEquals(requests + 1, h.state.focusRequest)
+        h.store.setFocused(true)
+        assertTrue(h.state.isFocused(GuideTimeNavItem.LATER))
+
+        h.press(InputKey.LEFT)
+        assertTrue(h.state.isFocused(GuideTimeNavItem.DAY))
+        h.press(InputKey.DOWN)
+        assertEquals(GuideZone.GRID, h.state.focus.zone)
+    }
+
+    @Test
     fun horizontalVirtualizationKeepsTheDpadFocusTargetLaidOut() = runTest {
         val h = GuideHarness.oneServer(this)
         h.serverA.completeSlots(0, 12)

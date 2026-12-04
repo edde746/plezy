@@ -159,18 +159,21 @@ private enum class GuideForm(val channelWidth: Dp) {
 }
 
 /**
- * The Guide tab: the time choices (◀, the day chip with the window's start time, ▶), on TV the focused airing's details,
- * then the time ruler over the channels, each a row of its airings laid out on the window's time, the one on air a step
- * lighter, a line at now. The guide is one focus target: its D-pad focus lives in [GuideStore], which takes the keys
- * (Select held, the context-menu key and Back included) and says what is drawn focused (the focus fill); taps, long
- * presses and secondary clicks go to its pointer methods. The airings scroll sideways under the ruler (a drag, Shift with
- * the wheel, a trackpad's sideways swipe), the rows up and down beside their channels. Only the airings near the view
- * are composed ([guideBlockVisible]), and the D-pad's target. Harness names `guide`, `guide.earlier`, `guide.day`,
- * `guide.later`, `guide.dayMenu.<i>`, `guide.slotMenu.<i>`, `guide.details`, `guide.grid`, `guide.row.<i>`,
- * `guide.channel.<i>`.
+ * The Guide tab: the time choices (◀, the day chip with the window's start time, ▶) unless the screen's header row holds
+ * them ([timeChoicesBeside]), on TV the focused airing's details, then the time ruler over the channels, each a row of
+ * its airings laid out on the window's time, the one on air a step lighter, a line at now. The guide is one focus target:
+ * its D-pad focus lives in [GuideStore], which takes the keys (Select held, the context-menu key and Back included) and
+ * says what is drawn focused (the focus fill); taps, long presses and secondary clicks go to its pointer methods. The
+ * airings scroll sideways under the ruler (a drag, Shift with the wheel, a trackpad's sideways swipe), the rows up and
+ * down beside their channels. Only the airings near the view are composed ([guideBlockVisible]), and the D-pad's target.
+ * Harness names `guide`, `guide.earlier`, `guide.day`, `guide.later`, `guide.dayMenu.<i>`, `guide.slotMenu.<i>`,
+ * `guide.details`, `guide.grid`, `guide.row.<i>`, `guide.channel.<i>`.
  *
  * @param logo a channel's logo; null without one (its name shows).
  * @param thumb an airing's picture for the details; null without one (its channel's logo shows).
+ * @param timeChoicesBeside where the header row holds the time choices ([GuideTimeChoices]) between the tab chips and the
+ *   actions: Left from ◀ and Right from ▶ leave the guide to them (`left` true for the chips); null where the guide
+ *   shows them in a row of its own above the channels.
  */
 @Composable
 internal fun GuideTab(
@@ -179,6 +182,7 @@ internal fun GuideTab(
     thumb: (LiveTvProgram) -> Artwork?,
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester = remember { FocusRequester() },
+    timeChoicesBeside: ((left: Boolean) -> Unit)? = null,
 ) {
     val state = guide.state.collectAsState()
     // The store asks for the platform's focus (a search jump, a closed menu, the first load): taken in keyboard or D-pad
@@ -214,6 +218,7 @@ internal fun GuideTab(
     SystemBackHandler(enabled = backEnabled) { back() }
 
     fun onKey(event: KeyEvent): Boolean {
+        if (timeChoicesBeside != null && event.type == KeyEventType.KeyDown && leavesTimeChoices(event.key, state.value, timeChoicesBeside)) return true
         val key = when (event.type) {
             KeyEventType.KeyDown -> event.guideKey()
             KeyEventType.KeyUp -> downKeys.remove(event.key) ?: event.guideKey()
@@ -244,7 +249,9 @@ internal fun GuideTab(
             .focusable(),
     ) {
         Column(Modifier.fillMaxSize()) {
-            TimeChoices(state, guide)
+            if (timeChoicesBeside == null) {
+                TimeChoices(state, guide, Modifier.fillMaxWidth().padding(start = LocalPlezyDimens.current.screenPadding, end = LocalPlezyDimens.current.screenPadding, bottom = 8.dp))
+            }
             if (form == GuideForm.TV) Details(state, scroll, logo, thumb)
             GuideGrid(state, guide, form, scroll, list, logo, Modifier.weight(1f))
         }
@@ -260,6 +267,21 @@ internal fun GuideTab(
 /** The key the guide takes [this] as: the context-menu key and Shift+F10 are its Menu. */
 private fun KeyEvent.guideKey(): InputKey? =
     if (isContextMenuKey || (key == Key.F10 && isShiftPressed)) InputKey.MENU else toInputKey()
+
+/**
+ * Left from ◀ or Right from ▶ while the header row holds the time choices: focus leaves the guide for the tab chips
+ * ([leave] `true`) or the actions ([leave] `false`); true when it did.
+ */
+private fun leavesTimeChoices(key: Key, state: GuideUiState, leave: (left: Boolean) -> Unit): Boolean {
+    if (!state.hasFocus || state.focus.zone != GuideZone.TIME_NAV) return false
+    val left = when {
+        key == Key.DirectionLeft && state.focus.timeNavItem == GuideTimeNavItem.EARLIER -> true
+        key == Key.DirectionRight && state.focus.timeNavItem == GuideTimeNavItem.LATER -> false
+        else -> return false
+    }
+    leave(left)
+    return true
+}
 
 /**
  * The airings' sideways scroll in [GuideLayout] points, 0…[max] over a [viewport] as many points wide; [pxPerPoint] px
@@ -282,23 +304,28 @@ private class GuideScrollState {
 /** What the time choices show: the rest of the guide's state leaves them alone. */
 private data class TimeChoicesUi(val dayLabel: String, val timeLabel: String?, val menu: GuideMenu?, val focused: GuideTimeNavItem?)
 
+/** [guide]'s time choices for the screen's header row ([GuideTab]'s `timeChoicesBeside`). */
+@Composable
+internal fun GuideTimeChoices(guide: GuideStore, modifier: Modifier = Modifier) {
+    TimeChoices(guide.state.collectAsState(), guide, modifier)
+}
+
 /**
  * The choices row for the store's time navigation: ◀ (two hours back), the day chip (the day picker) with the
  * window's start time beside it, ▶ (two hours on). They never take the platform's focus (the guide holds it): the
  * store's D-pad focus fills them.
  */
 @Composable
-private fun TimeChoices(state: State<GuideUiState>, guide: GuideStore) {
+private fun TimeChoices(state: State<GuideUiState>, guide: GuideStore, modifier: Modifier) {
     val ui by remember(state) {
         derivedStateOf {
             val s = state.value
             TimeChoicesUi(s.dayLabel, s.timeLabel, s.menu, GuideTimeNavItem.entries.firstOrNull(s::isFocused))
         }
     }
-    val dimens = LocalPlezyDimens.current
     val unfocusable = Modifier.focusProperties { canFocus = false }
     Row(
-        Modifier.fillMaxWidth().padding(start = dimens.screenPadding, end = dimens.screenPadding, bottom = 8.dp),
+        modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
