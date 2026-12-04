@@ -60,7 +60,14 @@ final class LibraryChoicesTests: PlezyUITestCase {
                 target = inner
             }
             #endif
-            let frame = target.frame
+            // A header button reports its press area, 6 pt past its glass all round (`headerHitTarget`, iOS): its glass
+            // is measured, the glyph found in the press area's screenshot taken back by as much.
+            #if os(iOS)
+            let slop: CGFloat = abs(target.frame.height - 44) < 0.5 ? 6 : 0
+            #else
+            let slop: CGFloat = 0
+            #endif
+            let frame = target.frame.insetBy(dx: slop, dy: slop)
             guard window.contains(frame) else { report.append("\(id): \(frame) outside the window"); continue }
             let parts = app.descendants(matching: .any).matching(identifier: id).count
             guard parts == 1 else {
@@ -87,7 +94,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
             // A symbol alone: its marks no wider than the control is tall (a label's text runs wider).
             guard glyph.width <= frame.height else { report.append("\(id): \(frame) labelled (marks \(round2(glyph.width)) pt wide)"); continue }
             round.append((id, frame))
-            let offset = CGVector(dx: glyph.midX - frame.width / 2, dy: glyph.midY - frame.height / 2)
+            let offset = CGVector(dx: glyph.midX - slop - frame.width / 2, dy: glyph.midY - slop - frame.height / 2)
             report.append("\(id): \(frame) round, glyph \(round2(glyph.width))×\(round2(glyph.height)) off centre by \(round2(offset.dx)), \(round2(offset.dy)) pt")
             XCTAssertLessThanOrEqual(abs(offset.dx), 1, "\(id)'s glyph centred across: off by \(offset.dx) pt")
             XCTAssertLessThanOrEqual(abs(offset.dy), 1, "\(id)'s glyph centred down: off by \(offset.dy) pt")
