@@ -137,9 +137,10 @@ private suspend fun LazyListState.showWhole(index: Int, room: Int) {
 }
 
 /**
- * A season's chip, as tvOS draws its tabs over a picture: no fill at rest, the primary fill while it has focus (no
- * growth, no ring: the row keeps one height); hover and press tint it. The selected one's name is in the content colour
- * and SemiBold, the others' at [UNSELECTED_ALPHA] and Regular, each as wide as the wider of the two, so a pick moves no
+ * A season's chip, as tvOS draws its tabs over a picture: no fill at rest but the selected one's, which rests in a
+ * selected tab chip's fill (the accent; on TV its lighter tint), the primary fill while it has focus (no growth, no
+ * ring: the row keeps one height); hover and press tint it. The selected one's name is in its fill's content colour and
+ * SemiBold, the others' at [UNSELECTED_ALPHA] and Regular, each as wide as the wider of the two, so a pick moves no
  * chip of the row; a check marks a watched season and a ring of its watched share ([SeasonRing]) a partly watched one,
  * in the check's place and size, which screen readers hear as its state ("watched", "33 percent watched"). With
  * [poster] the season's poster sits over the name. [onSelect] runs on a tap, a click or Select, and with
@@ -164,6 +165,7 @@ private fun SeasonChip(
         progress != null -> T.accessibility.mediaCardPartiallyWatched(percent = (progress * 100).roundToInt().toString())
         else -> null
     }
+    val tv = LocalPlezyDimens.current.focusGrows
     PlezySurface(
         onClick = onSelect,
         modifier = modifier
@@ -175,7 +177,16 @@ private fun SeasonChip(
             }
             .then(if (state != null) Modifier.semantics { stateDescription = state } else Modifier),
         shape = if (art != null) MaterialTheme.shapes.medium else CircleShape,
-        color = Color.Transparent,
+        color = when {
+            !selected -> Color.Transparent
+            tv -> PlezyColors.AccentRest
+            else -> MaterialTheme.colorScheme.primary
+        },
+        contentColor = when {
+            !selected -> MaterialTheme.colorScheme.onSurface
+            tv -> PlezyColors.Text
+            else -> PlezyColors.OnPrimary
+        },
         role = Role.Tab,
         selected = selected,
         onLongClick = onMenu,
@@ -200,9 +211,9 @@ private fun SeasonChip(
                 if (season.watched) {
                     Icon(PlezyIcons.Check, contentDescription = null, Modifier.size(18.dp).testTag("detail.season.$index.check"), tint = content)
                 } else if (progress != null) {
-                    // The accent; on a focused chip, whose fill is the accent (a keyboard's focus) or the text colour (TV),
+                    // The accent; on a focused or selected chip, whose fill is the accent (or on TV the text colour),
                     // the fill's own content colour.
-                    val arc = if (focused) LocalContentColor.current else PlezyColors.Primary
+                    val arc = if (focused || selected) LocalContentColor.current else PlezyColors.Primary
                     SeasonRing(
                         progress.toFloat(),
                         arc.copy(alpha = content.alpha),
