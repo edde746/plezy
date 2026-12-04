@@ -126,6 +126,7 @@ import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.probe.perfMark
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
+import com.edde746.plezy.ui.theme.TvSafeVertical
 import com.edde746.plezy.ui.watch.WatchTogetherShortcut
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -228,7 +229,9 @@ internal fun HomeContent(
         if (showsBackdrop) Backdrop { backdropCard(currentShelves, focusedCard) }
         val navigation = rememberShelfNavigation(list)
         val platformScroll = LocalBringIntoViewSpec.current
-        val stayInView = remember(platformScroll) { StayInViewSpec(platformScroll) }
+        // On TV a shelf counts as in view only above the overscan-safe band along the bottom edge.
+        val safeBottom = with(LocalDensity.current) { (if (dimens.focusGrows) TvSafeVertical else 0.dp).toPx() }
+        val stayInView = remember(platformScroll, safeBottom) { StayInViewSpec(platformScroll, after = safeBottom) }
         val keys = remember(continueWatching, loading, hubs) {
             buildList {
                 if (continueWatching != null || loading) add(CONTINUE_WATCHING)
@@ -266,7 +269,7 @@ internal fun HomeContent(
                 LazyColumn(
                     state = list,
                     modifier = Modifier.fillMaxSize().then(navigation.modifier).layoutProbe("home.list", reportsFocus = false),
-                    contentPadding = PaddingValues(top = (if (dimens.focusGrows) 24.dp else 12.dp) + statusBarOverlap, bottom = dimens.sectionSpacing),
+                    contentPadding = PaddingValues(top = (if (dimens.focusGrows) 24.dp else 12.dp) + statusBarOverlap, bottom = maxOf(dimens.sectionSpacing, if (dimens.focusGrows) TvSafeVertical else 0.dp)),
                     verticalArrangement = Arrangement.spacedBy(dimens.shelfSpacing),
                 ) {
                     when {
