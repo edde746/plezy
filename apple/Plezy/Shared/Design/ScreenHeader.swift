@@ -720,20 +720,18 @@ private struct HeaderLine: Layout {
 
 /// The actions at the row's trailing end. On iPhone each is glass as tall as the filters, in their font
 /// (`ActionLabelStyle`): an icon alone a circle, an icon with its title a capsule as the filters are
-/// (`roundGlassLabel`); on more lines where they don't fit side by side (`FittingRow`). On the Mac they share one
-/// glass capsule, as a bar groups its buttons, each its icon and title. No glass at all while none shows (Downloads
-/// with nothing to pause or resume).
+/// (`roundGlassLabel`); on more lines where they don't fit side by side (`FittingRow`). On the Mac each is its icon and
+/// title in its own glass capsule, as the filters are. No glass at all while none shows (Downloads with nothing to pause
+/// or resume).
 private struct ActionGroup<Content: View>: View {
     let titled: Bool
     @ViewBuilder let content: Content
 
     var body: some View {
         #if os(macOS)
-        // With each label's half inset, the capsule's ends get a whole one.
-        CapsuleRow(ends: HeaderMetrics.capsuleInset / 2) { content }
+        HStack(spacing: HeaderMetrics.spacing) { content }
             .labelStyle(.titleAndIcon)
             .buttonStyle(TitledActionStyle())
-            .glassCapsule()
         #else
         // Each label draws its own glass.
         FittingRow(spacing: HeaderMetrics.spacing, wraps: HeaderMetrics.wraps) { content }
@@ -745,32 +743,12 @@ private struct ActionGroup<Content: View>: View {
 }
 
 #if os(macOS)
-/// Its children side by side at their own sizes, centred on one line, `ends` before the first and after the last; no
-/// size at all without children.
-private struct CapsuleRow: Layout {
-    let ends: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard !subviews.isEmpty else { return .zero }
-        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-        return CGSize(width: sizes.map(\.width).reduce(0, +) + 2 * ends, height: sizes.map(\.height).max() ?? 0)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX + ends
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            subview.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(size))
-            x += size.width
-        }
-    }
-}
-
-/// An action in the Mac's capsule: its icon and title in the toolbar's font, half a capsule's inset each side.
+/// An action on the Mac: its icon and title in the toolbar's font, in a glass capsule.
 private struct TitledActionStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .glassCapsuleLabel(ends: [])
+            .glassCapsuleLabel()
+            .glassCapsule()
             .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
