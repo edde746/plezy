@@ -90,7 +90,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import com.edde746.plezy.model.FormFactor
-import com.edde746.plezy.model.MediaKind
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -125,7 +124,6 @@ import com.edde746.plezy.ui.components.fadeStops
 import com.edde746.plezy.ui.focus.focusEntry
 import com.edde746.plezy.ui.focus.isFocusVisible
 import com.edde746.plezy.ui.icons.PlezyIcons
-import com.edde746.plezy.ui.libraries.libraryIcon
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.image.effectMillis
 import com.edde746.plezy.ui.probe.layoutProbe
@@ -183,9 +181,7 @@ private val ScrimFade = 24.dp
  * On phones a top-level screen is drawn from the window's top edge, under the status bar ([statusBarOverlap] says how
  * far); its header row starts below it.
  *
- * @param selected the destination highlighted: the one the screen on top belongs to
- *   ([TopLevelDestination.Companion.highlightedIn]), which a pick of another goes through as any pick does.
- * @param libraryKind the kind of the library Libraries stands for: its item shows that kind's icon ([libraryIcon]).
+ * @param selected the destination highlighted: the one whose stack shows, whatever is pushed on it.
  * @param barLabels a phone's bar and rail show their labels under the icons (Show Navigation Bar Labels); without them
  *   the bar is [BarHeightWithoutLabels] high. The rail also drops them where they don't fit ([Rail]).
  * @param footer drawn at the bottom of the rail and the TV column (the running profile's avatar), given whether the TV
@@ -204,7 +200,6 @@ fun NavigationScaffold(
     selected: TopLevelDestination?,
     onSelect: (TopLevelDestination) -> Unit,
     showNavigation: Boolean,
-    libraryKind: MediaKind? = null,
     modifier: Modifier = Modifier,
     barLabels: Boolean = true,
     railExtra: RailExtra? = null,
@@ -298,14 +293,14 @@ fun NavigationScaffold(
             }
             bottomAccessory()
             // The keyboard covers the bar, as it does the screen's foot: the screen keeps the room above the keyboard.
-            if (show && kind == NavigationKind.BAR && LocalKeyboardHeight.current() == 0) BottomBar(destinations, selected, libraryKind, onSelect, barLabels, barProfile, Modifier)
+            if (show && kind == NavigationKind.BAR && LocalKeyboardHeight.current() == 0) BottomBar(destinations, selected, onSelect, barLabels, barProfile, Modifier)
         }
         if (side != null) {
             // Focus that sat on the navigation as an overlay opened goes to the screen as it closes.
             CompositionLocalProvider(LocalOverlayOpeners provides false) {
                 when (kind) {
-                    NavigationKind.RAIL -> Rail(destinations, selected, libraryKind, onSelect, railExtra, footer, nav, barLabels)
-                    NavigationKind.TV_SIDE -> TvSideNavigation(destinations, selected, libraryKind, onSelect, railExtra, footer, nav)
+                    NavigationKind.RAIL -> Rail(destinations, selected, onSelect, railExtra, footer, nav, barLabels)
+                    NavigationKind.TV_SIDE -> TvSideNavigation(destinations, selected, onSelect, railExtra, footer, nav)
                     NavigationKind.BAR -> Unit
                 }
             }
@@ -513,7 +508,6 @@ class BarProfile(
 private fun BottomBar(
     destinations: List<TopLevelDestination>,
     selected: TopLevelDestination?,
-    libraryKind: MediaKind?,
     onSelect: (TopLevelDestination) -> Unit,
     labels: Boolean,
     profile: BarProfile?,
@@ -545,7 +539,7 @@ private fun BottomBar(
                     unselectedTextColor = PlezyColors.TextMuted,
                 )
                 for (destination in shown) {
-                    BarItem(destination.label, { Icon(destination.icon(libraryKind), contentDescription = null) }, destination == selected, "nav.${destination.probeName}", labels, labelSize, colors) {
+                    BarItem(destination.label, { Icon(destination.icon(), contentDescription = null) }, destination == selected, "nav.${destination.probeName}", labels, labelSize, colors) {
                         onSelect(destination)
                     }
                 }
@@ -624,7 +618,6 @@ internal val LocalKeyboardHeight = staticCompositionLocalOf<(@Composable () -> I
 private fun Rail(
     all: List<TopLevelDestination>,
     selected: TopLevelDestination?,
-    libraryKind: MediaKind?,
     onSelect: (TopLevelDestination) -> Unit,
     extra: RailExtra?,
     footer: (@Composable (expanded: Boolean, selected: Boolean) -> Unit)?,
@@ -671,7 +664,7 @@ private fun Rail(
                     destination.label,
                     labelStyle,
                     "nav.${destination.probeName}",
-                    { tint -> Icon(destination.icon(libraryKind), contentDescription = null, Modifier.size(22.dp), tint = tint) },
+                    { tint -> Icon(destination.icon(), contentDescription = null, Modifier.size(22.dp), tint = tint) },
                     destination == selected,
                     spacing,
                     labelled,
@@ -783,7 +776,6 @@ internal val NavigationLabelMin = 10.sp
 private fun TvSideNavigation(
     destinations: List<TopLevelDestination>,
     selected: TopLevelDestination?,
-    libraryKind: MediaKind?,
     onSelect: (TopLevelDestination) -> Unit,
     extra: RailExtra?,
     footer: (@Composable (expanded: Boolean, selected: Boolean) -> Unit)?,
@@ -826,7 +818,7 @@ private fun TvSideNavigation(
                     TvItem(
                         destination.label,
                         "nav.${destination.probeName}",
-                        { tint -> Icon(destination.icon(libraryKind), contentDescription = null, Modifier.size(24.dp), tint = tint) },
+                        { tint -> Icon(destination.icon(), contentDescription = null, Modifier.size(24.dp), tint = tint) },
                         destination == selected,
                         open,
                         nav.itemModifier(destination, entered),
@@ -913,10 +905,10 @@ private fun TvItem(
     }
 }
 
-/** [this] destination's icon in the bar, the rail and the TV column; Libraries' is its library's kind, [libraryKind]. */
-internal fun TopLevelDestination.icon(libraryKind: MediaKind?): ImageVector = when (this) {
+/** [this] destination's icon in the bar, the rail and the TV column. */
+internal fun TopLevelDestination.icon(): ImageVector = when (this) {
     TopLevelDestination.HOME -> PlezyIcons.Home
-    TopLevelDestination.LIBRARIES -> libraryKind?.let(::libraryIcon) ?: PlezyIcons.VideoLibrary
+    TopLevelDestination.LIBRARIES -> PlezyIcons.VideoLibrary
     TopLevelDestination.DOWNLOADS -> PlezyIcons.Download
     TopLevelDestination.EXPLORE -> PlezyIcons.Explore
     TopLevelDestination.SEARCH -> PlezyIcons.Search

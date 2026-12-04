@@ -124,7 +124,7 @@ internal fun ProfileMenu(
     val state by app.userMenu.state.collectAsState()
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val destinations = held.filter { it != TopLevelDestination.SETTINGS }.map { destination ->
-        ItemMenuEntry(destination.label, probe = "destination.${destination.probeName}", icon = destination.icon(null)) { onSelect(destination) }
+        ItemMenuEntry(destination.label, probe = "destination.${destination.probeName}", icon = destination.icon()) { onSelect(destination) }
     }
     fun action(action: UserMenuAction) = ItemMenuEntry(
         action.label,

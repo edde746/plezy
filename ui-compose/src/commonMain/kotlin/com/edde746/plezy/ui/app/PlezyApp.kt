@@ -30,7 +30,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -60,7 +59,6 @@ import com.edde746.plezy.image.ImageMemoryBudget
 import com.edde746.plezy.image.describeDisplay
 import com.edde746.plezy.image.describeEffects
 import com.edde746.plezy.model.FormFactor
-import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.presentation.navigation.BackStackLayout
 import com.edde746.plezy.presentation.navigation.PlezyNavigator
@@ -85,8 +83,6 @@ import com.edde746.plezy.ui.seerr.SeerrRequestSheet
 import com.edde746.plezy.ui.seerr.SeerrSettingsScreen
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import com.edde746.plezy.presentation.metadata.UnmatchConfirm
 import com.edde746.plezy.ui.components.ConfirmDialog
 import com.edde746.plezy.ui.components.LocalAppVisible
@@ -362,23 +358,9 @@ private fun ChromeContent(app: AppSession) {
     val castActions = remember(app) { castIntents(app.castSender) }
     val castRail = castRailItem(cast, castActions.openControls)
     val musicRailItem = nowPlayingRailItem(app.musicMiniPlayer)
-    // The navigation highlights the destination the screen on top belongs to (a movie opened from Home: Libraries),
-    // Libraries with the icon of the library it stands for: the one highlighted, else the one its own stack shows.
-    // Libraries' store is read once Libraries has shown (made earlier, it would load a library at the app's start), and
-    // only for its selection.
-    val highlighted = TopLevelDestination.highlightedIn(layout.screens, shell.destinations) ?: shell.selected
-    val serverLibraries by remember(app) { app.servers.libraries.state.map { it.libraries }.distinctUntilChanged() }
-        .collectAsState(app.servers.libraries.libraries)
-    val librariesStore = if (TopLevelDestination.LIBRARIES in stacks.stacks) remember(app) { app.libraries() } else null
-    val librariesState = librariesStore?.state?.collectAsState()
-    val selectedLibrary by remember(librariesState) { derivedStateOf { librariesState?.value?.selected } }
-    val libraryKind = TopLevelDestination.highlightedLibrary(
-        if (highlighted == TopLevelDestination.LIBRARIES) layout.screens else stacks.stack(TopLevelDestination.LIBRARIES).orEmpty(),
-        shell.destinations,
-        serverLibraries,
-        stacks.libraries,
-        selectedLibrary,
-    )?.kind
+    // The navigation highlights the destination whose stack shows, whatever the screen on top: a movie opened from
+    // Search keeps Search highlighted.
+    val highlighted = shell.selected
     val profile = app.userMenu.state.collectAsState().value.active
     Box(Modifier.fillMaxSize().trackMenuAnchor(menuAnchor).then(backKeys).desktopShortcuts(app)) {
         // The navigation container hands Back on only at a stack's root.
@@ -392,7 +374,6 @@ private fun ChromeContent(app: AppSession) {
             // Phones keep the bar to top-level screens; wider windows keep the rail beside every screen.
             showNavigation = screen != Route.Player && screen != Route.NowPlaying && TopLevelDestination.of(backStack.first()) != null &&
                 (!compact || TopLevelDestination.of(screen) != null),
-            libraryKind = libraryKind,
             barLabels = appearance.showNavBarLabels,
             railExtra = castRail?.takeIf { tv } ?: musicRailItem,
             // While casting, the cast bar over the music mini-player on every screen but the players (TV: the rail's item).

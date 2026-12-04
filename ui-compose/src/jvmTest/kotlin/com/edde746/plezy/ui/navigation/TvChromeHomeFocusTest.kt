@@ -20,7 +20,6 @@ import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.model.FormFactor
-import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.presentation.theme.AppearanceSettings
@@ -40,26 +39,24 @@ import kotlin.test.Test
 
 /**
  * On TV, Home opens with focus on its first item, beside the navigation column, while the column changes under it as
- * the app starts (the library Libraries stands for arriving, the highlight settling): the column never takes it.
+ * the app starts (the highlight settling): the column never takes it.
  */
 @OptIn(ExperimentalTestApi::class)
 class TvChromeHomeFocusTest {
     private var ready by mutableStateOf(false)
-    private var libraryKind by mutableStateOf<MediaKind?>(null)
     private var highlighted by mutableStateOf<TopLevelDestination?>(null)
 
     @Test
     fun homeOpensWithFocusOnItsFirstItemWhileTheColumnChanges() = runComposeUiTest {
         app()
         highlighted = TopLevelDestination.HOME
-        libraryKind = MediaKind.MOVIE
         waitForIdle()
         ready = true
         waitForIdle()
         onNodeWithText(FIRST).assertIsFocused()
 
-        for (kind in listOf(MediaKind.SHOW, MediaKind.ARTIST, null)) {
-            libraryKind = kind
+        for (destination in listOf(TopLevelDestination.LIBRARIES, null, TopLevelDestination.HOME)) {
+            highlighted = destination
             waitForIdle()
             onNodeWithText(FIRST).assertIsFocused()
         }
@@ -83,7 +80,6 @@ class TvChromeHomeFocusTest {
                                     selected = highlighted,
                                     onSelect = {},
                                     showNavigation = true,
-                                    libraryKind = libraryKind,
                                     atRoot = true,
                                 ) {
                                     val screen = remember { ScreenFocus { true } }
