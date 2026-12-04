@@ -5,6 +5,14 @@ import com.edde746.plezy.presentation.browse.PlaceholderKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -258,8 +266,26 @@ internal fun PlaySplitButton(actions: DetailActionsUi, store: MediaDetailStore, 
     }
 }
 
-/** The start of Play's split capsule ([PlaySplitButton]); its end is [VersionsButton]'s. */
-private val SplitStart = RoundedCornerShape(topStartPercent = 50, bottomStartPercent = 50)
+/** The start of Play's split capsule ([PlaySplitButton]); its end ([SplitEnd]) is [VersionsButton]'s. */
+private val SplitStart = CapsuleEnd(start = true)
+
+/** The end of Play's split capsule: [VersionsButton]'s. */
+private val SplitEnd = CapsuleEnd(start = false)
+
+/**
+ * One end of a capsule, its two corners half the drawn height, so both ends of a split capsule round alike whatever
+ * each half's width. A [RoundedCornerShape] can't: it scales its corners down to fit the shape's narrower side, which
+ * on the chevron, narrower than it is tall, is its width.
+ */
+private class CapsuleEnd(private val start: Boolean) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val round = CornerRadius(size.height / 2)
+        val roundsLeft = start == (layoutDirection == LayoutDirection.Ltr)
+        val left = if (roundsLeft) round else CornerRadius.Zero
+        val right = if (roundsLeft) CornerRadius.Zero else round
+        return Outline.Rounded(RoundRect(Rect(Offset.Zero, size), topLeft = left, topRight = right, bottomRight = right, bottomLeft = left))
+    }
+}
 
 /**
  * Play's chevron, the end of Play's split capsule ([PlaySplitButton]), narrower than the row's circles but its end as
@@ -278,7 +304,7 @@ internal fun VersionsButton(actions: DetailActionsUi, store: MediaDetailStore, m
         PlezySurface(
             onClick = { open = true },
             modifier = modifier.height(size).width(size * 0.8f).layoutProbe("detail.versions"),
-            shape = RoundedCornerShape(topEnd = size / 2, bottomEnd = size / 2),
+            shape = SplitEnd,
             color = PlezyColors.Primary,
             contentColor = PlezyColors.OnPrimary,
             enabled = actions.playEnabled,
