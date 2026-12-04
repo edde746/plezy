@@ -244,8 +244,8 @@ internal const val PLAY_KEY = "play"
 /** The back button's place over the page, its room [BackButtonSpace]. */
 internal val BackButtonPadding = 12.dp
 
-/** The round back button over the picture. Harness name `detail.back`. */
+/** The round back button over the picture, which shows through it. Harness name `detail.back`. */
 @Composable
 internal fun BackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    PlezyIconButton(PlezyIcons.ArrowBack, T.nav.back, onBack, modifier.layoutProbe("detail.back"), style = IconButtonStyle.OVER_PICTURE)
+    PlezyIconButton(PlezyIcons.ArrowBack, T.nav.back, onBack, modifier.layoutProbe("detail.back"), style = IconButtonStyle.TONAL)
 }

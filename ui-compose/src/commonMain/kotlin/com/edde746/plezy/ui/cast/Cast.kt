@@ -136,7 +136,7 @@ fun CastButton(modifier: Modifier = Modifier, overPicture: Boolean = false) {
         modifier.layoutProbe("cast.button"),
         style = when {
             casting -> IconButtonStyle.PRIMARY
-            overPicture -> IconButtonStyle.OVER_PICTURE
+            overPicture -> IconButtonStyle.TONAL
             else -> IconButtonStyle.FILLED
         },
         selected = casting,

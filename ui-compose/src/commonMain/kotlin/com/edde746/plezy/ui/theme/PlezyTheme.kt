@@ -154,7 +154,7 @@ object PlezyColors {
     /** A selected chip's rest on TV ([PlezyColorSet.accentRest]), with [Text] on it. */
     val AccentRest: Color @Composable @ReadOnlyComposable get() = LocalPlezyColors.current.accentRest
 
-    /** A text button's rest on TV ([PlezyColorSet.tonalRest]), with [Text] on it. */
+    /** A text button's rest on TV and a round button's over a backdrop ([PlezyColorSet.tonalRest]), with [Text] on it. */
     val TonalRest: Color @Composable @ReadOnlyComposable get() = LocalPlezyColors.current.tonalRest
 
     /** Dividers only: never an outline on a chip, button or badge. */

@@ -75,7 +75,7 @@ internal fun DetailWatchlistButton(store: DetailWatchlistStore, modifier: Modifi
             state.label,
             store::press,
             modifier.layoutProbe("detail.watchlist"),
-            style = IconButtonStyle.OVER_PICTURE,
+            style = IconButtonStyle.TONAL,
             enabled = state.enabled || tv,
         )
         WatchlistSheet(state.chooser, onPick = store::choose, onDismiss = { store.choose(null) }, probe = "detail.watchlist.option")

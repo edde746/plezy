@@ -359,16 +359,16 @@ internal fun ActionButton(action: DetailAction, state: MediaDetailUiState, inten
     val store = intents.store
     when (action) {
         DetailAction.TRAILER ->
-            PlezyIconButton(PlezyIcons.Trailer, T.tooltips.playTrailer, store::playTrailer, modifier.layoutProbe("detail.trailer"), style = IconButtonStyle.OVER_PICTURE)
+            PlezyIconButton(PlezyIcons.Trailer, T.tooltips.playTrailer, store::playTrailer, modifier.layoutProbe("detail.trailer"), style = IconButtonStyle.TONAL)
         DetailAction.SHUFFLE ->
-            PlezyIconButton(PlezyIcons.Shuffle, T.tooltips.shufflePlay, store::shuffle, modifier.layoutProbe("detail.shuffle"), style = IconButtonStyle.OVER_PICTURE)
+            PlezyIconButton(PlezyIcons.Shuffle, T.tooltips.shufflePlay, store::shuffle, modifier.layoutProbe("detail.shuffle"), style = IconButtonStyle.TONAL)
         DetailAction.DOWNLOAD -> state.download?.let { DetailDownloadButton(it, store::pressDownload, modifier.anchorsMenus().layoutProbe("detail.download"), overPicture = true) }
         DetailAction.WATCHED -> PlezyIconButton(
             if (state.actions.watched) PlezyIcons.CheckCircle else watchedIcon(watched = false),
             if (state.actions.watched) T.tooltips.markAsUnwatched else T.tooltips.markAsWatched,
             store::toggleWatched,
             modifier.layoutProbe("detail.watched"),
-            style = IconButtonStyle.OVER_PICTURE,
+            style = IconButtonStyle.TONAL,
             selected = state.actions.watched,
         )
         DetailAction.WATCHLIST -> intents.watchlist?.let { DetailWatchlistButton(it, modifier) }
@@ -379,7 +379,7 @@ internal fun ActionButton(action: DetailAction, state: MediaDetailUiState, inten
  * rather than at the click's point ([anchorsMenus]). Harness name `detail.more`. */
 @Composable
 internal fun MoreButton(intents: DetailIntents, onRow: Set<RowAction>, modifier: Modifier = Modifier) {
-    PlezyIconButton(PlezyIcons.MoreVert, T.common.options, { intents.openMenu(onRow) }, modifier.overlayOpener().anchorsMenus().layoutProbe("detail.more"), style = IconButtonStyle.OVER_PICTURE)
+    PlezyIconButton(PlezyIcons.MoreVert, T.common.options, { intents.openMenu(onRow) }, modifier.overlayOpener().anchorsMenus().layoutProbe("detail.more"), style = IconButtonStyle.TONAL)
 }
 
 /**

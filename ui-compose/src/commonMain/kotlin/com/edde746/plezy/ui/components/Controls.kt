@@ -471,6 +471,24 @@ enum class IconButtonStyle {
      * picture, where the white icon on the dark fill reads over light, mid-tone and dark pictures alike.
      */
     OVER_PICTURE,
+
+    /**
+     * A translucent tint of the text colour ([PlezyColors.TonalRest]) with the text colour: a button floating over the
+     * page's backdrop (Detail's back and action row), which shows through it.
+     */
+    TONAL,
+}
+
+/** The style's rest fill and content colour. */
+@Composable
+internal fun IconButtonStyle.colors(): Pair<Color, Color> = when (this) {
+    IconButtonStyle.FILLED -> PlezyColors.SurfaceHigh to MaterialTheme.colorScheme.onSurface
+    IconButtonStyle.PRIMARY -> MaterialTheme.colorScheme.primary to PlezyColors.OnPrimary
+    // Inside a row or field: the row's content colour (black on a focused row).
+    IconButtonStyle.PLAIN -> Color.Transparent to LocalContentColor.current
+    IconButtonStyle.SELECTED -> PlezyColors.AccentRest to PlezyColors.Text
+    IconButtonStyle.OVER_PICTURE -> PlezyColors.PictureButton to Color.White
+    IconButtonStyle.TONAL -> PlezyColors.TonalRest to PlezyColors.Text
 }
 
 /**
@@ -494,14 +512,7 @@ fun PlezyIconButton(
     drawnFocused: Boolean = false,
     iconSize: Dp = size * 0.5f,
 ) {
-    val (color, content) = when (style) {
-        IconButtonStyle.FILLED -> PlezyColors.SurfaceHigh to MaterialTheme.colorScheme.onSurface
-        IconButtonStyle.PRIMARY -> MaterialTheme.colorScheme.primary to PlezyColors.OnPrimary
-        // Inside a row or field: the row's content colour (black on a focused row).
-        IconButtonStyle.PLAIN -> Color.Transparent to LocalContentColor.current
-        IconButtonStyle.SELECTED -> PlezyColors.AccentRest to PlezyColors.Text
-        IconButtonStyle.OVER_PICTURE -> PlezyColors.PictureButton to Color.White
-    }
+    val (color, content) = style.colors()
     PlezySurface(
         onClick = onClick,
         modifier = modifier.size(size),
