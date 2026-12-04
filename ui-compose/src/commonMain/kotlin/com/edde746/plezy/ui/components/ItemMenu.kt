@@ -3,6 +3,7 @@ package com.edde746.plezy.ui.components
 import androidx.collection.intListOf
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -30,6 +32,7 @@ import androidx.compose.material3.DropdownMenuPopupPositionProvider
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorPosition
@@ -99,10 +102,10 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.LocalWindowSize
 import com.edde746.plezy.ui.focus.StayInViewSpec
-import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.focus.arrowKeyFocus
 import com.edde746.plezy.ui.focus.focusReach
 import com.edde746.plezy.ui.icons.PlezyIcons
@@ -470,9 +473,6 @@ fun SectionedItemMenu(
 @Composable
 fun menusAnchored(): Boolean = LocalWindowLayout.current.formFactor != FormFactor.TV
 
-/** A submenu's mark after its entry's label, the way it opens. */
-private fun ItemMenuEntry.submenuMark(): (@Composable () -> Unit)? =
-    if (children.isEmpty()) null else ({ Icon(PlezyIcons.ChevronRight, contentDescription = null) })
 /**
  * Whether the window is a phone's (a handheld's whose shorter side is under 600 dp, upright or on its side), where an
  * item's menu opens as a bottom sheet rather than a dropdown that would cover the screen's bars.
@@ -483,6 +483,9 @@ internal fun phoneWindow(): Boolean {
     return LocalWindowLayout.current.formFactor == FormFactor.HANDHELD && minOf(window.width, window.height) < 600.dp
 }
 
+/** A submenu's mark after its entry's label, the way it opens. */
+private fun ItemMenuEntry.submenuMark(): (@Composable () -> Unit)? =
+    if (children.isEmpty()) null else ({ Icon(PlezyIcons.ChevronRight, contentDescription = null) })
 
 /** The page of a [SectionedItemMenu] shown: its [parent] entry (null at the top), [sections] and harness name [probe]. */
 private class MenuPage(val parent: ItemMenuEntry?, val sections: List<ItemMenuSection>, val probe: String)
@@ -768,7 +771,8 @@ private class InSafeArea(
  * [destructive] in the error colour. A screen reader hears an action, and "selected" on the one in effect; a [choice]
  * (one of a [ChoiceMenu]'s) as a radio button, selected or not. [contentLabel], [contentDetail]: whether [label],
  * [detail] is content text (an addon's or a person's), which takes its direction from its first letter
- * ([contentDirection]).
+ * ([contentDirection]). Material's touch-sized row (48 dp) on phones and tablets; on the desktop a pointer's row
+ * ([DesktopMenuRow] high, its icons 20 dp), with Material's hover, focus and press layers.
  */
 @Composable
 fun PlezyMenuItem(
@@ -786,34 +790,61 @@ fun PlezyMenuItem(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val text = if (destructive) PlezyColors.Error else MaterialTheme.colorScheme.onSurface
-    DropdownMenuItem(
-        text = {
-            Column {
-                val labelStyle = LocalTextStyle.current
-                Text(label, style = if (contentLabel) labelStyle.contentDirection() else labelStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (detail != null) {
-                    val detailStyle = MaterialTheme.typography.bodySmall
-                    Text(
-                        detail,
-                        style = if (contentDetail) detailStyle.contentDirection() else detailStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+    // Over the item's own role: semantics outside the click handling are applied last.
+    val item = modifier.semantics {
+        if (choice) role = Role.RadioButton
+        if (choice || selected) this.selected = selected
+    }
+    if (LocalWindowLayout.current.formFactor == FormFactor.DESKTOP) {
+        Row(
+            item
+                .clickable(onClick = onClick)
+                .fillMaxWidth()
+                .sizeIn(minWidth = 112.dp, maxWidth = 280.dp, minHeight = DesktopMenuRow)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CompositionLocalProvider(LocalContentColor provides text, LocalTextStyle provides MaterialTheme.typography.labelLarge) {
+                if (leading != null) leading() else if (icon != null) Icon(icon, contentDescription = null, Modifier.size(DesktopMenuIcon))
+                Column(Modifier.weight(1f)) { MenuItemText(label, detail, contentLabel, contentDetail) }
+                if (selected) Icon(PlezyIcons.Check, contentDescription = null, Modifier.size(DesktopMenuIcon)) else trailing?.invoke()
             }
-        },
+        }
+        return
+    }
+    DropdownMenuItem(
+        text = { Column { MenuItemText(label, detail, contentLabel, contentDetail) } },
         onClick = onClick,
         leadingIcon = leading ?: icon?.let { { Icon(it, contentDescription = null) } },
         trailingIcon = if (selected) ({ Icon(PlezyIcons.Check, contentDescription = null) }) else trailing,
-        // Over the item's own role: semantics outside the click handling are applied last.
-        modifier = modifier.semantics {
-            if (choice) role = Role.RadioButton
-            if (choice || selected) this.selected = selected
-        },
+        modifier = item,
         colors = MenuDefaults.itemColors(textColor = text, leadingIconColor = text, trailingIconColor = text),
     )
 }
+
+/** A [PlezyMenuItem]'s label and its detail line under it. */
+@Composable
+private fun MenuItemText(label: String, detail: String?, contentLabel: Boolean, contentDetail: Boolean) {
+    val labelStyle = LocalTextStyle.current
+    Text(label, style = if (contentLabel) labelStyle.contentDirection() else labelStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    if (detail != null) {
+        val detailStyle = MaterialTheme.typography.bodySmall
+        Text(
+            detail,
+            style = if (contentDetail) detailStyle.contentDirection() else detailStyle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** A desktop menu's row height ([PlezyMenuItem], [SheetOption]): a pointer's, not a finger's. */
+internal val DesktopMenuRow = 36.dp
+
+/** A desktop menu row's icons. */
+private val DesktopMenuIcon = 20.dp
 
 /**
  * The least height of a [SheetOption]: a control's ([controlHeight]), and in a car ([automotive]) at least a standard
@@ -829,7 +860,8 @@ internal fun sheetOptionMinHeight(automotive: Boolean, controlHeight: Dp): Dp =
  * button, selected or not; an action (an item's menu on TV) as a button, "selected" on the one in effect.
  * [onLongClick] is the row's second action ([PlezySurface]'s, named [onLongClickLabel]). [contentLabel],
  * [contentDetail]: whether [label], [detail] is content text (an addon's or a person's), which takes its direction
- * from its first letter ([contentDirection]).
+ * from its first letter ([contentDirection]). On the desktop the row is a pointer's ([DesktopMenuRow] high), as in its
+ * dropdowns.
  */
 @Composable
 fun SheetOption(
@@ -848,9 +880,12 @@ fun SheetOption(
     badge: (@Composable () -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
 ) {
+    val desktop = LocalWindowLayout.current.formFactor == FormFactor.DESKTOP
     PlezySurface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().heightIn(min = sheetOptionMinHeight(LocalAppearance.current.automotive, LocalPlezyDimens.current.controlHeight)),
+        modifier = modifier.fillMaxWidth().heightIn(
+            min = if (desktop) DesktopMenuRow else sheetOptionMinHeight(LocalAppearance.current.automotive, LocalPlezyDimens.current.controlHeight),
+        ),
         shape = MaterialTheme.shapes.medium,
         color = Color.Transparent,
         contentColor = if (destructive) PlezyColors.Error else MaterialTheme.colorScheme.onSurface,
@@ -862,7 +897,7 @@ fun SheetOption(
         grows = false,
     ) {
         Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            Modifier.padding(horizontal = 16.dp, vertical = if (desktop) 6.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
