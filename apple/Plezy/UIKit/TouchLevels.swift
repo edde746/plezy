@@ -118,12 +118,18 @@ final class TouchLevels: NSObject, @preconcurrency DeviceLevels {
 }
 
 /// The system's volume control (`TouchLevels.volumeView`) among the player's views, where its slider sets the
-/// system's volume and keeps the system's volume panel away.
+/// system's volume and keeps the system's volume panel away. It sits in a container that lists no accessibility
+/// elements: the control's own AirPlay button and volume label read as controls of the player's middle otherwise,
+/// behind play/pause.
 struct SystemVolumeControl: UIViewRepresentable {
-    func makeUIView(context: Context) -> MPVolumeView {
-        TouchLevels.shared.volumeView
+    func makeUIView(context: Context) -> UIView {
+        let container = UIView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+        container.accessibilityElements = []
+        container.accessibilityElementsHidden = true
+        container.addSubview(TouchLevels.shared.volumeView)
+        return container
     }
 
-    func updateUIView(_ view: MPVolumeView, context: Context) {}
+    func updateUIView(_ view: UIView, context: Context) {}
 }
 #endif

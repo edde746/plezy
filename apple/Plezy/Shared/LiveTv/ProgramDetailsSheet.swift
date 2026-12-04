@@ -25,6 +25,8 @@ struct ProgramDetailsSheet: View {
 
     @State private var observer: StoreObserver<ProgramDetailsUiState>
     @Environment(\.formFactor) private var formFactor
+    /// An iPhone's resizable sheet: no bar above the details, the grabber over their top.
+    @Environment(\.sheetHasGrabber) private var grabber
 
     init(store: ProgramDetailsStore, onClose: @escaping () -> Void) {
         self.store = store
@@ -40,6 +42,8 @@ struct ProgramDetailsSheet: View {
                     details(state)
                         .padding(.horizontal, formFactor == .tv ? 0 : 20)
                         .padding(.vertical, formFactor == .tv ? 40 : 8)
+                        // Clear of the grabber, which sits where the bar would be.
+                        .padding(.top, grabber ? 16 : 0)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .scrollBounceBehavior(.basedOnSize)
