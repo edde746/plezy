@@ -49,7 +49,8 @@ import kotlinx.coroutines.launch
 
 /**
  * A hub as a [ShelfRow] of [PosterCard]s in the hub's shape: its title as the heading, the provider's total and the
- * server it comes from beside it. While the hub has more and [onViewAll] opens its View All, the heading ends in View
+ * server it comes from beside it. While the hub has more than the row shows (the server holds more, or its cards run
+ * past the row's edge) and [onViewAll] opens its View All, the heading ends in View
  * All ([ShelfHeadingAction]) for touch and the pointer, and the row ends in a [SeeAllCard] wherever a remote or the keyboard
  * moves focus (on TV, where the heading's link goes, and in keyboard mode on every other device), so the arrow keys
  * and Tab reach it as the next card. [cardModifier] goes on each card (its focus memory), [seeAllModifier] on the card
@@ -69,14 +70,15 @@ fun HubRow(
     onCardLongClick: ((MediaCardUi) -> Unit)? = null,
     onViewAll: (() -> Unit)? = null,
 ) {
-    val open = onViewAll?.takeIf { hub.more }
+    val listState = state ?: rememberLazyListState()
+    val open = onViewAll?.takeIf { hub.more || listState.canScrollForward || listState.canScrollBackward }
     val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     ShelfRow(
         title = hub.title,
         items = hub.items,
         key = { it.id },
         modifier = modifier.layoutProbe("hub.${hub.id}", reportsFocus = false),
-        state = state ?: rememberLazyListState(),
+        state = listState,
         action = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // The provider's total ("347 results").

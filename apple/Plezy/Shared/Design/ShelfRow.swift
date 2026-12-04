@@ -114,7 +114,7 @@ extension ShelfRow where Action == EmptyView, End == EmptyView {
 }
 
 /// A hub (`HubUi`) as a shelf of its cards (`PosterCard`, `caption` as theirs), `hub.<id>` to accessibility. While the
-/// hub has more than it shows, `onViewAll` opens its View all: a heading button (`hub.<id>.viewAll`, not on tvOS), and
+/// hub has more than it shows (the server holds more, or its cards run past the row's edge), `onViewAll` opens its View all: a heading button (`hub.<id>.viewAll`, not on tvOS), and
 /// a card after the last (`hub.viewAll`) that the remote's or the keyboard's arrows and Tab reach: on tvOS, on the Mac,
 /// and on iPhone and iPad while a keyboard is connected (`KeyboardPresence`). The provider's count of the whole result set where it reports one ("347
 /// results", not on tvOS) and the hub's server, where it names one, read in the heading. `onOpen`, `menu`
@@ -132,12 +132,16 @@ struct HubShelf: View {
     /// A card's key in the screen's focus state.
     static func focusKey(hub: HubUi, card: MediaCardUi) -> String { "\(hub.id)|\(card.id)" }
 
+    @Environment(\.dimens) private var dimens
+    @Environment(\.screenSides) private var sides
+    /// The row's width, which says whether its cards run past its edge.
+    @State private var width: CGFloat = 0
     #if os(iOS)
     @State private var keyboard = KeyboardPresence.shared
     #endif
 
     var body: some View {
-        let viewAll = hub.more ? onViewAll : nil
+        let viewAll = hub.more || overflows ? onViewAll : nil
         ShelfRow(title: hub.title, items: hub.items, id: \.id) {
             HStack(spacing: 16) {
                 #if !os(tvOS)
@@ -174,8 +178,16 @@ struct HubShelf: View {
                 SeeAllCard(shape: hub.shape, focus: focus.map { CardFocus(binding: $0, key: "\(hub.id)|seeAll") }, action: viewAll)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("hub.\(hub.id)")
+    }
+
+    /// Whether the cards, a gutter apart between the screen's sides, are wider than the row.
+    private var overflows: Bool {
+        let count = CGFloat(hub.items.count)
+        let cards = count * dimens.cardWidth(hub.shape) + max(count - 1, 0) * dimens.gutter
+        return width > 0 && cards + sides.leading + sides.trailing > width + 0.5
     }
 
     /// The View all card shows where keys move focus: always on tvOS and the Mac, on iPhone and iPad with a keyboard.
