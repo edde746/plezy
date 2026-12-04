@@ -552,8 +552,9 @@ final class LibraryOptionsTests: PlezyUITestCase {
 
     // MARK: - Alphabet
 
-    /// The alphabet index. iPhone, iPad, Apple TV: it sits in the grid's trailing margin, taking no
-    /// lane: the cards run to the screen's side (Apple TV: its safe area) and never under the index. The Mac: it sits a
+    /// The alphabet index. iPhone, Apple TV: it sits in the grid's trailing margin, taking no lane: the cards run to the
+    /// screen's side (Apple TV: its safe area) and never under the index. iPad: its margin, wider than the index, gives it
+    /// 8 pt from the cards and from the screen's side, the grid giving way. The Mac: it sits a
     /// whole side (24 pt) in from the window's edge and its bottom, clear of the rounded corner, the cards a side before
     /// it. iPhone and iPad: a drag down it ends on the letter under the finger. Mac: Down after a letter moves to the
     /// next one. Apple TV: Back from the index goes to the grid. iPhone, iPad and the Mac: a letter no title starts with
@@ -572,13 +573,16 @@ final class LibraryOptionsTests: PlezyUITestCase {
         XCTAssertGreaterThanOrEqual(window.maxX - index.maxX, 23, "the index a side in from the window's edge")
         XCTAssertGreaterThanOrEqual(window.maxY - index.maxY, 23, "the index a side above the window's bottom")
         XCTAssertGreaterThanOrEqual(index.minX - rowEnd, 23, "the cards a side before the index")
+        #elseif os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCTAssertGreaterThanOrEqual(index.minX - rowEnd, 7, "the cards 8 pt before the index")
+            XCTAssertLessThanOrEqual(index.minX - rowEnd, 10, "the cards run up to the index's 8 pt")
+            XCTAssertGreaterThanOrEqual(window.maxX - index.maxX, 7, "the index 8 pt in from the screen's side")
+        } else {
+            XCTAssertLessThanOrEqual(window.maxX - rowEnd, 26, "the cards run to the screen's side")
+        }
         #else
-        #if os(tvOS)
-        let margin: CGFloat = 80
-        #else
-        let margin: CGFloat = 24
-        #endif
-        XCTAssertLessThanOrEqual(window.maxX - rowEnd, margin + 2, "the cards run to the screen's side")
+        XCTAssertLessThanOrEqual(window.maxX - rowEnd, 82, "the cards run to the safe area's side")
         #endif
         shot("alphabet index in the margin")
         #if os(iOS)
