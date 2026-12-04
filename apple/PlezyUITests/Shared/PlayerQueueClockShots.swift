@@ -187,7 +187,7 @@ final class PlayerQueueClockShots: PlezyUITestCase {
 
     /// Search → `show` → its page.
     private func openShow(_ show: String) {
-        let field = require("search.field", timeout: 90, "Search's field")
+        let field = requireSearchField(timeout: 90, "Search's field")
         let hasFocus = { field.value(forKey: "hasKeyboardFocus") as? Bool == true }
         for _ in 0..<3 where !hasFocus() {
             field.tap()

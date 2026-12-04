@@ -254,7 +254,8 @@ private struct DestinationChrome: ViewModifier {
         content
             .environment(\.destinationBarEmpty, phone || pad && barEmpty)
             .environment(\.settingsTitleInContent, destination == .settings && !compact)
-            .toolbar(phone && verticalBar == nil ? .hidden : .automatic, for: .navigationBar)
+            // Search keeps iPhone's bar, empty: the system's search field the tab bar docks is the bar's.
+            .toolbar(phone && verticalBar == nil && !(destination == .search && TabBarSearch.shown) ? .hidden : .automatic, for: .navigationBar)
             .softTopEdge(softEdge(untitled: untitled, phone: phone))
             .onPreferenceChange(HeaderRowKey.self) { headerRow = $0 }
             // No title for the destination in iPhone's bar, which a page pushed over it brings and takes away: the

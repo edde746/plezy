@@ -535,6 +535,8 @@ struct AppShell: View {
         .tabViewSidebarBottomBar { SidebarBarProfile(app: app) }
         // The mini-player over the tab bar while music plays.
         .musicMiniPlayerAccessory(music, cast: app.cast)
+        // iPhone: Search's tab is the system's search field, docked in the bar.
+        .modifier(TabBarSearch(app: app, selected: shell.selected == .search))
         .task(id: app.userMenu.state.active?.avatarUrl) { await tabAvatar.load(app.userMenu.state.active?.avatarUrl) }
         .tint(sidebarShown ? Palette.onSurfaceVariant : Palette.primary)
         // Made anew when the destinations change (online again, Explore turned on): the bar's buttons for tabs added
@@ -566,16 +568,14 @@ struct AppShell: View {
         #endif
     }
 
-    /// The role of Search's tab: on iPhone the round button at the tab bar's trailing end, apart from the other tabs.
-    /// iOS 26 draws the search tab so; iOS 27 only the prominent tab, and a search tab only while the system's search
-    /// field docks in the bar as it shows (`tabViewSearchActivation`), a second field beside Search's own. Before iOS 26
-    /// the search tab is a tab like the others. None on iPad, whose sidebar keeps Search in the destinations' order, nor
-    /// on Apple TV.
+    /// The role of Search's tab: on iPhone from iOS 26 the round button at the tab bar's trailing end, apart from the
+    /// other tabs, where the system's search field (Search's `searchable`) docks in the bar as the tab shows. Before
+    /// iOS 26 the search tab is a tab like the others. None on iPad, whose sidebar keeps Search in the destinations'
+    /// order, nor on Apple TV.
     @available(iOS 18, *)
     private static var searchRole: TabRole? {
         #if os(iOS)
         guard UIDevice.current.userInterfaceIdiom == .phone else { return nil }
-        if #available(iOS 27, *) { return .prominent }
         return .search
         #else
         return nil

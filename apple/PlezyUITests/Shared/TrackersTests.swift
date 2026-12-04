@@ -368,11 +368,11 @@ final class TrackersTests: PlezyUITestCase {
         if keyboardFocus.count == 0 { fail("Down from the search field reaches no keyboard") }
         field.typeText(text)
         #elseif os(macOS)
-        let field = require("search.field", "the search field")
+        let field = requireSearchField("the search field")
         field.click()
         field.typeText(text)
         #else
-        let field = require("search.field", "the search field")
+        let field = requireSearchField("the search field")
         field.tap()
         // The keyboard slides in: keys typed before it settles are lost.
         Thread.sleep(forTimeInterval: 1)

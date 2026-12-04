@@ -903,8 +903,9 @@ final class DetailSearchTests: PlezyUITestCase {
         back.tap()
         #endif
         require("search.screen", timeout: 10, "Back from the detail shows Search")
-        let clear = element("search.clear")
-        if clear.exists(within: 5) { tap(clear) }
+        // The header row's Clear, or on iPhone the system search field's own.
+        let clear = element("search.clear").exists(within: 5) ? element("search.clear") : app.searchFields.buttons["Clear text"]
+        if clear.exists(within: 2) { tap(clear) }
         pickResult(title)
         waitForDetail(of: title)
     }
@@ -1120,7 +1121,7 @@ final class DetailSearchTests: PlezyUITestCase {
         if keyboardFocus.count == 0 { fail("Down from the search field reaches no keyboard") }
         field.typeText(text)
         #else
-        let field = require("search.field", "the search field")
+        let field = requireSearchField("the search field")
         #if os(macOS)
         field.click()
         #else

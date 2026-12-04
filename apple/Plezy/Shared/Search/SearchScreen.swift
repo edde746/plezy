@@ -1,16 +1,19 @@
 import SwiftUI
 import PlezyKit
 
-/// Search across the servers (`SearchStore`): on iPhone, iPad and the Mac the header row's field (a glass capsule with
+/// Search across the servers (`SearchStore`): on iPad and the Mac the header row's field (a glass capsule with
 /// the search symbol, a spinner while a search runs and, holding text, Clear; focused as the screen opens and on ⌘F,
 /// `SearchStore.focusField`) and the kind
 /// filter (All, each kind found, People, a `FilterMenu`) when the results span more than one; on Apple TV the system's
-/// search field (`searchable`) with the filter in a row over the results. Then the results as plain list rows, titles (`SearchMediaRow`: selecting one does what selecting the title does anywhere,
+/// search field (`searchable`) with the filter in a row over the results; on iPhone from iOS 26 the system's search field
+/// docked in the tab bar by Search's tab (`TabBarSearch`), the filter in a row over the results. Then the results as
+/// plain list rows (on iPad in columns across the screen), titles
+/// (`SearchMediaRow`: selecting one does what selecting the title does anywhere,
 /// `SearchStore.open`, a long press its menu) and people (`SearchPersonRow`) in rank order, under All in groups headed
 /// by their kind (`SearchResultGroup`: Movies, Shows, People…). Before a query, the
 /// prompt; while the first answer comes, a spinner; then no results, or the failure with Retry. Partial and failed
 /// searches show as toasts. On Apple TV the system's keyboard's Search scrolls the first result to the middle and
-/// focuses it once it shows (`focusFirstResult`). Elsewhere the field is `SearchField`: a keyboard's Escape in it
+/// focuses it once it shows (`focusFirstResult`). On iPad and the Mac the field is `SearchField`: a keyboard's Escape in it
 /// empties it, empty it goes on to the shell; a keyboard's Down goes to the kind filter or the first result (`fieldDown`).
 struct SearchScreen: View {
     let app: AppModel
@@ -80,6 +83,28 @@ struct SearchScreen: View {
             model.store.submit()
         }
         #else
+        #if os(iOS)
+        if TabBarSearch.shown {
+            Group {
+                if state.filters.isEmpty {
+                    results(model, state)
+                } else {
+                    results(model, state).screenHeader(filters: { kindMenu(model, state) })
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        } else {
+            headerField(model, state)
+        }
+        #else
+        headerField(model, state)
+        #endif
+        #endif
+    }
+
+    #if !os(tvOS)
+    /// iPad and the Mac: the header row's field (`SearchField`) and the kind filter beside it.
+    private func headerField(_ model: StoreModel<SearchStore, SearchUiState>, _ state: SearchUiState) -> some View {
         results(model, state)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .screenHeader(row: {
@@ -99,8 +124,8 @@ struct SearchScreen: View {
                 }
             })
             .onAppear { if state.query.isEmpty { focus = Self.fieldKey } }
-        #endif
     }
+    #endif
 
     /// The kind filter (All, each kind found, People) as the header row's filter (`FilterMenu`; on tvOS in a
     /// `FilterRow` over the results), where the results span more than one kind: the selected kind on its capsule.
@@ -263,6 +288,71 @@ struct SearchScreen: View {
 
     private static func resultKey(_ result: any SearchResultUi) -> String { "search.result.\(result.key)" }
 }
+
+#if os(iOS)
+/// iPhone from iOS 26 (`shown`): Search's tab is the system's search field, docked in the tab bar and active with its
+/// keyboard as the tab shows (`selected`) or is picked again while it shows (`searchable` on the tab view, whose Search
+/// tab has the search role); its text is the search store's query, its Search key the store's submit. A query set
+/// elsewhere (the companion remote's, a profile switch's clearing) shows in the field. Elsewhere it changes nothing.
+struct TabBarSearch: ViewModifier {
+    let app: AppModel
+    /// Search's tab shows.
+    let selected: Bool
+
+    @State private var model: StoreModel<SearchStore, SearchUiState>?
+    @State private var query: String
+    /// What the field told the store and the store hasn't shown back yet: the store shows each typed text a moment
+    /// later, which mustn't overwrite what was typed since.
+    @State private var sent: [String] = []
+    @State private var active = false
+
+    init(app: AppModel, selected: Bool) {
+        self.app = app
+        self.selected = selected
+        let model = Self.shown ? StoreModel(app.session.search(route: RouteSearch.shared)) { $0.state } : nil
+        _model = State(initialValue: model)
+        _query = State(initialValue: model?.state.state.query ?? "")
+    }
+
+    /// The system's field docks in the tab bar: iPhone from iOS 26.
+    static var shown: Bool {
+        guard #available(iOS 26, *) else { return false }
+        return UIDevice.current.userInterfaceIdiom == .phone
+    }
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *), let model {
+            content
+                .searchable(text: $query, isPresented: $active, prompt: Text(T.shared.search.hint))
+                .tabViewSearchActivation(.searchTabSelection)
+                .onChange(of: selected, initial: true) { _, shows in active = shows }
+                .task {
+                    for await destination in app.navigator.reselected where destination == .search { active = true }
+                }
+                .onChange(of: query) { _, text in
+                    sent.append(text)
+                    model.store.setQuery(value: text)
+                }
+                .onChange(of: model.state.state.query) { _, text in
+                    if let echo = sent.firstIndex(of: text) {
+                        sent.removeFirst(echo + 1)
+                    } else if text != query {
+                        sent.removeAll()
+                        query = text
+                    }
+                }
+                // The query first: the `onChange` of the last key typed can run after the submit.
+                .onSubmit(of: .search) {
+                    model.store.setQuery(value: query)
+                    model.store.submit()
+                }
+                .task { await model.state.observe() }
+        } else {
+            content
+        }
+    }
+}
+#endif
 
 /// A title among the results, as a library's list row (`ListRowLayout`): the artwork, then the title (two lines), the
 /// caption, the summary and, where it tells copies apart, the server and library it lives in after the backend's mark

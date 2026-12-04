@@ -283,7 +283,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
     }
 
     private func type(_ text: String) {
-        let field = require("search.field", "Search's field")
+        let field = requireSearchField("Search's field")
         #if os(macOS)
         field.click()
         #else

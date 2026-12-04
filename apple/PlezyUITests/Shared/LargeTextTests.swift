@@ -54,7 +54,7 @@ final class LargeTextTests: PlezyUITestCase {
         let name = largeText ? "ax3" : "default"
         launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.server] + size)
         require("search.screen", timeout: 90, "the Search screen")
-        let field = require("search.field", "the search field")
+        let field = requireSearchField("the search field")
         // XCUITest's own attribute, which its API doesn't name: the field takes the keys only once it has the focus.
         let hasFocus = { field.value(forKey: "hasKeyboardFocus") as? Bool == true }
         for _ in 0..<3 where !hasFocus() {

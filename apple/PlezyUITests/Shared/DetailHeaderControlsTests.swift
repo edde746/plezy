@@ -295,7 +295,7 @@ final class DetailHeaderControlsTests: PlezyUITestCase {
     private func openDetail(_ title: String, settings: [String] = []) {
         launchDev(settings: settings, arguments: ["--dev-server", Self.server, "--dev-open", "search"])
         require("search.screen", timeout: 90, "the Search screen")
-        let field = require("search.field", "the search field")
+        let field = requireSearchField("the search field")
         // Just after a relaunch the field can be in the tree before it has a frame.
         _ = waitUntil(5) { field.frame.minX.isFinite }
         tap(field)

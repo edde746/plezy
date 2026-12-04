@@ -411,7 +411,7 @@ class CastTestCase: PlezyUITestCase {
         if keyboardFocus.count == 0 { fail("Down from the search field reaches no keyboard") }
         field.typeText(text)
         #else
-        let field = require("search.field", "the search field")
+        let field = requireSearchField("the search field")
         #if os(macOS)
         field.click()
         #else

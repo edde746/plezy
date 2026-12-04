@@ -324,6 +324,24 @@ class PlezyUITestCase: XCTestCase {
     }
 
     #if !os(tvOS)
+    /// Waits for Search's field: on iPhone the system's search field (`searchable`), docked in the tab bar while Search's
+    /// tab is picked (picked again where the app started on it), elsewhere the header row's `search.field`; fails the
+    /// test with `what` when it doesn't show.
+    @discardableResult
+    func requireSearchField(timeout: TimeInterval = 20, _ what: String = "the search field") -> XCUIElement {
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            let field = app.searchFields.firstMatch
+            if !field.exists(within: 3), element("nav.search").exists { element("nav.search").tap() }
+            if !field.exists(within: timeout) { fail("\(what): no search field after \(Int(timeout)) s") }
+            return field
+        }
+        #endif
+        return require("search.field", timeout: timeout, what)
+    }
+    #endif
+
+    #if !os(tvOS)
     /// Taps (on the Mac clicks) a menu entry `target` once the menu has finished presenting: hittable with the same
     /// frame twice, half a second apart. A tap while the system menu still grows lands on no entry and leaves it open.
     func tapSettled(_ target: XCUIElement) {
