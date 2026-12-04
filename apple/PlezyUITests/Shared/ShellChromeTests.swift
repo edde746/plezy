@@ -465,25 +465,7 @@ final class ShellChromeTests: PlezyUITestCase {
         #endif
         require("home.screen", timeout: 90, "Home")
         require("nav.library.Movies", timeout: 30, "the sidebar's Movies row")
-        let card = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND label BEGINSWITH 'Two Versions'")).firstMatch
-        if !card.exists(within: 60) { fail("no Two Versions card on Home") }
-        // Home's rows settle as the rest of its content comes.
-        sleep(3)
-        for _ in 0..<6 where !card.isHittable {
-            #if os(macOS)
-            element("home.screen").scroll(byDeltaX: 0, deltaY: -300)
-            #else
-            element("home.screen").swipeUp()
-            #endif
-            _ = waitUntil(1) { card.isHittable }
-        }
-        #if os(macOS)
-        card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
-        #else
-        card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        #endif
-        require("detail.screen", timeout: 30, "the movie's detail")
+        openMovie("Two Versions")
         if !waitUntil(10, { selected("nav.library.Movies") }) { fail("the movie over Home leaves Movies' row unhighlighted") }
         XCTAssertFalse(selected("nav.home"), "Home's row isn't highlighted over the movie")
         requireTabs("over the movie")
