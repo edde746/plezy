@@ -9,9 +9,10 @@ enum GuideFocusKey: Hashable {
     case program(Int32, Double)
 }
 
-/// The Live TV guide (`GuideUiState`), as the TV guide is built: the time navigation as chips (◀ two hours back, the day
-/// and the window's start, which opens the day picker (on Apple TV the system's menu), ▶ two hours on; a spinner while
-/// a later window loads), then the time ruler over the channels, each a row of its airings on the window's time. The
+/// The Live TV guide (`GuideUiState`), as the TV guide is built: on Apple TV the time navigation as chips (◀ two hours
+/// back, the day and the window's start, which opens the day picker in the system's menu, ▶ two hours on; a spinner
+/// while a later window loads; elsewhere it is in the screen's header row, `GuideHeaderTimeNavigation`), then the time
+/// ruler over the channels, each a row of its airings on the window's time. The
 /// ruler stays at the top as the channels scroll under it and the channel column at the leading edge as the time
 /// scrolls, a time scrolled past the column held whole beside it until the next pushes it off; the grid stays clear of
 /// iOS 27.1's vertical bar (`clearOfVerticalBar`); the line at now runs through the ruler, behind its times, and over
@@ -60,8 +61,10 @@ struct GuideView: View {
     @State private var pendingScroll: GuideScroll?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: formFactor == .tv ? 24 : 8) {
+        VStack(alignment: .leading, spacing: formFactor == .tv ? 24 : 0) {
+            #if os(tvOS)
             timeNavigation
+            #endif
             if state.showsFullSpinner {
                 LoadingStateView().accessibilityIdentifier("livetv.guide.loading")
             } else {
@@ -85,15 +88,16 @@ struct GuideView: View {
 
     // MARK: Time navigation
 
+    #if os(tvOS)
     private var timeNavigation: some View {
-        HStack(spacing: formFactor == .tv ? 16 : 8) {
+        HStack(spacing: 16) {
             LiveTvChip(id: "livetv.guide.earlier", action: { store.selectTimeNav(item: .earlier) }) {
                 Image(systemName: "chevron.backward")
             }
             .focused($focus, equals: .nav(.earlier))
-            LiveTvMenuChip(id: "livetv.guide.day") { dayMenuEntries } label: { dayChipLabel }
+            LiveTvMenuChip(id: "livetv.guide.day") { GuideDayOptions(store: store) } label: { dayChipLabel }
                 // A menu's label isn't read as its name.
-                .accessibilityLabel(Text(verbatim: dayChipText))
+                .accessibilityLabel(Text(verbatim: state.dayChipText))
                 .focused($focus, equals: .nav(.day))
             LiveTvChip(id: "livetv.guide.later", action: { store.selectTimeNav(item: .later) }) {
                 Image(systemName: "chevron.forward")
@@ -101,72 +105,22 @@ struct GuideView: View {
             .focused($focus, equals: .nav(.later))
             if state.showsReloadOverlay { ProgressView() }
         }
-        #if !os(tvOS)
-        .glassGroup(spacing: 8)
-        #endif
         .padding(.leading, sides.leading)
         .padding(.trailing, sides.trailing)
         .padding(.vertical, dimens.focusRoom)
         .shelfFocusSection()
-        #if os(tvOS)
         // Into the row on its day chip, not on the chip nearest the focus: the system's glass buttons pad ◀ and ▶ wider
         // than their glyphs, so over the first channel's cell sits ◀ as much as the day.
         .defaultFocus($focus, .nav(.day), priority: .userInitiated)
-        #endif
     }
-
-    /// "Now" on the live window, else the window's day and time ("Tomorrow · 6:00 AM").
-    private var dayChipText: String { [state.dayLabel, state.timeLabel].compactMap { $0 }.joined(separator: " · ") }
 
     private var dayChipLabel: some View {
         HStack(spacing: 6) {
-            Text(verbatim: dayChipText)
+            Text(verbatim: state.dayChipText)
             Image(systemName: "chevron.down").imageScale(.small)
         }
     }
-
-    /// The day picker in the system's menu: "Now", then each day as a submenu of its time slots, on Apple TV a checkmark
-    /// on the pick shown ("Now" on the live window, else the window's day). Elsewhere the chip names it: a submenu takes
-    /// no check there (the Mac draws none, iOS indents that day alone). Built with the screen, so the days follow the
-    /// window and the date. Identifiers `livetv.guide.menu.<day>`, a slot's `livetv.guide.menu.<day>.<slot>`.
-    @ViewBuilder
-    private var dayMenuEntries: some View {
-        let slots = GuideWindowKt.guideTimeSlots()
-        ForEach(Array(store.dayChoices().enumerated()), id: \.offset) { index, choice in
-            if let day = choice.epochDay?.int64Value {
-                Menu {
-                    ForEach(Array(slots.enumerated()), id: \.offset) { slotIndex, slot in
-                        Button(slot.label) { store.pickSlot(epochDay: day, slot: slot) }
-                            .accessibilityIdentifier("livetv.guide.menu.\(index).\(slotIndex)")
-                    }
-                } label: {
-                    #if os(tvOS)
-                    if choice.selected {
-                        Label(choice.label, systemImage: "checkmark")
-                    } else {
-                        Text(choice.label)
-                    }
-                    #else
-                    Text(choice.label)
-                    #endif
-                }
-                .accessibilityIdentifier("livetv.guide.menu.\(index)")
-            } else {
-                Button { store.pickDay(choice: choice) } label: {
-                    #if os(tvOS)
-                    if choice.selected {
-                        Label(choice.label, systemImage: "checkmark")
-                    } else {
-                        Text(choice.label)
-                    }
-                    #else
-                    Text(choice.label)
-                    #endif
-                }
-                .accessibilityIdentifier("livetv.guide.menu.\(index)")
-            }
-        }
-    }
+    #endif
 
     // MARK: Grid
 
@@ -662,3 +616,84 @@ private struct TimeLayout: Layout {
         }
     }
 }
+
+extension GuideUiState {
+    /// The day chip's text: "Now" on the live window, else the window's day and time ("Tomorrow · 6:00 AM").
+    var dayChipText: String { [dayLabel, timeLabel].compactMap { $0 }.joined(separator: " · ") }
+}
+
+/// The day picker's entries in the system's menu: "Now", then each day as a submenu of its time slots, on Apple TV a
+/// checkmark on the pick shown ("Now" on the live window, else the window's day). Elsewhere the chip names it: a submenu
+/// takes no check there (the Mac draws none, iOS indents that day alone). Built with the screen, so the days follow the
+/// window and the date. Identifiers `livetv.guide.menu.<day>`, a slot's `livetv.guide.menu.<day>.<slot>`.
+struct GuideDayOptions: View {
+    let store: GuideStore
+
+    var body: some View {
+        let slots = GuideWindowKt.guideTimeSlots()
+        ForEach(Array(store.dayChoices().enumerated()), id: \.offset) { index, choice in
+            if let day = choice.epochDay?.int64Value {
+                Menu {
+                    ForEach(Array(slots.enumerated()), id: \.offset) { slotIndex, slot in
+                        Button(slot.label) { store.pickSlot(epochDay: day, slot: slot) }
+                            .accessibilityIdentifier("livetv.guide.menu.\(index).\(slotIndex)")
+                    }
+                } label: {
+                    label(choice)
+                }
+                .accessibilityIdentifier("livetv.guide.menu.\(index)")
+            } else {
+                Button { store.pickDay(choice: choice) } label: { label(choice) }
+                    .accessibilityIdentifier("livetv.guide.menu.\(index)")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func label(_ choice: GuideDayChoice) -> some View {
+        #if os(tvOS)
+        if choice.selected {
+            Label(choice.label, systemImage: "checkmark")
+        } else {
+            Text(choice.label)
+        }
+        #else
+        Text(choice.label)
+        #endif
+    }
+}
+
+#if !os(tvOS)
+/// The guide's time navigation in the Live TV screen's header row (iPhone, iPad, the Mac), after the tabs' switch and
+/// drawn as the row's filters are: ◀ two hours back and ▶ two hours on as round glass buttons, between them the day and
+/// the window's start ("Now", "Tomorrow · 6:00 AM") as a filter capsule that opens the day picker (`GuideDayOptions`);
+/// a spinner after them while a later window loads. One piece of the row, so where the row doesn't fit on one line (a
+/// phone) it goes on the next line whole, the switch and the actions staying where they are. Identifiers
+/// `livetv.guide.earlier`, `livetv.guide.day`, `livetv.guide.later`.
+struct GuideHeaderTimeNavigation: View {
+    let state: GuideUiState
+    let store: GuideStore
+
+    var body: some View {
+        HStack(spacing: HeaderMetrics.spacing) {
+            step(.earlier, symbol: "chevron.backward", id: "livetv.guide.earlier")
+            HeaderMenu(capsule: FilterCapsule(text: state.dayChipText)) { GuideDayOptions(store: store) }
+                .fixedSize()
+                .accessibilityLabel(Text(verbatim: state.dayChipText))
+                .accessibilityIdentifier("livetv.guide.day")
+            step(.later, symbol: "chevron.forward", id: "livetv.guide.later")
+            if state.showsReloadOverlay { ProgressView().controlSize(.small) }
+        }
+    }
+
+    /// ◀ or ▶, read as its symbol, as Apple TV's chips are.
+    private func step(_ item: GuideTimeNavItem, symbol: String, id: String) -> some View {
+        Button { store.selectTimeNav(item: item) } label: {
+            FilterCapsule(text: "", symbol: symbol, symbolOnly: true, compact: true).glassLabel()
+        }
+        .glassCapsule()
+        .fixedSize()
+        .accessibilityIdentifier(id)
+    }
+}
+#endif

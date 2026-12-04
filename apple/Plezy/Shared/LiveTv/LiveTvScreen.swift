@@ -166,12 +166,14 @@ struct LiveTvScreenView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
     #else
-    /// The screen's header row (`screenHeader`): the tabs as a segmented control, whole, scrolling sideways on a phone
-    /// where it doesn't fit, and the actions where the platform puts a screen's actions, over the selected tab.
+    /// The screen's header row (`screenHeader`): the tabs as a segmented control, then on the guide its time navigation
+    /// (`GuideHeaderTimeNavigation`), and the actions where the platform puts a screen's actions, over the selected tab.
+    /// One line where it fits (iPad, the Mac); on a phone the time navigation goes on a line of its own under the
+    /// switch and the actions, so neither moves as the tab changes.
     private func page(_ state: LiveTvUiState) -> some View {
         content(state)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .screenHeader(scrolls: true) {
+            .screenHeader {
                 if tabsShown(state) {
                     Picker(state.title, selection: Binding(get: { model.state.state.selectedTab }, set: { model.screen.screen.selectTab(tab: $0) })) {
                         ForEach(state.tabs, id: \.tab) { tab in
@@ -183,6 +185,9 @@ struct LiveTvScreenView: View {
                     .fixedSize()
                     .focused($field, equals: .tab(state.selectedTab))
                     .accessibilityIdentifier("livetv.tabs")
+                }
+                if tabsShown(state), state.selectedTab == .guide, state.guideEmpty == nil, state.favoritesEmpty == nil {
+                    GuideHeaderTimeNavigation(state: model.guide.state, store: model.screen.guide)
                 }
             } actions: {
                 ForEach(state.actions, id: \.action) { action in

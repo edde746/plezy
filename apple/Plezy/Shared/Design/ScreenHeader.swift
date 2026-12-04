@@ -10,28 +10,28 @@ import SwiftUI
 ///    just past the row), the one scroll edge of every screen with a row, the system's own hidden (Library's pager
 ///    tells the row when its shown page is scrolled, `drawnScrollEdge`). On the Mac's band the band's fade is under it
 ///    (rule 4). Elsewhere (before iOS 26, under the Mac's toolbar) it is stacked above the content, opaque. Libraries,
-///    Discover, Downloads, Search and Live TV (pushed over Home, its tabs) have one. A screen with nothing to filter or
+///    Discover, Downloads, Search and Live TV have one. A screen with nothing to filter or
 ///    act on (Settings; Detail, whose actions sit under its title; Home, whose shortcuts are chips under Continue
 ///    Watching, its content fading the same way under the status bar, `softTopEdge`) has none, and a row with nothing to
 ///    show takes no room (Addons on iOS with one type, its Install in the bar).
 /// 2. The filters lead the row (`screenHeader(filters:actions:)`), side by side, each at its own width while they fit;
-///    on a phone a filter with a symbol shows the symbol alone, without its chevron (`compactFilters`: Library's view,
-///    sort and Filters, Downloads' sort and Filters), but Library's library, which names the library, its symbol
-///    before the name while that fits (`FilterMenu.named`), and Library's type shows its symbol alone everywhere,
-///    last. Discover's type, catalog and filters; Library's library, view, sort, filters and type; Downloads' view;
-///    Addons' type; Live TV's tabs. On iOS nothing in the row is cut short where it can move, at every text size: the
-///    filters that don't fit go on more lines, beside the actions while each shows whole there, else with the actions
-///    on a line of their own under them (`HeaderLine`). A screen whose filters are too many for a phone's line
-///    (Libraries', Live TV's) keeps them on one line instead (`scrolls`, on iPad and the Mac too): in the width the
-///    actions leave, from the page's leading edge, the actions beside them; on iPad and the Mac each filter with a
-///    symbol shows it alone where they don't all fit whole (as on a phone); then the widest filter's text is cut short
-///    to fit (`FittingRow`: Library's name, the last to give way, which on a phone Library's Shuffle makes room for in
-///    its ⋯ menu where the name would show fewer than its first twelve characters, `leadRoom`), and on a phone where
-///    even that doesn't fit (a large text size) the line scrolls sideways. A line that scrolls sideways ends at the
-///    safe area beside iOS 27.1's vertical bar (`clearOfVerticalBar`), under none of the bar's column. On the Mac,
-///    whose row on the band is as tall as the band, the widest is cut short past that (`FittingRow`), so the row never
-///    runs past the window. A screen whose row is one control lays it out itself (`screenHeader(row:)`: Search's
-///    field).
+///    on a phone a filter with a symbol shows the symbol alone, without its chevron (`compactFilters`: Library's view
+///    and Sort & Filter, Downloads' sort and Filters), but Library's library, which names the library, its symbol
+///    before the name while that fits (`FilterMenu.named`); on iPad and the Mac Library's type shows its symbol before
+///    the type shown, last. Discover's type, catalog and filters; Library's library, view, sort, filters and type;
+///    Downloads' view; Addons' type; Live TV's tabs and its guide's time navigation. On iOS nothing in the row is cut
+///    short where it can move, at every text size: the filters that don't fit go on more lines, beside the actions
+///    while each shows whole there, else with the actions on a line of their own under them (`HeaderLine`). A screen
+///    whose filters are too many for a phone's line (Libraries') keeps them on one line instead (`scrolls`, on iPad and
+///    the Mac too): in the width the actions leave, from the page's leading edge, the actions beside them; on iPad and
+///    the Mac each filter with a symbol shows it alone where they don't all fit whole (as on a phone); then the widest
+///    filter's text is cut short to fit (`FittingRow`: Library's name, the last to give way, which on a phone Library's
+///    Shuffle makes room for in its ⋯ menu where the name would show fewer than its first twelve characters,
+///    `leadRoom`), and on a phone where even that doesn't fit (a large text size) the line scrolls sideways. A line
+///    that scrolls sideways ends at the safe area beside iOS 27.1's vertical bar (`clearOfVerticalBar`), under none of
+///    the bar's column. On the Mac, whose row on the band is as tall as the band, the widest is cut short past that
+///    (`FittingRow`), so the row never runs past the window. A screen whose row is one control lays it out itself
+///    (`screenHeader(row:)`: Search's field).
 /// 3. The actions (Library's Shuffle and ⋯, Downloads' Pause all and Resume all, Addons' Install, Live TV's search,
 ///    favourites and refresh) go where the platform puts a screen's actions: in the bar where the screen shows one
 ///    with its title: any pushed iOS screen (the navigation bar), a pushed Mac screen on macOS 26 and later (the window
@@ -59,7 +59,7 @@ extension View {
     /// (the rules above). `column` keeps the row to the readable column of a list under it (Addons); `titledActions`
     /// shows the actions' titles beside their icons in iPhone's row too (Downloads' Pause all and Resume all, which an
     /// icon alone doesn't tell apart); `scrolls` keeps the row to one line, its widest filter cut short to fit, on a
-    /// phone scrolling sideways where even that doesn't (Libraries', Live TV's); `leadRoom` hears the room the first
+    /// phone scrolling sideways where even that doesn't (Libraries'); `leadRoom` hears the room the first
     /// filter has on that line beside the others (`FittingRow`'s `onLeadRoom`: Library's name).
     func screenHeader(
         column: Bool = false,

@@ -171,6 +171,32 @@ final class ScreenTopsTests: PlezyUITestCase {
         sleep(3)
         shot("live tv")
         requireNoOverlap(["livetv.tab.guide", "livetv.tab.whatsOn", "livetv.tab.recordings", "livetv.action.search", "livetv.action.refresh"])
+        #if !os(tvOS)
+        // The header row: the tabs' switch, the time navigation and the actions; another tab leaves the switch and the
+        // row's trailing end (its right-most action: the tab's own come and go before it) where they were, the time
+        // navigation gone with the guide.
+        let switcher = require("livetv.tabs", "livetv.tabs in the header row")
+        let actions = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'livetv.action.'"))
+        let trailing = { actions.allElementsBoundByIndex.map(\.frame).filter { !$0.isEmpty }.max { $0.maxX < $1.maxX } ?? .null }
+        let before = (switcher.frame, trailing())
+        requireNoOverlap(["livetv.tabs", "livetv.action.search", "livetv.action.refresh", "livetv.guide.earlier", "livetv.guide.day", "livetv.guide.later"])
+        XCTAssertTrue(element("livetv.guide.day").exists, "the guide's day picker in the header row")
+        hit(require("livetv.tab.recordings", "Scheduled's segment"))
+        XCTAssertTrue(element("livetv.guide.day").waitForNonExistence(timeout: 10), "the time navigation goes with the guide")
+        // The tab's content swaps in.
+        sleep(2)
+        shot("live tv scheduled")
+        let after = (switcher.frame, trailing())
+        XCTAssertEqual(after.0.minX, before.0.minX, accuracy: 1, "the switch stays put across the tabs")
+        XCTAssertEqual(after.0.minY, before.0.minY, accuracy: 1, "the switch stays put across the tabs")
+        #if os(iOS)
+        // The Mac's actions are the window toolbar's, which lays out its trailing items itself.
+        XCTAssertEqual(after.1.maxX, before.1.maxX, accuracy: 1, "the row's last action stays put across the tabs")
+        XCTAssertEqual(after.1.minY, before.1.minY, accuracy: 1, "the row's last action stays put across the tabs")
+        #endif
+        hit(require("livetv.tab.guide", "Guide's segment"))
+        require("livetv.guide.day", timeout: 10, "the time navigation back with the guide")
+        #endif
         let channel = require("livetv.guide.channel.0", "the first channel").frame
         let window = app.windows.firstMatch.frame
         requireNothingUnderBar(
