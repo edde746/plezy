@@ -383,6 +383,8 @@
     "downloadLocationReset": "Ubicación de descarga restablecida al predeterminado",
     "downloadLocationInvalid": "La carpeta seleccionada no tiene permisos de escritura",
     "downloadLocationPickerUnavailable": "La selección de carpetas no está disponible en este dispositivo",
+    "downloadStorageInternal": "",
+    "downloadStorageExternal": "",
     "downloadOnWifiOnly": "Descargar solo con WiFi",
     "downloadOnWifiOnlyDescription": "Evitar descargas cuando se usan datos móviles",
     "autoRemoveWatchedDownloads": "Eliminar descargas vistas automáticamente",

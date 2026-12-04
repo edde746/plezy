@@ -383,6 +383,8 @@
     "downloadLocationReset": "Yuklash joyi standart holatga qaytarildi",
     "downloadLocationInvalid": "Tanlangan jildga yozib boʻlmadi",
     "downloadLocationPickerUnavailable": "Ushbu qurilmada jildni tanlash imkoniyati yoʻq",
+    "downloadStorageInternal": "",
+    "downloadStorageExternal": "",
     "downloadOnWifiOnly": "Faqat Wi-Fi orqali yuklash",
     "downloadOnWifiOnlyDescription": "Mobil tarmoqdan foydalanilganda yuklashni toʻxtatib turish",
     "autoRemoveWatchedDownloads": "Koʻrilgan yuklamalarni avtomatik oʻchirish",

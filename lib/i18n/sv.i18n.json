@@ -383,6 +383,8 @@
     "downloadLocationReset": "Nedladdningsplats återställd till standard",
     "downloadLocationInvalid": "Vald mapp är inte skrivbar",
     "downloadLocationPickerUnavailable": "Mappval är inte tillgängligt på den här enheten",
+    "downloadStorageInternal": "",
+    "downloadStorageExternal": "",
     "downloadOnWifiOnly": "Ladda endast ned via wifi",
     "downloadOnWifiOnlyDescription": "Förhindra nedladdningar via mobildata",
     "autoRemoveWatchedDownloads": "Ta automatiskt bort sedda nedladdningar",

@@ -383,6 +383,8 @@
     "downloadLocationReset": "İndirme konumu varsayılana sıfırlandı",
     "downloadLocationInvalid": "Seçilen klasöre yazılamıyor",
     "downloadLocationPickerUnavailable": "Klasör seçimi bu cihazda kullanılamıyor",
+    "downloadStorageInternal": "",
+    "downloadStorageExternal": "",
     "downloadOnWifiOnly": "Yalnızca Wi-Fi üzerinden indir",
     "downloadOnWifiOnlyDescription": "Hücresel verideyken indirmeleri engelle",
     "autoRemoveWatchedDownloads": "İzlenen indirmeleri otomatik kaldır",

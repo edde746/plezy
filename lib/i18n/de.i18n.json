@@ -383,6 +383,8 @@
     "downloadLocationReset": "Download-Speicherort auf Standard zurückgesetzt",
     "downloadLocationInvalid": "Ausgewählter Ordner ist nicht beschreibbar",
     "downloadLocationPickerUnavailable": "Die Ordnerauswahl ist auf diesem Gerät nicht verfügbar",
+    "downloadStorageInternal": "",
+    "downloadStorageExternal": "",
     "downloadOnWifiOnly": "Nur über WLAN herunterladen",
     "downloadOnWifiOnlyDescription": "Downloads über mobile Daten verhindern",
     "autoRemoveWatchedDownloads": "Gesehene Downloads automatisch entfernen",

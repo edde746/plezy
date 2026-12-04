@@ -383,6 +383,8 @@
     "downloadLocationReset": "Nedlastingsplassering tilbakestilt til standard",
     "downloadLocationInvalid": "Valgt mappe er ikke skrivbar",
     "downloadLocationPickerUnavailable": "Mappevalg er ikke tilgjengelig på denne enheten",
+    "downloadStorageInternal": "",
+    "downloadStorageExternal": "",
     "downloadOnWifiOnly": "Last bare ned via Wi-Fi",
     "downloadOnWifiOnlyDescription": "Forhindre nedlasting via mobildata",
     "autoRemoveWatchedDownloads": "Fjern avspilte nedlastinger automatisk",

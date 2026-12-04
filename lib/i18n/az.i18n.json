@@ -383,6 +383,8 @@
     "downloadLocationReset": "Yükləmə məkanı defolt vəziyyətə sıfırlandı",
     "downloadLocationInvalid": "Seçilmiş qovluğa yazmaq olmur",
     "downloadLocationPickerUnavailable": "Qovluq seçimi bu cihazda əlçatan deyil",
+    "downloadStorageInternal": "",
+    "downloadStorageExternal": "",
     "downloadOnWifiOnly": "Yalnız Wi-Fi ilə yüklə",
     "downloadOnWifiOnlyDescription": "Mobil məlumat istifadə edildikdə yükləmələri dayandır",
     "autoRemoveWatchedDownloads": "Baxılmış yükləmələri avtomatik sil",

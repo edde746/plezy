@@ -24,6 +24,7 @@ import '../../services/donation_service.dart';
 import '../../services/download_storage_service.dart';
 import '../../services/file_picker_service.dart';
 import '../../services/saf_storage_service.dart';
+import '../../widgets/android_folder_picker_dialog.dart';
 import '../../services/settings_export_service.dart';
 import '../../providers/theme_provider.dart';
 import '../../providers/seerr_account_provider.dart';
@@ -65,6 +66,30 @@ import 'settings_utils.dart';
 import 'supporter_settings_tile.dart';
 import 'tracker_service_info.dart';
 import '../../widgets/loading_indicator_box.dart';
+
+@visibleForTesting
+Future<({String path, String pathType})?> resolveDownloadLocationSelection({
+  required bool isAndroid,
+  required bool supportsSafDirectoryPicker,
+  required Future<String?> Function() pickSafDirectory,
+  required Future<String?> Function() pickAndroidExternalStorage,
+  required Future<String?> Function() pickDesktopDirectory,
+}) async {
+  if (isAndroid) {
+    if (!supportsSafDirectoryPicker) {
+      final selectedPath = await pickAndroidExternalStorage();
+      if (selectedPath == null) return null;
+      return (path: selectedPath, pathType: 'file');
+    }
+    final selectedPath = await pickSafDirectory();
+    if (selectedPath == null) return null;
+    return (path: selectedPath, pathType: 'saf');
+  }
+
+  final selectedPath = await pickDesktopDirectory();
+  if (selectedPath == null) return null;
+  return (path: selectedPath, pathType: 'file');
+}
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -759,27 +784,19 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
       context,
       operation: 'Download directory selection',
       body: () async {
-        String? selectedPath;
-        String pathType = 'file';
-
-        if (Platform.isAndroid) {
-          final safStorage = SafStorageService.instance;
-          if (!safStorage.supportsDirectoryPicker) {
-            showErrorSnackBar(context, t.settings.downloadLocationPickerUnavailable);
-            return false;
-          }
-          selectedPath = await safStorage.pickDirectory();
-          if (!mounted) return false;
-          if (selectedPath != null) pathType = 'saf';
-        } else {
-          selectedPath = await FilePickerService.instance.getDirectoryPath(dialogTitle: t.settings.selectFolder);
-          if (!mounted) return false;
-        }
-        if (selectedPath == null) return false;
+        final safStorage = SafStorageService.instance;
+        final selection = await resolveDownloadLocationSelection(
+          isAndroid: Platform.isAndroid,
+          supportsSafDirectoryPicker: safStorage.supportsDirectoryPicker,
+          pickSafDirectory: safStorage.pickDirectory,
+          pickAndroidExternalStorage: () => showAndroidExternalStorageDialog(context),
+          pickDesktopDirectory: () => FilePickerService.instance.getDirectoryPath(dialogTitle: t.settings.selectFolder),
+        );
+        if (!mounted || selection == null) return false;
 
         final writableChecker = widget.downloadDirectoryWritableChecker;
-        if (pathType == 'file' && writableChecker != null) {
-          final isWritable = await writableChecker(Directory(selectedPath));
+        if (selection.pathType == 'file' && writableChecker != null) {
+          final isWritable = await writableChecker(Directory(selection.path));
           if (!mounted) return false;
           if (!isWritable) {
             showErrorSnackBar(context, t.settings.downloadLocationInvalid);
@@ -787,7 +804,7 @@ class _SettingsScreenState extends State<SettingsScreen> with FocusableTab, Moun
           }
         }
 
-        await context.read<DownloadProvider>().setDownloadLocation(path: selectedPath, pathType: pathType);
+        await context.read<DownloadProvider>().setDownloadLocation(path: selection.path, pathType: selection.pathType);
         if (!mounted) return false;
 
         // ignore: no-empty-block - setState triggers rebuild to reflect new download path

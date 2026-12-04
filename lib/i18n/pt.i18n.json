@@ -383,6 +383,8 @@
     "downloadLocationReset": "Local de download redefinido para padrão",
     "downloadLocationInvalid": "A pasta selecionada não permite gravação",
     "downloadLocationPickerUnavailable": "A seleção de pasta não está disponível neste dispositivo",
+    "downloadStorageInternal": "",
+    "downloadStorageExternal": "",
     "downloadOnWifiOnly": "Baixar apenas por Wi-Fi",
     "downloadOnWifiOnlyDescription": "Impedir downloads ao usar dados móveis",
     "autoRemoveWatchedDownloads": "Remover automaticamente os downloads assistidos",

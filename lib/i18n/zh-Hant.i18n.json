@@ -383,6 +383,8 @@
     "downloadLocationReset": "下載位置已重設為預設值",
     "downloadLocationInvalid": "所選資料夾不具寫入權限",
     "downloadLocationPickerUnavailable": "此裝置無法選擇資料夾",
+    "downloadStorageInternal": "",
+    "downloadStorageExternal": "",
     "downloadOnWifiOnly": "僅在 Wi-Fi 連線時下載",
     "downloadOnWifiOnlyDescription": "使用行動網路時不會下載",
     "autoRemoveWatchedDownloads": "自動移除已觀看的下載內容",

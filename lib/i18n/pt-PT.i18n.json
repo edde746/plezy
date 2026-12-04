@@ -383,6 +383,8 @@
     "downloadLocationReset": "Local de transferência reposto para o predefinido",
     "downloadLocationInvalid": "Não é possível escrever na pasta selecionada",
     "downloadLocationPickerUnavailable": "A seleção de pasta não está disponível neste dispositivo",
+    "downloadStorageInternal": "",
+    "downloadStorageExternal": "",
     "downloadOnWifiOnly": "Transferir apenas por Wi-Fi",
     "downloadOnWifiOnlyDescription": "Impedir transferências ao usar dados móveis",
     "autoRemoveWatchedDownloads": "Remover automaticamente as transferências vistas",

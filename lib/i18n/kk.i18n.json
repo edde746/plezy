@@ -383,6 +383,8 @@
     "downloadLocationReset": "Жүктеу орны әдепкі күйге қайтарылды",
     "downloadLocationInvalid": "Таңдалған қапшыққа жазу мүмкін емес",
     "downloadLocationPickerUnavailable": "Бұл құрылғыда қапшықты таңдау мүмкіндігі жоқ",
+    "downloadStorageInternal": "",
+    "downloadStorageExternal": "",
     "downloadOnWifiOnly": "Тек Wi-Fi арқылы жүктеу",
     "downloadOnWifiOnlyDescription": "Мобильді деректер пайдаланылғанда жүктеулерді кідірту",
     "autoRemoveWatchedDownloads": "Көрілген жүктеулерді автоматты өшіру",

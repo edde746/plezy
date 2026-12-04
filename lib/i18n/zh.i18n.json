@@ -383,6 +383,8 @@
     "downloadLocationReset": "下载位置已重置为默认",
     "downloadLocationInvalid": "所选文件夹不可写入",
     "downloadLocationPickerUnavailable": "此设备不支持选择文件夹",
+    "downloadStorageInternal": "",
+    "downloadStorageExternal": "",
     "downloadOnWifiOnly": "仅通过 Wi-Fi 下载",
     "downloadOnWifiOnlyDescription": "使用移动数据时不允许下载",
     "autoRemoveWatchedDownloads": "自动移除已观看的下载",

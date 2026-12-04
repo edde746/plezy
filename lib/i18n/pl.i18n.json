@@ -383,6 +383,8 @@
     "downloadLocationReset": "Lokalizacja pobierania przywrócona do domyślnej",
     "downloadLocationInvalid": "Nie można zapisywać w wybranym folderze",
     "downloadLocationPickerUnavailable": "Wybór folderu nie jest dostępny na tym urządzeniu",
+    "downloadStorageInternal": "",
+    "downloadStorageExternal": "",
     "downloadOnWifiOnly": "Pobieraj tylko przez Wi-Fi",
     "downloadOnWifiOnlyDescription": "Blokuj pobieranie na danych komórkowych",
     "autoRemoveWatchedDownloads": "Automatycznie usuwaj obejrzane pobrania",

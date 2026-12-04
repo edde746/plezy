@@ -383,6 +383,8 @@
     "downloadLocationReset": "Download location reset to default",
     "downloadLocationInvalid": "Selected folder is not writable",
     "downloadLocationPickerUnavailable": "Folder selection is not available on this device",
+    "downloadStorageInternal": "Internal Storage (App Folder)",
+    "downloadStorageExternal": "External Storage (${name})",
     "downloadOnWifiOnly": "Download on Wi-Fi only",
     "downloadOnWifiOnlyDescription": "Prevent downloads when on cellular data",
     "autoRemoveWatchedDownloads": "Auto-remove watched downloads",
