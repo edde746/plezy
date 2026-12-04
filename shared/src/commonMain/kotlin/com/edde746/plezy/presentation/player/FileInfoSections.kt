@@ -8,6 +8,7 @@ import com.edde746.plezy.model.MediaStreamDetails
 import com.edde746.plezy.model.MediaStreamKind
 import com.edde746.plezy.model.MediaVideoRange
 import com.edde746.plezy.format.clockTime
+import com.edde746.plezy.format.formatAudioDescription
 import com.edde746.plezy.presentation.livetv.localDay
 import com.edde746.plezy.presentation.livetv.localUtcOffsetSeconds
 import com.edde746.plezy.presentation.livetv.localizedDate
@@ -230,7 +231,8 @@ object FileInfoSections {
             kind,
             if (numbered) "$name ${stream.ordinal}" else name,
             fields,
-            subtitle = stream.headline,
+            // An audio stream reads as it does everywhere else ("AAC · Stereo"), not as the server's display title.
+            subtitle = (if (kind == FileInfoCardKind.AUDIO) formatAudioDescription(stream.codec, stream.channels, stream.profile) else null) ?: stream.headline,
             chips = flags(stream),
         )
     }

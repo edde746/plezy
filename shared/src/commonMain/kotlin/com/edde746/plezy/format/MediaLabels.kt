@@ -109,6 +109,16 @@ fun formatAudioChannels(channels: Int?): String? = when {
 }
 
 /**
+ * An audio stream as every screen describes it: its codec ([formatAudioCodec]) and its channels ([formatAudioChannels],
+ * or Atmos where [atmos]), `AAC · Stereo`, `TrueHD · Atmos`; either alone where the other is unknown, null with neither.
+ */
+fun formatAudioDescription(codec: String?, channels: Int?, profile: String? = null, atmos: Boolean = false): String? =
+    listOfNotNull(
+        codec?.trim()?.takeIf { it.isNotEmpty() }?.let { formatAudioCodec(it, profile) },
+        if (atmos) "Atmos" else formatAudioChannels(channels),
+    ).joinToString(" · ").ifEmpty { null }
+
+/**
  * An audio codec's display name from an FFmpeg name (`eac3`), an RFC 6381 codec ID (`mp4a.40.2`, `ec-3`) or an
  * `audio/…` MIME type. [profile], FFmpeg's profile name, names the DTS variant, which the codec cannot.
  */

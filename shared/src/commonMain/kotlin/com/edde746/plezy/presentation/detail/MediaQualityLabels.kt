@@ -1,7 +1,6 @@
 package com.edde746.plezy.presentation.detail
 
-import com.edde746.plezy.format.formatAudioChannels
-import com.edde746.plezy.format.formatAudioCodec
+import com.edde746.plezy.format.formatAudioDescription
 import com.edde746.plezy.format.formatByteSize
 import com.edde746.plezy.format.formatVideoCodec
 import com.edde746.plezy.format.versionResolutionLabel
@@ -12,7 +11,7 @@ import com.edde746.plezy.model.MediaVersion
 
 /**
  * The quality badges of [item]'s version [versionIndex] (the first when out of range): the resolution ("4K", "1080p"),
- * the dynamic range ("DV", "DV P8" or "HDR") and the audio ("TrueHD Atmos", "EAC3 5.1"). Empty without versions.
+ * the dynamic range ("DV", "DV P8" or "HDR") and the audio ("TrueHD · Atmos", "E-AC3 · 5.1"). Empty without versions.
  */
 fun mediaQualityLabels(item: MediaItem, versionIndex: Int = 0): List<String> {
     val version = selectedVersion(item.mediaVersions, versionIndex) ?: return emptyList()
@@ -62,17 +61,6 @@ private fun selectedAudio(version: MediaVersion): MediaStream? {
 
 private fun audioLabel(stream: MediaStream?): String? {
     if (stream == null) return null
-    val parts = buildList {
-        stream.codec?.trim()?.takeIf { it.isNotEmpty() }?.let { add(audioCodec(it)) }
-        val atmos = listOfNotNull(stream.codec, stream.title, stream.displayTitle).any { it.contains("atmos", ignoreCase = true) }
-        if (atmos) add("Atmos") else formatAudioChannels(stream.channels)?.let(::add)
-    }
-    return parts.takeIf { it.isNotEmpty() }?.joinToString(" ")
-}
-
-/** The detail's own spellings of Dolby's codecs ("EAC3", not "E-AC3"); others as [formatAudioCodec] names them. */
-private fun audioCodec(codec: String): String = when (codec.lowercase()) {
-    "eac3", "ec3" -> "EAC3"
-    "ac3" -> "AC3"
-    else -> formatAudioCodec(codec)
+    val atmos = listOfNotNull(stream.codec, stream.title, stream.displayTitle).any { it.contains("atmos", ignoreCase = true) }
+    return formatAudioDescription(stream.codec, stream.channels, atmos = atmos)
 }

@@ -1,7 +1,6 @@
 package com.edde746.plezy.model
 
-import com.edde746.plezy.format.formatAudioChannels
-import com.edde746.plezy.format.formatAudioCodec
+import com.edde746.plezy.format.formatAudioDescription
 import com.edde746.plezy.format.formatSubtitleCodec
 import com.edde746.plezy.format.subtitleExtension
 import com.edde746.plezy.lang.LanguageTags
@@ -35,16 +34,18 @@ object TrackLabelBuilder {
         displayTitle: String? = null,
         index: Int,
     ): TrackLabel {
-        val tech = buildList {
-            if (!codec.isNullOrEmpty()) add(formatAudioCodec(codec, codecProfile))
-            formatAudioChannels(channels)?.let(::add)
-        }
+        val description = formatAudioDescription(codec, channels, codecProfile)
+        val languageDisplay = resolveTrackLanguageDisplay(language, languageCode)
+        val cleanedTitle = cleanTrackMetadataValue(title)
+        // Without a language or a title the stream is named by its codec and channels ("AAC · Stereo") as every other
+        // audio description reads, not by the server's display title ("AAC - Stereo") or a track number.
+        if (languageDisplay == null && cleanedTitle == null && description != null) return TrackLabel(description)
         return compose(
-            languageDisplay = resolveTrackLanguageDisplay(language, languageCode),
-            title = cleanTrackMetadataValue(title),
+            languageDisplay = languageDisplay,
+            title = cleanedTitle,
             displayTitle = cleanTrackMetadataValue(displayTitle),
             rawLanguageValues = listOf(language, languageCode),
-            techParts = tech,
+            techParts = listOfNotNull(description),
             fallbackLabel = { T.audioTracks.track(it.toString()) },
             index = index,
         )
@@ -111,16 +112,19 @@ object TrackLabelBuilder {
 /**
  * The display name for a track's language. A mappable code wins ([languageCode] is the reliable field on server
  * streams, [language] carries the container code on player tracks). When neither maps, a server-provided display name
- * ("Filipino") beats an unmappable code, and bare codes show in capitals ("und" → "UND").
+ * ("Filipino") beats an unmappable code, and bare codes show in capitals; an undetermined language (`und`) is none.
  */
 internal fun resolveTrackLanguageDisplay(language: String?, languageCode: String?): String? {
-    val code = cleanTrackMetadataValue(languageCode)
-    val lang = cleanTrackMetadataValue(language)
+    val code = cleanTrackMetadataValue(languageCode)?.takeUnless { it.equals(UNDETERMINED, ignoreCase = true) }
+    val lang = cleanTrackMetadataValue(language)?.takeUnless { it.equals(UNDETERMINED, ignoreCase = true) }
     mappedLanguageName(code)?.let { return it }
     mappedLanguageName(lang)?.let { return it }
     val fallback = lang ?: code ?: return null
     return if (LANGUAGE_CODE.matches(fallback)) fallback.uppercase() else fallback
 }
+
+/** ISO 639's code for a language nobody determined. */
+private const val UNDETERMINED = "und"
 
 private fun mappedLanguageName(value: String?): String? {
     val tag = LanguageTags.canonical(value) ?: return null

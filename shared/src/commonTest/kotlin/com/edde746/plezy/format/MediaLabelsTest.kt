@@ -182,6 +182,16 @@ class MediaLabelsTest {
     }
 
     @Test
+    fun `an audio stream reads as its codec and channels`() {
+        assertEquals("AAC · Stereo", formatAudioDescription("aac", 2))
+        assertEquals("DTS-HD MA · 5.1", formatAudioDescription("dca", 6, profile = "DTS-HD MA"))
+        assertEquals("TrueHD · Atmos", formatAudioDescription("truehd", 8, atmos = true))
+        assertEquals("AAC", formatAudioDescription("aac", null))
+        assertEquals("Stereo", formatAudioDescription(" ", 2), "a blank codec is unknown")
+        assertNull(formatAudioDescription(null, 0))
+    }
+
+    @Test
     fun `cropped frames keep their resolution tier`() {
         assertEquals("4k", resolutionLabelFromDimensions(3832, 1600))
         assertEquals("4k", resolutionLabelFromDimensions(3840, 1606))

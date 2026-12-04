@@ -28,19 +28,19 @@ class MediaQualityLabelsTest {
             MediaStream("v", MediaStreamKind.VIDEO, hdr = true, dolbyVision = true),
             MediaStream("a", MediaStreamKind.AUDIO, codec = "truehd", displayTitle = "English (TrueHD Atmos 7.1)", channels = 8, selected = true),
         )
-        assertEquals(listOf("4K", "DV", "TrueHD Atmos"), mediaQualityLabels(item(v)))
+        assertEquals(listOf("4K", "DV", "TrueHD · Atmos"), mediaQualityLabels(item(v)))
     }
 
     @Test
     fun `formats the dolby vision profile`() {
         val v = version("4k", MediaStream("v", MediaStreamKind.VIDEO, dolbyVision = true, dolbyVisionProfile = 8), MediaStream("a", MediaStreamKind.AUDIO, codec = "eac3", channels = 6))
-        assertEquals(listOf("4K", "DV P8", "EAC3 5.1"), mediaQualityLabels(item(v)))
+        assertEquals(listOf("4K", "DV P8", "E-AC3 · 5.1"), mediaQualityLabels(item(v)))
     }
 
     @Test
     fun `formats hdr and surround`() {
         val v = version("1080", MediaStream("v", MediaStreamKind.VIDEO, hdr = true), MediaStream("a", MediaStreamKind.AUDIO, codec = "eac3", channels = 6))
-        assertEquals(listOf("1080p", "HDR", "EAC3 5.1"), mediaQualityLabels(item(v)))
+        assertEquals(listOf("1080p", "HDR", "E-AC3 · 5.1"), mediaQualityLabels(item(v)))
     }
 
     @Test
@@ -52,7 +52,7 @@ class MediaQualityLabelsTest {
             width = 1920,
             height = 800,
         )
-        assertEquals(listOf("1080p", "AC3 5.1"), mediaQualityLabels(item(v)))
+        assertEquals(listOf("1080p", "AC3 · 5.1"), mediaQualityLabels(item(v)))
     }
 
     @Test

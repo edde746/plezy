@@ -128,9 +128,15 @@ class MediaSourceInfoTest {
     }
 
     @Test
-    fun `a display title names the audio without the codec and channels again`() {
+    fun `the codec and channels name the audio as every audio row does not the servers display title`() {
         val track = MediaAudioTrack(id = 304, index = 0, codec = "aac", channels = 2, displayTitle = "AAC - Stereo", selected = false)
-        assertEquals(TrackLabel("AAC - Stereo"), track.label)
+        assertEquals(TrackLabel("AAC · Stereo"), track.label)
+    }
+
+    @Test
+    fun `an undetermined language names no language`() {
+        assertEquals(TrackLabel("AAC · Stereo"), MediaAudioTrack(id = 1, index = 0, codec = "aac", channels = 2, languageCode = "und", selected = false).label)
+        assertEquals(TrackLabel("AAC"), MediaAudioTrack(id = 1, index = 0, codec = "aac", language = "UND", selected = false).label)
     }
 
     @Test
@@ -140,7 +146,7 @@ class MediaSourceInfoTest {
 
     @Test
     fun anUnknownCodeShowsInCapitalsAndMetadataPrefixesQuotesAndCodecSegmentsGo() {
-        assertEquals(TrackLabel("UND", "AAC"), MediaAudioTrack(id = 1, index = 0, codec = "aac", languageCode = "und", selected = false).label)
+        assertEquals(TrackLabel("XYZ", "AAC"), MediaAudioTrack(id = 1, index = 0, codec = "aac", languageCode = "xyz", selected = false).label)
         assertEquals(
             TrackLabel("Commentary"),
             MediaAudioTrack(id = 2, index = 0, title = "title=\"Commentary\"", selected = false).label,
