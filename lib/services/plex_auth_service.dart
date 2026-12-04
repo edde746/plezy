@@ -1,6 +1,10 @@
 import 'dart:async';
 import 'dart:io' show InternetAddress, InternetAddressType, Platform;
+
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:xml/xml.dart';
+
 import 'storage_service.dart';
 import 'plex_client.dart';
 import '../exceptions/media_server_exceptions.dart';
@@ -10,6 +14,7 @@ import '../models/plex/plex_account_preferences.dart';
 import '../models/plex/plex_home.dart';
 import '../models/plex/plex_home_user.dart';
 import '../models/plex/plex_switch_response.dart';
+import '../utils/abortable_http_request.dart';
 import '../utils/app_logger.dart';
 import '../utils/app_version.dart';
 import '../utils/device_identity.dart';
@@ -17,6 +22,7 @@ import '../utils/endpoint_race.dart';
 import '../utils/json_utils.dart';
 import '../utils/media_server_timeouts.dart';
 import '../utils/media_server_http_client.dart';
+import '../utils/platform_http_client_io.dart' as platform_http;
 import '../utils/poll_with_backoff.dart';
 import '../utils/url_utils.dart';
 
@@ -367,6 +373,87 @@ class PlexServer {
     this.platform,
     this.lastSeenAt,
   });
+
+  /// A user-pinned Plex origin. Do not accept credentials, paths, or public
+  /// cleartext addresses. The standard discovery path is unchanged.
+  static Uri? parseManualAddress(String value) {
+    final input = value.trim();
+    final uri = Uri.tryParse(input);
+    if (uri == null ||
+        !hasUrlScheme(input) ||
+        RegExp(r'[\s\\]').hasMatch(input) ||
+        !const {'http', 'https'}.contains(uri.scheme) ||
+        uri.host.isEmpty ||
+        uri.authority.contains('@') ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        (uri.path.isNotEmpty && uri.path != '/') ||
+        uri.port < 1 ||
+        uri.port > 65535 ||
+        (uri.scheme == 'http' && !_isManualCleartextHost(_normalizedHost(uri.host)))) {
+      return null;
+    }
+    return Uri(scheme: uri.scheme, host: uri.host, port: uri.hasPort ? uri.port : null);
+  }
+
+  static bool _isManualCleartextHost(String host) {
+    if (host == 'localhost') return true;
+    final address = InternetAddress.tryParse(host);
+    return address != null && !address.rawAddress.every((byte) => byte == 0) && _isPrivateOrLocalAddress(address);
+  }
+
+  /// Verify the selected server before sending any Plex token to a manual
+  /// address. Never follow redirects or accept a different server's identity.
+  Future<bool> verifyManualAddress(Uri address, {http.Client? client}) async {
+    if (parseManualAddress(address.toString()) != address) return false;
+    const timeout = Duration(seconds: 3);
+    final transport = client ?? platform_http.createPlatformClient(connectTimeout: timeout);
+    try {
+      final response = await sendAbortableHttpRequest(
+        transport,
+        'GET',
+        address.replace(path: '/identity'),
+        headers: const {'Accept': 'application/xml'},
+        timeout: timeout,
+        followRedirects: false,
+      );
+      if (response.statusCode != 200) return false;
+      final root = XmlDocument.parse(response.body).rootElement;
+      return root.name.local == 'MediaContainer' && root.getAttribute('machineIdentifier') == clientIdentifier;
+    } on Exception {
+      return false;
+    } finally {
+      if (client == null) transport.close();
+    }
+  }
+
+  /// Connect exactly to the user-selected address, without discovery or failover.
+  Stream<PlexConnection> findWorkingManualConnection(
+    Uri manualAddress, {
+    String? clientIdentifier,
+    void Function(bool)? onTranscoderCapability,
+  }) async* {
+    if (!await verifyManualAddress(manualAddress)) return;
+    final result = await PlexClient.testConnectionWithLatency(
+      manualAddress.toString(),
+      accessToken,
+      timeout: const Duration(seconds: 3),
+      clientIdentifier: clientIdentifier,
+      followRedirects: false,
+    );
+    if (!result.success) return;
+    final transcoderVideo = result.transcoderVideo;
+    if (transcoderVideo != null) onTranscoderCapability?.call(transcoderVideo);
+    yield PlexConnection(
+      protocol: manualAddress.scheme,
+      address: manualAddress.host,
+      port: manualAddress.port,
+      uri: manualAddress.toString(),
+      local: _isLocalOrPrivateHost(_normalizedHost(manualAddress.host)),
+      relay: false,
+      ipv6: manualAddress.host.contains(':'),
+    );
+  }
 
   factory PlexServer.fromJson(Map<String, dynamic> json) {
     // Validate required fields first

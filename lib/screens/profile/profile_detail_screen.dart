@@ -29,6 +29,7 @@ import '../../widgets/settings_section.dart';
 import '../../utils/dialogs.dart';
 import '../settings/add_connection_screen.dart';
 import '../settings/edit_jellyfin_connection_screen.dart';
+import '../settings/edit_plex_addresses_screen.dart';
 import 'pin_entry_dialog.dart';
 import 'pin_status_row.dart';
 import 'profile_teardown.dart';
@@ -217,6 +218,12 @@ class _ProfileDetailScreenState extends State<ProfileDetailScreen> with Controll
   }
 
   Future<void> _editConnection(Connection conn) async {
+    if (conn is PlexAccountConnection) {
+      await Navigator.of(
+        context,
+      ).push<void>(MaterialPageRoute(builder: (_) => EditPlexAddressesScreen(connection: conn)));
+      return;
+    }
     if (conn is! JellyfinConnection) return;
     final changed = await Navigator.of(
       context,
@@ -462,9 +469,15 @@ class _ConnectionsListState extends State<_ConnectionsList> {
                           onSelected: (value) {
                             if (value == 'sign_out') {
                               unawaited(widget.onSignOutParent(parentConn));
+                            } else if (value == 'edit') {
+                              unawaited(widget.onEdit(parentConn));
                             }
                           },
-                          itemBuilder: (_) => [AppMenuItem(value: 'sign_out', label: t.profiles.signOut)],
+                          itemBuilder: (_) => [
+                            if (parentConn is PlexAccountConnection && parentConn.servers.isNotEmpty)
+                              AppMenuItem(value: 'edit', label: t.connections.plexServerAddresses),
+                            AppMenuItem(value: 'sign_out', label: t.profiles.signOut),
+                          ],
                         ),
                       ),
                     for (final pc in visiblePcs)
@@ -488,6 +501,8 @@ class _ConnectionsListState extends State<_ConnectionsList> {
                             itemBuilder: (_) => [
                               if (!pc.isDefault) AppMenuItem(value: 'default', label: t.profiles.makeDefault),
                               if (conn is JellyfinConnection) AppMenuItem(value: 'edit', label: t.common.edit),
+                              if (conn is PlexAccountConnection && conn.servers.isNotEmpty)
+                                AppMenuItem(value: 'edit', label: t.connections.plexServerAddresses),
                               AppMenuItem(value: 'remove', label: t.profiles.removeConnection),
                             ],
                           ),

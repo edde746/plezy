@@ -3148,6 +3148,24 @@ class Translations$connections$en {
 	/// en: 'Sign in again'
 	String get signInAgain => 'Sign in again';
 
+	/// en: 'Plex server addresses'
+	String get plexServerAddresses => 'Plex server addresses';
+
+	/// en: 'Manual address'
+	String get plexManualAddress => 'Manual address';
+
+	/// en: 'Enter a trusted address for ${serverName}. Plezy will use only this address on this device. Leave it blank to use automatic discovery.'
+	String plexManualAddressHelp({required Object serverName}) => 'Enter a trusted address for ${serverName}. Plezy will use only this address on this device. Leave it blank to use automatic discovery.';
+
+	/// en: 'Enter an HTTPS server URL or an HTTP URL with a private IP address. Do not include a path or credentials.'
+	String get plexManualAddressInvalid => 'Enter an HTTPS server URL or an HTTP URL with a private IP address. Do not include a path or credentials.';
+
+	/// en: 'Could not save the Plex server address.'
+	String get plexManualAddressSaveFailed => 'Could not save the Plex server address.';
+
+	/// en: 'The address did not identify this Plex server. Check the URL and your network connection.'
+	String get plexManualAddressUnavailable => 'The address did not identify this Plex server. Check the URL and your network connection.';
+
 	/// en: 'Edit ${product} connection'
 	String editMediaBrowserTitle({required Object product}) => 'Edit ${product} connection';
 
@@ -9162,6 +9180,12 @@ extension on Translations {
 			'connections.accessDeniedOne' => ({required Object name}) => '${name} refused access for this account',
 			'connections.accessDeniedMany' => ({required Object count}) => '${count} servers refused access for this account',
 			'connections.signInAgain' => 'Sign in again',
+			'connections.plexServerAddresses' => 'Plex server addresses',
+			'connections.plexManualAddress' => 'Manual address',
+			'connections.plexManualAddressHelp' => ({required Object serverName}) => 'Enter a trusted address for ${serverName}. Plezy will use only this address on this device. Leave it blank to use automatic discovery.',
+			'connections.plexManualAddressInvalid' => 'Enter an HTTPS server URL or an HTTP URL with a private IP address. Do not include a path or credentials.',
+			'connections.plexManualAddressSaveFailed' => 'Could not save the Plex server address.',
+			'connections.plexManualAddressUnavailable' => 'The address did not identify this Plex server. Check the URL and your network connection.',
 			'connections.editMediaBrowserTitle' => ({required Object product}) => 'Edit ${product} connection',
 			'connections.editMediaBrowserIntro' => ({required Object serverName}) => 'Add or remove URLs for ${serverName}. Plezy will use the reachable URL with the lowest latency.',
 			'accountPreferences.sectionTitle' => 'Account preferences',
@@ -9656,14 +9680,14 @@ extension on Translations {
 			'liveTv.processRecordingRules' => 'Re-evaluate rules',
 			'liveTv.recordingInProgress' => 'Recording now',
 			'liveTv.recordingsCount' => ({required Object count}) => '${count} scheduled',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.editRule' => 'Edit rule',
 			'liveTv.editRuleAction' => 'Edit',
 			'liveTv.recordingRuleUpdated' => 'Recording rule updated',
 			'liveTv.guideReloadRequested' => 'Guide refresh requested',
 			'liveTv.guideReloadFailed' => 'Couldn\'t refresh the guide',
 			'liveTv.rulesProcessRequested' => 'Rule re-evaluation requested',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.rulesProcessFailed' => 'Couldn\'t re-evaluate recording rules',
 			'liveTv.recordShow' => 'Record show',
 			'liveTv.recordSettings.startEarly' => 'Start early (seconds)',
@@ -10170,14 +10194,14 @@ extension on Translations {
 			'performanceOverlay.dvSampleAverage' => 'DV Sample Avg',
 			'performanceOverlay.maxLuma' => 'Max Luma',
 			'performanceOverlay.minLuma' => 'Min Luma',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.maxCll' => 'MaxCLL',
 			'performanceOverlay.maxFall' => 'MaxFALL',
 			'performanceOverlay.cacheUsed' => 'Cache Used',
 			'performanceOverlay.cacheLimit' => 'Cache Limit',
 			'performanceOverlay.speed' => 'Speed',
 			'performanceOverlay.player' => 'Player',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.playMethod' => 'Play Method',
 			'performanceOverlay.memory' => 'Memory',
 			'performanceOverlay.uiFps' => 'UI FPS',

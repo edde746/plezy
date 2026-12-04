@@ -1111,6 +1111,12 @@
     "accessDeniedOne": "${name} refused access for this account",
     "accessDeniedMany": "${count} servers refused access for this account",
     "signInAgain": "Sign in again",
+    "plexServerAddresses": "Plex server addresses",
+    "plexManualAddress": "Manual address",
+    "plexManualAddressHelp": "Enter a trusted address for ${serverName}. Plezy will use only this address on this device. Leave it blank to use automatic discovery.",
+    "plexManualAddressInvalid": "Enter an HTTPS server URL or an HTTP URL with a private IP address. Do not include a path or credentials.",
+    "plexManualAddressSaveFailed": "Could not save the Plex server address.",
+    "plexManualAddressUnavailable": "The address did not identify this Plex server. Check the URL and your network connection.",
     "editMediaBrowserTitle": "Edit ${product} connection",
     "editMediaBrowserIntro": "Add or remove URLs for ${serverName}. Plezy will use the reachable URL with the lowest latency."
   },

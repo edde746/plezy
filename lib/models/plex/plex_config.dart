@@ -15,6 +15,7 @@ class PlexConfig {
   final String? deviceName;
   final String? machineIdentifier;
   final String? languageCode;
+  final bool followRedirects;
 
   PlexConfig({
     required this.baseUrl,
@@ -27,6 +28,7 @@ class PlexConfig {
     this.deviceName,
     this.machineIdentifier,
     this.languageCode,
+    this.followRedirects = true,
   });
 
   static Future<PlexConfig> create({
@@ -38,6 +40,7 @@ class PlexConfig {
     String? device,
     String? machineIdentifier,
     String? languageCode,
+    bool followRedirects = true,
   }) async {
     final appVersion = await AppVersion.current();
     final identity = await DeviceIdentityService.resolve();
@@ -52,6 +55,7 @@ class PlexConfig {
       deviceName: sanitizeHeaderValue(identity.deviceName),
       machineIdentifier: machineIdentifier,
       languageCode: languageCode,
+      followRedirects: followRedirects,
     );
   }
 
@@ -105,6 +109,7 @@ class PlexConfig {
       deviceName: deviceName ?? this.deviceName,
       machineIdentifier: machineIdentifier ?? this.machineIdentifier,
       languageCode: languageCode ?? this.languageCode,
+      followRedirects: followRedirects,
     );
   }
 }

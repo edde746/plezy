@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import '../media/ids.dart';
 import '../media/library_filter_selection.dart';
 import '../media/library_query.dart';
@@ -25,6 +26,7 @@ class StorageService extends BaseSharedPreferencesService {
 
   // Key prefixes for per-id storage
   static const String _prefixServerEndpoint = 'server_endpoint_';
+  static const String _prefixPlexManualAddress = 'plex_manual_address_';
   static const String _prefixLibraryFilters = 'library_filters_';
   static const String _prefixLibrarySort = 'library_sort_';
   static const String _prefixLibraryGrouping = 'library_grouping_';
@@ -172,6 +174,24 @@ class StorageService extends BaseSharedPreferencesService {
 
   Future<void> clearServerEndpoint(ServerId serverId) async {
     await prefs.remove('$_prefixServerEndpoint$serverId');
+  }
+
+  /// The device's explicit override for a Plex server; distinct from the
+  /// transient last-working endpoint that discovery can clear or replace.
+  String? getPlexManualAddress(ServerId serverId) {
+    final address = readNullableString('$_prefixPlexManualAddress$serverId');
+    if (address != null) LogRedactionManager.registerServerUrl(address);
+    return address;
+  }
+
+  Future<void> setPlexManualAddress(ServerId serverId, String? address) async {
+    final key = '$_prefixPlexManualAddress$serverId';
+    if (address == null) {
+      await prefs.remove(key);
+    } else {
+      await prefs.setString(key, address);
+      LogRedactionManager.registerServerUrl(address);
+    }
   }
 
   // Plex.tv Token — read once by [ConnectionBootstrap.migrateLegacyPlexAccount]
@@ -486,7 +506,12 @@ class StorageService extends BaseSharedPreferencesService {
   }
 
   Future<void> clearMultiServerData() async {
-    await Future.wait([clearServersList(), clearServerOrder(), _clearKeysWithPrefix(_prefixServerEndpoint)]);
+    await Future.wait([
+      clearServersList(),
+      clearServerOrder(),
+      _clearKeysWithPrefix(_prefixServerEndpoint),
+      _clearKeysWithPrefix(_prefixPlexManualAddress),
+    ]);
   }
 
   /// Clear legacy server order.

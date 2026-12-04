@@ -212,6 +212,10 @@ sudo moss pad plezy
 [^shelf]: Android TV / Fire TV and tvOS.
 [^links]: Android, iOS, macOS, and tvOS.
 
+## Manual Plex server address
+
+In the profile editor, open the Plex account's connection menu, choose **Plex server addresses**, then select a server. Enter a trusted URL such as `http://100.64.0.2:32400` for a Plex server on your private network or an HTTPS origin for a reverse proxy. Plex sign-in is still required. This setting applies to the selected server on this device across profiles, and Plezy does not use discovered addresses or Plex Relay for that server while it is set. Clear the URL and save to restore automatic discovery.
+
 ## plezy:// links
 
 Links start Plezy from outside the app. Any link may add `profile=<profile>`: a profile id, a Plex Home user UUID, or a display name (ignoring case; it must match one profile). Plezy switches to that profile first, and a protected profile still asks for its PIN. A link replaces whatever is playing.

@@ -59,6 +59,7 @@ class FailoverHttpClient extends MediaServerHttpClient {
     super.connectTimeout,
     super.responseTimeout,
     super.receiveTimeout,
+    super.followRedirects,
     required this.logLabel,
     required List<String> prioritizedEndpoints,
     required this.onEndpointSwitch,
