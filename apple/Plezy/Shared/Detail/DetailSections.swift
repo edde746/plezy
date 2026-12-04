@@ -649,8 +649,9 @@ struct DetailSectionEmpty: View {
     }
 }
 
-/// A show's seasons as a row of chips scrolling sideways, as the Apple TV app draws its tabs: no fill at rest, the
-/// row's focus fill while focused; the selected one's name semibold in the text colour, the others' regular and dimmed;
+/// A show's seasons as a row of chips scrolling sideways: the selected one a pill filled in the accent (the text colour
+/// of the base themes), its name semibold; the others unfilled, their names regular and dimmed (on Apple TV, as the
+/// Apple TV app draws its tabs, no fill at rest and the row's focus fill while focused, the selected name semibold);
 /// a check marks a watched season and a ring of its watched share a partly watched one (`SeasonRing`), which VoiceOver
 /// reads as the chip's value. A chip selects its season (on tvOS as focus lands on it, so passing through the row
 /// lands on the selected chip and the next season is one Right); its menu (a long press, a right click, a held Select)
@@ -698,18 +699,23 @@ struct DetailSeasonChips: View {
     private func chip(_ season: SeasonTabUi, index: Int) -> some View {
         let height = ChipMetrics.height(formFactor)
         let isSelected = index == selected
+        #if os(tvOS)
+        let pill = false
+        #else
+        let pill = isSelected
+        #endif
         return Button { if !isSelected { onSelect(index) } } label: {
-            SeasonChipLabel(title: season.title, selected: isSelected, watched: season.watched, progress: season.progress?.doubleValue)
+            SeasonChipLabel(title: season.title, selected: isSelected, filled: pill, watched: season.watched, progress: season.progress?.doubleValue)
                 .padding(.horizontal, ChipMetrics.inset(formFactor))
                 .frame(minHeight: height)
                 .contentShape(Capsule())
                 #if os(iOS)
                 // The page's own colour behind the chip gives it a body when a long press lifts it for its menu.
-                .background(Palette.background, in: Capsule())
+                .background(pill ? Palette.primary : Palette.background, in: Capsule())
                 .contentShape(.contextMenuPreview, Capsule())
                 #endif
         }
-        .buttonStyle(SurfaceButtonStyle(fill: .clear, radius: height / 2))
+        .buttonStyle(SurfaceButtonStyle(fill: pill ? Palette.primary : .clear, radius: height / 2))
         .accessibilityLabel(season.title)
         .accessibilityValue(Self.value(of: season))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -741,11 +747,12 @@ private struct SelectedChipFocus: ViewModifier {
 
 /// A season chip's name in the chips' font (`ChipMetrics`), cut short past `ChipMetrics.maxNameWidth`; the selected
 /// one's semibold, the others' regular and dimmed but while focused; after the name a watched season's checkmark, in
-/// the name's font, weight and colour, so only the weight tells which season is selected, or a partly watched season's
-/// ring of its `progress` in the checkmark's place and size.
+/// the name's font, weight and colour, or a partly watched season's ring of its `progress` in the checkmark's place and
+/// size. On the selected chip's pill (`filled`) in the accent's own text colour.
 private struct SeasonChipLabel: View {
     let title: String
     let selected: Bool
+    let filled: Bool
     let watched: Bool
     let progress: Double?
 
@@ -753,8 +760,16 @@ private struct SeasonChipLabel: View {
     @Environment(\.formFactor) private var formFactor
 
     var body: some View {
+        if filled {
+            label.foregroundStyle(Palette.onPrimary)
+        } else {
+            label
+        }
+    }
+
+    private var label: some View {
         let font = ChipMetrics.font(formFactor)
-        HStack(spacing: formFactor == .tv ? 10 : 5) {
+        return HStack(spacing: formFactor == .tv ? 10 : 5) {
             // The semibold name sets the width, so a pick moves no chip.
             Text(title).font(font.weight(.semibold)).chipName(maxWidth: ChipMetrics.maxNameWidth(formFactor)).hidden()
                 .overlay { Text(title).font(font.weight(selected ? .semibold : .regular)).lineLimit(1) }
@@ -765,7 +780,7 @@ private struct SeasonChipLabel: View {
                     .accessibilityHidden(true)
             } else if let progress {
                 Image(systemName: "checkmark").font(font.weight(.semibold)).hidden()
-                    .overlay { SeasonRing(fraction: progress, onFill: focused) }
+                    .overlay { SeasonRing(fraction: progress, onFill: focused || filled) }
                     .accessibilityHidden(true)
             }
         }
