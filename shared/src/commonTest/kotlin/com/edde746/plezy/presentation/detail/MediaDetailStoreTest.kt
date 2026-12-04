@@ -338,7 +338,7 @@ class MediaDetailStoreTest {
         val store = store("m")
         runCurrent()
 
-        val offered = PlayerStates.offeredQualities(1200, 480, TranscodeQualityPreset.ORIGINAL)
+        val offered = PlayerStates.offeredQualities(1200, TranscodeQualityPreset.ORIGINAL)
         assertEquals(offered.map { it.label }, store.state.value.actions.qualities)
         assertTrue(offered.size < TranscodeQualityPreset.displayOrder.size)
         store.playQuality(1)

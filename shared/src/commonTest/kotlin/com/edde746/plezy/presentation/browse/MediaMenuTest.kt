@@ -1182,8 +1182,8 @@ class MediaMenuTest {
         server.capabilities = server.capabilities.copy(videoTranscoding = true)
         val current = TranscodeQualityPreset.displayOrder[3]
         val menu = menu(savedVersion = { 1 }, currentQuality = { current })
-        val versions = listOf(MediaVersion("v-1", videoResolution = "1080", bitrate = 8000), MediaVersion("v-2", videoResolution = "4k", bitrate = 214))
-        val expected = PlayerStates.offeredQualities(214, 2160, current)
+        val versions = listOf(MediaVersion("v-1", videoResolution = "1080", bitrate = 8000), MediaVersion("v-2", videoResolution = "4k", bitrate = 80_000))
+        val expected = PlayerStates.offeredQualities(80_000, current)
         val entry = menu.opened(episode.copy(mediaVersions = versions)).single { it.id == PLAY_VERSION }
 
         assertEquals(listOf(false, true), entry.children.map { it.selected }, "the saved version is checked")
@@ -1191,7 +1191,7 @@ class MediaMenuTest {
         assertEquals(expected.map { it.label }, qualities.map { it.label })
         assertEquals(expected.map { it.selected }, qualities.map { it.selected })
         assertEquals(3, qualities.indexOfFirst { it.selected }, "the quality Play plays at is checked")
-        assertEquals(PlayerStates.offeredQualities(8000, 1080, current).map { it.selected }, entry.children[0].children.map { it.selected }, "another version's qualities check it too")
+        assertEquals(PlayerStates.offeredQualities(8000, current).map { it.selected }, entry.children[0].children.map { it.selected }, "another version's qualities check it too")
 
         menu.select(PLAY_VERSION)
         runCurrent()
@@ -1251,24 +1251,13 @@ class MediaMenuTest {
         val menu = menu()
         val small = MediaVersion("v-1", height = 480, bitrate = 1200)
         val entry = menu.opened(episode.copy(mediaVersions = listOf(small))).single { it.id == PLAY_VERSION }
-        val offered = PlayerStates.offeredQualities(1200, 480, TranscodeQualityPreset.ORIGINAL).map { it.preset }
+        val offered = PlayerStates.offeredQualities(1200, TranscodeQualityPreset.ORIGINAL).map { it.preset }
 
         assertEquals(offered.map { "play_version_0_${it.name}" }, ids(entry.children))
         assertTrue(TranscodeQualityPreset.P1080_20MBPS !in offered && TranscodeQualityPreset.P320_720 in offered)
         menu.select(entry.children[1].id)
         advanceUntilIdle()
         assertEquals(offered[1], plays.single().qualityPreset, "the row picked plays, whatever rows are hidden before it")
-    }
-
-    @Test
-    fun playVersionListsEveryQualityWhateverTheSourceBitrate() = runTest {
-        val server = plex()
-        server.capabilities = server.capabilities.copy(videoTranscoding = true)
-        val menu = menu()
-        val entry = menu.opened(episode.copy(mediaVersions = listOf(MediaVersion("v-1", bitrate = 214)))).single { it.id == PLAY_VERSION }
-
-        assertEquals(TranscodeQualityPreset.displayOrder.size, entry.children.size, "presets above the source stay offered")
-        assertEquals(listOf(true) + List(entry.children.size - 1) { false }, entry.children.map { it.selected }, "the original by default")
     }
 
     // Order, extras and the entries' actions.

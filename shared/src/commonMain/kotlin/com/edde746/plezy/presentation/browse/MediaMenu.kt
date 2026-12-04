@@ -617,7 +617,7 @@ class MediaMenu(
         }
         val picked = if (isOnline(serverId) && client.capabilities.videoTranscoding) {
             val version = versions.getOrNull(index)
-            val rows = PlayerStates.offeredQualities(version?.bitrate, version?.resolutionHeight, quality)
+            val rows = PlayerStates.offeredQualities(version?.bitrate, quality, version?.sizeBytes, item.durationMs)
             val options = rows.map { MenuOption(it.label, selected = it.selected) }
             rows[ask<Int>(MenuPrompt.Options(T.videoControls.qualityColumnHeader, options)) ?: return].preset
         } else {

@@ -1682,7 +1682,7 @@ class PlaybackSession(
     private fun qualityChoice(playing: Playing): QualityChoice? {
         if (playing.context.usesLocalMedia || playing.backend?.capabilities?.videoTranscoding != true) return null
         val version = playing.result.selectedVersion
-        return QualityChoice(playing.source.qualityPreset, version?.bitrate, playing.item.durationMs, version?.resolutionHeight)
+        return QualityChoice(playing.source.qualityPreset, version?.bitrate, playing.item.durationMs, version?.sizeBytes)
     }
 
     private fun sourceAudio(playing: Playing): List<SourceTrack> {

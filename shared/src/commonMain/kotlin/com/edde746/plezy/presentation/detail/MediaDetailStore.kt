@@ -1161,7 +1161,7 @@ class MediaDetailStore(
         val version = savedVersions[shown.globalKey] ?: 0
         val transcodes = playable && !offline && client?.capabilities?.videoTranscoding == true
         val source = shown.mediaVersions?.getOrNull(version)
-        val qualities = PlayerStates.offeredQualities(source?.bitrate, source?.resolutionHeight, currentQuality)
+        val qualities = PlayerStates.offeredQualities(source?.bitrate, currentQuality, source?.sizeBytes, shown.durationMs)
         shownQualities = qualities.map { it.preset }
         val focused = focusedEpisode()
         val tracks = target?.let { trackCache[it.globalKey] }

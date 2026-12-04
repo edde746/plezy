@@ -182,7 +182,7 @@ class DownloadActions(
         val options = rows.map { row ->
             val size = when {
                 !single -> null
-                row.preset.isOriginal -> version?.sizeBytes?.let(::formatByteSize) ?: PlayerStates.qualitySize(row.preset, version?.bitrate, duration)
+                row.preset.isOriginal -> PlayerStates.qualitySize(row.preset, version?.bitrate, duration, version?.sizeBytes)
                 // A transcode's bitrate is a cap: the file comes out at most this size, usually far smaller.
                 else -> duration?.takeIf { it > 0 }?.let { "≤ ${formatByteSize(checkNotNull(row.preset.videoBitrateKbps).toLong() * it / 8)}" }
             }
@@ -201,7 +201,7 @@ class DownloadActions(
     internal fun downloadQualities(version: MediaVersion?, runtimeMs: Long?): List<QualityRow> {
         val bitrate = downloadSourceBitrate(version, runtimeMs)
         val height = version?.resolutionHeight?.takeIf { it > 0 }
-        return PlayerStates.offeredQualities(bitrate, height, TranscodeQualityPreset.ORIGINAL).filter { row ->
+        return PlayerStates.offeredQualities(bitrate, TranscodeQualityPreset.ORIGINAL).filter { row ->
             val preset = row.preset
             preset.isOriginal ||
                 bitrate != null && checkNotNull(preset.videoBitrateKbps).toLong() * 100 <= bitrate.toLong() * TRANSCODE_MAX_SHARE_PERCENT &&

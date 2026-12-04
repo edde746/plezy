@@ -281,7 +281,7 @@ private fun playVersionChoices(item: MediaItem, gates: MenuGates): List<MenuEntr
         emptyList()
     } else {
         val version = versions[index]
-        PlayerStates.offeredQualities(version.bitrate, version.resolutionHeight, gates.quality).map { row ->
+        PlayerStates.offeredQualities(version.bitrate, gates.quality, version.sizeBytes, item.durationMs).map { row ->
             MenuEntry("${PLAY_VERSION}_${index}_${row.preset.name}", row.label, icon = null, selected = row.selected)
         }
     }
