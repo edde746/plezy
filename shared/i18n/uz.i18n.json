@@ -1154,7 +1154,6 @@
     "latestAlbumsIn": "${library} ichida soʻnggi albomlar",
     "recentlyPlayedIn": "${library} ichida yaqinda eshitilganlar",
     "mostPlayedIn": "${library} ichida eng koʻp eshitilganlar",
-    "playEpisode": "M${season}Q${episode}",
     "overview": "Tavsif",
     "more": "Yana",
     "less": "Yigʻish",

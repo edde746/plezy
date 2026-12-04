@@ -1154,7 +1154,6 @@
     "latestAlbumsIn": "${library} içinde Son Albümler",
     "recentlyPlayedIn": "${library} içinde Son Oynatılanlar",
     "mostPlayedIn": "${library} içinde En Çok Oynatılanlar",
-    "playEpisode": "S${season}B${episode}",
     "overview": "Genel Bakış",
     "more": "Daha fazla",
     "less": "Daha az",

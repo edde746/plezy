@@ -1154,7 +1154,6 @@
     "latestAlbumsIn": "Последни албуми в ${library}",
     "recentlyPlayedIn": "Наскоро възпроизведени в ${library}",
     "mostPlayedIn": "Най-възпроизвеждани в ${library}",
-    "playEpisode": "S${season}E${episode}",
     "overview": "Обзор",
     "more": "Още",
     "less": "По-малко",

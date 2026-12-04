@@ -1150,7 +1150,6 @@
     "latestAlbumsIn": "${library}の最新アルバム",
     "recentlyPlayedIn": "${library}で最近再生したコンテンツ",
     "mostPlayedIn": "${library}で最も再生したコンテンツ",
-    "playEpisode": "S${season}E${episode}",
     "overview": "あらすじ",
     "more": "もっと見る",
     "less": "折りたたむ",

@@ -1162,7 +1162,6 @@
     "latestAlbumsIn": "Nejnovější alba: ${library}",
     "recentlyPlayedIn": "Nedávno přehrávané: ${library}",
     "mostPlayedIn": "Nejpřehrávanější: ${library}",
-    "playEpisode": "S${season}E${episode}",
     "overview": "Přehled",
     "more": "Více",
     "less": "Méně",

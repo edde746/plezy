@@ -1154,7 +1154,6 @@
     "latestAlbumsIn": "Nyeste album i ${library}",
     "recentlyPlayedIn": "Nylig spilt i ${library}",
     "mostPlayedIn": "Mest spilt i ${library}",
-    "playEpisode": "S${season}E${episode}",
     "overview": "Oversikt",
     "more": "Mer",
     "less": "Mindre",

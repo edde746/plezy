@@ -58,7 +58,7 @@ class DiscordRulesTest {
         val episode = item(MediaKind.EPISODE) { copy(grandparentTitle = "Severance", parentIndex = 1, index = 5) }
         val activity = DiscordActivity.of(playing(episode), now)!!
         assertEquals("Severance", activity.details)
-        assertEquals("S1 E5 - Pilot", activity.state)
+        assertEquals("S1 E5 · Pilot", activity.state)
         assertEquals("Severance", activity.imageText)
         val unnumbered = DiscordActivity.of(playing(item(MediaKind.EPISODE)), now)!!
         assertEquals("Pilot", unnumbered.details)

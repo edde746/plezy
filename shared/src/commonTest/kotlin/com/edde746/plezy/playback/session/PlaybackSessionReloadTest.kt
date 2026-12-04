@@ -85,7 +85,7 @@ class PlaybackSessionReloadTest {
             session.playNextEpisode()
             runCurrent()
             with(session.info.value) {
-                assertEquals("S1E2 · Episode 2", subtitle, "the new episode shows before it resolves")
+                assertEquals("S1 E2 · Episode 2", subtitle, "the new episode shows before it resolves")
                 assertNull(nextEpisode, "up next goes with the episode it stood for")
                 assertTrue(resolving)
             }

@@ -248,7 +248,7 @@ class PlaybackSessionTest {
             assertEquals("srv:e1", session.playingKey.value)
             assertEquals("e1", session.launched?.itemId)
             assertEquals(1L, session.opened.value?.loadId)
-            assertEquals("S1E1 · Episode 1", session.info.value.subtitle)
+            assertEquals("S1 E1 · Episode 1", session.info.value.subtitle)
             assertEquals("Episode 2", session.info.value.nextEpisode?.title)
             with(session.engineState.value) {
                 assertEquals(1L, loadId)
@@ -279,11 +279,11 @@ class PlaybackSessionTest {
             idle()
             val next = assertNotNull(session.info.value.nextEpisode)
             assertEquals("Episode 2", next.title)
-            assertEquals("S1E2", next.subtitle)
+            assertEquals("S1 E2", next.subtitle)
             assertTrue(next.autoplay)
             assertEquals(5, next.countdownSeconds)
             assertEquals("The Show", session.info.value.title)
-            assertEquals("S1E1 · Episode 1", session.info.value.subtitle)
+            assertEquals("S1 E1 · Episode 1", session.info.value.subtitle)
 
             at(1190.0)
             session.playNextEpisode()
@@ -334,7 +334,7 @@ class PlaybackSessionTest {
             idle()
             val next = assertNotNull(session.info.value.nextEpisode, "no server answers, the downloads do")
             assertEquals("Episode 4", next.title)
-            assertEquals("S1E4", next.subtitle)
+            assertEquals("S1 E4", next.subtitle)
             assertEquals("file:///art/e4.jpg", next.imageUrl, "the still its download saved")
             assertTrue(session.info.value.hasPreviousEpisode)
 
@@ -641,7 +641,7 @@ class PlaybackSessionTest {
             runCurrent()
             assertEquals("https://srv/e1/v1080", engine.loads.single().url)
             assertEquals("The Show", session.info.value.title)
-            assertEquals("S1E1 · Episode 1", session.info.value.subtitle)
+            assertEquals("S1 E1 · Episode 1", session.info.value.subtitle)
         }
     }
 

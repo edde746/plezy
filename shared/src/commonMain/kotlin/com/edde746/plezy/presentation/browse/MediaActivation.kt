@@ -5,6 +5,7 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.buildGlobalKey
+import com.edde746.plezy.model.formatEpisodeCode
 import com.edde746.plezy.model.libraryCopyQualityLabel
 import com.edde746.plezy.plex.plexLibrarySectionIdFromString
 import com.edde746.plezy.presentation.navigation.Route
@@ -111,7 +112,7 @@ fun copyLabels(copies: List<MediaItem>): List<String> {
     return copies.map { copy ->
         val library = copy.libraryTitle
         listOfNotNull(
-            if (showEpisode && copy.kind == MediaKind.EPISODE && copy.parentIndex != null && copy.index != null) "S${copy.parentIndex} E${copy.index}" else null,
+            if (showEpisode && copy.kind == MediaKind.EPISODE && copy.parentIndex != null) formatEpisodeCode(copy.parentIndex, copy.index) else null,
             library ?: copy.serverName ?: copy.backend.dialect?.productName ?: "Plex",
             libraryCopyQualityLabel(copy),
             if (showServer && library != null) copy.serverName else null,

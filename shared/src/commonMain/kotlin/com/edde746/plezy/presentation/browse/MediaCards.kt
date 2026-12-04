@@ -10,6 +10,7 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaPlaylist
 import com.edde746.plezy.model.formatContentRating
+import com.edde746.plezy.model.formatEpisodeCode
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.layout.hubShape
 import com.edde746.plezy.presentation.navigation.Route
@@ -133,7 +134,7 @@ fun MediaItem.listMetadataLine(): String {
 fun MediaItem.listSubtitle(showEpisodeNumber: Boolean): String? {
     if (kind == MediaKind.ALBUM) return albumArtistTitle
     if (kind == MediaKind.TRACK) return trackArtistTitle
-    if (parentIndex != null && index != null) return "S$parentIndex${if (showEpisodeNumber) " E$index" else ""}"
+    if (parentIndex != null && index != null) return if (showEpisodeNumber) formatEpisodeCode(parentIndex, index) else "S$parentIndex"
     return displaySubtitle ?: parentTitle
 }
 
@@ -179,7 +180,7 @@ fun MediaItem.gridCaption(showEpisodeNumber: Boolean, showTitleImplied: Boolean 
         if (parts.isNotEmpty()) return parts.joinToString(" • ")
     }
     if (kind == MediaKind.EPISODE && parentIndex != null) {
-        val number = "S$parentIndex${if (showEpisodeNumber && index != null) " E$index" else ""}"
+        val number = (if (showEpisodeNumber) formatEpisodeCode(parentIndex, index) else null) ?: "S$parentIndex"
         if (showTitleImplied) return listOfNotNull(number, durationMs?.let(::formatDurationTextual)).joinToString(" · ")
         return "$number · ${displaySubtitle ?: displayTitle}"
     }

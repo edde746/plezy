@@ -1154,7 +1154,6 @@
     "latestAlbumsIn": "Legújabb albumok itt: ${library}",
     "recentlyPlayedIn": "Legutóbb lejátszva itt: ${library}",
     "mostPlayedIn": "Legtöbbször lejátszva itt: ${library}",
-    "playEpisode": "${season}. évad, ${episode}. epizód",
     "overview": "Áttekintés",
     "more": "Több",
     "less": "Kevesebb",

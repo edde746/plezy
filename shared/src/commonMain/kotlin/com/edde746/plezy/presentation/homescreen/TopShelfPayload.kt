@@ -1,5 +1,6 @@
 package com.edde746.plezy.presentation.homescreen
 
+import com.edde746.plezy.model.formatEpisodeLabel
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -37,17 +38,12 @@ object TopShelfPayload {
     }
 
     /**
-     * The Top Shelf's label: `S<s> E<e> - <episode title>` with season and episode, `E<e> - <episode title>` with only
-     * the episode, `<title> - <episode title>` with neither, the title alone without an episode title.
+     * The Top Shelf's label: `S<s> E<e> · <episode title>` with season and episode, `E<e> · <episode title>` with only
+     * the episode, `<title> · <episode title>` with neither, the title alone without an episode title.
      */
     fun label(item: HomeScreenItem): String {
         val episodeTitle = item.episodeTitle ?: return item.title
-        val season = item.seasonNumber
-        val episode = item.episodeNumber
-        return when {
-            season != null && episode != null -> "S$season E$episode - $episodeTitle"
-            episode != null -> "E$episode - $episodeTitle"
-            else -> "${item.title} - $episodeTitle"
-        }
+        if (item.episodeNumber == null) return "${item.title} · $episodeTitle"
+        return formatEpisodeLabel(item.seasonNumber, item.episodeNumber, episodeTitle) ?: episodeTitle
     }
 }

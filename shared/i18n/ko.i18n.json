@@ -1150,7 +1150,6 @@
     "latestAlbumsIn": "${library}의 최신 앨범",
     "recentlyPlayedIn": "${library}에서 최근 재생",
     "mostPlayedIn": "${library}에서 가장 많이 재생",
-    "playEpisode": "S${season}E${episode}",
     "overview": "개요",
     "more": "더보기",
     "less": "접기",

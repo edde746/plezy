@@ -1154,7 +1154,6 @@
     "latestAlbumsIn": "Ultimi album in ${library}",
     "recentlyPlayedIn": "Riprodotti di recente in ${library}",
     "mostPlayedIn": "Più riprodotti in ${library}",
-    "playEpisode": "S${season}E${episode}",
     "overview": "Panoramica",
     "more": "Mostra di più",
     "less": "Mostra meno",

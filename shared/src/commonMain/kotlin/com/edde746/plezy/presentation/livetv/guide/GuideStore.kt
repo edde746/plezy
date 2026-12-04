@@ -8,6 +8,7 @@ import com.edde746.plezy.livetv.LiveTvProgram
 import com.edde746.plezy.livetv.liveTvDvr
 import com.edde746.plezy.livetv.scopeKey
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.model.formatEpisodeLabel
 import com.edde746.plezy.presentation.livetv.LiveTvGuideTab
 import com.edde746.plezy.presentation.livetv.LiveTvRefreshGate
 import com.edde746.plezy.presentation.livetv.LiveTvServers
@@ -737,7 +738,7 @@ class GuideStore(
             left = left,
             width = maxOf(guideOffsetAt(ends, windowStart) - left, GuideLayout.MIN_BLOCK_WIDTH),
             title = show ?: program.title,
-            subtitle = show?.let { (if (season != null && episode != null) "S${season}E$episode · " else "") + program.title },
+            subtitle = show?.let { formatEpisodeLabel(season, episode, program.title) },
             timeText = start?.let { "$it · ${liveTvDuration(program.durationMinutes)}" },
             startText = start,
             isRecordingScheduled = guideIsRecordingScheduled(program, recordingOverrides, scheduledKeys),

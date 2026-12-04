@@ -670,8 +670,8 @@ class EpisodeQueueTest {
 
         assertEquals(
             listOf(
-                QueueEntry("0", "Pilot", "Show · S1E1", imageUrl = "img:/thumb/e1"),
-                QueueEntry("1", "Second", "Show · S1E2", current = true, spoiler = true),
+                QueueEntry("0", "Pilot", "Show · S1 E1", imageUrl = "img:/thumb/e1"),
+                QueueEntry("1", "Second", "Show · S1 E2", current = true, spoiler = true),
                 QueueEntry("2", "Film", "2020"),
             ),
             queue.entries(hideSpoilers = true) { "img:${it.thumbPath}" }.map { it.first },

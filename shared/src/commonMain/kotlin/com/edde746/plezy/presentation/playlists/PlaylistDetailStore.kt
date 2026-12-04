@@ -9,6 +9,7 @@ import com.edde746.plezy.model.EpisodePosterMode
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaPlaylist
+import com.edde746.plezy.model.formatEpisodeLabel
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.browse.MediaCardUi
 import com.edde746.plezy.presentation.browse.toCardUi
@@ -338,17 +339,9 @@ fun rowKey(item: MediaItem): String {
     return if (item.backend == BackendKind.PLEX) "p:$entry" else "j:$entry"
 }
 
-/** A playlist row's second line: "S1E2 - Title", "2019 · Edition", "Artist · Album", else the kind. */
+/** A playlist row's second line: "S1 E2 · Title", "2019 · Edition", "Artist · Album", else the kind. */
 fun playlistSubtitle(item: MediaItem): String = when (item.kind) {
-    MediaKind.EPISODE -> {
-        val season = item.parentIndex
-        val episode = item.index
-        if (season != null && episode != null) {
-            "S${season}E$episode" + (item.displaySubtitle?.let { " - $it" } ?: "")
-        } else {
-            item.displaySubtitle ?: T.discover.tvShow
-        }
-    }
+    MediaKind.EPISODE -> formatEpisodeLabel(item.parentIndex, item.index, item.displaySubtitle) ?: T.discover.tvShow
     MediaKind.MOVIE -> {
         val year = item.year?.toString()
         val edition = item.editionTitle

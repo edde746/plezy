@@ -1150,7 +1150,6 @@
     "latestAlbumsIn": "${library} 中的最新專輯",
     "recentlyPlayedIn": "最近在 ${library} 播放",
     "mostPlayedIn": "在 ${library} 最常播放",
-    "playEpisode": "第 ${season} 季 第 ${episode} 集",
     "overview": "概述",
     "more": "更多",
     "less": "更少",

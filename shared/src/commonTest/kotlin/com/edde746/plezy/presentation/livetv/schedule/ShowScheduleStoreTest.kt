@@ -97,7 +97,7 @@ class ShowScheduleStoreTest {
         )
 
         val rows = store.state.value.rows
-        assertEquals(listOf("S1 · E1 — Pilot", "Example Show", "S1 · E3 — Later"), rows.map { it.title })
+        assertEquals(listOf("S1 E1 · Pilot", "Example Show", "S1 E3 · Later"), rows.map { it.title })
         assertEquals(listOf(true, false, false), rows.map { it.live })
         assertEquals(T.liveTv.premiereBadge, rows[0].premiereBadge)
         assertEquals(T.discover.minutesLeft(minutes = "50"), rows[0].subtitle)

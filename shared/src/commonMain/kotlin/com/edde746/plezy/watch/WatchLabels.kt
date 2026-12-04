@@ -3,6 +3,7 @@ package com.edde746.plezy.watch
 import com.edde746.plezy.format.formatTimecode
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaVersion
+import com.edde746.plezy.model.formatEpisodeCode
 import com.edde746.plezy.model.formatMediaTargetLabel
 import com.edde746.plezy.strings.T
 import party.openwatch.EndReason
@@ -97,7 +98,7 @@ internal object WatchLabels {
     fun mediaTitle(media: Media): String = when (media.kind) {
         MediaKind.EPISODE -> listOfNotNull(
             media.series?.title,
-            if (media.season != null && media.episode != null) "S${media.season} E${media.episode}" else null,
+            media.season?.let { formatEpisodeCode(it.toInt(), media.episode?.toInt()) },
             media.title.takeIf { it != media.series?.title },
         ).joinToString(SEPARATOR)
         MediaKind.MOVIE -> if (media.year == null) media.title else "${media.title} (${media.year})"

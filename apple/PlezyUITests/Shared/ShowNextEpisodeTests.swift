@@ -25,7 +25,7 @@ final class ShowNextEpisodeTests: PlezyUITestCase {
         shot("playing in the credits")
         closePlayer()
         let play = require("detail.play", timeout: 20, "the show's Play button")
-        let next = waitUntil(20) { (play.value as? String) == "S1E22" }
+        let next = waitUntil(20) { (play.value as? String) == "S1 E22" }
         shot("back on the show")
         XCTAssertTrue(next, "Play names the next episode: \(play.value ?? "none")")
     }
