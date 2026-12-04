@@ -556,7 +556,7 @@ final class SettingsTourTests: PlezyUITestCase {
     func testAlwaysKeepSidebarOpen() throws {
         #if os(iOS)
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPhone has no sidebar") }
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         #endif
         launchDev(settings: ["theme_mode=dark", "always_keep_sidebar_open=true"], arguments: ["--dev-open", "home", "--dev-server", server])
         require("home.screen", timeout: 90, "Home")
@@ -889,7 +889,12 @@ final class SettingsTourTests: PlezyUITestCase {
         reachTab(destination)
         XCUIRemote.shared.press(.select)
         #else
-        pressNav(require("nav.\(destination)", "the chrome's \(destination)"))
+        // Settings is in the profile's menu on iPhone and the Mac.
+        if destination == "settings" {
+            pickSettings()
+        } else {
+            pressNav(require("nav.\(destination)", "the chrome's \(destination)"))
+        }
         #endif
         require(screen, timeout: 30, "the \(destination) screen")
     }
@@ -1007,7 +1012,11 @@ final class SettingsTourTests: PlezyUITestCase {
 
     /// Back to the hub: Settings picked again pops its stack.
     private func backToHub() {
+        #if os(tvOS)
         pressNav(require("nav.settings", "the chrome's Settings"))
+        #else
+        pickSettings()
+        #endif
         require("settings.screen", "the hub")
         // The pop's animation ends before the next scroll or shot, with nothing to wait on.
         Thread.sleep(forTimeInterval: 1)

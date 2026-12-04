@@ -470,8 +470,8 @@ final class HomeLibrariesTests: PlezyUITestCase {
         #if os(iOS)
         if sidebarListsLibraries {
             // Landscape, where the kept sidebar sits beside Home rather than over it.
-            XCUIDevice.shared.orientation = .landscapeLeft
-            addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+            turn(to: .landscapeLeft)
+            addTeardownBlock { self.turn(to: .portrait) }
         }
         #endif
         try launch("home", settings: sidebarListsLibraries ? ["always_keep_sidebar_open=true"] : [])
@@ -512,7 +512,11 @@ final class HomeLibrariesTests: PlezyUITestCase {
             let name = library.label
             requireServerLibrary(name)
             let lastLibrary = libraries.element(boundBy: max(libraries.count - 1, 0))
-            XCTAssertLessThan(lastLibrary.frame.minX, require("home.userMenu", "iPhone's profile chip").frame.minX, "the profile chip last")
+            #if os(iOS)
+            XCTAssertFalse(element("home.userMenu").exists, "no profile chip on iPhone: its tab bar's profile tab holds the menu")
+            #else
+            XCTAssertLessThan(lastLibrary.frame.minX, require("home.userMenu", "the profile chip").frame.minX, "the profile chip last")
+            #endif
             shot("home shortcuts")
             scrollShortcuts(to: lastLibrary)
             // Lets the row's scroll come to rest before the shot.
@@ -525,13 +529,9 @@ final class HomeLibrariesTests: PlezyUITestCase {
             requireLibrarySelected(name)
             shot("library from its chip")
         }
-        let settings = require("nav.settings", "the Settings tab")
-        #if os(macOS)
-        settings.click()
-        #else
-        settings.tap()
-        #endif
-        require("settings.screen", timeout: 15, "Settings from its tab")
+        // Settings in the chrome: iPhone's profile tab's menu, the Mac's sidebar profile's menu, iPad's tab.
+        pickSettings()
+        require("settings.screen", timeout: 15, "Settings from the chrome")
     }
 
     /// A sidebar lists the libraries, so Home leaves out their chips: iPad (full screen, regular width) and the Mac.
@@ -628,10 +628,21 @@ final class HomeLibrariesTests: PlezyUITestCase {
         let chips = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'home.'"))
             .allElementsBoundByIndex.map(\.identifier).filter { $0 != "home.shortcuts" && $0 != "home.screen" && $0 != "home.rail" }
         let sheets = ["menu.rate": "ratingSheet", "menu.show_link": "menu.link", "menu.fileinfo": "menu.fileInfo"]
-        guard let entry = menuEntryOverGlass(
-            chips, pressing: NSPredicate(format: "identifier BEGINSWITH 'card.' AND NOT identifier ENDSWITH '.menu'"),
-            below: shortcuts.frame.maxY, allowed: Set(sheets.keys)
-        ) else {
+        let cards = NSPredicate(format: "identifier BEGINSWITH 'card.' AND NOT identifier ENDSWITH '.menu'")
+        // A card low on the screen opens its menu upwards over the chips: Home moves up a little at a time, its chips
+        // still on screen, until one does.
+        var found: EntryOverGlass?
+        for _ in 0..<4 {
+            found = menuEntryOverGlass(chips, pressing: cards, below: shortcuts.frame.maxY, allowed: Set(sheets.keys))
+            // The presses and the taps closing their menus can leave Home on iPad: nothing more to scroll then.
+            if found != nil || !element("home.screen").exists { break }
+            let foot = element("home.screen").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+            // Held at its end, so Home stops where the drag does rather than flinging past the chips.
+            foot.press(forDuration: 0.1, thenDragTo: foot.withOffset(CGVector(dx: 0, dy: -130)), withVelocity: .slow, thenHoldForDuration: 0.5)
+            sleep(1)
+            if shortcuts.frame.minY < app.windows.firstMatch.frame.minY + 60 { break }
+        }
+        guard let entry = found else {
             if UIDevice.current.userInterfaceIdiom == .pad { throw XCTSkip("no card's menu opens over Home's chips") }
             return fail("no card's menu opens over Home's chips")
         }
@@ -891,7 +902,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
     /// (iOS 27.0).
     func testSidebarLibrariesOpenAtOnce() throws {
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad's sidebar") }
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         try launch("home")
         require("home.screen", timeout: 60, "Home")
         func row(_ title: String) -> XCUIElement {

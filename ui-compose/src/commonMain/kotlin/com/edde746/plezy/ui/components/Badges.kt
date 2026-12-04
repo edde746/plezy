@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -69,16 +70,20 @@ fun PosterBadges(labels: List<String>, shortForms: Map<String, BadgeShortForm>, 
     val style = badgeStyle()
     BoxWithConstraints(modifier) {
         val padding = with(LocalDensity.current) { (BADGE_PADDING * 2).roundToPx() }
-        val lines = mutableListOf<List<Pair<String, BadgeShortForm?>>>()
-        for (label in labels) {
-            val fits = measurer.measure(label, style, maxLines = 1, softWrap = false).size.width + padding <= constraints.maxWidth
-            val short = shortForms[label]
-            when {
-                fits -> lines.add(listOf(label to null))
-                short == null -> Unit
-                lines.lastOrNull()?.firstOrNull()?.second != null -> lines[lines.lastIndex] = lines.last() + (label to short)
-                else -> lines.add(listOf(label to short))
+        val maxWidth = constraints.maxWidth
+        val lines = remember(labels, shortForms, style, padding, maxWidth, measurer) {
+            val built = mutableListOf<List<Pair<String, BadgeShortForm?>>>()
+            for (label in labels) {
+                val fits = measurer.measure(label, style, maxLines = 1, softWrap = false).size.width + padding <= maxWidth
+                val short = shortForms[label]
+                when {
+                    fits -> built.add(listOf(label to null))
+                    short == null -> Unit
+                    built.lastOrNull()?.firstOrNull()?.second != null -> built[built.lastIndex] = built.last() + (label to short)
+                    else -> built.add(listOf(label to short))
+                }
             }
+            built
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for (line in lines) {
@@ -119,7 +124,10 @@ private val BadgeIcon.vector: ImageVector
     }
 
 @Composable
-private fun badgeStyle(): TextStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium)
+private fun badgeStyle(): TextStyle {
+    val base = MaterialTheme.typography.labelSmall
+    return remember(base) { base.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+}
 
 /** A badge's fill and content colour. */
 @Composable

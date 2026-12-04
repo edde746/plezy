@@ -291,7 +291,7 @@ final class MusicTests: PlezyUITestCase {
         shot("\(device) watch together")
         requireNoBarTitle("Watch Together", "Watch Together's lobby")
 
-        goTab("settings")
+        pickSettings()
         let hub = require("settings.screen", "the Settings hub")
         _ = waitUntil(5) { hub.staticTexts.firstMatch.exists }
         requireEndClears(mini, hub, "the Settings hub")
@@ -314,10 +314,14 @@ final class MusicTests: PlezyUITestCase {
         shot("\(device) appearance end")
     }
 
-    /// The tab `name` (`nav.<name>`): the tab bar's button, else the rail's or the sidebar's.
+    /// The tab `name` (`nav.<name>`): the tab bar's button, else the floating bar's (paged to it) or the sidebar's;
+    /// Settings from the profile's menu where the chrome has no Settings tab (iPhone, the Mac).
     private func goTab(_ name: String) {
+        #if !os(tvOS)
+        if name == "settings" { return pickSettings() }
+        #endif
         let bar = app.tabBars.buttons.matching(identifier: "nav.\(name)").firstMatch
-        press(bar.exists(within: 5) ? bar : require("nav.\(name)", "the \(name) tab"))
+        press(bar.exists(within: 5) ? bar : revealTab("nav.\(name)"))
     }
 
     /// Fails with `what` where the navigation bar shows `title`, which the page's header already shows.
@@ -657,9 +661,9 @@ final class MusicTests: PlezyUITestCase {
     /// between the bar and the title. The artwork is hidden from accessibility: its room is read from its neighbours.
     func testNowPlayingLandscapeAtAX3Text() {
         guard UIDevice.current.userInterfaceIdiom == .phone else { return }
-        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        addTeardownBlock { self.turn(to: .portrait) }
         openArtist(arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         _ = waitUntil(5) { app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height }
         press(require(label: "Sine Album", "the album card"))
         press(require("music.track.1", "Low Hum's row"))
@@ -700,7 +704,7 @@ final class MusicTests: PlezyUITestCase {
     func testLandscapeWide() {
         guard UIDevice.current.userInterfaceIdiom == .pad else { return }
         openArtist()
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         _ = waitUntil(5) { app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height }
         press(require(label: "Sine Album", "the album card"))
         press(require("music.track.1", "Low Hum's row"))

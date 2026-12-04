@@ -47,11 +47,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -130,7 +129,7 @@ fun PosterCard(
     modifier: Modifier = Modifier,
     shape: CardShape = item.shape,
     onLongClick: (() -> Unit)? = null,
-    width: Dp = LocalPlezyDimens.current.cardWidth(shape),
+    width: Dp = rowCardWidth(shape),
     caption: Boolean = true,
     position: String? = null,
     titleLines: Int = 1,
@@ -139,7 +138,14 @@ fun PosterCard(
     val corner = if (item.placeholder.circular) CircleShape else MaterialTheme.shapes.medium
     val tv = dimens.focusGrows
     val focus = remember { mutableStateOf(false) }
-    val state = listOfNotNull(item.cardState(), position).joinToString(", ").ifEmpty { null }
+    val state = remember(item, position) {
+        val cardState = item.cardState()
+        when {
+            cardState != null && position != null -> "$cardState, $position"
+            cardState != null -> cardState
+            else -> position
+        }
+    }
     Column(modifier.width(width).then(InViewOnFocusElement(focus))) {
         CardArtwork(
             item,
@@ -290,39 +296,28 @@ internal data class LabelLine(val text: String, val style: TextStyle, val color:
  *
  * While [focused] (read here alone, so a focus move recomposes no more than the two labels) and the focus shows
  * ([isFocusVisible]: a remote's or a keyboard's, not a pointer's or a touch's), a title on one line that is cut short
- * scrolls ([ScrollingCardLabel]).
+ * scrolls after [MARQUEE_DELAY_MILLIS] ([basicMarquee], with [marqueeEdges]). Keeping the same [CardLabelElement]
+ * until the marquee actually starts avoids tearing down and re-measuring the label on every focus move.
  */
 @Composable
 internal fun CardLabel(lines: List<LabelLine>, shown: Boolean, focused: () -> Boolean = { false }) {
     val text = LocalCardText.current ?: rememberCardText()
-    if (shown && lines.first().lines == 1 && focused() && isFocusVisible()) {
-        ScrollingCardLabel(lines, text)
-    } else {
-        Spacer(CardLabelElement(lines, text, shown))
-    }
-}
-
-/**
- * The focused card's [CardLabel]: drawn as every card's until its title is found cut short and [MARQUEE_DELAY_MILLIS]
- * have passed; then the title is one line that scrolls along ([basicMarquee]: at its default speed, with a pause back
- * at its start each round, for as long as the focus stays), its two ends fading out ([marqueeEdges]). With
- * less motion asked for (`PlezyPlatform.reducedMotion`) it stays cut short. When the focus leaves, the label is every
- * card's again: the title back at its start, cut short.
- */
-@Composable
-private fun ScrollingCardLabel(lines: List<LabelLine>, text: CardText) {
     val overflows = remember { mutableStateOf(false) }
-    var waited by remember { mutableStateOf(false) }
-    LaunchedEffect(overflows.value) {
-        waited = false
-        if (!overflows.value) return@LaunchedEffect
-        delay(MARQUEE_DELAY_MILLIS)
-        waited = true
+    val canScroll = shown && lines.first().lines == 1 && focused() && isFocusVisible() && overflows.value
+    val waited = if (canScroll) {
+        produceState(false, lines.first().text) {
+            delay(MARQUEE_DELAY_MILLIS)
+            value = true
+        }.value
+    } else {
+        false
     }
-    val scrolls = waited && overflows.value && !LocalPlezyPlatform.current.reducedMotion
-    Box(Modifier.clearAndSetSemantics {}) {
-        Spacer(CardLabelElement(lines, text, shown = true, overflows, hidesTitle = scrolls))
-        if (scrolls) {
+    val scrolls = if (waited) !LocalPlezyPlatform.current.reducedMotion else false
+    if (!scrolls) {
+        Spacer(CardLabelElement(lines, text, shown, overflows))
+    } else {
+        Box(Modifier.clearAndSetSemantics {}) {
+            Spacer(CardLabelElement(lines, text, shown = true, overflows, hidesTitle = true))
             val title = lines.first()
             Text(
                 title.text,
@@ -337,13 +332,14 @@ private fun ScrollingCardLabel(lines: List<LabelLine>, text: CardText) {
 
 /** Fades out the first and last [MARQUEE_FADE] of a scrolling title's line: where its text leaves and comes back. */
 private fun Modifier.marqueeEdges(): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
-        drawContent()
+    .drawWithCache {
+        if (size.width <= 0f) return@drawWithCache onDrawWithContent { drawContent() }
         val fade = (MARQUEE_FADE.toPx() / size.width).coerceAtMost(0.5f)
-        drawRect(
-            Brush.horizontalGradient(0f to Color.Transparent, fade to Color.Black, 1f - fade to Color.Black, 1f to Color.Transparent),
-            blendMode = BlendMode.DstIn,
-        )
+        val brush = Brush.horizontalGradient(0f to Color.Transparent, fade to Color.Black, 1f - fade to Color.Black, 1f to Color.Transparent)
+        onDrawWithContent {
+            drawContent()
+            drawRect(brush, blendMode = BlendMode.DstIn)
+        }
     }
 
 /** How long a focused card's cut short title holds still before it scrolls ([ScrollingCardLabel]). */
@@ -433,7 +429,7 @@ private class CardLabelNode(
             top += line.textHeight
             height += line.height
         }
-        if (results.map { it.parts } != laid.map { it.parts }) invalidateDraw()
+        if (!sameParts(results, laid)) invalidateDraw()
         laid = results
         this@CardLabelNode.tops = tops
         overflows?.value = results.first().parts.first().hasVisualOverflow
@@ -477,8 +473,18 @@ private class CardLabelNode(
 /** A laid out [LabelLine]: its texts (a prefix's first), its room and the height its text takes of it. */
 private class LaidLine(val parts: List<TextLayoutResult>, val width: Int, val height: Int, val textHeight: Int)
 
+private fun sameParts(a: List<LaidLine>, b: List<LaidLine>): Boolean {
+    if (a.size != b.size) return false
+    for (i in a.indices) {
+        if (a[i].parts != b[i].parts) return false
+    }
+    return true
+}
+
 /** The reference line [Text] measures its reserved lines with. */
 private const val REFERENCE_LINE = "HHHHHHHHHH"
+
+private val ArtworkScrimColors = listOf(Color.Transparent, PlezyColors.ArtworkScrim)
 
 /**
  * How much of an item is watched, over its artwork (a poster, a thumbnail; place it with `matchParentSize()`): a
@@ -493,23 +499,28 @@ fun ArtworkProgress(progress: Float, modifier: Modifier = Modifier) {
     val barHeight = if (tv) 6.dp else 4.dp
     val inset = if (tv) 10.dp else 8.dp
     Spacer(
-        modifier.drawBehind {
+        modifier.drawWithCache {
             val scrimTop = size.height * 0.7f
-            drawRect(
-                Brush.verticalGradient(listOf(Color.Transparent, PlezyColors.ArtworkScrim), startY = scrimTop, endY = size.height),
-                topLeft = Offset(0f, scrimTop),
-                size = Size(size.width, size.height - scrimTop),
-            )
+            val scrimBrush = Brush.verticalGradient(ArtworkScrimColors, startY = scrimTop, endY = size.height)
+            val scrimOrigin = Offset(0f, scrimTop)
+            val scrimSize = Size(size.width, size.height - scrimTop)
             val bar = barHeight.toPx()
-            val track = Size((size.width - inset.toPx() * 2).coerceAtLeast(0f), bar)
-            val origin = Offset(inset.toPx(), size.height - inset.toPx() - bar)
+            val insetPx = inset.toPx()
+            val track = Size((size.width - insetPx * 2).coerceAtLeast(0f), bar)
+            val origin = Offset(insetPx, size.height - insetPx - bar)
             val radius = CornerRadius(bar / 2)
-            drawRoundRect(PlezyColors.ArtworkProgressTrack, origin, track, radius)
-            // A started item shows at least a round dot.
-            if (watched > 0f) {
-                val fill = minOf(maxOf(track.width * watched, bar), track.width)
-                val start = if (layoutDirection == LayoutDirection.Rtl) origin.x + track.width - fill else origin.x
-                drawRoundRect(PlezyColors.ArtworkProgressFill, Offset(start, origin.y), Size(fill, bar), radius)
+            val fillWidth = if (watched > 0f) minOf(maxOf(track.width * watched, bar), track.width) else 0f
+            val fillOrigin = if (fillWidth > 0f) {
+                Offset(if (layoutDirection == LayoutDirection.Rtl) origin.x + track.width - fillWidth else origin.x, origin.y)
+            } else {
+                Offset.Zero
+            }
+            val fillSize = Size(fillWidth, bar)
+            onDrawBehind {
+                drawRect(scrimBrush, topLeft = scrimOrigin, size = scrimSize)
+                drawRoundRect(PlezyColors.ArtworkProgressTrack, origin, track, radius)
+                // A started item shows at least a round dot.
+                if (fillWidth > 0f) drawRoundRect(PlezyColors.ArtworkProgressFill, fillOrigin, fillSize, radius)
             }
         },
     )
@@ -521,7 +532,7 @@ fun ArtworkProgress(progress: Float, modifier: Modifier = Modifier) {
  * its style ([BlankLine]), so the cards that take its place are as tall. Takes no focus.
  */
 @Composable
-fun BlankCard(shape: CardShape, modifier: Modifier = Modifier, width: Dp = LocalPlezyDimens.current.cardWidth(shape)) {
+fun BlankCard(shape: CardShape, modifier: Modifier = Modifier, width: Dp = rowCardWidth(shape)) {
     val fill = PlezyColors.SurfaceHigh
     val tv = LocalPlezyDimens.current.focusGrows
     val lines = if (largeFontScale()) 2 else 1
@@ -548,13 +559,17 @@ private fun BlankLine(style: TextStyle, lines: Int, fraction: Float, bar: Dp) {
  */
 internal fun MediaCardUi.cardState(): String? {
     val progress = progress
+    val unwatched = unwatchedLabel
+    val hasWatchState = progress != null || watched
+    // Common case (unwatched card with just a year caption and no badges): return caption directly without allocating.
+    if (!hasWatchState && unwatched == null && qualityLabels.isEmpty()) return caption
     val parts = buildList {
         caption?.let(::add)
         when {
             progress != null -> add(T.accessibility.mediaCardPartiallyWatched(percent = (progress * 100).roundToInt().toString()))
             watched -> add(T.accessibility.mediaCardWatched)
         }
-        unwatchedLabel?.let(::add)
+        unwatched?.let(::add)
         addAll(qualityLabels)
     }
     return parts.takeIf { it.isNotEmpty() }?.joinToString(", ")

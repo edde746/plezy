@@ -4,7 +4,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -41,15 +41,17 @@ private const val FADE_STEPS = 16
 @Composable
 internal fun Modifier.scrollEdgeFades(above: () -> Boolean, below: () -> Boolean): Modifier {
     val color = PlezyColors.Surface
-    return drawWithContent {
-        drawContent()
+    return drawWithCache {
         val fade = SCROLL_EDGE_FADE.toPx().coerceAtMost(size.height)
-        if (above()) {
-            drawRect(Brush.verticalGradient(*fadeStops(color, 0f, 1f, from = 1f), startY = 0f, endY = fade), size = Size(size.width, fade))
-        }
-        if (below()) {
-            val top = size.height - fade
-            drawRect(Brush.verticalGradient(*fadeStops(color, 1f, 0f, from = 1f), startY = top, endY = size.height), topLeft = Offset(0f, top), size = Size(size.width, fade))
+        if (fade <= 0f) return@drawWithCache onDrawWithContent { drawContent() }
+        val top = size.height - fade
+        val fadeSize = Size(size.width, fade)
+        val topBrush = Brush.verticalGradient(*fadeStops(color, 0f, 1f, from = 1f), startY = 0f, endY = fade)
+        val bottomBrush = Brush.verticalGradient(*fadeStops(color, 1f, 0f, from = 1f), startY = top, endY = size.height)
+        onDrawWithContent {
+            drawContent()
+            if (above()) drawRect(topBrush, size = fadeSize)
+            if (below()) drawRect(bottomBrush, topLeft = Offset(0f, top), size = fadeSize)
         }
     }
 }

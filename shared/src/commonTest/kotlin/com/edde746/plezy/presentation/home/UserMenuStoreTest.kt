@@ -74,6 +74,9 @@ class UserMenuStoreTest {
         assertEquals(listOf("Kids" to true, "Guest" to false), state.profiles.map { it.name to it.locked })
         assertEquals(listOf(UserMenuAction.MANAGE_PROFILES, UserMenuAction.SETTINGS, UserMenuAction.LOGOUT), state.actions)
         assertEquals(listOf(T.profiles.manageProfiles, T.common.settings, T.common.logout), state.actions.map { it.label })
+        // The profile menus' order: Settings, the profiles, Manage profiles, Log out.
+        assertEquals(listOf(UserMenuAction.SETTINGS), state.leadingActions)
+        assertEquals(listOf(UserMenuAction.MANAGE_PROFILES, UserMenuAction.LOGOUT), state.trailingActions)
     }
 
     @Test

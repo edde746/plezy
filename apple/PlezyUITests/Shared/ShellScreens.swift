@@ -67,7 +67,7 @@ final class ShellScreens: PlezyUITestCase {
     @discardableResult
     private func iPadLandscape() -> Bool {
         guard UIDevice.current.userInterfaceIdiom == .pad else { return false }
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         // Lets the rotation's animation and the new layout finish before the shot.
         Thread.sleep(forTimeInterval: 3)
         return true
@@ -91,7 +91,7 @@ final class ShellScreens: PlezyUITestCase {
 
     func testHomeLandscapeEmber() {
         open("home", screen: "home.screen", settings: ["theme_mode=ember"])
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         // Lets the rotation's animation and the new layout finish before the shot.
         Thread.sleep(forTimeInterval: 4)
         shot("\(device) home landscape ember")
@@ -166,7 +166,7 @@ final class ShellScreens: PlezyUITestCase {
             ("settings", "settings.screen", nil, []),
         ]
         for (orientation, turned) in [(UIDeviceOrientation.landscapeLeft, "landscape"), (.portrait, "portrait")] {
-            XCUIDevice.shared.orientation = orientation
+            turn(to: orientation)
             for sidebar in [false, true] {
                 for (destination, screen, row, extra) in screens {
                     open(destination, screen: screen, settings: ["theme_mode=dark", "always_keep_sidebar_open=\(sidebar)"], extra: extra)
@@ -174,7 +174,7 @@ final class ShellScreens: PlezyUITestCase {
                     shot("ipad \(turned) \(sidebar ? "sidebar" : "tabs") \(destination)")
                     guard !sidebar, let row else { continue }
                     let top = require(row, timeout: 30, "\(destination)'s header row").frame.minY
-                    let tabs = require("nav.home", "the floating tab bar's Home").frame.maxY
+                    let tabs = revealTab("nav.home").frame.maxY
                     continueAfterFailure = true
                     XCTAssertGreaterThanOrEqual(top, tabs, "\(turned): \(destination)'s header row under the tabs")
                     continueAfterFailure = false
@@ -184,15 +184,17 @@ final class ShellScreens: PlezyUITestCase {
     }
 
     /// Hides iPad's sidebar where it shows (landscape starts with it), for the floating tab bar, which holds Home on its
-    /// toggle's line.
+    /// toggle's line (paged to it where the bar scrolls).
     private func hideSidebar() {
-        let home = require("nav.home", "the chrome's Home")
+        let home = revealTab("nav.home")
         let toggle = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'sidebar'")).firstMatch
         XCTAssertTrue(toggle.exists(within: 10), "the sidebar's toggle")
-        let onTabBar = { abs(home.frame.midY - toggle.frame.midY) < 3 }
+        let onTabBar = { home.exists && abs(home.frame.midY - toggle.frame.midY) < 3 }
         if onTabBar() { return }
         toggle.tap()
-        _ = waitUntil(10, every: 0.5, onTabBar)
+        // Gone with the sidebar, Home is on the bar or paged out of it.
+        _ = waitUntil(10, every: 0.5) { !home.exists || onTabBar() }
+        _ = revealTab("nav.home")
         XCTAssertTrue(onTabBar(), "the sidebar hidden by its toggle")
         // Lets the sidebar's closing animation finish before the shot.
         Thread.sleep(forTimeInterval: 1)
@@ -376,17 +378,18 @@ final class ShellScreens: PlezyUITestCase {
         XCTAssertTrue(loaded, "the library picked after a Live TV launch shows its items")
     }
 
-    /// Force TV mode lays Home out as a TV's (larger cards): at the launch, and at once when Settings › General's switch
-    /// turns it on while the app runs, as it does at the launch.
+    /// Force TV mode lays Home out as a TV's (larger posters, wide cards as many across as without it): at the launch,
+    /// and at once when Settings › General's switch turns it on while the app runs, as it does at the launch.
     func testForceTv() {
         open("home", screen: "home.screen", settings: ["theme_mode=oled", "force_tv_mode=true"])
         shot("mac home force tv oled")
-        let tv = firstCardWidth()
+        let tv = (poster: firstCardWidth(poster: true), wide: firstCardWidth(poster: false))
 
         open("home", screen: "home.screen", settings: ["theme_mode=oled"])
-        let regular = firstCardWidth()
-        XCTAssertGreaterThan(tv, regular + 10, "a Force TV launch's cards are larger")
-        require("nav.settings", "the sidebar's Settings").click()
+        let regular = (poster: firstCardWidth(poster: true), wide: firstCardWidth(poster: false))
+        XCTAssertGreaterThan(tv.poster, regular.poster * 1.15, "a Force TV launch's posters are larger")
+        XCTAssertLessThanOrEqual(tv.wide, tv.poster * 2 + 20, "a Force TV launch's wide cards are at most two posters wide")
+        pickSettings()
         require("settings.row.general", timeout: 20, "Settings → General").click()
         let force = require("settings.row.force_tv_mode", timeout: 20, "Force TV mode")
         force.click()
@@ -396,15 +399,19 @@ final class ShellScreens: PlezyUITestCase {
         require("home.screen", timeout: 20, "Home again")
         Thread.sleep(forTimeInterval: 3)
         shot("mac home force tv switched on live oled")
-        XCTAssertEqual(firstCardWidth(), tv, accuracy: 1, "switched on while running, Home lays out as at a Force TV launch")
+        XCTAssertEqual(firstCardWidth(poster: true), tv.poster, accuracy: 1, "switched on while running, Home lays out as at a Force TV launch")
     }
 
-    /// The width of Home's first card (Continue Watching's).
-    private func firstCardWidth() -> CGFloat {
-        let card = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND NOT identifier ENDSWITH '.menu'")).firstMatch
-        XCTAssertTrue(card.waitForExistence(timeout: 30), "Home's first card")
-        return card.frame.width
+    /// The width of Home's first poster card, taller than wide, or of its first wide card (Continue Watching's).
+    private func firstCardWidth(poster: Bool) -> CGFloat {
+        let cards = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND NOT identifier ENDSWITH '.menu'"))
+        XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 30), "Home's first card")
+        // Lets the rows below Continue Watching lay out their cards.
+        Thread.sleep(forTimeInterval: 2)
+        let frame = cards.allElementsBoundByIndex.map(\.frame).first { !$0.isEmpty && ($0.height > $0.width) == poster }
+        XCTAssertNotNil(frame, poster ? "Home's first poster card" : "Home's first wide card")
+        return frame?.width ?? 0
     }
 
     func testOverlays() {

@@ -139,7 +139,8 @@ interface MediaBackend {
 
     /**
      * [url], one of this server's media URLs with its credentials taken off (`withoutCredentials`), with this client's
-     * access token added back: a download's request as it is sent.
+     * access token added back, on the endpoint the client uses now where the server has several: a download's request
+     * as it is sent, each attempt.
      */
     fun authorizeDownloadUrl(url: String): String
 

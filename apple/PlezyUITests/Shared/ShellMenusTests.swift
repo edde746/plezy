@@ -178,6 +178,31 @@ final class ShellMenusTests: PlezyUITestCase {
     }
     #endif
 
+    // MARK: - Home's profile chip
+
+    #if os(tvOS)
+    /// Apple TV's profile chip on Home opens the profile menu in the profile menus' order, one list: Settings, the other
+    /// profiles, Manage profiles, then Log out.
+    func testHomeProfileChipMenuListsSettingsFirst() throws {
+        try launchHome()
+        let chip = require("home.userMenu", timeout: 30, "Home's profile chip")
+        focus(chip)
+        // Lets the focus animation finish before the shot.
+        sleep(1)
+        shot("home profile chip")
+        XCUIRemote.shared.press(.select)
+        let settings = require("home.userMenu.settings", timeout: 10, "the menu's Settings")
+        let manage = require("home.userMenu.manage", "the menu's Manage profiles")
+        let logout = require("home.userMenu.logout", "the menu's Log out")
+        XCTAssertLessThan(settings.frame.minY, manage.frame.minY, "Settings lists above Manage profiles")
+        XCTAssertLessThan(manage.frame.minY, logout.frame.minY, "Log out lists last")
+        // Lets the menu finish opening before the shot.
+        sleep(1)
+        shot("home profile menu")
+        XCUIRemote.shared.press(.menu)
+    }
+    #endif
+
     // MARK: - Item menu: Show link
 
     func testItemMenuShowsTheLink() throws {

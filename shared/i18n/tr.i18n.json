@@ -1374,9 +1374,9 @@
     "libraries": "Kitaplıklar",
     "downloads": "İndirmeler",
     "downloadsTab": "İndirmeler",
-    "more": "Daha Fazla",
     "liveTv": "Canlı TV",
-    "explore": "Keşfet"
+    "explore": "Keşfet",
+    "profileMenu": "${name}, profil menüsü"
   },
   "explore": {
     "title": "Keşfet",

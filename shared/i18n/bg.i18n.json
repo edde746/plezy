@@ -1374,9 +1374,9 @@
     "libraries": "Библиотеки",
     "downloads": "Изтегляния",
     "downloadsTab": "Изтегляния",
-    "more": "Още",
     "liveTv": "TV на живо",
-    "explore": "Разгледай"
+    "explore": "Разгледай",
+    "profileMenu": "${name}, меню на профила"
   },
   "explore": {
     "title": "Разгледай",

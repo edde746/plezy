@@ -55,17 +55,8 @@ data class GuideUiState(
     fun isFocused(row: GuideRow.Channel): Boolean =
         hasFocus && focus.zone == GuideZone.GRID && focus.column == GuideColumn.CHANNEL && focus.channelIndex == row.channelIndex
 
-    /** Whether [cell] on [row] is drawn focused. */
-    fun isFocused(row: GuideRow.Channel, cell: GuideProgramCell): Boolean =
-        hasFocus && focus.zone == GuideZone.GRID && focus.column == GuideColumn.PROGRAM && focus.channelIndex == row.channelIndex &&
-            focus.program == cell.program
-
     /** Whether the time navigation's [item] is drawn focused. */
     fun isFocused(item: GuideTimeNavItem): Boolean = hasFocus && focus.zone == GuideZone.TIME_NAV && focus.timeNavItem == item
-
-    /** [cell]'s colours on [row]: inverted when focused, else by its airing time. */
-    fun tone(row: GuideRow.Channel, cell: GuideProgramCell): GuideCellTone =
-        if (isFocused(row, cell)) GuideCellTone.FOCUSED else cell.timing.tone
 }
 
 /** A grid row: [height] high. */

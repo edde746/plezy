@@ -1,10 +1,6 @@
 package com.edde746.plezy.ui.image
 
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Canvas
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Paint
 import coil3.Bitmap
 import coil3.size.Size
 import coil3.transform.Transformation
@@ -50,64 +46,89 @@ internal fun blurred(image: ImageBitmap, columns: Int): ImageBitmap {
     val width = image.width
     val height = image.height
     val rows = (columns * height.toFloat() / width).roundToInt().coerceAtLeast(1)
-    // The sums of each cell's channels and its pixel count, from one row of pixels at a time.
-    val sums = Array(4) { LongArray(columns * rows) }
-    val counts = IntArray(columns * rows)
-    val row = IntArray(width)
-    for (y in 0 until height) {
-        image.readPixels(row, startY = y, height = 1)
-        val cellRow = y * rows / height * columns
-        for (x in 0 until width) {
-            val cell = cellRow + x * columns / width
-            val pixel = row[x]
-            sums[0][cell] += (pixel ushr 24).toLong()
-            sums[1][cell] += (pixel shr 16 and 0xFF).toLong()
-            sums[2][cell] += (pixel shr 8 and 0xFF).toLong()
-            sums[3][cell] += (pixel and 0xFF).toLong()
-            counts[cell]++
+    val cellCount = columns * rows
+    // The sums of each cell's channels and its pixel count, read in horizontal strips to cut native readPixels calls.
+    val sumA = LongArray(cellCount)
+    val sumR = LongArray(cellCount)
+    val sumG = LongArray(cellCount)
+    val sumB = LongArray(cellCount)
+    val counts = IntArray(cellCount)
+    val stripRows = minOf(height, STRIP_ROWS)
+    val buffer = IntArray(width * stripRows)
+    val colMap = IntArray(width) { x -> x * columns / width }
+    var y = 0
+    while (y < height) {
+        val chunk = minOf(stripRows, height - y)
+        image.readPixels(buffer, startY = y, height = chunk)
+        for (dy in 0 until chunk) {
+            val cellRow = (y + dy) * rows / height * columns
+            val rowOffset = dy * width
+            for (x in 0 until width) {
+                val cell = cellRow + colMap[x]
+                val pixel = buffer[rowOffset + x]
+                sumA[cell] += (pixel ushr 24).toLong()
+                sumR[cell] += (pixel shr 16 and 0xFF).toLong()
+                sumG[cell] += (pixel shr 8 and 0xFF).toLong()
+                sumB[cell] += (pixel and 0xFF).toLong()
+                counts[cell]++
+            }
         }
+        y += chunk
     }
-    val channels = Array(4) { channel -> FloatArray(columns * rows) { sums[channel][it].toFloat() / counts[it].coerceAtLeast(1) } }
+    val alpha = FloatArray(cellCount) { sumA[it].toFloat() / counts[it].coerceAtLeast(1) }
+    val red = FloatArray(cellCount) { sumR[it].toFloat() / counts[it].coerceAtLeast(1) }
+    val green = FloatArray(cellCount) { sumG[it].toFloat() / counts[it].coerceAtLeast(1) }
+    val blue = FloatArray(cellCount) { sumB[it].toFloat() / counts[it].coerceAtLeast(1) }
+    val scratch = FloatArray(maxOf(columns, rows))
     repeat(PASSES) {
-        for (channel in channels) {
-            boxBlur(channel, columns, rows, across = true)
-            boxBlur(channel, columns, rows, across = false)
-        }
+        boxBlurHorizontal(alpha, columns, rows, scratch)
+        boxBlurVertical(alpha, columns, rows, scratch)
+        boxBlurHorizontal(red, columns, rows, scratch)
+        boxBlurVertical(red, columns, rows, scratch)
+        boxBlurHorizontal(green, columns, rows, scratch)
+        boxBlurVertical(green, columns, rows, scratch)
+        boxBlurHorizontal(blue, columns, rows, scratch)
+        boxBlurVertical(blue, columns, rows, scratch)
     }
-    val blurred = ImageBitmap(columns, rows)
-    val canvas = Canvas(blurred)
-    val paint = Paint().apply { isAntiAlias = false }
-    for (y in 0 until rows) {
-        for (x in 0 until columns) {
-            val cell = y * columns + x
-            paint.color = Color(
-                red = channels[1][cell].roundToInt(),
-                green = channels[2][cell].roundToInt(),
-                blue = channels[3][cell].roundToInt(),
-                alpha = channels[0][cell].roundToInt(),
-            )
-            canvas.drawRect(Rect(x.toFloat(), y.toFloat(), x + 1f, y + 1f), paint)
-        }
+    val pixels = IntArray(cellCount) { cell ->
+        val a = alpha[cell].roundToInt().coerceIn(0, 255)
+        val r = red[cell].roundToInt().coerceIn(0, 255)
+        val g = green[cell].roundToInt().coerceIn(0, 255)
+        val b = blue[cell].roundToInt().coerceIn(0, 255)
+        (a shl 24) or (r shl 16) or (g shl 8) or b
     }
-    return blurred
+    return argbImageBitmap(pixels, columns, rows)
 }
 
-/**
- * One pass of a 3-wide box blur along the rows ([across]) or the columns of [values], a [columns] × [rows] grid; the
- * edges repeat their last cell.
- */
-private fun boxBlur(values: FloatArray, columns: Int, rows: Int, across: Boolean) {
-    val lines = if (across) rows else columns
-    val length = if (across) columns else rows
-    val line = FloatArray(length)
-    for (l in 0 until lines) {
-        fun index(i: Int) = if (across) l * columns + i else i * columns + l
-        for (i in 0 until length) line[i] = values[index(i)]
-        for (i in 0 until length) {
-            values[index(i)] = (line[(i - 1).coerceAtLeast(0)] + line[i] + line[(i + 1).coerceAtMost(length - 1)]) / 3f
+/** One pass of a 3-wide box blur along the rows of [values] ([columns] × [rows]); edges repeat. */
+private fun boxBlurHorizontal(values: FloatArray, columns: Int, rows: Int, line: FloatArray) {
+    val last = columns - 1
+    for (r in 0 until rows) {
+        val base = r * columns
+        for (c in 0 until columns) line[c] = values[base + c]
+        for (c in 0 until columns) {
+            val prev = if (c > 0) line[c - 1] else line[0]
+            val next = if (c < last) line[c + 1] else line[last]
+            values[base + c] = (prev + line[c] + next) / 3f
         }
     }
 }
+
+/** One pass of a 3-wide box blur along the columns of [values] ([columns] × [rows]); edges repeat. */
+private fun boxBlurVertical(values: FloatArray, columns: Int, rows: Int, line: FloatArray) {
+    val last = rows - 1
+    for (c in 0 until columns) {
+        for (r in 0 until rows) line[r] = values[r * columns + c]
+        for (r in 0 until rows) {
+            val prev = if (r > 0) line[r - 1] else line[0]
+            val next = if (r < last) line[r + 1] else line[last]
+            values[r * columns + c] = (prev + line[r] + next) / 3f
+        }
+    }
+}
+
+/** Rows read per native `readPixels` call in [blurred]. */
+private const val STRIP_ROWS = 32
 
 /** The grid's cells across: a 16:9 still is 24 × 14 of them. */
 private const val CELLS = 24

@@ -723,9 +723,9 @@ final class OnboardingTests: PlezyUITestCase {
                 app.swipeUp()
                 return false
             }
-            // Under the floating tab bar along the screen's foot (its Home and Settings side by side), which XCUITest
+            // Under the floating tab bar along the screen's foot (its Home and last tab side by side), which XCUITest
             // counts as hittable though the bar takes the tap; or scrolled up past the window's top.
-            if let home = (try? element("nav.home").snapshot())?.frame, let settings = (try? element("nav.settings").snapshot())?.frame,
+            if let home = (try? element("nav.home").snapshot())?.frame, let settings = (try? element(lastTab).snapshot())?.frame,
                abs(home.midY - settings.midY) < home.height / 2, home.minY > app.frame.midY, frame.midY > home.minY - 8 {
                 drag(up: true)
                 return false

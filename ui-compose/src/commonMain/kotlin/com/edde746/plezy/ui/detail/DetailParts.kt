@@ -91,6 +91,7 @@ import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.components.PlezyIconButton
 import com.edde746.plezy.ui.components.PlezySurface
 import com.edde746.plezy.ui.components.PosterCard
+import com.edde746.plezy.ui.components.rowCardWidth
 import com.edde746.plezy.ui.components.ShelfRow
 import com.edde746.plezy.ui.components.menuGestures
 import com.edde746.plezy.ui.components.overlayOpener
@@ -488,7 +489,7 @@ private val StopInset = PaddingValues(horizontal = StopInsetSide, vertical = 8.d
 @Composable
 internal fun CastShelf(cast: List<CastUi>, focus: FocusMemory, intents: DetailIntents, modifier: Modifier = Modifier) {
     if (cast.isEmpty()) return
-    val width = LocalPlezyDimens.current.cardWidth(CardShape.POSTER) * 0.8f
+    val width = rowCardWidth(CardShape.POSTER) * 0.8f
     ShelfRow(T.discover.cast, cast.indices.toList(), key = { it }, modifier = modifier.layoutProbe("detail.cast", reportsFocus = false)) { _, index ->
         val member = cast[index]
         val target = intents.store.castRoute(index)

@@ -260,8 +260,8 @@ final class SubtitleFontTests: PlezyUITestCase {
     private func playAndShoot(_ server: String, _ play: String, settings: [String], windows: [(ClosedRange<Double>, String)], change: (at: Double, spec: String)? = nil) throws {
         #if os(iOS)
         let phone = UIDevice.current.userInterfaceIdiom == .phone
-        if phone { XCUIDevice.shared.orientation = .landscapeLeft }
-        defer { if phone { XCUIDevice.shared.orientation = .portrait } }
+        if phone { turn(to: .landscapeLeft) }
+        defer { if phone { turn(to: .portrait) } }
         #endif
         launchDev(settings: settings, arguments: ["--dev-server", server, "--dev-play", play])
         require("player.video", timeout: 90, "the player opening on \(play)")

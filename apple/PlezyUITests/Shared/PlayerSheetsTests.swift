@@ -458,7 +458,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
             throw XCTSkip("PLEZY_SERVER and PLEZY_PLAY name the server and the item to play")
         }
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .phone { XCUIDevice.shared.orientation = .landscapeLeft }
+        if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
         #endif
         launchDev(arguments: ["--dev-server", server, "--dev-play", play, "-mpvOption", "vd-lavc-skipframe=all"])
         require("player.video", timeout: 90, "the player opening on \(play)")
@@ -511,8 +511,8 @@ final class PlayerSheetsTests: PlezyUITestCase {
         #if os(iOS)
         // An iPad on its side too: the title and the timeline over the scrim's bottom edge at that height.
         if UIDevice.current.userInterfaceIdiom == .pad {
-            XCUIDevice.shared.orientation = .landscapeLeft
-            addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+            turn(to: .landscapeLeft)
+            addTeardownBlock { self.turn(to: .portrait) }
             // The rotation's animation ends before the controls come up and the shot.
             sleep(2)
             raiseControls()
@@ -520,6 +520,28 @@ final class PlayerSheetsTests: PlezyUITestCase {
         }
         #endif
     }
+
+    #if os(iOS)
+    /// A finger held on play/pause past the controls' 5 s timer, which runs while the video plays: the controls stay up
+    /// while it is down, and the press pauses the video as it lifts.
+    func testAControlHeldPastTheTimerActsAsItLifts() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let server = env["PLEZY_SERVER"], let play = env["PLEZY_PLAY"]?.removingPercentEncoding else {
+            throw XCTSkip("PLEZY_SERVER and PLEZY_PLAY name the server and the item to play")
+        }
+        // The player holds landscape on a phone: the device turned to match.
+        if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
+        launchDev(arguments: ["--dev-server", server, "--dev-play", play])
+        require("player.video", timeout: 90, "the player opening on \(play)")
+        if !waitUntil(30, { self.state("firstFrame") == "true" }) { return fail("no first frame: \(stateReading)") }
+        raiseControls()
+        require(transport, "play/pause with the controls up").press(forDuration: 6)
+        if !waitUntil(3, { self.transportLabel == "Play" }) {
+            fail("play/pause held past the controls' timer didn't pause as it lifted: \(stateReading)")
+        }
+        XCTAssertEqual(state("controls"), "true", "the controls are up over the paused video: \(stateReading)")
+    }
+    #endif
 
     #if os(tvOS)
     /// The Siri Remote's Play/Pause pauses the video and plays it again, one toggle per press, the engine's position
@@ -780,7 +802,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
         }
         #if os(iOS)
         // The player holds landscape on a phone: the device turned to match, so the shots come out upright.
-        if UIDevice.current.userInterfaceIdiom == .phone { XCUIDevice.shared.orientation = .landscapeLeft }
+        if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
         #endif
         launchDev(settings: settings, arguments: ["--dev-server", server, "--dev-play", play] + arguments)
         require("player.video", timeout: 90, "the player opening on \(play)")

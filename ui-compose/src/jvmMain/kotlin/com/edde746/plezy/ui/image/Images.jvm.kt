@@ -34,5 +34,8 @@ internal actual fun argbBitmap(pixels: IntArray, width: Int, height: Int): Bitma
     }
 }
 
+internal actual fun argbImageBitmap(pixels: IntArray, width: Int, height: Int): ImageBitmap =
+    argbBitmap(pixels, width, height).asComposeImageBitmap()
+
 internal actual val coil3.Image.opaque: Boolean
     get() = (this as? BitmapImage)?.bitmap?.alphaType == ColorAlphaType.OPAQUE

@@ -379,7 +379,7 @@ private val BLANK_CARDS = List(8) { it }
  * chevron over "View All"; focus shows as on the cards (the ring and the growth). [onClick] opens the row's full list.
  */
 @Composable
-fun SeeAllCard(shape: CardShape, onClick: () -> Unit, modifier: Modifier = Modifier, width: Dp = LocalPlezyDimens.current.cardWidth(shape)) {
+fun SeeAllCard(shape: CardShape, onClick: () -> Unit, modifier: Modifier = Modifier, width: Dp = rowCardWidth(shape)) {
     val corner = MaterialTheme.shapes.medium
     Box(
         modifier

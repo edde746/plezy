@@ -1384,9 +1384,9 @@
     "libraries": "Библиотеки",
     "downloads": "Загрузки",
     "downloadsTab": "Загрузки",
-    "more": "Ещё",
     "liveTv": "Прямой эфир",
-    "explore": "Обзор"
+    "explore": "Обзор",
+    "profileMenu": "${name}, меню профиля"
   },
   "explore": {
     "title": "Обзор",

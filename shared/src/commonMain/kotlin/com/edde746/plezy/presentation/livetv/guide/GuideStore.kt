@@ -112,6 +112,10 @@ class GuideStore(
 
     /** The rows as last built; null when something they show changed. */
     private var rows: List<GuideRow>? = null
+    /** The channels' indices in [rows]'s order; null when [rows] is. */
+    private var displayOrder: List<Int>? = null
+    /** The ruler's marks, with the window start, clock and language they were written for. */
+    private var timeMarks: Pair<Triple<Long, Boolean, String>, List<GuideTimeMark>>? = null
 
     private val mutableState = MutableStateFlow(GuideUiState())
     val state: StateFlow<GuideUiState> = mutableState.asStateFlow()
@@ -139,7 +143,7 @@ class GuideStore(
         this.groups = groups
         this.favoriteKeys = favoriteKeys
         if (displayed.isNotEmpty()) refocusChannel(focusedKey)
-        rows = null
+        invalidateRows()
         publish()
     }
 
@@ -147,7 +151,7 @@ class GuideStore(
     fun setUse24HourClock(use24HourClock: Boolean) {
         if (use24HourClock == this.use24HourClock) return
         this.use24HourClock = use24HourClock
-        rows = null
+        invalidateRows()
         publish()
     }
 
@@ -241,7 +245,7 @@ class GuideStore(
         val keys = guideRecordingKeys(program)
         if (keys.isNotEmpty()) {
             recordingOverrides = recordingOverrides + keys.associateWith { scheduled }
-            rows = null
+            invalidateRows()
             publish()
         }
         refreshScheduledKeys()
@@ -511,7 +515,7 @@ class GuideStore(
         windowStart = guideNowWindowStart(nowSeconds(), utcOffset)
         nowWasInWindow = true
         opensAtNow = true
-        rows = null
+        invalidateRows()
         load()
     }
 
@@ -520,7 +524,7 @@ class GuideStore(
         windowStart = start
         nowWasInWindow = guideWindowContains(start, nowSeconds())
         opensAtNow = false
-        rows = null
+        invalidateRows()
         load()
     }
 
@@ -556,7 +560,7 @@ class GuideStore(
         recordingOverrides = emptyMap()
         isLoading = false
         hasLoadedOnce = true
-        rows = null
+        invalidateRows()
         // A focused airing moves to the fresh list's copy of it, or, when the list lacks it, to what its row has on now.
         val focused = focus.program
         if (focus.zone == GuideZone.GRID && focus.column == GuideColumn.PROGRAM && focused != null) {
@@ -588,7 +592,7 @@ class GuideStore(
             val keys = HashSet<String>()
             servers.forEachLiveTvServer { client, entry -> addScheduledKeys(client, entry.serverId.value, keys) }
             scheduledKeys = keys
-            rows = null
+            invalidateRows()
             publish()
         }
     }
@@ -620,7 +624,7 @@ class GuideStore(
             jumpToNow()
             return
         }
-        rows = null
+        invalidateRows()
         publish()
     }
 
@@ -675,7 +679,7 @@ class GuideStore(
 
     private fun grid(): GuideGrid = GuideGrid(
         channels = channels,
-        displayOrder = currentRows().mapNotNull { (it as? GuideRow.Channel)?.channelIndex },
+        displayOrder = currentDisplayOrder(),
         windowStart = windowStart,
         viewTime = viewTime(nowSeconds()),
         programs = { programsByScope[it.scopeKey].orEmpty() },
@@ -688,7 +692,21 @@ class GuideStore(
 
     private fun nowSeconds(): Long = now().epochSeconds
 
+    private fun invalidateRows() {
+        rows = null
+        displayOrder = null
+    }
+
     private fun currentRows(): List<GuideRow> = rows ?: buildRows().also { rows = it }
+
+    private fun currentDisplayOrder(): List<Int> =
+        displayOrder ?: currentRows().mapNotNull { (it as? GuideRow.Channel)?.channelIndex }.also { displayOrder = it }
+
+    private fun currentTimeMarks(): List<GuideTimeMark> {
+        val key = Triple(windowStart, use24HourClock, T.locale)
+        timeMarks?.let { (madeFor, marks) -> if (madeFor == key) return marks }
+        return guideTimeMarks(windowStart, use24HourClock, utcOffset).also { timeMarks = key to it }
+    }
 
     private fun buildRows(): List<GuideRow> {
         val nowSeconds = nowSeconds()
@@ -772,7 +790,7 @@ class GuideStore(
             now = nowSeconds,
             dayLabel = dayLabel,
             timeLabel = timeLabel,
-            timeMarks = guideTimeMarks(windowStart, use24HourClock, utcOffset),
+            timeMarks = currentTimeMarks(),
             rows = currentRows(),
             // The line moves by whole minutes.
             nowOffset = if (nowSeconds < windowStart || nowSeconds > end) null else guideOffsetAt(windowStart + (nowSeconds - windowStart) / 60 * 60, windowStart),

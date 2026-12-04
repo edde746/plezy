@@ -1374,9 +1374,9 @@
     "libraries": "Biblioteker",
     "downloads": "Nedlastinger",
     "downloadsTab": "Nedlastinger",
-    "more": "Mer",
     "liveTv": "Direkte-TV",
-    "explore": "Utforsk"
+    "explore": "Utforsk",
+    "profileMenu": "${name}, profilmeny"
   },
   "explore": {
     "title": "Utforsk",

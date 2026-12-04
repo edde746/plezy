@@ -1374,9 +1374,9 @@
     "libraries": "Bibliotek",
     "downloads": "Nedladdningar",
     "downloadsTab": "Nedladdningar",
-    "more": "Mer",
     "liveTv": "Live-TV",
-    "explore": "Utforska"
+    "explore": "Utforska",
+    "profileMenu": "${name}, profilmeny"
   },
   "explore": {
     "title": "Utforska",

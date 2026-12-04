@@ -50,7 +50,7 @@ class MediaGridColumnsTest {
     @Test
     fun phoneGridsKeepTheirColumns() {
         assertEquals(2, columns(FormFactor.HANDHELD, 360.dp, 328.dp, CardShape.POSTER))
-        assertEquals(1, columns(FormFactor.HANDHELD, 360.dp, 328.dp, CardShape.WIDE))
+        assertEquals(2, columns(FormFactor.HANDHELD, 360.dp, 328.dp, CardShape.WIDE))
     }
 
     @Test

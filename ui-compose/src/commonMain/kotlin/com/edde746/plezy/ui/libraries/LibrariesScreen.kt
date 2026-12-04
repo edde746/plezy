@@ -82,6 +82,7 @@ import coil3.compose.LocalPlatformContext
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.MediaSort
 import com.edde746.plezy.presentation.browse.HubUi
 import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.browse.MediaCardUi
@@ -155,6 +156,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import androidx.compose.foundation.lazy.grid.LazyGridLayoutInfo
 import com.edde746.plezy.ui.components.MediaGrid
 import com.edde746.plezy.ui.components.gridMotionReach
@@ -295,8 +297,9 @@ private fun browseOptions(
         val browse = remember(store, state.selected?.globalKey) { store.browse() }
         if (browse != null) {
             if (compact) {
-                val browseState by browse.state.collectAsState()
-                if (browseState.showsFilters || browseState.showsSort) {
+                val (flow, initial) = remember(browse) { browse.project { it.showsFilters || it.showsSort } }
+                val showsOptions by flow.collectAsState(initial)
+                if (showsOptions) {
                     PlezyChip(
                         "",
                         selected = state.filtersActive,
@@ -321,14 +324,51 @@ private fun browseOptions(
  */
 internal data class OptionsRoom(val narrow: Int = 0, val sortLabel: Int = 0, val filtersLabel: Int = 0)
 
+private data class BrowseRoomInputs(
+    val showsFilters: Boolean,
+    val filtersLabel: String,
+    val showsSort: Boolean,
+    val sorts: List<MediaSort>,
+)
+
+private fun BrowseUiState.roomInputs() = BrowseRoomInputs(showsFilters, filtersLabel, showsSort, sorts)
+
+private data class BrowseChipInputs(
+    val showsFilters: Boolean,
+    val filtersLabel: String,
+    val filtersActive: Boolean,
+    val showsSort: Boolean,
+    val shownSort: MediaSort?,
+    val shownDescending: Boolean,
+)
+
+private fun BrowseUiState.chipInputs() = BrowseChipInputs(showsFilters, filtersLabel, filtersActive, showsSort, shownSort, shownDescending)
+
+private data class BrowseGroupingInputs(
+    val grouping: BrowseGrouping,
+    val groupings: List<BrowseGrouping>,
+)
+
+private fun BrowseUiState.groupingInputs() = BrowseGroupingInputs(grouping, groupings)
+
+private fun <R> LibraryBrowseStore.project(select: (BrowseUiState) -> R): Pair<Flow<R>, R> =
+    state.map(select).distinctUntilChanged() to select(state.value)
+
 /** [browse]'s options' room in a fitted header row ([browseOptionsRoom]). */
 @Composable
 private fun browseOptionsRoom(browse: LibraryBrowseStore, compact: Boolean): OptionsRoom {
-    val state by browse.state.collectAsState()
+    // On phones the fitted row reserves two round icon chips regardless of Browse's state: don't subscribe the root
+    // screen to scroll and page updates.
+    if (compact) return browseOptionsRoom(compact = true, filtersLabel = null, sorts = emptyList())
+    val (flow, initial) = remember(browse) { browse.project(BrowseUiState::roomInputs) }
+    val inputs by flow.collectAsState(initial)
+    val sorts = remember(inputs.showsSort, inputs.sorts) {
+        if (inputs.showsSort) inputs.sorts.map { it.title } else emptyList()
+    }
     return browseOptionsRoom(
-        compact,
-        filtersLabel = state.filtersLabel.takeIf { state.showsFilters },
-        sorts = if (state.showsSort) state.sorts.map { it.title } else emptyList(),
+        compact = false,
+        filtersLabel = inputs.filtersLabel.takeIf { inputs.showsFilters },
+        sorts = sorts,
     )
 }
 
@@ -662,6 +702,9 @@ internal fun Modifier.handsFocusBack(shown: Boolean, onEmptied: () -> Unit): Mod
 @Composable
 private fun BrowseTab(browse: LibraryBrowseStore, store: LibrariesScreenStore, focus: LibrariesFocus, appearance: Appearance) {
     val state by browse.state.collectAsState()
+    val cardLookup = remember(state.cards) { { index: Int -> state.cards[index] } }
+    val onOpen = remember(store) { { item: MediaCardUi -> store.open(item.id) } }
+    val onMenu = remember(store) { { item: MediaCardUi -> store.menu(item.id) } }
     Box(Modifier.fillMaxSize()) {
         when {
             state.load == LoadState.ERROR -> ErrorState(state.error.orEmpty(), onRetry = browse::reload)
@@ -678,7 +721,7 @@ private fun BrowseTab(browse: LibraryBrowseStore, store: LibrariesScreenStore, f
                 tab = LibraryTab.BROWSE,
                 focus = focus,
                 total = state.total,
-                card = state::card,
+                card = cardLookup,
                 shape = state.shape,
                 appearance = appearance,
                 letters = state.alphaLetters,
@@ -694,8 +737,8 @@ private fun BrowseTab(browse: LibraryBrowseStore, store: LibrariesScreenStore, f
                 onVisible = browse::visibleRange,
                 onScrolling = browse::setScrolling,
                 onMissing = browse::ensureIndexLoaded,
-                onClick = { store.open(it.id) },
-                onLongClick = { store.menu(it.id) },
+                onClick = onOpen,
+                onLongClick = onMenu,
             )
         }
     }
@@ -711,24 +754,26 @@ private fun BrowseTab(browse: LibraryBrowseStore, store: LibrariesScreenStore, f
  */
 @Composable
 private fun BrowseOptionChips(browse: LibraryBrowseStore, anchored: Boolean, sortLabel: Boolean, filtersLabel: Boolean, onSheet: (LibrarySheet) -> Unit) {
-    val state by browse.state.collectAsState()
-    if (state.showsFilters) {
+    val (flow, initial) = remember(browse) { browse.project(BrowseUiState::chipInputs) }
+    val chips by flow.collectAsState(initial)
+    if (chips.showsFilters) {
+        val label = chips.filtersLabel
         AnchoredChip(
-            state.filtersLabel,
+            label,
             PlezyIcons.FilterAlt,
             "libraries.chip.filters",
             anchored,
-            narrowed = state.filtersActive,
+            narrowed = chips.filtersActive,
             onSheet = { onSheet(LibrarySheet.Filters) },
-            spoken = state.filtersLabel.takeIf { !filtersLabel },
+            spoken = label.takeIf { !filtersLabel },
         ) { close ->
             FiltersMenu(browse, close)
         }
     }
-    if (state.showsSort) {
-        val shown = state.shownSort
-        val sortIcon = shown?.let { if (state.shownDescending) PlezyIcons.ArrowDownward else PlezyIcons.ArrowUpward } ?: PlezyIcons.Sort
-        val spoken = shown?.let { "${T.libraries.sortBy}: ${it.title}, ${if (state.shownDescending) T.libraries.descending else T.libraries.ascending}" } ?: T.libraries.sort
+    if (chips.showsSort) {
+        val shown = chips.shownSort
+        val sortIcon = shown?.let { if (chips.shownDescending) PlezyIcons.ArrowDownward else PlezyIcons.ArrowUpward } ?: PlezyIcons.Sort
+        val spoken = shown?.let { "${T.libraries.sortBy}: ${it.title}, ${if (chips.shownDescending) T.libraries.descending else T.libraries.ascending}" } ?: T.libraries.sort
         AnchoredChip(
             shown?.title ?: T.libraries.sort,
             sortIcon,
@@ -738,6 +783,7 @@ private fun BrowseOptionChips(browse: LibraryBrowseStore, anchored: Boolean, sor
             onSheet = { onSheet(LibrarySheet.Sort) },
             spoken = spoken.takeIf { !sortLabel },
         ) { close ->
+            val state by browse.state.collectAsState()
             SortMenu(state, onPick = { browse.pickSort(it); close() }, onDirection = { browse.pickDirection(it); close() }, onClear = { browse.applySort(null, false); close() })
         }
     }
@@ -747,10 +793,14 @@ private fun BrowseOptionChips(browse: LibraryBrowseStore, anchored: Boolean, sor
 /** Browse's grouping, the type control last among the filters: a [MenuChip] of its icon alone, named for screen readers. Harness name `libraries.chip.grouping`. */
 @Composable
 private fun GroupingChip(browse: LibraryBrowseStore) {
-    val state by browse.state.collectAsState()
+    val (flow, initial) = remember(browse) { browse.project(BrowseUiState::groupingInputs) }
+    val state by flow.collectAsState(initial)
+    val choices = remember(state.groupings, state.grouping) {
+        state.groupings.map { MenuChoice(it.label, it == state.grouping) }
+    }
     MenuChip(
         FilterChip(T.libraries.groupings.title, state.grouping.label, spoken = "${T.libraries.groupings.title}: ${state.grouping.label}"),
-        choices = state.groupings.map { MenuChoice(it.label, it == state.grouping) },
+        choices = choices,
         onPick = { browse.setGrouping(state.groupings[it]) },
         probe = "libraries.chip.grouping",
         leadingIcon = PlezyIcons.Category,
@@ -792,6 +842,8 @@ private fun AnchoredChip(
 @Composable
 private fun PagedTab(tab: LibraryPagedTabStore<*>, libraryTab: LibraryTab, store: LibrariesScreenStore, focus: LibrariesFocus, appearance: Appearance, empty: String) {
     val state by tab.state.collectAsState()
+    val onOpen = remember(store) { { item: MediaCardUi -> store.open(item.id) } }
+    val onMenu = remember(store) { { item: MediaCardUi -> store.menu(item.id) } }
     when (state.load) {
         LoadState.LOADING -> LoadingState()
         LoadState.ERROR -> ErrorState(state.error.orEmpty(), onRetry = tab::reload)
@@ -804,8 +856,8 @@ private fun PagedTab(tab: LibraryPagedTabStore<*>, libraryTab: LibraryTab, store
             shape = state.shape,
             appearance = appearance,
             onMissing = tab::ensureIndexLoaded,
-            onClick = { store.open(it.id) },
-            onLongClick = { store.menu(it.id) },
+            onClick = onOpen,
+            onLongClick = onMenu,
         )
     }
 }
@@ -909,25 +961,32 @@ internal fun PagedItemsGrid(
                         .layoutProbe("libraries.letterFilter"),
                 )
             }
+            val itemCardModifier = remember(focus) {
+                { _: Int, item: MediaCardUi -> Modifier.rememberFocus(focus.memory, itemKey(item.id)) }
+            }
+            val gridModifier = remember(filterLetter, letterFocus) {
+                Modifier
+                    .focusProperties {
+                        onExit = {
+                            if (requestedFocusDirection == FocusDirection.Up && filterLetter != null) letterFocus.requestFocus()
+                        }
+                    }
+                    .focusGroup()
+            }
             Box(Modifier.weight(1f)) {
                 MediaGrid(
                     total,
                     card,
                     shape,
-                    PaddingValues(start = side, end = side + if (bar) ALPHA_BAR_WIDTH + 8.dp else 0.dp, top = dimens.focusReach, bottom = dimens.sectionSpacing),
+                    // The alphabet bar in the side padding: the grid as wide as the screen's content, but past the bar.
+                    PaddingValues(start = side, end = if (bar) maxOf(side, dimens.alphaBarWidth + dimens.alphaBarGap) else side, top = dimens.focusReach, bottom = dimens.sectionSpacing),
                     onClick = onClick,
                     // Up from the first row goes to the letter control wherever the column, else to what lies above.
-                    modifier = Modifier
-                        .focusProperties {
-                            onExit = {
-                                if (requestedFocusDirection == FocusDirection.Up && filterLetter != null) letterFocus.requestFocus()
-                            }
-                        }
-                        .focusGroup(),
+                    modifier = gridModifier,
                     state = gridState,
                     appearance = appearance,
                     list = appearance.viewMode == ViewMode.LIST,
-                    cardModifier = { _, item -> Modifier.rememberFocus(focus.memory, itemKey(item.id)) },
+                    cardModifier = itemCardModifier,
                     onLongClick = onLongClick,
                     onMissing = onMissing,
                     layerMotion = appearance.tv,
@@ -952,7 +1011,7 @@ internal fun PagedItemsGrid(
                 currentLetter,
                 alphaRows,
                 Modifier.align(Alignment.CenterEnd)
-                    .padding(end = side, top = dimens.focusReach)
+                    .padding(end = dimens.alphaBarGap, top = dimens.focusReach)
                     .onFocusChanged { barFocused = it.hasFocus }
                     .focusRequester(focus.alphaBar),
                 onJump = { picked ->

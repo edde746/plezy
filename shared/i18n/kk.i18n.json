@@ -1374,9 +1374,9 @@
     "libraries": "Кітапханалар",
     "downloads": "Жүктеулер",
     "downloadsTab": "Жүктеулер",
-    "more": "Тағы",
     "liveTv": "Тікелей TV",
-    "explore": "Шолу"
+    "explore": "Шолу",
+    "profileMenu": "${name}, профиль мәзірі"
   },
   "explore": {
     "title": "Шолу",

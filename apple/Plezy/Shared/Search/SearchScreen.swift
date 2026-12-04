@@ -304,7 +304,7 @@ private struct SearchPersonRow: View {
             HStack(alignment: .center, spacing: row.ARTWORK_GAP * unit) {
                 ZStack {
                     Palette.surfaceContainerHighest
-                    RemoteImage(artwork: result.image) { failed in
+                    RemoteImage(artwork: result.image, size: CGSize(width: avatar, height: avatar)) { failed in
                         if failed { ArtworkPlaceholder(kind: .person) }
                     }
                 }

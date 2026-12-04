@@ -34,6 +34,10 @@ internal fun readsContent(enabled: Boolean, touchExploration: Boolean, services:
  */
 val LocalKeepsSemantics = staticCompositionLocalOf { false }
 
+/** Whether a long list's semantics are kept ([semanticsForReaders]). */
+@Composable
+internal fun keepsListSemantics(): Boolean = !LocalAppearance.current.tv || LocalKeepsSemantics.current || contentReaderOn()
+
 /**
  * This list's contents left out of the semantics tree on TV while no service reads the content ([contentReaderOn],
  * [LocalKeepsSemantics]): Compose recomputes the tree on each frame a list scrolls whenever any service is enabled,
@@ -41,4 +45,4 @@ val LocalKeepsSemantics = staticCompositionLocalOf { false }
  */
 @Composable
 internal fun Modifier.semanticsForReaders(): Modifier =
-    if (!LocalAppearance.current.tv || LocalKeepsSemantics.current || contentReaderOn()) this else clearAndSetSemantics {}
+    if (keepsListSemantics()) this else clearAndSetSemantics {}

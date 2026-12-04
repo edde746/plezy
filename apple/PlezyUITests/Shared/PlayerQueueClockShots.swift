@@ -218,7 +218,7 @@ final class PlayerQueueClockShots: PlezyUITestCase {
 
     /// The player as it opened: paused with its controls up (shot), then its queue sheet (shot), each with a note.
     private func capturePlayer(_ name: String) {
-        if UIDevice.current.userInterfaceIdiom == .phone { XCUIDevice.shared.orientation = .landscapeLeft }
+        if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
         require("player.video", timeout: 90, "the player")
         if !waitUntil(30, { self.state("firstFrame") == "true" }) { fail("no first frame: \(stateReading)") }
         // The episode plays a few seconds before the pause.
@@ -255,15 +255,18 @@ final class PlayerQueueClockShots: PlezyUITestCase {
         }
     }
 
-    /// A control tapped where it shows, the controls brought up first (they hide on their timer).
+    /// A control tapped where it shows. While the video plays the controls hide on their timer, and a tap as it runs out
+    /// lands on controls going away: they are let go down first and brought up anew, so the tap comes early in the timer.
     private func tapControl(_ id: String) {
         for _ in 0..<3 {
+            if element("player.nowPlaying").label.contains("state=playing") {
+                _ = waitUntil(6) { self.state("controls") == "false" }
+            }
             raiseControls()
             if let frame = try? element(id).snapshot().frame {
                 app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
                 return
             }
-            _ = waitUntil(6) { self.state("controls") == "false" }
         }
         fail("no \(id) to tap: \(stateReading)")
     }

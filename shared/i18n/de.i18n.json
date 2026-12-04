@@ -1374,9 +1374,9 @@
     "libraries": "Mediatheken",
     "downloads": "Downloads",
     "downloadsTab": "Downloads",
-    "more": "Mehr",
     "liveTv": "Live-TV",
-    "explore": "Erkunden"
+    "explore": "Erkunden",
+    "profileMenu": "${name}, Profilmenü"
   },
   "explore": {
     "title": "Erkunden",

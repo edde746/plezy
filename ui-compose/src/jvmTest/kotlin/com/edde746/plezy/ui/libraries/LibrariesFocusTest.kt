@@ -146,16 +146,24 @@ class LibrariesFocusTest {
         onNodeWithText(PICKER).assertIsFocused()
     }
 
-    /** On Recommended Up from the rail's first hub goes to the header control right above the card, from any card along it. */
+    /** On Recommended Up from a card along the rail's first hub goes to the header control right above the card. */
     @Test
     fun upFromRecommendedsRailGoesToTheControlAboveIt() = runComposeUiTest {
         tab = LibraryTab.RECOMMENDED
         libraries()
         onNode(card("Alpha"), useUnmergedTree = true).assertIsFocused()
         repeat(5) { key(Key.DirectionRight) }
-        val card = onNode(isFocused()).fetchSemanticsNode().boundsInRoot
+        // From the sixth card on to the first whose middle lies under a control: a card under the gap between two has
+        // none right above it, and focus search weighs which of them is nearer.
+        var card = onNode(isFocused()).fetchSemanticsNode().boundsInRoot
+        for (step in 0 until 3) {
+            val above = onAllNodes(hasClickAction()).fetchSemanticsNodes().map { it.boundsInRoot }.filter { it.bottom <= card.top }
+            if (above.any { card.center.x in it.left..it.right }) break
+            key(Key.DirectionRight)
+            card = onNode(isFocused()).fetchSemanticsNode().boundsInRoot
+        }
         key(Key.DirectionUp)
-        assertAbove(card, "Up from the rail's sixth card")
+        assertAbove(card, "Up from a card along the rail")
     }
 
     /** Back from a Recommended hub's View All gives focus back to its View All, not to the card focused before it. */

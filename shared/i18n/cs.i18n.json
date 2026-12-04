@@ -1384,9 +1384,9 @@
     "libraries": "Knihovny",
     "downloads": "Stažené",
     "downloadsTab": "Stažené",
-    "more": "Více",
     "liveTv": "Živá TV",
-    "explore": "Prozkoumat"
+    "explore": "Prozkoumat",
+    "profileMenu": "${name}, nabídka profilu"
   },
   "explore": {
     "title": "Prozkoumat",

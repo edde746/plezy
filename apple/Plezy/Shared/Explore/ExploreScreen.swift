@@ -36,7 +36,7 @@ struct ExploreScreen: View {
         if let model {
             let state = model.state.state
             let store = model.store
-            let content = ExploreContent(state: state, tv: app.appearance.state.tv)
+            let content = ExploreContent(state: state, tv: app.appearance.state.tv, buildHubs: state.search == nil)
             page(state: state, store: store, content: content)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .navigationTitle(state.title)
@@ -200,7 +200,7 @@ private struct ExploreContent {
     let error: String?
     let emptyMessage: String
 
-    init(state: ExploreUiState, tv: Bool) {
+    init(state: ExploreUiState, tv: Bool, buildHubs: Bool = true) {
         var rows: [ExploreRow] = []
         var load = LoadState.content
         var error: String?
@@ -217,7 +217,7 @@ private struct ExploreContent {
         }
         let posterPx: Int32 = tv ? 500 : 360
         let backdropPx: Int32 = tv ? 1920 : 1280
-        hubs = rows.map { $0.toHubUi(posterPx: posterPx, backdropPx: backdropPx) }
+        hubs = buildHubs ? rows.map { $0.toHubUi(posterPx: posterPx, backdropPx: backdropPx) } : []
         items = rows.flatMap(\.hub.items)
         self.load = load
         self.error = error

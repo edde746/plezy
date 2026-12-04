@@ -1374,9 +1374,9 @@
     "libraries": "Biblioteker",
     "downloads": "Downloads",
     "downloadsTab": "Downloads",
-    "more": "Mere",
     "liveTv": "Live TV",
-    "explore": "Udforsk"
+    "explore": "Udforsk",
+    "profileMenu": "${name}, profilmenu"
   },
   "explore": {
     "title": "Udforsk",

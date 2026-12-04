@@ -453,8 +453,14 @@ struct DetailEpisodeRow: View {
 
     /// The thumbnail and the texts: the row's button's label.
     private var label: some View {
-        HStack(alignment: .center, spacing: DetailMetrics.rowInset) {
-            EpisodeThumbnail(row: row, size: CGSize(width: thumbnailWidth, height: thumbnailWidth * 9 / 16))
+        let thumbSize = CGSize(width: thumbnailWidth, height: thumbnailWidth * 9 / 16)
+        return HStack(alignment: .center, spacing: DetailMetrics.rowInset) {
+            #if os(iOS)
+            // The thumbnail's room: the layer over the row draws the one thumbnail.
+            Color.clear.frame(width: thumbSize.width, height: thumbSize.height)
+            #else
+            EpisodeThumbnail(row: row, size: thumbSize)
+            #endif
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     if let download = row.download { EpisodeDownloadIcon(download: download) }
@@ -483,13 +489,11 @@ struct DetailEpisodeRow: View {
         }
         .padding(DetailMetrics.rowInset)
         .contentShape(Rectangle())
-                .contentShape(Rectangle())
         #if os(iOS)
-        // The long press's menu lifts the thumbnail alone, the texts left in place: the menu sits on a layer
-        // over the whole row that draws the thumbnail again, since the system hides the view a context menu
-        // is on while it lifts it. Inside the label, so a tap anywhere on the row still plays it.
+        // The long press's menu lifts the thumbnail alone, the texts left in place: the menu sits on a layer over the
+        // whole row that draws the thumbnail. Inside the label, so a tap anywhere on the row still plays it.
         .overlay {
-            EpisodeThumbnail(row: row, size: CGSize(width: thumbnailWidth, height: thumbnailWidth * 9 / 16))
+            EpisodeThumbnail(row: row, size: thumbSize)
                 .padding(DetailMetrics.rowInset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .contentShape(.interaction, Rectangle())
@@ -497,7 +501,7 @@ struct DetailEpisodeRow: View {
                     .contextMenuPreview,
                     LeadingThumbnailShape(
                         inset: DetailMetrics.rowInset,
-                        size: CGSize(width: thumbnailWidth, height: thumbnailWidth * 9 / 16),
+                        size: thumbSize,
                         radius: Radius.small,
                         rightToLeft: layoutDirection == .rightToLeft
                     )
@@ -538,7 +542,7 @@ struct DetailCastRow: View {
     var body: some View {
         ShelfRow(title: T.shared.discover.cast, items: Array(cast.enumerated()), id: \.offset) { entry in
             // The size of the catalog detail's cast portraits.
-            DetailCastCard(member: entry.element, width: dimens.posterWidth * 0.8) {
+            DetailCastCard(member: entry.element, width: dimens.cardWidth(.poster) * 0.8) {
                 if let route = store.castRoute(index: Int32(entry.offset)) { navigate(route) }
             }
             .accessibilityIdentifier("detail.cast.\(entry.offset)")
@@ -882,7 +886,7 @@ struct DetailCastCard: View {
         let width = max(self.width, ceil(wordWidth))
         VStack(alignment: .center, spacing: PosterCard.captionGap) {
             Button(action: action) {
-                RemoteImage(artwork: member.image) { failed in
+                RemoteImage(artwork: member.image, size: CGSize(width: width, height: width)) { failed in
                     if failed { ArtworkPlaceholder(kind: .person) }
                 }
                 .frame(width: width, height: width)

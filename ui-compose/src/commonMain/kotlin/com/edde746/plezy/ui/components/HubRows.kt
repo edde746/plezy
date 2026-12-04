@@ -109,10 +109,10 @@ fun HubRow(
     ) { _, item ->
         PosterCard(
             item,
-            onClick = onCardClick?.let { { it(item) } },
+            onClick = remember(onCardClick, item) { onCardClick?.let { cb -> { cb(item) } } },
             modifier = cardModifier(item),
             shape = hub.shape,
-            onLongClick = onCardLongClick?.let { { it(item) } },
+            onLongClick = remember(onCardLongClick, item) { onCardLongClick?.let { cb -> { cb(item) } } },
         )
     }
 }

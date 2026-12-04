@@ -1374,9 +1374,9 @@
     "libraries": "Kitabxanalar",
     "downloads": "Yükləmələr",
     "downloadsTab": "Yükləmələr",
-    "more": "Daha çox",
     "liveTv": "Canlı TV",
-    "explore": "Kəşf et"
+    "explore": "Kəşf et",
+    "profileMenu": "${name}, profil menyusu"
   },
   "explore": {
     "title": "Kəşf et",

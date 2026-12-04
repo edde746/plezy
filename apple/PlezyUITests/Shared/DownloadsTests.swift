@@ -85,8 +85,8 @@ final class DownloadsTests: PlezyUITestCase {
         let pad = UIDevice.current.userInterfaceIdiom == .pad
         if pad {
             // Landscape, where the kept sidebar sits beside the screen.
-            XCUIDevice.shared.orientation = .landscapeLeft
-            addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+            turn(to: .landscapeLeft)
+            addTeardownBlock { self.turn(to: .portrait) }
         }
         #else
         let pad = true

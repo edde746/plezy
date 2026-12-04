@@ -79,7 +79,7 @@ import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.image.SizedArtwork
 import com.edde746.plezy.ui.navigation.NavigationBackdrop
 import com.edde746.plezy.ui.probe.layoutProbe
-import com.edde746.plezy.ui.theme.LocalPlezyDimens
+import com.edde746.plezy.ui.components.rowCardWidth
 import com.edde746.plezy.ui.theme.PlezyColors
 import kotlinx.coroutines.launch
 import com.edde746.plezy.model.MediaItem
@@ -228,12 +228,11 @@ private const val BACKDROP_FADE = 0.6f
 /** The poster beside the meta line and the summary, with [actions] under both. */
 @Composable
 private fun CollectionHeader(state: CollectionUiState, shape: CardShape, memory: FocusMemory, modifier: Modifier, actions: @Composable () -> Unit) {
-    val dimens = LocalPlezyDimens.current
     Column(modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(
                 Modifier
-                    .width(dimens.cardWidth(shape))
+                    .width(rowCardWidth(shape))
                     .aspectRatio(shape.aspectRatio)
                     .clip(MaterialTheme.shapes.medium)
                     .background(PlezyColors.SurfaceHigh),

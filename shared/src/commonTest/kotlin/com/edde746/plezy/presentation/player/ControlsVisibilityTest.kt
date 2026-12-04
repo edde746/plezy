@@ -147,6 +147,24 @@ class ControlsVisibilityTest {
         assertFalse(state.controlsVisible)
     }
 
+    /**
+     * A finger on a control as the touch timer runs out keeps the controls up until it lifts, so the tap acts on the
+     * button it went down on; the timer starts over from the lift.
+     */
+    @Test
+    fun aFingerOnTheControlsHoldsThemPastTheTimerUntilItLifts() = playerTest(InputProfile.TOUCH) {
+        playing()
+        advance(4900.milliseconds)
+        input(InputEvent.PointerDown(pointer = 1))
+        advance(2.seconds)
+        assertTrue(state.controlsVisible)
+        input(InputEvent.PointerUp(pointer = 1))
+        advance(4900.milliseconds)
+        assertTrue(state.controlsVisible)
+        advance(200.milliseconds)
+        assertFalse(state.controlsVisible)
+    }
+
     /** The content strip keeps the controls up, and goes with them when the pointer leaving the player hides them. */
     @Test
     fun theContentStripGoesWithTheControls() = playerTest(preferences = PlayerChoices(playerNavigation = true)) {

@@ -194,9 +194,11 @@ private struct DetailParts {
     func headline(centred: Bool, logoWidth: CGFloat) -> some View {
         VStack(alignment: centred ? .center : .leading, spacing: 20) {
             if hero.backdrops.isEmpty, let poster = hero.poster {
-                RemoteImage(artwork: poster)
+                let posterWidth: CGFloat = centred ? 120 : 160
+                let posterSize = CGSize(width: posterWidth, height: posterWidth * 1.5)
+                RemoteImage(artwork: poster, size: posterSize) { _ in EmptyView() }
                     .background(Palette.surfaceContainerHigh)
-                    .frame(width: centred ? 120 : 160, height: (centred ? 120 : 160) * 1.5)
+                    .frame(width: posterSize.width, height: posterSize.height)
                     .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
                     .accessibilityHidden(true)
             }

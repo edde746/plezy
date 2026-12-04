@@ -1369,9 +1369,9 @@
     "libraries": "媒体库",
     "downloads": "下载",
     "downloadsTab": "下载",
-    "more": "更多",
     "liveTv": "直播电视",
-    "explore": "探索"
+    "explore": "探索",
+    "profileMenu": "${name}，个人资料菜单"
   },
   "explore": {
     "title": "探索",

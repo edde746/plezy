@@ -85,13 +85,14 @@ import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
-import com.edde746.plezy.ui.adaptive.NavigationKind
 import com.edde746.plezy.ui.adaptive.WidthClass
 import com.edde746.plezy.ui.components.CyclingBackdrop
 import com.edde746.plezy.ui.components.EmptyState
 import com.edde746.plezy.ui.components.ErrorState
 import com.edde746.plezy.ui.components.HubRow
+import com.edde746.plezy.ui.components.LocalCardText
 import com.edde746.plezy.ui.components.LoadingShelf
+import com.edde746.plezy.ui.components.rememberCardText
 import com.edde746.plezy.ui.components.PlezyChip
 import com.edde746.plezy.ui.components.PlezySheet
 import com.edde746.plezy.ui.components.SheetOption
@@ -211,7 +212,7 @@ internal fun HomeContent(
     var keyed by rememberSaveable { mutableStateOf(false) }
     val continueWatching = state.continueWatching
     val hubs = state.hubs
-    val shelves = listOfNotNull(continueWatching) + hubs
+    val shelves = remember(continueWatching, hubs) { listOfNotNull(continueWatching) + hubs }
     val currentShelves by rememberUpdatedState(shelves)
     val firstCard = shelves.firstOrNull()?.let(::firstKey)
     val loading = state.load == LoadState.LOADING
@@ -228,10 +229,12 @@ internal fun HomeContent(
         val navigation = rememberShelfNavigation(list)
         val platformScroll = LocalBringIntoViewSpec.current
         val stayInView = remember(platformScroll) { StayInViewSpec(platformScroll) }
-        val keys = buildList {
-            if (continueWatching != null || loading) add(CONTINUE_WATCHING)
-            add(SHORTCUTS)
-            hubs.forEach { add(it.id) }
+        val keys = remember(continueWatching, loading, hubs) {
+            buildList {
+                if (continueWatching != null || loading) add(CONTINUE_WATCHING)
+                add(SHORTCUTS)
+                hubs.forEach { add(it.id) }
+            }
         }
         KeepAtTop(list, keys.first(), memory, firstCard) { key -> keys.indexOf(key).takeIf { it >= 0 } }
         val cardModifier = @Composable { hub: HubUi, card: MediaCardUi ->
@@ -256,8 +259,9 @@ internal fun HomeContent(
         }
         // Focus moving to a shelf or the shortcuts wholly in view scrolls the list nowhere (a TV's pivot would push
         // Continue Watching half off the top for the chips under it); one partly out of view comes in as the platform
-        // scrolls it. The rows inside keep the platform's own scrolling.
-        CompositionLocalProvider(LocalBringIntoViewSpec provides stayInView) {
+        // scrolls it. The rows inside keep the platform's own scrolling. All shelves share one CardText measurer.
+        val cardText = rememberCardText()
+        CompositionLocalProvider(LocalBringIntoViewSpec provides stayInView, LocalCardText provides cardText) {
             TouchPullToRefresh(refreshing, actions.refresh, Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = list,
@@ -469,7 +473,7 @@ private class BackdropArtwork(private val background: Color, private val rtl: Bo
  * after Home opens), its height kept until then: chips arriving one by one (Live TV before the others, the libraries)
  * would push the row's chips along.
  * Harness names: `home.refresh`, `home.liveTv`, `home.watchTogether`, `home.downloads`, `home.serverTasks`,
- * `home.userMenu`, `home.library.<index>`.
+ * `home.library.<index>`.
  */
 @Composable
 private fun HomeShortcuts(
@@ -496,12 +500,7 @@ private fun HomeShortcuts(
         shell.liveTv -> "liveTv"
         else -> "watchTogether"
     }
-    val order = homeShortcutOrder(
-        tv = layout.formFactor == FormFactor.TV,
-        liveTv = shell.liveTv,
-        downloads = app.downloads != null,
-        bar = layout.navigation == NavigationKind.BAR,
-    )
+    val order = homeShortcutOrder(tv = layout.formFactor == FormFactor.TV, liveTv = shell.liveTv, downloads = app.downloads != null)
     ShortcutRow(memory, shortcutKey(first), below, modifier) {
         for (shortcut in order) when (shortcut) {
             HomeShortcut.LIVE_TV -> item(key = "liveTv") {
@@ -522,28 +521,26 @@ private fun HomeShortcuts(
             HomeShortcut.REFRESH -> item(key = "refresh") {
                 PlezyChip(T.common.refresh, false, actions.refresh, Modifier.rememberFocus(memory, shortcutKey("refresh")).layoutProbe("home.refresh"), leadingIcon = PlezyIcons.Refresh)
             }
-            HomeShortcut.USER_MENU -> item(key = "userMenu") { UserMenuAction(app, Modifier.rememberFocus(memory, shortcutKey("userMenu"))) }
         }
     }
 }
 
 /** A place in Home's shortcut row; [LIBRARIES] stands for a chip per visible library. */
-internal enum class HomeShortcut { LIVE_TV, WATCH_TOGETHER, LIBRARIES, DOWNLOADS, SERVER_TASKS, REFRESH, USER_MENU }
+internal enum class HomeShortcut { LIVE_TV, WATCH_TOGETHER, LIBRARIES, DOWNLOADS, SERVER_TASKS, REFRESH }
 
 /**
  * Home's shortcut row, in order: Live TV while a server has it (pushed over Home), Watch Together (its participant
  * count), the libraries, the downloads (Libraries' section) where the device keeps them ([downloads]), Server Tasks (which
- * shows off phones and tablets), Refresh on [tv] (a pull refreshes on touch, Ctrl+R everywhere) and, on a phone's [bar]
- * layout, which has no profile button, the user menu.
+ * shows off phones and tablets) and Refresh on [tv] (a pull refreshes on touch, Ctrl+R everywhere). The profile menu is
+ * the navigation's: the rail's avatar, a phone bar's profile item.
  */
-internal fun homeShortcutOrder(tv: Boolean, liveTv: Boolean, downloads: Boolean, bar: Boolean): List<HomeShortcut> = buildList {
+internal fun homeShortcutOrder(tv: Boolean, liveTv: Boolean, downloads: Boolean): List<HomeShortcut> = buildList {
     if (liveTv) add(HomeShortcut.LIVE_TV)
     add(HomeShortcut.WATCH_TOGETHER)
     add(HomeShortcut.LIBRARIES)
     if (downloads) add(HomeShortcut.DOWNLOADS)
     add(HomeShortcut.SERVER_TASKS)
     if (tv) add(HomeShortcut.REFRESH)
-    if (bar) add(HomeShortcut.USER_MENU)
 }
 
 /**

@@ -1369,9 +1369,9 @@
     "libraries": "ライブラリ",
     "downloads": "ダウンロード",
     "downloadsTab": "ダウンロード",
-    "more": "その他",
     "liveTv": "ライブTV",
-    "explore": "見つける"
+    "explore": "見つける",
+    "profileMenu": "${name}、プロフィールメニュー"
   },
   "explore": {
     "title": "見つける",

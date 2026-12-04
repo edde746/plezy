@@ -1374,9 +1374,9 @@
     "libraries": "Könyvtárak",
     "downloads": "Letöltések",
     "downloadsTab": "Letöltések",
-    "more": "Továbbiak",
     "liveTv": "Élő TV",
-    "explore": "Böngészés"
+    "explore": "Böngészés",
+    "profileMenu": "${name}, profilmenü"
   },
   "explore": {
     "title": "Böngészés",

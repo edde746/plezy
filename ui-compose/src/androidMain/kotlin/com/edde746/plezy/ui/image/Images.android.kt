@@ -27,7 +27,10 @@ internal actual fun ComponentRegistry.Builder.addDecoders() = Unit
 internal actual fun ImageLoader.Builder.tierBitmaps(reduced: Boolean): ImageLoader.Builder = if (reduced) allowHardware(false) else this
 
 internal actual fun argbBitmap(pixels: IntArray, width: Int, height: Int): Bitmap =
-    android.graphics.Bitmap.createBitmap(pixels, width, height, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap().toCoilBitmap()
+    argbImageBitmap(pixels, width, height).toCoilBitmap()
+
+internal actual fun argbImageBitmap(pixels: IntArray, width: Int, height: Int): ImageBitmap =
+    android.graphics.Bitmap.createBitmap(pixels, width, height, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
 
 internal actual val coil3.Image.opaque: Boolean
     get() = (this as? BitmapImage)?.bitmap?.hasAlpha() == false

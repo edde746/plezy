@@ -15,10 +15,18 @@ class PlezyUITestCase: XCTestCase {
 
     #if os(iOS)
     /// Starts every test with the device upright: the simulator keeps the orientation a test turned it to (the player's
-    /// landscape on a phone, an iPad's wide layout) into the tests after it, in its run and the next.
+    /// landscape on a phone, an iPad's wide layout) into the tests after it, in its run and the next. On iPad without
+    /// XCUIDevice's wait for the apps in front (`turnWithoutWaiting`): the last test's app is still there, and the
+    /// animation its turns can leave counted as running made the wait last 60 s. This test's launch replaces that app.
     nonisolated override func setUp() {
         super.setUp()
-        MainActor.assumeIsolated { XCUIDevice.shared.orientation = .portrait }
+        MainActor.assumeIsolated {
+            if UIDevice.current.userInterfaceIdiom != .pad {
+                XCUIDevice.shared.orientation = .portrait
+            } else if let problem = Self.turnWithoutWaiting(.portrait) {
+                XCTFail(problem)
+            }
+        }
     }
     #elseif os(macOS)
     /// The crash alerts closed as they came up during the running test (`closeCrashAlertsMidTest`).
@@ -170,14 +178,77 @@ class PlezyUITestCase: XCTestCase {
     /// the player's cover comes up, and makes SwiftUI give each of the floating tab bar's tabs its accessibility label
     /// and identifier, for each of which the bar rebuilds its items with an animation. The cover, done meanwhile, takes
     /// the bar out of the window, and those animations never end: nothing moves and the app's main thread is idle, but
-    /// XCTest counts them as running and waited 60 s for them before each action. A launch's tests wait for what they
-    /// need themselves.
-    private func waitForAnimations(_ wait: Bool) {
+    /// XCTest counts them as running and waited 60 s for them before each action. Off too once a long press has opened a
+    /// context menu on a row the list also drags (Manage libraries' rows on iPad): the press lifts the row for a drag
+    /// first, and the menu taking over leaves UIKit's lift animator paused (`_UIDragSourceLiftEffect`, its animations on
+    /// a view of no size outside the window's bounds) until the next touch, which XCTest counts as an animation running.
+    /// And off once the iPad has turned (`turn(to:)`): in the turn's animations, now and then one gets
+    /// `animationDidStart:` twice and `animationDidStop:finished:` once (a scroll edge effect's, the floating tab bar's,
+    /// the sidebar's scroll indicator's, a different one each time), so XCTest counts one animation running for good
+    /// though none is. The keyboard's coming up on iPad does the same now and then (a scrolled screen's scroll edge
+    /// effect's, the keyboard's own placeholder view's), so it's off too once a tab that shows the keyboard is picked
+    /// (Search, in ShellChromeTests). Each test launches the app anew, so this lasts the test. A launch's tests wait for
+    /// what they need themselves.
+    func waitForAnimations(_ wait: Bool) {
         let setter = NSSelectorFromString("setIdleAnimationWaitEnabled:")
         guard app.responds(to: setter) else {
             return fail("XCUIApplication has no idleAnimationWaitEnabled any more: iPad's player launches wait 60 s per action")
         }
         app.setValue(wait, forKey: "idleAnimationWaitEnabled")
+    }
+
+    /// The app's window as wide as the screen: its first window can be an empty one (the iPad's is 0 × 0).
+    var screenFrame: CGRect {
+        app.windows.allElementsBoundByIndex.map(\.frame).max { $0.width < $1.width } ?? .zero
+    }
+
+    /// Turns the device to `orientation`. On iPad XCTest no longer waits for the app's animations after it
+    /// (`waitForAnimations`), and the turn goes without the wait XCUIDevice's own turn ends with (`turnWithoutWaiting`):
+    /// instead the app's window takes the orientation's shape and the turn's animation (0.4 s) gets its time. A window
+    /// held to its orientation (the player's rotation lock) keeps its shape, which the test checks where it matters.
+    func turn(to orientation: UIDeviceOrientation) {
+        guard UIDevice.current.userInterfaceIdiom == .pad else {
+            XCUIDevice.shared.orientation = orientation
+            return
+        }
+        waitForAnimations(false)
+        if let problem = Self.turnWithoutWaiting(orientation) { return fail(problem) }
+        guard app.state == .runningForeground, orientation.isPortrait || orientation.isLandscape else { return }
+        _ = waitUntil(3) { (self.screenFrame.width > self.screenFrame.height) == orientation.isLandscape }
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// Turns the device to `orientation` as XCUIDevice does, through XCTest's daemon (`deviceEventAndStateInterface`'s
+    /// `updateDeviceOrientation:completion:`), but without the wait XCUIDevice's turn ends with: for every app in front
+    /// to go idle with its animations ended, whatever their `idleAnimationWaitEnabled`, so the animation an iPad's turn
+    /// can leave counted as running (`waitForAnimations`) made the test's next turn, or the next test's `setUp`, wait 60
+    /// s. What went wrong, or nil.
+    static func turnWithoutWaiting(_ orientation: UIDeviceOrientation) -> String? {
+        let device = XCUIDevice.shared
+        let getter = NSSelectorFromString("deviceEventAndStateInterface")
+        let update = NSSelectorFromString("updateDeviceOrientation:completion:")
+        guard device.responds(to: getter), let interface = device.perform(getter)?.takeUnretainedValue() as? NSObject,
+              interface.responds(to: update) else {
+            return "XCUIDevice has no deviceEventAndStateInterface's updateDeviceOrientation:completion: any more: "
+                + "an iPad's turns wait 60 s"
+        }
+        typealias Completion = @Sendable @convention(block) (Bool, NSError?) -> Void
+        typealias Update = @convention(c) (NSObject, Selector, Int, @escaping Completion) -> Void
+        let done = XCTestExpectation(description: "the device turned")
+        let outcome = TurnOutcome()
+        let call = unsafeBitCast(interface.method(for: update), to: Update.self)
+        call(interface, update, orientation.rawValue) { turned, error in
+            if !turned { outcome.error = error ?? NSError(domain: "turn", code: 0) }
+            done.fulfill()
+        }
+        guard XCTWaiter().wait(for: [done], timeout: 30) == .completed else { return "the device never turned" }
+        return outcome.error.map { "the device didn't turn: \($0)" }
+    }
+
+    /// What XCTest's daemon answered a turn (`turnWithoutWaiting`), set on the queue it answers on before the waiter
+    /// reads it.
+    private final class TurnOutcome: @unchecked Sendable {
+        var error: NSError?
     }
     #endif
 
@@ -360,28 +431,84 @@ class PlezyUITestCase: XCTestCase {
     /// reaches the content.
     var besideVerticalBar: CGRect {
         let window = app.windows.firstMatch.frame
-        let home = element("nav.home").frame, settings = element("nav.settings").frame
-        guard element("nav.home").exists, element("nav.settings").exists, abs(home.midX - settings.midX) < 1 else { return window }
-        let bar = home.union(settings)
+        guard element("nav.home").exists, element(lastTab).exists else { return window }
+        let home = element("nav.home").frame, last = element(lastTab).frame
+        guard abs(home.midX - last.midX) < 1 else { return window }
+        let bar = home.union(last)
         return bar.midX > window.midX
             ? CGRect(x: window.minX, y: window.minY, width: bar.minX - window.minX, height: window.height)
             : CGRect(x: bar.maxX, y: window.minY, width: window.maxX - bar.maxX, height: window.height)
     }
 
+    /// The identifier of the tabs' last destination: Settings', on iPhone the running profile's tab and on the Mac the
+    /// sidebar's profile, whose menus hold Settings.
+    var lastTab: String {
+        #if os(macOS)
+        return "nav.profile"
+        #else
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .phone { return "nav.profile" }
+        #endif
+        return "nav.settings"
+        #endif
+    }
+
+    #if os(macOS)
+    /// Settings picked in the chrome: the sidebar's running profile's menu's entry `label` (Settings' name in the
+    /// language the app runs in), the sidebar having no Settings row. AppKit's open menu isn't in the accessibility tree:
+    /// the entry is picked by typing its title, as its menus take.
+    func pickSettings(_ label: String = "Settings") {
+        require("nav.profile", "the sidebar's profile").click()
+        sleep(1)
+        app.typeText(label)
+        app.typeKey(.return, modifierFlags: [])
+    }
+    #endif
+
     #if os(iOS)
+    /// Settings picked in the chrome: its tab, on iPhone the profile tab's menu's entry `label` (Settings' name in the
+    /// language the app runs in).
+    func pickSettings(_ label: String = "Settings") {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return revealTab("nav.settings").tap() }
+        require("nav.profile", "the profile's tab").tap()
+        let entry = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier == ''", label)).firstMatch
+        if !entry.exists(within: 5) { return fail("the profile menu has no entry '\(label)'") }
+        entry.tap()
+    }
+
+    /// The chrome's tab `id` (`nav.home`), shown whole where a tap reaches it. iPad's floating tab bar scrolls when its
+    /// tabs don't fit (Explore's or a picked library's tab with the others), past its ends a Previous Page or Next Page
+    /// button: these page it until the tab shows clear of both.
+    func revealTab(_ id: String) -> XCUIElement {
+        let tab = element(id)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let pages = ["Previous Page", "Next Page"].map {
+                app.buttons.matching(NSPredicate(format: "label == %@ AND identifier == ''", $0)).firstMatch
+            }
+            let whole = { tab.exists && tab.isHittable && !pages.contains { $0.exists && $0.frame.intersects(tab.frame) } }
+            for page in pages {
+                for _ in 0..<4 where !whole() && page.exists && page.isHittable {
+                    page.tap()
+                    _ = waitUntil(2, whole)
+                }
+            }
+        }
+        return require(id, "the chrome's \(id)")
+    }
+
     /// The top of the floating tab bar: its Home button's top edge.
     func tabBarTop() -> CGFloat {
         require("nav.home", "the tab bar").frame.minY
     }
 
-    /// Skips unless the app lays its tabs out as a bar along the foot of the window (Home and Settings side by side in
-    /// its lower half), the premise of the floating tab bar's checks: a vertical rail (iPhone Duo) has no foot to clear.
+    /// Skips unless the app lays its tabs out as a bar along the foot of the window (Home and the last tab side by side
+    /// in its lower half), the premise of the floating tab bar's checks: a vertical rail (iPhone Duo) has no foot to clear.
     func requireBottomTabBar() throws {
         let home = require("nav.home", "the tab bar").frame
-        let settings = require("nav.settings", "the tab bar's Settings").frame
+        let last = require(lastTab, "the tab bar's last tab").frame
         let window = app.windows.firstMatch.frame
-        if abs(home.midY - settings.midY) > home.height / 2 || home.midY < window.midY {
-            throw XCTSkip("the tabs aren't a bar at the window's foot (Home at \(home), Settings at \(settings))")
+        if abs(home.midY - last.midY) > home.height / 2 || home.midY < window.midY {
+            throw XCTSkip("the tabs aren't a bar at the window's foot (Home at \(home), the last tab at \(last))")
         }
     }
 

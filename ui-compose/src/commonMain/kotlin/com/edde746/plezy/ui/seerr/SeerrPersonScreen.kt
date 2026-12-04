@@ -20,7 +20,7 @@ import com.edde746.plezy.ui.detail.firstCardKey
 import com.edde746.plezy.ui.focus.RestoreFocus
 import com.edde746.plezy.ui.focus.rememberFocusMemory
 import com.edde746.plezy.ui.probe.layoutProbe
-import com.edde746.plezy.ui.theme.LocalPlezyDimens
+import com.edde746.plezy.ui.components.rowCardWidth
 
 /** What the Seerr person page asks of its store and the app. */
 class SeerrPersonIntents(
@@ -57,7 +57,7 @@ fun SeerrPersonScreen(app: AppSession, route: Route.SeerrPerson, modifier: Modif
 fun SeerrPersonContent(state: SeerrPersonUiState, intents: SeerrPersonIntents, modifier: Modifier = Modifier) {
     val memory = rememberFocusMemory()
     val gridState = rememberLazyGridState()
-    val posterPx = with(LocalDensity.current) { LocalPlezyDimens.current.cardWidth(CardShape.POSTER).roundToPx() }
+    val posterPx = with(LocalDensity.current) { rowCardWidth(CardShape.POSTER).roundToPx() }
     val grid = remember(state, posterPx) { state.grid(posterPx) }
     PagedGridScreen(
         state.name,

@@ -39,6 +39,7 @@ enum MemoryWarnings {
             .merging(MemoryPressure.companion.currentPlayback()) { $1 }
         _ = pressure.onPressure(before: before) {
             ArtworkPipeline.images.removeAll()
+            LastMade.removeAll()
             return ArtworkPipeline.pressureData(after: true)
         }
     }

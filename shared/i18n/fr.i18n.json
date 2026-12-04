@@ -1374,9 +1374,9 @@
     "libraries": "Bibliothèques",
     "downloads": "Téléchargements",
     "downloadsTab": "Téléchargés",
-    "more": "Plus",
     "liveTv": "TV en direct",
-    "explore": "Explorer"
+    "explore": "Explorer",
+    "profileMenu": "${name}, menu du profil"
   },
   "explore": {
     "title": "Explorer",

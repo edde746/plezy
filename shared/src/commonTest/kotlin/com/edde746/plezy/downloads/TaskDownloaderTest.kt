@@ -7,6 +7,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import com.edde746.plezy.playback.resolve.lcgBytes
 import kotlinx.coroutines.launch
+import kotlinx.io.IOException
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -18,6 +19,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
 /** The background downloader's rules over a scripted transport (and the real one over a mock server). */
@@ -96,13 +98,14 @@ class TaskDownloaderTest {
         h.fakeTransport.finish("film", TransferResult.Http(503))
         h.advance(4.seconds)
         assertEquals(3, h.fakeTransport.started.size, "the second retry waits 4 s")
-        h.fakeTransport.finish("film", TransferResult.Network("Reset"))
+        h.fakeTransport.finish("film", TransferResult.Http(503))
         h.advance(60.seconds)
 
         assertEquals(3, h.fakeTransport.started.size, "no retries left")
         val failed = h.callbacks.statuses.last()
         assertEquals(TaskStatus.FAILED, failed.status)
-        assertIs<TaskException.Connection>(failed.exception)
+        assertIs<TaskException.HttpResponse>(failed.exception)
+        assertEquals(50_000L, SystemFileSystem.metadataOrNull(h.temp("film"))?.size, "the bytes stay for a retry")
         assertEquals(
             listOf(
                 TaskStatus.ENQUEUED, TaskStatus.RUNNING, TaskStatus.WAITING_TO_RETRY, TaskStatus.ENQUEUED, TaskStatus.RUNNING,
@@ -110,6 +113,132 @@ class TaskDownloaderTest {
             ),
             h.callbacks.statusesOf("film"),
         )
+    }
+
+    @Test
+    fun aServerWhoseNameStopsResolvingMakesTheTaskWaitWithItsBytesThenResumeWithRange() = downloadsTest(fake = false) { h ->
+        var resolves = true
+        var answered = 0
+        h.routes["cdn.example"] = { request ->
+            if (!resolves) throw UnresolvedAddressException()
+            // The first answer breaks off after a third of the file.
+            if (answered++ == 0) {
+                respond(
+                    bytes.copyOf(100_000),
+                    HttpStatusCode.PartialContent,
+                    headers(HttpHeaders.ContentRange to "bytes 0-${size - 1}/$size", HttpHeaders.ETag to "\"v1\""),
+                )
+            } else {
+                serveVideo(request, bytes)
+            }
+        }
+        val downloader = h.start()
+        val task = task(retries = 2)
+        downloader.enqueue(task)
+        h.settle()
+        resolves = false
+        h.advance(2.seconds)
+        h.advance(4.seconds)
+
+        assertEquals(3, h.transferRequests().size, "the first answer and both retries")
+        assertEquals(TaskStatus.ENQUEUED, h.callbacks.statuses.last().status)
+        assertTrue(TaskStatus.FAILED !in h.callbacks.statusesOf("film"))
+        assertEquals(100_000L, SystemFileSystem.metadataOrNull(h.temp("film"))?.size)
+        assertEquals(false to false, h.platform.active.last(), "waiting for its server isn't under way")
+        assertTrue(downloader.waitingForNetwork(), "Android's worker ends asking to run again")
+        h.advance(1.hours)
+        assertEquals(3, h.transferRequests().size, "it waits without spinning")
+
+        resolves = true
+        downloader.retryUnreachable()
+        h.settle()
+
+        val resumed = h.transferRequests().last()
+        assertEquals("bytes=100000-", resumed.headers[HttpHeaders.Range])
+        assertEquals("\"v1\"", resumed.headers[HttpHeaders.IfRange])
+        assertEquals(TaskStatus.COMPLETE, h.callbacks.statuses.last().status)
+        assertContentEquals(bytes, read(Path(downloader.filePath(task))))
+    }
+
+    @Test
+    fun aTaskWaitingForItsServerTriesAgainWhenTheNetworkChangesAndPausesKeepingItsBytes() = downloadsTest { h ->
+        val downloader = h.start()
+        val task = task(retries = 0)
+        downloader.enqueue(task)
+        h.settle()
+        writePart(h.fakeTransport.started.single(), 50_000)
+        h.fakeTransport.listener?.onResponse("film", "\"e1\"")
+        h.fakeTransport.progress("film", 50_000, size)
+        h.settle()
+        h.fakeTransport.finish("film", TransferResult.Network("UnknownHostException"))
+        h.settle()
+        assertEquals(TaskStatus.ENQUEUED, h.callbacks.statuses.last().status)
+        assertEquals(1, h.fakeTransport.started.size)
+
+        h.network(online = true, metered = true)
+
+        assertEquals(2, h.fakeTransport.started.size)
+        assertEquals(50_000L, h.fakeTransport.started.last().offset)
+        h.fakeTransport.finish("film", TransferResult.Network("UnknownHostException"))
+        h.settle()
+
+        assertTrue(downloader.pause(task))
+        assertEquals(TaskStatus.PAUSED, h.callbacks.statuses.last().status)
+        assertEquals(50_000L, SystemFileSystem.metadataOrNull(h.temp("film"))?.size)
+        assertTrue(downloader.resume(task))
+        h.settle()
+        assertEquals(3, h.fakeTransport.started.size)
+        assertEquals(50_000L, h.fakeTransport.started.last().offset)
+        assertEquals("\"e1\"", h.fakeTransport.started.last().validator)
+    }
+
+    @Test
+    fun aFailedTaskEnqueuedAgainContinuesFromTheBytesItKeptWithRange() = downloadsTest(fake = false) { h ->
+        var answered = 0
+        h.routes["cdn.example"] = { request ->
+            when (answered++) {
+                0 -> respond(
+                    bytes.copyOf(100_000),
+                    HttpStatusCode.PartialContent,
+                    headers(HttpHeaders.ContentRange to "bytes 0-${size - 1}/$size", HttpHeaders.ETag to "\"v1\""),
+                )
+                1 -> respond("", HttpStatusCode.ServiceUnavailable)
+                else -> serveVideo(request, bytes)
+            }
+        }
+        val downloader = h.start()
+        val task = task(retries = 1)
+        downloader.enqueue(task)
+        h.settle()
+        h.advance(2.seconds)
+        assertEquals(TaskStatus.FAILED, h.callbacks.statuses.last().status)
+        assertEquals(0, downloader.cleanUpOrphanedTempFiles())
+        assertEquals(100_000L, SystemFileSystem.metadataOrNull(h.temp("film"))?.size)
+
+        assertTrue(downloader.enqueue(task))
+        h.settle()
+
+        val resumed = h.transferRequests().last()
+        assertEquals("bytes=100000-", resumed.headers[HttpHeaders.Range])
+        assertEquals("\"v1\"", resumed.headers[HttpHeaders.IfRange])
+        assertEquals(TaskStatus.COMPLETE, h.callbacks.statuses.last().status)
+        assertContentEquals(bytes, read(Path(downloader.filePath(task))))
+    }
+
+    @Test
+    fun deletingAFailedTasksRecordDeletesTheBytesItKept() = downloadsTest { h ->
+        val downloader = h.start()
+        downloader.enqueue(task(retries = 0))
+        h.settle()
+        writePart(h.fakeTransport.started.single(), 1000)
+        h.fakeTransport.finish("film", TransferResult.Http(503))
+        h.settle()
+        assertTrue(SystemFileSystem.exists(h.temp("film")))
+
+        downloader.deleteRecord("film")
+
+        assertFalse(SystemFileSystem.exists(h.temp("film")))
+        assertTrue(downloader.allRecords().isEmpty())
     }
 
     @Test
@@ -597,3 +726,6 @@ class TaskDownloaderTest {
         assertEquals("/", downloader.baseDirectoryPath(BaseDirectory.ROOT))
     }
 }
+
+/** A host name that doesn't resolve, as the JVM's socket layer reports it. */
+private class UnresolvedAddressException : IOException()

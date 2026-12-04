@@ -1384,9 +1384,9 @@
     "libraries": "Biblioteki",
     "downloads": "Pobrania",
     "downloadsTab": "Pobrania",
-    "more": "Więcej",
     "liveTv": "TV na żywo",
-    "explore": "Przeglądaj"
+    "explore": "Przeglądaj",
+    "profileMenu": "${name}, menu profilu"
   },
   "explore": {
     "title": "Przeglądaj",
