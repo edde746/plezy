@@ -33,6 +33,7 @@ struct PlayerSheets: ViewModifier {
                         .disabled(chapter.command == nil)
                     }
                 }
+                .overVideo()
             }
             .appSheet(isPresented: store.menuPresentation(.queue, shown: state.menu == .queue && !state.queue.isEmpty), id: "player.queue.sheet", size: .list) {
                 let state = playback.state.state
@@ -52,18 +53,19 @@ struct PlayerSheets: ViewModifier {
                         }
                     }
                 }
+                .overVideo()
             }
             .appSheet(isPresented: store.menuPresentation(.subtitleSearch, shown: state.menu == .subtitleSearch && state.subtitleSearch != nil)) {
                 if let search = playback.state.state.subtitleSearch {
-                    SubtitleSearchForm(search: search, store: store)
+                    SubtitleSearchForm(search: search, store: store).overVideo()
                 }
             }
             .appSheet(isPresented: store.menuPresentation(.fileInfo, shown: state.menu == .fileInfo), id: "player.fileInfo.sheet", size: .panel) {
-                FileInfoPage(state: playback.state.state, store: store)
+                FileInfoPage(state: playback.state.state, store: store).overVideo()
             }
             // The watch-together session sheet (`PlayerMenu.watchTogether`), from the room pill or the options.
             .appSheet(isPresented: store.menuPresentation(.watchTogether, shown: state.menu == .watchTogether && state.watch != nil), size: .player) {
-                if let watch = playback.state.state.watch { WatchSessionSheet(watch: watch, store: store) }
+                if let watch = playback.state.state.watch { WatchSessionSheet(watch: watch, store: store).overVideo() }
             }
             .modifier(ShaderPromptsPresenter(prompts: prompts, store: store))
     }
@@ -73,6 +75,19 @@ extension View {
     /// The player's sheets over it (`PlayerSheets`).
     func playerSheets(playback: PlayerModel, prompts: ShaderPrompts) -> some View {
         modifier(PlayerSheets(playback: playback, prompts: prompts))
+    }
+}
+
+extension View {
+    /// A sheet over the video in the player's dark appearance whatever the app's theme, as the player's menus and
+    /// popovers are (`PlayerScreen`'s colour scheme): a light theme's white sheet glared over the picture. iOS: the
+    /// sheet's own presentation takes it; the Mac's sheets keep the window's appearance.
+    fileprivate func overVideo() -> some View {
+        #if os(iOS)
+        preferredColorScheme(.dark)
+        #else
+        self
+        #endif
     }
 }
 
