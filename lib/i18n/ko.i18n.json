@@ -383,6 +383,8 @@
     "downloadLocationReset": "다운로드 위치가 기본값으로 재설정되었습니다",
     "downloadLocationInvalid": "선택한 폴더에 쓰기 권한이 없습니다",
     "downloadLocationPickerUnavailable": "이 기기에서는 폴더를 선택할 수 없습니다",
+    "downloadStorageInternal": "",
+    "downloadStorageExternal": "",
     "downloadOnWifiOnly": "Wi-Fi 연결 시에만 다운로드",
     "downloadOnWifiOnlyDescription": "셀룰러 데이터 사용 중에는 다운로드하지 않습니다",
     "autoRemoveWatchedDownloads": "시청한 다운로드 항목 자동 삭제",

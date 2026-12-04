@@ -383,6 +383,8 @@
     "downloadLocationReset": "Место загрузки сброшено по умолчанию",
     "downloadLocationInvalid": "Выбранная папка недоступна для записи",
     "downloadLocationPickerUnavailable": "Выбор папки недоступен на этом устройстве",
+    "downloadStorageInternal": "",
+    "downloadStorageExternal": "",
     "downloadOnWifiOnly": "Загружать только по Wi-Fi",
     "downloadOnWifiOnlyDescription": "Запретить загрузку по мобильным данным",
     "autoRemoveWatchedDownloads": "Автоудаление просмотренных загрузок",

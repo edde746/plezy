@@ -383,6 +383,8 @@
     "downloadLocationReset": "ダウンロード場所をデフォルトにリセットしました",
     "downloadLocationInvalid": "選択したフォルダは書き込みできません",
     "downloadLocationPickerUnavailable": "このデバイスではフォルダを選択できません",
+    "downloadStorageInternal": "",
+    "downloadStorageExternal": "",
     "downloadOnWifiOnly": "Wi-Fi接続時のみダウンロード",
     "downloadOnWifiOnlyDescription": "モバイルデータ通信中のダウンロードを防ぎます",
     "autoRemoveWatchedDownloads": "視聴済みダウンロードの自動削除",

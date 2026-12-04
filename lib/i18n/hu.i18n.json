@@ -383,6 +383,8 @@
     "downloadLocationReset": "A letöltési hely visszaállt az alapértelmezettre",
     "downloadLocationInvalid": "A kiválasztott mappa nem írható",
     "downloadLocationPickerUnavailable": "A mappaválasztás ezen az eszközön nem érhető el",
+    "downloadStorageInternal": "",
+    "downloadStorageExternal": "",
     "downloadOnWifiOnly": "Letöltés csak Wi-Fi-n",
     "downloadOnWifiOnlyDescription": "Letöltések megakadályozása mobiladat-használat esetén",
     "autoRemoveWatchedDownloads": "Megnézett letöltések automatikus eltávolítása",

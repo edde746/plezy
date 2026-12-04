@@ -383,6 +383,8 @@
     "downloadLocationReset": "Местоположението за изтегляния е върнато по подразбиране",
     "downloadLocationInvalid": "Избраната папка не е записваема",
     "downloadLocationPickerUnavailable": "Изборът на папка не е наличен на това устройство",
+    "downloadStorageInternal": "",
+    "downloadStorageExternal": "",
     "downloadOnWifiOnly": "Изтегляне само през Wi-Fi",
     "downloadOnWifiOnlyDescription": "Предотвратявай изтегляния през мобилни данни",
     "autoRemoveWatchedDownloads": "Автоматично премахвай изгледаните изтегляния",

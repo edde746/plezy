@@ -383,6 +383,8 @@
     "downloadLocationReset": "Posizione di download ripristinata a predefinita",
     "downloadLocationInvalid": "La cartella selezionata non è scrivibile",
     "downloadLocationPickerUnavailable": "La selezione della cartella non è disponibile su questo dispositivo",
+    "downloadStorageInternal": "",
+    "downloadStorageExternal": "",
     "downloadOnWifiOnly": "Scarica solo tramite Wi-Fi",
     "downloadOnWifiOnlyDescription": "Impedisci i download quando si utilizza la rete dati cellulare",
     "autoRemoveWatchedDownloads": "Rimuovi automaticamente i download visti",
