@@ -71,7 +71,8 @@ enum PlayerMetrics {
     static let liveDotGap: CGFloat = 8
     /// Play/pause to the live label: the transport's spacing (`ControlBar`).
     static let liveLabelGap: CGFloat = 14
-    static let menuSpacing: CGFloat = 0
+    /// Between the menus' buttons (`PlayerMenuBar`), as between them and full screen (`ControlBar`).
+    static let menuSpacing: CGFloat = 8
     /// The options menu's ways to start a watch-together room show without symbols on the Mac, with them on iOS.
     static let menuStartSymbols = false
     /// The transport's buttons (`PlayerTransport`) and their symbols: the episodes', back and forward's, play/pause's.
