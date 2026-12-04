@@ -59,6 +59,7 @@ import com.edde746.plezy.ui.components.PlezySheet
 import com.edde746.plezy.ui.focus.rememberFocusMemory
 import com.edde746.plezy.ui.movieCard
 import com.edde746.plezy.ui.theme.LocalAppearance
+import com.edde746.plezy.ui.theme.TvSafeVertical
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -190,7 +191,7 @@ class LibrariesControlsTest {
         setContent {
             TvFrame {
                 line = with(LocalDensity.current) { MaterialTheme.typography.labelSmall.lineHeight.toDp() }
-                Box(Modifier.height(416.dp)) {
+                Box(Modifier.height(400.dp + BarPadding)) {
                     AlphaJumpBar(LONG.letters, null, rows = { asked = it; LONG.rows(it) }, Modifier, onJump = {}, onSettle = {}, onExit = {})
                 }
             }
@@ -215,7 +216,7 @@ class LibrariesControlsTest {
             TvFrame {
                 val line = with(LocalDensity.current) { MaterialTheme.typography.labelSmall.lineHeight.toDp() }
                 // Rows of a line each, and the bar's padding.
-                Box(Modifier.height(line * lines + 16.5.dp)) {
+                Box(Modifier.height(line * lines + BarPadding + 0.5.dp)) {
                     AlphaJumpBar(ALPHABET, null, rows = { MEDIA_BROWSER.rows(it) }, Modifier, onJump = { jumps += it }, onSettle = {}, onExit = {})
                 }
             }
@@ -251,6 +252,28 @@ class LibrariesControlsTest {
         onAllNodes(hasText(hidden)).assertCountEquals(0)
     }
 
+    /** Each of the alphabet's 27 letters sits inside the bar whatever fraction of a pixel its height leaves each row. */
+    @Test
+    fun everyLetterSitsInsideTheBarWhateverItsHeight() = runComposeUiTest {
+        var row by mutableStateOf(0.dp)
+        setContent {
+            TvFrame {
+                Box(Modifier.height(row * ALPHABET.size + BarPadding)) {
+                    AlphaJumpBar(ALPHABET, null, rows = { MEDIA_BROWSER.rows(it) }, Modifier, onJump = {}, onSettle = {}, onExit = {})
+                }
+            }
+        }
+        for (tenths in 0..9) {
+            row = 20.dp + (tenths / 10f).dp
+            waitForIdle()
+            val bar = onNodeWithContentDescription("Alphabet navigation").getUnclippedBoundsInRoot()
+            ALPHABET.forEach {
+                val letter = onNode(hasText(it)).getUnclippedBoundsInRoot()
+                assertTrue(letter.top >= bar.top && letter.bottom <= bar.bottom, "$it at $row a row: $letter outside $bar")
+            }
+        }
+    }
+
     /**
      * The current letter, inside a run's row on a short bar, shows there marked; a tap anywhere on that row picks it
      * (Jellyfin and Emby: again, which clears it), and the rows stay where they were.
@@ -264,7 +287,7 @@ class LibrariesControlsTest {
         setContent {
             TvFrame {
                 val line = with(LocalDensity.current) { MaterialTheme.typography.labelSmall.lineHeight.toDp() }
-                Box(Modifier.height(line * 14 + 16.5.dp)) {
+                Box(Modifier.height(line * 14 + BarPadding + 0.5.dp)) {
                     AlphaJumpBar(ALPHABET, current, rows = { MEDIA_BROWSER.rows(it) }, Modifier, onJump = { jumps += it }, onSettle = {}, onExit = {})
                 }
             }
@@ -511,3 +534,6 @@ class LibrariesControlsTest {
         val MEDIA_BROWSER = AlphaJump(AlphaJump.MEDIA_BROWSER_ALPHABET)
     }
 }
+
+/** The alphabet bar's padding on TV: 8 dp above, the overscan-safe band below. */
+private val BarPadding = 8.dp + TvSafeVertical

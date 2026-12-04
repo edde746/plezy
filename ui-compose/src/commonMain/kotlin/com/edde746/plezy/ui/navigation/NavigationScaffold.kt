@@ -129,6 +129,7 @@ import com.edde746.plezy.ui.image.effectMillis
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
+import com.edde746.plezy.ui.theme.TvSafeVertical
 
 /** The width of the rail on tablets, phones held sideways and desktop. */
 private val RailWidth = 80.dp
@@ -799,7 +800,7 @@ private fun TvSideNavigation(
                 }
                 .fillMaxHeight()
                 .drawBehind { drawRect(background, alpha = opacity.value) }
-                .padding(horizontal = 12.dp, vertical = 27.dp)
+                .padding(horizontal = 12.dp, vertical = TvSafeVertical)
                 .onFocusChanged {
                     open = it.hasFocus
                     nav.focused = it.hasFocus

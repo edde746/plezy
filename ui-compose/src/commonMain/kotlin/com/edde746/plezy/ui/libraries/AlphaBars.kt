@@ -48,12 +48,15 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtMost
+import androidx.compose.ui.unit.coerceIn
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyDimens
 import com.edde746.plezy.presentation.libraries.alphaLetterDown
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.PlezyColors
+import com.edde746.plezy.ui.theme.TvSafeVertical
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -64,8 +67,14 @@ import kotlinx.coroutines.launch
  */
 internal val PlezyDimens.alphaBarWidth: Dp get() = if (focusGrows) 24.dp else 18.dp
 
-/** The room between the bar and the screen's edge: the bar centred in the screen's side padding, where it fits. */
-internal val PlezyDimens.alphaBarGap: Dp get() = ((screenPadding - alphaBarWidth) / 2).coerceAtLeast(0.dp)
+/**
+ * The room between the bar and the screen's edge: the bar centred in the screen's side padding, where it fits; on TV
+ * the whole padding, so the bar stands inside the overscan-safe area.
+ */
+internal val PlezyDimens.alphaBarGap: Dp get() = if (focusGrows) screenPadding else ((screenPadding - alphaBarWidth) / 2).coerceAtLeast(0.dp)
+
+/** The grid's end padding beside the bar: past the bar, and on TV a gutter clear of it. */
+internal val PlezyDimens.alphaBarLane: Dp get() = maxOf(screenPadding, alphaBarWidth + alphaBarGap + if (focusGrows) gutter else 0.dp)
 
 /** How long the bar's highlight rests on a letter under Up and Down before the grid jumps to it. */
 internal const val ALPHA_KEY_DEBOUNCE_MS = 150L
@@ -103,13 +112,15 @@ internal fun AlphaJumpBar(
     val settle by rememberUpdatedState(onSettle)
     val marked by rememberUpdatedState(current)
     val width = LocalPlezyDimens.current.alphaBarWidth
-    BoxWithConstraints(modifier.width(width).fillMaxSize().padding(vertical = 8.dp)) {
+    val bottom = if (LocalPlezyDimens.current.focusGrows) TvSafeVertical else 8.dp
+    BoxWithConstraints(modifier.width(width).fillMaxSize().padding(top = 8.dp, bottom = bottom)) {
         val letterMin = with(LocalDensity.current) { MaterialTheme.typography.labelSmall.lineHeight.toDp() }
         val fits = (maxHeight / letterMin).toInt().coerceAtLeast(1)
         val shown = remember(letters, fits, rows) {
             if (letters.size <= fits) letters.map(::listOf) else rows(fits)
         }
-        val slot = (maxHeight.value / shown.size.coerceAtLeast(1)).coerceAtMost(28f)
+        // Whole pixels per row, rounded down: rounded up, the rows would overrun the bar and cut off its last letter.
+        val slot = with(LocalDensity.current) { (constraints.maxHeight / shown.size.coerceAtLeast(1)).toDp() }.coerceAtMost(28.dp)
         val drawn by rememberUpdatedState(shown)
         var focused by remember { mutableStateOf(false) }
         var highlight by remember { mutableStateOf<String?>(null) }
@@ -197,7 +208,7 @@ internal fun AlphaJumpBar(
                 val isCurrent = letter != null && letter == current
                 val isHighlight = focused && letter != null && letter == highlight
                 Box(
-                    Modifier.size(width, slot.dp)
+                    Modifier.size(width, slot)
                         // One node per row, named by its letter or its run's ends, as a screen reader and UI automation
                         // read it; a run's letters each its own action. The row carries the text it draws itself, with no
                         // node for the text inside: an accessibility service walks every node again on each frame the
@@ -215,7 +226,7 @@ internal fun AlphaJumpBar(
                         .layoutProbe("libraries.alpha.${if (row.size > 1) "${row.first()}-${row.last()}" else row.first()}", reportsFocus = false),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val markSize = (slot - 2).coerceIn(14f, 22f).dp
+                    val markSize = (slot - 2.dp).coerceIn(14.dp, 22.dp)
                     when {
                         isHighlight -> Box(Modifier.size(markSize).background(primary, CircleShape))
                         isCurrent -> Box(Modifier.size(markSize).background(primary.copy(alpha = CURRENT_TINT), CircleShape))

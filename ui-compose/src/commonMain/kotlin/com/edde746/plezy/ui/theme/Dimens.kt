@@ -13,6 +13,9 @@ import com.edde746.plezy.ui.adaptive.WidthClass
 import com.edde746.plezy.ui.adaptive.WindowLayout
 import kotlin.math.ceil
 
+/** The overscan-safe band along a TV's top and bottom edges: 5 % of its 540 dp height. */
+val TvSafeVertical = 27.dp
+
 /**
  * Size tokens for the window at hand ([com.edde746.plezy.ui.adaptive.AdaptiveLayout] provides them): dense on
  * phones, a step roomier on tablets and desktop, larger on TV (10-foot viewing) where focused elements also grow.

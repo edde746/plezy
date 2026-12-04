@@ -979,7 +979,7 @@ internal fun PagedItemsGrid(
                     card,
                     shape,
                     // The alphabet bar in the side padding: the grid as wide as the screen's content, but past the bar.
-                    PaddingValues(start = side, end = if (bar) maxOf(side, dimens.alphaBarWidth + dimens.alphaBarGap) else side, top = dimens.focusReach, bottom = dimens.sectionSpacing),
+                    PaddingValues(start = side, end = if (bar) maxOf(side, dimens.alphaBarLane) else side, top = dimens.focusReach, bottom = dimens.sectionSpacing),
                     onClick = onClick,
                     // Up from the first row goes to the letter control wherever the column, else to what lies above.
                     modifier = gridModifier,
