@@ -124,7 +124,6 @@ import com.edde746.plezy.presentation.navigation.PlezyNavigator
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.navigation.ShellAvailability
 import com.edde746.plezy.presentation.navigation.ShellStore
-import com.edde746.plezy.presentation.navigation.Startup
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.presentation.onboarding.AddConnectionOption
 import com.edde746.plezy.presentation.onboarding.AddMediaBrowserStore
@@ -251,7 +250,7 @@ import kotlinx.coroutines.flow.collectLatest
 class AppSession(
     val graph: AppGraph,
     private val platform: AppPlatform,
-    start: Startup? = null,
+    start: TopLevelDestination? = null,
     initialSettings: AppearanceSettings = AppearanceSettings(),
     musicSources: MusicSourceResolver? = null,
     supporterPlatform: SupporterPlatform = platform.supporter,

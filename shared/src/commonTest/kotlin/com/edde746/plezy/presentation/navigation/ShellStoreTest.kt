@@ -4,6 +4,7 @@ import com.edde746.plezy.presentation.navigation.TopLevelDestination.DOWNLOADS
 import com.edde746.plezy.presentation.navigation.TopLevelDestination.EXPLORE
 import com.edde746.plezy.presentation.navigation.TopLevelDestination.HOME
 import com.edde746.plezy.presentation.navigation.TopLevelDestination.LIBRARIES
+import com.edde746.plezy.presentation.navigation.TopLevelDestination.LIVE_TV
 import com.edde746.plezy.presentation.navigation.TopLevelDestination.SEARCH
 import com.edde746.plezy.presentation.navigation.TopLevelDestination.SETTINGS
 import com.edde746.plezy.settings.StartupSection
@@ -21,52 +22,52 @@ import kotlin.test.assertTrue
 
 class NavigationTabsTest {
     @Test
-    fun onlineShowsTheDestinationsInOrderWithExploreOnlyWhileAvailableAndDownloadsWhereKept() {
-        assertEquals(listOf(HOME, LIBRARIES, DOWNLOADS, EXPLORE, SEARCH, SETTINGS), NavigationTabs.visible(offline = false, hasExplore = true, downloads = true))
-        assertEquals(listOf(HOME, LIBRARIES, DOWNLOADS, SEARCH, SETTINGS), NavigationTabs.visible(offline = false, hasExplore = false, downloads = true))
-        assertEquals(listOf(HOME, LIBRARIES, SEARCH, SETTINGS), NavigationTabs.visible(offline = false, hasExplore = false, downloads = false))
+    fun onlineShowsTheDestinationsInOrderWithLiveTvAndExploreOnlyWhileAvailableAndDownloadsWhereKept() {
+        assertEquals(
+            listOf(HOME, LIBRARIES, LIVE_TV, DOWNLOADS, EXPLORE, SEARCH, SETTINGS),
+            NavigationTabs.visible(offline = false, hasExplore = true, hasLiveTv = true, downloads = true),
+        )
+        assertEquals(listOf(HOME, LIBRARIES, DOWNLOADS, SEARCH, SETTINGS), NavigationTabs.visible(offline = false, hasExplore = false, hasLiveTv = false, downloads = true))
+        assertEquals(listOf(HOME, LIBRARIES, SEARCH, SETTINGS), NavigationTabs.visible(offline = false, hasExplore = false, hasLiveTv = false, downloads = false))
     }
 
     @Test
     fun offlineKeepsDownloadsAndSettingsAndWithoutDownloadsOnlySettings() {
-        assertEquals(listOf(DOWNLOADS, SETTINGS), NavigationTabs.visible(offline = true, hasExplore = true, downloads = true))
-        assertEquals(listOf(SETTINGS), NavigationTabs.visible(offline = true, hasExplore = true, downloads = false))
+        assertEquals(listOf(DOWNLOADS, SETTINGS), NavigationTabs.visible(offline = true, hasExplore = true, hasLiveTv = true, downloads = true))
+        assertEquals(listOf(SETTINGS), NavigationTabs.visible(offline = true, hasExplore = true, hasLiveTv = true, downloads = false))
     }
 
     @Test
-    fun aPhonesProfileMenuHoldsSettingsAndDownloadsOnlyWhileExploreShows() {
-        assertEquals(listOf(DOWNLOADS, SETTINGS), NavigationTabs.profileMenuHeld(NavigationTabs.visible(offline = false, hasExplore = true, downloads = true)))
-        assertEquals(listOf(SETTINGS), NavigationTabs.profileMenuHeld(NavigationTabs.visible(offline = false, hasExplore = false, downloads = true)))
-        assertEquals(listOf(SETTINGS), NavigationTabs.profileMenuHeld(NavigationTabs.visible(offline = false, hasExplore = true, downloads = false)))
-        assertEquals(listOf(SETTINGS), NavigationTabs.profileMenuHeld(NavigationTabs.visible(offline = true, hasExplore = true, downloads = true)))
+    fun aPhonesProfileMenuHoldsSettingsThenDownloadsThenExploreWhileMoreThanFourOthersShow() {
+        fun held(explore: Boolean, liveTv: Boolean, downloads: Boolean, offline: Boolean = false) =
+            NavigationTabs.profileMenuHeld(NavigationTabs.visible(offline, explore, liveTv, downloads))
+        assertEquals(listOf(DOWNLOADS, SETTINGS), held(explore = true, liveTv = false, downloads = true))
+        assertEquals(listOf(SETTINGS), held(explore = false, liveTv = false, downloads = true))
+        assertEquals(listOf(SETTINGS), held(explore = true, liveTv = false, downloads = false))
+        assertEquals(listOf(SETTINGS), held(explore = true, liveTv = true, downloads = true, offline = true))
+        // Live TV keeps its place in the bar: Downloads, then Explore, make room for it.
+        assertEquals(listOf(DOWNLOADS, SETTINGS), held(explore = false, liveTv = true, downloads = true))
+        assertEquals(listOf(DOWNLOADS, EXPLORE, SETTINGS), held(explore = true, liveTv = true, downloads = true))
+        assertEquals(listOf(EXPLORE, SETTINGS), held(explore = true, liveTv = true, downloads = false))
     }
 
     @Test
     fun startupPrefersTheVisiblePreferenceThenTheFirst() {
-        val online = NavigationTabs.visible(offline = false, hasExplore = false, downloads = true)
+        val online = NavigationTabs.visible(offline = false, hasExplore = false, hasLiveTv = false, downloads = true)
         assertEquals(SEARCH, NavigationTabs.startup(online, preferred = SEARCH))
         assertEquals(HOME, NavigationTabs.startup(online, preferred = EXPLORE))
+        assertEquals(HOME, NavigationTabs.startup(online, preferred = LIVE_TV))
         assertEquals(HOME, NavigationTabs.startup(online, preferred = null))
     }
 
     @Test
-    fun theLiveTvStartupSectionOpensLiveTvOverHome() {
-        assertEquals(Startup(HOME, screen = Route.LiveTv), NavigationTabs.startupOf(StartupSection.LIVE_TV))
-        assertEquals(Startup(HOME), NavigationTabs.startupOf(StartupSection.DISCOVER))
-        assertEquals(Startup(LIBRARIES), NavigationTabs.startupOf(StartupSection.LIBRARIES))
-    }
-
-    @Test
-    fun theStartupChoicesFollowTheNavigationOrderUnavailableOnesIncluded() {
-        assertEquals(
-            listOf(Startup(HOME), Startup(LIBRARIES), Startup.LIVE_TV, Startup(EXPLORE), Startup(SEARCH)),
-            StartupSection.entries.map(NavigationTabs::startupOf),
-        )
+    fun theStartupChoicesAreTheirDestinationsInTheNavigationOrderUnavailableOnesIncluded() {
+        assertEquals(listOf(HOME, LIBRARIES, LIVE_TV, EXPLORE, SEARCH), StartupSection.entries.map(NavigationTabs::startupOf))
     }
 }
 
 class ShellStoreTest {
-    private class Shell(scope: TestScope, available: ShellAvailability, preferred: Startup?, appleTv: Boolean = false) {
+    private class Shell(scope: TestScope, available: ShellAvailability, preferred: TopLevelDestination?, appleTv: Boolean = false) {
         val navigator = PlezyNavigator(Route.Home)
         val availability = MutableStateFlow(available)
         val store = ShellStore(
@@ -85,27 +86,27 @@ class ShellStoreTest {
     private val online = ShellAvailability(offline = false, hasLiveTv = false, hasExplore = false)
 
     @Test
-    fun aPreferredLiveTvOpensHomeAndPushesLiveTvOnceAServerHasIt() = runTest {
-        val shell = Shell(this, online, preferred = Startup.LIVE_TV)
+    fun aPreferredLiveTvStartsOnHomeAndOpensLiveTvOnceAServerHasIt() = runTest {
+        val shell = Shell(this, online, preferred = LIVE_TV)
+        assertEquals(HOME, shell.selected)
         assertEquals(listOf(Route.Home), shell.stack)
-        assertFalse(shell.store.state.value.liveTv)
 
         shell.availability.value = online.copy(hasLiveTv = true)
         runCurrent()
-        assertEquals(HOME, shell.selected)
-        assertEquals(listOf(Route.Home, Route.LiveTv), shell.stack)
-        assertTrue(shell.store.state.value.liveTv)
+        assertEquals(LIVE_TV, shell.selected)
+        assertEquals(listOf(Route.LiveTv), shell.stack)
     }
 
     @Test
     fun aPreferredLiveTvWithAServerStartsOnIt() = runTest {
-        val shell = Shell(this, online.copy(hasLiveTv = true), preferred = Startup.LIVE_TV)
-        assertEquals(listOf(Route.Home, Route.LiveTv), shell.stack)
+        val shell = Shell(this, online.copy(hasLiveTv = true), preferred = LIVE_TV)
+        assertEquals(LIVE_TV, shell.selected)
+        assertEquals(listOf(Route.LiveTv), shell.stack)
     }
 
     @Test
     fun pickingADestinationCancelsThePendingStartupSwitch() = runTest {
-        val shell = Shell(this, online, preferred = Startup(EXPLORE))
+        val shell = Shell(this, online, preferred = EXPLORE)
         shell.store.select(SEARCH)
 
         shell.availability.value = online.copy(hasExplore = true)
@@ -143,26 +144,35 @@ class ShellStoreTest {
     }
 
     @Test
-    fun openLiveTvPushesItOverHomeOnlyWhileAServerHasIt() = runTest {
+    fun liveTvIsADestinationOnlyWhileAServerHasIt() = runTest {
         val shell = Shell(this, online, preferred = null)
-        shell.store.openLiveTv()
-        assertEquals(listOf(Route.Home), shell.stack)
+        shell.store.select(LIVE_TV)
+        assertEquals(HOME, shell.selected)
 
         shell.availability.value = online.copy(hasLiveTv = true)
         runCurrent()
-        shell.store.select(SEARCH)
-        shell.store.openLiveTv()
-        assertEquals(HOME, shell.selected)
-        assertEquals(listOf(Route.Home, Route.LiveTv), shell.stack)
+        shell.store.select(LIVE_TV)
+        assertEquals(LIVE_TV, shell.selected)
+        assertEquals(listOf(Route.LiveTv), shell.stack)
     }
 
     @Test
-    fun liveTvGoingAwayTakesItOffHomesStack() = runTest {
-        val shell = Shell(this, online.copy(hasLiveTv = true), preferred = Startup.LIVE_TV)
+    fun liveTvGoingAwayShowsTheFirstDestinationAndForgetsLiveTvsScreens() = runTest {
+        val shell = Shell(this, online.copy(hasLiveTv = true), preferred = LIVE_TV)
+        val schedule = Route.LiveTvShowSchedule("News", "server_1")
+        shell.navigator.navigate(schedule)
 
         shell.availability.value = online
         runCurrent()
-        assertEquals(listOf(Route.Home), shell.stack)
+        assertEquals(HOME, shell.selected)
+        assertFalse(Route.LiveTv in shell.navigator.stacks.value)
+        assertFalse(schedule in shell.navigator.stacks.value)
+
+        // Back again: Live TV opens at its root, not on the schedule left open.
+        shell.availability.value = online.copy(hasLiveTv = true)
+        runCurrent()
+        shell.store.select(LIVE_TV)
+        assertEquals(listOf(Route.LiveTv), shell.stack)
     }
 
     @Test
@@ -187,7 +197,7 @@ class ShellStoreTest {
 
     @Test
     fun aDownloadsStartOpensDownloads() = runTest {
-        val shell = Shell(this, online, preferred = Startup(DOWNLOADS))
+        val shell = Shell(this, online, preferred = DOWNLOADS)
         assertEquals(DOWNLOADS, shell.selected)
         assertEquals(listOf(Route.Downloads), shell.stack)
     }
@@ -297,7 +307,7 @@ class ShellStoreTest {
 
     @Test
     fun offlineBackReturnsToDownloadsTheFirstDestination() = runTest {
-        val shell = Shell(this, online.copy(offline = true), preferred = Startup(SEARCH))
+        val shell = Shell(this, online.copy(offline = true), preferred = SEARCH)
         assertEquals(DOWNLOADS, shell.selected)
         shell.store.select(SETTINGS)
         assertEquals(ShellBack.FIRST_DESTINATION, shell.store.back())
@@ -314,10 +324,10 @@ class ShellStoreTest {
     @Test
     fun anOfflineStartIgnoresThePreferenceForTheFirstDestinationThatShows() = runTest {
         val offline = online.copy(offline = true, hasExplore = true, hasLiveTv = true)
-        assertEquals(DOWNLOADS, Shell(this, offline, preferred = Startup.LIVE_TV).selected)
-        assertEquals(DOWNLOADS, Shell(this, offline, preferred = Startup(EXPLORE)).selected)
-        assertEquals(DOWNLOADS, Shell(this, offline, preferred = Startup(LIBRARIES)).selected)
+        assertEquals(DOWNLOADS, Shell(this, offline, preferred = LIVE_TV).selected)
+        assertEquals(DOWNLOADS, Shell(this, offline, preferred = EXPLORE).selected)
+        assertEquals(DOWNLOADS, Shell(this, offline, preferred = LIBRARIES).selected)
         // The Apple TV keeps no downloads: offline only Settings shows.
-        assertEquals(SETTINGS, Shell(this, offline, preferred = Startup(LIBRARIES), appleTv = true).selected)
+        assertEquals(SETTINGS, Shell(this, offline, preferred = LIBRARIES, appleTv = true).selected)
     }
 }

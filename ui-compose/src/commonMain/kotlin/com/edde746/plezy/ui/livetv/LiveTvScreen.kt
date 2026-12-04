@@ -106,7 +106,7 @@ fun LiveTvScreen(app: AppSession, modifier: Modifier = Modifier) {
     }
 
     // Focus coming into the screen without a side navigation to come from (a phone's first key after a touch, Up from
-    // its bottom bar) goes into the shown tab, as the store's Down from the header row does: not to the row's Back.
+    // its bottom bar) goes into the shown tab, as the store's Down from the header row does.
     val side = LocalSideNavigation.current != null
     val enterTab = Modifier.focusProperties {
         onEnter = {
@@ -135,8 +135,6 @@ fun LiveTvScreen(app: AppSession, modifier: Modifier = Modifier) {
             },
             fitted = if (tabs) ({ padding -> TabMenu(ui, store, tabFocus, Modifier.padding(padding)) }) else null,
             actions = { Actions(ui.actions, store, actionsFocus) },
-            // Live TV is pushed over Home.
-            onBack = { app.navigator.back() },
         ) {
             when (val body = ui.body) {
                 LiveTvBody.Loading -> LoadingState()

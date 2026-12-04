@@ -26,13 +26,11 @@ import com.edde746.plezy.model.MediaLibrary
 import com.edde746.plezy.presentation.libraries.LibrariesUiState
 import com.edde746.plezy.presentation.libraries.libraryListEntries
 import com.edde746.plezy.presentation.navigation.Route
-import com.edde746.plezy.presentation.navigation.Startup
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.TestDesktop
 import com.edde746.plezy.ui.TestMain
 import com.edde746.plezy.ui.app.PlezyFrame
-import com.edde746.plezy.ui.home.HomeScreen
 import com.edde746.plezy.ui.libraries.LibraryPicker
 import com.edde746.plezy.ui.probe.LayoutProbe
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
@@ -64,24 +62,11 @@ class DownloadsPageTest {
 
     @Test
     fun aDownloadsStartShowsThePageUnderNoTitleWithoutTheLibraryChip() = runComposeUiTest {
-        session(Startup(TopLevelDestination.DOWNLOADS), { DownloadsDestination(it) }) { app, placed ->
+        session(TopLevelDestination.DOWNLOADS, { DownloadsDestination(it) }) { app, placed ->
             waitUntil(timeoutMillis = 20_000) { "downloads.tab.manage" in placed }
             assertEquals(listOf<Route>(Route.Downloads), app.navigator.backStack.value)
             assertFalse("downloads.title" in placed, "the page's header row starts with a title")
             assertFalse("libraries.picker" in placed, "the library chip still leads Downloads' row")
-        }
-    }
-
-    @Test
-    fun homesDownloadsShortcutOpensTheDownloadsPage() = runComposeUiTest {
-        session(Startup(TopLevelDestination.HOME), { HomeScreen(it) }) { app, placed ->
-            waitUntil(timeoutMillis = 20_000) { "home.downloads" in placed }
-            onNode(hasClickAction() and hasText(T.navigation.downloads)).performClick()
-            waitUntil(timeoutMillis = 5_000) { app.navigator.backStack.value == listOf(Route.Downloads) }
-            // The shell publishes its state from the navigator's on the session's main thread, a moment after the
-            // navigator's own: its selection is read once it has left Home.
-            waitUntil(timeoutMillis = 5_000) { app.shell.state.value.selected != TopLevelDestination.HOME }
-            assertEquals(TopLevelDestination.DOWNLOADS, app.shell.state.value.selected)
         }
     }
 
@@ -98,7 +83,7 @@ class DownloadsPageTest {
     }
 
     /** [content] of an app session started on [start], in the app's frame, then [test] with the probes placed. */
-    private fun ComposeUiTest.session(start: Startup, content: @Composable (AppSession) -> Unit, test: (AppSession, Set<String>) -> Unit) {
+    private fun ComposeUiTest.session(start: TopLevelDestination, content: @Composable (AppSession) -> Unit, test: (AppSession, Set<String>) -> Unit) {
         AppBootstrap.local(DatabaseFactory.inMemory(), BuildFlavor.SIDELOADED, "test").use { boot ->
             val platform = TestDesktop(Files.createTempDirectory("downloads").toString())
             val app = runBlocking(main) { AppSession(boot.graph, platform, start) }

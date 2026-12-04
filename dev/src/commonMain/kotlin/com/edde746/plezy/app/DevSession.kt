@@ -126,12 +126,13 @@ fun AppGraph.devAppSession(launch: DevLaunch, platform: AppPlatform, failed: (St
 }
 
 /**
- * Opens the schedule of the show [title] on [server] over Live TV, as What's On does: once Live TV opens (its server's
- * Live TV probed), Live TV over Home with the schedule over it. Fails loudly when Live TV never opens.
+ * Opens the schedule of the show [title] on [server] over Live TV, as What's On does: once Live TV shows (its server's
+ * Live TV probed), Live TV at its root with the schedule over it. Fails loudly when Live TV never shows.
  */
 private suspend fun AppSession.openDevShowSchedule(title: String, server: DevServerSession) {
-    checkNotNull(withTimeoutOrNull(SHOW_SCHEDULE_WAIT) { shell.state.first { it.liveTv } }) { "${server.connection.serverName} shows no Live TV" }
-    shell.openLiveTv()
+    val liveTv = TopLevelDestination.LIVE_TV
+    checkNotNull(withTimeoutOrNull(SHOW_SCHEDULE_WAIT) { shell.state.first { liveTv in it.destinations } }) { "${server.connection.serverName} shows no Live TV" }
+    shell.openAtRoot(liveTv)
     navigator.navigate(Route.LiveTvShowSchedule(title, server.connection.serverId.value))
 }
 

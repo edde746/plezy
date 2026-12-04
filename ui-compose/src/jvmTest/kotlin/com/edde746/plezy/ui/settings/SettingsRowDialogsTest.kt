@@ -24,7 +24,6 @@ import com.edde746.plezy.app.BuildFlavor
 import com.edde746.plezy.app.SystemInputs
 import com.edde746.plezy.data.DatabaseFactory
 import com.edde746.plezy.presentation.navigation.Route
-import com.edde746.plezy.presentation.navigation.Startup
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.presentation.settings.SettingsPageId
 import com.edde746.plezy.ui.TestDesktop
@@ -96,7 +95,7 @@ class SettingsRowDialogsTest {
     private fun settings(test: ComposeUiTest.(AppSession, Set<String>) -> Unit) = runComposeUiTest {
         AppBootstrap.local(DatabaseFactory.inMemory(), BuildFlavor.SIDELOADED, "test").use { boot ->
             val platform = TestDesktop(Files.createTempDirectory("settings").toString())
-            val app = runBlocking(main) { AppSession(boot.graph, platform, Startup(TopLevelDestination.SETTINGS)) }
+            val app = runBlocking(main) { AppSession(boot.graph, platform, TopLevelDestination.SETTINGS) }
             val placed: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
             val probe = LayoutProbe { name, bounds -> if (bounds == null) placed.remove(name) else placed.add(name) }
             setContent {

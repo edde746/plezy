@@ -1,7 +1,6 @@
 package com.edde746.plezy.app
 
 import com.edde746.plezy.model.MediaBrowserDialect
-import com.edde746.plezy.presentation.navigation.Startup
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.settings.AppSettings
 import kotlin.test.Test
@@ -32,7 +31,7 @@ class DevLaunchTest {
         // The Mac's AppKit pairs and a harness's own options go past the parser untouched.
         val launch = parse("-NSTreatUnknownArgumentsAsOpen", "NO", "--dev", "--report", "x.jsonl", "--dev-open", "home", "plezy://open")
         assertTrue(launch.dev)
-        assertEquals(Startup(TopLevelDestination.HOME), launch.open)
+        assertEquals(TopLevelDestination.HOME, launch.open)
         assertFalse(parse().dev)
     }
 
@@ -49,11 +48,11 @@ class DevLaunchTest {
         val language = DevSetting.Value(AppSettings.appLocale, "de", "de")
         assertEquals(listOf(DevSetting.Offline(true), DevSetting.FastTimers(true), language), launch.settings)
         assertEquals("zhHant", (parse("--dev", "--dev-language", "zh-Hant").settings.single() as DevSetting.Value<*>).stored)
-        assertEquals(Startup(TopLevelDestination.HOME), launch.open)
+        assertEquals(TopLevelDestination.HOME, launch.open)
         assertEquals(emptyList(), parse("--dev").settings)
         assertEquals(2_500L, parse("--dev-slow-start", "2.5").slowStartMillis)
-        assertEquals(Startup.LIVE_TV, parse("--dev", "--dev-open", "live_tv").open)
-        assertEquals(Startup(TopLevelDestination.DOWNLOADS), parse("--dev", "--dev-open", "downloads").open)
+        assertEquals(TopLevelDestination.LIVE_TV, parse("--dev", "--dev-open", "live_tv").open)
+        assertEquals(TopLevelDestination.DOWNLOADS, parse("--dev", "--dev-open", "downloads").open)
         assertEquals(listOf("http://h/a.flac", "file:///b.mp3"), parse("--dev", "--dev-music-url", "http://h/a.flac,file:///b.mp3").musicUrls)
         assertEquals(listOf("http://h/a.flac", "http://h/b.flac"), parse("--dev", "--dev-music-url", "http://h/a.flac", "--dev-music-url", "http://h/b.flac").musicUrls)
         val server = arrayOf("--dev", "--dev-server", "jellyfin=a:b@http://media.test:8096")
@@ -77,7 +76,7 @@ class DevLaunchTest {
         // A flag: the destination after it is still read.
         val car = parse("--dev", "--dev-automotive", "--dev-open", "settings")
         assertTrue(car.automotive)
-        assertEquals(Startup(TopLevelDestination.SETTINGS), car.open)
+        assertEquals(TopLevelDestination.SETTINGS, car.open)
         assertFalse(parse("--dev").automotive)
     }
 
@@ -178,7 +177,7 @@ class DevLaunchTest {
         val launch = parse("--dev", "--dev-trackers-connected", "--dev-trackers", "http://10.0.2.2:28100", "--dev-open", "home")
         assertEquals("http://10.0.2.2:28100", launch.trackers)
         assertTrue(launch.trackersConnected)
-        assertEquals(Startup(TopLevelDestination.HOME), launch.open)
+        assertEquals(TopLevelDestination.HOME, launch.open)
         val plain = parse("--dev", "--dev-trackers", "https://fake.test")
         assertEquals("https://fake.test", plain.trackers)
         assertFalse(plain.trackersConnected)

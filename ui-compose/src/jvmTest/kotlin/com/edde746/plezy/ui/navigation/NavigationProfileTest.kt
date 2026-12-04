@@ -77,7 +77,7 @@ class NavigationProfileTest {
      */
     @Test
     fun withExploreTheProfilesMenuHoldsDownloadsAndSettings() = runComposeUiTest {
-        val destinations = NavigationTabs.visible(offline = false, hasExplore = true, downloads = true)
+        val destinations = NavigationTabs.visible(offline = false, hasExplore = true, hasLiveTv = false, downloads = true)
         var selected by mutableStateOf(TopLevelDestination.HOME)
         setContent(bar(destinations, { selected }))
         for (shown in listOf(TopLevelDestination.HOME, TopLevelDestination.LIBRARIES, TopLevelDestination.EXPLORE, TopLevelDestination.SEARCH)) {
@@ -107,7 +107,7 @@ class NavigationProfileTest {
     /** Without Explore the bar keeps Downloads; the profile's menu holds Settings alone. */
     @Test
     fun withoutExploreTheProfilesMenuHoldsSettingsAlone() = runComposeUiTest {
-        val destinations = NavigationTabs.visible(offline = false, hasExplore = false, downloads = true)
+        val destinations = NavigationTabs.visible(offline = false, hasExplore = false, hasLiveTv = false, downloads = true)
         setContent(bar(destinations, { TopLevelDestination.HOME }))
         assertEquals(1, onAllNodesWithText(TopLevelDestination.DOWNLOADS.label).fetchSemanticsNodes().size)
         assertEquals(0, onAllNodesWithText(TopLevelDestination.SETTINGS.label).fetchSemanticsNodes().size)
@@ -124,7 +124,7 @@ class NavigationProfileTest {
     fun theProfileReadsAsItsNameAndTheProfileMenu() {
         for (labels in listOf(true, false)) runComposeUiTest {
             avatarSizes.clear()
-            setContent(bar(NavigationTabs.visible(offline = false, hasExplore = false, downloads = true), { TopLevelDestination.HOME }, labels))
+            setContent(bar(NavigationTabs.visible(offline = false, hasExplore = false, hasLiveTv = false, downloads = true), { TopLevelDestination.HOME }, labels))
             assertEquals(24.dp, avatarSizes.lastOrNull(), "labels $labels: the avatar isn't drawn icon sized")
             assertEquals(0, onAllNodesWithText("M").fetchSemanticsNodes().size, "labels $labels: the avatar's initial is read")
             val node = item().fetchSemanticsNode().config

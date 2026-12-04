@@ -82,7 +82,6 @@ import com.edde746.plezy.presentation.browse.MediaCardUi
 import com.edde746.plezy.presentation.home.HomeUiState
 import com.edde746.plezy.presentation.home.LibraryShortcutUi
 import com.edde746.plezy.presentation.navigation.Route
-import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.WidthClass
@@ -470,13 +469,14 @@ private class BackdropArtwork(private val background: Color, private val rtl: Bo
 }
 
 /**
- * Home's shortcuts ([ShortcutRow]) in [homeShortcutOrder]'s order. Each chip is part of Home's focus [memory], so coming
- * back from the screen one opened finds focus on it; Up or Down into the row lands on Live TV, else Watch Together.
- * The row shows whole, once [settled] ([HomeUiState.shortcutsSettled], at most [SHORTCUTS_WAIT_MS]
- * after Home opens), its height kept until then: chips arriving one by one (Live TV before the others, the libraries)
+ * Home's shortcuts ([ShortcutRow]): Watch Together (its participant count), the libraries, Server Tasks (which shows off
+ * phones and tablets) and Refresh on TV (a pull refreshes on touch, Ctrl+R everywhere). Live TV and Downloads are
+ * destinations of the navigation, and the profile menu is the navigation's: the rail's avatar, a phone bar's profile
+ * item. Each chip is part of Home's focus [memory], so coming back from the screen one opened finds focus on it; Up or
+ * Down into the row lands on Watch Together. The row shows whole, once [settled] ([HomeUiState.shortcutsSettled], at
+ * most [SHORTCUTS_WAIT_MS] after Home opens), its height kept until then: chips arriving one by one (the libraries)
  * would push the row's chips along.
- * Harness names: `home.refresh`, `home.liveTv`, `home.watchTogether`, `home.downloads`, `home.serverTasks`,
- * `home.library.<index>`.
+ * Harness names: `home.refresh`, `home.watchTogether`, `home.serverTasks`, `home.library.<index>`.
  */
 @Composable
 private fun HomeShortcuts(
@@ -488,7 +488,6 @@ private fun HomeShortcuts(
     below: String?,
     modifier: Modifier,
 ) {
-    val shell by app.shell.state.collectAsState()
     val layout = LocalWindowLayout.current
     var shown by remember { mutableStateOf(settled) }
     if (!shown) {
@@ -499,51 +498,16 @@ private fun HomeShortcuts(
         Spacer(modifier.fillMaxWidth().height(LocalPlezyDimens.current.chipHeight))
         return
     }
-    val first = when {
-        shell.liveTv -> "liveTv"
-        else -> "watchTogether"
-    }
-    val order = homeShortcutOrder(tv = layout.formFactor == FormFactor.TV, liveTv = shell.liveTv, downloads = app.downloads != null)
-    ShortcutRow(memory, shortcutKey(first), below, modifier) {
-        for (shortcut in order) when (shortcut) {
-            HomeShortcut.LIVE_TV -> item(key = "liveTv") {
-                PlezyChip(T.navigation.liveTv, false, app.shell::openLiveTv, Modifier.rememberFocus(memory, shortcutKey("liveTv")).layoutProbe("home.liveTv"), leadingIcon = PlezyIcons.LiveTv)
-            }
-            HomeShortcut.WATCH_TOGETHER -> item(key = "watchTogether") { WatchTogetherShortcut(app, Modifier.rememberFocus(memory, shortcutKey("watchTogether"))) }
-            HomeShortcut.LIBRARIES -> libraryChips(libraries, memory, actions.openLibrary)
-            HomeShortcut.DOWNLOADS -> item(key = "downloads") {
-                PlezyChip(
-                    T.navigation.downloads,
-                    false,
-                    { app.shell.openAtRoot(TopLevelDestination.DOWNLOADS) },
-                    Modifier.rememberFocus(memory, shortcutKey("downloads")).layoutProbe("home.downloads"),
-                    leadingIcon = PlezyIcons.Download,
-                )
-            }
-            HomeShortcut.SERVER_TASKS -> item(key = "serverTasks") { ServerTasksAction(app, Modifier.rememberFocus(memory, shortcutKey("serverTasks"))) }
-            HomeShortcut.REFRESH -> item(key = "refresh") {
+    ShortcutRow(memory, shortcutKey("watchTogether"), below, modifier) {
+        item(key = "watchTogether") { WatchTogetherShortcut(app, Modifier.rememberFocus(memory, shortcutKey("watchTogether"))) }
+        libraryChips(libraries, memory, actions.openLibrary)
+        item(key = "serverTasks") { ServerTasksAction(app, Modifier.rememberFocus(memory, shortcutKey("serverTasks"))) }
+        if (layout.formFactor == FormFactor.TV) {
+            item(key = "refresh") {
                 PlezyChip(T.common.refresh, false, actions.refresh, Modifier.rememberFocus(memory, shortcutKey("refresh")).layoutProbe("home.refresh"), leadingIcon = PlezyIcons.Refresh)
             }
         }
     }
-}
-
-/** A place in Home's shortcut row; [LIBRARIES] stands for a chip per visible library. */
-internal enum class HomeShortcut { LIVE_TV, WATCH_TOGETHER, LIBRARIES, DOWNLOADS, SERVER_TASKS, REFRESH }
-
-/**
- * Home's shortcut row, in order: Live TV while a server has it (pushed over Home), Watch Together (its participant
- * count), the libraries, the downloads (Libraries' section) where the device keeps them ([downloads]), Server Tasks (which
- * shows off phones and tablets) and Refresh on [tv] (a pull refreshes on touch, Ctrl+R everywhere). The profile menu is
- * the navigation's: the rail's avatar, a phone bar's profile item.
- */
-internal fun homeShortcutOrder(tv: Boolean, liveTv: Boolean, downloads: Boolean): List<HomeShortcut> = buildList {
-    if (liveTv) add(HomeShortcut.LIVE_TV)
-    add(HomeShortcut.WATCH_TOGETHER)
-    add(HomeShortcut.LIBRARIES)
-    if (downloads) add(HomeShortcut.DOWNLOADS)
-    add(HomeShortcut.SERVER_TASKS)
-    if (tv) add(HomeShortcut.REFRESH)
 }
 
 /**
@@ -565,19 +529,13 @@ internal fun LazyListScope.libraryChips(libraries: List<LibraryShortcutUi>, memo
 /**
  * Home's shortcuts as one line of chips (none selected: each opens a screen or acts) from the shelves' leading edge,
  * scrolling sideways. Up or Down into the row lands on its [first] chip (a key in [memory]); Down from it goes to
- * [below] (the first hub's first card) while it is composed, not to the card under the chip. A chip arriving before
- * the others (Live TV once the server says it has it) keeps the row at its start until the user scrolls it. Harness
- * name `home.shortcuts`.
+ * [below] (the first hub's first card) while it is composed, not to the card under the chip. Harness name
+ * `home.shortcuts`.
  */
 @Composable
 internal fun ShortcutRow(memory: FocusMemory, first: String, below: String?, modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) {
-    val state = rememberLazyListState()
-    var scrolled by remember { mutableStateOf(false) }
-    LaunchedEffect(state) { snapshotFlow { state.isScrollInProgress }.collect { if (it) scrolled = true } }
-    // The list keeps its first visible chip in place as chips are inserted before it, which would open the row scrolled.
-    LaunchedEffect(first) { if (!scrolled) state.requestScrollToItem(0) }
     ScrollRow(
-        state = state,
+        state = rememberLazyListState(),
         modifier = modifier
             .fillMaxWidth()
             .layoutProbe("home.shortcuts", reportsFocus = false)

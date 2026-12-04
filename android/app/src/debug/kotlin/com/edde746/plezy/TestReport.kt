@@ -87,7 +87,7 @@ internal class TestReport(private val context: Context) {
             mapOf(
                 "dev" to (dev?.dev == true),
                 "devKeep" to (dev?.data != null),
-                "devOpen" to dev?.open?.let { Report.name(it.screen ?: it.destination.route) },
+                "devOpen" to dev?.open?.let { Report.name(it.route) },
                 "mpvOptions" to extras.mpvOptions,
                 "settings" to dev?.settings.orEmpty().associate { it.key to it.value },
                 "device" to "${Build.MANUFACTURER} ${Build.MODEL}",

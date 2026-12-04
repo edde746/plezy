@@ -30,7 +30,7 @@ sealed interface Route {
     /** Downloads: what this device keeps for offline viewing (never on the Apple TV, which keeps no files). */
     data object Downloads : Route
 
-    /** Live TV: the servers' channels and guide, pushed over Home from its Live TV shortcut. */
+    /** Live TV: the servers' channels and guide, a destination while a server has it. */
     data object LiveTv : Route
 
     /** A show's upcoming airings on the Live TV server [serverId], from What's On. */
@@ -237,7 +237,7 @@ data class BackStackLayout(val screens: List<Route>, val sheet: Route?, val over
 
 /**
  * A top-level destination of the navigation bar, rail or sidebar, in display order. Each UI picks its own icon.
- * [NavigationTabs] says which show. Live TV is a screen pushed over Home ([Startup.LIVE_TV]).
+ * [NavigationTabs] says which show: Live TV only while a server has it.
  */
 enum class TopLevelDestination(
     val route: Route,
@@ -246,6 +246,7 @@ enum class TopLevelDestination(
 ) {
     HOME(Route.Home, onlineOnly = true),
     LIBRARIES(Route.Libraries, onlineOnly = true),
+    LIVE_TV(Route.LiveTv, onlineOnly = true),
     DOWNLOADS(Route.Downloads, onlineOnly = false),
     EXPLORE(Route.Explore, onlineOnly = true),
     SEARCH(Route.Search, onlineOnly = true),
@@ -257,6 +258,7 @@ enum class TopLevelDestination(
         get() = when (this) {
             HOME -> T.common.home
             LIBRARIES -> T.navigation.libraries
+            LIVE_TV -> T.navigation.liveTv
             DOWNLOADS -> T.navigation.downloadsTab
             EXPLORE -> T.navigation.explore
             SEARCH -> T.common.search
@@ -316,13 +318,14 @@ enum class TopLevelDestination(
         /**
          * The destination [route] belongs to: a destination itself; a server's titles, people, collections, playlists
          * and music and their editors, Libraries; the downloads' offline titles and collections and their sync rules,
-         * Downloads; Live TV and Home's View all, Home; the catalog's titles, people, rows and search, Explore;
-         * profiles, connections, services and settings pages, Settings.
+         * Downloads; Home's View all, Home; Live TV and a show's schedule, Live TV; the catalog's titles, people, rows and
+         * search, Explore; profiles, connections, services and settings pages, Settings.
          * Null for a screen of no destination (sign-in, a required profile pick, the players, Watch Together, a sheet),
          * which leaves the highlight to the screen under it.
          */
         fun owner(route: Route): TopLevelDestination? = when (route) {
-            Route.Home, Route.LiveTv, is Route.LiveTvShowSchedule, is Route.HubDetail -> HOME
+            Route.Home, is Route.HubDetail -> HOME
+            Route.LiveTv, is Route.LiveTvShowSchedule -> LIVE_TV
             Route.Downloads, Route.SyncRules -> DOWNLOADS
             is Route.MediaDetail -> if (route.offline) DOWNLOADS else LIBRARIES
             is Route.CollectionDetail -> if (route.offline) DOWNLOADS else LIBRARIES
@@ -338,17 +341,5 @@ enum class TopLevelDestination(
             is Route.ProfilePicker -> if (route.required) null else SETTINGS
             Route.SignIn, Route.Player, Route.NowPlaying, Route.WatchTogether, is Route.SeerrRequest -> null
         }
-    }
-}
-
-/** Where the app opens: [destination] at its root, with [screen] over it (Live TV over Home). */
-data class Startup(val destination: TopLevelDestination, val screen: Route? = null) {
-    /** Its name in the startup choice: Live TV's, else the destination's. */
-    val label: String
-        get() = if (screen == Route.LiveTv) T.navigation.liveTv else destination.label
-
-    companion object {
-        /** Live TV, pushed over Home. */
-        val LIVE_TV = Startup(TopLevelDestination.HOME, screen = Route.LiveTv)
     }
 }

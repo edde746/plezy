@@ -178,6 +178,18 @@ class PlezyNavigator(start: NavigationStacks) {
     }
 
     /**
+     * Forgets [destination]'s stack (a destination that stopped showing: Live TV gone from every server), releasing what
+     * its screens kept, its own route's objects included; shown, it first gives way to [first]'s stack.
+     */
+    fun drop(destination: TopLevelDestination) {
+        if (state.value.stack(destination) == null) return
+        if (state.value.shown == destination) show(first)
+        val left = state.value
+        commit(left.copy(stacks = left.stacks - destination))
+        retained.remove(destination.route)?.values?.forEach { it.release() }
+    }
+
+    /**
      * The object kept for [route] under [key]: created by [create] on first use, released by [release] once the route
      * has left every stack, which for a destination's route is at [close]: a destination shown again finds its store as
      * it was. Null while a route other than a destination's is on no stack: a popped route's screen still draws while

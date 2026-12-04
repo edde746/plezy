@@ -500,9 +500,10 @@ class BarProfile(
 /**
  * The phone's bar: Material 3 Expressive's short navigation bar, icon over label ([labels]; icons alone in a 56 dp bar
  * without), a hairline above it. The labels take one size ([rememberLabelStyle]), each item an equal share of the width.
- * With a [profile] the bar ends in its item, which leaves Settings, and Downloads while Explore shows, to its menu
- * ([NavigationTabs.profileMenuHeld]): its pick opens the menu rather than showing a destination, and it shows selected
- * while one of those destinations does. It reads as the profile's name and that it is the profile menu.
+ * With a [profile] the bar ends in its item, which leaves Settings, and Downloads and Explore where the destinations
+ * outnumber the bar's places, to its menu ([NavigationTabs.profileMenuHeld]): its pick opens the menu rather than
+ * showing a destination, and it shows selected while one of those destinations does. It reads as the profile's name and
+ * that it is the profile menu.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -910,6 +911,7 @@ private fun TvItem(
 internal fun TopLevelDestination.icon(): ImageVector = when (this) {
     TopLevelDestination.HOME -> PlezyIcons.Home
     TopLevelDestination.LIBRARIES -> PlezyIcons.VideoLibrary
+    TopLevelDestination.LIVE_TV -> PlezyIcons.LiveTv
     TopLevelDestination.DOWNLOADS -> PlezyIcons.Download
     TopLevelDestination.EXPLORE -> PlezyIcons.Explore
     TopLevelDestination.SEARCH -> PlezyIcons.Search
