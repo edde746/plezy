@@ -103,19 +103,34 @@ struct FilterMenu: View {
     }
 
     private var control: some View {
-        Menu {
-            FilterMenuOptions(options: options, multiSelect: multiSelect, id: id, onSelect: onSelect)
-        } label: {
-            FilterCapsule(
+        HeaderMenu(
+            capsule: FilterCapsule(
                 text: chip.text, symbol: symbol, mark: mark, symbolOnly: symbolOnly,
                 compact: compact || rank.map { $0 <= symbolRank } == true, named: named
             )
-            .glassLabel()
+        ) {
+            FilterMenuOptions(options: options, multiSelect: multiSelect, id: id, onSelect: onSelect)
         }
-        .menuStyle(.button)
-        // The capsule draws its own chevron; the Mac would add its indicator beside it.
-        .menuIndicator(.hidden)
-        .roundGlassControl(.capsule, menu: true)
+    }
+}
+
+/// A header row's menu: `capsule` in the row's glass (filled white while `filled`, as Filters' while a filter is set),
+/// opening `options`: the filters' menus, Library's Sort & Filter on a phone, the guide's day.
+struct HeaderMenu<Options: View>: View {
+    let capsule: FilterCapsule
+    var filled = false
+    @ViewBuilder let options: () -> Options
+
+    var body: some View {
+        Menu(content: options) { capsule.glassLabel() }
+            .menuStyle(.button)
+            // The capsule draws its own chevron; the Mac would add its indicator beside it.
+            .menuIndicator(.hidden)
+            #if os(tvOS)
+            .roundGlassControl(.capsule, menu: true)
+            #else
+            .glassCapsule(filled: filled)
+            #endif
     }
 }
 

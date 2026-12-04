@@ -39,8 +39,8 @@ final class LibraryChoicesTests: PlezyUITestCase {
         sleep(2)
         shot("browse header")
         let ids = [
-            "libraries.library", "libraries.view", "libraries.sort", "libraries.filters", "libraries.grouping",
-            "libraries.shuffle", "libraries.more",
+            "libraries.library", "libraries.view", "libraries.options", "libraries.sort", "libraries.filters",
+            "libraries.grouping", "libraries.shuffle", "libraries.more",
         ]
         let window = app.windows.firstMatch.frame
         var controls: [(id: String, frame: CGRect)] = []
@@ -271,10 +271,10 @@ final class LibraryChoicesTests: PlezyUITestCase {
     #endif
 
     #if os(iOS)
-    /// At accessibility text size AX3 a phone's header row gives Shuffle, the sort and the view to the ⋯
-    /// menu, which offers them there, and what stays in the row fits it: no control runs past the row's strip, so the
-    /// row doesn't scroll.
-    func testLargeTextHeaderPutsShuffleSortAndViewInTheMoreMenu() throws {
+    /// At accessibility text size AX3 a phone's header row gives way to the ⋯ menu in order (Shuffle, then Sort & Filter,
+    /// then the view) until what stays fits it, and the ⋯ menu offers what left: no control runs past the row's strip,
+    /// so the row doesn't scroll.
+    func testLargeTextHeaderGivesWayToTheMoreMenuInOrder() throws {
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("a phone's header row gives way to ⋯") }
         launchDev(arguments: [
             "--dev-server", try steps.libraryServer(), "--dev-open", "libraries",
@@ -282,20 +282,18 @@ final class LibraryChoicesTests: PlezyUITestCase {
         ])
         require("libraries.screen", timeout: 60, "Libraries")
         steps.pickLibrary("Movies")
-        // A library opens on Browse; the view menu is in the ⋯ menu here.
         require("libraries.grid", timeout: 30, "the Browse grid")
         // Lets the header finish laying out before the shot and the frames are read.
         sleep(2)
         shot("ax3 header")
         let strip = require("header.filters", "the header's filters").frame
-        for id in ["libraries.library", "libraries.filters", "libraries.grouping"] {
+        let order = ["libraries.shuffle", "libraries.options", "libraries.view"]
+        let moved = order.filter { !element($0).exists }
+        XCTAssertFalse(moved.isEmpty, "the row gives something to the ⋯ menu")
+        XCTAssertEqual(moved, Array(order.prefix(moved.count)), "the row gives way in order")
+        for id in ["libraries.library"] + order.dropFirst().filter({ !moved.contains($0) }) {
             let control = element(id)
-            guard control.exists else { continue }
             XCTAssertTrue(strip.contains(control.frame), "\(id) \(control.frame) lies inside the row \(strip)")
-        }
-        let moved = ["libraries.shuffle", "libraries.sort", "libraries.view"]
-        for id in moved {
-            XCTAssertFalse(element(id).exists, "\(id) has left the row for the ⋯ menu")
         }
         require("libraries.more", "the ⋯ menu").tap()
         for id in moved {
@@ -425,7 +423,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
     }
 
     /// The Filters capsule's label ("Filters (1)" while one is set).
-    private func filtersLabel() -> String { element("libraries.filters").label }
+    private func filtersLabel() -> String { steps.headerLabel("libraries.filters") }
 
     /// The titles of the cards the grid shows, in order.
     private func cardTitles() -> [String] {

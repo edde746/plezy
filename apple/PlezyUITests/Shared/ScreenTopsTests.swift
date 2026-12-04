@@ -3,9 +3,9 @@ import XCTest
 /// The top of every top-level screen against the test servers, in the dark theme, each kept as a screenshot at rest and
 /// scrolled: Home, Libraries (Movies, Shows, Music, Home Videos, each in Browse), Discover, Live TV, Downloads, Search.
 /// Library's header row lies whole on the screen, no control over another; its type is the row's last filter and shows
-/// its symbol alone, read by VoiceOver with its name; where iOS 27.1's vertical bar shows (the iPhone Duo), Library's
-/// Shuffle and ⋯ are in the bar's column, beside the tabs, not in the row; and Home's and Discover's content scrolled up
-/// under the top of the window
+/// its symbol and the type shown (a phone's last is Sort & Filter, which holds it), read by VoiceOver with its name;
+/// where iOS 27.1's vertical bar shows (the iPhone Duo), Library's Shuffle and ⋯ are in the bar's column, beside the
+/// tabs, not in the row; and Home's and Discover's content scrolled up under the top of the window
 /// fades there into the screen's black. Without Live TV on any server (Emby's lists no channels
 /// without Emby Premiere) the chrome has no Live TV destination. The library picker names the library, Movies' and Music's
 /// whole on iOS, and Movies' and Music's Shuffle is in the row or the ⋯ menu; where the vertical bar shows, nothing of
@@ -59,6 +59,22 @@ final class ScreenTopsTests: PlezyUITestCase {
         library("Movies")
         requireLibraryNamed("Movies", whole: true)
         requireShuffleReachable()
+        #if os(iOS)
+        // A phone's Sort & Filter: one system menu of Sort By, the type and Filters.
+        if element("libraries.options").exists {
+            let steps = LibrarySteps(test: self)
+            steps.pressInHeader("libraries.options", "Sort & Filter")
+            for id in ["libraries.sort", "libraries.grouping", "libraries.filters"] {
+                XCTAssertTrue(element(id).exists(within: 5), "Sort & Filter holds \(id)")
+            }
+            shot("sort and filter menu")
+            steps.press(element("libraries.sort"))
+            _ = steps.option("libraries.sort").exists(within: 5)
+            shot("sort and filter sort by")
+            XCTAssertTrue(steps.option("libraries.sort").exists, "Sort By opens the sort's options")
+            steps.dismissMenu()
+        }
+        #endif
     }
 
     func testLibraryShows() {
@@ -85,12 +101,13 @@ final class ScreenTopsTests: PlezyUITestCase {
 
     #if os(iOS)
     /// Library's header buttons take a press past their 32 pt glass, over Apple's 44 pt touch target: 4 pt under the
-    /// sort's glass opens its options.
-    func testLibraryHeaderControlsTakePressesPastTheirGlass() {
+    /// sort's glass opens its options. A phone's row holds menus alone beside Shuffle, which take presses in their glass.
+    func testLibraryHeaderControlsTakePressesPastTheirGlass() throws {
         open("libraries", screen: "libraries.screen")
         let steps = LibrarySteps(test: self)
         steps.pickLibrary("Movies")
         steps.showLibraryTab("browse")
+        if steps.foldsOptions { throw XCTSkip("a phone's header row has no sort of its own") }
         pressPast("libraries.sort", below: true)
         XCTAssertTrue(steps.option("libraries.sort").exists(within: 5), "a press 4 pt under the sort's glass opens its options")
         shot("sort pressed under its glass")
@@ -196,7 +213,7 @@ final class ScreenTopsTests: PlezyUITestCase {
     /// Library's header row: its filters lie whole inside the content area, and they, Shuffle and ⋯ lie side by side.
     /// A control's frame is its smallest element of that identifier, and no bar: iPad's toolbar carries its items' too.
     private func requireHeaderUnclipped() {
-        let row = ["libraries.library", "libraries.view", "libraries.sort", "libraries.filters", "libraries.grouping"]
+        let row = ["libraries.library", "libraries.view", "libraries.options", "libraries.sort", "libraries.filters", "libraries.grouping"]
         require("libraries.library", timeout: 30, "Library's library menu")
         let frames = (row + ["libraries.shuffle", "libraries.more"]).compactMap { id -> (String, CGRect)? in
             let matches = app.descendants(matching: .any).matching(identifier: id).allElementsBoundByIndex.map(\.frame)
@@ -214,8 +231,16 @@ final class ScreenTopsTests: PlezyUITestCase {
         }
     }
 
-    /// Library's type is the header row's last filter, its symbol alone, read with its name.
+    /// Library's type is the header row's last filter, its symbol before the type shown, read with its name; on a phone
+    /// the last is Sort & Filter, which holds the type, its symbol alone.
     private func requireTypeLast() {
+        if element("libraries.options").exists(within: 10) {
+            let options = element("libraries.options")
+            XCTAssertFalse(element("libraries.grouping").exists, "a phone's type is in Sort & Filter")
+            XCTAssertLessThan(element("libraries.view").frame.midX, options.frame.midX, "the view comes before Sort & Filter")
+            XCTAssertLessThan(options.frame.width, options.frame.height * 1.5, "Sort & Filter shows its symbol alone (\(options.frame.size))")
+            return
+        }
         let type = require("libraries.grouping", timeout: 30, "Library's type")
         // A Mac menu button carries its label as its title.
         let spoken = type.label.isEmpty ? type.title : type.label
@@ -225,7 +250,7 @@ final class ScreenTopsTests: PlezyUITestCase {
             guard control.exists else { continue }
             XCTAssertLessThan(control.frame.midX, type.frame.midX, "\(other) comes before the type")
         }
-        XCTAssertLessThan(type.frame.width, type.frame.height * 2.5, "the type shows its symbol alone (\(type.frame.size))")
+        XCTAssertGreaterThan(type.frame.width, type.frame.height * 1.5, "the type names the type shown (\(type.frame.size))")
     }
 
     /// Where iOS 27.1's vertical bar shows, Library's ⋯ is in its column, beside the tabs, not in the header row.
@@ -239,6 +264,17 @@ final class ScreenTopsTests: PlezyUITestCase {
         XCTAssertEqual(more.frame.midX, tabs.midX, accuracy: tabs.width, "Library's ⋯ is in the vertical bar's column")
         #endif
     }
+
+    #if !os(tvOS)
+    /// A tap (a click on the Mac) on `target`.
+    private func hit(_ target: XCUIElement) {
+        #if os(macOS)
+        target.click()
+        #else
+        target.tap()
+        #endif
+    }
+    #endif
 
     /// The controls `ids` that show lie side by side, none over another.
     private func requireNoOverlap(_ ids: [String]) {
@@ -262,7 +298,8 @@ final class ScreenTopsTests: PlezyUITestCase {
                 .filter { !$0.isEmpty && $0.height < 100 }
                 .max { $0.width < $1.width }
         }
-        guard let picker = frame("libraries.library"), let type = frame("libraries.grouping") else { return }
+        // Beside a phone's Sort & Filter, its symbol alone (iPad's and the Mac's type names the type shown).
+        guard let picker = frame("libraries.library"), let type = frame("libraries.options") else { return }
         XCTAssertGreaterThan(picker.width, type.width + 16, "the library picker names \(title) (\(picker.size) beside the type's \(type.size))")
         if whole {
             let needed = pickerWidth(showing: title)

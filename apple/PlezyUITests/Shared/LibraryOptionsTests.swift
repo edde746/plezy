@@ -140,6 +140,9 @@ final class LibraryOptionsTests: PlezyUITestCase {
     func testHeaderKeepsItsControlsThroughEveryTypeAndView() throws {
         executionTimeAllowance = 900
         try launch()
+        steps.pickLibrary("Movies")
+        // A phone's type is an entry of its Sort & Filter menu: no symbol of its own in the row.
+        let folds = steps.foldsOptions
         var types: Set<[String]> = []
         var views: Set<[String]> = []
         for library in ["Movies", "Shows", "Music", "Home Videos"] {
@@ -151,15 +154,16 @@ final class LibraryOptionsTests: PlezyUITestCase {
             let count = optionCount("libraries.grouping")
             XCTAssertGreaterThan(count, 1, "\(library) offers types")
             for index in Array(1..<count) + [0] {
-                pickOption("libraries.grouping", index)
-                let label = element("libraries.grouping").label
+                let picked = pickOption("libraries.grouping", index)
+                let label = folds ? picked : element("libraries.grouping").label
                 requireHeader("\(library) as \(label)", type: true)
                 shot("\(library) as \(label)")
+                forms.insert(!symbols(of: "libraries.library").isEmpty)
+                if folds { continue }
                 let type = symbols(of: "libraries.grouping")
                 XCTAssertFalse(type.isEmpty, "\(library) as \(label): the type shows a symbol")
                 XCTAssertTrue(Set(type).isDisjoint(with: symbols(of: "libraries.library")), "\(library) as \(label): the type's symbol \(type) isn't the library menu's")
                 types.insert(type)
-                forms.insert(!symbols(of: "libraries.library").isEmpty)
             }
             XCTAssertTrue(waitUntil(30) { element("libraries.grid").exists }, "\(library): the first type shows the grid again")
             let labels = viewLabels()
@@ -179,13 +183,13 @@ final class LibraryOptionsTests: PlezyUITestCase {
             requireHeader("\(library) back on Browse", type: true)
             XCTAssertEqual(forms.count, 1, "\(library): the library menu shows its symbol in some types and views only")
         }
-        XCTAssertEqual(types.count, 1, "one symbol for every type: \(types)")
+        XCTAssertEqual(types.count, folds ? 0 : 1, "one symbol for every type: \(types)")
         XCTAssertLessThanOrEqual(views.count, 1, "one symbol for every view: \(views)")
     }
 
     /// The header row's library menu, view menu and ⋯ (and on Browse the type), each drawn where it can be pressed.
     private func requireHeader(_ when: String, type: Bool) {
-        for id in ["libraries.library", "libraries.view", "libraries.more"] + (type ? ["libraries.grouping"] : []) {
+        for id in ["libraries.library", "libraries.view", "libraries.more"] + (type ? [typeControl] : []) {
             let control = element(id)
             XCTAssertTrue(waitUntil(20) { control.exists && control.isHittable }, "\(when): \(id) in the header row")
         }
@@ -194,7 +198,15 @@ final class LibraryOptionsTests: PlezyUITestCase {
     /// How many options the filter menu `id` offers: opened, counted, closed.
     private func optionCount(_ id: String) -> Int {
         steps.openFilterMenu(id)
+        #if os(iOS)
+        // Lets a submenu finish replacing its parent's entries.
+        sleep(1)
+        let count = LibrarySteps.inOptionsMenu.contains(id) && steps.foldsOptions
+            ? steps.submenuEntries().count
+            : app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "\(id).option.")).count
+        #else
         let count = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "\(id).option.")).count
+        #endif
         steps.dismissMenu()
         return count
     }
@@ -208,14 +220,37 @@ final class LibraryOptionsTests: PlezyUITestCase {
         return labels
     }
 
-    /// Picks the filter menu `id`'s option `index`, then lets the tab load.
-    private func pickOption(_ id: String, _ index: Int) {
+    /// Picks the filter menu `id`'s option `index`, then lets the tab load; returns the option's label.
+    @discardableResult
+    private func pickOption(_ id: String, _ index: Int) -> String {
         steps.openFilterMenu(id)
-        let entry = steps.prefixed("\(id).option.\(index)")
+        var entry = steps.prefixed("\(id).option.\(index)")
+        #if os(iOS)
+        if LibrarySteps.inOptionsMenu.contains(id), steps.foldsOptions {
+            // Lets the submenu finish replacing its parent's entries.
+            sleep(1)
+            let entries = steps.submenuEntries()
+            guard entries.indices.contains(index) else {
+                fail("\(id)'s submenu has no option \(index): \(entries.map(\.label))")
+                return ""
+            }
+            entry = entries[index]
+        }
+        #endif
+        let label = entry.label
         steps.pressOption(entry)
-        XCTAssertTrue(entry.waitForNonExistence(timeout: 10), "\(id)'s menu closes on option \(index)")
+        #if os(iOS)
+        // A submenu's entry is found by its place, which the content under a closed menu may hold.
+        let closed = steps.foldsOptions && LibrarySteps.inOptionsMenu.contains(id)
+            ? waitUntil(10) { steps.submenuEntries().isEmpty }
+            : entry.waitForNonExistence(timeout: 10)
+        #else
+        let closed = entry.waitForNonExistence(timeout: 10)
+        #endif
+        XCTAssertTrue(closed, "\(id)'s menu closes on option \(index)")
         // Lets the tab's content load before the callers' shots; nothing signals it.
         sleep(2)
+        return label
     }
 
     /// The symbols a header control draws (its chevron aside), by their identifiers and labels.
@@ -271,6 +306,19 @@ final class LibraryOptionsTests: PlezyUITestCase {
         try launch()
         steps.pickLibrary("Movies")
         require("libraries.grid", timeout: 30, "the Browse grid")
+        // A phone's sort is a Sort & Filter submenu, whose entries iOS gives no identifiers: there the marks are their
+        // checks (selected) and the order their places.
+        let folds = steps.foldsOptions
+        func marked(_ label: String, _ arrow: String = "") -> Bool {
+            let entry = steps.option(id, label: label)
+            return folds ? entry.isSelected : entry.identifier.hasSuffix(".selected\(arrow)")
+        }
+        func position(_ label: String) -> Int? {
+            #if os(iOS)
+            if folds { return steps.submenuEntries().firstIndex { $0.label.hasPrefix(label) } }
+            #endif
+            return Int(steps.option(id, label: label).identifier.dropFirst("\(id).option.".count).prefix { $0.isNumber })
+        }
         steps.openFilterMenu(id)
         let title = steps.option(id, label: "Title")
         _ = waitUntil(10) { title.exists }
@@ -278,28 +326,29 @@ final class LibraryOptionsTests: PlezyUITestCase {
         sleep(1)
         shot("sort menu default")
         XCTAssertFalse(steps.option(id, label: "Clear").exists, "no Clear with no sort picked")
-        XCTAssertTrue(steps.option(id, label: "Ascending").identifier.hasPrefix("\(id).option.0."), "Ascending first")
-        XCTAssertTrue(waitUntil(10) { steps.option(id, label: "Ascending").identifier.hasSuffix(".selected.arrow.up") }, "with no sort picked, ascending marked")
-        XCTAssertTrue(waitUntil(10) { title.identifier.hasSuffix(".selected") }, "with no sort picked, Title marked: \(title.identifier)")
-        XCTAssertFalse(steps.option(id, label: "Date Added").identifier.contains(".selected"), "Date Added unmarked")
+        XCTAssertEqual(position("Ascending"), 0, "Ascending first")
+        XCTAssertTrue(waitUntil(10) { marked("Ascending", ".arrow.up") }, "with no sort picked, ascending marked")
+        XCTAssertTrue(waitUntil(10) { marked("Title") }, "with no sort picked, Title marked")
+        XCTAssertFalse(marked("Date Added"), "Date Added unmarked")
         steps.pickOption(id, label: "Date Added")
 
         steps.openFilterMenu(id)
-        let dateAdded = steps.option(id, label: "Date Added")
-        XCTAssertTrue(steps.option(id, label: "Clear").identifier.hasPrefix("\(id).option.0"), "Clear first once a sort is picked")
-        XCTAssertEqual(steps.option(id, label: "Ascending").identifier, "\(id).option.1", "Ascending after Clear, unmarked")
-        XCTAssertTrue(waitUntil(10) { dateAdded.identifier.hasSuffix(".selected") }, "Date Added marked: \(dateAdded.identifier)")
-        XCTAssertTrue(steps.option(id, label: "Descending").identifier.hasSuffix(".selected.arrow.down"), "Date Added from the unsorted state: its own direction, newest first")
-        XCTAssertFalse(steps.option(id, label: "Title").identifier.contains(".selected"), "Title unmarked")
+        _ = waitUntil(10) { steps.option(id, label: "Clear").exists }
+        XCTAssertEqual(position("Clear"), 0, "Clear first once a sort is picked")
+        XCTAssertEqual(position("Ascending"), 1, "Ascending after Clear")
+        XCTAssertFalse(marked("Ascending"), "Ascending unmarked")
+        XCTAssertTrue(waitUntil(10) { marked("Date Added") }, "Date Added marked")
+        XCTAssertTrue(marked("Descending", ".arrow.down"), "Date Added from the unsorted state: its own direction, newest first")
+        XCTAssertFalse(marked("Title"), "Title unmarked")
         // Lets the menu finish opening before the shot.
         sleep(1)
         shot("sort menu descending")
         steps.pickOption(id, label: "Ascending")
 
         steps.openFilterMenu(id)
-        XCTAssertTrue(waitUntil(10) { steps.option(id, label: "Ascending").identifier.hasSuffix(".selected.arrow.up") }, "Ascending marked")
-        XCTAssertFalse(steps.option(id, label: "Descending").identifier.contains(".selected"), "Descending unmarked")
-        XCTAssertTrue(dateAdded.identifier.hasSuffix(".selected"), "Date Added still marked")
+        XCTAssertTrue(waitUntil(10) { marked("Ascending", ".arrow.up") }, "Ascending marked")
+        XCTAssertFalse(marked("Descending"), "Descending unmarked")
+        XCTAssertTrue(marked("Date Added"), "Date Added still marked")
         // Lets the menu finish opening before the shot.
         sleep(1)
         shot("sort menu ascending")
@@ -331,7 +380,14 @@ final class LibraryOptionsTests: PlezyUITestCase {
         #else
         reachEverySort("window", then: true)
         #endif
-        XCTAssertTrue(waitUntil(10) { !element("libraries.sort").isSelected }, "Clear cleared the sort")
+        if steps.foldsOptions {
+            // A phone's sort is in its Sort & Filter menu: Clear shows there while a sort is picked.
+            steps.openFilterMenu("libraries.sort")
+            XCTAssertFalse(steps.option("libraries.sort", label: "Clear").exists, "Clear cleared the sort")
+            steps.dismissMenu()
+        } else {
+            XCTAssertTrue(waitUntil(10) { !element("libraries.sort").isSelected }, "Clear cleared the sort")
+        }
         shot("sort cleared")
     }
 
@@ -346,14 +402,20 @@ final class LibraryOptionsTests: PlezyUITestCase {
         let clear = steps.option("libraries.sort", label: "Clear")
         XCTAssertTrue(clear.exists && clear.isHittable, "Clear is in reach, first (\(name))")
         #if os(iOS)
-        let list = app.popovers.firstMatch
-        for _ in 0..<4 where !(random.exists && random.isHittable) { list.swipeUp(velocity: .slow) }
+        // A phone's: the Sort & Filter submenu's list, the one under its entries; else the sort's popover.
+        var list = app.popovers.firstMatch
+        if steps.foldsOptions, let entry = steps.submenuEntries().first?.frame {
+            let middle = CGPoint(x: entry.midX, y: entry.midY)
+            list = app.collectionViews.allElementsBoundByIndex.first { $0.frame.contains(middle) } ?? app.collectionViews.firstMatch
+        }
+        func drag(up: Bool) { up ? list.swipeUp(velocity: .slow) : list.swipeDown(velocity: .slow) }
+        for _ in 0..<4 where !(random.exists && random.isHittable) { drag(up: true) }
         #endif
         XCTAssertTrue(random.exists && random.isHittable, "Random is in reach (\(name))")
         shot("sort options end \(name)")
         if clears {
             #if os(iOS)
-            for _ in 0..<4 where !(clear.exists && clear.isHittable) { list.swipeDown(velocity: .slow) }
+            for _ in 0..<4 where !(clear.exists && clear.isHittable) { drag(up: false) }
             #endif
             steps.pickOption("libraries.sort", label: "Clear")
         } else {
@@ -664,6 +726,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
         // Lets the grid's artwork load before the shot; nothing signals it.
         sleep(2)
         shot("movies browse")
+        let type = typeControl
         steps.openFilterMenu("libraries.grouping")
         steps.pickOption("libraries.grouping", label: "Folders")
         require("libraries.folders", timeout: 30, "Movies' folder tree")
@@ -692,7 +755,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
         requireViewMenuAndType("a folder open")
         steps.showLibraryTab("collections")
         XCTAssertTrue(waitUntil(20) { viewMenuNames("Collections") }, "the view menu shows Collections")
-        XCTAssertTrue(element("libraries.grouping").waitForNonExistence(timeout: 20), "the type leaves with Browse")
+        XCTAssertTrue(element(type).waitForNonExistence(timeout: 20), "the type leaves with Browse")
         shot("collections from folders")
         steps.showLibraryTab("browse")
         XCTAssertTrue(waitUntil(20) { viewMenuNames("Browse") }, "the view menu shows Browse again")
@@ -707,10 +770,13 @@ final class LibraryOptionsTests: PlezyUITestCase {
         return menu.label.contains(view) || menu.title.contains(view)
     }
 
+    /// The header row's type: on a phone its Sort & Filter menu, which holds it.
+    private var typeControl: String { steps.foldsOptions ? "libraries.options" : "libraries.grouping" }
+
     /// The header row holds the view menu and the type, each drawn (but on Apple TV, where focus reaches them) where it
     /// can be pressed.
     private func requireViewMenuAndType(_ when: String) {
-        for id in ["libraries.view", "libraries.grouping"] {
+        for id in ["libraries.view", typeControl] {
             let control = element(id)
             #if os(tvOS)
             let shown = { control.exists && !control.frame.isEmpty }
@@ -995,7 +1061,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
 
     /// The Filters capsule's label ("Filters: Filters (1)").
     private func filtersLabel() -> String {
-        element("libraries.filters").label
+        steps.headerLabel("libraries.filters")
     }
 
     /// Whether the card first in the grid is `title`'s.

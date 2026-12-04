@@ -44,7 +44,8 @@ struct LibraryViewMenu: View {
 /// Libraries: the screen's header row (`screenHeader`; tvOS: `FilterRow`) of filters, the library (named, its libraries
 /// each with its server's name where they come from several; on the Mac its name alone, the sidebar picking the
 /// library), the view (the library's tabs: `LibraryViewMenu`) and on Browse its sort, filters and
-/// grouping, on one line (`scrolls`), where the other filters give way to their symbols before the library's name does:
+/// grouping (on a phone one Sort & Filter menu of the three, `BrowseOptionsEntries`), on one line (`scrolls`), where
+/// the other filters give way to their symbols before the library's name does:
 /// first the Mac's Shuffle and ⋯ show their icons alone, then the sort its symbol, then the view, then Filters and the
 /// type (`HeaderRank`), and only then is the name cut short; at its trailing end Shuffle and the ⋯ menu's Manage
 /// libraries and Refresh (tvOS: a button each), on a phone Shuffle the ⋯ menu's first entry instead where the row would
@@ -269,15 +270,13 @@ struct LibrariesScreen: View {
         }
     }
 
-    /// What the row gives up to the ⋯ menu, in order, of what it shows: Shuffle, the sort, the view, Filters, the type.
+    /// What a phone's row gives up to the ⋯ menu, in order, of what it shows: Shuffle, Sort & Filter, the view.
     private func overflowOrder(_ state: LibrariesUiState) -> [HeaderOverflow] {
         let browse = state.load == .content && state.tab == .browse ? browseState?.state : nil
         var order: [HeaderOverflow] = []
         if state.canShuffle { order.append(.shuffle) }
-        if browse?.showsSort == true { order.append(.sort) }
+        if browse?.hasOptions == true { order.append(.options) }
         if views(state).labels.count > 1 { order.append(.view) }
-        if browse?.showsFilters == true { order.append(.filters) }
-        if (browse?.groupings.count ?? 0) > 1 { order.append(.type) }
         return order
     }
 
@@ -352,28 +351,14 @@ struct LibrariesScreen: View {
                 Label(FilterChip(name: T.shared.libraries.title, text: views.labels[shown]).spoken, systemImage: "rectangle.3.group")
             }
             .accessibilityIdentifier("libraries.view")
-        case .sort:
+        case .options:
             if let choices {
                 Menu {
-                    FilterMenuOptions(options: choices.sortOptions, id: "libraries.sort", onSelect: choices.pickSort)
+                    BrowseOptionsEntries(choices: choices, filtering: $filtering)
                 } label: {
-                    Label(choices.sortChip.spoken, systemImage: BrowseChoices.sortSymbol)
+                    Label(T.shared.libraries.sortAndFilter, systemImage: BrowseChoices.filtersSymbol)
                 }
-                .accessibilityIdentifier("libraries.sort")
-            }
-        case .filters:
-            if let choices {
-                Button { filtering = true } label: { Label(choices.filtersChip.spoken, systemImage: BrowseChoices.filtersSymbol) }
-                    .accessibilityIdentifier("libraries.filters")
-            }
-        case .type:
-            if let choices {
-                Menu {
-                    FilterMenuOptions(options: choices.typeOptions, id: "libraries.grouping", onSelect: choices.pickType)
-                } label: {
-                    Label(choices.typeChip.spoken, systemImage: BrowseChoices.typeSymbol)
-                }
-                .accessibilityIdentifier("libraries.grouping")
+                .accessibilityIdentifier("libraries.options")
             }
         }
     }
@@ -603,11 +588,12 @@ private struct BrowseFilters: View {
 
 /// Browse's filters: the sort, its options Clear (while a sort is picked), Ascending and Descending
 /// for the field shown (the direction in effect checked), then under Sort By the fields (the one shown checked; another
-/// keeps the direction, or from the unsorted state takes its own), on iPhone and iPad in a popover (`SortOptionsList`);
+/// keeps the direction, or from the unsorted state takes its own), on iPad in a popover (`SortOptionsList`);
 /// Filters, its count while any is set, which
-/// opens the editor (`filtering`): on the Mac in a popover under it (`LibraryFiltersSheet`), on iPhone and iPad in the
-/// screen's sheet; on Apple TV it is the filters' menu (`LibraryFiltersMenu`); and last the type (the grouping), its
-/// symbol alone, the same whatever the type and none of the library's or the view's, VoiceOver reading its name and pick.
+/// opens the editor (`filtering`): on the Mac in a popover under it (`LibraryFiltersSheet`), on iPad in the screen's
+/// sheet; on Apple TV it is the filters' menu (`LibraryFiltersMenu`); and last the type (the grouping), its symbol
+/// before the type shown ("Movies", "Folders"), as the sort names its field. On a phone (a compact row) the three are one
+/// system menu, Sort & Filter (`BrowseOptionsEntries`), its symbol alone, filled white while a filter is set.
 private struct BrowseFilterControls: View {
     let browse: LibraryBrowseStore
     let state: BrowseUiState
@@ -617,11 +603,37 @@ private struct BrowseFilterControls: View {
 
     #if os(iOS)
     @State private var sorting = false
+    @Environment(\.formFactor) private var formFactor
     #endif
 
     var body: some View {
         let choices = BrowseChoices(browse: browse, state: state)
-        if state.showsSort && !moved.contains(.sort) {
+        #if os(iOS)
+        if formFactor == .compact {
+            if state.hasOptions && !moved.contains(.options) {
+                HeaderMenu(
+                    capsule: FilterCapsule(text: T.shared.libraries.sortAndFilter, symbol: BrowseChoices.filtersSymbol, compact: true),
+                    filled: state.filtersActive
+                ) {
+                    BrowseOptionsEntries(choices: choices, filtering: $filtering)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(T.shared.libraries.sortAndFilter)
+                .accessibilityAddTraits(state.filtersActive || state.sort != nil ? .isSelected : [])
+                .accessibilityIdentifier("libraries.options")
+            }
+        } else {
+            controls(choices)
+        }
+        #else
+        controls(choices)
+        #endif
+    }
+
+    /// The sort, Filters and the type, each a control of its own (iPad, the Mac, Apple TV).
+    @ViewBuilder
+    private func controls(_ choices: BrowseChoices) -> some View {
+        if state.showsSort {
             #if os(iOS)
             FilterButton(chip: choices.sortChip, symbol: BrowseChoices.sortSymbol, fills: false, rank: HeaderRank.sort, id: "libraries.sort") { sorting = true }
                 .popover(isPresented: $sorting) {
@@ -634,7 +646,7 @@ private struct BrowseFilterControls: View {
             FilterMenu(chip: choices.sortChip, symbol: BrowseChoices.sortSymbol, options: choices.sortOptions, rank: HeaderRank.sort, id: "libraries.sort", onSelect: choices.pickSort)
             #endif
         }
-        if state.showsFilters && !moved.contains(.filters) {
+        if state.showsFilters {
             #if os(tvOS)
             LibraryFiltersMenu(browse: browse, state: state)
             #else
@@ -646,12 +658,11 @@ private struct BrowseFilterControls: View {
             #endif
             #endif
         }
-        if state.groupings.count > 1 && !moved.contains(.type) {
+        if state.groupings.count > 1 {
             FilterMenu(
                 chip: choices.typeChip,
                 symbol: BrowseChoices.typeSymbol,
                 options: choices.typeOptions,
-                symbolOnly: true,
                 rank: HeaderRank.filters,
                 id: "libraries.grouping",
                 onSelect: choices.pickType
@@ -672,10 +683,54 @@ extension BrowseFilterControls: @preconcurrency Equatable {
 }
 
 /// What Libraries' header row gives up to its ⋯ menu on a phone where even its symbols leave the library's name too
-/// little room, in this order (`LibrariesScreen.overflow`).
+/// little room, in this order (`LibrariesScreen.overflow`): Shuffle, Sort & Filter, the view.
 enum HeaderOverflow: Hashable {
-    case shuffle, sort, view, filters, type
+    case shuffle, options, view
 }
+
+extension BrowseUiState {
+    /// Browse has a sort, filters or more than one type: a phone's Sort & Filter menu shows.
+    var hasOptions: Bool { showsSort || showsFilters || groupings.count > 1 }
+}
+
+#if !os(tvOS)
+/// A phone's Sort & Filter menu (`libraries.options`; also in the ⋯ menu where the row gives it up), a system menu:
+/// Sort By, its field under its name, opening the sort's options (`libraries.sort`); the type under its name, opening
+/// its options (`libraries.grouping`); Filters (its count while any is set), which opens the filters' sheet
+/// (`libraries.filters`). Each where Browse has it.
+struct BrowseOptionsEntries: View {
+    let choices: BrowseChoices
+    @Binding var filtering: Bool
+
+    var body: some View {
+        let state = choices.state
+        if state.showsSort {
+            Menu {
+                FilterMenuOptions(options: choices.sortOptions, id: "libraries.sort", onSelect: choices.pickSort)
+            } label: {
+                Label(T.shared.libraries.sortBy, systemImage: BrowseChoices.sortSymbol)
+                Text(choices.sortChip.text)
+            }
+            .accessibilityIdentifier("libraries.sort")
+        }
+        if state.groupings.count > 1 {
+            Menu {
+                FilterMenuOptions(options: choices.typeOptions, id: "libraries.grouping", onSelect: choices.pickType)
+            } label: {
+                Label(choices.typeChip.name, systemImage: BrowseChoices.typeSymbol)
+                Text(choices.typeChip.text)
+            }
+            .accessibilityIdentifier("libraries.grouping")
+        }
+        if state.showsFilters {
+            Button { filtering = true } label: {
+                Label(choices.filtersChip.text, systemImage: BrowseChoices.filtersSymbol)
+            }
+            .accessibilityIdentifier("libraries.filters")
+        }
+    }
+}
+#endif
 
 /// Browse's choices as its filters show them, in the row (`BrowseFilters`) or in the ⋯ menu: the sort's chip, symbol
 /// and options, Clear (while a sort is picked), Ascending and Descending for the field shown (the direction in effect
