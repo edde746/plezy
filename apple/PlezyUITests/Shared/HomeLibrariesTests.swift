@@ -431,11 +431,16 @@ final class HomeLibrariesTests: PlezyUITestCase {
     }
     #endif
 
-    /// Opens a hub's View all from Home: on Apple TV the card ending a row, elsewhere a hub's heading link.
+    /// Opens the View all of Movies' Recently Added from Home: on Apple TV the card ending its row, elsewhere its heading
+    /// link. That hub holds more than it shows, so its View all asks the server for the rest; a hub whose cards only run
+    /// past the row (Continue Watching, Codec Samples') has a View all too, which shows the cards it already holds.
     private func openViewAll() {
+        let movies = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.'"))
+            .containing(NSPredicate(format: "label == 'Recently Added in Movies'")).firstMatch
         #if os(tvOS)
+        let moviesViewAll = { movies.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true AND identifier == 'hub.viewAll'")).firstMatch.exists }
         var seen: [String] = []
-        for _ in 0..<10 where !viewAllFocused {
+        for _ in 0..<10 where !moviesViewAll() {
             // Lets focus leave the tab bar before the next press.
             if tabBarFocused { XCUIRemote.shared.press(.down); sleep(1); continue }
             for _ in 0..<30 where !viewAllFocused && !tabBarFocused {
@@ -446,14 +451,13 @@ final class HomeLibrariesTests: PlezyUITestCase {
             let now = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).allElementsBoundByIndex.last
             seen.append(now.map { "\($0.identifier):\($0.label)" } ?? "nothing")
             // Lets focus settle on the next row before pressing along it.
-            if !viewAllFocused { XCUIRemote.shared.press(.down); sleep(1) }
+            if !moviesViewAll() { XCUIRemote.shared.press(.down); sleep(1) }
         }
-        if !viewAllFocused { shot("no view all"); return fail("no row ends in View all; focus ended rows on \(seen)") }
+        if !moviesViewAll() { shot("no view all"); return fail("Movies' row ends in no View all; focus ended rows on \(seen)") }
         shot("home view all card")
         XCUIRemote.shared.press(.select)
         #else
-        let viewAll = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'hub.' AND identifier ENDSWITH '.viewAll'")).firstMatch
+        let viewAll = movies.descendants(matching: .any).matching(NSPredicate(format: "identifier ENDSWITH '.viewAll'")).firstMatch
         // Clear of iPhone's floating tab bar, which a tap there reaches instead.
         let clear = { [self] in onScreen(viewAll) && viewAll.frame.maxY < app.windows.firstMatch.frame.maxY - 140 }
         // Steps shorter than the band where the link counts as clear: a short Mac window doesn't scroll past it.
