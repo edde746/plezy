@@ -188,8 +188,8 @@ final class MacInputTests: PlezyUITestCase {
         app.typeKey(.escape, modifierFlags: [])
         if !element("detail.screen").waitForNonExistence(timeout: 10) { fail("Escape leaves the detail after its menu") }
 
-        app.typeKey("2", modifierFlags: .command)
-        require("libraries.screen", timeout: 30, "Libraries (⌘2)")
+        click(require("nav.library.Movies", timeout: 30, "the sidebar's Movies"))
+        require("libraries.screen", timeout: 30, "Libraries (the sidebar's Movies)")
         // Lets Libraries' screen settle before Escape.
         sleep(2)
         app.typeKey(.escape, modifierFlags: [])

@@ -163,7 +163,13 @@ struct Sidebar: View {
     /// The destinations' rows: Libraries' only where no libraries stand for it (no libraries' store); never Settings',
     /// which the profile's menu at the foot holds.
     private var rows: [TopLevelDestination] {
-        destinations.filter { $0 != .settings && (libraries == nil || $0 != .libraries) }
+        Self.rows(destinations, librariesListed: libraries != nil)
+    }
+
+    /// The rows of `destinations` (`rows`), where the libraries stand for Libraries (`librariesListed`) or not; the
+    /// Mac's View menu lists the same.
+    static func rows(_ destinations: [TopLevelDestination], librariesListed: Bool) -> [TopLevelDestination] {
+        destinations.filter { $0 != .settings && (!librariesListed || $0 != .libraries) }
     }
 
     /// The running profile's fill while Settings shows: the list's unemphasized selection.

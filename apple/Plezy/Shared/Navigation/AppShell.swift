@@ -218,9 +218,11 @@ struct AppShell: View {
             .modifier(LibrarySelectionWatch(libraries: libraries) { pickedTab = nil })
             .onChange(of: highlightedTab(shell, screens: screens)) { pickedTab = nil }
             #if !os(tvOS)
-            // The menus' destinations (`AppCommands`), but while the player is up.
+            // The menus' destinations (`AppCommands`), but while the player is up. The Mac's View menu lists the
+            // sidebar's rows, Search aside (its own item, ⌘F, focuses the field): no Libraries, whose libraries are the
+            // sidebar's rows, and no Settings, the app menu's.
             .focusedSceneValue(\.destinationPicker, playerShown ? nil : DestinationPicker(
-                session: app.session, destinations: shell.destinations, language: InterfaceLocale.shared.tag.value as String,
+                session: app.session, destinations: menuDestinations(shell), language: InterfaceLocale.shared.tag.value as String,
                 tv: appearance.tv
             ))
             #endif
@@ -315,6 +317,16 @@ struct AppShell: View {
     }
 
     #if !os(tvOS)
+    /// The destinations the menus list (`AppCommands`): the Mac's View menu its sidebar's rows (`Sidebar.rows`) but
+    /// Search, which has its own item; iPad's all of them.
+    private func menuDestinations(_ shell: ShellUiState) -> [TopLevelDestination] {
+        #if os(macOS)
+        Sidebar.rows(shell.destinations, librariesListed: libraries != nil).filter { $0 != .search }
+        #else
+        shell.destinations
+        #endif
+    }
+
     /// The sidebar (`Sidebar`) beside the shown destination's stack: the Mac, and iPad before iOS 18. With Always Keep
     /// Sidebar Open the sidebar stays shown: no toggle, and a collapse (View → Hide Sidebar, the divider dragged) is
     /// undone at once. On the Mac the music's playback bar floats over the detail and its side panel opens beside it
