@@ -137,12 +137,14 @@ final class DetailHeaderControlsTests: PlezyUITestCase {
         openDetail("Maestro Movie")
         checkTitleBar("movie", title: "Maestro Movie", heading: "detail.title", still: "detail.play")
         #else
+        // The movie, its shelves beside its details, the album and the mix fit a full window: a short one scrolls them
+        // far enough for their titles to go 40 points under the toolbar.
         openDetail("Maestro Movie")
+        resizeWindow(by: -440)
         checkTitleBar("movie", title: "Maestro Movie", heading: "detail.title", still: "detail.play")
+        resizeWindow(by: 440)
         openDetail("Maestro Show")
         checkTitleBar("show", title: "Maestro Show", heading: "detail.title", still: "detail.play")
-        // The album and the mix fit a full window: a short one scrolls them far enough for their titles to go 40 points
-        // under the toolbar.
         openMusic("album=Sine Album", screen: "music.album")
         resizeWindow(by: -440)
         checkTitleBar("album", title: "Sine Album", heading: "music.header.title", still: "music.play")
