@@ -701,7 +701,7 @@ private fun OptionSwitch(
         color = Color.Transparent,
         enabled = enabled,
     ) {
-        OptionLine(icon, label, adjustedProbe, detail) { RowSwitch(on) }
+        OptionLine(icon, label, adjustedProbe, detail) { RowSwitch(on, enabled) }
     }
 }
 
