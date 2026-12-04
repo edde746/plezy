@@ -530,15 +530,21 @@ struct AlphabetIndex: View {
         #endif
     }()
 
-    /// The space after the index: it sits in the middle of the trailing margin (the screen's `side` and what lies past
-    /// it) where that has room for it. The Mac: a whole `side` from the window's edge and its rounded corner.
+    /// The space after the index, and between the grid and the index: it sits in the middle of the trailing margin (the
+    /// screen's `side` and what lies past it) where that has room for it, at least `breathing` from the cards and the
+    /// screen's edge where the margin is wider than the index (iPad's 24 pt; the grid gives way); flush in a narrower one
+    /// (iPhone's 16 pt). The Mac: a whole `side` from the window's edge and its rounded corner.
     static func gap(side: CGFloat) -> CGFloat {
         #if os(macOS)
         side
         #else
-        max((side + outside - width) / 2, 0)
+        let even = (side + outside - width) / 2
+        return even > 0 ? max(even, breathing) : 0
         #endif
     }
+
+    /// The least space either side of the index where it has a margin of its own (`gap`).
+    private static let breathing: CGFloat = 8
 
     #if os(macOS)
     /// The Mac's lane past a grid's side for the index and the space after it: a page's rows count on the content
@@ -555,7 +561,8 @@ struct AlphabetIndex: View {
         #if os(macOS)
         0
         #else
-        min(width + gap(side: side), side + outside) - outside
+        // The grid keeps `gap` of its side before the index.
+        side - gap(side: side)
         #endif
     }
 
