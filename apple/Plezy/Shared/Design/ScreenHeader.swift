@@ -108,6 +108,9 @@ enum HeaderMetrics {
     /// A glass capsule's padding above and below a line of `controlFont` (`roundGlassLabel`), at every text size (32 pt
     /// tall at the default size): an icon's glass circle takes it too, so it is as tall as the filters.
     static let controlInset: CGFloat = 7
+    /// How far past a row control's glass a press still reaches it: the 32 pt controls take presses over Apple's 44 pt
+    /// touch target (`headerHitTarget`), their glass the size it is.
+    static let hitSlop: CGFloat = 6
     /// The row's controls go on more lines where they don't fit side by side whole: the row grows with them.
     static let wraps = true
     #endif
@@ -118,6 +121,18 @@ enum HeaderMetrics {
     /// The Mac's row on the toolbar's band is as tall as the band: the widest control is cut short instead.
     static let wraps = false
     #endif
+}
+
+extension View {
+    /// A header row control's press area (iPhone, iPad): `HeaderMetrics.hitSlop` past its glass all round, so a 32 pt
+    /// control takes presses over a 44 pt square. The view as it is on the Mac, whose pointer needs none.
+    func headerHitTarget() -> some View {
+        #if os(iOS)
+        contentShape(Rectangle().inset(by: -HeaderMetrics.hitSlop))
+        #else
+        self
+        #endif
+    }
 }
 
 /// The screen shows a header row: on the Mac's band, where the row draws the band's fade under its controls and the
@@ -782,16 +797,18 @@ private struct ActionLabelStyle: LabelStyle {
             Label(configuration).labelStyle(.titleAndIcon).lineLimit(1)
                 .roundGlassLabel(.capsule)
                 .glassCapsule()
+                .headerHitTarget()
         } else {
+            // The circle is the line's height, `controlInset` above and below a line of the font, whatever the symbol's
+            // own height (arrow.clockwise stands taller than the line).
             Square {
-                ZStack {
-                    Text(verbatim: " ").hidden()
-                    configuration.icon
-                }
-                .padding(.vertical, HeaderMetrics.controlInset)
+                Text(verbatim: " ").hidden()
+                    .padding(.vertical, HeaderMetrics.controlInset)
+                    .overlay { configuration.icon }
             }
             .contentShape(Circle())
             .glassCircle()
+            .headerHitTarget()
         }
     }
 }

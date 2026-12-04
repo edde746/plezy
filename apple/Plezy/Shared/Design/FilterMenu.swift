@@ -191,17 +191,21 @@ struct FilterCapsule: View {
 
     /// The capsule in its glass's padding (`roundGlassLabel`): where it is `round` a circle as tall as a capsule, so a
     /// row's round filters are as wide as they are tall, every one the size of the row's round actions, its symbol in
-    /// its middle; else a capsule as wide as its content.
+    /// its middle; else a capsule as wide as its content. On iPhone and iPad it takes presses a touch target's size
+    /// (`headerHitTarget`).
     @ViewBuilder
     func glassLabel() -> some View {
         #if os(tvOS)
         roundGlassLabel(.capsule)
         #else
-        if round {
-            AsWideAsTall { roundGlassLabel(.capsule) }.contentShape(Circle())
-        } else {
-            roundGlassLabel(.capsule)
+        Group {
+            if round {
+                AsWideAsTall { roundGlassLabel(.capsule) }.contentShape(Circle())
+            } else {
+                roundGlassLabel(.capsule)
+            }
         }
+        .headerHitTarget()
         #endif
     }
 

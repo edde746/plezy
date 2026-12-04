@@ -83,6 +83,35 @@ final class ScreenTopsTests: PlezyUITestCase {
     }
 
     #if os(iOS)
+    /// Library's header controls take a press past their 32 pt glass, over Apple's 44 pt touch target: 4 pt under the
+    /// sort's glass opens its options, 4 pt over ⋯'s glass its menu.
+    func testLibraryHeaderControlsTakePressesPastTheirGlass() {
+        open("libraries", screen: "libraries.screen")
+        let steps = LibrarySteps(test: self)
+        steps.pickLibrary("Movies")
+        steps.showLibraryTab("browse")
+        pressPast("libraries.sort", below: true)
+        XCTAssertTrue(steps.option("libraries.sort").exists(within: 5), "a press 4 pt under the sort's glass opens its options")
+        shot("sort pressed under its glass")
+        steps.dismissMenu()
+        _ = steps.option("libraries.sort").waitForNonExistence(timeout: 5)
+        pressPast("libraries.more", below: false)
+        XCTAssertTrue(element("libraries.refresh").exists(within: 5), "a press 4 pt over ⋯'s glass opens its menu")
+        shot("more pressed over its glass")
+        steps.dismissMenu()
+    }
+
+    /// Presses 4 pt past the glass of the header control `id` (its smallest element of that identifier), under it or
+    /// over it, at its middle across.
+    private func pressPast(_ id: String, below: Bool) {
+        require(id, timeout: 30, id)
+        let frames = app.descendants(matching: .any).matching(identifier: id).allElementsBoundByIndex.map(\.frame)
+            .filter { !$0.isEmpty && $0.height < 100 }
+        guard let glass = frames.min(by: { $0.width * $0.height < $1.width * $1.height }) else { return fail("no frame for \(id)") }
+        let y = below ? glass.maxY + 4 : glass.minY - 4
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: glass.midX, dy: y)).tap()
+    }
+
     /// iPhone's Libraries tab tapped again while it shows: Movies' grid, scrolled down past its first row, comes back to
     /// its top, its first card on the screen again.
     func testLibrariesTabReselectedScrollsToTheTop() throws {

@@ -101,6 +101,7 @@ struct ExploreScreen: View {
                 onChange: store.setSearchText, onSubmit: { _ = store.submitSearch() }, focus: $focus
             )
             .frame(minWidth: 180, maxWidth: 360)
+            .fillsRowLine()
         }, actions: {
             Button(T.shared.common.refresh, systemImage: "arrow.clockwise", action: store.refresh)
                 .keyboardShortcut("r", modifiers: .command)

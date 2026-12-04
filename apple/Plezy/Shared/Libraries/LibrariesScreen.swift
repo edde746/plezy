@@ -357,7 +357,7 @@ struct LibrariesScreen: View {
                 Menu {
                     FilterMenuOptions(options: choices.sortOptions, id: "libraries.sort", onSelect: choices.pickSort)
                 } label: {
-                    Label(choices.sortChip.spoken, systemImage: choices.sortSymbol)
+                    Label(choices.sortChip.spoken, systemImage: BrowseChoices.sortSymbol)
                 }
                 .accessibilityIdentifier("libraries.sort")
             }
@@ -623,7 +623,7 @@ private struct BrowseFilterControls: View {
         let choices = BrowseChoices(browse: browse, state: state)
         if state.showsSort && !moved.contains(.sort) {
             #if os(iOS)
-            FilterButton(chip: choices.sortChip, symbol: choices.sortSymbol, fills: false, rank: HeaderRank.sort, id: "libraries.sort") { sorting = true }
+            FilterButton(chip: choices.sortChip, symbol: BrowseChoices.sortSymbol, fills: false, rank: HeaderRank.sort, id: "libraries.sort") { sorting = true }
                 .popover(isPresented: $sorting) {
                     SortOptionsList(options: choices.sortOptions, id: "libraries.sort") { index in
                         sorting = false
@@ -631,7 +631,7 @@ private struct BrowseFilterControls: View {
                     }
                 }
             #else
-            FilterMenu(chip: choices.sortChip, symbol: choices.sortSymbol, options: choices.sortOptions, rank: HeaderRank.sort, id: "libraries.sort", onSelect: choices.pickSort)
+            FilterMenu(chip: choices.sortChip, symbol: BrowseChoices.sortSymbol, options: choices.sortOptions, rank: HeaderRank.sort, id: "libraries.sort", onSelect: choices.pickSort)
             #endif
         }
         if state.showsFilters && !moved.contains(.filters) {
@@ -687,13 +687,11 @@ struct BrowseChoices {
 
     static let filtersSymbol = "line.3.horizontal.decrease"
     static let typeSymbol = "square.on.circle"
+    /// The sort's, whatever the order: a lone up or down arrow reads as upload or download. The menu checks the direction.
+    static let sortSymbol = "arrow.up.arrow.down"
 
     var sortChip: FilterChip {
         FilterChip(name: T.shared.libraries.sortBy, text: state.shownSort?.title ?? T.shared.libraries.sort, narrowed: state.sort != nil)
-    }
-
-    var sortSymbol: String {
-        state.shownSort == nil ? "arrow.up.arrow.down" : state.shownDescending ? "arrow.down" : "arrow.up"
     }
 
     private var clear: [FilterOption] {
