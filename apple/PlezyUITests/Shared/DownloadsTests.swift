@@ -116,42 +116,6 @@ final class DownloadsTests: PlezyUITestCase {
         require("downloads.empty", "Movies' empty state")
     }
 
-    /// Home's Downloads chip opens the Downloads destination, titled; on iPhone its tab, in the bar from the start, is the
-    /// selected one then, and Home's tab brings Home back, Downloads' tab staying in the bar.
-    func testHomeChipOpensDownloads() {
-        launchDev(arguments: ["--dev-open", "home", "--dev-server", "jellyfin=maestro:maestro@\(server)"])
-        require("home.screen", timeout: 60, "Home")
-        #if os(iOS)
-        let phone = UIDevice.current.userInterfaceIdiom == .phone
-        let tab = app.tabBars.buttons.matching(identifier: "nav.downloads").firstMatch
-        if phone {
-            XCTAssertTrue(tab.exists(within: 10), "iPhone's bar has Downloads' tab online")
-            XCTAssertFalse(tab.isSelected, "Downloads' tab isn't selected with Home shown")
-        }
-        #endif
-        let chip = require("home.downloads", timeout: 30, "Home's Downloads chip")
-        #if os(iOS)
-        // The chip row scrolls sideways: Downloads comes after the libraries' chips.
-        for _ in 0..<6 where chip.frame.maxX > app.frame.maxX - 16 { element("home.shortcuts").swipeLeft() }
-        #endif
-        // Lets Home's rows finish drawing before the shot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("home with downloads chip")
-        press(chip)
-        opened()
-        // Lets the destination's switch finish before the shot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("downloads from home chip")
-        #if os(iOS)
-        if phone {
-            XCTAssertTrue(tab.isSelected, "Downloads' tab is the selected one while Downloads shows")
-            app.tabBars.buttons.matching(identifier: "nav.home").firstMatch.tap()
-            require("home.screen", timeout: 10, "Home's tab brings Home back")
-            XCTAssertTrue(tab.exists && !tab.isSelected, "Downloads' tab stays in iPhone's bar with Home shown")
-        }
-        #endif
-    }
-
     /// Libraries' view menu lists the library's tabs alone: Downloads is a destination of its own.
     func testLibrariesViewMenuHasNoDownloads() {
         launchDev(arguments: ["--dev-open", "libraries", "--dev-server", "jellyfin=maestro:maestro@\(server)"])

@@ -37,14 +37,8 @@ final class OfflineCollectionTests: PlezyUITestCase {
                 break
             }
         }
-        // Downloads opens from Home's Downloads chip.
-        press(require("nav.home", "the chrome's Home"))
-        let chip = require("home.downloads", timeout: 30, "Home's Downloads chip")
-        #if os(iOS)
-        // The chip row scrolls sideways: Downloads comes after the libraries' chips.
-        for _ in 0..<6 where chip.frame.maxX > app.frame.maxX - 16 { element("home.shortcuts").swipeLeft() }
-        #endif
-        press(chip)
+        // Downloads opens from its destination: its tab or row, on iPhone beside Live TV the profile's menu.
+        showDownloads()
         require("downloads.screen", timeout: 30, "the Downloads screen")
         // The collection's titles download as the Manage tree's rows.
         for title in Self.titles {

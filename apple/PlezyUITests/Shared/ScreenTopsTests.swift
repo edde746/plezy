@@ -7,7 +7,7 @@ import XCTest
 /// Shuffle and ⋯ are in the bar's column, beside the tabs, not in the row; and Home's and Discover's content scrolled up
 /// under the top of the window
 /// fades there into the screen's black. Without Live TV on any server (Emby's lists no channels
-/// without Emby Premiere) Home offers no Live TV shortcut. The library picker names the library, Movies' and Music's
+/// without Emby Premiere) the chrome has no Live TV destination. The library picker names the library, Movies' and Music's
 /// whole on iOS, and Movies' and Music's Shuffle is in the row or the ⋯ menu; where the vertical bar shows, nothing of
 /// the content (Home's and Discover's shelves, Live TV's guide) runs on under its column.
 final class ScreenTopsTests: PlezyUITestCase {
@@ -38,7 +38,8 @@ final class ScreenTopsTests: PlezyUITestCase {
         open("home", screen: "home.screen")
         shot("home")
         requireNothingUnderBar("Home's shelves")
-        require("home.liveTv", timeout: 30, "Home's Live TV shortcut (the Jellyfin server has Live TV)")
+        require("nav.live_tv", timeout: 30, "Live TV's destination (the Jellyfin server has Live TV)")
+        XCTAssertFalse(element("home.liveTv").exists || element("home.downloads").exists, "Home's chips hold neither Live TV nor Downloads")
         scrollDown()
         shot("home scrolled")
         requireNothingUnderBar("Home's shelves scrolled")
@@ -51,7 +52,7 @@ final class ScreenTopsTests: PlezyUITestCase {
     func testHomeWithoutLiveTv() {
         open("home", screen: "home.screen", server: Self.emby)
         shot("home emby")
-        XCTAssertFalse(element("home.liveTv").exists(within: 10), "Home offers Live TV with no server having it")
+        XCTAssertFalse(element("nav.live_tv").exists(within: 10), "no Live TV destination with no server having it")
     }
 
     func testLibraryMovies() {

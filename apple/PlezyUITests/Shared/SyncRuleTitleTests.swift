@@ -54,9 +54,7 @@ final class SyncRuleTitleTests: PlezyUITestCase {
     /// rules button, pressed again while the screen still settles and drops it.
     private func openSyncRules() {
         if !element("downloads.screen").exists(within: 10) {
-            // iPhone's tab bar holds the tab; iPad's and the Mac's sidebar the row.
-            let tab = app.tabBars.buttons.matching(identifier: "nav.downloads").firstMatch
-            press(tab.exists(within: 5) ? tab : require("nav.downloads", timeout: 30, "the chrome's Downloads"))
+            showDownloads()
         }
         require("downloads.screen", timeout: 60, "the Downloads screen")
         let button = require("downloads.syncRules", timeout: 20, "Downloads' Sync rules")

@@ -42,10 +42,10 @@ final class HomeLibrariesTests: PlezyUITestCase {
         // Lets the shelves' artwork load before the shot; nothing signals it.
         sleep(3)
         shot("home shelves")
-        // Down from Continue Watching reaches the shortcuts' first chip (Live TV, else Watch Together), Up goes
-        // back; Up again reaches the tab bar.
+        // Down from Continue Watching reaches the shortcuts' first chip (Watch Together), Up goes back; Up again
+        // reaches the tab bar.
         XCUIRemote.shared.press(.down)
-        let firstChip = element("home.liveTv").exists ? "home.liveTv" : "home.watchTogether"
+        let firstChip = "home.watchTogether"
         if !waitUntil(3, { focused(prefix: firstChip) }) { fail("Down from Continue Watching doesn't land on the first shortcut") }
         shot("home shortcuts")
         requireShortcutOrder()
@@ -197,8 +197,8 @@ final class HomeLibrariesTests: PlezyUITestCase {
     /// the 3 s the chip row waits for it), timed by the proxy, so a slow snapshot of the app doesn't keep the answer back
     /// longer, and holds Continue Watching's for the samples' first 3 s. The samples start once Home asks for Continue
     /// Watching: the launch opens Home before it signs in, and the sign-in starts the screens anew. From the first frame
-    /// each shows on, the chip row, its Watch Together chip (after Live TV's), Continue Watching's row (its loading shelf,
-    /// then its cards) and the shelves under the chips keep their places as Live TV, the libraries and Continue Watching
+    /// each shows on, the chip row, its Watch Together chip, Continue Watching's row (its loading shelf, then its cards)
+    /// and the shelves under the chips keep their places as Live TV's destination, the libraries and Continue Watching
     /// arrive. A burst of shots is kept.
     func testHomeHoldsItsPlacesAsItLoads() throws {
         let spec = try server()
@@ -240,12 +240,11 @@ final class HomeLibrariesTests: PlezyUITestCase {
         }
         sample(for: 3)
         proxy.release(path: nextUp)
-        // Until Live TV's chip and Continue Watching's cards are in, then 2 s more.
-        sample(for: 0) { Self.holds($0, "home.liveTv") && Self.holds($0, "hub.continue_watching") }
+        // Until Continue Watching's cards are in, then 2 s more.
+        sample(for: 0) { Self.holds($0, "hub.continue_watching") }
         sample(for: 2)
         shot("home loaded")
         XCTAssertTrue(element("hub.continue_watching").exists, "Continue Watching's cards once its answer is in")
-        XCTAssertTrue(element("home.liveTv").exists, "Live TV's chip once its answer is in")
         // Each place's first frame, then each sample where it stood elsewhere than in the one before.
         var moves: [String] = []
         for (name, seen) in places.sorted(by: { $0.key < $1.key }) {
@@ -261,10 +260,10 @@ final class HomeLibrariesTests: PlezyUITestCase {
         if !moves.isEmpty { XCTFail("moved as Home loaded: \(moves.joined(separator: "; "))") }
     }
 
-    /// Home's chips run left to right as Live TV, Watch Together, the libraries, Downloads, Server Tasks, Refresh (Apple
-    /// TV) and the profile menu, of those that show.
+    /// Home's chips run left to right as Watch Together, the libraries, Server Tasks, Refresh (Apple TV) and the profile
+    /// menu, of those that show.
     private func requireShortcutOrder() {
-        let order = ["home.liveTv", "home.watchTogether", "home.library", "home.downloads", "home.serverTasks", "home.refresh", "home.userMenu"]
+        let order = ["home.watchTogether", "home.library", "home.serverTasks", "home.refresh", "home.userMenu"]
         let chips = element("home.shortcuts").descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'home.'")).allElementsBoundByIndex
             .filter { $0.exists }
@@ -462,8 +461,8 @@ final class HomeLibrariesTests: PlezyUITestCase {
     }
 
     #if !os(tvOS)
-    /// Home's shortcuts, chips under Continue Watching as on Apple TV: Live TV, Watch Together, then a chip per library
-    /// where no sidebar lists the libraries (iPhone), then Downloads, on iPhone the profile menu last; nothing in a
+    /// Home's shortcuts, chips under Continue Watching as on Apple TV: Watch Together, then a chip per library
+    /// where no sidebar lists the libraries (iPhone), on iPhone the profile menu last; nothing in a
     /// bar (no ⋯). Where the sidebar lists them (iPad, the Mac) Home has no library chips, its own chips stay.
     /// ⌘R reloads Home; a library's chip opens it in Libraries; Settings is its tab.
     func testHomeShortcuts() throws {
@@ -480,10 +479,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
         let shortcuts = require("home.shortcuts", "Home's shortcut chips")
         XCTAssertLessThan(continueWatching.frame.minY, shortcuts.frame.minY, "the chips under Continue Watching")
         let watch = require("home.watchTogether", "Watch Together's chip")
-        let downloads = element("home.downloads")
-        if downloads.exists {
-            XCTAssertLessThan(watch.frame.minX, downloads.frame.minX, "Watch Together before Downloads")
-        }
+        XCTAssertFalse(element("home.downloads").exists || element("home.liveTv").exists, "no Downloads or Live TV chip: both are destinations")
         XCTAssertFalse(element("home.more").exists, "no ⋯ menu: Home's actions are its chips")
         requireSpokenNames(in: shortcuts, "Home's chips")
         let libraries = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'home.library.'"))

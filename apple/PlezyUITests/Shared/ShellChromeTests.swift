@@ -269,11 +269,21 @@ final class ShellChromeTests: PlezyUITestCase {
     }
     #endif
 
-    /// Home, Libraries, Downloads, Search and Settings' tabs (on iPhone and the Mac the profile's in Settings' place),
-    /// each with its identifier and its name; the Mac's sidebar has no Libraries row online, its libraries standing for
-    /// it. iPhone's bar holds the five, Search as its search tab: from iOS 26 the round button past the profile's.
+    /// Home, Libraries, Live TV (where the server has it), Downloads, Search and Settings' tabs (on iPhone and the Mac
+    /// the profile's in Settings' place), each with its identifier and its name; the Mac's sidebar has no Libraries row
+    /// online, its libraries standing for it. iPhone's bar holds five, Search as its search tab: from iOS 26 the round
+    /// button past the profile's; with Live TV its profile menu holds Downloads, as iPad's sidebar does.
     private func requireTabs(_ when: String) {
-        var tabs = [("nav.home", "Home"), ("nav.downloads", "Downloads"), ("nav.search", "Search"), settingsTab]
+        let liveTv = element("nav.live_tv").exists(within: 10)
+        #if os(iOS)
+        // Beside Live TV iPhone's profile menu and iPad's sidebar hold Downloads.
+        let downloadsInBar = !liveTv
+        #else
+        let downloadsInBar = true
+        #endif
+        var tabs = [("nav.home", "Home"), ("nav.search", "Search"), settingsTab]
+        if liveTv { tabs.append(("nav.live_tv", "Live TV")) }
+        if downloadsInBar { tabs.append(("nav.downloads", "Downloads")) }
         #if os(macOS)
         XCTAssertFalse(element("nav.libraries").exists, "no Libraries row beside the libraries \(when)")
         XCTAssertFalse(element("nav.settings").exists, "no Settings row: the profile's menu holds it \(when)")
@@ -324,19 +334,20 @@ final class ShellChromeTests: PlezyUITestCase {
     /// The fake Seerr (`PLEZY_SEERR_URL`, else the lab's), a run of its own: connected, it shows Explore.
     private let seerrUrl = "\(ProcessInfo.processInfo.environment["PLEZY_SEERR_URL"] ?? "http://192.168.0.15:28099")/run/\(UUID().uuidString)"
 
-    /// iPhone with Explore shown (a Seerr connected), six destinations: the bar holds Home, Libraries, Explore and the
-    /// profile's tab beside Search; its menu lists Downloads, then Settings, then the profiles and Log out, and each
-    /// destination picked there shows with the profile's tab selected, checked in the menu opened again. Without Explore
-    /// the bar holds Downloads and the menu Settings alone of the destinations.
-    func testExploreLeavesDownloadsAndSettingsToTheProfileMenu() throws {
+    /// iPhone with Live TV (the server has it) and Explore shown (a Seerr connected), seven destinations: the bar holds
+    /// Home, Libraries, Live TV and the profile's tab beside Search; its menu lists Downloads, Explore, then Settings,
+    /// then the profiles and Log out, and each destination picked there shows with the profile's tab selected, checked in
+    /// the menu opened again. Without Explore the menu holds Downloads and Settings of the destinations.
+    func testLiveTvAndExploreLeaveTheirOverflowToTheProfileMenu() throws {
         guard phone else { throw XCTSkip("the profile's tab is iPhone's bar's") }
         try launch(extra: ["--dev-seerr", "maestro@plezy.test:maestro@\(seerrUrl)"])
         require("home.screen", timeout: 60, "Home")
-        require("nav.explore", timeout: 30, "Explore's tab with a Seerr connected")
-        for (id, name) in [("nav.home", "Home"), ("nav.libraries", "Libraries"), ("nav.explore", "Explore"), ("nav.profile", profileMenuName), ("nav.search", "Search")] {
+        require("nav.live_tv", timeout: 30, "Live TV's tab (the server has Live TV)")
+        for (id, name) in [("nav.home", "Home"), ("nav.libraries", "Libraries"), ("nav.live_tv", "Live TV"), ("nav.profile", profileMenuName), ("nav.search", "Search")] {
             XCTAssertEqual(self.name(of: require(id, "\(name)'s tab with Explore")), name, "\(id) reads as \(name)")
         }
-        XCTAssertEqual(app.tabBars.buttons.count, 5, "the bar holds five tabs with Explore")
+        XCTAssertEqual(app.tabBars.buttons.count, 5, "the bar holds five tabs with Live TV and Explore")
+        XCTAssertFalse(element("nav.explore").exists, "no Explore tab beside Live TV: the profile's menu holds it")
         XCTAssertFalse(element("nav.downloads").exists, "no Downloads tab with Explore: the profile's menu holds it")
         XCTAssertFalse(element("nav.settings").exists, "no Settings tab: the profile's menu holds it")
         if #available(iOS 26, *) {
@@ -346,12 +357,13 @@ final class ShellChromeTests: PlezyUITestCase {
         sleep(3)
         shot("home with explore")
 
-        for (label, screen) in [("Downloads", "downloads.screen"), ("Settings", "settings.screen")] {
+        for (label, screen) in [("Downloads", "downloads.screen"), ("Explore", "explore.screen"), ("Settings", "settings.screen")] {
             hit(element("nav.profile"))
             let entry = menuEntry(label)
             if label == "Downloads" {
                 shot("profile menu with explore")
-                XCTAssertLessThan(entry.frame.minY, menuEntry("Settings").frame.minY, "Downloads lists above Settings")
+                XCTAssertLessThan(entry.frame.minY, menuEntry("Explore").frame.minY, "Downloads lists above Explore")
+                XCTAssertLessThan(menuEntry("Explore").frame.minY, menuEntry("Settings").frame.minY, "Explore lists above Settings")
                 XCTAssertLessThan(menuEntry("Settings").frame.minY, menuEntry("Manage profiles").frame.minY, "Settings lists above the profiles")
                 XCTAssertLessThan(menuEntry("Manage profiles").frame.minY, menuEntry("Log out").frame.minY, "Log out lists last")
             }
@@ -378,7 +390,8 @@ final class ShellChromeTests: PlezyUITestCase {
         requireTabs("without Explore")
         hit(element("nav.profile"))
         menuEntry("Settings")
-        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label == 'Downloads' AND identifier == ''")).firstMatch.exists, "no Downloads in the menu without Explore")
+        menuEntry("Downloads")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label == 'Explore' AND identifier == ''")).firstMatch.exists, "no Explore in the menu without it")
         shot("profile menu without explore")
     }
 

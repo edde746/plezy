@@ -484,6 +484,29 @@ class PlezyUITestCase: XCTestCase {
     }
     #endif
 
+    #if !os(tvOS)
+    /// Shows Downloads from the chrome: its tab or sidebar row; beside Live TV, iPhone's profile menu entry and iPad's
+    /// sidebar (opened from the floating tab bar), whose bar leaves it out.
+    func showDownloads() {
+        let row = element("nav.downloads")
+        #if os(iOS)
+        if !(row.exists && row.isHittable) {
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                require("nav.profile", "the profile's tab").tap()
+                let entry = app.buttons.matching(NSPredicate(format: "label == 'Downloads' AND identifier == ''")).firstMatch
+                if !entry.exists(within: 5) { return fail("the profile menu has no Downloads") }
+                return entry.tap()
+            }
+            let sidebar = app.buttons["ToggleSideBar"]
+            if sidebar.exists(within: 5) { sidebar.tap() }
+        }
+        require("nav.downloads", timeout: 10, "Downloads in the chrome").tap()
+        #else
+        require("nav.downloads", timeout: 30, "Downloads in the sidebar").click()
+        #endif
+    }
+    #endif
+
     #if os(iOS)
     /// Settings picked in the chrome: its tab, on iPhone the profile tab's menu's entry `label` (Settings' name in the
     /// language the app runs in).

@@ -378,6 +378,7 @@ struct AppShell: View {
     /// iPhone's tab bar before iOS 18: Search a tab like the others, the profile's tab as from iOS 18 (`profileHeld`).
     private func legacyTabs(shell: ShellUiState, screens: [any Route]) -> some View {
         let held = profileHeld(shell)
+        let sidebarOnly = sidebarOnly(shell)
         let selection = selectionBinding(shell, screens: screens)
         return TabView(selection: selection) {
             ForEach(shell.destinations.filter { !held.contains($0) }, id: \.self) { destination in
@@ -456,7 +457,7 @@ struct AppShell: View {
     #endif
 
     /// The destinations iPhone's tab bar leaves to its last tab, the running profile's, whose menu holds them
-    /// (`NavigationTabs.profileMenuHeld`: Settings, and Downloads while Explore shows). From iOS 17.4, which opens a menu
+    /// (`NavigationTabs.profileMenuHeld`: Settings, then Downloads and Explore past four others). From iOS 17.4, which opens a menu
     /// from code (`ProfileTabMenu`); before it none: Settings keeps its tab, and past five tabs UIKit's compact tab bar
     /// makes a More list of its own. None on iPad, the Mac and Apple TV.
     private func profileHeld(_ shell: ShellUiState) -> [TopLevelDestination] {
@@ -468,9 +469,22 @@ struct AppShell: View {
         #endif
     }
 
+    /// The destinations iPad's floating tab bar leaves to its sidebar, as iPhone's leaves them to the profile's menu
+    /// (`NavigationTabs.profileMenuHeld` but Settings: Downloads, then Explore, past four others), so the bar's tabs fit
+    /// it unpaged. None elsewhere.
+    private func sidebarOnly(_ shell: ShellUiState) -> [TopLevelDestination] {
+        #if os(iOS)
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return [] }
+        return NavigationTabs.shared.profileMenuHeld(visible: shell.destinations).filter { $0 != .settings }
+        #else
+        return []
+        #endif
+    }
+
     #if !os(macOS)
     /// The destinations as the system's tabs, a `Tab` carrying its accessibility identifier to the bar's button
-    /// (`nav.home`). iPad's sidebar adds the libraries, which the bars leave out. On iPhone Search is the round button
+    /// (`nav.home`). iPad's sidebar adds the libraries, which the bars leave out, and the destinations its bar has no
+    /// room for (`sidebarOnly`). On iPhone Search is the round button
     /// apart from the others (`searchRole`), and the profile's tab ends the bar (`profileHeld`).
     @available(iOS 18, *)
     private func tabs(shell: ShellUiState, screens: [any Route]) -> some View {
@@ -482,6 +496,7 @@ struct AppShell: View {
         #endif
         let searchRole = Self.searchRole
         let held = profileHeld(shell)
+        let sidebarOnly = sidebarOnly(shell)
         let selection = selectionBinding(shell, screens: screens)
         return TabView(selection: selection) {
             ForEach(shell.destinations.filter { !held.contains($0) }, id: \.self) { destination in
@@ -489,8 +504,16 @@ struct AppShell: View {
                     tabPage(destination, shell: shell, screens: screens, host: host, tab: .destination(destination), held: held)
                 } label: {
                     Label(destination.label, systemImage: destination.systemImage)
+                        #if os(tvOS)
+                        // One colour, which the focused tab's white turns dark: Live TV's `tv` draws its screen in a
+                        // second layer otherwise, left white.
+                        .symbolRenderingMode(.monochrome)
+                        #endif
                 }
                 .accessibilityIdentifier(destination.accessibilityId)
+                #if os(iOS)
+                .tabPlacement(sidebarOnly.contains(destination) ? .sidebarOnly : .automatic)
+                #endif
             }
             #if os(iOS)
             if let first = held.first {
@@ -951,6 +974,7 @@ extension TopLevelDestination {
         switch self {
         case .home: "house"
         case .libraries: "books.vertical"
+        case .liveTv: "tv"
         case .downloads: "arrow.down.circle"
         case .explore: "safari"
         case .search: "magnifyingglass"
