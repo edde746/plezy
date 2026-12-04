@@ -26,6 +26,7 @@ struct SearchScreen: View {
     @State private var landedFocus: String?
     @Environment(\.dimens) private var dimens
     @Environment(\.screenSides) private var screenSides
+    @Environment(\.formFactor) private var formFactor
 
     private static let fieldKey = "search.field"
 
@@ -144,18 +145,31 @@ struct SearchScreen: View {
         if !state.results.isEmpty {
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(state.groups.enumerated()), id: \.element.title) { index, group in
-                            if let title = group.title {
-                                groupHeading(title, first: index == 0)
-                                    .accessibilityIdentifier("search.group.\(index)")
+                    Group {
+                        if columns {
+                            // iPad: the rows in columns across the width, each kind's heading over all of them.
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.columnWidth), spacing: dimens.gutter, alignment: .topLeading)], alignment: .leading, spacing: 0) {
+                                ForEach(Array(state.groups.enumerated()), id: \.element.title) { index, group in
+                                    Section {
+                                        resultRows(model, group.results)
+                                    } header: {
+                                        if let title = group.title {
+                                            groupHeading(title, first: index == 0)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                                .accessibilityIdentifier("search.group.\(index)")
+                                        }
+                                    }
+                                }
                             }
-                            ForEach(group.results, id: \.key) { result in
-                                let key = Self.resultKey(result)
-                                resultRow(model, result)
-                                    .focused($focus, equals: key)
-                                    .id(key)
-                                    .onAppear { if landedFocus == key { focus = key } }
+                        } else {
+                            LazyVStack(alignment: .leading, spacing: 0) {
+                                ForEach(Array(state.groups.enumerated()), id: \.element.title) { index, group in
+                                    if let title = group.title {
+                                        groupHeading(title, first: index == 0)
+                                            .accessibilityIdentifier("search.group.\(index)")
+                                    }
+                                    resultRows(model, group.results)
+                                }
                             }
                         }
                     }
@@ -211,6 +225,29 @@ struct SearchScreen: View {
             SearchPersonRow(result: person, density: density, action: { app.navigator.navigate(route: person.route) })
         }
     }
+
+    /// `results`' rows, each focusable by its key and focused as it shows where a landed submit asks (`landedFocus`).
+    private func resultRows(_ model: StoreModel<SearchStore, SearchUiState>, _ results: [any SearchResultUi]) -> some View {
+        ForEach(results, id: \.key) { result in
+            let key = Self.resultKey(result)
+            resultRow(model, result)
+                .focused($focus, equals: key)
+                .id(key)
+                .onAppear { if landedFocus == key { focus = key } }
+        }
+    }
+
+    /// The results take columns across the screen: iPad at a regular width.
+    private var columns: Bool {
+        #if os(iOS)
+        formFactor == .regular
+        #else
+        false
+        #endif
+    }
+
+    /// The least width of a column of results (`columns`).
+    private static let columnWidth: CGFloat = 400
 
     /// A kind's heading over its results (All's groups, `SearchResultGroup`), lined up with the rows' artwork.
     private func groupHeading(_ title: String, first: Bool) -> some View {
