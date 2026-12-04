@@ -60,8 +60,9 @@ import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * A pushed screen's (or pane's) heading: a round back button when there is somewhere to go back to ([onBack]) and the
- * screen isn't the first page of a pane beside its list ([LocalPaneRoot]), the [title] (on at most [titleLines] lines,
- * then cut short) and an optional [subtitle] line, both from the screen's store, and the screen's [actions] at the end
+ * screen isn't the first page of a pane beside its list ([LocalPaneRoot]), off TV (a remote's Back key goes back there,
+ * and the button would only be one more stop beside the navigation), the [title] (on at most [titleLines] lines, then
+ * cut short) and an optional [subtitle] line, both from the screen's store, and the screen's [actions] at the end
  * (round icon buttons, as tall as the back button: an addon's "+"). Top-level screens have none: their top is a
  * [HeaderScaffold]'s row. [contentTitle]: whether [title] is content text (an addon's or a person's), which takes its
  * direction from its first letter ([contentDirection]). [scrolled]: whether the content under the heading has left its
@@ -92,7 +93,7 @@ fun ScreenHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (onBack != null && !LocalPaneRoot.current) {
+        if (onBack != null && !LocalPaneRoot.current && !LocalAppearance.current.tv) {
             PlezyIconButton(PlezyIcons.ArrowBack, T.nav.back, onBack, Modifier.layoutProbe("header.back"))
         }
         Column(Modifier.weight(1f)) {

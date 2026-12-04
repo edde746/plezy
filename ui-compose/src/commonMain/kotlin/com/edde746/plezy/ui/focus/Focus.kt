@@ -313,7 +313,9 @@ class FocusMemory internal constructor(initial: String?) {
  * A screen's [FocusMemory]. While it is composed an overlay opened from one of its elements gives focus back to exactly
  * that element when it closes, or to its fallback once the element is gone (a menu's action removed it: a card taken
  * out of Continue Watching; [com.edde746.plezy.ui.components.OverlayHost.closed]), and focus that drops on its screen
- * goes back through it ([ScreenFocus]).
+ * goes back through it ([ScreenFocus]): from the moment it is composed on a screen whose memory is not yet known, so
+ * focus that drops as the screen comes back (the screen it opened leaving with the focused element) goes to the
+ * element it remembers, not to the screen's first element.
  */
 @Composable
 fun rememberFocusMemory(): FocusMemory {
@@ -323,6 +325,7 @@ fun rememberFocusMemory(): FocusMemory {
     DisposableEffect(host, screen, memory) {
         host?.memories?.add(memory)
         memory.screen = screen
+        if (screen != null && screen.memory == null) screen.memory = memory
         onDispose {
             host?.memories?.remove(memory)
             memory.screen = null

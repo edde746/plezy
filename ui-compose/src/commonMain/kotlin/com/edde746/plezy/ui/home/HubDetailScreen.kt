@@ -164,8 +164,8 @@ internal fun ViewAllSort(
 }
 
 /**
- * The hub detail's frame: the header ([title], the back arrow, [actions], whose first takes `firstAction`'s focus) over
- * [content], which lays [cards] out on the grid state it is given, each card under its `cardFocus`.
+ * The hub detail's frame: the header ([title], the back arrow off TV, [actions], whose first takes `firstAction`'s
+ * focus) over [content], which lays [cards] out on the grid state it is given, each card under its `cardFocus`.
  *
  * Focus under a keyboard or remote: it starts on the first card (not in touch mode, as Home). Back with focus in the grid
  * moves it to the first action and the grid to its top; Back again, or the arrow, leaves. Down from the header goes to
