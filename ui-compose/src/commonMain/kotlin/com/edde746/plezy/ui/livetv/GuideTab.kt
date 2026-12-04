@@ -73,6 +73,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -545,23 +546,41 @@ private fun ChannelRow(state: State<GuideUiState>, row: GuideRow.Channel, guide:
             return@Row
         }
         // Only the airings near the view (a slot of overscan each side), plus the D-pad's target; a scroll composes the
-        // row again only as an airing comes in or leaves, and focus moving on another channel leaves this row untouched.
+        // row again only as an airing comes in or leaves, the one coming in taking the leaving one's slot, and focus
+        // moving on another channel leaves this row untouched.
         val focusedProgram = shows.focusedProgram
-        val visible by remember(row, focusedProgram) {
+        val slots = remember(row) { ProgramSlots() }
+        val shown = remember(row, focusedProgram) {
             derivedStateOf {
-                row.programs.filter { cell ->
-                    cell.program == focusedProgram ||
-                        guideBlockVisible(cell.left, cell.width, scroll.offset.toDouble(), scroll.viewport.toDouble())
+                slots.assign(
+                    row.programs.filter { cell ->
+                        cell.program == focusedProgram ||
+                            guideBlockVisible(cell.left, cell.width, scroll.offset.toDouble(), scroll.viewport.toDouble())
+                    },
+                )
+            }
+        }
+        val nowOffset = shows.nowOffset
+        val primary = MaterialTheme.colorScheme.primary
+        // Read at layout time, so a recomposition that changes no airing measures nothing again.
+        val placeCells = remember(shown, scroll) {
+            MeasurePolicy { measurables, constraints ->
+                val cells = shown.value
+                val gap = CELL_GAP.roundToPx()
+                val placeables = measurables.mapIndexed { n, measurable ->
+                    val width = (cells[n].second.width * scroll.pxPerPoint).roundToInt() - gap
+                    measurable.measure(Constraints.fixed(width.coerceAtLeast(gap), constraints.maxHeight))
+                }
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    val start = scroll.offset
+                    placeables.forEachIndexed { n, placeable -> placeable.place(((cells[n].second.left - start) * scroll.pxPerPoint).roundToInt(), 0) }
                 }
             }
         }
-        val shown = visible
-        val nowOffset = shows.nowOffset
-        val primary = MaterialTheme.colorScheme.primary
         Layout(
             content = {
-                for (cell in shown) {
-                    key(cell.program) { ProgramCell(row, cell, if (cell.program == focusedProgram) GuideCellTone.FOCUSED else cell.timing.tone, guide, scroll, nowOffset) }
+                for ((slot, cell) in shown.value) {
+                    key(slot) { ProgramCell(row, cell, if (cell.program == focusedProgram) GuideCellTone.FOCUSED else cell.timing.tone, guide, scroll, nowOffset) }
                 }
             },
             modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds().drawBehind {
@@ -570,17 +589,26 @@ private fun ChannelRow(state: State<GuideUiState>, row: GuideRow.Channel, guide:
                 val x = ((now - scroll.offset) * scroll.pxPerPoint).toFloat()
                 if (x in 0f..size.width) drawLine(primary, Offset(x, 0f), Offset(x, size.height), strokeWidth = NOW_LINE.toPx())
             },
-        ) { measurables, constraints ->
-            val gap = CELL_GAP.roundToPx()
-            val placeables = measurables.mapIndexed { n, measurable ->
-                val width = (shown[n].width * scroll.pxPerPoint).roundToInt() - gap
-                measurable.measure(Constraints.fixed(width.coerceAtLeast(gap), constraints.maxHeight))
-            }
-            layout(constraints.maxWidth, constraints.maxHeight) {
-                val start = scroll.offset
-                placeables.forEachIndexed { n, placeable -> placeable.place(((shown[n].left - start) * scroll.pxPerPoint).roundToInt(), 0) }
-            }
-        }
+            measurePolicy = placeCells,
+        )
+    }
+}
+
+/**
+ * The slots of a row's airings in view: an airing keeps its slot while it stays in view, and one coming in takes a slot
+ * one leaving gave up in the same move, so a sideways scroll updates that cell in place instead of disposing it and
+ * composing a new one.
+ */
+private class ProgramSlots {
+    private val slots = HashMap<LiveTvProgram, Int>()
+    private var next = 0
+
+    /** [shown] with their slots, by slot. */
+    fun assign(shown: List<GuideProgramCell>): List<Pair<Int, GuideProgramCell>> {
+        val staying = shown.mapTo(HashSet()) { it.program }
+        val free = ArrayDeque<Int>()
+        slots.entries.removeAll { (program, slot) -> (program !in staying).also { left -> if (left) free += slot } }
+        return shown.map { cell -> slots.getOrPut(cell.program) { free.removeFirstOrNull() ?: next++ } to cell }.sortedBy { it.first }
     }
 }
 
