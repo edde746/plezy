@@ -591,10 +591,11 @@ class _PlexIpSetupDialogState extends State<_PlexIpSetupDialog> with AsyncFormSt
       return;
     }
     await runAsync<void>(() async {
-      final serverId = await PlexServer.probeManualAddress(address);
+      final probe = await PlexServer.probeManualAddress(address);
       if (!mounted) return;
+      final serverId = probe.serverId;
       if (serverId == null) {
-        setErrorText(t.auth.plexIpUnreachable);
+        setErrorText('${t.auth.plexIpUnreachable} (${probe.diagnosticCode})');
         return;
       }
       Navigator.of(context).pop((address: address, serverId: serverId));

@@ -69,6 +69,29 @@ void main() {
     }
   });
 
+  test('identity probe accepts Plex XML and JSON and reports failures without secrets', () async {
+    final address = Uri.parse('http://100.64.0.2:32400');
+    for (final body in [
+      '<?xml version="1.0" encoding="UTF-8"?>\n'
+          '<MediaContainer size="0" apiVersion="1.2.5" claimed="1" machineIdentifier="fixture-id" version="1.43.6"/>',
+      '{"MediaContainer":{"size":0,"machineIdentifier":"fixture-id"}}',
+    ]) {
+      final transport = MockClient((_) async => http.Response(body, 200));
+      final probe = await PlexServer.probeManualAddress(address, client: transport);
+      expect(probe.status, PlexIdentityStatus.found);
+      expect(probe.serverId, 'fixture-id');
+      transport.close();
+    }
+    final redirect = MockClient((_) async => http.Response('', 302, headers: {'location': 'https://example.com'}));
+    final probe = await PlexServer.probeManualAddress(address, client: redirect);
+    expect(probe.serverId, isNull);
+    expect(probe.diagnosticCode, 'HTTP 302');
+    redirect.close();
+    final unavailable = MockClient((_) async => throw const SocketException('private address not reachable'));
+    expect((await PlexServer.probeManualAddress(address, client: unavailable)).diagnosticCode, 'networkError');
+    unavailable.close();
+  });
+
   test('manual routing uses only the pinned server and ignores an automatic candidate', () async {
     final serverSocket = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => serverSocket.close(force: true));

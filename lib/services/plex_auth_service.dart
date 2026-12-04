@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'dart:io' show InternetAddress, InternetAddressType, Platform;
+import 'dart:convert';
+import 'dart:io' show HandshakeException, InternetAddress, InternetAddressType, Platform, SocketException;
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -353,6 +354,20 @@ class _ConnectionCandidate {
 }
 
 /// Represents a Plex Media Server
+enum PlexIdentityStatus { found, invalidAddress, timeout, networkError, tlsError, httpError, unrecognizedResponse }
+
+/// Redaction-safe information to explain a failed probe without exposing the
+/// address, headers, response body or the server ID in an error message.
+class PlexIdentityProbe {
+  const PlexIdentityProbe(this.status, {this.serverId, this.httpCode});
+
+  final PlexIdentityStatus status;
+  final String? serverId;
+  final int? httpCode;
+
+  String get diagnosticCode => httpCode == null ? status.name : 'HTTP $httpCode';
+}
+
 class PlexServer {
   final String name;
   final String clientIdentifier;
@@ -420,31 +435,63 @@ class PlexServer {
   /// Verify the selected server before sending any Plex token to a manual
   /// address. Never follow redirects or accept a different server's identity.
   Future<bool> verifyManualAddress(Uri address, {http.Client? client}) async =>
-      await probeManualAddress(address, client: client) == clientIdentifier;
+      (await probeManualAddress(address, client: client)).serverId == clientIdentifier;
 
   /// Discover the endpoint's claimed identity before Plex sign-in. Callers
   /// must match it against the authenticated account's servers before saving.
-  static Future<String?> probeManualAddress(Uri address, {http.Client? client}) async {
-    if (parseManualAddress(address.toString()) != address) return null;
-    const timeout = Duration(seconds: 5);
+  static Future<PlexIdentityProbe> probeManualAddress(Uri address, {http.Client? client}) async {
+    if (parseManualAddress(address.toString()) != address) {
+      return const PlexIdentityProbe(PlexIdentityStatus.invalidAddress);
+    }
+    const timeout = Duration(seconds: 8);
     final transport = client ?? platform_http.createPlatformClient(connectTimeout: timeout);
     try {
       final response = await sendAbortableHttpRequest(
         transport,
         'GET',
         address.replace(path: '/identity'),
-        headers: const {'Accept': 'application/xml'},
+        headers: const {'Accept': 'application/xml, application/json;q=0.9, */*;q=0.1'},
         timeout: timeout,
         followRedirects: false,
       );
-      if (response.statusCode != 200) return null;
-      final root = XmlDocument.parse(response.body).rootElement;
-      final id = root.name.local == 'MediaContainer' ? root.getAttribute('machineIdentifier') : null;
+      if (response.statusCode != 200) {
+        return PlexIdentityProbe(PlexIdentityStatus.httpError, httpCode: response.statusCode);
+      }
+      final id = _parseManualIdentity(response.bodyBytes);
+      return id == null
+          ? const PlexIdentityProbe(PlexIdentityStatus.unrecognizedResponse)
+          : PlexIdentityProbe(PlexIdentityStatus.found, serverId: id);
+    } on TimeoutException {
+      return const PlexIdentityProbe(PlexIdentityStatus.timeout);
+    } on HandshakeException {
+      return const PlexIdentityProbe(PlexIdentityStatus.tlsError);
+    } on SocketException {
+      return const PlexIdentityProbe(PlexIdentityStatus.networkError);
+    } on http.ClientException {
+      return const PlexIdentityProbe(PlexIdentityStatus.networkError);
+    } on StateError {
+      return const PlexIdentityProbe(PlexIdentityStatus.networkError);
+    } finally {
+      if (client == null) transport.close();
+    }
+  }
+
+  static String? _parseManualIdentity(List<int> bytes) {
+    try {
+      final body = utf8.decode(bytes).trim();
+      final String? id;
+      if (body.startsWith('{')) {
+        final json = jsonDecode(body);
+        final container = json is Map<String, dynamic> ? json['MediaContainer'] : null;
+        final value = container is Map<String, dynamic> ? container['machineIdentifier'] : null;
+        id = value is String ? value : null;
+      } else {
+        final root = XmlDocument.parse(body).rootElement;
+        id = root.name.local == 'MediaContainer' ? root.getAttribute('machineIdentifier') : null;
+      }
       return id != null && id.trim().isNotEmpty ? id : null;
     } on Exception {
       return null;
-    } finally {
-      if (client == null) transport.close();
     }
   }
 

@@ -91,9 +91,14 @@ class _PlexAddressDialogState extends State<_PlexAddressDialog> with AsyncFormSt
     }
 
     await runAsync<void>(() async {
-      if (address != null && !await widget.server.verifyManualAddress(address)) {
-        setErrorText(t.connections.plexManualAddressUnavailable);
-        return;
+      if (address != null) {
+        final probe = await PlexServer.probeManualAddress(address);
+        if (!mounted) return;
+        if (probe.serverId != widget.server.clientIdentifier) {
+          final code = probe.serverId == null ? probe.diagnosticCode : 'serverMismatch';
+          setErrorText('${t.connections.plexManualAddressUnavailable} ($code)');
+          return;
+        }
       }
       if (!mounted) return;
       await widget.storage.setPlexManualAddress(widget.serverId, address?.toString());
