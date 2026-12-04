@@ -132,6 +132,7 @@ import com.edde746.plezy.ui.theme.LocalPlezyColors
 import com.edde746.plezy.ui.theme.OnVideoTheme
 import com.edde746.plezy.ui.theme.PlezyColors
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
+import com.edde746.plezy.ui.theme.TvSafeVertical
 import com.edde746.plezy.ui.theme.contentDirection
 import kotlinx.coroutines.launch
 
@@ -816,7 +817,7 @@ private fun SheetFrame(
                 var headerHeight by remember { mutableStateOf(0.dp) }
                 Box(modifier.sidePanel().then(trap).background(PlezyColors.Surface)) {
                     Column(
-                        Modifier.fillMaxSize().padding(start = start, end = end + after, top = top + above, bottom = 16.dp + below),
+                        Modifier.fillMaxSize().padding(start = start, end = end + after, top = top + above, bottom = (if (tv) TvSafeVertical else 16.dp) + below),
                         verticalArrangement = Arrangement.spacedBy(if (tv) 16.dp else 8.dp),
                     ) {
                         val style = if (tv) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge
@@ -846,7 +847,7 @@ private fun SheetFrame(
             }
         } else {
             val limit = maxHeight * 0.9f
-            // On TV the card stands in the middle of the overscan-safe area (5 % of the height off each edge), its list
+            // On TV the card stands in the middle of the overscan-safe area (5 % of the height off each edge: [TvSafeVertical]), its list
             // scrolling inside it.
             val safe = if (tv) maxHeight * 0.05f else 0.dp
             transition.AnimatedVisibility(
