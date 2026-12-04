@@ -84,7 +84,7 @@ class _PlexAddressDialogState extends State<_PlexAddressDialog> with AsyncFormSt
 
   Future<void> _save() async {
     final value = _controller.text.trim();
-    final address = value.isEmpty ? null : PlexServer.parseManualAddress(value);
+    final address = value.isEmpty ? null : PlexServer.parseManualAddressInput(value);
     if (value.isNotEmpty && address == null) {
       setErrorText(t.connections.plexManualAddressInvalid);
       return;

@@ -24,6 +24,7 @@ import '../utils/platform_detector.dart';
 import '../focus/focusable_button.dart';
 import '../focus/focusable_text_field.dart';
 import '../focus/key_event_utils.dart';
+import '../media/ids.dart';
 import '../media/media_backend.dart';
 import '../media/media_browser_dialect.dart';
 import '../navigation/profile_session_screen.dart';
@@ -33,6 +34,10 @@ import '../widgets/dialog_action_button.dart';
 import 'auth/plex_pin_auth_flow.dart';
 import 'profile/profile_switch_screen.dart';
 import 'settings/add_jellyfin_screen.dart';
+import 'settings/async_form_state_mixin.dart';
+
+typedef _PlexTarget = ({Uri address, String serverId});
+const _showDebugPlexToken = kDebugMode && !bool.fromEnvironment('HIDE_DEBUG_PLEX_TOKEN');
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({
@@ -40,17 +45,20 @@ class AuthScreen extends StatefulWidget {
     this.initialErrorMessage,
     this.initializeServices = true,
     this.databaseRecoveryRequired = false,
+    this.plexAuthServiceFactory,
   });
 
   final String? initialErrorMessage;
   final bool initializeServices;
   final bool databaseRecoveryRequired;
+  final Future<PlexAuthService> Function()? plexAuthServiceFactory;
   @override
   State<AuthScreen> createState() => _AuthScreenState();
 }
 
 class _AuthScreenState extends State<AuthScreen> {
   bool _isAuthenticating = false;
+  _PlexTarget? _pendingPlexTarget;
   String? _errorMessage;
   // Reuse a one-shot service for the debug-token verify path; the Plex
   // PIN/QR flow inside [PlexPinAuthFlow] owns its own service instance.
@@ -64,7 +72,7 @@ class _AuthScreenState extends State<AuthScreen> {
     _errorMessage = widget.initialErrorMessage;
     // Debug-token verification only — release builds must not hold an idle
     // auth service (and its HTTP client) for a dialog that can't open.
-    if (kDebugMode && widget.initializeServices) unawaited(_initVerifyService());
+    if (_showDebugPlexToken && widget.initializeServices) unawaited(_initVerifyService());
   }
 
   Future<void> _initVerifyService() async {
@@ -120,8 +128,45 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
-  Future<void> _startPlexAfterRecovery(VoidCallback start) async {
-    if (await _prepareDatabaseRecoveryForSignIn()) start();
+  Future<void> _startPlexAfterRecovery(VoidCallback start, {_PlexTarget? target}) async {
+    if (!await _prepareDatabaseRecoveryForSignIn() || !mounted) return;
+    _pendingPlexTarget = target;
+    start();
+  }
+
+  Future<void> _choosePlexSetup(VoidCallback start) async {
+    final useManual = await showScopedDialog<bool>(
+      context: context,
+      builder: (context) {
+        void choose(bool manual) => Navigator.of(context).pop(manual);
+        return AlertDialog(
+          title: Text(t.auth.signInWithPlex),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FocusableButton(
+                autofocus: true,
+                onPressed: () => choose(false),
+                child: FilledButton(onPressed: () => choose(false), child: Text(t.auth.plexAutomaticDiscovery)),
+              ),
+              const SizedBox(height: 12),
+              FocusableButton(
+                onPressed: () => choose(true),
+                child: OutlinedButton(onPressed: () => choose(true), child: Text(t.auth.plexEnterIpAddress)),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (!mounted || useManual == null) return;
+    _PlexTarget? target;
+    if (useManual) {
+      target = await showScopedDialog<_PlexTarget>(context: context, builder: (_) => const _PlexIpSetupDialog());
+      if (!mounted || target == null) return;
+    }
+    await _startPlexAfterRecovery(start, target: target);
   }
 
   /// Persist the new Plex account into the connection pipeline, resolve the
@@ -137,6 +182,8 @@ class _AuthScreenState extends State<AuthScreen> {
       _errorMessage = null;
     });
 
+    final manualTarget = _pendingPlexTarget;
+    _pendingPlexTarget = null;
     final connectionRegistry = context.read<ConnectionRegistry>();
     final profileConnections = context.read<ProfileConnectionRegistry>();
     final plexHome = context.read<PlexHomeService>();
@@ -180,6 +227,17 @@ class _AuthScreenState extends State<AuthScreen> {
       }
 
       if (!mounted) return;
+      if (manualTarget != null) {
+        if (!accountConnection.servers.any((server) => server.clientIdentifier == manualTarget.serverId)) {
+          setState(() {
+            _isAuthenticating = false;
+            _errorMessage = t.auth.plexIpNotInAccount;
+          });
+          return;
+        }
+        await storage.setPlexManualAddress(ServerId(manualTarget.serverId), manualTarget.address.toString());
+        if (!mounted) return;
+      }
       final activeProfiles = context.read<ActiveProfileProvider>();
       await _selectInitialProfile(plexHome, activeProfiles, accountConnection);
 
@@ -232,7 +290,8 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   void _handleDebugTap() {
-    if (!kDebugMode) return;
+    if (!_showDebugPlexToken) return;
+    _pendingPlexTarget = null;
     _showDebugTokenDialog();
   }
 
@@ -350,7 +409,8 @@ class _AuthScreenState extends State<AuthScreen> {
     return PlexPinAuthFlow(
       onTokenReceived: _connectToAllServersAndNavigate,
       autoStartQrOnTV: false,
-      initializeService: widget.initializeServices,
+      initializeService: widget.initializeServices || widget.plexAuthServiceFactory != null,
+      serviceFactory: widget.plexAuthServiceFactory,
       initialButtonsBuilder: _buildInitialButtons,
     );
   }
@@ -360,6 +420,7 @@ class _AuthScreenState extends State<AuthScreen> {
     final isAppleTV = PlatformDetector.isAppleTV();
     void startBrowserAfterRecovery() => unawaited(_startPlexAfterRecovery(startBrowser));
     void startQrAfterRecovery() => unawaited(_startPlexAfterRecovery(startQr));
+    void choosePlexSetup() => unawaited(_choosePlexSetup(startBrowser));
     const jellyfinDialect = MediaBrowserDialect.jellyfin;
     const embyDialect = MediaBrowserDialect.emby;
     void connectToJellyfin() => unawaited(_connectToMediaBrowser(jellyfinDialect));
@@ -400,10 +461,10 @@ class _AuthScreenState extends State<AuthScreen> {
           ],
         ] else ...[
           FocusableButton(
-            onPressed: busy ? null : startBrowserAfterRecovery,
+            onPressed: busy ? null : choosePlexSetup,
             useBackgroundFocus: true,
             child: ElevatedButton.icon(
-              onPressed: busy ? null : startBrowserAfterRecovery,
+              onPressed: busy ? null : choosePlexSetup,
               style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
               icon: const BackendBadge(backend: MediaBackend.plex, size: 18),
               label: Text(t.auth.signInWithPlex),
@@ -455,7 +516,7 @@ class _AuthScreenState extends State<AuthScreen> {
             label: Text(t.auth.connectToMediaBrowser(product: embyDialect.productName)),
           ),
         ),
-        if (kDebugMode) ...[
+        if (_showDebugPlexToken) ...[
           const SizedBox(height: 12),
           FocusableButton(
             onPressed: _handleDebugTap,
@@ -507,6 +568,69 @@ bool shouldPromptForInitialProfileSelection({
 /// Stateful so the [TextEditingController] is disposed when the dialog
 /// closes — the previous inline `showDialog` builder created the
 /// controller in a closure and leaked it on every dismissal.
+class _PlexIpSetupDialog extends StatefulWidget {
+  const _PlexIpSetupDialog();
+
+  @override
+  State<_PlexIpSetupDialog> createState() => _PlexIpSetupDialogState();
+}
+
+class _PlexIpSetupDialogState extends State<_PlexIpSetupDialog> with AsyncFormStateMixin {
+  final _address = TextEditingController();
+
+  @override
+  void dispose() {
+    _address.dispose();
+    super.dispose();
+  }
+
+  Future<void> _checkAddress() async {
+    final address = PlexServer.parseManualAddressInput(_address.text);
+    if (address == null) {
+      setErrorText(t.connections.plexManualAddressInvalid);
+      return;
+    }
+    await runAsync<void>(() async {
+      final serverId = await PlexServer.probeManualAddress(address);
+      if (!mounted) return;
+      if (serverId == null) {
+        setErrorText(t.auth.plexIpUnreachable);
+        return;
+      }
+      Navigator.of(context).pop((address: address, serverId: serverId));
+    }, errorMapper: (_) => t.auth.plexIpUnreachable);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(t.auth.plexEnterIpAddress),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(t.auth.plexIpBeforeSignIn),
+          const SizedBox(height: 16),
+          FocusableTextFormField(
+            controller: _address,
+            enabled: !busy,
+            keyboardType: TextInputType.url,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(labelText: t.connections.plexManualAddress, hintText: '100.64.0.2'),
+          ),
+          if (busy) ...[const SizedBox(height: 12), const LinearProgressIndicator()],
+          ...buildInlineError(Theme.of(context)),
+        ],
+      ),
+    ),
+    actions: [
+      DialogActionButton(onPressed: busy ? null : () => Navigator.of(context).pop(), label: t.common.cancel),
+      DialogActionButton(onPressed: busy ? null : _checkAddress, label: t.auth.signInWithPlex, isPrimary: true),
+    ],
+  );
+}
+
 class _DebugTokenDialog extends StatefulWidget {
   final PlexAuthService? verifyService;
   final Future<void> Function(String token) onTokenAccepted;

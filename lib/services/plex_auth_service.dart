@@ -396,6 +396,21 @@ class PlexServer {
     return Uri(scheme: uri.scheme, host: uri.host, port: uri.hasPort ? uri.port : null);
   }
 
+  /// Connections entered as a bare private IP use Plex's default port.
+  /// Full URLs still use the strict origin parser.
+  static Uri? parseManualAddressInput(String value) {
+    final input = value.trim();
+    if (hasUrlScheme(input)) return parseManualAddress(input);
+    final bareAddress = InternetAddress.tryParse(input);
+    if (bareAddress != null) {
+      return parseManualAddress(Uri(scheme: 'http', host: bareAddress.address, port: 32400).toString());
+    }
+    // Accept private IPv4:port and bracketed private IPv6[:port].
+    final candidate = Uri.tryParse('http://$input');
+    if (candidate == null || candidate.host.isEmpty) return null;
+    return parseManualAddress(candidate.hasPort ? candidate.toString() : candidate.replace(port: 32400).toString());
+  }
+
   static bool _isManualCleartextHost(String host) {
     if (host == 'localhost') return true;
     final address = InternetAddress.tryParse(host);
@@ -404,9 +419,14 @@ class PlexServer {
 
   /// Verify the selected server before sending any Plex token to a manual
   /// address. Never follow redirects or accept a different server's identity.
-  Future<bool> verifyManualAddress(Uri address, {http.Client? client}) async {
-    if (parseManualAddress(address.toString()) != address) return false;
-    const timeout = Duration(seconds: 3);
+  Future<bool> verifyManualAddress(Uri address, {http.Client? client}) async =>
+      await probeManualAddress(address, client: client) == clientIdentifier;
+
+  /// Discover the endpoint's claimed identity before Plex sign-in. Callers
+  /// must match it against the authenticated account's servers before saving.
+  static Future<String?> probeManualAddress(Uri address, {http.Client? client}) async {
+    if (parseManualAddress(address.toString()) != address) return null;
+    const timeout = Duration(seconds: 5);
     final transport = client ?? platform_http.createPlatformClient(connectTimeout: timeout);
     try {
       final response = await sendAbortableHttpRequest(
@@ -417,11 +437,12 @@ class PlexServer {
         timeout: timeout,
         followRedirects: false,
       );
-      if (response.statusCode != 200) return false;
+      if (response.statusCode != 200) return null;
       final root = XmlDocument.parse(response.body).rootElement;
-      return root.name.local == 'MediaContainer' && root.getAttribute('machineIdentifier') == clientIdentifier;
+      final id = root.name.local == 'MediaContainer' ? root.getAttribute('machineIdentifier') : null;
+      return id != null && id.trim().isNotEmpty ? id : null;
     } on Exception {
-      return false;
+      return null;
     } finally {
       if (client == null) transport.close();
     }

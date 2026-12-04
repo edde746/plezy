@@ -39,6 +39,11 @@
   },
   "auth": {
     "signInWithPlex": "Sign in with Plex",
+    "plexAutomaticDiscovery": "Find servers automatically",
+    "plexEnterIpAddress": "Enter IP address",
+    "plexIpBeforeSignIn": "Enter the server’s IP address or URL. Sign in next to confirm you have access.",
+    "plexIpUnreachable": "Plezy couldn’t verify a Plex server at this address. Check the server, port and network, then try again.",
+    "plexIpNotInAccount": "That address is a Plex server, but it isn’t listed under the Plex account you signed in with.",
     "showQRCode": "Show QR Code",
     "authenticate": "Authenticate",
     "authenticationTimeout": "Authentication timed out. Please try again.",

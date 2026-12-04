@@ -37,6 +37,15 @@ void main() {
     }
   });
 
+  test('bare private IP normalizes to the default port without broadening cleartext rules', () {
+    expect(PlexServer.parseManualAddressInput('100.64.0.2').toString(), 'http://100.64.0.2:32400');
+    expect(PlexServer.parseManualAddressInput('192.168.1.5:12345').toString(), 'http://192.168.1.5:12345');
+    expect(PlexServer.parseManualAddressInput('fd7a:115c:a1e0::2').toString(), 'http://[fd7a:115c:a1e0::2]:32400');
+    expect(PlexServer.parseManualAddressInput('8.8.8.8'), isNull);
+    expect(PlexServer.parseManualAddressInput('100.64.0.2:bogus'), isNull);
+    expect(PlexServer.parseManualAddressInput('user@100.64.0.2'), isNull);
+  });
+
   test('server check is unauthenticated, rejects redirects and checks machine identity', () async {
     final server = makeServer([]);
     final address = PlexServer.parseManualAddress('http://100.64.0.2:32400')!;
