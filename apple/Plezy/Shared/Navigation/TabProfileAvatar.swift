@@ -17,9 +17,11 @@ final class TabProfileAvatar {
     private var picture: (url: String, image: UIImage)?
     @ObservationIgnored private var made: (key: String, image: UIImage)?
 
-    /// The image's side and the avatar's within it, in points: a tab bar symbol's.
-    private static let side: CGFloat = 30
-    private static let avatarSide: CGFloat = 23
+    /// The image's side and the avatar's within it, in points. The avatar is as tall as the bar's symbols draw
+    /// (Libraries' 25 pt, Home's 24 pt) and a point over: a filled circle reads smaller than a glyph of the same height.
+    /// The image leaves a point between it and the selected ring.
+    private static let side: CGFloat = 32
+    private static let avatarSide: CGFloat = 26
 
     /// Loads the picture at `url` (nil: none, the initial shows) on iPhone, the one with the tab; a failed load leaves
     /// the initial.
