@@ -1,6 +1,8 @@
 import 'dart:async';
+
 import '../utils/isolate_helper.dart';
 import '../utils/json_utils.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
@@ -569,6 +571,7 @@ class PlexClient
     _http = FailoverHttpClient(
       baseUrl: config.baseUrl,
       defaultHeaders: config.headers,
+      followRedirects: config.followRedirects,
       connectTimeout: MediaServerTimeouts.connect,
       receiveTimeout: MediaServerTimeouts.receive,
       client: httpClient,
@@ -805,6 +808,7 @@ class PlexClient
     String token, {
     Duration timeout = const Duration(seconds: 5),
     String? clientIdentifier,
+    bool followRedirects = true,
   }) async {
     // Memoized after the first call — resolve outside the latency window.
     final identity = await DeviceIdentityService.resolve();
@@ -812,7 +816,7 @@ class PlexClient
     MediaServerHttpClient? client;
 
     try {
-      client = MediaServerHttpClient(baseUrl: baseUrl, connectTimeout: timeout);
+      client = MediaServerHttpClient(baseUrl: baseUrl, connectTimeout: timeout, followRedirects: followRedirects);
 
       final headers = <String, String>{'X-Plex-Token': token};
       if (clientIdentifier != null) {

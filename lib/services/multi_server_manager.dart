@@ -79,6 +79,34 @@ class MultiServerManager {
   static Stream<List<ConnectivityResult>> _defaultConnectivityChanges() => ConnectivityProbe.changes;
 
   final PlexClientFactory _plexClientFactory;
+  // The same URL may be discovered normally or explicitly pinned. Keep
+  // those states distinct so a rebind reconstructs the failover list.
+  final Expando<String> _manualAddressByClient = Expando('Plex manual address');
+
+  Uri? _manualPlexAddress(StorageService storage, ServerId id) {
+    final value = storage.getPlexManualAddress(id);
+    return value == null ? null : PlexServer.parseManualAddress(value);
+  }
+
+  bool _matchesManualAddress(PlexClient client, Uri? address) => _manualAddressByClient[client] == address?.toString();
+  Stream<PlexConnection> _findPlexConnection(
+    PlexServer server, {
+    required Uri? manualAddress,
+    required String? preferredUri,
+    required String? clientIdentifier,
+    void Function(bool)? onTranscoderCapability,
+  }) => manualAddress == null
+      ? server.findBestWorkingConnection(
+          preferredUri: preferredUri,
+          clientIdentifier: clientIdentifier,
+          onTranscoderCapability: onTranscoderCapability,
+        )
+      : server.findWorkingManualConnection(
+          manualAddress,
+          clientIdentifier: clientIdentifier,
+          onTranscoderCapability: onTranscoderCapability,
+        );
+
   final Stream<List<ConnectivityResult>> Function() _connectivityChanges;
   final Duration _connectivityDebounceDuration;
   final List<Duration> _offlineRetryDelays;
@@ -505,7 +533,8 @@ class MultiServerManager {
 
     // Get storage and load cached endpoint for this server
     final storage = await StorageService.getInstance();
-    final cachedEndpoint = storage.getServerEndpoint(ServerId(serverId));
+    final manualAddress = _manualPlexAddress(storage, ServerId(serverId));
+    final cachedEndpoint = manualAddress == null ? storage.getServerEndpoint(ServerId(serverId)) : null;
 
     // The connection race already hits `/` on the winning endpoint — capture
     // `transcoderVideo` from that response so PlexClient.create can skip the
@@ -514,8 +543,10 @@ class MultiServerManager {
 
     // Find best working connection, passing cached endpoint for fast-path
     final streamIterator = StreamIterator(
-      server.findBestWorkingConnection(
+      _findPlexConnection(
+        server,
         preferredUri: cachedEndpoint,
+        manualAddress: manualAddress,
         clientIdentifier: clientIdentifier,
         onTranscoderCapability: (b) => observedTranscoderVideo = b,
       ),
@@ -530,12 +561,15 @@ class MultiServerManager {
     final firstConnectionMs = stopwatch.elapsedMilliseconds;
 
     // Create PlexClient with failover support
-    final prioritizedEndpoints = server.prioritizedEndpointUrls(preferredFirst: baseUrl);
+    final prioritizedEndpoints = manualAddress == null
+        ? server.prioritizedEndpointUrls(preferredFirst: baseUrl)
+        : [baseUrl];
     final config = await PlexConfig.create(
       baseUrl: baseUrl,
       token: server.accessToken,
       clientIdentifier: clientIdentifier,
       languageCode: _currentPlexLanguageCode,
+      followRedirects: manualAddress == null,
     );
 
     final client = await _plexClientFactory(
@@ -552,6 +586,13 @@ class MultiServerManager {
       onAllEndpointsExhausted: () => _onServerEndpointsExhausted(ServerId(serverId)),
       seedTranscoderVideoSupport: observedTranscoderVideo,
     );
+    _manualAddressByClient[client] = manualAddress?.toString();
+    if (_manualPlexAddress(storage, ServerId(serverId)) != manualAddress) {
+      await streamIterator.cancel();
+      unawaited(_closeClientGracefully(client));
+      throw StateError('Plex connection address changed');
+    }
+
     final account = _plexAccountByServer[serverId];
     client
       ..plexAccountId = account?.id
@@ -593,6 +634,7 @@ class MultiServerManager {
     String url, {
     PlexServer? capturedServer,
   }) async {
+    if (_manualPlexAddress(storage, serverId) != null) return;
     bool isRelay(PlexServer? server) => server?.networkClassForUrl(url) == PlexNetworkClass.relay;
     if (isRelay(_plexServers[serverId]) || isRelay(capturedServer)) {
       appLogger.d('Refusing to persist relay endpoint as preferred for $serverId');
@@ -610,7 +652,13 @@ class MultiServerManager {
     required String newUrl,
   }) async {
     final serverId = ServerId(server.clientIdentifier);
+    final manualAddress = _manualPlexAddress(storage, serverId);
     bool isCurrent() {
+      if (_manualPlexAddress(storage, serverId) != manualAddress ||
+          !_matchesManualAddress(client, manualAddress) ||
+          (manualAddress != null && manualAddress.toString() != newUrl)) {
+        return false;
+      }
       final registered = _clients[serverId];
       return identical(_plexServers[serverId], server) && (registered == null || identical(registered, client));
     }
@@ -618,7 +666,7 @@ class MultiServerManager {
     if (!isCurrent()) return false;
     await _savePreferredEndpoint(serverId, storage, newUrl, capturedServer: server);
     if (!isCurrent()) return false;
-    final newEndpoints = server.prioritizedEndpointUrls(preferredFirst: newUrl);
+    final newEndpoints = manualAddress == null ? server.prioritizedEndpointUrls(preferredFirst: newUrl) : [newUrl];
     await client.updateEndpointPreferences(newEndpoints, switchToFirst: true);
     final current = isCurrent();
     if (current) _syncRelayEscape(serverId);
@@ -747,12 +795,18 @@ class MultiServerManager {
       if (!isStale()) _profileRefreshGenerations.remove(accountId);
       return const {};
     }
+    final storage = await StorageService.getInstance();
+    if (isStale()) return const {};
     final bound = <String>{};
     final futures = connection.servers.map((server) async {
       final serverId = server.clientIdentifier;
       final profileScopeId = buildPlexProfileScopeId(serverId: ServerId(serverId), profileId: profileId);
       final existing = _clients[serverId];
-      if (existing is PlexClient && ((_serverStatus[serverId] ?? false) || _refusedServers.containsKey(serverId))) {
+      final manualAddress = _manualPlexAddress(storage, ServerId(serverId));
+      final addressMatches = existing is PlexClient && _matchesManualAddress(existing, manualAddress);
+      if (existing is PlexClient &&
+          addressMatches &&
+          ((_serverStatus[serverId] ?? false) || _refusedServers.containsKey(serverId))) {
         try {
           final applied = await existing.applyProfileUpdate(
             newToken: server.accessToken,
@@ -787,7 +841,7 @@ class MultiServerManager {
       // while this profile connects: if the connect fails, the server stays
       // registered for this profile, and a health probe must not find the
       // old client reachable and publish it as this profile's.
-      if (existing is PlexClient && existing.profileScopeId != profileScopeId) {
+      if (existing is PlexClient && (existing.profileScopeId != profileScopeId || !addressMatches)) {
         final stale = _forgetServer(serverId);
         if (stale != null) unawaited(_closeClientGracefully(stale));
       }
@@ -1298,13 +1352,17 @@ class MultiServerManager {
       // Non-Plex client registered for this serverId — no Plex-style optimizer to run.
       return;
     }
-    final cachedEndpoint = storage.getServerEndpoint(serverId);
+    final manualAddress = _manualPlexAddress(storage, serverId);
+    if (client != null && !_matchesManualAddress(client, manualAddress)) return;
+    final cachedEndpoint = manualAddress == null ? storage.getServerEndpoint(serverId) : null;
 
     try {
       appLogger.d('Starting connection optimization for ${server.name}', error: {'reason': reason});
 
-      await for (final connection in server.findBestWorkingConnection(
+      await for (final connection in _findPlexConnection(
+        server,
         preferredUri: cachedEndpoint,
+        manualAddress: manualAddress,
         clientIdentifier: _resolveClientIdentifier(serverId),
       )) {
         final newUrl = connection.uri;
@@ -1458,8 +1516,11 @@ class MultiServerManager {
 
     try {
       appLogger.d('Attempting reconnection for ${server.name}');
+      final storage = await StorageService.getInstance();
+      final manualAddress = _manualPlexAddress(storage, serverId);
       final existing = _clients[serverId];
       if (existing is PlexClient &&
+          _matchesManualAddress(existing, manualAddress) &&
           existing.profileScopeId == profileScopeId &&
           existing.config.token == server.accessToken) {
         await _reconnectExistingClient(serverId, server, existing, clientId: clientId, profileScopeId: profileScopeId);
@@ -1501,8 +1562,14 @@ class MultiServerManager {
     required PlexProfileScopeId profileScopeId,
   }) async {
     final storage = await StorageService.getInstance();
+    final manualAddress = _manualPlexAddress(storage, serverId);
     final connections = StreamIterator(
-      server.findBestWorkingConnection(preferredUri: storage.getServerEndpoint(serverId), clientIdentifier: clientId),
+      _findPlexConnection(
+        server,
+        preferredUri: manualAddress == null ? storage.getServerEndpoint(serverId) : null,
+        manualAddress: manualAddress,
+        clientIdentifier: clientId,
+      ),
     );
     if (!await connections.moveNext()) {
       await connections.cancel();

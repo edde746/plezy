@@ -330,6 +330,47 @@ void main() {
   });
 
   group('refreshTokensForProfile', () {
+    test('saving and clearing a manual Plex address rebuilds an already connected client', () async {
+      final storage = await _prepareFreshPlexManagerTest();
+      final serverId = ServerId('address-server');
+      final automatic = _plexEndpoint('address-auto');
+      final manual = _plexEndpoint('address-manual');
+      final server = _ControlledPlexServer(
+        serverId: serverId,
+        endpoints: [automatic],
+        discoveryStreams: [() => Stream.value(automatic)],
+        manualEndpoint: manual,
+      );
+      final factory = _RecordingPlexFactory();
+      final manager = MultiServerManager(
+        plexClientFactory: factory.create,
+        connectivityChanges: () => const Stream.empty(),
+      );
+      addTearDown(manager.dispose);
+      final account = _plexAccount('address-account', [server]);
+
+      expect(await manager.refreshTokensForProfile(account, profileId: 'profile-a'), {serverId});
+      expect(factory.calls.single.config.baseUrl, automatic.uri);
+      expect(factory.calls.single.config.followRedirects, isTrue);
+      expect(storage.getServerEndpoint(serverId), automatic.uri);
+
+      await storage.setPlexManualAddress(serverId, manual.uri);
+      expect(await manager.refreshTokensForProfile(account, profileId: 'profile-a'), {serverId});
+      expect(factory.calls, hasLength(2));
+      expect(factory.calls.last.config.baseUrl, manual.uri);
+      expect(factory.calls.last.config.followRedirects, isFalse);
+      expect(factory.calls.last.prioritizedEndpoints, [manual.uri]);
+      expect(server.discoveryCalls, 1);
+      expect(storage.getServerEndpoint(serverId), automatic.uri);
+
+      await storage.setPlexManualAddress(serverId, null);
+      expect(await manager.refreshTokensForProfile(account, profileId: 'profile-a'), {serverId});
+      expect(factory.calls, hasLength(3));
+      expect(factory.calls.last.config.baseUrl, automatic.uri);
+      expect(factory.calls.last.config.followRedirects, isTrue);
+      expect(server.discoveryCalls, 2);
+    });
+
     test('successful in-place Plex token refresh clears auth-error state', () async {
       final db = AppDatabase.forTesting(NativeDatabase.memory());
       PlexApiCache.initialize(db);
@@ -2370,10 +2411,24 @@ class _ControlledPlexServer extends PlexServer {
     required String serverId,
     required List<PlexConnection> endpoints,
     required this.discoveryStreams,
+    this.manualEndpoint,
   }) : super(name: serverId, clientIdentifier: serverId, accessToken: 'redacted', connections: endpoints, owned: true);
 
   final List<Stream<PlexConnection> Function()> discoveryStreams;
   int discoveryCalls = 0;
+  final PlexConnection? manualEndpoint;
+
+  @override
+  Stream<PlexConnection> findWorkingManualConnection(
+    Uri manualAddress, {
+    String? clientIdentifier,
+    void Function(bool)? onTranscoderCapability,
+  }) async* {
+    final endpoint = manualEndpoint;
+    if (endpoint == null || endpoint.uri != manualAddress.toString()) return;
+    onTranscoderCapability?.call(true);
+    yield endpoint;
+  }
 
   @override
   Stream<PlexConnection> findBestWorkingConnection({

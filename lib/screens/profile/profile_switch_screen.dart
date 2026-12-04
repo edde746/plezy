@@ -25,6 +25,7 @@ import '../../widgets/focused_scroll_scaffold.dart';
 import '../../widgets/profile_switching_overlay.dart';
 import '../../widgets/deep_link_dialog.dart';
 import '../libraries/state_messages.dart';
+import '../settings/edit_plex_addresses_screen.dart';
 import 'add_local_profile_screen.dart';
 import 'pin_entry_dialog.dart';
 import 'profile_teardown.dart';
@@ -39,7 +40,11 @@ import 'profile_detail_screen.dart';
 class ProfileSwitchScreen extends StatefulWidget {
   final bool requireSelection;
 
-  const ProfileSwitchScreen({super.key, this.requireSelection = false});
+  /// Only supplied during Plex onboarding or startup with no selected profile.
+  /// Address changes are device settings, not a way to unlock a profile.
+  final PlexAccountConnection? plexSetupAccount;
+
+  const ProfileSwitchScreen({super.key, this.requireSelection = false, this.plexSetupAccount});
 
   @override
   State<ProfileSwitchScreen> createState() => _ProfileSwitchScreenState();
@@ -101,22 +106,24 @@ class _ProfileSwitchScreenState extends State<ProfileSwitchScreen> with MountedS
                 )
               else
                 ..._buildSections(activeProvider, activeId),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                sliver: SliverToBoxAdapter(
-                  child: FocusableWrapper(
-                    disableScale: true,
-                    borderRadius: 100,
-                    useBackgroundFocus: true,
-                    descendantsAreFocusable: false,
-                    onSelect: _switching ? null : _addLocalProfile,
-                    child: OutlinedButton.icon(
-                      onPressed: _switching ? null : _addLocalProfile,
-                      icon: const AppIcon(Symbols.person_add_rounded, fill: 1),
-                      label: Text(t.profiles.addPlezyProfile),
-                    ),
-                  ),
+              if ((widget.requireSelection ? widget.plexSetupAccount : null) case final account?)
+                _pickerAction(
+                  label: t.connections.plexServerAddresses,
+                  icon: Symbols.settings_ethernet_rounded,
+                  onPressed: _switching
+                      ? null
+                      : () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => EditPlexAddressesScreen(connection: account, rebindOnSave: false),
+                          ),
+                        ),
+                  bottomPadding: 0,
                 ),
+              _pickerAction(
+                label: t.profiles.addPlezyProfile,
+                icon: Symbols.person_add_rounded,
+                onPressed: _switching ? null : _addLocalProfile,
+                bottomPadding: 24,
               ),
             ],
           ),
@@ -125,6 +132,25 @@ class _ProfileSwitchScreenState extends State<ProfileSwitchScreen> with MountedS
       ),
     );
   }
+
+  Widget _pickerAction({
+    required String label,
+    required IconData icon,
+    required VoidCallback? onPressed,
+    required double bottomPadding,
+  }) => SliverPadding(
+    padding: EdgeInsets.fromLTRB(16, 8, 16, bottomPadding),
+    sliver: SliverToBoxAdapter(
+      child: FocusableWrapper(
+        disableScale: true,
+        borderRadius: 100,
+        useBackgroundFocus: true,
+        descendantsAreFocusable: false,
+        onSelect: onPressed,
+        child: OutlinedButton.icon(onPressed: onPressed, icon: AppIcon(icon, fill: 1), label: Text(label)),
+      ),
+    ),
+  );
 
   FocusNode _profileFocusNode(Profile profile) {
     return _profileFocusNodes.putIfAbsent(profile.id, () => FocusNode(debugLabel: 'ProfileTile:${profile.id}'));

@@ -1,6 +1,11 @@
 import 'dart:async';
-import 'dart:io' show InternetAddress, InternetAddressType, Platform;
+import 'dart:convert';
+import 'dart:io' show HandshakeException, InternetAddress, InternetAddressType, Platform, SocketException;
+
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:xml/xml.dart';
+
 import 'storage_service.dart';
 import 'plex_client.dart';
 import '../exceptions/media_server_exceptions.dart';
@@ -10,6 +15,7 @@ import '../models/plex/plex_account_preferences.dart';
 import '../models/plex/plex_home.dart';
 import '../models/plex/plex_home_user.dart';
 import '../models/plex/plex_switch_response.dart';
+import '../utils/abortable_http_request.dart';
 import '../utils/app_logger.dart';
 import '../utils/app_version.dart';
 import '../utils/device_identity.dart';
@@ -17,6 +23,7 @@ import '../utils/endpoint_race.dart';
 import '../utils/json_utils.dart';
 import '../utils/media_server_timeouts.dart';
 import '../utils/media_server_http_client.dart';
+import '../utils/platform_http_client_io.dart' as platform_http;
 import '../utils/poll_with_backoff.dart';
 import '../utils/url_utils.dart';
 
@@ -347,6 +354,20 @@ class _ConnectionCandidate {
 }
 
 /// Represents a Plex Media Server
+enum PlexIdentityStatus { found, invalidAddress, timeout, networkError, tlsError, httpError, unrecognizedResponse }
+
+/// Redaction-safe information to explain a failed probe without exposing the
+/// address, headers, response body or the server ID in an error message.
+class PlexIdentityProbe {
+  const PlexIdentityProbe(this.status, {this.serverId, this.httpCode});
+
+  final PlexIdentityStatus status;
+  final String? serverId;
+  final int? httpCode;
+
+  String get diagnosticCode => httpCode == null ? status.name : 'HTTP $httpCode';
+}
+
 class PlexServer {
   final String name;
   final String clientIdentifier;
@@ -367,6 +388,140 @@ class PlexServer {
     this.platform,
     this.lastSeenAt,
   });
+
+  /// A user-pinned Plex origin. Do not accept credentials, paths, or public
+  /// cleartext addresses. The standard discovery path is unchanged.
+  static Uri? parseManualAddress(String value) {
+    final input = value.trim();
+    final uri = Uri.tryParse(input);
+    if (uri == null ||
+        !hasUrlScheme(input) ||
+        RegExp(r'[\s\\]').hasMatch(input) ||
+        !const {'http', 'https'}.contains(uri.scheme) ||
+        uri.host.isEmpty ||
+        uri.authority.contains('@') ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        (uri.path.isNotEmpty && uri.path != '/') ||
+        uri.port < 1 ||
+        uri.port > 65535 ||
+        (uri.scheme == 'http' && !_isManualCleartextHost(_normalizedHost(uri.host)))) {
+      return null;
+    }
+    return Uri(scheme: uri.scheme, host: uri.host, port: uri.hasPort ? uri.port : null);
+  }
+
+  /// Connections entered as a bare private IP use Plex's default port.
+  /// Full URLs still use the strict origin parser.
+  static Uri? parseManualAddressInput(String value) {
+    final input = value.trim();
+    if (hasUrlScheme(input)) return parseManualAddress(input);
+    final bareAddress = InternetAddress.tryParse(input);
+    if (bareAddress != null) {
+      return parseManualAddress(Uri(scheme: 'http', host: bareAddress.address, port: 32400).toString());
+    }
+    // Accept private IPv4:port and bracketed private IPv6[:port].
+    final candidate = Uri.tryParse('http://$input');
+    if (candidate == null || candidate.host.isEmpty) return null;
+    return parseManualAddress(candidate.hasPort ? candidate.toString() : candidate.replace(port: 32400).toString());
+  }
+
+  static bool _isManualCleartextHost(String host) {
+    if (host == 'localhost') return true;
+    final address = InternetAddress.tryParse(host);
+    return address != null && !address.rawAddress.every((byte) => byte == 0) && _isPrivateOrLocalAddress(address);
+  }
+
+  /// Verify the selected server before sending any Plex token to a manual
+  /// address. Never follow redirects or accept a different server's identity.
+  Future<bool> verifyManualAddress(Uri address, {http.Client? client}) async =>
+      (await probeManualAddress(address, client: client)).serverId == clientIdentifier;
+
+  /// Discover the endpoint's claimed identity before Plex sign-in. Callers
+  /// must match it against the authenticated account's servers before saving.
+  static Future<PlexIdentityProbe> probeManualAddress(Uri address, {http.Client? client}) async {
+    if (parseManualAddress(address.toString()) != address) {
+      return const PlexIdentityProbe(PlexIdentityStatus.invalidAddress);
+    }
+    const timeout = Duration(seconds: 8);
+    final transport = client ?? platform_http.createPlatformClient(connectTimeout: timeout);
+    try {
+      final response = await sendAbortableHttpRequest(
+        transport,
+        'GET',
+        address.replace(path: '/identity'),
+        headers: const {'Accept': 'application/xml, application/json;q=0.9, */*;q=0.1'},
+        timeout: timeout,
+        followRedirects: false,
+      );
+      if (response.statusCode != 200) {
+        return PlexIdentityProbe(PlexIdentityStatus.httpError, httpCode: response.statusCode);
+      }
+      final id = _parseManualIdentity(response.bodyBytes);
+      return id == null
+          ? const PlexIdentityProbe(PlexIdentityStatus.unrecognizedResponse)
+          : PlexIdentityProbe(PlexIdentityStatus.found, serverId: id);
+    } on TimeoutException {
+      return const PlexIdentityProbe(PlexIdentityStatus.timeout);
+    } on HandshakeException {
+      return const PlexIdentityProbe(PlexIdentityStatus.tlsError);
+    } on SocketException {
+      return const PlexIdentityProbe(PlexIdentityStatus.networkError);
+    } on http.ClientException {
+      return const PlexIdentityProbe(PlexIdentityStatus.networkError);
+    } on StateError {
+      return const PlexIdentityProbe(PlexIdentityStatus.networkError);
+    } finally {
+      if (client == null) transport.close();
+    }
+  }
+
+  static String? _parseManualIdentity(List<int> bytes) {
+    try {
+      final body = utf8.decode(bytes).trim();
+      final String? id;
+      if (body.startsWith('{')) {
+        final json = jsonDecode(body);
+        final container = json is Map<String, dynamic> ? json['MediaContainer'] : null;
+        final value = container is Map<String, dynamic> ? container['machineIdentifier'] : null;
+        id = value is String ? value : null;
+      } else {
+        final root = XmlDocument.parse(body).rootElement;
+        id = root.name.local == 'MediaContainer' ? root.getAttribute('machineIdentifier') : null;
+      }
+      return id != null && id.trim().isNotEmpty ? id : null;
+    } on Exception {
+      return null;
+    }
+  }
+
+  /// Connect exactly to the user-selected address, without discovery or failover.
+  Stream<PlexConnection> findWorkingManualConnection(
+    Uri manualAddress, {
+    String? clientIdentifier,
+    void Function(bool)? onTranscoderCapability,
+  }) async* {
+    if (!await verifyManualAddress(manualAddress)) return;
+    final result = await PlexClient.testConnectionWithLatency(
+      manualAddress.toString(),
+      accessToken,
+      timeout: const Duration(seconds: 3),
+      clientIdentifier: clientIdentifier,
+      followRedirects: false,
+    );
+    if (!result.success) return;
+    final transcoderVideo = result.transcoderVideo;
+    if (transcoderVideo != null) onTranscoderCapability?.call(transcoderVideo);
+    yield PlexConnection(
+      protocol: manualAddress.scheme,
+      address: manualAddress.host,
+      port: manualAddress.port,
+      uri: manualAddress.toString(),
+      local: _isLocalOrPrivateHost(_normalizedHost(manualAddress.host)),
+      relay: false,
+      ipv6: manualAddress.host.contains(':'),
+    );
+  }
 
   factory PlexServer.fromJson(Map<String, dynamic> json) {
     // Validate required fields first

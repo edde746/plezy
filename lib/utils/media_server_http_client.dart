@@ -104,6 +104,7 @@ class MediaServerHttpClient {
     this.connectTimeout = MediaServerTimeouts.connect,
     this.responseTimeout = MediaServerTimeouts.response,
     this.receiveTimeout = MediaServerTimeouts.receive,
+    this.followRedirects = true,
   }) : _client = client ?? platform.createPlatformClient(connectTimeout: connectTimeout),
        defaultHeaders = Map.of(defaultHeaders);
 
@@ -115,6 +116,7 @@ class MediaServerHttpClient {
   final Duration connectTimeout;
   final Duration responseTimeout;
   final Duration receiveTimeout;
+  final bool followRedirects;
 
   Future<MediaServerResponse> get(
     String path, {
@@ -384,6 +386,7 @@ class MediaServerHttpClient {
     final requestAbort = AbortController();
     _activeAborts.add(requestAbort);
     final request = http.AbortableRequest(method, uri, abortTrigger: _abortTrigger(requestAbort, abort));
+    request.followRedirects = followRedirects;
     request.headers.addAll({...defaultHeaders, ...?headers});
     _setBody(request, body);
 

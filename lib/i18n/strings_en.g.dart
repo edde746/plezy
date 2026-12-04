@@ -155,6 +155,21 @@ class Translations$auth$en {
 	/// en: 'Sign in with Plex'
 	String get signInWithPlex => 'Sign in with Plex';
 
+	/// en: 'Find servers automatically'
+	String get plexAutomaticDiscovery => 'Find servers automatically';
+
+	/// en: 'Enter IP address'
+	String get plexEnterIpAddress => 'Enter IP address';
+
+	/// en: 'Enter the server’s IP address or URL. Sign in next to confirm you have access.'
+	String get plexIpBeforeSignIn => 'Enter the server’s IP address or URL. Sign in next to confirm you have access.';
+
+	/// en: 'Plezy couldn’t verify a Plex server at this address. Check the server, port and network, then try again.'
+	String get plexIpUnreachable => 'Plezy couldn’t verify a Plex server at this address. Check the server, port and network, then try again.';
+
+	/// en: 'That address is a Plex server, but it isn’t listed under the Plex account you signed in with.'
+	String get plexIpNotInAccount => 'That address is a Plex server, but it isn’t listed under the Plex account you signed in with.';
+
 	/// en: 'Show QR Code'
 	String get showQRCode => 'Show QR Code';
 
@@ -3147,6 +3162,24 @@ class Translations$connections$en {
 
 	/// en: 'Sign in again'
 	String get signInAgain => 'Sign in again';
+
+	/// en: 'Plex server addresses'
+	String get plexServerAddresses => 'Plex server addresses';
+
+	/// en: 'Manual address'
+	String get plexManualAddress => 'Manual address';
+
+	/// en: 'Enter a trusted address for ${serverName}. Plezy will use only this address on this device. Leave it blank to use automatic discovery.'
+	String plexManualAddressHelp({required Object serverName}) => 'Enter a trusted address for ${serverName}. Plezy will use only this address on this device. Leave it blank to use automatic discovery.';
+
+	/// en: 'Enter an HTTPS server URL or an HTTP URL with a private IP address. Do not include a path or credentials.'
+	String get plexManualAddressInvalid => 'Enter an HTTPS server URL or an HTTP URL with a private IP address. Do not include a path or credentials.';
+
+	/// en: 'Could not save the Plex server address.'
+	String get plexManualAddressSaveFailed => 'Could not save the Plex server address.';
+
+	/// en: 'The address did not identify this Plex server. Check the URL and your network connection.'
+	String get plexManualAddressUnavailable => 'The address did not identify this Plex server. Check the URL and your network connection.';
 
 	/// en: 'Edit ${product} connection'
 	String editMediaBrowserTitle({required Object product}) => 'Edit ${product} connection';
@@ -8155,6 +8188,11 @@ extension on Translations {
 			'appIcon.names.facet' => 'Facet',
 			'appIcon.names.tilde' => 'Tilde',
 			'auth.signInWithPlex' => 'Sign in with Plex',
+			'auth.plexAutomaticDiscovery' => 'Find servers automatically',
+			'auth.plexEnterIpAddress' => 'Enter IP address',
+			'auth.plexIpBeforeSignIn' => 'Enter the server’s IP address or URL. Sign in next to confirm you have access.',
+			'auth.plexIpUnreachable' => 'Plezy couldn’t verify a Plex server at this address. Check the server, port and network, then try again.',
+			'auth.plexIpNotInAccount' => 'That address is a Plex server, but it isn’t listed under the Plex account you signed in with.',
 			'auth.showQRCode' => 'Show QR Code',
 			'auth.authenticate' => 'Authenticate',
 			'auth.authenticationTimeout' => 'Authentication timed out. Please try again.',
@@ -8629,13 +8667,13 @@ extension on Translations {
 			'themeEditor.startFromDescription' => 'Copy all colors from another theme',
 			'themeEditor.colors' => 'Colors',
 			'themeEditor.preview' => 'Preview',
+			_ => null,
+		} ?? switch (path) {
 			'themeEditor.slots.bg' => 'Background',
 			'themeEditor.slots.surface' => 'Surface',
 			'themeEditor.slots.outline' => 'Outline',
 			'themeEditor.slots.text' => 'Text',
 			'themeEditor.slots.textMuted' => 'Secondary text',
-			_ => null,
-		} ?? switch (path) {
 			'themeEditor.slots.accent' => 'Accent',
 			'themeEditor.opacity' => 'Opacity',
 			'themeEditor.hexHint' => '#RRGGBB or #AARRGGBB',
@@ -9143,13 +9181,13 @@ extension on Translations {
 			'profiles.incorrectPinTryAgain' => 'Incorrect PIN. Please try again.',
 			'profiles.sourceProfileMissingParentAccount' => 'Source profile is missing its parent account.',
 			'profiles.failedToLoadHomeUsers' => 'Could not load your Plex Home users. Check your connection and try again.',
+			_ => null,
+		} ?? switch (path) {
 			'profiles.failedToVerifyPin' => 'Failed to verify PIN.',
 			'profiles.newProfile' => 'New profile',
 			'profiles.profileNameHint' => 'e.g. Guests, Kids, Family Room',
 			'profiles.pinProtectionOptional' => 'PIN protection (optional)',
 			'profiles.pinExplain' => '4-digit PIN required to switch profiles.',
-			_ => null,
-		} ?? switch (path) {
 			'profiles.continueButton' => 'Continue',
 			'profiles.pinsDontMatch' => 'PINs don\'t match',
 			'profiles.tokenIdentityMismatch' => 'The Plex profile token resolved to an unexpected server',
@@ -9162,6 +9200,12 @@ extension on Translations {
 			'connections.accessDeniedOne' => ({required Object name}) => '${name} refused access for this account',
 			'connections.accessDeniedMany' => ({required Object count}) => '${count} servers refused access for this account',
 			'connections.signInAgain' => 'Sign in again',
+			'connections.plexServerAddresses' => 'Plex server addresses',
+			'connections.plexManualAddress' => 'Manual address',
+			'connections.plexManualAddressHelp' => ({required Object serverName}) => 'Enter a trusted address for ${serverName}. Plezy will use only this address on this device. Leave it blank to use automatic discovery.',
+			'connections.plexManualAddressInvalid' => 'Enter an HTTPS server URL or an HTTP URL with a private IP address. Do not include a path or credentials.',
+			'connections.plexManualAddressSaveFailed' => 'Could not save the Plex server address.',
+			'connections.plexManualAddressUnavailable' => 'The address did not identify this Plex server. Check the URL and your network connection.',
 			'connections.editMediaBrowserTitle' => ({required Object product}) => 'Edit ${product} connection',
 			'connections.editMediaBrowserIntro' => ({required Object serverName}) => 'Add or remove URLs for ${serverName}. Plezy will use the reachable URL with the lowest latency.',
 			'accountPreferences.sectionTitle' => 'Account preferences',
@@ -9651,6 +9695,8 @@ extension on Translations {
 			'liveTv.recordingFailed' => 'Couldn\'t schedule recording',
 			'liveTv.recordingTargetMissing' => 'Couldn\'t determine recording library',
 			'liveTv.recordNotAvailable' => 'Recording not available for this program',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.recordingCancelled' => 'Recording canceled',
 			'liveTv.recordingRuleDeleted' => 'Recording rule deleted',
 			'liveTv.processRecordingRules' => 'Re-evaluate rules',
@@ -9662,8 +9708,6 @@ extension on Translations {
 			'liveTv.guideReloadRequested' => 'Guide refresh requested',
 			'liveTv.guideReloadFailed' => 'Couldn\'t refresh the guide',
 			'liveTv.rulesProcessRequested' => 'Rule re-evaluation requested',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.rulesProcessFailed' => 'Couldn\'t re-evaluate recording rules',
 			'liveTv.recordShow' => 'Record show',
 			'liveTv.recordSettings.startEarly' => 'Start early (seconds)',
@@ -10165,6 +10209,8 @@ extension on Translations {
 			'performanceOverlay.displayFps' => 'Display FPS',
 			'performanceOverlay.avSync' => 'A/V Sync',
 			'performanceOverlay.dropped' => 'Dropped',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.dvRpus' => 'DV RPUs',
 			'performanceOverlay.dvRpuAverage' => 'DV RPU Avg',
 			'performanceOverlay.dvSampleAverage' => 'DV Sample Avg',
@@ -10176,8 +10222,6 @@ extension on Translations {
 			'performanceOverlay.cacheLimit' => 'Cache Limit',
 			'performanceOverlay.speed' => 'Speed',
 			'performanceOverlay.player' => 'Player',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.playMethod' => 'Play Method',
 			'performanceOverlay.memory' => 'Memory',
 			'performanceOverlay.uiFps' => 'UI FPS',

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/testing.dart';
 import 'package:plezy/database/tvos_database_recovery_store.dart';
 import 'package:plezy/i18n/strings.g.dart';
 import 'package:plezy/main.dart';
 import 'package:plezy/screens/auth_screen.dart';
 import 'package:plezy/services/base_shared_preferences_service.dart';
+import 'package:plezy/services/plex_auth_service.dart';
+import 'package:plezy/utils/media_server_http_client.dart';
 
 import '../test_helpers/prefs.dart';
 
@@ -66,6 +69,32 @@ void main() {
     expect(find.text(t.auth.signInWithPlex), findsOneWidget);
     expect(find.text(t.auth.connectToMediaBrowser(product: 'Jellyfin')), findsOneWidget);
     expect(find.text(t.auth.connectToMediaBrowser(product: 'Emby')), findsOneWidget);
+  });
+
+  testWidgets('Plex setup offers a manual IP before starting authentication', (tester) async {
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MaterialApp(
+          home: AuthScreen(
+            initializeServices: false,
+            plexAuthServiceFactory: () async => PlexAuthService.forTesting(
+              http: MediaServerHttpClient(client: MockClient((_) async => throw StateError('Unexpected Plex sign-in'))),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ElevatedButton, t.auth.signInWithPlex));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, t.auth.plexAutomaticDiscovery), findsOneWidget);
+    await tester.tap(find.widgetWithText(OutlinedButton, t.auth.plexEnterIpAddress));
+    await tester.pumpAndSettle();
+    expect(find.text(t.auth.plexIpBeforeSignIn), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'https://example.com/?token=not-accepted');
+    await tester.tap(find.widgetWithText(FilledButton, t.auth.signInWithPlex));
+    await tester.pumpAndSettle();
+    expect(find.text(t.connections.plexManualAddressInvalid), findsOneWidget);
   });
 
   testWidgets('fresh AuthScreen has normal actions without recovery notice', (tester) async {
