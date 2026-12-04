@@ -677,7 +677,7 @@ extension ItemMenu {
 extension ItemMenuEntry {
     /// The shared menu's `entry` (`menu.<entry id>`), with its submenu where it has one; a pick runs `select` with the
     /// id of the entry picked. `choice`: the entry is one of its submenu's choices (one of them selected), checked when
-    /// it is the one in effect.
+    /// it is the one in effect. Any other entry selected (a switch that is on: Favorite) shows checked too.
     init(_ entry: MenuEntry, select: @escaping (String) -> Void, choice: Bool = false) {
         let choices = entry.children.contains { $0.selected }
         self.init(
@@ -685,7 +685,7 @@ extension ItemMenuEntry {
             systemImage: entry.icon?.systemImage,
             id: "menu.\(entry.id)",
             destructive: entry.destructive,
-            selected: choice ? entry.selected : nil,
+            selected: choice || entry.selected ? entry.selected : nil,
             submenu: entry.children.map { ItemMenuEntry($0, select: select, choice: choices) }
         ) { select(entry.id) }
     }
