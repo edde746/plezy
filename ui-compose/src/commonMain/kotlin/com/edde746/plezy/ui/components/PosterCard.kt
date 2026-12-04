@@ -49,8 +49,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -296,39 +296,28 @@ internal data class LabelLine(val text: String, val style: TextStyle, val color:
  *
  * While [focused] (read here alone, so a focus move recomposes no more than the two labels) and the focus shows
  * ([isFocusVisible]: a remote's or a keyboard's, not a pointer's or a touch's), a title on one line that is cut short
- * scrolls ([ScrollingCardLabel]).
+ * scrolls after [MARQUEE_DELAY_MILLIS] ([basicMarquee], with [marqueeEdges]). Keeping the same [CardLabelElement]
+ * until the marquee actually starts avoids tearing down and re-measuring the label on every focus move.
  */
 @Composable
 internal fun CardLabel(lines: List<LabelLine>, shown: Boolean, focused: () -> Boolean = { false }) {
     val text = LocalCardText.current ?: rememberCardText()
-    if (shown && lines.first().lines == 1 && focused() && isFocusVisible()) {
-        ScrollingCardLabel(lines, text)
-    } else {
-        Spacer(CardLabelElement(lines, text, shown))
-    }
-}
-
-/**
- * The focused card's [CardLabel]: drawn as every card's until its title is found cut short and [MARQUEE_DELAY_MILLIS]
- * have passed; then the title is one line that scrolls along ([basicMarquee]: at its default speed, with a pause back
- * at its start each round, for as long as the focus stays), its two ends fading out ([marqueeEdges]). With
- * less motion asked for (`PlezyPlatform.reducedMotion`) it stays cut short. When the focus leaves, the label is every
- * card's again: the title back at its start, cut short.
- */
-@Composable
-private fun ScrollingCardLabel(lines: List<LabelLine>, text: CardText) {
     val overflows = remember { mutableStateOf(false) }
-    var waited by remember { mutableStateOf(false) }
-    LaunchedEffect(overflows.value) {
-        waited = false
-        if (!overflows.value) return@LaunchedEffect
-        delay(MARQUEE_DELAY_MILLIS)
-        waited = true
+    val canScroll = shown && lines.first().lines == 1 && focused() && isFocusVisible() && overflows.value
+    val waited = if (canScroll) {
+        produceState(false, lines.first().text) {
+            delay(MARQUEE_DELAY_MILLIS)
+            value = true
+        }.value
+    } else {
+        false
     }
-    val scrolls = waited && overflows.value && !LocalPlezyPlatform.current.reducedMotion
-    Box(Modifier.clearAndSetSemantics {}) {
-        Spacer(CardLabelElement(lines, text, shown = true, overflows, hidesTitle = scrolls))
-        if (scrolls) {
+    val scrolls = if (waited) !LocalPlezyPlatform.current.reducedMotion else false
+    if (!scrolls) {
+        Spacer(CardLabelElement(lines, text, shown, overflows))
+    } else {
+        Box(Modifier.clearAndSetSemantics {}) {
+            Spacer(CardLabelElement(lines, text, shown = true, overflows, hidesTitle = true))
             val title = lines.first()
             Text(
                 title.text,

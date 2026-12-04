@@ -90,7 +90,9 @@ import com.edde746.plezy.ui.components.CyclingBackdrop
 import com.edde746.plezy.ui.components.EmptyState
 import com.edde746.plezy.ui.components.ErrorState
 import com.edde746.plezy.ui.components.HubRow
+import com.edde746.plezy.ui.components.LocalCardText
 import com.edde746.plezy.ui.components.LoadingShelf
+import com.edde746.plezy.ui.components.rememberCardText
 import com.edde746.plezy.ui.components.PlezyChip
 import com.edde746.plezy.ui.components.PlezySheet
 import com.edde746.plezy.ui.components.SheetOption
@@ -257,8 +259,9 @@ internal fun HomeContent(
         }
         // Focus moving to a shelf or the shortcuts wholly in view scrolls the list nowhere (a TV's pivot would push
         // Continue Watching half off the top for the chips under it); one partly out of view comes in as the platform
-        // scrolls it. The rows inside keep the platform's own scrolling.
-        CompositionLocalProvider(LocalBringIntoViewSpec provides stayInView) {
+        // scrolls it. The rows inside keep the platform's own scrolling. All shelves share one CardText measurer.
+        val cardText = rememberCardText()
+        CompositionLocalProvider(LocalBringIntoViewSpec provides stayInView, LocalCardText provides cardText) {
             TouchPullToRefresh(refreshing, actions.refresh, Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = list,
