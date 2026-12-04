@@ -33,6 +33,7 @@ import com.edde746.plezy.servers.WatchStateNotifier
 import com.edde746.plezy.servers.WatchedThresholdSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -47,7 +48,11 @@ class DownloadsStoreTest {
         harness?.close()
     }
 
-    private fun TestScope.store(h: ControllerHarness, cardOptions: () -> CardOptions = { CardOptions() }): DownloadsStore {
+    private fun TestScope.store(
+        h: ControllerHarness,
+        hideSpoilers: MutableStateFlow<Boolean> = MutableStateFlow(false),
+        cardOptions: () -> CardOptions = { CardOptions() },
+    ): DownloadsStore {
         val data = testData()
         val notifier = WatchStateNotifier()
         val clients = FakeWatchClients()
@@ -78,6 +83,7 @@ class DownloadsStoreTest {
             dialogs = DownloadDialogs(),
             deletion = SmartDeletion(h.controller),
             parentScope = backgroundScope,
+            hideSpoilers = hideSpoilers,
         )
     }
 
@@ -95,6 +101,47 @@ class DownloadsStoreTest {
         store.select(DownloadsTab.MOVIES)
         val movies = store.state.value.tab?.content as? DownloadsContent.Grid
         assertEquals(listOf("Maestro Movie"), movies?.items?.map { it.title })
+    }
+
+    @Test
+    fun spoilerSettingUpdatesTheTreeAndContentCardsWithoutChangingTheirItems() = runTest {
+        val h = ControllerHarness.create().also { harness = it }
+        val episode = testMediaItem("e1", MediaKind.EPISODE, "srv", title = "Spoiler")
+            .copy(parentId = "season", grandparentId = "show", parentIndex = 1, index = 2, grandparentTitle = null, viewCount = 0)
+        h.seed(downloads = mapOf(episode.globalKey to DownloadProgress(episode.globalKey, COMPLETED)), metadata = mapOf(episode.globalKey to episode))
+        val setting = MutableStateFlow(false)
+        val store = store(h, setting)
+        runCurrent()
+
+        val show = store.state.value.tree.single().node
+        store.toggle(show.key)
+        store.toggle(show.children.single().key)
+        val original = store.state.value.tree.last().node
+        setting.value = true
+        runCurrent()
+        val hidden = store.state.value.tree.last().node
+        assertEquals("S1 E2", hidden.title)
+        assertEquals(original.key, hidden.key)
+        assertEquals(original.metadata, hidden.metadata)
+        setting.value = false
+        runCurrent()
+        assertEquals(original.title, store.state.value.tree.last().node.title)
+
+        store.select(DownloadsTab.TV_SHOWS)
+        store.options.getValue(DownloadsTab.TV_SHOWS).selectGrouping(DownloadsGrouping.EPISODES)
+        runCurrent()
+        val plainTab = store.state.value.tab!!
+        val item = (plainTab.content as DownloadsContent.Grid).items.single()
+        assertEquals("Spoiler", store.card(item, plainTab.hideSpoilers).title)
+        setting.value = true
+        runCurrent()
+        val hiddenTab = store.state.value.tab!!
+        assertEquals(true, hiddenTab.hideSpoilers)
+        assertEquals(plainTab.content, hiddenTab.content)
+        assertEquals("S1 E2", store.card(item, hiddenTab.hideSpoilers).title)
+        setting.value = false
+        runCurrent()
+        assertEquals("Spoiler", store.card(item, store.state.value.tab!!.hideSpoilers).title)
     }
 
     @Test
@@ -153,6 +200,12 @@ class DownloadsStoreTest {
             assertEquals(CardShape.POSTER, posterCard.shape, "${episode.backend}")
             assertEquals(Artwork.fixed(poster), posterCard.artwork, "${episode.backend}")
             assertEquals("S1 · ${episode.title}", posterCard.caption, "${episode.backend}")
+
+            val hiddenCard = store.card(episode, hideSpoilers = true)
+            assertEquals(CardShape.POSTER, hiddenCard.shape, "${episode.backend}")
+            assertEquals(Artwork.fixed(poster), hiddenCard.artwork, "${episode.backend}")
+            assertEquals("The Show", hiddenCard.title, "${episode.backend}")
+            assertEquals("S1 E${episode.index}", hiddenCard.caption, "${episode.backend}")
         }
     }
 }

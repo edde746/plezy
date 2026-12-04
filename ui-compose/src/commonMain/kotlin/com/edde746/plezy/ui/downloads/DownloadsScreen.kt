@@ -199,7 +199,9 @@ fun DownloadsScreen(
             messageShown = store::messageShown,
         )
     }
-    DownloadsContentView(state, store::card, store::artworkOf, { tab -> store.options[tab] }, actions, modifier)
+    val hideSpoilers = state.tab?.hideSpoilers ?: false
+    val card = remember(store, hideSpoilers) { { item: MediaItem -> store.card(item, hideSpoilers) } }
+    DownloadsContentView(state, card, store::artworkOf, { tab -> store.options[tab] }, actions, modifier)
 }
 
 /**

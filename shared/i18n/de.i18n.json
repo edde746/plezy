@@ -253,7 +253,7 @@
     "visualEffectsReduced": "Reduziert",
     "visualEffectsReducedDescription": "Weniger Animationen und Grafiken mit niedrigerer Auflösung",
     "hideSpoilers": "Spoiler für nicht gesehene Episoden verbergen",
-    "hideSpoilersDescription": "Vorschaubilder und Beschreibungen ungesehener Episoden verwischen",
+    "hideSpoilersDescription": "Titel und Beschreibungen ungesehener Episoden verbergen und Vorschaubilder verwischen",
     "hardwareDecoding": "Hardwaredekodierung",
     "hardwareDecodingDescription": "Hardwarebeschleunigung verwenden, sofern verfügbar",
     "defaultQualityTitle": "Standardqualität",

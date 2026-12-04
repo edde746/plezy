@@ -2,6 +2,16 @@ package com.edde746.plezy.model
 
 private const val SEPARATOR = " · "
 
+/** A display-only replacement for an unwatched episode's title. Never fall back to the title itself. */
+fun MediaItem.hiddenEpisodeLabel(hideSpoilers: Boolean): String? {
+    if (!hideSpoilers || !shouldHideSpoiler) return null
+    return when {
+        parentIndex != null && index != null -> "S$parentIndex E$index"
+        index != null -> "E$index"
+        else -> kind.label
+    }
+}
+
 /** A queue row's second line: `Show · S2E3`, the show, `2026 · Edition`, the year, else the kind's name. */
 fun formatQueueItemSubtitle(item: MediaItem): String {
     val show = item.grandparentTitle

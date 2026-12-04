@@ -16,6 +16,7 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.LibraryPage
 import com.edde746.plezy.model.MediaHub
 import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.model.hiddenEpisodeLabel
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaRatingSource
 import com.edde746.plezy.model.MediaVersion
@@ -1167,7 +1168,7 @@ class MediaDetailStore(
         // Until Play's target is known and probed (a show's waits for its episodes), the line keeps its room.
         val tracksLoading = tracks == null && (offline || (deps.previewTracks != null && client != null)) &&
             (target?.let { it.globalKey !in trackCache } ?: !(fullyLoaded && episodesSettled))
-        val hero = focused?.let { focusedHero(shown, it, options) } ?: hero(shown)
+        val hero = focused?.let { focusedHero(shown, it, options) } ?: hero(shown, options)
         mutableState.value = MediaDetailUiState(
             load = SectionLoad.CONTENT,
             kind = shown.kind,
@@ -1284,13 +1285,15 @@ class MediaDetailStore(
         } else {
             listOf(episode.summary, season?.summary, shown.summary).firstOrNull { !it.isNullOrBlank() }
         }
-        return hero(shown).copy(
-            episodeTitle = episode.title,
+        return hero(shown, options).copy(
+            episodeTitle = if (options.hideSpoilers && episode.shouldHideSpoiler) {
+                episode.hiddenEpisodeLabel(true).takeIf { episode.parentIndex == null || episode.index == null }
+            } else episode.title,
             metadata = metadataParts(episode),
             summary = summary,
             qualityLabels = mediaQualityLabels(episode),
             sizeLabel = mediaSizeLabel(episode),
-            ratings = episode.ratings?.takeIf { it.isNotEmpty() } ?: hero(shown).ratings,
+            ratings = episode.ratings?.takeIf { it.isNotEmpty() } ?: hero(shown, options).ratings,
         )
     }
 
@@ -1307,18 +1310,23 @@ class MediaDetailStore(
         return paths.distinct().mapNotNull { art(it, ImageKind.ART) }
     }
 
-    private fun hero(shown: MediaItem): DetailHeroUi {
+    private fun hero(shown: MediaItem, options: CardOptions): DetailHeroUi {
         val episode = shown.kind == MediaKind.EPISODE
+        val hiddenLabel = shown.hiddenEpisodeLabel(options.hideSpoilers)
         return DetailHeroUi(
-            title = shown.displayTitle,
-            episodeTitle = if (episode) shown.title else null,
+            title = if (hiddenLabel != null) shown.grandparentTitle ?: hiddenLabel else shown.displayTitle,
+            episodeTitle = when {
+                hiddenLabel != null -> hiddenLabel.takeIf { shown.grandparentTitle != null && (shown.parentIndex == null || shown.index == null) }
+                episode -> shown.title
+                else -> null
+            },
             logo = art(shown.clearLogoPath, ImageKind.HERO_LOGO),
             backdrops = backdrops(shown),
             poster = art(shown.thumbPath, ImageKind.POSTER),
             tagline = shown.tagline?.takeIf { it.isNotBlank() },
             metadata = metadataParts(shown),
             genres = shown.genres.orEmpty(),
-            summary = shown.summary?.takeIf { it.isNotBlank() },
+            summary = if (hiddenLabel != null) null else shown.summary?.takeIf { it.isNotBlank() },
             qualityLabels = mediaQualityLabels(shown),
             sizeLabel = mediaSizeLabel(shown),
             edition = shown.editionTitle?.takeIf { shown.backend == BackendKind.PLEX && it.isNotBlank() },
@@ -1340,7 +1348,7 @@ class MediaDetailStore(
         val duration = episode.durationMs
         return EpisodeRowUi(
             id = episode.id,
-            title = listOfNotNull(episode.index?.let { "$it." }, episode.title).joinToString(" "),
+            title = episode.hiddenEpisodeLabel(options.hideSpoilers) ?: listOfNotNull(episode.index?.let { "$it." }, episode.title).joinToString(" "),
             summary = if (spoiler) null else episode.summary?.takeIf { it.isNotBlank() },
             thumb = art(episode.thumbPath, ImageKind.THUMB),
             blurThumb = spoiler,

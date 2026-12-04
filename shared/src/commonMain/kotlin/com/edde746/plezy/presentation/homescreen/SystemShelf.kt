@@ -5,6 +5,7 @@ import com.edde746.plezy.links.ShelfContentId
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.EpisodePosterMode
 import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.model.hiddenEpisodeLabel
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.strings.T
@@ -89,12 +90,13 @@ class SystemShelf(private val homeScreen: HomeScreen?, private val now: () -> Lo
         episodePosterMode: EpisodePosterMode,
     ): HomeScreenItem {
         val showEpisode = kind == MediaKind.EPISODE && grandparentTitle != null
+        val hiddenLabel = hiddenEpisodeLabel(hideSpoilers)
         return HomeScreenItem(
             contentId = ShelfContentId.build(client.serverId, id),
             kind = kind,
-            title = if (showEpisode) grandparentTitle!! else title.orEmpty(),
-            episodeTitle = if (showEpisode) title else null,
-            description = summary,
+            title = if (showEpisode) grandparentTitle!! else hiddenLabel ?: title.orEmpty(),
+            episodeTitle = if (showEpisode && hiddenLabel == null) title else null,
+            description = if (hiddenLabel != null) null else summary,
             posterSource = posterSource(client, artwork, hideSpoilers, episodePosterMode),
             durationMillis = durationMs ?: 0,
             positionMillis = viewOffsetMs ?: 0,

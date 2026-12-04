@@ -671,12 +671,13 @@ class EpisodeQueueTest {
         assertEquals(
             listOf(
                 QueueEntry("0", "Pilot", "Show · S1E1", imageUrl = "img:/thumb/e1"),
-                QueueEntry("1", "Second", "Show · S1E2", current = true, spoiler = true),
+                QueueEntry("1", "S1 E2", "Show · S1E2", current = true, spoiler = true),
                 QueueEntry("2", "Film", "2020"),
             ),
             queue.entries(hideSpoilers = true) { "img:${it.thumbPath}" }.map { it.first },
         )
         assertFalse(queue.entries(hideSpoilers = false) { null }.any { it.first.spoiler })
+        assertEquals("Second", queue.entries(hideSpoilers = false) { null }[1].first.title)
         assertTrue(queue.shuffled)
         assertSame(movie, queue.entries(hideSpoilers = false) { null }.single { it.first.key == "2" }.second)
     }

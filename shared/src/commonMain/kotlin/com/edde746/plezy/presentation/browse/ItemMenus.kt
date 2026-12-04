@@ -3,6 +3,7 @@ package com.edde746.plezy.presentation.browse
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.model.hiddenEpisodeLabel
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaPlaylist
 import com.edde746.plezy.presentation.detail.serverItemLink
@@ -168,8 +169,8 @@ internal val MediaKind.isServerDeletable: Boolean
  * The menu's title: the item it acts on alone, without its show or season ("Season 1", an episode's own title), or the
  * playlist. Its show's name when the item has no title.
  */
-internal fun MenuTarget.menuTitle(): String = when (this) {
-    is MenuTarget.Item -> item.title.takeUnless { it.isNullOrEmpty() } ?: item.displayTitle
+internal fun MenuTarget.menuTitle(hideSpoilers: Boolean = false): String = when (this) {
+    is MenuTarget.Item -> item.hiddenEpisodeLabel(hideSpoilers) ?: item.title.takeUnless { it.isNullOrEmpty() } ?: item.displayTitle
     is MenuTarget.Playlist -> playlist.title
 }
 

@@ -8,6 +8,7 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.LocalPlayQueue
 import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.model.hiddenEpisodeLabel
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaVersion
 import com.edde746.plezy.model.ServerId
@@ -187,7 +188,7 @@ class EpisodeQueue(
             val id = state.entryId(index) ?: return@mapIndexedNotNull null
             QueueEntry(
                 key = id.toString(),
-                title = item.title.orEmpty(),
+                title = item.hiddenEpisodeLabel(hideSpoilers) ?: item.title.orEmpty(),
                 subtitle = formatQueueItemSubtitle(item),
                 imageUrl = item.thumbPath?.let { imageUrl(item) },
                 current = id == state.currentPlayQueueItemId,

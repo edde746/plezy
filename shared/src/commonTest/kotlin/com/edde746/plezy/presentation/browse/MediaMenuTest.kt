@@ -126,6 +126,8 @@ class MediaMenuTest {
     @Test
     fun anEpisodeMenuIsTitledByTheEpisodeAlone() {
         assertEquals("Cat's in the Bag...", MenuTarget.Item(episode).menuTitle())
+        assertEquals("S1 E2", MenuTarget.Item(episode.copy(viewCount = 0)).menuTitle(hideSpoilers = true))
+        assertEquals("Cat's in the Bag...", MenuTarget.Item(episode.copy(viewCount = 1)).menuTitle(hideSpoilers = true))
     }
 
     @Test

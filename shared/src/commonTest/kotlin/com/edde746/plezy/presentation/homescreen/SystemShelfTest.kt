@@ -143,6 +143,24 @@ class SystemShelfTest {
     }
 
     @Test
+    fun spoilerProtectionDoesNotPublishTheUnwatchedEpisodeTitle() {
+        val home = FakeHomeScreen()
+        val shelf = shelf(home)
+        shelf.beginProfileSession("owner-a", mayPublish = true)
+        val episode = episode().copy(summary = "Spoiler")
+        val client = ShelfClient()
+        shelf.sync("owner-a", listOf(episode), client, hideSpoilers = true)
+        val hidden = home.published.last().items.single()
+        assertEquals("Show", hidden.title)
+        assertNull(hidden.episodeTitle)
+        assertEquals("Show - S2 E5", TopShelfPayload.label(hidden))
+        assertNull(hidden.description)
+        assertEquals(5, hidden.episodeNumber)
+        shelf.sync("owner-a", listOf(episode.copy(viewCount = 1)), client, hideSpoilers = true)
+        assertEquals("Finale", home.published.last().items.single().episodeTitle)
+    }
+
+    @Test
     fun theTopShelfWalksItsPosterChainAt600x900AndSkipsTheSpoilerOverride() {
         for ((mode, posters) in listOf(
             EpisodePosterMode.SEASON_POSTER to listOf("/season-poster", "/series-poster", "/episode-still"),

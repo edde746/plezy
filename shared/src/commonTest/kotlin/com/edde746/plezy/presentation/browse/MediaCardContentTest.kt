@@ -112,6 +112,25 @@ class MediaCardContentTest {
     }
 
     @Test
+    fun `spoiler protection hides episode titles from grid list and implied cards`() {
+        val hidden = CardOptions(hideSpoilers = true)
+        val card = episode.toCardUi(backend, hidden)
+        assertEquals("Regular Show", card.title)
+        assertEquals("S2 E5", card.caption)
+        assertEquals("S2 E5", card.listSubtitle)
+        assertEquals(episode.toCardUi(backend).captionLink, card.captionLink)
+        val implied = episode.toCardUi(backend, hidden.copy(showTitleImplied = true))
+        assertEquals("S2 E5", implied.title)
+        assertEquals("23 min", implied.caption)
+        assertEquals("S2 E5", episode.toCardUi(backend, hidden.copy(showEpisodeNumber = false)).caption)
+        val sparse = episode.copy(grandparentTitle = null, parentIndex = null, index = 0).toCardUi(backend, hidden)
+        assertEquals("E0", sparse.title)
+        assertEquals(MediaKind.EPISODE.label, episode.copy(grandparentTitle = null, parentIndex = null, index = null).toCardUi(backend, hidden).title)
+        assertEquals("S2 E5 · The Power", episode.copy(viewCount = 1).toCardUi(backend, hidden).caption)
+        assertEquals("S2 E5 · The Power", episode.toCardUi(backend).caption)
+    }
+
+    @Test
     fun `track artwork failure falls back to album artwork`() {
         val track = item(MediaKind.TRACK) { copy(thumbPath = "/track", parentThumbPath = "/album") }
         val card = track.toCardUi(backend)

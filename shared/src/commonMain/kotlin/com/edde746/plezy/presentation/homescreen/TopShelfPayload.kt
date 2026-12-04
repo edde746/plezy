@@ -38,12 +38,17 @@ object TopShelfPayload {
 
     /**
      * The Top Shelf's label: `S<s> E<e> - <episode title>` with season and episode, `E<e> - <episode title>` with only
-     * the episode, `<title> - <episode title>` with neither, the title alone without an episode title.
+     * the episode, `<title> - <episode title>` with neither. Without an episode title, keep the series and available numbers.
      */
     fun label(item: HomeScreenItem): String {
-        val episodeTitle = item.episodeTitle ?: return item.title
         val season = item.seasonNumber
         val episode = item.episodeNumber
+        val episodeTitle = item.episodeTitle ?: return when {
+            !item.isEpisode || item.seriesTitle == null -> item.title
+            season != null && episode != null -> "${item.title} - S$season E$episode"
+            episode != null -> "${item.title} - E$episode"
+            else -> item.title
+        }
         return when {
             season != null && episode != null -> "S$season E$episode - $episodeTitle"
             episode != null -> "E$episode - $episodeTitle"

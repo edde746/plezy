@@ -1068,6 +1068,7 @@ class AppSession(
             playExternal = if (externalPlayers == null) null else { item -> playExternally(externalPlayers, item) },
             savedVersion = { item -> versionPreferences.saved(item)?.resolveIndex(item.mediaVersions.orEmpty()) },
             currentQuality = { playbacks.defaultQuality() },
+            hideSpoilers = { cardOptions.value.hideSpoilers },
         ),
     )
 

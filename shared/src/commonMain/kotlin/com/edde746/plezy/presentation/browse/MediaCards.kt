@@ -7,6 +7,7 @@ import com.edde746.plezy.image.ImageKind
 import com.edde746.plezy.model.EpisodePosterMode
 import com.edde746.plezy.model.MediaHub
 import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.model.hiddenEpisodeLabel
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaPlaylist
 import com.edde746.plezy.model.formatContentRating
@@ -44,14 +45,23 @@ fun MediaItem.toCardUi(client: MediaBackend?, options: CardOptions = CardOptions
     val mode = options.episodePosterMode
     val shape = cardShape(mode, options.mixedHub).toCardShape()
     val spoiler = options.hideSpoilers && shouldHideSpoiler
+    val hiddenLabel = hiddenEpisodeLabel(options.hideSpoilers)
     val offset = viewOffsetMs
     val duration = durationMs
     val titleImplied = options.showTitleImplied && kind == MediaKind.EPISODE
     val seasonLink = if (kind == MediaKind.EPISODE && parentIndex != null && parentId != null) detailRouteOf(this) else null
     return MediaCardUi(
         id = globalKey,
-        title = if (titleImplied) title ?: displayTitle else displayTitle,
-        caption = gridCaption(options.showEpisodeNumber, titleImplied),
+        title = when {
+            hiddenLabel != null -> if (titleImplied) hiddenLabel else grandparentTitle ?: hiddenLabel
+            titleImplied -> title ?: displayTitle
+            else -> displayTitle
+        },
+        caption = when {
+            hiddenLabel != null && titleImplied -> durationMs?.let(::formatDurationTextual)
+            hiddenLabel != null -> hiddenLabel
+            else -> gridCaption(options.showEpisodeNumber, titleImplied)
+        },
         shape = shape,
         placeholder = placeholderKind(kind),
         artwork = Artwork.of(client, posterThumb(mode, options.mixedHub), shape.imageKind()),
@@ -70,7 +80,7 @@ fun MediaItem.toCardUi(client: MediaBackend?, options: CardOptions = CardOptions
         titleLink = if (titleImplied) null else titleLinkOf(this),
         captionLink = if (titleImplied) null else seasonLink?.let { CardLink("S$parentIndex", it) },
         listMetadata = listMetadataLine().takeIf { it.isNotEmpty() },
-        listSubtitle = if (seasonLink != null) gridCaption(options.showEpisodeNumber) else listSubtitle(options.showEpisodeNumber),
+        listSubtitle = hiddenLabel ?: if (seasonLink != null) gridCaption(options.showEpisodeNumber) else listSubtitle(options.showEpisodeNumber),
         seriesKey = seriesGlobalKey,
     )
 }

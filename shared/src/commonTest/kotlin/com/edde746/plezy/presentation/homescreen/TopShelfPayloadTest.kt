@@ -62,6 +62,18 @@ class TopShelfPayloadTest {
     }
 
     @Test
+    fun anEpisodeWithoutItsTitleKeepsItsSeriesAndAvailableNumbers() {
+        val hidden = episode.copy(episodeTitle = null, seriesTitle = "Lost")
+        assertEquals("Lost - S2 E5", TopShelfPayload.label(hidden))
+        assertEquals("Lost - E5", TopShelfPayload.label(hidden.copy(seasonNumber = null)))
+        assertEquals("Lost", TopShelfPayload.label(hidden.copy(episodeNumber = null)))
+        assertEquals("S2 E5", TopShelfPayload.label(hidden.copy(title = "S2 E5", seriesTitle = null)))
+        val json = TopShelfPayload.json(HomeScreenShelf("owner-a", 1, "Continue Watching", listOf(hidden)), emptyMap())
+        assertFalse("The Long Con" in json)
+        assertEquals("Lost - S2 E5", parse(json)["items"]!!.jsonArray.single().jsonObject["title"]!!.jsonPrimitive.content)
+    }
+
+    @Test
     fun progressIsClampedAndNeedsAPositionAndADuration() {
         fun progress(position: Long, duration: Long) =
             parse(TopShelfPayload.json(HomeScreenShelf("o", 1, "t", listOf(item("x", MediaKind.MOVIE, "X", position = position, duration = duration))), emptyMap()))["items"]!!
