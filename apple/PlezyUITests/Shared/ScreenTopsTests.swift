@@ -83,8 +83,8 @@ final class ScreenTopsTests: PlezyUITestCase {
     }
 
     #if os(iOS)
-    /// Library's header controls take a press past their 32 pt glass, over Apple's 44 pt touch target: 4 pt under the
-    /// sort's glass opens its options, 4 pt over ⋯'s glass its menu.
+    /// Library's header buttons take a press past their 32 pt glass, over Apple's 44 pt touch target: 4 pt under the
+    /// sort's glass opens its options.
     func testLibraryHeaderControlsTakePressesPastTheirGlass() {
         open("libraries", screen: "libraries.screen")
         let steps = LibrarySteps(test: self)
@@ -93,11 +93,6 @@ final class ScreenTopsTests: PlezyUITestCase {
         pressPast("libraries.sort", below: true)
         XCTAssertTrue(steps.option("libraries.sort").exists(within: 5), "a press 4 pt under the sort's glass opens its options")
         shot("sort pressed under its glass")
-        steps.dismissMenu()
-        _ = steps.option("libraries.sort").waitForNonExistence(timeout: 5)
-        pressPast("libraries.more", below: false)
-        XCTAssertTrue(element("libraries.refresh").exists(within: 5), "a press 4 pt over ⋯'s glass opens its menu")
-        shot("more pressed over its glass")
         steps.dismissMenu()
     }
 

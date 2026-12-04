@@ -124,8 +124,9 @@ enum HeaderMetrics {
 }
 
 extension View {
-    /// A header row control's press area (iPhone, iPad): `HeaderMetrics.hitSlop` past its glass all round, so a 32 pt
-    /// control takes presses over a 44 pt square. The view as it is on the Mac, whose pointer needs none.
+    /// A header row button's press area (iPhone, iPad): `HeaderMetrics.hitSlop` past its glass all round, so a 32 pt
+    /// button takes presses over a 44 pt square. A `Menu` takes presses in its own frame alone, which a label's shape
+    /// doesn't reach (iOS 27.0). The view as it is on the Mac, whose pointer needs none.
     func headerHitTarget() -> some View {
         #if os(iOS)
         contentShape(Rectangle().inset(by: -HeaderMetrics.hitSlop))
