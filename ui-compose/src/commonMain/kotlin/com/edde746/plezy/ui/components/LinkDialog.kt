@@ -26,7 +26,8 @@ import com.edde746.plezy.ui.theme.PlezyColors
 
 /**
  * A `plezy://` link (an item's Show link, a profile's Show profile link) as a QR code and as text, with what opening it
- * does ([hint]), Copy (the link to the clipboard; [onCopied] says so) and Close ([onDismiss]). Harness names [probe] and
+ * does ([hint]), Close ([onDismiss]) and Copy, its main action and first focus (the link to the clipboard; [onCopied]
+ * says so). Harness names [probe] and
  * `<probe>.qr`. [option] goes under the hint (Show link's "Open as {profile}" switch).
  */
 @Composable
@@ -39,8 +40,8 @@ fun LinkDialog(
     option: (@Composable () -> Unit)? = null,
 ) {
     val platform = LocalPlezyPlatform.current
-    val close = remember { FocusRequester() }
-    ModalOverlay(T.deepLinks.dialogTitle, onDismiss, Modifier.layoutProbe(probe), initialFocus = close) {
+    val copy = remember { FocusRequester() }
+    ModalOverlay(T.deepLinks.dialogTitle, onDismiss, Modifier.layoutProbe(probe), initialFocus = copy) {
         // On a TV's short window the code and text scroll, so the actions keep their height.
         Column(
             Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
@@ -61,12 +62,12 @@ fun LinkDialog(
             Text(hint, style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted, textAlign = TextAlign.Center)
             option?.invoke()
         }
-        OverlayActions(primary = close) {
+        OverlayActions(primary = copy) {
+            PlezyButton(T.common.close, onDismiss)
             PlezyButton(T.deepLinks.copy, {
                 platform.setClipboardText(link, sensitive = false)
                 onCopied()
-            }, icon = PlezyIcons.ContentCopy)
-            PlezyButton(T.common.close, onDismiss, Modifier.focusRequester(close), style = ButtonStyle.PRIMARY)
+            }, Modifier.focusRequester(copy), style = ButtonStyle.PRIMARY, icon = PlezyIcons.ContentCopy)
         }
     }
 }
