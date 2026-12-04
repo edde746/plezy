@@ -9,11 +9,13 @@ import com.edde746.plezy.model.MediaHub
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaPlaylist
+import com.edde746.plezy.model.MediaRatingSource
 import com.edde746.plezy.model.formatContentRating
 import com.edde746.plezy.model.formatEpisodeCode
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.layout.hubShape
 import com.edde746.plezy.presentation.navigation.Route
+import com.edde746.plezy.presentation.ratings.inlineRatingBadge
 import com.edde746.plezy.strings.T
 import kotlin.math.roundToInt
 import com.edde746.plezy.model.CardShape as ItemShape
@@ -71,6 +73,7 @@ fun MediaItem.toCardUi(client: MediaBackend?, options: CardOptions = CardOptions
         titleLink = if (titleImplied) null else titleLinkOf(this),
         captionLink = if (titleImplied) null else seasonLink?.let { CardLink("S$parentIndex", it) },
         listMetadata = listMetadataLine().takeIf { it.isNotEmpty() },
+        listRating = if (kind == MediaKind.COLLECTION) null else (ratings?.firstOrNull() ?: rating?.let { MediaRatingSource("", it) })?.let(::inlineRatingBadge),
         listSubtitle = if (seasonLink != null) gridCaption(options.showEpisodeNumber) else listSubtitle(options.showEpisodeNumber),
         seriesKey = seriesGlobalKey,
     )
@@ -108,8 +111,8 @@ fun titleLinkOf(item: MediaItem): Route? = when (item.kind) {
 
 /**
  * The list view's metadata line: a collection's "N items"; else the content rating, the year, the edition, the
- * runtime (not an artist's, which sums whatever tracks the server holds), the rating ("7.7★") and the studio, joined by
- * " • ". Empty when there is none.
+ * runtime (not an artist's, which sums whatever tracks the server holds) and the studio, joined by " • " (the score
+ * is [MediaCardUi.listRating]). Empty when there is none.
  */
 fun MediaItem.listMetadataLine(): String {
     if (kind == MediaKind.COLLECTION) {
@@ -121,7 +124,6 @@ fun MediaItem.listMetadataLine(): String {
         year?.toString(),
         editionTitle,
         durationMs?.takeIf { kind != MediaKind.ARTIST }?.let(::formatDurationTextual),
-        rating?.let { "${formatRating(it)}★" },
         studio?.takeIf { it.isNotEmpty() },
     ).joinToString(" • ")
 }

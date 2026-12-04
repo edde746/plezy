@@ -74,7 +74,6 @@ import com.edde746.plezy.presentation.detail.InfoRowUi
 import com.edde746.plezy.presentation.detail.MediaDetailStore
 import com.edde746.plezy.presentation.detail.MediaDetailUiState
 import com.edde746.plezy.presentation.detail.SectionLoad
-import com.edde746.plezy.presentation.ratings.GenericRatingIcon
 import com.edde746.plezy.presentation.ratings.inlineRatingBadges
 import com.edde746.plezy.presentation.ratings.ratingsSemanticLabel
 import com.edde746.plezy.model.MediaItem
@@ -105,8 +104,7 @@ import com.edde746.plezy.ui.image.LogoRecolour
 import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.menu.anchorsMenus
 import com.edde746.plezy.ui.probe.layoutProbe
-import com.edde746.plezy.ui.ratings.RatingGlyphs
-import com.edde746.plezy.ui.ratings.RatingLogo
+import com.edde746.plezy.ui.ratings.RatingBadge
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.browse.MediaCardUi
 import com.edde746.plezy.ui.theme.LocalAppearance
@@ -183,8 +181,8 @@ private const val META_SEPARATOR = " · "
 private const val MAX_GENRES = 3
 
 /**
- * The ratings row under the metadata line: each score after its source's mark (a star, people for an audience score,
- * without one), drawn plain in the store's order, wrapping onto more lines where the window is too narrow for one;
+ * The ratings row under the metadata line: each score as its [RatingBadge], drawn plain in the store's order, wrapping
+ * onto more lines where the window is too narrow for one;
  * one element for screen readers. Harness name `ratings.strip`.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -206,17 +204,7 @@ internal fun RatingsRow(hero: DetailHeroUi, centred: Boolean, tv: Boolean = fals
             verticalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            for (badge in badges) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val icon = badge.icon
-                    if (icon != null) {
-                        RatingLogo(icon, Modifier.size(mark * icon.aspect.toFloat(), mark), tint = PlezyColors.Text)
-                    } else {
-                        Icon(if (badge.generic == GenericRatingIcon.PEOPLE) RatingGlyphs.People else PlezyIcons.Star, null, Modifier.size(mark), tint = PlezyColors.Text)
-                    }
-                    Text(badge.value, style = text, color = PlezyColors.Text, maxLines = 1)
-                }
-            }
+            for (badge in badges) RatingBadge(badge, mark, text, PlezyColors.Text)
         }
     }
 }

@@ -28,8 +28,11 @@ enum class RatingIcon(val id: String, val aspect: Double) {
     ANILIST("anilist", 1.0),
 }
 
-/** The icon of a score without a brand mark: a star, people for the unattributed audience score. */
-enum class GenericRatingIcon { STAR, PEOPLE }
+/**
+ * The icon of a score without a brand mark: a star, a thumbs-up for the unattributed audience score (people would read
+ * as Watch Together's mark).
+ */
+enum class GenericRatingIcon { STAR, AUDIENCE }
 
 /** A score's brand mark and its value written the way the source's own site writes it. */
 data class RatingBadgeInfo(val icon: RatingIcon, val value: String)
@@ -84,13 +87,14 @@ fun mediaRatingLabel(rating: MediaRatingSource): String = ratingBadgeInfo(rating
 data class InlineRatingBadge(val icon: RatingIcon?, val generic: GenericRatingIcon, val value: String)
 
 /** The inline strip's badges, one per score, in order. */
-fun inlineRatingBadges(ratings: List<MediaRatingSource>): List<InlineRatingBadge> = ratings.map { rating ->
-    InlineRatingBadge(
-        icon = ratingBadgeInfo(rating.source, rating.value)?.icon,
-        generic = if (rating.source == "audience") GenericRatingIcon.PEOPLE else GenericRatingIcon.STAR,
-        value = mediaRatingLabel(rating),
-    )
-}
+fun inlineRatingBadges(ratings: List<MediaRatingSource>): List<InlineRatingBadge> = ratings.map(::inlineRatingBadge)
+
+/** [rating]'s badge: its brand mark, else the audience's or a star, then its value. */
+fun inlineRatingBadge(rating: MediaRatingSource): InlineRatingBadge = InlineRatingBadge(
+    icon = ratingBadgeInfo(rating.source, rating.value)?.icon,
+    generic = if (rating.source == "audience") GenericRatingIcon.AUDIENCE else GenericRatingIcon.STAR,
+    value = mediaRatingLabel(rating),
+)
 
 /**
  * The whole strip as one announcement, each score read as `<source> <value>` (the value alone where the source is
