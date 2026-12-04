@@ -65,13 +65,10 @@ final class DetailSearchTests: PlezyUITestCase {
         // Settle: the menu finishes presenting before its screenshot.
         Thread.sleep(forTimeInterval: 1)
         shotOfMenu("movie more menu")
-        tap(require("menu.rate", "the menu's Rate"))
-        require("ratingSheet", "Rate's rating sheet")
-        // Settle: the sheet finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("movie rating sheet")
-        dismissSheet(element("ratingSheet"), close: "ratingSheet.close")
-        if !waitUntil(5, { !element("ratingSheet").exists }) { fail("the rating sheet doesn't close") }
+        // Jellyfin keeps favorites, not ratings, and no tracker is connected: Rate's place holds Favorite.
+        require("menu.favorite", "the menu's Favorite in Rate's place")
+        XCTAssertFalse(element("menu.rate").exists, "the menu offers no Rate where Favorite is all a rating would hold")
+        dismissMenu()
         let more = element("detail.overview.toggle")
         if more.exists {
             #if os(iOS)
@@ -100,7 +97,7 @@ final class DetailSearchTests: PlezyUITestCase {
         #if os(tvOS)
         moveFocus(ids: ["detail.more"], with: .right, "Right moves focus along the actions to ⋯")
         press(.select)
-        require("menu.rate", "⋯ opens the show's shared menu")
+        require("menu.favorite", "⋯ opens the show's shared menu")
         XCTAssertFalse(element("menu.shuffle_play").exists, "⋯ leaves out Shuffle Play: the row shows Shuffle")
         shot("show more menu")
         dismissMenu()
@@ -109,7 +106,7 @@ final class DetailSearchTests: PlezyUITestCase {
         // gives focus back to ⋯, never leaving it on an entry, while the detail's menu resolves again behind it.
         for round in 1...5 {
             press(.select)
-            require("menu.rate", "⋯ opens the show's shared menu again (round \(round))")
+            require("menu.favorite", "⋯ opens the show's shared menu again (round \(round))")
             dismissMenu()
             requireFocus("detail.more", timeout: 5, "Focus comes back to ⋯ as the menu closes (round \(round))")
         }
@@ -117,7 +114,7 @@ final class DetailSearchTests: PlezyUITestCase {
         shot("show detail episodes")
         #else
         tap(require("detail.more", "the show's ⋯"))
-        require("menu.rate", "⋯ opens the show's shared menu")
+        require("menu.favorite", "⋯ opens the show's shared menu")
         XCTAssertFalse(element("menu.shuffle_play").exists, "⋯ leaves out Shuffle Play: the row shows Shuffle")
         #if os(iOS)
         require("menu.title", "the menu names the show it acts on")
