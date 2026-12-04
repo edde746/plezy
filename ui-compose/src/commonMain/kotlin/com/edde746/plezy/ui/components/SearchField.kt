@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -120,7 +121,8 @@ internal fun SearchField(
         if (field.text.isNotEmpty()) field.clearText() else focusManager.moveFocus(towardsRail)
     }
     Box(modifier.fillMaxWidth()) {
-        Box(Modifier.contentColumn()) {
+        // At most a list column wide, at the start: its edge lines up with the results under it.
+        Box(Modifier.widthIn(max = dimens.contentMaxWidth).fillMaxWidth()) {
             OutlinedTextField(
                 state = field,
                 modifier = Modifier
