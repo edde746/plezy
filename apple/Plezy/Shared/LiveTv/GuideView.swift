@@ -14,9 +14,9 @@ enum GuideFocusKey: Hashable {
 /// a later window loads), then the time ruler over the channels, each a row of its airings on the window's time. The
 /// ruler stays at the top as the channels scroll under it and the channel column at the leading edge as the time
 /// scrolls, a time scrolled past the column held whole beside it until the next pushes it off; the grid stays clear of
-/// iOS 27.1's vertical bar (`clearOfVerticalBar`); the line at now runs
-/// through the ruler and the rows. A channel's cell shows its logo (else its number and name) and a star on a
-/// favourite; an airing's block its title (the recording dot before it, NEW after it) and its episode or "{start} ·
+/// iOS 27.1's vertical bar (`clearOfVerticalBar`); the line at now runs through the ruler, behind its times, and over
+/// the rows' airings. A channel's cell shows its logo (a placeholder without one) beside its number over its name, and
+/// a star on a favourite; an airing's block its title (the recording dot before it, NEW after it) and its episode or "{start} ·
 /// {length}" (the start alone where that doesn't fit), the one on air a step lighter, a past one's title muted, its text
 /// kept in view when it began before the time shown, none where the block shows too little of itself for it. The sizes
 /// are `GuideLayout`'s, in the shared layouts' units (`Dimens.unit`).
@@ -292,7 +292,7 @@ struct GuideView: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    /// A channel: its airings' blocks on the window's time over the line at now, and its cell held at the leading edge
+    /// A channel: its airings' blocks on the window's time under the line at now, and its cell held at the leading edge
     /// over them. A focus section (tvOS).
     private func channelRow(_ row: GuideRowChannel) -> some View {
         let unit = dimens.unit
@@ -330,6 +330,15 @@ struct GuideView: View {
                 #endif
                 .layoutValue(key: TimeSpan.self, value: TimeSpan(x: channelWidth + cell.left * unit, width: max(cell.width * unit - gap, 1)))
             }
+            // The line at now over the airings (the row's gap under them too, so it runs on unbroken), under the
+            // channel column held over them.
+            if let now = state.nowOffset?.doubleValue {
+                Palette.live
+                    .padding(.bottom, -gap)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .layoutValue(key: TimeSpan.self, value: nowSpan(now))
+            }
             GuideChannelButton(app: app, row: row, unit: unit) {
                 store.tapChannel(channelIndex: row.channelIndex)
             } onToggleFavorite: {
@@ -345,13 +354,6 @@ struct GuideView: View {
         }
         .padding(.bottom, gap)
         .frame(width: (layout.CHANNEL_COLUMN_WIDTH + layout.GRID_WIDTH) * unit, height: row.height * unit, alignment: .topLeading)
-        .background(alignment: .topLeading) {
-            if let now = state.nowOffset?.doubleValue {
-                Palette.live
-                    .frame(width: nowSpan(now).width, height: row.height * unit)
-                    .offset(x: nowSpan(now).x)
-            }
-        }
         .shelfFocusSection()
     }
 
@@ -461,7 +463,7 @@ extension GuideRow {
     }
 }
 
-/// A channel's cell: its logo, else its number over its name, a star at the corner on a favourite. Its context menu
+/// A channel's cell: its logo beside its number over its name, a star at the corner on a favourite. Its context menu
 /// tunes it, adds it to the favourites or takes it off, and opens what airs on it now.
 private struct GuideChannelButton: View {
     let app: AppModel
@@ -474,18 +476,22 @@ private struct GuideChannelButton: View {
     var body: some View {
         let channel = row.channel
         Button(action: action) {
-            RemoteImage(
-                artwork: app.liveTvArtwork(serverId: channel.serverId, path: channel.thumb, kind: .thumb),
-                contentMode: .fit
-            ) { _ in
-                VStack(spacing: 0) {
-                    if let number = channel.number {
-                        Text(number).font(.caption2).opacity(0.7)
-                    }
-                    Text(channel.displayName).font(.caption.weight(.medium)).multilineTextAlignment(.center)
+            HStack(spacing: 8 * unit) {
+                RemoteImage(
+                    artwork: app.liveTvArtwork(serverId: channel.serverId, path: channel.thumb, kind: .thumb),
+                    contentMode: .fit
+                ) { failed in
+                    if failed { ArtworkPlaceholder(kind: .channel) }
                 }
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(width: Self.logo * unit, height: Self.logo * unit)
+                .clipShape(RoundedRectangle(cornerRadius: Radius.small * unit, style: .continuous))
+                VStack(alignment: .leading, spacing: 0) {
+                    if let number = channel.number {
+                        Text(number).font(.caption2).lineLimit(1).opacity(0.7)
+                    }
+                    Text(channel.displayName).font(.caption.weight(.medium)).lineLimit(2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 8 * unit)
             .padding(.vertical, 4 * unit)
@@ -506,6 +512,9 @@ private struct GuideChannelButton: View {
         .accessibilityValue(row.isFavorite ? T.shared.liveTv.favorites : "")
         .accessibilityIdentifier("livetv.guide.channel.\(row.channelIndex)")
     }
+
+    /// The logo's side, in the guide's units: the search's and the favourites' logos'.
+    private static let logo: CGFloat = 40
 }
 
 extension GuideChannelButton {
@@ -524,7 +533,7 @@ extension GuideChannelButton {
 
 /// An airing's block: the title (the recording dot before it, NEW after it) over the episode or the times (the start
 /// alone where the times don't fit), its text `textInset` in, none without room for it (nil); the one on air a step
-/// lighter, opaque, so the line at now behind the row never crosses its text, how far it has run (`run`, points from
+/// lighter, how far it has run (`run`, points from
 /// its start) a bar along its foot in its text's colour; a past one's title as muted as its times but on Apple TV's
 /// focused surface. On Apple TV Select held runs `onHold`.
 private struct GuideProgramButton: View {
