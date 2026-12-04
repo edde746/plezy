@@ -595,6 +595,91 @@ void main() {
     expect(find.text(t.settings.saveFailed), findsOneWidget);
     expect(find.text(t.settings.importSettingsSuccess), findsNothing);
   });
+
+  group('resolveDownloadLocationSelection', () {
+    test('routes Android TV without SAF picker to external app storage as file path', () async {
+      var safCalls = 0;
+      var externalCalls = 0;
+      var desktopCalls = 0;
+
+      final selection = await resolveDownloadLocationSelection(
+        isAndroid: true,
+        supportsSafDirectoryPicker: false,
+        pickSafDirectory: () async {
+          safCalls++;
+          return 'content://saf-tree';
+        },
+        pickAndroidExternalStorage: () async {
+          externalCalls++;
+          return '/storage/1234-5678/Android/data/com.edde746.plezy/files/downloads';
+        },
+        pickDesktopDirectory: () async {
+          desktopCalls++;
+          return '/tmp/desktop';
+        },
+      );
+
+      expect(selection, (path: '/storage/1234-5678/Android/data/com.edde746.plezy/files/downloads', pathType: 'file'));
+      expect(externalCalls, 1);
+      expect(safCalls, 0);
+      expect(desktopCalls, 0);
+    });
+
+    test('routes Android devices with SAF picker to SAF tree selection', () async {
+      var safCalls = 0;
+      var externalCalls = 0;
+
+      final selection = await resolveDownloadLocationSelection(
+        isAndroid: true,
+        supportsSafDirectoryPicker: true,
+        pickSafDirectory: () async {
+          safCalls++;
+          return 'content://com.android.externalstorage.documents/tree/primary%3ADownload';
+        },
+        pickAndroidExternalStorage: () async {
+          externalCalls++;
+          return '/storage/emulated/0/Android/data/com.edde746.plezy/files/downloads';
+        },
+        pickDesktopDirectory: () async => null,
+      );
+
+      expect(selection, (
+        path: 'content://com.android.externalstorage.documents/tree/primary%3ADownload',
+        pathType: 'saf',
+      ));
+      expect(safCalls, 1);
+      expect(externalCalls, 0);
+    });
+
+    test('routes non-Android platforms to desktop directory picker as file path', () async {
+      final selection = await resolveDownloadLocationSelection(
+        isAndroid: false,
+        supportsSafDirectoryPicker: false,
+        pickSafDirectory: () async => 'content://saf',
+        pickAndroidExternalStorage: () async => '/storage/emulated/0/downloads',
+        pickDesktopDirectory: () async => '/home/user/PlezyDownloads',
+      );
+
+      expect(selection, (path: '/home/user/PlezyDownloads', pathType: 'file'));
+    });
+
+    test('returns null when Android TV external storage selection is cancelled', () async {
+      var safCalls = 0;
+      final selection = await resolveDownloadLocationSelection(
+        isAndroid: true,
+        supportsSafDirectoryPicker: false,
+        pickSafDirectory: () async {
+          safCalls++;
+          return 'content://saf';
+        },
+        pickAndroidExternalStorage: () async => null,
+        pickDesktopDirectory: () async => null,
+      );
+
+      expect(selection, isNull);
+      expect(safCalls, 0);
+    });
+  });
 }
 
 Finder _navigationTileFor(String title) =>

@@ -7,9 +7,10 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 /// Routes path-provider lookups to isolated directories below [root].
 class FakePathProvider extends PathProviderPlatform with MockPlatformInterfaceMixin {
-  FakePathProvider(this.root);
+  FakePathProvider(this.root, {this.externalStoragePaths});
 
   final Directory root;
+  final List<String>? externalStoragePaths;
 
   @override
   Future<String?> getApplicationDocumentsPath() async => _ensure('documents');
@@ -22,6 +23,9 @@ class FakePathProvider extends PathProviderPlatform with MockPlatformInterfaceMi
 
   @override
   Future<String?> getTemporaryPath() async => _ensure('temp');
+
+  @override
+  Future<List<String>?> getExternalStoragePaths({StorageDirectory? type}) async => externalStoragePaths;
 
   String _ensure(String name) {
     final path = p.join(root.path, name);
