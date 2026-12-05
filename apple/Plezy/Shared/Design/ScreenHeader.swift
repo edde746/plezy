@@ -162,8 +162,8 @@ private struct ScreenHeader<Row: View, Actions: View>: ViewModifier {
     /// Whether the screen's content is scrolled up under the row, where the screen tells it (Library's pager, whose
     /// pages scroll each on its own); nil where the row follows the content's scroll view.
     @Environment(\.drawnScrollEdge) private var drawnEdge
-    /// The content is scrolled up under the row.
-    @State private var scrolled = false
+    /// The header row's bottom in the window: where the fade under it ends (`HeaderScrollEdge`).
+    @State private var rowBottom: CGFloat = 0
     #elseif os(macOS)
     @Environment(\.toolbarBand) private var band
     #endif
@@ -189,9 +189,7 @@ private struct ScreenHeader<Row: View, Actions: View>: ViewModifier {
                 if hasRow {
                     screen
                         .scrollEdgeEffectHidden(true, for: .top)
-                        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0.5 } action: {
-                            scrolled = $1
-                        }
+                        .modifier(HeaderScrollEdge(rowBottom: rowBottom, drawn: drawnEdge))
                         .safeAreaBar(edge: .top, spacing: 0) {
                             // Last in the accessibility order, after the content, where iOS 26 puts it: the accessibility
                             // hit test takes the last element under a point, and iOS 27 puts the bar first while the
@@ -199,7 +197,9 @@ private struct ScreenHeader<Row: View, Actions: View>: ViewModifier {
                             // hittable there, though a tap reached them). Its glass stops taking touches while a
                             // menu is open (`OpenItemMenu`): a card's menu can open over the row.
                             headerRow
-                                .environment(\.drawnScrollEdge, drawnEdge ?? scrolled)
+                                // The fade under the row is the content's (`HeaderScrollEdge`), not the bar's.
+                                .environment(\.drawnScrollEdge, nil)
+                                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { rowBottom = $0 }
                                 .accessibilitySortPriority(-1)
                         }
                 } else {
@@ -248,6 +248,36 @@ private struct ScreenHeader<Row: View, Actions: View>: ViewModifier {
         #endif
     }
 }
+
+#if os(iOS)
+/// The fade under the header row (`ScrollEdgeFade`, from the window's top to just past `rowBottom`), shown while the
+/// content is scrolled up under the row: where the screen tells it (`drawn`), else as the content's scroll view says.
+/// Drawn over the content, under the row's bar, rather than in the bar (iOS 26 and later's `safeAreaBar`): a change in
+/// the bar's content as the list leaves its top invalidates the focus system and costs a hitch there, as it did for
+/// `softTopEdge`.
+@available(iOS 26, *)
+private struct HeaderScrollEdge: ViewModifier {
+    let rowBottom: CGFloat
+    let drawn: Bool?
+
+    /// The content is scrolled up under the row.
+    @State private var scrolled = false
+    /// The content's top in the window, which the fade reaches up past to the window's top.
+    @State private var top: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0.5 } action: {
+                scrolled = $1
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top = $0 }
+            .overlay(alignment: .top) {
+                ScrollEdgeFade.under(rowBottom, shown: drawn ?? scrolled)
+                    .offset(y: -top)
+            }
+    }
+}
+#endif
 
 /// The screen's `actions` in the bar, at its trailing end: iOS's navigation bar; the Mac's window toolbar over a pushed
 /// screen (macOS 26 and later), past a flexible space (its items line up at the leading end, after Back), titled.
