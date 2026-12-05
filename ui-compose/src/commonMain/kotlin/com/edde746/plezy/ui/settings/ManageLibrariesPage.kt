@@ -1,5 +1,17 @@
 package com.edde746.plezy.ui.settings
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import kotlinx.coroutines.launch
+import com.edde746.plezy.ui.components.PlezySheet
+import com.edde746.plezy.ui.components.SheetOption
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
@@ -53,7 +65,7 @@ internal fun ManageLibrariesPage(app: AppSession) {
     val toasts = remember { SettingsToasts() }
     val list = rememberLazyListState()
     SettingsPageFrame(T.libraries.manageLibraries, app, hub = false, toasts, scrolled = { list.canScrollBackward }) {
-        ManageLibrariesPane(state, store::adminActions, store::runAdminAction, store::moveLibrary, store::setHidden, list)
+        ManageLibrariesPane(state, store::adminActions, store::runAdminAction, store::moveLibrary, store::setLibrariesHidden, list)
     }
 }
 
@@ -74,7 +86,7 @@ internal fun ManageLibrariesPane(
     actionsFor: (MediaLibrary) -> List<LibraryAdminAction>,
     onAction: (MediaLibrary, LibraryAdminAction) -> Unit,
     onMove: (globalKey: String, toIndex: Int) -> Unit,
-    onHidden: (globalKey: String, hide: Boolean) -> Unit,
+    onHidden: (keys: Set<String>, hide: Boolean) -> Unit,
     list: LazyListState = rememberLazyListState(),
 ) {
     val libraries = state.libraries
@@ -84,7 +96,12 @@ internal fun ManageLibrariesPane(
     val multiple = libraries.mapNotNullTo(HashSet()) { it.serverId }.size > 1
     val memory = rememberFocusMemory()
     var asking by remember { mutableStateOf<Pair<MediaLibrary, LibraryAdminAction>?>(null) }
+    val scope = rememberCoroutineScope()
+    var visibilityOpen by remember { mutableStateOf(false) }
     SettingsList(state = list) {
+        settingsGroup("visibility", null, listOf(SettingsItem("visibility.actions") { shape ->
+            SettingsLinkRow(T.libraries.libraryVisibility, null, null, { visibilityOpen = true }, shape)
+        }))
         // Keyed by library, so focus stays on a moved row and it can be moved again at once.
         settingsGroup(
             "libraries",
@@ -103,12 +120,43 @@ internal fun ManageLibrariesPane(
                         memory = memory,
                         draggable = !tv && libraries.size > 1,
                         onMove = onMove,
-                        onHidden = onHidden,
+                        onHidden = { key, hide -> onHidden(setOf(key), hide) },
+                        switchNavigation = if (!tv) Modifier else Modifier.onPreviewKeyEvent { event ->
+                            val delta = when (event.key) {
+                                Key.DirectionDown -> 1
+                                Key.DirectionUp -> -1
+                                else -> return@onPreviewKeyEvent false
+                            }
+                            val target = libraries.getOrNull(index + delta) ?: return@onPreviewKeyEvent false
+                            if (event.type == KeyEventType.KeyDown && !memory.focus("switch:${target.globalKey}")) {
+                                val current = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == library.globalKey }
+                                if (current != null) scope.launch {
+                                    list.scrollToItem(current.index + delta)
+                                    memory.focus("switch:${target.globalKey}")
+                                }
+                            }
+                            true
+                        },
                         onAsk = { action -> asking = library to action },
                     )
                 }
             },
         )
+    }
+    if (visibilityOpen) PlezySheet({ visibilityOpen = false }, title = T.libraries.libraryVisibility) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            SheetOption(T.libraries.hideAllLibraries, {
+                onHidden(libraries.mapTo(mutableSetOf()) { it.globalKey }, true)
+                visibilityOpen = false
+            }, choice = false)
+            for ((id, group) in libraries.groupBy { it.serverId }) {
+                val name = group.first().serverName ?: id ?: continue
+                SheetOption(T.libraries.showLibrariesOn(isolate(name)), {
+                    onHidden(group.mapTo(mutableSetOf()) { it.globalKey }, false)
+                    visibilityOpen = false
+                }, choice = false)
+            }
+        }
     }
     asking?.let { (library, action) ->
         ConfirmDialog(
@@ -140,6 +188,7 @@ private fun LibraryRow(
     reorder: ReorderState,
     memory: FocusMemory,
     draggable: Boolean,
+    switchNavigation: Modifier,
     onMove: (String, Int) -> Unit,
     onHidden: (String, Boolean) -> Unit,
     onAsk: (LibraryAdminAction) -> Unit,
@@ -174,7 +223,7 @@ private fun LibraryRow(
             PlezyToggleSurface(
                 shown,
                 { show -> onHidden(key, !show) },
-                Modifier.layoutProbe("$probe.switch").semantics { contentDescription = library.title },
+                switchNavigation.rememberFocus(memory, "switch:$key").layoutProbe("$probe.switch").semantics { contentDescription = library.title },
                 shape = CircleShape,
                 color = Color.Transparent,
                 contentColor = LocalContentColor.current,

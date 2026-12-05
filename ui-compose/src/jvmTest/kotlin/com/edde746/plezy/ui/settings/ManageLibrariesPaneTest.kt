@@ -132,6 +132,34 @@ class ManageLibrariesPaneTest {
     }
 
     @Test
+    fun switchesKeepFocusAcrossTheLazyListViewport() = runComposeUiTest {
+        state = state.copy(libraries = (0..20).map { OWNED.copy(id = it.toString(), title = "Library $it") })
+        setContent { TvFrame { pane() } }
+        switch("Library 0").requestFocus()
+        for (index in 0 until 20) {
+            switch("Library $index").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+            waitForIdle()
+        }
+        switch("Library 20").assertIsFocused()
+    }
+
+    @Test
+    fun visibilityColumnAndServerActionsOnTv() = runComposeUiTest {
+        setContent { TvFrame { pane() } }
+        switch("Movies").requestFocus().performKeyInput { pressKey(Key.DirectionDown) }
+        switch("Shows").assertIsFocused().performKeyInput { pressKey(Key.DirectionUp) }
+        switch("Movies").assertIsFocused()
+        onNodeWithText(T.libraries.libraryVisibility).performClick()
+        onNodeWithText(T.libraries.hideAllLibraries).performClick()
+        waitForIdle()
+        assertEquals(setOf(OWNED.globalKey, SHARED.globalKey), state.hiddenKeys)
+        onNodeWithText(T.libraries.libraryVisibility).performClick()
+        onNodeWithText(T.libraries.showLibrariesOn(isolate("Friends"))).performClick()
+        waitForIdle()
+        assertEquals(setOf(OWNED.globalKey), state.hiddenKeys)
+    }
+
+    @Test
     fun onTvTheArrowsMoveALibrary() = runComposeUiTest {
         setContent { TvFrame { pane() } }
         onAllNodesWithText(T.libraries.moveDown).assertCountEquals(0)
