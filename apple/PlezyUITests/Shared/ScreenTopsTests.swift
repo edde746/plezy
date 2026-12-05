@@ -175,7 +175,10 @@ final class ScreenTopsTests: PlezyUITestCase {
         // The header row: the tabs' switch, the time navigation and the actions; another tab leaves the switch and the
         // row's trailing end (its right-most action: the tab's own come and go before it) where they were, the time
         // navigation gone with the guide.
-        let switcher = require("livetv.tabs", "livetv.tabs in the header row")
+        require("livetv.tabs", "livetv.tabs in the header row")
+        // The switch's place is its first segment's: the control's own frame can span the row around it (beside the
+        // vertical bar, where the switch is the row's one control on Scheduled).
+        let switcher = require("livetv.tab.guide", "the switch's Guide segment")
         let actions = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'livetv.action.'"))
         let trailing = { actions.allElementsBoundByIndex.map(\.frame).filter { !$0.isEmpty }.max { $0.maxX < $1.maxX } ?? .null }
         let before = (switcher.frame, trailing())
@@ -398,8 +401,8 @@ final class ScreenTopsTests: PlezyUITestCase {
 
     /// Where iOS 27.1's vertical bar shows (`besideVerticalBar`), the gap between the content's safe area and the
     /// bar's column from `top` to `bottom` (of the window's height; by default its upper part, beside the clock and the
-    /// bar's first buttons) shows the screen's black: nothing of the content (a shelf's cards, the guide's airings)
-    /// runs on under the column.
+    /// bar's first buttons) shows the screen's background alone: nothing of the content (a shelf's cards, the guide's
+    /// airings) runs on under the column.
     private func requireNothingUnderBar(_ what: String, top: CGFloat = 0.1, bottom: CGFloat = 0.45) {
         #if os(iOS)
         let window = app.windows.firstMatch.frame
@@ -407,8 +410,11 @@ final class ScreenTopsTests: PlezyUITestCase {
         guard area != window else { return }
         let x = area.maxX < window.maxX ? area.maxX - 12 : area.minX + 2
         let strip = CGRect(x: x - window.minX, y: window.height * top, width: 10, height: window.height * (bottom - top))
-        let brightness = brightness(of: strip)
-        XCTAssertLessThan(brightness, 0.02, "\(what) run on under the vertical bar's column (brightness \(brightness) at \(strip))")
+        // Nothing brighter than the background (the strip's median): the bar's own glass darkens its edge, a card or a
+        // title runs brighter.
+        let pixels = pixelBrightness(of: strip).sorted()
+        let background = pixels.isEmpty ? 0 : pixels[pixels.count / 2], brightest = pixels.last ?? 1
+        XCTAssertLessThan(brightest - background, 0.05, "\(what) run on under the vertical bar's column (brightness \(brightest) over the background's \(background) at \(strip))")
         #endif
     }
 
@@ -439,17 +445,24 @@ final class ScreenTopsTests: PlezyUITestCase {
 
     /// The mean brightness (0 black to 1 white) of `strip`, in points from the window's top leading corner.
     private func brightness(of strip: CGRect) -> Double {
+        let pixels = pixelBrightness(of: strip)
+        return pixels.isEmpty ? 1 : pixels.reduce(0, +) / Double(pixels.count)
+    }
+
+    /// The brightness (0 black to 1 white) of each pixel of `strip`, in points from the window's top leading corner;
+    /// none where the screenshot can't be read.
+    private func pixelBrightness(of strip: CGRect) -> [Double] {
         let window = app.windows.firstMatch
         let frame = window.frame
         let shot = window.screenshot()
         #if os(macOS)
-        guard let image = shot.image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return 1 }
+        guard let image = shot.image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return [] }
         #else
-        guard let image = shot.image.cgImage else { return 1 }
+        guard let image = shot.image.cgImage else { return [] }
         #endif
         let scale = CGFloat(image.width) / frame.width
         let crop = CGRect(x: strip.minX * scale, y: strip.minY * scale, width: strip.width * scale, height: strip.height * scale).integral
-        guard let part = image.cropping(to: crop) else { return 1 }
+        guard let part = image.cropping(to: crop) else { return [] }
         let width = part.width, height = part.height
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         let drawn = pixels.withUnsafeMutableBytes { bytes in
@@ -458,11 +471,9 @@ final class ScreenTopsTests: PlezyUITestCase {
                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
             ).map { $0.draw(part, in: CGRect(x: 0, y: 0, width: width, height: height)); return true } ?? false
         }
-        guard drawn, width * height > 0 else { return 1 }
-        var sum = 0
-        for pixel in 0..<(width * height) {
-            sum += Int(pixels[pixel * 4]) + Int(pixels[pixel * 4 + 1]) + Int(pixels[pixel * 4 + 2])
+        guard drawn else { return [] }
+        return (0..<(width * height)).map { pixel in
+            Double(Int(pixels[pixel * 4]) + Int(pixels[pixel * 4 + 1]) + Int(pixels[pixel * 4 + 2])) / (3 * 255)
         }
-        return Double(sum) / Double(width * height * 3 * 255)
     }
 }
