@@ -35,7 +35,7 @@ struct SortControl: View {
         } else {
             FilterButton(chip: menu.chip, symbol: SortMenu.symbol, fills: false, rank: rank, id: id) { sorting = true }
                 .popover(isPresented: $sorting) {
-                    SortOptionsList(options: menu.filterOptions, id: id) { index in
+                    SortOptionsList(options: menu.filterOptions(), id: id) { index in
                         sorting = false
                         onPick(Int32(index))
                     }
@@ -47,7 +47,7 @@ struct SortControl: View {
     }
 
     private var menuControl: some View {
-        FilterMenu(chip: menu.chip, symbol: SortMenu.symbol, options: menu.filterOptions, rank: rank, id: id) { onPick(Int32($0)) }
+        FilterMenu(chip: menu.chip, symbol: SortMenu.symbol, options: menu.filterOptions(), rank: rank, id: id) { onPick(Int32($0)) }
     }
 }
 
@@ -60,9 +60,13 @@ extension SortMenu {
     }
 
     /// The rows as a filter's options: each its label, its check, its group's heading and its symbol (Clear's,
-    /// a direction's).
-    var filterOptions: [FilterOption] {
-        rows.map { FilterOption(label: $0.label, selected: $0.selected, heading: $0.heading, symbol: $0.icon?.systemImage) }
+    /// a direction's). `sortByHeading` false, in a submenu that is named Sort By already, the orders follow a divider
+    /// alone.
+    func filterOptions(sortByHeading: Bool = true) -> [FilterOption] {
+        rows.map { row in
+            let heading = !sortByHeading && row.heading == T.shared.libraries.sortBy ? "" : row.heading
+            return FilterOption(label: row.label, selected: row.selected, heading: heading, symbol: row.icon?.systemImage)
+        }
     }
 }
 

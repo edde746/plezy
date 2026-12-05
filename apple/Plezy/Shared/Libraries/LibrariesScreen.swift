@@ -692,9 +692,10 @@ extension BrowseUiState {
 
 #if !os(tvOS)
 /// A phone's Sort & Filter menu (`libraries.options`; also in the ⋯ menu where the row gives it up), a system menu:
-/// Sort By, its field under its name, opening the sort's options (`libraries.sort`, `SortMenu.filterOptions`); the
-/// type under its name, opening its options (`libraries.grouping`); Filters (its count while any is set), which opens
-/// the filters' sheet (`libraries.filters`). Each where Browse has it.
+/// Sort By, its field under its name, opening the sort's options (`libraries.sort`, `SortMenu.filterOptions`, its orders
+/// after a divider alone, as the submenu is named Sort By); the type under its name, opening its options
+/// (`libraries.grouping`); Filters (its count while any is set), which opens the filters' sheet (`libraries.filters`).
+/// Each where Browse has it.
 struct BrowseOptionsEntries: View {
     let choices: BrowseChoices
     @Binding var filtering: Bool
@@ -704,7 +705,7 @@ struct BrowseOptionsEntries: View {
         if state.showsSort {
             let menu = state.sortMenu
             Menu {
-                FilterMenuOptions(options: menu.filterOptions, id: "libraries.sort") { choices.browse.pickSort(index: Int32($0)) }
+                FilterMenuOptions(options: menu.filterOptions(sortByHeading: false), id: "libraries.sort") { choices.browse.pickSort(index: Int32($0)) }
             } label: {
                 Label(T.shared.libraries.sortBy, systemImage: SortMenu.symbol)
                 Text(menu.label)
