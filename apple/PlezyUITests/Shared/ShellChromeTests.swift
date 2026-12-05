@@ -296,12 +296,9 @@ final class ShellChromeTests: PlezyUITestCase {
         }
         #if os(iOS)
         if phone {
-            XCTAssertEqual(app.tabBars.buttons.count, 5, "iPhone's bar holds five tabs \(when)")
+            XCTAssertEqual(barTabCount, 5, "iPhone's bar holds five tabs \(when)")
             XCTAssertFalse(element("nav.settings").exists, "no Settings tab on iPhone: the profile's menu holds it \(when)")
-            if #available(iOS 26, *) {
-                let search = element("nav.search").frame, profile = element("nav.profile").frame
-                XCTAssertGreaterThan(search.minX, profile.maxX, "Search is the round button past the profile's tab \(when)")
-            }
+            requireSearchPastProfile(when)
         }
         #endif
     }
@@ -346,13 +343,11 @@ final class ShellChromeTests: PlezyUITestCase {
         for (id, name) in [("nav.home", "Home"), ("nav.libraries", "Libraries"), ("nav.live_tv", "Live TV"), ("nav.profile", profileMenuName), ("nav.search", "Search")] {
             XCTAssertEqual(self.name(of: require(id, "\(name)'s tab with Explore")), name, "\(id) reads as \(name)")
         }
-        XCTAssertEqual(app.tabBars.buttons.count, 5, "the bar holds five tabs with Live TV and Explore")
+        XCTAssertEqual(barTabCount, 5, "the bar holds five tabs with Live TV and Explore")
         XCTAssertFalse(element("nav.explore").exists, "no Explore tab beside Live TV: the profile's menu holds it")
         XCTAssertFalse(element("nav.downloads").exists, "no Downloads tab with Explore: the profile's menu holds it")
         XCTAssertFalse(element("nav.settings").exists, "no Settings tab: the profile's menu holds it")
-        if #available(iOS 26, *) {
-            XCTAssertGreaterThan(element("nav.search").frame.minX, element("nav.profile").frame.maxX, "Search is the round button past the profile's tab")
-        }
+        requireSearchPastProfile("with Explore")
         // The avatar's picture loads before the shot; nothing signals it.
         sleep(3)
         shot("home with explore")
@@ -380,7 +375,7 @@ final class ShellChromeTests: PlezyUITestCase {
         XCTAssertFalse(menuEntry("Downloads").isSelected, "and not Downloads")
         menuEntry("Downloads").tap()
         require("downloads.screen", "Downloads from the menu opened over Settings")
-        XCTAssertEqual(app.tabBars.buttons.count, 5, "the bar keeps its five tabs after the profile's menus")
+        XCTAssertEqual(barTabCount, 5, "the bar keeps its five tabs after the profile's menus")
         pick("nav.home")
         require("home.screen", "Home picked after the profile menu's destinations")
         XCTAssertFalse(element("nav.profile").isSelected, "the profile's tab isn't selected while Home shows")
@@ -595,11 +590,39 @@ final class ShellChromeTests: PlezyUITestCase {
     }
 
     #else
+    /// `element` shows whole on the screen, clear of the status bar at the window's top and of its foot; beside iOS
+    /// 27.1's vertical bar (`besideVerticalBar`), whose column holds the status bar, from the window's top.
     private func onScreen(_ element: XCUIElement) -> Bool {
         guard element.exists else { return false }
-        let frame = element.frame
-        return !frame.isEmpty && app.windows.firstMatch.frame.insetBy(dx: 0, dy: 40).contains(frame)
+        let frame = element.frame, window = app.windows.firstMatch.frame
+        #if os(iOS)
+        let top: CGFloat = besideVerticalBar.width < window.width ? 0 : 40
+        #else
+        let top: CGFloat = 40
+        #endif
+        return !frame.isEmpty && CGRect(x: window.minX, y: window.minY + top, width: window.width, height: window.height - top - 40).contains(frame)
     }
+
+    #if os(iOS)
+    /// The tabs in the bar: iPhone's tab bar's buttons, or the tabs in iOS 27.1's vertical bar, which holds them in a
+    /// toolbar of the window's rather than a tab bar (the iPhone Duo).
+    private var barTabCount: Int {
+        if app.tabBars.firstMatch.exists { return app.tabBars.buttons.count }
+        return app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'nav.'")).count
+    }
+
+    /// From iOS 26 Search ends the bar, past the profile's tab: iPhone's round button at its trailing end, the last tab
+    /// down iOS 27.1's vertical bar.
+    private func requireSearchPastProfile(_ when: String) {
+        guard #available(iOS 26, *) else { return }
+        let search = element("nav.search").frame, profile = element("nav.profile").frame
+        if besideVerticalBar.width < app.windows.firstMatch.frame.width {
+            XCTAssertGreaterThan(search.midY, profile.midY, "Search is the vertical bar's last tab, under the profile's \(when)")
+        } else {
+            XCTAssertGreaterThan(search.minX, profile.maxX, "Search is the round button past the profile's tab \(when)")
+        }
+    }
+    #endif
 
     /// A destination of the chrome picked: its tab, or its row in the Mac's sidebar; Settings on iPhone and the Mac from
     /// the profile's menu. On iPhone Search's keyboard covers the tab bar: dragged away first. On iPad, Search's field
