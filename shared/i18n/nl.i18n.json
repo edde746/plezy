@@ -1314,6 +1314,7 @@
       "valueCountExcluded": "${count} uitgesloten",
       "searchValues": "Waarden zoeken",
       "noValues": "Geen waarden",
+      "moreValues": "nog ${count}: zoek om ze te vinden",
       "matchContains": "Bevat",
       "matchNotContains": "Bevat niet",
       "matchIs": "Is",

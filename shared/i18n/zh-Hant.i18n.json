@@ -1309,6 +1309,7 @@
       "valueCountExcluded": "已排除 ${count} 個",
       "searchValues": "搜尋選項",
       "noValues": "沒有選項",
+      "moreValues": "還有 ${count} 項：搜尋即可找到",
       "matchContains": "包含",
       "matchNotContains": "不包含",
       "matchIs": "是",

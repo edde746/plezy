@@ -1314,6 +1314,7 @@
       "valueCountExcluded": "${count} kizárva",
       "searchValues": "Értékek keresése",
       "noValues": "Nincsenek értékek",
+      "moreValues": "${count} további: kereséssel megtalálhatók",
       "matchContains": "Tartalmazza",
       "matchNotContains": "Nem tartalmazza",
       "matchIs": "Egyezik",

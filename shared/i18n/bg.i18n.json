@@ -1314,6 +1314,7 @@
       "valueCountExcluded": "${count} изключени",
       "searchValues": "Търсене на стойности",
       "noValues": "Няма стойности",
+      "moreValues": "още ${count}: потърсете, за да ги намерите",
       "matchContains": "Съдържа",
       "matchNotContains": "Не съдържа",
       "matchIs": "Е",

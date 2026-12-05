@@ -1309,6 +1309,7 @@
       "valueCountExcluded": "${count}件除外",
       "searchValues": "値を検索",
       "noValues": "値がありません",
+      "moreValues": "他${count}件：検索して探せます",
       "matchContains": "含む",
       "matchNotContains": "含まない",
       "matchIs": "一致する",

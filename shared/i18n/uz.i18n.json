@@ -1314,6 +1314,7 @@
       "valueCountExcluded": "${count} ta istisno qilingan",
       "searchValues": "Qiymatlarni qidirish",
       "noValues": "Qiymatlar yoʻq",
+      "moreValues": "yana ${count} ta: topish uchun qidiring",
       "matchContains": "Oʻz ichiga oladi",
       "matchNotContains": "Oʻz ichiga olmaydi",
       "matchIs": "Teng",

@@ -1314,6 +1314,7 @@
       "valueCountExcluded": "${count} hariç",
       "searchValues": "Değerlerde ara",
       "noValues": "Değer yok",
+      "moreValues": "${count} tane daha: bulmak için arayın",
       "matchContains": "İçerir",
       "matchNotContains": "İçermez",
       "matchIs": "Eşittir",

@@ -1314,6 +1314,7 @@
       "valueCountExcluded": "${count} алынып тасталды",
       "searchValues": "Мәндерді іздеу",
       "noValues": "Мәндер жоқ",
+      "moreValues": "тағы ${count}: табу үшін іздеңіз",
       "matchContains": "Қамтиды",
       "matchNotContains": "Қамтымайды",
       "matchIs": "Тең",

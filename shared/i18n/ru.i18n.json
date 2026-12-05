@@ -1324,6 +1324,7 @@
       "valueCountExcluded": "Исключено: ${count}",
       "searchValues": "Поиск значений",
       "noValues": "Нет значений",
+      "moreValues": "Ещё ${count}: найдите их через поиск",
       "matchContains": "Содержит",
       "matchNotContains": "Не содержит",
       "matchIs": "Равно",

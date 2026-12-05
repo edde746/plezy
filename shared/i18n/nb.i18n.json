@@ -1314,6 +1314,7 @@
       "valueCountExcluded": "${count} ekskludert",
       "searchValues": "Søk etter verdier",
       "noValues": "Ingen verdier",
+      "moreValues": "${count} til: søk for å finne dem",
       "matchContains": "Inneholder",
       "matchNotContains": "Inneholder ikke",
       "matchIs": "Er",

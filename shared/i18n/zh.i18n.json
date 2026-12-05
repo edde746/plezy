@@ -1309,6 +1309,7 @@
       "valueCountExcluded": "已排除 ${count} 项",
       "searchValues": "搜索值",
       "noValues": "没有可选值",
+      "moreValues": "还有 ${count} 项：搜索即可找到",
       "matchContains": "包含",
       "matchNotContains": "不包含",
       "matchIs": "是",

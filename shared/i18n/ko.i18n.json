@@ -1309,6 +1309,7 @@
       "valueCountExcluded": "${count}개 제외됨",
       "searchValues": "값 검색",
       "noValues": "값 없음",
+      "moreValues": "${count}개 더 있음: 검색하여 찾으세요",
       "matchContains": "포함",
       "matchNotContains": "포함하지 않음",
       "matchIs": "같음",

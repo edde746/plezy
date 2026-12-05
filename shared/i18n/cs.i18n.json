@@ -1324,6 +1324,7 @@
       "valueCountExcluded": "Vyloučeno: ${count}",
       "searchValues": "Hledat hodnoty",
       "noValues": "Žádné hodnoty",
+      "moreValues": "Dalších: ${count}, najdete je vyhledáváním",
       "matchContains": "Obsahuje",
       "matchNotContains": "Neobsahuje",
       "matchIs": "Je",
