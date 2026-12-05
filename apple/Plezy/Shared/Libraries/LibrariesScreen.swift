@@ -437,6 +437,7 @@ struct LibrariesScreen: View {
             .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { pageSides = $0 }
             .initialPage(state.tabs.firstIndex(of: state.tab) ?? 0, of: state.tabs.count)
             .scrollPosition(id: $page)
+            .libraryPagerProbe()
             .onChange(of: state.tab, initial: true) { _, tab in
                 if page != tab { page = tab }
             }
@@ -482,6 +483,16 @@ struct LibrariesScreen: View {
 
 #if os(iOS)
 private extension View {
+    /// Debug builds: the UI tests' probe of the pager's place (`LibraryPagerProbe`). Release builds: the view as it is.
+    @ViewBuilder
+    func libraryPagerProbe() -> some View {
+        #if DEBUG
+        modifier(LibraryPagerProbe())
+        #else
+        self
+        #endif
+    }
+
     /// A paging scroll view of `count` pages opens on page `index`: a fresh library's tab is Browse, not the first page,
     /// and the position set as the pager first shows doesn't scroll it before its pages are laid out.
     @ViewBuilder

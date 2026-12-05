@@ -39,6 +39,114 @@ final class LibraryOptionsTests: PlezyUITestCase {
         shot("back on browse")
     }
 
+    /// Mostly vertical drags on Browse's grid, a little sideways (40 to 60 points across 400 up or down, slow and fast;
+    /// straight, and bent as a thumb's that starts aslant, `TouchPath`), scroll the grid alone: the pager
+    /// (`libraries.pager`, the probe of its place) never leaves Browse's page, during the drags or after them.
+    func testADiagonalDragScrollsTheGridAlone() throws {
+        try launch()
+        steps.pickLibrary("Movies")
+        let grid = require("libraries.grid", timeout: 30, "the Browse grid")
+        let alpha = steps.card(prefix: "Alpha Archive")
+        XCTAssertTrue(alpha.exists(within: 30), "the first title")
+        _ = waitUntil(5) { grid.isHittable }
+        let start = pagerPlace()
+        let drags: [(dx: CGFloat, dy: CGFloat, velocity: XCUIGestureVelocity)] = [
+            (40, -400, .slow), (60, -400, .fast), (-50, 400, .slow), (-60, 400, .fast),
+            (50, -400, .default), (-40, 400, .default),
+        ]
+        for drag in drags {
+            let from = grid.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: drag.dy < 0 ? 0.8 : 0.25))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: drag.dx, dy: drag.dy)), withVelocity: drag.velocity, thenHoldForDuration: 0)
+            // Lets the grid's momentum and any page settling end before the next drag.
+            sleep(2)
+            print("drag \(drag.dx) by \(drag.dy): \(pagerPlace()), first title shows \(visible(alpha))")
+        }
+        let frame = grid.frame
+        let top = CGPoint(x: frame.midX, y: frame.minY + frame.height * 0.25)
+        let foot = CGPoint(x: frame.midX, y: frame.minY + frame.height * 0.8)
+        let bents: [(name: String, from: CGPoint, by: CGVector, lead: CGVector, seconds: TimeInterval)] = [
+            ("up, starting aslant, quick", foot, CGVector(dx: 50, dy: -400), CGVector(dx: 12, dy: -8), 0.25),
+            ("down, starting aslant, quick", top, CGVector(dx: -50, dy: 400), CGVector(dx: -12, dy: 8), 0.25),
+            ("up, starting aslant, slow", foot, CGVector(dx: 40, dy: -400), CGVector(dx: 10, dy: -7), 0.8),
+            ("down, starting aslant, slow", top, CGVector(dx: -40, dy: 400), CGVector(dx: -10, dy: 7), 0.8),
+            ("up, starting at a third across", foot, CGVector(dx: 60, dy: -400), CGVector(dx: 15, dy: -8), 0.35),
+            ("down, starting at a third across", top, CGVector(dx: -60, dy: 400), CGVector(dx: -15, dy: 8), 0.35),
+        ]
+        for bent in bents {
+            TouchPath.drag(TouchPath.bent(from: bent.from, by: bent.by, lead: bent.lead, seconds: bent.seconds))
+            // Lets the grid's momentum and any page settling end before the next drag.
+            sleep(2)
+            print("\(bent.name): \(pagerPlace()), first title shows \(visible(alpha))")
+            if bent.by.dy < 0 { XCTAssertFalse(visible(alpha), "the grid scrolls up: \(bent.name)") }
+        }
+        let end = pagerPlace()
+        XCTAssertTrue(viewShown("Browse"), "the drags leave Browse shown")
+        XCTAssertLessThanOrEqual(end.drift, 0.5, "the pager moved off Browse's page during the drags: \(end)")
+        XCTAssertEqual(end.offset, start.offset, accuracy: 0.5, "the pager is back on Browse's page: \(start) then \(end)")
+        shot("browse after the drags")
+    }
+
+    /// Whatever moves it, the pager comes to rest on a page: a swipe held halfway and let go, a diagonal flick, drags as
+    /// much across as down, a drag up then across, swipes that bend up or down (`TouchPath`), two swipes in quick
+    /// succession, a swipe over the grid's momentum, a short flick across, a long press then a drag across, and a turn of
+    /// the phone between them.
+    func testThePagerComesToRestOnAPage() throws {
+        // A dozen moves, each left to settle; an iPad's tree is slow to read.
+        executionTimeAllowance = 600
+        try launch()
+        steps.pickLibrary("Movies")
+        let grid = require("libraries.grid", timeout: 30, "the Browse grid")
+        XCTAssertTrue(steps.card(prefix: "Alpha Archive").exists(within: 30), "the first title")
+        _ = waitUntil(5) { grid.isHittable }
+        let screen = element("libraries.screen")
+        func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { screen.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        func drag(_ from: XCUICoordinate, _ to: XCUICoordinate, _ velocity: XCUIGestureVelocity, hold: TimeInterval = 0) {
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: velocity, thenHoldForDuration: hold)
+        }
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: screen.frame.minX + screen.frame.width * x, y: screen.frame.minY + screen.frame.height * y)
+        }
+        func bent(_ x: CGFloat, _ y: CGFloat, by: CGVector, lead: CGVector, seconds: TimeInterval) {
+            TouchPath.drag(TouchPath.bent(from: point(x, y), by: by, lead: lead, seconds: seconds))
+        }
+        let moves: [(String, () -> Void)] = [
+            ("half a swipe held", { drag(at(0.8, 0.6), at(0.4, 0.6), .slow, hold: 1) }),
+            ("half a swipe back held", { drag(at(0.2, 0.6), at(0.65, 0.6), .slow, hold: 1) }),
+            ("a diagonal flick", { drag(at(0.7, 0.8), at(0.4, 0.4), .fast) }),
+            ("a slow drag as much across as up", { drag(at(0.7, 0.7), at(0.35, 0.5), .slow) }),
+            ("a slow drag as much across as down", { drag(at(0.3, 0.4), at(0.65, 0.6), .slow) }),
+            ("a drag up then across", { drag(at(0.5, 0.8), at(0.5, 0.5), .slow); drag(at(0.5, 0.5), at(0.2, 0.5), .fast) }),
+            ("a swipe across that bends up", { bent(0.7, 0.8, by: CGVector(dx: -80, dy: -350), lead: CGVector(dx: -30, dy: -3), seconds: 0.3) }),
+            ("a swipe across that bends down", { bent(0.3, 0.3, by: CGVector(dx: 80, dy: 350), lead: CGVector(dx: 30, dy: 3), seconds: 0.3) }),
+            ("a slow swipe across that bends up", { bent(0.6, 0.8, by: CGVector(dx: -120, dy: -300), lead: CGVector(dx: -40, dy: -5), seconds: 1) }),
+            ("two swipes in quick succession", { drag(at(0.8, 0.6), at(0.2, 0.6), .fast); drag(at(0.2, 0.6), at(0.8, 0.6), .fast) }),
+            ("a swipe over the grid's momentum", { drag(at(0.5, 0.85), at(0.5, 0.2), .fast); drag(at(0.8, 0.5), at(0.3, 0.5), .fast) }),
+            ("a short flick across", { drag(at(0.6, 0.5), at(0.5, 0.5), .fast) }),
+            ("a long press then a drag across", {
+                at(0.3, 0.5).press(forDuration: 0.8, thenDragTo: at(0.75, 0.5), withVelocity: .default, thenHoldForDuration: 0)
+                // Closes the card's menu if the press opened one: a tap on the dimmed screen away from it.
+                if self.steps.prefixed("menu.").exists { at(0.9, 0.5).tap() }
+            }),
+            ("a turn to landscape", { XCUIDevice.shared.orientation = .landscapeLeft }),
+            ("a diagonal drag in landscape", { drag(at(0.6, 0.8), at(0.5, 0.2), .default) }),
+            ("a turn back", { XCUIDevice.shared.orientation = .portrait }),
+        ]
+        var stuck: [String] = []
+        for (name, move) in moves {
+            move()
+            // Lets the pager's paging and the grid's momentum end.
+            sleep(3)
+            let place = pagerPlace()
+            print("\(name): \(place), view \(element("libraries.view").label)")
+            if !(place.width > 0) || abs(place.offset - (place.offset / place.width).rounded() * place.width) > 0.5 {
+                stuck.append("\(name): \(place)")
+                shot("stuck after \(name)")
+            }
+        }
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(stuck.isEmpty, "the pager came to rest between pages: \(stuck.joined(separator: "; "))")
+    }
+
     /// A card's menu that opens over the header row (a card at the foot of Browse) runs the entry where it covers the
     /// row's glass, which doesn't take the tap while a menu is open (`OpenItemMenu`); the mark is undone after. Where no
     /// entry reaches the row the test skips: iPhone's and iPad's one-line rows sit above the menus' entries, a menu's
@@ -1123,6 +1231,18 @@ final class LibraryOptionsTests: PlezyUITestCase {
         let screen = element("libraries.screen")
         screen.coordinate(withNormalizedOffset: CGVector(dx: start, dy: 0.6))
             .press(forDuration: 0.05, thenDragTo: screen.coordinate(withNormalizedOffset: CGVector(dx: end, dy: 0.6)))
+    }
+
+    /// The pager's place as its probe (`libraries.pager`) reads: its offset across, its page's width, and the farthest a
+    /// touch has moved it from a page.
+    private func pagerPlace() -> (offset: CGFloat, width: CGFloat, drift: CGFloat) {
+        let label = require("libraries.pager", "the pager's probe").label
+        var values: [String: CGFloat] = [:]
+        for part in label.split(separator: ";") {
+            let pair = part.split(separator: "=").map { $0.trimmingCharacters(in: .whitespaces) }
+            if pair.count == 2, let value = Double(pair[1]) { values[pair[0]] = CGFloat(value) }
+        }
+        return (values["offset"] ?? .nan, values["width"] ?? .nan, values["drift"] ?? .nan)
     }
 
     /// A pull down from the content, far past the refresh threshold, let go at once.
