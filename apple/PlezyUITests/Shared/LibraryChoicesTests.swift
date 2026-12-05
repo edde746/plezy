@@ -456,6 +456,8 @@ final class LibraryChoicesTests: PlezyUITestCase {
         sleep(3)
         openViewAll()
         let sort = require(id, "View all's sort")
+        // The page's own order: Sort, or the order its hub names (a Recently Added hub's Date Added).
+        let own = name(of: sort)
         // Lets the items' artwork load before the shot; nothing signals it.
         sleep(2)
         shot("view all default")
@@ -494,7 +496,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
         XCTAssertEqual(option(id, 3).identifier, "\(id).option.3", "Title no longer checked")
         XCTAssertTrue(checked(field(id, "Date Added")), "Date Added shows its check")
         pick(id, "Clear")
-        XCTAssertTrue(waitUntil(5) { !name(of: sort).contains("Date Added") }, "the chip no longer names a field: \(name(of: sort))")
+        XCTAssertTrue(waitUntil(5) { name(of: sort) == own }, "the chip names the page's own order again: \(name(of: sort)), not \(own)")
 
         openSort(id, "sort menu cleared")
         XCTAssertFalse(field(id, "Clear").exists, "no Clear once cleared")

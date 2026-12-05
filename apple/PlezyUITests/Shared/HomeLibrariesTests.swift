@@ -328,7 +328,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
     }
 
     /// View all's Sort sits at the trailing end of its title's row and scrolls away with it and the grid; on
-    /// Apple TV, Up from the grid's top row reaches it.
+    /// Apple TV, Up from the grid's top row reaches it. Recently Added's names its own order, Date Added newest first.
     func testViewAllSortScrollsWithItsTitle() throws {
         try launch("home")
         require("home.screen", timeout: 60, "Home")
@@ -342,6 +342,8 @@ final class HomeLibrariesTests: PlezyUITestCase {
         shot("view all top")
         let title = require("hubDetail.title", "View all's title")
         let sort = require("hubDetail.sort", "View all's sort")
+        // A Mac menu button reads its label as its title.
+        XCTAssertEqual(sort.label.isEmpty ? sort.title : sort.label, "Sort By: Date Added, Descending", "Recently Added's own order")
         XCTAssertGreaterThan(sort.frame.minX, title.frame.maxX, "the sort after the title")
         XCTAssertTrue(sort.frame.minY < title.frame.maxY && sort.frame.maxY > title.frame.minY, "the sort on the title's row")
         let top = sort.frame.minY

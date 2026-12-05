@@ -276,8 +276,9 @@ class HubDetailStore(
         }
         // Sorting is client-side: offer only the sorts the loaded items carry a value for.
         val offered = sorts.filter { comparatorFor(it.key) != null }.ifEmpty { defaultSorts() }
+        val own = ownOrder(hub)?.let { (key, descending) -> offered.firstOrNull { it.key == key }?.let { it to descending } }
         sortsLoaded = true
-        val menu = mutableState.value.sortMenu.copy(sorts = offered)
+        val menu = mutableState.value.sortMenu.copy(sorts = offered, own = own?.first, ownDescending = own?.second == true)
         mutableState.value = mutableState.value.copy(sortMenu = menu, settled = loadEnded)
     }
 
@@ -309,6 +310,23 @@ class HubDetailStore(
             MediaSort("addedAt", T.hubDetail.dateAdded, descKey = "addedAt:desc", defaultDirection = "desc"),
             MediaSort("rating", T.hubDetail.rating, descKey = "rating:desc", defaultDirection = "desc"),
         )
+
+        private val SORT_QUERY = Regex("[?&]sort=([^&,:]+)(:desc)?")
+
+        /**
+         * The order a hub's server lists its items in, as a sort key and whether it runs descending, where the hub
+         * names it: its key's `sort=` query (Plex's `addedAt:desc`), else a Recently Added hub's newest first (Plex's
+         * `recentlyAdded` keys and identifiers, Jellyfin's and Emby's `….recent` and `….latestalbums`, listed by date
+         * created). Null where the server keeps an order of its own (Continue Watching's, Next Up's, a promoted hub's):
+         * the View all's Sort then checks no order, and its directions apply to the first order it offers ([SortMenu]).
+         */
+        internal fun ownOrder(hub: MediaHub): Pair<String, Boolean>? {
+            SORT_QUERY.find(hub.id)?.let { return it.groupValues[1] to it.groupValues[2].isNotEmpty() }
+            val names = listOfNotNull(hub.id, hub.identifier)
+            val recent = names.any { it.contains("recentlyadded", ignoreCase = true) } ||
+                hub.id.substringAfterLast('.') in setOf("recent", "latestalbums")
+            return ("addedAt" to true).takeIf { recent }
+        }
 
         /** [items] in [sort]'s order, turned round where [descending]; as they come with null. */
         internal fun sorted(items: List<MediaItem>, sort: MediaSort?, descending: Boolean): List<MediaItem> {
