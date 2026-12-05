@@ -663,10 +663,48 @@ private struct CardCell: View {
 private final class CardCollectionView: UICollectionView {
     var laidOut: (() -> Void)?
     private var sizes: (bounds: CGSize, content: CGSize)?
+    private let axis = DragAxis()
+
+    override init(frame: CGRect, collectionViewLayout layout: UICollectionViewLayout) {
+        super.init(frame: frame, collectionViewLayout: layout)
+        // A drag gone clearly across ends the grid's scroll before it starts, which hands it to the pager.
+        axis.onAcross = { [weak self] in
+            guard let pan = self?.panGestureRecognizer else { return }
+            pan.isEnabled = false
+            pan.isEnabled = true
+        }
+        addGestureRecognizer(axis)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     /// None: the bars' room is the content inset (the props' safe area). A cell under the bars would take their safe
     /// area into its hosted card, which then sits below them, over the next row, and makes a list row that much taller.
     override var safeAreaInsets: UIEdgeInsets { .zero }
+
+    /// The grid's scroll takes every drag but one that starts clearly across (`DragAxis.across`), even one more across
+    /// than up or down, which UIKit leaves to a scroll view around the grid.
+    override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        if super.gestureRecognizerShouldBegin(recognizer) { return true }
+        guard recognizer === panGestureRecognizer, isScrollEnabled else { return false }
+        var move = panGestureRecognizer.translation(in: self)
+        if move == .zero { move = panGestureRecognizer.velocity(in: self) }
+        return !DragAxis.across(move)
+    }
+
+    /// The scroll view around the grid, the library's tab pager (`LibrariesScreen`), takes a drag on the grid only once
+    /// the grid's scroll has passed on it, as it does on a drag gone clearly across (`DragAxis`): its pan and its paging
+    /// swipe wait for that. Without, the pager took a thumb's scroll that set off aslant: it slid along and the grid
+    /// stayed put.
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil else { return }
+        var view = superview
+        while let next = view, !(next is UIScrollView) { view = next.superview }
+        for recognizer in view?.gestureRecognizers ?? [] where recognizer is UIPanGestureRecognizer || recognizer is UISwipeGestureRecognizer {
+            recognizer.require(toFail: panGestureRecognizer)
+        }
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -674,6 +712,59 @@ private final class CardCollectionView: UICollectionView {
             sizes = (bounds.size, contentSize)
             laidOut?()
         }
+    }
+}
+
+/// Watches which way a drag on the grid sets off, without taking part: once the touch has gone `distance` clearly across
+/// (`across`) it calls `onAcross`. It never recognizes, takes no touch from anything and stops no other gesture.
+private final class DragAxis: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    /// UIKit's own distance before a scroll view's pan sets off.
+    private static let distance: CGFloat = 10
+    var onAcross: (() -> Void)?
+    private var start: CGPoint?
+
+    init() {
+        super.init(target: nil, action: nil)
+        delegate = self
+        cancelsTouchesInView = false
+        delaysTouchesEnded = false
+    }
+
+    /// Within about 27° of level: twice as far across as up or down.
+    static func across(_ move: CGPoint) -> Bool {
+        abs(move.x) > 2 * abs(move.y)
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if start == nil { start = touches.first?.location(in: nil) }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard state == .possible, let start, let point = touches.first?.location(in: nil) else { return }
+        let move = CGPoint(x: point.x - start.x, y: point.y - start.y)
+        guard hypot(move.x, move.y) >= Self.distance else { return }
+        state = .failed
+        if Self.across(move) { onAcross?() }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        if state == .possible { state = .failed }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        if state == .possible { state = .failed }
+    }
+
+    override func reset() {
+        start = nil
+    }
+
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+
+    func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        true
     }
 }
 
