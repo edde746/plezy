@@ -8,10 +8,12 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaSort
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.presentation.browse.SortMenu
 import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.metadata.EditedItem
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
+import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -125,8 +127,8 @@ class HubDetailStoreTest {
         )
         val store = store(MediaHub("/hubs/sections/1/recentlyAdded", "Hub", "movie", items, size = items.size, serverId = "server_1"), server)
 
-        assertEquals(listOf("Title", "Plays"), store.state.value.sortOptions.map { it.title })
-        store.setSort(store.state.value.sortOptions[1], descending = true)
+        assertEquals(listOf("Title", "Plays"), store.state.value.sortMenu.sorts.map { it.title })
+        store.setSort(store.state.value.sortMenu.sorts[1], descending = true)
         assertEquals(listOf("Bravo", "Charlie", "Alpha"), store.state.value.items.map { it.title })
         assertEquals(listOf("Bravo", "Charlie", "Alpha"), store.state.value.cards.map { it.title })
 
@@ -179,7 +181,34 @@ class HubDetailStoreTest {
 
         assertEquals(1, loads)
         assertEquals(30, store.state.value.items.size)
-        assertEquals(listOf("titleSort", "year", "addedAt", "rating"), store.state.value.sortOptions.map { it.key })
+        assertEquals(listOf("titleSort", "year", "addedAt", "rating"), store.state.value.sortMenu.sorts.map { it.key })
+    }
+
+    @Test
+    fun aRecentlyAddedViewAllShowsDateAddedNewestFirstAsItsOwnOrder() = runTest {
+        val items = List(3) { item(it, BackendKind.JELLYFIN) }
+        val server = HubServer(items, BackendKind.JELLYFIN)
+        val store = store(MediaHub("home.recent", "Recent", "movie", items, size = 3, serverId = "server_1"), server)
+        val menu = store.state.value.sortMenu
+
+        assertEquals(null, menu.sort, "nothing picked: the server's order")
+        assertEquals("addedAt" to true, menu.shown?.key to menu.shownDescending)
+        assertEquals(listOf(T.libraries.descending, T.hubDetail.dateAdded), menu.rows.filter { it.selected }.map { it.label })
+
+        store.pickSort(menu.rows.indexOfFirst { it.name == SortMenu.ASCENDING })
+        assertEquals("addedAt" to false, store.state.value.sortMenu.sort?.key to store.state.value.sortMenu.descending)
+    }
+
+    @Test
+    fun aHubsOwnOrderIsTheOneItsKeyOrIdentifierNames() {
+        fun order(id: String, identifier: String? = null) = HubDetailStore.ownOrder(MediaHub(id, "Hub", "movie", emptyList(), identifier = identifier))
+        assertEquals("addedAt" to true, order("/hubs/home/recentlyAdded?type=1&sectionID=1"))
+        assertEquals("addedAt" to true, order("/hubs/sections/1", identifier = "movie.recentlyadded"))
+        assertEquals("addedAt" to true, order("library.7.latestalbums"))
+        assertEquals("rating" to true, order("/library/sections/1/all?type=1&sort=rating:desc"))
+        assertEquals("titleSort" to false, order("/library/sections/1/all?sort=titleSort"))
+        assertEquals(null, order("home.continue"), "Continue Watching keeps an order of its own")
+        assertEquals(null, order("/hubs/promoted", identifier = "home.ondeck"))
     }
 
     @Test

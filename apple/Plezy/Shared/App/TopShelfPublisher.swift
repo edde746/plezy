@@ -45,6 +45,7 @@ final class TopShelfPublisher: @preconcurrency HomeScreen {
     )
     private var pruneDue = false
     private var pruneScheduled = false
+    private var legacyRemoved = false
 
     func publish(shelf: HomeScreenShelf) {
         guard shelf.ownerId == nil else {
@@ -192,8 +193,15 @@ final class TopShelfPublisher: @preconcurrency HomeScreen {
                 log.warning("Top Shelf: a poster isn't a usable image")
                 return nil
             }
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            do {
+                // Recreates the folder the system may have purged with the rest of the caches.
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            } catch {
+                let error = error as NSError
+                log.error("Top Shelf: a poster couldn't be written: \(error.domain, privacy: .public) \(error.code)")
+                return nil
+            }
             return name
         } catch {
             // The URL carries a token: only the failure's kind is logged.
@@ -206,9 +214,19 @@ final class TopShelfPublisher: @preconcurrency HomeScreen {
 
     nonisolated private static func nowMillis() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
+    /// Deletes the posters earlier builds kept at the container's top level (`TopShelfContent.legacyArtworkRoot`).
+    nonisolated private static func removeLegacyArtwork() async {
+        guard let legacy = TopShelfContent.legacyArtworkRoot(), FileManager.default.fileExists(atPath: legacy.path) else { return }
+        try? FileManager.default.removeItem(at: legacy)
+    }
+
     /// Deletes the poster files under `root` the ledger lets go now (and the folders left empty), then comes back when
     /// the next one is due.
     private func prune(root: URL) async {
+        if !legacyRemoved {
+            legacyRemoved = true
+            await Self.removeLegacyArtwork()
+        }
         let existing = await Self.artworkFiles(root: root)
         await Self.remove(ledger.prunable(existing: existing, nowMillis: Self.nowMillis()), root: root)
         guard !pruneScheduled, let next = ledger.nextPruneAt()?.int64Value else { return }

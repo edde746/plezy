@@ -12,6 +12,7 @@ import com.edde746.plezy.model.EpisodePosterMode
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.formatContentRating
+import com.edde746.plezy.model.formatEpisodeCode
 import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.browse.formatRating
 import com.edde746.plezy.strings.T
@@ -216,7 +217,7 @@ class FolderTree internal constructor(
             expanded = open,
             loading = busy,
             subtitle = if (episode && item.parentIndex != null && item.index != null) {
-                "S${item.parentIndex} E${item.index}"
+                formatEpisodeCode(item.parentIndex, item.index)
             } else {
                 item.displaySubtitle?.trim()?.takeIf { it.isNotEmpty() && it != title }
             },

@@ -1,7 +1,6 @@
 package com.edde746.plezy.app
 
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
-import com.edde746.plezy.presentation.navigation.Startup
 import com.edde746.plezy.settings.AppLocale
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.InterfaceLocale
@@ -26,10 +25,10 @@ class DevLaunch private constructor(
     /** `--dev`: a development session instead of the product. */
     val dev: Boolean,
     /**
-     * `--dev-open <destination>`: where the session starts: a top-level destination by its lowercase name, `live_tv`
-     * (Live TV over Home); Home without it.
+     * `--dev-open <destination>`: where the session starts: a top-level destination by its lowercase name (`live_tv`
+     * among them); Home without it.
      */
-    val open: Startup,
+    val open: TopLevelDestination,
     /**
      * `--dev-setting <key>=<value>`, repeatable: this device's settings to start with ([DevSetting]); `--dev-language
      * <tag>` (a tag of [InterfaceLocale.available]) is the Language setting's, last.
@@ -173,7 +172,7 @@ class DevLaunch private constructor(
         @Throws(IllegalArgumentException::class)
         fun parse(args: List<String>): DevLaunch {
             var dev = false
-            var open = Startup(TopLevelDestination.HOME)
+            var open = TopLevelDestination.HOME
             var language: DevSetting? = null
             val settings = mutableListOf<DevSetting>()
             val servers = mutableListOf<DevServer>()
@@ -286,12 +285,10 @@ class DevLaunch private constructor(
             throw IllegalArgumentException("$name ${e.message}", e)
         }
 
-        /** A destination by its lowercase name (`downloads` among them), or `live_tv` (Live TV over Home). */
-        private fun destination(name: String): Startup {
-            val starts = TopLevelDestination.entries.associate { it.name.lowercase() to Startup(it) } +
-                mapOf("live_tv" to Startup.LIVE_TV)
-            return starts[name] ?: throw IllegalArgumentException("needs one of ${starts.keys.joinToString()}, got '$name'")
-        }
+        /** A destination by its lowercase name (`downloads`, `live_tv` among them). */
+        private fun destination(name: String): TopLevelDestination =
+            TopLevelDestination.entries.firstOrNull { it.name.lowercase() == name }
+                ?: throw IllegalArgumentException("needs one of ${TopLevelDestination.entries.joinToString { it.name.lowercase() }}, got '$name'")
 
         private fun <E : Enum<E>> oneOf(entries: List<E>, name: String): E =
             entries.firstOrNull { it.name.lowercase() == name }

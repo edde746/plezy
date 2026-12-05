@@ -110,6 +110,10 @@ final class PosterCell: UICollectionViewCell {
     private let caption = UILabel()
     private var card: MediaCardUi?
     private var style: Style?
+    /// The look last applied to the cell's views (`Style.key`) and its outline's shape: a cell shown again in the same
+    /// look sets only its card's texts and artwork.
+    private var appliedStyleKey: [AnyHashable]?
+    private var appliedCircular: Bool?
     private var loading: Task<Void, Never>?
     /// The artwork and its fallback have failed, or have no address: the placeholder shows.
     private var failed = false
@@ -142,25 +146,36 @@ final class PosterCell: UICollectionViewCell {
     func show(_ card: MediaCardUi, style: Style) {
         // The same card at the same size keeps its artwork (a reconfigure, a refetch of an unchanged item).
         let same = (self.card.map { $0 === card || $0.isEqual(card) } ?? false) && self.style?.artworkSize == style.artworkSize
+        let resized = self.style?.artworkSize != style.artworkSize
         self.style = style
         self.card = card
         let circular = card.placeholder.circular
         let size = style.artworkSize
-        artwork.backgroundColor = style.surface
-        artwork.layer.cornerRadius = circular ? min(size.width, size.height) / 2 : Radius.medium
-        artwork.layer.cornerCurve = circular ? .circular : .continuous
-        face.ring(color: style.ring, radius: circular ? size.height / 2 : Radius.medium)
-        face.hoverStyle = UIHoverStyle(shape: circular ? .capsule : .rect(cornerRadius: Radius.medium))
+        let styleKey = style.key
+        if appliedStyleKey != styleKey {
+            appliedStyleKey = styleKey
+            appliedCircular = nil
+            artwork.backgroundColor = style.surface
+            let lines = style.accessibilitySize ? 2 : 1
+            title.numberOfLines = max(lines, style.titleLines)
+            caption.numberOfLines = lines
+            title.font = style.titleFont
+            caption.font = style.captionFont
+            title.textColor = style.titleColor
+            caption.textColor = style.captionColor
+        }
+        if appliedCircular != circular || resized {
+            appliedCircular = circular
+            artwork.layer.cornerRadius = circular ? min(size.width, size.height) / 2 : Radius.medium
+            artwork.layer.cornerCurve = circular ? .circular : .continuous
+            face.ring(color: style.ring, radius: circular ? size.height / 2 : Radius.medium)
+            face.hoverStyle = UIHoverStyle(shape: circular ? .capsule : .rect(cornerRadius: Radius.medium))
+        }
 
-        let lines = style.accessibilitySize ? 2 : 1
-        title.numberOfLines = max(lines, style.titleLines)
-        caption.numberOfLines = lines
-        title.font = style.titleFont
-        caption.font = style.captionFont
-        title.textColor = style.titleColor
-        caption.textColor = style.captionColor
-        titleHovered = false
-        title.attributedText = nil
+        if titleHovered {
+            titleHovered = false
+            title.attributedText = nil
+        }
         title.text = card.title
         caption.text = card.caption ?? " "
         let linked = card.titleLink != nil && style.openRoute != nil
@@ -217,7 +232,7 @@ final class PosterCell: UICollectionViewCell {
         }
         if let cached = ImagePipeline.shared.cache[request] {
             image.image = cached.image
-            LastMade.keep(ImageResponse(container: cached, request: request), for: artwork.key)
+            LastMade.keepImage(cached.image, for: artwork.key)
             return
         }
         image.image = LastMade.platformImage(for: artwork.key)

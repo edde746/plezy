@@ -39,6 +39,114 @@ final class LibraryOptionsTests: PlezyUITestCase {
         shot("back on browse")
     }
 
+    /// Mostly vertical drags on Browse's grid, a little sideways (40 to 60 points across 400 up or down, slow and fast;
+    /// straight, and bent as a thumb's that starts aslant, `TouchPath`), scroll the grid alone: the pager
+    /// (`libraries.pager`, the probe of its place) never leaves Browse's page, during the drags or after them.
+    func testADiagonalDragScrollsTheGridAlone() throws {
+        try launch()
+        steps.pickLibrary("Movies")
+        let grid = require("libraries.grid", timeout: 30, "the Browse grid")
+        let alpha = steps.card(prefix: "Alpha Archive")
+        XCTAssertTrue(alpha.exists(within: 30), "the first title")
+        _ = waitUntil(5) { grid.isHittable }
+        let start = pagerPlace()
+        let drags: [(dx: CGFloat, dy: CGFloat, velocity: XCUIGestureVelocity)] = [
+            (40, -400, .slow), (60, -400, .fast), (-50, 400, .slow), (-60, 400, .fast),
+            (50, -400, .default), (-40, 400, .default),
+        ]
+        for drag in drags {
+            let from = grid.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: drag.dy < 0 ? 0.8 : 0.25))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: drag.dx, dy: drag.dy)), withVelocity: drag.velocity, thenHoldForDuration: 0)
+            // Lets the grid's momentum and any page settling end before the next drag.
+            sleep(2)
+            print("drag \(drag.dx) by \(drag.dy): \(pagerPlace()), first title shows \(visible(alpha))")
+        }
+        let frame = grid.frame
+        let top = CGPoint(x: frame.midX, y: frame.minY + frame.height * 0.25)
+        let foot = CGPoint(x: frame.midX, y: frame.minY + frame.height * 0.8)
+        let bents: [(name: String, from: CGPoint, by: CGVector, lead: CGVector, seconds: TimeInterval)] = [
+            ("up, starting aslant, quick", foot, CGVector(dx: 50, dy: -400), CGVector(dx: 12, dy: -8), 0.25),
+            ("down, starting aslant, quick", top, CGVector(dx: -50, dy: 400), CGVector(dx: -12, dy: 8), 0.25),
+            ("up, starting aslant, slow", foot, CGVector(dx: 40, dy: -400), CGVector(dx: 10, dy: -7), 0.8),
+            ("down, starting aslant, slow", top, CGVector(dx: -40, dy: 400), CGVector(dx: -10, dy: 7), 0.8),
+            ("up, starting at a third across", foot, CGVector(dx: 60, dy: -400), CGVector(dx: 15, dy: -8), 0.35),
+            ("down, starting at a third across", top, CGVector(dx: -60, dy: 400), CGVector(dx: -15, dy: 8), 0.35),
+        ]
+        for bent in bents {
+            TouchPath.drag(TouchPath.bent(from: bent.from, by: bent.by, lead: bent.lead, seconds: bent.seconds))
+            // Lets the grid's momentum and any page settling end before the next drag.
+            sleep(2)
+            print("\(bent.name): \(pagerPlace()), first title shows \(visible(alpha))")
+            if bent.by.dy < 0 { XCTAssertFalse(visible(alpha), "the grid scrolls up: \(bent.name)") }
+        }
+        let end = pagerPlace()
+        XCTAssertTrue(viewShown("Browse"), "the drags leave Browse shown")
+        XCTAssertLessThanOrEqual(end.drift, 0.5, "the pager moved off Browse's page during the drags: \(end)")
+        XCTAssertEqual(end.offset, start.offset, accuracy: 0.5, "the pager is back on Browse's page: \(start) then \(end)")
+        shot("browse after the drags")
+    }
+
+    /// Whatever moves it, the pager comes to rest on a page: a swipe held halfway and let go, a diagonal flick, drags as
+    /// much across as down, a drag up then across, swipes that bend up or down (`TouchPath`), two swipes in quick
+    /// succession, a swipe over the grid's momentum, a short flick across, a long press then a drag across, and a turn of
+    /// the phone between them.
+    func testThePagerComesToRestOnAPage() throws {
+        // A dozen moves, each left to settle; an iPad's tree is slow to read.
+        executionTimeAllowance = 600
+        try launch()
+        steps.pickLibrary("Movies")
+        let grid = require("libraries.grid", timeout: 30, "the Browse grid")
+        XCTAssertTrue(steps.card(prefix: "Alpha Archive").exists(within: 30), "the first title")
+        _ = waitUntil(5) { grid.isHittable }
+        let screen = element("libraries.screen")
+        func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { screen.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        func drag(_ from: XCUICoordinate, _ to: XCUICoordinate, _ velocity: XCUIGestureVelocity, hold: TimeInterval = 0) {
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: velocity, thenHoldForDuration: hold)
+        }
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: screen.frame.minX + screen.frame.width * x, y: screen.frame.minY + screen.frame.height * y)
+        }
+        func bent(_ x: CGFloat, _ y: CGFloat, by: CGVector, lead: CGVector, seconds: TimeInterval) {
+            TouchPath.drag(TouchPath.bent(from: point(x, y), by: by, lead: lead, seconds: seconds))
+        }
+        let moves: [(String, () -> Void)] = [
+            ("half a swipe held", { drag(at(0.8, 0.6), at(0.4, 0.6), .slow, hold: 1) }),
+            ("half a swipe back held", { drag(at(0.2, 0.6), at(0.65, 0.6), .slow, hold: 1) }),
+            ("a diagonal flick", { drag(at(0.7, 0.8), at(0.4, 0.4), .fast) }),
+            ("a slow drag as much across as up", { drag(at(0.7, 0.7), at(0.35, 0.5), .slow) }),
+            ("a slow drag as much across as down", { drag(at(0.3, 0.4), at(0.65, 0.6), .slow) }),
+            ("a drag up then across", { drag(at(0.5, 0.8), at(0.5, 0.5), .slow); drag(at(0.5, 0.5), at(0.2, 0.5), .fast) }),
+            ("a swipe across that bends up", { bent(0.7, 0.8, by: CGVector(dx: -80, dy: -350), lead: CGVector(dx: -30, dy: -3), seconds: 0.3) }),
+            ("a swipe across that bends down", { bent(0.3, 0.3, by: CGVector(dx: 80, dy: 350), lead: CGVector(dx: 30, dy: 3), seconds: 0.3) }),
+            ("a slow swipe across that bends up", { bent(0.6, 0.8, by: CGVector(dx: -120, dy: -300), lead: CGVector(dx: -40, dy: -5), seconds: 1) }),
+            ("two swipes in quick succession", { drag(at(0.8, 0.6), at(0.2, 0.6), .fast); drag(at(0.2, 0.6), at(0.8, 0.6), .fast) }),
+            ("a swipe over the grid's momentum", { drag(at(0.5, 0.85), at(0.5, 0.2), .fast); drag(at(0.8, 0.5), at(0.3, 0.5), .fast) }),
+            ("a short flick across", { drag(at(0.6, 0.5), at(0.5, 0.5), .fast) }),
+            ("a long press then a drag across", {
+                at(0.3, 0.5).press(forDuration: 0.8, thenDragTo: at(0.75, 0.5), withVelocity: .default, thenHoldForDuration: 0)
+                // Closes the card's menu if the press opened one: a tap on the dimmed screen away from it.
+                if self.steps.prefixed("menu.").exists { at(0.9, 0.5).tap() }
+            }),
+            ("a turn to landscape", { XCUIDevice.shared.orientation = .landscapeLeft }),
+            ("a diagonal drag in landscape", { drag(at(0.6, 0.8), at(0.5, 0.2), .default) }),
+            ("a turn back", { XCUIDevice.shared.orientation = .portrait }),
+        ]
+        var stuck: [String] = []
+        for (name, move) in moves {
+            move()
+            // Lets the pager's paging and the grid's momentum end.
+            sleep(3)
+            let place = pagerPlace()
+            print("\(name): \(place), view \(element("libraries.view").label)")
+            if !(place.width > 0) || abs(place.offset - (place.offset / place.width).rounded() * place.width) > 0.5 {
+                stuck.append("\(name): \(place)")
+                shot("stuck after \(name)")
+            }
+        }
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(stuck.isEmpty, "the pager came to rest between pages: \(stuck.joined(separator: "; "))")
+    }
+
     /// A card's menu that opens over the header row (a card at the foot of Browse) runs the entry where it covers the
     /// row's glass, which doesn't take the tap while a menu is open (`OpenItemMenu`); the mark is undone after. Where no
     /// entry reaches the row the test skips: iPhone's and iPad's one-line rows sit above the menus' entries, a menu's
@@ -79,12 +187,12 @@ final class LibraryOptionsTests: PlezyUITestCase {
         let alpha = steps.card(prefix: "Alpha Archive")
         XCTAssertTrue(alpha.exists(within: 30), "the first title")
         _ = waitUntil(5) { alpha.isHittable }
-        defer { XCUIDevice.shared.orientation = .portrait }
+        defer { turn(to: .portrait) }
         var widths: Set<CGFloat> = []
         for (orientation, name) in [(UIDeviceOrientation.landscapeLeft, "landscape"), (.portrait, "portrait")] {
             steps.press(alpha)
             require("detail.screen", timeout: 20, "Alpha Archive's detail")
-            XCUIDevice.shared.orientation = orientation
+            turn(to: orientation)
             // Lets the rotation finish before the window's width is read; nothing signals its end.
             sleep(2)
             widths.insert(app.windows.firstMatch.frame.width)
@@ -140,6 +248,9 @@ final class LibraryOptionsTests: PlezyUITestCase {
     func testHeaderKeepsItsControlsThroughEveryTypeAndView() throws {
         executionTimeAllowance = 900
         try launch()
+        steps.pickLibrary("Movies")
+        // A phone's type is an entry of its Sort & Filter menu: no symbol of its own in the row.
+        let folds = steps.foldsOptions
         var types: Set<[String]> = []
         var views: Set<[String]> = []
         for library in ["Movies", "Shows", "Music", "Home Videos"] {
@@ -151,15 +262,16 @@ final class LibraryOptionsTests: PlezyUITestCase {
             let count = optionCount("libraries.grouping")
             XCTAssertGreaterThan(count, 1, "\(library) offers types")
             for index in Array(1..<count) + [0] {
-                pickOption("libraries.grouping", index)
-                let label = element("libraries.grouping").label
+                let picked = pickOption("libraries.grouping", index)
+                let label = folds ? picked : element("libraries.grouping").label
                 requireHeader("\(library) as \(label)", type: true)
                 shot("\(library) as \(label)")
+                forms.insert(!symbols(of: "libraries.library").isEmpty)
+                if folds { continue }
                 let type = symbols(of: "libraries.grouping")
                 XCTAssertFalse(type.isEmpty, "\(library) as \(label): the type shows a symbol")
                 XCTAssertTrue(Set(type).isDisjoint(with: symbols(of: "libraries.library")), "\(library) as \(label): the type's symbol \(type) isn't the library menu's")
                 types.insert(type)
-                forms.insert(!symbols(of: "libraries.library").isEmpty)
             }
             XCTAssertTrue(waitUntil(30) { element("libraries.grid").exists }, "\(library): the first type shows the grid again")
             let labels = viewLabels()
@@ -179,13 +291,13 @@ final class LibraryOptionsTests: PlezyUITestCase {
             requireHeader("\(library) back on Browse", type: true)
             XCTAssertEqual(forms.count, 1, "\(library): the library menu shows its symbol in some types and views only")
         }
-        XCTAssertEqual(types.count, 1, "one symbol for every type: \(types)")
+        XCTAssertEqual(types.count, folds ? 0 : 1, "one symbol for every type: \(types)")
         XCTAssertLessThanOrEqual(views.count, 1, "one symbol for every view: \(views)")
     }
 
     /// The header row's library menu, view menu and ⋯ (and on Browse the type), each drawn where it can be pressed.
     private func requireHeader(_ when: String, type: Bool) {
-        for id in ["libraries.library", "libraries.view", "libraries.more"] + (type ? ["libraries.grouping"] : []) {
+        for id in ["libraries.library", "libraries.view", "libraries.more"] + (type ? [typeControl] : []) {
             let control = element(id)
             XCTAssertTrue(waitUntil(20) { control.exists && control.isHittable }, "\(when): \(id) in the header row")
         }
@@ -194,7 +306,15 @@ final class LibraryOptionsTests: PlezyUITestCase {
     /// How many options the filter menu `id` offers: opened, counted, closed.
     private func optionCount(_ id: String) -> Int {
         steps.openFilterMenu(id)
+        #if os(iOS)
+        // Lets a submenu finish replacing its parent's entries.
+        sleep(1)
+        let count = LibrarySteps.inOptionsMenu.contains(id) && steps.foldsOptions
+            ? steps.submenuEntries().count
+            : app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "\(id).option.")).count
+        #else
         let count = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "\(id).option.")).count
+        #endif
         steps.dismissMenu()
         return count
     }
@@ -208,14 +328,37 @@ final class LibraryOptionsTests: PlezyUITestCase {
         return labels
     }
 
-    /// Picks the filter menu `id`'s option `index`, then lets the tab load.
-    private func pickOption(_ id: String, _ index: Int) {
+    /// Picks the filter menu `id`'s option `index`, then lets the tab load; returns the option's label.
+    @discardableResult
+    private func pickOption(_ id: String, _ index: Int) -> String {
         steps.openFilterMenu(id)
-        let entry = steps.prefixed("\(id).option.\(index)")
+        var entry = steps.prefixed("\(id).option.\(index)")
+        #if os(iOS)
+        if LibrarySteps.inOptionsMenu.contains(id), steps.foldsOptions {
+            // Lets the submenu finish replacing its parent's entries.
+            sleep(1)
+            let entries = steps.submenuEntries()
+            guard entries.indices.contains(index) else {
+                fail("\(id)'s submenu has no option \(index): \(entries.map(\.label))")
+                return ""
+            }
+            entry = entries[index]
+        }
+        #endif
+        let label = entry.label
         steps.pressOption(entry)
-        XCTAssertTrue(entry.waitForNonExistence(timeout: 10), "\(id)'s menu closes on option \(index)")
+        #if os(iOS)
+        // A submenu's entry is found by its place, which the content under a closed menu may hold.
+        let closed = steps.foldsOptions && LibrarySteps.inOptionsMenu.contains(id)
+            ? waitUntil(10) { steps.submenuEntries().isEmpty }
+            : entry.waitForNonExistence(timeout: 10)
+        #else
+        let closed = entry.waitForNonExistence(timeout: 10)
+        #endif
+        XCTAssertTrue(closed, "\(id)'s menu closes on option \(index)")
         // Lets the tab's content load before the callers' shots; nothing signals it.
         sleep(2)
+        return label
     }
 
     /// The symbols a header control draws (its chevron aside), by their identifiers and labels.
@@ -271,6 +414,19 @@ final class LibraryOptionsTests: PlezyUITestCase {
         try launch()
         steps.pickLibrary("Movies")
         require("libraries.grid", timeout: 30, "the Browse grid")
+        // A phone's sort is a Sort & Filter submenu, whose entries iOS gives no identifiers: there the marks are their
+        // checks (selected) and the order their places.
+        let folds = steps.foldsOptions
+        func marked(_ label: String, _ arrow: String = "") -> Bool {
+            let entry = steps.option(id, label: label)
+            return folds ? entry.isSelected : entry.identifier.hasSuffix(".selected\(arrow)")
+        }
+        func position(_ label: String) -> Int? {
+            #if os(iOS)
+            if folds { return steps.submenuEntries().firstIndex { $0.label.hasPrefix(label) } }
+            #endif
+            return Int(steps.option(id, label: label).identifier.dropFirst("\(id).option.".count).prefix { $0.isNumber })
+        }
         steps.openFilterMenu(id)
         let title = steps.option(id, label: "Title")
         _ = waitUntil(10) { title.exists }
@@ -278,28 +434,29 @@ final class LibraryOptionsTests: PlezyUITestCase {
         sleep(1)
         shot("sort menu default")
         XCTAssertFalse(steps.option(id, label: "Clear").exists, "no Clear with no sort picked")
-        XCTAssertTrue(steps.option(id, label: "Ascending").identifier.hasPrefix("\(id).option.0."), "Ascending first")
-        XCTAssertTrue(waitUntil(10) { steps.option(id, label: "Ascending").identifier.hasSuffix(".selected.arrow.up") }, "with no sort picked, ascending marked")
-        XCTAssertTrue(waitUntil(10) { title.identifier.hasSuffix(".selected") }, "with no sort picked, Title marked: \(title.identifier)")
-        XCTAssertFalse(steps.option(id, label: "Date Added").identifier.contains(".selected"), "Date Added unmarked")
+        XCTAssertEqual(position("Ascending"), 0, "Ascending first")
+        XCTAssertTrue(waitUntil(10) { marked("Ascending", ".arrow.up") }, "with no sort picked, ascending marked")
+        XCTAssertTrue(waitUntil(10) { marked("Title") }, "with no sort picked, Title marked")
+        XCTAssertFalse(marked("Date Added"), "Date Added unmarked")
         steps.pickOption(id, label: "Date Added")
 
         steps.openFilterMenu(id)
-        let dateAdded = steps.option(id, label: "Date Added")
-        XCTAssertTrue(steps.option(id, label: "Clear").identifier.hasPrefix("\(id).option.0"), "Clear first once a sort is picked")
-        XCTAssertEqual(steps.option(id, label: "Ascending").identifier, "\(id).option.1", "Ascending after Clear, unmarked")
-        XCTAssertTrue(waitUntil(10) { dateAdded.identifier.hasSuffix(".selected") }, "Date Added marked: \(dateAdded.identifier)")
-        XCTAssertTrue(steps.option(id, label: "Descending").identifier.hasSuffix(".selected.arrow.down"), "Date Added from the unsorted state: its own direction, newest first")
-        XCTAssertFalse(steps.option(id, label: "Title").identifier.contains(".selected"), "Title unmarked")
+        _ = waitUntil(10) { steps.option(id, label: "Clear").exists }
+        XCTAssertEqual(position("Clear"), 0, "Clear first once a sort is picked")
+        XCTAssertEqual(position("Ascending"), 1, "Ascending after Clear")
+        XCTAssertFalse(marked("Ascending"), "Ascending unmarked")
+        XCTAssertTrue(waitUntil(10) { marked("Date Added") }, "Date Added marked")
+        XCTAssertTrue(marked("Descending", ".arrow.down"), "Date Added from the unsorted state: its own direction, newest first")
+        XCTAssertFalse(marked("Title"), "Title unmarked")
         // Lets the menu finish opening before the shot.
         sleep(1)
         shot("sort menu descending")
         steps.pickOption(id, label: "Ascending")
 
         steps.openFilterMenu(id)
-        XCTAssertTrue(waitUntil(10) { steps.option(id, label: "Ascending").identifier.hasSuffix(".selected.arrow.up") }, "Ascending marked")
-        XCTAssertFalse(steps.option(id, label: "Descending").identifier.contains(".selected"), "Descending unmarked")
-        XCTAssertTrue(dateAdded.identifier.hasSuffix(".selected"), "Date Added still marked")
+        XCTAssertTrue(waitUntil(10) { marked("Ascending", ".arrow.up") }, "Ascending marked")
+        XCTAssertFalse(marked("Descending"), "Descending unmarked")
+        XCTAssertTrue(marked("Date Added"), "Date Added still marked")
         // Lets the menu finish opening before the shot.
         sleep(1)
         shot("sort menu ascending")
@@ -319,19 +476,26 @@ final class LibraryOptionsTests: PlezyUITestCase {
         steps.openFilterMenu("libraries.sort")
         steps.pickOption("libraries.sort", label: "Date Added")
         #if os(iOS)
-        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
-        XCUIDevice.shared.orientation = .portrait
+        addTeardownBlock { self.turn(to: .portrait) }
+        turn(to: .portrait)
         // Lets the rotation finish; nothing signals its end.
         sleep(2)
         reachEverySort("portrait", then: false)
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         // Lets the rotation finish; nothing signals its end.
         sleep(2)
         reachEverySort("landscape", then: true)
         #else
         reachEverySort("window", then: true)
         #endif
-        XCTAssertTrue(waitUntil(10) { !element("libraries.sort").isSelected }, "Clear cleared the sort")
+        if steps.foldsOptions {
+            // A phone's sort is in its Sort & Filter menu: Clear shows there while a sort is picked.
+            steps.openFilterMenu("libraries.sort")
+            XCTAssertFalse(steps.option("libraries.sort", label: "Clear").exists, "Clear cleared the sort")
+            steps.dismissMenu()
+        } else {
+            XCTAssertTrue(waitUntil(10) { !element("libraries.sort").isSelected }, "Clear cleared the sort")
+        }
         shot("sort cleared")
     }
 
@@ -346,14 +510,20 @@ final class LibraryOptionsTests: PlezyUITestCase {
         let clear = steps.option("libraries.sort", label: "Clear")
         XCTAssertTrue(clear.exists && clear.isHittable, "Clear is in reach, first (\(name))")
         #if os(iOS)
-        let list = app.popovers.firstMatch
-        for _ in 0..<4 where !(random.exists && random.isHittable) { list.swipeUp(velocity: .slow) }
+        // A phone's: the Sort & Filter submenu's list, the one under its entries; else the sort's popover.
+        var list = app.popovers.firstMatch
+        if steps.foldsOptions, let entry = steps.submenuEntries().first?.frame {
+            let middle = CGPoint(x: entry.midX, y: entry.midY)
+            list = app.collectionViews.allElementsBoundByIndex.first { $0.frame.contains(middle) } ?? app.collectionViews.firstMatch
+        }
+        func drag(up: Bool) { up ? list.swipeUp(velocity: .slow) : list.swipeDown(velocity: .slow) }
+        for _ in 0..<4 where !(random.exists && random.isHittable) { drag(up: true) }
         #endif
         XCTAssertTrue(random.exists && random.isHittable, "Random is in reach (\(name))")
         shot("sort options end \(name)")
         if clears {
             #if os(iOS)
-            for _ in 0..<4 where !(clear.exists && clear.isHittable) { list.swipeDown(velocity: .slow) }
+            for _ in 0..<4 where !(clear.exists && clear.isHittable) { drag(up: false) }
             #endif
             steps.pickOption("libraries.sort", label: "Clear")
         } else {
@@ -398,11 +568,40 @@ final class LibraryOptionsTests: PlezyUITestCase {
     }
     #endif
 
+    // MARK: - Opening
+
+    /// With Settings' episode action Play, an episode picked in a show library grouped by Episodes plays, as one picked
+    /// anywhere else does, rather than opening its show.
+    func testAnEpisodeInTheGridFollowsTheEpisodeAction() throws {
+        launchDev(settings: ["episode_action=play"], arguments: ["--dev-server", try steps.libraryServer(), "--dev-open", "libraries"])
+        require("libraries.screen", timeout: 60, "Libraries")
+        steps.pickLibrary("Shows")
+        steps.openFilterMenu("libraries.grouping")
+        steps.pickOption("libraries.grouping", label: "Episodes")
+        // An episode's card is named by its show: Maestro Show's six episodes, where its show was one card.
+        let shows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND label == 'Maestro Show'"))
+        XCTAssertTrue(waitUntil(30) { shows.count > 1 }, "the Shows library's episodes")
+        let episode = shows.element(boundBy: 0)
+        // Lets the episodes' artwork load before the shot.
+        sleep(2)
+        shot("shows by episodes")
+        #if os(tvOS)
+        steps.tvFocus([(.down, 3)]) { steps.focusedCard(within: 1) != nil }
+        XCUIRemote.shared.press(.select)
+        #else
+        steps.press(episode)
+        #endif
+        // The player's state probe, there on every platform (the Mac's video is `player.video`, not `player.surface`).
+        XCTAssertTrue(element("player.state").exists(within: 30), "the episode plays")
+        XCTAssertFalse(element("detail.screen").exists, "no detail opens")
+        shot("episode playing")
+    }
+
     // MARK: - Filters
 
     #if os(tvOS)
-    /// On Apple TV the filters' menu applies each pick at once: a yes/no field's submenu picks Yes, a value
-    /// list's submenu stays open while a value is toggled, Clear all clears them both.
+    /// On Apple TV the filters' menu applies each pick at once: a yes/no field's submenu picks Yes; a value list opens
+    /// its page of values, whose picks apply as Menu closes it; Clear all clears them both.
     func testFilterMenuAppliesEachPick() throws {
         try launch()
         steps.pickLibrary("Movies")
@@ -422,19 +621,16 @@ final class LibraryOptionsTests: PlezyUITestCase {
 
         openFilters()
         steps.tvSelect(require("libraries.filter.genre", "the Genre field"))
-        let test = steps.option("libraries.filter.genre", label: "Test")
-        XCTAssertTrue(test.exists(within: 10), "the Genre submenu's Test")
+        let test = require("libraries.value.Test", "the Genre page's Test")
+        XCTAssertFalse(steps.option("libraries.filter.genre").exists, "the Genre field opens its page, not a submenu")
         steps.tvSelect(test)
-        XCTAssertTrue(waitUntil(10) { filtersLabel().contains("(2)") }, "Test applied at once: \(filtersLabel())")
-        XCTAssertTrue(waitUntil(5) { test.exists && test.identifier.contains(".selected") }, "the submenu stays open, Test checked")
-        // Lets the toggle's check draw before the shot.
+        XCTAssertTrue(waitUntil(5) { test.isSelected }, "Test checked on the page")
+        // Lets the check draw before the shot.
         sleep(1)
-        shot("genre toggled")
+        shot("genre page")
         XCUIRemote.shared.press(.menu)
-        // Paces the two Menu presses: the second is dropped while the submenu closes.
-        sleep(1)
-        XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(test.waitForNonExistence(timeout: 10), "Menu closes the menus")
+        XCTAssertTrue(test.waitForNonExistence(timeout: 10), "Menu closes the page")
+        XCTAssertTrue(waitUntil(10) { filtersLabel().contains("(2)") }, "Test applied as the page closed: \(filtersLabel())")
 
         openFilters()
         steps.tvSelect(require("libraries.filters.clear", "Clear all"))
@@ -490,8 +686,10 @@ final class LibraryOptionsTests: PlezyUITestCase {
 
     // MARK: - Alphabet
 
-    /// The alphabet index. iPhone, iPad, Apple TV: it sits in the grid's trailing margin, taking no
-    /// lane: the cards run to the screen's side (Apple TV: its safe area) and never under the index. The Mac: it sits a
+    /// The alphabet index. iPhone, Apple TV: it sits in the grid's trailing margin, taking no lane: the cards run to the
+    /// screen's side (Apple TV: its safe area; beside iOS 27.1's vertical bar, the iPhone Duo, up to the index, which
+    /// ends at the content's side by the bar's column) and never under the index. iPad: its margin, wider than the index, gives it
+    /// 8 pt from the cards and from the screen's side, the grid giving way. The Mac: it sits a
     /// whole side (24 pt) in from the window's edge and its bottom, clear of the rounded corner, the cards a side before
     /// it. iPhone and iPad: a drag down it ends on the letter under the finger. Mac: Down after a letter moves to the
     /// next one. Apple TV: Back from the index goes to the grid. iPhone, iPad and the Mac: a letter no title starts with
@@ -510,13 +708,19 @@ final class LibraryOptionsTests: PlezyUITestCase {
         XCTAssertGreaterThanOrEqual(window.maxX - index.maxX, 23, "the index a side in from the window's edge")
         XCTAssertGreaterThanOrEqual(window.maxY - index.maxY, 23, "the index a side above the window's bottom")
         XCTAssertGreaterThanOrEqual(index.minX - rowEnd, 23, "the cards a side before the index")
+        #elseif os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCTAssertGreaterThanOrEqual(index.minX - rowEnd, 7, "the cards 8 pt before the index")
+            XCTAssertLessThanOrEqual(index.minX - rowEnd, 10, "the cards run up to the index's 8 pt")
+            XCTAssertGreaterThanOrEqual(window.maxX - index.maxX, 7, "the index 8 pt in from the screen's side")
+        } else if besideVerticalBar.width < window.width {
+            XCTAssertLessThanOrEqual(index.minX - rowEnd, 1, "the cards run up to the index")
+            XCTAssertLessThanOrEqual(besideVerticalBar.maxX - index.maxX, 16, "the index ends by the vertical bar's column")
+        } else {
+            XCTAssertLessThanOrEqual(window.maxX - rowEnd, 26, "the cards run to the screen's side")
+        }
         #else
-        #if os(tvOS)
-        let margin: CGFloat = 80
-        #else
-        let margin: CGFloat = 24
-        #endif
-        XCTAssertLessThanOrEqual(window.maxX - rowEnd, margin + 2, "the cards run to the screen's side")
+        XCTAssertLessThanOrEqual(window.maxX - rowEnd, 82, "the cards run to the safe area's side")
         #endif
         shot("alphabet index in the margin")
         #if os(iOS)
@@ -582,11 +786,16 @@ final class LibraryOptionsTests: PlezyUITestCase {
     #if os(iOS)
     /// An index too short for a 20 pt row per letter (a landscape phone) draws some letters and a dot for each
     /// run between them, every row at least 20 pt; a drag ending in a run's row on one of its letters picks it, the row
-    /// showing it marked, no row moved; a tap on that row picks it again and clears it.
+    /// showing it marked, no row moved; a tap on that row picks it again and clears it. iPhone only: an iPad's index
+    /// has a row for every letter either way up (its landscape window is over 1000 pt tall), so there the test would
+    /// only turn the iPad to find nothing to drag.
     func testAShortIndexReachesTheLettersItDoesNotDraw() throws {
+        guard UIDevice.current.userInterfaceIdiom == .phone else {
+            throw XCTSkip("an iPad's index has a row for every letter")
+        }
         try launch()
-        XCUIDevice.shared.orientation = .landscapeLeft
-        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        turn(to: .landscapeLeft)
+        addTeardownBlock { self.turn(to: .portrait) }
         steps.pickLibrary("Movies")
         require("libraries.grid", timeout: 30, "the Browse grid")
         require("libraries.alpha.Z", timeout: 20, "the index's Z")
@@ -659,6 +868,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
         // Lets the grid's artwork load before the shot; nothing signals it.
         sleep(2)
         shot("movies browse")
+        let type = typeControl
         steps.openFilterMenu("libraries.grouping")
         steps.pickOption("libraries.grouping", label: "Folders")
         require("libraries.folders", timeout: 30, "Movies' folder tree")
@@ -687,7 +897,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
         requireViewMenuAndType("a folder open")
         steps.showLibraryTab("collections")
         XCTAssertTrue(waitUntil(20) { viewMenuNames("Collections") }, "the view menu shows Collections")
-        XCTAssertTrue(element("libraries.grouping").waitForNonExistence(timeout: 20), "the type leaves with Browse")
+        XCTAssertTrue(element(type).waitForNonExistence(timeout: 20), "the type leaves with Browse")
         shot("collections from folders")
         steps.showLibraryTab("browse")
         XCTAssertTrue(waitUntil(20) { viewMenuNames("Browse") }, "the view menu shows Browse again")
@@ -702,10 +912,13 @@ final class LibraryOptionsTests: PlezyUITestCase {
         return menu.label.contains(view) || menu.title.contains(view)
     }
 
+    /// The header row's type: on a phone its Sort & Filter menu, which holds it.
+    private var typeControl: String { steps.foldsOptions ? "libraries.options" : "libraries.grouping" }
+
     /// The header row holds the view menu and the type, each drawn (but on Apple TV, where focus reaches them) where it
     /// can be pressed.
     private func requireViewMenuAndType(_ when: String) {
-        for id in ["libraries.view", "libraries.grouping"] {
+        for id in ["libraries.view", typeControl] {
             let control = element(id)
             #if os(tvOS)
             let shown = { control.exists && !control.frame.isEmpty }
@@ -762,6 +975,33 @@ final class LibraryOptionsTests: PlezyUITestCase {
         XCTAssertFalse(element("\(row.identifier).scan").exists, "no admin actions")
         steps.dismissMenu()
     }
+
+    #if os(macOS)
+    /// Manage libraries' list reorders by a drag on the Mac, whose form has no drag of its own: the first library's
+    /// handle dragged onto the second library's row puts it in the second place, and the second library moves up to the
+    /// first.
+    func testDragReordersLibraries() throws {
+        try launch()
+        steps.openManageLibraries()
+        let first = element("settings.libraries.row.0")
+        let second = element("settings.libraries.row.1")
+        XCTAssertTrue(second.exists(within: 20), "two libraries")
+        let names = (first.label, second.label)
+        let handle = require("settings.libraries.row.0.handle", timeout: 5, "the first library's drag handle")
+        let onto = element("settings.page.manage_libraries").staticTexts[names.1].firstMatch
+        XCTAssertTrue(onto.exists, "the second library's name")
+        // Lets the page finish pushing in before the shot.
+        sleep(1)
+        shot("manage libraries before the drag")
+        handle.click(forDuration: 0.5, thenDragTo: onto, withVelocity: .slow, thenHoldForDuration: 0.5)
+        let moved = waitUntil(10) { self.element("settings.libraries.row.0").label == names.1 }
+        // The rows' move animation.
+        sleep(1)
+        shot("manage libraries after the drag")
+        XCTAssertTrue(moved, "\(names.1) first after the drag, not \(element("settings.libraries.row.0").label)")
+        XCTAssertEqual(element("settings.libraries.row.1").label, names.0, "\(names.0) second after the drag")
+    }
+    #endif
 
     #if os(macOS) || os(tvOS)
     /// A collection's page names itself in its heading; the window's toolbar (Apple TV's bar) shows no second title.
@@ -963,7 +1203,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
 
     /// The Filters capsule's label ("Filters: Filters (1)").
     private func filtersLabel() -> String {
-        element("libraries.filters").label
+        steps.headerLabel("libraries.filters")
     }
 
     /// Whether the card first in the grid is `title`'s.
@@ -991,11 +1231,14 @@ final class LibraryOptionsTests: PlezyUITestCase {
             .firstMatch
     }
 
-    /// The row's context menu: a long press, a right click, a held Select.
+    /// The row's context menu: a long press, a right click, a held Select. On iPhone and iPad XCTest stops waiting for
+    /// the app's animations first: the press lifts the row for the list's drag, and the lift's animator stays paused
+    /// under the menu (`waitForAnimations`).
     private func openRowMenu(_ row: XCUIElement) {
         #if os(macOS)
         row.rightClick()
         #elseif os(iOS)
+        waitForAnimations(false)
         row.press(forDuration: 1.0)
         #else
         steps.tvFocus([(.down, 12), (.up, 12)]) { steps.hasFocus(row) }
@@ -1018,6 +1261,18 @@ final class LibraryOptionsTests: PlezyUITestCase {
         let screen = element("libraries.screen")
         screen.coordinate(withNormalizedOffset: CGVector(dx: start, dy: 0.6))
             .press(forDuration: 0.05, thenDragTo: screen.coordinate(withNormalizedOffset: CGVector(dx: end, dy: 0.6)))
+    }
+
+    /// The pager's place as its probe (`libraries.pager`) reads: its offset across, its page's width, and the farthest a
+    /// touch has moved it from a page.
+    private func pagerPlace() -> (offset: CGFloat, width: CGFloat, drift: CGFloat) {
+        let label = require("libraries.pager", "the pager's probe").label
+        var values: [String: CGFloat] = [:]
+        for part in label.split(separator: ";") {
+            let pair = part.split(separator: "=").map { $0.trimmingCharacters(in: .whitespaces) }
+            if pair.count == 2, let value = Double(pair[1]) { values[pair[0]] = CGFloat(value) }
+        }
+        return (values["offset"] ?? .nan, values["width"] ?? .nan, values["drift"] ?? .nan)
     }
 
     /// A pull down from the content, far past the refresh threshold, let go at once.

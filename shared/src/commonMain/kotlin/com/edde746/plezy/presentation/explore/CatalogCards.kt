@@ -153,7 +153,7 @@ fun catalogMetadataLine(item: MediaItem, catalog: CatalogItem): String {
     return parts.joinToString(" • ")
 }
 
-/** "Ep 5 in 2d 3h", or "Next in 2d 3h" without an episode number. */
+/** "Ep 5 in 2 d 3 h", or "Next in 2 d 3 h" without an episode number ([formatDurationTextual]: its two largest units). */
 private fun nextEpisodeLabel(next: CatalogNextEpisode, now: Instant): String {
     val duration = formatDurationTextual(next.timeUntil(now))
     return next.episode?.let { T.explore.badge.nextEpisodeIn(it.toString(), duration) } ?: T.explore.badge.nextAiringIn(duration)

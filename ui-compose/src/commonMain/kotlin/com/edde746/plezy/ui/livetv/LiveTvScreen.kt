@@ -45,6 +45,7 @@ import com.edde746.plezy.presentation.livetv.LiveTvScreenFocus
 import com.edde746.plezy.presentation.livetv.LiveTvStore
 import com.edde746.plezy.presentation.livetv.LiveTvTab
 import com.edde746.plezy.presentation.livetv.LiveTvUiState
+import com.edde746.plezy.presentation.livetv.guide.GuideTimeNavItem
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.ui.components.ButtonStyle
 import com.edde746.plezy.ui.components.EmptyState
@@ -54,6 +55,7 @@ import com.edde746.plezy.ui.components.FilterChip
 import com.edde746.plezy.ui.components.FittingRow
 import com.edde746.plezy.ui.components.HeaderAction
 import com.edde746.plezy.ui.components.HeaderScaffold
+import com.edde746.plezy.ui.components.compactFilterRow
 import com.edde746.plezy.ui.components.LoadingState
 import com.edde746.plezy.ui.components.MenuChip
 import com.edde746.plezy.ui.components.MenuChoice
@@ -69,13 +71,17 @@ import com.edde746.plezy.ui.theme.LocalPlezyDimens
 
 /**
  * Live TV: its header row ([HeaderScaffold]): the tab chips (Guide, What's On, Scheduled), or where they don't fit
- * (phones) one dropdown chip of them, and the selected tab's actions (search, the favourites filter, reorder favourites,
- * re-evaluate rules, refresh) at its end; under it the selected tab. A spinner while the channels load, the error with
- * Retry, "No channels" without channels or recordings, and in the Guide the favourites' empty state. Over it the guide
- * search, reorder favourites, a program's details and the snackbar. Focus goes where the store says (the chips, the
- * actions, the tab's content, the side navigation); without a side navigation, focus coming in from outside (a phone's
- * first key after a touch) goes into the tab. Harness names `liveTv.tab.<guide|whatsOn|recordings>`,
- * `liveTv.view`, `liveTv.action.<search|favorites|reorder|rules|refresh>`, `liveTv.showAll`, `liveTv.message`.
+ * (phones) one dropdown chip of them, beside them the Guide's time choices (◀, the day, ▶) while the Guide shows, and the
+ * selected tab's actions (search, the favourites filter, reorder favourites, re-evaluate rules, refresh) at its end;
+ * under it the selected tab. On a phone's narrow window, where the row has no room for the time choices, the Guide
+ * shows them on a line of their own above the channels, so the row stays as it is whichever tab shows. A spinner while
+ * the channels load, the error with Retry, "No channels" without channels or recordings, and in the Guide the
+ * favourites' empty state. Over it the guide search, reorder favourites, a program's details and the snackbar. Focus
+ * goes where the store says (the chips, the actions, the tab's content, the side navigation); with the time choices in
+ * the row, Right from the last chip and Left from the first action reach them; without a side navigation, focus coming
+ * in from outside (a phone's first key after a touch) goes into the tab. Harness names
+ * `liveTv.tab.<guide|whatsOn|recordings>`, `liveTv.view`, `liveTv.action.<search|favorites|reorder|rules|refresh>`,
+ * `liveTv.showAll`, `liveTv.message`.
  */
 @Composable
 fun LiveTvScreen(app: AppSession, modifier: Modifier = Modifier) {
@@ -106,7 +112,7 @@ fun LiveTvScreen(app: AppSession, modifier: Modifier = Modifier) {
     }
 
     // Focus coming into the screen without a side navigation to come from (a phone's first key after a touch, Up from
-    // its bottom bar) goes into the shown tab, as the store's Down from the header row does: not to the row's Back.
+    // its bottom bar) goes into the shown tab, as the store's Down from the header row does.
     val side = LocalSideNavigation.current != null
     val enterTab = Modifier.focusProperties {
         onEnter = {
@@ -125,18 +131,24 @@ fun LiveTvScreen(app: AppSession, modifier: Modifier = Modifier) {
         // chips (or, where they don't fit, the tab's dropdown chip) and the tab's actions at the row's end; the title in
         // the chips' place when there are no tabs to show (a failure, no channels).
         val tabs = ui.body == LiveTvBody.Tabs || ui.body == LiveTvBody.Loading
+        val timeInRow = !compactFilterRow()
+        val guideShown = ui.body == LiveTvBody.Tabs && ui.selectedTab == LiveTvTab.GUIDE && ui.guideEmpty == null && ui.favoritesEmpty == null
+        val timeBeside = timeInRow && guideShown
+        val guide = stores.guide
         HeaderScaffold(
             filters = { padding, measuring ->
                 if (tabs) {
-                    TabChips(ui, store, tabFocus, Modifier.padding(padding), measuring)
+                    Row(Modifier.padding(padding), horizontalArrangement = Arrangement.spacedBy(FILTER_GAP), verticalAlignment = Alignment.CenterVertically) {
+                        TabChips(ui, store, tabFocus, Modifier, measuring, toTime = if (timeBeside) ({ guide.focusTimeNav(GuideTimeNavItem.EARLIER) }) else null)
+                        // Measured whatever the tab, so the chips and the dropdown don't trade places as the tab changes.
+                        if (timeBeside || (measuring && timeInRow)) GuideTimeChoices(guide)
+                    }
                 } else {
                     Text(ui.title, Modifier.padding(padding), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
-            fitted = if (tabs) ({ padding -> TabMenu(ui, store, tabFocus, Modifier.padding(padding)) }) else null,
-            actions = { Actions(ui.actions, store, actionsFocus) },
-            // Live TV is pushed over Home.
-            onBack = { app.navigator.back() },
+            fitted = if (tabs) ({ padding -> TabMenu(ui, store, tabFocus, Modifier.padding(padding), time = if (timeBeside) ({ GuideTimeChoices(guide) }) else null) }) else null,
+            actions = { Actions(ui.actions, store, actionsFocus, fromTime = if (timeBeside) ({ guide.focusTimeNav(GuideTimeNavItem.LATER) }) else null) },
         ) {
             when (val body = ui.body) {
                 LiveTvBody.Loading -> LoadingState()
@@ -161,10 +173,11 @@ fun LiveTvScreen(app: AppSession, modifier: Modifier = Modifier) {
                             }
                         } else {
                             GuideTab(
-                                stores.guide,
+                                guide,
                                 logo = { artwork(it.serverId, it.thumb, ImageKind.THUMB) },
                                 thumb = { artwork(it.serverId, it.thumb, ImageKind.THUMB) },
                                 focusRequester = guideFocus,
+                                timeChoicesBeside = if (timeInRow) ({ left -> if (left) store.focusTabBar() else store.focusActions() }) else null,
                             )
                         }
                     }
@@ -224,10 +237,11 @@ internal fun AppSession.liveTvArtwork(serverId: String?, path: String?, kind: Im
 /**
  * The tab chips, the selected one filled. With a remote or the keyboard Left and Right select the chip they move to (as
  * the tabs' strip does on TV; focus arriving any other way selects nothing), Down goes into the tab, Up (from any chip)
- * and Right from the last chip to the actions. [measuring]: composed to be measured only ([HeaderScaffold]).
+ * to the actions, Right from the last chip to the time choices beside them ([toTime]), else to the actions. [measuring]:
+ * composed to be measured only ([HeaderScaffold]).
  */
 @Composable
-private fun TabChips(ui: LiveTvUiState, store: LiveTvStore, selectedFocus: FocusRequester, modifier: Modifier, measuring: Boolean) {
+private fun TabChips(ui: LiveTvUiState, store: LiveTvStore, selectedFocus: FocusRequester, modifier: Modifier, measuring: Boolean, toTime: (() -> Unit)?) {
     Row(
         if (measuring) modifier else modifier.onKeyEvent { event -> tabBarKey(event, store) },
         horizontalArrangement = Arrangement.spacedBy(FILTER_GAP),
@@ -247,7 +261,7 @@ private fun TabChips(ui: LiveTvUiState, store: LiveTvStore, selectedFocus: Focus
                         .onKeyEvent { event ->
                             if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                             if (event.key == Key.DirectionRight && last) {
-                                store.focusActions()
+                                if (toTime != null) toTime() else store.focusActions()
                                 return@onKeyEvent true
                             }
                             if (event.key == Key.DirectionRight) store.selectTab(ui.tabs[index + 1].tab)
@@ -264,11 +278,11 @@ private fun TabChips(ui: LiveTvUiState, store: LiveTvStore, selectedFocus: Focus
 }
 
 /**
- * The tabs as one dropdown chip naming the selected one, where the chips don't fit (phones); Down goes into the tab, Up
- * to the actions. Harness name `liveTv.view`.
+ * The tabs as one dropdown chip naming the selected one, where the chips don't fit (phones), and the Guide's [time]
+ * choices beside it where the row holds them; Down goes into the tab, Up to the actions. Harness name `liveTv.view`.
  */
 @Composable
-private fun TabMenu(ui: LiveTvUiState, store: LiveTvStore, selectedFocus: FocusRequester, modifier: Modifier) {
+private fun TabMenu(ui: LiveTvUiState, store: LiveTvStore, selectedFocus: FocusRequester, modifier: Modifier, time: (@Composable () -> Unit)?) {
     val selected = ui.tabs.firstOrNull { it.tab == ui.selectedTab } ?: return
     FittingRow(modifier.onKeyEvent { event -> tabBarKey(event, store) }) {
         MenuChip(
@@ -278,6 +292,7 @@ private fun TabMenu(ui: LiveTvUiState, store: LiveTvStore, selectedFocus: FocusR
             probe = "liveTv.view",
             modifier = Modifier.focusRequester(selectedFocus),
         )
+        time?.invoke()
     }
 }
 
@@ -299,9 +314,12 @@ private val LiveTvTab.probe: String
         LiveTvTab.RECORDINGS -> "recordings"
     }
 
-/** The selected tab's actions, at the header row's end; Down from them goes into the tab. */
+/**
+ * The selected tab's actions, at the header row's end; Down from them goes into the tab, Left from the first to the
+ * time choices beside the tab chips ([fromTime]) where the row holds them.
+ */
 @Composable
-private fun Actions(actions: List<LiveTvActionUi>, store: LiveTvStore, firstFocus: FocusRequester) {
+private fun Actions(actions: List<LiveTvActionUi>, store: LiveTvStore, firstFocus: FocusRequester, fromTime: (() -> Unit)?) {
     Row(
         Modifier.onKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown || event.key != Key.DirectionDown || store.state.value.body != LiveTvBody.Tabs) return@onKeyEvent false
@@ -323,7 +341,15 @@ private fun Actions(actions: List<LiveTvActionUi>, store: LiveTvStore, firstFocu
                 action.label,
                 { store.perform(action.action) },
                 "liveTv.action.$probe",
-                if (index == 0) Modifier.focusRequester(firstFocus) else Modifier,
+                if (index == 0) {
+                    Modifier.focusRequester(firstFocus).onKeyEvent { event ->
+                        if (fromTime == null || event.type != KeyEventType.KeyDown || event.key != Key.DirectionLeft) return@onKeyEvent false
+                        fromTime()
+                        true
+                    }
+                } else {
+                    Modifier
+                },
                 selected = if (action.action == LiveTvAction.FAVORITES_FILTER) action.active else null,
             )
         }

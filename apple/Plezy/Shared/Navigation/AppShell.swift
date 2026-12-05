@@ -9,16 +9,18 @@ import PlezyKit
 /// which its tab shows in a `NavigationStack` and keeps while another tab shows:
 ///
 /// - iPhone: the tab bar, which names the destination: its screen shows no navigation bar (`destinationChrome`). From
-///   iOS 26 Search is the round button at the bar's trailing end (`searchRole`). While the destinations outnumber the
-///   bar's five tabs (Explore shown), Downloads and Settings leave the bar for its More tab, whose pick opens their menu
-///   (`MoreMenu`); the one picked there shows in More's tab, More selected (`moreHeld`). More picked again opens the
-///   menu again, where the shown destination picked again goes back to its root, as a selected tab picked again does.
+///   iOS 26 Search is the round button at the bar's trailing end (`searchRole`). The bar's last tab is the running
+///   profile's (its avatar and name, `profileTabLabel`), whose pick opens the profile menu rather than a screen
+///   (`ProfileTabMenu`, `profileMenu`): the destinations the bar leaves to it (Settings, and Downloads while Explore
+///   shows), the profiles and Log out. The one picked there shows in the profile's tab, which shows selected
+///   (`profileHeld`); picked again it opens the menu again, where the shown destination picked again goes back to its
+///   root, as a selected tab picked again does.
 /// - iPad: the floating tab bar, which opens into a sidebar listing the destinations, then the libraries of Libraries
 ///   (the visible ones, then Hidden libraries) and at its bottom the running profile (`SidebarBarProfile`). With Always
 ///   Keep Sidebar Open the sidebar shows from the start and stays where it fits beside the screen (`keepsSidebarShown`).
 /// - Mac: the window's sidebar (`NavigationSplitView`, `Sidebar`) with the destinations, the libraries and the running
-///   profile at its bottom, which Always Keep Sidebar Open keeps shown; the toolbar is compact (the window's
-///   `unifiedCompact` style) and holds navigation only.
+///   profile at its bottom, whose menu holds Settings (no row of its own), which Always Keep Sidebar Open keeps shown;
+///   the toolbar is compact (the window's `unifiedCompact` style) and holds navigation only.
 /// - Apple TV: the top tab bar.
 ///
 /// A stack with no top-level destination (the sign-in, the required profile picker, a `--dev-open` start on another
@@ -72,8 +74,10 @@ struct AppShell: View {
     #if os(iOS)
     /// The tabs show as iPad's sidebar (not as a tab bar).
     @State private var sidebarShown = false
-    /// The picks of iPhone's More tab, each of which opens its menu (`MoreMenu`).
-    @State private var moreRequest = 0
+    /// The picks of iPhone's profile tab, each of which opens its menu (`ProfileTabMenu`).
+    @State private var profileMenuRequest = 0
+    /// iPhone's profile tab's image: the running profile's avatar.
+    @State private var tabAvatar = TabProfileAvatar()
     #endif
     #if os(tvOS)
     /// The Now Playing tab is the selected one.
@@ -214,9 +218,11 @@ struct AppShell: View {
             .modifier(LibrarySelectionWatch(libraries: libraries) { pickedTab = nil })
             .onChange(of: highlightedTab(shell, screens: screens)) { pickedTab = nil }
             #if !os(tvOS)
-            // The menus' destinations (`AppCommands`), but while the player is up.
+            // The menus' destinations (`AppCommands`), but while the player is up. The Mac's View menu lists the
+            // sidebar's rows, Search aside (its own item, ⌘F, focuses the field): no Libraries, whose libraries are the
+            // sidebar's rows, and no Settings, the app menu's.
             .focusedSceneValue(\.destinationPicker, playerShown ? nil : DestinationPicker(
-                session: app.session, destinations: shell.destinations, language: InterfaceLocale.shared.tag.value as String,
+                session: app.session, destinations: menuDestinations(shell), language: InterfaceLocale.shared.tag.value as String,
                 tv: appearance.tv
             ))
             #endif
@@ -311,6 +317,16 @@ struct AppShell: View {
     }
 
     #if !os(tvOS)
+    /// The destinations the menus list (`AppCommands`): the Mac's View menu its sidebar's rows (`Sidebar.rows`) but
+    /// Search, which has its own item; iPad's all of them.
+    private func menuDestinations(_ shell: ShellUiState) -> [TopLevelDestination] {
+        #if os(macOS)
+        Sidebar.rows(shell.destinations, librariesListed: libraries != nil).filter { $0 != .search }
+        #else
+        shell.destinations
+        #endif
+    }
+
     /// The sidebar (`Sidebar`) beside the shown destination's stack: the Mac, and iPad before iOS 18. With Always Keep
     /// Sidebar Open the sidebar stays shown: no toggle, and a collapse (View → Hide Sidebar, the divider dragged) is
     /// undone at once. On the Mac the music's playback bar floats over the detail and its side panel opens beside it
@@ -359,13 +375,15 @@ struct AppShell: View {
         }
     }
 
-    /// iPhone's tab bar before iOS 18: Search a tab like the others, More's menu as from iOS 18 (`moreHeld`).
+    /// iPhone's tab bar before iOS 18: Search a tab like the others, the profile's tab as from iOS 18 (`profileHeld`).
     private func legacyTabs(shell: ShellUiState, screens: [any Route]) -> some View {
-        let held = moreHeld(shell)
-        return TabView(selection: selectionBinding(shell, screens: screens)) {
+        let held = profileHeld(shell)
+        let sidebarOnly = sidebarOnly(shell)
+        let selection = selectionBinding(shell, screens: screens)
+        return TabView(selection: selection) {
             ForEach(shell.destinations.filter { !held.contains($0) }, id: \.self) { destination in
                 tabScreen(destination, shell: shell, screens: screens)
-                    .modifier(moreMenu(held, shell: shell))
+                    .modifier(profileMenu(held, shell: shell))
                     .tabItem {
                         Label(destination.label, systemImage: destination.systemImage)
                             .accessibilityIdentifier(destination.accessibilityId)
@@ -373,31 +391,91 @@ struct AppShell: View {
                     .tag(ShellTab.destination(destination))
             }
             if let first = held.first {
-                tabScreen(held.contains(shell.selected) ? shell.selected : first, shell: shell, screens: screens, tab: .more)
-                    .modifier(moreMenu(held, shell: shell))
+                tabScreen(held.contains(shell.selected) ? shell.selected : first, shell: shell, screens: screens, tab: .profile)
+                    .modifier(profileMenu(held, shell: shell))
                     .tabItem {
-                        Label(T.shared.navigation.more, systemImage: "ellipsis")
-                            .accessibilityIdentifier("nav.more")
+                        profileTabLabel(selected: selection.wrappedValue == .profile)
+                            .accessibilityLabel(T.shared.navigation.profileMenu(name: profileTitle))
+                            .accessibilityIdentifier("nav.profile")
                     }
-                    .tag(ShellTab.more)
+                    .tag(ShellTab.profile)
             }
+        }
+        .task(id: app.userMenu.state.active?.avatarUrl) { await tabAvatar.load(app.userMenu.state.active?.avatarUrl) }
+    }
+
+    /// The profile tab's title: the running profile's name (Profiles without one).
+    private var profileTitle: String { app.userMenu.state.active?.name ?? T.shared.profiles.sectionTitle }
+
+    /// The profile tab's label: the running profile's name over its avatar (`TabProfileAvatar`, ringed while
+    /// `selected`), the person symbol without a profile.
+    @ViewBuilder
+    private func profileTabLabel(selected: Bool) -> some View {
+        if let active = app.userMenu.state.active,
+           let image = tabAvatar.image(name: active.name, url: active.avatarUrl, selected: selected, tint: Palette.primary, scale: displayScale) {
+            Label {
+                Text(active.name)
+            } icon: {
+                Image(uiImage: image)
+            }
+        } else {
+            Label(profileTitle, systemImage: "person.crop.circle")
         }
     }
 
-    /// More's menu on a tab's screen: the destinations `held` under More, the shown one checked; a pick shows it.
-    private func moreMenu(_ held: [TopLevelDestination], shell: ShellUiState) -> MoreMenu {
-        MoreMenu(destinations: held, shown: shell.selected, request: moreRequest) { app.session.shell.select(destination: $0) }
+    /// The profile menu on a tab's screen (`ProfileTabMenu`), one list: the destinations `held` but Settings (the shown
+    /// one checked; a pick shows it), Settings, the other profiles (a lock where a PIN guards one) with Manage profiles,
+    /// and Log out (`UserMenuStore`, which asks first). None while the bar has no profile tab.
+    private func profileMenu(_ held: [TopLevelDestination], shell: ShellUiState) -> ProfileTabMenu {
+        guard !held.isEmpty else { return ProfileTabMenu(menu: nil, title: profileTitle, request: profileMenuRequest) }
+        let state = app.userMenu.state
+        let store = app.session.userMenu
+        let shown = shell.selected
+        let destinations = held.filter { $0 != .settings }.map { destination in
+            UIAction(title: destination.label, image: UIImage(systemName: destination.systemImage), state: destination == shown ? .on : .off) { _ in
+                app.session.shell.select(destination: destination)
+            }
+        }
+        func entry(_ action: UserMenuAction) -> UIAction {
+            UIAction(
+                title: action.label,
+                image: UIImage(systemName: ProfileHeader.entry(action).symbol),
+                attributes: action == .logout ? .destructive : [],
+                state: action == .settings && shown == .settings ? .on : .off
+            ) { _ in store.act(action: action) }
+        }
+        let profiles = state.profiles.map { profile in
+            UIAction(title: profile.name, image: UIImage(systemName: profile.locked ? "lock.fill" : "person.crop.circle")) { _ in
+                store.switchTo(id: profile.id)
+            }
+        }
+        // One list without dividers in the store's order (Settings, the profiles, Manage profiles, Log out): the menu
+        // is short.
+        let entries = destinations + state.leadingActions.map(entry) + profiles + state.trailingActions.map(entry)
+        return ProfileTabMenu(menu: UIMenu(children: entries), title: profileTitle, request: profileMenuRequest)
     }
     #endif
 
-    /// The destinations iPhone's tab bar leaves to its More tab (`NavigationTabs.moreHeld`: Downloads and Settings while
-    /// Explore shows), as past the five tabs UIKit's compact tab bar holds, Search's among them, it makes a More list of
-    /// its own. From iOS 17.4, which opens a menu from code (`MoreMenu`); before it that list holds the rest. None on
-    /// iPad, the Mac and Apple TV.
-    private func moreHeld(_ shell: ShellUiState) -> [TopLevelDestination] {
+    /// The destinations iPhone's tab bar leaves to its last tab, the running profile's, whose menu holds them
+    /// (`NavigationTabs.profileMenuHeld`: Settings, then Downloads and Explore past four others). From iOS 17.4, which opens a menu
+    /// from code (`ProfileTabMenu`); before it none: Settings keeps its tab, and past five tabs UIKit's compact tab bar
+    /// makes a More list of its own. None on iPad, the Mac and Apple TV.
+    private func profileHeld(_ shell: ShellUiState) -> [TopLevelDestination] {
         #if os(iOS)
         guard #available(iOS 17.4, *), UIDevice.current.userInterfaceIdiom == .phone else { return [] }
-        return NavigationTabs.shared.moreHeld(visible: shell.destinations)
+        return NavigationTabs.shared.profileMenuHeld(visible: shell.destinations)
+        #else
+        return []
+        #endif
+    }
+
+    /// The destinations iPad's floating tab bar leaves to its sidebar, as iPhone's leaves them to the profile's menu
+    /// (`NavigationTabs.profileMenuHeld` but Settings: Downloads, then Explore, past four others), so the bar's tabs fit
+    /// it unpaged. None elsewhere.
+    private func sidebarOnly(_ shell: ShellUiState) -> [TopLevelDestination] {
+        #if os(iOS)
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return [] }
+        return NavigationTabs.shared.profileMenuHeld(visible: shell.destinations).filter { $0 != .settings }
         #else
         return []
         #endif
@@ -405,8 +483,9 @@ struct AppShell: View {
 
     #if !os(macOS)
     /// The destinations as the system's tabs, a `Tab` carrying its accessibility identifier to the bar's button
-    /// (`nav.home`). iPad's sidebar adds the libraries, which the bars leave out. On iPhone Search is the round button
-    /// apart from the others (`searchRole`), and More holds what the bar leaves to it (`moreHeld`).
+    /// (`nav.home`). iPad's sidebar adds the libraries, which the bars leave out, and the destinations its bar has no
+    /// room for (`sidebarOnly`). On iPhone Search is the round button apart from the others (`searchRole`), declared last
+    /// (`destinationTab`), and the profile's tab ends the bar's others (`profileHeld`).
     @available(iOS 18, *)
     private func tabs(shell: ShellUiState, screens: [any Route]) -> some View {
         // In iPad's sidebar the row the screen on top belongs to is the selected tab: its tab shows the shown stack.
@@ -416,26 +495,31 @@ struct AppShell: View {
         let host: ShellTab? = nil
         #endif
         let searchRole = Self.searchRole
-        let held = moreHeld(shell)
-        return TabView(selection: selectionBinding(shell, screens: screens)) {
-            ForEach(shell.destinations.filter { !held.contains($0) }, id: \.self) { destination in
-                Tab(value: ShellTab.destination(destination), role: destination == .search ? searchRole : nil) {
-                    tabPage(destination, shell: shell, screens: screens, host: host, tab: .destination(destination), held: held)
-                } label: {
-                    Label(destination.label, systemImage: destination.systemImage)
-                }
-                .accessibilityIdentifier(destination.accessibilityId)
+        let held = profileHeld(shell)
+        let sidebarOnly = sidebarOnly(shell)
+        let selection = selectionBinding(shell, screens: screens)
+        // The search role's tab is declared last (`destinationTab`).
+        let searchLast = searchRole != nil && shell.destinations.contains(.search) && !held.contains(.search)
+        return TabView(selection: selection) {
+            ForEach(shell.destinations.filter { !held.contains($0) && !(searchLast && $0 == .search) }, id: \.self) { destination in
+                destinationTab(destination, role: nil, shell: shell, screens: screens, host: host, held: held, sidebarOnly: sidebarOnly)
             }
             #if os(iOS)
             if let first = held.first {
-                Tab(value: ShellTab.more) {
-                    tabPage(held.contains(shell.selected) ? shell.selected : first, shell: shell, screens: screens, host: host, tab: .more, held: held)
+                Tab(value: ShellTab.profile) {
+                    tabPage(held.contains(shell.selected) ? shell.selected : first, shell: shell, screens: screens, host: host, tab: .profile, held: held)
                 } label: {
-                    Label(T.shared.navigation.more, systemImage: "ellipsis")
+                    profileTabLabel(selected: selection.wrappedValue == .profile)
                 }
-                .accessibilityIdentifier("nav.more")
+                .accessibilityIdentifier("nav.profile")
+                .accessibilityLabel(Text(T.shared.navigation.profileMenu(name: profileTitle)))
             }
-            // iPad's sidebar alone: on iPhone the tabs past the bar's five went under a More tab.
+            #endif
+            if searchLast {
+                destinationTab(.search, role: searchRole, shell: shell, screens: screens, host: host, held: held, sidebarOnly: sidebarOnly)
+            }
+            #if os(iOS)
+            // iPad's sidebar alone: iPhone's bar leaves what it has no place for to the profile's tab.
             if let libraries, shell.destinations.contains(.libraries), UIDevice.current.userInterfaceIdiom == .pad {
                 librarySections(libraries.state.state, shell: shell, screens: screens, host: host)
             }
@@ -468,6 +552,10 @@ struct AppShell: View {
         .tabViewSidebarBottomBar { SidebarBarProfile(app: app) }
         // The mini-player over the tab bar while music plays.
         .musicMiniPlayerAccessory(music, cast: app.cast)
+        // iPhone: Search's tab is the system's search field, docked in the bar; beside the vertical bar Search's page
+        // holds it (`PageSearchField`).
+        .modifier(TabBarSearch(app: app, selected: shell.selected == .search))
+        .task(id: app.userMenu.state.active?.avatarUrl) { await tabAvatar.load(app.userMenu.state.active?.avatarUrl) }
         .tint(sidebarShown ? Palette.onSurfaceVariant : Palette.primary)
         // Made anew when the destinations change (online again, Explore turned on): the bar's buttons for tabs added
         // to a shown tab view carry no accessibility identifiers.
@@ -479,7 +567,7 @@ struct AppShell: View {
     }
 
     /// A tab's screen (`tabScreen`) with what each tab's carries on iOS: the bar's placement, the bar's buttons'
-    /// identifiers (More's too), the kept sidebar and More's menu (`held`, `moreHeld`).
+    /// identifiers (the profile tab's while there is one, `held`), the kept sidebar and the profile menu.
     @available(iOS 18, *)
     private func tabPage(
         _ destination: TopLevelDestination, shell: ShellUiState, screens: [any Route], host: ShellTab?, tab: ShellTab,
@@ -487,27 +575,25 @@ struct AppShell: View {
     ) -> some View {
         #if os(iOS)
         var ids = Dictionary(shell.destinations.map { ($0.label, $0.accessibilityId) }) { first, _ in first }
-        if !held.isEmpty { ids[T.shared.navigation.more] = "nav.more" }
+        if !held.isEmpty { ids[profileTitle] = "nav.profile" }
         return tabScreen(destination, shell: shell, screens: screens, host: host, tab: tab)
             .modifier(TabBarPlacementReader { sidebarShown = $0 == .sidebar })
             .tabBarIdentifiers(ids)
             .keepsSidebarShown(app.appearance.state.alwaysKeepSidebarOpen, shown: sidebarShown)
-            .modifier(moreMenu(held, shell: shell))
+            .modifier(profileMenu(held, shell: shell))
         #else
         return tabScreen(destination, shell: shell, screens: screens, host: host, tab: tab)
         #endif
     }
 
-    /// The role of Search's tab: on iPhone the round button at the tab bar's trailing end, apart from the other tabs.
-    /// iOS 26 draws the search tab so; iOS 27 only the prominent tab, and a search tab only while the system's search
-    /// field docks in the bar as it shows (`tabViewSearchActivation`), a second field beside Search's own. Before iOS 26
-    /// the search tab is a tab like the others. None on iPad, whose sidebar keeps Search in the destinations' order, nor
-    /// on Apple TV.
+    /// The role of Search's tab: on iPhone from iOS 26 the round button at the tab bar's trailing end, apart from the
+    /// other tabs, where the system's search field (Search's `searchable`) docks in the bar as the tab shows. Before
+    /// iOS 26 the search tab is a tab like the others. None on iPad, whose sidebar keeps Search in the destinations'
+    /// order, nor on Apple TV.
     @available(iOS 18, *)
     private static var searchRole: TabRole? {
         #if os(iOS)
         guard UIDevice.current.userInterfaceIdiom == .phone else { return nil }
-        if #available(iOS 27, *) { return .prominent }
         return .search
         #else
         return nil
@@ -551,6 +637,36 @@ struct AppShell: View {
     }
     #endif
 
+    #if !os(macOS)
+    /// `destination`'s tab, in `role`.
+    ///
+    /// The search role's tab is declared after all the others, the profile's too, where the system places it (the bar's
+    /// trailing end): declared before the profile's, the tabs' order in the bar differed from their declared order, and
+    /// as SwiftUI set the tabs again (as a screen's content changes, rows landing mid-scroll among them) the tab bar
+    /// kept the selected tab by its index, landing on its neighbour and coming back: the shown screen left the window
+    /// for a moment and the scroll under the finger stopped.
+    @available(iOS 18, *)
+    private func destinationTab(
+        _ destination: TopLevelDestination, role: TabRole?, shell: ShellUiState, screens: [any Route], host: ShellTab?,
+        held: [TopLevelDestination], sidebarOnly: [TopLevelDestination]
+    ) -> some TabContent<ShellTab> {
+        Tab(value: ShellTab.destination(destination), role: role) {
+            tabPage(destination, shell: shell, screens: screens, host: host, tab: .destination(destination), held: held)
+        } label: {
+            Label(destination.label, systemImage: destination.systemImage)
+                #if os(tvOS)
+                // One colour, which the focused tab's white turns dark: Live TV's `tv` draws its screen in a second
+                // layer otherwise, left white.
+                .symbolRenderingMode(.monochrome)
+                #endif
+        }
+        .accessibilityIdentifier(destination.accessibilityId)
+        #if os(iOS)
+        .tabPlacement(sidebarOnly.contains(destination) ? .sidebarOnly : .automatic)
+        #endif
+    }
+    #endif
+
     /// The screen of the tab `tab` of `destination`: the shown stack (`screens`) while `destination` is the shown one, its
     /// kept stack while another is, its root alone before it first shows. In iPad's sidebar the highlighted row's tab
     /// (`host`, `highlightedTab`) shows the shown stack instead, and the shown destination's own tab its root meanwhile.
@@ -576,12 +692,12 @@ struct AppShell: View {
         #endif
     }
 
-    /// The chrome's selection: the shown destination (More while it is one More holds, `moreHeld`), or in a sidebar the
-    /// row the screen on top belongs to (`highlightedTab`), else the library selected in Libraries while it shows. A pick
-    /// (the selected one too) goes through the shell (`ShellStore.select`); a library picks Libraries with it selected;
-    /// More opens its menu and leaves the selection as it was. The picked tab holds until the shell's state follows
-    /// (`pickedTab`): handed the old selection meanwhile, Apple TV's tab bar switched back and forth and its focus fell
-    /// into the new tab's screen.
+    /// The chrome's selection: the shown destination (iPhone's profile tab while it is one the profile menu holds,
+    /// `profileHeld`), or in a sidebar the row the screen on top belongs to (`highlightedTab`), else the library selected
+    /// in Libraries while it shows. A pick (the selected one too) goes through the shell (`ShellStore.select`); a library
+    /// picks Libraries with it selected; the profile's tab opens its menu and leaves the selection as it was. The picked
+    /// tab holds until the shell's state follows (`pickedTab`): handed the old selection meanwhile, Apple TV's tab bar
+    /// switched back and forth and its focus fell into the new tab's screen.
     private func selectionBinding(_ shell: ShellUiState, screens: [any Route]) -> Binding<ShellTab> {
         Binding(
             get: {
@@ -602,7 +718,7 @@ struct AppShell: View {
                 if nowPlayingTab, music.state.state.railItem { return .nowPlaying }
                 if castingTab, app.cast.senderState.state.casting { return .casting }
                 #endif
-                if moreHeld(shell).contains(shell.selected) { return .more }
+                if profileHeld(shell).contains(shell.selected) { return .profile }
                 return .destination(shell.selected)
             },
             set: { tab in
@@ -610,15 +726,15 @@ struct AppShell: View {
                 nowPlayingTab = tab == .nowPlaying
                 castingTab = tab == .casting
                 #endif
-                if tab != .nowPlaying, tab != .casting, tab != .more { pickedTab = tab }
+                if tab != .nowPlaying, tab != .casting, tab != .profile { pickedTab = tab }
                 switch tab {
                 case .destination(let destination):
                     app.session.shell.select(destination: destination)
                 case .library(let key):
                     app.session.pickLibrary(globalKey: key)
-                case .more:
+                case .profile:
                     #if os(iOS)
-                    moreRequest += 1
+                    profileMenuRequest += 1
                     #else
                     break
                     #endif
@@ -711,8 +827,8 @@ struct AppShell: View {
 enum ShellTab: Hashable {
     case destination(TopLevelDestination)
     case library(String)
-    /// iPhone's More tab, which shows the destination its menu picked (`MoreMenu`).
-    case more
+    /// iPhone's profile tab, which opens the profile menu and shows the destination its menu picked (`ProfileTabMenu`).
+    case profile
     /// Apple TV's Now Playing tab, while music plays.
     case nowPlaying
     /// Apple TV's Casting tab, while this device casts (`CastTabPage`).
@@ -883,6 +999,7 @@ extension TopLevelDestination {
         switch self {
         case .home: "house"
         case .libraries: "books.vertical"
+        case .liveTv: "tv"
         case .downloads: "arrow.down.circle"
         case .explore: "safari"
         case .search: "magnifyingglass"

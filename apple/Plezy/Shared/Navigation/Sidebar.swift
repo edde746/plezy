@@ -5,9 +5,10 @@ import PlezyKit
 /// The sidebar (the Mac; iPad before iOS 18): the destinations, then Libraries' libraries (the visible ones, under their
 /// servers' names where the list groups them by server (`railSections`), then a collapsed Hidden libraries group, which
 /// a click on its title opens or closes as one on its chevron does; a library shows Libraries with it selected), and at
-/// its bottom the offline or refused-account line and the running profile (`ProfileHeader`). The libraries stand for
+/// its bottom the offline or refused-account line and the running profile (`ProfileHeader`), whose menu holds Settings:
+/// the list has no Settings row, and the profile shows selected while Settings shows. The libraries stand for
 /// Libraries, which has no row of its own; Downloads has its row among the destinations where the device keeps them,
-/// offline beside Settings alone. The selected row is the one the screen on top
+/// offline alone. The selected row is the one the screen on top
 /// belongs to (`AppShell.selectionBinding`); a click on it picks it again (its stack back to its root, or out to it
 /// from a screen pushed elsewhere). On the Mac the rows are buttons, the selected one drawn as the list's selection is,
 /// and the list has no selection of its own: the split view takes a change of its sidebar list's selection as a
@@ -39,13 +40,17 @@ struct Sidebar: View {
             }
             VStack(alignment: .leading, spacing: 12) {
                 ShellNoticeLine(app: app, compact: true)
-                ProfileHeader(app: app)
-                    .padding(.leading, 19)
-                    .padding(.trailing, 16)
+                let settingsShown = selection == .destination(.settings)
+                ProfileHeader(app: app, row: true)
+                    // Drawn as the list's selection, unemphasized, a row's width: the profile's menu holds Settings.
+                    .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(settingsShown ? Self.profileSelection : .clear))
+                    .accessibilityAddTraits(settingsShown ? .isSelected : [])
+                    .padding(.leading, 10)
+                    .padding(.trailing, 7)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 12)
-            .padding(.bottom, 16)
+            .padding(.top, 6)
+            .padding(.bottom, 10)
         }
     }
 
@@ -138,12 +143,7 @@ struct Sidebar: View {
         .buttonStyle(.plain)
         // The Mac draws sidebar icons in the system accent colour; the palette's own instead: the row's tint.
         .listItemTint(Palette.onBackground)
-        // The list's selection colours: emphasized while the list has the keyboard.
-        .listRowBackground(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(selected ? Color(nsColor: listFocused ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor) : .clear)
-                .padding(.horizontal, 10)
-        )
+        .modifier(SidebarRowBackground(selected: selected, emphasized: listFocused))
         .accessibilityAddTraits(selected ? .isSelected : [])
         #else
         return label
@@ -155,17 +155,50 @@ struct Sidebar: View {
         #endif
     }
 
-    /// The destinations' rows: Libraries' only where no libraries stand for it (no libraries' store).
+    /// The destinations' rows: Libraries' only where no libraries stand for it (no libraries' store); never Settings',
+    /// which the profile's menu at the foot holds.
     private var rows: [TopLevelDestination] {
-        guard libraries != nil else { return destinations }
-        return destinations.filter { $0 != .libraries }
+        Self.rows(destinations, librariesListed: libraries != nil)
     }
+
+    /// The rows of `destinations` (`rows`), where the libraries stand for Libraries (`librariesListed`) or not; the
+    /// Mac's View menu lists the same.
+    static func rows(_ destinations: [TopLevelDestination], librariesListed: Bool) -> [TopLevelDestination] {
+        destinations.filter { $0 != .settings && (!librariesListed || $0 != .libraries) }
+    }
+
+    /// The running profile's fill while Settings shows: the list's unemphasized selection.
+    #if os(macOS)
+    private static let profileSelection = Color(nsColor: .unemphasizedSelectedContentBackgroundColor)
+    #else
+    private static let profileSelection = Color(uiColor: .secondarySystemFill)
+    #endif
 
     private func libraryLabel(_ row: LibraryListEntryRow) -> some View {
         self.row(Label(row.library.title, systemImage: row.library.kind.librarySymbol), tab: .library(row.library.globalKey))
             .accessibilityIdentifier("nav.library.\(row.library.title)")
             // A name the column's width cuts short shows whole on hover.
             .help(row.library.title)
+    }
+}
+#endif
+
+#if os(macOS)
+/// A Mac sidebar row's background: the list's selection colours while `selected` (emphasized while the list has the
+/// keyboard), else while the pointer is over it the app's hover wash (`HoverHighlight`).
+private struct SidebarRowBackground: ViewModifier {
+    let selected: Bool
+    let emphasized: Bool
+
+    @State private var hovered = false
+
+    func body(content: Content) -> some View {
+        let fill: Color = selected
+            ? Color(nsColor: emphasized ? .selectedContentBackgroundColor : .unemphasizedSelectedContentBackgroundColor)
+            : Palette.onBackground.opacity(hovered ? HoverHighlight.wash : 0)
+        content
+            .onHover { hovered = $0 }
+            .listRowBackground(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(fill).padding(.horizontal, 10))
     }
 }
 #endif
@@ -194,38 +227,35 @@ struct SidebarBarProfile: View {
 }
 #endif
 
-/// The running profile's avatar and name at the sidebar's foot (iPad, the Mac): a menu of the other profiles (a lock
-/// where a PIN guards one), then Manage profiles, Settings and Log out (`UserMenuStore`); off while a switch runs.
-/// Identifiers `nav.profile`, its entries `nav.profile.<i>`, `nav.profile.<manage|settings|logout>`.
+/// The running profile's avatar and name at the sidebar's foot (iPad, the Mac): a menu in the store's order, as the
+/// bar's and the rail's, one list: Settings, the other profiles (a lock where a PIN guards one), Manage profiles and
+/// Log out (`UserMenuStore`'s `leadingActions`, `profiles`, `trailingActions`); off while a switch runs.
+/// Identifiers `nav.profile`, its entries `nav.profile.<i>`, `nav.profile.<manage|settings|logout>`. As a `row` (the
+/// Mac's sidebar) it reaches across the sidebar, padded as a row is, and the whole row opens the menu.
 struct ProfileHeader: View {
     let app: AppModel
+    var row = false
 
     /// The avatar's side: 32 pt at the default text size, following Dynamic Type as the name beside it does.
     @ScaledMetric(relativeTo: .headline) private var avatarSide: CGFloat = 32
 
-    init(app: AppModel) {
+    init(app: AppModel, row: Bool = false) {
         self.app = app
+        self.row = row
     }
 
     var body: some View {
         let state = app.userMenu.state
         let store = app.session.userMenu
-        // A divider between the groups, not sections: a menu's section drops its entries' accessibility identifiers.
         Menu {
+            ForEach(state.leadingActions, id: \.self) { action(store, $0) }
             ForEach(Array(state.profiles.enumerated()), id: \.offset) { index, profile in
                 Button { store.switchTo(id: profile.id) } label: {
                     Label(profile.name, systemImage: profile.locked ? "lock.fill" : "person.crop.circle")
                 }
                 .accessibilityIdentifier("nav.profile.\(index)")
             }
-            if !state.profiles.isEmpty { Divider() }
-            ForEach(state.actions, id: \.self) { action in
-                let (probe, symbol) = Self.entry(action)
-                Button(role: action == .logout ? .destructive : nil) { store.act(action: action) } label: {
-                    Label(action.label, systemImage: symbol)
-                }
-                .accessibilityIdentifier("nav.profile.\(probe)")
-            }
+            ForEach(state.trailingActions, id: \.self) { action(store, $0) }
         } label: {
             HStack(spacing: 10) {
                 if let active = state.active {
@@ -237,6 +267,9 @@ struct ProfileHeader: View {
                 }
             }
             .foregroundStyle(Palette.onBackground)
+            .padding(.vertical, row ? 6 : 0)
+            .padding(.horizontal, row ? 9 : 0)
+            .frame(maxWidth: row ? .infinity : nil, alignment: .leading)
             .contentShape(Rectangle())
         }
         .menuStyle(.button)
@@ -247,7 +280,16 @@ struct ProfileHeader: View {
         .accessibilityIdentifier("nav.profile")
     }
 
-    private static func entry(_ action: UserMenuAction) -> (String, String) {
+    private func action(_ store: UserMenuStore, _ action: UserMenuAction) -> some View {
+        let (probe, symbol) = Self.entry(action)
+        return Button(role: action == .logout ? .destructive : nil) { store.act(action: action) } label: {
+            Label(action.label, systemImage: symbol)
+        }
+        .accessibilityIdentifier("nav.profile.\(probe)")
+    }
+
+    /// An action's identifier suffix and symbol, in each profile menu.
+    static func entry(_ action: UserMenuAction) -> (probe: String, symbol: String) {
         switch action {
         case .manageProfiles: ("manage", "person.2")
         case .settings: ("settings", "gearshape")

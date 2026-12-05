@@ -55,11 +55,10 @@ extension Array where Element == FilterOption {
 /// ("Sort by: Title"), selected while it narrows what is shown. `id` is its accessibility identifier, each option's
 /// `<id>.option.<i>`.
 ///
-/// A native menu, where each option shows its detail, its symbol and a check while selected (`FilterMenuOptions`). On
-/// iOS and tvOS a multi-select filter's menu stays open while
-/// options are toggled (macOS menus close on every pick). The capsule is Liquid Glass (`glassCapsule`), as the window
-/// toolbar's controls are, and so is Filters' (`FilterButton`): one shape, height and padding for both
-/// (`roundGlassLabel`). On tvOS the menu opens from the capsule, and focus goes back to it as the menu closes.
+/// A native menu, where each option shows its detail, its symbol and a check while selected (`FilterMenuOptions`). The
+/// capsule is Liquid Glass (`glassCapsule`), as the window toolbar's controls are, and so is Filters' (`FilterButton`):
+/// one shape, height and padding for both (`roundGlassLabel`). On tvOS the menu opens from the capsule, and focus goes
+/// back to it as the menu closes.
 struct FilterMenu: View {
     let chip: FilterChip
     var symbol: String?
@@ -74,7 +73,6 @@ struct FilterMenu: View {
     /// Its turn to show its symbol alone in a row that gives way a step at a time (`symbolRank`, `HeaderRank`); nil,
     /// only in a compact row.
     var rank: Int?
-    var multiSelect = false
     let id: String
     /// Where the screen keeps the capsule's focus, under `id`; nil where none does.
     var focus: FocusState<String?>.Binding?
@@ -103,19 +101,34 @@ struct FilterMenu: View {
     }
 
     private var control: some View {
-        Menu {
-            FilterMenuOptions(options: options, multiSelect: multiSelect, id: id, onSelect: onSelect)
-        } label: {
-            FilterCapsule(
+        HeaderMenu(
+            capsule: FilterCapsule(
                 text: chip.text, symbol: symbol, mark: mark, symbolOnly: symbolOnly,
                 compact: compact || rank.map { $0 <= symbolRank } == true, named: named
             )
-            .glassLabel()
+        ) {
+            FilterMenuOptions(options: options, id: id, onSelect: onSelect)
         }
-        .menuStyle(.button)
-        // The capsule draws its own chevron; the Mac would add its indicator beside it.
-        .menuIndicator(.hidden)
-        .roundGlassControl(.capsule, menu: true)
+    }
+}
+
+/// A header row's menu: `capsule` in the row's glass (filled white while `filled`, as Filters' while a filter is set),
+/// opening `options`: the filters' menus, Library's Sort & Filter on a phone, the guide's day.
+struct HeaderMenu<Options: View>: View {
+    let capsule: FilterCapsule
+    var filled = false
+    @ViewBuilder let options: () -> Options
+
+    var body: some View {
+        Menu(content: options) { capsule.glassLabel() }
+            .menuStyle(.button)
+            // The capsule draws its own chevron; the Mac would add its indicator beside it.
+            .menuIndicator(.hidden)
+            #if os(tvOS)
+            .roundGlassControl(.capsule, menu: true)
+            #else
+            .glassCapsule(filled: filled)
+            #endif
     }
 }
 
@@ -191,17 +204,21 @@ struct FilterCapsule: View {
 
     /// The capsule in its glass's padding (`roundGlassLabel`): where it is `round` a circle as tall as a capsule, so a
     /// row's round filters are as wide as they are tall, every one the size of the row's round actions, its symbol in
-    /// its middle; else a capsule as wide as its content.
+    /// its middle; else a capsule as wide as its content. On iPhone and iPad it takes presses a touch target's size
+    /// (`headerHitTarget`).
     @ViewBuilder
     func glassLabel() -> some View {
         #if os(tvOS)
         roundGlassLabel(.capsule)
         #else
-        if round {
-            AsWideAsTall { roundGlassLabel(.capsule) }.contentShape(Circle())
-        } else {
-            roundGlassLabel(.capsule)
+        Group {
+            if round {
+                AsWideAsTall { roundGlassLabel(.capsule) }.contentShape(Circle())
+            } else {
+                roundGlassLabel(.capsule)
+            }
         }
+        .headerHitTarget()
         #endif
     }
 
@@ -291,10 +308,8 @@ struct FilterButton: View {
 /// as one would be lost, and iOS and tvOS would push the label aside for it). A group with a heading follows a
 /// divider under its heading as a line of its own (an empty heading: the divider alone); on Apple TV in a section under
 /// it. iOS and the Mac drop the accessibility identifiers of a section's items, so there the heading is not a section.
-/// On iOS and tvOS a multi-select filter's menu stays open while options are toggled (macOS menus close on every pick).
 struct FilterMenuOptions: View {
     let options: [FilterOption]
-    var multiSelect = false
     let id: String
     let onSelect: (Int) -> Void
 
@@ -330,9 +345,6 @@ struct FilterMenuOptions: View {
                 }
             }
             .accessibilityIdentifier(option.identifier(id, index))
-            #if !os(macOS)
-            .menuActionDismissBehavior(multiSelect ? .disabled : .automatic)
-            #endif
         }
     }
 

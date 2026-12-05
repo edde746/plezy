@@ -37,6 +37,7 @@ import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.WidthClass
 import com.edde746.plezy.ui.adaptive.largeFontScale
 import com.edde746.plezy.ui.onboarding.OnboardingMarks
+import com.edde746.plezy.ui.ratings.RatingBadge
 import com.edde746.plezy.ui.theme.PlezyColors
 import com.edde746.plezy.ui.theme.contentDirection
 
@@ -142,7 +143,23 @@ fun MediaRow(
                 maxLines = all ?: 2,
                 minLines = 1,
             )
-            item.listMetadata?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = all ?: 1, overflow = TextOverflow.Ellipsis) }
+            val rating = item.listRating
+            if (item.listMetadata != null || rating != null) {
+                // The score as the detail's ratings strip draws it, after the rest of the line.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    item.listMetadata?.let {
+                        Text(
+                            if (rating != null) "$it • " else it,
+                            Modifier.weight(1f, fill = false),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = muted,
+                            maxLines = all ?: 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    rating?.let { RatingBadge(it, 12.dp, MaterialTheme.typography.bodySmall, muted) }
+                }
+            }
             item.listSubtitle?.let { LinkedLine(it, item.captionLink, MaterialTheme.typography.bodySmall, muted, maxLines = all ?: 1, minLines = 1) }
             item.summary?.let {
                 Text(

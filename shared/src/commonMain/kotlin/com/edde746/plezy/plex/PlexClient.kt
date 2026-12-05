@@ -209,7 +209,16 @@ class PlexClient internal constructor(
 
     override val streamHeaders: Map<String, String> get() = config.headers
 
-    override fun authorizeDownloadUrl(url: String): String = withPlexToken(url, config.token)
+    /**
+     * [url] on the endpoint the client uses now, with the token: a download queued over another of the server's
+     * endpoints (a local address away from home, a name that stopped resolving) continues over the current one.
+     */
+    override fun authorizeDownloadUrl(url: String): String {
+        val current = http.baseUrl.trimEnd('/')
+        val queuedOn = http.endpoints.map { it.trimEnd('/') }.filter { url.startsWith("$it/") }.maxByOrNull { it.length }
+        val rebased = if (queuedOn == null || queuedOn == current) url else current + url.removePrefix(queuedOn)
+        return withPlexToken(rebased, config.token)
+    }
 
     override val liveTv: LiveTvSupport = PlexLiveTvSupport(this)
 

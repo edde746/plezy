@@ -17,6 +17,12 @@ struct CardCollection: UIViewRepresentable {
     let model: CardCollectionModel
     let total: Int
     let card: (Int) -> MediaCardUi?
+    /// The state the cards come from, and whether another state holds the same cards (`hasSameCards`): an update with
+    /// the same cards applies none.
+    let cardsToken: AnyObject
+    let sameCards: (AnyObject) -> Bool
+    /// Calls its block with each loaded card and its index (`forEachCard`), not with the slots still loading.
+    let forEachCard: (@escaping (Int, MediaCardUi) -> Void) -> Void
     let shape: CardShape_
     let caption: Bool
     let list: Bool
@@ -65,9 +71,13 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     private var dataSource: UICollectionViewDiffableDataSource<Int, CardCellID>?
     private var props: CardCollection?
     private var environment: CardEnvironment?
-    /// The grid's UIKit cards' shared look (`PosterCell`), made with the props and the environment.
+    /// The grid's UIKit cards' shared look (`PosterCell`), made with the props and the environment, and the theme it
+    /// was made in: made again only when one of them changed.
     private var style: PosterCell.Style?
+    private var styleTheme: ObjectIdentifier?
     private var layout: LayoutKey?
+    /// The state whose cards were last applied (`sameCards`).
+    private var cardsToken: AnyObject?
     /// The cells' ids as last applied, and the card each item's cell shows.
     private var ids: [CardCellID] = []
     private var cards: [String: MediaCardUi] = [:]
@@ -93,6 +103,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         // A view made again (the grid shown anew) starts from nothing shown.
         ids = []
         cards = [:]
+        cardsToken = nil
         self.layout = nil
         visible = nil
         scrolledUnderTop = nil
@@ -132,15 +143,28 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         updating = true
         defer { updating = false }
         self.props = props
+        let key = LayoutKey(props)
+        let relaid = key != layout
+        layout = key
         let environment = CardEnvironment(values)
-        let style = props.list ? nil : PosterCell.Style(
-            cells: props.cells, shape: props.shape, environment: environment, values: values, displayScale: values.displayScale, tv: props.tv,
-            visualEffects: props.visualEffects
-        )
+        let theme = ThemeState.shared.theme.map(ObjectIdentifier.init)
+        let style: PosterCell.Style?
+        if props.list {
+            style = nil
+        } else if let kept = self.style, !relaid, environment.key == self.environment?.key, theme == styleTheme,
+                  kept.displayScale == values.displayScale, kept.tv == props.tv, kept.visualEffects == props.visualEffects {
+            style = kept
+        } else {
+            style = PosterCell.Style(
+                cells: props.cells, shape: props.shape, environment: environment, values: values, displayScale: values.displayScale, tv: props.tv,
+                visualEffects: props.visualEffects
+            )
+        }
         // A new theme changes the palette without the environment's knowing.
         let restyled = environment.key != self.environment?.key || style?.key != self.style?.key
         self.environment = environment
         self.style = style
+        styleTheme = theme
         view.semanticContentAttribute = values.layoutDirection == .rightToLeft ? .forceRightToLeft : .forceLeftToRight
         view.accessibilityElementsHidden = !props.active
 
@@ -151,9 +175,6 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
             if atTop { view.contentOffset.y = -inset.top }
         }
 
-        let key = LayoutKey(props)
-        let relaid = key != layout
-        layout = key
         // A new layout (turned, the sidebar shown or hidden, another density) keeps the first item shown where it was,
         // as far as the grid scrolls, unless the grid is at its top.
         let anchor = relaid ? firstShown(in: view) : nil
@@ -179,24 +200,32 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     }
 
     /// The items' ids and cards as `props` has them, applied: every cell made again on `reload` (a new layout or look),
-    /// else the cells whose card changed.
+    /// else the cells whose card changed; nothing when the cards are those last applied. An item in two slots shows in
+    /// the first, the other a slot of its own.
     private func apply(_ props: CardCollection, to dataSource: UICollectionViewDiffableDataSource<Int, CardCellID>, reload: Bool) {
-        var ids: [CardCellID] = []
-        ids.reserveCapacity(props.total)
+        if !reload, let last = cardsToken, props.sameCards(last) { return }
+        cardsToken = props.cardsToken
+        var ids = (0..<props.total).map(CardCellID.slot)
         var cards: [String: MediaCardUi] = [:]
+        var shownAt: [String: Int] = [:]
+        // The loaded cards come in no order.
+        props.forEachCard { index, card in
+            guard index < ids.count else { return }
+            if let other = shownAt[card.id] {
+                guard index < other else { return }
+                ids[other] = .slot(other)
+            }
+            shownAt[card.id] = index
+            cards[card.id] = card
+            ids[index] = .item(card.id)
+        }
         var changed: [CardCellID] = []
         var remade: [CardCellID] = []
-        for index in 0..<props.total {
-            guard let card = props.card(index), cards[card.id] == nil else {
-                ids.append(.slot(index))
-                continue
-            }
-            let id = CardCellID.item(card.id)
-            ids.append(id)
-            cards[card.id] = card
-            if let shown = self.cards[card.id], shown !== card, !shown.isEqual(card) {
+        if !reload {
+            for (id, card) in cards {
+                guard let shown = self.cards[id], shown !== card, !shown.isEqual(card) else { continue }
                 // A card that moves between the UIKit and the hosted cell takes the other kind of cell.
-                if drawsPlain(shown) == drawsPlain(card) { changed.append(id) } else { remade.append(id) }
+                if drawsPlain(shown) == drawsPlain(card) { changed.append(.item(id)) } else { remade.append(.item(id)) }
             }
         }
         self.cards = cards
@@ -382,13 +411,14 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     // MARK: Prefetching
 
     /// The cells UIKit expects next: their pages asked for, and the page `pageAhead` items past them, so a fast fling
-    /// meets loaded items rather than blank cards; their artwork fetched at the cards' size (grid).
+    /// meets loaded items rather than blank cards; their artwork fetched at the cards' size (grid), the artwork the
+    /// cells load first (`primaryArtwork`).
     func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
         guard let props else { return }
         var artworks: [Artwork] = []
         for path in indexPaths where path.item < props.total {
             if let card = props.card(path.item) {
-                if let artwork = card.artwork { artworks.append(artwork) }
+                if let artwork = card.primaryArtwork { artworks.append(artwork) }
             } else {
                 ask(missing: path.item)
             }
@@ -398,6 +428,21 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         }
         guard !props.list, !artworks.isEmpty else { return }
         ArtworkPrefetch.start(
+            artworks, size: CGSize(width: props.cells.cell, height: props.cells.cell / CGFloat(props.shape.aspect)),
+            displayScale: collectionView.traitCollection.displayScale, tv: props.tv, visualEffects: props.visualEffects
+        )
+    }
+
+    /// The cells UIKit no longer expects (the fling turned back): their artwork's fetches that haven't finished are
+    /// dropped.
+    func collectionView(_ collectionView: UICollectionView, cancelPrefetchingForItemsAt indexPaths: [IndexPath]) {
+        guard let props, !props.list else { return }
+        var artworks: [Artwork] = []
+        for path in indexPaths where path.item < props.total {
+            if let artwork = props.card(path.item)?.primaryArtwork { artworks.append(artwork) }
+        }
+        guard !artworks.isEmpty else { return }
+        ArtworkPrefetch.stop(
             artworks, size: CGSize(width: props.cells.cell, height: props.cells.cell / CGFloat(props.shape.aspect)),
             displayScale: collectionView.traitCollection.displayScale, tv: props.tv, visualEffects: props.visualEffects
         )
@@ -541,6 +586,8 @@ struct CardEnvironment: ViewModifier {
     private let locale: Locale
     private let layoutDirection: LayoutDirection
     private let colorScheme: ColorScheme
+    /// Not passed on (the cells' traits carry it): it tells looks apart, as the palette resolves with it.
+    private let colorSchemeContrast: ColorSchemeContrast
     private let dynamicTypeSize: DynamicTypeSize
 
     init(_ values: EnvironmentValues) {
@@ -553,13 +600,14 @@ struct CardEnvironment: ViewModifier {
         locale = values.locale
         layoutDirection = values.layoutDirection
         colorScheme = values.colorScheme
+        colorSchemeContrast = values.colorSchemeContrast
         dynamicTypeSize = values.dynamicTypeSize
     }
 
     /// What tells two environments apart for the cards' look.
     var key: [AnyHashable] {
         [formFactor, dimens.posterWidth, mediaMenu.map(ObjectIdentifier.init), visualEffects, reducedEffects, locale, layoutDirection, colorScheme,
-         dynamicTypeSize]
+         colorSchemeContrast, dynamicTypeSize]
     }
 
     func body(content: Content) -> some View {
@@ -615,10 +663,48 @@ private struct CardCell: View {
 private final class CardCollectionView: UICollectionView {
     var laidOut: (() -> Void)?
     private var sizes: (bounds: CGSize, content: CGSize)?
+    private let axis = DragAxis()
+
+    override init(frame: CGRect, collectionViewLayout layout: UICollectionViewLayout) {
+        super.init(frame: frame, collectionViewLayout: layout)
+        // A drag gone clearly across ends the grid's scroll before it starts, which hands it to the pager.
+        axis.onAcross = { [weak self] in
+            guard let pan = self?.panGestureRecognizer else { return }
+            pan.isEnabled = false
+            pan.isEnabled = true
+        }
+        addGestureRecognizer(axis)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     /// None: the bars' room is the content inset (the props' safe area). A cell under the bars would take their safe
     /// area into its hosted card, which then sits below them, over the next row, and makes a list row that much taller.
     override var safeAreaInsets: UIEdgeInsets { .zero }
+
+    /// The grid's scroll takes every drag but one that starts clearly across (`DragAxis.across`), even one more across
+    /// than up or down, which UIKit leaves to a scroll view around the grid.
+    override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        if super.gestureRecognizerShouldBegin(recognizer) { return true }
+        guard recognizer === panGestureRecognizer, isScrollEnabled else { return false }
+        var move = panGestureRecognizer.translation(in: self)
+        if move == .zero { move = panGestureRecognizer.velocity(in: self) }
+        return !DragAxis.across(move)
+    }
+
+    /// The scroll view around the grid, the library's tab pager (`LibrariesScreen`), takes a drag on the grid only once
+    /// the grid's scroll has passed on it, as it does on a drag gone clearly across (`DragAxis`): its pan and its paging
+    /// swipe wait for that. Without, the pager took a thumb's scroll that set off aslant: it slid along and the grid
+    /// stayed put.
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil else { return }
+        var view = superview
+        while let next = view, !(next is UIScrollView) { view = next.superview }
+        for recognizer in view?.gestureRecognizers ?? [] where recognizer is UIPanGestureRecognizer || recognizer is UISwipeGestureRecognizer {
+            recognizer.require(toFail: panGestureRecognizer)
+        }
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -626,6 +712,59 @@ private final class CardCollectionView: UICollectionView {
             sizes = (bounds.size, contentSize)
             laidOut?()
         }
+    }
+}
+
+/// Watches which way a drag on the grid sets off, without taking part: once the touch has gone `distance` clearly across
+/// (`across`) it calls `onAcross`. It never recognizes, takes no touch from anything and stops no other gesture.
+private final class DragAxis: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    /// UIKit's own distance before a scroll view's pan sets off.
+    private static let distance: CGFloat = 10
+    var onAcross: (() -> Void)?
+    private var start: CGPoint?
+
+    init() {
+        super.init(target: nil, action: nil)
+        delegate = self
+        cancelsTouchesInView = false
+        delaysTouchesEnded = false
+    }
+
+    /// Within about 27° of level: twice as far across as up or down.
+    static func across(_ move: CGPoint) -> Bool {
+        abs(move.x) > 2 * abs(move.y)
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if start == nil { start = touches.first?.location(in: nil) }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard state == .possible, let start, let point = touches.first?.location(in: nil) else { return }
+        let move = CGPoint(x: point.x - start.x, y: point.y - start.y)
+        guard hypot(move.x, move.y) >= Self.distance else { return }
+        state = .failed
+        if Self.across(move) { onAcross?() }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        if state == .possible { state = .failed }
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        if state == .possible { state = .failed }
+    }
+
+    override func reset() {
+        start = nil
+    }
+
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+
+    func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        true
     }
 }
 

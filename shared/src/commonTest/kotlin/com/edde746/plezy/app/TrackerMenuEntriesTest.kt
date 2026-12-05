@@ -10,6 +10,7 @@ import com.edde746.plezy.catalog.CatalogRowId
 import com.edde746.plezy.catalog.CatalogSource
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.matching.LibraryWatchlistCandidates
+import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
@@ -222,7 +223,7 @@ class TrackerMenuEntriesTest {
     fun rateIsOfferedForVideoItemsAndOpensTheSheetOnTheItemsServerWhileItAnswers() = runTest {
         val opened = mutableListOf<Pair<String, MediaBackend?>>()
         var up = true
-        val rate = RateMenuEntries({ if (it == ServerId("s1")) server else null }, { up }) { item, backend -> opened += item.id to backend }
+        val rate = RateMenuEntries({ if (it == ServerId("s1")) server else null }, { up }, { true }, {}) { item, backend -> opened += item.id to backend }
         val entry = rate.entries(MenuTarget.Item(movie), MenuPlace()).single()
         assertEquals(MenuEntry(RateMenuEntries.RATE, T.mediaMenu.rate, MenuIcon.STAR), entry)
         assertEquals(emptyList(), rate.entries(MenuTarget.Item(mediaItem("a", MediaKind.ALBUM)), MenuPlace()))
@@ -230,7 +231,41 @@ class TrackerMenuEntriesTest {
         up = false
         assertNull(rate.perform(MenuTarget.Item(movie), MenuPlace(), entry.id))
         assertEquals(listOf<Pair<String, MediaBackend?>>("m1" to server, "m1" to null), opened)
-        val failing = RateMenuEntries({ server }, { true }) { _, _ -> error("boom") }
+        val failing = RateMenuEntries({ server }, { true }, { true }, {}) { _, _ -> error("boom") }
         assertTrue(failing.perform(MenuTarget.Item(movie), MenuPlace(), entry.id)!!.isError)
+    }
+
+    /**
+     * On a server that keeps favorites but no ratings, with no rating tracker connected, Rate is the favorite switch
+     * itself: Favorite, checked while the item is one; a pick turns it over on the item's server, opens no sheet and
+     * tells the item's screens. The switch then reads and turns from what the pick set, though the screen still holds
+     * the item from before it. A Plex item, or any once a rating tracker is connected, keeps Rate and its sheet.
+     */
+    @Test
+    fun rateIsTheFavoriteSwitchOnAFavoritesServerWithoutRatingTrackers() = runTest {
+        val set = mutableListOf<Pair<String, Boolean>>()
+        val changed = mutableListOf<String>()
+        var trackers = false
+        var sheets = 0
+        server.favoriteHandler = { item, favorite -> set += item.id to favorite }
+        val rate = RateMenuEntries({ server }, { true }, { trackers }, { changed += it.id }) { _, _ -> sheets++ }
+        val favorite = movie.copy(isFavorite = true)
+        assertEquals(
+            MenuEntry(RateMenuEntries.FAVORITE, T.rateSheet.favorite, MenuIcon.FAVORITE, selected = true),
+            rate.entries(MenuTarget.Item(favorite), MenuPlace()).single(),
+        )
+        val entry = rate.entries(MenuTarget.Item(movie), MenuPlace()).single()
+        assertEquals(MenuEntry(RateMenuEntries.FAVORITE, T.rateSheet.favorite, MenuIcon.FAVORITE, selected = false), entry)
+        assertNull(rate.perform(MenuTarget.Item(movie), MenuPlace(), entry.id))
+        assertEquals(true, rate.entries(MenuTarget.Item(movie), MenuPlace()).single().selected, "the stale item reads as the pick set it")
+        assertNull(rate.perform(MenuTarget.Item(movie), MenuPlace(), entry.id))
+        assertEquals(listOf("m1" to true, "m1" to false), set)
+        assertEquals(listOf("m1", "m1"), changed)
+        assertEquals(0, sheets)
+
+        val plex = mediaItem("p1", backend = BackendKind.PLEX)
+        assertEquals(RateMenuEntries.RATE, rate.entries(MenuTarget.Item(plex), MenuPlace()).single().id)
+        trackers = true
+        assertEquals(RateMenuEntries.RATE, rate.entries(MenuTarget.Item(movie), MenuPlace()).single().id)
     }
 }

@@ -8,10 +8,11 @@ import kotlin.time.Duration.Companion.milliseconds
 /**
  * [duration] as a card, a detail line or a catalog chip writes it: the abbreviated units of [locale]'s strings (an
  * interface language tag, `T.locale` by default, resolved as the strings are, so `zh-TW` is Traditional) from weeks
- * down to minutes, each after its number and a space, the parts joined by spaces (`1 w 2 d 4 h 12 min`, `2 h`,
- * `45 min`, German `1 Std 5 Min`), rounded to the nearest minute, or seconds when under a minute (`30 s`). Units at
- * zero are left out; a negative duration is signed. A language without units of its own (Azerbaijani, Bulgarian,
- * Danish, Hungarian, Kazakh, Uzbek) writes English.
+ * down to minutes, each after its number and a space, the parts joined by spaces (`1 w 5 d`, `2 h`, `1 h 24 min`,
+ * German `1 Std 5 Min`), rounded to the nearest minute, or seconds when under a minute (`30 s`). At most two units:
+ * the largest at a number above zero and the one after it, the rest left out (a countdown of 1 w 5 d 3 h 17 min reads
+ * `1 w 5 d`); a unit at zero is left out too (`1 w`, not `1 w 0 d`). A negative duration is signed. A language without
+ * units of its own (Azerbaijani, Bulgarian, Danish, Hungarian, Kazakh, Uzbek) writes English.
  */
 fun formatDurationTextual(duration: Duration, locale: String = T.locale): String {
     val units = DURATION_UNITS[Locales.resolve(locale)] ?: DURATION_UNITS.getValue("en")
@@ -27,8 +28,9 @@ fun formatDurationTextual(duration: Duration, locale: String = T.locale): String
             totalMinutes % 60 to units.minute,
         )
     }
-    val text = parts.filter { it.first > 0 }.ifEmpty { listOf(0L to parts.last().second) }
-        .joinToString(" ") { (value, unit) -> "$value $unit" }
+    val largest = parts.indexOfFirst { it.first > 0 }
+    val shown = if (largest < 0) listOf(0L to parts.last().second) else parts.drop(largest).take(2).filter { it.first > 0 }
+    val text = shown.joinToString(" ") { (value, unit) -> "$value $unit" }
     return if (duration.isNegative()) "-$text" else text
 }
 

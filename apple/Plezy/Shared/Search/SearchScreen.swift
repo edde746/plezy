@@ -1,16 +1,19 @@
 import SwiftUI
 import PlezyKit
 
-/// Search across the servers (`SearchStore`): on iPhone, iPad and the Mac the header row's field (a glass capsule with
+/// Search across the servers (`SearchStore`): on iPad and the Mac the header row's field (a glass capsule with
 /// the search symbol, a spinner while a search runs and, holding text, Clear; focused as the screen opens and on ⌘F,
 /// `SearchStore.focusField`) and the kind
 /// filter (All, each kind found, People, a `FilterMenu`) when the results span more than one; on Apple TV the system's
-/// search field (`searchable`) with the filter in a row over the results. Then the results as plain list rows, titles (`SearchMediaRow`: selecting one does what selecting the title does anywhere,
+/// search field (`searchable`) with the filter in a row over the results; on iPhone from iOS 26 the system's search field
+/// (`SystemSearchField`), the filter in a row over the results. Then the results as
+/// plain list rows (on iPad in columns across the screen), titles
+/// (`SearchMediaRow`: selecting one does what selecting the title does anywhere,
 /// `SearchStore.open`, a long press its menu) and people (`SearchPersonRow`) in rank order, under All in groups headed
 /// by their kind (`SearchResultGroup`: Movies, Shows, People…). Before a query, the
 /// prompt; while the first answer comes, a spinner; then no results, or the failure with Retry. Partial and failed
 /// searches show as toasts. On Apple TV the system's keyboard's Search scrolls the first result to the middle and
-/// focuses it once it shows (`focusFirstResult`). Elsewhere the field is `SearchField`: a keyboard's Escape in it
+/// focuses it once it shows (`focusFirstResult`). On iPad and the Mac the field is `SearchField`: a keyboard's Escape in it
 /// empties it, empty it goes on to the shell; a keyboard's Down goes to the kind filter or the first result (`fieldDown`).
 struct SearchScreen: View {
     let app: AppModel
@@ -26,6 +29,7 @@ struct SearchScreen: View {
     @State private var landedFocus: String?
     @Environment(\.dimens) private var dimens
     @Environment(\.screenSides) private var screenSides
+    @Environment(\.formFactor) private var formFactor
 
     private static let fieldKey = "search.field"
 
@@ -52,6 +56,9 @@ struct SearchScreen: View {
                 .task {
                     for await _ in model.store.focusFirstResult {
                         // The store's own state: the mirror may not have caught up with the results that just landed.
+                        #if os(iOS)
+                        guard KeyboardPresence.shared.screenFocus else { continue }
+                        #endif
                         if let first = model.store.state.value.results.first { landedFocus = Self.resultKey(first) }
                     }
                 }
@@ -79,6 +86,29 @@ struct SearchScreen: View {
             model.store.submit()
         }
         #else
+        #if os(iOS)
+        if SystemSearchField.shown {
+            Group {
+                if state.filters.isEmpty {
+                    results(model, state)
+                } else {
+                    results(model, state).screenHeader(filters: { kindMenu(model, state) })
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .modifier(PageSearchField(app: app, model: model))
+        } else {
+            headerField(model, state)
+        }
+        #else
+        headerField(model, state)
+        #endif
+        #endif
+    }
+
+    #if !os(tvOS)
+    /// iPad and the Mac: the header row's field (`SearchField`) and the kind filter beside it.
+    private func headerField(_ model: StoreModel<SearchStore, SearchUiState>, _ state: SearchUiState) -> some View {
         results(model, state)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .screenHeader(row: {
@@ -98,8 +128,8 @@ struct SearchScreen: View {
                 }
             })
             .onAppear { if state.query.isEmpty { focus = Self.fieldKey } }
-        #endif
     }
+    #endif
 
     /// The kind filter (All, each kind found, People) as the header row's filter (`FilterMenu`; on tvOS in a
     /// `FilterRow` over the results), where the results span more than one kind: the selected kind on its capsule.
@@ -144,18 +174,31 @@ struct SearchScreen: View {
         if !state.results.isEmpty {
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(state.groups.enumerated()), id: \.element.title) { index, group in
-                            if let title = group.title {
-                                groupHeading(title, first: index == 0)
-                                    .accessibilityIdentifier("search.group.\(index)")
+                    Group {
+                        if columns {
+                            // iPad: the rows in columns across the width, each kind's heading over all of them.
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.columnWidth), spacing: dimens.gutter, alignment: .topLeading)], alignment: .leading, spacing: 0) {
+                                ForEach(Array(state.groups.enumerated()), id: \.element.title) { index, group in
+                                    Section {
+                                        resultRows(model, group.results)
+                                    } header: {
+                                        if let title = group.title {
+                                            groupHeading(title, first: index == 0)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                                .accessibilityIdentifier("search.group.\(index)")
+                                        }
+                                    }
+                                }
                             }
-                            ForEach(group.results, id: \.key) { result in
-                                let key = Self.resultKey(result)
-                                resultRow(model, result)
-                                    .focused($focus, equals: key)
-                                    .id(key)
-                                    .onAppear { if landedFocus == key { focus = key } }
+                        } else {
+                            LazyVStack(alignment: .leading, spacing: 0) {
+                                ForEach(Array(state.groups.enumerated()), id: \.element.title) { index, group in
+                                    if let title = group.title {
+                                        groupHeading(title, first: index == 0)
+                                            .accessibilityIdentifier("search.group.\(index)")
+                                    }
+                                    resultRows(model, group.results)
+                                }
                             }
                         }
                     }
@@ -212,6 +255,35 @@ struct SearchScreen: View {
         }
     }
 
+    /// `results`' rows, each focusable by its key and focused as it shows where a landed submit asks (`landedFocus`).
+    private func resultRows(_ model: StoreModel<SearchStore, SearchUiState>, _ results: [any SearchResultUi]) -> some View {
+        ForEach(results, id: \.key) { result in
+            let key = Self.resultKey(result)
+            resultRow(model, result)
+                .focused($focus, equals: key)
+                .id(key)
+                .onAppear {
+                    // Once: a focus that doesn't take leaves nothing pending.
+                    if landedFocus == key {
+                        focus = key
+                        landedFocus = nil
+                    }
+                }
+        }
+    }
+
+    /// The results take columns across the screen: iPad at a regular width.
+    private var columns: Bool {
+        #if os(iOS)
+        formFactor == .regular
+        #else
+        false
+        #endif
+    }
+
+    /// The least width of a column of results (`columns`).
+    private static let columnWidth: CGFloat = 400
+
     /// A kind's heading over its results (All's groups, `SearchResultGroup`), lined up with the rows' artwork.
     private func groupHeading(_ title: String, first: Bool) -> some View {
         Text(title)
@@ -226,6 +298,109 @@ struct SearchScreen: View {
 
     private static func resultKey(_ result: any SearchResultUi) -> String { "search.result.\(result.key)" }
 }
+
+#if os(iOS)
+/// iPhone from iOS 26 (`shown`): Search's field is the system's search field (`searchable`), active with its keyboard
+/// as Search shows (`shows`) or its tab is picked again while it shows; its text is the search store's query, its
+/// Search key the store's submit. A query set elsewhere (the companion remote's, a profile switch's clearing) shows in
+/// the field. It is the tab view's (`TabBarSearch`), whose Search tab has the search role, so the bar draws Search as
+/// its round button apart from the others; beside iOS 27.1's vertical bar (the iPhone Duo), where the tab view's field
+/// showed in every tab's navigation bar, it is Search's page's own (`SearchScreen`), in Search's navigation bar.
+struct SystemSearchField: ViewModifier {
+    let app: AppModel
+    let model: StoreModel<SearchStore, SearchUiState>
+    /// Search shows.
+    let shows: Bool
+
+    @State private var query: String
+    /// What the field told the store and the store hasn't shown back yet: the store shows each typed text a moment
+    /// later, which mustn't overwrite what was typed since.
+    @State private var sent: [String] = []
+    @State private var active = false
+
+    init(app: AppModel, model: StoreModel<SearchStore, SearchUiState>, shows: Bool) {
+        self.app = app
+        self.model = model
+        self.shows = shows
+        _query = State(initialValue: model.state.state.query)
+    }
+
+    /// The system's search field is Search's: iPhone from iOS 26.
+    static var shown: Bool {
+        guard #available(iOS 26, *) else { return false }
+        return UIDevice.current.userInterfaceIdiom == .phone
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .searchable(text: $query, isPresented: $active, prompt: Text(T.shared.search.hint))
+            .onChange(of: shows, initial: true) { _, shows in active = shows }
+            .onAppear { if shows { active = true } }
+            .task {
+                for await destination in app.navigator.reselected where destination == .search { active = true }
+            }
+            .onChange(of: query) { _, text in
+                sent.append(text)
+                model.store.setQuery(value: text)
+            }
+            .onChange(of: model.state.state.query) { _, text in
+                if let echo = sent.firstIndex(of: text) {
+                    sent.removeFirst(echo + 1)
+                } else if text != query {
+                    sent.removeAll()
+                    query = text
+                }
+            }
+            // The query first: the `onChange` of the last key typed can run after the submit.
+            .onSubmit(of: .search) {
+                model.store.setQuery(value: query)
+                model.store.submit()
+            }
+    }
+}
+
+/// Search's page's own `SystemSearchField` beside iOS 27.1's vertical bar; elsewhere nothing (the tab view's).
+struct PageSearchField: ViewModifier {
+    let app: AppModel
+    let model: StoreModel<SearchStore, SearchUiState>
+
+    @Environment(\.verticalBarEdge) private var verticalBar
+
+    func body(content: Content) -> some View {
+        if verticalBar != nil {
+            content.modifier(SystemSearchField(app: app, model: model, shows: true))
+        } else {
+            content
+        }
+    }
+}
+
+/// The tab view's `SystemSearchField` (`selected`: Search's tab shows), where no vertical bar shows; elsewhere nothing.
+struct TabBarSearch: ViewModifier {
+    let app: AppModel
+    let selected: Bool
+
+    @Environment(\.verticalBarEdge) private var verticalBar
+    @State private var model: StoreModel<SearchStore, SearchUiState>?
+
+    init(app: AppModel, selected: Bool) {
+        self.app = app
+        self.selected = selected
+        _model = State(initialValue: SystemSearchField.shown ? StoreModel(app.session.search(route: RouteSearch.shared)) { $0.state } : nil)
+    }
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *), let model, verticalBar == nil {
+            content
+                .modifier(SystemSearchField(app: app, model: model, shows: selected))
+                .tabViewSearchActivation(.searchTabSelection)
+                .task { await model.state.observe() }
+        } else {
+            content
+        }
+    }
+}
+#endif
 
 /// A title among the results, as a library's list row (`ListRowLayout`): the artwork, then the title (two lines), the
 /// caption, the summary and, where it tells copies apart, the server and library it lives in after the backend's mark
@@ -304,7 +479,7 @@ private struct SearchPersonRow: View {
             HStack(alignment: .center, spacing: row.ARTWORK_GAP * unit) {
                 ZStack {
                     Palette.surfaceContainerHighest
-                    RemoteImage(artwork: result.image) { failed in
+                    RemoteImage(artwork: result.image, size: CGSize(width: avatar, height: avatar)) { failed in
                         if failed { ArtworkPlaceholder(kind: .person) }
                     }
                 }

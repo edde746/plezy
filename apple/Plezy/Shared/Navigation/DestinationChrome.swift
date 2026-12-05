@@ -152,9 +152,9 @@ extension View {
 
     /// While `enabled`, content scrolled up under the status bar or the navigation bar fades out there into the
     /// background, and only then (`SafeAreaTopFade`): the same drawn fade as under a header row (`screenHeader`), so
-    /// every destination's edge matches (Home's), the system's own scroll edge effect hidden. Disabled, the bar is
-    /// empty, and an empty bar takes the navigation bar's own effect away (iPad's Home showed its shelves sharp under
-    /// the bar and its buttons).
+    /// every destination's edge matches (Home's), the system's own scroll edge effect hidden. Drawn as an overlay
+    /// rather than a `safeAreaBar`, because toggling content in a `safeAreaBar` invalidates iPad's `UIFocusSystem`
+    /// and causes a hitch every time the list crosses its top.
     @available(iOS 18, *)
     func softTopEdge(_ enabled: Bool) -> some View {
         modifier(SoftTopEdge(enabled: enabled))
@@ -180,7 +180,7 @@ private struct SoftTopEdge: ViewModifier {
         if #available(iOS 26, *) {
             content
                 .scrollEdgeEffectHidden(enabled, for: .top)
-                .safeAreaBar(edge: .top, spacing: 0) {
+                .overlay(alignment: .top) {
                     if enabled { SafeAreaTopFade(shown: scrolled, below: statusBarFade) }
                 }
         } else {
@@ -249,12 +249,16 @@ private struct DestinationChrome: ViewModifier {
         let untitled = destination != nil && (destination != .settings || !compact)
         let phone = untitled && onTop && compact
         let pad = untitled && onTop && !compact
-        // iPhone's, and iPad's on the bar's line, whether or not a page is pushed over it.
-        let keptTop = untitled && (compact || onBarLine) ? stackTop : nil
+        // iPhone's, and iPad's on the bar's line, whether or not a page is pushed over it. Not Search's beside iOS 27.1's
+        // vertical bar, whose navigation bar holds Search's system search field (`PageSearchField`): its results start
+        // under the field.
+        let fieldInBar = destination == .search && verticalBar != nil && SystemSearchField.shown
+        let keptTop = untitled && (compact || onBarLine) && !fieldInBar ? stackTop : nil
         content
             .environment(\.destinationBarEmpty, phone || pad && barEmpty)
             .environment(\.settingsTitleInContent, destination == .settings && !compact)
-            .toolbar(phone && verticalBar == nil ? .hidden : .automatic, for: .navigationBar)
+            // Search keeps iPhone's bar, empty but for the system's search field (`SystemSearchField`).
+            .toolbar(phone && verticalBar == nil && !(destination == .search && SystemSearchField.shown) ? .hidden : .automatic, for: .navigationBar)
             .softTopEdge(softEdge(untitled: untitled, phone: phone))
             .onPreferenceChange(HeaderRowKey.self) { headerRow = $0 }
             // No title for the destination in iPhone's bar, which a page pushed over it brings and takes away: the

@@ -25,8 +25,8 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * A round button over a picture (a detail's secondary actions and Back over its backdrop) is a filled circle with no
- * outline, its icon at least 3:1 from its fill over any picture behind it, light, mid-tone, dark or saturated.
+ * A round button over a picture (a shelf's scroll buttons over its cards) is a filled circle with no outline, its
+ * icon at least 3:1 from its fill over any picture behind it, light, mid-tone, dark or saturated.
  */
 @OptIn(ExperimentalTestApi::class)
 class OverPictureButtonTest {

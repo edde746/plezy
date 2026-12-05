@@ -18,7 +18,6 @@ import com.edde746.plezy.app.BuildFlavor
 import com.edde746.plezy.app.SystemInputs
 import com.edde746.plezy.data.DatabaseFactory
 import com.edde746.plezy.model.FormFactor
-import com.edde746.plezy.presentation.navigation.Startup
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.TestDesktop
@@ -51,7 +50,7 @@ class HomeChipRolesTest {
             val platform = object : PlezyPlatform by desktop {
                 override val formFactor = FormFactor.TV
             }
-            val app = runBlocking(main) { AppSession(boot.graph, platform, Startup(TopLevelDestination.HOME)) }
+            val app = runBlocking(main) { AppSession(boot.graph, platform, TopLevelDestination.HOME) }
             val placed = ConcurrentHashMap.newKeySet<String>()
             val probe = LayoutProbe { name, bounds -> if (bounds == null) placed.remove(name) else placed.add(name) }
             setContent {

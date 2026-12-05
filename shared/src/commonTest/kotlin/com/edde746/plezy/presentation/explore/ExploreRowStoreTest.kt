@@ -30,41 +30,47 @@ class ExploreRowStoreTest {
     fun aViewAllOffersTheHubSortsAndOrdersEveryLoadedItemByThePickedOne() = runTest {
         val store = store(shelf)
         val state = store.state.value
-        assertEquals(listOf("titleSort", "year", "addedAt", "rating"), state.sortOptions.map { it.key })
+        val sorts = state.sortMenu.sorts
+        assertEquals(listOf("titleSort", "year", "addedAt", "rating"), sorts.map { it.key })
         assertEquals(listOf("Beta", "Alpha", "Gamma"), state.titles())
 
-        store.setSort(state.sortOptions.first { it.key == "year" }, descending = true)
+        store.setSort(sorts.first { it.key == "year" }, descending = true)
         assertEquals(listOf("Gamma", "Beta", "Alpha"), store.state.value.titles())
 
-        store.setSort(state.sortOptions.first { it.key == "titleSort" }, descending = false)
+        store.setSort(sorts.first { it.key == "titleSort" }, descending = false)
         assertEquals(listOf("Alpha", "Beta", "Gamma"), store.state.value.titles())
     }
 
     @Test
     fun resettingTheSortGivesBackTheShelfsOrder() = runTest {
         val store = store(shelf)
-        store.setSort(store.state.value.sortOptions.first(), descending = true)
+        store.setSort(store.state.value.sortMenu.sorts.first(), descending = true)
 
         store.setSort(null, descending = true)
 
         assertEquals(listOf("Beta", "Alpha", "Gamma"), store.state.value.titles())
-        assertEquals(false, store.state.value.descending)
+        assertEquals(false, store.state.value.sortMenu.descending)
     }
 
     @Test
-    fun theSortMenuLeadsWithClearAndTheDirectionsOnceAnOrderIsSet() = runTest {
+    fun theSortMenuShowsItsDirectionsFromTheStartAndLeadsWithClearOnceAnOrderIsPicked() = runTest {
         val store = store(shelf)
-        fun choices() = store.state.value.sortChoices
-        fun labels() = choices().map { it.label }
-        fun checked() = choices().filter { it.selected }.map { it.label }
-        val fields = store.state.value.sortOptions.map { it.title }
-        assertEquals(fields, labels(), "the page's own order: the orders alone")
-        assertEquals(emptyList(), checked())
+        fun rows() = store.state.value.sortMenu.rows
+        fun labels() = rows().map { it.label }
+        fun checked() = rows().filter { it.selected }.map { it.label }
+        val fields = store.state.value.sortMenu.sorts.map { it.title }
+        assertEquals(listOf(T.libraries.ascending, T.libraries.descending) + fields, labels(), "the shelf's own order: the directions and the orders")
+        assertEquals(emptyList(), checked(), "the shelf's order is unknown: nothing checked")
 
         store.pickSort(1)
+        assertEquals(listOf(T.libraries.descending, fields[0]), checked(), "a direction from the shelf's order sorts by the first order")
+        assertEquals(listOf("Gamma", "Beta", "Alpha"), store.state.value.titles())
         assertEquals(listOf(T.common.clear, T.libraries.ascending, T.libraries.descending) + fields, labels())
-        assertEquals(listOf(null, "", null, T.libraries.sortBy), choices().take(4).map { it.heading }, "the directions, then the orders under Sort By")
-        assertEquals(listOf(T.libraries.descending, fields[1]), checked(), "an order picked from the page's own takes its own direction")
+        assertEquals(listOf(null, "", null, T.libraries.sortBy), rows().take(4).map { it.heading }, "the directions, then the orders under Sort By")
+
+        store.pickSort(0)
+        store.pickSort(3)
+        assertEquals(listOf(T.libraries.descending, fields[1]), checked(), "an order picked from the shelf's own takes its own direction")
         assertEquals(listOf("Gamma", "Beta", "Alpha"), store.state.value.titles())
 
         store.pickSort(4)
@@ -78,7 +84,7 @@ class ExploreRowStoreTest {
         assertEquals(listOf(T.libraries.ascending, fields[0]), checked(), "another order keeps the direction")
 
         store.pickSort(0)
-        assertEquals(fields, labels(), "Clear: the orders alone again")
+        assertEquals(listOf(T.libraries.ascending, T.libraries.descending) + fields, labels(), "Clear: the shelf's own order again")
         assertEquals(emptyList(), checked())
         assertEquals(listOf("Beta", "Alpha", "Gamma"), store.state.value.titles())
     }

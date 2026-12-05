@@ -71,7 +71,8 @@ enum PlayerMetrics {
     static let liveDotGap: CGFloat = 8
     /// Play/pause to the live label: the transport's spacing (`ControlBar`).
     static let liveLabelGap: CGFloat = 14
-    static let menuSpacing: CGFloat = 0
+    /// Between the menus' buttons (`PlayerMenuBar`), as between them and full screen (`ControlBar`).
+    static let menuSpacing: CGFloat = 8
     /// The options menu's ways to start a watch-together room show without symbols on the Mac, with them on iOS.
     static let menuStartSymbols = false
     /// The transport's buttons (`PlayerTransport`) and their symbols: the episodes', back and forward's, play/pause's.
@@ -159,13 +160,13 @@ enum PlayerMetrics {
 
 extension View {
     /// Part of the controls: a pointer moving over it keeps them up (`PointerMove`), an iPad's trackpad or mouse; they
-    /// hide on their timer once it rests. The Mac's moves over the player reach the store from its window
-    /// (`PlayerWindowChrome`), over the controls or not.
+    /// hide on their timer once it rests. A finger or a pointer's press on it keeps them up until it lifts
+    /// (`PointerDown`): their timer running out under a tap took the button away before the tap ended, and the tap did
+    /// nothing. The Mac's moves over the player reach the store from its window (`PlayerWindowChrome`), over the controls
+    /// or not.
     func controlRegion(_ store: PlayerStore) -> some View {
         #if os(iOS)
-        onContinuousHover { phase in
-            if case .active = phase { _ = store.onInput(event: InputEventPointerMove.shared) }
-        }
+        modifier(ControlRegion(store: store))
         #else
         self
         #endif
@@ -210,6 +211,36 @@ extension View {
         #endif
     }
 }
+
+#if os(iOS)
+/// `controlRegion` on iOS: the hover, and the press held while it lasts. Going away with a press still down (the
+/// controls hidden by another rule), it lets the press go.
+private struct ControlRegion: ViewModifier {
+    let store: PlayerStore
+
+    @GestureState private var pressed = false
+    /// The store holds this region's press.
+    @State private var held = false
+    /// The store's pointer for this region's presses.
+    @State private var pointer = Int64.random(in: 1...Int64.max)
+
+    func body(content: Content) -> some View {
+        content
+            .onContinuousHover { phase in
+                if case .active = phase { _ = store.onInput(event: InputEventPointerMove.shared) }
+            }
+            .simultaneousGesture(LongPressGesture(minimumDuration: .infinity).updating($pressed) { down, state, _ in state = down })
+            .onChange(of: pressed) { _, down in press(down) }
+            .onDisappear { press(false) }
+    }
+
+    private func press(_ down: Bool) {
+        guard down != held else { return }
+        held = down
+        _ = store.onInput(event: down ? InputEventPointerDown(pointer: pointer) : InputEventPointerUp(pointer: pointer))
+    }
+}
+#endif
 
 extension EnvironmentValues {
     /// The player's picture goes out as HDR (`PlayerUiState.hdrPicture`): what the controls draw behind themselves

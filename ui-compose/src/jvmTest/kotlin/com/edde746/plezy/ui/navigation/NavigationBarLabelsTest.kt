@@ -43,8 +43,11 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class NavigationBarLabelsTest {
-    /** A phone's usual destinations: Explore shows only while a catalog source is connected. */
-    private val phone = TopLevelDestination.entries - TopLevelDestination.EXPLORE
+    /**
+     * A phone's bar with Live TV: Explore shows only while a catalog source is connected, and Downloads goes to the
+     * profile's menu beside Live TV ([com.edde746.plezy.presentation.navigation.NavigationTabs.profileMenuHeld]).
+     */
+    private val phone = TopLevelDestination.entries - TopLevelDestination.EXPLORE - TopLevelDestination.DOWNLOADS
 
     /**
      * Show Navigation Bar Labels off: the phone's bar shows its icons alone (each named for accessibility) in a 56 dp

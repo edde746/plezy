@@ -3,18 +3,18 @@ import PlezyKit
 
 /// Home's shortcuts on every Apple platform: under Continue Watching (at the top without
 /// it) and above the hubs, in every state of Home (loading, failed, empty), so Home's actions are always reachable. In
-/// Compose's order: Live TV (pushed over Home) where a server has it, Watch Together (with the room's participant
-/// count), a chip per visible library in the libraries' order where no sidebar lists them (iPhone, an iPad window of
-/// compact width, Apple TV; `libraries`: its kind's symbol, as the sidebar has it, its title and, beside a namesake on
-/// another server, its server's name; it opens the library in Libraries, `onOpenLibrary`), Downloads (the Downloads
-/// destination) where the device keeps them, Server Tasks where they show, Refresh on Apple TV (iPhone and iPad pull to
-/// refresh, and ⌘R refreshes wherever Home shows, `HomeView`), and the profile menu (`HomeUserMenu`) on iPhone and Apple
-/// TV (iPad and the Mac have it at the sidebar's foot). One line of chips (`ShortcutChip`) from the shelves' leading
-/// edge, scrolling sideways; on Apple TV a focus section that lands on its first chip (`firstKey`: Live TV, else Watch
-/// Together), so Down from Continue Watching and Up from the shelf under it reach it. The row
+/// Compose's order: Watch Together (with the room's participant count), a chip per visible library in the libraries'
+/// order where no sidebar lists them (iPhone, an iPad window of compact width, Apple TV; `libraries`: its kind's
+/// symbol, as the sidebar has it, its title and, beside a namesake on another server, its server's name; it opens the
+/// library in Libraries, `onOpenLibrary`), Server Tasks where they show, Refresh on Apple TV (iPhone and iPad pull to
+/// refresh, and ⌘R refreshes wherever Home shows, `HomeView`), and the profile menu (`HomeUserMenu`) on Apple TV and
+/// in an iPad window of compact width (iPhone's tab bar ends in the profile's tab; iPad and the Mac have it at the
+/// sidebar's foot). Live TV and Downloads are destinations of the tab bar or sidebar, not chips here. One line of chips
+/// (`ShortcutChip`) from the shelves' leading edge, scrolling sideways; on Apple TV a focus section that lands on its
+/// first chip (Watch Together), so Down from Continue Watching and Up from the shelf under it reach it. The row
 /// shows whole, once `settled` (`HomeUiState.shortcutsSettled`,
 /// at most `wait` after Home opens), its place kept meanwhile and nothing in it shown, focused or read: chips arriving
-/// one by one (Live TV before the others, the libraries) would push the row's chips along. Accessibility identifiers
+/// one by one (the libraries) would push the row's chips along. Accessibility identifiers
 /// `home.shortcuts` (the row), each chip's `home.<action>` and the libraries' `home.library.<i>`.
 struct HomeShortcuts: View {
     let app: AppModel
@@ -50,12 +50,6 @@ struct HomeShortcuts: View {
     var body: some View {
         SideScroll {
             HStack(spacing: formFactor == .tv ? 16 : 8) {
-                if app.shell.state.liveTv {
-                    ShortcutChip(title: T.shared.navigation.liveTv, systemImage: "tv", id: "home.liveTv") {
-                        app.session.shell.openLiveTv()
-                    }
-                    .shortcutFocus(focus, Self.liveTvKey)
-                }
                 let room = app.watchToolbar.state
                 ShortcutChip(
                     title: room.badge.map { "\(room.label) · \($0)" } ?? room.label,
@@ -73,17 +67,12 @@ struct HomeShortcuts: View {
                     }
                     .shortcutFocus(focus, Self.libraryKey(library.globalKey))
                 }
-                if app.session.downloads != nil {
-                    ShortcutChip(title: T.shared.navigation.downloads, systemImage: "arrow.down.circle", id: "home.downloads") {
-                        app.session.shell.openAtRoot(destination: .downloads)
-                    }
-                }
                 ServerTasksButton(app: app)
                 #if os(tvOS)
                 ShortcutChip(title: T.shared.common.refresh, systemImage: "arrow.clockwise", id: "home.refresh", action: onRefresh)
                 HomeUserMenu(app: app)
-                #else
-                if formFactor == .compact { HomeUserMenu(app: app) }
+                #elseif os(iOS)
+                if formFactor == .compact, UIDevice.current.userInterfaceIdiom == .pad { HomeUserMenu(app: app) }
                 #endif
             }
             // The chips' glass (26 and later), one row of it, 8 pt apart.
@@ -99,7 +88,7 @@ struct HomeShortcuts: View {
         .accessibilityHidden(!shown)
         .shelfFocusSection()
         #if os(tvOS)
-        .defaultFocus(focus, firstKey, priority: .userInitiated)
+        .defaultFocus(focus, Self.watchTogetherKey, priority: .userInitiated)
         #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.shortcuts")
@@ -126,12 +115,6 @@ struct HomeShortcuts: View {
     /// The libraries the row has a chip for: none where the sidebar lists them.
     private var shownLibraries: [LibraryShortcutUi] { sidebarListsLibraries ? [] : libraries }
 
-    /// The first chip's key in Home's focus: Live TV, else Watch Together.
-    private var firstKey: String {
-        app.shell.state.liveTv ? Self.liveTvKey : Self.watchTogetherKey
-    }
-
-    private static let liveTvKey = "shortcut:liveTv"
     private static let watchTogetherKey = "shortcut:watchTogether"
     private static func libraryKey(_ globalKey: String) -> String { "shortcut:library:\(globalKey)" }
 
@@ -139,10 +122,12 @@ struct HomeShortcuts: View {
     private static let wait = Duration.seconds(3)
 }
 
-/// The running profile's menu on Home where nothing else shows it (a shortcut chip on iPhone and Apple TV; iPad and the
-/// Mac have it at the sidebar's foot, `ProfileHeader`): the other profiles (a lock where a PIN guards one), then Manage
-/// profiles, Settings and Log out (`UserMenuStore`, which asks before logging out); off while a switch runs.
-/// Identifiers `home.userMenu`, its entries `home.userMenu.<i>` and `home.userMenu.<manage|settings|logout>`.
+/// The running profile's menu on Home where nothing else shows it (a shortcut chip on Apple TV and in an iPad window of
+/// compact width; iPhone has it on its tab bar's profile tab, iPad and the Mac at the sidebar's foot, `ProfileHeader`):
+/// one list in the profile menus' order (`UserMenuStore`'s `leadingActions`, `profiles`, `trailingActions`): Settings,
+/// the other profiles (a lock where a PIN guards one), Manage profiles and Log out (which asks first); off while a
+/// switch runs. Identifiers `home.userMenu`, its entries `home.userMenu.<i>` and
+/// `home.userMenu.<manage|settings|logout>`.
 struct HomeUserMenu: View {
     let app: AppModel
 
@@ -151,23 +136,14 @@ struct HomeUserMenu: View {
         let store = app.session.userMenu
         let name = state.active?.name ?? T.shared.profiles.sectionTitle
         Menu {
-            Section {
-                ForEach(Array(state.profiles.enumerated()), id: \.offset) { index, profile in
-                    Button { store.switchTo(id: profile.id) } label: {
-                        Label(profile.name, systemImage: profile.locked ? "lock.fill" : "person.crop.circle")
-                    }
-                    .accessibilityIdentifier("home.userMenu.\(index)")
+            ForEach(state.leadingActions, id: \.self) { action(store, $0) }
+            ForEach(Array(state.profiles.enumerated()), id: \.offset) { index, profile in
+                Button { store.switchTo(id: profile.id) } label: {
+                    Label(profile.name, systemImage: profile.locked ? "lock.fill" : "person.crop.circle")
                 }
+                .accessibilityIdentifier("home.userMenu.\(index)")
             }
-            Section {
-                ForEach(state.actions, id: \.self) { action in
-                    let (probe, symbol) = Self.entry(action)
-                    Button(role: action == .logout ? .destructive : nil) { store.act(action: action) } label: {
-                        Label(action.label, systemImage: symbol)
-                    }
-                    .accessibilityIdentifier("home.userMenu.\(probe)")
-                }
-            }
+            ForEach(state.trailingActions, id: \.self) { action(store, $0) }
         } label: {
             ShortcutChipLabel(title: name, systemImage: "person.crop.circle")
         }
@@ -178,12 +154,12 @@ struct HomeUserMenu: View {
         .accessibilityIdentifier("home.userMenu")
     }
 
-    private static func entry(_ action: UserMenuAction) -> (String, String) {
-        switch action {
-        case .manageProfiles: ("manage", "person.2")
-        case .settings: ("settings", "gearshape")
-        case .logout: ("logout", "rectangle.portrait.and.arrow.right")
+    private func action(_ store: UserMenuStore, _ action: UserMenuAction) -> some View {
+        let (probe, symbol) = ProfileHeader.entry(action)
+        return Button(role: action == .logout ? .destructive : nil) { store.act(action: action) } label: {
+            Label(action.label, systemImage: symbol)
         }
+        .accessibilityIdentifier("home.userMenu.\(probe)")
     }
 }
 

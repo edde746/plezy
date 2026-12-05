@@ -2,6 +2,7 @@ package com.edde746.plezy.presentation.player
 
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.formatEpisodeLabel
 import com.edde746.plezy.playback.session.PlayerSession
 import com.edde746.plezy.servers.childScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -129,11 +130,7 @@ data class DiscordActivity(
         }
 
         private fun stateOf(item: MediaItem): String? = when (item.kind) {
-            MediaKind.EPISODE -> {
-                val season = item.parentIndex
-                val episode = item.index
-                if (season != null && episode != null) "S$season E$episode - ${item.title.orEmpty()}" else item.title
-            }
+            MediaKind.EPISODE -> formatEpisodeLabel(item.parentIndex, item.index, item.title)
             MediaKind.MOVIE -> item.studio
             MediaKind.TRACK -> item.trackArtistTitle
             else -> null

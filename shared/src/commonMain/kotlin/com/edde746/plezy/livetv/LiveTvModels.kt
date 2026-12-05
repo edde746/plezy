@@ -8,6 +8,7 @@ import com.edde746.plezy.model.flexibleDouble
 import com.edde746.plezy.model.flexibleInt
 import com.edde746.plezy.model.flexibleLong
 import com.edde746.plezy.model.firstFlexibleMap
+import com.edde746.plezy.model.formatEpisodeCode
 import com.edde746.plezy.model.parseFlexibleJsonList
 import com.edde746.plezy.model.readStringField
 import com.edde746.plezy.strings.T
@@ -169,15 +170,12 @@ data class LiveTvProgram(
         return nowEpochSeconds in begins until ends
     }
 
-    /** `{show} - S{p}E{i} - {title}` (or `E{i}`) for an episode of a show, else the title. */
+    /** `{show} · S{p} E{i} · {title}` (or `E{i}`) for an episode of a show, else the title. */
     val displayTitle: String
         get() {
             val show = grandparentTitle
-            val episode = index
-            if (show != null && episode != null) {
-                val code = if (parentIndex != null) "S${parentIndex}E$episode" else "E$episode"
-                return "$show - $code - $title"
-            }
+            val code = formatEpisodeCode(parentIndex, index)
+            if (show != null && code != null) return "$show · $code · $title"
             return title
         }
 

@@ -138,7 +138,8 @@ internal val PanelShape = RoundedCornerShape(20.dp)
  * from) takes focus on its first button, its selected entry (else its first), or the entry it came back from, as it
  * replaces the one before ([FocusOnChange]).
  * Once the store has closed the menu ([visible] false) the sheet slides away showing it as it was left (the pick
- * checked). Keys nothing in the sheet took go to [onKey] (the player's: Backspace outside the search's text field).
+ * checked). Keys nothing in the sheet took go to [onKey] (the player's: Backspace outside the search's text field);
+ * every key pressed in it is activity for the controls' timer ([onActivity]), which the content strip hides by.
  */
 @Composable
 internal fun PlayerMenuSheet(
@@ -147,6 +148,7 @@ internal fun PlayerMenuSheet(
     state: PlayerUiState,
     onCommand: (PlayerCommand) -> Unit,
     onKey: (KeyEvent) -> Boolean,
+    onActivity: () -> Unit,
 ) {
     val initial = remember(menu) { FocusRequester() }
     val pages = remember { PageMemory() }
@@ -166,7 +168,12 @@ internal fun PlayerMenuSheet(
     val pipFailed = LocalPictureInPictureFailed.current
     PlezySheet(
         onDismiss = { onCommand(PlayerCommand.CloseMenu) },
-        modifier = Modifier.onKeyEvent(onKey),
+        modifier = Modifier
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown) onActivity()
+                false
+            }
+            .onKeyEvent(onKey),
         // The room's session sheet heads its pages itself.
         title = if (pageHeader || tabs || menu == PlayerMenu.WATCH_TOGETHER) null else title,
         visible = visible,
@@ -701,7 +708,7 @@ private fun OptionSwitch(
         color = Color.Transparent,
         enabled = enabled,
     ) {
-        OptionLine(icon, label, adjustedProbe, detail) { RowSwitch(on) }
+        OptionLine(icon, label, adjustedProbe, detail) { RowSwitch(on, enabled) }
     }
 }
 

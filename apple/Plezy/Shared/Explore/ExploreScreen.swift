@@ -36,7 +36,7 @@ struct ExploreScreen: View {
         if let model {
             let state = model.state.state
             let store = model.store
-            let content = ExploreContent(state: state, tv: app.appearance.state.tv)
+            let content = ExploreContent(state: state, tv: app.appearance.state.tv, buildHubs: state.search == nil)
             page(state: state, store: store, content: content)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .navigationTitle(state.title)
@@ -101,6 +101,7 @@ struct ExploreScreen: View {
                 onChange: store.setSearchText, onSubmit: { _ = store.submitSearch() }, focus: $focus
             )
             .frame(minWidth: 180, maxWidth: 360)
+            .fillsRowLine()
         }, actions: {
             Button(T.shared.common.refresh, systemImage: "arrow.clockwise", action: store.refresh)
                 .keyboardShortcut("r", modifiers: .command)
@@ -160,6 +161,9 @@ struct ExploreScreen: View {
     /// Focus as Explore shows: the search's first result, else its field while a search is on; without one the first
     /// shelf's card focus last left there (`FirstShelfFocus`), else its first.
     private func focusOnShow(_ model: StoreModel<ExploreStore, ExploreUiState>) {
+        #if os(iOS)
+        guard KeyboardPresence.shared.screenFocus else { return }
+        #endif
         let state = model.state.state
         if let search = state.search {
             focus = search.results.first?.id ?? Self.searchField
@@ -200,7 +204,7 @@ private struct ExploreContent {
     let error: String?
     let emptyMessage: String
 
-    init(state: ExploreUiState, tv: Bool) {
+    init(state: ExploreUiState, tv: Bool, buildHubs: Bool = true) {
         var rows: [ExploreRow] = []
         var load = LoadState.content
         var error: String?
@@ -217,7 +221,7 @@ private struct ExploreContent {
         }
         let posterPx: Int32 = tv ? 500 : 360
         let backdropPx: Int32 = tv ? 1920 : 1280
-        hubs = rows.map { $0.toHubUi(posterPx: posterPx, backdropPx: backdropPx) }
+        hubs = buildHubs ? rows.map { $0.toHubUi(posterPx: posterPx, backdropPx: backdropPx) } : []
         items = rows.flatMap(\.hub.items)
         self.load = load
         self.error = error

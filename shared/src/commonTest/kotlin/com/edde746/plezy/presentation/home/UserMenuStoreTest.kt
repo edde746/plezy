@@ -3,6 +3,7 @@ package com.edde746.plezy.presentation.home
 import com.edde746.plezy.app.BrowserMode
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.onboarding.AccountsHost
+import com.edde746.plezy.presentation.onboarding.ProfilePickerStore
 import com.edde746.plezy.presentation.onboarding.PinPrompter
 import com.edde746.plezy.profiles.MediaBrowserAddResult
 import com.edde746.plezy.profiles.ProfileHarness
@@ -59,7 +60,7 @@ class UserMenuStoreTest {
         val pins = PinPrompter()
         val host = MenuHost()
         val settings = mutableListOf<Unit>()
-        val store = UserMenuStore(h.services, h.removal, pins, host, { settings += Unit }, backgroundScope)
+        val store = UserMenuStore(h.services, h.removal, h.connections, h.bindings, pins, host, { settings += Unit }, backgroundScope)
         advanceTimeBy(5_000)
         return Menu(store, pins, host, settings)
     }
@@ -73,6 +74,31 @@ class UserMenuStoreTest {
         assertEquals(listOf("Kids" to true, "Guest" to false), state.profiles.map { it.name to it.locked })
         assertEquals(listOf(UserMenuAction.MANAGE_PROFILES, UserMenuAction.SETTINGS, UserMenuAction.LOGOUT), state.actions)
         assertEquals(listOf(T.profiles.manageProfiles, T.common.settings, T.common.logout), state.actions.map { it.label })
+        // The profile menus' order: Settings, the profiles, Manage profiles, Log out.
+        assertEquals(listOf(UserMenuAction.SETTINGS), state.leadingActions)
+        assertEquals(listOf(UserMenuAction.MANAGE_PROFILES, UserMenuAction.LOGOUT), state.trailingActions)
+    }
+
+    @Test
+    fun `a jellyfin profile shows its users picture as the picker does and initials without one`() = profileTest { h ->
+        h.services.start()
+        h.services.addMediaBrowserConnection(jellyfin().copy(primaryImageTag = "abc"))
+        val guest = h.services.createLocalProfile("Guest")
+        h.services.addMediaBrowserConnection(jellyfin(userId = "user-b"), targetProfile = guest)
+        val store = UserMenuStore(h.services, h.removal, h.connections, h.bindings, PinPrompter(), MenuHost(), {}, backgroundScope)
+        val picker = ProfilePickerStore(Route.ProfilePicker(required = false), h.services, h.removal, h.connections, h.bindings, PinPrompter(), MenuHost(), backgroundScope)
+        advanceTimeBy(5_000)
+
+        val state = store.state.value
+        assertEquals("https://jellyfin.local/Users/user-a/Images/Primary?tag=abc&maxWidth=240&maxHeight=240", state.active?.avatarUrl)
+        assertEquals(picker.state.value.tiles.first { it.name == "User user-a" }.avatarUrl, state.active?.avatarUrl)
+        assertNull(state.profiles.single { it.name == "Guest" }.avatarUrl)
+
+        h.services.switchProfile(h.services.profiles.value.first { it.displayName == "Guest" }) { _, _ -> null }
+        advanceTimeBy(5_000)
+        assertEquals("Guest", store.state.value.active?.name)
+        assertNull(store.state.value.active?.avatarUrl)
+        assertEquals(state.active?.avatarUrl, store.state.value.profiles.single { it.name == "User user-a" }.avatarUrl)
     }
 
     @Test

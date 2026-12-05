@@ -15,7 +15,7 @@ enum class ChromeHold {
     /** Picture in picture. */
     PIP,
 
-    /** The strip of chapters and queue over the bottom controls. */
+    /** The strip of chapters and queue over the bottom controls, under a pointer or a finger. */
     CONTENT_STRIP,
 
     /** A menu, a prompt or a panel the viewer is working in. */

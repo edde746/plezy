@@ -41,6 +41,10 @@ extension AppLaunch {
     /// sign-in, its play) is logged and ends the process with status 1: an exit writes no crash report, which Xcode
     /// would blame on every UI test of the app running on the Mac at that moment.
     func startDev(_ launch: DevLaunch) async {
+        #if os(iOS)
+        // The scroll trace a UI test asked for (`-scrollTraceFile`).
+        ScrollTraceProbe.start()
+        #endif
         let version = ApplePlatform.appVersion
         // `--dev-data`: the dev database in the caches, apart from the product's.
         let directory = launch.data.map {

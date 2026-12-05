@@ -46,6 +46,7 @@ import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.music.MusicPlayback
 import com.edde746.plezy.music.MusicState
 import com.edde746.plezy.presentation.browse.CardOptions
+import com.edde746.plezy.presentation.browse.SortMenu
 import com.edde746.plezy.presentation.catalog.CatalogDetailUiState
 import com.edde746.plezy.presentation.catalog.CatalogLibrarySection
 import com.edde746.plezy.presentation.catalog.CatalogRequestAction
@@ -70,7 +71,6 @@ import com.edde746.plezy.ui.detail.CollectionPage
 import com.edde746.plezy.ui.detail.DetailContent
 import com.edde746.plezy.ui.detail.DetailFixture
 import com.edde746.plezy.ui.focus.arrowKeyFocus
-import com.edde746.plezy.ui.home.ViewAllSort
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.music.AlbumScreen
 import com.edde746.plezy.ui.music.ArtistScreen
@@ -161,9 +161,10 @@ class ActionRowTest {
             val row = measure(formFactor, 1f, HEADER_CHIPS, up = 0, label = null) {
                 chipHeight = LocalPlezyDimens.current.chipHeight.value
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ViewAllSort(emptyList(), MediaSort("titleSort", "Title"), descending = false, onPick = {}, probe = "hubDetail.sort")
+                    val title = MediaSort("titleSort", "Title")
+                    SortChip(SortMenu(listOf(title), sort = title), onPick = {}, probe = "hubDetail.sort", rows = "hubDetail.sort")
                     // Libraries' sort chip as its header draws it, and its round header action.
-                    PlezyChip("Title", selected = false, onClick = {}, dropdown = true, leadingIcon = PlezyIcons.ArrowUpward, modifier = Modifier.layoutProbe("libraries.chip.sort"))
+                    SortChip(SortMenu(listOf(title), own = title), onPick = {}, probe = "libraries.chip.sort", rows = "libraries.sort")
                     HeaderAction(PlezyIcons.Shuffle, T.libraries.shuffleLibrary, {}, "libraries.shuffle")
                 }
             }

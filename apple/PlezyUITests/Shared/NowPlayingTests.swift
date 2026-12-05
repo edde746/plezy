@@ -16,7 +16,7 @@ final class NowPlayingTests: PlezyUITestCase {
 
     func testNowPlayingAndIdleTimerFollowThePlayback() {
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .phone { XCUIDevice.shared.orientation = .landscapeLeft }
+        if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
         #endif
         let env = ProcessInfo.processInfo.environment
         if let server = env["PLEZY_SERVER"], let play = env["PLEZY_PLAY"]?.removingPercentEncoding {
@@ -59,7 +59,7 @@ final class NowPlayingTests: PlezyUITestCase {
     /// while the video plays reaches both.
     func testTheSkipIntervalIsTheSmallSkipDuration() {
         #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .phone { XCUIDevice.shared.orientation = .landscapeLeft }
+        if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
         #endif
         let env = ProcessInfo.processInfo.environment
         if let server = env["PLEZY_SERVER"], let play = env["PLEZY_PLAY"]?.removingPercentEncoding {
@@ -85,18 +85,38 @@ final class NowPlayingTests: PlezyUITestCase {
     }
 
     #if os(iOS)
-    /// The seek buttons, the controls raised first, name `seconds` as their step.
+    /// The seek buttons, the controls raised anew first (`raiseControlsAnew`), name `seconds` as their step; read before
+    /// the shot, which takes a second or more of the controls' timer.
     private func assertSeekButtons(say seconds: String) {
+        raiseControlsAnew()
         let rewind = element("player.rewind")
-        for _ in 0..<3 where !(rewind.exists && rewind.isHittable) {
-            element("player.video").tap()
-            _ = rewind.exists(within: 3)
-        }
-        shot("seek buttons \(seconds) s")
-        guard rewind.exists else { return fail("the seek buttons never showed") }
         let forward = element("player.fastForward")
+        guard rewind.exists, forward.exists else { return fail("the seek buttons never showed: \(stateReading)") }
         XCTAssertTrue(rewind.label.contains(seconds), "rewind: \(rewind.label)")
         XCTAssertTrue(forward.label.contains(seconds), "fast forward: \(forward.label)")
+        shot("seek buttons \(seconds) s")
+    }
+
+    /// The controls brought up by a tap on the video. While the video plays they hide on their timer (about 5 s), and a
+    /// look as it runs out finds them going away: they are let go down first and brought up anew, so what follows comes
+    /// early in the timer.
+    private func raiseControlsAnew() {
+        _ = waitUntil(6) { self.state("controls") == "false" }
+        for _ in 0..<3 where state("controls") == "false" || !element("player.rewind").exists {
+            if state("controls") == "false" { element("player.video").tap() }
+            _ = waitUntil(3) { self.state("controls") == "true" && self.element("player.rewind").exists }
+        }
+    }
+
+    private var stateReading: String {
+        let probe = element("player.state")
+        guard probe.exists else { return "" }
+        if let value = probe.value as? String, !value.isEmpty { return value }
+        return probe.label
+    }
+
+    private func state(_ key: String) -> String {
+        stateReading.components(separatedBy: "; ").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? ""
     }
     #endif
 

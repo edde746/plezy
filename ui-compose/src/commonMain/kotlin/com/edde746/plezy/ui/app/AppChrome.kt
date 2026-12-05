@@ -1,5 +1,6 @@
 package com.edde746.plezy.ui.app
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -30,15 +31,19 @@ import androidx.compose.ui.unit.dp
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.presentation.home.UserMenuAction
 import com.edde746.plezy.presentation.navigation.AuthErrorBannerUi
+import com.edde746.plezy.presentation.navigation.TopLevelDestination
+import com.edde746.plezy.presentation.probeName
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.components.ButtonStyle
 import com.edde746.plezy.ui.components.ConfirmDialog
-import com.edde746.plezy.ui.components.ItemMenu
 import com.edde746.plezy.ui.components.ItemMenuEntry
+import com.edde746.plezy.ui.components.ItemMenuSection
 import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.components.PlezySurface
+import com.edde746.plezy.ui.components.SectionedItemMenu
 import com.edde746.plezy.ui.components.TimedToast
 import com.edde746.plezy.ui.icons.PlezyIcons
+import com.edde746.plezy.ui.navigation.icon
 import com.edde746.plezy.ui.onboarding.ProfileAvatar
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalAppearance
@@ -47,13 +52,13 @@ import com.edde746.plezy.ui.theme.LocalPlezyDimens
 
 /**
  * The running profile's avatar at the foot of the rail and the TV column ([expanded]: its name beside it, the open TV
- * column), with an offline mark on its corner while the device is offline. It opens the profile menu: the other
- * profiles to switch to (a PIN asked where one guards it), Manage profiles, Settings and Log out (asked first). Phones,
- * which have neither, reach profiles from Settings. Harness names: `nav.profile`, `nav.profile.menu.<i>`,
- * `nav.offline`.
+ * column), with an offline mark on its corner while the device is offline. It opens the profile menu ([ProfileMenu]),
+ * which holds the rail's Settings: [selected] (Settings shows, beside the rail) draws the rail's selected tone round it
+ * and a ring in the text colour, as the tone alone shows only as a thin edge round the avatar.
+ * Phones have the menu on their bar's profile item instead. Harness names: `nav.profile`, `nav.offline`.
  */
 @Composable
-internal fun ProfileButton(app: AppSession, offline: Boolean, expanded: Boolean) {
+internal fun ProfileButton(app: AppSession, offline: Boolean, expanded: Boolean, selected: Boolean) {
     val state by app.userMenu.state.collectAsState()
     var open by remember { mutableStateOf(false) }
     val active = state.active
@@ -62,8 +67,12 @@ internal fun ProfileButton(app: AppSession, offline: Boolean, expanded: Boolean)
             onClick = { open = true },
             enabled = !state.switching,
             shape = CircleShape,
-            color = Color.Transparent,
-            modifier = Modifier.layoutProbe("nav.profile").semantics { contentDescription = T.screens.switchProfile },
+            color = if (selected) PlezyColors.Text.copy(alpha = 0.16f) else Color.Transparent,
+            selected = selected,
+            modifier = Modifier
+                .layoutProbe("nav.profile")
+                .then(if (selected) Modifier.border(2.dp, PlezyColors.Text, CircleShape) else Modifier)
+                .semantics { contentDescription = T.screens.switchProfile },
         ) {
             Row(
                 Modifier.padding(AvatarInset).then(if (expanded) Modifier.padding(end = 12.dp) else Modifier),
@@ -93,24 +102,58 @@ internal fun ProfileButton(app: AppSession, offline: Boolean, expanded: Boolean)
                 Box(contentAlignment = Alignment.Center) { Icon(PlezyIcons.CloudOff, contentDescription = null, Modifier.size(14.dp), tint = PlezyColors.TextMuted) }
             }
         }
-        val entries = state.profiles.map { profile ->
-            ItemMenuEntry(profile.name, probe = "profile.${profile.id}", contentLabel = true, icon = if (profile.locked) PlezyIcons.Lock else null) {
-                app.userMenu.switchTo(profile.id)
-            }
-        } + state.actions.map { action ->
-            ItemMenuEntry(action.label, probe = action.name.lowercase(), destructive = action == UserMenuAction.LOGOUT) { app.userMenu.act(action) }
-        }
-        ItemMenu(open, onDismiss = { open = false }, entries = entries, probe = "nav.profile.menu", title = active?.name)
+        ProfileMenu(app, open, onDismiss = { open = false })
     }
-    UserMenuNotices(app)
 }
 
 /**
- * The profile menu's notices: Log out's confirmation and its message. Shown by the profile button, and by Settings
- * where the window has no profile button (a phone's bar) for its own Log out row.
+ * The profile menu, opened at the element it is placed beside (in a Box around both), one list: the destinations a
+ * phone's bar leaves to it ([held] but Settings, which [onSelect] shows), Settings, the other profiles to switch to (a
+ * PIN asked where one guards it) with Manage profiles, and Log out (asked first, [UserMenuNotices]). Shown by the
+ * rail's avatar ([ProfileButton]) and a phone bar's profile item. Harness names: `nav.profile.menu.<entry>`
+ * (`destination.<name>`, `profile.<id>`, `manage_profiles`, `settings`, `logout`).
  */
 @Composable
-internal fun UserMenuNotices(app: AppSession) {
+internal fun ProfileMenu(
+    app: AppSession,
+    open: Boolean,
+    onDismiss: () -> Unit,
+    held: List<TopLevelDestination> = emptyList(),
+    onSelect: (TopLevelDestination) -> Unit = {},
+) {
+    val state by app.userMenu.state.collectAsState()
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val destinations = held.filter { it != TopLevelDestination.SETTINGS }.map { destination ->
+        ItemMenuEntry(destination.label, probe = "destination.${destination.probeName}", icon = destination.icon()) { onSelect(destination) }
+    }
+    fun action(action: UserMenuAction) = ItemMenuEntry(
+        action.label,
+        probe = action.name.lowercase(),
+        icon = when (action) {
+            UserMenuAction.SETTINGS -> PlezyIcons.Settings
+            UserMenuAction.MANAGE_PROFILES -> PlezyIcons.Group
+            UserMenuAction.LOGOUT -> PlezyIcons.Logout
+        },
+        destructive = action == UserMenuAction.LOGOUT,
+    ) { app.userMenu.act(action) }
+    val profiles = state.profiles.map { profile ->
+        ItemMenuEntry(
+            profile.name,
+            probe = "profile.${profile.id}",
+            contentLabel = true,
+            leading = { ProfileAvatar(profile.name, profile.avatarUrl, 24.dp, locked = false) },
+            trailing = if (profile.locked) ({ Icon(PlezyIcons.Lock, contentDescription = null, Modifier.size(14.dp), tint = muted) }) else null,
+        ) { app.userMenu.switchTo(profile.id) }
+    }
+    // One list without dividers in the store's order (Settings, the profiles, Manage profiles, Log out): the menu is short.
+    val entries = destinations + state.leadingActions.map(::action) + profiles + state.trailingActions.map(::action)
+    SectionedItemMenu(open, onDismiss, listOf(ItemMenuSection(null, entries)), "nav.profile.menu", title = state.active?.name, contentTitle = state.active != null)
+    UserMenuNotices(app)
+}
+
+/** The profile menu's notices: Log out's confirmation and its message. */
+@Composable
+private fun UserMenuNotices(app: AppSession) {
     val state by app.userMenu.state.collectAsState()
     state.confirm?.let { confirm ->
         ConfirmDialog(

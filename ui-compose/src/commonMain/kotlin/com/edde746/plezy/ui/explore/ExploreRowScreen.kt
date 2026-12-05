@@ -32,7 +32,7 @@ import com.edde746.plezy.ui.components.EmptyState
 import com.edde746.plezy.ui.components.ErrorState
 import com.edde746.plezy.ui.components.LoadingState
 import com.edde746.plezy.ui.components.MediaGrid
-import com.edde746.plezy.ui.home.ViewAllSort
+import com.edde746.plezy.ui.components.SortChip
 import com.edde746.plezy.ui.components.ScreenHeader
 import com.edde746.plezy.ui.components.TimedToast
 import com.edde746.plezy.ui.components.gridTop
@@ -65,8 +65,8 @@ fun ExploreRowScreen(app: AppSession, route: Route.ExploreRow, modifier: Modifie
     CatalogMenuHost(menu, actions, onMessage = { message = it }, modifier.fillMaxSize().layoutProbe("exploreRow", reportsFocus = false)) {
         val grid = rememberLazyGridState()
         Column(Modifier.fillMaxSize().padding(top = statusBarOverlap)) {
-            ScreenHeader(state.title, onBack = if (appearance.tv) null else ({ app.navigator.back() }), contentTitle = true, titleLines = 2, scrolled = { grid.canScrollBackward }) {
-                ViewAllSort(state.sortChoices, state.sort, state.descending, store::pickSort, "exploreRow.sort")
+            ScreenHeader(state.title, onBack = { app.navigator.back() }, contentTitle = true, titleLines = 2, scrolled = { grid.canScrollBackward }) {
+                SortChip(state.sortMenu, store::pickSort, "exploreRow.sort", rows = "exploreRow.sort")
             }
             Box(Modifier.fillMaxSize()) {
                 when (val body = state.body) {

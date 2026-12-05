@@ -686,7 +686,7 @@ private struct CastCard: View {
     @Environment(\.dimens) private var dimens
 
     var body: some View {
-        let width = dimens.posterWidth * 0.8
+        let width = dimens.cardWidth(.poster) * 0.8
         if let open {
             card(width) {
                 Button(action: open) {

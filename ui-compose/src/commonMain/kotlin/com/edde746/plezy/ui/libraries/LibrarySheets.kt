@@ -32,7 +32,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -46,8 +45,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
@@ -61,7 +58,6 @@ import com.edde746.plezy.model.LibraryFilter
 import com.edde746.plezy.model.LibraryFilterOperator
 import com.edde746.plezy.model.MediaFilter
 import com.edde746.plezy.model.MediaFilterValue
-import com.edde746.plezy.model.MediaSort
 import com.edde746.plezy.presentation.libraries.BrowseUiState
 import com.edde746.plezy.presentation.libraries.LibrariesScreenStore
 import com.edde746.plezy.presentation.libraries.LibrariesUiState
@@ -92,7 +88,6 @@ import com.edde746.plezy.ui.focus.remoteLeavesField
 import com.edde746.plezy.ui.components.BooleanFilterRow
 import com.edde746.plezy.ui.components.ButtonStyle
 import com.edde746.plezy.ui.components.FilterFieldRow
-import com.edde746.plezy.ui.components.GroupHeader
 import com.edde746.plezy.ui.components.OverlayActions
 import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.components.IconButtonStyle
@@ -100,8 +95,6 @@ import com.edde746.plezy.ui.components.PlezyChip
 import com.edde746.plezy.ui.components.ItemMenuEntry
 import com.edde746.plezy.ui.components.ItemMenuSection
 import com.edde746.plezy.ui.components.PlezyIconButton
-import com.edde746.plezy.ui.components.PlezyMenuItem
-import com.edde746.plezy.ui.components.MenuSectionTitle
 import com.edde746.plezy.ui.components.PlezySheet
 import com.edde746.plezy.ui.components.SectionedItemMenu
 import com.edde746.plezy.ui.components.RowSwitch
@@ -118,20 +111,17 @@ import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
 
-/** The Libraries screen's sheets: the phone's Library options, or one of Browse's options on TV and touch screens. */
+/** One of Browse's options as a sheet: the filters on TV and on phones (from Sort & Filter). */
 sealed interface LibrarySheet {
-    /** The phone's Library options: filters and sort, each a page of the same sheet. */
-    data object Options : LibrarySheet
-
-    data object Sort : LibrarySheet
-
     data object Filters : LibrarySheet
 }
 
 @Composable
 internal fun LibrarySheets(sheet: LibrarySheet, store: LibrariesScreenStore, onDismiss: () -> Unit) {
     val browse = store.browse() ?: return onDismiss()
-    BrowseOptionsSheet(browse, start = sheet, root = sheet == LibrarySheet.Options, onDismiss = onDismiss)
+    when (sheet) {
+        LibrarySheet.Filters -> BrowseOptionsSheet(browse, onDismiss = onDismiss)
+    }
 }
 
 /**
@@ -188,56 +178,41 @@ internal fun LibraryPicker(
 }
 
 /**
- * The Browse options as sheets: the mobile Library options' list of pages, or one page (sort, filters). Filter edits are
- * staged and committed once as the sheet closes; on touch screens the filters pages end with Cancel, which drops them,
- * and Apply (harness names `libraries.filters.cancel`, `libraries.filters.apply`), a swipe down still committing them.
- * The sort page opens with focus on the shown field. A focused row already on screen and clear of the page's fades
- * doesn't scroll the page ([StayInViewSpec]).
+ * Browse's filters as a sheet. Filter edits are staged and committed once as the sheet closes; on touch screens the
+ * pages end with Cancel, which drops them, and Apply (harness names `libraries.filters.cancel`,
+ * `libraries.filters.apply`), a swipe down still committing them. A focused row already on screen and clear of the
+ * page's fades doesn't scroll the page ([StayInViewSpec]).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BrowseOptionsSheet(browse: LibraryBrowseStore, start: LibrarySheet, root: Boolean, onDismiss: () -> Unit) {
+private fun BrowseOptionsSheet(browse: LibraryBrowseStore, onDismiss: () -> Unit) {
     val state by browse.state.collectAsState()
-    var page by remember { mutableStateOf(start) }
     var staged by remember { mutableStateOf(state.selectedFilters) }
     var field by remember { mutableStateOf<MediaFilter?>(null) }
     val libraryKey = remember { browse.libraryKey }
-    val sortFocus = remember { FocusRequester() }
     val close = {
         browse.applyFilters(staged, libraryKey)
         onDismiss()
     }
-    val back: () -> Unit = when {
-        field != null -> ({ field = null })
-        root && page != LibrarySheet.Options -> ({ page = LibrarySheet.Options })
-        else -> close
-    }
-    val title = when {
-        field != null -> field?.title
-        page == LibrarySheet.Options -> T.libraries.libraryOptions
-        page == LibrarySheet.Sort -> T.libraries.sort
-        else -> T.libraries.filters
-    }
+    val back: () -> Unit = if (field != null) ({ field = null }) else close
+    val title = field?.title ?: T.libraries.filters
     val touch = LocalWindowLayout.current.formFactor == FormFactor.HANDHELD
-    // The header as one row: Back (on a page under the options) or the options' icon, then the title. A partial sheet
+    // The header as one row: Back (on a field's page), then the title. A partial sheet
     // closes by its drag handle, a swipe down, the scrim or Back; a docked panel adds its close button to this row.
     PlezySheet(
         onDismiss = close,
         onBack = back,
         label = title,
         probe = "libraries.optionsSheet",
-        initialFocus = sortFocus.takeIf { page == LibrarySheet.Sort },
         header = {
             if (back !== close) {
                 PlezyIconButton(PlezyIcons.ArrowBack, T.common.back, onClick = back, style = IconButtonStyle.PLAIN, modifier = Modifier.layoutProbe("libraries.sheet.back"))
-            } else if (page == LibrarySheet.Options) {
-                Icon(PlezyIcons.Tune, contentDescription = null, Modifier.padding(horizontal = 12.dp).size(22.dp))
             }
-            Text(title.orEmpty(), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
         },
     ) {
         // Each page scrolls itself: the sheet doesn't. Fades over its top and bottom while it holds more there, past its
-        // padding (the sort page, which opens on the shown field below Clear and the directions, and cuts its last rows).
+        // padding.
         val scroll = rememberScrollState()
         val reach = LocalPlezyDimens.current.focusReach
         val reachPx = with(LocalDensity.current) { reach.roundToPx() }
@@ -252,27 +227,10 @@ private fun BrowseOptionsSheet(browse: LibraryBrowseStore, start: LibrarySheet, 
                     .verticalScroll(scroll)
                     .padding(vertical = reach),
             ) {
-                when (page) {
-                    LibrarySheet.Options -> {
-                        if (state.showsFilters) {
-                            SheetOption(state.filtersLabel, onClick = { page = LibrarySheet.Filters }, choice = false, icon = PlezyIcons.FilterAlt, modifier = Modifier.layoutProbe("libraries.options.filters"))
-                        }
-                        if (state.showsSort) {
-                            SheetOption(T.libraries.sort, onClick = { page = LibrarySheet.Sort }, detail = state.shownSort?.title, choice = false, icon = PlezyIcons.Sort, modifier = Modifier.layoutProbe("libraries.options.sort"))
-                        }
-                    }
-                    LibrarySheet.Sort -> SortSheetBody(
-                        state,
-                        onPick = { browse.pickSort(it); close() },
-                        onDirection = { browse.pickDirection(it); close() },
-                        onClear = { browse.applySort(null, false); close() },
-                        initial = sortFocus,
-                    )
-                    else -> FiltersEditor(browse, state, staged, field, onStaged = { staged = it }, onField = { field = it })
-                }
+                FiltersEditor(browse, state, staged, field, onStaged = { staged = it }, onField = { field = it })
             }
         }
-        if (touch && page == LibrarySheet.Filters) {
+        if (touch) {
             OverlayActions {
                 PlezyButton(T.common.cancel, onDismiss, Modifier.layoutProbe("libraries.filters.cancel"), style = ButtonStyle.TEXT)
                 PlezyButton(T.common.apply, close, Modifier.layoutProbe("libraries.filters.apply"), style = ButtonStyle.PRIMARY)
@@ -307,96 +265,6 @@ internal fun FiltersMenu(browse: LibraryBrowseStore, close: () -> Unit) {
         FiltersEditor(browse, state, staged, field, onStaged = { staged = it }, onField = { field = it })
     }
 }
-
-/**
- * The sort menu at its chip: Clear while a sort is set; Ascending and Descending for the field shown (the chosen sort,
- * else the server's own order), its direction checked; then under Sort By one row per field, the shown one checked, a
- * pick taking the field's own direction from the unsorted state, else keeping the direction ([LibraryBrowseStore.pickSort]).
- */
-@Composable
-internal fun ColumnScope.SortMenu(state: BrowseUiState, onPick: (MediaSort) -> Unit, onDirection: (Boolean) -> Unit, onClear: () -> Unit) {
-    if (state.sort != null) {
-        PlezyMenuItem(T.common.clear, onClick = onClear, icon = PlezyIcons.Close, modifier = Modifier.layoutProbe("libraries.sort.clear"))
-        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = PlezyColors.Hairline)
-    }
-    if (state.shownSort != null) {
-        for (descending in listOf(false, true)) {
-            PlezyMenuItem(
-                directionLabel(descending),
-                onClick = { onDirection(descending) },
-                selected = descending == state.shownDescending,
-                choice = true,
-                icon = directionIcon(descending),
-                modifier = Modifier.layoutProbe("libraries.sort.${directionProbe(descending)}"),
-            )
-        }
-        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = PlezyColors.Hairline)
-        MenuSectionTitle(T.libraries.sortBy)
-    }
-    for (sort in state.sorts) {
-        PlezyMenuItem(
-            sort.title,
-            onClick = { onPick(sort) },
-            selected = sort.key == state.shownSort?.key,
-            choice = true,
-            modifier = Modifier.layoutProbe("libraries.sort.${sort.key}"),
-        )
-    }
-}
-
-/**
- * The sort sheet, as the sort menu ([SortMenu]): Clear while a sort is set; Ascending and Descending for the field shown
- * (the chosen sort, else the server's own order), its direction checked; then under Sort By one row per field, the
- * shown one checked, a pick taking the field's own direction from the unsorted state, else keeping the direction
- * ([LibraryBrowseStore.pickSort]). Each pick goes to [onPick],
- * [onDirection] or [onClear] (which close the sheet). The shown field's row (else the first) takes focus ([initial],
- * also the sheet's first focus) as the page shows, and is brought into view.
- */
-@Composable
-internal fun ColumnScope.SortSheetBody(
-    state: BrowseUiState,
-    onPick: (MediaSort) -> Unit,
-    onDirection: (Boolean) -> Unit,
-    onClear: () -> Unit,
-    initial: FocusRequester = remember { FocusRequester() },
-) {
-    if (state.sort != null) {
-        SheetOption(T.common.clear, onClick = onClear, choice = false, icon = PlezyIcons.Close, modifier = Modifier.layoutProbe("libraries.sort.clear"))
-        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = PlezyColors.Hairline)
-    }
-    val shown = state.shownSort
-    if (shown != null) {
-        for (descending in listOf(false, true)) {
-            SheetOption(
-                directionLabel(descending),
-                onClick = { onDirection(descending) },
-                selected = descending == state.shownDescending,
-                icon = directionIcon(descending),
-                modifier = Modifier.layoutProbe("libraries.sort.${directionProbe(descending)}"),
-            )
-        }
-        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = PlezyColors.Hairline)
-        GroupHeader(T.libraries.sortBy)
-    }
-    val focused = state.sorts.indexOfFirst { it.key == shown?.key }.coerceAtLeast(0)
-    state.sorts.forEachIndexed { index, sort ->
-        SheetOption(
-            sort.title,
-            onClick = { onPick(sort) },
-            selected = sort.key == shown?.key,
-            modifier = Modifier
-                .then(if (index == focused) Modifier.focusRequester(initial) else Modifier)
-                .layoutProbe("libraries.sort.${sort.key}"),
-        )
-    }
-    if (state.sorts.isNotEmpty()) LaunchedEffect(Unit) { initial.requestFocus() }
-}
-
-private fun directionLabel(descending: Boolean) = if (descending) T.libraries.descending else T.libraries.ascending
-
-private fun directionIcon(descending: Boolean) = if (descending) PlezyIcons.ArrowDownward else PlezyIcons.ArrowUpward
-
-private fun directionProbe(descending: Boolean) = if (descending) "descending" else "ascending"
 
 /** The filter editor: the fields (yes/no ones as Any/Yes/No in place), each other field a page of its values. */
 @Composable

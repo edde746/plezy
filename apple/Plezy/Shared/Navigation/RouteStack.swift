@@ -11,7 +11,8 @@ import PlezyKit
 /// its General page). Every page is in the path, none pushed by a screen on its own: the Mac's split view keeps such a
 /// page in its detail column after the sidebar has switched destinations. On iOS the music mini-player docks at its
 /// foot where the tab view doesn't hold it; on the Mac each screen clears the playback bar floating over its foot
-/// (`musicBarRoom`). The screen on top holds the band of `toasts` (the shell's, `toastBand`), above that bar.
+/// (`musicBarRoom`). The screen on top holds the band of `toasts` (the shell's, `toastBand`), above that bar. Its pages'
+/// rows take the cards of a grid across the page's content (`Dimens.rows`), so a row's card is its View all grid's.
 struct RouteStack: View {
     let app: AppModel
     let stack: [any Route]
@@ -23,13 +24,15 @@ struct RouteStack: View {
     /// The stack's top safe area, its navigation bar's not in it (`stackTop`).
     @State private var stackTop: CGFloat?
     #endif
+    @Environment(\.dimens) private var dimens
+    @Environment(\.screenSides) private var sides
 
     var body: some View {
         let root = stack[0]
         let pages = stack.dropFirst().filter { !($0 is RoutePlayer || $0 is RouteNowPlaying) }.map(RouteKey.init)
         let shown = poppedTo.map { Array(pages.prefix($0)) } ?? pages
         NavigationStack(path: pathBinding(pages, shown: shown)) {
-            RouteView(app: app, route: root)
+            page(root)
                 .toastBand(shown.isEmpty ? toasts : nil)
                 #if !os(tvOS)
                 // The chrome names the destination: no second title while its screen is on top.
@@ -41,7 +44,7 @@ struct RouteStack: View {
                 .musicBarRoom()
                 #endif
                 .navigationDestination(for: RouteKey.self) { key in
-                    RouteView(app: app, route: key.route)
+                    page(key.route)
                         .toastBand(key == shown.last ? toasts : nil)
                         .windowToolbarBand()
                         #if os(macOS)
@@ -60,6 +63,36 @@ struct RouteStack: View {
         #if os(iOS)
         .musicMiniPlayer()
         #endif
+    }
+
+    /// `route`'s screen, its rows' cards the cards of a grid across its content (`Dimens.rows`): its width inside the
+    /// safe area, less the screen's sides, as the screen's own grids measure it; on the Mac less the alphabet index's
+    /// lane too, the Mac's grids taking these cards (`Dimens.grid`). A screen whose field sits at its top over its
+    /// results (`keyboardOver`) keeps its height as the keyboard comes and goes.
+    private func page(_ route: any Route) -> some View {
+        GeometryReader { proxy in
+            #if os(macOS)
+            let width = proxy.size.width - sides.horizontal - AlphabetIndex.lane(side: sides.trailing)
+            #else
+            let width = proxy.size.width - sides.horizontal
+            #endif
+            RouteView(app: app, route: route)
+                .environment(\.dimens, dimens.rows(width: width, appearance: app.appearance.state))
+                // Centred in the reader, as the stack places a screen that doesn't fill it.
+                .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+        .ignoresSafeArea(.keyboard, edges: Self.keyboardOver(route) ? .bottom : [])
+    }
+
+    /// Search, Explore and a catalog search, whose field sits at the top over their results: the keyboard lies over the
+    /// page rather than shortening it. A scroll puts the keyboard away (`dismissesKeyboard`), and the page growing back
+    /// under the drag that did so lost the drag: the results left the finger, or jumped back to their top as the fling
+    /// went on. Every other page keeps its fields above the keyboard.
+    private static func keyboardOver(_ route: any Route) -> Bool {
+        switch onEnum(of: route) {
+        case .search, .explore, .catalogSearch: true
+        default: false
+        }
     }
 
     /// The stack's path: `shown`, the start of `pages` while a pop hasn't reached them yet.

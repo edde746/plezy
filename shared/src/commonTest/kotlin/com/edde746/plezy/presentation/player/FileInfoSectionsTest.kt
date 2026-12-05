@@ -54,11 +54,12 @@ class FileInfoSectionsTest {
         assertEquals("/media/movies/Example Movie (2026)/Example Movie.mkv", fileCard.path)
         assertEquals(
             listOf(
-                "File Present" to "Yes", "Readable by Server" to "Yes", "File Name" to "Example Movie.mkv", "Size" to "54.3 GB",
-                "Container" to "MKV", "Duration" to "2h 1m 5s", "Preview Thumbnails" to "Yes", "Preview Index" to "sd",
+                "File Present" to "Yes", "Readable by Server" to "Yes", "File Name" to "Example Movie.mkv",
+                "Preview Thumbnails" to "Yes", "Preview Index" to "sd",
                 "Stream Path" to "/library/parts/201/file.mkv", "File ID" to "201",
             ),
             fileCard.pairs(),
+            "the size, container and duration of a version's only file are the overview's",
         )
         assertTrue(fileCard.fields.single { it.label == "Stream Path" }.monospace)
         assertFalse(file.noStreams)
@@ -180,6 +181,14 @@ class FileInfoSectionsTest {
         assertEquals(listOf("Container" to "MKV"), file.card?.pairs())
         assertNull(file.card?.path)
         assertTrue(file.noStreams)
+    }
+
+    @Test
+    fun `a file says what differs from its version and each of several files says all`() {
+        val part = MediaFilePart(container = "mkv", fileSize = 1_000_000_000L)
+        fun version(vararg parts: MediaFilePart) = FileInfoSections.page(MediaFileInfo(listOf(MediaFileVersion(container = "mp4", parts = parts.toList()))), "", use24HourClock = true).versions.single()
+        assertEquals(listOf("Container" to "MKV"), version(part).files.single().card?.pairs(), "the size is the version's; a container it names otherwise stays")
+        assertEquals(listOf("Size" to "954 MB", "Container" to "MKV"), version(part, part).files[1].card?.pairs())
     }
 
     @Test

@@ -67,30 +67,55 @@ class VersionsTest {
     }
 
     @Test
-    fun presetsTheSourceAlreadyFitsUnderAreNotOffered() {
-        fun presets(selected: TranscodeQualityPreset, kbps: Int?, height: Int?) = assertNotNull(
+    fun `the original reads as its file and no row reads larger than that file`() {
+        // The server's bitrate over the duration says 4.3 MB of a file of 2.3 MB.
+        val duration = 90_021L
+        val file = 2_411_725L
+        assertEquals("2.3 MB", PlayerStates.qualitySize(TranscodeQualityPreset.ORIGINAL, 405, duration, file))
+        assertEquals("≈ 2.3 MB", PlayerStates.qualitySize(TranscodeQualityPreset.P240_320, 405, duration, file), "320 kbps over 90 s would read 3.4 MB")
+        assertEquals("≈ 858 MB", PlayerStates.qualitySize(TranscodeQualityPreset.P720_2MBPS, 8000, 3_600_000L, 3_600_000_000L), "a smaller transcode keeps its estimate")
+        assertEquals("2.3 MB", PlayerStates.qualitySize(TranscodeQualityPreset.ORIGINAL, null, null, file), "the file needs no bitrate or duration")
+    }
+
+    @Test
+    fun `a transcode is offered only below the sources bitrate`() {
+        fun presets(selected: TranscodeQualityPreset, kbps: Int?) = assertNotNull(
             PlayerStates.versions(
-                SessionInfo(
-                    title = "x",
-                    quality = QualityChoice(selected, sourceBitrateKbps = kbps, sourceDurationMs = 3_600_000L, sourceHeightPx = height),
-                ),
+                SessionInfo(title = "x", quality = QualityChoice(selected, sourceBitrateKbps = kbps, sourceDurationMs = 3_600_000L)),
             ),
         ).qualities.map { (it.command as PlayerCommand.SelectQuality).preset }
         assertEquals(
-            listOf(TranscodeQualityPreset.ORIGINAL),
-            presets(TranscodeQualityPreset.ORIGINAL, 300, 180),
-            "a 180p source at 300 kbps fits under every preset: Original alone",
+            listOf(TranscodeQualityPreset.ORIGINAL, TranscodeQualityPreset.P240_320),
+            presets(TranscodeQualityPreset.ORIGINAL, 405),
+            "a 180p source at 405 kbps keeps 240p at 320 kbps, a lower bitrate whatever its height",
         )
-        val sd = presets(TranscodeQualityPreset.ORIGINAL, 1200, 480)
-        assertTrue(TranscodeQualityPreset.P480_1_5MBPS !in sd, "480p 1.5 Mbps is at the source's height and above its bitrate")
-        assertTrue(TranscodeQualityPreset.P1080_20MBPS !in sd)
-        assertTrue(TranscodeQualityPreset.P320_720 in sd, "below the source's height stays")
-        val hd = presets(TranscodeQualityPreset.ORIGINAL, 5000, 1080)
-        assertTrue(TranscodeQualityPreset.P1080_8MBPS !in hd)
-        assertTrue(TranscodeQualityPreset.P720_4MBPS in hd, "a lower height stays, whatever its bitrate")
-        assertTrue(TranscodeQualityPreset.P1080_8MBPS in presets(TranscodeQualityPreset.P1080_8MBPS, 5000, 1080), "the preset playing stays ticked")
-        assertEquals(TranscodeQualityPreset.displayOrder, presets(TranscodeQualityPreset.ORIGINAL, null, 1080), "without the source's bitrate every preset stays")
-        assertEquals(TranscodeQualityPreset.displayOrder, presets(TranscodeQualityPreset.ORIGINAL, 5000, null), "without its height too")
+        assertEquals(listOf(TranscodeQualityPreset.ORIGINAL), presets(TranscodeQualityPreset.ORIGINAL, 300), "nothing below 300 kbps: Original alone")
+        assertEquals(listOf(TranscodeQualityPreset.ORIGINAL), presets(TranscodeQualityPreset.ORIGINAL, 320), "one at the source's bitrate saves nothing")
+        val hd = presets(TranscodeQualityPreset.ORIGINAL, 5000)
+        assertTrue(TranscodeQualityPreset.P1080_8MBPS !in hd, "a higher bitrate is dropped")
+        assertTrue(TranscodeQualityPreset.P720_4MBPS in hd, "a lower bitrate stays")
+        assertTrue(TranscodeQualityPreset.P1080_8MBPS in presets(TranscodeQualityPreset.P1080_8MBPS, 5000), "the preset playing stays ticked")
+        assertEquals(TranscodeQualityPreset.displayOrder, presets(TranscodeQualityPreset.ORIGINAL, null), "without the source's bitrate every preset stays")
+    }
+
+    @Test
+    fun `a file averaging less than its declared bitrate is compared by its average`() {
+        // A 90 s episode the server declares at 405 kbps.
+        fun presets(fileBytes: Long) = assertNotNull(
+            PlayerStates.versions(
+                SessionInfo(
+                    title = "x",
+                    quality = QualityChoice(TranscodeQualityPreset.ORIGINAL, sourceBitrateKbps = 405, sourceDurationMs = 90_000L, sourceSizeBytes = fileBytes),
+                ),
+            ),
+        ).qualities.map { (it.command as PlayerCommand.SelectQuality).preset }
+        assertEquals(listOf(TranscodeQualityPreset.ORIGINAL), presets(2_295_000L), "a file averaging 204 kbps: 240p at 320 kbps would save nothing")
+        assertEquals(listOf(TranscodeQualityPreset.ORIGINAL, TranscodeQualityPreset.P240_320), presets(4_387_500L), "a file averaging 390 kbps keeps 240p")
+        assertEquals(
+            listOf(TranscodeQualityPreset.ORIGINAL),
+            PlayerStates.offeredQualities(null, TranscodeQualityPreset.ORIGINAL, sourceSizeBytes = 2_295_000L, durationMs = 90_000L).map { it.preset },
+            "the file's average alone where the server declares no bitrate",
+        )
     }
 
     @Test
@@ -118,7 +143,7 @@ class VersionsTest {
         assertEquals(listOf(false, true), menu.versions.map { it.selected })
         assertEquals("a.mkv", menu.versions[0].detail)
         assertEquals(PlayerCommand.SelectVersion(0), menu.versions[0].command)
-        val expected = PlayerStates.qualities(8500, TranscodeQualityPreset.P720_4MBPS)
+        val expected = PlayerStates.offeredQualities(8500, TranscodeQualityPreset.P720_4MBPS)
         assertEquals(expected.map { it.label }, menu.qualities.map { it.label }, "the list every version and quality choice shows")
         assertEquals("Original 8.5 Mbps", menu.qualities[0].label)
         assertEquals(expected.map { it.selected }, menu.qualities.map { it.selected })

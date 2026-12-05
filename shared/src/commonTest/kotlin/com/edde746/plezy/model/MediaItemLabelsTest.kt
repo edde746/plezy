@@ -4,6 +4,7 @@ import com.edde746.plezy.strings.T
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class MediaItemLabelsTest {
     @BeforeTest
@@ -35,7 +36,25 @@ class MediaItemLabelsTest {
 
     @Test
     fun formatsEpisodesWithShowAndSeasonEpisodeNumbers() {
-        assertEquals("Show · S2E3", formatQueueItemSubtitle(item(MediaKind.EPISODE, grandparentTitle = "Show", parentIndex = 2, index = 3)))
+        assertEquals("Show · S2 E3", formatQueueItemSubtitle(item(MediaKind.EPISODE, grandparentTitle = "Show", parentIndex = 2, index = 3)))
+    }
+
+    @Test
+    fun `an episode code reads S1 E2 and E2 without its season`() {
+        assertEquals("S1 E2", formatEpisodeCode(1, 2))
+        assertEquals("S0 E1", formatEpisodeCode(0, 1), "a special keeps its season")
+        assertEquals("E2", formatEpisodeCode(null, 2))
+        assertNull(formatEpisodeCode(1, null), "a season alone is no episode")
+    }
+
+    @Test
+    fun `an episode label joins the code and the title and keeps either alone`() {
+        assertEquals("S1 E2 · Pilot", formatEpisodeLabel(1, 2, "Pilot"))
+        assertEquals("E2 · Pilot", formatEpisodeLabel(null, 2, "Pilot"))
+        assertEquals("S1 E2", formatEpisodeLabel(1, 2, null))
+        assertEquals("S1 E2", formatEpisodeLabel(1, 2, " "), "a blank title is none")
+        assertEquals("Pilot", formatEpisodeLabel(null, null, "Pilot"))
+        assertNull(formatEpisodeLabel(null, null, null))
     }
 
     @Test

@@ -137,12 +137,14 @@ final class DetailHeaderControlsTests: PlezyUITestCase {
         openDetail("Maestro Movie")
         checkTitleBar("movie", title: "Maestro Movie", heading: "detail.title", still: "detail.play")
         #else
+        // The movie, its shelves beside its details, the album and the mix fit a full window: a short one scrolls them
+        // far enough for their titles to go 40 points under the toolbar.
         openDetail("Maestro Movie")
+        resizeWindow(by: -440)
         checkTitleBar("movie", title: "Maestro Movie", heading: "detail.title", still: "detail.play")
+        resizeWindow(by: 440)
         openDetail("Maestro Show")
         checkTitleBar("show", title: "Maestro Show", heading: "detail.title", still: "detail.play")
-        // The album and the mix fit a full window: a short one scrolls them far enough for their titles to go 40 points
-        // under the toolbar.
         openMusic("album=Sine Album", screen: "music.album")
         resizeWindow(by: -440)
         checkTitleBar("album", title: "Sine Album", heading: "music.header.title", still: "music.play")
@@ -295,7 +297,7 @@ final class DetailHeaderControlsTests: PlezyUITestCase {
     private func openDetail(_ title: String, settings: [String] = []) {
         launchDev(settings: settings, arguments: ["--dev-server", Self.server, "--dev-open", "search"])
         require("search.screen", timeout: 90, "the Search screen")
-        let field = require("search.field", "the search field")
+        let field = requireSearchField("the search field")
         // Just after a relaunch the field can be in the tree before it has a frame.
         _ = waitUntil(5) { field.frame.minX.isFinite }
         tap(field)

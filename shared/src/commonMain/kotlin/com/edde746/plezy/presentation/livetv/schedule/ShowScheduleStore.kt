@@ -9,6 +9,7 @@ import com.edde746.plezy.livetv.liveTvLaunch
 import com.edde746.plezy.livetv.liveTvProgramMatchesChannel
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.formatEpisodeLabel
 import com.edde746.plezy.presentation.livetv.LiveTvMessage
 import com.edde746.plezy.presentation.livetv.LiveTvServers
 import com.edde746.plezy.presentation.livetv.details.ProgramDetailsHost
@@ -211,9 +212,7 @@ class ShowScheduleStore(
 
     private fun row(program: LiveTvProgram, nowSeconds: Long): ScheduleRow {
         val live = program.isAiringAt(nowSeconds)
-        val season = program.parentIndex
-        val episode = program.index
-        val title = if (season != null && episode != null) "S$season · E$episode — ${program.title}" else program.title
+        val title = formatEpisodeLabel(program.parentIndex, program.index, program.title) ?: program.title
         val subtitle = listOfNotNull(timeInfo(program, live, nowSeconds), program.summary?.takeIf { it.isNotEmpty() }).joinToString(" — ")
         return ScheduleRow(
             title = title,

@@ -23,6 +23,7 @@ import com.edde746.plezy.plex.fetchFirstCharacters
 import com.edde746.plezy.plex.plexFilterQueryParameters
 import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.browse.MediaCardUi
+import com.edde746.plezy.presentation.browse.SortMenu
 import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.servers.WatchStateChangeType
@@ -77,13 +78,14 @@ data class BrowseUiState(
     val showsSort: Boolean get() = grouping != BrowseGrouping.FOLDERS && sorts.isNotEmpty()
 
     /**
-     * The order the items are in: the chosen [sort], else the sort the server applies unasked (null where that's
-     * unknown). [sort] stays null for the latter, as nothing is saved.
+     * The sort menu ([SortMenu]): the chosen [sort], else the sort the server applies unasked as the page's own order
+     * (unknown where no sort names it). [sort] stays null for the latter, as nothing is saved.
      */
-    val shownSort: MediaSort? get() = sort ?: sorts.firstOrNull { it.unsortedDirection != null }
-
-    /** Whether [shownSort] runs descending. */
-    val shownDescending: Boolean get() = if (sort != null) sortDescending else shownSort?.unsortedDirection?.lowercase() == "desc"
+    val sortMenu: SortMenu
+        get() {
+            val own = sorts.firstOrNull { it.unsortedDirection != null }
+            return SortMenu(sorts, sort, sortDescending, own, own?.unsortedDirection?.lowercase() == "desc")
+        }
 
     /**
      * The letter that left nothing to show: Jellyfin's and Emby's bar filters by name prefix, and no title starts with
@@ -96,6 +98,17 @@ data class BrowseUiState(
         get() = if (filterCount == 0) T.libraries.filters else T.libraries.filtersWithCount(filterCount.toString())
 
     fun card(index: Int): MediaCardUi? = cards[index]
+
+    /**
+     * Whether [other] has as many slots and the very same [cards] (a state copied for another field), told without
+     * reading the cards, which a native grid would otherwise compare one by one.
+     */
+    fun hasSameCards(other: BrowseUiState): Boolean = total == other.total && cards === other.cards
+
+    /** Calls [block] with each loaded card and its slot, in no order; the slots still loading are left out. */
+    fun forEachCard(block: (Int, MediaCardUi) -> Unit) {
+        for ((index, card) in cards) block(index, card)
+    }
 }
 
 /**
@@ -449,21 +462,10 @@ class LibraryBrowseStore(
         }
     }
 
-    /**
-     * A sort menu's pick of a field: [sort], from the unsorted state (the server's own order shown) in its own direction,
-     * else in the direction in effect ([MediaSort.pickedDescending]); the field shown changes nothing.
-     */
-    fun pickSort(sort: MediaSort) {
-        val state = mutableState.value
-        if (sort.key == state.shownSort?.key) return
-        applySort(sort, sort.pickedDescending(state.sort, state.sortDescending))
-    }
-
-    /** A sort menu's Ascending or Descending: the field shown, in that direction. */
-    fun pickDirection(descending: Boolean) {
-        val state = mutableState.value
-        val shown = state.shownSort ?: return
-        if (descending != state.shownDescending) applySort(shown, descending)
+    /** Applies the sort menu's row at [index] ([BrowseUiState.sortMenu], [SortMenu.pick]). */
+    fun pickSort(index: Int) {
+        val pick = mutableState.value.sortMenu.pick(index) ?: return
+        applySort(pick.sort, pick.descending)
     }
 
     /**

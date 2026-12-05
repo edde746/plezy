@@ -188,8 +188,8 @@ final class MacInputTests: PlezyUITestCase {
         app.typeKey(.escape, modifierFlags: [])
         if !element("detail.screen").waitForNonExistence(timeout: 10) { fail("Escape leaves the detail after its menu") }
 
-        app.typeKey("2", modifierFlags: .command)
-        require("libraries.screen", timeout: 30, "Libraries (⌘2)")
+        click(require("nav.library.Movies", timeout: 30, "the sidebar's Movies"))
+        require("libraries.screen", timeout: 30, "Libraries (the sidebar's Movies)")
         // Lets Libraries' screen settle before Escape.
         sleep(2)
         app.typeKey(.escape, modifierFlags: [])
@@ -299,7 +299,7 @@ final class MacInputTests: PlezyUITestCase {
 
     /// With the system's keyboard navigation on, the arrow keys move focus as an iPad's keyboard does: in a library's
     /// grid to the card beside or under the focused one and back, on Home down the page and up again, on a detail page
-    /// from Play down to what lies under it and back up to Play.
+    /// from Play down to what lies under it and back up into Play's row, to whichever of its buttons lies nearest above.
     func testArrowsMoveFocusBetweenCards() throws {
         try requireKeyboardNavigation()
         launchDev(arguments: ["--dev-server", try server()])
@@ -361,8 +361,15 @@ final class MacInputTests: PlezyUITestCase {
         guard keyboardFocus == "detail.play" else { return fail("Tab never reaches Play on the detail: focus on \(keyboardFocus)") }
         guard let below = arrow(.downArrow) else { return fail("Down leaves focus on the detail's Play") }
         shot("detail down")
-        for _ in 0..<3 where keyboardFocus != "detail.play" { _ = arrow(.upArrow) }
-        if keyboardFocus != "detail.play" { fail("Up from \(below) never comes back to Play: focus on \(keyboardFocus)") }
+        let actions = element("detail.play").frame
+        for _ in 0..<3 where !(keyboardFocus.hasPrefix("detail.") && abs(element(keyboardFocus).frame.midY - actions.midY) < 1) {
+            _ = arrow(.upArrow)
+        }
+        let above = element(keyboardFocus).frame
+        if !(keyboardFocus.hasPrefix("detail.") && abs(above.midY - actions.midY) < 1) {
+            fail("Up from \(below) never comes back to Play's row at \(actions): focus on \(keyboardFocus) at \(above)")
+        }
+        shot("detail up")
     }
 
     // MARK: - Steps

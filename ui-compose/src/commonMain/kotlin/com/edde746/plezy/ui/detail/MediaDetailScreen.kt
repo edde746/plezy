@@ -47,6 +47,8 @@ import com.edde746.plezy.ui.components.LoadingState
 import com.edde746.plezy.ui.components.aspectRatio
 import com.edde746.plezy.ui.components.PlezyIconButton
 import com.edde746.plezy.ui.components.TimedToast
+import com.edde746.plezy.ui.components.rowCardWidth
+import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.ui.focus.RestoreFocus
 import com.edde746.plezy.ui.focus.rememberFocusMemory
 import com.edde746.plezy.ui.icons.PlezyIcons
@@ -219,11 +221,11 @@ private fun PrefetchRelated(hubs: List<HubUi>) {
     val context = LocalPlatformContext.current
     val display = LocalArtworkDisplay.current
     val density = LocalDensity.current.density
-    val dimens = LocalPlezyDimens.current
+    val widths = CardShape.entries.associateWith { rowCardWidth(it) }
     val asked = remember { HashSet<String>() }
     SideEffect {
         for (hub in hubs) {
-            val width = (dimens.cardWidth(hub.shape).value * density).roundToInt()
+            val width = (widths.getValue(hub.shape).value * density).roundToInt()
             val height = (width / hub.shape.aspectRatio).roundToInt()
             for (card in hub.items.take(PREFETCHED_CARDS)) {
                 val artwork = card.primaryArtwork ?: continue
@@ -242,8 +244,8 @@ internal const val PLAY_KEY = "play"
 /** The back button's place over the page, its room [BackButtonSpace]. */
 internal val BackButtonPadding = 12.dp
 
-/** The round back button over the picture. Harness name `detail.back`. */
+/** The round back button over the picture, which shows through it. Harness name `detail.back`. */
 @Composable
 internal fun BackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    PlezyIconButton(PlezyIcons.ArrowBack, T.nav.back, onBack, modifier.layoutProbe("detail.back"), style = IconButtonStyle.OVER_PICTURE)
+    PlezyIconButton(PlezyIcons.ArrowBack, T.nav.back, onBack, modifier.layoutProbe("detail.back"), style = IconButtonStyle.TONAL)
 }

@@ -92,8 +92,8 @@ extension View {
 
 #if !os(tvOS)
 /// The detail page on a phone, a tablet or the Mac, laid out as the Apple TV app's pages: one scrolling column on phones
-/// and narrow windows (`DetailNarrowLayout`), the details and a show's or season's episodes side by side over the
-/// backdrop on wide windows (`DetailWideLayout`). The system's navigation bar carries Back (the title is the page's
+/// and narrow windows (`DetailNarrowLayout`), the details and a show's episodes (another title's shelves) side by side
+/// over the backdrop on wide windows (`DetailWideLayout`). The system's navigation bar carries Back (the title is the page's
 /// own, `titleInContent`; on the Mac also the window's), and on phones the cast button across from it
 /// (`castInTopBar`).
 /// A deep link's episode row or season chip (`MediaDetailUiState.initialFocus`) is scrolled to and focused once.
@@ -190,13 +190,18 @@ private struct DetailParts {
 
     var hasEpisodes: Bool { state.kind == .show }
 
+    /// The page has a cast, extras or related titles (`shelves`).
+    var hasShelves: Bool { !state.cast.isEmpty || !state.extras.isEmpty || !state.related.isEmpty }
+
     /// The headline, under the poster where the item has no backdrop.
     func headline(centred: Bool, logoWidth: CGFloat) -> some View {
         VStack(alignment: centred ? .center : .leading, spacing: 20) {
             if hero.backdrops.isEmpty, let poster = hero.poster {
-                RemoteImage(artwork: poster)
+                let posterWidth: CGFloat = centred ? 120 : 160
+                let posterSize = CGSize(width: posterWidth, height: posterWidth * 1.5)
+                RemoteImage(artwork: poster, size: posterSize) { _ in EmptyView() }
                     .background(Palette.surfaceContainerHigh)
-                    .frame(width: centred ? 120 : 160, height: (centred ? 120 : 160) * 1.5)
+                    .frame(width: posterSize.width, height: posterSize.height)
                     .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
                     .accessibilityHidden(true)
             }
@@ -463,11 +468,12 @@ struct DetailTitleBar: View {
 }
 
 /// Wide windows: the backdrop behind the whole window, dark at the leading edge and the bottom. The details in a
-/// column at the leading edge with the shelves and the information under them; a show's episodes in a column beside
-/// them (at most `DetailMetrics.episodesMaxWidth`), the backdrop dimmed under them, the details' column taking what the
-/// episodes leave; the headline and the information at most `DetailMetrics.infoMaxWidth`. A movie's details start
-/// lower, under the backdrop's picture. On the Mac each column is a focus section, and once the details' title has
-/// scrolled under the toolbar (`top` tall), a bar with it fades in over the page (`titleBand`). While the item loads
+/// column at the leading edge, the information under them; beside them a show's episodes, else (a movie, an episode)
+/// its cast, extras and related titles, in a column at most `DetailMetrics.episodesMaxWidth` wide, the backdrop dimmed
+/// under it, the details' column taking what it leaves; a show's shelves go under its details. The headline and the
+/// information are at most `DetailMetrics.infoMaxWidth`. An item with nothing beside its details starts them lower,
+/// under the backdrop's picture. On the Mac each column is a focus section, and once the details' title has scrolled
+/// under the toolbar (`top` tall), a bar with it fades in over the page (`titleBand`). While the item loads
 /// (`itemLoading`) only the backdrop and the title show.
 private struct DetailWideLayout: View {
     let parts: DetailParts
@@ -480,26 +486,31 @@ private struct DetailWideLayout: View {
 
     var body: some View {
         let series = parts.hasEpisodes
+        // A title without episodes puts its shelves beside its details, as a show its episodes.
+        let shelvesBeside = !series && parts.hasShelves
+        let beside = series || shelvesBeside
         let usable = max(size.width - sides.horizontal, 0)
         let gap: CGFloat = 40
-        let baseWidth = series ? min(max(usable * 0.4, 340), DetailMetrics.infoMaxWidth) : min(usable, DetailMetrics.infoMaxWidth)
-        let episodesWidth = min(max(usable - baseWidth - gap, 0), DetailMetrics.episodesMaxWidth)
-        // Past the episodes' cap a show's details take the rest.
-        let infoWidth = series ? max(usable - gap - episodesWidth, baseWidth) : baseWidth
+        let baseWidth = beside ? min(max(usable * 0.4, 340), DetailMetrics.infoMaxWidth) : min(usable, DetailMetrics.infoMaxWidth)
+        let sideWidth = min(max(usable - baseWidth - gap, 0), DetailMetrics.episodesMaxWidth)
+        // Past the side column's cap the details take the rest.
+        let infoWidth = beside ? max(usable - gap - sideWidth, baseWidth) : baseWidth
         let textWidth = min(infoWidth, DetailMetrics.infoMaxWidth)
-        let columnWidth = series ? infoWidth : usable
+        let columnWidth = beside ? infoWidth : usable
         let reach = dimens.focusRoom
-        let columnTop: CGFloat = series || parts.hero.backdrops.isEmpty ? 16 : max(size.height * 0.3, 16)
+        let columnTop: CGFloat = beside || parts.hero.backdrops.isEmpty ? 16 : max(size.height * 0.3, 16)
         HStack(alignment: .top, spacing: gap - 2 * reach) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     parts.headline(centred: false, logoWidth: textWidth)
                         .frame(width: textWidth, alignment: .leading)
                     if !parts.state.itemLoading {
-                        // The shelves scroll across the column, their headings at its start.
-                        parts.shelves()
-                            .environment(\.dimens.screenPadding, 0)
-                            .padding(.vertical, 8)
+                        if !shelvesBeside {
+                            // The shelves scroll across the column, their headings at its start.
+                            parts.shelves()
+                                .environment(\.dimens.screenPadding, 0)
+                                .padding(.vertical, 8)
+                        }
                         if !parts.state.info.isEmpty {
                             DetailInformation(rows: parts.state.info).frame(width: textWidth, alignment: .leading)
                         }
@@ -516,15 +527,23 @@ private struct DetailWideLayout: View {
             .scrollIndicators(.hidden)
             .frame(width: columnWidth + 2 * reach)
             .shelfFocusSection()
-            if series && !parts.state.itemLoading {
+            if beside && !parts.state.itemLoading {
                 ScrollView {
-                    parts.episodes(thumbnailWidth: 176)
-                        .padding(.horizontal, reach)
-                        .padding(.vertical, 16)
-                        .padding(.bottom, dimens.sectionSpacing * 2)
+                    Group {
+                        if series {
+                            parts.episodes(thumbnailWidth: 176)
+                        } else {
+                            parts.shelves()
+                                .environment(\.dimens.screenPadding, 0)
+                                .frame(width: sideWidth, alignment: .leading)
+                        }
+                    }
+                    .padding(.horizontal, reach)
+                    .padding(.vertical, 16)
+                    .padding(.bottom, dimens.sectionSpacing * 2)
                 }
                 .scrollIndicators(.hidden)
-                .frame(width: episodesWidth + 2 * reach)
+                .frame(width: sideWidth + 2 * reach)
                 .shelfFocusSection()
             }
             Spacer(minLength: 0)
@@ -532,7 +551,7 @@ private struct DetailWideLayout: View {
         .padding(.leading, sides.leading - reach)
         .padding(.trailing, sides.trailing - reach)
         .background {
-            DetailBackdrop(backdrops: parts.hero.backdrops, style: .wide(dimmed: series), sidebar: sidebar).ignoresSafeArea()
+            DetailBackdrop(backdrops: parts.hero.backdrops, style: .wide(dimmed: beside), sidebar: sidebar).ignoresSafeArea()
         }
         #if os(macOS)
         .titleBand(parts.hero.title, top: top)

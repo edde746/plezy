@@ -22,6 +22,7 @@ import com.edde746.plezy.model.MediaVersion
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.buildGlobalKey
 import com.edde746.plezy.model.defaultPlaybackSeason
+import com.edde746.plezy.model.formatEpisodeCode
 import com.edde746.plezy.model.fetchFirstEpisodeForSeason
 import com.edde746.plezy.model.fetchSeasonEpisodePage
 import com.edde746.plezy.model.firstUnwatchedEpisode
@@ -1160,7 +1161,7 @@ class MediaDetailStore(
         val version = savedVersions[shown.globalKey] ?: 0
         val transcodes = playable && !offline && client?.capabilities?.videoTranscoding == true
         val source = shown.mediaVersions?.getOrNull(version)
-        val qualities = PlayerStates.offeredQualities(source?.bitrate, source?.resolutionHeight, currentQuality)
+        val qualities = PlayerStates.offeredQualities(source?.bitrate, currentQuality, source?.sizeBytes, shown.durationMs)
         shownQualities = qualities.map { it.preset }
         val focused = focusedEpisode()
         val tracks = target?.let { trackCache[it.globalKey] }
@@ -1362,7 +1363,7 @@ class MediaDetailStore(
 
     /** "S1 E4", the air date (episodes) or year, the certification and the running time. */
     private fun metadataParts(shown: MediaItem): List<String> = listOfNotNull(
-        if (shown.kind == MediaKind.EPISODE && shown.parentIndex != null && shown.index != null) "S${shown.parentIndex} E${shown.index}" else null,
+        if (shown.kind == MediaKind.EPISODE && shown.parentIndex != null) formatEpisodeCode(shown.parentIndex, shown.index) else null,
         if (shown.kind == MediaKind.EPISODE) shown.originallyAvailableAt?.let { formatDate(it, DateLength.MEDIUM) } else shown.year?.toString(),
         formatContentRating(shown.contentRating).takeIf { it.isNotEmpty() },
         shown.durationMs?.takeIf { it > 0 && shown.kind != MediaKind.SHOW }?.let(::formatDurationTextual),
@@ -1395,10 +1396,8 @@ class MediaDetailStore(
     }
 }
 
-/** The Play button's text: a show's target episode as "S1E4" (no episode yet: its default season's first). */
+/** The Play button's text: a show's target episode as "S1 E4" (no episode yet: its default season's first). */
 internal fun playLabel(shown: MediaItem, target: MediaItem?): String? {
     if (shown.kind != MediaKind.SHOW) return null
-    val season = target?.parentIndex ?: 1
-    val episode = target?.index ?: 1
-    return T.discover.playEpisode(season.toString(), episode.toString())
+    return formatEpisodeCode(target?.parentIndex ?: 1, target?.index ?: 1)
 }

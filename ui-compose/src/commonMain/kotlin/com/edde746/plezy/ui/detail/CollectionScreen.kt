@@ -35,9 +35,18 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.request.transformations
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.image.Artwork
 import com.edde746.plezy.presentation.browse.MenuPlace
@@ -63,10 +72,14 @@ import com.edde746.plezy.ui.focus.rememberFocusMemory
 import com.edde746.plezy.ui.focus.tvRow
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.icons.watchedIcon
+import com.edde746.plezy.ui.image.BACKDROP_SCALE
+import com.edde746.plezy.ui.image.BackdropBlur
+import com.edde746.plezy.ui.image.LocalArtworkDisplay
 import com.edde746.plezy.ui.image.RemoteImage
+import com.edde746.plezy.ui.image.SizedArtwork
 import com.edde746.plezy.ui.navigation.NavigationBackdrop
 import com.edde746.plezy.ui.probe.layoutProbe
-import com.edde746.plezy.ui.theme.LocalPlezyDimens
+import com.edde746.plezy.ui.components.rowCardWidth
 import com.edde746.plezy.ui.theme.PlezyColors
 import kotlinx.coroutines.launch
 import com.edde746.plezy.model.MediaItem
@@ -159,15 +172,41 @@ private const val DELETE_KEY = "delete"
 
 /**
  * The backdrop behind the top of the screen, as Home's: the collection's backgrounds in turn ([CyclingBackdrop], [key]
- * the collection), dimmed over the page and fading into it toward the bottom and the start, reaching under the side
- * navigation ([NavigationBackdrop]).
+ * the collection), blurred ([BackdropBlur], loaded at 1/[BACKDROP_SCALE] of the area), dimmed over the page and fading
+ * into it toward the bottom and the start, reaching under the side navigation ([NavigationBackdrop]).
  */
 @Composable
 private fun FolderBackdrop(key: Any, backdrops: List<Artwork>) {
     val page = PlezyColors.Background
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val context = LocalPlatformContext.current
+    val display = LocalArtworkDisplay.current
+    val density = LocalDensity.current.density
+    var area by remember { mutableStateOf(IntSize.Zero) }
     NavigationBackdrop(Modifier.fillMaxWidth().fillMaxHeight(0.7f)) {
-        CyclingBackdrop(key, backdrops, Modifier.matchParentSize().graphicsLayer { alpha = BACKDROP_ALPHA }, fill = Color.Transparent)
+        Box(Modifier.matchParentSize().onSizeChanged { area = it }) {
+            if (area != IntSize.Zero) {
+                CyclingBackdrop(key, backdrops, Modifier.fillMaxSize().graphicsLayer { alpha = BACKDROP_ALPHA }, fill = Color.Transparent) { artwork, layer, onResult ->
+                    val request = remember(artwork, area) {
+                        ImageRequest.Builder(context)
+                            .data(SizedArtwork(artwork, display, density))
+                            .size(area.width / BACKDROP_SCALE, area.height / BACKDROP_SCALE)
+                            .transformations(BackdropBlur)
+                            .build()
+                    }
+                    AsyncImage(
+                        request,
+                        contentDescription = null,
+                        modifier = layer,
+                        contentScale = ContentScale.Crop,
+                        onState = {
+                            if (it is AsyncImagePainter.State.Success) onResult(artwork, true)
+                            if (it is AsyncImagePainter.State.Error) onResult(artwork, false)
+                        },
+                    )
+                }
+            }
+        }
         Box(
             Modifier.matchParentSize().drawWithCache {
                 val down = Brush.verticalGradient(*fadeStops(page, 0.3f, 1f, from = 0f, to = 1f))
@@ -189,12 +228,11 @@ private const val BACKDROP_FADE = 0.6f
 /** The poster beside the meta line and the summary, with [actions] under both. */
 @Composable
 private fun CollectionHeader(state: CollectionUiState, shape: CardShape, memory: FocusMemory, modifier: Modifier, actions: @Composable () -> Unit) {
-    val dimens = LocalPlezyDimens.current
     Column(modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(
                 Modifier
-                    .width(dimens.cardWidth(shape))
+                    .width(rowCardWidth(shape))
                     .aspectRatio(shape.aspectRatio)
                     .clip(MaterialTheme.shapes.medium)
                     .background(PlezyColors.SurfaceHigh),

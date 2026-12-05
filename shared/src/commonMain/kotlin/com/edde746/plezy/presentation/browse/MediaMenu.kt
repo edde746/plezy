@@ -398,7 +398,8 @@ class MediaMenu(
             }
         }
         val (leading, trailing) = extras.partition { it.leading }
-        fun List<MenuExtra>.rows() = map { MenuEntry(it.id, it.label, it.icon) to it }
+        // Each side's extras are a group of their own: the leading ones keep group 0, the trailing ones take -1.
+        fun List<MenuExtra>.rows() = map { MenuEntry(it.id, it.label, it.icon, group = if (it.leading) 0 else -1) to it }
         return Opened(target, place, leading.rows() + entries.map { it to null } + trailing.rows(), owners, playTrailer)
     }
 
@@ -616,7 +617,7 @@ class MediaMenu(
         }
         val picked = if (isOnline(serverId) && client.capabilities.videoTranscoding) {
             val version = versions.getOrNull(index)
-            val rows = PlayerStates.offeredQualities(version?.bitrate, version?.resolutionHeight, quality)
+            val rows = PlayerStates.offeredQualities(version?.bitrate, quality, version?.sizeBytes, item.durationMs)
             val options = rows.map { MenuOption(it.label, selected = it.selected) }
             rows[ask<Int>(MenuPrompt.Options(T.videoControls.qualityColumnHeader, options)) ?: return].preset
         } else {

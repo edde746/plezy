@@ -32,6 +32,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.LocalPlatformContext
 import com.edde746.plezy.presentation.browse.MediaCardUi
+import com.edde746.plezy.presentation.browse.primaryArtwork
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.layout.GridLayout
 import com.edde746.plezy.presentation.theme.Appearance
@@ -56,7 +58,9 @@ import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
 import com.edde746.plezy.ui.theme.PlezyDimens
 import coil3.request.Disposable
-import kotlin.math.ceil
+import com.edde746.plezy.ui.adaptive.LocalWindowSize
+import com.edde746.plezy.ui.navigation.navigationInset
+import androidx.compose.runtime.derivedStateOf
 
 /**
  * The app's grid of items; every grid of cards is one. [count] cells, [card] each, as [PosterCard]s of [shape] in the
@@ -105,6 +109,7 @@ fun MediaGrid(
     val reachDp = with(LocalDensity.current) { reach.toDp() }
     val gutter = with(LocalDensity.current) { dimens.gutter.toPx() }
     val direction = LocalLayoutDirection.current
+    val keepSemantics = keepsListSemantics()
     CompositionLocalProvider(LocalBringIntoViewSpec provides if (motion != null) StaysPut else platformScroll) {
         LazyVerticalGrid(
             columns = if (list) GridCells.Fixed(1) else mediaGridCells(shape, appearance),
@@ -121,7 +126,7 @@ fun MediaGrid(
             },
             horizontalArrangement = Arrangement.spacedBy(dimens.gutter),
             verticalArrangement = Arrangement.spacedBy(if (list) GroupGap else dimens.gutter),
-            modifier = modifier.fillMaxSize().then(if (motion != null) Modifier.gridMotion(motion, reach, platformScroll) else Modifier).semanticsForReaders(),
+            modifier = modifier.fillMaxSize().then(if (motion != null) Modifier.gridMotion(motion, reach, platformScroll) else Modifier).then(if (keepSemantics) Modifier else Modifier.clearAndSetSemantics {}),
         ) {
             header()
             items(
@@ -134,21 +139,21 @@ fun MediaGrid(
                     item == null -> if (list) Box(Modifier.fillMaxWidth().height(rowArtworkWidth(shape) / shape.aspectRatio + RowInset * 2)) else BlankCard(shape, Modifier.fillMaxWidth())
                     list -> MediaRow(
                         item,
-                        onClick = { onClick(item) },
+                        onClick = remember(onClick, item) { { onClick(item) } },
                         modifier = cardModifier(index, item),
                         shape = shape,
                         density = appearance.libraryDensity,
-                        onLongClick = onLongClick?.let { { it(item) } },
+                        onLongClick = remember(onLongClick, item) { onLongClick?.let { cb -> { cb(item) } } },
                     )
                     // One text measurer for every card's labels, and their reserved line heights measured once.
                     else -> CompositionLocalProvider(LocalCardText provides cardText) {
                         PosterCard(
                             item,
-                            onClick = { onClick(item) },
+                            onClick = remember(onClick, item) { { onClick(item) } },
                             modifier = (if (motion != null) Modifier.drawnNearView(motion, gutter) else Modifier).then(cardModifier(index, item)).fillMaxWidth(),
                             shape = shape,
-                            onLongClick = onLongClick?.let { { it(item) } },
-                            position = position(index, count, columns),
+                            onLongClick = remember(onLongClick, item) { onLongClick?.let { cb -> { cb(item) } } },
+                            position = if (keepSemantics) position(index, count, columns) else null,
                             titleLines = GridLayout.titleLines(appearance.libraryDensity),
                         )
                     }
@@ -194,22 +199,30 @@ fun MoreFooter(error: String?, onRetry: () -> Unit, modifier: Modifier = Modifie
     }
 }
 
+/** A media grid's columns at the density setting ([PlezyDimens.gridColumns]). */
+@Composable
+fun mediaGridCells(shape: CardShape, appearance: Appearance): GridCells = MediaGridCells(LocalPlezyDimens.current, shape, appearance.libraryDensity)
+
 /**
- * A media grid's columns at the density setting: as many as fit, each at least its card width for [shape]; on TV and
- * desktop as few as keep each at most its card width ([PlezyDimens.gridCardMaxWidth]), which fills a big screen with
- * larger cards.
+ * The width of a card of [shape] in a row (a shelf, a page's row of cards): the card of a grid across the screen's
+ * content width, the window less the rail or the TV column and the screen's padding at both sides, at the library
+ * density ([PlezyDimens.cardWidth]). A row's card is so the card of its View all grid and of the library's.
  */
 @Composable
-fun mediaGridCells(shape: CardShape, appearance: Appearance): GridCells {
+fun rowCardWidth(shape: CardShape): Dp {
     val dimens = LocalPlezyDimens.current
-    val density = appearance.libraryDensity
-    return dimens.gridCardMaxWidth(shape, density)?.let(::AtMostCells) ?: GridCells.Adaptive(dimens.gridCardWidth(shape, density))
+    val density = LocalAppearance.current.libraryDensity
+    val window = LocalWindowSize.current
+    val beside = navigationInset + dimens.screenPadding * 2
+    // Read through a derived state: the window's height changing (the keyboard's slide) doesn't recompose the card.
+    val width by remember(dimens, density, window, beside, shape) { derivedStateOf { dimens.cardWidth(shape, density, window.value.width - beside) } }
+    return width
 }
 
-/** Columns at most [width] wide: the grid's width over the width with a gap after it, rounded up. */
-private data class AtMostCells(val width: Dp) : GridCells {
+/** [PlezyDimens.gridColumns]' columns, the gap between them; the pixels a whole division leaves go to the first. */
+private data class MediaGridCells(val dimens: PlezyDimens, val shape: CardShape, val libraryDensity: Int) : GridCells {
     override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
-        val count = ceil(availableSize / (width.toPx() + spacing)).toInt().coerceAtLeast(1)
+        val count = dimens.gridColumns(shape, libraryDensity, availableSize.toDp())
         val cells = (availableSize - spacing * (count - 1)).coerceAtLeast(0)
         return List(count) { cells / count + if (it < cells % count) 1 else 0 }
     }
@@ -257,7 +270,7 @@ private fun PrefetchPosters(grid: LazyGridState, card: (Int) -> MediaCardUi?, sh
                 Shown(last + 1..last + 2 * info.maxSpan, sized.size.width, (sized.size.width / shape.aspectRatio).toInt(), cards)
             }.collect { shown ->
                 if (shown == null || shown.width <= 0 || shown.height <= 0) return@collect
-                val ahead = shown.range.mapNotNull { shown.cards(it)?.artwork }.associateBy { it.key }
+                val ahead = shown.range.mapNotNull { shown.cards(it)?.primaryArtwork }.associateBy { it.key }
                 asked.entries.removeAll { (key, fetch) -> (key !in ahead).also { gone -> if (gone) fetch.dispose() } }
                 for ((key, artwork) in ahead) {
                     if (key !in asked) asked[key] = prefetchImage(context, artwork, display, density, shown.width, shown.height)

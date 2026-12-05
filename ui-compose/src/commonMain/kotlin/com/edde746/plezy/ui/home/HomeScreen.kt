@@ -82,16 +82,16 @@ import com.edde746.plezy.presentation.browse.MediaCardUi
 import com.edde746.plezy.presentation.home.HomeUiState
 import com.edde746.plezy.presentation.home.LibraryShortcutUi
 import com.edde746.plezy.presentation.navigation.Route
-import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
-import com.edde746.plezy.ui.adaptive.NavigationKind
 import com.edde746.plezy.ui.adaptive.WidthClass
 import com.edde746.plezy.ui.components.CyclingBackdrop
 import com.edde746.plezy.ui.components.EmptyState
 import com.edde746.plezy.ui.components.ErrorState
 import com.edde746.plezy.ui.components.HubRow
+import com.edde746.plezy.ui.components.LocalCardText
 import com.edde746.plezy.ui.components.LoadingShelf
+import com.edde746.plezy.ui.components.rememberCardText
 import com.edde746.plezy.ui.components.PlezyChip
 import com.edde746.plezy.ui.components.PlezySheet
 import com.edde746.plezy.ui.components.SheetOption
@@ -107,8 +107,11 @@ import com.edde746.plezy.ui.focus.rememberFocus
 import com.edde746.plezy.ui.focus.StayInViewSpec
 import com.edde746.plezy.ui.focus.rememberFocusMemory
 import com.edde746.plezy.ui.icons.PlezyIcons
+import com.edde746.plezy.ui.image.BACKDROP_BLUR
+import com.edde746.plezy.ui.image.BACKDROP_SCALE
 import com.edde746.plezy.ui.image.LocalArtworkDisplay
 import com.edde746.plezy.ui.image.SizedArtwork
+import com.edde746.plezy.ui.image.blurred
 import com.edde746.plezy.ui.image.toCoilBitmap
 import com.edde746.plezy.ui.image.toComposeBitmap
 import com.edde746.plezy.ui.navigation.ScrollEdgeScrim
@@ -122,6 +125,7 @@ import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.probe.perfMark
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
+import com.edde746.plezy.ui.theme.TvSafeVertical
 import com.edde746.plezy.ui.watch.WatchTogetherShortcut
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -208,7 +212,7 @@ internal fun HomeContent(
     var keyed by rememberSaveable { mutableStateOf(false) }
     val continueWatching = state.continueWatching
     val hubs = state.hubs
-    val shelves = listOfNotNull(continueWatching) + hubs
+    val shelves = remember(continueWatching, hubs) { listOfNotNull(continueWatching) + hubs }
     val currentShelves by rememberUpdatedState(shelves)
     val firstCard = shelves.firstOrNull()?.let(::firstKey)
     val loading = state.load == LoadState.LOADING
@@ -224,11 +228,15 @@ internal fun HomeContent(
         if (showsBackdrop) Backdrop { backdropCard(currentShelves, focusedCard) }
         val navigation = rememberShelfNavigation(list)
         val platformScroll = LocalBringIntoViewSpec.current
-        val stayInView = remember(platformScroll) { StayInViewSpec(platformScroll) }
-        val keys = buildList {
-            if (continueWatching != null || loading) add(CONTINUE_WATCHING)
-            add(SHORTCUTS)
-            hubs.forEach { add(it.id) }
+        // On TV a shelf counts as in view only above the overscan-safe band along the bottom edge.
+        val safeBottom = with(LocalDensity.current) { (if (dimens.focusGrows) TvSafeVertical else 0.dp).toPx() }
+        val stayInView = remember(platformScroll, safeBottom) { StayInViewSpec(platformScroll, after = safeBottom) }
+        val keys = remember(continueWatching, loading, hubs) {
+            buildList {
+                if (continueWatching != null || loading) add(CONTINUE_WATCHING)
+                add(SHORTCUTS)
+                hubs.forEach { add(it.id) }
+            }
         }
         KeepAtTop(list, keys.first(), memory, firstCard) { key -> keys.indexOf(key).takeIf { it >= 0 } }
         val cardModifier = @Composable { hub: HubUi, card: MediaCardUi ->
@@ -253,13 +261,14 @@ internal fun HomeContent(
         }
         // Focus moving to a shelf or the shortcuts wholly in view scrolls the list nowhere (a TV's pivot would push
         // Continue Watching half off the top for the chips under it); one partly out of view comes in as the platform
-        // scrolls it. The rows inside keep the platform's own scrolling.
-        CompositionLocalProvider(LocalBringIntoViewSpec provides stayInView) {
+        // scrolls it. The rows inside keep the platform's own scrolling. All shelves share one CardText measurer.
+        val cardText = rememberCardText()
+        CompositionLocalProvider(LocalBringIntoViewSpec provides stayInView, LocalCardText provides cardText) {
             TouchPullToRefresh(refreshing, actions.refresh, Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = list,
                     modifier = Modifier.fillMaxSize().then(navigation.modifier).layoutProbe("home.list", reportsFocus = false),
-                    contentPadding = PaddingValues(top = (if (dimens.focusGrows) 24.dp else 12.dp) + statusBarOverlap, bottom = dimens.sectionSpacing),
+                    contentPadding = PaddingValues(top = (if (dimens.focusGrows) 24.dp else 12.dp) + statusBarOverlap, bottom = maxOf(dimens.sectionSpacing, if (dimens.focusGrows) TvSafeVertical else 0.dp)),
                     verticalArrangement = Arrangement.spacedBy(dimens.shelfSpacing),
                 ) {
                     when {
@@ -359,14 +368,14 @@ private class FirstKey(var key: Any?, var card: String?)
 
 /**
  * The backgrounds of the card that has focus ([card], read only here so focus moves don't recompose Home) in turn
- * ([CyclingBackdrop]), in colour and faint, fading into the background towards the bottom and the start so the shelves
- * stay readable: its backgrounds, else its artwork unless blurred ([backdropArt]); a card with neither shows none, the
- * last one fading out. The first card's comes as soon as Home has it; later it follows focus once focus rests on a card
- * ([BACKDROP_SETTLE_MS]: a D-pad held down doesn't load every image) and fades in over the last one once loaded, with
- * no empty frame between them. It runs under the side navigation to the window's edge ([navigationInset]). Each image
- * comes baked with its dim and fades ([BackdropArtwork]) at half the area's resolution: one opaque image costs a
- * low-end TV's GPU about nothing as the shelves scroll over it. Harness name `home.backdrop`, whose state is the key of
- * the shown card's first picture.
+ * ([CyclingBackdrop]), in colour, blurred and faint, fading into the background towards the bottom and the start so the
+ * shelves stay readable: its backgrounds, else its artwork unless blurred ([backdropArt]); a card with neither shows
+ * none, the last one fading out. The first card's comes as soon as Home has it; later it follows focus once focus rests
+ * on a card ([BACKDROP_SETTLE_MS]: a D-pad held down doesn't load every image) and fades in over the last one once
+ * loaded, with no empty frame between them. It runs under the side navigation to the window's edge
+ * ([navigationInset]). Each image comes baked with its blur, dim and fades ([BackdropArtwork]) at a quarter of the
+ * area's resolution: one opaque image costs a low-end TV's GPU about nothing as the shelves scroll over it. Harness name
+ * `home.backdrop`, whose state is the key of the shown card's first picture.
  */
 @Composable
 internal fun Backdrop(card: () -> MediaCardUi?) {
@@ -423,9 +432,9 @@ private fun backdropArt(card: MediaCardUi): List<Artwork> =
     card.backdrops.ifEmpty { listOfNotNull(card.artwork?.takeUnless { card.blurred }) }
 
 /**
- * The backdrop as one opaque image of the requested size: the artwork at [BACKDROP_ALPHA] over [background], cropped
- * to fill it from its top end (left in [rtl]), fading into [background] towards the bottom (from 30 % of the height)
- * and towards the start (across [BACKDROP_FADE] of the width).
+ * The backdrop as one opaque image of the requested size: the artwork blurred ([blurred], [BACKDROP_BLUR] cells across)
+ * at [BACKDROP_ALPHA] over [background], cropped to fill it from its top end (left in [rtl]), fading into [background]
+ * towards the bottom (from 30 % of the height) and towards the start (across [BACKDROP_FADE] of the width).
  */
 private class BackdropArtwork(private val background: Color, private val rtl: Boolean) : Transformation() {
     override val cacheKey = "backdrop(${background.toArgb()},$rtl)"
@@ -433,7 +442,7 @@ private class BackdropArtwork(private val background: Color, private val rtl: Bo
     override suspend fun transform(input: Bitmap, size: ImageSize): Bitmap {
         val width = size.width.pxOrElse { input.width }
         val height = size.height.pxOrElse { input.height }
-        val artwork = input.toComposeBitmap()
+        val artwork = blurred(input.toComposeBitmap(), BACKDROP_BLUR)
         val baked = ImageBitmap(width, height, hasAlpha = false)
         val area = Size(width.toFloat(), height.toFloat())
         CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(baked), area) {
@@ -460,13 +469,14 @@ private class BackdropArtwork(private val background: Color, private val rtl: Bo
 }
 
 /**
- * Home's shortcuts ([ShortcutRow]) in [homeShortcutOrder]'s order. Each chip is part of Home's focus [memory], so coming
- * back from the screen one opened finds focus on it; Up or Down into the row lands on Live TV, else Watch Together.
- * The row shows whole, once [settled] ([HomeUiState.shortcutsSettled], at most [SHORTCUTS_WAIT_MS]
- * after Home opens), its height kept until then: chips arriving one by one (Live TV before the others, the libraries)
+ * Home's shortcuts ([ShortcutRow]): Watch Together (its participant count), the libraries, Server Tasks (which shows off
+ * phones and tablets) and Refresh on TV (a pull refreshes on touch, Ctrl+R everywhere). Live TV and Downloads are
+ * destinations of the navigation, and the profile menu is the navigation's: the rail's avatar, a phone bar's profile
+ * item. Each chip is part of Home's focus [memory], so coming back from the screen one opened finds focus on it; Up or
+ * Down into the row lands on Watch Together. The row shows whole, once [settled] ([HomeUiState.shortcutsSettled], at
+ * most [SHORTCUTS_WAIT_MS] after Home opens), its height kept until then: chips arriving one by one (the libraries)
  * would push the row's chips along.
- * Harness names: `home.refresh`, `home.liveTv`, `home.watchTogether`, `home.downloads`, `home.serverTasks`,
- * `home.userMenu`, `home.library.<index>`.
+ * Harness names: `home.refresh`, `home.watchTogether`, `home.serverTasks`, `home.library.<index>`.
  */
 @Composable
 private fun HomeShortcuts(
@@ -478,7 +488,6 @@ private fun HomeShortcuts(
     below: String?,
     modifier: Modifier,
 ) {
-    val shell by app.shell.state.collectAsState()
     val layout = LocalWindowLayout.current
     var shown by remember { mutableStateOf(settled) }
     if (!shown) {
@@ -489,58 +498,16 @@ private fun HomeShortcuts(
         Spacer(modifier.fillMaxWidth().height(LocalPlezyDimens.current.chipHeight))
         return
     }
-    val first = when {
-        shell.liveTv -> "liveTv"
-        else -> "watchTogether"
-    }
-    val order = homeShortcutOrder(
-        tv = layout.formFactor == FormFactor.TV,
-        liveTv = shell.liveTv,
-        downloads = app.downloads != null,
-        bar = layout.navigation == NavigationKind.BAR,
-    )
-    ShortcutRow(memory, shortcutKey(first), below, modifier) {
-        for (shortcut in order) when (shortcut) {
-            HomeShortcut.LIVE_TV -> item(key = "liveTv") {
-                PlezyChip(T.navigation.liveTv, false, app.shell::openLiveTv, Modifier.rememberFocus(memory, shortcutKey("liveTv")).layoutProbe("home.liveTv"), leadingIcon = PlezyIcons.LiveTv)
-            }
-            HomeShortcut.WATCH_TOGETHER -> item(key = "watchTogether") { WatchTogetherShortcut(app, Modifier.rememberFocus(memory, shortcutKey("watchTogether"))) }
-            HomeShortcut.LIBRARIES -> libraryChips(libraries, memory, actions.openLibrary)
-            HomeShortcut.DOWNLOADS -> item(key = "downloads") {
-                PlezyChip(
-                    T.navigation.downloads,
-                    false,
-                    { app.shell.openAtRoot(TopLevelDestination.DOWNLOADS) },
-                    Modifier.rememberFocus(memory, shortcutKey("downloads")).layoutProbe("home.downloads"),
-                    leadingIcon = PlezyIcons.Download,
-                )
-            }
-            HomeShortcut.SERVER_TASKS -> item(key = "serverTasks") { ServerTasksAction(app, Modifier.rememberFocus(memory, shortcutKey("serverTasks"))) }
-            HomeShortcut.REFRESH -> item(key = "refresh") {
+    ShortcutRow(memory, shortcutKey("watchTogether"), below, modifier) {
+        item(key = "watchTogether") { WatchTogetherShortcut(app, Modifier.rememberFocus(memory, shortcutKey("watchTogether"))) }
+        libraryChips(libraries, memory, actions.openLibrary)
+        item(key = "serverTasks") { ServerTasksAction(app, Modifier.rememberFocus(memory, shortcutKey("serverTasks"))) }
+        if (layout.formFactor == FormFactor.TV) {
+            item(key = "refresh") {
                 PlezyChip(T.common.refresh, false, actions.refresh, Modifier.rememberFocus(memory, shortcutKey("refresh")).layoutProbe("home.refresh"), leadingIcon = PlezyIcons.Refresh)
             }
-            HomeShortcut.USER_MENU -> item(key = "userMenu") { UserMenuAction(app, Modifier.rememberFocus(memory, shortcutKey("userMenu"))) }
         }
     }
-}
-
-/** A place in Home's shortcut row; [LIBRARIES] stands for a chip per visible library. */
-internal enum class HomeShortcut { LIVE_TV, WATCH_TOGETHER, LIBRARIES, DOWNLOADS, SERVER_TASKS, REFRESH, USER_MENU }
-
-/**
- * Home's shortcut row, in order: Live TV while a server has it (pushed over Home), Watch Together (its participant
- * count), the libraries, the downloads (Libraries' section) where the device keeps them ([downloads]), Server Tasks (which
- * shows off phones and tablets), Refresh on [tv] (a pull refreshes on touch, Ctrl+R everywhere) and, on a phone's [bar]
- * layout, which has no profile button, the user menu.
- */
-internal fun homeShortcutOrder(tv: Boolean, liveTv: Boolean, downloads: Boolean, bar: Boolean): List<HomeShortcut> = buildList {
-    if (liveTv) add(HomeShortcut.LIVE_TV)
-    add(HomeShortcut.WATCH_TOGETHER)
-    add(HomeShortcut.LIBRARIES)
-    if (downloads) add(HomeShortcut.DOWNLOADS)
-    add(HomeShortcut.SERVER_TASKS)
-    if (tv) add(HomeShortcut.REFRESH)
-    if (bar) add(HomeShortcut.USER_MENU)
 }
 
 /**
@@ -562,19 +529,13 @@ internal fun LazyListScope.libraryChips(libraries: List<LibraryShortcutUi>, memo
 /**
  * Home's shortcuts as one line of chips (none selected: each opens a screen or acts) from the shelves' leading edge,
  * scrolling sideways. Up or Down into the row lands on its [first] chip (a key in [memory]); Down from it goes to
- * [below] (the first hub's first card) while it is composed, not to the card under the chip. A chip arriving before
- * the others (Live TV once the server says it has it) keeps the row at its start until the user scrolls it. Harness
- * name `home.shortcuts`.
+ * [below] (the first hub's first card) while it is composed, not to the card under the chip. Harness name
+ * `home.shortcuts`.
  */
 @Composable
 internal fun ShortcutRow(memory: FocusMemory, first: String, below: String?, modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) {
-    val state = rememberLazyListState()
-    var scrolled by remember { mutableStateOf(false) }
-    LaunchedEffect(state) { snapshotFlow { state.isScrollInProgress }.collect { if (it) scrolled = true } }
-    // The list keeps its first visible chip in place as chips are inserted before it, which would open the row scrolled.
-    LaunchedEffect(first) { if (!scrolled) state.requestScrollToItem(0) }
     ScrollRow(
-        state = state,
+        state = rememberLazyListState(),
         modifier = modifier
             .fillMaxWidth()
             .layoutProbe("home.shortcuts", reportsFocus = false)
@@ -629,6 +590,3 @@ private const val BACKDROP_ALPHA = 0.3f
 
 /** How far across the backdrop, from its start edge, it takes to clear of the background. */
 private const val BACKDROP_FADE = 0.6f
-
-/** The backdrop's resolution: a half, under its fades. */
-private const val BACKDROP_SCALE = 2

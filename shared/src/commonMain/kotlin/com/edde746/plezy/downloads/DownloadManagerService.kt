@@ -1036,8 +1036,10 @@ class DownloadManagerService internal constructor(
                 val target = storage.safTarget(item, firstExt, showYear, serverId.value)
                 val fileName = partTarget(target.fileName)
                 val dirUri = safStorage.createNestedDirectories(rootUri, target.components) ?: throw IllegalStateException("Failed to create SAF directory")
-                cleanupSafTargetFile(dirUri, fileName)
-                task = newTask(url, fileName, directory = "", BaseDirectory.ROOT, dirUri, globalKey, displayName, requiresWiFi)
+                // The document is the failed task's partial file: it stays for the task to continue.
+                val resumed = resumableTask(globalKey) { it.directoryUri == dirUri && it.filename == fileName }
+                if (resumed == null) cleanupSafTargetFile(dirUri, fileName)
+                task = newTask(resumed?.taskId ?: newTaskId(), url, fileName, directory = "", BaseDirectory.ROOT, dirUri, globalKey, displayName, requiresWiFi)
                 filePath = dirUri
                 safRootUri = rootUri
             } else {
@@ -1055,7 +1057,11 @@ class DownloadManagerService internal constructor(
                 files.deleteIfExists("$downloadFilePath.part", "stale .part before re-download")
                 files.createDirectories(LocalPath.dirname(downloadFilePath))
                 val location = storage.resolveTaskDirectory(downloadFilePath)
-                task = newTask(url, LocalPath.basename(downloadFilePath), location.directory, location.baseDirectory, null, globalKey, displayName, requiresWiFi)
+                val fileName = LocalPath.basename(downloadFilePath)
+                val resumed = resumableTask(globalKey) {
+                    it.directoryUri == null && it.filename == fileName && it.directory == location.directory && it.baseDirectory == location.baseDirectory
+                }
+                task = newTask(resumed?.taskId ?: newTaskId(), url, fileName, location.directory, location.baseDirectory, null, globalKey, displayName, requiresWiFi)
                 filePath = downloadFilePath
                 safRootUri = null
             }
@@ -1064,7 +1070,48 @@ class DownloadManagerService internal constructor(
         }
     }
 
+    /**
+     * The downloader's failed task of [globalKey] that wrote the same file ([sameFile]): enqueued again under its id, it
+     * continues from the partial file it kept, on the URL just resolved. Every other failed task of the download is
+     * forgotten with what it kept.
+     */
+    private suspend fun resumableTask(globalKey: String, sameFile: (DownloadTask) -> Boolean): DownloadTask? {
+        val failed = failedTasks(globalKey)
+        val resumable = failed.lastOrNull(sameFile)
+        discardFailedTasks(globalKey, failed - setOfNotNull(resumable))
+        if (resumable != null) Log.i(TAG) { "Continuing $globalKey from the partial file of task ${resumable.taskId}" }
+        return resumable
+    }
+
+    /** The downloader's failed tasks of [globalKey], each keeping its partial file for a retry. */
+    private suspend fun failedTasks(globalKey: String): List<DownloadTask> {
+        val records = try {
+            downloader?.allRecords().orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e) { "Failed to enumerate download records for $globalKey" }
+            return emptyList()
+        }
+        return records.filter { it.status == TaskStatus.FAILED && it.task.metaData == globalKey }.map { it.task }
+    }
+
+    /** Forgets [tasks] in the downloader, deleting the partial files they kept. */
+    private suspend fun discardFailedTasks(globalKey: String, tasks: Collection<DownloadTask>) {
+        val downloader = downloader ?: return
+        for (task in tasks) {
+            try {
+                downloader.deleteRecord(task.taskId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, e) { "Failed to discard the partial file of failed task ${task.taskId} for $globalKey" }
+            }
+        }
+    }
+
     private fun newTask(
+        taskId: String,
         url: String,
         filename: String,
         directory: String,
@@ -1074,7 +1121,7 @@ class DownloadManagerService internal constructor(
         displayName: String,
         requiresWiFi: Boolean,
     ) = DownloadTask(
-        taskId = newTaskId(),
+        taskId = taskId,
         url = url,
         filename = filename,
         directory = directory,
@@ -1375,10 +1422,11 @@ class DownloadManagerService internal constructor(
     }
 
     /**
-     * A failed transfer: storage exhaustion stops the queue; a 403, a 500 (with the bitrate hint), and a host that
-     * can't be found or refuses the connection fail for good; otherwise an app retry while retries remain. The user
-     * never sees the native description, only the log does: an HTTP body is the server's, other text the platform's (it
-     * can quote the tokenized URL); a server's own full disk says nothing about this device's.
+     * A failed transfer: storage exhaustion stops the queue; a 403 and a 500 (with the bitrate hint) fail for good;
+     * otherwise an app retry while retries remain, which continues from the partial file the task kept
+     * ([resumableTask]). A server that gives no answer never gets here: the downloader waits for it. The user never
+     * sees the native description, only the log does: an HTTP body is the server's, other text the platform's (it can
+     * quote the tokenized URL); a server's own full disk says nothing about this device's.
      */
     private suspend fun onDownloadFailed(globalKey: String, taskId: String, exception: TaskException?) {
         val existing = claimTerminalEvent(globalKey, taskId, "failure") ?: return
@@ -1401,14 +1449,11 @@ class DownloadManagerService internal constructor(
             is TaskException.HttpResponse -> T.downloads.errorHttpStatus(exception.httpResponseCode.toString())
             else -> T.downloads.errorDownloadFailedWithReason(nativeDownloadFailureReason(exception))
         }
-        // A host that can't be found or refuses the connection exhausts the native retries in milliseconds.
-        val isNetworkError = exception is TaskException.Connection && exception.description in UNREACHABLE_HOST_KINDS
         val isServerError = httpStatus == 500
         val client = metadata.clientForDownloadKey(globalKey)
-        if (!isNetworkError && !isServerError && existing.retry_count < MAX_APP_RETRIES && client != null) {
+        if (!isServerError && existing.retry_count < MAX_APP_RETRIES && client != null) {
             scheduleDownloadRetry(globalKey, client, existing.retry_count.toInt(), errorMessage, processQueueAfterProgress = existing.downloaded_bytes > 0)
         } else {
-            if (isNetworkError) Log.w(TAG) { "Network error for $globalKey, failing permanently (no auto-retry)" }
             failPermanently(globalKey, if (isServerError) T.downloads.serverErrorBitrate else errorMessage)
         }
     }
@@ -1954,7 +1999,10 @@ class DownloadManagerService internal constructor(
         requeueDownload(globalKey, client)
     }
 
-    /** Runs [body] with [globalKey] marked cancelling, after detaching and cancelling the row's task. */
+    /**
+     * Runs [body] with [globalKey] marked cancelling, after detaching and cancelling the row's task and discarding what
+     * its failed tasks kept.
+     */
     private suspend fun withCancellation(globalKey: String, reason: String, body: suspend () -> Unit) {
         cancellingKeys += globalKey
         try {
@@ -1963,6 +2011,7 @@ class DownloadManagerService internal constructor(
             stopServerTranscode(globalKey, taskId)
             database.updateBgTaskId(globalKey, null)
             cancelNativeTasksForGlobalKey(globalKey, includeTaskId = taskId, reason = reason)
+            discardFailedTasks(globalKey, failedTasks(globalKey))
             pendingDownloadContext.remove(globalKey)
             body()
         } finally {
@@ -2124,17 +2173,6 @@ class DownloadManagerService internal constructor(
 
         /** How far a transcode's progress goes on its estimate before the file is whole. */
         private const val TRANSCODE_PROGRESS_CAP = 0.99
-
-        /**
-         * The transports' failure kinds ([TaskException.Connection]) of a host that can't be found or reached: the JVM's
-         * exceptions, and URLSession's cannot find host, cannot connect and DNS lookup failed. The downloader reports
-         * them only while the device has a network (without one the task waits for it), and "not connected to the
-         * internet" (-1009) stays retryable: a lost network is not a lost server.
-         */
-        private val UNREACHABLE_HOST_KINDS = setOf(
-            "UnknownHostException", "UnresolvedAddressException", "ConnectException", "NoRouteToHostException",
-            "NSURLErrorDomain -1003", "NSURLErrorDomain -1004", "NSURLErrorDomain -1006",
-        )
 
         /** Transport failure markers in a native description; the exception type alone can't tell (DNS is an IOException). */
         private val TRANSPORT_FAILURE_MARKERS = listOf(

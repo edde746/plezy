@@ -16,8 +16,8 @@ import GameController
 ///   - title: the row's heading: one line, but whole at the accessibility text sizes ("Recently Added in Movies" says
 ///     which library).
 ///   - id: the key path of an item's stable identity.
-///   - loading: the row is loading: a spinner in the heading, before `action`, centred on the title's line. Its place
-///     is kept while idle, so the heading neither grows nor moves as it comes and goes.
+///   - loading: the row is loading: a spinner in the heading, before `action`, centred on the title's line, which keeps
+///     its height; none at all while idle (a hidden spinner still costs every shelf a platform view).
 ///   - action: a trailing element in the heading (View all, the hub's server).
 ///   - end: a card after the last item (a hub's View all card on tvOS).
 struct ShelfRow<Data: RandomAccessCollection, ID: Hashable, Action: View, Content: View, End: View>: View {
@@ -52,11 +52,13 @@ struct ShelfRow<Data: RandomAccessCollection, ID: Hashable, Action: View, Conten
                 // would push the cards down from the heading: there it is the small one.
                 ZStack {
                     Text(verbatim: " ").font(shelfTitleFont).hidden()
-                    Group { if loading { ProgressView() } else { ProgressView().hidden() } }
-                        #if os(macOS)
-                        .controlSize(.small)
-                        #endif
-                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] }
+                    if loading {
+                        ProgressView()
+                            #if os(macOS)
+                            .controlSize(.small)
+                            #endif
+                            .alignmentGuide(.firstTextBaseline) { $0[.bottom] }
+                    }
                 }
                 // On the title's baseline but no height of its own in the heading: its smaller line, set lower on the
                 // baseline, would reach a fraction of a point under the title's, so a heading with View all would sit
@@ -112,7 +114,7 @@ extension ShelfRow where Action == EmptyView, End == EmptyView {
 }
 
 /// A hub (`HubUi`) as a shelf of its cards (`PosterCard`, `caption` as theirs), `hub.<id>` to accessibility. While the
-/// hub has more than it shows, `onViewAll` opens its View all: a heading button (`hub.<id>.viewAll`, not on tvOS), and
+/// hub has more than it shows (the server holds more, or its cards run past the row's edge), `onViewAll` opens its View all: a heading button (`hub.<id>.viewAll`, not on tvOS), and
 /// a card after the last (`hub.viewAll`) that the remote's or the keyboard's arrows and Tab reach: on tvOS, on the Mac,
 /// and on iPhone and iPad while a keyboard is connected (`KeyboardPresence`). The provider's count of the whole result set where it reports one ("347
 /// results", not on tvOS) and the hub's server, where it names one, read in the heading. `onOpen`, `menu`
@@ -130,12 +132,16 @@ struct HubShelf: View {
     /// A card's key in the screen's focus state.
     static func focusKey(hub: HubUi, card: MediaCardUi) -> String { "\(hub.id)|\(card.id)" }
 
+    @Environment(\.dimens) private var dimens
+    @Environment(\.screenSides) private var sides
+    /// The row's width, which says whether its cards run past its edge.
+    @State private var width: CGFloat = 0
     #if os(iOS)
     @State private var keyboard = KeyboardPresence.shared
     #endif
 
     var body: some View {
-        let viewAll = hub.more ? onViewAll : nil
+        let viewAll = hub.more || overflows ? onViewAll : nil
         ShelfRow(title: hub.title, items: hub.items, id: \.id) {
             HStack(spacing: 16) {
                 #if !os(tvOS)
@@ -172,8 +178,16 @@ struct HubShelf: View {
                 SeeAllCard(shape: hub.shape, focus: focus.map { CardFocus(binding: $0, key: "\(hub.id)|seeAll") }, action: viewAll)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("hub.\(hub.id)")
+    }
+
+    /// Whether the cards, a gutter apart between the screen's sides, are wider than the row.
+    private var overflows: Bool {
+        let count = CGFloat(hub.items.count)
+        let cards = count * dimens.cardWidth(hub.shape) + max(count - 1, 0) * dimens.gutter
+        return width > 0 && cards + sides.leading + sides.trailing > width + 0.5
     }
 
     /// The View all card shows where keys move focus: always on tvOS and the Mac, on iPhone and iPad with a keyboard.
@@ -236,6 +250,10 @@ final class KeyboardPresence {
             MainActor.assumeIsolated { KeyboardPresence.shared.connected = GCKeyboard.coalesced != nil }
         }
     }
+
+    /// A screen's own focus (Search's first result after a search, Explore's first card as it shows) has a use: on
+    /// iPad, and on iPhone with a hardware keyboard. A touch-only iPhone's rows take no focus.
+    var screenFocus: Bool { UIDevice.current.userInterfaceIdiom != .phone || connected }
 }
 #endif
 

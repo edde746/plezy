@@ -152,7 +152,7 @@ interface NativeDownloader {
     /** Delivers what happened while the app was away (Apple's background session), as reports. */
     suspend fun resumeFromBackground()
 
-    /** Queues [task]; false when the downloader refused it. */
+    /** Queues [task]; false when the downloader refused it. A failed task queued again continues from its partial file. */
     suspend fun enqueue(task: DownloadTask): Boolean
 
     /** The tasks not yet final: enqueued, running, waiting to retry or paused. */
@@ -164,12 +164,13 @@ interface NativeDownloader {
     /** Every persisted record. */
     suspend fun allRecords(): List<TaskRecord>
 
+    /** Forgets a finished task, deleting the partial file a failed one kept for its retry. */
     suspend fun deleteRecord(taskId: String)
 
     /** Cancels the tasks; their partial files go. True when every one was found or already gone. */
     suspend fun cancelTasksWithIds(taskIds: Collection<String>): Boolean
 
-    /** Pauses a running task, keeping what arrived; false when it can't (not started, not pausable, gone). */
+    /** Pauses a task under way, keeping what arrived; false when it can't (not pausable, final, gone). */
     suspend fun pause(task: DownloadTask): Boolean
 
     /** Resumes a paused task where it stopped; false when it can't. */

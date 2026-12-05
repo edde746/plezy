@@ -86,8 +86,8 @@ final class LiveTvTests: PlezyUITestCase {
         let channel = element("livetv.guide.channel.0")
         focus(channel, pressing: .left, limit: 3, "the first channel, back from the details")
         XCUIRemote.shared.press(.select, forDuration: 1.5)
-        _ = waitUntil(5) { self.element("livetv.guide.details").exists || self.app.buttons["View details"].exists }
-        focus(entry("livetv.guide.details", "View details"), pressing: .down, "the channel menu's View details")
+        _ = waitUntil(5) { self.element("livetv.guide.details").exists || self.app.buttons["View Details"].exists }
+        focus(entry("livetv.guide.details", "View Details"), pressing: .down, "the channel menu's View Details")
         shot("livetv channel menu details focused")
         XCUIRemote.shared.press(.select)
         require("livetv.details", timeout: 10, "the details of what the channel airs")
@@ -206,8 +206,8 @@ final class LiveTvTests: PlezyUITestCase {
     }
 
     /// The day picker (the system's menu, whose days are submenus of their time slots), a channel made a favourite (and
-    /// back) through its context menu, the guide search and, on Apple TV, Back out of the guide: Live TV, pushed over
-    /// Home, pops to Home and on to its tab in the tab bar.
+    /// back) through its context menu, the guide search and, on Apple TV, Back out of the guide: up to Live TV's own tab
+    /// in the tab bar.
     func testMenuFavoriteSearchAndTabBar() {
         openGuide()
         let channel = element("livetv.guide.channel.0")
@@ -265,16 +265,15 @@ final class LiveTvTests: PlezyUITestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: plain, evaluatedWith: channel)], timeout: 10), .completed, "the star goes")
 
         #if os(tvOS)
-        // Back from the guide: Live TV pops to Home, whose tab bar shows again; Menu from Home's content goes up to
-        // Home's tab.
-        let home = element("nav.home")
-        for _ in 0..<3 where !hasFocus(home) {
+        // Back from the guide: Live TV is a destination of its own, Menu goes up to its tab, the screen staying.
+        let tab = element("nav.live_tv")
+        for _ in 0..<3 where !hasFocus(tab) {
             XCUIRemote.shared.press(.menu)
-            _ = waitUntil(1.5) { hasFocus(home) }
+            _ = waitUntil(1.5) { hasFocus(tab) }
         }
         shot("livetv back to tab bar")
-        XCTAssertFalse(element("livetv.screen").exists, "Live TV pops")
-        XCTAssertTrue(hasFocus(home), "Home's tab has focus")
+        XCTAssertTrue(element("livetv.screen").exists, "Live TV stays under its tab")
+        XCTAssertTrue(hasFocus(tab), "Live TV's tab has focus")
         #else
         // The search: "tone" finds the channels and the airings.
         activate(element("livetv.action.search"))
@@ -634,7 +633,9 @@ final class LiveTvTests: PlezyUITestCase {
     /// first, then left.
     private func focusHeader(_ target: XCUIElement, _ what: String) {
         #if os(tvOS)
-        let header = ["livetv.tab.guide", "livetv.tab.recordings", "livetv.action.search", "livetv.action.favorites", "livetv.action.refresh"]
+        // Every control of the row: Up past it reaches the tab bar.
+        let header = ["livetv.tab.guide", "livetv.tab.recordings", "livetv.action.search", "livetv.action.favorites", "livetv.action.reorder",
+                      "livetv.action.rules", "livetv.action.refresh"]
             .map(element)
         for _ in 0..<5 where !header.contains(where: hasFocus) {
             XCUIRemote.shared.press(.up)

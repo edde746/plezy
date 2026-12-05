@@ -46,9 +46,51 @@ struct LibrarySteps {
         sleep(2)
     }
 
+    /// The controls a phone's row has as entries of its Sort & Filter menu (`libraries.options`).
+    static let inOptionsMenu: Set = ["libraries.sort", "libraries.grouping", "libraries.filters"]
+
     static let tabLabels = [
         "recommended": "Recommended", "browse": "Browse", "collections": "Collections", "playlists": "Playlists", "genres": "Genres",
     ]
+
+    /// Whether the header row folds the sort, the type and Filters into its Sort & Filter menu (a phone's).
+    var foldsOptions: Bool {
+        #if os(iOS)
+        test.element("libraries.options").exists
+        #else
+        false
+        #endif
+    }
+
+    #if os(iOS)
+    /// The open Sort & Filter submenu's entries, top to bottom, which iOS gives no identifiers: those under its title
+    /// row (taller, its value after a comma, no identifier either) in its column, its disabled headings left out; the
+    /// parent menu's entries, which linger as the submenu opens, are beside or above it.
+    func submenuEntries() -> [XCUIElement] {
+        let unnamed = NSPredicate(format: "identifier == '' AND enabled == true AND label != ''")
+        let titleRow = app.buttons.matching(unnamed).allElementsBoundByIndex
+            .first { $0.label.contains(", ") && $0.frame.height >= 50 }
+        guard let title = titleRow?.frame else { return [] }
+        return app.cells.buttons.matching(unnamed).allElementsBoundByIndex
+            .filter { $0.frame.height < 50 && $0.frame.minY >= title.maxY && abs($0.frame.minX - title.minX) < 1 }
+            .sorted { $0.frame.minY < $1.frame.minY }
+    }
+    #endif
+
+    /// The label of the header control `id`: on a phone, where it is an entry of the Sort & Filter menu, read in the menu
+    /// opened and closed again.
+    func headerLabel(_ id: String) -> String {
+        #if os(iOS)
+        if Self.inOptionsMenu.contains(id), !test.element(id).exists, foldsOptions {
+            pressInHeader("libraries.options", "the Sort & Filter menu")
+            let entry = test.element(id)
+            let label = entry.exists(within: 5) ? entry.label : ""
+            dismissMenu()
+            return label
+        }
+        #endif
+        return test.element(id).label
+    }
 
     /// Opens the filter menu `id`, a native menu.
     func openFilterMenu(_ id: String) {
@@ -60,6 +102,12 @@ struct LibrarySteps {
     /// sideways (a phone's, `header.filters`): a drag along the row toward it, by as much as it lies past the row's end, a
     /// margin added, at most half the row.
     func pressInHeader(_ id: String, _ what: String) {
+        #if os(iOS)
+        // A phone's sort, type and Filters are entries of its Sort & Filter menu: opened first.
+        if Self.inOptionsMenu.contains(id), !test.element(id).exists, test.element("libraries.options").exists(within: 10) {
+            pressInHeader("libraries.options", "the Sort & Filter menu")
+        }
+        #endif
         let target = require(id, timeout: 30, what)
         #if os(iOS)
         let row = test.element("header.filters")
@@ -81,6 +129,15 @@ struct LibrarySteps {
     /// The first option of the filter menu `id` whose label (a Mac menu item's title) starts with `label`, or any of its
     /// options.
     func option(_ id: String, label: String? = nil) -> XCUIElement {
+        #if os(iOS)
+        // A phone's Sort & Filter submenus: iOS drops their entries' identifiers, so an entry goes by its label.
+        // Without a label, the submenu's checked entry.
+        if Self.inOptionsMenu.contains(id), test.element("libraries.options").exists {
+            let predicate = label.map { NSPredicate(format: "label BEGINSWITH %@ AND identifier == ''", $0) }
+                ?? NSPredicate(format: "selected == true AND identifier == ''")
+            return app.buttons.matching(predicate).firstMatch
+        }
+        #endif
         let format = label == nil ? "identifier BEGINSWITH %@" : "identifier BEGINSWITH %@ AND (label BEGINSWITH %@ OR title BEGINSWITH %@)"
         let arguments: [Any] = label.map { ["\(id).option.", $0, $0] } ?? ["\(id).option."]
         return app.descendants(matching: .any).matching(NSPredicate(format: format, argumentArray: arguments)).firstMatch

@@ -7,7 +7,8 @@ import AppKit
 /// One entry of an item's menu: its `label` from the screen's store, the SF Symbol beside it if any (the watched
 /// toggle's eye), its accessibility identifier where it needs a fixed one (else `<probe>.<index>`), whether it removes
 /// something (`destructive`: the system's red), and the intent it sends; or, with a `submenu`, the entries it opens
-/// instead.
+/// instead. `dividerBefore`: the entry starts a group of the menu, which the system's divider sets apart from the one
+/// before.
 struct ItemMenuEntry {
     let label: String
     var systemImage: String?
@@ -18,6 +19,7 @@ struct ItemMenuEntry {
     var selected: Bool?
     /// The entries of the submenu the entry opens (its `action` then goes unused); empty for an entry that acts itself.
     var submenu: [ItemMenuEntry] = []
+    var dividerBefore = false
     let action: () -> Void
 }
 
@@ -95,7 +97,7 @@ private struct ItemMenuTrigger: ViewModifier {
         entries.map { entry in
             ItemMenuEntry(
                 label: entry.label, systemImage: entry.systemImage, id: entry.id, destructive: entry.destructive,
-                selected: entry.selected, submenu: closing(entry.submenu)
+                selected: entry.selected, submenu: closing(entry.submenu), dividerBefore: entry.dividerBefore
             ) {
                 open = false
                 entry.action()
@@ -157,7 +159,8 @@ extension SteadyMenuButton: @preconcurrency Equatable {
     }
 }
 
-/// An item menu's entries, each a button or, with a submenu, a menu of its own.
+/// An item menu's entries, each a button or, with a submenu, a menu of its own, a divider before each group but the
+/// first.
 struct ItemMenuEntries: View {
     let entries: [ItemMenuEntry]
     let probe: String
@@ -165,6 +168,9 @@ struct ItemMenuEntries: View {
     var body: some View {
         ForEach(Array(entries.enumerated()), id: \.offset) { index, entry in
             let id = entry.id ?? "\(probe).\(index)"
+            if entry.dividerBefore {
+                Divider()
+            }
             if entry.submenu.isEmpty, let selected = entry.selected {
                 // The menu's own check, which a Mac's menu draws too (it draws no label's symbol).
                 Toggle(isOn: Binding(get: { selected }, set: { _ in entry.action() })) {
@@ -191,10 +197,12 @@ struct ItemMenuEntries: View {
 #if os(iOS)
 extension [ItemMenuEntry] {
     /// The entries as UIKit's menu elements, as `ItemMenuEntries` shows them in a SwiftUI menu: a choice an action with
-    /// the check, an entry with a submenu a menu, the same symbols, red for what removes, the same identifiers.
+    /// the check, an entry with a submenu a menu, the same symbols, red for what removes, the same identifiers, each
+    /// group after the first an inline menu, which the system sets apart with a divider.
     @MainActor
     func menuElements(probe: String) -> [UIMenuElement] {
-        enumerated().map { index, entry in
+        var groups: [[UIMenuElement]] = []
+        for (index, entry) in enumerated() {
             let id = entry.id ?? "\(probe).\(index)"
             let image = (entry.selected == true && !entry.submenu.isEmpty ? "checkmark" : entry.systemImage).flatMap { UIImage(systemName: $0) }
             let element: UIMenuElement
@@ -206,8 +214,10 @@ extension [ItemMenuEntry] {
                 element = UIMenu(title: entry.label, image: image, children: entry.submenu.menuElements(probe: id))
             }
             element.accessibilityIdentifier = id
-            return element
+            if entry.dividerBefore || groups.isEmpty { groups.append([]) }
+            groups[groups.count - 1].append(element)
         }
+        return (groups.first ?? []) + groups.dropFirst().map { group -> UIMenuElement in UIMenu(options: .displayInline, children: group) }
     }
 }
 #endif
@@ -398,6 +408,7 @@ private enum PointerMenu {
     private static func add(_ entries: [ItemMenuEntry], probe: String, to menu: NSMenu, pick: @escaping (@escaping () -> Void) -> Void) {
         for (index, entry) in entries.enumerated() {
             let id = entry.id ?? "\(probe).\(index)"
+            if entry.dividerBefore { menu.addItem(.separator()) }
             // An entry that opens a submenu runs nothing: clicked, it opened the entry's own prompt as another menu at
             // the pointer, away from the menu, rather than its submenu beside it.
             let item = entry.submenu.isEmpty ? ActionItem(title: entry.label) { pick(entry.action) } : NSMenuItem(title: entry.label, action: nil, keyEquivalent: "")

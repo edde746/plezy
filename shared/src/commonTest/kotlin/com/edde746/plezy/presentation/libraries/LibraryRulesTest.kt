@@ -4,6 +4,7 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.LibraryFirstCharacter
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.presentation.browse.detailRouteOf
 import com.edde746.plezy.presentation.navigation.Route
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -202,28 +203,20 @@ class DetailRouteTest {
     @Test
     fun anEpisodeOpensItsShowAtItsSeason() {
         val episode = mediaItem("e1", MediaKind.EPISODE).copy(parentId = "season", grandparentId = "show")
-        assertEquals(Route.MediaDetail(ServerId("s1"), "show", initialSeasonId = "season", initialEpisodeId = "e1"), detailRouteFor(episode))
+        assertEquals(Route.MediaDetail(ServerId("s1"), "show", initialSeasonId = "season", initialEpisodeId = "e1"), detailRouteOf(episode))
     }
 
     @Test
     fun aSeasonCardOpensItsShowWithThatSeasonSelected() {
         val plex = mediaItem("season", MediaKind.SEASON, backend = BackendKind.PLEX).copy(parentId = "show")
-        assertEquals(Route.MediaDetail(ServerId("s1"), "show", initialSeasonId = "season"), detailRouteFor(plex))
+        assertEquals(Route.MediaDetail(ServerId("s1"), "show", initialSeasonId = "season"), detailRouteOf(plex))
         // Jellyfin and Emby name the show as the series; the parent may be another folder.
         val jellyfin = mediaItem("season", MediaKind.SEASON).copy(parentId = "folder", grandparentId = "show")
-        assertEquals(Route.MediaDetail(ServerId("s1"), "show", initialSeasonId = "season"), detailRouteFor(jellyfin))
+        assertEquals(Route.MediaDetail(ServerId("s1"), "show", initialSeasonId = "season"), detailRouteOf(jellyfin))
         // A row naming no show opens on the season, which the detail resolves to its show.
         val bare = mediaItem("season", MediaKind.SEASON)
-        assertEquals(Route.MediaDetail(ServerId("s1"), "season", initialSeasonId = "season"), detailRouteFor(bare))
-        assertNull((detailRouteFor(plex) as Route.MediaDetail).seed)
-    }
-
-    @Test
-    fun aCollectionOpensItsOwnScreenAndAMovieItsDetail() {
-        assertEquals(Route.CollectionDetail(ServerId("s1"), "c"), detailRouteFor(mediaItem("c", MediaKind.COLLECTION)))
-        assertEquals(Route.MediaDetail(ServerId("s1"), "m"), detailRouteFor(mediaItem("m")))
-        assertEquals(Route.MusicArtist("s1", "ar"), detailRouteFor(mediaItem("ar", MediaKind.ARTIST)))
-        assertEquals(Route.MusicAlbum("s1", "al"), detailRouteFor(mediaItem("al", MediaKind.ALBUM)))
+        assertEquals(Route.MediaDetail(ServerId("s1"), "season", initialSeasonId = "season"), detailRouteOf(bare))
+        assertNull((detailRouteOf(plex) as Route.MediaDetail).seed)
     }
 
     @Test

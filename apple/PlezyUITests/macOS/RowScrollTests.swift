@@ -8,7 +8,34 @@ import XCTest
 /// - A press dragged along the row scrolls it and opens no card; a click on a card opens it.
 /// - The plain wheel over the row scrolls the page and leaves the row where it is; a sideways scroll, and shift and the
 ///   wheel, scroll the row.
+/// - With the system's scroll bars always shown (System Settings › Appearance, or a mouse connected under Automatically:
+///   `AppleShowScrollBars`, given to the app alone), every row in the window shows its cards and no scroll bar of its
+///   own.
 final class RowScrollTests: PlezyUITestCase {
+    func testRowsKeepTheirCardsWithScrollBarsAlwaysShown() throws {
+        let server = try XCTUnwrap(
+            ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"].flatMap { $0.isEmpty ? nil : $0 },
+            "PLEZY_DEV_SERVER names the server"
+        )
+        launchDev(arguments: ["--dev-server", server, "-AppleShowScrollBars", "Always"])
+        require("home.screen", timeout: 60, "Home")
+        let hubs = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier BEGINSWITH 'hub.' AND NOT (identifier ENDSWITH '.viewAll') AND NOT (identifier ENDSWITH '.totalResults')"
+        ))
+        if !hubs.firstMatch.exists(within: 60) { fail("Home shows no row") }
+        // Home's rows settle as the rest of its content comes.
+        sleep(5)
+        shot("home with scroll bars always shown")
+        let window = app.windows.firstMatch.frame
+        let isCard = NSPredicate(format: "identifier BEGINSWITH 'card.'")
+        let rows = hubs.allElementsBoundByIndex.filter { window.contains(CGPoint(x: $0.frame.midX, y: $0.frame.minY + 1)) }
+        XCTAssertGreaterThan(rows.count, 1, "rows in the window")
+        for row in rows {
+            XCTAssertTrue(row.descendants(matching: .any).matching(isCard).firstMatch.exists, "\(row.identifier) at \(row.frame) shows no card")
+            XCTAssertFalse(row.scrollBars.firstMatch.exists, "\(row.identifier) shows a scroll bar of its own")
+        }
+    }
+
     func testButtonsPageTheRowAndHideAtItsEnds() throws {
         let (row, card) = try homeRow()
         let start = card.frame.minX

@@ -31,7 +31,7 @@ struct WhatsOnTab: View {
                     ForEach(Array(state.hubs.enumerated()), id: \.element.id) { row, hub in
                         ShelfRow(title: hub.title, items: Array(hub.items.enumerated()), id: \.offset) { index, item in
                             WhatsOnCard(
-                                app: app, item: item, width: dimens.posterWidth, focus: focus, first: row == 0 && index == 0,
+                                app: app, item: item, width: dimens.cardWidth(.poster), focus: focus, first: row == 0 && index == 0,
                                 id: "livetv.whatsOn.card.\(row).\(index)"
                             ) {
                                 store.tap(hubId: hub.id, index: Int32(index))

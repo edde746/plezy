@@ -85,8 +85,8 @@ final class DownloadsTests: PlezyUITestCase {
         let pad = UIDevice.current.userInterfaceIdiom == .pad
         if pad {
             // Landscape, where the kept sidebar sits beside the screen.
-            XCUIDevice.shared.orientation = .landscapeLeft
-            addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+            turn(to: .landscapeLeft)
+            addTeardownBlock { self.turn(to: .portrait) }
         }
         #else
         let pad = true
@@ -114,42 +114,6 @@ final class DownloadsTests: PlezyUITestCase {
         }
         show("Movies")
         require("downloads.empty", "Movies' empty state")
-    }
-
-    /// Home's Downloads chip opens the Downloads destination, titled; on iPhone its tab, in the bar from the start, is the
-    /// selected one then, and Home's tab brings Home back, Downloads' tab staying in the bar.
-    func testHomeChipOpensDownloads() {
-        launchDev(arguments: ["--dev-open", "home", "--dev-server", "jellyfin=maestro:maestro@\(server)"])
-        require("home.screen", timeout: 60, "Home")
-        #if os(iOS)
-        let phone = UIDevice.current.userInterfaceIdiom == .phone
-        let tab = app.tabBars.buttons.matching(identifier: "nav.downloads").firstMatch
-        if phone {
-            XCTAssertTrue(tab.exists(within: 10), "iPhone's bar has Downloads' tab online")
-            XCTAssertFalse(tab.isSelected, "Downloads' tab isn't selected with Home shown")
-        }
-        #endif
-        let chip = require("home.downloads", timeout: 30, "Home's Downloads chip")
-        #if os(iOS)
-        // The chip row scrolls sideways: Downloads comes after the libraries' chips.
-        for _ in 0..<6 where chip.frame.maxX > app.frame.maxX - 16 { element("home.shortcuts").swipeLeft() }
-        #endif
-        // Lets Home's rows finish drawing before the shot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("home with downloads chip")
-        press(chip)
-        opened()
-        // Lets the destination's switch finish before the shot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("downloads from home chip")
-        #if os(iOS)
-        if phone {
-            XCTAssertTrue(tab.isSelected, "Downloads' tab is the selected one while Downloads shows")
-            app.tabBars.buttons.matching(identifier: "nav.home").firstMatch.tap()
-            require("home.screen", timeout: 10, "Home's tab brings Home back")
-            XCTAssertTrue(tab.exists && !tab.isSelected, "Downloads' tab stays in iPhone's bar with Home shown")
-        }
-        #endif
     }
 
     /// Libraries' view menu lists the library's tabs alone: Downloads is a destination of its own.
@@ -201,6 +165,7 @@ final class DownloadsTests: PlezyUITestCase {
         let cancel = require("settings.downloads.location.cancel", "the location dialog's Cancel")
         press(cancel)
         if !cancel.waitForNonExistence(timeout: 5) { fail("the location dialog stays after its Cancel") }
+        if element("settings.row.download_on_wifi_only").exists { fail("the Mac, which has no cellular data, shows Download on Wi-Fi only") }
         #else
         require("settings.row.download_on_wifi_only", "Downloads' Download on Wi-Fi only")
         if element("settings.row.download_location").exists { fail("iPhone and iPad show a download location row") }

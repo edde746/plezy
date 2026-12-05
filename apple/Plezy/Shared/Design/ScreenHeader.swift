@@ -10,28 +10,28 @@ import SwiftUI
 ///    just past the row), the one scroll edge of every screen with a row, the system's own hidden (Library's pager
 ///    tells the row when its shown page is scrolled, `drawnScrollEdge`). On the Mac's band the band's fade is under it
 ///    (rule 4). Elsewhere (before iOS 26, under the Mac's toolbar) it is stacked above the content, opaque. Libraries,
-///    Discover, Downloads, Search and Live TV (pushed over Home, its tabs) have one. A screen with nothing to filter or
+///    Discover, Downloads, Search and Live TV have one. A screen with nothing to filter or
 ///    act on (Settings; Detail, whose actions sit under its title; Home, whose shortcuts are chips under Continue
 ///    Watching, its content fading the same way under the status bar, `softTopEdge`) has none, and a row with nothing to
 ///    show takes no room (Addons on iOS with one type, its Install in the bar).
 /// 2. The filters lead the row (`screenHeader(filters:actions:)`), side by side, each at its own width while they fit;
-///    on a phone a filter with a symbol shows the symbol alone, without its chevron (`compactFilters`: Library's view,
-///    sort and Filters, Downloads' sort and Filters), but Library's library, which names the library, its symbol
-///    before the name while that fits (`FilterMenu.named`), and Library's type shows its symbol alone everywhere,
-///    last. Discover's type, catalog and filters; Library's library, view, sort, filters and type; Downloads' view;
-///    Addons' type; Live TV's tabs. On iOS nothing in the row is cut short where it can move, at every text size: the
-///    filters that don't fit go on more lines, beside the actions while each shows whole there, else with the actions
-///    on a line of their own under them (`HeaderLine`). A screen whose filters are too many for a phone's line
-///    (Libraries', Live TV's) keeps them on one line instead (`scrolls`, on iPad and the Mac too): in the width the
-///    actions leave, from the page's leading edge, the actions beside them; on iPad and the Mac each filter with a
-///    symbol shows it alone where they don't all fit whole (as on a phone); then the widest filter's text is cut short
-///    to fit (`FittingRow`: Library's name, the last to give way, which on a phone Library's Shuffle makes room for in
-///    its ⋯ menu where the name would show fewer than its first twelve characters, `leadRoom`), and on a phone where
-///    even that doesn't fit (a large text size) the line scrolls sideways. A line that scrolls sideways ends at the
-///    safe area beside iOS 27.1's vertical bar (`clearOfVerticalBar`), under none of the bar's column. On the Mac,
-///    whose row on the band is as tall as the band, the widest is cut short past that (`FittingRow`), so the row never
-///    runs past the window. A screen whose row is one control lays it out itself (`screenHeader(row:)`: Search's
-///    field).
+///    on a phone a filter with a symbol shows the symbol alone, without its chevron (`compactFilters`: Library's view
+///    and Sort & Filter, Downloads' sort and Filters), but Library's library, which names the library, its symbol
+///    before the name while that fits (`FilterMenu.named`); on iPad and the Mac Library's type shows its symbol before
+///    the type shown, last. Discover's type, catalog and filters; Library's library, view, sort, filters and type;
+///    Downloads' view; Addons' type; Live TV's tabs and its guide's time navigation. On iOS nothing in the row is cut
+///    short where it can move, at every text size: the filters that don't fit go on more lines, beside the actions
+///    while each shows whole there, else with the actions on a line of their own under them (`HeaderLine`). A screen
+///    whose filters are too many for a phone's line (Libraries') keeps them on one line instead (`scrolls`, on iPad and
+///    the Mac too): in the width the actions leave, from the page's leading edge, the actions beside them; on iPad and
+///    the Mac each filter with a symbol shows it alone where they don't all fit whole (as on a phone); then the widest
+///    filter's text is cut short to fit (`FittingRow`: Library's name, the last to give way, which on a phone Library's
+///    Shuffle makes room for in its ⋯ menu where the name would show fewer than its first twelve characters,
+///    `leadRoom`), and on a phone where even that doesn't fit (a large text size) the line scrolls sideways. A line
+///    that scrolls sideways ends at the safe area beside iOS 27.1's vertical bar (`clearOfVerticalBar`), under none of
+///    the bar's column. On the Mac, whose row on the band is as tall as the band, the widest is cut short past that
+///    (`FittingRow`), so the row never runs past the window. A screen whose row is one control lays it out itself
+///    (`screenHeader(row:)`: Search's field).
 /// 3. The actions (Library's Shuffle and ⋯, Downloads' Pause all and Resume all, Addons' Install, Live TV's search,
 ///    favourites and refresh) go where the platform puts a screen's actions: in the bar where the screen shows one
 ///    with its title: any pushed iOS screen (the navigation bar), a pushed Mac screen on macOS 26 and later (the window
@@ -59,7 +59,7 @@ extension View {
     /// (the rules above). `column` keeps the row to the readable column of a list under it (Addons); `titledActions`
     /// shows the actions' titles beside their icons in iPhone's row too (Downloads' Pause all and Resume all, which an
     /// icon alone doesn't tell apart); `scrolls` keeps the row to one line, its widest filter cut short to fit, on a
-    /// phone scrolling sideways where even that doesn't (Libraries', Live TV's); `leadRoom` hears the room the first
+    /// phone scrolling sideways where even that doesn't (Libraries'); `leadRoom` hears the room the first
     /// filter has on that line beside the others (`FittingRow`'s `onLeadRoom`: Library's name).
     func screenHeader(
         column: Bool = false,
@@ -108,6 +108,9 @@ enum HeaderMetrics {
     /// A glass capsule's padding above and below a line of `controlFont` (`roundGlassLabel`), at every text size (32 pt
     /// tall at the default size): an icon's glass circle takes it too, so it is as tall as the filters.
     static let controlInset: CGFloat = 7
+    /// How far past a row control's glass a press still reaches it: the 32 pt controls take presses over Apple's 44 pt
+    /// touch target (`headerHitTarget`), their glass the size it is.
+    static let hitSlop: CGFloat = 6
     /// The row's controls go on more lines where they don't fit side by side whole: the row grows with them.
     static let wraps = true
     #endif
@@ -118,6 +121,19 @@ enum HeaderMetrics {
     /// The Mac's row on the toolbar's band is as tall as the band: the widest control is cut short instead.
     static let wraps = false
     #endif
+}
+
+extension View {
+    /// A header row button's press area (iPhone, iPad): `HeaderMetrics.hitSlop` past its glass all round, so a 32 pt
+    /// button takes presses over a 44 pt square. A `Menu` takes presses in its own frame alone, which a label's shape
+    /// doesn't reach (iOS 27.0). The view as it is on the Mac, whose pointer needs none.
+    func headerHitTarget() -> some View {
+        #if os(iOS)
+        contentShape(Rectangle().inset(by: -HeaderMetrics.hitSlop))
+        #else
+        self
+        #endif
+    }
 }
 
 /// The screen shows a header row: on the Mac's band, where the row draws the band's fade under its controls and the
@@ -146,8 +162,8 @@ private struct ScreenHeader<Row: View, Actions: View>: ViewModifier {
     /// Whether the screen's content is scrolled up under the row, where the screen tells it (Library's pager, whose
     /// pages scroll each on its own); nil where the row follows the content's scroll view.
     @Environment(\.drawnScrollEdge) private var drawnEdge
-    /// The content is scrolled up under the row.
-    @State private var scrolled = false
+    /// The header row's bottom in the window: where the fade under it ends (`HeaderScrollEdge`).
+    @State private var rowBottom: CGFloat = 0
     #elseif os(macOS)
     @Environment(\.toolbarBand) private var band
     #endif
@@ -173,9 +189,7 @@ private struct ScreenHeader<Row: View, Actions: View>: ViewModifier {
                 if hasRow {
                     screen
                         .scrollEdgeEffectHidden(true, for: .top)
-                        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0.5 } action: {
-                            scrolled = $1
-                        }
+                        .modifier(HeaderScrollEdge(rowBottom: rowBottom, drawn: drawnEdge))
                         .safeAreaBar(edge: .top, spacing: 0) {
                             // Last in the accessibility order, after the content, where iOS 26 puts it: the accessibility
                             // hit test takes the last element under a point, and iOS 27 puts the bar first while the
@@ -183,7 +197,9 @@ private struct ScreenHeader<Row: View, Actions: View>: ViewModifier {
                             // hittable there, though a tap reached them). Its glass stops taking touches while a
                             // menu is open (`OpenItemMenu`): a card's menu can open over the row.
                             headerRow
-                                .environment(\.drawnScrollEdge, drawnEdge ?? scrolled)
+                                // The fade under the row is the content's (`HeaderScrollEdge`), not the bar's.
+                                .environment(\.drawnScrollEdge, nil)
+                                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { rowBottom = $0 }
                                 .accessibilitySortPriority(-1)
                         }
                 } else {
@@ -232,6 +248,36 @@ private struct ScreenHeader<Row: View, Actions: View>: ViewModifier {
         #endif
     }
 }
+
+#if os(iOS)
+/// The fade under the header row (`ScrollEdgeFade`, from the window's top to just past `rowBottom`), shown while the
+/// content is scrolled up under the row: where the screen tells it (`drawn`), else as the content's scroll view says.
+/// Drawn over the content, under the row's bar, rather than in the bar (iOS 26 and later's `safeAreaBar`): a change in
+/// the bar's content as the list leaves its top invalidates the focus system and costs a hitch there, as it did for
+/// `softTopEdge`.
+@available(iOS 26, *)
+private struct HeaderScrollEdge: ViewModifier {
+    let rowBottom: CGFloat
+    let drawn: Bool?
+
+    /// The content is scrolled up under the row.
+    @State private var scrolled = false
+    /// The content's top in the window, which the fade reaches up past to the window's top.
+    @State private var top: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 0.5 } action: {
+                scrolled = $1
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top = $0 }
+            .overlay(alignment: .top) {
+                ScrollEdgeFade.under(rowBottom, shown: drawn ?? scrolled)
+                    .offset(y: -top)
+            }
+    }
+}
+#endif
 
 /// The screen's `actions` in the bar, at its trailing end: iOS's navigation bar; the Mac's window toolbar over a pushed
 /// screen (macOS 26 and later), past a flexible space (its items line up at the leading end, after Back), titled.
@@ -704,20 +750,18 @@ private struct HeaderLine: Layout {
 
 /// The actions at the row's trailing end. On iPhone each is glass as tall as the filters, in their font
 /// (`ActionLabelStyle`): an icon alone a circle, an icon with its title a capsule as the filters are
-/// (`roundGlassLabel`); on more lines where they don't fit side by side (`FittingRow`). On the Mac they share one
-/// glass capsule, as a bar groups its buttons, each its icon and title. No glass at all while none shows (Downloads
-/// with nothing to pause or resume).
+/// (`roundGlassLabel`); on more lines where they don't fit side by side (`FittingRow`). On the Mac each is its icon and
+/// title in its own glass capsule, as the filters are. No glass at all while none shows (Downloads with nothing to pause
+/// or resume).
 private struct ActionGroup<Content: View>: View {
     let titled: Bool
     @ViewBuilder let content: Content
 
     var body: some View {
         #if os(macOS)
-        // With each label's half inset, the capsule's ends get a whole one.
-        CapsuleRow(ends: HeaderMetrics.capsuleInset / 2) { content }
+        HStack(spacing: HeaderMetrics.spacing) { content }
             .labelStyle(.titleAndIcon)
             .buttonStyle(TitledActionStyle())
-            .glassCapsule()
         #else
         // Each label draws its own glass.
         FittingRow(spacing: HeaderMetrics.spacing, wraps: HeaderMetrics.wraps) { content }
@@ -729,32 +773,12 @@ private struct ActionGroup<Content: View>: View {
 }
 
 #if os(macOS)
-/// Its children side by side at their own sizes, centred on one line, `ends` before the first and after the last; no
-/// size at all without children.
-private struct CapsuleRow: Layout {
-    let ends: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard !subviews.isEmpty else { return .zero }
-        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-        return CGSize(width: sizes.map(\.width).reduce(0, +) + 2 * ends, height: sizes.map(\.height).max() ?? 0)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX + ends
-        for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
-            subview.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(size))
-            x += size.width
-        }
-    }
-}
-
-/// An action in the Mac's capsule: its icon and title in the toolbar's font, half a capsule's inset each side.
+/// An action on the Mac: its icon and title in the toolbar's font, in a glass capsule.
 private struct TitledActionStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .glassCapsuleLabel(ends: [])
+            .glassCapsuleLabel()
+            .glassCapsule()
             .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
@@ -782,16 +806,18 @@ private struct ActionLabelStyle: LabelStyle {
             Label(configuration).labelStyle(.titleAndIcon).lineLimit(1)
                 .roundGlassLabel(.capsule)
                 .glassCapsule()
+                .headerHitTarget()
         } else {
+            // The circle is the line's height, `controlInset` above and below a line of the font, whatever the symbol's
+            // own height (arrow.clockwise stands taller than the line).
             Square {
-                ZStack {
-                    Text(verbatim: " ").hidden()
-                    configuration.icon
-                }
-                .padding(.vertical, HeaderMetrics.controlInset)
+                Text(verbatim: " ").hidden()
+                    .padding(.vertical, HeaderMetrics.controlInset)
+                    .overlay { configuration.icon }
             }
             .contentShape(Circle())
             .glassCircle()
+            .headerHitTarget()
         }
     }
 }

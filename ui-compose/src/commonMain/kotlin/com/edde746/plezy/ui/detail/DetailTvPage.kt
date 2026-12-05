@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import com.edde746.plezy.ui.components.ScrollRow
+import com.edde746.plezy.ui.components.rowCardWidth
+import com.edde746.plezy.presentation.layout.CardShape
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
@@ -64,7 +66,6 @@ import com.edde746.plezy.presentation.detail.EpisodeRowUi
 import com.edde746.plezy.presentation.detail.MediaDetailUiState
 import com.edde746.plezy.presentation.detail.SectionLoad
 import com.edde746.plezy.strings.T
-import com.edde746.plezy.ui.cast.CastButton
 import com.edde746.plezy.ui.components.ActionRow
 import com.edde746.plezy.ui.components.CyclingBackdrop
 import com.edde746.plezy.ui.components.SectionTitle
@@ -289,9 +290,9 @@ private val TextColumnWidth = 720.dp
 private val LogoBox = DpSize(480.dp, 140.dp)
 
 /**
- * The action row across the page ([ActionRow]): Play (with its label), the versions, the cast button, then every
- * offered round button ([offeredActions]: the trailer, Shuffle, the download, the watched mark, the watchlist) and ⋮,
- * whose menu leaves those out; on TV nothing is shed. Left and Right move along it; a move into it lands on the button
+ * The action row across the page ([ActionRow]): Play (with its label), the versions, then every offered round button
+ * ([offeredActions]: the trailer, Shuffle, the download, the watched mark, the watchlist) and ⋮, whose menu leaves
+ * those out; on TV nothing is shed. Left and Right move along it; a move into it lands on the button
  * that had focus last, else Play. Harness name `detail.actions`.
  */
 @Composable
@@ -300,7 +301,6 @@ private fun TvActionRow(state: MediaDetailUiState, focus: FocusMemory, intents: 
     val offered = offeredActions(state, intents)
     ActionRow("detail.actions", Modifier.tvRow { focus.focus(PLAY_KEY) }) {
         PlaySplitButton(actions, intents.store, focus)
-        CastButton(Modifier.rememberFocus(focus, "cast"), overPicture = true)
         for (action in offered) {
             ActionButton(action, state, intents, Modifier.rememberFocus(focus, "action/${action.name}"))
         }
@@ -351,13 +351,12 @@ private fun TvEpisodes(state: MediaDetailUiState, focus: FocusMemory, intents: D
                 }
             }
             if (episodes.moreFailed || episodes.hasMore) {
-                item(key = "tail") { EpisodesTail(state, intents, Modifier.width(EpisodeWidth)) }
+                item(key = "tail") { EpisodesTail(state, intents, Modifier.width(rowCardWidth(CardShape.WIDE))) }
             }
         }
     }
 }
 
-private val EpisodeWidth = 260.dp
 private val EpisodeGap = 16.dp
 
 /** The focused episode large above the row: its numbered title, its metadata, three lines of summary. Harness name `detail.episodeDetails`. */
@@ -385,7 +384,7 @@ private fun TvEpisodeCard(episode: EpisodeRowUi, index: Int, focus: FocusMemory,
     val openMenu = { intents.openEpisodeMenu(episode.id) }
     Box(
         Modifier
-            .width(EpisodeWidth)
+            .width(rowCardWidth(CardShape.WIDE))
             .rememberFocus(focus, episodeFocusKey(episode.id))
             .onFocusChanged { if (it.isFocused) onFocused() }
             .menuGestures(openMenu)

@@ -24,7 +24,6 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.edde746.plezy.presentation.layout.CardShape
-import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.TvFrame
 import com.edde746.plezy.ui.card
 import com.edde746.plezy.ui.components.ChoiceMenu
@@ -39,8 +38,8 @@ import kotlin.test.assertEquals
 
 /**
  * A hub's View all on TV under the remote: Back with focus in the grid goes to the header's first action (Sort) and the
- * grid's top, Back again or the header's arrow leaves; Down from the header goes back to the card that had focus while
- * it is still laid out, else to the first.
+ * grid's top, Back again leaves; Down from the header goes back to the card that had focus while it is still laid out,
+ * else to the first.
  */
 @OptIn(ExperimentalTestApi::class)
 class HubDetailFocusTest {
@@ -49,15 +48,6 @@ class HubDetailFocusTest {
     private var sort by mutableStateOf("added")
     private var leaves = 0
     private var sorting by mutableStateOf(false)
-
-    /** The header's arrow leaves at once, wherever focus was in the grid. */
-    @Test
-    fun theHeadersArrowLeavesAtOnceWhereverFocusWas() = runComposeUiTest {
-        hub()
-        onNode(card("Mike")).requestFocus()
-        onNode(hasContentDescription(T.nav.back)).performClick()
-        runOnIdle { assertEquals(1, leaves) }
-    }
 
     /** Back from the grid goes to Sort and stays; Back again leaves. */
     @Test

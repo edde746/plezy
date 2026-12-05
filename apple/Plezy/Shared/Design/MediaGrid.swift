@@ -65,7 +65,8 @@ struct MediaList: View {
 }
 
 /// One item of `MediaList`: the artwork (a poster card's width, scaled by the density as the grid's minimum is), then
-/// the title (two lines; one where it links to a detail), the metadata line ("PG-13 • 2006 • 2h 10m • 7.7★ • Studio"),
+/// the title (two lines; one where it links to a detail), the metadata line ("PG-13 • 2006 • 2h 10m • Studio") ending in
+/// the headline score as the detail's ratings strip draws it (`RatingBadgeView`),
 /// the subtitle (an episode's "S1 E4 · Title" with its season link, an artist) and the summary. A button where it
 /// opens: on tvOS the surface row's focus, elsewhere the press dim and the keyboard focus ring.
 struct MediaListRow: View {
@@ -78,6 +79,8 @@ struct MediaListRow: View {
 
     @Environment(\.dimens) private var dimens
     @Environment(\.openRoute) private var openRoute
+    /// The score's mark: the subheadline's cap height, following Dynamic Type.
+    @ScaledMetric(relativeTo: .subheadline) private var ratingMark: CGFloat = 13
 
     var body: some View {
         if let onOpen {
@@ -113,11 +116,18 @@ struct MediaListRow: View {
                     .font(.headline)
                     .foregroundStyle(.primary)
                     .lineLimit(card.titleLink == nil ? 2 : 1)
-                if let metadata = card.listMetadata {
-                    Text(metadata)
-                        .font(.subheadline)
-                        .mutedForeground()
-                        .lineLimit(1)
+                if card.listMetadata != nil || card.listRating != nil {
+                    HStack(spacing: 0) {
+                        if let metadata = card.listMetadata {
+                            Text(card.listRating == nil ? metadata : metadata + " • ")
+                                .lineLimit(1)
+                        }
+                        if let rating = card.listRating {
+                            RatingBadgeView(badge: rating, font: .subheadline, iconSize: ratingMark, iconGap: 4)
+                        }
+                    }
+                    .font(.subheadline)
+                    .mutedForeground()
                 }
                 if let subtitle = card.listSubtitle {
                     LinkedCaption(text: subtitle, link: card.captionLink)

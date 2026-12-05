@@ -135,12 +135,13 @@ class MpvPlayerEngine internal constructor(
     private val volumeMax = userConfig["volume-max"]?.toDoubleOrNull() ?: MpvStartup.volumeMax(options.settings)
 
     /**
-     * The latest subtitle style and the controls' lift, which `sub-pos` combines in the frame mpv places text subtitles
-     * in: the window while the style lets them use its margins (or the picture runs past it), else the picture, from
-     * `osd-dimensions` ([osdDimensions]).
+     * The latest subtitle style, the controls' lift and the shown subtitle's codec, which `sub-pos` combines in the
+     * frame mpv places text subtitles in: the window while the style lets them use its margins (or the picture runs
+     * past it), else the picture, from `osd-dimensions` ([osdDimensions]).
      */
     private var subtitleStyle = SubtitleStyle.DEFAULT
     private var controlsLift = 0.0
+    private var subtitleCodec: String? = null
     private var osdDimensions: String? = null
 
     /** The picture's layout, the output's shape (`osd-dimensions`) and the layout's properties as last written. */
@@ -304,7 +305,7 @@ class MpvPlayerEngine internal constructor(
         val margins = subtitleStyle.useMargins || videoLayout.overflows
         setAppProperty("sub-use-margins", yesNo(margins))
         val frame = if (margins) SubtitleFrame.SCREEN else MpvState.subtitleFrame(osdDimensions)
-        setAppProperty("sub-pos", num(subtitleStyle.position(controlsLift, frame)))
+        setAppProperty("sub-pos", num(subtitleStyle.position(controlsLift, frame, subtitleCodec)))
     }
 
     /**
@@ -808,6 +809,10 @@ class MpvPlayerEngine internal constructor(
                 }
                 if (!subtitleStyle.useMargins && !videoLayout.overflows) applySubtitlePlacement()
             }
+            "current-tracks/sub/codec" -> if (string != subtitleCodec) {
+                subtitleCodec = string
+                applySubtitlePlacement()
+            }
             "video-target-params" -> update { outputRange(MpvState.outputRange(string)) }
             "video-params" -> {
                 host.videoParams(string)
@@ -929,6 +934,8 @@ class MpvPlayerEngine internal constructor(
             listOf(
                 // The output's shape, which a stretched picture takes.
                 "osd-dimensions" to MpvFfi.MPV_FORMAT_STRING(),
+                // The subtitle shown: whether the style's own place applies to it (SubtitleStyle.position).
+                "current-tracks/sub/codec" to MpvFfi.MPV_FORMAT_STRING(),
                 // The colour space mpv renders to for the display: what the display gets (HDR or SDR).
                 "video-target-params" to MpvFfi.MPV_FORMAT_STRING(),
                 // The audio output in use: `null` once mpv fell back from a device that failed (AudioRecovery).

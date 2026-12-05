@@ -203,14 +203,23 @@ internal object LoadedImageKeys {
     private const val MAX_KEYS = 1000
 
     /** Least recently used first. */
-    private val keys = LinkedHashMap<Pair<Any, List<String>>, MemoryCache.Key>(16, 0.75f, true)
+    private val keys = LinkedHashMap<Any, MemoryCache.Key>(16, 0.75f, true)
 
-    operator fun get(data: Any, transformations: List<Transformation>): MemoryCache.Key? =
-        synchronized(keys) { keys[data to transformations.map { it.cacheKey }] }
+    private fun lookupKey(data: Any, transformations: List<Transformation>): Any = when (transformations.size) {
+        0 -> data
+        1 -> data to transformations[0].cacheKey
+        else -> data to transformations.map { it.cacheKey }
+    }
+
+    operator fun get(data: Any, transformations: List<Transformation>): MemoryCache.Key? {
+        val lookup = lookupKey(data, transformations)
+        return synchronized(keys) { keys[lookup] }
+    }
 
     fun put(data: Any, transformations: List<Transformation>, key: MemoryCache.Key) {
+        val lookup = lookupKey(data, transformations)
         synchronized(keys) {
-            keys[data to transformations.map { it.cacheKey }] = key
+            keys[lookup] = key
             if (keys.size > MAX_KEYS) keys.remove(keys.keys.first())
         }
     }

@@ -73,7 +73,7 @@ class RatingBadgesTest {
     fun anUnattributedCommunityScoreKeepsTheGenericIconAndTheNeutralValue() {
         val badges = inlineRatingBadges(listOf(MediaRatingSource("audience", 8.3)))
 
-        assertEquals(listOf(InlineRatingBadge(null, GenericRatingIcon.PEOPLE, "8.3")), badges)
+        assertEquals(listOf(InlineRatingBadge(null, GenericRatingIcon.AUDIENCE, "8.3")), badges)
     }
 
     @Test

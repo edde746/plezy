@@ -73,8 +73,8 @@ struct HubDetailView: View {
     /// The hub's title with its Sort at the row's end (`PageHeading`).
     private func titleRow(state: HubDetailState, store: HubDetailStore) -> some View {
         PageHeading(title: state.title, id: "hubDetail.title") {
-            if !state.sortOptions.isEmpty {
-                ViewAllSort(choices: state.sortChoices, sort: state.sort, descending: state.descending, id: "hubDetail.sort", onPick: store.pickSort)
+            if !state.sortMenu.sorts.isEmpty {
+                SortControl(menu: state.sortMenu, id: "hubDetail.sort", onPick: store.pickSort)
             }
         }
         .padding(sides.insets)
@@ -144,30 +144,5 @@ struct HubDetailView: View {
             }
             .scrollIndicators(.hidden)
         }
-    }
-}
-
-/// A View all's Sort as a filter (a hub's, an Explore shelf's): the order in effect after its direction's arrow (Sort
-/// while the page keeps its own order); its menu, as Libraries' sort, starts with Clear, Ascending and Descending while an
-/// order is set, then under Sort By each order it offers, the one in effect checked (the orders alone while none is); an
-/// order picked from the page's own takes its own direction, another while one is set keeps the direction. On a phone
-/// its symbol alone, as in a header row.
-struct ViewAllSort: View {
-    let choices: [MenuOption]
-    let sort: MediaSort?
-    let descending: Bool
-    let id: String
-    let onPick: (Int32) -> Void
-
-    @Environment(\.formFactor) private var formFactor
-
-    var body: some View {
-        FilterMenu(
-            chip: FilterChip(name: T.shared.libraries.sortBy, text: sort?.title ?? T.shared.libraries.sort, spoken: sort == nil ? T.shared.libraries.sort : nil, narrowed: sort != nil),
-            symbol: sort == nil ? "arrow.up.arrow.down" : descending ? "arrow.down" : "arrow.up",
-            options: choices.map { FilterOption(label: $0.label, selected: $0.selected, heading: $0.heading, symbol: $0.icon?.systemImage) },
-            id: id
-        ) { onPick(Int32($0)) }
-        .environment(\.compactFilters, formFactor == .compact)
     }
 }

@@ -2,7 +2,6 @@ package com.edde746.plezy.desktop.harness
 
 import com.edde746.plezy.app.DevSetting
 import com.edde746.plezy.data.DatabaseFactory
-import com.edde746.plezy.presentation.navigation.Startup
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.data.settings.DeviceSettings
 import com.edde746.plezy.desktop.Cli
@@ -86,8 +85,8 @@ class TestOptionsTest {
 
     @Test
     fun devOpenNamesTheStartDestination() {
-        assertEquals(Startup(TopLevelDestination.HOME), parse("--dev").dev.open)
-        assertEquals(Startup(TopLevelDestination.HOME), parse("--dev", "--dev-open", "home").dev.open)
+        assertEquals(TopLevelDestination.HOME, parse("--dev").dev.open)
+        assertEquals(TopLevelDestination.HOME, parse("--dev", "--dev-open", "home").dev.open)
     }
 
     @Test

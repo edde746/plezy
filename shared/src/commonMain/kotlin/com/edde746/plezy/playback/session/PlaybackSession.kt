@@ -20,6 +20,8 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaMarker
 import com.edde746.plezy.model.MediaVersionPreference
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.formatEpisodeCode
+import com.edde746.plezy.model.formatEpisodeLabel
 import com.edde746.plezy.playback.EngineError
 import com.edde746.plezy.playback.EngineErrorKind
 import com.edde746.plezy.playback.EngineState
@@ -1579,7 +1581,7 @@ class PlaybackSession(
     }
 
     private suspend fun nextEpisodeOf(next: MediaItem, backend: MediaBackend?): NextEpisode {
-        val code = episodeCode(next)
+        val code = formatEpisodeCode(next.parentIndex, next.index)
         val title = next.title?.trim()?.takeIf { it.isNotEmpty() }
         return NextEpisode(
             title = title ?: code.orEmpty(),
@@ -1680,7 +1682,7 @@ class PlaybackSession(
     private fun qualityChoice(playing: Playing): QualityChoice? {
         if (playing.context.usesLocalMedia || playing.backend?.capabilities?.videoTranscoding != true) return null
         val version = playing.result.selectedVersion
-        return QualityChoice(playing.source.qualityPreset, version?.bitrate, playing.item.durationMs, version?.resolutionHeight)
+        return QualityChoice(playing.source.qualityPreset, version?.bitrate, playing.item.durationMs, version?.sizeBytes)
     }
 
     private fun sourceAudio(playing: Playing): List<SourceTrack> {
@@ -2062,17 +2064,9 @@ class PlaybackSession(
         fun titleOf(item: MediaItem): String =
             (if (item.kind == MediaKind.EPISODE) item.grandparentTitle else null) ?: item.title.orEmpty()
 
-        /** An episode's code and title (`S1E2 · Pilot`); null for other items. */
-        fun subtitleOf(item: MediaItem): String? {
-            if (item.kind != MediaKind.EPISODE) return null
-            return listOfNotNull(episodeCode(item), item.title?.takeIf { it.isNotBlank() }).joinToString(" · ").ifEmpty { null }
-        }
-
-        fun episodeCode(item: MediaItem): String? {
-            val season = item.parentIndex ?: return null
-            val episode = item.index ?: return null
-            return "S${season}E$episode"
-        }
+        /** An episode's code and title (`S1 E2 · Pilot`); null for other items. */
+        fun subtitleOf(item: MediaItem): String? =
+            if (item.kind == MediaKind.EPISODE) formatEpisodeLabel(item.parentIndex, item.index, item.title) else null
 
         /** [path] on [backend], scaled down to fit [maxPx] square when given. */
         private fun imageOf(backend: MediaBackend, path: String?, maxPx: Int? = null): String? =

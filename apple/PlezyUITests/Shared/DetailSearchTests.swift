@@ -65,13 +65,10 @@ final class DetailSearchTests: PlezyUITestCase {
         // Settle: the menu finishes presenting before its screenshot.
         Thread.sleep(forTimeInterval: 1)
         shotOfMenu("movie more menu")
-        tap(require("menu.rate", "the menu's Rate"))
-        require("ratingSheet", "Rate's rating sheet")
-        // Settle: the sheet finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("movie rating sheet")
-        dismissSheet(element("ratingSheet"), close: "ratingSheet.close")
-        if !waitUntil(5, { !element("ratingSheet").exists }) { fail("the rating sheet doesn't close") }
+        // Jellyfin keeps favorites, not ratings, and no tracker is connected: Rate's place holds Favorite.
+        require("menu.favorite", "the menu's Favorite in Rate's place")
+        XCTAssertFalse(element("menu.rate").exists, "the menu offers no Rate where Favorite is all a rating would hold")
+        dismissMenu()
         let more = element("detail.overview.toggle")
         if more.exists {
             #if os(iOS)
@@ -100,7 +97,7 @@ final class DetailSearchTests: PlezyUITestCase {
         #if os(tvOS)
         moveFocus(ids: ["detail.more"], with: .right, "Right moves focus along the actions to ⋯")
         press(.select)
-        require("menu.rate", "⋯ opens the show's shared menu")
+        require("menu.favorite", "⋯ opens the show's shared menu")
         XCTAssertFalse(element("menu.shuffle_play").exists, "⋯ leaves out Shuffle Play: the row shows Shuffle")
         shot("show more menu")
         dismissMenu()
@@ -109,7 +106,7 @@ final class DetailSearchTests: PlezyUITestCase {
         // gives focus back to ⋯, never leaving it on an entry, while the detail's menu resolves again behind it.
         for round in 1...5 {
             press(.select)
-            require("menu.rate", "⋯ opens the show's shared menu again (round \(round))")
+            require("menu.favorite", "⋯ opens the show's shared menu again (round \(round))")
             dismissMenu()
             requireFocus("detail.more", timeout: 5, "Focus comes back to ⋯ as the menu closes (round \(round))")
         }
@@ -117,7 +114,7 @@ final class DetailSearchTests: PlezyUITestCase {
         shot("show detail episodes")
         #else
         tap(require("detail.more", "the show's ⋯"))
-        require("menu.rate", "⋯ opens the show's shared menu")
+        require("menu.favorite", "⋯ opens the show's shared menu")
         XCTAssertFalse(element("menu.shuffle_play").exists, "⋯ leaves out Shuffle Play: the row shows Shuffle")
         #if os(iOS)
         require("menu.title", "the menu names the show it acts on")
@@ -199,7 +196,7 @@ final class DetailSearchTests: PlezyUITestCase {
             throw error
         }
         for (orientation, name) in [(UIDeviceOrientation.portrait, "portrait"), (.landscapeLeft, "landscape")] {
-            XCUIDevice.shared.orientation = orientation
+            turn(to: orientation)
             // Settle: the rotation and relayout finish before the screenshot.
             Thread.sleep(forTimeInterval: 2)
             shot("large text \(name) detail")
@@ -837,7 +834,7 @@ final class DetailSearchTests: PlezyUITestCase {
     private static let bigMovie = "Codec Numbered Chapters"
     /// A film of the Movies library apart from the collection OfflineCollectionTests downloads.
     private static let secondMovie = "Alpha Archive"
-    private static let downloadDone = "Delete download"
+    private static let downloadDone = "Delete Download"
 
     /// The button's label, with its value after it where it has one (the spinner's "Loading").
     private func downloadState(_ button: XCUIElement) -> String {
@@ -903,8 +900,9 @@ final class DetailSearchTests: PlezyUITestCase {
         back.tap()
         #endif
         require("search.screen", timeout: 10, "Back from the detail shows Search")
-        let clear = element("search.clear")
-        if clear.exists(within: 5) { tap(clear) }
+        // The header row's Clear, or on iPhone the system search field's own.
+        let clear = element("search.clear").exists(within: 5) ? element("search.clear") : app.searchFields.buttons["Clear text"]
+        if clear.exists(within: 2) { tap(clear) }
         pickResult(title)
         waitForDetail(of: title)
     }
@@ -1120,7 +1118,7 @@ final class DetailSearchTests: PlezyUITestCase {
         if keyboardFocus.count == 0 { fail("Down from the search field reaches no keyboard") }
         field.typeText(text)
         #else
-        let field = require("search.field", "the search field")
+        let field = requireSearchField("the search field")
         #if os(macOS)
         field.click()
         #else

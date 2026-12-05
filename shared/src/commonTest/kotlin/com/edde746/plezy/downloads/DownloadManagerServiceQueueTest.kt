@@ -604,4 +604,30 @@ class DownloadManagerServiceQueueTest {
 
         assertEquals("Artist - Song", downloader.nextEnqueued().displayName)
     }
+
+    @Test
+    fun `a retry after a failure continues the failed task from its partial file on a newly resolved URL`() = runTest {
+        fixture()
+        var resolved = 0
+        val client = backend { DownloadResolution("https://example.test/video-${++resolved}.mkv") }
+        val downloader = FakeNativeDownloader()
+        val manager = harness.manager({ _, _ -> client }, downloader)
+        manager.queueDownload(item, client, downloadSubtitles = false, downloadArtwork = false)
+        val first = downloader.nextEnqueued()
+        // The downloader gave up on the task and keeps its partial file with its record.
+        downloader.records = { listOf(TaskRecord(first, TaskStatus.FAILED, 0.4)) }
+        real { harness.report(downloader, TaskStatusUpdate(first, TaskStatus.FAILED, TaskException.HttpResponse(500, "HTTP 500"))) }
+        assertEquals(FAILED.code, row()?.status)
+
+        manager.retryDownload(globalKey, client)
+
+        val retried = downloader.nextEnqueued()
+        assertEquals(first.taskId, retried.taskId)
+        assertEquals(first.filename, retried.filename)
+        assertEquals("https://example.test/video-2.mkv", retried.url)
+        assertTrue(downloader.deletedRecordIds.isEmpty())
+
+        real { manager.deleteDownload(globalKey) }
+        assertEquals(listOf(first.taskId), downloader.deletedRecordIds, "deleting the download discards the partial file")
+    }
 }

@@ -154,10 +154,11 @@ extension AppModel {
     }
 }
 
-/// The backgrounds of the focused item (`key`) in turn (`CyclingBackdrop`), in colour and faint (30 %), fading into the
-/// background towards the bottom and the leading edge so the content stays readable over it. It follows focus once focus
-/// rests (a remote held down doesn't load every image), the next item's first background fading in over the last once
-/// loaded. Behind the top of Home on tvOS and wide windows, and of a collection.
+/// The backgrounds of the focused item (`key`) in turn (`CyclingBackdrop`), in colour, blurred (a Gaussian of 3 % of the
+/// width, so no edge competes with the cards over it) and faint (30 %), fading into the background towards the bottom
+/// and the leading edge so the content stays readable over it. It follows focus once focus rests (a remote held down
+/// doesn't load every image), the next item's first background fading in over the last once loaded. Behind the top of
+/// Home on tvOS and wide windows, and of a collection.
 struct Backdrop: View {
     let key: String?
     let backdrops: [Artwork]
@@ -170,6 +171,8 @@ struct Backdrop: View {
                 if let shown {
                     CyclingBackdrop(key: shown.key, backdrops: shown.backdrops, alignment: .topTrailing)
                         .frame(width: geometry.size.width, height: geometry.size.height)
+                        .blur(radius: geometry.size.width * 0.03, opaque: true)
+                        .clipped()
                         .opacity(0.3)
                 }
                 LinearGradient(

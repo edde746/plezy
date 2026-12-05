@@ -107,7 +107,12 @@ internal class HubPage(
 
     private fun mainRows(rows: Rows): List<SettingRow> = listOfNotNull(
         rows.slot(SUPPORTER, SettingSlot.SUPPORTER),
-        rows.page(GENERAL, T.settings.general, T.settings.generalDescription, SettingIcon.TUNE, SettingsPageId.GENERAL),
+        // The window's settings are a desktop's alone.
+        rows.page(
+            GENERAL, T.settings.general,
+            if (facts.value.desktopOs) T.settings.generalDescription else T.settings.generalDescriptionNoWindow,
+            SettingIcon.TUNE, SettingsPageId.GENERAL,
+        ),
         rows.page(APPEARANCE, T.settings.appearance, appearanceSubtitle(), SettingIcon.PALETTE, SettingsPageId.APPEARANCE),
         rows.page(PLAYBACK, T.settings.videoPlayback, T.settings.videoPlaybackDescription, SettingIcon.PLAY_CIRCLE, SettingsPageId.VIDEO_PLAYBACK),
         if (hasLibraries) {
@@ -146,7 +151,12 @@ internal class HubPage(
 
     private fun downloadRows(rows: Rows, facts: SettingsFacts): List<SettingRow> = listOfNotNull(
         if (facts.ios) null else rows.slot(DOWNLOAD_LOCATION, SettingSlot.DOWNLOAD_LOCATION),
-        rows.toggle(DOWNLOAD_ON_WIFI_ONLY, AppSettings.downloadOnWifiOnly, T.settings.downloadOnWifiOnly, T.settings.downloadOnWifiOnlyDescription, SettingIcon.WIFI),
+        // A Mac has no cellular data to keep downloads off.
+        if (facts.macos) {
+            null
+        } else {
+            rows.toggle(DOWNLOAD_ON_WIFI_ONLY, AppSettings.downloadOnWifiOnly, T.settings.downloadOnWifiOnly, T.settings.downloadOnWifiOnlyDescription, SettingIcon.WIFI)
+        },
         rows.toggle(
             AUTO_REMOVE_WATCHED,
             AppSettings.autoRemoveWatchedDownloads,
@@ -207,7 +217,11 @@ internal class HubPage(
             rows.toggle(CRASH_REPORTING, AppSettings.crashReporting, T.settings.crashReporting, T.settings.crashReportingDescription, SettingIcon.BUG_REPORT),
             rows.toggle(DEBUG_LOGGING, AppSettings.enableDebugLogging, T.settings.debugLogging, T.settings.debugLoggingDescription, SettingIcon.CODE),
             rows.toggle(SHOW_PLAYBACK_INFO, AppSettings.showPlaybackInfo, T.player.info.show, T.settings.showPlaybackInfoDescription, SettingIcon.SHOW_CHART),
-            rows.toggle(AUTO_HIDE_PLAYBACK_INFO, AppSettings.autoHidePlaybackInfo, T.settings.autoHidePlaybackInfo, T.settings.autoHidePlaybackInfoDescription, SettingIcon.VISIBILITY_OFF),
+            // Auto-hide governs the playback info alone: it takes no change while the info is off.
+            rows.toggle(
+                AUTO_HIDE_PLAYBACK_INFO, AppSettings.autoHidePlaybackInfo, T.settings.autoHidePlaybackInfo, T.settings.autoHidePlaybackInfoDescription,
+                SettingIcon.VISIBILITY_OFF, enabled = value(AppSettings.showPlaybackInfo),
+            ),
             rows.page(VIEW_LOGS, T.settings.viewLogs, T.settings.viewLogsDescription, SettingIcon.ARTICLE, SettingsPageId.LOGS),
             rows.link(CLEAR_IMAGE_CACHE, T.settings.clearImageCache, T.settings.clearImageCacheDescription, SettingIcon.IMAGE, subtitleLines = 2) {
                 confirmFirst(CLEAR_IMAGE_CACHE, T.settings.clearImageCache, T.settings.clearImageCacheDescription, T.common.clear, destructive = false) {

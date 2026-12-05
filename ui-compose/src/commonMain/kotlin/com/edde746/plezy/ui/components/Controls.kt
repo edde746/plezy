@@ -253,15 +253,15 @@ private fun onFocusFill(): Boolean = (LocalContentColor.current.luminance() < 0.
 
 /**
  * The switch at the end of a toggle row ([PlezyToggleSurface]): it shows the state, the row is the control. At rest
- * the theme's standard colours; on a focus fill (the focused row: its content colour turns to the fill's) its colours
- * invert, so its track never vanishes into the fill.
+ * the theme's standard colours; on a focus fill (the focused row: its content colour turns to the fill's) the track
+ * takes an outline in the fill's content colour, so it never vanishes into the fill, and an on switch keeps its rest
+ * colours (the primary track, its thumb at the end), so it still reads as on.
  */
 @Composable
 fun RowSwitch(checked: Boolean, enabled: Boolean = true) {
     val colors = if (onFocusFill()) {
         SwitchDefaults.colors(
-            checkedThumbColor = MaterialTheme.colorScheme.primary,
-            checkedTrackColor = PlezyColors.OnPrimary,
+            checkedBorderColor = PlezyColors.OnPrimary,
             uncheckedThumbColor = PlezyColors.OnPrimary,
             uncheckedTrackColor = Color.Transparent,
             uncheckedBorderColor = PlezyColors.OnPrimary,
@@ -274,7 +274,7 @@ fun RowSwitch(checked: Boolean, enabled: Boolean = true) {
 
 /**
  * The tick box at the end of a tick box row ([PlezyToggleSurface] with [Role.Checkbox]): it shows the state, the row
- * is the control. On a focus fill (the focused row) its colours invert, as [RowSwitch]'s do.
+ * is the control. On a focus fill (the focused row) its colours invert.
  */
 @Composable
 fun RowCheckbox(checked: Boolean) {
@@ -471,6 +471,24 @@ enum class IconButtonStyle {
      * picture, where the white icon on the dark fill reads over light, mid-tone and dark pictures alike.
      */
     OVER_PICTURE,
+
+    /**
+     * A translucent tint of the text colour ([PlezyColors.TonalRest]) with the text colour: a button floating over the
+     * page's backdrop (Detail's back and action row), which shows through it.
+     */
+    TONAL,
+}
+
+/** The style's rest fill and content colour. */
+@Composable
+internal fun IconButtonStyle.colors(): Pair<Color, Color> = when (this) {
+    IconButtonStyle.FILLED -> PlezyColors.SurfaceHigh to MaterialTheme.colorScheme.onSurface
+    IconButtonStyle.PRIMARY -> MaterialTheme.colorScheme.primary to PlezyColors.OnPrimary
+    // Inside a row or field: the row's content colour (black on a focused row).
+    IconButtonStyle.PLAIN -> Color.Transparent to LocalContentColor.current
+    IconButtonStyle.SELECTED -> PlezyColors.AccentRest to PlezyColors.Text
+    IconButtonStyle.OVER_PICTURE -> PlezyColors.PictureButton to Color.White
+    IconButtonStyle.TONAL -> PlezyColors.TonalRest to PlezyColors.Text
 }
 
 /**
@@ -494,14 +512,7 @@ fun PlezyIconButton(
     drawnFocused: Boolean = false,
     iconSize: Dp = size * 0.5f,
 ) {
-    val (color, content) = when (style) {
-        IconButtonStyle.FILLED -> PlezyColors.SurfaceHigh to MaterialTheme.colorScheme.onSurface
-        IconButtonStyle.PRIMARY -> MaterialTheme.colorScheme.primary to PlezyColors.OnPrimary
-        // Inside a row or field: the row's content colour (black on a focused row).
-        IconButtonStyle.PLAIN -> Color.Transparent to LocalContentColor.current
-        IconButtonStyle.SELECTED -> PlezyColors.AccentRest to PlezyColors.Text
-        IconButtonStyle.OVER_PICTURE -> PlezyColors.PictureButton to Color.White
-    }
+    val (color, content) = style.colors()
     PlezySurface(
         onClick = onClick,
         modifier = modifier.size(size),

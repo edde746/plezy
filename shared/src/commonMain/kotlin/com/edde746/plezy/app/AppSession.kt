@@ -124,7 +124,6 @@ import com.edde746.plezy.presentation.navigation.PlezyNavigator
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.navigation.ShellAvailability
 import com.edde746.plezy.presentation.navigation.ShellStore
-import com.edde746.plezy.presentation.navigation.Startup
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.presentation.onboarding.AddConnectionOption
 import com.edde746.plezy.presentation.onboarding.AddMediaBrowserStore
@@ -184,6 +183,7 @@ import com.edde746.plezy.trackers.TrackerHub
 import com.edde746.plezy.strings.Locales
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.trackers.TrackerBinding
+import com.edde746.plezy.trackers.Rating
 import com.edde746.plezy.trackers.TrackerService
 import com.edde746.plezy.trackers.anilist.AnilistProvider
 import com.edde746.plezy.trackers.mal.MalProvider
@@ -250,7 +250,7 @@ import kotlinx.coroutines.flow.collectLatest
 class AppSession(
     val graph: AppGraph,
     private val platform: AppPlatform,
-    start: Startup? = null,
+    start: TopLevelDestination? = null,
     initialSettings: AppearanceSettings = AppearanceSettings(),
     musicSources: MusicSourceResolver? = null,
     supporterPlatform: SupporterPlatform = platform.supporter,
@@ -658,6 +658,7 @@ class AppSession(
             refreshes = servers.libraryRefresh.events,
             visible = navigator.covered(Route.Libraries).map { !it },
             navigate = navigator::navigate,
+            activate = { mediaActions.open(it, playDirectly = false) },
             playback = { request ->
                 when (request) {
                     is LibraryPlayRequest.ShuffleLibrary -> if (request.library.kind == MediaKind.ARTIST) {
@@ -976,6 +977,16 @@ class AppSession(
     ) { accounts, _ -> servicesRowSubtitle(accounts) }
         .stateIn(scope, SharingStarted.Eagerly, servicesRowSubtitle(emptyList()))
 
+    /**
+     * Whether the active profile has a tracker it rates at connected: without one, Rate on a server that keeps favorites
+     * but no ratings is a favorite switch in the item's menu ([RateMenuEntries]).
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val ratingTrackerConnected: StateFlow<Boolean> =
+        profiles.active.flatMapLatest { profile -> profile?.let { graph.trackers.accounts.bindings(it.id) } ?: flowOf(emptyList()) }
+            .map { bindings -> bindings.any { it.tracker is Rating } }
+            .stateIn(scope, SharingStarted.Eagerly, false)
+
     private fun <T> setting(setting: DeviceSetting<T>): StateFlow<T> =
         graph.data.deviceSettings.observe(setting).stateIn(scope, SharingStarted.Eagerly, setting.default)
 
@@ -1126,7 +1137,7 @@ class AppSession(
     private fun trackerMenuEntries(): List<MenuEntryProvider> {
         val online = { id: ServerId -> servers.manager.isClientOnline(id, null) }
         return listOf(
-            RateMenuEntries(servers.manager::client, online) { item, backend ->
+            RateMenuEntries(servers.manager::client, online, { ratingTrackerConnected.value }, ::itemUpdated) { item, backend ->
                 val profileId = profiles.active.value?.id ?: return@RateMenuEntries
                 val store = RatingSheetStore.open(
                     graph.trackers.userRatings, profileId, item, backend, graph.scope,
@@ -1329,7 +1340,7 @@ class AppSession(
     }
 
     /** Home's user menu: the other profiles to switch to, Manage profiles, Settings, Log out. */
-    val userMenu = UserMenuStore(profiles, removal, onboarding.pin, onboarding, { openSettings() }, scope)
+    val userMenu = UserMenuStore(profiles, removal, servers.connections, servers.bindings, onboarding.pin, onboarding, { openSettings() }, scope)
 
     /** Home's Server Tasks button and panel, over the online Plex servers' tasks. */
     val serverTasks = ServerTasksStore(serverTaskServers ?: PlexServerTasks(servers.manager, servers.store), appearance.map { it.formFactor }, scope)

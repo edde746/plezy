@@ -63,12 +63,14 @@ struct LinkedCaption: View {
 }
 
 extension View {
-    /// "View details" among this element's accessibility actions where `route` is given, opening it.
+    /// "View details" among this element's accessibility actions where `route` is given, opening it. A named action:
+    /// a button in `accessibilityActions` is a view of its own, made with every card.
+    @ViewBuilder
     func viewDetailsAction(_ route: (any Route)?, open: ((any Route) -> Void)?) -> some View {
-        accessibilityActions {
-            if let route, let open {
-                Button(T.shared.mediaMenu.viewDetails) { open(route) }
-            }
+        if let route, let open {
+            accessibilityAction(named: T.shared.mediaMenu.viewDetails) { open(route) }
+        } else {
+            self
         }
     }
 }

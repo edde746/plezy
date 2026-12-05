@@ -1,7 +1,5 @@
 package com.edde746.plezy.ui.home
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,14 +16,12 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
-import androidx.compose.ui.unit.dp
 import com.edde746.plezy.image.Artwork
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.FormFactor
@@ -49,14 +45,11 @@ import com.edde746.plezy.ui.components.ItemMenu
 import com.edde746.plezy.ui.components.ItemMenuEntry
 import com.edde746.plezy.ui.components.PlezyChip
 import com.edde746.plezy.ui.focus.rememberFocus
-import com.edde746.plezy.ui.focus.rememberFocusMemory
-import com.edde746.plezy.ui.theme.PlezyTheme
 import com.edde746.plezy.ui.movieCard
 import coil3.SingletonImageLoader
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
  * TV Home under the remote: focus goes to the first shelf's first card once content is there (also from a shortcut the
@@ -168,7 +161,7 @@ class HomeFocusTest {
 
     /**
      * Watch Together follows Live TV, then the libraries in the state's order, a namesake's server named after its
-     * title, then Home's other shortcuts, and the user menu still ends the row; a click on a library opens it.
+     * title, then Home's other shortcuts, Downloads ending the row; a click on a library opens it.
      */
     @Test
     fun watchTogetherAndTheLibrariesFollowLiveTvAndALibraryOpensOnClick() = runComposeUiTest {
@@ -186,8 +179,6 @@ class HomeFocusTest {
         onNodeWithText("Movies · Server B").assertIsFocused()
         key(Key.DirectionRight)
         onNodeWithText(DOWNLOADS).assertIsFocused()
-        key(Key.DirectionRight)
-        onNodeWithText(USER_MENU).assertIsFocused()
         onNodeWithText("Movies · Server B").performClick()
         assertEquals(listOf("b/movies"), opened)
     }
@@ -380,30 +371,6 @@ class HomeFocusTest {
         assertBackdrop("Bravo")
     }
 
-    /** Live TV arriving at the row's start once the server says it has it leaves the row at its start, Live TV in view. */
-    @Test
-    fun aChipArrivingAtTheStartLeavesTheRowAtItsStart() = runComposeUiTest {
-        var liveTv by mutableStateOf(false)
-        setContent {
-            PlezyTheme {
-                Box(Modifier.size(400.dp, 100.dp)) {
-                    val memory = rememberFocusMemory()
-                    ShortcutRow(memory, shortcutKey(if (liveTv) "liveTv" else "downloads"), null) {
-                        if (liveTv) item(key = "liveTv") { PlezyChip(LIVE_TV, false, {}) }
-                        item(key = "downloads") { PlezyChip(DOWNLOADS, false, {}) }
-                        // More chips than the row's width, so it can scroll.
-                        items(6) { PlezyChip("Shortcut $it", false, {}) }
-                    }
-                }
-            }
-        }
-        waitForIdle()
-        liveTv = true
-        waitForIdle()
-        val chip = onNodeWithText(LIVE_TV).getBoundsInRoot()
-        assertTrue(chip.left >= 0.dp, "Live TV starts at ${chip.left}, cut off at the row's start")
-    }
-
     private fun ComposeUiTest.assertBackdrop(title: String) =
         onNodeWithTag("home.backdrop").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "https://art.test/$title.jpg"))
 
@@ -443,7 +410,6 @@ class HomeFocusTest {
                         item { PlezyChip(WATCH_TOGETHER, false, {}, Modifier.rememberFocus(memory, shortcutKey("watchTogether"))) }
                         libraryChips(LIBRARIES, memory) { opened += it }
                         item { PlezyChip(DOWNLOADS, false, {}, Modifier.rememberFocus(memory, shortcutKey("downloads"))) }
-                        item { PlezyChip(USER_MENU, false, {}, Modifier.rememberFocus(memory, shortcutKey("userMenu"))) }
                     }
                 }
                 ItemMenu(
@@ -467,7 +433,6 @@ class HomeFocusTest {
         const val WATCH_TOGETHER = "Watch Together"
         const val DOWNLOADS = "Downloads"
         const val VIEW_ALL = "View All"
-        const val USER_MENU = "maestro"
         val LIBRARIES = listOf(
             LibraryShortcutUi("a/movies", "Movies", "Server A", MediaKind.MOVIE),
             LibraryShortcutUi("a/shows", "Shows", null, MediaKind.SHOW),

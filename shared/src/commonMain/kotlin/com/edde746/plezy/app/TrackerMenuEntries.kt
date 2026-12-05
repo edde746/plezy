@@ -9,6 +9,7 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.ServerCapabilities
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.presentation.browse.MenuEntry
 import com.edde746.plezy.presentation.browse.MenuEntryProvider
@@ -32,34 +33,64 @@ data class OpenRatingSheet(val store: RatingSheetStore, val backend: BackendKind
 
 /**
  * Rate in a video item's menu ([MenuSlot.RATE]; the menu offers the slot for video kinds only): opens the rating sheet
- * over the item ([open]), its server row on the item's own server while that server answers.
+ * over the item ([open]), its server row on the item's own server while that server answers. Where that sheet would
+ * hold nothing but a favorite switch (a server that keeps favorites, not ratings: [ServerCapabilities.favoriteOnlyRating],
+ * with no rating tracker connected: [ratingTrackerConnected]) the entry is that switch itself, Favorite, checked while
+ * the item is a favorite: a pick turns it over on the item's server and tells the item's screens ([onFavoriteChanged]).
+ * What a pick set is kept ([favorites]) and wins over the item a screen still holds from before it, so the switch
+ * reads and turns from the server's state, not a stale card's.
  */
 internal class RateMenuEntries(
     private val client: (ServerId) -> MediaBackend?,
     private val isOnline: (ServerId) -> Boolean,
+    private val ratingTrackerConnected: () -> Boolean,
+    private val onFavoriteChanged: (MediaItem) -> Unit,
     private val open: suspend (MediaItem, MediaBackend?) -> Unit,
 ) : MenuEntryProvider {
     override val slot: MenuSlot get() = MenuSlot.RATE
 
-    override fun entries(target: MenuTarget, place: MenuPlace): List<MenuEntry> =
-        if (target is MenuTarget.Item && target.item.isVideoContent) listOf(MenuEntry(RATE, T.mediaMenu.rate, MenuIcon.STAR)) else emptyList()
+    /** Each item's favorite as this session's picks last set it, by server and item id. */
+    private val favorites = HashMap<Pair<String?, String>, Boolean>()
+
+    private fun favorite(item: MediaItem): Boolean = favorites[item.serverId to item.id] ?: (item.isFavorite == true)
+
+    override fun entries(target: MenuTarget, place: MenuPlace): List<MenuEntry> {
+        val item = (target as? MenuTarget.Item)?.item?.takeIf { it.isVideoContent } ?: return emptyList()
+        return if (favoriteOnly(item)) {
+            listOf(MenuEntry(FAVORITE, T.rateSheet.favorite, MenuIcon.FAVORITE, selected = favorite(item)))
+        } else {
+            listOf(MenuEntry(RATE, T.mediaMenu.rate, MenuIcon.STAR))
+        }
+    }
+
+    private fun favoriteOnly(item: MediaItem): Boolean =
+        ServerCapabilities.forBackend(item.backend).favoriteOnlyRating && !ratingTrackerConnected()
 
     override suspend fun perform(target: MenuTarget, place: MenuPlace, entryId: String): MenuMessage? {
         val item = (target as? MenuTarget.Item)?.item ?: return null
         val backend = ServerId.tryParse(item.serverId)?.takeIf(isOnline)?.let(client)
         return try {
-            open(item, backend)
+            if (entryId == FAVORITE) {
+                if (backend == null) return MenuMessage(T.errors.failedToRate, isError = true)
+                val next = !favorite(item)
+                backend.setFavorite(item, next)
+                favorites[item.serverId to item.id] = next
+                onFavoriteChanged(item)
+            } else {
+                open(item, backend)
+            }
             null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, e) { "Opening the rating sheet of ${item.id} failed" }
-            MenuMessage(T.messages.errorLoading(error = localizedErrorReason(e)), isError = true)
+            Log.w(TAG, e) { "$entryId of ${item.id} failed" }
+            MenuMessage(if (entryId == FAVORITE) T.errors.failedToRate else T.messages.errorLoading(error = localizedErrorReason(e)), isError = true)
         }
     }
 
     companion object {
         const val RATE = "rate"
+        const val FAVORITE = "favorite"
     }
 }
 

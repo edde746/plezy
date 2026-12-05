@@ -203,7 +203,7 @@ fun CatalogDetailContent(state: CatalogDetailUiState, intents: CatalogDetailInte
                 T.nav.back,
                 back,
                 Modifier.padding(start = 12.dp, top = statusBarOverlap + 8.dp).layoutProbe("catalogDetail.back"),
-                style = IconButtonStyle.OVER_PICTURE,
+                style = IconButtonStyle.TONAL,
             )
         }
         state.message?.let { text ->

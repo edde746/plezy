@@ -115,7 +115,32 @@ struct FittingRow: Layout {
             widths[index] = max(share, subviews[index].sizeThatFits(ProposedViewSize(width: share, height: nil)).width)
             left = max(left - widths[index], 0)
         }
-        return [widths.indices.map { (index: $0, width: widths[$0]) }]
+        return [filled(widths.indices.map { (index: $0, width: widths[$0]) }, subviews, in: available)]
+    }
+
+    /// One `line` with the room it leaves in `available` given to its child that fills its line (`fillsRowLine`:
+    /// Explore's search field), as much of it as that child takes. Wrapped lines keep their own widths, so a wrapping
+    /// header row still tells how wide it needs to be beside the actions.
+    private func filled(_ line: Line, _ subviews: Subviews, in available: CGFloat) -> Line {
+        let spare = available - line.map(\.width).reduce(0, +) - gaps(line.count)
+        guard spare > 0.5, let fill = line.firstIndex(where: { subviews[$0.index][FillsRowLine.self] }) else { return line }
+        var line = line
+        let child = line[fill]
+        line[fill].width = subviews[child.index].sizeThatFits(ProposedViewSize(width: child.width + spare, height: nil)).width
+        return line
+    }
+}
+
+/// A `FittingRow`'s child that takes the room its line leaves, up to the widest it goes.
+private struct FillsRowLine: LayoutValueKey {
+    static let defaultValue = false
+}
+
+extension View {
+    /// In a `FittingRow` (a screen's header row), this view takes the room its line leaves, as wide as it goes: Explore's
+    /// search field runs on to the actions.
+    func fillsRowLine() -> some View {
+        layoutValue(key: FillsRowLine.self, value: true)
     }
 }
 #endif

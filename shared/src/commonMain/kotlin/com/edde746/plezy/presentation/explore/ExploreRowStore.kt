@@ -3,10 +3,8 @@ package com.edde746.plezy.presentation.explore
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaSort
-import com.edde746.plezy.presentation.browse.MenuOption
+import com.edde746.plezy.presentation.browse.SortMenu
 import com.edde746.plezy.presentation.home.HubDetailStore
-import com.edde746.plezy.presentation.home.viewAllSortChoices
-import com.edde746.plezy.presentation.home.viewAllSortPick
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.strings.isolate
@@ -20,19 +18,15 @@ import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * An Explore shelf's View All grid: [title] is the shelf's; its items in [sort]'s order ([descending]), the shelf's own
- * order while [sort] is null. [sortOptions] are a hub's default sorts (Title, Release Year, Date Added, Rating).
+ * An Explore shelf's View All grid: [title] is the shelf's; its items in [sortMenu]'s picked order, the shelf's own
+ * order while none is picked, which is unknown: the menu's directions apply to its first order. Its orders are a hub's
+ * default sorts (Title, Release Year, Date Added, Rating); [ExploreRowStore.pickSort] takes a row's index.
  */
 data class ExploreRowUiState(
     val title: String,
     val body: ExploreRowBody,
-    val sortOptions: List<MediaSort> = HubDetailStore.defaultSorts(),
-    val sort: MediaSort? = null,
-    val descending: Boolean = false,
-) {
-    /** The Sort menu's choices; [ExploreRowStore.pickSort] takes one's index. */
-    val sortChoices: List<MenuOption> get() = viewAllSortChoices(sortOptions, sort, descending)
-}
+    val sortMenu: SortMenu = SortMenu(HubDetailStore.defaultSorts()),
+)
 
 /** What the View All grid shows. */
 sealed interface ExploreRowBody {
@@ -73,15 +67,15 @@ class ExploreRowStore internal constructor(
 
     /** Orders by [sort] ([descending]), or by the shelf's order with null. */
     fun setSort(sort: MediaSort?, descending: Boolean) {
-        mutableState.value = mutableState.value.copy(sort = sort, descending = sort != null && descending)
+        val menu = mutableState.value.sortMenu
+        mutableState.value = mutableState.value.copy(sortMenu = menu.copy(sort = sort, descending = sort != null && descending))
         publish(body)
     }
 
-    /** Applies the Sort menu's choice at [index] ([ExploreRowUiState.sortChoices]). */
+    /** Applies the Sort menu's row at [index] ([ExploreRowUiState.sortMenu], [SortMenu.pick]). */
     fun pickSort(index: Int) {
-        val state = mutableState.value
-        val (sort, descending) = viewAllSortPick(state.sortOptions, state.sort, state.descending, index)
-        setSort(sort, descending)
+        val pick = mutableState.value.sortMenu.pick(index) ?: return
+        setSort(pick.sort, pick.descending)
     }
 
     fun release() {
@@ -108,7 +102,8 @@ class ExploreRowStore internal constructor(
     private fun publish(body: ExploreRowBody) {
         this.body = body
         val current = mutableState.value
-        val shown = if (body is ExploreRowBody.Items) body.copy(items = HubDetailStore.sorted(body.items, current.sort, current.descending)) else body
+        val menu = current.sortMenu
+        val shown = if (body is ExploreRowBody.Items) body.copy(items = HubDetailStore.sorted(body.items, menu.sort, menu.descending)) else body
         mutableState.value = current.copy(body = shown)
     }
 

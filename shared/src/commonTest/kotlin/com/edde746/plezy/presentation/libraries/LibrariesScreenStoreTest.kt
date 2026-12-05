@@ -11,6 +11,7 @@ import com.edde746.plezy.model.LibraryFilterResult
 import com.edde746.plezy.model.LibrarySortDirection
 import com.edde746.plezy.model.MediaFilter
 import com.edde746.plezy.model.MediaHub
+import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaLibrary
 import com.edde746.plezy.model.MediaPlaylist
@@ -18,9 +19,11 @@ import com.edde746.plezy.model.MediaSort
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.plex.jsonResponse
 import com.edde746.plezy.plex.testPlexClient
+import com.edde746.plezy.presentation.browse.ItemActivation
 import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.layout.CardShape
-import com.edde746.plezy.presentation.home.viewAllSortPick
+import com.edde746.plezy.presentation.browse.SortMenu
+import com.edde746.plezy.presentation.browse.activationOf
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.DeletionOrigin
@@ -30,6 +33,8 @@ import com.edde746.plezy.servers.LibraryRefreshType
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.settings.AppSettings
+import com.edde746.plezy.settings.ContinueWatchingAction
+import com.edde746.plezy.settings.EpisodeAction
 import com.edde746.plezy.strings.T
 import io.ktor.client.request.HttpRequestData
 import kotlinx.coroutines.CompletableDeferred
@@ -67,6 +72,8 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
     val backend = BrowseBackend()
     val visible = MutableStateFlow(true)
     val routes = mutableListOf<Route>()
+    val plays = mutableListOf<MediaItem>()
+    var episodeAction = EpisodeAction.PLAY
     var fetches = 0
     lateinit var libraries: LibrariesStore
     val hidden = HiddenLibrariesStore(prefs, scope = test.backgroundScope)
@@ -95,6 +102,15 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
         refreshes = MutableSharedFlow(),
         visible = visible,
         navigate = { routes += it },
+        // What the app's MediaActions does with an item away from Continue Watching.
+        activate = { item ->
+            when (val activation = activationOf(item, playDirectly = false, ContinueWatchingAction.PLAY, episodeAction)) {
+                is ItemActivation.Open -> routes += activation.route
+                is ItemActivation.Play -> plays += activation.item
+                is ItemActivation.Unsupported -> notices += activation.message to false
+                else -> Unit
+            }
+        },
         playback = playback,
         menu = null,
         canAdminister = { it.serverId in admins },
@@ -304,16 +320,23 @@ class LibrariesScreenStoreTest {
     }
 
     @Test
-    fun anEpisodeCardOpensItsShowAtTheEpisode() = runTest {
+    fun anEpisodeCardFollowsTheEpisodeAction() = runTest {
         val h = Harness(this, listOf(shows)).start()
         h.prefs.setTab(shows.globalKey, "browse")
-        h.backend.pageItems = listOf(mediaItem("e1", MediaKind.EPISODE).copy(parentId = "season-1", grandparentId = "show-1"))
+        val episode = mediaItem("e1", MediaKind.EPISODE).copy(parentId = "season-1", grandparentId = "show-1")
+        h.backend.pageItems = listOf(episode)
         val screen = h.screen()
         settle()
         screen.browse()
         settle()
-        screen.open(h.backend.pageItems.single().globalKey)
+        screen.open(episode.globalKey)
+        assertEquals(listOf(episode), h.plays)
+        assertEquals(emptyList(), h.routes)
+
+        h.episodeAction = EpisodeAction.DETAILS
+        screen.open(episode.globalKey)
         assertEquals(listOf<Route>(Route.MediaDetail(ServerId("s1"), "show-1", "season-1", "e1")), h.routes)
+        assertEquals(listOf(episode), h.plays)
     }
 
     @Test
@@ -1028,61 +1051,52 @@ class LibraryBrowseStoreTest {
         assertNull(h.backend.queries.last().sort)
     }
 
+    private fun LibraryBrowseStore.pick(name: String) = pickSort(state.value.sortMenu.rows.indexOfFirst { it.name == name })
+
     /**
-     * Libraries' sort and a View all's pick a field the same way: from the unsorted state in its own direction (Date
-     * Added newest first), while a sort is set in the direction in effect; the directions turn the field shown.
+     * The sort menu picks a field from the unsorted state in its own direction (Date Added newest first), while a sort
+     * is set in the direction in effect; the directions turn the field shown; Clear forgets the pick.
      */
     @Test
-    fun librariesAndAViewAllPickAFieldTheSameWay() = runTest {
+    fun theSortMenuPicksAFieldInItsOwnDirectionThenKeepsTheDirection() = runTest {
         val title = MediaSort("SortName", "Title", unsortedDirection = "asc")
         val dateAdded = MediaSort("DateCreated", "Date Added", defaultDirection = "desc")
-        val sorts = listOf(title, dateAdded)
         val h = Harness(this, listOf(movies)).start()
-        h.backend.sorts = sorts
+        h.backend.sorts = listOf(title, dateAdded)
         val store = browse(h)
-        // A View all's sort over the same fields, picked by its choices' indices (Clear, Ascending, Descending first
-        // while a sort is set).
-        var viewAll: Pair<MediaSort?, Boolean> = null to false
-        fun pickBoth(field: MediaSort) {
-            store.pickSort(field)
-            viewAll = viewAllSortPick(sorts, viewAll.first, viewAll.second, (if (viewAll.first != null) 3 else 0) + sorts.indexOf(field))
-            settle()
-        }
         fun library() = store.state.value.sort to store.state.value.sortDescending
 
-        pickBoth(dateAdded)
+        store.pick("DateCreated")
+        settle()
         assertEquals(dateAdded to true, library(), "Date Added from the unsorted state: newest first")
-        assertEquals(library(), viewAll, "a View all picks it the same way")
         assertEquals(LibrarySortDirection.DESCENDING, h.backend.queries.last().sort?.direction)
 
-        pickBoth(title)
+        store.pick("SortName")
+        settle()
         assertEquals(title to true, library(), "Title keeps the direction in effect")
-        assertEquals(library(), viewAll)
 
-        store.pickDirection(descending = false)
-        viewAll = viewAllSortPick(sorts, viewAll.first, viewAll.second, 1)
+        store.pick(SortMenu.ASCENDING)
         settle()
         assertEquals(title to false, library(), "Ascending turns the field shown")
-        assertEquals(library(), viewAll)
 
-        pickBoth(dateAdded)
+        store.pick("DateCreated")
+        settle()
         assertEquals(dateAdded to false, library(), "Date Added keeps ascending")
-        assertEquals(library(), viewAll)
         assertEquals(LibrarySortDirection.ASCENDING, h.backend.queries.last().sort?.direction)
 
         val queries = h.backend.queries.size
-        store.pickSort(dateAdded)
-        store.pickDirection(descending = false)
+        store.pick("DateCreated")
+        store.pick(SortMenu.ASCENDING)
         settle()
         assertEquals(queries, h.backend.queries.size, "the field and direction shown picked again change nothing")
 
-        store.applySort(null, descending = false)
-        viewAll = viewAllSortPick(sorts, viewAll.first, viewAll.second, 0)
+        store.pick(SortMenu.CLEAR)
         settle()
-        assertEquals(null to false, viewAll, "Clear")
-        pickBoth(dateAdded)
+        assertEquals(null to false, library(), "Clear")
+        assertNull(h.prefs.sort(movies.globalKey))
+        store.pick("DateCreated")
+        settle()
         assertEquals(dateAdded to true, library(), "cleared, Date Added newest first again")
-        assertEquals(library(), viewAll)
     }
 
     @Test
@@ -1091,22 +1105,29 @@ class LibraryBrowseStoreTest {
         h.backend.sorts = listOf(MediaSort("SortName", "Title", unsortedDirection = "asc"), MediaSort("DateCreated", "Date Added", defaultDirection = "desc"))
         val store = browse(h)
         assertNull(store.state.value.sort, "nothing saved")
-        assertEquals("SortName", store.state.value.shownSort?.key)
-        assertFalse(store.state.value.shownDescending)
+        assertEquals("SortName", store.state.value.sortMenu.shown?.key)
+        assertFalse(store.state.value.sortMenu.shownDescending)
 
-        store.pickDirection(descending = true)
+        store.pick(SortMenu.DESCENDING)
         settle()
         assertEquals("SortName", store.state.value.sort?.key)
-        assertTrue(store.state.value.shownDescending)
+        assertTrue(store.state.value.sortMenu.shownDescending)
         assertEquals(LibrarySortDirection.DESCENDING, h.backend.queries.last().sort?.direction)
     }
 
     @Test
-    fun anUnknownServerOrderShowsNoSort() = runTest {
+    fun anUnknownServerOrderChecksNoSortAndADirectionSortsByTheFirstField() = runTest {
         val h = Harness(this, listOf(movies)).start()
+        h.backend.sorts = listOf(MediaSort("SortName", "Title"), MediaSort("DateCreated", "Date Added", defaultDirection = "desc"))
         val store = browse(h)
-        assertNull(store.state.value.shownSort)
-        assertFalse(store.state.value.shownDescending)
+        val menu = store.state.value.sortMenu
+        assertNull(menu.shown)
+        assertEquals(listOf(SortMenu.ASCENDING, SortMenu.DESCENDING, "SortName", "DateCreated"), menu.rows.map { it.name })
+        assertTrue(menu.rows.none { it.selected })
+
+        store.pick(SortMenu.DESCENDING)
+        settle()
+        assertEquals("SortName" to true, store.state.value.sort?.key to store.state.value.sortDescending)
     }
 
     @Test

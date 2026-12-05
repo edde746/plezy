@@ -7,8 +7,7 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaSort
 import com.edde746.plezy.model.buildGlobalKey
 import com.edde746.plezy.presentation.browse.MediaCardUi
-import com.edde746.plezy.presentation.browse.MenuIcon
-import com.edde746.plezy.presentation.browse.MenuOption
+import com.edde746.plezy.presentation.browse.SortMenu
 import com.edde746.plezy.presentation.metadata.EditedItem
 import com.edde746.plezy.plex.plexLibrarySectionIdFromString
 import com.edde746.plezy.servers.childScope
@@ -30,10 +29,11 @@ import kotlinx.coroutines.launch
 /**
  * A hub's View all ([HubDetailStore]).
  *
- * @param items the hub's items in the chosen order (the server's while [sort] is null).
+ * @param items the hub's items in the chosen order (the server's while [sortMenu] has no sort picked).
  * @param error a failed first load (the error state with Retry); [items] then holds the preview.
  * @param pageLoading a later page is loading (the status row's spinner at the grid's end).
  * @param pageFailed a later page failed (the status row's Retry, [HubDetailStore.retryPage]).
+ * @param sortMenu the Sort menu, its orders none until they load; [HubDetailStore.pickSort] takes a row's index.
  * @param settled the first load has ended, loaded or failed, and the sorts are in: the page shows, its spinner alone
  *   before. A later load (Continue Watching's after a removal, Retry) keeps it so.
  */
@@ -46,39 +46,9 @@ data class HubDetailState(
     val error: String?,
     val pageLoading: Boolean = false,
     val pageFailed: Boolean = false,
-    val sortOptions: List<MediaSort> = emptyList(),
-    val sort: MediaSort? = null,
-    val descending: Boolean = false,
+    val sortMenu: SortMenu = SortMenu(emptyList()),
     val settled: Boolean = false,
-) {
-    /** The Sort menu's choices ([viewAllSortChoices]); [HubDetailStore.pickSort] takes one's index. */
-    val sortChoices: List<MenuOption> get() = viewAllSortChoices(sortOptions, sort, descending)
-}
-
-/**
- * A View all's Sort choices (a hub's, an Explore shelf's), as Libraries' sort: while an order is set, Clear (the page's
- * own order again), then Ascending and Descending, the direction in effect checked, then under Sort By each of
- * [options], the one in effect checked; while none is, [options] alone.
- */
-internal fun viewAllSortChoices(options: List<MediaSort>, sort: MediaSort?, descending: Boolean): List<MenuOption> {
-    if (sort == null) return options.map { MenuOption(it.title) }
-    return listOf(
-        MenuOption(T.common.clear, MenuIcon.CLOSE),
-        // A group of their own, after a divider.
-        MenuOption(T.libraries.ascending, MenuIcon.ARROW_UP, selected = !descending, heading = ""),
-        MenuOption(T.libraries.descending, MenuIcon.ARROW_DOWN, selected = descending),
-    ) + options.mapIndexed { index, it -> MenuOption(it.title, selected = it.key == sort.key, heading = T.libraries.sortBy.takeIf { index == 0 }) }
-}
-
-/**
- * The order and direction a pick of [viewAllSortChoices]'s [index] sets: Clear the page's own order; Ascending or
- * Descending turns the order in effect; an order its direction ([MediaSort.pickedDescending]).
- */
-internal fun viewAllSortPick(options: List<MediaSort>, sort: MediaSort?, descending: Boolean, index: Int): Pair<MediaSort?, Boolean> {
-    if (sort != null && index < 3) return if (index == 0) null to false else sort to (index == 2)
-    val picked = options.getOrNull(if (sort != null) index - 3 else index) ?: return sort to descending
-    return picked to picked.pickedDescending(sort, descending)
-}
+)
 
 /**
  * A hub's every item, from its preview: a hub with more loads the rest at once (pages of [PAGE_SIZE]). A custom
@@ -167,15 +137,15 @@ class HubDetailStore(
 
     /** Orders by [sort] ([descending]), or by the server's order with null. */
     fun setSort(sort: MediaSort?, descending: Boolean) {
-        mutableState.value = mutableState.value.copy(sort = sort, descending = sort != null && descending)
+        val menu = mutableState.value.sortMenu
+        mutableState.value = mutableState.value.copy(sortMenu = menu.copy(sort = sort, descending = sort != null && descending))
         replaceItems(items)
     }
 
-    /** Applies the Sort menu's choice at [index] ([HubDetailState.sortChoices]). */
+    /** Applies the Sort menu's row at [index] ([HubDetailState.sortMenu], [SortMenu.pick]). */
     fun pickSort(index: Int) {
-        val state = mutableState.value
-        val (sort, descending) = viewAllSortPick(state.sortOptions, state.sort, state.descending, index)
-        setSort(sort, descending)
+        val pick = mutableState.value.sortMenu.pick(index) ?: return
+        setSort(pick.sort, pick.descending)
     }
 
     /** Loads again after the first load failed. */
@@ -305,15 +275,17 @@ class HubDetailStore(
             }
         }
         // Sorting is client-side: offer only the sorts the loaded items carry a value for.
-        val supported = sorts.filter { comparatorFor(it.key) != null }
+        val offered = sorts.filter { comparatorFor(it.key) != null }.ifEmpty { defaultSorts() }
+        val own = ownOrder(hub)?.let { (key, descending) -> offered.firstOrNull { it.key == key }?.let { it to descending } }
         sortsLoaded = true
-        mutableState.value = mutableState.value.copy(sortOptions = supported.ifEmpty { defaultSorts() }, settled = loadEnded)
+        val menu = mutableState.value.sortMenu.copy(sorts = offered, own = own?.first, ownDescending = own?.second == true)
+        mutableState.value = mutableState.value.copy(sortMenu = menu, settled = loadEnded)
     }
 
     private fun replaceItems(list: List<MediaItem>) {
         items = list
         val current = mutableState.value
-        val shown = sorted(list, current.sort, current.descending)
+        val shown = sorted(list, current.sortMenu.sort, current.sortMenu.descending)
         mutableState.value = current.copy(items = shown, cards = shown.map(toCard))
     }
 
@@ -338,6 +310,23 @@ class HubDetailStore(
             MediaSort("addedAt", T.hubDetail.dateAdded, descKey = "addedAt:desc", defaultDirection = "desc"),
             MediaSort("rating", T.hubDetail.rating, descKey = "rating:desc", defaultDirection = "desc"),
         )
+
+        private val SORT_QUERY = Regex("[?&]sort=([^&,:]+)(:desc)?")
+
+        /**
+         * The order a hub's server lists its items in, as a sort key and whether it runs descending, where the hub
+         * names it: its key's `sort=` query (Plex's `addedAt:desc`), else a Recently Added hub's newest first (Plex's
+         * `recentlyAdded` keys and identifiers, Jellyfin's and Emby's `….recent` and `….latestalbums`, listed by date
+         * created). Null where the server keeps an order of its own (Continue Watching's, Next Up's, a promoted hub's):
+         * the View all's Sort then checks no order, and its directions apply to the first order it offers ([SortMenu]).
+         */
+        internal fun ownOrder(hub: MediaHub): Pair<String, Boolean>? {
+            SORT_QUERY.find(hub.id)?.let { return it.groupValues[1] to it.groupValues[2].isNotEmpty() }
+            val names = listOfNotNull(hub.id, hub.identifier)
+            val recent = names.any { it.contains("recentlyadded", ignoreCase = true) } ||
+                hub.id.substringAfterLast('.') in setOf("recent", "latestalbums")
+            return ("addedAt" to true).takeIf { recent }
+        }
 
         /** [items] in [sort]'s order, turned round where [descending]; as they come with null. */
         internal fun sorted(items: List<MediaItem>, sort: MediaSort?, descending: Boolean): List<MediaItem> {

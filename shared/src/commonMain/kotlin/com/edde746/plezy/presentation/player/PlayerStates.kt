@@ -146,9 +146,9 @@ internal object PlayerStates {
     /**
      * The version and quality sheet: the versions ([SessionInfo.versions], the one playing ticked) and the qualities
      * ([SessionInfo.quality]: "Original 8.5 Mbps" with the source's bitrate, then "720p 4 Mbps" and so on, each with its
-     * [qualitySize]); a preset the source already fits under, in both its bitrate and its height, isn't offered (it
-     * would play no better than the original), unless it is the one playing. Null where neither has a choice (one
-     * version and no transcoding: live, a download, a server that can't transcode).
+     * [qualitySize]); a transcode at the source's bitrate or above isn't offered (it would save nothing over the
+     * original), unless it is the one playing. Null where neither has a choice (one version and no transcoding: live, a
+     * download, a server that can't transcode).
      */
     fun versions(info: SessionInfo): VersionsMenu? {
         val quality = info.quality
@@ -157,10 +157,10 @@ internal object PlayerStates {
             OptionChoice(version.label, version.detail, selected = index == info.versionIndex, PlayerCommand.SelectVersion(index))
         }
         val qualities = quality?.let { choice ->
-            offeredQualities(choice.sourceBitrateKbps, choice.sourceHeightPx, choice.selected).map { row ->
+            offeredQualities(choice.sourceBitrateKbps, choice.selected, choice.sourceSizeBytes, choice.sourceDurationMs).map { row ->
                 OptionChoice(
                     row.label,
-                    detail = qualitySize(row.preset, choice.sourceBitrateKbps, choice.sourceDurationMs),
+                    detail = qualitySize(row.preset, choice.sourceBitrateKbps, choice.sourceDurationMs, choice.sourceSizeBytes),
                     selected = row.selected,
                     PlayerCommand.SelectQuality(row.preset),
                 )
@@ -170,14 +170,18 @@ internal object PlayerStates {
     }
 
     /**
-     * The size a quality plays, as "≈ 1.2 GB": the bitrate its row shows (the source's for the original, the preset's
-     * for a transcode) over [durationMs], one basis for every row, so a lower bitrate never reads larger. Null where the
-     * inputs are missing.
+     * The size a quality plays: the original's file, [sourceSizeBytes], as "1.2 GB" where known, else each row as
+     * "≈ 1.2 GB", the bitrate it shows (the source's for the original, the preset's for a transcode) over [durationMs],
+     * one basis for every row, so a lower bitrate never reads larger; no row reads larger than the original's file.
+     * Null where the inputs are missing.
      */
-    fun qualitySize(preset: TranscodeQualityPreset, sourceBitrateKbps: Int?, durationMs: Long?): String? {
+    fun qualitySize(preset: TranscodeQualityPreset, sourceBitrateKbps: Int?, durationMs: Long?, sourceSizeBytes: Long? = null): String? {
+        val fileSize = sourceSizeBytes?.takeIf { it > 0 }
+        if (preset.isOriginal && fileSize != null) return formatByteSize(fileSize)
         val duration = durationMs?.takeIf { it > 0 } ?: return null
         val kbps = (if (preset.isOriginal) sourceBitrateKbps else preset.videoBitrateKbps)?.takeIf { it > 0 } ?: return null
-        return "≈ ${formatByteSize(kbps.toLong() * duration / 8)}"
+        val estimate = kbps.toLong() * duration / 8
+        return "≈ ${formatByteSize(fileSize?.let { minOf(estimate, it) } ?: estimate)}"
     }
 
     /**
@@ -188,12 +192,28 @@ internal object PlayerStates {
         TranscodeQualityPreset.displayOrder.map { QualityRow(it, qualityLabel(it, sourceBitrateKbps), selected = it == current) }
 
     /**
-     * The [qualities] a version and quality list offers for a source of [sourceBitrateKbps] and [sourceHeightPx]: a
-     * preset the source already fits under in both ([TranscodeQualityPreset.coversSource]) would play no better than the
-     * original and is left out, unless it is [current]. Lists pick by a row's preset, never by its place.
+     * The [qualities] a version and quality list offers for a source of [sourceBitrateKbps]: Original, and each
+     * transcode whose bitrate is below the source's real one (one at it or above would save nothing), all of them where
+     * that is unknown; [current] stays whatever its bitrate. The real bitrate is the lower of the declared one and the
+     * file's average, [sourceSizeBytes] over [durationMs], where those are known: a server can declare more than the file
+     * holds. Lists pick by a row's preset, never by its place.
      */
-    fun offeredQualities(sourceBitrateKbps: Int?, sourceHeightPx: Int?, current: TranscodeQualityPreset): List<QualityRow> =
-        qualities(sourceBitrateKbps, current).filter { it.selected || !it.preset.coversSource(sourceBitrateKbps, sourceHeightPx) }
+    fun offeredQualities(
+        sourceBitrateKbps: Int?,
+        current: TranscodeQualityPreset,
+        sourceSizeBytes: Long? = null,
+        durationMs: Long? = null,
+    ): List<QualityRow> {
+        val declared = sourceBitrateKbps?.takeIf { it > 0 }
+        val average = sourceSizeBytes?.takeIf { it > 0 }?.let { size ->
+            durationMs?.takeIf { it > 0 }?.let { (size * 8 / it).toInt().takeIf { kbps -> kbps > 0 } }
+        }
+        val source = listOfNotNull(declared, average).minOrNull()
+        return qualities(sourceBitrateKbps, current).filter { row ->
+            val kbps = row.preset.videoBitrateKbps
+            row.selected || kbps == null || source == null || kbps < source
+        }
+    }
 
     /** "Original" (with the source's bitrate when known: "Original 8.5 Mbps"), else "720p 2 Mbps", "480p 1.5 Mbps". */
     fun qualityLabel(preset: TranscodeQualityPreset, sourceBitrateKbps: Int?): String {

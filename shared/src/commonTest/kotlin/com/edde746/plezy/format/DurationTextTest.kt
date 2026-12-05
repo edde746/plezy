@@ -12,11 +12,22 @@ class DurationTextTest {
     fun `durations read as abbreviated units from weeks down to minutes`() {
         assertEquals("2 h 15 min", formatDurationTextual(135.minutes, "en"))
         assertEquals("2 h", formatDurationTextual(2.hours, "en"))
-        assertEquals("1 w 2 d 4 h 12 min", formatDurationTextual(9.days + 4.hours + 12.minutes, "en"))
+        assertEquals("1 w 2 d", formatDurationTextual(9.days + 4.hours + 12.minutes, "en"))
         assertEquals("30 s", formatDurationTextual(30.seconds, "en"))
         assertEquals("0 s", formatDurationTextual(0.seconds, "en"))
         assertEquals("-1 h 5 min", formatDurationTextual(-65.minutes, "en"))
         assertEquals("1 h 24 min", formatDurationTextual(5_025_000L, "en"))
+    }
+
+    @Test
+    fun `a duration writes at most its two largest units from the first above zero`() {
+        assertEquals("1 w 5 d", formatDurationTextual(12.days + 3.hours + 17.minutes, "en"))
+        assertEquals("1 w", formatDurationTextual(7.days + 3.hours, "en"), "a unit at zero ends it: no hours after zero days")
+        assertEquals("2 d 3 h", formatDurationTextual(2.days + 3.hours + 17.minutes, "en"))
+        assertEquals("1 h 24 min", formatDurationTextual(84.minutes, "en"))
+        assertEquals("45 min", formatDurationTextual(45.minutes, "en"))
+        assertEquals("30 s", formatDurationTextual(30.seconds, "en"))
+        assertEquals("-1 w 5 d", formatDurationTextual(-(12.days + 3.hours), "en"))
     }
 
     @Test

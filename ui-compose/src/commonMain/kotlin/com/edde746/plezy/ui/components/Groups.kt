@@ -82,9 +82,10 @@ fun GroupHeader(text: String, modifier: Modifier = Modifier) {
  * surfaceHigh fill in [shape]. Title, subtitle and value wrap in full. The [value] sits beside the title only while
  * the title keeps one line beside it; else it leads the subtitle. With [onClick] the whole row is the control
  * (focus fills it, as every control, and as a row of a list it doesn't grow); [selected] marks the section shown
- * beside a list; [destructive] rows (sign out, delete) read in the error colour. [iconTint] paints the icon (an update
- * waiting: the warning colour); [subtitleLines] caps the subtitle's lines; [subtitleMonospace] sets it in a monospace
- * face (a pattern). With [valueBeside] the value always sits beside the title on one line, cut short with "…".
+ * beside a list in the accent's tint ([PlezyColors.AccentRest], as an on toggle rests); [destructive] rows (sign
+ * out, delete) read in the error colour. [iconTint] paints the icon (an update waiting: the warning colour);
+ * [subtitleLines] caps the subtitle's lines; [subtitleMonospace] sets it in a monospace face (a pattern). With
+ * [valueBeside] the value always sits beside the title on one line, cut short with "…".
  */
 @Composable
 fun GroupRow(
@@ -171,7 +172,7 @@ fun GroupRow(
             }
         }
     }
-    val color = if (selected) PlezyColors.SurfaceHighest else PlezyColors.SurfaceHigh
+    val color = if (selected) PlezyColors.AccentRest else PlezyColors.SurfaceHigh
     if (onClick != null) {
         PlezySurface(
             onClick = onClick,

@@ -2,12 +2,17 @@ package com.edde746.plezy.ui.ratings
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -16,11 +21,15 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.presentation.ratings.GenericRatingIcon
+import com.edde746.plezy.presentation.ratings.InlineRatingBadge
 import com.edde746.plezy.presentation.ratings.RatingIcon
 import com.edde746.plezy.trackers.TrackerService
+import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.icons.pathNodes
 
 /**
@@ -49,6 +58,23 @@ fun RatingLogo(icon: RatingIcon, modifier: Modifier = Modifier, tint: Color = Lo
         RatingIcon.RT_SPILLED -> Image(RatingLogos.RtSpilled, contentDescription = null, modifier)
         RatingIcon.METACRITIC -> Image(RatingLogos.Metacritic, contentDescription = null, modifier)
         RatingIcon.LETTERBOXD -> Image(RatingLogos.Letterboxd, contentDescription = null, modifier)
+    }
+}
+
+/**
+ * One score as the ratings strip draws it: its source's logo [mark] tall ([RatingLogo]), or without one a star (a
+ * thumbs-up for the audience's), then its value in [style], marks and value in [color]. A detail's strip, a list row.
+ */
+@Composable
+fun RatingBadge(badge: InlineRatingBadge, mark: Dp, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        val icon = badge.icon
+        if (icon != null) {
+            RatingLogo(icon, Modifier.size(mark * icon.aspect.toFloat(), mark), tint = color)
+        } else {
+            Icon(if (badge.generic == GenericRatingIcon.AUDIENCE) PlezyIcons.ThumbUp else PlezyIcons.Star, null, Modifier.size(mark), tint = color)
+        }
+        Text(badge.value, style = style, color = color, maxLines = 1)
     }
 }
 

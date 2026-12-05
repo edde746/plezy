@@ -25,6 +25,8 @@ final class LibraryChoicesTests: PlezyUITestCase {
     /// included) share their height and their vertical centre (0.5 pt: rounding only), the Mac's library title (a text,
     /// no control) their centre, and neighbours stand equal gaps apart (1 pt). Every control reports one frame (the
     /// Mac's menus included); on iOS, where iOS gives a control its container's frame, the button inside it is measured.
+    /// Where iOS 27.1's vertical bar shows (the iPhone Duo), the actions (Shuffle, ⋯) are the system's items in the bar's
+    /// column, drawn and sized by the system: the row's own controls are measured.
     func testHeaderButtonsDrawTheirIconsInTheirMiddle() throws {
         continueAfterFailure = true
         try launch("libraries")
@@ -39,8 +41,8 @@ final class LibraryChoicesTests: PlezyUITestCase {
         sleep(2)
         shot("browse header")
         let ids = [
-            "libraries.library", "libraries.view", "libraries.sort", "libraries.filters", "libraries.grouping",
-            "libraries.shuffle", "libraries.more",
+            "libraries.library", "libraries.view", "libraries.options", "libraries.sort", "libraries.filters",
+            "libraries.grouping", "libraries.shuffle", "libraries.more",
         ]
         let window = app.windows.firstMatch.frame
         var controls: [(id: String, frame: CGRect)] = []
@@ -49,6 +51,9 @@ final class LibraryChoicesTests: PlezyUITestCase {
         for id in ids {
             let control = element(id)
             guard control.exists else { report.append("\(id): absent"); continue }
+            #if os(iOS)
+            if !besideVerticalBar.intersects(control.frame) { report.append("\(id): in the vertical bar's column"); continue }
+            #endif
             var target = control
             #if os(iOS)
             // iOS 27.0 now and then gives an element its container's accessibility frame for a whole launch, VoiceOver's
@@ -60,7 +65,14 @@ final class LibraryChoicesTests: PlezyUITestCase {
                 target = inner
             }
             #endif
-            let frame = target.frame
+            // A header button reports its press area, 6 pt past its glass all round (`headerHitTarget`, iOS): its glass
+            // is measured, the glyph found in the press area's screenshot taken back by as much.
+            #if os(iOS)
+            let slop: CGFloat = abs(target.frame.height - 44) < 0.5 ? 6 : 0
+            #else
+            let slop: CGFloat = 0
+            #endif
+            let frame = target.frame.insetBy(dx: slop, dy: slop)
             guard window.contains(frame) else { report.append("\(id): \(frame) outside the window"); continue }
             let parts = app.descendants(matching: .any).matching(identifier: id).count
             guard parts == 1 else {
@@ -87,7 +99,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
             // A symbol alone: its marks no wider than the control is tall (a label's text runs wider).
             guard glyph.width <= frame.height else { report.append("\(id): \(frame) labelled (marks \(round2(glyph.width)) pt wide)"); continue }
             round.append((id, frame))
-            let offset = CGVector(dx: glyph.midX - frame.width / 2, dy: glyph.midY - frame.height / 2)
+            let offset = CGVector(dx: glyph.midX - slop - frame.width / 2, dy: glyph.midY - slop - frame.height / 2)
             report.append("\(id): \(frame) round, glyph \(round2(glyph.width))×\(round2(glyph.height)) off centre by \(round2(offset.dx)), \(round2(offset.dy)) pt")
             XCTAssertLessThanOrEqual(abs(offset.dx), 1, "\(id)'s glyph centred across: off by \(offset.dx) pt")
             XCTAssertLessThanOrEqual(abs(offset.dy), 1, "\(id)'s glyph centred down: off by \(offset.dy) pt")
@@ -264,10 +276,10 @@ final class LibraryChoicesTests: PlezyUITestCase {
     #endif
 
     #if os(iOS)
-    /// At accessibility text size AX3 a phone's header row gives Shuffle, the sort and the view to the ⋯
-    /// menu, which offers them there, and what stays in the row fits it: no control runs past the row's strip, so the
-    /// row doesn't scroll.
-    func testLargeTextHeaderPutsShuffleSortAndViewInTheMoreMenu() throws {
+    /// At accessibility text size AX3 a phone's header row gives way to the ⋯ menu in order (Shuffle, then Sort & Filter,
+    /// then the view) until what stays fits it, and the ⋯ menu offers what left: no control runs past the row's strip,
+    /// so the row doesn't scroll.
+    func testLargeTextHeaderGivesWayToTheMoreMenuInOrder() throws {
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("a phone's header row gives way to ⋯") }
         launchDev(arguments: [
             "--dev-server", try steps.libraryServer(), "--dev-open", "libraries",
@@ -275,20 +287,18 @@ final class LibraryChoicesTests: PlezyUITestCase {
         ])
         require("libraries.screen", timeout: 60, "Libraries")
         steps.pickLibrary("Movies")
-        // A library opens on Browse; the view menu is in the ⋯ menu here.
         require("libraries.grid", timeout: 30, "the Browse grid")
         // Lets the header finish laying out before the shot and the frames are read.
         sleep(2)
         shot("ax3 header")
         let strip = require("header.filters", "the header's filters").frame
-        for id in ["libraries.library", "libraries.filters", "libraries.grouping"] {
+        let order = ["libraries.shuffle", "libraries.options", "libraries.view"]
+        let moved = order.filter { !element($0).exists }
+        XCTAssertFalse(moved.isEmpty, "the row gives something to the ⋯ menu")
+        XCTAssertEqual(moved, Array(order.prefix(moved.count)), "the row gives way in order")
+        for id in ["libraries.library"] + order.dropFirst().filter({ !moved.contains($0) }) {
             let control = element(id)
-            guard control.exists else { continue }
             XCTAssertTrue(strip.contains(control.frame), "\(id) \(control.frame) lies inside the row \(strip)")
-        }
-        let moved = ["libraries.shuffle", "libraries.sort", "libraries.view"]
-        for id in moved {
-            XCTAssertFalse(element(id).exists, "\(id) has left the row for the ⋯ menu")
         }
         require("libraries.more", "the ⋯ menu").tap()
         for id in moved {
@@ -418,7 +428,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
     }
 
     /// The Filters capsule's label ("Filters (1)" while one is set).
-    private func filtersLabel() -> String { element("libraries.filters").label }
+    private func filtersLabel() -> String { steps.headerLabel("libraries.filters") }
 
     /// The titles of the cards the grid shows, in order.
     private func cardTitles() -> [String] {
@@ -435,12 +445,13 @@ final class LibraryChoicesTests: PlezyUITestCase {
 
     // MARK: - View all's sort
 
-    /// A hub's View all, its sort as Libraries': the orders alone while the page keeps its own order, none checked;
-    /// Title picked (in its own direction, A to Z), Clear, Ascending and Descending lead the menu (Ascending checked);
-    /// Descending picked, another field keeps it; Clear puts the page's order back, and Clear and the directions go.
-    /// The fields under Sort By keep their identifiers (`<id>.option.<i>`, `.selected` while checked); on the Mac, whose
-    /// menu items expose no check, the check is also read from the pixels of its check column.
-    func testViewAllSortLeadsWithClearAndTheDirectionsAndAFieldKeepsIt() throws {
+    /// A hub's View all, its sort as Libraries' (one `SortControl`): from the first open the directions, then the orders
+    /// under Sort By, without Clear while the page keeps its own order; Title picked (in its own direction, A to Z),
+    /// Clear, Ascending and Descending lead the menu (Ascending checked); Descending picked, another field keeps it;
+    /// Clear puts the page's order back, and Clear goes. The options keep their identifiers (`<id>.option.<i>`,
+    /// `.selected` while checked); on the Mac, whose menu items expose no check, the check is also read from the pixels
+    /// of its check column.
+    func testViewAllSortShowsTheDirectionsFromTheStartAndLeadsWithClearOncePicked() throws {
         executionTimeAllowance = 900
         let id = "hubDetail.sort"
         try launch("home")
@@ -450,16 +461,18 @@ final class LibraryChoicesTests: PlezyUITestCase {
         sleep(3)
         openViewAll()
         let sort = require(id, "View all's sort")
+        // The page's own order: Sort, or the order its hub names (a Recently Added hub's Date Added).
+        let own = name(of: sort)
         // Lets the items' artwork load before the shot; nothing signals it.
         sleep(2)
         shot("view all default")
 
         openSort(id, "sort menu default")
         XCTAssertFalse(field(id, "Clear").exists, "no Clear while the page keeps its own order")
-        XCTAssertFalse(field(id, "Ascending").exists, "no Ascending while the page keeps its own order")
-        XCTAssertFalse(field(id, "Descending").exists, "no Descending while the page keeps its own order")
-        XCTAssertEqual(name(of: option(id, 0)), "Title", "the orders alone, Title first")
-        XCTAssertEqual(option(id, 0).identifier, "\(id).option.0", "no order checked")
+        XCTAssertEqual(name(of: option(id, 0)), "Ascending", "the directions from the first open, Ascending first")
+        XCTAssertEqual(name(of: option(id, 1)), "Descending", "Descending second")
+        XCTAssertEqual(name(of: option(id, 2)), "Title", "then the orders, Title first")
+        XCTAssertEqual(option(id, 2).identifier, "\(id).option.2", "Title not checked")
         pick(id, "Title")
         XCTAssertTrue(waitUntil(5) { name(of: sort).contains("Title") }, "the chip names Title: \(name(of: sort))")
 
@@ -488,12 +501,12 @@ final class LibraryChoicesTests: PlezyUITestCase {
         XCTAssertEqual(option(id, 3).identifier, "\(id).option.3", "Title no longer checked")
         XCTAssertTrue(checked(field(id, "Date Added")), "Date Added shows its check")
         pick(id, "Clear")
-        XCTAssertTrue(waitUntil(5) { !name(of: sort).contains("Date Added") }, "the chip no longer names a field: \(name(of: sort))")
+        XCTAssertTrue(waitUntil(5) { name(of: sort) == own }, "the chip names the page's own order again: \(name(of: sort)), not \(own)")
 
         openSort(id, "sort menu cleared")
         XCTAssertFalse(field(id, "Clear").exists, "no Clear once cleared")
-        XCTAssertFalse(field(id, "Ascending").exists, "no Ascending once cleared")
-        XCTAssertEqual(option(id, 0).identifier, "\(id).option.0", "no order checked once cleared")
+        XCTAssertEqual(name(of: option(id, 0)), "Ascending", "the directions stay once cleared")
+        XCTAssertEqual(option(id, 2).identifier, "\(id).option.2", "Title not checked once cleared")
         steps.dismissMenu()
         // Lets the menu finish closing before the shot.
         sleep(1)
@@ -604,19 +617,25 @@ final class LibraryChoicesTests: PlezyUITestCase {
         if !viewAllFocused() { return fail("no row ends in View all") }
         XCUIRemote.shared.press(.select)
         #else
-        let viewAll = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'hub.' AND identifier ENDSWITH '.viewAll'")).firstMatch
-        // Clear of iPhone's floating tab bar, which a tap there reaches instead.
-        let clear = { [self] in steps.onScreen(viewAll) && viewAll.frame.maxY < app.windows.firstMatch.frame.maxY - 140 }
-        for _ in 0..<16 where !clear() {
+        let links = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'hub.' AND identifier ENDSWITH '.viewAll'"))
+        // The first link on screen and clear of iPhone's floating tab bar, which a tap there reaches instead; the
+        // iPhone Duo's short screen starts with Continue Watching's link under its top edge.
+        let clear = { [self] in
+            let bottom = app.windows.firstMatch.frame.maxY - 140
+            return links.allElementsBoundByIndex.first { steps.onScreen($0) && $0.frame.maxY < bottom }
+        }
+        for _ in 0..<16 where clear() == nil {
             #if os(macOS)
             element("home.screen").scroll(byDeltaX: 0, deltaY: -120)
             #else
-            app.swipeUp()
+            // A held drag on the window: a swipe can fling the Duo's short screen past every link, or miss the app.
+            let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -120)), withVelocity: .slow, thenHoldForDuration: 0.3)
             #endif
-            _ = waitUntil(1) { clear() }
+            _ = waitUntil(1) { clear() != nil }
         }
-        XCTAssertTrue(clear(), "a hub's heading opens View all")
+        guard let viewAll = clear() else { return fail("no hub's heading opens View all") }
         steps.press(viewAll)
         #endif
         require("hubDetail", timeout: 20, "the hub's View all")

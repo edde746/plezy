@@ -3,6 +3,7 @@ package com.edde746.plezy.presentation.browse
 import com.edde746.plezy.image.Artwork
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.navigation.Route
+import com.edde746.plezy.presentation.ratings.InlineRatingBadge
 
 /**
  * One media item as a card shows it: in a hub row, a grid, a list, the home hero and the TV spotlight. What it shows is
@@ -64,8 +65,10 @@ data class MediaCardUi(
     val titleLink: Route? = null,
     /** The leading part of the caption (and of the list subtitle) a pointer click opens: an episode's "S2". */
     val captionLink: CardLink? = null,
-    /** The list view's metadata line: "PG-13 • 2006 • Director's Cut • 2h 10m • 7.7★ • Studio"; null for none. */
+    /** The list view's metadata line: "PG-13 • 2006 • Director's Cut • 2h 10m • Studio"; null for none. */
     val listMetadata: String? = null,
+    /** The headline score the list view shows after [listMetadata], as the detail's ratings strip draws it; null for none. */
+    val listRating: InlineRatingBadge? = null,
     /** The list view's line under the metadata: "S1 E4 · Title", an artist, a subtitle; null for none. */
     val listSubtitle: String? = null,
     /** An episode's or season's series ([com.edde746.plezy.model.MediaItem.seriesGlobalKey]), which [followFocus] follows. */

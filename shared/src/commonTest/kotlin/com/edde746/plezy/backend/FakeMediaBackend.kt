@@ -80,6 +80,7 @@ open class FakeMediaBackend(
         { _, _, _, _, _, _ -> throw NotScripted("findByExternalIds") }
     var markWatchedHandler: suspend (MediaItem) -> Unit = { throw NotScripted("markWatched") }
     var markUnwatchedHandler: suspend (MediaItem) -> Unit = { throw NotScripted("markUnwatched") }
+    var favoriteHandler: suspend (MediaItem, Boolean) -> Unit = { _, _ -> throw NotScripted("setFavorite") }
     var removeFromContinueWatchingHandler: suspend (MediaItem) -> Unit = { throw NotScripted("removeFromContinueWatching") }
     var machineIdentifier: suspend () -> String? = { serverId }
     var libraryEventChannel: () -> LibraryEventChannel? = { null }
@@ -194,7 +195,7 @@ open class FakeMediaBackend(
     override suspend fun fetchMoreHubItems(hubId: String, limit: Int?): List<MediaItem> = throw NotScripted("fetchMoreHubItems")
     override suspend fun fetchMoreHubItemsPage(hubId: String, start: Int?, size: Int?): LibraryPage<MediaItem> = throw NotScripted("fetchMoreHubItemsPage")
     override suspend fun rate(item: MediaItem, rating: Double) = throw NotScripted("rate")
-    override suspend fun setFavorite(item: MediaItem, isFavorite: Boolean) = throw NotScripted("setFavorite")
+    override suspend fun setFavorite(item: MediaItem, isFavorite: Boolean) = favoriteHandler(item, isFavorite)
     override suspend fun getPlaybackInitialization(options: PlaybackInitializationOptions): PlaybackInitializationResult =
         throw NotScripted("getPlaybackInitialization")
     override suspend fun reportPlaybackStarted(

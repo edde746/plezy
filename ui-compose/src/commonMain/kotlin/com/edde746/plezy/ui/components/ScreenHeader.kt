@@ -60,8 +60,9 @@ import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * A pushed screen's (or pane's) heading: a round back button when there is somewhere to go back to ([onBack]) and the
- * screen isn't the first page of a pane beside its list ([LocalPaneRoot]), the [title] (on at most [titleLines] lines,
- * then cut short) and an optional [subtitle] line, both from the screen's store, and the screen's [actions] at the end
+ * screen isn't the first page of a pane beside its list ([LocalPaneRoot]), off TV (a remote's Back key goes back there,
+ * and the button would only be one more stop beside the navigation), the [title] (on at most [titleLines] lines, then
+ * cut short) and an optional [subtitle] line, both from the screen's store, and the screen's [actions] at the end
  * (round icon buttons, as tall as the back button: an addon's "+"). Top-level screens have none: their top is a
  * [HeaderScaffold]'s row. [contentTitle]: whether [title] is content text (an addon's or a person's), which takes its
  * direction from its first letter ([contentDirection]). [scrolled]: whether the content under the heading has left its
@@ -92,7 +93,7 @@ fun ScreenHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (onBack != null && !LocalPaneRoot.current) {
+        if (onBack != null && !LocalPaneRoot.current && !LocalAppearance.current.tv) {
             PlezyIconButton(PlezyIcons.ArrowBack, T.nav.back, onBack, Modifier.layoutProbe("header.back"))
         }
         Column(Modifier.weight(1f)) {
@@ -128,8 +129,7 @@ val LocalPaneRoot = compositionLocalOf { false }
  * no place in a focus memory). Without [fitted], [filters] is the row as it lays itself out (a line of chips scrolling
  * sideways, Search's field). Both take the row's inset from the screen's edges as `padding`: as padding, or as a
  * scrolling line's content padding, so its chips scroll to the edge. [actions] (round icon buttons as tall as the
- * chips: [HeaderAction]) end the row, at the screen's edge. A top-level screen pushed over another (Live TV over Home)
- * leads the row with a back button running [onBack] (harness name `header.back`).
+ * chips: [HeaderAction]) end the row, at the screen's edge.
  *
  * The scroll edge, the same on every top-level screen: while the content has left its top (each of its lists says so
  * through [ScrimWhileScrolled]) the page's background fades in behind the row and on past its bottom, so what scrolls up
@@ -143,14 +143,13 @@ fun HeaderScaffold(
     headerModifier: Modifier = Modifier,
     fitted: (@Composable (padding: PaddingValues) -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
-    onBack: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val dimens = LocalPlezyDimens.current
     val toTop = LocalScrollToTop.current
     val edge = remember(toTop) { ScrollEdge(toTop) }
     val end = if (actions == null) 0.dp else dimens.screenPadding
-    val padding = PaddingValues(start = if (onBack == null) dimens.screenPadding else 0.dp, end = dimens.screenPadding - end)
+    val padding = PaddingValues(start = dimens.screenPadding, end = dimens.screenPadding - end)
     val compact = compactFilterRow()
     val side = LocalSideNavigation.current != null
     // Beside the rail or the TV column, Up and Down stay in the screen (the navigation is reached sideways): Down from
@@ -173,7 +172,6 @@ fun HeaderScaffold(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(FILTER_GAP),
         ) {
-            if (onBack != null) HeaderAction(PlezyIcons.ArrowBack, T.nav.back, onBack, "header.back", Modifier.padding(start = dimens.screenPadding))
             Box(Modifier.weight(1f)) {
                 when {
                     fitted == null -> filters(padding, false)

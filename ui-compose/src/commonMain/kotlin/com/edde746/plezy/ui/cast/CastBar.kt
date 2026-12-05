@@ -40,10 +40,10 @@ import com.edde746.plezy.ui.theme.PlezyColors
 
 /**
  * The now-playing bar while casting ([CastSenderUiState.casting]), docked where the music mini-player is (above the
- * bottom bar on phones, at the content's foot beside the rail on wider windows; on TV the rail's cast item,
- * [castRailItem], stands for it): what the receiver plays as a thin progress line along its top edge, the artwork, the
- * title over "Casting to <device>" (nothing playing: the device over "Ready to cast"), then play or pause while
- * something plays and Disconnect. A tap opens the control sheet. It expands in and collapses out.
+ * bottom bar on phones, at the content's foot beside the rail on wider windows; never on TV, which casts nowhere):
+ * what the receiver plays as a thin progress line along its top edge, the artwork, the title over "Casting to
+ * <device>" (nothing playing: the device over "Ready to cast"), then play or pause while something plays and
+ * Disconnect. A tap opens the control sheet. It expands in and collapses out.
  *
  * Harness names `cast.bar`, `cast.bar.title`, `cast.bar.playPause`, `cast.bar.disconnect`.
  */

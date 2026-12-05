@@ -44,14 +44,15 @@ data class MenuPlace(
 enum class MenuIcon {
     PLAY, TRAILER, SHUFFLE, REPLAY, WATCHED, UNWATCHED, CLOSE, INFO, STAR, EDIT, LABEL, SEARCH, LINK_OFF, REMOVE, TV, LINK,
     VIDEO_FILE, OPEN_IN_NEW, DOWNLOAD, SYNC, SYNC_DISABLED, DELETE, DELETE_FOREVER, BOOKMARK_ADD, BOOKMARK_REMOVE, ADD,
-    PLAYLIST, COLLECTION, SMART_PLAYLIST, PLAY_NEXT, QUEUE, INSTANT_MIX, ALBUM, ARTIST, ERROR, TIMER, ARROW_UP, ARROW_DOWN,
+    PLAYLIST, COLLECTION, SMART_PLAYLIST, PLAY_NEXT, QUEUE, INSTANT_MIX, ALBUM, ARTIST, ERROR, TIMER, ARROW_UP, ARROW_DOWN, FAVORITE,
 }
 
 /**
  * One entry of an item's menu: [id] is what [MediaMenu.select] takes (and the harness's `menu.<id>`), [icon] its symbol
  * (none for a choice among like entries: a version, a quality), [selected] the choice in effect among them, checked. An
  * entry with [children] is a submenu where the UI has them (the Apple menus): a pick selects one of them by its own id;
- * a UI without submenus selects the entry itself, which asks the same choice in a prompt.
+ * a UI without submenus selects the entry itself, which asks the same choice in a prompt. [group] keys the group of
+ * the menu it is in ([ItemMenu.groups]).
  */
 data class MenuEntry(
     val id: String,
@@ -60,10 +61,22 @@ data class MenuEntry(
     val destructive: Boolean = false,
     val children: List<MenuEntry> = emptyList(),
     val selected: Boolean = false,
+    val group: Int = 0,
 )
 
 /** An open menu: [title] names exactly what its [entries] act on (the episode, not its show). */
-data class ItemMenu(val title: String, val entries: List<MenuEntry>)
+data class ItemMenu(val title: String, val entries: List<MenuEntry>) {
+    /** [entries] in their groups, in order, which the UIs set apart with a divider between each two: none is empty. */
+    val groups: List<List<MenuEntry>> = buildList {
+        var start = 0
+        for (end in 1..entries.size) {
+            if (end == entries.size || entries[end].group != entries[start].group) {
+                add(entries.subList(start, end))
+                start = end
+            }
+        }
+    }
+}
 
 /**
  * Where a [MenuEntryProvider]'s entries go in an item's menu, in menu order: music actions first; Rate after Mark as
@@ -102,7 +115,7 @@ interface MenuEntryProvider {
 
 /**
  * A caller's own entry, appended last (the now-playing screen's Sleep timer), or first when [leading] (the detail's
- * Play from beginning for a show or season): [run] when picked.
+ * Play from beginning for a show or season), the extras of each side a group of their own: [run] when picked.
  */
 class MenuExtra(val id: String, val label: String, val icon: MenuIcon, val leading: Boolean = false, val run: () -> Unit)
 
@@ -170,14 +183,14 @@ enum class RowAction { PLAY, VERSIONS, TRAILER, SHUFFLE, INSTANT_MIX, DOWNLOAD, 
 private val musicRowEntries = mapOf(RowAction.PLAY to "music_play", RowAction.INSTANT_MIX to "music_instant_mix")
 
 /**
- * A single item's entries, in order: [provided] music actions; Play from beginning, Mark as Watched / Unwatched
- * (Played / Unplayed for music), Rate, watchlist, Remove from Continue Watching; Go to series, View details, Shuffle
- * Play, Play trailer (only with [trailer]: the detail screen passes it); downloads, Add to… (a submenu of Playlist and
- * Collection where both may be added to), Remove from collection; Play Version (a submenu of the versions and qualities
- * where the item's versions are known: [playVersionChoices]), Play in External Player, File Info, Show link; metadata
- * edits; Delete from server. The entries of the buttons in [onRow] are left out: the detail's row shows them. Its
- * watched toggle does one of the two (Mark as Unwatched once the item is watched, else Mark as Watched): a partly
- * watched item keeps the other.
+ * A single item's entries, in order and in these groups: [provided] music actions; Play from beginning, Mark as
+ * Watched / Unwatched (Played / Unplayed for music), Rate, watchlist, Remove from Continue Watching; Go to series, View
+ * details, Shuffle Play, Play trailer (only with [trailer]: the detail screen passes it); downloads, Add to… (a submenu
+ * of Playlist and Collection where both may be added to), Remove from collection; Play Version (a submenu of the
+ * versions and qualities where the item's versions are known: [playVersionChoices]), Play in External Player, File
+ * Info, Show link; metadata edits; Delete from server. The entries of the buttons in [onRow] are left out: the detail's
+ * row shows them. Its watched toggle does one of the two (Mark as Unwatched once the item is watched, else Mark as
+ * Watched): a partly watched item keeps the other.
  */
 internal fun itemMenuEntries(
     item: MediaItem,
@@ -196,20 +209,21 @@ internal fun itemMenuEntries(
     val canManageCollections = item.backend == BackendKind.PLEX || gates.isAdmin
     val hasVersionChoice = item.mediaVersions.orEmpty().size > 1
     val menu = T.mediaMenu
-    return buildList {
-        if (kind.isMusic) {
-            val shown = onRow.mapNotNull(musicRowEntries::get)
-            addAll(provided[MenuSlot.MUSIC].orEmpty().filter { it.id !in shown })
-        }
+    val music = if (kind.isMusic) {
+        val shown = onRow.mapNotNull(musicRowEntries::get)
+        provided[MenuSlot.MUSIC].orEmpty().filter { it.id !in shown }
+    } else {
+        emptyList()
+    }
+    val state = buildList {
         if (activeProgress) add(MenuEntry(PLAY_FROM_BEGINNING, menu.playFromBeginning, MenuIcon.REPLAY))
         if (kind != MediaKind.PHOTO) {
-            val music = kind.isMusic
             val toggle = if (RowAction.WATCHED !in onRow) null else if (item.isWatched) UNWATCH else WATCH
             if (toggle != WATCH && (!item.isWatched || partial || activeProgress)) {
-                add(MenuEntry(WATCH, if (music) menu.markAsPlayed else menu.markAsWatched, MenuIcon.WATCHED))
+                add(MenuEntry(WATCH, if (kind.isMusic) menu.markAsPlayed else menu.markAsWatched, MenuIcon.WATCHED))
             }
             if (toggle != UNWATCH && (item.isWatched || partial || activeProgress)) {
-                add(MenuEntry(UNWATCH, if (music) menu.markAsUnplayed else menu.markAsUnwatched, MenuIcon.UNWATCHED))
+                add(MenuEntry(UNWATCH, if (kind.isMusic) menu.markAsUnplayed else menu.markAsUnwatched, MenuIcon.UNWATCHED))
             }
         }
         if (video) addAll(provided[MenuSlot.RATE].orEmpty())
@@ -217,12 +231,16 @@ internal fun itemMenuEntries(
         if (place.continueWatching && gates.canRemoveFromContinueWatching) {
             add(MenuEntry(REMOVE_FROM_CONTINUE_WATCHING, menu.removeFromContinueWatching, MenuIcon.CLOSE))
         }
+    }
+    val goTo = buildList {
         if ((kind == MediaKind.EPISODE || kind == MediaKind.SEASON) && seriesKey != null && !place.continueWatching && place.seriesId != seriesKey) {
             add(MenuEntry(SERIES, menu.goToSeries, MenuIcon.TV))
         }
         if (place.continueWatching && video) add(MenuEntry(DETAILS, menu.viewDetails, MenuIcon.INFO))
         if ((kind == MediaKind.SHOW || kind == MediaKind.SEASON) && RowAction.SHUFFLE !in onRow) add(MenuEntry(SHUFFLE_PLAY, menu.shufflePlay, MenuIcon.SHUFFLE))
         if (trailer && RowAction.TRAILER !in onRow) add(MenuEntry(PLAY_TRAILER, T.tooltips.playTrailer, MenuIcon.TRAILER))
+    }
+    val keep = buildList {
         if (RowAction.DOWNLOAD !in onRow) addAll(provided[MenuSlot.DOWNLOADS].orEmpty())
         if (video) {
             val targets = if (canManageCollections) {
@@ -238,15 +256,17 @@ internal fun itemMenuEntries(
         if (place.collectionId != null && canManageCollections) {
             add(MenuEntry(REMOVE_FROM_COLLECTION, T.collections.removeFromCollection, MenuIcon.REMOVE))
         }
+    }
+    val file = buildList {
         if (movieOrEpisode && (hasVersionChoice || gates.canTranscode) && gates.serverOnline && RowAction.VERSIONS !in onRow) {
             add(MenuEntry(PLAY_VERSION, menu.playVersion, MenuIcon.VIDEO_FILE, children = playVersionChoices(item, gates)))
         }
         if (gates.externalPlayers && movieOrEpisode) add(MenuEntry(PLAY_EXTERNAL, T.externalPlayer.playInExternalPlayer, MenuIcon.OPEN_IN_NEW))
         if (kind.hasFileInfo) add(MenuEntry(FILE_INFO, menu.fileInfo, MenuIcon.INFO))
         if (serverItemLink(item) != null) add(MenuEntry(SHOW_LINK, T.deepLinks.showLink, MenuIcon.LINK))
-        addAll(provided[MenuSlot.METADATA].orEmpty())
-        if (gates.canDeleteFromServer) add(MenuEntry(DELETE_MEDIA, deleteMenuLabel(kind), MenuIcon.DELETE_FOREVER, destructive = true))
     }
+    val delete = if (gates.canDeleteFromServer) listOf(MenuEntry(DELETE_MEDIA, deleteMenuLabel(kind), MenuIcon.DELETE_FOREVER, destructive = true)) else emptyList()
+    return grouped(music, state, goTo, keep, file, provided[MenuSlot.METADATA].orEmpty(), delete)
 }
 
 /**
@@ -261,7 +281,7 @@ private fun playVersionChoices(item: MediaItem, gates: MenuGates): List<MenuEntr
         emptyList()
     } else {
         val version = versions[index]
-        PlayerStates.offeredQualities(version.bitrate, version.resolutionHeight, gates.quality).map { row ->
+        PlayerStates.offeredQualities(version.bitrate, gates.quality, version.sizeBytes, item.durationMs).map { row ->
             MenuEntry("${PLAY_VERSION}_${index}_${row.preset.name}", row.label, icon = null, selected = row.selected)
         }
     }
@@ -281,13 +301,19 @@ internal fun playVersionChoice(id: String): Pair<Int, TranscodeQualityPreset?>? 
     return version to parts.getOrNull(1)?.let { name -> TranscodeQualityPreset.entries.firstOrNull { it.name == name } }
 }
 
-/** A playlist's or collection's entries: Play, Shuffle Play, [provided] downloads, Delete. */
-internal fun listMenuEntries(provided: Map<MenuSlot, List<MenuEntry>>): List<MenuEntry> = buildList {
-    add(MenuEntry(PLAY, T.common.play, MenuIcon.PLAY))
-    add(MenuEntry(SHUFFLE, T.mediaMenu.shufflePlay, MenuIcon.SHUFFLE))
-    addAll(provided[MenuSlot.LIST_DOWNLOADS].orEmpty())
-    add(MenuEntry(DELETE, T.common.delete, MenuIcon.DELETE, destructive = true))
-}
+/** A playlist's or collection's entries, in order and in these groups: Play, Shuffle Play; [provided] downloads; Delete. */
+internal fun listMenuEntries(provided: Map<MenuSlot, List<MenuEntry>>): List<MenuEntry> = grouped(
+    listOf(MenuEntry(PLAY, T.common.play, MenuIcon.PLAY), MenuEntry(SHUFFLE, T.mediaMenu.shufflePlay, MenuIcon.SHUFFLE)),
+    provided[MenuSlot.LIST_DOWNLOADS].orEmpty(),
+    listOf(MenuEntry(DELETE, T.common.delete, MenuIcon.DELETE, destructive = true)),
+)
+
+/**
+ * [groups]' entries in order, each keyed with its group's place among them ([MenuEntry.group]) from 1: a caller's
+ * leading extras keep 0 and its trailing ones take -1, groups of their own.
+ */
+private fun grouped(vararg groups: List<MenuEntry>): List<MenuEntry> =
+    groups.flatMapIndexed { index, entries -> entries.map { it.copy(group = index + 1) } }
 
 private fun deleteMenuLabel(kind: MediaKind): String = when (kind) {
     MediaKind.SEASON -> T.mediaMenu.deleteSeasonFromServer

@@ -8,7 +8,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -30,6 +29,7 @@ import com.edde746.plezy.model.MediaPlaylist
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.playlists.PlaylistDetailStore
 import com.edde746.plezy.strings.T
+import com.edde746.plezy.strings.isolate
 import com.edde746.plezy.ui.TvFrame
 import com.edde746.plezy.ui.focus.RestoreFocus
 import com.edde746.plezy.ui.focus.rememberFocusMemory
@@ -38,15 +38,12 @@ import kotlinx.coroutines.Dispatchers
 import java.lang.reflect.Proxy
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 
 /**
- * A playlist on TV under the remote: the page opens with focus on Play. In Edit mode focus starts on the first row;
- * from a row Left goes to its move handle and Right to its ✕; Down from Done goes to the first row's handle, never to a
- * ✕; Select on the handle starts move mode, whose Down moves the row with focus staying on its handle, and Back leaves
- * move mode before Edit mode and the page. Outside Edit mode the rows have neither, and Done leaves Edit mode.
+ * A playlist on TV under the remote: the page opens with focus on Play. In Edit mode focus starts on the first row
+ * (Down from Done goes there too, never to a ✕); from a row Right goes to its ✕, then to its ↑ and ↓ (no drag handle),
+ * and ↓ moves the row a place with focus staying on it; Back leaves Edit mode before the page. Outside Edit mode the
+ * rows have neither ✕ nor arrows, and Done leaves Edit mode.
  */
 @OptIn(ExperimentalTestApi::class)
 class PlaylistFocusTest {
@@ -66,81 +63,46 @@ class PlaylistFocusTest {
     }
 
     @Test
-    fun downFromDoneGoesToTheFirstRowsHandle() = runComposeUiTest {
+    fun downFromDoneGoesToTheFirstRow() = runComposeUiTest {
         page()
         store.edit(true)
         waitForIdle()
         onNode(hasText(T.common.doneEditing) and hasClickAction()).assertIsFocused()
         key(Key.DirectionDown)
-        onNode(handle("First")).assertIsFocused()
-        // The handle's slot keeps its focus circle clear of the row and its artwork.
-        val gap = onNodeWithText("First").getUnclippedBoundsInRoot().left - onNode(handle("First")).getUnclippedBoundsInRoot().right
-        assertTrue(gap >= 8.dp, "the handle sits $gap from its row")
+        onNodeWithText("First").assertIsFocused()
     }
 
     @Test
-    fun backInMoveModeLeavesMoveModeBeforeEditModeWithFocusOnTheHandle() = runComposeUiTest {
-        // More rows than the screen holds: the list scrolls.
-        val store = storeOf("First", "Second", "Third", "Fourth", "Fifth", "Sixth")
+    fun rightFromARowGoesToItsRemoveButtonThenToTheArrowThatCanMoveIt() = runComposeUiTest {
+        playlist()
+        onAllNodes(handle("First")).assertCountEquals(0)
+        key(Key.DirectionRight)
+        onAllNodes(hasContentDescription(T.playlists.removeItem))[0].assertIsFocused()
+        // The first row can't go up: its ↑ is off and focus passes it.
+        key(Key.DirectionRight)
+        onNode(down("First")).assertIsFocused()
+    }
+
+    @Test
+    fun theDownArrowMovesTheRowWithFocusStayingOnIt() = runComposeUiTest {
+        playlist()
+        key(Key.DirectionRight)
+        key(Key.DirectionRight)
+        key(Key.DirectionCenter)
+        assertEquals(listOf("Second", "First", "Third"), store.state.value.rows.map { it.card.title })
+        onNode(down("First")).assertIsFocused()
+    }
+
+    @Test
+    fun backLeavesEditModeBeforeThePage() = runComposeUiTest {
         var left = false
-        page(store) { left = true }
+        page { left = true }
         store.edit(true)
         waitForIdle()
-        key(Key.DirectionDown)
-        key(Key.DirectionCenter)
-        key(Key.DirectionDown)
-        assertEquals(1, store.state.value.moving)
-        onNode(handle("First")).assertIsFocused().assertIsDisplayed()
-
-        runOnIdle { back.backCompleted() }
-        waitForIdle()
-        assertEquals(null, store.state.value.moving)
-        assertEquals(listOf("First", "Second", "Third"), store.state.value.rows.take(3).map { it.card.title })
-        assertEquals(true, store.state.value.editing)
-        assertEquals(false, left)
-        onNode(handle("First")).assertIsFocused().assertIsDisplayed()
-
         runOnIdle { back.backCompleted() }
         waitForIdle()
         assertEquals(false, store.state.value.editing)
         assertEquals(false, left)
-    }
-
-    @Test
-    fun leftFromARowGoesToItsHandleAndRightToItsRemoveButton() = runComposeUiTest {
-        playlist()
-        key(Key.DirectionLeft)
-        onNode(handle("First")).assertIsFocused()
-
-        key(Key.DirectionRight)
-        onNodeWithText("First").assertIsFocused()
-        key(Key.DirectionRight)
-        onAllNodes(hasContentDescription(T.playlists.removeItem))[0].assertIsFocused()
-    }
-
-    @Test
-    fun moveModeMovesTheRowWithFocusOnItsHandle() = runComposeUiTest {
-        playlist()
-        key(Key.DirectionLeft)
-        key(Key.DirectionCenter)
-        assertEquals(0, store.state.value.moving)
-
-        key(Key.DirectionDown)
-        assertEquals(1, store.state.value.moving)
-        assertEquals(listOf("Second", "First", "Third"), store.state.value.rows.map { it.card.title })
-        onNode(handle("First")).assertIsFocused()
-    }
-
-    @Test
-    fun aClickOnTheHandleStartsMoveModeWithTheKeysOnIt() = runComposeUiTest {
-        playlist()
-        onNode(handle("Second")).performClick()
-        waitForIdle()
-        assertEquals(1, store.state.value.moving)
-        onNode(handle("Second")).assertIsFocused()
-
-        key(Key.DirectionUp)
-        assertEquals(listOf("Second", "First", "Third"), store.state.value.rows.map { it.card.title })
     }
 
     private fun ComposeUiTest.key(key: Key) {
@@ -149,16 +111,16 @@ class PlaylistFocusTest {
     }
 
     @Test
-    fun handlesAndRemoveButtonsShowOnlyInEditModeWhichDoneHoldsTheFocusOfAndLeaves() = runComposeUiTest {
+    fun removeButtonsAndArrowsShowOnlyInEditModeWhichDoneHoldsTheFocusOfAndLeaves() = runComposeUiTest {
         page()
         waitForIdle()
         onAllNodes(hasContentDescription(T.playlists.removeItem)).assertCountEquals(0)
-        onAllNodes(handle("First")).assertCountEquals(0)
+        onAllNodes(down("First")).assertCountEquals(0)
 
         store.edit(true)
         waitForIdle()
         onAllNodes(hasContentDescription(T.playlists.removeItem)).assertCountEquals(3)
-        onNode(handle("First")).assertExists()
+        onNode(down("First")).assertExists()
         onNode(hasText(T.common.doneEditing) and hasClickAction()).assertIsFocused()
         onAllNodes(hasContentDescription(T.playlists.delete) and isEnabled()).assertCountEquals(0)
 
@@ -203,6 +165,8 @@ class PlaylistFocusTest {
 
     /** The move handle of the row titled [title], labelled for what it does. */
     private fun handle(title: String): SemanticsMatcher = hasContentDescription(T.libraries.dragToReorderNamed(title)) and hasClickAction()
+
+    private fun down(title: String): SemanticsMatcher = hasContentDescription(T.libraries.moveDownNamed(isolate(title)))
 
     internal companion object {
         const val SERVER = "server-1"

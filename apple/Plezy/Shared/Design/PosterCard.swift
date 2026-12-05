@@ -72,7 +72,7 @@ struct PosterCard: View {
                 // content, inside the element the modifiers below make.
                 artwork.accessibilityElement(children: .ignore).accessibilityLabel(card.title)
                 #else
-                artwork
+                artwork.hoverHighlight(clip)
                 #endif
             }
                 .cardButtonStyle(circular: card.placeholder.circular)

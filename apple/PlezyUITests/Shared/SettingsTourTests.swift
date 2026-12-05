@@ -93,16 +93,22 @@ final class SettingsTourTests: PlezyUITestCase {
                     return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: covered, object: cancel)], timeout: timeout) == .completed
                 }
                 // The picker's X isn't in the tree: a tap outside it closes it, above the iPhone's half-height sheet,
-                // beside the iPad's popover (never on the picker's colours).
+                // beside the iPad's popover (never on the picker's colours). Where the sheet leaves nothing above it
+                // (the iPhone Duo's short screen, its X in the vertical bar's column, its colours reaching the side the
+                // iPad's tap goes to), the picker's title bar dragged down closes it, before that tap.
                 @MainActor func closes() -> Bool {
                     let uncovered = NSPredicate(format: "hittable == true")
-                    for outside in [CGVector(dx: 0.5, dy: 0.12), CGVector(dx: 0.02, dy: 0.5)] {
-                        self.app.coordinate(withNormalizedOffset: outside).tap()
-                        if XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: uncovered, object: cancel)], timeout: 4) == .completed {
-                            return true
-                        }
+                    let gone = { XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: uncovered, object: cancel)], timeout: 4) == .completed }
+                    self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+                    if gone() { return true }
+                    let title = self.app.otherElements["UIColorPicker"].navigationBars.firstMatch
+                    if title.exists, title.frame.minY > self.app.windows.firstMatch.frame.minY {
+                        let grip = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                        grip.press(forDuration: 0.1, thenDragTo: grip.withOffset(CGVector(dx: 0, dy: self.app.windows.firstMatch.frame.height)))
+                        if gone() { return true }
                     }
-                    return false
+                    self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+                    return gone()
                 }
                 var warmed = false
                 for _ in 0..<3 where !warmed { warmed = opens(origin, within: 15) }
@@ -556,7 +562,7 @@ final class SettingsTourTests: PlezyUITestCase {
     func testAlwaysKeepSidebarOpen() throws {
         #if os(iOS)
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPhone has no sidebar") }
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         #endif
         launchDev(settings: ["theme_mode=dark", "always_keep_sidebar_open=true"], arguments: ["--dev-open", "home", "--dev-server", server])
         require("home.screen", timeout: 90, "Home")
@@ -889,7 +895,12 @@ final class SettingsTourTests: PlezyUITestCase {
         reachTab(destination)
         XCUIRemote.shared.press(.select)
         #else
-        pressNav(require("nav.\(destination)", "the chrome's \(destination)"))
+        // Settings is in the profile's menu on iPhone and the Mac.
+        if destination == "settings" {
+            pickSettings()
+        } else {
+            pressNav(require("nav.\(destination)", "the chrome's \(destination)"))
+        }
         #endif
         require(screen, timeout: 30, "the \(destination) screen")
     }
@@ -1007,7 +1018,11 @@ final class SettingsTourTests: PlezyUITestCase {
 
     /// Back to the hub: Settings picked again pops its stack.
     private func backToHub() {
+        #if os(tvOS)
         pressNav(require("nav.settings", "the chrome's Settings"))
+        #else
+        pickSettings()
+        #endif
         require("settings.screen", "the hub")
         // The pop's animation ends before the next scroll or shot, with nothing to wait on.
         Thread.sleep(forTimeInterval: 1)

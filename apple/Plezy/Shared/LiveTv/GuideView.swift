@@ -9,14 +9,15 @@ enum GuideFocusKey: Hashable {
     case program(Int32, Double)
 }
 
-/// The Live TV guide (`GuideUiState`), as the TV guide is built: the time navigation as chips (◀ two hours back, the day
-/// and the window's start, which opens the day picker (on Apple TV the system's menu), ▶ two hours on; a spinner while
-/// a later window loads), then the time ruler over the channels, each a row of its airings on the window's time. The
+/// The Live TV guide (`GuideUiState`), as the TV guide is built: on Apple TV the time navigation as chips (◀ two hours
+/// back, the day and the window's start, which opens the day picker in the system's menu, ▶ two hours on; a spinner
+/// while a later window loads; elsewhere it is in the screen's header row, `GuideHeaderTimeNavigation`), then the time
+/// ruler over the channels, each a row of its airings on the window's time. The
 /// ruler stays at the top as the channels scroll under it and the channel column at the leading edge as the time
 /// scrolls, a time scrolled past the column held whole beside it until the next pushes it off; the grid stays clear of
-/// iOS 27.1's vertical bar (`clearOfVerticalBar`); the line at now runs
-/// through the ruler and the rows. A channel's cell shows its logo (else its number and name) and a star on a
-/// favourite; an airing's block its title (the recording dot before it, NEW after it) and its episode or "{start} ·
+/// iOS 27.1's vertical bar (`clearOfVerticalBar`); the line at now runs through the ruler, behind its times, and over
+/// the rows' airings. A channel's cell shows its logo (a placeholder without one) beside its number over its name, and
+/// a star on a favourite; an airing's block its title (the recording dot before it, NEW after it) and its episode or "{start} ·
 /// {length}" (the start alone where that doesn't fit), the one on air a step lighter, a past one's title muted, its text
 /// kept in view when it began before the time shown, none where the block shows too little of itself for it. The sizes
 /// are `GuideLayout`'s, in the shared layouts' units (`Dimens.unit`).
@@ -49,16 +50,21 @@ struct GuideView: View {
     @Environment(\.formFactor) private var formFactor
     @Environment(\.screenSides) private var sides
     @FocusState private var focus: GuideFocusKey?
-    /// How far the grid is scrolled, in points.
-    @State private var scrolled = CGPoint.zero
+    /// How far the grid is scrolled sideways, in points: the held channel column, the ruler and the day pill follow it.
+    @State private var scrolledX: CGFloat = 0
+    /// How far the grid is scrolled down, read only by a scroll the store asks for: kept where a change doesn't draw
+    /// the guide again, as nothing drawn follows it.
+    @State private var scrollPosition = GuideScrollY()
     /// The grid's visible area, in points.
     @State private var viewport = CGSize.zero
     /// A scroll the store asked for before the grid was measured.
     @State private var pendingScroll: GuideScroll?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: formFactor == .tv ? 24 : 8) {
+        VStack(alignment: .leading, spacing: formFactor == .tv ? 24 : 0) {
+            #if os(tvOS)
             timeNavigation
+            #endif
             if state.showsFullSpinner {
                 LoadingStateView().accessibilityIdentifier("livetv.guide.loading")
             } else {
@@ -82,15 +88,16 @@ struct GuideView: View {
 
     // MARK: Time navigation
 
+    #if os(tvOS)
     private var timeNavigation: some View {
-        HStack(spacing: formFactor == .tv ? 16 : 8) {
+        HStack(spacing: 16) {
             LiveTvChip(id: "livetv.guide.earlier", action: { store.selectTimeNav(item: .earlier) }) {
                 Image(systemName: "chevron.backward")
             }
             .focused($focus, equals: .nav(.earlier))
-            LiveTvMenuChip(id: "livetv.guide.day") { dayMenuEntries } label: { dayChipLabel }
+            LiveTvMenuChip(id: "livetv.guide.day") { GuideDayOptions(store: store) } label: { dayChipLabel }
                 // A menu's label isn't read as its name.
-                .accessibilityLabel(Text(verbatim: dayChipText))
+                .accessibilityLabel(Text(verbatim: state.dayChipText))
                 .focused($focus, equals: .nav(.day))
             LiveTvChip(id: "livetv.guide.later", action: { store.selectTimeNav(item: .later) }) {
                 Image(systemName: "chevron.forward")
@@ -98,72 +105,22 @@ struct GuideView: View {
             .focused($focus, equals: .nav(.later))
             if state.showsReloadOverlay { ProgressView() }
         }
-        #if !os(tvOS)
-        .glassGroup(spacing: 8)
-        #endif
         .padding(.leading, sides.leading)
         .padding(.trailing, sides.trailing)
         .padding(.vertical, dimens.focusRoom)
         .shelfFocusSection()
-        #if os(tvOS)
         // Into the row on its day chip, not on the chip nearest the focus: the system's glass buttons pad ◀ and ▶ wider
         // than their glyphs, so over the first channel's cell sits ◀ as much as the day.
         .defaultFocus($focus, .nav(.day), priority: .userInitiated)
-        #endif
     }
-
-    /// "Now" on the live window, else the window's day and time ("Tomorrow · 6:00 AM").
-    private var dayChipText: String { [state.dayLabel, state.timeLabel].compactMap { $0 }.joined(separator: " · ") }
 
     private var dayChipLabel: some View {
         HStack(spacing: 6) {
-            Text(verbatim: dayChipText)
+            Text(verbatim: state.dayChipText)
             Image(systemName: "chevron.down").imageScale(.small)
         }
     }
-
-    /// The day picker in the system's menu: "Now", then each day as a submenu of its time slots, on Apple TV a checkmark
-    /// on the pick shown ("Now" on the live window, else the window's day). Elsewhere the chip names it: a submenu takes
-    /// no check there (the Mac draws none, iOS indents that day alone). Built with the screen, so the days follow the
-    /// window and the date. Identifiers `livetv.guide.menu.<day>`, a slot's `livetv.guide.menu.<day>.<slot>`.
-    @ViewBuilder
-    private var dayMenuEntries: some View {
-        let slots = GuideWindowKt.guideTimeSlots()
-        ForEach(Array(store.dayChoices().enumerated()), id: \.offset) { index, choice in
-            if let day = choice.epochDay?.int64Value {
-                Menu {
-                    ForEach(Array(slots.enumerated()), id: \.offset) { slotIndex, slot in
-                        Button(slot.label) { store.pickSlot(epochDay: day, slot: slot) }
-                            .accessibilityIdentifier("livetv.guide.menu.\(index).\(slotIndex)")
-                    }
-                } label: {
-                    #if os(tvOS)
-                    if choice.selected {
-                        Label(choice.label, systemImage: "checkmark")
-                    } else {
-                        Text(choice.label)
-                    }
-                    #else
-                    Text(choice.label)
-                    #endif
-                }
-                .accessibilityIdentifier("livetv.guide.menu.\(index)")
-            } else {
-                Button { store.pickDay(choice: choice) } label: {
-                    #if os(tvOS)
-                    if choice.selected {
-                        Label(choice.label, systemImage: "checkmark")
-                    } else {
-                        Text(choice.label)
-                    }
-                    #else
-                    Text(choice.label)
-                    #endif
-                }
-                .accessibilityIdentifier("livetv.guide.menu.\(index)")
-            }
-        }
-    }
+    #endif
 
     // MARK: Grid
 
@@ -191,7 +148,10 @@ struct GuideView: View {
                 .onGeometryChange(for: CGPoint.self) { geometry in
                     let frame = geometry.frame(in: .scrollView)
                     return CGPoint(x: max(0, -frame.minX).rounded(), y: max(0, -frame.minY).rounded())
-                } action: { scrolled = $0 }
+                } action: { offset in
+                    scrollPosition.y = offset.y
+                    if scrolledX != offset.x { scrolledX = offset.x }
+                }
                 .id(Self.contentId)
             }
             .scrollIndicators(.hidden)
@@ -213,13 +173,13 @@ struct GuideView: View {
                 }
             }
             // The store names what is in view (the day pill and the time beside it).
-            .onChange(of: scrolled.x) { reportView() }
+            .onChange(of: scrolledX) { reportView() }
             .onChange(of: viewport.width) { reportView() }
             #if os(tvOS)
             // The focus engine counts a block under the channel column held over the airings (one begun before the time
             // shown) as in view: the time scrolls back to its start, so the focused block shows whole.
             .onChange(of: focus) { _, key in
-                guard case .program(_, let left) = key, left < Double(scrolled.x / unit) else { return }
+                guard case .program(_, let left) = key, left < Double(scrolledX / unit) else { return }
                 perform(GuideScroll(id: 0, rowTop: nil, horizontal: GuideHorizontalScrollToProgram(left: left)), proxy: proxy)
             }
             #endif
@@ -255,14 +215,14 @@ struct GuideView: View {
                     .frame(maxHeight: .infinity, alignment: .leading)
                     .layoutValue(
                         key: TimeSpan.self,
-                        value: TimeSpan(x: channelWidth + mark.left * unit, width: layout.SLOT_WIDTH * unit, held: scrolled.x + channelWidth, next: next)
+                        value: TimeSpan(x: channelWidth + mark.left * unit, width: layout.SLOT_WIDTH * unit, held: scrolledX + channelWidth, next: next)
                     )
             }
             // Its background reaches back to the content's leading edge: what has scrolled past the column never shows
             // in the margin before it (Apple TV's grid draws past its leading edge).
             Palette.background
-                .padding(.leading, -scrolled.x)
-                .layoutValue(key: TimeSpan.self, value: TimeSpan(x: scrolled.x, width: channelWidth))
+                .padding(.leading, -scrolledX)
+                .layoutValue(key: TimeSpan.self, value: TimeSpan(x: scrolledX, width: channelWidth))
         }
         .frame(width: (layout.CHANNEL_COLUMN_WIDTH + layout.GRID_WIDTH) * unit, height: layout.TIME_HEADER_HEIGHT * unit)
         .background(Palette.background)
@@ -280,13 +240,13 @@ struct GuideView: View {
                 .lineLimit(1)
                 .padding(.leading, 8 * unit)
                 .frame(maxHeight: .infinity, alignment: .leading)
-                .layoutValue(key: TimeSpan.self, value: TimeSpan(x: scrolled.x, width: 2 * layout.SLOT_WIDTH * unit))
+                .layoutValue(key: TimeSpan.self, value: TimeSpan(x: scrolledX, width: 2 * layout.SLOT_WIDTH * unit))
         }
         .frame(width: (layout.CHANNEL_COLUMN_WIDTH + layout.GRID_WIDTH) * unit, height: header.height * unit)
         .accessibilityAddTraits(.isHeader)
     }
 
-    /// A channel: its airings' blocks on the window's time over the line at now, and its cell held at the leading edge
+    /// A channel: its airings' blocks on the window's time under the line at now, and its cell held at the leading edge
     /// over them. A focus section (tvOS).
     private func channelRow(_ row: GuideRowChannel) -> some View {
         let unit = dimens.unit
@@ -300,7 +260,7 @@ struct GuideView: View {
                     .foregroundStyle(Palette.onSurfaceVariant)
                     .padding(.leading, 12 * unit)
                     .frame(maxHeight: .infinity, alignment: .leading)
-                    .layoutValue(key: TimeSpan.self, value: TimeSpan(x: scrolled.x + channelWidth, width: 2 * layout.SLOT_WIDTH * unit))
+                    .layoutValue(key: TimeSpan.self, value: TimeSpan(x: scrolledX + channelWidth, width: 2 * layout.SLOT_WIDTH * unit))
             }
             ForEach(Array(row.programs.enumerated()), id: \.offset) { index, cell in
                 GuideProgramButton(
@@ -317,12 +277,21 @@ struct GuideView: View {
                 // An airing that starts under the held channel cell overlaps it, so the focus engine finds nothing to
                 // its left: Left goes to the channel.
                 .onMoveCommand { direction in
-                    if direction == .left, channelWidth + cell.left * unit < scrolled.x + channelWidth + gap {
+                    if direction == .left, channelWidth + cell.left * unit < scrolledX + channelWidth + gap {
                         focus = .channel(row.channelIndex)
                     }
                 }
                 #endif
                 .layoutValue(key: TimeSpan.self, value: TimeSpan(x: channelWidth + cell.left * unit, width: max(cell.width * unit - gap, 1)))
+            }
+            // The line at now over the airings (the row's gap under them too, so it runs on unbroken), under the
+            // channel column held over them.
+            if let now = state.nowOffset?.doubleValue {
+                Palette.live
+                    .padding(.bottom, -gap)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .layoutValue(key: TimeSpan.self, value: nowSpan(now))
             }
             GuideChannelButton(app: app, row: row, unit: unit) {
                 store.tapChannel(channelIndex: row.channelIndex)
@@ -334,18 +303,11 @@ struct GuideView: View {
             .focused($focus, equals: .channel(row.channelIndex))
             .padding(.trailing, gap)
             // Back to the content's leading edge, as the ruler's corner.
-            .background(Palette.background.padding(.leading, -scrolled.x))
-            .layoutValue(key: TimeSpan.self, value: TimeSpan(x: scrolled.x, width: channelWidth))
+            .background(Palette.background.padding(.leading, -scrolledX))
+            .layoutValue(key: TimeSpan.self, value: TimeSpan(x: scrolledX, width: channelWidth))
         }
         .padding(.bottom, gap)
         .frame(width: (layout.CHANNEL_COLUMN_WIDTH + layout.GRID_WIDTH) * unit, height: row.height * unit, alignment: .topLeading)
-        .background(alignment: .topLeading) {
-            if let now = state.nowOffset?.doubleValue {
-                Palette.live
-                    .frame(width: nowSpan(now).width, height: row.height * unit)
-                    .offset(x: nowSpan(now).x)
-            }
-        }
         .shelfFocusSection()
     }
 
@@ -363,7 +325,7 @@ struct GuideView: View {
     /// block shows too little of itself for its text.
     private func textInset(_ cell: GuideProgramCell) -> CGFloat? {
         let unit = dimens.unit
-        let inset = GuideLayoutKt.guideBlockTextInset(left: cell.left, width: cell.width, scrollOffset: Double(scrolled.x / unit), gap: Self.gap)
+        let inset = GuideLayoutKt.guideBlockTextInset(left: cell.left, width: cell.width, scrollOffset: Double(scrolledX / unit), gap: Self.gap)
         return inset.map { CGFloat($0.doubleValue) * unit }
     }
 
@@ -371,7 +333,7 @@ struct GuideView: View {
     private func reportView() {
         guard viewport.width > 0 else { return }
         let unit = dimens.unit
-        store.setView(start: Double(scrolled.x / unit), width: Double(viewport.width / unit) - GuideLayout.shared.CHANNEL_COLUMN_WIDTH)
+        store.setView(start: Double(scrolledX / unit), width: Double(viewport.width / unit) - GuideLayout.shared.CHANNEL_COLUMN_WIDTH)
     }
 
     /// Performs a scroll the store asked for: the row into view, the time to now or to the block, in `GuideLayout`'s
@@ -383,8 +345,8 @@ struct GuideView: View {
         let maxY = Double((layout.TIME_HEADER_HEIGHT + state.contentHeight) * unit - viewport.height) / Double(unit)
         let viewWidth = Double(viewport.width / unit) - layout.CHANNEL_COLUMN_WIDTH
         let viewHeight = Double(viewport.height / unit) - layout.TIME_HEADER_HEIGHT
-        var x = Double(scrolled.x / unit)
-        var y = Double(scrolled.y / unit)
+        var x = Double(scrolledX / unit)
+        var y = Double(scrollPosition.y / unit)
         if let top = scroll.rowTop?.doubleValue,
            let target = GuideLayoutKt.guideRowScrollOffset(rowTop: top, viewportTop: y, viewportHeight: viewHeight, maxScroll: maxY)?.doubleValue {
             y = target
@@ -433,6 +395,12 @@ struct GuideView: View {
     private static let gap = 4.0
 }
 
+/// The guide's scroll down, in points (`GuideView.scrollPosition`): a box SwiftUI doesn't watch.
+@MainActor
+private final class GuideScrollY {
+    var y: CGFloat = 0
+}
+
 /// When the guide gives focus to its first channel: asked for, once its rows show.
 private struct EntryFocus: Hashable {
     let request: Int
@@ -449,7 +417,7 @@ extension GuideRow {
     }
 }
 
-/// A channel's cell: its logo, else its number over its name, a star at the corner on a favourite. Its context menu
+/// A channel's cell: its logo beside its number over its name, a star at the corner on a favourite. Its context menu
 /// tunes it, adds it to the favourites or takes it off, and opens what airs on it now.
 private struct GuideChannelButton: View {
     let app: AppModel
@@ -462,18 +430,22 @@ private struct GuideChannelButton: View {
     var body: some View {
         let channel = row.channel
         Button(action: action) {
-            RemoteImage(
-                artwork: app.liveTvArtwork(serverId: channel.serverId, path: channel.thumb, kind: .thumb),
-                contentMode: .fit
-            ) { _ in
-                VStack(spacing: 0) {
-                    if let number = channel.number {
-                        Text(number).font(.caption2).opacity(0.7)
-                    }
-                    Text(channel.displayName).font(.caption.weight(.medium)).multilineTextAlignment(.center)
+            HStack(spacing: 8 * unit) {
+                RemoteImage(
+                    artwork: app.liveTvArtwork(serverId: channel.serverId, path: channel.thumb, kind: .thumb),
+                    contentMode: .fit
+                ) { failed in
+                    if failed { ArtworkPlaceholder(kind: .channel) }
                 }
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(width: Self.logo * unit, height: Self.logo * unit)
+                .clipShape(RoundedRectangle(cornerRadius: Radius.small * unit, style: .continuous))
+                VStack(alignment: .leading, spacing: 0) {
+                    if let number = channel.number {
+                        Text(number).font(.caption2).lineLimit(1).opacity(0.7)
+                    }
+                    Text(channel.displayName).font(.caption.weight(.medium)).lineLimit(2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 8 * unit)
             .padding(.vertical, 4 * unit)
@@ -494,6 +466,9 @@ private struct GuideChannelButton: View {
         .accessibilityValue(row.isFavorite ? T.shared.liveTv.favorites : "")
         .accessibilityIdentifier("livetv.guide.channel.\(row.channelIndex)")
     }
+
+    /// The logo's side, in the guide's units: the search's and the favourites' logos'.
+    private static let logo: CGFloat = 40
 }
 
 extension GuideChannelButton {
@@ -512,7 +487,7 @@ extension GuideChannelButton {
 
 /// An airing's block: the title (the recording dot before it, NEW after it) over the episode or the times (the start
 /// alone where the times don't fit), its text `textInset` in, none without room for it (nil); the one on air a step
-/// lighter, opaque, so the line at now behind the row never crosses its text, how far it has run (`run`, points from
+/// lighter, how far it has run (`run`, points from
 /// its start) a bar along its foot in its text's colour; a past one's title as muted as its times but on Apple TV's
 /// focused surface. On Apple TV Select held runs `onHold`.
 private struct GuideProgramButton: View {
@@ -641,3 +616,84 @@ private struct TimeLayout: Layout {
         }
     }
 }
+
+extension GuideUiState {
+    /// The day chip's text: "Now" on the live window, else the window's day and time ("Tomorrow · 6:00 AM").
+    var dayChipText: String { [dayLabel, timeLabel].compactMap { $0 }.joined(separator: " · ") }
+}
+
+/// The day picker's entries in the system's menu: "Now", then each day as a submenu of its time slots, on Apple TV a
+/// checkmark on the pick shown ("Now" on the live window, else the window's day). Elsewhere the chip names it: a submenu
+/// takes no check there (the Mac draws none, iOS indents that day alone). Built with the screen, so the days follow the
+/// window and the date. Identifiers `livetv.guide.menu.<day>`, a slot's `livetv.guide.menu.<day>.<slot>`.
+struct GuideDayOptions: View {
+    let store: GuideStore
+
+    var body: some View {
+        let slots = GuideWindowKt.guideTimeSlots()
+        ForEach(Array(store.dayChoices().enumerated()), id: \.offset) { index, choice in
+            if let day = choice.epochDay?.int64Value {
+                Menu {
+                    ForEach(Array(slots.enumerated()), id: \.offset) { slotIndex, slot in
+                        Button(slot.label) { store.pickSlot(epochDay: day, slot: slot) }
+                            .accessibilityIdentifier("livetv.guide.menu.\(index).\(slotIndex)")
+                    }
+                } label: {
+                    label(choice)
+                }
+                .accessibilityIdentifier("livetv.guide.menu.\(index)")
+            } else {
+                Button { store.pickDay(choice: choice) } label: { label(choice) }
+                    .accessibilityIdentifier("livetv.guide.menu.\(index)")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func label(_ choice: GuideDayChoice) -> some View {
+        #if os(tvOS)
+        if choice.selected {
+            Label(choice.label, systemImage: "checkmark")
+        } else {
+            Text(choice.label)
+        }
+        #else
+        Text(choice.label)
+        #endif
+    }
+}
+
+#if !os(tvOS)
+/// The guide's time navigation in the Live TV screen's header row (iPhone, iPad, the Mac), after the tabs' switch and
+/// drawn as the row's filters are: ◀ two hours back and ▶ two hours on as round glass buttons, between them the day and
+/// the window's start ("Now", "Tomorrow · 6:00 AM") as a filter capsule that opens the day picker (`GuideDayOptions`);
+/// a spinner after them while a later window loads. One piece of the row, so where the row doesn't fit on one line (a
+/// phone) it goes on the next line whole, the switch and the actions staying where they are. Identifiers
+/// `livetv.guide.earlier`, `livetv.guide.day`, `livetv.guide.later`.
+struct GuideHeaderTimeNavigation: View {
+    let state: GuideUiState
+    let store: GuideStore
+
+    var body: some View {
+        HStack(spacing: HeaderMetrics.spacing) {
+            step(.earlier, symbol: "chevron.backward", id: "livetv.guide.earlier")
+            HeaderMenu(capsule: FilterCapsule(text: state.dayChipText)) { GuideDayOptions(store: store) }
+                .fixedSize()
+                .accessibilityLabel(Text(verbatim: state.dayChipText))
+                .accessibilityIdentifier("livetv.guide.day")
+            step(.later, symbol: "chevron.forward", id: "livetv.guide.later")
+            if state.showsReloadOverlay { ProgressView().controlSize(.small) }
+        }
+    }
+
+    /// ◀ or ▶, read as its symbol, as Apple TV's chips are.
+    private func step(_ item: GuideTimeNavItem, symbol: String, id: String) -> some View {
+        Button { store.selectTimeNav(item: item) } label: {
+            FilterCapsule(text: "", symbol: symbol, symbolOnly: true, compact: true).glassLabel()
+        }
+        .glassCapsule()
+        .fixedSize()
+        .accessibilityIdentifier(id)
+    }
+}
+#endif

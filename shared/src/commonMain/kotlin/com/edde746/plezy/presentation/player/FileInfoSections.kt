@@ -8,6 +8,7 @@ import com.edde746.plezy.model.MediaStreamDetails
 import com.edde746.plezy.model.MediaStreamKind
 import com.edde746.plezy.model.MediaVideoRange
 import com.edde746.plezy.format.clockTime
+import com.edde746.plezy.format.formatAudioDescription
 import com.edde746.plezy.presentation.livetv.localDay
 import com.edde746.plezy.presentation.livetv.localUtcOffsetSeconds
 import com.edde746.plezy.presentation.livetv.localizedDate
@@ -114,7 +115,7 @@ object FileInfoSections {
                     heading = if (count > 1) T.fileInfo.versionCounter((index + 1).toString(), count.toString()) else null,
                     title = if (count > 1) version.title?.takeIf { it.isNotBlank() } else null,
                     overview = card(FileInfoCardKind.OVERVIEW, T.fileInfo.overview, overview(version)),
-                    files = version.parts.mapIndexed { partIndex, part -> file(part, partIndex, version.parts.size) },
+                    files = version.parts.mapIndexed { partIndex, part -> file(version, part, partIndex, version.parts.size) },
                     attachments = attachments(version),
                     delivery = card(FileInfoCardKind.DELIVERY, T.fileInfo.delivery, delivery(version, use24HourClock, utcOffset)),
                 )
@@ -190,16 +191,21 @@ object FileInfoSections {
         )
     }
 
-    private fun file(part: MediaFilePart, index: Int, count: Int): FileInfoFile {
+    private fun file(version: MediaFileVersion, part: MediaFilePart, index: Int, count: Int): FileInfoFile {
         val text = T.fileInfo
+        // A version's only file has the version's size, container and duration, which its overview already shows.
+        fun shown(value: String?, overview: String?) = count == 1 && value != null && value.equals(overview, ignoreCase = true)
+        val size = part.fileSizeFormatted?.takeUnless { shown(it, version.totalFileSizeFormatted) }
+        val container = part.container?.uppercase()?.takeUnless { shown(it, version.container) }
+        val duration = part.durationFormatted?.takeUnless { shown(it, version.durationFormatted) }
         val fields = listOfNotNull(
             // Presence first: a missing file is the answer the sheet was opened for.
             flag(text.filePresent, part.exists),
             flag(text.fileReadable, part.accessible),
             field(text.fileName, part.fileName),
-            field(text.size, part.fileSizeFormatted),
-            field(text.container, part.container?.uppercase()),
-            field(text.duration, part.durationFormatted),
+            field(text.size, size),
+            field(text.container, container),
+            field(text.duration, duration),
             flag(text.optimizedForStreaming, part.optimizedForStreaming),
             flag(text.has64bitOffsets, part.has64bitOffsets),
             flag(text.previewThumbnails, part.hasThumbnail),
@@ -230,7 +236,8 @@ object FileInfoSections {
             kind,
             if (numbered) "$name ${stream.ordinal}" else name,
             fields,
-            subtitle = stream.headline,
+            // An audio stream reads as it does everywhere else ("AAC · Stereo"), not as the server's display title.
+            subtitle = (if (kind == FileInfoCardKind.AUDIO) formatAudioDescription(stream.codec, stream.channels, stream.profile) else null) ?: stream.headline,
             chips = flags(stream),
         )
     }

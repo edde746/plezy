@@ -13,6 +13,7 @@ import com.edde746.plezy.presentation.navigation.TopLevelDestination.DOWNLOADS
 import com.edde746.plezy.presentation.navigation.TopLevelDestination.EXPLORE
 import com.edde746.plezy.presentation.navigation.TopLevelDestination.HOME
 import com.edde746.plezy.presentation.navigation.TopLevelDestination.LIBRARIES
+import com.edde746.plezy.presentation.navigation.TopLevelDestination.LIVE_TV
 import com.edde746.plezy.presentation.navigation.TopLevelDestination.SEARCH
 import com.edde746.plezy.presentation.navigation.TopLevelDestination.SETTINGS
 import com.edde746.plezy.presentation.settings.SettingsPageId
@@ -30,8 +31,8 @@ class NavigationHighlightTest {
     fun everyScreenBelongsToItsDestinationOrToNone() {
         val owners: Map<Route, TopLevelDestination?> = mapOf(
             Route.Home to HOME,
-            Route.LiveTv to HOME,
-            Route.LiveTvShowSchedule("News", "server_1") to HOME,
+            Route.LiveTv to LIVE_TV,
+            Route.LiveTvShowSchedule("News", "server_1") to LIVE_TV,
             Route.HubDetail("hub", "Recently Added") to HOME,
             Route.Libraries to LIBRARIES,
             Route.Downloads to DOWNLOADS,
@@ -84,7 +85,7 @@ class NavigationHighlightTest {
         assertEquals(LIBRARIES, TopLevelDestination.highlightedIn(listOf(Route.Home, Route.MusicArtist("server_1", "5")), all))
         assertEquals(SETTINGS, TopLevelDestination.highlightedIn(listOf(Route.Home, Route.ProfilePicker(required = false)), all))
         assertEquals(EXPLORE, TopLevelDestination.highlightedIn(listOf(Route.Search, Route.CatalogDetail(catalogItem)), all))
-        assertEquals(HOME, TopLevelDestination.highlightedIn(listOf(Route.Home, Route.LiveTv), all))
+        assertEquals(LIVE_TV, TopLevelDestination.highlightedIn(listOf(Route.LiveTv, Route.LiveTvShowSchedule("News", "server_1")), all))
         assertEquals(SEARCH, TopLevelDestination.highlightedIn(listOf(Route.Search), all))
     }
 

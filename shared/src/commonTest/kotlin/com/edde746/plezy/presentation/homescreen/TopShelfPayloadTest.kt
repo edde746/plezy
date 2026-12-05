@@ -30,7 +30,7 @@ class TopShelfPayloadTest {
         assertEquals("Continue Watching", payload["sectionTitle"]!!.jsonPrimitive.content)
         val (first, second) = payload["items"]!!.jsonArray.map { it.jsonObject }
         assertEquals("plezy_srv_ep1", first["id"]!!.jsonPrimitive.content)
-        assertEquals("S2 E5 - The Long Con", first["title"]!!.jsonPrimitive.content)
+        assertEquals("S2 E5 · The Long Con", first["title"]!!.jsonPrimitive.content)
         assertEquals(0.25, first["progress"]!!.jsonPrimitive.content.toDouble())
         assertEquals("0123abcd.art", first["imageFile"]!!.jsonPrimitive.content)
         assertEquals("plezy://play?content_id=plezy_srv_ep1", first["playUrl"]!!.jsonPrimitive.content)
@@ -55,9 +55,9 @@ class TopShelfPayloadTest {
 
     @Test
     fun theLabelNamesTheEpisodeAsFarAsItsNumbersGo() {
-        assertEquals("S2 E5 - The Long Con", TopShelfPayload.label(episode))
-        assertEquals("E7 - Jupiter Jazz", TopShelfPayload.label(item("c", MediaKind.EPISODE, "Bebop", episodeTitle = "Jupiter Jazz", episode = 7)))
-        assertEquals("Bebop - Jupiter Jazz", TopShelfPayload.label(item("c", MediaKind.EPISODE, "Bebop", episodeTitle = "Jupiter Jazz")))
+        assertEquals("S2 E5 · The Long Con", TopShelfPayload.label(episode))
+        assertEquals("E7 · Jupiter Jazz", TopShelfPayload.label(item("c", MediaKind.EPISODE, "Bebop", episodeTitle = "Jupiter Jazz", episode = 7)))
+        assertEquals("Bebop · Jupiter Jazz", TopShelfPayload.label(item("c", MediaKind.EPISODE, "Bebop", episodeTitle = "Jupiter Jazz")))
         assertEquals("Heat", TopShelfPayload.label(movie))
     }
 

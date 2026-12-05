@@ -2,12 +2,12 @@ import SwiftUI
 import PlezyKit
 
 /// The inline scores row (a detail page's scores, a spotlight's): one badge per score in order, each its source's logo
-/// `iconSize` tall in the logo's own aspect, or a star (people for the audience) without one, then the value `iconGap`
+/// `iconSize` tall in the logo's own aspect, or a star (a thumbs-up for the audience) without one, then the value `iconGap`
 /// after it; `entryGap` between badges, wrapping onto more lines, or with `oneLine` on one line, the badges that don't
 /// fit left out. `ratings` are an item's own with the trackers' community scores merged in. Brand
 /// logos keep their colours; tracker marks, the generic icons and the values draw in the foreground style. Sizes are in
 /// the shared layouts' units, following Dynamic Type. One element for VoiceOver, read "<source> <value>, …"
-/// (`ratingsSemanticLabel`); each badge's tooltip (pointer hover) reads its own score the same way (the people icon's:
+/// (`ratingsSemanticLabel`); each badge's tooltip (pointer hover) reads its own score the same way (the thumbs-up's:
 /// "Audience 8"). Nothing without scores. Harness names: `ratings.strip`, each badge `ratings.badge.<source>` (`rating`
 /// for an unattributed score).
 struct RatingsStrip: View {
@@ -53,22 +53,35 @@ struct RatingsStrip: View {
     private var size: CGFloat { dimens.unit * scale }
 
     private func badge(_ badge: InlineRatingBadge, rating: MediaRatingSource) -> some View {
-        HStack(spacing: iconGap * size) {
+        RatingBadgeView(badge: badge, font: .system(size: textSize * size, weight: weight), iconSize: iconSize * size, iconGap: iconGap * size)
+            .help(RatingBadgesKt.ratingsSemanticLabel(ratings: [rating]))
+            .accessibilityIdentifier("ratings.badge.\(rating.source.isEmpty ? "rating" : rating.source)")
+    }
+}
+
+/// One score as `RatingsStrip` draws it (a detail's strip, a list row): its source's logo `iconSize` tall, or without
+/// one a star (a thumbs-up for the audience's), then its value in `font`, `iconGap` after it.
+struct RatingBadgeView: View {
+    let badge: InlineRatingBadge
+    let font: Font
+    let iconSize: CGFloat
+    let iconGap: CGFloat
+
+    var body: some View {
+        HStack(spacing: iconGap) {
             if let icon = badge.icon {
-                RatingLogo(icon: icon, height: iconSize * size)
+                RatingLogo(icon: icon, height: iconSize)
             } else {
-                Image(systemName: badge.generic == .people ? "person.2.fill" : "star.fill")
+                Image(systemName: badge.generic == .audience ? "hand.thumbsup.fill" : "star.fill")
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .frame(width: iconSize * size, height: iconSize * size)
+                    .frame(width: iconSize, height: iconSize)
             }
             Text(badge.value)
-                .font(.system(size: textSize * size, weight: weight))
+                .font(font)
                 .monospacedDigit()
         }
         .lineLimit(1)
         .fixedSize()
-        .help(RatingBadgesKt.ratingsSemanticLabel(ratings: [rating]))
-        .accessibilityIdentifier("ratings.badge.\(rating.source.isEmpty ? "rating" : rating.source)")
     }
 }

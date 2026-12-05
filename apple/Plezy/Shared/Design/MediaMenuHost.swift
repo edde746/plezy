@@ -58,9 +58,7 @@ final class MediaMenuModel {
 
     /// `peeked`'s entries (`MediaMenu.peek`), each running through `selectPeeked` under `request` as it is picked.
     func entries(of peeked: ItemMenu, request: @escaping () -> Void) -> [ItemMenuEntry] {
-        peeked.entries.map { entry in
-            ItemMenuEntry(entry) { [menu] id in menu.selectPeeked(request: request, entryId: id) }
-        }
+        peeked.itemEntries { [menu] id in menu.selectPeeked(request: request, entryId: id) }
     }
 }
 
@@ -147,12 +145,14 @@ private struct MediaMenuTrigger: ViewModifier {
 }
 
 private extension View {
-    /// "Show menu" among this element's accessibility actions where `open` is given, opening the menu.
+    /// "Show menu" among this element's accessibility actions where `open` is given, opening the menu. A named action, as
+    /// `viewDetailsAction`'s.
+    @ViewBuilder
     func showMenuAction(_ open: (() -> Void)?) -> some View {
-        accessibilityActions {
-            if let open {
-                Button(T.shared.mediaMenu.showMenu, action: open)
-            }
+        if let open {
+            accessibilityAction(named: T.shared.mediaMenu.showMenu, open)
+        } else {
+            self
         }
     }
 }
@@ -329,9 +329,7 @@ private struct MediaMenuHost: ViewModifier {
             .entriesDialog(
                 open?.title ?? options?.title,
                 isPresented: open != nil || options != nil,
-                entries: open.map { open in
-                    open.entries.map { entry in ItemMenuEntry(entry) { menu.select(entryId: $0) } }
-                } ?? optionEntries(options, menu: menu),
+                entries: open.map { open in open.itemEntries { menu.select(entryId: $0) } } ?? optionEntries(options, menu: menu),
                 probe: open != nil ? "menu" : "menu.option",
                 identity: open != nil ? model.openings : nil,
                 onCancel: { open != nil ? menu.dismiss() : menu.choose(index: nil) }
@@ -658,6 +656,20 @@ extension MenuIcon {
         case .timer: "timer"
         case .arrowUp: "arrow.up"
         case .arrowDown: "arrow.down"
+        case .favorite: "heart"
+        }
+    }
+}
+
+extension ItemMenu {
+    /// The menu's entries (`ItemMenuEntry(_:select:)`), a divider before each of its groups but the first.
+    func itemEntries(select: @escaping (String) -> Void) -> [ItemMenuEntry] {
+        groups.enumerated().flatMap { index, group in
+            group.enumerated().map { position, entry in
+                var item = ItemMenuEntry(entry, select: select)
+                item.dividerBefore = index > 0 && position == 0
+                return item
+            }
         }
     }
 }
@@ -665,7 +677,7 @@ extension MenuIcon {
 extension ItemMenuEntry {
     /// The shared menu's `entry` (`menu.<entry id>`), with its submenu where it has one; a pick runs `select` with the
     /// id of the entry picked. `choice`: the entry is one of its submenu's choices (one of them selected), checked when
-    /// it is the one in effect.
+    /// it is the one in effect. Any other entry selected (a switch that is on: Favorite) shows checked too.
     init(_ entry: MenuEntry, select: @escaping (String) -> Void, choice: Bool = false) {
         let choices = entry.children.contains { $0.selected }
         self.init(
@@ -673,7 +685,7 @@ extension ItemMenuEntry {
             systemImage: entry.icon?.systemImage,
             id: "menu.\(entry.id)",
             destructive: entry.destructive,
-            selected: choice ? entry.selected : nil,
+            selected: choice || entry.selected ? entry.selected : nil,
             submenu: entry.children.map { ItemMenuEntry($0, select: select, choice: choices) }
         ) { select(entry.id) }
     }
@@ -683,7 +695,7 @@ extension ItemMenuEntry {
         let action = action
         return ItemMenuEntry(
             label: label, systemImage: systemImage, id: id, destructive: destructive, selected: selected,
-            submenu: submenu.map { $0.wrapped(wrap) }
+            submenu: submenu.map { $0.wrapped(wrap) }, dividerBefore: dividerBefore
         ) { wrap(action) }
     }
 

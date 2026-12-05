@@ -5,10 +5,13 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.EpisodePosterMode
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.MediaRatingSource
 import com.edde746.plezy.model.MediaPlaylist
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.navigation.Route
+import com.edde746.plezy.presentation.ratings.GenericRatingIcon
+import com.edde746.plezy.presentation.ratings.InlineRatingBadge
 import com.edde746.plezy.strings.T
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -76,10 +79,18 @@ class MediaCardContentTest {
         val movie = item(MediaKind.MOVIE) {
             copy(contentRating = "PG-13", year = 2006, editionTitle = "Director's Cut", durationMs = 7_800_000, rating = 7.7, studio = "Studio")
         }
-        assertEquals("PG-13 • 2006 • Director's Cut • 2 h 10 min • 7.7★ • Studio", movie.toCardUi(backend).listMetadata)
+        assertEquals("PG-13 • 2006 • Director's Cut • 2 h 10 min • Studio", movie.toCardUi(backend).listMetadata)
+        assertEquals(InlineRatingBadge(null, GenericRatingIcon.STAR, "7.7"), movie.toCardUi(backend).listRating, "an unattributed score is a star")
         val collection = item(MediaKind.COLLECTION) { copy(childCount = 4, year = 2006) }
         assertEquals(T.playlists.itemCount("4"), collection.toCardUi(backend).listMetadata)
         assertNull(item(MediaKind.SHOW).toCardUi(backend).listMetadata)
+    }
+
+    @Test
+    fun `a list row draws its headline score as the detail does`() {
+        val movie = item(MediaKind.MOVIE) { copy(rating = 8.0, ratings = listOf(MediaRatingSource("audience", 8.0), MediaRatingSource("imdb", 7.4))) }
+        assertEquals(InlineRatingBadge(null, GenericRatingIcon.AUDIENCE, "8"), movie.toCardUi(backend).listRating)
+        assertNull(item(MediaKind.MOVIE).toCardUi(backend).listRating)
     }
 
     @Test

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.edde746.plezy.input.InputEvent
+import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.TouchPhase
 import com.edde746.plezy.model.FormFactor
 import kotlin.test.Test
@@ -82,5 +83,32 @@ class PlayerTouchTest {
         }
         assertEquals(listOf(0.8f), events.filterIsInstance<InputEvent.Click>().map { it.x })
         assertEquals(emptyList(), events.filterIsInstance<InputEvent.Touch>())
+    }
+
+    /**
+     * A finger on Play/Pause holds the controls (`PointerDown`) from the moment it goes down, so their timer can't take
+     * the button away under it, and lets them go as it lifts, the tap pausing.
+     */
+    @Test
+    fun aFingerOnAControlHoldsTheControlsUntilItLiftsAndTheTapActs() {
+        val events = mutableListOf<InputEvent>()
+        val commands = mutableListOf<PlayerCommand>()
+        val presses = { events.filter { it is InputEvent.PointerDown || it is InputEvent.PointerUp }.map { it::class } }
+        runComposeUiTest {
+            val probe = PlayerProbe()
+            player(FormFactor.HANDHELD, probe = probe, onCommand = { commands += it }, onInput = { events += it; false }) {
+                testPlayerState()
+            }
+            waitForIdle()
+            val button = probe.bounds.getValue("player.playPause").center
+            onRoot().performTouchInput { down(button) }
+            waitForIdle()
+            assertEquals(listOf(InputEvent.PointerDown::class), presses(), "held as the finger goes down")
+            assertEquals(emptyList(), commands, "nothing acts before the finger lifts")
+            onRoot().performTouchInput { up() }
+            waitForIdle()
+        }
+        assertEquals(listOf(InputEvent.PointerDown::class, InputEvent.PointerUp::class), presses(), "let go as it lifts")
+        assertEquals(listOf<PlayerCommand>(PlayerCommand.TogglePause), commands)
     }
 }

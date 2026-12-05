@@ -5,6 +5,14 @@ import com.edde746.plezy.presentation.browse.PlaceholderKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -74,7 +82,6 @@ import com.edde746.plezy.presentation.detail.InfoRowUi
 import com.edde746.plezy.presentation.detail.MediaDetailStore
 import com.edde746.plezy.presentation.detail.MediaDetailUiState
 import com.edde746.plezy.presentation.detail.SectionLoad
-import com.edde746.plezy.presentation.ratings.GenericRatingIcon
 import com.edde746.plezy.presentation.ratings.inlineRatingBadges
 import com.edde746.plezy.presentation.ratings.ratingsSemanticLabel
 import com.edde746.plezy.model.MediaItem
@@ -91,6 +98,7 @@ import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.components.PlezyIconButton
 import com.edde746.plezy.ui.components.PlezySurface
 import com.edde746.plezy.ui.components.PosterCard
+import com.edde746.plezy.ui.components.rowCardWidth
 import com.edde746.plezy.ui.components.ShelfRow
 import com.edde746.plezy.ui.components.menuGestures
 import com.edde746.plezy.ui.components.overlayOpener
@@ -104,8 +112,7 @@ import com.edde746.plezy.ui.image.LogoRecolour
 import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.menu.anchorsMenus
 import com.edde746.plezy.ui.probe.layoutProbe
-import com.edde746.plezy.ui.ratings.RatingGlyphs
-import com.edde746.plezy.ui.ratings.RatingLogo
+import com.edde746.plezy.ui.ratings.RatingBadge
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.browse.MediaCardUi
 import com.edde746.plezy.ui.theme.LocalAppearance
@@ -182,8 +189,8 @@ private const val META_SEPARATOR = " · "
 private const val MAX_GENRES = 3
 
 /**
- * The ratings row under the metadata line: each score after its source's mark (a star, people for an audience score,
- * without one), drawn plain in the store's order, wrapping onto more lines where the window is too narrow for one;
+ * The ratings row under the metadata line: each score as its [RatingBadge], drawn plain in the store's order, wrapping
+ * onto more lines where the window is too narrow for one;
  * one element for screen readers. Harness name `ratings.strip`.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -205,17 +212,7 @@ internal fun RatingsRow(hero: DetailHeroUi, centred: Boolean, tv: Boolean = fals
             verticalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            for (badge in badges) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val icon = badge.icon
-                    if (icon != null) {
-                        RatingLogo(icon, Modifier.size(mark * icon.aspect.toFloat(), mark), tint = PlezyColors.Text)
-                    } else {
-                        Icon(if (badge.generic == GenericRatingIcon.PEOPLE) RatingGlyphs.People else PlezyIcons.Star, null, Modifier.size(mark), tint = PlezyColors.Text)
-                    }
-                    Text(badge.value, style = text, color = PlezyColors.Text, maxLines = 1)
-                }
-            }
+            for (badge in badges) RatingBadge(badge, mark, text, PlezyColors.Text)
         }
     }
 }
@@ -269,12 +266,30 @@ internal fun PlaySplitButton(actions: DetailActionsUi, store: MediaDetailStore, 
     }
 }
 
-/** The start and the end of Play's split capsule ([PlaySplitButton]). */
-private val SplitStart = RoundedCornerShape(topStartPercent = 50, bottomStartPercent = 50)
-private val SplitEnd = RoundedCornerShape(topEndPercent = 50, bottomEndPercent = 50)
+/** The start of Play's split capsule ([PlaySplitButton]); its end ([SplitEnd]) is [VersionsButton]'s. */
+private val SplitStart = CapsuleEnd(start = true)
+
+/** The end of Play's split capsule: [VersionsButton]'s. */
+private val SplitEnd = CapsuleEnd(start = false)
 
 /**
- * Play's chevron, the end of Play's split capsule ([PlaySplitButton]), narrower than the row's circles, a hairline at
+ * One end of a capsule, its two corners half the drawn height, so both ends of a split capsule round alike whatever
+ * each half's width. A [RoundedCornerShape] can't: it scales its corners down to fit the shape's narrower side, which
+ * on the chevron, narrower than it is tall, is its width.
+ */
+private class CapsuleEnd(private val start: Boolean) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val round = CornerRadius(size.height / 2)
+        val roundsLeft = start == (layoutDirection == LayoutDirection.Ltr)
+        val left = if (roundsLeft) round else CornerRadius.Zero
+        val right = if (roundsLeft) CornerRadius.Zero else round
+        return Outline.Rounded(RoundRect(Rect(Offset.Zero, size), topLeft = left, topRight = right, bottomRight = right, bottomLeft = left))
+    }
+}
+
+/**
+ * Play's chevron, the end of Play's split capsule ([PlaySplitButton]), narrower than the row's circles but its end as
+ * round as Play's start (half the height), a hairline at
  * its start: a menu of the item's versions where it has several, the one Play plays
  * checked, then where the server transcodes the Quality submenu, the quality Play plays at checked (with one version,
  * its qualities are the menu); a pick plays it. Shown where [DetailActionsUi.versions] or [DetailActionsUi.qualities]
@@ -370,26 +385,27 @@ internal fun ActionButton(action: DetailAction, state: MediaDetailUiState, inten
     val store = intents.store
     when (action) {
         DetailAction.TRAILER ->
-            PlezyIconButton(PlezyIcons.Trailer, T.tooltips.playTrailer, store::playTrailer, modifier.layoutProbe("detail.trailer"), style = IconButtonStyle.OVER_PICTURE)
+            PlezyIconButton(PlezyIcons.Trailer, T.tooltips.playTrailer, store::playTrailer, modifier.layoutProbe("detail.trailer"), style = IconButtonStyle.TONAL)
         DetailAction.SHUFFLE ->
-            PlezyIconButton(PlezyIcons.Shuffle, T.tooltips.shufflePlay, store::shuffle, modifier.layoutProbe("detail.shuffle"), style = IconButtonStyle.OVER_PICTURE)
+            PlezyIconButton(PlezyIcons.Shuffle, T.tooltips.shufflePlay, store::shuffle, modifier.layoutProbe("detail.shuffle"), style = IconButtonStyle.TONAL)
         DetailAction.DOWNLOAD -> state.download?.let { DetailDownloadButton(it, store::pressDownload, modifier.anchorsMenus().layoutProbe("detail.download"), overPicture = true) }
         DetailAction.WATCHED -> PlezyIconButton(
             if (state.actions.watched) PlezyIcons.CheckCircle else watchedIcon(watched = false),
             if (state.actions.watched) T.tooltips.markAsUnwatched else T.tooltips.markAsWatched,
             store::toggleWatched,
             modifier.layoutProbe("detail.watched"),
-            style = IconButtonStyle.OVER_PICTURE,
+            style = IconButtonStyle.TONAL,
             selected = state.actions.watched,
         )
         DetailAction.WATCHLIST -> intents.watchlist?.let { DetailWatchlistButton(it, modifier) }
     }
 }
 
-/** ⋮: the item's media menu (online only), without the entries of the buttons the row shows ([onRow]). Harness name `detail.more`. */
+/** ⋮: the item's media menu (online only), without the entries of the buttons the row shows ([onRow]), opening at ⋮
+ * rather than at the click's point ([anchorsMenus]). Harness name `detail.more`. */
 @Composable
 internal fun MoreButton(intents: DetailIntents, onRow: Set<RowAction>, modifier: Modifier = Modifier) {
-    PlezyIconButton(PlezyIcons.MoreVert, T.common.options, { intents.openMenu(onRow) }, modifier.overlayOpener().layoutProbe("detail.more"), style = IconButtonStyle.OVER_PICTURE)
+    PlezyIconButton(PlezyIcons.MoreVert, T.common.options, { intents.openMenu(onRow) }, modifier.overlayOpener().anchorsMenus().layoutProbe("detail.more"), style = IconButtonStyle.TONAL)
 }
 
 /**
@@ -488,7 +504,7 @@ private val StopInset = PaddingValues(horizontal = StopInsetSide, vertical = 8.d
 @Composable
 internal fun CastShelf(cast: List<CastUi>, focus: FocusMemory, intents: DetailIntents, modifier: Modifier = Modifier) {
     if (cast.isEmpty()) return
-    val width = LocalPlezyDimens.current.cardWidth(CardShape.POSTER) * 0.8f
+    val width = rowCardWidth(CardShape.POSTER) * 0.8f
     ShelfRow(T.discover.cast, cast.indices.toList(), key = { it }, modifier = modifier.layoutProbe("detail.cast", reportsFocus = false)) { _, index ->
         val member = cast[index]
         val target = intents.store.castRoute(index)
@@ -563,8 +579,8 @@ internal fun ExtrasShelf(extras: List<MediaCardUi>, focus: FocusMemory, intents:
 /**
  * An episode row of the detail's list ([EpisodeListRow]): its thumbnail (progress, a check once watched, blurred while
  * a spoiler), "4. Title", the metadata line, its download's state and two lines of summary, then its ⋮. A click plays
- * it; its menu (a long press, a right click, the Menu key, its ⋮) is the episode's media menu, offline too. The on-deck
- * episode keeps a faint tint. Harness names `detail.episode.<id>` with its `.menu`.
+ * it; its menu (a long press, a right click, the Menu key, its ⋮) is the episode's media menu, offline too. Every row
+ * rests alike, the on-deck one too (Play names it). Harness names `detail.episode.<id>` with its `.menu`.
  */
 @Composable
 internal fun EpisodeRow(row: EpisodeRowUi, focus: FocusMemory, intents: DetailIntents, thumbnailWidth: Dp, modifier: Modifier = Modifier) {
@@ -582,7 +598,6 @@ internal fun EpisodeRow(row: EpisodeRowUi, focus: FocusMemory, intents: DetailIn
             .rememberFocus(focus, episodeFocusKey(row.id))
             .menuGestures(openMenu)
             .layoutProbe(probe),
-        highlighted = row.onDeck,
         onLongClick = openMenu,
         trailing = {
             PlezyIconButton(PlezyIcons.MoreVert, T.common.options, openMenu, Modifier.overlayOpener().layoutProbe("$probe.menu"), style = IconButtonStyle.PLAIN, size = 32.dp)

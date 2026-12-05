@@ -199,6 +199,10 @@ private struct SettingsRowsContent: View {
     #if os(iOS)
     /// iPad: the hub names itself at the top of its column, its bar empty (`settingsTitleInContent`).
     @Environment(\.settingsTitleInContent) private var titleInContent
+    #elseif os(macOS)
+    /// The Mac: the hub names itself at the top of its form, as iPad's does: the window's toolbar band over a
+    /// destination holds no title.
+    private var titleInContent: Bool { true }
     #endif
 
     var body: some View {
@@ -218,7 +222,7 @@ private struct SettingsRowsContent: View {
                 }
             } else {
                 Form {
-                    #if os(iOS)
+                    #if os(iOS) || os(macOS)
                     if page == .hub, titleInContent {
                         Section {} header: {
                             Text(state.title)

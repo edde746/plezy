@@ -49,7 +49,11 @@ struct BrowseTab: View {
                     EmptyStateView(message: T.shared.libraries.thisLibraryIsEmpty, systemImage: "folder")
                 } else {
                     LibraryPagedGrid(
-                        app: app, total: Int(current.total), card: { current.card(index: Int32($0)) }, shape: current.shape,
+                        app: app, total: Int(current.total), card: { current.card(index: Int32($0)) },
+                        cardsToken: current,
+                        sameCards: { ($0 as? BrowseUiState).map { current.hasSameCards(other: $0) } ?? false },
+                        forEachCard: { visit in current.forEachCard { index, card in visit(index.intValue, card) } },
+                        shape: current.shape,
                         caption: !(app.appearance.state.tv && app.appearance.state.tvFullCardLayout) || current.captionsAlways,
                         jump: jump, jumps: browse, claimsFocus: !indexFocused, focusRequest: gridFocusRequest,
                         trailingRoom: index ? AlphabetIndex.room(side: sides.trailing) : 0,
@@ -128,7 +132,11 @@ struct PagedTab<Item: AnyObject>: View {
             case .empty: EmptyStateView(message: empty, systemImage: "rectangle.stack")
             default:
                 LibraryPagedGrid(
-                    app: app, total: Int(current.total), card: { current.card(index: Int32($0)) }, shape: current.shape,
+                    app: app, total: Int(current.total), card: { current.card(index: Int32($0)) },
+                    cardsToken: current,
+                    sameCards: { ($0 as? PagedGridUiState).map { current.hasSameCards(other: $0) } ?? false },
+                    forEachCard: { visit in current.forEachCard { index, card in visit(index.intValue, card) } },
+                    shape: current.shape,
                     caption: !(app.appearance.state.tv && app.appearance.state.tvFullCardLayout) || current.shape == .square,
                     onMissing: { tab.ensureIndexLoaded(index: Int32($0)) },
                     onOpen: { store.open(cardId: $0.id) },
@@ -162,6 +170,9 @@ struct LibraryPagedGrid: View {
     let app: AppModel
     let total: Int
     let card: (Int) -> MediaCardUi?
+    let cardsToken: AnyObject
+    let sameCards: (AnyObject) -> Bool
+    let forEachCard: (@escaping (Int, MediaCardUi) -> Void) -> Void
     let shape: CardShape_
     var caption = true
     var jump: GridJump?
@@ -222,7 +233,8 @@ struct LibraryPagedGrid: View {
                 }
                 if list || height > 0 {
                     CardCollection(
-                        model: collection, total: total, card: card, shape: shape, caption: caption, list: list,
+                        model: collection, total: total, card: card, cardsToken: cardsToken, sameCards: sameCards,
+                        forEachCard: forEachCard, shape: shape, caption: caption, list: list,
                         density: appearance.libraryDensity, cells: layout, cardHeight: height,
                         margins: EdgeInsets(top: dimens.focusRoom + 4, leading: sides.leading, bottom: dimens.focusRoom + 4, trailing: sides.trailing - trailingRoom),
                         safeArea: proxy.safeAreaInsets, active: active, tv: appearance.tv, visualEffects: appearance.visualEffects,
@@ -452,7 +464,7 @@ private extension View {
 /// - tvOS: each letter takes focus (a white surface under it, as a panel's rows; the screen has room for every letter):
 ///   Up and Down jump 150 ms after the last move, Select at once; Left and the remote's Menu go back to the grid
 ///   (`onLeave`).
-private struct AlphabetIndex: View {
+struct AlphabetIndex: View {
     let letters: [String]
     let current: String?
     /// The rows for a number of rows, where every letter doesn't get one.
@@ -485,7 +497,7 @@ private struct AlphabetIndex: View {
         let pinned: String?
     }
 
-    private static let width: CGFloat = {
+    static let width: CGFloat = {
         #if os(tvOS)
         48
         #else
@@ -518,24 +530,39 @@ private struct AlphabetIndex: View {
         #endif
     }()
 
-    /// The space after the index: it sits in the middle of the trailing margin (the screen's `side` and what lies past
-    /// it) where that has room for it. The Mac: a whole `side` from the window's edge and its rounded corner.
+    /// The space after the index, and between the grid and the index: it sits in the middle of the trailing margin (the
+    /// screen's `side` and what lies past it) where that has room for it, at least `breathing` from the cards and the
+    /// screen's edge where the margin is wider than the index (iPad's 24 pt; the grid gives way); flush in a narrower one
+    /// (iPhone's 16 pt). The Mac: a whole `side` from the window's edge and its rounded corner.
     static func gap(side: CGFloat) -> CGFloat {
         #if os(macOS)
         side
         #else
-        max((side + outside - width) / 2, 0)
+        let even = (side + outside - width) / 2
+        return even > 0 ? max(even, breathing) : 0
         #endif
     }
 
-    /// What the index and the space after it take of the grid's trailing `side`, which the grid counts its columns on;
-    /// less than none where the index sits past it (tvOS), the grid's frame then reaching past its side. The Mac: none,
-    /// the index sitting past the grid's own side.
+    /// The least space either side of the index where it has a margin of its own (`gap`).
+    private static let breathing: CGFloat = 8
+
+    #if os(macOS)
+    /// The Mac's lane past a grid's side for the index and the space after it: a page's rows count on the content
+    /// width less it (`RouteStack`), so their cards are those of a grid beside the index.
+    static func lane(side: CGFloat) -> CGFloat {
+        width + gap(side: side)
+    }
+    #endif
+
+    /// What the index and the space after it take of the grid's trailing `side`, which the grid counts its columns on,
+    /// so its cards are a row's (`Dimens.rows`); less than none where the index sits past it (tvOS), the grid's frame
+    /// then reaching past its side. The Mac: none, the index sitting past the grid's own side, in its `lane`.
     static func room(side: CGFloat) -> CGFloat {
         #if os(macOS)
         0
         #else
-        min(width + gap(side: side), side + outside) - outside
+        // The grid keeps `gap` of its side before the index.
+        side - gap(side: side)
         #endif
     }
 
@@ -843,7 +870,7 @@ struct GenresTab: View {
             case .empty: EmptyStateView(message: T.shared.libraries.noGenres, systemImage: "theatermasks")
             default:
                 let width = proxy.size.width - sides.horizontal
-                let minimum = dimens.cardWidth(.wide) * 1.2
+                let minimum = dimens.posterWidth * 1.9 * 1.2
                 let columns = max(2, Int((width + dimens.gutter) / (minimum + dimens.gutter)))
                 let genres = current.items.compactMap { $0 as? GenreTileUi }
                 ScrollView(.vertical) {

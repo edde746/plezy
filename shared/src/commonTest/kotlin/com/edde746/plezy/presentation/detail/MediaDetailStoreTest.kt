@@ -233,7 +233,7 @@ class MediaDetailStoreTest {
         scriptShow(watched = 1)
         val store = store("show")
         runCurrent()
-        assertEquals("S1E2", store.state.value.actions.playLabel)
+        assertEquals("S1 E2", store.state.value.actions.playLabel)
         assertTrue(store.state.value.episodes!!.rows.single { it.onDeck }.id == "s1e2")
         store.play()
         assertEquals("s1e2", (plays.single() as PlayRequest.Item).itemId)
@@ -338,7 +338,7 @@ class MediaDetailStoreTest {
         val store = store("m")
         runCurrent()
 
-        val offered = PlayerStates.offeredQualities(1200, 480, TranscodeQualityPreset.ORIGINAL)
+        val offered = PlayerStates.offeredQualities(1200, TranscodeQualityPreset.ORIGINAL)
         assertEquals(offered.map { it.label }, store.state.value.actions.qualities)
         assertTrue(offered.size < TranscodeQualityPreset.displayOrder.size)
         store.playQuality(1)
@@ -553,7 +553,7 @@ class MediaDetailStoreTest {
         assertEquals("s1e2", store.state.value.tracks?.audio)
         assertFalse(store.state.value.tracksLoading)
         store.focusEpisode("s1e3")
-        assertEquals("S1E3", store.state.value.actions.playLabel)
+        assertEquals("S1 E3", store.state.value.actions.playLabel)
         assertEquals("s1e3", store.state.value.hero!!.episodeTitle)
         assertTrue(store.state.value.tracksLoading)
         advanceTimeBy(349)
@@ -1242,18 +1242,18 @@ class MediaDetailStoreTest {
         }
         val store = store("show")
         runCurrent()
-        assertEquals("S1E1", store.state.value.actions.playLabel)
+        assertEquals("S1 E1", store.state.value.actions.playLabel)
 
         // It crosses into watched as it plays; its last report, once watched, brings no event.
         playing.value = first.globalKey
         notifier.notifyWatched(first)
         runCurrent()
-        assertEquals("S1E1", store.state.value.actions.playLabel, "the server still had it on deck")
+        assertEquals("S1 E1", store.state.value.actions.playLabel, "the server still had it on deck")
 
         serverOnDeck = second
         playing.value = null
         runCurrent()
-        assertEquals("S1E2", store.state.value.actions.playLabel)
+        assertEquals("S1 E2", store.state.value.actions.playLabel)
         assertTrue(store.state.value.episodes!!.rows.single { it.onDeck }.id == "s1e2")
     }
 

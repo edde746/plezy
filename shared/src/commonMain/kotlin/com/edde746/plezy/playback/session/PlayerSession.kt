@@ -178,14 +178,14 @@ data class VersionOption(val label: String, val detail: String? = null)
 
 /**
  * The quality column (the presets of `PlayerStates.qualities`): [selected] the one playing; [sourceBitrateKbps] labels
- * the original; [sourceDurationMs] sizes each row; [sourceHeightPx] with the bitrate drops the
- * presets the source already fits under.
+ * the original and, with the file's average ([sourceSizeBytes] over [sourceDurationMs]), drops the transcodes at or
+ * above the source's; [sourceDurationMs] sizes each row, capped at [sourceSizeBytes], the original's file.
  */
 data class QualityChoice(
     val selected: TranscodeQualityPreset,
     val sourceBitrateKbps: Int? = null,
     val sourceDurationMs: Long? = null,
-    val sourceHeightPx: Int? = null,
+    val sourceSizeBytes: Long? = null,
 )
 
 /** One of the server's tracks of the source ([SessionInfo.sourceAudio]): its server [id], its [label] and [detail]. */

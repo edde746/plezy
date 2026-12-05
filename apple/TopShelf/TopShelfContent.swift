@@ -49,8 +49,16 @@ struct TopShelfContent: Decodable, Equatable {
         return try decoder.decode(TopShelfContent.self, from: data)
     }
 
-    /// The App Group's folder of every owner's posters.
+    /// The App Group's folder of every owner's posters, under the container's `Library/Caches`: on a device tvOS lets an
+    /// app write nowhere else in its containers. The system may purge it: a missing poster shows no image until the
+    /// app's next write downloads it again.
     static func artworkRoot() -> URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
+            .appendingPathComponent("Library/Caches/SystemShelfArtwork", isDirectory: true)
+    }
+
+    /// Where earlier builds kept the posters, at the container's top level, which a device refuses to write.
+    static func legacyArtworkRoot() -> URL? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
             .appendingPathComponent("SystemShelfArtwork", isDirectory: true)
     }

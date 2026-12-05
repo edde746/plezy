@@ -42,10 +42,10 @@ final class HomeLibrariesTests: PlezyUITestCase {
         // Lets the shelves' artwork load before the shot; nothing signals it.
         sleep(3)
         shot("home shelves")
-        // Down from Continue Watching reaches the shortcuts' first chip (Live TV, else Watch Together), Up goes
-        // back; Up again reaches the tab bar.
+        // Down from Continue Watching reaches the shortcuts' first chip (Watch Together), Up goes back; Up again
+        // reaches the tab bar.
         XCUIRemote.shared.press(.down)
-        let firstChip = element("home.liveTv").exists ? "home.liveTv" : "home.watchTogether"
+        let firstChip = "home.watchTogether"
         if !waitUntil(3, { focused(prefix: firstChip) }) { fail("Down from Continue Watching doesn't land on the first shortcut") }
         shot("home shortcuts")
         requireShortcutOrder()
@@ -197,8 +197,8 @@ final class HomeLibrariesTests: PlezyUITestCase {
     /// the 3 s the chip row waits for it), timed by the proxy, so a slow snapshot of the app doesn't keep the answer back
     /// longer, and holds Continue Watching's for the samples' first 3 s. The samples start once Home asks for Continue
     /// Watching: the launch opens Home before it signs in, and the sign-in starts the screens anew. From the first frame
-    /// each shows on, the chip row, its Watch Together chip (after Live TV's), Continue Watching's row (its loading shelf,
-    /// then its cards) and the shelves under the chips keep their places as Live TV, the libraries and Continue Watching
+    /// each shows on, the chip row, its Watch Together chip, Continue Watching's row (its loading shelf, then its cards)
+    /// and the shelves under the chips keep their places as Live TV's destination, the libraries and Continue Watching
     /// arrive. A burst of shots is kept.
     func testHomeHoldsItsPlacesAsItLoads() throws {
         let spec = try server()
@@ -240,12 +240,11 @@ final class HomeLibrariesTests: PlezyUITestCase {
         }
         sample(for: 3)
         proxy.release(path: nextUp)
-        // Until Live TV's chip and Continue Watching's cards are in, then 2 s more.
-        sample(for: 0) { Self.holds($0, "home.liveTv") && Self.holds($0, "hub.continue_watching") }
+        // Until Continue Watching's cards are in, then 2 s more.
+        sample(for: 0) { Self.holds($0, "hub.continue_watching") }
         sample(for: 2)
         shot("home loaded")
         XCTAssertTrue(element("hub.continue_watching").exists, "Continue Watching's cards once its answer is in")
-        XCTAssertTrue(element("home.liveTv").exists, "Live TV's chip once its answer is in")
         // Each place's first frame, then each sample where it stood elsewhere than in the one before.
         var moves: [String] = []
         for (name, seen) in places.sorted(by: { $0.key < $1.key }) {
@@ -261,10 +260,10 @@ final class HomeLibrariesTests: PlezyUITestCase {
         if !moves.isEmpty { XCTFail("moved as Home loaded: \(moves.joined(separator: "; "))") }
     }
 
-    /// Home's chips run left to right as Live TV, Watch Together, the libraries, Downloads, Server Tasks, Refresh (Apple
-    /// TV) and the profile menu, of those that show.
+    /// Home's chips run left to right as Watch Together, the libraries, Server Tasks, Refresh (Apple TV) and the profile
+    /// menu, of those that show.
     private func requireShortcutOrder() {
-        let order = ["home.liveTv", "home.watchTogether", "home.library", "home.downloads", "home.serverTasks", "home.refresh", "home.userMenu"]
+        let order = ["home.watchTogether", "home.library", "home.serverTasks", "home.refresh", "home.userMenu"]
         let chips = element("home.shortcuts").descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'home.'")).allElementsBoundByIndex
             .filter { $0.exists }
@@ -279,17 +278,24 @@ final class HomeLibrariesTests: PlezyUITestCase {
     }
 
     /// The frames of Home's places in `snapshot`: the chip row, its Watch Together chip, Continue Watching's row (its
-    /// loading shelf or its cards) and the first shelf under the chips (the loading shelves or the first hub).
+    /// loading shelf or its cards) and the first shelf under the chips (the loading shelves or the first hub). A shelf's
+    /// top is its own, not its heading's View all link's, whose press area reaches above the heading's line.
     private static func homePlaces(in snapshot: XCUIElementSnapshot) -> [String: CGRect] {
         var found: [String: CGRect] = [:]
+        func shelf(_ element: XCUIElementSnapshot) -> CGRect {
+            let link = { (child: any XCUIElementSnapshot) in child.identifier.hasSuffix(".viewAll") }
+            guard element.children.contains(where: link),
+                  let top = element.children.filter({ !link($0) }).map(\.frame.minY).min(), top > element.frame.minY else { return element.frame }
+            return CGRect(x: element.frame.minX, y: top, width: element.frame.width, height: element.frame.maxY - top)
+        }
         func visit(_ element: XCUIElementSnapshot) {
             let id = element.identifier
             switch id {
             case "home.shortcuts": found["the chip row"] = element.frame
             case "home.watchTogether": found["Watch Together's chip"] = element.frame
-            case "hub.continue_watching", "home.continueWatching.loading": found["Continue Watching"] = element.frame
+            case "hub.continue_watching", "home.continueWatching.loading": found["Continue Watching"] = shelf(element)
             case "browse.loading", _ where Self.isHub(id):
-                if found["the shelves under the chips"] == nil { found["the shelves under the chips"] = element.frame }
+                if found["the shelves under the chips"] == nil { found["the shelves under the chips"] = shelf(element) }
             default:
                 break
             }
@@ -322,7 +328,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
     }
 
     /// View all's Sort sits at the trailing end of its title's row and scrolls away with it and the grid; on
-    /// Apple TV, Up from the grid's top row reaches it.
+    /// Apple TV, Up from the grid's top row reaches it. Recently Added's names its own order, Date Added newest first.
     func testViewAllSortScrollsWithItsTitle() throws {
         try launch("home")
         require("home.screen", timeout: 60, "Home")
@@ -336,6 +342,8 @@ final class HomeLibrariesTests: PlezyUITestCase {
         shot("view all top")
         let title = require("hubDetail.title", "View all's title")
         let sort = require("hubDetail.sort", "View all's sort")
+        // A Mac menu button reads its label as its title.
+        XCTAssertEqual(sort.label.isEmpty ? sort.title : sort.label, "Sort By: Date Added, Descending", "Recently Added's own order")
         XCTAssertGreaterThan(sort.frame.minX, title.frame.maxX, "the sort after the title")
         XCTAssertTrue(sort.frame.minY < title.frame.maxY && sort.frame.maxY > title.frame.minY, "the sort on the title's row")
         let top = sort.frame.minY
@@ -348,7 +356,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
         #elseif os(macOS)
         element("hubDetail").scroll(byDeltaX: 0, deltaY: -600)
         #else
-        app.swipeUp()
+        app.windows.firstMatch.swipeUp()
         #endif
         _ = waitUntil(5) { !sort.exists || sort.frame.maxY < top }
         shot("view all scrolled")
@@ -425,11 +433,16 @@ final class HomeLibrariesTests: PlezyUITestCase {
     }
     #endif
 
-    /// Opens a hub's View all from Home: on Apple TV the card ending a row, elsewhere a hub's heading link.
+    /// Opens the View all of Movies' Recently Added from Home: on Apple TV the card ending its row, elsewhere its heading
+    /// link. That hub holds more than it shows, so its View all asks the server for the rest; a hub whose cards only run
+    /// past the row (Continue Watching, Codec Samples') has a View all too, which shows the cards it already holds.
     private func openViewAll() {
+        let movies = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.'"))
+            .containing(NSPredicate(format: "label == 'Recently Added in Movies'")).firstMatch
         #if os(tvOS)
+        let moviesViewAll = { movies.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true AND identifier == 'hub.viewAll'")).firstMatch.exists }
         var seen: [String] = []
-        for _ in 0..<10 where !viewAllFocused {
+        for _ in 0..<10 where !moviesViewAll() {
             // Lets focus leave the tab bar before the next press.
             if tabBarFocused { XCUIRemote.shared.press(.down); sleep(1); continue }
             for _ in 0..<30 where !viewAllFocused && !tabBarFocused {
@@ -440,14 +453,13 @@ final class HomeLibrariesTests: PlezyUITestCase {
             let now = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).allElementsBoundByIndex.last
             seen.append(now.map { "\($0.identifier):\($0.label)" } ?? "nothing")
             // Lets focus settle on the next row before pressing along it.
-            if !viewAllFocused { XCUIRemote.shared.press(.down); sleep(1) }
+            if !moviesViewAll() { XCUIRemote.shared.press(.down); sleep(1) }
         }
-        if !viewAllFocused { shot("no view all"); return fail("no row ends in View all; focus ended rows on \(seen)") }
+        if !moviesViewAll() { shot("no view all"); return fail("Movies' row ends in no View all; focus ended rows on \(seen)") }
         shot("home view all card")
         XCUIRemote.shared.press(.select)
         #else
-        let viewAll = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'hub.' AND identifier ENDSWITH '.viewAll'")).firstMatch
+        let viewAll = movies.descendants(matching: .any).matching(NSPredicate(format: "identifier ENDSWITH '.viewAll'")).firstMatch
         // Clear of iPhone's floating tab bar, which a tap there reaches instead.
         let clear = { [self] in onScreen(viewAll) && viewAll.frame.maxY < app.windows.firstMatch.frame.maxY - 140 }
         // Steps shorter than the band where the link counts as clear: a short Mac window doesn't scroll past it.
@@ -462,16 +474,16 @@ final class HomeLibrariesTests: PlezyUITestCase {
     }
 
     #if !os(tvOS)
-    /// Home's shortcuts, chips under Continue Watching as on Apple TV: Live TV, Watch Together, then a chip per library
-    /// where no sidebar lists the libraries (iPhone), then Downloads, on iPhone the profile menu last; nothing in a
+    /// Home's shortcuts, chips under Continue Watching as on Apple TV: Watch Together, then a chip per library
+    /// where no sidebar lists the libraries (iPhone), on iPhone the profile menu last; nothing in a
     /// bar (no ⋯). Where the sidebar lists them (iPad, the Mac) Home has no library chips, its own chips stay.
     /// ⌘R reloads Home; a library's chip opens it in Libraries; Settings is its tab.
     func testHomeShortcuts() throws {
         #if os(iOS)
         if sidebarListsLibraries {
             // Landscape, where the kept sidebar sits beside Home rather than over it.
-            XCUIDevice.shared.orientation = .landscapeLeft
-            addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+            turn(to: .landscapeLeft)
+            addTeardownBlock { self.turn(to: .portrait) }
         }
         #endif
         try launch("home", settings: sidebarListsLibraries ? ["always_keep_sidebar_open=true"] : [])
@@ -480,10 +492,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
         let shortcuts = require("home.shortcuts", "Home's shortcut chips")
         XCTAssertLessThan(continueWatching.frame.minY, shortcuts.frame.minY, "the chips under Continue Watching")
         let watch = require("home.watchTogether", "Watch Together's chip")
-        let downloads = element("home.downloads")
-        if downloads.exists {
-            XCTAssertLessThan(watch.frame.minX, downloads.frame.minX, "Watch Together before Downloads")
-        }
+        XCTAssertFalse(element("home.downloads").exists || element("home.liveTv").exists, "no Downloads or Live TV chip: both are destinations")
         XCTAssertFalse(element("home.more").exists, "no ⋯ menu: Home's actions are its chips")
         requireSpokenNames(in: shortcuts, "Home's chips")
         let libraries = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'home.library.'"))
@@ -512,7 +521,11 @@ final class HomeLibrariesTests: PlezyUITestCase {
             let name = library.label
             requireServerLibrary(name)
             let lastLibrary = libraries.element(boundBy: max(libraries.count - 1, 0))
-            XCTAssertLessThan(lastLibrary.frame.minX, require("home.userMenu", "iPhone's profile chip").frame.minX, "the profile chip last")
+            #if os(iOS)
+            XCTAssertFalse(element("home.userMenu").exists, "no profile chip on iPhone: its tab bar's profile tab holds the menu")
+            #else
+            XCTAssertLessThan(lastLibrary.frame.minX, require("home.userMenu", "the profile chip").frame.minX, "the profile chip last")
+            #endif
             shot("home shortcuts")
             scrollShortcuts(to: lastLibrary)
             // Lets the row's scroll come to rest before the shot.
@@ -525,13 +538,9 @@ final class HomeLibrariesTests: PlezyUITestCase {
             requireLibrarySelected(name)
             shot("library from its chip")
         }
-        let settings = require("nav.settings", "the Settings tab")
-        #if os(macOS)
-        settings.click()
-        #else
-        settings.tap()
-        #endif
-        require("settings.screen", timeout: 15, "Settings from its tab")
+        // Settings in the chrome: iPhone's profile tab's menu, the Mac's sidebar profile's menu, iPad's tab.
+        pickSettings()
+        require("settings.screen", timeout: 15, "Settings from the chrome")
     }
 
     /// A sidebar lists the libraries, so Home leaves out their chips: iPad (full screen, regular width) and the Mac.
@@ -604,8 +613,10 @@ final class HomeLibrariesTests: PlezyUITestCase {
     /// Home's chips press like glass buttons, lighting up and swelling under a finger (a held press on
     /// Watch Together, slid off so it doesn't run; the run's recording shows it mid-press), and a card's menu entry over
     /// the chips still runs: the chips' glass stops taking touches while a menu is open (`OpenItemMenu`). The entry is
-    /// one that changes nothing (Rate, Show link, File Info): its sheet shows it ran. Rate sits near the top of a card's
-    /// menu, so over the chips when a Movies card's menu opens upwards; Show link and File Info sit near its foot.
+    /// one that changes nothing for good: Rate, Show link or File Info, whose sheet shows it ran, or Favorite (Rate's place
+    /// where the server keeps favorites, not ratings: the development Jellyfin), checked in the card's menu opened again
+    /// and turned back there. Rate and Favorite sit near the top of a card's menu, so over the chips when a Movies card's
+    /// menu opens upwards; Show link and File Info sit near its foot.
     /// Home Videos is hidden first (Manage libraries, this session's own setting): its short shelf would sit between
     /// Codec Samples' and Movies', leaving Movies' cards too low on the screen to press, and the cards above open their
     /// menus below the chips.
@@ -628,10 +639,22 @@ final class HomeLibrariesTests: PlezyUITestCase {
         let chips = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'home.'"))
             .allElementsBoundByIndex.map(\.identifier).filter { $0 != "home.shortcuts" && $0 != "home.screen" && $0 != "home.rail" }
         let sheets = ["menu.rate": "ratingSheet", "menu.show_link": "menu.link", "menu.fileinfo": "menu.fileInfo"]
-        guard let entry = menuEntryOverGlass(
-            chips, pressing: NSPredicate(format: "identifier BEGINSWITH 'card.' AND NOT identifier ENDSWITH '.menu'"),
-            below: shortcuts.frame.maxY, allowed: Set(sheets.keys)
-        ) else {
+        let favorite = "menu.favorite"
+        let cards = NSPredicate(format: "identifier BEGINSWITH 'card.' AND NOT identifier ENDSWITH '.menu'")
+        // A card low on the screen opens its menu upwards over the chips: Home moves up a little at a time, its chips
+        // still on screen, until one does.
+        var found: EntryOverGlass?
+        for _ in 0..<4 {
+            found = menuEntryOverGlass(chips, pressing: cards, below: shortcuts.frame.maxY, allowed: Set(sheets.keys).union([favorite]))
+            // The presses and the taps closing their menus can leave Home on iPad: nothing more to scroll then.
+            if found != nil || !element("home.screen").exists { break }
+            let foot = element("home.screen").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+            // Held at its end, so Home stops where the drag does rather than flinging past the chips.
+            foot.press(forDuration: 0.1, thenDragTo: foot.withOffset(CGVector(dx: 0, dy: -130)), withVelocity: .slow, thenHoldForDuration: 0.5)
+            sleep(1)
+            if shortcuts.frame.minY < app.windows.firstMatch.frame.minY + 60 { break }
+        }
+        guard let entry = found else {
             if UIDevice.current.userInterfaceIdiom == .pad { throw XCTSkip("no card's menu opens over Home's chips") }
             return fail("no card's menu opens over Home's chips")
         }
@@ -640,8 +663,21 @@ final class HomeLibrariesTests: PlezyUITestCase {
         if !element(entry.id).waitForNonExistence(timeout: 5) {
             fail("\(entry.id) over \(entry.glass) doesn't run: the menu stays open")
         }
-        require(sheets[entry.id]!, timeout: 15, "\(entry.id)'s sheet")
+        if let sheet = sheets[entry.id] {
+            require(sheet, timeout: 15, "\(entry.id)'s sheet")
+            shot("after \(entry.id)")
+            return
+        }
+        let card = element(entry.target).frame
+        tap(at: CGPoint(x: card.midX, y: card.midY), pressing: 1.0)
+        let again = require(favorite, timeout: 10, "\(entry.target)'s menu opened again")
+        XCTAssertTrue(
+            again.isSelected || again.images.matching(NSPredicate(format: "identifier == 'checkmark' OR label == 'selected'")).firstMatch.exists,
+            "Favorite, picked over \(entry.glass), is on"
+        )
         shot("after \(entry.id)")
+        again.tap()
+        if !again.waitForNonExistence(timeout: 5) { fail("Favorite picked again doesn't run: the menu stays open") }
     }
     #endif
     #endif
@@ -831,7 +867,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
             #if os(macOS)
             element("home.screen").scroll(byDeltaX: 0, deltaY: 300)
             #else
-            app.swipeDown()
+            app.windows.firstMatch.swipeDown()
             #endif
         }
     }
@@ -891,7 +927,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
     /// (iOS 27.0).
     func testSidebarLibrariesOpenAtOnce() throws {
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad's sidebar") }
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         try launch("home")
         require("home.screen", timeout: 60, "Home")
         func row(_ title: String) -> XCUIElement {
@@ -1284,12 +1320,15 @@ final class HomeLibrariesTests: PlezyUITestCase {
         sleep(1)
     }
 
-    /// On the Mac `points` down; elsewhere a swipe.
+    /// `points` down: on the Mac a scroll, on iOS a held drag, without a fling past what a short screen (the iPhone
+    /// Duo's) shows between two looks.
     private func scrollDown(_ points: CGFloat = 300) {
         #if os(macOS)
         element("home.screen").scroll(byDeltaX: 0, deltaY: -points)
         #elseif os(iOS)
-        app.swipeUp()
+        // On the window: a gesture not aimed at an element can miss the app on the iPhone Duo, whose screens are two.
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -points)), withVelocity: .slow, thenHoldForDuration: 0.3)
         #endif
         // Lets the scroll come to rest before frames are read.
         sleep(1)

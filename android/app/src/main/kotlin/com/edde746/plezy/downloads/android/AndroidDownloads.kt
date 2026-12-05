@@ -135,10 +135,17 @@ internal class AndroidDownloads(
     }
 
     /**
-     * Tasks under way wait for the network ([TaskDownloader.waitingForNetwork]). The worker ending then asks WorkManager
-     * to run it again once its network constraint holds, so they go on even when the process is gone by then.
+     * Tasks under way wait for the network or for their server ([TaskDownloader.waitingForNetwork]). The worker ending
+     * then asks WorkManager to run it again, after its backoff and once its network constraint holds, so they go on even
+     * when the process is gone by then.
      */
     fun waitingForNetwork(): Boolean = downloader?.waitingForNetwork() == true
+
+    /** The worker runs (again): the tasks waiting for their server try now. Main thread. */
+    fun retryUnreachable() {
+        val downloader = downloader ?: return
+        scope.launch { downloader.retryUnreachable() }
+    }
 
     /**
      * Tasks are under way or none ([DownloadPlatform.onActive]): the worker runs while some are, on an unmetered

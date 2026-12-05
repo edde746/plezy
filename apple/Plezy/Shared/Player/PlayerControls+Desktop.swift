@@ -96,7 +96,8 @@ struct DesktopTitleBar: View {
             Spacer(minLength: 0)
             if state.mode == .live { LiveBadge() }
         }
-        .padding(.leading, 76)
+        // The window's buttons end 70 pt in; back keeps a toolbar's 16 pt gap from them.
+        .padding(.leading, 86)
         .padding(.trailing, 16)
         .frame(height: Self.height(titleBar: height, windowButtons: windowButtons))
         .overlay(alignment: .topLeading) {
@@ -129,7 +130,7 @@ private struct ControlBar: View {
                 VolumeControl(volume: state.volume, store: store)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 PlayerTransport(playback: playback, state: state, spacing: 14, focus: focus)
-                HStack(spacing: 4) {
+                HStack(spacing: PlayerMetrics.menuSpacing) {
                     if state.mode == .liveWindow {
                         LiveLabel(timeline: playback.timeline, store: store)
                             .padding(.leading, PlayerMetrics.liveLabelGap)

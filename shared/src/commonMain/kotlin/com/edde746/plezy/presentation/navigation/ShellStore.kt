@@ -12,10 +12,10 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
 
-/** What decides which destinations show ([NavigationTabs.visible]) and whether Live TV opens, as it changes. */
+/** What decides which destinations show ([NavigationTabs.visible]), as it changes. */
 data class ShellAvailability(
     val offline: Boolean,
-    /** A connected server has live TV. */
+    /** A connected server has live TV: Live TV shows. */
     val hasLiveTv: Boolean,
     /** A catalog source is connected and the Explore tab is on. */
     val hasExplore: Boolean,
@@ -27,8 +27,6 @@ data class ShellUiState(
     val destinations: List<TopLevelDestination>,
     val selected: TopLevelDestination,
     val offline: Boolean,
-    /** Live TV opens ([ShellStore.openLiveTv]): a connected server has it, online. Home offers its shortcut. */
-    val liveTv: Boolean,
     /** "Press back again to exit" shows: a second back now exits ([ShellStore.back]). */
     val exitPrompt: Boolean,
 )
@@ -57,13 +55,12 @@ enum class ShellBack {
  * thread only; [close] when the app goes.
  *
  * - Start: [NavigationTabs.startup] with the [preferred] start (the startup section setting); offline the first
- *   destination that shows (Downloads, where the device keeps them). A preferred Explore that doesn't show yet, or Live
- *   TV before a server has it, starts on the first destination and opens once it shows, unless the user picked a
- *   destination first.
+ *   destination that shows (Downloads, where the device keeps them). A preferred Explore or Live TV that doesn't show
+ *   yet starts on the first destination and opens once it shows, unless the user picked a destination first.
  * - Going offline remembers the destination shown and, when it no longer shows, switches to the first that shows
  *   (Downloads). Coming back online returns to the remembered one when the switch was automatic; picking a destination
  *   while offline cancels that. A destination that stops showing (Explore gone) gives way to the first; Live TV gone
- *   leaves Home's stack.
+ *   from every server also forgets its stack ([PlezyNavigator.drop]).
  * - [select] ignores a destination that doesn't show.
  * - [back]: pops the shown stack; at another destination's root shows the first; at the first's root arms the exit for
  *   3 s, and a second back in that window exits. On the Apple TV the system takes that back instead.
@@ -71,7 +68,7 @@ enum class ShellBack {
 class ShellStore(
     private val navigator: PlezyNavigator,
     private val availability: StateFlow<ShellAvailability>,
-    preferred: Startup?,
+    preferred: TopLevelDestination?,
     private val appleTv: Boolean,
     /** The device keeps downloads: Downloads shows ([NavigationTabs.visible]). */
     private val downloads: Boolean,
@@ -82,8 +79,8 @@ class ShellStore(
     private var offline = availability.value.offline
     private var hasLiveTv = availability.value.hasLiveTv
 
-    /** Explore or Live TV, preferred at the start but not shown yet: opened once it can be. */
-    private var pending: Startup? = null
+    /** Explore or Live TV, preferred at the start but not shown yet: opened once it shows. */
+    private var pending: TopLevelDestination? = null
 
     /** The destination shown when the app went offline, and whether going offline switched away from it. */
     private var lastOnline: TopLevelDestination? = null
@@ -96,14 +93,14 @@ class ShellStore(
 
     init {
         navigator.first = visible.first()
-        val start = NavigationTabs.startup(visible, preferred?.destination.takeIf { !offline })
+        val start = NavigationTabs.startup(visible, preferred.takeIf { !offline })
         when {
             offline || preferred == null -> show(start)
-            !opens(preferred) -> {
+            preferred !in visible -> {
                 pending = preferred
                 show(start)
             }
-            else -> open(preferred)
+            else -> show(preferred)
         }
         mutableState = MutableStateFlow(build())
         state = mutableState.asStateFlow()
@@ -147,17 +144,7 @@ class ShellStore(
     val atFirstRoot: Boolean
         get() = navigator.backStack.value.size == 1 && navigator.stacks.value.shown == visible.first()
 
-    /** Opens Live TV over Home (Home's shortcut, a link); ignored while it can't open ([ShellUiState.liveTv]). */
-    fun openLiveTv() {
-        if (!opens(Startup.LIVE_TV)) return
-        pending = null
-        open(Startup.LIVE_TV)
-    }
-
-    /**
-     * Opens [destination] at its root (Home's Downloads shortcut, a library opened from an item); ignored while it
-     * doesn't show.
-     */
+    /** Opens [destination] at its root (a library opened from an item, a link); ignored while it doesn't show. */
     fun openAtRoot(destination: TopLevelDestination) {
         if (destination !in visible) return
         pending = null
@@ -224,21 +211,12 @@ class ShellStore(
             }
             shown !in visible -> show(visible.first())
         }
-        if (!hasLiveTv) navigator.remove(Route.LiveTv)
-        pending?.takeIf(::opens)?.let {
+        if (!hasLiveTv) navigator.drop(TopLevelDestination.LIVE_TV)
+        pending?.takeIf { !offline && it in visible }?.let {
             pending = null
-            open(it)
+            show(it)
         }
         publish()
-    }
-
-    /** [start] can open now: online, its destination shows, and Live TV has a server. */
-    private fun opens(start: Startup) =
-        !offline && start.destination in visible && (start.screen != Route.LiveTv || hasLiveTv)
-
-    private fun open(start: Startup) {
-        disarmExit()
-        if (start.screen != null) navigator.select(start.destination, start.screen) else show(start.destination)
     }
 
     private fun show(destination: TopLevelDestination) {
@@ -252,13 +230,12 @@ class ShellStore(
     }
 
     private fun visibleFor(availability: ShellAvailability) =
-        NavigationTabs.visible(availability.offline, availability.hasExplore, downloads)
+        NavigationTabs.visible(availability.offline, availability.hasExplore, availability.hasLiveTv, downloads)
 
     private fun build() = ShellUiState(
         destinations = visible,
         selected = navigator.stacks.value.shown,
         offline = offline,
-        liveTv = !offline && hasLiveTv,
         exitPrompt = exitWindow != null,
     )
 
