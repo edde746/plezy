@@ -568,6 +568,35 @@ final class LibraryOptionsTests: PlezyUITestCase {
     }
     #endif
 
+    // MARK: - Opening
+
+    /// With Settings' episode action Play, an episode picked in a show library grouped by Episodes plays, as one picked
+    /// anywhere else does, rather than opening its show.
+    func testAnEpisodeInTheGridFollowsTheEpisodeAction() throws {
+        launchDev(settings: ["episode_action=play"], arguments: ["--dev-server", try steps.libraryServer(), "--dev-open", "libraries"])
+        require("libraries.screen", timeout: 60, "Libraries")
+        steps.pickLibrary("Shows")
+        steps.openFilterMenu("libraries.grouping")
+        steps.pickOption("libraries.grouping", label: "Episodes")
+        // An episode's card is named by its show: Maestro Show's six episodes, where its show was one card.
+        let shows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND label == 'Maestro Show'"))
+        XCTAssertTrue(waitUntil(30) { shows.count > 1 }, "the Shows library's episodes")
+        let episode = shows.element(boundBy: 0)
+        // Lets the episodes' artwork load before the shot.
+        sleep(2)
+        shot("shows by episodes")
+        #if os(tvOS)
+        steps.tvFocus([(.down, 3)]) { steps.focusedCard(within: 1) != nil }
+        XCUIRemote.shared.press(.select)
+        #else
+        steps.press(episode)
+        #endif
+        // The player's state probe, there on every platform (the Mac's video is `player.video`, not `player.surface`).
+        XCTAssertTrue(element("player.state").exists(within: 30), "the episode plays")
+        XCTAssertFalse(element("detail.screen").exists, "no detail opens")
+        shot("episode playing")
+    }
+
     // MARK: - Filters
 
     #if os(tvOS)

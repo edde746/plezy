@@ -11,6 +11,7 @@ import com.edde746.plezy.model.LibraryFilterResult
 import com.edde746.plezy.model.LibrarySortDirection
 import com.edde746.plezy.model.MediaFilter
 import com.edde746.plezy.model.MediaHub
+import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaLibrary
 import com.edde746.plezy.model.MediaPlaylist
@@ -18,9 +19,11 @@ import com.edde746.plezy.model.MediaSort
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.plex.jsonResponse
 import com.edde746.plezy.plex.testPlexClient
+import com.edde746.plezy.presentation.browse.ItemActivation
 import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.browse.SortMenu
+import com.edde746.plezy.presentation.browse.activationOf
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.DeletionOrigin
@@ -30,6 +33,8 @@ import com.edde746.plezy.servers.LibraryRefreshType
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.settings.AppSettings
+import com.edde746.plezy.settings.ContinueWatchingAction
+import com.edde746.plezy.settings.EpisodeAction
 import com.edde746.plezy.strings.T
 import io.ktor.client.request.HttpRequestData
 import kotlinx.coroutines.CompletableDeferred
@@ -67,6 +72,8 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
     val backend = BrowseBackend()
     val visible = MutableStateFlow(true)
     val routes = mutableListOf<Route>()
+    val plays = mutableListOf<MediaItem>()
+    var episodeAction = EpisodeAction.PLAY
     var fetches = 0
     lateinit var libraries: LibrariesStore
     val hidden = HiddenLibrariesStore(prefs, scope = test.backgroundScope)
@@ -95,6 +102,15 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
         refreshes = MutableSharedFlow(),
         visible = visible,
         navigate = { routes += it },
+        // What the app's MediaActions does with an item away from Continue Watching.
+        activate = { item ->
+            when (val activation = activationOf(item, playDirectly = false, ContinueWatchingAction.PLAY, episodeAction)) {
+                is ItemActivation.Open -> routes += activation.route
+                is ItemActivation.Play -> plays += activation.item
+                is ItemActivation.Unsupported -> notices += activation.message to false
+                else -> Unit
+            }
+        },
         playback = playback,
         menu = null,
         canAdminister = { it.serverId in admins },
@@ -304,16 +320,23 @@ class LibrariesScreenStoreTest {
     }
 
     @Test
-    fun anEpisodeCardOpensItsShowAtTheEpisode() = runTest {
+    fun anEpisodeCardFollowsTheEpisodeAction() = runTest {
         val h = Harness(this, listOf(shows)).start()
         h.prefs.setTab(shows.globalKey, "browse")
-        h.backend.pageItems = listOf(mediaItem("e1", MediaKind.EPISODE).copy(parentId = "season-1", grandparentId = "show-1"))
+        val episode = mediaItem("e1", MediaKind.EPISODE).copy(parentId = "season-1", grandparentId = "show-1")
+        h.backend.pageItems = listOf(episode)
         val screen = h.screen()
         settle()
         screen.browse()
         settle()
-        screen.open(h.backend.pageItems.single().globalKey)
+        screen.open(episode.globalKey)
+        assertEquals(listOf(episode), h.plays)
+        assertEquals(emptyList(), h.routes)
+
+        h.episodeAction = EpisodeAction.DETAILS
+        screen.open(episode.globalKey)
         assertEquals(listOf<Route>(Route.MediaDetail(ServerId("s1"), "show-1", "season-1", "e1")), h.routes)
+        assertEquals(listOf(episode), h.plays)
     }
 
     @Test

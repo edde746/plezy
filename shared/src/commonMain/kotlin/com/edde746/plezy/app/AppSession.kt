@@ -658,6 +658,7 @@ class AppSession(
             refreshes = servers.libraryRefresh.events,
             visible = navigator.covered(Route.Libraries).map { !it },
             navigate = navigator::navigate,
+            activate = { mediaActions.open(it, playDirectly = false) },
             playback = { request ->
                 when (request) {
                     is LibraryPlayRequest.ShuffleLibrary -> if (request.library.kind == MediaKind.ARTIST) {

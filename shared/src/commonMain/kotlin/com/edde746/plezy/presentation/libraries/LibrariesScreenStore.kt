@@ -107,7 +107,9 @@ data class LibrariesUiState(
  *
  * @param clientFor a library's own server, or null while it isn't connected.
  * @param visible the screen is on screen: not under another screen or behind another destination.
- * @param navigate opens a route (a card's detail, a hub's View all).
+ * @param navigate opens a route (a playlist, a genre's Browse, a hub's View all).
+ * @param activate opens an item's card as a tap anywhere does (the app's `MediaActions`): an episode plays or opens its
+ *   detail as the episode action setting says, a movie opens its detail.
  * @param menu the item and playlist menus a card's long press opens; null where none is wired.
  * @param canAdminister the user may run a library's admin actions: owner or admin of its server, not a non-admin Plex
  *   Home profile.
@@ -125,6 +127,7 @@ class LibrariesScreenStore(
     private val refreshes: Flow<LibraryRefreshType>,
     visible: Flow<Boolean>,
     private val navigate: (Route) -> Unit,
+    private val activate: (MediaItem) -> Unit,
     private val playback: LibraryPlayback?,
     private val menu: MediaMenu?,
     private val canAdminister: (MediaLibrary) -> Boolean,
@@ -439,8 +442,8 @@ class LibrariesScreenStore(
     }
 
     /**
-     * Opens what the card [cardId] of the current tab stands for: an item's detail (an episode at its show's season),
-     * a collection, a playlist. A folder-tree row that expands toggles instead.
+     * Opens what the card [cardId] of the current tab stands for: an item as a tap anywhere opens it ([activate]), a
+     * playlist, a genre. A folder-tree row that expands toggles instead.
      */
     fun open(cardId: String) {
         when (mutableState.value.tab) {
@@ -462,15 +465,14 @@ class LibrariesScreenStore(
         }
     }
 
-    /** A music track plays in its album's queue; a photo is unsupported; anything else opens its screen ([detailRouteFor]). */
+    /** A music track plays in its album's queue; anything else opens as a tap anywhere opens it ([activate]). */
     private fun openItem(item: MediaItem) {
         val playback = playback
         if (item.kind == MediaKind.TRACK && playback != null) {
             scope.launch { playback.play(LibraryPlayRequest.Track(item)) }
             return
         }
-        if (item.kind == MediaKind.PHOTO) return notify(T.messages.photosNotSupported, false)
-        detailRouteFor(item)?.let(navigate)
+        activate(item)
     }
 
     /** Opens the row [hubId]'s View all ([Route.HubDetail]) of the Recommended tab. */

@@ -25,7 +25,7 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
-import com.edde746.plezy.presentation.libraries.detailRouteFor
+import com.edde746.plezy.presentation.browse.detailRouteOf
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.presentation.theme.AppearanceSettings
@@ -45,7 +45,7 @@ import kotlin.test.assertEquals
 class SeasonCardDetailTest {
     @Test
     fun `a season card opens its show with that season selected and back returns`() = runComposeUiTest {
-        val fixture = DetailFixture.show(tv = false) { seasons -> detailRouteFor(seasons[1]) as Route.MediaDetail }
+        val fixture = DetailFixture.show(tv = false) { seasons -> detailRouteOf(seasons[1]) as Route.MediaDetail }
         assertEquals(Route.MediaDetail(ServerId(DetailFixture.SERVER), "show", initialSeasonId = "s2"), fixture.route)
         detail(fixture)
         assertShowAtSeasonTwo(fixture)
@@ -55,7 +55,7 @@ class SeasonCardDetailTest {
 
     @Test
     fun `a season card naming no show opens its show with that season selected`() = runComposeUiTest {
-        val fixture = DetailFixture.show(tv = false) { seasons -> detailRouteFor(seasons[1].copy(parentId = null)) as Route.MediaDetail }
+        val fixture = DetailFixture.show(tv = false) { seasons -> detailRouteOf(seasons[1].copy(parentId = null)) as Route.MediaDetail }
         assertEquals("s2", fixture.route.itemId)
         detail(fixture)
         assertShowAtSeasonTwo(fixture)
