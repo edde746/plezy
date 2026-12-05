@@ -28,7 +28,6 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -46,16 +45,13 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.model.LibraryFirstCharacter
-import com.edde746.plezy.model.MediaSort
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.libraries.AlphaJump
 import com.edde746.plezy.presentation.libraries.BooleanFilterState
-import com.edde746.plezy.presentation.libraries.BrowseUiState
 import com.edde746.plezy.presentation.libraries.LibraryTab
 import com.edde746.plezy.presentation.libraries.alphaLetterDown
 import com.edde746.plezy.ui.TvFrame
 import com.edde746.plezy.ui.components.BooleanFilterRow
-import com.edde746.plezy.ui.components.PlezySheet
 import com.edde746.plezy.ui.focus.rememberFocusMemory
 import com.edde746.plezy.ui.movieCard
 import com.edde746.plezy.ui.theme.LocalAppearance
@@ -65,78 +61,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The Libraries screen's controls under a keyboard or remote: the sort sheet's rows, a yes/no filter, Exclude, the
- * alphabet bar, and focus handed back when a tab empties.
+ * The Libraries screen's controls under a keyboard or remote: a yes/no filter, Exclude, the alphabet bar, and focus
+ * handed back when a tab empties.
  */
 @OptIn(ExperimentalTestApi::class)
 class LibrariesControlsTest {
-    /**
-     * The sort sheet starts with Clear, then Ascending and Descending, then the fields under Sort By; the shown field
-     * takes focus as it opens; Clear, a direction and a field each go to their own pick.
-     */
-    @Test
-    fun theSortSheetOffersClearThenTheDirectionsThenTheFields() = runComposeUiTest {
-        val picks = mutableListOf<String>()
-        setContent {
-            TvFrame {
-                Column {
-                    SortSheetBody(
-                        BrowseUiState(sorts = SORTS, sort = SORTS[1], sortDescending = true),
-                        onPick = { picks += it.key },
-                        onDirection = { picks += if (it) "descending" else "ascending" },
-                        onClear = { picks += "clear" },
-                    )
-                }
-            }
-        }
-        onNode(hasText("Year")).assertIsFocused()
-        val rows = listOf("Clear", "Ascending", "Descending", "Sort By", "Title", "Year", "Date Added")
-        val tops = rows.map { onNode(hasText(it)).getBoundsInRoot().top }
-        assertEquals(tops.sorted(), tops, "the rows in the order $rows")
-        onNode(hasText("Ascending")).performClick()
-        onNode(hasText("Title")).performClick()
-        onNode(hasText("Clear")).performClick()
-        assertEquals(listOf("ascending", "titleSort", "clear"), picks)
-    }
-
-    /** On TV the sort panel opens with focus on the shown field, below Clear and the directions. */
-    @Test
-    fun theSortPanelOpensOnTheShownField() = runComposeUiTest {
-        setContent {
-            TvFrame {
-                val initial = remember { FocusRequester() }
-                PlezySheet(onDismiss = {}, title = "Sort", initialFocus = initial) {
-                    SortSheetBody(BrowseUiState(sorts = SORTS, sort = SORTS[2]), onPick = {}, onDirection = {}, onClear = {}, initial = initial)
-                }
-            }
-        }
-        onNode(hasText("Date Added")).assertIsFocused()
-    }
-
-    /** With no sort shown the first row takes focus, and there is no direction to offer. */
-    @Test
-    fun withNoSortShownTheFirstRowTakesFocus() = runComposeUiTest {
-        setContent {
-            TvFrame { Column { SortSheetBody(BrowseUiState(sorts = SORTS), onPick = {}, onDirection = {}, onClear = {}) } }
-        }
-        onNode(hasText("Title")).assertIsFocused()
-        onAllNodes(hasText("Ascending")).assertCountEquals(0)
-    }
-
-    /** With nothing saved the server's own order is the shown field: it takes focus, and its direction can be turned. */
-    @Test
-    fun withNothingSavedTheServersOrderIsTheShownField() = runComposeUiTest {
-        val directions = mutableListOf<Boolean>()
-        val sorts = SORTS.map { if (it.key == "addedAt") it.copy(unsortedDirection = "asc") else it }
-        setContent {
-            TvFrame { Column { SortSheetBody(BrowseUiState(sorts = sorts), onPick = {}, onDirection = { directions += it }, onClear = {}) } }
-        }
-        onNode(hasText("Date Added")).assertIsFocused()
-        onAllNodes(hasText("Clear")).assertCountEquals(0)
-        onNode(hasText("Descending")).performClick()
-        assertEquals(listOf(true), directions)
-    }
-
     /** A yes/no filter is one focus stop: Right steps Any, Yes, No and round to Any; Left steps back. */
     @Test
     fun aYesNoFilterStepsWithLeftAndRightAsOneFocusStop() = runComposeUiTest {
@@ -526,7 +455,6 @@ class LibrariesControlsTest {
     }
 
     private companion object {
-        val SORTS = listOf(MediaSort("titleSort", "Title"), MediaSort("year", "Year", defaultDirection = "desc"), MediaSort("addedAt", "Date Added"))
         val ABC = ('A'..'Z').map { it.toString() }
         val ALPHABET = listOf("#") + ABC
         val LETTERS = (0 until 40).map { "L$it" }

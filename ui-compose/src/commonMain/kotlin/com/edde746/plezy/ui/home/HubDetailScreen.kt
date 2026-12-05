@@ -31,33 +31,26 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalInputModeManager
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.app.AppSession
-import com.edde746.plezy.model.MediaSort
 import com.edde746.plezy.presentation.browse.MediaCardUi
-import com.edde746.plezy.presentation.browse.MenuOption
 import com.edde746.plezy.presentation.browse.MenuPlace
 import com.edde746.plezy.presentation.home.HomeStore
 import com.edde746.plezy.presentation.layout.hubShape
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.strings.T
-import com.edde746.plezy.ui.components.ChoiceMenu
+import com.edde746.plezy.ui.components.SortChip
 import com.edde746.plezy.ui.components.EmptyState
 import com.edde746.plezy.ui.components.ErrorState
 import com.edde746.plezy.ui.components.LoadingState
 import com.edde746.plezy.ui.components.MediaGrid
 import com.edde746.plezy.ui.components.gridTop
-import com.edde746.plezy.ui.menu.toChoice
 import com.edde746.plezy.ui.components.PlezyButton
-import com.edde746.plezy.ui.components.PlezyChip
 import com.edde746.plezy.ui.components.ScreenHeader
 import com.edde746.plezy.ui.components.SystemBackHandler
 import com.edde746.plezy.ui.focus.RestoreFocus
 import com.edde746.plezy.ui.focus.rememberFocus
 import com.edde746.plezy.ui.focus.rememberFocusMemory
-import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.navigation.statusBarOverlap
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalAppearance
@@ -80,11 +73,11 @@ fun HubDetailScreen(app: AppSession, route: Route.HubDetail, modifier: Modifier 
     HubDetailLayout(
         state.title,
         state.cards,
-        sort = state.sort?.key to state.descending,
+        sort = state.sortMenu.sort?.key to state.sortMenu.descending,
         onBack = { app.navigator.back() },
         modifier = modifier,
         actions = { firstAction ->
-            ViewAllSort(state.sortChoices, state.sort, state.descending, store::pickSort, "hubDetail.sort", Modifier.focusRequester(firstAction))
+            SortChip(state.sortMenu, store::pickSort, "hubDetail.sort", rows = "hubDetail.sort", Modifier.focusRequester(firstAction))
         },
     ) { grid, cardFocus ->
         when {
@@ -124,43 +117,6 @@ fun HubDetailScreen(app: AppSession, route: Route.HubDetail, modifier: Modifier 
 internal fun hubGridPadding(): PaddingValues {
     val dimens = LocalPlezyDimens.current
     return PaddingValues(start = dimens.screenPadding, end = dimens.screenPadding, top = dimens.gridTop, bottom = 72.dp)
-}
-
-/**
- * A View all's Sort (a hub's, an Explore shelf's) at its header's end: a chip of the header chips' height (Libraries'
- * sort chip's, on every idiom) naming the
- * order in effect after its direction's arrow (Sort and the sort icon while the page keeps its own order), read as
- * "Sort By: <order>". It keeps that form beside any title: a long title wraps instead ([ScreenHeader]'s `titleLines`).
- * It opens [choices] (their icons, their groups' headings), [onPick] taking one's index. Harness name [probe].
- */
-@Composable
-internal fun ViewAllSort(
-    choices: List<MenuOption>,
-    sort: MediaSort?,
-    descending: Boolean,
-    onPick: (Int) -> Unit,
-    probe: String,
-    modifier: Modifier = Modifier,
-) {
-    var open by remember { mutableStateOf(false) }
-    val icon = when {
-        sort == null -> PlezyIcons.Sort
-        descending -> PlezyIcons.ArrowDownward
-        else -> PlezyIcons.ArrowUpward
-    }
-    Box {
-        PlezyChip(
-            sort?.title ?: T.libraries.sort,
-            selected = false,
-            onClick = { open = true },
-            modifier = modifier
-                .semantics { contentDescription = sort?.let { "${T.libraries.sortBy}: ${it.title}" } ?: T.libraries.sort }
-                .layoutProbe(probe),
-            dropdown = true,
-            leadingIcon = icon,
-        )
-        ChoiceMenu(expanded = open, onDismiss = { open = false }, title = T.libraries.sort, choices = choices.map { it.toChoice() }, onPick = onPick, probe = probe)
-    }
 }
 
 /**

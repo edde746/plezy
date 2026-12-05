@@ -125,8 +125,8 @@ class HubDetailStoreTest {
         )
         val store = store(MediaHub("/hubs/sections/1/recentlyAdded", "Hub", "movie", items, size = items.size, serverId = "server_1"), server)
 
-        assertEquals(listOf("Title", "Plays"), store.state.value.sortOptions.map { it.title })
-        store.setSort(store.state.value.sortOptions[1], descending = true)
+        assertEquals(listOf("Title", "Plays"), store.state.value.sortMenu.sorts.map { it.title })
+        store.setSort(store.state.value.sortMenu.sorts[1], descending = true)
         assertEquals(listOf("Bravo", "Charlie", "Alpha"), store.state.value.items.map { it.title })
         assertEquals(listOf("Bravo", "Charlie", "Alpha"), store.state.value.cards.map { it.title })
 
@@ -179,7 +179,7 @@ class HubDetailStoreTest {
 
         assertEquals(1, loads)
         assertEquals(30, store.state.value.items.size)
-        assertEquals(listOf("titleSort", "year", "addedAt", "rating"), store.state.value.sortOptions.map { it.key })
+        assertEquals(listOf("titleSort", "year", "addedAt", "rating"), store.state.value.sortMenu.sorts.map { it.key })
     }
 
     @Test

@@ -440,12 +440,13 @@ final class LibraryChoicesTests: PlezyUITestCase {
 
     // MARK: - View all's sort
 
-    /// A hub's View all, its sort as Libraries': the orders alone while the page keeps its own order, none checked;
-    /// Title picked (in its own direction, A to Z), Clear, Ascending and Descending lead the menu (Ascending checked);
-    /// Descending picked, another field keeps it; Clear puts the page's order back, and Clear and the directions go.
-    /// The fields under Sort By keep their identifiers (`<id>.option.<i>`, `.selected` while checked); on the Mac, whose
-    /// menu items expose no check, the check is also read from the pixels of its check column.
-    func testViewAllSortLeadsWithClearAndTheDirectionsAndAFieldKeepsIt() throws {
+    /// A hub's View all, its sort as Libraries' (one `SortControl`): from the first open the directions, then the orders
+    /// under Sort By, without Clear while the page keeps its own order; Title picked (in its own direction, A to Z),
+    /// Clear, Ascending and Descending lead the menu (Ascending checked); Descending picked, another field keeps it;
+    /// Clear puts the page's order back, and Clear goes. The options keep their identifiers (`<id>.option.<i>`,
+    /// `.selected` while checked); on the Mac, whose menu items expose no check, the check is also read from the pixels
+    /// of its check column.
+    func testViewAllSortShowsTheDirectionsFromTheStartAndLeadsWithClearOncePicked() throws {
         executionTimeAllowance = 900
         let id = "hubDetail.sort"
         try launch("home")
@@ -461,10 +462,10 @@ final class LibraryChoicesTests: PlezyUITestCase {
 
         openSort(id, "sort menu default")
         XCTAssertFalse(field(id, "Clear").exists, "no Clear while the page keeps its own order")
-        XCTAssertFalse(field(id, "Ascending").exists, "no Ascending while the page keeps its own order")
-        XCTAssertFalse(field(id, "Descending").exists, "no Descending while the page keeps its own order")
-        XCTAssertEqual(name(of: option(id, 0)), "Title", "the orders alone, Title first")
-        XCTAssertEqual(option(id, 0).identifier, "\(id).option.0", "no order checked")
+        XCTAssertEqual(name(of: option(id, 0)), "Ascending", "the directions from the first open, Ascending first")
+        XCTAssertEqual(name(of: option(id, 1)), "Descending", "Descending second")
+        XCTAssertEqual(name(of: option(id, 2)), "Title", "then the orders, Title first")
+        XCTAssertEqual(option(id, 2).identifier, "\(id).option.2", "Title not checked")
         pick(id, "Title")
         XCTAssertTrue(waitUntil(5) { name(of: sort).contains("Title") }, "the chip names Title: \(name(of: sort))")
 
@@ -497,8 +498,8 @@ final class LibraryChoicesTests: PlezyUITestCase {
 
         openSort(id, "sort menu cleared")
         XCTAssertFalse(field(id, "Clear").exists, "no Clear once cleared")
-        XCTAssertFalse(field(id, "Ascending").exists, "no Ascending once cleared")
-        XCTAssertEqual(option(id, 0).identifier, "\(id).option.0", "no order checked once cleared")
+        XCTAssertEqual(name(of: option(id, 0)), "Ascending", "the directions stay once cleared")
+        XCTAssertEqual(option(id, 2).identifier, "\(id).option.2", "Title not checked once cleared")
         steps.dismissMenu()
         // Lets the menu finish closing before the shot.
         sleep(1)

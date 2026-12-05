@@ -89,6 +89,7 @@ import com.edde746.plezy.model.MediaSort
 import com.edde746.plezy.presentation.browse.HubUi
 import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.browse.MediaCardUi
+import com.edde746.plezy.presentation.browse.SortMenu
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.libraries.BrowseGrouping
 import com.edde746.plezy.presentation.libraries.BrowseUiState
@@ -130,6 +131,8 @@ import com.edde746.plezy.ui.components.PlezyDropdownMenu
 import com.edde746.plezy.ui.components.menusAnchored
 import com.edde746.plezy.ui.components.PlezyIconButton
 import com.edde746.plezy.ui.components.PlezySurface
+import com.edde746.plezy.ui.components.SortChip
+import com.edde746.plezy.ui.menu.vector
 import com.edde746.plezy.ui.components.PosterCard
 import com.edde746.plezy.ui.components.RowInset
 import com.edde746.plezy.ui.components.TabNavigationEffect
@@ -330,11 +333,10 @@ private data class BrowseChipInputs(
     val filtersLabel: String,
     val filtersActive: Boolean,
     val showsSort: Boolean,
-    val shownSort: MediaSort?,
-    val shownDescending: Boolean,
+    val sortMenu: SortMenu,
 )
 
-private fun BrowseUiState.chipInputs() = BrowseChipInputs(showsFilters, filtersLabel, filtersActive, showsSort, shownSort, shownDescending)
+private fun BrowseUiState.chipInputs() = BrowseChipInputs(showsFilters, filtersLabel, filtersActive, showsSort, sortMenu)
 
 private data class BrowseGroupingInputs(
     val grouping: BrowseGrouping,
@@ -763,12 +765,11 @@ private fun BrowseTab(browse: LibraryBrowseStore, store: LibrariesScreenStore, f
 }
 
 /**
- * Browse's options as chips (wide windows, TV): Filters and Sort, each a menu at its chip on pointer platforms
- * ([anchored]), else a sheet, then the [GroupingChip]. The sort chip names the field shown after its direction's arrow,
- * or where the row gives it no room for that ([sortLabel] false) is a round chip of the arrow alone (the sort icon while
- * none is shown), named for screen readers; the Filters chip alike shows its icon alone where the row gives it no room
- * for its label ([filtersLabel] false), filled while filters narrow the grid, and the grouping chip ([groupingLabel]).
- * Harness names: `libraries.chip.<filters|sort>`.
+ * Browse's options as chips (wide windows, TV): Filters, a menu at its chip on pointer platforms ([anchored]), else a
+ * sheet; the sort ([SortChip]), its name left out where the row gives it no room ([sortLabel] false); then the
+ * [GroupingChip]. The Filters chip shows its icon alone where the row gives it no room for its label ([filtersLabel]
+ * false), filled while filters narrow the grid, and the grouping chip alike ([groupingLabel]). Harness names:
+ * `libraries.chip.<filters|sort>`, the sort's rows `libraries.sort.<name>`.
  */
 @Composable
 private fun BrowseOptionChips(
@@ -796,21 +797,7 @@ private fun BrowseOptionChips(
         }
     }
     if (chips.showsSort) {
-        val shown = chips.shownSort
-        val sortIcon = shown?.let { if (chips.shownDescending) PlezyIcons.ArrowDownward else PlezyIcons.ArrowUpward } ?: PlezyIcons.Sort
-        val spoken = shown?.let { "${T.libraries.sortBy}: ${it.title}, ${if (chips.shownDescending) T.libraries.descending else T.libraries.ascending}" } ?: T.libraries.sort
-        AnchoredChip(
-            shown?.title ?: T.libraries.sort,
-            sortIcon,
-            "libraries.chip.sort",
-            anchored,
-            narrowed = false,
-            onSheet = { onSheet(LibrarySheet.Sort) },
-            spoken = spoken.takeIf { !sortLabel },
-        ) { close ->
-            val state by browse.state.collectAsState()
-            SortMenu(state, onPick = { browse.pickSort(it); close() }, onDirection = { browse.pickDirection(it); close() }, onClear = { browse.applySort(null, false); close() })
-        }
+        SortChip(chips.sortMenu, browse::pickSort, "libraries.chip.sort", rows = "libraries.sort", label = sortLabel)
     }
     GroupingChip(browse, groupingLabel)
 }
@@ -841,25 +828,21 @@ private data class BrowseMenuInputs(
     val grouping: BrowseGrouping,
     val groupings: List<BrowseGrouping>,
     val showsSort: Boolean,
-    val sorts: List<MediaSort>,
-    val sorted: Boolean,
-    val shownSort: MediaSort?,
-    val shownDescending: Boolean,
+    val sortMenu: SortMenu,
     val showsFilters: Boolean,
     val filtersLabel: String,
 )
 
 private fun BrowseUiState.menuInputs() =
-    BrowseMenuInputs(grouping, groupings, showsSort, sorts, sort != null, shownSort, shownDescending, showsFilters, filtersLabel)
+    BrowseMenuInputs(grouping, groupings, showsSort, sortMenu, showsFilters, filtersLabel)
 
 /**
  * A phone's Browse options, one round chip of the filter icon (filled while filters narrow the grid, [filtersActive])
- * named Sort & Filter, opening one menu at it: Sort By (its submenu: Clear while a sort is set, the shown field's
- * Ascending and Descending, then the fields, the shown direction and field checked), Grouping (its submenu: the
- * groupings, the shown one checked), each naming its pick under it, then the Filters (opening the filters sheet,
- * [onSheet]). Sort By and Filters are left out where Browse has none (Folders). Harness names: the chip
+ * named Sort & Filter, opening one menu at it: Sort By (its submenu: the sort menu's rows, [SortMenu]), Grouping (its
+ * submenu: the groupings, the shown one checked), each naming its pick under it, then the Filters (opening the filters
+ * sheet, [onSheet]). Sort By and Filters are left out where Browse has none (Folders). Harness names: the chip
  * `libraries.options`, its entries `libraries.options.<sort|grouping|filters>`, their picks under them
- * (`libraries.options.sort.<key|ascending|descending|clear>`, `libraries.options.grouping.<grouping>`).
+ * (`libraries.options.sort.<name>`, the sort row's name, `libraries.options.grouping.<grouping>`).
  */
 @Composable
 private fun BrowseOptionsMenu(browse: LibraryBrowseStore, filtersActive: Boolean, onSheet: (LibrarySheet) -> Unit) {
@@ -878,22 +861,11 @@ private fun BrowseOptionsMenu(browse: LibraryBrowseStore, filtersActive: Boolean
         )
         val entries = buildList {
             if (state.showsSort) {
-                val shown = state.shownSort
-                val directions = if (shown == null) {
-                    emptyList()
-                } else {
-                    listOf(false, true).map { descending ->
-                        ItemMenuEntry(
-                            if (descending) T.libraries.descending else T.libraries.ascending,
-                            probe = if (descending) "descending" else "ascending",
-                            selected = descending == state.shownDescending,
-                            icon = if (descending) PlezyIcons.ArrowDownward else PlezyIcons.ArrowUpward,
-                        ) { browse.pickDirection(descending) }
-                    }
+                val menu = state.sortMenu
+                val rows = menu.rows.mapIndexed { index, row ->
+                    ItemMenuEntry(row.label, row.name, selected = row.selected, icon = row.icon?.vector) { browse.pickSort(index) }
                 }
-                val clear = if (state.sorted) listOf(ItemMenuEntry(T.common.clear, "clear", icon = PlezyIcons.Close) { browse.applySort(null, false) }) else emptyList()
-                val fields = state.sorts.map { sort -> ItemMenuEntry(sort.title, sort.key, selected = sort.key == shown?.key) { browse.pickSort(sort) } }
-                add(ItemMenuEntry(T.libraries.sortBy, "sort", icon = PlezyIcons.Sort, detail = shown?.title, children = clear + directions + fields))
+                add(ItemMenuEntry(T.libraries.sortBy, "sort", icon = PlezyIcons.Sort, detail = menu.shown?.title, children = rows))
             }
             add(
                 ItemMenuEntry(

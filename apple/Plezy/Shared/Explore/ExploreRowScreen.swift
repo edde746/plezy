@@ -2,7 +2,7 @@ import SwiftUI
 import PlezyKit
 
 /// An Explore shelf's View All, as a hub's View all (`HubDetailView`): its spinner alone
-/// while every item loads (`exploreRow.loading`), then the shelf's title over the grid with its Sort (`ViewAllSort`) at
+/// while every item loads (`exploreRow.loading`), then the shelf's title over the grid with its Sort (`SortControl`) at
 /// the title row's trailing end, scrolling away with it, then every item in as many columns of the card width as fit;
 /// the error with Retry, or the empty state. The bar shows no title, the row naming the page (`titleInContent`). tvOS:
 /// the first card takes focus once there is one, unless the user moved first; the title row is a focus section, so Up
@@ -67,7 +67,7 @@ struct ExploreRowScreen: View {
             ScrollView(.vertical) {
                 VStack(spacing: 0) {
                     PageHeading(title: state.title, id: "exploreRow.title") {
-                        ViewAllSort(choices: state.sortChoices, sort: state.sort, descending: state.descending, id: "exploreRow.sort", onPick: store.pickSort)
+                        SortControl(menu: state.sortMenu, id: "exploreRow.sort", onPick: store.pickSort)
                     }
                     .padding(sides.insets)
                     #if os(tvOS)

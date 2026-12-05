@@ -927,7 +927,7 @@ fun SheetOption(
  * [leading] goes before the label (a catalog source's logo), else its [icon]. [heading]: the heading of the group it
  * starts, after a divider (a sort's fields under Sort By, after its directions; empty: the divider alone). [contentLabel], [contentDetail]:
  * whether [label], [detail] is content text (an addon's or a person's), which takes its direction from its first
- * letter ([contentDirection]).
+ * letter ([contentDirection]). [probe]: its harness name, in place of the menu's `<probe>.option.<i>`.
  */
 @Immutable
 class MenuChoice(
@@ -939,6 +939,7 @@ class MenuChoice(
     val leading: (@Composable () -> Unit)? = null,
     val icon: ImageVector? = null,
     val heading: String? = null,
+    val probe: String? = null,
 )
 
 /**
@@ -948,9 +949,9 @@ class MenuChoice(
  * through; a focused option already on screen and clear of the fades doesn't scroll it ([StayInViewSpec]), and it opens
  * at its top, scrolled to the selected option only when that is off screen. Fades over its top and bottom while it holds
  * more there ([scrollEdgeFades]), which a focused option is kept clear of. Picking an option calls [onPick] and closes
- * it, unless [closeOnPick] is false (a multi-select filter's
- * options are toggled). Harness names: `[probe].option.<i>`. [contentTitle]: whether [title] is content text (an
- * addon's or a person's), which takes its direction from its first letter ([contentDirection]).
+ * it, unless [closeOnPick] is false (a multi-select filter's options are toggled). Harness names: `[probe].option.<i>`,
+ * or the option's own ([MenuChoice.probe]). [contentTitle]: whether [title] is content text (an addon's or a person's),
+ * which takes its direction from its first letter ([contentDirection]).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1011,7 +1012,7 @@ fun ChoiceMenu(
                                 leading = choice.leading,
                                 modifier = Modifier
                                     .then(if (index == selectedIndex) Modifier.focusRequester(initial) else Modifier)
-                                    .layoutProbe("$probe.option.$index"),
+                                    .layoutProbe(choice.probe ?: "$probe.option.$index"),
                             )
                         }
                     }
@@ -1043,7 +1044,7 @@ fun ChoiceMenu(
                 leading = choice.leading,
                 modifier = Modifier
                     .then(if (index == selectedIndex) Modifier.focusRequester(initial) else Modifier)
-                    .layoutProbe("$probe.option.$index"),
+                    .layoutProbe(choice.probe ?: "$probe.option.$index"),
             )
         }
         // The menu's content is composed each time it opens: focus on the selected option, for keyboards.
