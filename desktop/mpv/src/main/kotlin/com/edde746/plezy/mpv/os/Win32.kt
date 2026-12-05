@@ -31,6 +31,8 @@ internal object Win32 {
     const val SWP_FRAMECHANGED = 0x20
     const val SWP_ASYNCWINDOWPOS = 0x4000
     const val SW_HIDE = 0
+    const val SW_SHOWNORMAL = 1
+    private const val PLACEMENT_BYTES = 44
     const val WM_APP = 0x8000
     private const val MONITOR_DEFAULTTONEAREST = 2
     private const val PROCESS_POWER_THROTTLING = 4 // PROCESS_INFORMATION_CLASS.ProcessPowerThrottling
@@ -67,6 +69,9 @@ internal object Win32 {
     private val setWindowLongPtrW = user32.fn("SetWindowLongPtrW", I64, PTR, I32, I64)
     private val monitorFromWindow = user32.fn("MonitorFromWindow", PTR, PTR, I32)
     private val getMonitorInfoW = user32.fn("GetMonitorInfoW", I32, PTR, PTR)
+    private val isZoomedFn = user32.fn("IsZoomed", I32, PTR)
+    private val getWindowPlacement = user32.fn("GetWindowPlacement", I32, PTR, PTR)
+    private val setWindowPlacement = user32.fn("SetWindowPlacement", I32, PTR, PTR)
     private val getGuiResources = user32.fn("GetGuiResources", I32, PTR, I32)
     private val isWindowVisible = user32.fn("IsWindowVisible", I32, PTR)
     private val getForegroundWindow = user32.fn("GetForegroundWindow", PTR)
@@ -129,14 +134,48 @@ internal object Win32 {
     fun style(hwnd: Long): Long = getWindowLongPtrW.call(ptr(hwnd), GWL_STYLE) as Long
     fun setStyle(hwnd: Long, style: Long): Long = setWindowLongPtrW.call(ptr(hwnd), GWL_STYLE, style) as Long
 
-    /** Physical rect of the monitor nearest to [hwnd]. */
-    fun monitorRect(hwnd: Long): WinRect = Arena.ofConfined().use { a ->
+    fun isZoomed(hwnd: Long): Boolean = (isZoomedFn.call(ptr(hwnd)) as Int) != 0
+
+    /** [hwnd]'s `WINDOWPLACEMENT` (its 44 bytes): its show state and its restored rect, in workspace coordinates. */
+    fun placement(hwnd: Long): ByteArray = Arena.ofConfined().use { a ->
+        val p = a.allocate(PLACEMENT_BYTES.toLong())
+        p.set(ValueLayout.JAVA_INT, 0, PLACEMENT_BYTES)
+        getWindowPlacement.call(ptr(hwnd), p)
+        p.toArray(ValueLayout.JAVA_BYTE)
+    }
+
+    fun setPlacement(hwnd: Long, placement: ByteArray): Boolean = Arena.ofConfined().use { a ->
+        (setWindowPlacement.call(ptr(hwnd), a.allocateFrom(ValueLayout.JAVA_BYTE, *placement)) as Int) != 0
+    }
+
+    /**
+     * [placement] shown normal (not maximized) with [rect] (screen coordinates on [monitor]) as its restored rect: the
+     * workspace coordinates `WINDOWPLACEMENT` keeps are the screen's less the offset of the monitor's work area.
+     */
+    fun shownNormalAt(placement: ByteArray, rect: WinRect, monitor: Monitor): ByteArray {
+        val dx = monitor.work.left - monitor.bounds.left
+        val dy = monitor.work.top - monitor.bounds.top
+        val p = MemorySegment.ofArray(placement.copyOf())
+        p.set(ValueLayout.JAVA_INT_UNALIGNED, 4, 0) // flags
+        p.set(ValueLayout.JAVA_INT_UNALIGNED, 8, SW_SHOWNORMAL)
+        intArrayOf(rect.left - dx, rect.top - dy, rect.right - dx, rect.bottom - dy).forEachIndexed { i, v -> p.set(ValueLayout.JAVA_INT_UNALIGNED, 28L + 4 * i, v) }
+        return p.toArray(ValueLayout.JAVA_BYTE)
+    }
+
+    /** A monitor's whole rect and its work area (without the taskbar), physical. */
+    data class Monitor(val bounds: WinRect, val work: WinRect)
+
+    /** The monitor nearest to [hwnd]. */
+    fun monitor(hwnd: Long): Monitor = Arena.ofConfined().use { a ->
         val monitor = monitorFromWindow.call(ptr(hwnd), MONITOR_DEFAULTTONEAREST) as MemorySegment
         val info = a.allocate(40) // MONITORINFO: cbSize, rcMonitor, rcWork, dwFlags
         info.set(ValueLayout.JAVA_INT, 0, 40)
         getMonitorInfoW.call(monitor, info)
-        info.asSlice(4, 16).toRect()
+        Monitor(info.asSlice(4, 16).toRect(), info.asSlice(20, 16).toRect())
     }
+
+    /** Physical rect of the monitor nearest to [hwnd]. */
+    fun monitorRect(hwnd: Long): WinRect = monitor(hwnd).bounds
 
     /**
      * Runs a GetMessage loop on the calling thread. Thread messages (no target window) go to [onThreadMessage], which

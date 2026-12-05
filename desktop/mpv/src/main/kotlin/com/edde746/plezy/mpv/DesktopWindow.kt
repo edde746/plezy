@@ -25,13 +25,17 @@ import kotlin.math.roundToInt
  * Fullscreen on Windows is borderless, done in Win32: strip the caption and frame styles, then cover the monitor with
  * `SetWindowPos(SWP_FRAMECHANGED)`. Never Compose's `WindowPlacement.Fullscreen` there: in AWT exclusive fullscreen
  * Skiko clears its layer opaque (the video goes black) and leaving it restored the window at the wrong size at 150 %.
+ * A maximized window stays maximized while it covers the monitor; as it leaves, given back its old rect, its frame fits
+ * the work area again but AWT keeps the content at the monitor's size (the bottom of every page and the player's
+ * controls under the taskbar), so it is then restored in place and maximized again: no move or resize, a state change
+ * AWT lays the content out from.
  * On Linux the compositor's fullscreen is used: AWT's full-screen window under Wayland ([WaylandWindow]), Compose's
  * fullscreen placement under X11; with JetBrains Runtime both track the window manager. A window maximized before it
  * went fullscreen is maximized again as it leaves (leaving restores the floating size otherwise).
  */
 class DesktopWindow(private val window: JFrame) {
     private var savedStyle = 0L
-    /** Linux: the window was maximized as it went fullscreen. */
+    /** The window was maximized as it went fullscreen. */
     private var maximizedBefore = false
     private var savedRect: WinRect? = null
 
@@ -57,6 +61,7 @@ class DesktopWindow(private val window: JFrame) {
             if (fullscreen) {
                 savedStyle = Win32.style(frame)
                 savedRect = Win32.windowRect(frame)
+                maximizedBefore = Win32.isZoomed(frame)
                 val frameStyles = Win32.WS_CAPTION or Win32.WS_THICKFRAME or Win32.WS_SYSMENU or Win32.WS_MINIMIZEBOX or Win32.WS_MAXIMIZEBOX
                 Win32.setStyle(frame, savedStyle and frameStyles.toLong().inv())
                 val m = Win32.monitorRect(frame)
@@ -65,6 +70,13 @@ class DesktopWindow(private val window: JFrame) {
                 Win32.setStyle(frame, savedStyle)
                 val r = checkNotNull(savedRect)
                 Win32.setPos(frame, r.left, r.top, r.width, r.height, Win32.SWP_FRAMECHANGED)
+                if (maximizedBefore) {
+                    // Restored in place and maximized again: no move or resize, but AWT takes the window's size and
+                    // insets from the state change and lays the content out to the frame.
+                    val placement = Win32.placement(frame)
+                    Win32.setPlacement(frame, Win32.shownNormalAt(placement, r, Win32.monitor(frame)))
+                    Win32.setPlacement(frame, placement)
+                }
             }
         }
         isFullscreen = fullscreen
