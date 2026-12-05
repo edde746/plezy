@@ -348,15 +348,20 @@ private struct ChoiceRow: View {
 }
 
 /// A value list: All, Include or Exclude where the field can be negated, then the values, each checked while picked
-/// (a search over them past 15).
+/// (a search over them past 15). A list can run to tens of thousands of values (a large library's actors), which no
+/// form lays out in time, so at most `shownMost` of the values the search matches show, the picked ones always, and a
+/// line under them says how many more the search finds.
 private struct ValuesPage: View {
     let browse: LibraryBrowseStore
     let field: MediaFilter
     @Binding var staged: [LibraryFilter]
 
-    @State private var values: [MediaFilterValue]?
+    /// The values with the ids they are picked by, once loaded.
+    @State private var values: [(value: MediaFilterValue, id: String)]?
     @State private var failed = false
     @State private var query = ""
+
+    private static let shownMost = 200
 
     private typealias Edit = LibraryFilterEditingKt
 
@@ -388,13 +393,19 @@ private struct ValuesPage: View {
                     TextField(T.shared.libraries.advancedFilters.searchValues, text: $query)
                         .formFieldRow()
                 }
-                let shown = values.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }
+                let matching = values.filter { query.isEmpty || $0.value.title.localizedCaseInsensitiveContains(query) }
+                let shown = matching.count <= Self.shownMost ? matching
+                    : Array(matching.prefix(Self.shownMost)) + matching.dropFirst(Self.shownMost).filter { selected.contains($0.id) }
                 if shown.isEmpty { Text(T.shared.libraries.advancedFilters.noValues).mutedForeground() }
-                ForEach(shown, id: \.key) { value in
-                    let id = browse.valueId(filter: field, value: value)
-                    ChoiceRow(label: value.title, selected: selected.contains(id), id: "libraries.value.\(value.title)") {
-                        staged = Edit.toggleFilterValue(filters: staged, field: field.filter, value: id, exclude: excluded)
+                ForEach(shown, id: \.value.key) { entry in
+                    ChoiceRow(label: entry.value.title, selected: selected.contains(entry.id), id: "libraries.value.\(entry.value.title)") {
+                        staged = Edit.toggleFilterValue(filters: staged, field: field.filter, value: entry.id, exclude: excluded)
                     }
+                }
+                if matching.count > shown.count {
+                    Text(T.shared.libraries.advancedFilters.moreValues(count: String(matching.count - shown.count)))
+                        .mutedForeground()
+                        .accessibilityIdentifier("libraries.values.more")
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity).task { await load() }
@@ -408,7 +419,7 @@ private struct ValuesPage: View {
         nonisolated(unsafe) let browse = browse
         nonisolated(unsafe) let field = field
         do {
-            values = try await browse.filterValues(filter: field)
+            values = try await browse.filterValues(filter: field).map { ($0, browse.valueId(filter: field, value: $0)) }
         } catch {
             failed = true
         }

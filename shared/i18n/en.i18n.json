@@ -1314,6 +1314,7 @@
       "valueCountExcluded": "${count} excluded",
       "searchValues": "Search values",
       "noValues": "No values",
+      "moreValues": "${count} more: search to find them",
       "matchContains": "Contains",
       "matchNotContains": "Does not contain",
       "matchIs": "Is",
