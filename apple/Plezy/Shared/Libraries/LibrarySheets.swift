@@ -166,18 +166,14 @@ struct LibraryFiltersSheet: View {
 #if os(tvOS)
 /// Browse's filters on Apple TV: a filter capsule (`libraries.filters`, read as `FilterMenu`'s) that opens the system's
 /// menu, each pick applied at once. Clear all first while any is set, then the library's fields, each with its summary:
-/// a yes/no field a submenu of Any, Yes, No; a value list a submenu that stays open while its values are toggled, All
-/// and, where the field can be negated, Include and Exclude above them (the values load as the capsule shows); a date a
-/// submenu of its windows; text and numbers, which need typing, their page over the screen (`FilterFieldPage`), applied
-/// as it closes. The submenus are `libraries.filter.<field>`, their options `libraries.filter.<field>.option.<i>`.
+/// a yes/no field a submenu of Any, Yes, No; a date a submenu of its windows; a value list, whose values can run to tens
+/// of thousands (a large library's actors), and text and numbers, which need typing, their page over the screen
+/// (`FilterFieldPage`), applied as it closes: a value list's values load as its page opens and show in its scrolling
+/// list. The submenus are `libraries.filter.<field>`, their options `libraries.filter.<field>.option.<i>`.
 struct LibraryFiltersMenu: View {
     let browse: LibraryBrowseStore
     let state: BrowseUiState
 
-    /// The value lists' values by field, once loaded.
-    @State private var values: [String: [MediaFilterValue]] = [:]
-    /// The value lists that failed to load.
-    @State private var failed: Set<String> = []
     /// The field whose page shows.
     @State private var page: MediaFilter?
 
@@ -205,7 +201,6 @@ struct LibraryFiltersMenu: View {
         .accessibilityLabel(chip.spoken)
         .accessibilityAddTraits(chip.narrowed ? .isSelected : [])
         .accessibilityIdentifier("libraries.filters")
-        .task(id: state.filters.filter { $0.editorKind == .valueList }.map(\.filter)) { await loadValues() }
         .appSheet(isPresented: Binding(get: { page != nil }, set: { if !$0 { page = nil } })) {
             if let page { FilterPageCover(browse: browse, field: page) }
         }
@@ -229,14 +224,6 @@ struct LibraryFiltersMenu: View {
             } label: {
                 label
                 Text(booleanLabel(value))
-            }
-            .accessibilityIdentifier(id)
-        case .valueList:
-            Menu {
-                valueOptions(field, id: id)
-            } label: {
-                label
-                summary
             }
             .accessibilityIdentifier(id)
         case .date:
@@ -267,73 +254,16 @@ struct LibraryFiltersMenu: View {
         }
     }
 
-    /// A value list's options: All, Include and Exclude where the field can be negated, then its values; a failed
-    /// load's retry, the line saying there are none, or a spinner's line while they load.
-    @ViewBuilder
-    private func valueOptions(_ field: MediaFilter, id: String) -> some View {
-        let selected = Edit.selectedFilterValues(filters: state.selectedFilters, field: field.filter)
-        let excluded = Edit.isFilterExcluded(filters: state.selectedFilters, field: field.filter)
-        let shown = values[field.filter] ?? []
-        let modes = field.supportsExclusion ? [false, true] : []
-        let options = [FilterOption(label: T.shared.libraries.all, selected: selected.isEmpty)]
-            + modes.map { exclude in
-                FilterOption(
-                    label: exclude ? T.shared.libraries.advancedFilters.exclude : T.shared.libraries.advancedFilters.include,
-                    selected: exclude == excluded, heading: exclude ? nil : T.shared.libraries.filters
-                )
-            }
-            + shown.enumerated().map { index, value in
-                FilterOption(
-                    label: value.title, selected: selected.contains(browse.valueId(filter: field, value: value)),
-                    heading: index == 0 ? field.title : nil
-                )
-            }
-        FilterMenuOptions(options: options, multiSelect: true, id: id) { index in
-            if index == 0 {
-                apply(current.filter { $0.field != field.filter })
-            } else if index <= modes.count {
-                apply(Edit.withFilterExcluded(filters: current, field: field.filter, exclude: modes[index - 1]))
-            } else {
-                let value = browse.valueId(filter: field, value: shown[index - 1 - modes.count])
-                let exclude = Edit.isFilterExcluded(filters: current, field: field.filter)
-                apply(Edit.toggleFilterValue(filters: current, field: field.filter, value: value, exclude: exclude))
-            }
-        }
-        if failed.contains(field.filter) {
-            Button(T.shared.errors.unableToLoad(context: field.title)) { Task { await loadValues() } }
-                .accessibilityIdentifier("libraries.values.retry")
-        } else if let loaded = values[field.filter], loaded.isEmpty {
-            Text(T.shared.libraries.advancedFilters.noValues)
-        } else if values[field.filter] == nil {
-            Text(T.shared.common.loading)
-        }
-    }
-
     /// The filters as they are now, which a pick edits: the state shown may be a moment behind a pick before it.
     private var current: [LibraryFilter] { browse.state.value.selectedFilters }
 
     private func apply(_ filters: [LibraryFilter]) {
         browse.applyFilters(filters: filters, libraryKey: browse.libraryKey)
     }
-
-    /// Loads the value lists not loaded yet.
-    private func loadValues() async {
-        // The Kotlin store and filters aren't Sendable; `filterValues` runs on the main thread, so they stay there.
-        nonisolated(unsafe) let browse = browse
-        for field in state.filters where field.editorKind == .valueList && values[field.filter] == nil {
-            nonisolated(unsafe) let field = field
-            failed.remove(field.filter)
-            do {
-                values[field.filter] = try await browse.filterValues(filter: field)
-            } catch {
-                failed.insert(field.filter)
-            }
-        }
-    }
 }
 
-/// A text or number field's page over the screen (`LibraryFiltersMenu`): its edits staged, applied as it closes (the
-/// remote's Menu), only when they changed.
+/// A value list's, a text or number field's page over the screen (`LibraryFiltersMenu`): its edits staged, applied as it
+/// closes (the remote's Menu), only when they changed.
 private struct FilterPageCover: View {
     let browse: LibraryBrowseStore
     let field: MediaFilter
@@ -399,7 +329,15 @@ private struct ChoiceRow: View {
             HStack {
                 Text(label).foregroundStyle(.primary)
                 Spacer(minLength: 8)
-                if selected { Image(systemName: "checkmark").foregroundStyle(Palette.primary) }
+                if selected {
+                    Image(systemName: "checkmark")
+                        #if !os(tvOS)
+                        .foregroundStyle(Palette.primary)
+                        #else
+                        // The row's own colour, as Settings' lists check theirs: dark on the focused row's white.
+                        .foregroundStyle(.primary)
+                        #endif
+                }
             }
             .contentShape(Rectangle())
         }

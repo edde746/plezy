@@ -55,11 +55,10 @@ extension Array where Element == FilterOption {
 /// ("Sort by: Title"), selected while it narrows what is shown. `id` is its accessibility identifier, each option's
 /// `<id>.option.<i>`.
 ///
-/// A native menu, where each option shows its detail, its symbol and a check while selected (`FilterMenuOptions`). On
-/// iOS and tvOS a multi-select filter's menu stays open while
-/// options are toggled (macOS menus close on every pick). The capsule is Liquid Glass (`glassCapsule`), as the window
-/// toolbar's controls are, and so is Filters' (`FilterButton`): one shape, height and padding for both
-/// (`roundGlassLabel`). On tvOS the menu opens from the capsule, and focus goes back to it as the menu closes.
+/// A native menu, where each option shows its detail, its symbol and a check while selected (`FilterMenuOptions`). The
+/// capsule is Liquid Glass (`glassCapsule`), as the window toolbar's controls are, and so is Filters' (`FilterButton`):
+/// one shape, height and padding for both (`roundGlassLabel`). On tvOS the menu opens from the capsule, and focus goes
+/// back to it as the menu closes.
 struct FilterMenu: View {
     let chip: FilterChip
     var symbol: String?
@@ -74,7 +73,6 @@ struct FilterMenu: View {
     /// Its turn to show its symbol alone in a row that gives way a step at a time (`symbolRank`, `HeaderRank`); nil,
     /// only in a compact row.
     var rank: Int?
-    var multiSelect = false
     let id: String
     /// Where the screen keeps the capsule's focus, under `id`; nil where none does.
     var focus: FocusState<String?>.Binding?
@@ -109,7 +107,7 @@ struct FilterMenu: View {
                 compact: compact || rank.map { $0 <= symbolRank } == true, named: named
             )
         ) {
-            FilterMenuOptions(options: options, multiSelect: multiSelect, id: id, onSelect: onSelect)
+            FilterMenuOptions(options: options, id: id, onSelect: onSelect)
         }
     }
 }
@@ -310,10 +308,8 @@ struct FilterButton: View {
 /// as one would be lost, and iOS and tvOS would push the label aside for it). A group with a heading follows a
 /// divider under its heading as a line of its own (an empty heading: the divider alone); on Apple TV in a section under
 /// it. iOS and the Mac drop the accessibility identifiers of a section's items, so there the heading is not a section.
-/// On iOS and tvOS a multi-select filter's menu stays open while options are toggled (macOS menus close on every pick).
 struct FilterMenuOptions: View {
     let options: [FilterOption]
-    var multiSelect = false
     let id: String
     let onSelect: (Int) -> Void
 
@@ -349,9 +345,6 @@ struct FilterMenuOptions: View {
                 }
             }
             .accessibilityIdentifier(option.identifier(id, index))
-            #if !os(macOS)
-            .menuActionDismissBehavior(multiSelect ? .disabled : .automatic)
-            #endif
         }
     }
 

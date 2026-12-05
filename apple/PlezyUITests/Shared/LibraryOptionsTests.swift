@@ -571,8 +571,8 @@ final class LibraryOptionsTests: PlezyUITestCase {
     // MARK: - Filters
 
     #if os(tvOS)
-    /// On Apple TV the filters' menu applies each pick at once: a yes/no field's submenu picks Yes, a value
-    /// list's submenu stays open while a value is toggled, Clear all clears them both.
+    /// On Apple TV the filters' menu applies each pick at once: a yes/no field's submenu picks Yes; a value list opens
+    /// its page of values, whose picks apply as Menu closes it; Clear all clears them both.
     func testFilterMenuAppliesEachPick() throws {
         try launch()
         steps.pickLibrary("Movies")
@@ -592,19 +592,16 @@ final class LibraryOptionsTests: PlezyUITestCase {
 
         openFilters()
         steps.tvSelect(require("libraries.filter.genre", "the Genre field"))
-        let test = steps.option("libraries.filter.genre", label: "Test")
-        XCTAssertTrue(test.exists(within: 10), "the Genre submenu's Test")
+        let test = require("libraries.value.Test", "the Genre page's Test")
+        XCTAssertFalse(steps.option("libraries.filter.genre").exists, "the Genre field opens its page, not a submenu")
         steps.tvSelect(test)
-        XCTAssertTrue(waitUntil(10) { filtersLabel().contains("(2)") }, "Test applied at once: \(filtersLabel())")
-        XCTAssertTrue(waitUntil(5) { test.exists && test.identifier.contains(".selected") }, "the submenu stays open, Test checked")
-        // Lets the toggle's check draw before the shot.
+        XCTAssertTrue(waitUntil(5) { test.isSelected }, "Test checked on the page")
+        // Lets the check draw before the shot.
         sleep(1)
-        shot("genre toggled")
+        shot("genre page")
         XCUIRemote.shared.press(.menu)
-        // Paces the two Menu presses: the second is dropped while the submenu closes.
-        sleep(1)
-        XCUIRemote.shared.press(.menu)
-        XCTAssertTrue(test.waitForNonExistence(timeout: 10), "Menu closes the menus")
+        XCTAssertTrue(test.waitForNonExistence(timeout: 10), "Menu closes the page")
+        XCTAssertTrue(waitUntil(10) { filtersLabel().contains("(2)") }, "Test applied as the page closed: \(filtersLabel())")
 
         openFilters()
         steps.tvSelect(require("libraries.filters.clear", "Clear all"))
