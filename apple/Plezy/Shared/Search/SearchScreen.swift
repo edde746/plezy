@@ -56,6 +56,9 @@ struct SearchScreen: View {
                 .task {
                     for await _ in model.store.focusFirstResult {
                         // The store's own state: the mirror may not have caught up with the results that just landed.
+                        #if os(iOS)
+                        guard KeyboardPresence.shared.screenFocus else { continue }
+                        #endif
                         if let first = model.store.state.value.results.first { landedFocus = Self.resultKey(first) }
                     }
                 }
@@ -259,7 +262,13 @@ struct SearchScreen: View {
             resultRow(model, result)
                 .focused($focus, equals: key)
                 .id(key)
-                .onAppear { if landedFocus == key { focus = key } }
+                .onAppear {
+                    // Once: a focus that doesn't take leaves nothing pending.
+                    if landedFocus == key {
+                        focus = key
+                        landedFocus = nil
+                    }
+                }
         }
     }
 

@@ -250,6 +250,10 @@ final class KeyboardPresence {
             MainActor.assumeIsolated { KeyboardPresence.shared.connected = GCKeyboard.coalesced != nil }
         }
     }
+
+    /// A screen's own focus (Search's first result after a search, Explore's first card as it shows) has a use: on
+    /// iPad, and on iPhone with a hardware keyboard. A touch-only iPhone's rows take no focus.
+    var screenFocus: Bool { UIDevice.current.userInterfaceIdiom != .phone || connected }
 }
 #endif
 

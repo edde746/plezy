@@ -161,6 +161,9 @@ struct ExploreScreen: View {
     /// Focus as Explore shows: the search's first result, else its field while a search is on; without one the first
     /// shelf's card focus last left there (`FirstShelfFocus`), else its first.
     private func focusOnShow(_ model: StoreModel<ExploreStore, ExploreUiState>) {
+        #if os(iOS)
+        guard KeyboardPresence.shared.screenFocus else { return }
+        #endif
         let state = model.state.state
         if let search = state.search {
             focus = search.results.first?.id ?? Self.searchField
