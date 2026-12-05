@@ -354,7 +354,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
         #elseif os(macOS)
         element("hubDetail").scroll(byDeltaX: 0, deltaY: -600)
         #else
-        app.swipeUp()
+        app.windows.firstMatch.swipeUp()
         #endif
         _ = waitUntil(5) { !sort.exists || sort.frame.maxY < top }
         shot("view all scrolled")
@@ -865,7 +865,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
             #if os(macOS)
             element("home.screen").scroll(byDeltaX: 0, deltaY: 300)
             #else
-            app.swipeDown()
+            app.windows.firstMatch.swipeDown()
             #endif
         }
     }
@@ -1318,12 +1318,15 @@ final class HomeLibrariesTests: PlezyUITestCase {
         sleep(1)
     }
 
-    /// On the Mac `points` down; elsewhere a swipe.
+    /// `points` down: on the Mac a scroll, on iOS a held drag, without a fling past what a short screen (the iPhone
+    /// Duo's) shows between two looks.
     private func scrollDown(_ points: CGFloat = 300) {
         #if os(macOS)
         element("home.screen").scroll(byDeltaX: 0, deltaY: -points)
         #elseif os(iOS)
-        app.swipeUp()
+        // On the window: a gesture not aimed at an element can miss the app on the iPhone Duo, whose screens are two.
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -points)), withVelocity: .slow, thenHoldForDuration: 0.3)
         #endif
         // Lets the scroll come to rest before frames are read.
         sleep(1)
