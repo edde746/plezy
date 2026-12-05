@@ -2274,19 +2274,26 @@ class PlayerStore(
     /**
      * What [chrome] goes by, from the state: its holds (picture in picture, the content strip, a menu, the sleep
      * timer's question, a failure or an assistive technology, a scrub), the play state, the first frame and the delay.
+     * With a remote or arrow keys the content strip holds nothing: it goes with the controls after [STRIP_HIDE_DELAY],
+     * each key starting that over, as the controls do after theirs.
      * A pause, from here or elsewhere (a media key, the sleep timer, a room, a cast sender), shows the controls, which
      * stay while paused: a frozen picture never shows without its play button. The end of the file shows them too.
      */
     private fun syncChrome() {
         fun holdIf(hold: ChromeHold, on: Boolean) = if (on) chrome.hold(hold) else chrome.release(hold)
         holdIf(ChromeHold.PIP, pictureInPicture)
-        holdIf(ChromeHold.CONTENT_STRIP, menu == PlayerMenu.CONTENT_STRIP)
+        val strip = menu == PlayerMenu.CONTENT_STRIP
+        holdIf(ChromeHold.CONTENT_STRIP, strip && !directional())
         holdIf(
             ChromeHold.PROMPT_INTERACTION,
             menu != null && menu != PlayerMenu.CONTENT_STRIP || sleep.asking != null || info.failure != null || assistiveTechnology,
         )
         holdIf(ChromeHold.SCRUB, scrubber.active)
-        val delay = if (config.profile == InputProfile.TOUCH || directional()) TOUCH_HIDE_DELAY else MOUSE_HIDE_DELAY
+        val delay = when {
+            strip && directional() -> STRIP_HIDE_DELAY
+            config.profile == InputProfile.TOUCH || directional() -> TOUCH_HIDE_DELAY
+            else -> MOUSE_HIDE_DELAY
+        }
         chrome.configure(hideDelay = delay, hasFirstFrame = engineState.loaded)
         val ended = engineState.loaded && engineState.eof
         val pausedNow = engineState.loaded && !ended && paused.resolve(engineState.paused)
@@ -3244,6 +3251,9 @@ class PlayerStore(
         /** The controls hide this long after the last input on a touch screen or with a remote, and with a mouse. */
         val TOUCH_HIDE_DELAY = 5000.milliseconds
         val MOUSE_HIDE_DELAY = 3000.milliseconds
+
+        /** With a remote or arrow keys the content strip and the controls under it hide this long after the last key. */
+        val STRIP_HIDE_DELAY = 10.seconds
 
         /** The seek badge shows this long after the last seek it counts. */
         val SKIP_BADGE = 1200.milliseconds

@@ -705,7 +705,7 @@ private fun BoxScope.PlayerOverlays(
     val sheetMenu = panelMenu?.takeIf { !desktop || it.docksOnDesktop }
     val lastMenu = remember { arrayOfNulls<PlayerMenu>(1) }
     sheetMenu?.let { lastMenu[0] = it }
-    (sheetMenu ?: lastMenu[0])?.let { menu -> PlayerMenuSheet(menu, visible = sheetMenu != null, state, onCommand, onSheetKey) }
+    (sheetMenu ?: lastMenu[0])?.let { menu -> PlayerMenuSheet(menu, visible = sheetMenu != null, state, onCommand, onSheetKey) { input(InputEvent.FocusMove) } }
 
     // On the desktop the short menus open at their buttons; the chapters, the queue and the pages that need the room
     // (the shaders with their descriptions, the file info, the subtitle search) dock along the right edge at full

@@ -165,9 +165,9 @@ class ControlsVisibilityTest {
         assertFalse(state.controlsVisible)
     }
 
-    /** The content strip keeps the controls up, and goes with them when the pointer leaving the player hides them. */
+    /** Under a pointer the content strip keeps the controls up, and goes with them when the pointer leaving the player hides them. */
     @Test
-    fun theContentStripGoesWithTheControls() = playerTest(preferences = PlayerChoices(playerNavigation = true)) {
+    fun theContentStripGoesWithTheControls() = playerTest(preferences = PlayerChoices(playerNavigation = false)) {
         playing()
         engineState { it.copy(chapters = listOf(Chapter("Opening", 0.0), Chapter("Part A", 90.0))) }
         dispatch(PlayerCommand.OpenMenu(PlayerMenu.CONTENT_STRIP))
@@ -179,6 +179,31 @@ class ControlsVisibilityTest {
         assertNull(state.menu)
         // Raised again, they come back without it.
         input(InputEvent.PointerMove)
+        assertTrue(state.controlsVisible)
+        assertNull(state.menu)
+    }
+
+    /**
+     * With a remote the content strip goes with the controls once no key has come for ten seconds, each key starting that
+     * over; the controls come back without it.
+     */
+    @Test
+    fun withARemoteTheContentStripHidesAfterTheLastKey() = playerTest(InputProfile.TV) {
+        playing()
+        engineState { it.copy(chapters = listOf(Chapter("Opening", 0.0), Chapter("Part A", 90.0))) }
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.CONTENT_STRIP))
+        advance(9.seconds)
+        assertTrue(state.controlsVisible)
+        assertEquals(PlayerMenu.CONTENT_STRIP, state.menu)
+        // A move among the strip's items: the platform's focus navigation, which the store counts as activity.
+        input(InputEvent.ControlFocus(onControl = true))
+        press(InputKey.DOWN)
+        advance(9999.milliseconds)
+        assertEquals(PlayerMenu.CONTENT_STRIP, state.menu)
+        advance(1.milliseconds)
+        assertFalse(state.controlsVisible)
+        assertNull(state.menu)
+        dispatch(PlayerCommand.ShowControls)
         assertTrue(state.controlsVisible)
         assertNull(state.menu)
     }
