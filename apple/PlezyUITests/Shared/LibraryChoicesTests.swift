@@ -25,6 +25,8 @@ final class LibraryChoicesTests: PlezyUITestCase {
     /// included) share their height and their vertical centre (0.5 pt: rounding only), the Mac's library title (a text,
     /// no control) their centre, and neighbours stand equal gaps apart (1 pt). Every control reports one frame (the
     /// Mac's menus included); on iOS, where iOS gives a control its container's frame, the button inside it is measured.
+    /// Where iOS 27.1's vertical bar shows (the iPhone Duo), the actions (Shuffle, ⋯) are the system's items in the bar's
+    /// column, drawn and sized by the system: the row's own controls are measured.
     func testHeaderButtonsDrawTheirIconsInTheirMiddle() throws {
         continueAfterFailure = true
         try launch("libraries")
@@ -49,6 +51,9 @@ final class LibraryChoicesTests: PlezyUITestCase {
         for id in ids {
             let control = element(id)
             guard control.exists else { report.append("\(id): absent"); continue }
+            #if os(iOS)
+            if !besideVerticalBar.intersects(control.frame) { report.append("\(id): in the vertical bar's column"); continue }
+            #endif
             var target = control
             #if os(iOS)
             // iOS 27.0 now and then gives an element its container's accessibility frame for a whole launch, VoiceOver's
