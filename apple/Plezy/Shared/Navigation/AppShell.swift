@@ -558,7 +558,8 @@ struct AppShell: View {
         .tabViewSidebarBottomBar { SidebarBarProfile(app: app) }
         // The mini-player over the tab bar while music plays.
         .musicMiniPlayerAccessory(music, cast: app.cast)
-        // iPhone: Search's tab is the system's search field, docked in the bar.
+        // iPhone: Search's tab is the system's search field, docked in the bar; beside the vertical bar Search's page
+        // holds it (`PageSearchField`).
         .modifier(TabBarSearch(app: app, selected: shell.selected == .search))
         .task(id: app.userMenu.state.active?.avatarUrl) { await tabAvatar.load(app.userMenu.state.active?.avatarUrl) }
         .tint(sidebarShown ? Palette.onSurfaceVariant : Palette.primary)

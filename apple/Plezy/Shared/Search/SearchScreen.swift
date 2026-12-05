@@ -6,7 +6,7 @@ import PlezyKit
 /// `SearchStore.focusField`) and the kind
 /// filter (All, each kind found, People, a `FilterMenu`) when the results span more than one; on Apple TV the system's
 /// search field (`searchable`) with the filter in a row over the results; on iPhone from iOS 26 the system's search field
-/// docked in the tab bar by Search's tab (`TabBarSearch`), the filter in a row over the results. Then the results as
+/// (`SystemSearchField`), the filter in a row over the results. Then the results as
 /// plain list rows (on iPad in columns across the screen), titles
 /// (`SearchMediaRow`: selecting one does what selecting the title does anywhere,
 /// `SearchStore.open`, a long press its menu) and people (`SearchPersonRow`) in rank order, under All in groups headed
@@ -84,7 +84,7 @@ struct SearchScreen: View {
         }
         #else
         #if os(iOS)
-        if TabBarSearch.shown {
+        if SystemSearchField.shown {
             Group {
                 if state.filters.isEmpty {
                     results(model, state)
@@ -93,6 +93,7 @@ struct SearchScreen: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .modifier(PageSearchField(app: app, model: model))
         } else {
             headerField(model, state)
         }
@@ -290,62 +291,100 @@ struct SearchScreen: View {
 }
 
 #if os(iOS)
-/// iPhone from iOS 26 (`shown`): Search's tab is the system's search field, docked in the tab bar and active with its
-/// keyboard as the tab shows (`selected`) or is picked again while it shows (`searchable` on the tab view, whose Search
-/// tab has the search role); its text is the search store's query, its Search key the store's submit. A query set
-/// elsewhere (the companion remote's, a profile switch's clearing) shows in the field. Elsewhere it changes nothing.
-struct TabBarSearch: ViewModifier {
+/// iPhone from iOS 26 (`shown`): Search's field is the system's search field (`searchable`), active with its keyboard
+/// as Search shows (`shows`) or its tab is picked again while it shows; its text is the search store's query, its
+/// Search key the store's submit. A query set elsewhere (the companion remote's, a profile switch's clearing) shows in
+/// the field. It is the tab view's (`TabBarSearch`), whose Search tab has the search role, so the bar draws Search as
+/// its round button apart from the others; beside iOS 27.1's vertical bar (the iPhone Duo), where the tab view's field
+/// showed in every tab's navigation bar, it is Search's page's own (`SearchScreen`), in Search's navigation bar.
+struct SystemSearchField: ViewModifier {
     let app: AppModel
-    /// Search's tab shows.
-    let selected: Bool
+    let model: StoreModel<SearchStore, SearchUiState>
+    /// Search shows.
+    let shows: Bool
 
-    @State private var model: StoreModel<SearchStore, SearchUiState>?
     @State private var query: String
     /// What the field told the store and the store hasn't shown back yet: the store shows each typed text a moment
     /// later, which mustn't overwrite what was typed since.
     @State private var sent: [String] = []
     @State private var active = false
 
-    init(app: AppModel, selected: Bool) {
+    init(app: AppModel, model: StoreModel<SearchStore, SearchUiState>, shows: Bool) {
         self.app = app
-        self.selected = selected
-        let model = Self.shown ? StoreModel(app.session.search(route: RouteSearch.shared)) { $0.state } : nil
-        _model = State(initialValue: model)
-        _query = State(initialValue: model?.state.state.query ?? "")
+        self.model = model
+        self.shows = shows
+        _query = State(initialValue: model.state.state.query)
     }
 
-    /// The system's field docks in the tab bar: iPhone from iOS 26.
+    /// The system's search field is Search's: iPhone from iOS 26.
     static var shown: Bool {
         guard #available(iOS 26, *) else { return false }
         return UIDevice.current.userInterfaceIdiom == .phone
     }
 
     func body(content: Content) -> some View {
-        if #available(iOS 26, *), let model {
+        content
+            .searchable(text: $query, isPresented: $active, prompt: Text(T.shared.search.hint))
+            .onChange(of: shows, initial: true) { _, shows in active = shows }
+            .onAppear { if shows { active = true } }
+            .task {
+                for await destination in app.navigator.reselected where destination == .search { active = true }
+            }
+            .onChange(of: query) { _, text in
+                sent.append(text)
+                model.store.setQuery(value: text)
+            }
+            .onChange(of: model.state.state.query) { _, text in
+                if let echo = sent.firstIndex(of: text) {
+                    sent.removeFirst(echo + 1)
+                } else if text != query {
+                    sent.removeAll()
+                    query = text
+                }
+            }
+            // The query first: the `onChange` of the last key typed can run after the submit.
+            .onSubmit(of: .search) {
+                model.store.setQuery(value: query)
+                model.store.submit()
+            }
+    }
+}
+
+/// Search's page's own `SystemSearchField` beside iOS 27.1's vertical bar; elsewhere nothing (the tab view's).
+struct PageSearchField: ViewModifier {
+    let app: AppModel
+    let model: StoreModel<SearchStore, SearchUiState>
+
+    @Environment(\.verticalBarEdge) private var verticalBar
+
+    func body(content: Content) -> some View {
+        if verticalBar != nil {
+            content.modifier(SystemSearchField(app: app, model: model, shows: true))
+        } else {
             content
-                .searchable(text: $query, isPresented: $active, prompt: Text(T.shared.search.hint))
+        }
+    }
+}
+
+/// The tab view's `SystemSearchField` (`selected`: Search's tab shows), where no vertical bar shows; elsewhere nothing.
+struct TabBarSearch: ViewModifier {
+    let app: AppModel
+    let selected: Bool
+
+    @Environment(\.verticalBarEdge) private var verticalBar
+    @State private var model: StoreModel<SearchStore, SearchUiState>?
+
+    init(app: AppModel, selected: Bool) {
+        self.app = app
+        self.selected = selected
+        _model = State(initialValue: SystemSearchField.shown ? StoreModel(app.session.search(route: RouteSearch.shared)) { $0.state } : nil)
+    }
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *), let model, verticalBar == nil {
+            content
+                .modifier(SystemSearchField(app: app, model: model, shows: selected))
                 .tabViewSearchActivation(.searchTabSelection)
-                .onChange(of: selected, initial: true) { _, shows in active = shows }
-                .task {
-                    for await destination in app.navigator.reselected where destination == .search { active = true }
-                }
-                .onChange(of: query) { _, text in
-                    sent.append(text)
-                    model.store.setQuery(value: text)
-                }
-                .onChange(of: model.state.state.query) { _, text in
-                    if let echo = sent.firstIndex(of: text) {
-                        sent.removeFirst(echo + 1)
-                    } else if text != query {
-                        sent.removeAll()
-                        query = text
-                    }
-                }
-                // The query first: the `onChange` of the last key typed can run after the submit.
-                .onSubmit(of: .search) {
-                    model.store.setQuery(value: query)
-                    model.store.submit()
-                }
                 .task { await model.state.observe() }
         } else {
             content

@@ -221,6 +221,37 @@ final class ScreenTopsTests: PlezyUITestCase {
         shot("search")
     }
 
+    #if os(iOS)
+    /// The system's search field is Search's alone: no other destination shows it, nor Settings' page pushed over the
+    /// hub, upright or turned (beside the iPhone Duo's vertical bar too), and Search still has it.
+    func testSearchFieldOnSearchAlone() {
+        let screens = [
+            ("home", "home.screen"), ("libraries", "libraries.screen"), ("live_tv", "livetv.screen"),
+            ("downloads", "downloads.screen"), ("settings", "settings.screen"),
+        ]
+        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
+            let posture = orientation == .portrait ? "portrait" : "landscape"
+            for (destination, screen) in screens {
+                open(destination, screen: screen)
+                // Every screen checked and shot, whichever shows the field (the launch stops at a first failure).
+                continueAfterFailure = true
+                turn(to: orientation)
+                shot("\(destination) \(posture)")
+                XCTAssertFalse(app.searchFields.firstMatch.exists, "\(destination) (\(posture)) shows no search field")
+            }
+            hit(require("settings.row.appearance", "Settings' Appearance row"))
+            require("settings.page.appearance", "the Appearance page")
+            sleep(1)
+            shot("settings appearance \(posture)")
+            XCTAssertFalse(app.searchFields.firstMatch.exists, "Settings' Appearance page (\(posture)) shows no search field")
+        }
+        turn(to: .portrait)
+        open("search", screen: "search.screen")
+        requireSearchField("Search's system search field")
+        shot("search")
+    }
+    #endif
+
     /// The library `title` in Browse, shot at rest and scrolled; its header row's controls each whole on the screen
     /// (beside the vertical bar, where it shows) and none over another.
     private func library(_ title: String) {
