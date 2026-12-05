@@ -661,7 +661,8 @@ final class LibraryOptionsTests: PlezyUITestCase {
     // MARK: - Alphabet
 
     /// The alphabet index. iPhone, Apple TV: it sits in the grid's trailing margin, taking no lane: the cards run to the
-    /// screen's side (Apple TV: its safe area) and never under the index. iPad: its margin, wider than the index, gives it
+    /// screen's side (Apple TV: its safe area; beside iOS 27.1's vertical bar, the iPhone Duo, up to the index, which
+    /// ends at the content's side by the bar's column) and never under the index. iPad: its margin, wider than the index, gives it
     /// 8 pt from the cards and from the screen's side, the grid giving way. The Mac: it sits a
     /// whole side (24 pt) in from the window's edge and its bottom, clear of the rounded corner, the cards a side before
     /// it. iPhone and iPad: a drag down it ends on the letter under the finger. Mac: Down after a letter moves to the
@@ -686,6 +687,9 @@ final class LibraryOptionsTests: PlezyUITestCase {
             XCTAssertGreaterThanOrEqual(index.minX - rowEnd, 7, "the cards 8 pt before the index")
             XCTAssertLessThanOrEqual(index.minX - rowEnd, 10, "the cards run up to the index's 8 pt")
             XCTAssertGreaterThanOrEqual(window.maxX - index.maxX, 7, "the index 8 pt in from the screen's side")
+        } else if besideVerticalBar.width < window.width {
+            XCTAssertLessThanOrEqual(index.minX - rowEnd, 1, "the cards run up to the index")
+            XCTAssertLessThanOrEqual(besideVerticalBar.maxX - index.maxX, 16, "the index ends by the vertical bar's column")
         } else {
             XCTAssertLessThanOrEqual(window.maxX - rowEnd, 26, "the cards run to the screen's side")
         }
