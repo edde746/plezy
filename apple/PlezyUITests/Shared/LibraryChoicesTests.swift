@@ -612,19 +612,25 @@ final class LibraryChoicesTests: PlezyUITestCase {
         if !viewAllFocused() { return fail("no row ends in View all") }
         XCUIRemote.shared.press(.select)
         #else
-        let viewAll = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'hub.' AND identifier ENDSWITH '.viewAll'")).firstMatch
-        // Clear of iPhone's floating tab bar, which a tap there reaches instead.
-        let clear = { [self] in steps.onScreen(viewAll) && viewAll.frame.maxY < app.windows.firstMatch.frame.maxY - 140 }
-        for _ in 0..<16 where !clear() {
+        let links = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'hub.' AND identifier ENDSWITH '.viewAll'"))
+        // The first link on screen and clear of iPhone's floating tab bar, which a tap there reaches instead; the
+        // iPhone Duo's short screen starts with Continue Watching's link under its top edge.
+        let clear = { [self] in
+            let bottom = app.windows.firstMatch.frame.maxY - 140
+            return links.allElementsBoundByIndex.first { steps.onScreen($0) && $0.frame.maxY < bottom }
+        }
+        for _ in 0..<16 where clear() == nil {
             #if os(macOS)
             element("home.screen").scroll(byDeltaX: 0, deltaY: -120)
             #else
-            app.swipeUp()
+            // A held drag on the window: a swipe can fling the Duo's short screen past every link, or miss the app.
+            let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -120)), withVelocity: .slow, thenHoldForDuration: 0.3)
             #endif
-            _ = waitUntil(1) { clear() }
+            _ = waitUntil(1) { clear() != nil }
         }
-        XCTAssertTrue(clear(), "a hub's heading opens View all")
+        guard let viewAll = clear() else { return fail("no hub's heading opens View all") }
         steps.press(viewAll)
         #endif
         require("hubDetail", timeout: 20, "the hub's View all")
