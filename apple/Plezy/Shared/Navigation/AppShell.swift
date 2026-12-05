@@ -484,8 +484,8 @@ struct AppShell: View {
     #if !os(macOS)
     /// The destinations as the system's tabs, a `Tab` carrying its accessibility identifier to the bar's button
     /// (`nav.home`). iPad's sidebar adds the libraries, which the bars leave out, and the destinations its bar has no
-    /// room for (`sidebarOnly`). On iPhone Search is the round button
-    /// apart from the others (`searchRole`), and the profile's tab ends the bar (`profileHeld`).
+    /// room for (`sidebarOnly`). On iPhone Search is the round button apart from the others (`searchRole`), declared last
+    /// (`destinationTab`), and the profile's tab ends the bar's others (`profileHeld`).
     @available(iOS 18, *)
     private func tabs(shell: ShellUiState, screens: [any Route]) -> some View {
         // In iPad's sidebar the row the screen on top belongs to is the selected tab: its tab shows the shown stack.
@@ -498,22 +498,11 @@ struct AppShell: View {
         let held = profileHeld(shell)
         let sidebarOnly = sidebarOnly(shell)
         let selection = selectionBinding(shell, screens: screens)
+        // The search role's tab is declared last (`destinationTab`).
+        let searchLast = searchRole != nil && shell.destinations.contains(.search) && !held.contains(.search)
         return TabView(selection: selection) {
-            ForEach(shell.destinations.filter { !held.contains($0) }, id: \.self) { destination in
-                Tab(value: ShellTab.destination(destination), role: destination == .search ? searchRole : nil) {
-                    tabPage(destination, shell: shell, screens: screens, host: host, tab: .destination(destination), held: held)
-                } label: {
-                    Label(destination.label, systemImage: destination.systemImage)
-                        #if os(tvOS)
-                        // One colour, which the focused tab's white turns dark: Live TV's `tv` draws its screen in a
-                        // second layer otherwise, left white.
-                        .symbolRenderingMode(.monochrome)
-                        #endif
-                }
-                .accessibilityIdentifier(destination.accessibilityId)
-                #if os(iOS)
-                .tabPlacement(sidebarOnly.contains(destination) ? .sidebarOnly : .automatic)
-                #endif
+            ForEach(shell.destinations.filter { !held.contains($0) && !(searchLast && $0 == .search) }, id: \.self) { destination in
+                destinationTab(destination, role: nil, shell: shell, screens: screens, host: host, held: held, sidebarOnly: sidebarOnly)
             }
             #if os(iOS)
             if let first = held.first {
@@ -525,6 +514,11 @@ struct AppShell: View {
                 .accessibilityIdentifier("nav.profile")
                 .accessibilityLabel(Text(T.shared.navigation.profileMenu(name: profileTitle)))
             }
+            #endif
+            if searchLast {
+                destinationTab(.search, role: searchRole, shell: shell, screens: screens, host: host, held: held, sidebarOnly: sidebarOnly)
+            }
+            #if os(iOS)
             // iPad's sidebar alone: iPhone's bar leaves what it has no place for to the profile's tab.
             if let libraries, shell.destinations.contains(.libraries), UIDevice.current.userInterfaceIdiom == .pad {
                 librarySections(libraries.state.state, shell: shell, screens: screens, host: host)
@@ -640,6 +634,36 @@ struct AppShell: View {
         }
         .defaultVisibility(.hidden, for: .tabBar)
         .accessibilityIdentifier("nav.library.\(row.library.title)")
+    }
+    #endif
+
+    #if !os(macOS)
+    /// `destination`'s tab, in `role`.
+    ///
+    /// The search role's tab is declared after all the others, the profile's too, where the system places it (the bar's
+    /// trailing end): declared before the profile's, the tabs' order in the bar differed from their declared order, and
+    /// as SwiftUI set the tabs again (as a screen's content changes, rows landing mid-scroll among them) the tab bar
+    /// kept the selected tab by its index, landing on its neighbour and coming back: the shown screen left the window
+    /// for a moment and the scroll under the finger stopped.
+    @available(iOS 18, *)
+    private func destinationTab(
+        _ destination: TopLevelDestination, role: TabRole?, shell: ShellUiState, screens: [any Route], host: ShellTab?,
+        held: [TopLevelDestination], sidebarOnly: [TopLevelDestination]
+    ) -> some TabContent<ShellTab> {
+        Tab(value: ShellTab.destination(destination), role: role) {
+            tabPage(destination, shell: shell, screens: screens, host: host, tab: .destination(destination), held: held)
+        } label: {
+            Label(destination.label, systemImage: destination.systemImage)
+                #if os(tvOS)
+                // One colour, which the focused tab's white turns dark: Live TV's `tv` draws its screen in a second
+                // layer otherwise, left white.
+                .symbolRenderingMode(.monochrome)
+                #endif
+        }
+        .accessibilityIdentifier(destination.accessibilityId)
+        #if os(iOS)
+        .tabPlacement(sidebarOnly.contains(destination) ? .sidebarOnly : .automatic)
+        #endif
     }
     #endif
 
