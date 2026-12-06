@@ -749,7 +749,8 @@ private struct IndexLetter: View {
 }
 
 /// Browse by folders: the root folders, each expanding in place, as a list. A plain folder's menu (a long press, a
-/// right click, a held Select) plays or shuffles it; a pull reloads the tree from its root (iOS).
+/// right click, a held Select) plays or shuffles it, an item's is the item's own menu; a pull reloads the tree from its
+/// root (iOS).
 private struct FolderTreeList: View {
     let store: LibrariesScreenStore
     let state: BrowseUiState
@@ -772,6 +773,7 @@ private struct FolderTreeList: View {
                             Button { store.open(cardId: row.id) } label: { FolderRowLabel(row: row) }
                                 .buttonStyle(SurfaceButtonStyle(fill: .clear, radius: Radius.medium))
                                 .itemMenu(entries: entries(row), probe: "libraries.folder.menu")
+                                .mediaMenuTrigger(row.folder ? nil : { store.menu(cardId: row.id) }, item: row)
                                 .accessibilityIdentifier("libraries.folder.\(row.title)")
                                 .padding(.leading, CGFloat(row.depth) * 24)
                         }
