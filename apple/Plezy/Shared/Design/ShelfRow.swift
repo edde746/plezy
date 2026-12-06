@@ -84,18 +84,21 @@ struct ShelfRow<Data: RandomAccessCollection, ID: Hashable, Action: View, Conten
         }
         #if os(macOS)
         // The Mac's horizontal scroll view takes the height offered it, and its lazy stack makes the cards only after
-        // its own first layout: the row takes its height from its first card, laid out (hidden) beside it, so it is as
-        // tall as its cards from its first frame.
-        ZStack(alignment: .topLeading) {
-            if let first = items.first {
-                content(first)
-                    .padding(sides.insets)
-                    .padding(.bottom, dimens.focusRoom)
-                    .hidden()
-                    .disabled(true)
-                    .accessibilityHidden(true)
-            }
-            row.frame(maxHeight: .infinity)
+        // its own first layout: the row lies over its first card, laid out (hidden) as the row lays it out (at its own
+        // width, the scroll view offering no width) across the row's width, so it is as tall as its cards from its
+        // first frame and no taller where its column has height to spare.
+        if let first = items.first {
+            content(first)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(sides.insets)
+                .padding(.bottom, dimens.focusRoom)
+                .hidden()
+                .disabled(true)
+                .accessibilityHidden(true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .topLeading) { row }
+        } else {
+            row
         }
         #else
         row
