@@ -781,8 +781,11 @@ final class OnboardingTests: PlezyUITestCase {
         let notNow = [app.buttons["Not Now"].firstMatch, springboard.buttons["Not Now"].firstMatch].first { $0.exists }
             ?? app.buttons["Not Now"].firstMatch
         guard notNow.exists else { return false }
-        notNow.tap()
-        _ = waitUntil(5) { !notNow.exists }
+        // A tap that lands while the alert still comes in is lost and the alert stays: tapped again until it goes.
+        for _ in 0..<4 where notNow.exists {
+            notNow.tap()
+            _ = waitUntil(3) { !notNow.exists }
+        }
         return true
     }
 
