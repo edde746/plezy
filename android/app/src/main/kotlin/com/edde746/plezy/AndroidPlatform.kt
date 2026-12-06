@@ -253,7 +253,7 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
             override val hardwareDecoder = HardwareDecoder.ANDROID
             override val runsAmbientLighting = true
             override val mediaControls: MediaControlsHost = this@AndroidPlatform.mediaControls
-            override val output: PlaybackOutputHost = AndroidPlaybackOutput(context, mpv, { activity?.window }) {
+            override val output: PlaybackOutputHost = AndroidPlaybackOutput(context, mpv, { activity?.window }, { (activity as? PlezyActivity)?.menuModeId ?: 0 }) {
                 this@AndroidPlatform.mediaControls.displaySwitching = it
             }
 
