@@ -674,8 +674,8 @@ extension BrowseFilterControls: @preconcurrency Equatable {
     static func == (lhs: BrowseFilterControls, rhs: BrowseFilterControls) -> Bool {
         let a = lhs.state, b = rhs.state
         return lhs.browse === rhs.browse && lhs.moved == rhs.moved && a.grouping == b.grouping && a.groupings == b.groupings
-            && a.filters == b.filters && a.selectedFilters == b.selectedFilters && a.sorts == b.sorts && a.sort == b.sort
-            && a.sortDescending == b.sortDescending
+            && a.filters == b.filters && a.filtersPending == b.filtersPending && a.selectedFilters == b.selectedFilters
+            && a.sorts == b.sorts && a.sort == b.sort && a.sortDescending == b.sortDescending
     }
 }
 

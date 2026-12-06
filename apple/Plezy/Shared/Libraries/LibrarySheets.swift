@@ -5,8 +5,9 @@ import PlezyKit
 /// Browse's filter editor: Clear all, then the library's fields. A yes/no field picks Any, Yes or No; every other
 /// field opens a page of its own (values to include or exclude with a search past 15, dates, text or numbers with their
 /// match modes), its summary beside it. Edits are staged and go to the store once, as the editor closes (but by Cancel),
-/// only when they changed, and only to the library the editor opened on. Apple TV has the filters' menu instead
-/// (`LibraryFiltersMenu`).
+/// only when they changed, and only to the library the editor opened on. While Jellyfin's and Emby's fields are still on
+/// their way (they load beside the items) a spinner stands in for them, and they show as they come. Apple TV has the
+/// filters' menu instead (`LibraryFiltersMenu`).
 /// - iPhone, iPad: a settings form in the app's sheet (`appSheet`), Clear all first while any is set; a yes/no field is one
 ///   row that steps Any, Yes, No on a press (Left and Right step it with the arrow keys). Apply in its bar commits the
 ///   edits, Cancel drops them; a swipe down closes it as Apply does.
@@ -14,7 +15,8 @@ import PlezyKit
 ///   field is a menu (Any, Yes, No); a field's page replaces the fields in the popover, Back (or Escape) over it returns.
 ///   Closes by Escape or a click outside it.
 ///
-/// Accessibility identifiers: `libraries.filters.sheet`, `libraries.filters.clear`, `libraries.filters.back` (Mac),
+/// Accessibility identifiers: `libraries.filters.sheet`, `libraries.filters.clear`, `libraries.filters.loading`,
+/// `libraries.filters.back` (Mac),
 /// `libraries.filter.<field>`, `libraries.value.all`, `libraries.value.<title>`, `libraries.values.retry`,
 /// `libraries.exclude`, `libraries.date.all`, `libraries.date.<days>.<older>`, `libraries.text.all`,
 /// `libraries.match.<op>`, `libraries.range.from`, `libraries.range.to`, `libraries.filters.cancel`,
@@ -24,6 +26,8 @@ struct LibraryFiltersSheet: View {
     let onClose: () -> Void
 
     @State private var staged: [LibraryFilter]
+    /// Browse's state as it comes: the fields can arrive after the editor opened.
+    @State private var browseState: StoreObserver<BrowseUiState>
     /// The filters as the editor opened, to tell an edit from none.
     private let opened: [LibraryFilter]
     /// The library the editor opened on.
@@ -41,10 +45,12 @@ struct LibraryFiltersSheet: View {
         opened = browse.state.value.selectedFilters
         libraryKey = browse.libraryKey
         _staged = State(initialValue: opened)
+        _browseState = State(initialValue: StoreObserver(browse.state))
     }
 
     var body: some View {
         editor
+            .task { await browseState.observe() }
             .onDisappear {
                 if staged != opened { browse.applyFilters(filters: staged, libraryKey: libraryKey) }
             }
@@ -92,9 +98,16 @@ struct LibraryFiltersSheet: View {
     }
     #endif
 
-    /// The library's fields, each a row with its value or summary.
+    /// The library's fields, each a row with its value or summary; a spinner while they are still on their way.
+    @ViewBuilder
     private var fields: some View {
-        ForEach(browse.state.value.filters, id: \.filter) { field in
+        let state = browseState.state
+        if state.filtersPending && state.filters.isEmpty {
+            ProgressView()
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("libraries.filters.loading")
+        }
+        ForEach(state.filters, id: \.filter) { field in
             if field.isBoolean {
                 booleanRow(field)
             } else {
@@ -165,11 +178,13 @@ struct LibraryFiltersSheet: View {
 
 #if os(tvOS)
 /// Browse's filters on Apple TV: a filter capsule (`libraries.filters`, read as `FilterMenu`'s) that opens the system's
-/// menu, each pick applied at once. Clear all first while any is set, then the library's fields, each with its summary:
+/// menu, each pick applied at once. Clear all first while any is set, then the library's fields, each with its summary
+/// (Loading, disabled, while Jellyfin's and Emby's are still on their way, which load beside the items):
 /// a yes/no field a submenu of Any, Yes, No; a date a submenu of its windows; a value list, whose values can run to tens
 /// of thousands (a large library's actors), and text and numbers, which need typing, their page over the screen
 /// (`FilterFieldPage`), applied as it closes: a value list's values load as its page opens and show in its scrolling
-/// list. The submenus are `libraries.filter.<field>`, their options `libraries.filter.<field>.option.<i>`.
+/// list. The submenus are `libraries.filter.<field>`, their options `libraries.filter.<field>.option.<i>`; Loading is
+/// `libraries.filters.loading`.
 struct LibraryFiltersMenu: View {
     let browse: LibraryBrowseStore
     let state: BrowseUiState
@@ -187,6 +202,12 @@ struct LibraryFiltersMenu: View {
                     Button(T.shared.libraries.clearAll, role: .destructive) { apply([]) }
                         .accessibilityIdentifier("libraries.filters.clear")
                 }
+            }
+            if state.filtersPending && state.filters.isEmpty {
+                // Never an empty menu: the capsule shows from the start, and a menu with nothing in it doesn't open.
+                Button(T.shared.common.loading) {}
+                    .disabled(true)
+                    .accessibilityIdentifier("libraries.filters.loading")
             }
             ForEach(state.filters, id: \.filter) { field in
                 entry(field)
