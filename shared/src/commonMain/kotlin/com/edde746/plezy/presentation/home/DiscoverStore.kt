@@ -371,6 +371,7 @@ class DiscoverStore(
         var expectedCommit = commitRevision
         var onDeckFetched = false
         var hubsFetched = false
+        var onDeckFailedEverywhere = false
 
         fun settle() {
             outcome = outcomeOf(succeeded, failed, cancelled, isProfileBinding())
@@ -462,6 +463,10 @@ class DiscoverStore(
             } else if (fetchedOnDeck.succeededServerIds.isEmpty() && (fetchedOnDeck.cancelledServerIds.isNotEmpty() || isProfileBinding())) {
                 // Disrupted with nothing to show yet: stay loading rather than flash the empty state.
                 Log.d(TAG) { "Continue Watching disrupted with nothing shown; still loading" }
+            } else if (fetchedOnDeck.succeededServerIds.isEmpty() && fetchedOnDeck.failedServerIds.isNotEmpty()) {
+                // Failed everywhere with nothing shown: the hubs decide between the error (they failed too) and content.
+                Log.d(TAG) { "Continue Watching failed on every server with nothing shown; waiting for the hubs" }
+                onDeckFailedEverywhere = true
             } else {
                 commitOnDeck(fetchedOnDeck.items, fetchedOnDeck.copies)
                 expectedCommit++
@@ -492,6 +497,20 @@ class DiscoverStore(
                 Log.d(TAG) { "Hubs disrupted with nothing shown; still loading" }
                 settle()
                 return
+            }
+            if (onDeckFailedEverywhere && fetchedHubs.succeededServerIds.isEmpty() && fetchedHubs.failedServerIds.isNotEmpty()) {
+                // Every server tried failed and none answered: the error with Retry, not an empty Home.
+                fail(T.errors.unableToLoad(T.discover.title))
+                return
+            }
+            if (onDeckFailedEverywhere) {
+                // Continue Watching failed everywhere while the hubs came in: an empty row beside them.
+                commitOnDeck(emptyList(), emptyMap())
+                expectedCommit++
+                onDeckLoad = DiscoverLoad.LOADED
+                loadedOnDeckServerIds = fetchedOnDeck.authoritative()
+                shelfToken = onDeck
+                publish()
             }
 
             val sorted = withoutPlaybackHubs(fetchedHubs.hubs).toMutableList()

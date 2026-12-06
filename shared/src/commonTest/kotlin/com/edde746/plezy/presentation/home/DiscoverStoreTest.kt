@@ -590,6 +590,33 @@ class DiscoverStoreTest {
     }
 
     @Test
+    fun oneOfTwoServersFailingShowsTheOthersContent() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { error("server down") }
+        f.server.hubs = { error("server down") }
+        val other = f.add("server_2")
+        other.onDeck = { listOf(item("b")) }
+        other.hubs = { listOf(hub("hub-2")) }
+        f.store.load().await()
+        assertEquals(listOf("b"), f.onDeckIds)
+        assertEquals(listOf("hub-2"), f.hubIds)
+        assertFalse(f.state.isLoading)
+        assertNull(f.state.error)
+    }
+
+    @Test
+    fun continueWatchingFailingEverywhereBesideHubsShowsTheHubs() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { error("server down") }
+        f.server.hubs = { listOf(hub("hub-1")) }
+        f.store.load().await()
+        assertEquals(emptyList(), f.onDeckIds)
+        assertEquals(listOf("hub-1"), f.hubIds)
+        assertFalse(f.state.isLoading)
+        assertNull(f.state.error)
+    }
+
+    @Test
     fun withoutAProfileNoServersKeepsLoadingUntilOneComesOnline() = runTest {
         val f = Fixture(this, profileId = null, withServer = false)
 
@@ -650,15 +677,15 @@ class DiscoverStoreTest {
     }
 
     @Test
-    fun aSettledFailureWithNothingShownIsEmptyAndWithContentKeepsIt() = runTest {
+    fun aSettledFailureWithNothingShownIsAnErrorAndWithContentKeepsIt() = runTest {
         val f = Fixture(this)
         f.server.onDeck = { error("dead") }
         f.server.hubs = { error("dead") }
         f.store.load().await()
         assertFalse(f.state.isLoading)
-        assertFalse(f.state.areHubsLoading)
+        assertEquals(DiscoverLoad.ERROR, f.state.onDeckLoad)
         assertTrue(f.state.onDeck.isEmpty() && f.state.hubs.isEmpty())
-        assertNull(f.state.error)
+        assertNotNull(f.state.error)
 
         f.server.onDeck = { listOf(item("a")) }
         f.server.hubs = { listOf(hub("hub-1")) }

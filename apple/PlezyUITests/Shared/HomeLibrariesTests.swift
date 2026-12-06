@@ -114,14 +114,41 @@ final class HomeLibrariesTests: PlezyUITestCase {
         #endif
     }
 
-    /// Home with no server signed in says it could not load, with Retry, rather than show loading shelves for good.
-    func testHomeWithoutAServerShowsItsErrorWithRetry() throws {
-        launchDev(arguments: ["--dev-open", "home"])
+    /// Home whose server answers its sign-in and libraries but fails every Continue Watching and hub request says it
+    /// could not load, with Retry, rather than show an empty Home; once the server answers, Retry brings the shelves.
+    func testHomeWhoseServerFailsShowsItsErrorWithRetry() throws {
+        let spec = try server()
+        guard let upstream = ServerProxy.upstream(of: spec), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(spec)")
+        }
+        addTeardownBlock {
+            let log = XCTAttachment(string: proxy.log)
+            log.name = "proxy requests"
+            log.lifetime = .keepAlways
+            self.add(log)
+            proxy.stop()
+        }
+        // Resume, Latest and the library rows all carry "Items" in their paths; sign-in and UserViews don't.
+        proxy.respondNotFound(pathContaining: "Items")
+        proxy.respondNotFound(pathContaining: "/Shows/NextUp")
+        launchDev(arguments: ["--dev-server", proxy.server(for: spec), "--dev-open", "home"])
         require("home.screen", timeout: 60, "Home")
-        require("browse.error", timeout: 30, "Home's error")
-        XCTAssertTrue(element("state.retry").exists, "the error offers Retry")
+        require("browse.error", timeout: 60, "Home's error")
+        require("state.retry", "the error's Retry")
         XCTAssertFalse(element("home.continueWatching.loading").exists, "no loading shelf stays")
-        shot("home without a server")
+        shot("home whose server fails")
+        proxy.clearRules()
+        #if os(tvOS)
+        // Retry is the error's one control, so focus is on it.
+        XCUIRemote.shared.press(.select)
+        #elseif os(macOS)
+        element("state.retry").click()
+        #else
+        element("state.retry").tap()
+        #endif
+        require("home.rail", timeout: 60, "the shelves after Retry")
+        XCTAssertFalse(element("browse.error").exists, "the error gone with the shelves")
+        shot("home after retry")
     }
 
     /// A hub's View all shows its spinner alone until its items are in (the test's proxy holds them), then its
