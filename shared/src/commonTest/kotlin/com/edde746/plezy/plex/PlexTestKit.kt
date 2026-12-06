@@ -122,6 +122,7 @@ internal fun testPlexClient(
     prioritizedEndpoints = prioritizedEndpoints,
     events = events,
     appScope = scope,
+    browseMapping = Dispatchers.Unconfined,
 )
 
 /** [PlexClientEvents] that record what the client reported. */

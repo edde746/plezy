@@ -56,6 +56,8 @@ import com.edde746.plezy.servers.PlexClientEvents
 import com.edde746.plezy.servers.PlexServerClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.cancel
@@ -68,6 +70,9 @@ import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+
+// Shared across Plex servers so simultaneous hub replies leave CPU available to the TV renderer.
+private val defaultBrowseMapping = Dispatchers.Default.limitedParallelism(2)
 
 /**
  * What a Plex client reads from the rest of the app: the device's decode capabilities and the playback settings. The
@@ -127,6 +132,7 @@ class PlexClient internal constructor(
     prioritizedEndpoints: List<String> = emptyList(),
     private val events: PlexClientEvents? = null,
     appScope: CoroutineScope,
+    internal val browseMapping: CoroutineDispatcher = defaultBrowseMapping,
 ) : PlexServerClient, MediaDeletionPermission {
     @Volatile
     var config: PlexConfig = config
