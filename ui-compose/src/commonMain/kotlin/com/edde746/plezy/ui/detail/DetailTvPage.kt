@@ -30,6 +30,7 @@ import com.edde746.plezy.presentation.layout.CardShape
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -112,7 +113,10 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
     // title's line. A show's focus starts on its episodes, so its page starts there.
     var stop by rememberSaveable { mutableStateOf(if (state.kind == MediaKind.SHOW || state.kind == MediaKind.SEASON) EPISODES_STOP else HERO_STOP) }
     val dim by animateFloatAsState(if (stop == HERO_STOP) 0f else 1f, tween(PAGE_MOVE_MS))
-    val list = rememberLazyListState()
+    // The section below the screen (half a screen ahead) is composed and measured while the page rests, not in the frame
+    // its move starts: composing a hub of cards there held that frame back most of a second on a TV box, the move then
+    // drawn as two jumps. The one moved off above stays composed for the way back.
+    val list = rememberLazyListState(remember { LazyLayoutCacheWindow(aheadFraction = 0.5f, behindFraction = 0.5f) })
     // The page's sections in the list's order, so a stop is the list's index of its section.
     val sections = buildList {
         add(HERO_STOP)

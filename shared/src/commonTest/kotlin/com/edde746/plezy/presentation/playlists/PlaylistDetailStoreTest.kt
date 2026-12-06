@@ -16,6 +16,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -27,6 +29,19 @@ class PlaylistDetailStoreTest {
     private val plays = mutableListOf<Pair<Boolean, String?>>()
     private val messages = mutableListOf<Pair<String, Boolean>>()
     private var deletedThenBack = 0
+
+    /** A playlist with entries never shows as an empty one: its first rows come in the state that ends the loading. */
+    @Test
+    fun theFirstRowsComeWithTheEndOfLoading() = runTest {
+        server.entries = entries(3)
+        val store = store()
+        val seen = mutableListOf<PlaylistDetailState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { store.state.collect { seen += it } }
+        advanceUntilIdle()
+
+        assertEquals(3, store.state.value.rows.size)
+        assertEquals(emptyList(), seen.filter { it.empty }, "an unloaded playlist showed as empty")
+    }
 
     @Test
     fun loadsContinuationPagesAfterTheFirstPage() = runTest {

@@ -71,10 +71,17 @@ data class BrowseUiState(
     /** The name prefix filtering the list (Jellyfin, Emby), shown over the grid with a way to clear it. */
     val filterLetter: String? = null,
     val folders: FolderTreeUiState? = null,
+    /**
+     * The options are in (the grouping, the sorts, the saved filters and sort): Browse's option chips show from then
+     * on, all at once and as they will stay; a reload keeps them until its own come.
+     */
+    val optionsLoaded: Boolean = false,
+    /** Jellyfin's and Emby's filter fields, which load beside the items, are still on their way. */
+    val filtersPending: Boolean = false,
 ) {
     val filterCount: Int get() = activeFilterFieldCount(selectedFilters)
     val filtersActive: Boolean get() = selectedFilters.isNotEmpty()
-    val showsFilters: Boolean get() = grouping != BrowseGrouping.FOLDERS && (filters.isNotEmpty() || selectedFilters.isNotEmpty())
+    val showsFilters: Boolean get() = grouping != BrowseGrouping.FOLDERS && (filters.isNotEmpty() || selectedFilters.isNotEmpty() || filtersPending)
     val showsSort: Boolean get() = grouping != BrowseGrouping.FOLDERS && sorts.isNotEmpty()
 
     /**
@@ -113,8 +120,9 @@ data class BrowseUiState(
 
 /**
  * Browse of one library. A load fetches the sorts (and on Plex the filters) before the first page, so the saved sort
- * rides on it; Jellyfin's and Emby's filters load meanwhile. Grouping, filters and sort persist per library
- * ([LibraryPrefs]) and reload the items. Items load page by page around what is visible ([visibleRange]).
+ * rides on it; Jellyfin's and Emby's filters load meanwhile, their Filters chip showing from the start. Grouping,
+ * filters and sort persist per library ([LibraryPrefs]) and reload the items. Items load page by page around what is
+ * visible ([visibleRange]).
  */
 class LibraryBrowseStore(
     context: LibraryTabContext,
@@ -213,10 +221,26 @@ class LibraryBrowseStore(
         alphaLoaded = 0
         alphaPrefix = null
         cachedValues = emptyMap()
-        mutableState.value = BrowseUiState(
+        val shown = mutableState.value
+        val fresh = BrowseUiState(
             grouping = defaultBrowseGrouping(library, canGroupByFolders),
             groupings = browseGroupingOptions(library, canGroupByFolders),
         )
+        // Options shown before stay until this load's come: the chips neither leave nor come back.
+        mutableState.value = if (!shown.optionsLoaded) {
+            fresh
+        } else {
+            fresh.copy(
+                grouping = shown.grouping,
+                filters = shown.filters,
+                selectedFilters = shown.selectedFilters,
+                sorts = shown.sorts,
+                sort = shown.sort,
+                sortDescending = shown.sortDescending,
+                optionsLoaded = true,
+                filtersPending = shown.filtersPending,
+            )
+        }
         loading = scope.launch {
             try {
                 val client = requireClient()
@@ -233,11 +257,13 @@ class LibraryBrowseStore(
                 cachedValues = filterResult?.cachedValues.orEmpty()
                 mutableState.value = mutableState.value.copy(
                     grouping = grouping,
-                    filters = filterResult?.filters?.let(::booleansFirst).orEmpty(),
+                    filters = filterResult?.filters?.let(::booleansFirst) ?: mutableState.value.filters,
                     selectedFilters = savedFilters,
                     sorts = sorts,
                     sort = sort,
                     sortDescending = sort != null && savedSort.direction == LibrarySortDirection.DESCENDING,
+                    optionsLoaded = true,
+                    filtersPending = filterResult == null,
                 )
                 if (filterResult == null) loadFiltersInBackground(client, contentLoad)
                 if (grouping == BrowseGrouping.FOLDERS) {
@@ -253,7 +279,8 @@ class LibraryBrowseStore(
                 if (!isCurrent(load)) return@launch
                 releaseEpoch()
                 Log.w(TAG, e) { "Loading ${library.globalKey} failed" }
-                mutableState.value = mutableState.value.copy(load = LoadState.ERROR, error = errorText(e))
+                // The options that are in show (the grouping at least): the header doesn't wait on a load that failed.
+                mutableState.value = mutableState.value.copy(load = LoadState.ERROR, error = errorText(e), optionsLoaded = true)
             }
         }
     }
@@ -299,7 +326,7 @@ class LibraryBrowseStore(
             }
             if (load != contentLoad) return@launch
             cachedValues = result.cachedValues
-            mutableState.value = mutableState.value.copy(filters = booleansFirst(result.filters))
+            mutableState.value = mutableState.value.copy(filters = booleansFirst(result.filters), filtersPending = false)
         }
     }
 
@@ -419,7 +446,11 @@ class LibraryBrowseStore(
         if (grouping == previous) return
         scope.launch {
             prefs.setGrouping(library.globalKey, grouping.key)
-            if (grouping == BrowseGrouping.FOLDERS || previous == BrowseGrouping.FOLDERS) return@launch reload()
+            if (grouping == BrowseGrouping.FOLDERS || previous == BrowseGrouping.FOLDERS) {
+                // The grouping chip names the pick at once; the rest of the options stay until the reload's come.
+                mutableState.value = mutableState.value.copy(grouping = grouping)
+                return@launch reload()
+            }
             mutableState.value = mutableState.value.copy(grouping = grouping)
             if (sortLibraryType(grouping) != sortLibraryType(previous)) {
                 val sorts = try {

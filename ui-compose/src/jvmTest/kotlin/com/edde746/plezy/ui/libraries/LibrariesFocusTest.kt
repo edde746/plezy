@@ -44,7 +44,6 @@ import com.edde746.plezy.ui.TvFrame
 import com.edde746.plezy.ui.card
 import com.edde746.plezy.ui.components.PlezyChip
 import com.edde746.plezy.ui.components.PlezyIconButton
-import com.edde746.plezy.ui.focus.RestoreFocus
 import com.edde746.plezy.ui.focus.rememberFocusMemory
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.movieCard
@@ -55,9 +54,9 @@ import kotlin.test.assertEquals
 
 /**
  * Libraries on TV under the remote: one filter row (the library chip, the tab chips, Browse's options chips, the
- * actions) over the shown tab. Focus goes to the shown tab's first item once it has loaded, parked on the tab's chip
- * until then; the D-pad walks along the row, down into the tab and up from its grid's first row to the row's control
- * right above the card (through Browse's letter control where one shows).
+ * actions) over the shown tab. Focus goes to the shown tab's first item where it has loaded, else to the tab's chip,
+ * where it stays as the items land; the D-pad walks along the row, down into the tab and up from its grid's first row
+ * to the row's control right above the card (through Browse's letter control where one shows).
  */
 @OptIn(ExperimentalTestApi::class)
 class LibrariesFocusTest {
@@ -79,14 +78,17 @@ class LibrariesFocusTest {
         onNode(card("Alpha")).assertIsFocused()
     }
 
-    /** A tab with nothing to show yet parks focus on its chip, and hands it on to the first item when that lands. */
+    /** A tab with nothing to show yet places focus on its chip, which keeps it when the items land: Down goes into them. */
     @Test
-    fun aTabStillLoadingParksFocusOnItsChipUntilItsFirstItemLands() = runComposeUiTest {
+    fun aTabStillLoadingKeepsFocusOnItsChipWhenItsItemsLand() = runComposeUiTest {
         loaded = false
         libraries()
         onNode(viewMenu(LibraryTab.BROWSE)).assertIsFocused()
 
         loaded = true
+        waitForIdle()
+        onNode(viewMenu(LibraryTab.BROWSE)).assertIsFocused()
+        key(Key.DirectionDown)
         onNode(card("Alpha")).assertIsFocused()
     }
 
@@ -316,8 +318,7 @@ class LibrariesFocusTest {
                     }
                 }
             }
-            val fallback = focus.fallback(state, placed = true)
-            RestoreFocus(memory, ready = fallback != null && !covered, fallback = fallback)
+            focus.Restore(state, ready = !covered, placed = true)
         }
     }
 

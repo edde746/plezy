@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -131,11 +132,11 @@ class PlaylistDetailStore(
                 mutableState.value = mutableState.value.copy(loading = false, error = pages.error)
                 return@launch
             }
-            mutableState.value = mutableState.value.copy(
-                title = metadata.title,
-                smart = metadata.smart,
-                audio = metadata.playlistType == AUDIO,
-                loading = false,
+            // The first page's rows end the loading in the same state: an unloaded playlist never shows as an empty one
+            // (its Play missing) while the watch state's pass on the rows is still on its way.
+            publish(
+                fresh(pages.items).first(),
+                mutableState.value.copy(title = metadata.title, smart = metadata.smart, audio = metadata.playlistType == AUDIO, loading = false),
             )
             loadRest()
         }
@@ -305,10 +306,10 @@ class PlaylistDetailStore(
 
     private fun canMutate(): Boolean = playlist?.smart == false && pages.complete && !pending
 
-    private fun publish(fresh: List<MediaItem> = shown) {
+    private fun publish(fresh: List<MediaItem> = shown, base: PlaylistDetailState = mutableState.value) {
         shown = fresh
         val options = cardOptions()
-        mutableState.value = mutableState.value.copy(
+        mutableState.value = base.copy(
             rows = fresh.map { it.row(options) },
             editable = canMutate(),
         )

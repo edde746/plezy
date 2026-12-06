@@ -143,6 +143,24 @@ class ManageLibrariesPaneTest {
         assertEquals(listOf(OWNED, SHARED), state.libraries)
     }
 
+    /**
+     * Opened before the libraries have loaded, the page shows them loading, never that there are none; on TV focus goes
+     * to the first row once they come. With no libraries at all it says so.
+     */
+    @Test
+    fun librariesStillLoadingAreNotShownAsNone() = runComposeUiTest {
+        state = LibrariesUiState(load = LibrariesLoad.LOADING)
+        setContent { TvFrame { pane() } }
+        onAllNodesWithText(T.libraries.noLibrariesFound).assertCountEquals(0)
+
+        state = LibrariesUiState(load = LibrariesLoad.CONTENT, libraries = listOf(OWNED, SHARED))
+        waitForIdle()
+        onNode(hasText("Movies") and hasClickAction() and !isToggleable()).assertIsFocused()
+
+        state = LibrariesUiState(load = LibrariesLoad.NO_LIBRARIES)
+        onNodeWithText(T.libraries.noLibrariesFound).assertIsDisplayed()
+    }
+
     @Composable
     private fun pane() = ManageLibrariesPane(
         state,
@@ -154,6 +172,7 @@ class ManageLibrariesPaneTest {
             state = state.copy(libraries = order)
         },
         onHidden = { key, hide -> state = state.copy(hiddenKeys = if (hide) state.hiddenKeys + key else state.hiddenKeys - key) },
+        onRetry = {},
     )
 
     private fun ComposeUiTest.phone(content: @Composable () -> Unit) = setContent {

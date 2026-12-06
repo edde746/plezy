@@ -204,11 +204,15 @@ internal class LibrariesFocus(val memory: FocusMemory) {
     fun chip(tab: LibraryTab): Boolean = memory.focus(chipKey(tab))
 
     /**
-     * Where the screen places focus for [state]'s tab ([RestoreFocus]'s fallback): its first item, else (still loading,
-     * or empty) its chip; none in touch mode off TV ([placed] false).
+     * The screen's focus ([RestoreFocus]) once [ready]: the shown tab's first item where it is in as focus comes, else
+     * (still loading, or empty) its chip, where focus then stays as the items land: Down goes into them, nothing moves
+     * it on its own. None in touch mode off TV ([placed] false).
      */
-    fun fallback(state: LibrariesUiState, placed: Boolean): String? =
-        (first[state.tab] ?: chipKey(state.tab).takeIf { state.selected != null })?.takeIf { placed }
+    @Composable
+    fun Restore(state: LibrariesUiState, ready: Boolean, placed: Boolean) {
+        val fallback = (first[state.tab] ?: chipKey(state.tab).takeIf { state.selected != null })?.takeIf { placed }
+        RestoreFocus(memory, ready = ready && fallback != null, fallback = fallback, follows = false)
+    }
 }
 
 internal fun chipKey(tab: LibraryTab) = "tab/${tab.key}"
@@ -223,9 +227,10 @@ internal fun itemKey(id: String) = "item/$id"
  * (filled while filters narrow the grid, [BrowseOptionsMenu]); the chips turn to their icons before the library's name gives
  * way ([LibrariesBar]). Shuffle and the ⋮ (Manage libraries, Refresh) end the row.
  *
- * Under a keyboard or remote focus goes to the shown tab's first item once it has loaded, until then to its chip (and
- * on from the chip to the item when it lands, unless the user moved it). Down from the row goes into the tab, Up from a
- * tab's first row to its chip. Touch places no focus. On phones and tablets the tabs swipe sideways.
+ * Under a keyboard or remote focus goes to the shown tab's first item where it has loaded, else to its chip, where it
+ * stays while the items land. Down from the row goes into the tab, Up from a tab's first row to its chip. Touch places
+ * no focus. On phones and tablets the tabs swipe sideways. The row's chips show together once Browse's options are in
+ * (the grouping, the sorts, the Filters chip): none comes in later to push the others along.
  */
 @Composable
 fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
@@ -242,7 +247,7 @@ fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
     val touch = LocalInputModeManager.current.inputMode == InputMode.Touch
     val onTab: (LibraryTab) -> Unit = { tab ->
         store.selectTab(tab)
-        // The chip holds focus as the screen's placement, so it moves on to the tab's first item when that lands.
+        // The chip holds focus as the tab's items land.
         if (!touch) memory.place(chipKey(tab))
     }
     // L1 and R1: the previous or next tab, focus on its chip (a music library shows its own browse instead of tabs).
@@ -253,15 +258,16 @@ fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
     }
     // Browse's store, which a library with Browse makes as it shows: its options count on every tab.
     val browse = remember(store, state.selected?.globalKey, state.tabs) { if (LibraryTab.BROWSE in state.tabs) store.browse() else null }
+    val optionsShown = browse == null || browseOptionsLoaded(browse)
     LibrariesBar(
-        tabs = if (state.load == LibrariesLoad.CONTENT) state.tabs else emptyList(),
+        tabs = if (state.load == LibrariesLoad.CONTENT && optionsShown) state.tabs else emptyList(),
         tab = state.tab,
         focus = focus,
         onTab = onTab,
-        picker = { icon -> LibraryPicker(state, onLibrary = store::selectLibrary, icon = icon) },
-        options = browseOptions(state, store, chrome, chrome.phone) { sheet = it },
+        picker = { icon -> if (optionsShown) LibraryPicker(state, onLibrary = store::selectLibrary, icon = icon) },
+        options = browseOptions(state, store, chrome, chrome.phone) { sheet = it }.takeIf { optionsShown },
         name = state.selected?.title ?: T.libraries.title,
-        onShuffle = if (state.canShuffle) store::shuffle else null,
+        onShuffle = if (state.canShuffle && optionsShown) store::shuffle else null,
         more = { shuffle -> LibrariesMore(state.libraries.isNotEmpty(), onShuffle = shuffle, onManage = manage, onRefresh = store::refresh) },
         modifier = modifier.layoutProbe("libraries", reportsFocus = false),
         optionsRoom = browse?.let { browseOptionsRoom(it, compact = chrome.phone) } ?: OptionsRoom(),
@@ -283,8 +289,7 @@ fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
         }
     }
     sheet?.let { LibrarySheets(it, store, onDismiss = { sheet = null }) }
-    val fallback = focus.fallback(state, placed = appearance.tv || !touch)
-    RestoreFocus(memory, ready = state.load == LibrariesLoad.CONTENT && fallback != null, fallback = fallback)
+    focus.Restore(state, ready = state.load == LibrariesLoad.CONTENT && optionsShown, placed = appearance.tv || !touch)
 }
 
 /**
@@ -347,6 +352,13 @@ private fun BrowseUiState.groupingInputs() = BrowseGroupingInputs(grouping, grou
 
 private fun <R> LibraryBrowseStore.project(select: (BrowseUiState) -> R): Pair<Flow<R>, R> =
     state.map(select).distinctUntilChanged() to select(state.value)
+
+/** Whether [browse]'s options are in ([BrowseUiState.optionsLoaded]): the header row's chips wait for them. */
+@Composable
+private fun browseOptionsLoaded(browse: LibraryBrowseStore): Boolean {
+    val (flow, initial) = remember(browse) { browse.project(BrowseUiState::optionsLoaded) }
+    return flow.collectAsState(initial).value
+}
 
 /** [browse]'s options' room in a fitted header row ([browseOptionsRoom]). */
 @Composable

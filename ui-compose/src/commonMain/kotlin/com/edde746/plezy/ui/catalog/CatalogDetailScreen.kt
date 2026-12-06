@@ -211,8 +211,10 @@ fun CatalogDetailContent(state: CatalogDetailUiState, intents: CatalogDetailInte
         }
     }
     // Focus starts on the first action that takes a press, and moves on to it again when Request turns into a state
-    // (Requested, after the sheet sent one): never left on a status label.
-    if (state.hasActions && (state.watchlist != null || state.request?.enabled == true || state.hasTrailer)) FocusInto(firstAction, state.request?.enabled)
+    // (Requested, after the sheet sent one): never left on a status label. Until the actions are in, the page holds it,
+    // so it never drops into the navigation meanwhile.
+    val pressable = state.hasActions && (state.watchlist != null || state.request?.enabled == true || state.hasTrailer)
+    FocusInto(firstAction, state.request?.enabled, ready = pressable)
 }
 
 /** Windows at least this wide put the details in a column over a full-screen backdrop. */

@@ -279,6 +279,8 @@ private fun ColumnScope.FiltersEditor(
     val serverId = browse.serverId
     if (field == null) {
         if (staged.isNotEmpty()) SheetOption(T.libraries.clearAll, onClick = { onStaged(emptyList()) }, icon = PlezyIcons.ClearAll, choice = false, modifier = Modifier.layoutProbe("libraries.filters.clear"))
+        // Jellyfin's and Emby's fields still on their way (the chip shows from the start).
+        if (state.filtersPending && state.filters.isEmpty()) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         for (filter in state.filters) {
             if (filter.isBoolean) {
                 BooleanFilterRow(

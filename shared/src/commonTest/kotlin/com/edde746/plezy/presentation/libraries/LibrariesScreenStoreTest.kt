@@ -1387,6 +1387,10 @@ class LibraryBrowseStoreTest {
         assertEquals("DateCreated", h.backend.queries.single().sort?.field)
     }
 
+    /**
+     * Jellyfin's filter fields load beside the items: the options show whole (the Filters chip with them) before the
+     * fields land, a reload keeps showing them, and a failure only logs, leaving no Filters chip.
+     */
     @Test
     fun aJellyfinLibrarysFirstPageSkipsTheFiltersWhoseFailureOnlyLogs() = runTest {
         val h = Harness(this, listOf(movies)).start()
@@ -1401,6 +1405,7 @@ class LibraryBrowseStoreTest {
         assertEquals(1, h.backend.queries.size)
         assertEquals(LoadState.CONTENT, store.state.value.load)
         assertTrue(store.state.value.filters.isEmpty())
+        assertTrue(store.state.value.optionsLoaded && store.state.value.showsFilters, "the options show whole while the fields load")
         gate.complete(Unit)
         settle()
         assertEquals(listOf(genre), store.state.value.filters)
@@ -1408,7 +1413,9 @@ class LibraryBrowseStoreTest {
         h.backend.filtersGate = null
         h.backend.filtersFailure = IllegalStateException("down")
         store.reload()
+        assertTrue(store.state.value.optionsLoaded && store.state.value.showsFilters, "a reload hid the options")
         settle()
+        assertFalse(store.state.value.showsFilters)
         assertEquals(LoadState.CONTENT, store.state.value.load)
         assertNull(store.state.value.error)
         assertTrue(h.errors.isEmpty())
