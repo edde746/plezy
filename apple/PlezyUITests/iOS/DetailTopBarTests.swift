@@ -26,7 +26,7 @@ final class DetailTopBarTests: PlezyUITestCase {
             for _ in 0..<4 where heading.frame.maxY > 0 && !barTitle.exists { scroll(by: 0.25) }
             shot("\(theme) scrolled")
             let back = require("BackButton", "Back")
-            let column = back.frame.minX > app.windows.firstMatch.frame.midX
+            let column = inColumn(back)
             if !column, heading.frame.maxY < back.frame.minY, !barTitle.exists(within: 3) {
                 fail("the bar doesn't name the page once its title has scrolled under it: \(heading.frame)")
             }

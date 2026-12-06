@@ -444,6 +444,10 @@ class PlezyUITestCase: XCTestCase {
     /// lays along the screen's side (the iPhone Duo), where no navigation bar holds it.
     var backButton: XCUIElement { app.buttons.matching(identifier: "BackButton").firstMatch }
 
+    /// `button` sits in the column iOS 27.1 lays along the screen's trailing side (the iPhone Duo) rather than in a
+    /// navigation bar: past the window's middle.
+    func inColumn(_ button: XCUIElement) -> Bool { button.frame.minX > app.windows.firstMatch.frame.midX }
+
     /// The part of the window beside the tabs where they stand one under another along a side (the column iOS 27.1 lays
     /// along the iPhone Duo's screen, which the content runs under; the Mac's and iPad's sidebar), else the whole window:
     /// where a drag or a tap reaches the content. One under another: their middles less than half the narrower apart, as

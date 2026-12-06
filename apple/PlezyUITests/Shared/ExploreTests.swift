@@ -290,7 +290,7 @@ final class ExploreTests: PlezyUITestCase {
         _ = waitUntil(2) { header.frame.minY < rest - 1 }
         // Beside iOS 27.1's vertical bar Back sits in its column and the system shows no bar title.
         let back = require("BackButton", "Back")
-        if back.frame.minX > app.windows.firstMatch.frame.midX { return }
+        if inColumn(back) { return }
         // A page shorter than the screen (an iPad's) doesn't scroll, and nothing goes under Back.
         guard header.frame.maxY < app.navigationBars.firstMatch.frame.maxY else { return }
         if !barTitle.exists(within: 5) { fail("the bar doesn't name the person once the header has scrolled under it") }

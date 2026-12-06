@@ -92,10 +92,15 @@ final class DetailHeaderControlsTests: PlezyUITestCase {
         openDetail("Maestro Show", settings: ["cast.demo=receiver"])
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("the cast button leaves the row on phones only") }
         let cast = require("detail.castTo", timeout: 30, "the cast button")
-        let back = app.navigationBars.buttons.firstMatch
+        let back = backButton
         let play = require("detail.play", "Play")
         if !back.exists { return fail("the page has no Back") }
-        if abs(cast.frame.midY - back.frame.midY) > 2 { fail("cast \(cast.frame) and Back \(back.frame) aren't on one line") }
+        if inColumn(back) {
+            // Beside iOS 27.1's vertical bar the system puts both in its column.
+            if abs(cast.frame.midX - back.frame.midX) > 2 { fail("cast \(cast.frame) isn't in Back's \(back.frame) column") }
+        } else if abs(cast.frame.midY - back.frame.midY) > 2 {
+            fail("cast \(cast.frame) and Back \(back.frame) aren't on one line")
+        }
         if cast.frame.minY >= play.frame.minY { fail("the cast button \(cast.frame) is still in the row with Play \(play.frame)") }
         shot("show with cast")
         tap(cast)
@@ -111,7 +116,7 @@ final class DetailHeaderControlsTests: PlezyUITestCase {
         openDetail("Maestro Show", settings: ["theme_mode=dark", "cast.demo=receiver"])
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("the navigation bar crosses the backdrop on phones") }
         let cast = require("detail.castTo", timeout: 30, "the cast button")
-        let back = app.navigationBars.buttons.firstMatch
+        let back = backButton
         if !back.exists { return fail("the page has no Back") }
         let title = require("detail.title", "the title")
         let facts = require("detail.facts", "the facts")
@@ -178,20 +183,25 @@ final class DetailHeaderControlsTests: PlezyUITestCase {
         let bar = app.navigationBars.firstMatch
         let barTitle = bar.staticTexts[title]
         if barTitle.exists { fail("the \(page)'s bar names it while its title shows") }
-        let back = bar.buttons.firstMatch
+        let back = backButton
         if !back.exists { return fail("the \(page) has no Back") }
         let backFrame = back.frame
+        // Beside iOS 27.1's vertical bar there is no bar over the page, nor a bar title (as in Settings there).
+        let column = inColumn(back)
+        let barFoot = column ? 0 : bar.frame.maxY
         shot("\(page) top")
-        let distance = headline.frame.maxY - bar.frame.maxY + 60
+        let distance = headline.frame.maxY - barFoot + 60
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
         start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)), withVelocity: .slow, thenHoldForDuration: 0.5)
         let settled = anchor.frame
         // Stability check: the page must not move over this period as the bar's title shows.
         Thread.sleep(forTimeInterval: 1.5)
         if anchor.frame != settled { fail("the \(page) moved from \(settled) to \(anchor.frame) as the bar's title showed") }
-        if !barTitle.exists(within: 5) { return fail("the bar doesn't name the \(page) past its title") }
-        // Once: the page's own title is under the bar.
-        if headline.frame.maxY > bar.frame.maxY { fail("the \(page)'s title \(headline.frame) shows below the bar \(bar.frame)") }
+        if !column {
+            if !barTitle.exists(within: 5) { return fail("the bar doesn't name the \(page) past its title") }
+            // Once: the page's own title is under the bar.
+            if headline.frame.maxY > barFoot { fail("the \(page)'s title \(headline.frame) shows below the bar \(bar.frame)") }
+        }
         if back.frame != backFrame { fail("Back moved from \(backFrame) to \(back.frame) as the bar's title showed") }
         if page == "movie" || page == "show" { require("detail.more", "⋯ stays") }
         shot("\(page) past title")
