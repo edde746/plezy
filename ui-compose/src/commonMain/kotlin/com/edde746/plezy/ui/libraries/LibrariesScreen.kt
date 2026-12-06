@@ -204,18 +204,23 @@ internal class LibrariesFocus(val memory: FocusMemory) {
     fun chip(tab: LibraryTab): Boolean = memory.focus(chipKey(tab))
 
     /**
-     * The screen's focus ([RestoreFocus]) once [ready]: the shown tab's chip, whether its items are in yet or not, so
-     * where focus starts never turns on what loaded first, and the items landing never move it. Down goes into them,
-     * Left to the library chip. None in touch mode off TV ([placed] false).
+     * The screen's focus ([RestoreFocus]) once [ready]: back to the element it had last, else (the first time, or
+     * focus last on a tab chip) the shown tab's chip, whether its items are in yet or not, so where focus starts never
+     * turns on what loaded first and the items landing never move it: Down goes into them, Left to the library chip.
+     * Once focus has been in the tab, its first item stands in for an element gone. None in touch mode off TV ([placed]
+     * false).
      */
     @Composable
     fun Restore(state: LibrariesUiState, ready: Boolean, placed: Boolean) {
-        val fallback = chipKey(state.tab).takeIf { state.selected != null && placed }
+        val inTab = memory.lastFocused.let { it != null && !it.startsWith(CHIP_PREFIX) }
+        val fallback = ((if (inTab) first[state.tab] else null) ?: chipKey(state.tab).takeIf { state.selected != null })?.takeIf { placed }
         RestoreFocus(memory, ready = ready && fallback != null, fallback = fallback)
     }
 }
 
-internal fun chipKey(tab: LibraryTab) = "tab/${tab.key}"
+internal fun chipKey(tab: LibraryTab) = "$CHIP_PREFIX${tab.key}"
+
+private const val CHIP_PREFIX = "tab/"
 
 internal fun itemKey(id: String) = "item/$id"
 
@@ -259,12 +264,17 @@ fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
     // Browse's store, which a library with Browse makes as it shows: its options count on every tab.
     val browse = remember(store, state.selected?.globalKey, state.tabs) { if (LibraryTab.BROWSE in state.tabs) store.browse() else null }
     val optionsShown = browse == null || browseOptionsLoaded(browse)
+    // Once the row has shown, another library's options loading (one picked from the library chip) doesn't ask for
+    // focus again: it stays on the library chip, which stays in the row meanwhile.
+    var shownOnce by remember { mutableStateOf(false) }
+    val rowShown = shownOnce || (state.load == LibrariesLoad.CONTENT && optionsShown)
+    SideEffect { if (rowShown) shownOnce = true }
     LibrariesBar(
         tabs = if (state.load == LibrariesLoad.CONTENT && optionsShown) state.tabs else emptyList(),
         tab = state.tab,
         focus = focus,
         onTab = onTab,
-        picker = { icon -> if (optionsShown) LibraryPicker(state, onLibrary = store::selectLibrary, icon = icon) },
+        picker = { icon -> if (rowShown) LibraryPicker(state, onLibrary = store::selectLibrary, icon = icon) },
         options = browseOptions(state, store, chrome, chrome.phone) { sheet = it }.takeIf { optionsShown },
         name = state.selected?.title ?: T.libraries.title,
         onShuffle = if (state.canShuffle && optionsShown) store::shuffle else null,
@@ -289,7 +299,7 @@ fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
         }
     }
     sheet?.let { LibrarySheets(it, store, onDismiss = { sheet = null }) }
-    focus.Restore(state, ready = state.load == LibrariesLoad.CONTENT && optionsShown, placed = appearance.tv || !touch)
+    focus.Restore(state, ready = state.load == LibrariesLoad.CONTENT && rowShown, placed = appearance.tv || !touch)
 }
 
 /**
