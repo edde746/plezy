@@ -167,19 +167,24 @@ private struct UrlsField: View {
     }
 }
 
-/// Adding a Jellyfin or Emby server (`AddMediaBrowserStore`). Before a probe: the URLs, the servers found on the LAN
-/// (and the stored ones) and Find server. After it: the server's card with Change, username, password, Sign in and,
-/// where the server has it, Use Quick Connect. While Quick Connect waits, its code replaces the form, with Cancel
-/// focused. A TV starts on the URLs field; the form moves focus where the store says (`focusUsername`, `focusPassword`
-/// when signing in again, `focusCancel`).
+/// Adding a Jellyfin or Emby server (`AddMediaBrowserStore`). Before a probe: the URLs, Find server, then the servers
+/// found on the LAN (and the stored ones), last, so what the search finds moves nothing above it: its line while it
+/// runs, then the servers, or "No results found" in the line's place. After it: the server's card with Change,
+/// username, password, Sign in and, where the server has it, Use Quick Connect. While Quick Connect waits, its code
+/// replaces the form, with Cancel focused. A TV starts on the URLs field; the form moves focus where the store says
+/// (`focusUsername`, `focusPassword` when signing in again, `focusCancel`).
 struct AddMediaBrowserScreen: View {
     @State private var model: StoreModel<AddMediaBrowserStore, AddMediaBrowserUiState>?
+    /// The form looks for servers on the LAN: not when signing in again, which starts on the server's address.
+    @State private var searches: Bool
     @FocusState private var focus: Field?
 
     private enum Field: Hashable { case urls, username, password, cancel }
 
     init(app: AppModel, route: any Route) {
-        _model = State(initialValue: StoreModel(app.session.addMediaBrowser(route: route)) { $0.state })
+        let model = StoreModel(app.session.addMediaBrowser(route: route)) { $0.state }
+        _model = State(initialValue: model)
+        _searches = State(initialValue: model?.state.state.discovering == true)
     }
 
     var body: some View {
@@ -275,10 +280,22 @@ struct AddMediaBrowserScreen: View {
                             .formFieldRow()
                     }
                 }
-            } else if !state.localServers.isEmpty || state.discovering {
+            }
+            if let error = state.error {
+                Section { ErrorLine(text: error).accessibilityIdentifier("addserver.error") }
+            }
+            if state.server == nil && searches {
                 Section(add.localMediaBrowserServers(product: product)) {
                     if state.discovering {
                         ProgressLine(text: add.searchingLocalMediaBrowserServers(product: product))
+                    } else if state.localServers.isEmpty {
+                        // In the search's line, as tall as it.
+                        ZStack(alignment: .leading) {
+                            ProgressLine(text: add.searchingLocalMediaBrowserServers(product: product)).hidden()
+                            Text(T.shared.messages.noResultsFound)
+                                .foregroundStyle(Palette.onSurfaceVariant)
+                                .accessibilityIdentifier("addserver.local.none")
+                        }
                     }
                     ForEach(Array(state.localServers.enumerated()), id: \.element.id) { index, server in
                         AccountOptionRow(
@@ -292,9 +309,6 @@ struct AddMediaBrowserScreen: View {
                         }
                     }
                 }
-            }
-            if let error = state.error {
-                Section { ErrorLine(text: error).accessibilityIdentifier("addserver.error") }
             }
             Section {
                 if state.busy {

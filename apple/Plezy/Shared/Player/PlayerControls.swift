@@ -265,7 +265,7 @@ struct PlayerOverlay: View {
             }
             .animation(.easeInOut(duration: 0.16), value: state.level?.kind)
             PlayerWatchStatus(state: state)
-            if state.stillWatching != nil || state.prompt != nil || state.watch?.playBlocked != nil {
+            if (state.stillWatching != nil || state.prompt != nil || state.watch?.playBlocked != nil) && cornerPlaced {
                 #if os(iOS)
                 // Beside the title lines where it fits there, else above them.
                 ViewThatFits(in: .horizontal) {
@@ -445,6 +445,16 @@ struct PlayerOverlay: View {
         PlayerPanelTab(state) != nil
         #else
         false
+        #endif
+    }
+
+    /// The corner's place is known: on the Mac with the control bar up, once the bar has laid out. Before, the corner
+    /// would show in the window's corner and then move up above the bar; it shows at its place instead.
+    private var cornerPlaced: Bool {
+        #if os(macOS)
+        !(playbackControlsUp && state.showsPlaybackControls && state.hasFirstFrame) || controlBar != nil
+        #else
+        true
         #endif
     }
 

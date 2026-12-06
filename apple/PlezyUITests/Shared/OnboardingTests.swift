@@ -38,6 +38,28 @@ final class OnboardingTests: PlezyUITestCase {
         shot("home hubs")
     }
 
+    /// Add server's LAN search ending (with nothing found on the Mac, whose app has no Local Network access here; with
+    /// the test server elsewhere) moves nothing: Find server stays where it was while the search ran, and the search's
+    /// section keeps its line (its result, or "No results found").
+    func testFindServerStaysPutAsTheLanSearchEnds() throws {
+        launchDev(arguments: ["--dev-entry", "boot"])
+        require("signin.jellyfin", timeout: 60, "the sign-in")
+        activate("signin.jellyfin", "Connect to Jellyfin")
+        let find = require("addserver.find", "Find server")
+        let ended = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'addserver.local.'")).firstMatch
+        // Its place once the page has come in (a push slides it), while the search runs.
+        var searching = find.frame
+        _ = waitUntil(3) {
+            let now = find.frame
+            defer { searching = now }
+            return now == searching
+        }
+        if ended.exists { throw XCTSkip("the LAN search ended before Find server could be read while it ran") }
+        if !ended.exists(within: 10) { fail("the LAN search shows neither a server nor No results found") }
+        sleep(1)
+        XCTAssertEqual(find.frame, searching, "Find server moves as the LAN search ends")
+    }
+
     /// Show QR Code: the QR code with "plex.tv/link" and the short code to enter there, large, and the waiting line;
     /// Retry and Cancel one height (on Apple TV each measured at rest: focus grows the focused one).
     func testPlexQrCode() {
