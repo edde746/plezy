@@ -46,6 +46,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.currentRecomposeScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -107,6 +108,7 @@ import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.LocalWindowSize
 import com.edde746.plezy.ui.focus.StayInViewSpec
 import com.edde746.plezy.ui.focus.arrowKeyFocus
+import com.edde746.plezy.ui.focus.desktopApp
 import com.edde746.plezy.ui.focus.focusReach
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
@@ -552,7 +554,9 @@ internal fun MenuSectionTitle(text: String) {
  * cutout and the keyboard) and [MenuMargin] clear of that area's top and bottom; a longer menu scrolls inside that
  * height, with a thumb down its end that says so ([scrollThumb]), and the arrow keys walk its entries. Closed while it
  * has focus (Esc, an entry picked), it gives focus back to the control that had it as it opened ([OverlayHost.closed]),
- * as a sheet does.
+ * as a sheet does. On the desktop it then leaves at once: Material's menu stays for its scale spring to settle,
+ * invisible within a frame but still taking the pointer, so the element under the pointer would show its hover only
+ * once that had settled. Elsewhere (touch: no hover) it keeps Material's exit.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -568,8 +572,15 @@ fun PlezyDropdownMenu(expanded: Boolean, onDismiss: () -> Unit, modifier: Modifi
     val closing = !expanded && focus.open
     focus.open = expanded
     // Closing with focus: back to the opener now, while the menu's window still has it; once that window has gone, the
-    // app's window would be left with no focused control.
-    if (closing && focus.held && host != null) SideEffect { host.closed(focus.opener, held = true) }
+    // app's window would be left with no focused control. On the desktop the menu then leaves, the next composition.
+    if (closing) {
+        val scope = currentRecomposeScope
+        SideEffect {
+            if (focus.held && host != null) host.closed(focus.opener, held = true)
+            if (desktopApp) scope.invalidate()
+        }
+    }
+    if (desktopApp && !expanded && !closing) return
     DropdownMenuPopup(
         expanded = expanded,
         onDismissRequest = onDismiss,

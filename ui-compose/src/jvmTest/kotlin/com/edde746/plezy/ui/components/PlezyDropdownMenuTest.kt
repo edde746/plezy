@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -83,6 +84,18 @@ class PlezyDropdownMenuTest {
             val menu = openAt(top)
             assertTrue(menu.top >= 0f && menu.bottom <= Window, "the menu from a row at $top runs off the window: $menu")
         }
+    }
+
+    /** Closed, the menu is gone by the next frames: no invisible menu left over the window, taking the pointer. */
+    @Test
+    fun aClosedMenuLeavesAtOnce() = window {
+        open = true
+        waitForIdle()
+        onNodeWithText("Entry 0").assertExists()
+        mainClock.autoAdvance = false
+        open = false
+        repeat(2) { mainClock.advanceTimeByFrame() }
+        onNodeWithText("Entry 0").assertDoesNotExist()
     }
 
     /** Opens the menu with its anchor's top [top] px down the window and returns the menu's bounds, then closes it. */
