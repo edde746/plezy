@@ -299,17 +299,24 @@ private struct MediaMenuHost: ViewModifier {
     let model: MediaMenuModel
     let presenting: Bool
 
-    /// The busy sheet is up or still going. A presentation started while a sheet is being dismissed never shows (iOS
-    /// drops it: Delete's question, asked as the server's answer on the permission closed the busy sheet, never came),
-    /// so what follows the busy prompt waits until the sheet has gone.
+    /// The progress sheet is up or still going. A presentation started while a sheet is being dismissed never shows
+    /// (iOS drops it: Delete's question, asked as the server's answer on the permission closed the progress sheet, never
+    /// came), so what follows it waits until the sheet has gone.
     @State private var busySheet = false
 
     func body(content: Content) -> some View {
         let menu = model.menu
         let current = presenting ? model.prompt.map { onEnum(of: $0) } : nil
         let busy: MenuPromptBusy? = if case .busy(let busy) = current { busy } else { nil }
-        let presenting = self.presenting && (busy != nil || !busySheet)
-        let prompt = presenting ? current : nil
+        // Options or a question still loading wait in the progress sheet: the system's dialogs show only whole.
+        let loading = switch current {
+        case .options(let options): options.loading
+        case .confirm(let confirm): confirm.loading
+        default: false
+        }
+        let waiting = busy != nil || loading
+        let presenting = self.presenting && (waiting || !busySheet)
+        let prompt = presenting && !loading ? current : nil
         #if os(tvOS)
         let options: MenuPromptOptions? = if case .options(let options) = prompt { options } else { nil }
         #else
@@ -368,14 +375,12 @@ private struct MediaMenuHost: ViewModifier {
             #endif
             .progressSheet(
                 busy?.title,
-                isPresented: busy != nil,
+                isPresented: waiting,
                 id: "menu.busy",
-                cancel: busy?.cancellable == true
-                    ? SheetAction(title: T.shared.common.cancel, id: "menu.busy.cancel", action: menu.closePrompt)
-                    : nil,
+                cancel: waiting ? SheetAction(title: T.shared.common.cancel, id: "menu.busy.cancel", action: menu.closePrompt) : nil,
                 onDismiss: { busySheet = false }
             ) {
-                // Set as the sheet shows, not as the busy prompt comes: a presentation that never showed holds nothing.
+                // Set as the sheet shows, not as it is asked for: a presentation that never showed holds nothing.
                 ProgressView().largeSpinner().onAppear { busySheet = true }
             }
             .task { await model.observe() }
@@ -397,7 +402,7 @@ private struct MediaMenuHost: ViewModifier {
     }
 
     private var confirmation: Confirmation? {
-        guard let prompt = model.prompt as? MenuPromptConfirm else { return nil }
+        guard let prompt = model.prompt as? MenuPromptConfirm, !prompt.loading else { return nil }
         return Confirmation(
             title: prompt.title, message: prompt.message, confirmLabel: prompt.confirmLabel, cancelLabel: T.shared.common.cancel,
             destructive: prompt.destructive, confirmId: "menu.confirm.ok", cancelId: "menu.confirm.cancel", warning: prompt.warning
@@ -408,7 +413,7 @@ private struct MediaMenuHost: ViewModifier {
     /// The prompt as a watchlist source choice (every option a catalog source's, with its logo); the option's filled
     /// bookmark marks a source the item is on. Apple TV asks it as other options are.
     private var sourceChoice: [WatchlistSourceOption]? {
-        guard let prompt = model.prompt as? MenuPromptOptions else { return nil }
+        guard let prompt = model.prompt as? MenuPromptOptions, !prompt.loading else { return nil }
         var choice: [WatchlistSourceOption] = []
         for option in prompt.options {
             guard let logo = option.logo else { return nil }
@@ -504,15 +509,22 @@ private struct PickerSheet: View {
     }
 }
 
-/// A file's info: a page titled "File Info" over `FileInfoContent` (every version, file and stream of the item); Close
-/// closes it.
+/// A file's info: a page titled "File Info" over `FileInfoContent` (every version, file and stream of the item), a
+/// spinner in its place while it loads; Close closes it.
 private struct FileInfoSheet: View {
     let prompt: MenuPromptFileInfo
     let menu: MediaMenu
 
     var body: some View {
         SheetPage(id: "menu.fileInfo", title: InterfaceLocale.shared.menuTitle(text: T.shared.fileInfo.title), close: SheetAction(title: T.shared.common.close, id: "menu.fileInfo.close", action: menu.closePrompt)) {
-            FileInfoContent(info: prompt.info, title: prompt.title, probe: "menu.fileInfo")
+            if let info = prompt.info {
+                FileInfoContent(info: info, title: prompt.title, probe: "menu.fileInfo")
+            } else {
+                ProgressView()
+                    .largeSpinner()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityIdentifier("menu.fileInfo.loading")
+            }
         }
     }
 }

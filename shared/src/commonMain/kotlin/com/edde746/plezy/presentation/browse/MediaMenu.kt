@@ -111,6 +111,12 @@ class MediaMenu(
     private var answer: CompletableDeferred<Any?>? = null
     private var launch: PlayQueueLaunch? = null
 
+    /** The last action started ([runAction]): dismissing its loading prompt cancels it. */
+    private var action: Job? = null
+
+    /** [prompt] shows what the action is still fetching ([loading]). */
+    private var fetching = false
+
     /** The quality Play plays at, as last looked up ([currentQuality]): the one Play Version's qualities check. */
     private var quality = TranscodeQualityPreset.ORIGINAL
 
@@ -242,7 +248,7 @@ class MediaMenu(
     }
 
     private fun runAction(name: String, work: suspend () -> Unit) {
-        scope.launch {
+        action = scope.launch {
             try {
                 work()
             } catch (e: CancellationException) {
@@ -273,7 +279,10 @@ class MediaMenu(
     /** Answers a [MenuPrompt.TextInput] with [text], or null (cancelled). */
     fun submit(text: String?) = respond(text)
 
-    /** Closes a [MenuPrompt.FileInfo] or a [MenuPrompt.Link], or cancels a cancellable [MenuPrompt.Busy]. */
+    /**
+     * Closes a [MenuPrompt.FileInfo] or a [MenuPrompt.Link], or cancels a [MenuPrompt.Busy] or an action whose prompt
+     * is still loading.
+     */
     fun closePrompt() {
         if (mutablePrompt.value is MenuPrompt.Busy) launch?.cancel() else respond(null)
     }
@@ -610,7 +619,7 @@ class MediaMenu(
         val serverId = serverIdOf(item.serverId)
         val client = clientOf(item.serverId)
         val versions = item.mediaVersions?.takeIf { it.isNotEmpty() }
-            ?: whileBusy { client.fetchItem(item.id)?.mediaVersions }.orEmpty()
+            ?: loading(MenuPrompt.Options(T.mediaMenu.playVersion, emptyList(), loading = true)) { client.fetchItem(item.id)?.mediaVersions }.orEmpty()
         val saved = if (versions.size > 1) savedVersion?.invoke(item.copy(mediaVersions = versions)) ?: 0 else 0
         val index = if (versions.size > 1) {
             val options = versions.mapIndexed { index, version -> MenuOption(version.displayLabel, selected = index == saved) }
@@ -652,16 +661,20 @@ class MediaMenu(
 
     private suspend fun fileInfo(item: MediaItem) {
         val client = clientOf(item.serverId)
-        val info = whileBusy { client.getFileInfo(item) } ?: return show(T.messages.fileInfoNotAvailable, isError = true)
-        ask<Unit>(MenuPrompt.FileInfo(formatMediaTargetLabel(item), info))
+        val title = formatMediaTargetLabel(item)
+        val info = loading(MenuPrompt.FileInfo(title, null)) { client.getFileInfo(item) }
+            ?: return show(T.messages.fileInfoNotAvailable, isError = true)
+        ask<Unit>(MenuPrompt.FileInfo(title, info))
     }
 
     /** Resolves the link to share for [item] (by catalogue id where it has one) and shows it. */
     private suspend fun showLink(item: MediaItem) {
         val serverId = serverIdOf(item.serverId)
-        val link = whileBusy { client(serverId)?.let { linkForItem(it, item) } ?: serverItemLink(item) } ?: return
         val profile = activeProfile()?.takeIf { hasMultipleProfiles() }
-        val asProfile = profile?.let { LinkAsProfile(T.deepLinks.openAsProfile(it.displayName), link.asProfile(linkProfileRef(it))) }
+        val label = profile?.let { T.deepLinks.openAsProfile(it.displayName) }
+        val pending = MenuPrompt.Link(null, item.kind, label?.let { LinkAsProfile(it, null) })
+        val link = loading(pending) { client(serverId)?.let { linkForItem(it, item) } ?: serverItemLink(item) } ?: return
+        val asProfile = profile?.let { LinkAsProfile(label!!, link.asProfile(linkProfileRef(it))) }
         ask<Unit>(MenuPrompt.Link(link.toString(), item.kind, asProfile))
     }
 
@@ -760,20 +773,31 @@ class MediaMenu(
 
     private suspend fun deleteFromServer(item: MediaItem) {
         val client = clientOf(item.serverId)
-        // Offered on the answer at hand (the item's list's; Plex: the switch as last read), which can be stale: the
-        // server's own, now, before anything else.
-        val permission = client as? MediaDeletionPermission
-        if (permission?.carriedDeletePermission(item) != null) {
-            val allowed = whileBusy { askDeletePermission(permission, item) }
-            if (allowed == false && item.backend == BackendKind.PLEX) return show(T.mediaMenu.mediaDeletionDisabledOnServer, isError = true)
-            if (allowed != true) return show(T.mediaMenu.mediaFailedToDelete, isError = true)
-        }
         val kind = item.kind
-        val impact = if (kind == MediaKind.EPISODE || kind == MediaKind.MOVIE) whileBusy { resolveDeleteImpact(item, client) } else null
-        val confirm = MenuPrompt.Confirm(
+        val question = MenuPrompt.Confirm(
             title = deleteTitle(kind),
             message = T.mediaMenu.confirmDeleteTarget(title = formatMediaTargetLabel(item)),
-            confirmLabel = if (impact?.isUnverified == true) T.mediaMenu.deleteAnyway else deleteConfirmLabel(kind),
+            confirmLabel = deleteConfirmLabel(kind),
+            warning = deleteWarning(item, null),
+        )
+        // Offered on the answer at hand (the item's list's; Plex: the switch as last read), which can be stale: the
+        // server's own, now, before anything else. The question shows meanwhile, its Delete waiting on the checks.
+        val permission = (client as? MediaDeletionPermission)?.takeIf { it.carriedDeletePermission(item) != null }
+        val probesImpact = kind == MediaKind.EPISODE || kind == MediaKind.MOVIE
+        val impact = if (permission == null && !probesImpact) {
+            null
+        } else {
+            loading(question.copy(loading = true)) {
+                if (permission != null) {
+                    val allowed = askDeletePermission(permission, item)
+                    if (allowed == false && item.backend == BackendKind.PLEX) return show(T.mediaMenu.mediaDeletionDisabledOnServer, isError = true)
+                    if (allowed != true) return show(T.mediaMenu.mediaFailedToDelete, isError = true)
+                }
+                if (probesImpact) resolveDeleteImpact(item, client) else null
+            }
+        }
+        val confirm = question.copy(
+            confirmLabel = if (impact?.isUnverified == true) T.mediaMenu.deleteAnyway else question.confirmLabel,
             warning = deleteWarning(item, impact),
         )
         if (ask<Boolean>(confirm) != true) return
@@ -797,7 +821,7 @@ class MediaMenu(
 
     private suspend fun awaitLaunch(launch: PlayQueueLaunch) {
         this.launch = launch
-        mutablePrompt.value = MenuPrompt.Busy(launch.title, cancellable = true)
+        mutablePrompt.value = MenuPrompt.Busy(launch.title)
         val result = try {
             launch.await()
         } finally {
@@ -839,15 +863,21 @@ class MediaMenu(
     }
 
     private fun respond(value: Any?) {
-        answer?.complete(value)
+        // A prompt still loading takes no answer but its dismissal, which cancels the action.
+        if (!fetching) answer?.complete(value) else if (value == null || value == false) action?.cancel()
     }
 
-    private suspend fun <R> whileBusy(work: suspend () -> R): R {
-        mutablePrompt.value = MenuPrompt.Busy()
+    /**
+     * Shows [prompt], the question or sheet [work] fetches for, in its loading state while [work] runs; dismissing it
+     * cancels the action. The prompt stays until the next replaces it in place, or the action ends.
+     */
+    private suspend inline fun <R> loading(prompt: MenuPrompt, work: () -> R): R {
+        mutablePrompt.value = prompt
+        fetching = true
         return try {
             work()
         } finally {
-            mutablePrompt.value = null
+            fetching = false
         }
     }
 

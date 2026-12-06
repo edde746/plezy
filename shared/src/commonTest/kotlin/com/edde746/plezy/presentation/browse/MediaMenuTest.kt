@@ -1537,7 +1537,7 @@ class MediaMenuTest {
         menu.select(SHUFFLE_PLAY)
         runCurrent()
         assertEquals(listOf<QueueLaunch>(QueueLaunch.ShuffledShow(show)), launches)
-        assertEquals(MenuPrompt.Busy("Shuffling", cancellable = true), menu.prompt.value)
+        assertEquals(MenuPrompt.Busy("Shuffling"), menu.prompt.value)
 
         gate.complete(Unit)
         advanceUntilIdle()
@@ -1545,7 +1545,7 @@ class MediaMenuTest {
     }
 
     @Test
-    fun fileInfoShowsTheServersAnswerBehindASpinnerOrSaysThereIsNone() = runTest {
+    fun fileInfoOpensLoadingThenShowsTheServersAnswerOrSaysThereIsNone() = runTest {
         val server = plex()
         val gate = CompletableDeferred<Unit>()
         val info = MediaFileInfo(versions = listOf(MediaFileVersion(id = "v-1")))
@@ -1555,7 +1555,7 @@ class MediaMenuTest {
 
         menu.select(FILE_INFO)
         runCurrent()
-        assertEquals(MenuPrompt.Busy(), menu.prompt.value)
+        assertEquals(MenuPrompt.FileInfo("Heat", null), menu.prompt.value)
         gate.complete(Unit)
         runCurrent()
         assertEquals(MenuPrompt.FileInfo("Heat", info), menu.prompt.value)
@@ -1567,7 +1567,102 @@ class MediaMenuTest {
         menu.opened(movie(server))
         menu.select(FILE_INFO)
         advanceUntilIdle()
+        assertNull(menu.prompt.value)
         assertEquals(MenuMessage(T.messages.fileInfoNotAvailable, isError = true), menu.message.value)
+    }
+
+    @Test
+    fun closingASheetStillLoadingCancelsItsAction() = runTest {
+        val server = plex()
+        val gate = CompletableDeferred<Unit>()
+        var answered = false
+        server.fileInfo = { gate.await(); answered = true; MediaFileInfo(versions = listOf(MediaFileVersion(id = "v-1"))) }
+        val menu = menu()
+        menu.opened(movie(server))
+
+        menu.select(FILE_INFO)
+        runCurrent()
+        menu.closePrompt()
+        runCurrent()
+        assertNull(menu.prompt.value)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertNull(menu.prompt.value)
+        assertNull(menu.message.value)
+        assertFalse(answered)
+        assertTrue(FILE_INFO in ids(menu.opened(movie(server))), "the menu opens again")
+    }
+
+    @Test
+    fun showLinkOpensLoadingWithItsProfileSwitchThenFillsIn() = runTest {
+        val server = plex()
+        val gate = CompletableDeferred<Unit>()
+        server.externalIds = { gate.await(); ExternalIds(tmdb = 949) }
+        profile = LocalProfile("p-2", "Kid", createdAt = 0)
+        multipleProfiles = true
+        val menu = menu()
+        menu.opened(movie(server))
+
+        menu.select(SHOW_LINK)
+        runCurrent()
+        assertEquals(MenuPrompt.Link(null, MediaKind.MOVIE, LinkAsProfile("Open as Kid", null)), menu.prompt.value)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(
+            MenuPrompt.Link("plezy://play?type=movie&tmdb=949", MediaKind.MOVIE, LinkAsProfile("Open as Kid", "plezy://play?type=movie&tmdb=949&profile=p-2")),
+            menu.prompt.value,
+        )
+    }
+
+    @Test
+    fun playVersionOfAnItemWithoutItsVersionsOpensLoadingThenListsThem() = runTest {
+        val server = plex()
+        val gate = CompletableDeferred<Unit>()
+        val versions = listOf(MediaVersion("v-1", videoResolution = "1080"), MediaVersion("v-2", videoResolution = "4k"))
+        server.items = { gate.await(); episode.copy(mediaVersions = versions) }
+        val menu = menu()
+        menu.opened(episode)
+
+        menu.select(PLAY_VERSION)
+        runCurrent()
+        assertEquals(MenuPrompt.Options(T.mediaMenu.playVersion, emptyList(), loading = true), menu.prompt.value)
+        gate.complete(Unit)
+        runCurrent()
+        val options = assertIs<MenuPrompt.Options>(menu.prompt.value)
+        assertFalse(options.loading)
+        assertEquals(2, options.options.size)
+        menu.choose(1)
+        runCurrent()
+        assertEquals(T.videoControls.qualityColumnHeader, assertIs<MenuPrompt.Options>(menu.prompt.value).title)
+        menu.choose(0)
+        advanceUntilIdle()
+        assertEquals(1, plays.single().mediaIndex)
+    }
+
+    @Test
+    fun deleteAsksAtOnceAndConfirmsOnlyOnceTheServersChecksAreIn() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val server = jellyfin(permission = { gate.await(); true })
+        server.carried = true
+        val heat = movie(server)
+        server.items = { heat.copy(mediaVersions = listOf(MediaVersion("v", parts = listOf(MediaPart("p0", file = "/movies/heat.mkv"))))) }
+        val menu = menu()
+        menu.selectPeeked({ menu.open(heat) }, DELETE_MEDIA)
+        runCurrent()
+        val asking = assertIs<MenuPrompt.Confirm>(menu.prompt.value)
+        assertTrue(asking.loading)
+
+        menu.confirm(true)
+        runCurrent()
+        assertEquals(asking, menu.prompt.value, "confirm waits on the checks")
+        assertTrue(server.deleted.isEmpty())
+
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(asking.copy(loading = false), menu.prompt.value)
+        menu.confirm(true)
+        advanceUntilIdle()
+        assertEquals(listOf("m-1"), server.deleted)
     }
 
     @Test

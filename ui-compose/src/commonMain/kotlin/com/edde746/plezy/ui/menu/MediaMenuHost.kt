@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -71,6 +72,7 @@ import com.edde746.plezy.ui.components.ConfirmDialog
 import com.edde746.plezy.ui.components.ItemMenuEntry
 import com.edde746.plezy.ui.components.ItemMenuSection
 import com.edde746.plezy.ui.components.LinkDialog
+import com.edde746.plezy.ui.components.LoadingState
 import com.edde746.plezy.ui.components.MenuChoice
 import com.edde746.plezy.ui.components.ModalOverlay
 import com.edde746.plezy.ui.components.OverlayActions
@@ -151,10 +153,11 @@ fun Modifier.atMenuAnchor(anchor: MenuAnchor): Modifier = layout { measurable, _
 /**
  * Items' and playlists' menus ([MediaMenu]) over every screen: the menu itself ([SectionedItemMenu]: a dropdown at the
  * pointer's last press on phones, tablets and desktop, a bottom sheet on TV; a divider between its groups; an entry's
- * submenu, Add to… or Play Version, as its page), then its action's question or sheet ([MenuPrompt]) and its message (a
- * toast). Harness names: the menu `menu.<entry id>` (a submenu's `menu.<entry id>.<child id>`), `menu.confirm.<ok|cancel>`,
- * `menu.option.<i>`, `menu.text.<field|ok|cancel>`, `menu.picker.<filter|create|<row id>|retry|cancel>`, `menu.fileInfo`,
- * `menu.busy`, `menu.link` (Show link's dialog), `menu.message`.
+ * submenu, Add to… or Play Version, as its page), then its action's question or sheet ([MenuPrompt]: one the action
+ * fetches for opens at once, loading) and its message (a toast). Harness names: the menu `menu.<entry id>` (a submenu's
+ * `menu.<entry id>.<child id>`), `menu.confirm.<ok|cancel|loading>`, `menu.options.loading`, `menu.option.<i>`,
+ * `menu.text.<field|ok|cancel>`, `menu.picker.<filter|create|<row id>|retry|cancel>`, `menu.fileInfo` (and
+ * `.loading`), `menu.busy`, `menu.link` (Show link's dialog, and `.loading`), `menu.message`.
  */
 @Composable
 fun MediaMenuHost(menu: MediaMenu, anchor: MenuAnchor, modifier: Modifier = Modifier) {
@@ -184,6 +187,7 @@ fun MediaMenuHost(menu: MediaMenu, anchor: MenuAnchor, modifier: Modifier = Modi
                 probe = "menu.confirm",
                 destructive = current.destructive,
                 confirmProbe = "menu.confirm.ok",
+                loading = current.loading,
                 content = current.warning?.let { warning ->
                     {
                         Text(
@@ -212,7 +216,7 @@ fun MediaMenuHost(menu: MediaMenu, anchor: MenuAnchor, modifier: Modifier = Modi
             )
             is MenuPrompt.Picker -> PickerPrompt(current, menu)
             is MenuPrompt.FileInfo -> FileInfoPrompt(current, menu)
-            is MenuPrompt.Busy -> BusyOverlay(current.title, if (current.cancellable) menu::closePrompt else null, "menu.busy")
+            is MenuPrompt.Busy -> BusyOverlay(current.title, menu::closePrompt, "menu.busy")
             is MenuPrompt.Link -> LinkPrompt(current, menu)
             null -> Unit
         }
@@ -225,7 +229,7 @@ fun MediaMenuHost(menu: MediaMenu, anchor: MenuAnchor, modifier: Modifier = Modi
  * did; the option's filled bookmark marks a source the item is on.
  */
 private fun sourceChoice(prompt: MenuPrompt?): List<WatchlistSourceOption>? {
-    val options = (prompt as? MenuPrompt.Options)?.options ?: return null
+    val options = (prompt as? MenuPrompt.Options)?.options?.takeIf { it.isNotEmpty() } ?: return null
     return options.map { WatchlistSourceOption(it.logo ?: return null, it.label, it.icon == MenuIcon.BOOKMARK_REMOVE, it.detail.orEmpty()) }
 }
 
@@ -233,23 +237,43 @@ private fun sourceChoice(prompt: MenuPrompt?): List<WatchlistSourceOption>? {
 private fun MenuEntry.itemEntry(menu: MediaMenu): ItemMenuEntry =
     ItemMenuEntry(label, probe = id, selected = selected, destructive = destructive, icon = icon?.vector, children = children.map { it.itemEntry(menu) }) { menu.select(id) }
 
+/**
+ * The options' sheet. One that opened loading ([MenuPrompt.Options.loading]: Play Version fetching the versions) holds
+ * the height it opened at, the most a bottom sheet takes, as its options come; focus goes to them then.
+ */
 @Composable
 private fun OptionsPrompt(prompt: MenuPrompt.Options, menu: MediaMenu) {
     val first = remember { FocusRequester() }
+    val opensLoading = remember { prompt.loading }
+    if (opensLoading && !prompt.loading) {
+        LaunchedEffect(Unit) {
+            withFrameNanos { }
+            first.requestFocus()
+        }
+    }
     PlezySheet(onDismiss = { menu.choose(null) }, title = prompt.title, initialFocus = first, probe = "menu.options") {
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            val focused = prompt.options.indexOfFirst { it.selected }.coerceAtLeast(0)
-            prompt.options.forEachIndexed { index, option ->
-                SheetOption(
-                    option.label,
-                    onClick = { menu.choose(index) },
-                    modifier = (if (index == focused) Modifier.focusRequester(first) else Modifier).layoutProbe("menu.option.$index"),
-                    selected = option.selected,
-                    detail = option.detail,
-                    icon = option.icon?.vector,
-                    choice = false,
-                )
-            }
+        if (prompt.loading) {
+            LoadingState(Modifier.weight(1f).layoutProbe("menu.options.loading", reportsFocus = false))
+        } else {
+            OptionRows(prompt, menu, first, Modifier.weight(1f, fill = opensLoading))
+        }
+    }
+}
+
+@Composable
+private fun OptionRows(prompt: MenuPrompt.Options, menu: MediaMenu, first: FocusRequester, modifier: Modifier) {
+    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val focused = prompt.options.indexOfFirst { it.selected }.coerceAtLeast(0)
+        prompt.options.forEachIndexed { index, option ->
+            SheetOption(
+                option.label,
+                onClick = { menu.choose(index) },
+                modifier = (if (index == focused) Modifier.focusRequester(first) else Modifier).layoutProbe("menu.option.$index"),
+                selected = option.selected,
+                detail = option.detail,
+                icon = option.icon?.vector,
+                choice = false,
+            )
         }
     }
 }
@@ -341,10 +365,19 @@ private fun PickerStatus(state: PickerState, retry: () -> Unit) {
     }
 }
 
+/**
+ * File Info: loading, then the item's info, at the most a bottom sheet takes either way (a docked panel is full height
+ * anyway), so the sheet keeps its size as the info comes.
+ */
 @Composable
 private fun FileInfoPrompt(prompt: MenuPrompt.FileInfo, menu: MediaMenu) {
     PlezySheet(onDismiss = menu::closePrompt, title = T.fileInfo.title, probe = "menu.fileInfo") {
-        FileInfoContent(prompt.info, prompt.title, "menu.fileInfo", Modifier.weight(1f, fill = false))
+        val info = prompt.info
+        if (info == null) {
+            LoadingState(Modifier.weight(1f).layoutProbe("menu.fileInfo.loading", reportsFocus = false))
+        } else {
+            FileInfoContent(info, prompt.title, "menu.fileInfo", Modifier.weight(1f))
+        }
     }
 }
 
@@ -360,7 +393,7 @@ private fun LinkPrompt(prompt: MenuPrompt.Link, menu: MediaMenu) {
         MediaKind.EPISODE -> T.deepLinks.episodeHint
         else -> T.deepLinks.movieHint
     }
-    var asProfile by remember(prompt) { mutableStateOf(false) }
+    var asProfile by remember { mutableStateOf(false) }
     val profileLink = prompt.asProfile
     LinkDialog(
         if (asProfile && profileLink != null) profileLink.link else prompt.link,
