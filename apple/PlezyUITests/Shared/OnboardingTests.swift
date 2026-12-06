@@ -179,8 +179,10 @@ final class OnboardingTests: PlezyUITestCase {
         shot("picker from manage profiles")
         // Back to the hub where the picker covers it (iPhone); on iPad the hub's list stays beside it.
         if backButton.exists { backButton.tap() }
-        // The hub keeps where it was scrolled to (down at Manage profiles); the card is its first row.
-        for _ in 0..<8 where !element("settings.profile.switch").exists(within: 2) { app.swipeDown() }
+        // The hub keeps where it was scrolled to (down at Manage profiles); the card is its first row, which the list can
+        // keep scrolled under the navigation bar (there but not hittable).
+        let card = element("settings.profile.switch")
+        for _ in 0..<8 where !(card.exists(within: 2) && card.isHittable) { app.swipeDown() }
         activate("settings.profile.switch", "the profile card")
         require("picker.tile.1", timeout: 30, "the picker from the profile card")
         if !app.navigationBars.staticTexts["Switch Profile"].exists(within: 10) { fail("the picker from the profile card isn't titled Switch Profile") }
