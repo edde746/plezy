@@ -9,6 +9,10 @@ import com.edde746.plezy.trackers.ratings.withCommunityRatings
 import com.edde746.plezy.ui.components.ArtworkPlaceholder
 import com.edde746.plezy.presentation.browse.PlaceholderKind
 import com.edde746.plezy.ui.focus.focusReach
+import com.edde746.plezy.ui.focus.StayInViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.ExperimentalFoundationApi
 import com.edde746.plezy.ui.detail.bleed
 
 import androidx.compose.foundation.clickable
@@ -183,7 +187,9 @@ fun CatalogDetailScreen(app: AppSession, route: Route.CatalogDetail, modifier: M
  * actions — Watchlist, Request, Watch trailer, focus starting on the first —, the stats as badges, the overview folded
  * until opened), then the library availability, More like this, the related titles, the cast, the ratings and the
  * Information (facts, recommenders, schedule, crew, tags with "Show spoiler tags", the outbound links). The D-pad
- * walks them in that order. The store's one-off message shows at the foot. Harness names: `catalogDetail.*`.
+ * walks them in that order. Until the detail has [settled][CatalogDetailUiState.settled] only the backdrop and the title
+ * show: the lines, the actions and the sections come in together, at their place, so nothing that showed moves. The
+ * store's one-off message shows at the foot. Harness names: `catalogDetail.*`.
  */
 @Composable
 fun CatalogDetailContent(state: CatalogDetailUiState, intents: CatalogDetailIntents, modifier: Modifier = Modifier) {
@@ -244,7 +250,7 @@ private fun NarrowPage(state: CatalogDetailUiState, intents: CatalogDetailIntent
                 Headline(state, intents, firstAction, centred = true, titleHeight = NarrowTitleHeight)
             }
         }
-        Body(state, intents, width, Modifier.padding(top = dimens.sectionSpacing))
+        if (state.settled) Body(state, intents, width, Modifier.padding(top = dimens.sectionSpacing))
     }
     // The back button over the page: the column's top edge under it once the column has left its top.
     ScrollEdgeScrim({ scroll.canScrollBackward }, BackButtonSpace + statusBarOverlap)
@@ -253,8 +259,10 @@ private fun NarrowPage(state: CatalogDetailUiState, intents: CatalogDetailIntent
 /**
  * Wide windows and TV: the backdrop behind the whole screen, near the page's colour under the details column and
  * clearing past it, fading into the page at the bottom; the details in a column at the start (at most [InfoMaxWidth]),
- * starting under the picture's top third.
+ * starting under the picture's top third. Focus landing on what is in view leaves the page where it is
+ * ([StayInViewSpec]): the first action taking focus as the page settles never scrolls it.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun WidePage(state: CatalogDetailUiState, intents: CatalogDetailIntents, firstAction: FocusRequester, width: Dp, height: Dp) {
     val dimens = LocalPlezyDimens.current
@@ -262,18 +270,22 @@ private fun WidePage(state: CatalogDetailUiState, intents: CatalogDetailIntents,
     val infoWidth = (width - dimens.screenPadding * 2).coerceAtMost(InfoMaxWidth)
     val backdrop = state.item.backdropFor(with(LocalDensity.current) { width.roundToPx() })
     val scroll = rememberScrollState()
+    val platformScroll = LocalBringIntoViewSpec.current
+    val stayInView = remember(platformScroll) { StayInViewSpec(platformScroll) }
     Box(Modifier.fillMaxSize()) {
         WideBackdrop(backdrop, dimens.screenPadding + infoWidth, softEdge = (width * 0.25f).coerceIn(200.dp, 400.dp), Modifier.fillMaxSize())
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(scroll)
-                .padding(top = (height * 0.3f).coerceAtLeast(BackButtonSpace + statusBarOverlap), bottom = dimens.sectionSpacing * 2),
-        ) {
-            Column(Modifier.padding(start = dimens.screenPadding - reach).width(infoWidth + reach * 2).padding(horizontal = reach)) {
-                Headline(state, intents, firstAction, centred = false, titleHeight = WideTitleHeight)
+        CompositionLocalProvider(LocalBringIntoViewSpec provides stayInView) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scroll)
+                    .padding(top = (height * 0.3f).coerceAtLeast(BackButtonSpace + statusBarOverlap), bottom = dimens.sectionSpacing * 2),
+            ) {
+                Column(Modifier.padding(start = dimens.screenPadding - reach).width(infoWidth + reach * 2).padding(horizontal = reach)) {
+                    Headline(state, intents, firstAction, centred = false, titleHeight = WideTitleHeight)
+                }
+                if (state.settled) Body(state, intents, width, Modifier.padding(top = dimens.sectionSpacing))
             }
-            Body(state, intents, width, Modifier.padding(top = dimens.sectionSpacing))
         }
         // TV has no back button over the page.
         if (intents.back != null) ScrollEdgeScrim({ scroll.canScrollBackward }, BackButtonSpace + statusBarOverlap)
@@ -344,6 +356,7 @@ private const val COLUMN_SCRIM = 0.86f
 /**
  * The title, the lines under it and the actions; [centred] on narrow windows. The title fills a box [titleHeight] tall
  * ([TitleArt]); the actions follow ([CatalogActions]), then the stats as badges and the overview, folded until opened.
+ * Until the detail has settled the title shows alone.
  */
 @Composable
 private fun Headline(state: CatalogDetailUiState, intents: CatalogDetailIntents, firstAction: FocusRequester, centred: Boolean, titleHeight: Dp) {
@@ -351,6 +364,7 @@ private fun Headline(state: CatalogDetailUiState, intents: CatalogDetailIntents,
     val textAlign = if (centred) TextAlign.Center else TextAlign.Start
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = alignment) {
         TitleArt(state, centred, titleHeight)
+        if (!state.settled) return@Column
         val muted = PlezyColors.TextMuted
         if (state.tagline != null || state.metaLine != null || state.genres != null) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = alignment) {
