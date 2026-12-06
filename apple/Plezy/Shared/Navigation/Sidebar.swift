@@ -245,7 +245,8 @@ struct ProfileHeader: View {
     }
 
     var body: some View {
-        let state = app.userMenu.state
+        // The store's value itself: the sidebar a sign-in shows draws before this store's mirror has the profile.
+        let state = app.userMenu.now
         let store = app.session.userMenu
         Menu {
             ForEach(state.leadingActions, id: \.self) { action(store, $0) }

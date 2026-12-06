@@ -13,7 +13,10 @@ import PlezyKit
 /// SwiftUI cancels that task when the view disappears, which cancels the collection on the Kotlin side, and starts
 /// it again when the view reappears. While no view observes, `state` is the flow's value itself, so a view's first
 /// frame never renders an empty placeholder, nor what the flow held when a view last observed it (a tab or a retained
-/// screen coming back, before its `observe()` starts). A flow of an optional value (SKIE's `SkieSwiftOptionalStateFlow`:
+/// screen coming back, before its `observe()` starts). While one does, `state` is the mirror: a view that draws from
+/// several stores (the shell's stacks and its selection) sees each value as its mirror reaches it, never one flow's
+/// newer value beside another's mirror. A view of one value that another store's change may show first (the profile's
+/// name in the chrome a sign-in shows) reads `now`. A flow of an optional value (SKIE's `SkieSwiftOptionalStateFlow`:
 /// a dialog that may be up) mirrors the same way.
 @MainActor
 @Observable
@@ -23,6 +26,13 @@ final class StoreObserver<State> {
         // Read either way: a view that read the flow's own value still updates once `observe()` mirrors it.
         let mirrored = mirrored
         return observers == 0 ? current() : mirrored
+    }
+
+    /// The flow's value itself, which may be ahead of `state`'s mirror: for a view of this value alone, drawn first by
+    /// another flow's change before this one's reached `observe()`. It still updates as `observe()` mirrors the flow.
+    var now: State {
+        _ = mirrored
+        return current()
     }
 
     /// The flow's value as `observe()` last mirrored it.

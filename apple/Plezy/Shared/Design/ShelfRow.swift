@@ -32,10 +32,6 @@ struct ShelfRow<Data: RandomAccessCollection, ID: Hashable, Action: View, Conten
     @Environment(\.dimens) private var dimens
     @Environment(\.screenSides) private var sides
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    #if os(macOS)
-    /// The cards' row's height, the scroll view's own: the Mac's horizontal scroll view doesn't take its content's.
-    @State private var rowHeight: CGFloat?
-    #endif
 
     var body: some View {
         VStack(alignment: .leading, spacing: dimens.headingGap) {
@@ -68,26 +64,42 @@ struct ShelfRow<Data: RandomAccessCollection, ID: Hashable, Action: View, Conten
                 }
             }
             .padding(sides.insets)
-            SideScroll {
-                LazyHStack(alignment: .top, spacing: dimens.gutter) {
-                    ForEach(items, id: id) { item in content(item) }
-                    end()
-                }
-                .padding(sides.insets)
-                // Room for the focused card to lift (tvOS) or its focus ring, which the row doesn't clip: under the
-                // cards; over them the heading's gap holds it (`headingGap`).
-                .padding(.bottom, dimens.focusRoom)
-                #if os(macOS)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowHeight = $0 }
-                #endif
-            }
-            #if os(macOS)
-            .frame(height: rowHeight)
-            #endif
-            .scrollClipDisabled()
-            .clearOfVerticalBar()
-            .shelfFocusSection()
+            cards
+                .scrollClipDisabled()
+                .clearOfVerticalBar()
+                .shelfFocusSection()
         }
+    }
+
+    /// The cards' row, scrolling sideways, with room under the cards for the focused one to lift (tvOS) or its focus
+    /// ring, which the row doesn't clip; over them the heading's gap holds it (`headingGap`).
+    @ViewBuilder private var cards: some View {
+        let row = SideScroll {
+            LazyHStack(alignment: .top, spacing: dimens.gutter) {
+                ForEach(items, id: id) { item in content(item) }
+                end()
+            }
+            .padding(sides.insets)
+            .padding(.bottom, dimens.focusRoom)
+        }
+        #if os(macOS)
+        // The Mac's horizontal scroll view takes the height offered it, and its lazy stack makes the cards only after
+        // its own first layout: the row takes its height from its first card, laid out (hidden) beside it, so it is as
+        // tall as its cards from its first frame.
+        ZStack(alignment: .topLeading) {
+            if let first = items.first {
+                content(first)
+                    .padding(sides.insets)
+                    .padding(.bottom, dimens.focusRoom)
+                    .hidden()
+                    .disabled(true)
+                    .accessibilityHidden(true)
+            }
+            row.frame(maxHeight: .infinity)
+        }
+        #else
+        row
+        #endif
     }
 }
 

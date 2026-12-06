@@ -80,6 +80,9 @@ struct RouteStack: View {
                 .environment(\.dimens, dimens.rows(width: width, appearance: app.appearance.state))
                 // Centred in the reader, as the stack places a screen that doesn't fill it.
                 .frame(width: proxy.size.width, height: proxy.size.height)
+                // Not drawn while the stack has no width yet (a split view's first passes): its cards would be drawn
+                // at no width, then grow to the page's as it gets one.
+                .opacity(width > 0 ? 1 : 0)
         }
         .ignoresSafeArea(.keyboard, edges: Self.keyboardOver(route) ? .bottom : [])
     }

@@ -189,8 +189,8 @@ private struct DetailParts {
 
     var hasEpisodes: Bool { state.kind == .show }
 
-    /// The page has a cast, extras or related titles (`shelves`).
-    var hasShelves: Bool { !state.cast.isEmpty || !state.extras.isEmpty || !state.related.isEmpty }
+    /// The page has a cast (`shelves`).
+    var hasShelves: Bool { !state.cast.isEmpty }
 
     /// The headline, under the poster where the item has no backdrop.
     func headline(centred: Bool, logoWidth: CGFloat) -> some View {
@@ -212,12 +212,19 @@ private struct DetailParts {
         DetailEpisodesSection(state: state, store: store, menu: menu, thumbnailWidth: thumbnailWidth, focus: focus)
     }
 
-    /// The cast, the extras and the related hubs, each a shelf; then the information.
+    /// The cast, a shelf; the information follows it.
     func shelves() -> some View {
         VStack(alignment: .leading, spacing: 24) {
             if !state.cast.isEmpty {
                 DetailCastRow(cast: state.cast, store: store, navigate: navigate)
             }
+        }
+    }
+
+    /// The extras and the related hubs, each a shelf, last in their column: they come a while after the item (their own
+    /// requests), so where they land moves nothing already on the page.
+    func supplements() -> some View {
+        VStack(alignment: .leading, spacing: 24) {
             if !state.extras.isEmpty {
                 DetailExtrasRow(extras: state.extras, store: store, menu: menu)
             }
@@ -237,12 +244,15 @@ private struct DetailParts {
             }
         }
     }
+
+    /// Whether the page has extras or related hubs (`supplements`).
+    var hasSupplements: Bool { !state.extras.isEmpty || !state.related.isEmpty }
 }
 
 /// Phones and narrow windows: one scrolling page. The backdrop across the top, under the navigation bar, fading to the
 /// background under the title; the title, the metadata line, the ratings and the actions centred over its foot; then
-/// the overview, a show's season chips and the season's episodes, the cast, the extras, the related hubs and the
-/// information. Once the title has scrolled under the navigation bar (on the Mac the toolbar), a bar with it fades in
+/// the overview, a show's season chips and the season's episodes, the cast, the information, then the extras and the
+/// related hubs. Once the title has scrolled under the navigation bar (on the Mac the toolbar), a bar with it fades in
 /// over the page (`titleBand`). While the item loads (`itemLoading`) only the backdrop and the title show: the rest comes
 /// in together once it has landed.
 private struct DetailNarrowLayout: View {
@@ -291,6 +301,10 @@ private struct DetailNarrowLayout: View {
                     if !parts.state.info.isEmpty {
                         DetailInformation(rows: parts.state.info)
                             .padding(sides.insets)
+                            .padding(.top, dimens.sectionSpacing)
+                    }
+                    if parts.hasSupplements {
+                        parts.supplements()
                             .padding(.top, dimens.sectionSpacing)
                     }
                 }
@@ -485,13 +499,14 @@ struct DetailTitleBar: View {
 #endif
 
 /// Wide windows: the backdrop behind the whole window, dark at the leading edge and the bottom. The details in a
-/// column at the leading edge, the information under them; beside them a show's episodes, else (a movie, an episode)
-/// its cast, extras and related titles, in a column at most `DetailMetrics.episodesMaxWidth` wide, the backdrop dimmed
-/// under it, the details' column taking what it leaves; a show's shelves go under its details. The headline and the
-/// information are at most `DetailMetrics.infoMaxWidth`. An item with nothing beside its details starts them lower,
-/// under the backdrop's picture. On the Mac each column is a focus section, and once the details' title has scrolled
-/// under the toolbar (`top` tall), a bar with it fades in over the page (`titleBand`). While the item loads
-/// (`itemLoading`) only the backdrop and the title show.
+/// column at the leading edge, the information under them; beside them a show's episodes, else (a movie, an episode
+/// with a cast) its cast, extras and related titles, in a column at most `DetailMetrics.episodesMaxWidth` wide, the
+/// backdrop dimmed under it, the details' column taking what it leaves; a show's shelves (and a title's without a cast)
+/// go under its details, the extras and related titles after the information.
+/// The headline and the information are at most `DetailMetrics.infoMaxWidth`. An item with nothing beside its details
+/// starts them lower, under the backdrop's picture. On the Mac each column is a focus section, and once the details'
+/// title has scrolled under the toolbar (`top` tall), a bar with it fades in over the page (`titleBand`). While the item
+/// loads (`itemLoading`) only the backdrop and the title show.
 private struct DetailWideLayout: View {
     let parts: DetailParts
     let size: CGSize
@@ -531,6 +546,11 @@ private struct DetailWideLayout: View {
                         if !parts.state.info.isEmpty {
                             DetailInformation(rows: parts.state.info).frame(width: textWidth, alignment: .leading)
                         }
+                        if !shelvesBeside && parts.hasSupplements {
+                            parts.supplements()
+                                .environment(\.dimens.screenPadding, 0)
+                                .padding(.vertical, 8)
+                        }
                     }
                 }
                 .frame(width: columnWidth, alignment: .leading)
@@ -550,9 +570,12 @@ private struct DetailWideLayout: View {
                         if series {
                             parts.episodes(thumbnailWidth: 176)
                         } else {
-                            parts.shelves()
-                                .environment(\.dimens.screenPadding, 0)
-                                .frame(width: sideWidth, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 24) {
+                                parts.shelves()
+                                parts.supplements()
+                            }
+                            .environment(\.dimens.screenPadding, 0)
+                            .frame(width: sideWidth, alignment: .leading)
                         }
                     }
                     .padding(.horizontal, reach)

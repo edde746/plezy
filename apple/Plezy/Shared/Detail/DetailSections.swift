@@ -57,8 +57,15 @@ struct DetailHeadline: View {
                             .accessibilityIdentifier("detail.genres")
                     }
                     if !hero.ratings.isEmpty {
-                        RatingsStrip(ratings: hero.ratings, weight: .semibold, alignment: alignment)
+                        // One line, scrolled where it runs past the column: the trackers' scores, which come after the
+                        // item, join the line rather than wrapping a second one that would push the actions down.
+                        let strip = RatingsStrip(ratings: hero.ratings, weight: .semibold, alignment: alignment)
                             .foregroundStyle(Palette.onBackground)
+                            .fixedSize()
+                        ViewThatFits(in: .horizontal) {
+                            strip
+                            ScrollView(.horizontal, showsIndicators: false) { strip }
+                        }
                     }
                 }
                 DetailActionRow(actions: state.actions, kind: state.kind, store: store, menu: menu, download: state.download)

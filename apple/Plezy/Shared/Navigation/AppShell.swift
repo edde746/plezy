@@ -401,17 +401,18 @@ struct AppShell: View {
                     .tag(ShellTab.profile)
             }
         }
-        .task(id: app.userMenu.state.active?.avatarUrl) { await tabAvatar.load(app.userMenu.state.active?.avatarUrl) }
+        .task(id: app.userMenu.now.active?.avatarUrl) { await tabAvatar.load(app.userMenu.now.active?.avatarUrl) }
     }
 
-    /// The profile tab's title: the running profile's name (Profiles without one).
-    private var profileTitle: String { app.userMenu.state.active?.name ?? T.shared.profiles.sectionTitle }
+    /// The profile tab's title: the running profile's name (Profiles without one). The store's value itself, as the
+    /// tab's label: the tab bar a sign-in shows draws before this store's mirror has the profile.
+    private var profileTitle: String { app.userMenu.now.active?.name ?? T.shared.profiles.sectionTitle }
 
     /// The profile tab's label: the running profile's name over its avatar (`TabProfileAvatar`, ringed while
     /// `selected`), the person symbol without a profile.
     @ViewBuilder
     private func profileTabLabel(selected: Bool) -> some View {
-        if let active = app.userMenu.state.active,
+        if let active = app.userMenu.now.active,
            let image = tabAvatar.image(name: active.name, url: active.avatarUrl, selected: selected, tint: Palette.primary, scale: displayScale) {
             Label {
                 Text(active.name)
@@ -555,7 +556,7 @@ struct AppShell: View {
         // iPhone: Search's tab is the system's search field, docked in the bar; beside the vertical bar Search's page
         // holds it (`PageSearchField`).
         .modifier(TabBarSearch(app: app, selected: shell.selected == .search))
-        .task(id: app.userMenu.state.active?.avatarUrl) { await tabAvatar.load(app.userMenu.state.active?.avatarUrl) }
+        .task(id: app.userMenu.now.active?.avatarUrl) { await tabAvatar.load(app.userMenu.now.active?.avatarUrl) }
         .tint(sidebarShown ? Palette.onSurfaceVariant : Palette.primary)
         // Made anew when the destinations change (online again, Explore turned on): the bar's buttons for tabs added
         // to a shown tab view carry no accessibility identifiers.

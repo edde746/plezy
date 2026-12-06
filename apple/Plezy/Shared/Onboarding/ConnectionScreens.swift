@@ -284,6 +284,30 @@ struct AddMediaBrowserScreen: View {
             if let error = state.error {
                 Section { ErrorLine(text: error).accessibilityIdentifier("addserver.error") }
             }
+            Section {
+                if state.busy {
+                    ProgressLine(text: nil).accessibilityIdentifier("addserver.busy")
+                } else if state.server == nil {
+                    Button { store.findServer() } label: {
+                        Label(add.findServer, systemImage: "magnifyingglass")
+                    }
+                    .formRowButtonStyle()
+                    .accessibilityIdentifier("addserver.find")
+                } else {
+                    Button { store.signIn() } label: {
+                        Label(add.signIn, systemImage: "arrow.right.circle")
+                    }
+                    .formRowButtonStyle()
+                    .accessibilityIdentifier("addserver.signin")
+                    if state.quickConnectAvailable {
+                        Button { store.startQuickConnect() } label: {
+                            Label(T.shared.auth.useQuickConnect, systemImage: "qrcode.viewfinder")
+                        }
+                        .formRowButtonStyle()
+                        .accessibilityIdentifier("addserver.quickconnect")
+                    }
+                }
+            }
             if state.server == nil && searches {
                 Section(add.localMediaBrowserServers(product: product)) {
                     if state.discovering {
@@ -307,30 +331,6 @@ struct AddMediaBrowserScreen: View {
                         } action: {
                             store.useLocalServer(server: server)
                         }
-                    }
-                }
-            }
-            Section {
-                if state.busy {
-                    ProgressLine(text: nil).accessibilityIdentifier("addserver.busy")
-                } else if state.server == nil {
-                    Button { store.findServer() } label: {
-                        Label(add.findServer, systemImage: "magnifyingglass")
-                    }
-                    .formRowButtonStyle()
-                    .accessibilityIdentifier("addserver.find")
-                } else {
-                    Button { store.signIn() } label: {
-                        Label(add.signIn, systemImage: "arrow.right.circle")
-                    }
-                    .formRowButtonStyle()
-                    .accessibilityIdentifier("addserver.signin")
-                    if state.quickConnectAvailable {
-                        Button { store.startQuickConnect() } label: {
-                            Label(T.shared.auth.useQuickConnect, systemImage: "qrcode.viewfinder")
-                        }
-                        .formRowButtonStyle()
-                        .accessibilityIdentifier("addserver.quickconnect")
                     }
                 }
             }
