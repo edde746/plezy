@@ -89,7 +89,8 @@ internal class JellyfinPlayback(
 
     /**
      * Chapters come from the item; Jellyfin also has native skip segments (`/MediaSegments/{id}`), which are
-     * best-effort so older servers and Emby fall back to chapter names.
+     * best-effort so older servers fall back to chapter names. Emby sends its detected intros and credits among the
+     * item's chapters (`JellyfinMediaInfo.chapterMarkers`).
      */
     suspend fun fetchPlaybackExtras(
         itemId: String,
