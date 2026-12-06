@@ -578,12 +578,12 @@ internal fun ExtrasShelf(extras: List<MediaCardUi>, focus: FocusMemory, intents:
 
 /**
  * An episode row of the detail's list ([EpisodeListRow]): its thumbnail (progress, a check once watched, blurred while
- * a spoiler), "4. Title", the metadata line, its download's state and two lines of summary, then its ⋮. A click plays
- * it; its menu (a long press, a right click, the Menu key, its ⋮) is the episode's media menu, offline too. Every row
+ * a spoiler), "4. Title", the metadata line, its download's state and [overviewLines] lines of summary, then its ⋮. A
+ * click plays it; its menu (a long press, a right click, the Menu key, its ⋮) is the episode's media menu, offline too. Every row
  * rests alike, the on-deck one too (Play names it). Harness names `detail.episode.<id>` with its `.menu`.
  */
 @Composable
-internal fun EpisodeRow(row: EpisodeRowUi, focus: FocusMemory, intents: DetailIntents, thumbnailWidth: Dp, modifier: Modifier = Modifier) {
+internal fun EpisodeRow(row: EpisodeRowUi, focus: FocusMemory, intents: DetailIntents, thumbnailWidth: Dp, modifier: Modifier = Modifier, overviewLines: Int = 2) {
     val probe = "detail.episode.${row.id}"
     val openMenu = { intents.openEpisodeMenu(row.id) }
     EpisodeListRow(
@@ -593,6 +593,7 @@ internal fun EpisodeRow(row: EpisodeRowUi, focus: FocusMemory, intents: DetailIn
         infoLine = row.metadata.joinToString("\u00A0· ") { it.replace(' ', '\u00A0') }.ifEmpty { null },
         infoLines = 2,
         overview = row.summary,
+        overviewLines = overviewLines,
         onClick = { intents.store.playEpisode(row.id) },
         modifier = modifier
             .rememberFocus(focus, episodeFocusKey(row.id))

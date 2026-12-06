@@ -34,10 +34,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The detail on wide windows. A show's: past the width where the episodes stop growing, the details' column takes the
- * rest, so the space between it and the episodes stays the same, and its overview stays as wide as before. A movie's:
- * the rows run to the window's end while the text stays at most 560 dp wide. Drawn at a density of 0.4 so the widest
- * window fits the test's.
+ * The detail on wide windows. A show's: the details' column takes the width the episodes leave, so the space between
+ * it and the episodes stays the same, and its overview stays as wide while the page is narrower than where the text may
+ * grow. A movie's: the rows run to the window's end while the text stays at most 720 dp wide. Drawn at a density of 0.4
+ * so the widest window fits the test's. The widths themselves are [WideColumnsTest]'s.
  */
 @OptIn(ExperimentalTestApi::class)
 class DetailWideLayoutTest {
@@ -50,7 +50,7 @@ class DetailWideLayoutTest {
         detail(DetailFixture.show(tv = false)) { width }
         val narrower = measure()
 
-        width = 2400.dp
+        width = 1950.dp
         waitForIdle()
         val wider = measure()
 
@@ -74,7 +74,7 @@ class DetailWideLayoutTest {
         }
         for (name in listOf("detail.overview", "detail.info")) {
             val text = checkNotNull(placed[name]) { "no $name in $placed" }.width / DENSITY
-            assertTrue(text <= 560 + 2 / DENSITY, "$name is $text dp wide")
+            assertTrue(text <= 720 + 2 / DENSITY, "$name is $text dp wide")
         }
     }
 
