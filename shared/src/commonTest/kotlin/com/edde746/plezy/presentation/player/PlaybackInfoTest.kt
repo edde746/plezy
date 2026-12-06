@@ -654,6 +654,26 @@ class PlaybackInfoTest {
     }
 
     @Test
+    fun theCardWaitsForTheEnginesStatsThenShowsEverySectionAtOnce() = playerTest(preferences = PlayerChoices(showPlaybackInfo = true)) {
+        playing()
+        engineState {
+            it.copy(
+                tracks = listOf(Track(1, TrackKind.VIDEO, null, null, "hevc", selected = true, external = false)),
+                video = VideoInfo(3840, 2160, "hevc", 23.976, DynamicRange.HDR10),
+                cacheEndSeconds = 110.0,
+            )
+        }
+        advance((PlaybackInfoReader.POLL_INTERVAL_MS * 4).milliseconds)
+        // Without the stats the card would show the codec and the cache, then grow its Color and Performance sections.
+        assertEquals(emptyList<InfoSection>(), store.playbackInfo.sections.value, "no reading before the engine's stats")
+        engineState { it.copy(stats = PlaybackStats(primaries = "bt.2020", transfer = "pq", droppedFrames = 0, decoderDroppedFrames = 0, delayedFrames = 0)) }
+        val first = store.playbackInfo.sections.value.map { it.id }
+        assertTrue(first.containsAll(listOf(InfoSectionId.VIDEO, InfoSectionId.COLOR, InfoSectionId.PERFORMANCE, InfoSectionId.BUFFER)), "read as the stats come, not at the next tick: $first")
+        advance(PlaybackInfoReader.POLL_INTERVAL_MS.milliseconds)
+        assertEquals(first, store.playbackInfo.sections.value.map { it.id }, "the next reading adds no section")
+    }
+
+    @Test
     fun liveValuesUpdateInTheirRowsAboutTwiceASecond() = playerTest(preferences = PlayerChoices(showPlaybackInfo = true)) {
         playing()
         engineState {
@@ -685,14 +705,17 @@ class PlaybackInfoTest {
         assertEquals("11 s · 2.0 MB", second.row(InfoSectionId.BUFFER, "Cache"))
         assertEquals("1.0 MB/s", second.row(InfoSectionId.BUFFER, "Download speed"))
         assertEquals(first.map { s -> s.id to s.rows.map { it.label } }, second.map { s -> s.id to s.rows.map { it.label } }, "live values change no row")
-        // Another file: the last one's stats go until the engine reads the new one's.
+        // Another file: the last one's reading stays until the engine reads the new one's, which comes at once.
         engineState { it.copy(stats = null) }
-        assertEquals(null, read().rowOrNull(InfoSectionId.VIDEO, "Bitrate"))
+        assertEquals("38.6 Mb/s", read().row(InfoSectionId.VIDEO, "Bitrate"))
+        engineState { it.copy(stats = PlaybackStats(videoBitrate = 12_300_000.0)) }
+        assertEquals("12.3 Mb/s", store.playbackInfo.sections.value.row(InfoSectionId.VIDEO, "Bitrate"))
     }
 
     @Test
     fun liveAndDownloadedPlaybackHaveNoPlayMethod() = playerTest(preferences = PlayerChoices(showPlaybackInfo = true)) {
         playing()
+        engineState { it.copy(stats = PlaybackStats()) }
         fun playMethod(): String? {
             advance(PlaybackInfoReader.POLL_INTERVAL_MS.milliseconds)
             return store.playbackInfo.sections.value.rowOrNull(InfoSectionId.APP, "Play method")

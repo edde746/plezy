@@ -357,7 +357,7 @@ class PlayerStore(
      * ([PlaybackInfoReader.onFrame]); [PlayerUiState.playbackInfo] says whether and how it shows.
      */
     val playbackInfo = PlaybackInfoReader(scope, { memory, uiFps ->
-        PlaybackInfo.sections(engineState, info.local, info.transcoding.takeUnless { info.live || info.local }, memory, uiFps, T.locale)
+        engineState.stats?.let { PlaybackInfo.sections(engineState, info.local, info.transcoding.takeUnless { info.live || info.local }, memory, uiFps, T.locale) }
     })
 
     /** The zoom a pinch started from, while one lasts; it zooms once it has clearly moved ([onPinch]). */
@@ -2789,6 +2789,7 @@ class PlayerStore(
     private fun applyEngineState(old: EngineState, new: EngineState) = update {
         engineState = new
         if (new.buffering != old.buffering) followBuffering(new.buffering)
+        if (old.stats == null && new.stats != null) playbackInfo.statsArrived()
         // A file's first frame: ambient lighting's stored setting comes back at the first one.
         if (old.playbackRestarts == 0 && new.playbackRestarts > 0 && ambientLighting?.onFirstFrame() == true) onAmbientLightingOn()
         paused.onReport(old.paused, new.paused)
