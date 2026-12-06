@@ -66,7 +66,7 @@ final class ExploreTests: PlezyUITestCase {
         Thread.sleep(forTimeInterval: 2)
         shot("detail available")
         #if os(iOS)
-        // The bar shows no title and keeps its height while the page scrolls past its own.
+        // The bar keeps its height while the page scrolls past its own title, and names the page once that is under it.
         let hero = element("catalogDetail.title").exists ? element("catalogDetail.title") : element("catalogDetail.logo")
         let barHeight = requireSteadyScroll("Maestro Movie", hero: hero, anchor: element("catalogDetail.stats"), "the detail")
         shot("detail past title")
@@ -75,7 +75,7 @@ final class ExploreTests: PlezyUITestCase {
         // Lets the swipes' momentum settle before the screenshot and the bar's check: nothing signals their end.
         Thread.sleep(forTimeInterval: 2)
         shot("detail scrolled")
-        requireSteadyBar("Maestro Movie", height: barHeight, "the detail scrolled")
+        requireSteadyBar("Maestro Movie", hero: hero, height: barHeight, "the detail scrolled")
         #endif
         #if os(tvOS)
         XCTAssertTrue(element("catalogDetail.request").exists || element("catalogDetail.watchlist").exists, "the detail's actions")

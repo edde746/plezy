@@ -6,7 +6,8 @@ import UIKit
 /// Search and the screens it opens, against the development Jellyfin server (`--dev-server`, `PLEZY_DEV_SERVER` or the
 /// default): a movie's title typed into Search lists it, its result opens its detail with its metadata line, scores,
 /// download button, track status and overview (More opening the rest), its ⋯'s Rate opening the rating sheet, and (iOS)
-/// its navigation bar steady as it scrolls past its hero title (no title there, no height change); a show's detail
+/// its navigation bar steady as it scrolls past its hero title (naming the page once the hero's is under it, no height
+/// change); a show's detail
 /// lists its season chips and episodes and offers Shuffle; on Apple TV the hero follows the focused episode and opens
 /// the details sheet;
 /// a cast member opens the actor's screen; an album's result opens its music screen and a track's plays it; a query of
@@ -82,7 +83,7 @@ final class DetailSearchTests: PlezyUITestCase {
         scrollDown()
         shot("movie detail scrolled")
         #if os(iOS)
-        requireSteadyBar(Self.movie, height: barHeight, "the movie's detail scrolled")
+        requireSteadyBar(Self.movie, hero: element("detail.title"), height: barHeight, "the movie's detail scrolled")
         #endif
         #endif
     }

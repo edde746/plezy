@@ -611,32 +611,35 @@ class PlezyUITestCase: XCTestCase {
         return target
     }
 
-    /// Fails with `what` unless the navigation bar is `height` tall (its height at the page's top) and shows no `title`:
-    /// a detail page names itself in its hero, and its bar keeps one look at every scroll position, so nothing under it
-    /// moves as the page scrolls. A window whose Back is in iOS 27.1's vertical bar (the iPhone Duo's) has no navigation
-    /// bar to check.
-    func requireSteadyBar(_ title: String, height: CGFloat, _ what: String) {
+    /// Fails with `what` unless the navigation bar is `height` tall (its height at the page's top) and names the page
+    /// (`title`) just when the page's hero title (`hero`) has gone under it: a detail page names itself in its hero,
+    /// and the system's bar takes its name once the hero's is under the bar; the bar keeps its height at every scroll
+    /// position, so nothing under it moves as the page scrolls. A window whose Back is in iOS 27.1's vertical bar (the
+    /// iPhone Duo's) has no navigation bar over the page to check.
+    func requireSteadyBar(_ title: String, hero: XCUIElement, height: CGFloat, _ what: String) {
         let bar = app.navigationBars.firstMatch
-        guard bar.exists else { return }
-        if bar.staticTexts[title].exists { fail("\(what): the bar shows \(title)") }
+        guard bar.exists, !inColumn(backButton) else { return }
+        let named = hero.exists && hero.frame.maxY <= bar.frame.maxY
+        if named, !bar.staticTexts[title].exists(within: 3) { fail("\(what): the bar doesn't name the page \(title)") }
+        if !named, bar.staticTexts[title].exists { fail("\(what): the bar shows \(title) over the page's own") }
         if abs(bar.frame.height - height) > 0.5 { fail("\(what): the bar is \(bar.frame.height) tall, not \(height)") }
     }
 
     /// From the page's top, drags the page until its hero title (`hero`) has just gone under the navigation bar and
-    /// holds it there: `anchor` (an element under the hero) stays where the drag left it and the bar keeps its height
-    /// and shows no `title` (`requireSteadyBar`). Returns the bar's height.
+    /// holds it there: `anchor` (an element under the hero) stays where the drag left it and the bar keeps its height,
+    /// naming the page (`title`) once the hero is under it (`requireSteadyBar`). Returns the bar's height.
     @discardableResult
     func requireSteadyScroll(_ title: String, hero: XCUIElement, anchor: XCUIElement, _ what: String) -> CGFloat {
         let bar = app.navigationBars.firstMatch
         let height = bar.exists ? bar.frame.height : 0
-        requireSteadyBar(title, height: height, "\(what) at its top")
+        requireSteadyBar(title, hero: hero, height: height, "\(what) at its top")
         let distance = hero.frame.maxY - (bar.exists ? bar.frame.maxY : 0) + 24
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
         start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)), withVelocity: .slow, thenHoldForDuration: 0.5)
         let settled = anchor.frame
         Thread.sleep(forTimeInterval: 1)
         if anchor.frame != settled { fail("\(what): the page moved from \(settled) to \(anchor.frame) past its title") }
-        requireSteadyBar(title, height: height, "\(what) past its title")
+        requireSteadyBar(title, hero: hero, height: height, "\(what) past its title")
         return height
     }
     #endif
