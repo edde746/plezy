@@ -296,8 +296,10 @@ private struct DetailNarrowLayout: View {
                             .padding(.trailing, sides.trailing - DetailMetrics.rowInset)
                             .padding(.top, dimens.sectionSpacing)
                     }
-                    parts.shelves()
-                        .padding(.top, dimens.sectionSpacing)
+                    if parts.hasShelves {
+                        parts.shelves()
+                            .padding(.top, dimens.sectionSpacing)
+                    }
                     if !parts.state.info.isEmpty {
                         DetailInformation(rows: parts.state.info)
                             .padding(sides.insets)
@@ -537,7 +539,7 @@ private struct DetailWideLayout: View {
                     parts.headline(centred: false, logoWidth: textWidth)
                         .frame(width: textWidth, alignment: .leading)
                     if !parts.state.itemLoading {
-                        if !shelvesBeside {
+                        if !shelvesBeside && parts.hasShelves {
                             // The shelves scroll across the column, their headings at its start.
                             parts.shelves()
                                 .environment(\.dimens.screenPadding, 0)
