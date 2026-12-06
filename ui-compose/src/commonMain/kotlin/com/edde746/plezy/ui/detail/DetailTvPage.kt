@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -98,7 +99,9 @@ import com.edde746.plezy.ui.theme.contentDirection
  * focus; else the focused section (the seasons for the seasons and the episodes) rests at the top under the title's
  * name ([SmallTitle]), the title block fading out and the backdrop dimming. The title block shows as soon as the item
  * does (the card's while the server's loads); the actions and the sections below are composed as their data lands but
- * shown whole only once the page is [MediaDetailUiState.ready] ([Held]), and focus starts on [tvFocusStart].
+ * shown whole only once the page is [MediaDetailUiState.ready] ([Held]), and focus starts on [tvFocusStart]. The page
+ * opens at the stop that focus starts in: a show's on its episodes from its first frame (its title block never shows
+ * only to scroll away), its sections coming in there.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -106,8 +109,8 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
     val dimens = LocalPlezyDimens.current
     val store = intents.store
     // The section the page rests on: the title block (HERO_STOP), else the section with focus, at the top under the
-    // title's line.
-    var stop by rememberSaveable { mutableStateOf(HERO_STOP) }
+    // title's line. A show's focus starts on its episodes, so its page starts there.
+    var stop by rememberSaveable { mutableStateOf(if (state.kind == MediaKind.SHOW || state.kind == MediaKind.SEASON) EPISODES_STOP else HERO_STOP) }
     val dim by animateFloatAsState(if (stop == HERO_STOP) 0f else 1f, tween(PAGE_MOVE_MS))
     val list = rememberLazyListState()
     // The page's sections in the list's order, so a stop is the list's index of its section.
@@ -121,8 +124,9 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
         if (state.cast.isNotEmpty()) add("cast")
         if (state.info.isNotEmpty()) add("info")
     }
-    // Focus moving into a section moves the page there; a seasons' or episodes' focus rests on the seasons.
-    val episodesStop = if (state.seasons.isNotEmpty()) "seasons" else "episodes"
+    // A seasons' or episodes' focus rests on the seasons, the first of them.
+    fun indexOfStop(key: String) = if (key == EPISODES_STOP) sections.indexOfFirst { it == "seasons" || it == "episodes" } else sections.indexOf(key)
+    // Focus moving into a section moves the page there.
     fun Modifier.stopAt(key: String) = onFocusChanged { if (it.hasFocus) stop = key }
     // Focus doesn't scroll the page itself (the stops do); the rows inside its sections scroll as the platform's do.
     val platformScroll = LocalBringIntoViewSpec.current
@@ -135,14 +139,28 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
         withFrameNanos { }
         laidOut = true
     }
+    // The page has shown its sections, at the stop focus starts in.
+    var opened by rememberSaveable { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val side = dimens.screenPadding
         val top = maxHeight * TOP_SHARE
         // A section rests with its content at the title's line, the list's top padding scrolled past and the spacing
         // above the section inside the title's band: the section before it ends under the band, out of view.
         val restsAt = with(LocalDensity.current) { (top - (SmallTitleSpace - dimens.sectionSpacing)).roundToPx() }
+        if (state.ready && !opened) {
+            // Decided as the sections show, and applied before the frame that shows them is laid out: they come in at
+            // their place, nothing scrolls to it.
+            val first = if (tvFocusStart(state) == PLAY_KEY) HERO_STOP else EPISODES_STOP
+            val index = indexOfStop(first)
+            SideEffect {
+                opened = true
+                stop = first
+                if (index > 0) list.requestScrollToItem(index, restsAt)
+            }
+        }
         LaunchedEffect(stop) {
-            val index = sections.indexOf(stop)
+            if (!opened) return@LaunchedEffect
+            val index = indexOfStop(stop)
             if (index <= 0) list.animateScrollToItem(0) else list.animateScrollToItem(index, restsAt)
         }
         NavigationBackdrop(Modifier.fillMaxSize()) { TvBackdrop(hero) { dim } }
@@ -204,14 +222,14 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
                                 store::selectSeason,
                                 intents.openSeasonMenu,
                                 nameStart = side,
-                                modifier = Modifier.padding(top = dimens.sectionSpacing).stopAt(episodesStop).heroBack(intents),
+                                modifier = Modifier.padding(top = dimens.sectionSpacing).stopAt(EPISODES_STOP).heroBack(intents),
                                 up = { focus.requester(PLAY_KEY).requestFocus() },
                             )
                         }
                     }
                 }
                 if (state.episodes != null) {
-                    item(key = "episodes") { held { TvEpisodes(state, focus, intents, Modifier.padding(top = 12.dp).stopAt(episodesStop)) } }
+                    item(key = "episodes") { held { TvEpisodes(state, focus, intents, Modifier.padding(top = 12.dp).stopAt(EPISODES_STOP)) } }
                 }
                 val below = Modifier.padding(top = dimens.sectionSpacing).heroBack(intents)
                 if (state.extras.isNotEmpty()) item(key = "extras") { held { ExtrasShelf(state.extras, focus, intents, below.stopAt("extras")) } }
@@ -269,6 +287,9 @@ private fun SmallTitle(title: String, side: Dp, shown: () -> Float) {
 
 /** The page's stop on the title block (and the action row under it). */
 private const val HERO_STOP = "hero"
+
+/** The page's stop on a show's seasons and episodes, resting on the first of them. */
+private const val EPISODES_STOP = "episodes"
 
 /** Room at the top for the title's name once the page has moved off the title block, and where its line starts. */
 private val SmallTitleSpace = 56.dp

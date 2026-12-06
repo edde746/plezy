@@ -319,6 +319,36 @@ class DetailTvFocusTest {
         onNode(hasContentDescription("Trailer") and hasClickAction()).assertExists()
     }
 
+    /**
+     * A show's focus starts on its episodes, so its page opens resting there: once ready, its season chips come in at
+     * their resting place under the title's line, its first episode focused, and the page doesn't move after.
+     */
+    @Test
+    fun aShowsSeasonsComeInAtTheirRestingPlaceAndThePageHoldsStill() = runComposeUiTest {
+        val fixture = DetailFixture.show(tv = true)
+        val ready = mutableStateOf(false)
+        setContent {
+            CompositionLocalProvider(LocalLayoutProbe provides probe) {
+                TvFrame {
+                    val state by fixture.store.state.collectAsState()
+                    DetailContent(state.copy(ready = state.ready && ready.value), fixture.intents)
+                }
+            }
+        }
+        waitForIdle()
+        onAllNodesWithText("Season 1").assertCountEquals(0)
+
+        mainClock.autoAdvance = false
+        ready.value = true
+        mainClock.advanceTimeByFrame()
+        val first = onNode(hasText("Season 1") and hasClickAction()).getBoundsInRoot().top
+        mainClock.advanceTimeBy(1_000)
+        val settled = onNode(hasText("Season 1") and hasClickAction()).getBoundsInRoot().top
+        assertEquals(settled, first, "the season chips came in at $first and moved to $settled")
+        assertTrue(settled >= TitleBand && settled <= TitleBand * 2, "the season chips rest at $settled, not under the title's line ($TitleBand)")
+        onNode(episode("1. Episode 1")).assertIsFocused()
+    }
+
     /** What [matcher] finds, a section above the one focused, shows no further down than the title's line. */
     private fun ComposeUiTest.assertNothingShowsUnderTheTitle(matcher: SemanticsMatcher, what: String) {
         onAllNodes(matcher).fetchSemanticsNodes().forEach { node ->

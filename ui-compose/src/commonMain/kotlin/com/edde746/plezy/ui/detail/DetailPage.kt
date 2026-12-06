@@ -162,7 +162,9 @@ private val PictureUnderText = 34.dp
  * row below) scrolls the page back to its top. A deep link's episode or season is scrolled to the middle and focused
  * once ([MediaDetailUiState.initialFocus]). Once the title has scrolled under the back button the bar over the top
  * shows it ([TitleBar]). While the item loads ([MediaDetailUiState.itemLoading]) only the backdrop and the title show:
- * the rest comes in together once it has landed. Harness name of the list `detail.list`.
+ * the rest comes in together once it has landed. A show's episodes and the sections below them come in together once
+ * its first episode list has ([MediaDetailUiState.episodesPending]), the chips and the rows at their size, so nothing
+ * below them moves. Harness name of the list `detail.list`.
  */
 @Composable
 internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: FocusMemory, intents: DetailIntents, width: Dp, height: Dp) {
@@ -197,7 +199,7 @@ internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Fo
                 }
             }
         }
-        if (state.itemLoading) return@LazyColumn
+        if (state.itemLoading || state.episodesPending) return@LazyColumn
         if (state.episodes != null) {
             if (state.seasons.isNotEmpty()) {
                 item(key = "seasons") {
@@ -301,7 +303,7 @@ internal fun RelatedHub(hub: HubUi, menus: Boolean, focus: FocusMemory, intents:
  * dimmed under them. A movie's column runs to the window's end; a show's takes what the episodes leave, so nothing
  * but the gap lies between the two. The text stays at most [InfoMaxWidth] wide while the rows fill the column, and the
  * backdrop clears past the text. A movie's details start lower, under the backdrop's picture. While the item loads
- * only the backdrop and the title show.
+ * only the backdrop and the title show; a show's episodes come in once its first episode list has, whole.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -345,7 +347,7 @@ internal fun WidePage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Focu
         // Under the back button, once the details' column has left its top: across the page, as on every screen, so the
         // backdrop under the column shows no edge of it (a show's episodes are drawn over it).
         ScrollEdgeScrim({ scroll.canScrollBackward }, BackButtonSpace)
-        if (series && !state.itemLoading) {
+        if (series && !state.itemLoading && !state.episodesPending) {
             EpisodesPane(
                 state,
                 focus,

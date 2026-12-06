@@ -46,6 +46,13 @@ data class MediaDetailUiState(
      */
     val itemLoading: Boolean = false,
     /**
+     * A show's episodes haven't come in yet (its seasons and the selected list's first page): the phone, tablet and
+     * desktop pages hold the episodes and the sections below them until they have, so the season chips and the rows come
+     * in at their size and nothing under them moves. Once they have it stays false: a season chosen later shows its own
+     * loading state in the episodes' place.
+     */
+    val episodesPending: Boolean = false,
+    /**
      * The episode focus starts on (the TV rail's initial item, the phone list's scroll target): the requested episode,
      * else the on-deck one, when it is in the selected list.
      */

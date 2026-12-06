@@ -222,6 +222,8 @@ class MediaDetailStore(
     private var extras: List<MediaItem> = emptyList()
     private var relatedHubs: List<MediaHub> = emptyList()
     private var supplementsLoaded = false
+    /** A show's first episode list has come in ([MediaDetailUiState.episodesPending]). */
+    private var episodesArrived = false
     private var gone = false
     private var message: String? = null
     private val offlineSource: OfflineDetailSource? = deps.offline.takeIf { route.offline }
@@ -1151,7 +1153,10 @@ class MediaDetailStore(
         val episodes = pager?.items?.let(deps.watchState::applyAll).orEmpty()
         val target = playTarget()
         val hasEpisodes = shown.kind == MediaKind.SHOW
-        val episodesSettled = !hasEpisodes || (seasonsLoad != SectionLoad.LOADING && pager?.load != SectionLoad.LOADING)
+        // Seasons in, the selected list settles with its first page (not yet asked for in the render the seasons bring).
+        val episodesSettled = !hasEpisodes ||
+            (seasonsLoad != SectionLoad.LOADING && (seasonsLoad != SectionLoad.CONTENT || pager != null && pager.load != SectionLoad.LOADING))
+        if (hasEpisodes && episodesSettled) episodesArrived = true
         scheduleTrackProbe(target)
         val rows = episodes.map { episodeRow(it, options, onDeck?.id) }
         val tabs = if (shown.kind == MediaKind.SHOW && !flattened) seasons.map { seasonTab(deps.watchState.apply(it), options) } else emptyList()
@@ -1213,6 +1218,7 @@ class MediaDetailStore(
             info = infoRows(shown),
             ready = fullyLoaded && !downloadPending && supplementsLoaded && episodesSettled,
             itemLoading = !fullyLoaded || downloadPending,
+            episodesPending = hasEpisodes && !episodesArrived,
             tracks = tracks,
             tracksLoading = tracksLoading,
             initialEpisodeId = route.initialEpisodeId?.takeIf { id -> episodes.any { it.id == id } } ?: onDeck?.id?.takeIf { id -> episodes.any { it.id == id } },

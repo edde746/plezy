@@ -144,9 +144,9 @@ internal fun DetailContent(state: MediaDetailUiState, intents: DetailIntents, mo
         }
         overlay()
     }
-    // The sections show whole once the page is ready (TV) or its item is in (elsewhere). The TV page composes them
-    // hidden meanwhile, so its cards ask for their posters themselves.
-    val sectionsShown = if (tv) state.ready else hero != null && !state.itemLoading
+    // The sections show whole once the page is ready (TV) or its item and a show's first episodes are in (elsewhere). The
+    // TV page composes them hidden meanwhile, so its cards ask for their posters themselves.
+    val sectionsShown = if (tv) state.ready else hero != null && !state.itemLoading && !state.episodesPending
     if (!tv && !sectionsShown) PrefetchRelated(state.related)
     state.launching?.let { BusyOverlay(it, intents.store::cancelLaunch, "detail.launching") }
     RestoreFocus(memory, ready = sectionsShown, fallback = if (tv) tvFocusStart(state) else PLAY_KEY)

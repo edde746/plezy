@@ -220,6 +220,25 @@ class MediaDetailStoreTest {
     }
 
     @Test
+    fun `a shows episodes stay pending until its first list lands and not for a season chosen later`() = runTest {
+        val first = CompletableDeferred<Unit>()
+        val later = CompletableDeferred<Unit>()
+        scriptShow(hold = mapOf("s1" to first, "s2" to later))
+        val store = store("show")
+        runCurrent()
+        assertFalse(store.state.value.itemLoading)
+        assertEquals(2, store.state.value.seasons.size)
+        assertTrue(store.state.value.episodesPending)
+        first.complete(Unit)
+        runCurrent()
+        assertFalse(store.state.value.episodesPending)
+        store.selectSeason(1)
+        runCurrent()
+        assertEquals(SectionLoad.LOADING, store.state.value.episodes!!.load)
+        assertFalse(store.state.value.episodesPending)
+    }
+
+    @Test
     fun `a requested season opens first`() = runTest {
         scriptShow()
         val store = store("show", seasonId = "s2")
