@@ -523,9 +523,11 @@ class AppSession(
                 graph.data.apiCache.clearVolatile()
                 // A play still opening was the last profile's: it opens nothing in this one's screens.
                 if (!fromNone) playbacks.stop()
-                // The new profile's chrome shows once its destinations are decided: the screens restart for it then.
+                // The new profile's chrome shows once its destinations are decided: the screens restart for it then. The
+                // sign-in's or required picker's flow belongs to no profile: it stays, to enter the app ([Onboarding]).
                 availability.first { it.decided }
-                navigator.restart { it is Route.ProfilePicker || fromNone && it == Route.Player }
+                val gated = onboarding.gated
+                navigator.restart { gated || it is Route.ProfilePicker || fromNone && it == Route.Player }
                 mutableProfileSession.value++
                 screensProfile.value = id
             }
