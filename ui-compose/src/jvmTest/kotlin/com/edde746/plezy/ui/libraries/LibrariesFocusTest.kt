@@ -54,9 +54,9 @@ import kotlin.test.assertEquals
 
 /**
  * Libraries on TV under the remote: one filter row (the library chip, the tab chips, Browse's options chips, the
- * actions) over the shown tab. Focus goes to the shown tab's first item where it has loaded, else to the tab's chip,
- * where it stays as the items land; the D-pad walks along the row, down into the tab and up from its grid's first row
- * to the row's control right above the card (through Browse's letter control where one shows).
+ * actions) over the shown tab. Focus goes to the shown tab's chip, loaded or not, where it stays as the items land;
+ * the D-pad walks along the row, down into the tab and up from its grid's first row to the row's control right above
+ * the card (through Browse's letter control where one shows).
  */
 @OptIn(ExperimentalTestApi::class)
 class LibrariesFocusTest {
@@ -71,10 +71,15 @@ class LibrariesFocusTest {
     private var letter by mutableStateOf<String?>(null)
     private var barLetters by mutableStateOf(emptyList<String>())
 
-    /** The shown tab's first item takes focus once the tab has loaded. */
+    /** A tab that has loaded also starts on its chip: Left reaches the library chip, Down the first item, one move each. */
     @Test
-    fun aTabThatHasLoadedFocusesItsFirstItem() = runComposeUiTest {
+    fun aTabThatHasLoadedStartsOnItsChip() = runComposeUiTest {
         libraries()
+        onNode(viewMenu(LibraryTab.BROWSE)).assertIsFocused()
+        key(Key.DirectionLeft)
+        onNodeWithText(PICKER).assertIsFocused()
+        key(Key.DirectionRight)
+        key(Key.DirectionDown)
         onNode(card("Alpha")).assertIsFocused()
     }
 
@@ -153,6 +158,7 @@ class LibrariesFocusTest {
     fun upFromRecommendedsRailGoesToTheControlAboveIt() = runComposeUiTest {
         tab = LibraryTab.RECOMMENDED
         libraries()
+        key(Key.DirectionDown)
         onNode(card("Alpha"), useUnmergedTree = true).assertIsFocused()
         repeat(5) { key(Key.DirectionRight) }
         // From the sixth card on to the first whose middle lies under a control: a card under the gap between two has
@@ -173,6 +179,7 @@ class LibrariesFocusTest {
     fun backFromAHubsViewAllFocusesItsViewAll() = runComposeUiTest {
         tab = LibraryTab.RECOMMENDED
         libraries()
+        key(Key.DirectionDown)
         onNode(card("Alpha"), useUnmergedTree = true).assertIsFocused()
         repeat(8) { key(Key.DirectionRight) }
         onNodeWithText("View All").assertIsFocused()

@@ -204,14 +204,14 @@ internal class LibrariesFocus(val memory: FocusMemory) {
     fun chip(tab: LibraryTab): Boolean = memory.focus(chipKey(tab))
 
     /**
-     * The screen's focus ([RestoreFocus]) once [ready]: the shown tab's first item where it is in as focus comes, else
-     * (still loading, or empty) its chip, where focus then stays as the items land: Down goes into them, nothing moves
-     * it on its own. None in touch mode off TV ([placed] false).
+     * The screen's focus ([RestoreFocus]) once [ready]: the shown tab's chip, whether its items are in yet or not, so
+     * where focus starts never turns on what loaded first, and the items landing never move it. Down goes into them,
+     * Left to the library chip. None in touch mode off TV ([placed] false).
      */
     @Composable
     fun Restore(state: LibrariesUiState, ready: Boolean, placed: Boolean) {
-        val fallback = (first[state.tab] ?: chipKey(state.tab).takeIf { state.selected != null })?.takeIf { placed }
-        RestoreFocus(memory, ready = ready && fallback != null, fallback = fallback, follows = false)
+        val fallback = chipKey(state.tab).takeIf { state.selected != null && placed }
+        RestoreFocus(memory, ready = ready && fallback != null, fallback = fallback)
     }
 }
 
@@ -227,10 +227,10 @@ internal fun itemKey(id: String) = "item/$id"
  * (filled while filters narrow the grid, [BrowseOptionsMenu]); the chips turn to their icons before the library's name gives
  * way ([LibrariesBar]). Shuffle and the ⋮ (Manage libraries, Refresh) end the row.
  *
- * Under a keyboard or remote focus goes to the shown tab's first item where it has loaded, else to its chip, where it
- * stays while the items land. Down from the row goes into the tab, Up from a tab's first row to its chip. Touch places
- * no focus. On phones and tablets the tabs swipe sideways. The row's chips show together once Browse's options are in
- * (the grouping, the sorts, the Filters chip): none comes in later to push the others along.
+ * Under a keyboard or remote focus goes to the shown tab's chip and stays there while the items land. Down from the
+ * row goes into the tab, Up from a tab's first row to its chip. Touch places no focus. On phones and tablets the tabs
+ * swipe sideways. The row's chips show together once Browse's options are in (the grouping, the sorts, the Filters
+ * chip): none comes in later to push the others along.
  */
 @Composable
 fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {

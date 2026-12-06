@@ -391,8 +391,7 @@ private class FocusKeyNode(private var memory: FocusMemory, private var key: Str
  * title), so [fallback] can change after focus came to it. Focus the screen placed itself ([FocusMemory.placedKey]:
  * before the user moved it, pressed, touched or scrolled the screen) follows to the new [fallback], as if the content
  * had come in order; left where it was, it would sit below what came above it (the first press would walk through
- * it), or on Detail's Add to library while Play came. A screen whose placed focus must stay where it first landed
- * ([follows] false: Libraries' tab chip while the tab's items load) leaves it there; the user goes on from it.
+ * it), or on Detail's Add to library while Play came.
  *
  * Lazily composed items (a list's rows, a shelf's cards inside a row) can take several frames to attach, more so while
  * the window isn't in front, so it asks once per frame until an element takes focus, for up to [FOCUS_RETRY_FRAMES]
@@ -403,7 +402,7 @@ private class FocusKeyNode(private var memory: FocusMemory, private var key: Str
  * the keyboard over them).
  */
 @Composable
-fun RestoreFocus(memory: FocusMemory, ready: Boolean, fallback: String?, remembered: (String) -> Boolean = { true }, follows: Boolean = true) {
+fun RestoreFocus(memory: FocusMemory, ready: Boolean, fallback: String?, remembered: (String) -> Boolean = { true }) {
     val currentFallback by rememberUpdatedState(fallback)
     SideEffect {
         memory.fallback = fallback
@@ -447,7 +446,7 @@ fun RestoreFocus(memory: FocusMemory, ready: Boolean, fallback: String?, remembe
     }
     LaunchedEffect(fallback) {
         val placed = memory.placedFocus
-        if (!follows || fallback == null || placed == null || placed == fallback) return@LaunchedEffect
+        if (fallback == null || placed == null || placed == fallback) return@LaunchedEffect
         // The new fallback may compose with the next measure (a list's new first row).
         repeat(FOCUS_RETRY_FRAMES) {
             withFrameNanos { }
