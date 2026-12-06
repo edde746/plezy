@@ -305,4 +305,18 @@ class HubDetailStoreTest {
 
         assertEquals(listOf("Item 0", "Fetched"), store.state.value.items.map { it.title })
     }
+
+    @Test
+    fun anEpisodeMarkedWatchedFetchesItsShowAgain() = runTest {
+        val items = List(2) { item(it, BackendKind.PLEX) }
+        val server = HubServer(items, BackendKind.PLEX)
+        server.items = { id -> items.first { it.id == id }.copy(title = "Fetched") }
+        val events = MutableSharedFlow<WatchStateEvent>(extraBufferCapacity = 4)
+        val store = HubDetailStore(MediaHub("home.recent", "Recent", "show", items, size = 2, serverId = "server_1"), server, null, { it.toCardUi(server) }, storeScope(), watchStates = events)
+
+        events.emit(WatchStateEvent("episode_9", ServerId("server_1"), WatchStateChangeType.WATCHED, listOf("season_3", "item_1")))
+        events.emit(WatchStateEvent("episode_9", ServerId("server_2"), WatchStateChangeType.WATCHED, listOf("season_3", "item_0")))
+
+        assertEquals(listOf("Item 0", "Fetched"), store.state.value.items.map { it.title })
+    }
 }

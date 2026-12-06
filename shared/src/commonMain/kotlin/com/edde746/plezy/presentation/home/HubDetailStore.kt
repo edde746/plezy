@@ -57,7 +57,8 @@ data class HubDetailState(
  * as the user reaches the end ([nearEnd]). A hub of one library drops other libraries' items. Sorting is client-side:
  * a Plex library hub offers its section's sorts the items can honour, every other hub Title, Release Year, Date Added
  * and Rating. An item removed from Continue Watching leaves that list, which loads again; an item marked watched or
- * unwatched, or edited, is fetched again from its server and swapped in. Main thread only; [close] when the screen goes.
+ * unwatched, a season or show above one (whose unwatched count it changed), or an item edited, is fetched again from its
+ * server and swapped in. Main thread only; [close] when the screen goes.
  *
  * @param client the hub's server; null for a hub across servers (Continue Watching), which needs [loadItems].
  * @param clientOf an item's own server, for refetching it.
@@ -100,10 +101,10 @@ class HubDetailStore(
         scope.launch {
             watchStates.collect { event ->
                 val key = event.globalKey
-                val source = items.firstOrNull { it.globalKey == key } ?: return@collect
                 when (event.changeType) {
-                    WatchStateChangeType.WATCHED, WatchStateChangeType.UNWATCHED -> refreshItem(source)
-                    WatchStateChangeType.REMOVED_FROM_CONTINUE_WATCHING -> if (loadItems != null) {
+                    WatchStateChangeType.WATCHED, WatchStateChangeType.UNWATCHED ->
+                        items.filter { it.serverId == event.serverId.value && event.affectsItem(it.id) }.forEach { refreshItem(it) }
+                    WatchStateChangeType.REMOVED_FROM_CONTINUE_WATCHING -> if (loadItems != null && items.any { it.globalKey == key }) {
                         replaceItems(items.filterNot { it.globalKey == key })
                         load()
                     }

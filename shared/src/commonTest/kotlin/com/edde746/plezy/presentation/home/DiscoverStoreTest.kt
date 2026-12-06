@@ -307,6 +307,38 @@ class DiscoverStoreTest {
     }
 
     @Test
+    fun anEpisodeMarkedWatchedOrUnwatchedFetchesItsShowInTheHubsAgain() = runTest {
+        val f = Fixture(this)
+        val show = item("show-1", kind = MediaKind.SHOW).copy(leafCount = 3, viewedLeafCount = 1)
+        val film = item("film-1", kind = MediaKind.MOVIE)
+        val episode = item("ep-2", parentId = "season-1", grandparentId = "show-1")
+        f.server.hubs = { listOf(hub("recent", items = listOf(film, show))) }
+        f.store.load().await()
+        var viewed = 2
+        f.server.backend.items = { id -> if (id == "show-1") show.copy(viewedLeafCount = viewed, serverId = null, serverName = null) else error("fetched $id") }
+
+        f.watchStates.notifyWatched(episode)
+        runCurrent()
+
+        val shown = f.state.hubs.single().items
+        assertEquals(listOf("film-1", "show-1"), shown.map { it.id })
+        assertEquals(2, shown.last().viewedLeafCount, "the show's card counts the episode watched")
+        assertEquals("server_1", shown.last().serverId, "the fetched show keeps the server it was listed from")
+        assertEquals(1, f.server.hubCalls, "the hubs aren't fetched again")
+
+        viewed = 1
+        f.watchStates.notifyWatched(episode, isNowWatched = false)
+        runCurrent()
+        assertEquals(1, f.state.hubs.single().items.last().viewedLeafCount)
+        assertEquals(listOf("fetchItem:show-1", "fetchItem:show-1"), f.server.backend.calls.filter { it.startsWith("fetchItem") })
+
+        // Another server's episode with the same ids touches nothing here.
+        f.watchStates.notifyWatched(item("ep-2", serverId = "server_2", parentId = "season-1", grandparentId = "show-1"))
+        runCurrent()
+        assertEquals(2, f.server.backend.calls.count { it.startsWith("fetchItem") })
+    }
+
+    @Test
     fun progressMovesTheRowToTheFrontAtItsOffsetAndReachesTheShelf() = runTest {
         val f = Fixture(this)
         val playing = item("ep-3", viewOffsetMs = 10_000, durationMs = 100_000)

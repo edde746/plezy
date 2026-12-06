@@ -7,6 +7,7 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaLibrary
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.buildGlobalKey
+import com.edde746.plezy.model.mergeFetchedMediaItem
 import com.edde746.plezy.model.parseGlobalKey
 import com.edde746.plezy.model.sortMediaHubsByLibraryOrder
 import com.edde746.plezy.servers.childScope
@@ -43,6 +44,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
@@ -97,12 +99,14 @@ data class DiscoverPacing(
 )
 
 /**
- * Home's data across the online servers, and when it refreshes: a durable watch event refreshes only Continue Watching
- * (one on-deck call, no hub refetch); progress moves the row to the front at its new offset, where the next fetch puts
- * the item played last, so Home shows it there before the fetch lands; a deletion drops the item from every list in
- * place; a hidden-library change reloads everything once; a library-order change re-sorts the hubs without a refetch;
- * a server coming online mid-session is fetched alone and merged; hubs older than [STALE_AFTER] reload on
- * [refreshIfStale]; a server push reloads paced by [DiscoverPacing], held while [isRefreshBlocked] (video playing).
+ * Home's data across the online servers, and when it refreshes: a durable watch event refreshes Continue Watching (one
+ * on-deck call, no hub refetch), and a watched or unwatched mark fetches again the hub cards it reaches (the item, a
+ * season or show above it whose unwatched count it changed); progress moves the row to the front at its new offset,
+ * where the next fetch puts the item played last, so Home shows it there before the fetch lands; a deletion drops the
+ * item from every list in place; a hidden-library change reloads everything once; a library-order change re-sorts the
+ * hubs without a refetch; a server coming online mid-session is fetched alone and merged; hubs older than
+ * [STALE_AFTER] reload on [refreshIfStale]; a server push reloads paced by [DiscoverPacing], held while
+ * [isRefreshBlocked] (video playing).
  * Continue Watching keeps the order it shows until Home shows again ([onShown]): rows a later answer brings come after
  * it ([keepingOrder]), so no card swaps places under the user.
  *
@@ -188,6 +192,11 @@ class DiscoverStore(
             watchStates.events
                 .affecting(globalKeys = { hierarchicalEventGlobalKeys(onDeck + copyItems()) }, itemIds = { hierarchicalEventIds(onDeck + copyItems()) })
                 .collect(::onWatchStateChanged)
+        }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            watchStates.events
+                .filter { it.changeType == WatchStateChangeType.WATCHED || it.changeType == WatchStateChangeType.UNWATCHED }
+                .collect(::refreshHubItems)
         }
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             deletions.events
@@ -647,6 +656,35 @@ class DiscoverStore(
             else -> Unit
         }
         refreshContinueWatching()
+    }
+
+    /**
+     * Fetches again the hub cards [event] reaches on its server (the item, or a season or show above it, whose unwatched
+     * count the mark changed) and swaps them in where they still show; the hubs themselves aren't fetched again. A card
+     * that fails to fetch keeps showing.
+     */
+    private suspend fun refreshHubItems(event: WatchStateEvent) {
+        val server = event.serverId.value
+        val stale = hubs.flatMap { it.items }.filter { it.serverId == server && event.affectsItem(it.id) }.distinctBy { it.globalKey }
+        if (stale.isEmpty()) return
+        val client = servers.client(event.serverId) ?: return
+        val observation = beginObservation()
+        val fresh = HashMap<String, MediaItem>()
+        for (item in stale) {
+            val fetched = try {
+                client.fetchItem(item.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, e) { "Refreshing ${item.globalKey} failed" }
+                null
+            } ?: continue
+            fresh[item.globalKey] = mergeFetchedMediaItem(fetched, event.serverId, item)
+        }
+        if (closed || fresh.isEmpty()) return
+        recordObservations(observation, fresh.values.map { ObservedRow(it, client.cacheServerId) }, setOf(event.serverId))
+        replaceHubs(hubs.map { hub -> if (hub.items.none { it.globalKey in fresh }) hub else hub.copy(items = hub.items.map { fresh[it.globalKey] ?: it }) })
+        publish()
     }
 
     private fun onDeletion(event: DeletionEvent) {
