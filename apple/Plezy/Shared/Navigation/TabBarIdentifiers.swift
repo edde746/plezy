@@ -1,4 +1,4 @@
-#if os(iOS)
+#if os(iOS) || os(tvOS)
 import SwiftUI
 import UIKit
 
@@ -43,11 +43,21 @@ private struct TabBarIdentifiers: UIViewControllerRepresentable {
         }
 
         func apply() {
-            guard let items = tabBarController?.tabBar.items else { return }
+            guard let bar = tabBarController?.tabBar, let items = bar.items else { return }
             for item in items {
                 guard let title = item.title, let id = ids[title], item.accessibilityIdentifier != id else { continue }
                 item.accessibilityIdentifier = id
             }
+            #if os(tvOS)
+            // Apple TV's bar doesn't pass its items' identifiers on to its buttons: each button (a control) by its name.
+            func walk(_ view: UIView) {
+                if view is UIControl, let label = view.accessibilityLabel, let id = ids[label], view.accessibilityIdentifier != id {
+                    view.accessibilityIdentifier = id
+                }
+                view.subviews.forEach(walk)
+            }
+            walk(bar)
+            #endif
         }
     }
 }

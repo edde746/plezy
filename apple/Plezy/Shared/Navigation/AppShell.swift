@@ -566,8 +566,8 @@ struct AppShell: View {
         #endif
     }
 
-    /// A tab's screen (`tabScreen`) with what each tab's carries on iOS: the bar's placement, the bar's buttons'
-    /// identifiers (the profile tab's while there is one, `held`), the kept sidebar and the profile menu.
+    /// A tab's screen (`tabScreen`) with the bar's buttons' identifiers, and what each tab's carries on iOS: the bar's
+    /// placement, the profile tab's identifier while there is one (`held`), the kept sidebar and the profile menu.
     @available(iOS 18, *)
     private func tabPage(
         _ destination: TopLevelDestination, shell: ShellUiState, screens: [any Route], host: ShellTab?, tab: ShellTab,
@@ -582,7 +582,10 @@ struct AppShell: View {
             .keepsSidebarShown(app.appearance.state.alwaysKeepSidebarOpen, shown: sidebarShown)
             .modifier(profileMenu(held, shell: shell))
         #else
+        // Apple TV's bar made with its destinations already decided (a start or sign-in that knew them) came up with
+        // buttons without identifiers, as iPhone's did.
         return tabScreen(destination, shell: shell, screens: screens, host: host, tab: tab)
+            .tabBarIdentifiers(Dictionary(shell.destinations.map { ($0.label, $0.accessibilityId) }) { first, _ in first })
         #endif
     }
 
