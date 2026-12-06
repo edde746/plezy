@@ -251,6 +251,29 @@ class HubPageTest {
     }
 
     @Test
+    fun aSignedInProfileListsItsRowsAtOnceWhileItsBindRunsAndTheyStayWhenItSettles() = runTest {
+        // A start of a signed-in profile: its connections are stored, its bind runs under the app.
+        val me = LocalProfile("p1", "Me", createdAt = 0)
+        val session = FakeSettingsSession().apply {
+            hasLibraries.value = true
+            profiles.value = listOf(me)
+            activeProfile.value = me
+            accounts = listOf(preferencesAccount("a", "Living Room"))
+            profileBinding.value = true
+        }
+        val hub = settingsFixture(session = session).page(SettingsPageId.HUB)
+        runCurrent()
+        assertFalse(hub.state.loading)
+        val first = hub.ids
+        assertTrue(listOf(Hub.MANAGE_LIBRARIES, Hub.PROFILES, Hub.ACCOUNT_PREFERENCES, Hub.LOGOUT).all { it in first })
+
+        session.profileBinding.value = false
+        runCurrent()
+        assertFalse(hub.state.loading)
+        assertEquals(first, hub.ids)
+    }
+
+    @Test
     fun manageLibrariesKeepsItsPlaceWhileTheProfilesLibrariesLoad() {
         val loading = LibrariesState(loadState = LibrariesLoadState.LOADING)
         val cleared = LibrariesState()

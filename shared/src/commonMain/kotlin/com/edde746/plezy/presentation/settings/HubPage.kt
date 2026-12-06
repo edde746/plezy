@@ -393,7 +393,9 @@ internal class HubPage(
 
     private fun readAccounts() {
         accountsRead?.cancel()
-        // A read while the profile binds may miss its connections: the page waits for the read after.
+        // The accounts are the profile's stored connections, so a signed-in profile's are listed at once, its bind
+        // running or not. A read that finds none while the profile binds may have come before the bind stored them (a
+        // Plex Home user's first token): the page waits for the read after it, so the row isn't inserted under the user.
         val settled = !session.profileBinding.value
         accountsRead = scope.launch {
             accounts = try {
@@ -404,7 +406,7 @@ internal class HubPage(
                 Log.w(TAG, e) { "listing the accounts with preferences failed" }
                 emptyList()
             }
-            if (settled) accountsListed = true
+            if (settled || accounts.isNotEmpty()) accountsListed = true
             publish()
         }
     }
