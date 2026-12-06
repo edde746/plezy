@@ -756,6 +756,20 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun anOpenThatKeepsReadingWithoutPacketsOutlastsItsDeadline() = runTest {
+        with(rig()) {
+            play(movie())
+            for (bytes in listOf(50_000_000L, 100_000_000L, 150_000_000L)) {
+                elapse(OpenOutcome.DEADLINE - 1.seconds)
+                engine.report { it.copy(inputBytes = bytes) }
+            }
+            assertNull(session.info.value.failure, "a seek reading up to its target to build an index")
+            elapse(OpenOutcome.DEADLINE)
+            assertIs<PlaybackFailure.Engine>(session.info.value.failure, "the read stopped")
+        }
+    }
+
+    @Test
     fun anOpenTheServerAnswersWith503ForTwentySecondsIsTheServerBusy() = runTest {
         with(rig()) {
             play(movie())

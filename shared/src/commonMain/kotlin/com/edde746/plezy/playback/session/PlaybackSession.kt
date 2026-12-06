@@ -619,7 +619,10 @@ class PlaybackSession(
         if (stoppedByServer != mutableInfo.value.stoppedByServer) updateInfo { it.copy(stoppedByServer = stoppedByServer) }
     }
 
-    /** The open's progress, the HTTP statuses it latches and the 503 watchdog. */
+    /**
+     * The open's progress, the HTTP statuses it latches and the 503 watchdog. Progress is a read end that moved or more
+     * bytes read: a seek that reads the file up to its target to build an index yields no packet until it is there.
+     */
     private fun followOpen(file: EngineFile, state: EngineState) {
         val status = state.httpErrorStatus
         if (status != null && status in FATAL_PLAYBACK_HTTP_STATUSES) file.latchedStatuses += status
@@ -630,8 +633,10 @@ class PlaybackSession(
         if (!file.rendered && status == 503) watchdog.onOpenPhase503()
         if (state.tracks.isNotEmpty() || state.durationSeconds > 0) file.outcome.onFileLoaded()
         val read = state.cacheEndSeconds
-        if (read != null && read != file.lastRead) {
-            file.lastRead = read
+        val bytes = state.inputBytes
+        if ((read != null && read != file.lastRead) || (bytes != null && bytes != file.lastBytes)) {
+            file.lastRead = read ?: file.lastRead
+            file.lastBytes = bytes ?: file.lastBytes
             file.outcome.onProgress()
         }
         if (state.error != null) file.outcome.onFailed()
@@ -1862,6 +1867,7 @@ class PlaybackSession(
         var viewerPlaying = playing.target.autoStart
         var restarts = 0
         var lastRead: Double? = null
+        var lastBytes: Long? = null
         val latchedStatuses = mutableSetOf<Int>()
         var endJudged = false
         var endIntercepted = false

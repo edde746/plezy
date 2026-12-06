@@ -90,6 +90,15 @@ class MpvLifecycleTest {
     }
 
     @Test
+    fun theBytesReadCountForTheirFileOnly() {
+        playing()
+        mpv.text("demuxer-cache-state", """{"cache-end":4.0,"raw-input-bytes":52000000}""")
+        assertEquals(52_000_000L, mpv.state.inputBytes)
+        mpv.load(2)
+        assertNull(mpv.state.inputBytes, "the last file's bytes aren't the next one's")
+    }
+
+    @Test
     fun theReplacedFilesEventsSayNothingOfTheLoad() {
         playing()
         mpv.load(2)

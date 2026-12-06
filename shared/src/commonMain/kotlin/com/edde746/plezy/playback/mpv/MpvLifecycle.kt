@@ -150,6 +150,7 @@ class MpvLifecycle {
                 durationSeconds = file.durationSeconds,
                 cacheEndSeconds = file.cacheEndSeconds,
                 cacheStartSeconds = file.cacheStartSeconds,
+                inputBytes = file.inputBytes,
                 tracks = file.tracks,
                 chapters = file.chapters,
                 eof = file.eof,
@@ -397,6 +398,7 @@ class MpvLifecycle {
                     s.copy(
                         cacheStartSeconds = cache?.let { MpvState.cacheStart(it, s.positionSeconds) },
                         cacheEndSeconds = cache?.let { MpvState.cacheEnd(it, s.durationSeconds) },
+                        inputBytes = cache?.let { MpvState.inputBytes(it) },
                     )
                 }
                 "audio-device-list" -> node<JsonArray>(name, value) { list ->
@@ -457,6 +459,7 @@ class MpvLifecycle {
                 durationSeconds = 0.0,
                 cacheEndSeconds = null,
                 cacheStartSeconds = null,
+                inputBytes = null,
                 tracks = emptyList(),
                 chapters = emptyList(),
                 eof = false,
