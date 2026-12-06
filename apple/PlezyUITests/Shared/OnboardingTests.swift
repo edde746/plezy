@@ -649,12 +649,15 @@ final class OnboardingTests: PlezyUITestCase {
     }
 
     /// Whether `target` shows within 10 s, Settings swiped up to it where its column is too short to hold it (the Duo's).
+    /// Apple TV and the Mac have no swipe: they only wait.
     private func revealed(_ target: XCUIElement) -> Bool {
         if target.exists(within: 10) { return true }
+        #if os(iOS)
         for _ in 0..<3 {
             app.swipeUp()
             if target.exists(within: 2) { return true }
         }
+        #endif
         return false
     }
 
