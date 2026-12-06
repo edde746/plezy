@@ -75,6 +75,7 @@ class MediaDetailStoreTest {
 
     private val backend = Backend()
     private var communityRatings: ((MediaItem, com.edde746.plezy.backend.MediaBackend) -> Flow<List<MediaRatingSource>>)? = null
+    private var scoringTrackers = false
     private var downloads: DetailDownloads? = null
     private var previewTracks: (suspend (MediaItem, com.edde746.plezy.backend.MediaBackend) -> TrackStatusUi?)? = null
     private var savedVersion: (suspend (MediaItem) -> Int?)? = null
@@ -138,6 +139,7 @@ class MediaDetailStoreTest {
             cardOptions = { options },
             tv = tv,
             communityRatings = communityRatings,
+            scoringTrackers = { scoringTrackers },
             downloads = downloads,
             previewTracks = previewTracks,
             savedVersion = savedVersion,
@@ -538,6 +540,27 @@ class MediaDetailStoreTest {
         val store = store("m")
         runCurrent()
         assertEquals(listOf("imdb", "trakt"), store.state.value.hero!!.ratings.map { it.source })
+    }
+
+    @Test
+    fun `a movie keeps its ratings line before any score while trackers that score are connected`() = runTest {
+        backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE), null) }
+        val scores = MutableSharedFlow<List<MediaRatingSource>>()
+        communityRatings = { _, _ -> scores }
+        scoringTrackers = true
+        val store = store("m")
+        runCurrent()
+        assertEquals(emptyList(), store.state.value.hero!!.ratings)
+        assertTrue(store.state.value.hero!!.ratingsLine, "the line is there before the scores")
+        scores.emit(listOf(MediaRatingSource("trakt", 8.1)))
+        runCurrent()
+        assertTrue(store.state.value.hero!!.ratingsLine)
+        assertEquals(listOf("trakt"), store.state.value.hero!!.ratings.map { it.source })
+
+        scoringTrackers = false
+        val without = store("m")
+        runCurrent()
+        assertFalse(without.state.value.hero!!.ratingsLine, "no line without trackers that score")
     }
 
     @Test

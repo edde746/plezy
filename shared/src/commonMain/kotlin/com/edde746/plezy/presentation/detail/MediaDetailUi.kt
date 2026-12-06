@@ -127,6 +127,11 @@ data class DetailHeroUi(
     val edition: String?,
     /** The server's and the item's own ratings sources, for the ratings strip. */
     val ratings: List<MediaRatingSource>,
+    /**
+     * The ratings strip keeps its line even before it has [ratings]: a movie or show while trackers that score titles
+     * are connected, whose scores come into the line as they arrive rather than adding it under the item's.
+     */
+    val ratingsLine: Boolean,
 )
 
 /** The action row. */

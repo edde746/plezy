@@ -26,7 +26,7 @@ class DetailWatchlistStoreTest {
     private var sources: List<CatalogSource> = listOf(trakt)
 
     private fun TestScope.store(item: MediaItem = movie): DetailWatchlistStore =
-        DetailWatchlistStore({ item }, LibraryWatchlistCandidates { sources }, server, backgroundScope).also { runCurrent() }
+        DetailWatchlistStore({ item }, LibraryWatchlistCandidates { sources }, server, backgroundScope, reserved = true).also { runCurrent() }
 
     @Test
     fun noButtonForOtherKindsOrAnItemNoSourceCanHold() = runTest {

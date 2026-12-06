@@ -61,13 +61,14 @@ internal fun WatchlistSheet(options: List<WatchlistSourceOption>?, onPick: (Int)
 /**
  * The detail's watchlist button ([DetailWatchlistStore]): the bookmark, filled while the item is on any connected
  * source's watchlist, its label what a press does; with several sources a press opens [WatchlistSheet]. Off TV it
- * can't be pressed until a membership is known; on TV a press then loads the watchlists. Nothing while the store has no
- * button. Harness names `detail.watchlist`, `detail.watchlist.option.<i>`.
+ * can't be pressed until a membership is known; on TV a press then loads the watchlists. While the store has no button
+ * yet, its [placeholder][DetailWatchlistStore.placeholder], which nothing presses; nothing without either. Harness
+ * names `detail.watchlist`, `detail.watchlist.option.<i>`.
  */
 @Composable
 internal fun DetailWatchlistButton(store: DetailWatchlistStore, modifier: Modifier = Modifier) {
     val ui by store.state.collectAsState()
-    val state = ui ?: return
+    val state = ui ?: store.placeholder ?: return
     val tv = LocalAppearance.current.tv
     Box {
         PlezyIconButton(
@@ -76,7 +77,7 @@ internal fun DetailWatchlistButton(store: DetailWatchlistStore, modifier: Modifi
             store::press,
             modifier.layoutProbe("detail.watchlist"),
             style = IconButtonStyle.TONAL,
-            enabled = state.enabled || tv,
+            enabled = state.enabled || (tv && ui != null),
         )
         WatchlistSheet(state.chooser, onPick = store::choose, onDismiss = { store.choose(null) }, probe = "detail.watchlist.option")
     }

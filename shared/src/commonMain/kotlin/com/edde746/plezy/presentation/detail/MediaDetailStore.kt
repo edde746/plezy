@@ -91,6 +91,8 @@ class DetailDeps(
     val tv: Boolean,
     /** The connected trackers' scores of a movie or show, merged into its own; null without trackers. */
     val communityRatings: ((MediaItem, MediaBackend) -> Flow<List<MediaRatingSource>>)? = null,
+    /** Whether trackers that score titles are connected: their scores ([communityRatings]) are to come. */
+    val scoringTrackers: () -> Boolean = { false },
     /** The download button; null on a device without downloads (Apple TV). */
     val downloads: DetailDownloads? = null,
     /** Plays a show or season shuffled through the play-queue launcher. */
@@ -1330,6 +1332,7 @@ class MediaDetailStore(
             sizeLabel = mediaSizeLabel(shown),
             edition = shown.editionTitle?.takeIf { shown.backend == BackendKind.PLEX && it.isNotBlank() },
             ratings = withCommunityRatings(shown.ratings.orEmpty(), community),
+            ratingsLine = !offline && (shown.kind == MediaKind.MOVIE || shown.kind == MediaKind.SHOW) && deps.scoringTrackers(),
         )
     }
 

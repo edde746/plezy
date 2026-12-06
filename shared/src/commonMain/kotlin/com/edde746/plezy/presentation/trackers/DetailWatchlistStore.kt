@@ -51,13 +51,22 @@ internal fun watchlistSourceOption(source: CatalogSourceId, member: Boolean?): W
  * each source's changes. A press toggles the one candidate, or opens the chooser of several ([choose] toggles the
  * picked source by its own membership); one change runs at a time, and a failed one leaves a message. [release] when
  * the page goes.
+ *
+ * [reserved]: a connected source may hold the item (known at once, before any request), so a movie's or show's page
+ * keeps the button's place from its first frame, drawing [placeholder] wherever [state] has no button: the candidates
+ * arriving fill the place in, and an item no source turns out to hold keeps it, never pressable.
  */
 class DetailWatchlistStore internal constructor(
     item: suspend () -> MediaItem?,
     private val candidates: LibraryWatchlistCandidates,
     client: MediaBackend?,
     parentScope: CoroutineScope,
+    reserved: Boolean,
 ) {
+    /** The button while [state] has none, where the page keeps its place ([reserved]): disabled; else null. */
+    val placeholder: DetailWatchlistUi? =
+        if (reserved) DetailWatchlistUi(onWatchlist = null, label = T.explore.addToWatchlist, enabled = false) else null
+
     private val scope = parentScope.childScope()
     private val mutableState = MutableStateFlow<DetailWatchlistUi?>(null)
     private var kind = MediaKind.MOVIE

@@ -987,6 +987,13 @@ class AppSession(
             .map { bindings -> bindings.any { it.tracker is Rating } }
             .stateIn(scope, SharingStarted.Eagerly, false)
 
+    /** Whether the active profile has a tracker connected that scores titles: a detail's ratings strip keeps their line. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val scoringTrackerConnected: StateFlow<Boolean> =
+        profiles.active.flatMapLatest { profile -> profile?.let { graph.trackers.accounts.ratingsSources(it.id) } ?: flowOf(emptyList()) }
+            .map { it.isNotEmpty() }
+            .stateIn(scope, SharingStarted.Eagerly, false)
+
     private fun <T> setting(setting: DeviceSetting<T>): StateFlow<T> =
         graph.data.deviceSettings.observe(setting).stateIn(scope, SharingStarted.Eagerly, setting.default)
 
@@ -1130,6 +1137,9 @@ class AppSession(
                 catalog.watchlistCandidates,
                 servers.manager.client(route.serverId),
                 scope,
+                // An item this session already found no connected source holds gets no place.
+                reserved = catalog.state.value.watchlistCapableSources.isNotEmpty() &&
+                    catalog.watchlistCandidates.cachedWatchlistCandidatesFor(route.serverId, route.itemId)?.isEmpty() != true,
             )
         }, DetailWatchlistStore::release)
     }
@@ -1700,6 +1710,7 @@ class AppSession(
                 graph.trackers.ratings.forLibraryItem(profileId, item, client)
             } ?: emptyFlow()
         },
+        scoringTrackers = { scoringTrackerConnected.value },
         downloads = downloads?.let { ControllerDetailDownloads(it.controller, it.detail) },
         shuffle = playQueues::launchShuffledShow,
         previewTracks = { item, client -> previewDetailTracks(item, client, versionPreferences) },
