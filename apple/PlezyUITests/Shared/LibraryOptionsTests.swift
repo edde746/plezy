@@ -858,6 +858,63 @@ final class LibraryOptionsTests: PlezyUITestCase {
         XCTAssertTrue(element("libraries.folder.menu.play").waitForNonExistence(timeout: 10), "the menu closes")
     }
 
+    #if !os(tvOS)
+    /// A home video's row in the folder tree opens the item's menu (a long press, a right click), which offers Download;
+    /// picked, the video downloads, and the menu offers Delete download.
+    func testHomeVideoRowMenuDownloads() throws {
+        try launch()
+        steps.pickLibrary("Home Videos")
+        require("libraries.folders", timeout: 30, "the folder tree")
+        let row = require("libraries.folder.Birthday 2025", timeout: 20, "a home video's row")
+        // Lets the rows finish drawing before the shot.
+        sleep(1)
+        shot("home video rows")
+        openRowMenu(row)
+        let download = require("menu.download", timeout: 10, "the home video's menu offers Download")
+        shotOfMenu("home video menu")
+        steps.press(download)
+        pickOriginalQuality()
+        let deletable = waitUntil(180, every: 5) {
+            self.openRowMenu(row)
+            let deletes = self.element("menu.delete_download").exists(within: 5)
+            if !deletes { self.steps.dismissMenu() }
+            return deletes
+        }
+        if !deletable { fail("the downloaded home video's menu never offers Delete download") }
+        shotOfMenu("home video downloaded")
+        steps.dismissMenu()
+    }
+
+    /// A home video opened from its row shows its detail, whose Download downloads it: the button then deletes the
+    /// download.
+    func testHomeVideoDetailDownloads() throws {
+        try launch()
+        steps.pickLibrary("Home Videos")
+        require("libraries.folders", timeout: 30, "the folder tree")
+        steps.press(require("libraries.folder.Birthday 2025", timeout: 20, "a home video's row"))
+        let button = require("detail.download", timeout: 30, "the home video's detail and its Download")
+        // Lets the detail's artwork load before the shot.
+        sleep(2)
+        shot("home video detail")
+        steps.press(button)
+        if element("menu.download").exists(within: 5) { steps.press(element("menu.download")) }
+        pickOriginalQuality()
+        if !waitUntil(180, every: 1, { button.label == "Delete Download" }) {
+            fail("the downloaded home video's Download never turns to Delete Download: \(button.label)")
+        }
+        shot("home video detail downloaded")
+    }
+
+    /// Jellyfin asks a download's quality: the original file.
+    private func pickOriginalQuality() {
+        let original = require("downloads.dialog.option.0", timeout: 10, "the download's quality choice")
+        // Settle: the choice finishes presenting before its screenshot.
+        sleep(1)
+        shotOfMenu("download quality")
+        steps.press(original)
+    }
+    #endif
+
     /// Browse grouped by folders keeps the header row's view menu and type, a folder opened too; from there the
     /// type groups the films again and the view menu still switches views.
     func testFoldersKeepTheViewMenuAndType() throws {
