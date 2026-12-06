@@ -149,6 +149,7 @@ final class ActionRowTests: PlezyUITestCase {
         // The artwork, the download state and the server's extras (trailers, the watchlist) come over the network.
         Thread.sleep(forTimeInterval: 5)
         let window = app.windows.firstMatch.frame
+        let content = besideVerticalBar
         #if os(iOS)
         for _ in 0..<4 where primary.frame.maxY > window.maxY - 90 {
             app.swipeUp(velocity: .slow)
@@ -161,9 +162,10 @@ final class ActionRowTests: PlezyUITestCase {
         }
         let line = pill.frame.midY
         let crossing = Self.buttons(in: tree)
-            // The tab bar's items aside: on the iPhone Duo its column stands beside the row.
+            // The tab bar's items aside, and on the iPhone Duo everything in its column (Back and the cast button with
+            // the tabs), which stands beside the row and, as the page scrolls, crosses its line.
             .filter { !$0.identifier.isEmpty && !$0.identifier.hasPrefix("nav.") && $0.frame.minY < line && $0.frame.maxY > line }
-            .filter { window.intersects($0.frame) }
+            .filter { content.intersects($0.frame) && content.minX <= $0.frame.midX && $0.frame.midX <= content.maxX }
             .reduce(into: [XCUIElementSnapshot]()) { kept, button in
                 // A button nested in another of the same name (a menu's label) counts once.
                 if !kept.contains(where: { $0.identifier == button.identifier }) { kept.append(button) }
