@@ -401,6 +401,29 @@ class DiscoverStoreTest {
     }
 
     @Test
+    fun aMergedRowKeepsTheCopyItShowsUntilHomeShowsAgain() = runTest {
+        val f = Fixture(this)
+        val second = f.add("server_2")
+        fun film(serverId: String, lastViewedAt: Long) =
+            item("film", serverId, MediaKind.MOVIE, title = "Film", guid = "plex://movie/film", viewOffsetMs = 10_000, durationMs = 100_000).copy(lastViewedAt = lastViewedAt)
+        var secondViewedAt = 1L
+        f.server.onDeck = { listOf(film("server_1", 5), item("ep-1")) }
+        second.onDeck = { listOf(film("server_2", secondViewedAt)) }
+        f.store.load().await()
+        assertEquals(listOf("server_1:film", "server_1:ep-1"), f.state.onDeck.map { it.globalKey })
+
+        // The other copy is now the newer one: a fetch would show it, but the card keeps its copy while Home shows.
+        secondViewedAt = 10
+        f.store.refreshContinueWatching().await()
+        assertEquals(listOf("server_1:film", "server_1:ep-1"), f.state.onDeck.map { it.globalKey })
+        assertEquals(setOf("server_1", "server_2"), f.store.continueWatchingCopiesOf(f.state.onDeck.first()).map { it.serverId }.toSet())
+
+        f.store.onShown()
+        runCurrent()
+        assertEquals("server_2:film", f.state.onDeck.first().globalKey)
+    }
+
+    @Test
     fun aWatchedOrRemovedRowLeavesAtOnceAndAWatchedShowTakesItsEpisode() = runTest {
         val f = Fixture(this)
         f.server.onDeck = { listOf(item("ep-1", parentId = "season-1", grandparentId = "show-1"), item("ep-2"), item("ep-3")) }

@@ -108,7 +108,8 @@ data class DiscoverPacing(
  * [STALE_AFTER] reload on [refreshIfStale]; a server push reloads paced by [DiscoverPacing], held while
  * [isRefreshBlocked] (video playing).
  * Continue Watching keeps the order it shows until Home shows again ([onShown]): rows a later answer brings come after
- * it ([keepingOrder]), so no card swaps places under the user.
+ * it ([keepingOrder]), and a merged row keeps showing the copy it shows, so no card swaps places or turns into another
+ * copy under the user.
  *
  * Nothing is fetched while [isProfileBinding]: the servers may still answer as the previous profile. One store per
  * active profile ([profileId]); main thread only; [close] it when the profile goes.
@@ -748,10 +749,16 @@ class DiscoverStore(
     /**
      * [rows] (with the copies each [groups] under it) as Continue Watching shows: in the fetch's order when it may order
      * the row anew ([reorder]), else in the order shown now, a row holding a shown row or one of its copies in that row's
-     * place and the rest after them in their own order.
+     * place and the rest after them in their own order, each merged row showing the copy it shows now while it still
+     * holds it.
      */
     private fun commitOnDeck(rows: List<MediaItem>, groups: Map<String, List<MediaItem>>) {
-        applyOnDeck(if (reorder) rows else keepingOrder(rows, groups), groups)
+        if (reorder) {
+            applyOnDeck(rows, groups)
+        } else {
+            val (kept, keptGroups) = keepingShownCopies(rows, groups)
+            applyOnDeck(keepingOrder(kept, keptGroups), keptGroups)
+        }
         reorder = false
     }
 
@@ -759,6 +766,24 @@ class DiscoverStore(
         val place = HashMap<String, Int>()
         onDeck.forEachIndexed { index, row -> (copies[row.globalKey] ?: listOf(row)).forEach { place.getOrPut(it.globalKey) { index } } }
         return rows.sortedBy { row -> (groups[row.globalKey] ?: listOf(row)).minOf { place[it.globalKey] ?: Int.MAX_VALUE } }
+    }
+
+    /**
+     * [rows] with each merged row showing the copy shown now when its group still holds it (a fetch may pick another:
+     * the newest, which a mark elsewhere changes), and [groups] keyed by the copy each row shows.
+     */
+    private fun keepingShownCopies(rows: List<MediaItem>, groups: Map<String, List<MediaItem>>): Pair<List<MediaItem>, Map<String, List<MediaItem>>> {
+        val shown = onDeck.mapTo(HashSet()) { it.globalKey }
+        val keptGroups = HashMap(groups)
+        val kept = rows.map { row ->
+            val group = groups[row.globalKey]
+            val member = group?.firstOrNull { it.globalKey in shown }
+            if (group == null || member == null || member.globalKey == row.globalKey) return@map row
+            keptGroups.remove(row.globalKey)
+            keptGroups[member.globalKey] = group
+            member
+        }
+        return kept to keptGroups
     }
 
     /** This item played up to [offset] just now. */
