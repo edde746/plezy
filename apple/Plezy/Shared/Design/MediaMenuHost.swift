@@ -107,12 +107,7 @@ private struct MediaMenuTrigger: ViewModifier {
     let systemMenu: Bool
 
     #if os(macOS)
-    /// The item's frame in its window, kept out of the view's state: it changes on every frame of a scroll.
-    private final class Frame {
-        var rect: CGRect?
-    }
-
-    @State private var frame = Frame()
+    @State private var frame = ItemFrame()
     #endif
 
     func body(content: Content) -> some View {
@@ -120,14 +115,13 @@ private struct MediaMenuTrigger: ViewModifier {
         // VoiceOver's action and a controller's X open the menu under the item, where focus is; a right click at the
         // pointer.
         let anchored: (() -> Void)? = open.map { open in { [frame, anchor] in MenuAnchor.frame = anchor?() ?? frame.rect; open() } }
-        let trigger = content.modifier(SecondaryClick(open: open, item: item))
+        content.modifier(SecondaryClick(open: open, item: item, frame: frame))
             .itemMenuOpener(opener ? anchored : nil)
             .showMenuAction(anchored)
-        if anchor == nil {
-            trigger.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [frame] in frame.rect = $0 }
-        } else {
-            trigger
-        }
+            .onGeometryChange(for: ItemFrameReading.self) { ItemFrameReading($0) } action: { [frame] in
+                frame.rect = $0.rect
+                frame.shown = $0.shown
+            }
         #elseif os(tvOS)
         content.modifier(SystemItemMenu(open: open, item: item, kind: .contextMenu))
         #else
@@ -571,15 +565,38 @@ private struct LinkSheet: View {
 }
 
 #if os(macOS)
+/// An item's frame in its window (SwiftUI's global space) and the part of it its scroll view shows, kept out of the
+/// view's state: they change on every frame of a scroll.
+@MainActor
+private final class ItemFrame {
+    var rect: CGRect?
+    /// The part of `rect` inside its nearest scroll view's visible bounds: what a click can land on.
+    var shown: CGRect?
+}
+
+/// An item's frame and its shown part as one geometry reading (`ItemFrame`).
+private struct ItemFrameReading: Equatable {
+    let rect: CGRect
+    let shown: CGRect
+
+    nonisolated init(_ proxy: GeometryProxy) {
+        let frame = proxy.frame(in: .global)
+        rect = frame
+        shown = proxy.bounds(of: .scrollView).map { frame.intersection($0.offsetBy(dx: frame.minX, dy: frame.minY)) } ?? frame
+    }
+}
+
 /// A right click or a Control-click on the view runs `open`; every other press goes through to it. What it opens comes
 /// from a store a moment later (`MediaMenu` resolves the entries after the press), and a `.contextMenu` needs its
-/// entries at the click, so the press is caught (`PointerItem`) and the menu shows at the pointer. The view tells only
-/// that the pointer is over it: a view of its own over every card had AppKit place and hit-test it on every frame of
+/// entries at the click, so the press is caught (`PointerItem`) and the menu shows at the pointer. The press finds the
+/// item by where it lands (the item's shown frame), not by the pointer's hover, which needn't have come (a window that
+/// had no mouse move over it yet): a view of its own over every card had AppKit place and hit-test it on every frame of
 /// a scroll. The pointer coming over it warms what its menu should know (`MediaMenu.warm`: the watchlist's
 /// membership), as focus does elsewhere: nothing runs while the system's menu shows, so the open menu can't learn it.
 private struct SecondaryClick: ViewModifier {
     let open: (() -> Void)?
     let item: AnyHashable
+    let frame: ItemFrame
 
     @Environment(\.mediaMenu) private var model
 
@@ -587,23 +604,24 @@ private struct SecondaryClick: ViewModifier {
         if let open {
             content
                 .onHover { inside in
-                    PointerItem.shared.hover(inside, item: item, open: open)
                     if inside { model?.menu.warm(request: open) }
                 }
-                .onDisappear { PointerItem.shared.hover(false, item: item, open: open) }
+                .onAppear { PointerItem.shared.show(frame, open: open) }
+                .onChange(of: item) { PointerItem.shared.show(frame, open: open) }
+                .onDisappear { PointerItem.shared.hide(frame) }
         } else {
             content
         }
     }
 }
 
-/// The item under the pointer (`SecondaryClick`) and the app's one monitor of presses: a right click or a Control-click
-/// while an item is under the pointer runs its `open` and goes no further, so the item's own click doesn't run.
+/// The items on screen (`SecondaryClick`) and the app's one monitor of presses: a right click or a Control-click on an
+/// item runs its `open` and goes no further, so the item's own click doesn't run.
 @MainActor
 private final class PointerItem {
     static let shared = PointerItem()
 
-    private var hovered: (item: AnyHashable, open: () -> Void)?
+    private var items: [ObjectIdentifier: (frame: ItemFrame, open: () -> Void)] = [:]
     private var monitor: Any?
 
     private init() {
@@ -614,25 +632,29 @@ private final class PointerItem {
         }
     }
 
-    /// The pointer came over `item` (`inside`) or left it; leaving an item it isn't over changes nothing.
-    func hover(_ inside: Bool, item: AnyHashable, open: @escaping () -> Void) {
-        if inside {
-            hovered = (item, open)
-        } else if hovered?.item == item {
-            hovered = nil
-        }
+    /// The item whose frame is `frame` shows, its menu opened by `open`.
+    func show(_ frame: ItemFrame, open: @escaping () -> Void) {
+        items[ObjectIdentifier(frame)] = (frame, open)
     }
 
-    /// Opens the hovered item's menu for a secondary press, which it then takes. A press in a sheet, or in a window a
-    /// sheet covers, isn't the item's.
+    func hide(_ frame: ItemFrame) {
+        items[ObjectIdentifier(frame)] = nil
+    }
+
+    /// Opens the menu of the item a secondary press lands on, which it then takes. A press in a sheet, or in a window
+    /// a sheet covers, isn't the item's.
     private func press(_ event: NSEvent) -> Bool {
-        guard let hovered, let window = event.window, !window.isSheet, window.attachedSheet == nil else { return false }
         let secondary = event.type == .rightMouseDown || event.modifierFlags.contains(.control)
-        if secondary {
-            MenuAnchor.frame = nil
-            hovered.open()
+        guard secondary, let window = event.window, !window.isSheet, window.attachedSheet == nil, let view = window.contentView else {
+            return false
         }
-        return secondary
+        // SwiftUI's global space is the window's content view, from its top.
+        let local = view.convert(event.locationInWindow, from: nil)
+        let point = CGPoint(x: local.x, y: view.isFlipped ? local.y : view.bounds.height - local.y)
+        guard let item = items.values.first(where: { $0.frame.shown?.contains(point) == true }) else { return false }
+        MenuAnchor.frame = nil
+        item.open()
+        return true
     }
 }
 #endif
