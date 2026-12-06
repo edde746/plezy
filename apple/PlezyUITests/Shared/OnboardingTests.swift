@@ -111,7 +111,7 @@ final class OnboardingTests: PlezyUITestCase {
         guest.tap()
         require("settings.screen", timeout: 30, "Settings once Guest is the active profile")
         let summary = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'active: Guest'")).firstMatch
-        if !summary.exists(within: 10) { fail("Settings → Profiles doesn't name Guest as the active profile") }
+        if !revealed(summary) { fail("Settings → Profiles doesn't name Guest as the active profile") }
         shot("settings guest active")
     }
 
@@ -146,11 +146,11 @@ final class OnboardingTests: PlezyUITestCase {
         shot("wrong pin")
         enterPin("1234", "Kid's PIN")
         require("settings.screen", timeout: 30, "Settings once Kid is the active profile")
-        let summary = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'active: Kid'")).firstMatch
-        if !summary.exists(within: 10) { fail("Settings → Profiles doesn't name Kid as the active profile") }
         // Manage Libraries keeps its place through the switch, not seconds later once Kid's libraries load.
         let manage = element("settings.row.manage_libraries")
-        if !manage.exists(within: 2) { fail("Manage Libraries is missing right after the switch to Kid") }
+        if !manage.exists(within: 10) { fail("Manage Libraries is missing right after the switch to Kid") }
+        let summary = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'active: Kid'")).firstMatch
+        if !revealed(summary) { fail("Settings → Profiles doesn't name Kid as the active profile") }
         shot("settings kid active")
     }
 
@@ -253,8 +253,8 @@ final class OnboardingTests: PlezyUITestCase {
     }
 
     /// A device held offline offers Reconnect; pressing it tries, and says how that went. The session goes offline once
-    /// signed in: Home shows before the launch's sign-in ends, its hubs once the profile is bound to the server, and a
-    /// sign-in held offline would end the launch.
+    /// signed in: Home shows once the launch's user is signed in, its hubs once the profile is bound to the server, and
+    /// a sign-in held offline would end the launch.
     func testReconnect() {
         launchDev(arguments: Self.devServer)
         require("home.screen", timeout: 60, "Home")
@@ -646,6 +646,16 @@ final class OnboardingTests: PlezyUITestCase {
         if !element("picker.screen").exists(within: 10), dismissSavePassword() { activate("settings.row.profiles", "Settings → Profiles") }
         #endif
         require("picker.screen", "Settings → Profiles opens the picker")
+    }
+
+    /// Whether `target` shows within 10 s, Settings swiped up to it where its column is too short to hold it (the Duo's).
+    private func revealed(_ target: XCUIElement) -> Bool {
+        if target.exists(within: 10) { return true }
+        for _ in 0..<3 {
+            app.swipeUp()
+            if target.exists(within: 2) { return true }
+        }
+        return false
     }
 
     /// From the sign-in to the app's chrome (`chrome`, Home by default) through Connect to Jellyfin.

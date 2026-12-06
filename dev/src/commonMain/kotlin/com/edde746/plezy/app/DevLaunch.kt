@@ -35,8 +35,9 @@ class DevLaunch private constructor(
      */
     val settings: List<DevSetting>,
     /**
-     * `--dev-server <kind>=<user>:<password>@<url>`, repeatable: media servers the session signs into once it starts
-     * ([DevServer], [signInDevServers]), logging each one's libraries; a sign-in that fails ends the launch.
+     * `--dev-server <kind>=<user>:<password>@<url>`, repeatable: media servers the session signs into before its screens
+     * show, as a product start shows a signed-in user's stored session ([DevServer], [signInDevServers],
+     * [DevApp.signedIn]), logging each one's libraries once bound; a sign-in that fails ends the launch.
      */
     val servers: List<DevServer>,
     /**

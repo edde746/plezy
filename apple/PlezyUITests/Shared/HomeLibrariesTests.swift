@@ -196,10 +196,10 @@ final class HomeLibrariesTests: PlezyUITestCase {
     /// Home keeps its places as it loads: the test's proxy answers the server's Live TV check 1.5 s after it comes (within
     /// the 3 s the chip row waits for it), timed by the proxy, so a slow snapshot of the app doesn't keep the answer back
     /// longer, and holds Continue Watching's for the samples' first 3 s. The samples start once Home asks for Continue
-    /// Watching: the launch opens Home before it signs in, and the sign-in starts the screens anew. From the first frame
-    /// each shows on, the chip row, its Watch Together chip, Continue Watching's row (its loading shelf, then its cards)
-    /// and the shelves under the chips keep their places as Live TV's destination, the libraries and Continue Watching
-    /// arrive. A burst of shots is kept.
+    /// Watching, which it does once the signed-in profile's server is bound. From the first frame each shows on, the chip
+    /// row, its Watch Together chip, Continue Watching's row (its loading shelf, then its cards) and the shelves under the
+    /// chips keep their places as Live TV's destination, the libraries and Continue Watching arrive. A burst of shots is
+    /// kept.
     func testHomeHoldsItsPlacesAsItLoads() throws {
         let spec = try server()
         guard let upstream = ServerProxy.upstream(of: spec), let proxy = ServerProxy(upstream: upstream) else {

@@ -217,16 +217,19 @@ private class DebugLaunch(private val application: PlezyApplication, private val
     }
 
     /**
-     * The shared dev session [launch] asks for (the desktop and Apple apps start the same). Its crash reports follow its
-     * settings once they are stored, so a session started with them off never starts Sentry. Its theme is the next
-     * cold start's launch colour, as the product's is ([SplashTheme]). A step of its launch that fails (its sign-in,
-     * its play) fails the launch ([fail]).
+     * The shared dev session [launch] asks for (the desktop and Apple apps start the same), shown once its users are
+     * signed in ([com.edde746.plezy.app.DevApp.signedIn]), as a product start shows a signed-in user's. Its crash reports
+     * follow its settings once they are stored, so a session started with them off never starts Sentry. Its theme is the
+     * next cold start's launch colour, as the product's is ([SplashTheme]). A step of its launch that fails (its
+     * sign-in, its play) fails the launch ([fail]).
      */
     private suspend fun startDev(boot: AppBootstrap, launch: DevLaunch) {
         boot.graph.applyDevSettings(launch.settings)
         boot.graph.followCrashReports(application, boot.crashReports(ReleaseChannel.DEVELOPMENT, launch.crashReports.orEmpty()))
-        val app = boot.graph.devAppSession(launch, application.platform, ::fail)
+        val dev = boot.graph.devAppSession(launch, application.platform, ::fail)
+        val app = dev.app
         report?.app = app
+        dev.signedIn()
         devApp = app
         scope.launch { app.appearance.collect { SplashTheme.save(application, it.theme, application.platform.activity) } }
     }

@@ -37,7 +37,8 @@ extension LaunchOptions {
 
 extension AppLaunch {
     /// A `--dev` launch: a local graph (`AppBootstrap.local`), the launch's device settings, then the session's app
-    /// (`Phase.dev`) on the destination `--dev-open` names. A step of the session's launch that fails later (its
+    /// (`Phase.dev`) on the destination `--dev-open` names, shown once its `--dev-server` users are signed in
+    /// (`DevApp.signedIn`), as a product start shows a signed-in user's. A step of the session's launch that fails (its
     /// sign-in, its play) is logged and ends the process with status 1: an exit writes no crash report, which Xcode
     /// would blame on every UI test of the app running on the Mac at that moment.
     func startDev(_ launch: DevLaunch) async {
@@ -67,11 +68,12 @@ extension AppLaunch {
         do {
             try await Self.applyDevSettings(UncheckedBox(boot.graph), UncheckedBox(launch))
             let platform = AppleAppPlatform(discordApplicationId: launch.discord)
-            let session = boot.graph.devAppSession(launch: launch, platform: platform) { reason in
+            let dev = boot.graph.devAppSession(launch: launch, platform: platform) { reason in
                 log.error("dev launch failed: \(reason, privacy: .public)")
                 exit(1)
             }
-            phase = .dev(AppModel(session, platform: platform))
+            try await Self.signedIn(UncheckedBox(dev))
+            phase = .dev(AppModel(dev.app, platform: platform))
         } catch {
             fail(error.localizedDescription)
         }
@@ -80,6 +82,11 @@ extension AppLaunch {
     /// The `--dev-setting` device settings, run before any screen exists, off the main actor.
     nonisolated private static func applyDevSettings(_ graph: UncheckedBox<AppGraph>, _ launch: UncheckedBox<DevLaunch>) async throws {
         try await graph.value.applyDevSettings(settings: launch.value.settings)
+    }
+
+    /// The dev session's `DevApp.signedIn`, off the main actor as the other dev start steps run.
+    nonisolated private static func signedIn(_ dev: UncheckedBox<DevApp>) async throws {
+        try await dev.value.signedIn()
     }
 }
 

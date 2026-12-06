@@ -703,13 +703,21 @@ private class DesktopApp(
         val appearance: @Composable () -> Appearance?
         val product: @Composable () -> Unit = if (session != null) {
             // A step of the session's launch that fails ends the launch, as a refused option does (exit 2).
-            val app = session.app(boot, platform) { reason ->
+            val started = session.app(boot, platform) { reason ->
                 System.err.println("plezy: the development launch failed: $reason")
                 close(2)
             }
+            val app = started.app
             this.app = app
+            // Its screens show once it is ready (a dev session's users signed in), as a product start's show a
+            // signed-in user's stored session.
+            val ready = mutableStateOf(false)
+            boot.graph.scope.launch {
+                started.ready()
+                ready.value = true
+            }
             appearance = { app.appearance.collectAsState().value }
-            ({ PlezyApp(app, platform) })
+            ({ if (ready.value) PlezyApp(app, platform) })
         } else {
             val root = checkNotNull(this.root)
             appearance = { shownAppearance(root) }

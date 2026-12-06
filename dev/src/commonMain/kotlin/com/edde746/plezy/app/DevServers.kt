@@ -62,24 +62,26 @@ class DevServerSession(val connection: JellyfinConnection, val libraries: List<M
  * local profile named after the first user, made active). A connection already stored for the user at that URL, bound
  * to the active profile with its tokens (a kept database, `--dev-data`, whose tokens are still held) is used as it is;
  * one whose tokens are gone (a development session holds them in memory) is signed in again, into the same profile.
- * Then it waits for the profile's bind and logs each server's name, id and libraries. With "ask for profile on app
- * open" on and more than one profile, the picker holds the active profile's first bind: entered at boot ([entry]) the
- * sign-in goes on once the profile the user picks there has bound and the servers are online, while the picker shows;
- * entered at main, where no picker shows, it picks the active profile itself, as the picker would. While the device is
- * offline (`offline=true`) nothing can sign in: a stored connection of the user at that URL is kept whether or not its
- * tokens are held, so the session opens on what the device keeps (its downloads), and neither the bind nor the
- * libraries are awaited. The device held offline once the users signed in (a UI test's `offline=true` as soon as Home
- * shows, which it does before the sign-in ends) ends it there the same way: the bind or the libraries that failed for
- * it are let go, and the connections are kept.
+ * Once every user is signed in and the screens are the active profile's (a first run's sign-in switched to it from
+ * none, [AppSession.awaitScreensFor]), [onSignedIn] runs: a development launch shows its screens from then on, as a
+ * product start shows a signed-in user's ([devAppSession]). Then it waits for the profile's bind and logs each server's
+ * name, id and libraries. With "ask for profile on app open" on and more than one profile, the picker holds the active
+ * profile's first bind: entered at boot ([entry]) the sign-in goes on once the profile the user picks there has bound
+ * and the servers are online, while the picker shows; entered at main, where no picker shows, it picks the active
+ * profile itself, as the picker would. While the device is offline (`offline=true`) nothing can sign in: a stored
+ * connection of the user at that URL is kept whether or not its tokens are held, so the session opens on what the
+ * device keeps (its downloads), and neither the bind nor the libraries are awaited. The device held offline once the
+ * users signed in (a UI test's `offline=true` as soon as Home shows, which it does before the bind ends) ends it there
+ * the same way: the bind or the libraries that failed for it are let go, and the connections are kept.
  *
  * @throws IllegalStateException when the profile doesn't bind, or a server isn't online after it, while the device is
  * online: the launch fails.
  */
 @Throws(CancellationException::class, IllegalStateException::class)
-suspend fun AppSession.signInDevServers(servers: List<DevServer>, entry: DevEntry): List<DevServerSession> {
+suspend fun AppSession.signInDevServers(servers: List<DevServer>, entry: DevEntry, onSignedIn: () -> Unit = {}): List<DevServerSession> {
     profiles.hydrated.first { it }
     val held = profiles.bootRoute() == BootRoute.PICK_PROFILE && profiles.active.value != null
-    if (!graph.network.value.online) return keptOffline(servers)
+    if (!graph.network.value.online) return keptOffline(servers).also { onSignedIn() }
     val signedIn = servers.map { server ->
         val stored = boundConnection(server)
         if (stored != null) {
@@ -92,6 +94,8 @@ suspend fun AppSession.signInDevServers(servers: List<DevServer>, entry: DevEntr
         Log.i(TAG) { "Signed in as ${connection.userName} on ${connection.serverName}, profile ${added.profile.displayName}" }
         connection
     }
+    profiles.active.value?.let { awaitScreensFor(it.id) }
+    onSignedIn()
     return try {
         if (held) awaitPickedProfile(entry, signedIn)
         boundSessions(servers)
