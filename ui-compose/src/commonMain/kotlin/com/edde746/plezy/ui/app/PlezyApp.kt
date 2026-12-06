@@ -395,6 +395,11 @@ private fun ChromeContent(app: AppSession) {
             val lined = screen != Route.Player && screen != Route.NowPlaying
             val offlineLine = lined && shell.offline
             val authLine = banner?.takeIf { lined && !shell.offline }
+            // A destination switch that comes with the offline line (going offline, back online) replaces the screen at
+            // once, in the frame the line comes or goes: the screen leaving never shows moved by it.
+            val shownOffline = remember { booleanArrayOf(shell.offline) }
+            val lineSwitch = shownOffline[0] != shell.offline
+            SideEffect { shownOffline[0] = shell.offline }
             Column(Modifier.fillMaxSize()) {
                 if (offlineLine) OfflineLine(reconnect.reconnecting, app.reconnect::reconnect, Modifier.padding(top = statusBarOverlap))
                 authLine?.let { AuthLine(it, app::signInAgain, Modifier.padding(top = statusBarOverlap)) }
@@ -403,11 +408,12 @@ private fun ChromeContent(app: AppSession) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 // A pushed screen is drawn over the one under it, a popped one over the one it returns to. TV boxes animate
                 // that one layer (the pushed screen fades in, the popped one fades out); elsewhere the two cross-fade. The
-                // player opens at once ([PlayerOpensAtOnce]), and so does every screen on the reduced effects tier, and a
-                // screen opened from Settings' list beside it in place of the one there ([swapsSettingsPane]).
+                // player opens at once ([PlayerOpensAtOnce]), and so does every screen on the reduced effects tier, one the
+                // offline line's coming or going switches to, and a screen opened from Settings' list beside it in place of
+                // the one there ([swapsSettingsPane]).
                 val besideList = listBeside(maxWidth, tv)
                 val atOnce: AnimatedContentTransitionScope<Scene<Route>>.() -> Boolean = {
-                    still || besideList && swapsSettingsPane(initialState.routes(), targetState.routes())
+                    still || lineSwitch || besideList && swapsSettingsPane(initialState.routes(), targetState.routes())
                 }
                 NavDisplay(
                     backStack = layout.screens,
