@@ -453,26 +453,29 @@ internal class JellyfinHubs(
     }
 
     /**
-     * Stamps Emby's Next Up rows with their series' newest play date and applies the cutoff Jellyfin enforces
-     * server-side (Emby ignores `NextUpDateCutoff`). A series the recency scan didn't reach is dropped, so the shelf is
-     * bounded to series the scan vouches for; a failed scan empties the Next Up half, never the resume half. A series
-     * the server gave no date for is kept unstamped.
+     * Stamps Emby's Next Up rows with their series' newest play date from the recency scan, and where it dated the
+     * series applies the cutoff Jellyfin enforces server-side (Emby ignores `NextUpDateCutoff`). Emby's resume route
+     * chose the rows, so none is dropped for the scan missing its series (a few series binged past its depth, a failed
+     * scan): the dated rows come first, newest play first, then the rest unstamped in the server's order.
      */
     private suspend fun stampEmbyNextUpRows(rows: List<JsonObject>, parentId: String?): List<JsonObject> {
         if (rows.isEmpty()) return rows
         val cutoff = nextUpDateCutoff()
-        val lastPlayedBySeries = fetchRecentlyPlayedSeries(parentId).filterValues { date ->
-            val playedAt = date?.let { runCatching { Instant.parse(it) }.getOrNull() }
-            playedAt == null || playedAt >= cutoff
+        val lastPlayedBySeries = fetchRecentlyPlayedSeries(parentId)
+        val dated = mutableListOf<Pair<Instant, JsonObject>>()
+        val undated = mutableListOf<JsonObject>()
+        for (row in rows) {
+            val lastPlayed = row.str("SeriesId")?.let(lastPlayedBySeries::get)
+            val playedAt = lastPlayed?.let { runCatching { Instant.parse(it) }.getOrNull() }
+            if (lastPlayed == null || playedAt == null) {
+                undated += row
+            } else if (playedAt >= cutoff) {
+                // Merged into the row's own UserData so its position survives.
+                val userData = JsonObject(row.obj("UserData").orEmpty() + ("LastPlayedDate" to JsonPrimitive(lastPlayed)))
+                dated += playedAt to JsonObject(row + ("UserData" to userData))
+            }
         }
-        return rows.mapNotNull { row ->
-            val seriesId = row.str("SeriesId")
-            if (seriesId == null || seriesId !in lastPlayedBySeries) return@mapNotNull null
-            val lastPlayed = lastPlayedBySeries[seriesId] ?: return@mapNotNull row
-            // Merged into the row's own UserData so its position survives.
-            val userData = JsonObject(row.obj("UserData").orEmpty() + ("LastPlayedDate" to JsonPrimitive(lastPlayed)))
-            JsonObject(row + ("UserData" to userData))
-        }
+        return dated.sortedByDescending { it.first }.map { it.second } + undated
     }
 
     /**
