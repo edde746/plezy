@@ -122,7 +122,7 @@ struct DetailActionRow: View {
                     action: store.toggleWatched
                 )
             }
-            if level == .full, let watchlist {
+            if level == .full, let watchlist = shownWatchlist {
                 DetailWatchlistButton(model: watchlist, focus: focus)
             }
             if actions.more {
@@ -206,8 +206,16 @@ struct DetailActionRow: View {
         if level <= .medium, download != nil { shown.insert(.download) }
         #endif
         if level <= .narrow, actions.canMarkWatched { shown.insert(.watched) }
-        if level == .full, watchlist != nil { shown.insert(.watchlist) }
+        if level == .full, shownWatchlist != nil { shown.insert(.watchlist) }
         return shown
+    }
+
+    /// The watchlist button's model where the row has the button: once the store has one, and for a movie or show from
+    /// the page's first frame where the store keeps its place (`placeholder`).
+    private var shownWatchlist: StoreModel<DetailWatchlistStore, DetailWatchlistUi?>? {
+        guard let watchlist else { return nil }
+        let kept = watchlist.store.placeholder != nil && (kind == .movie || kind == .show)
+        return watchlist.state.state != nil || kept ? watchlist : nil
     }
 
     /// Opens the item's shared menu, with Play trailer and the row's extra (first in the menu), without what the row

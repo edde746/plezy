@@ -172,13 +172,13 @@ struct DetailTvPage: View {
                     .lineLimit(1)
                     .padding(.top, 4 * scale)
             }
-            if !hero.metadata.isEmpty || !hero.ratings.isEmpty {
+            if !hero.metadata.isEmpty || !hero.ratings.isEmpty || hero.ratingsLine {
                 HStack(spacing: 0) {
                     Text(hero.metadata.joined(separator: "  •  ") + (hero.metadata.isEmpty || hero.ratings.isEmpty ? "" : "  •  "))
                         .layoutPriority(1)
                     RatingsStrip(
                         ratings: hero.ratings, textSize: 18 * tvScale, weight: .semibold, iconSize: 18 * tvScale,
-                        iconGap: 4 * tvScale, entryGap: 12 * tvScale, oneLine: true
+                        iconGap: 4 * tvScale, entryGap: 12 * tvScale, oneLine: true, line: hero.ratingsLine
                     )
                 }
                 .font(.headline)
@@ -496,8 +496,8 @@ struct DetailInfoSheet: View {
                     .font(.subheadline.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if !hero.ratings.isEmpty {
-                RatingsStrip(ratings: hero.ratings, textSize: 14, weight: .semibold, iconSize: 14)
+            if !hero.ratings.isEmpty || hero.ratingsLine {
+                RatingsStrip(ratings: hero.ratings, textSize: 14, weight: .semibold, iconSize: 14, line: hero.ratingsLine)
                     .padding(.top, labels.isEmpty ? 0 : 6 * unit)
             }
             if !hero.genres.isEmpty {

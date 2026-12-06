@@ -56,10 +56,11 @@ struct DetailHeadline: View {
                             .multilineTextAlignment(textAlignment)
                             .accessibilityIdentifier("detail.genres")
                     }
-                    if !hero.ratings.isEmpty {
+                    if !hero.ratings.isEmpty || hero.ratingsLine {
                         // One line, scrolled where it runs past the column: the trackers' scores, which come after the
-                        // item, join the line rather than wrapping a second one that would push the actions down.
-                        let strip = RatingsStrip(ratings: hero.ratings, weight: .semibold, alignment: alignment)
+                        // item, join the line rather than wrapping a second one that would push the actions down, and
+                        // while they're to come (`ratingsLine`) the line is there before them.
+                        let strip = RatingsStrip(ratings: hero.ratings, weight: .semibold, alignment: alignment, line: hero.ratingsLine)
                             .foregroundStyle(Palette.onBackground)
                             .fixedSize()
                         ViewThatFits(in: .horizontal) {
