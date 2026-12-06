@@ -25,10 +25,20 @@ struct DetailTvPage: View {
     private static let episodePrefix = "detail.episode."
 
     @FocusState private var focus: String?
-    /// What had focus as an overlay came up: it gets focus back once the overlay goes (the panel or menu leaves focus
-    /// to the screen's first view as it closes).
-    @State private var focusBeforeOverlay: String?
+    /// What on the page last had focus: an overlay (the menu, a sheet) takes focus off the page, and once it goes
+    /// focus comes back there.
+    @State private var lastFocus: String?
+    /// Where focus is coming back to as an overlay closed, until it is there or the user moves it: the hero keeps the
+    /// item it showed meanwhile, wherever the system puts focus on the way.
+    @State private var returning: String?
     @State private var showingDetails = false
+    /// The user's moves of focus (`FocusRestore.userMoves`) as the page appeared or an overlay closed: the first focus
+    /// and focus coming back are given until the user moves.
+    @State private var moves = 0
+    #if os(tvOS)
+    @Namespace private var page
+    @Environment(\.resetFocus) private var resetFocus
+    #endif
     @Environment(\.dimens) private var dimens
 
     var body: some View {
@@ -63,23 +73,36 @@ struct DetailTvPage: View {
             }
         }
         .ignoresSafeArea()
-        .defaultFocus($focus, DetailActionRow.playKey)
-        .task(id: state.ready) {
-            guard state.ready else { return }
-            await FocusRestore.restore($focus, to: DetailActionRow.playKey, hold: 1)
+        // Play is the page's first focus, the system's as the page comes on top (its push done) where Play can take it
+        // then, else given as Play comes in (the page ready, Play enabled), unless the user has moved focus meanwhile;
+        // focus coming back from an overlay goes to what had it. The system gives either as soon as it can: during the
+        // push, as it ends, also where it left focus on the hidden tab bar, which no focus state reaches (`resetFocus`).
+        .defaultFocus($focus, returning ?? DetailActionRow.playKey)
+        #if os(tvOS)
+        .focusScope(page)
+        #endif
+        .onAppear { moves = FocusRestore.userMoves }
+        .onChange(of: playShown) { _, shown in
+            guard shown, focus == nil || focus == Self.infoKey, FocusRestore.userMoves == moves else { return }
+            focus = DetailActionRow.playKey
+            askSystemFocus()
         }
         .onChange(of: focus) { _, key in
-            // An overlay takes focus away; the hero keeps the episode under it.
+            if let key { lastFocus = key }
+            // An overlay takes focus away; the hero keeps the episode under it, and as focus comes back.
             guard !overlayShown else { return }
+            if let back = returning {
+                guard key == back || FocusRestore.userMoves != moves else { return }
+                returning = nil
+            }
             store.focusEpisode(episodeId: key.flatMap(Self.episodeId))
         }
         .onChange(of: overlayShown) { _, shown in
-            if shown {
-                focusBeforeOverlay = focus
-            } else if let key = focusBeforeOverlay {
-                focusBeforeOverlay = nil
-                Task { await FocusRestore.restore($focus, to: key, replacing: true) }
-            }
+            guard !shown, let key = lastFocus, focus != key else { return }
+            returning = key
+            moves = FocusRestore.userMoves
+            focus = key
+            askSystemFocus()
         }
         .appSheet(isPresented: $showingDetails, id: "detail.infoPanel", size: .panel) {
             DetailInfoSheet(hero: hero) { showingDetails = false }
@@ -183,6 +206,17 @@ struct DetailTvPage: View {
 
     /// An overlay over the app takes focus from the page: the shared menu, its question, the details sheet.
     private var overlayShown: Bool { menuShown || showingDetails }
+
+    /// Asks the system for the page's default focus (Apple TV): given as soon as it can, as a push or an overlay's
+    /// dismissal ends, also where focus stayed on the hidden tab bar.
+    private func askSystemFocus() {
+        #if os(tvOS)
+        resetFocus(in: page)
+        #endif
+    }
+
+    /// Play shows and takes focus: the page is ready and Play enabled.
+    private var playShown: Bool { state.ready && state.actions.playEnabled }
 
     /// The episode id of an episode card's focus key; nil for any other key.
     private static func episodeId(_ key: String) -> String? {
