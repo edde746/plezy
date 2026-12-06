@@ -60,9 +60,10 @@ final class VideoPlacementTests: PlezyUITestCase {
     /// locked) going on meanwhile. The device locks by XCUIDevice's private lock button and opens again by two Home
     /// presses (`openDevice`), SpringBoard's lock screen showing each took. The simulator has no picture in picture,
     /// so auto picture in picture, with which the playback stays alone as the app leaves, is off. Waits up to 150 s for
-    /// the move; skipped without an external screen.
+    /// the move; skipped without an external screen, and on the iPhone Duo (`locksWithoutLockScreen`).
     func testVideoKeepsPlayingOnTheExternalScreenWhileLocked() throws {
         guard let screen = externalScreen else { throw XCTSkip("no external screen attached") }
+        try XCTSkipIf(locksWithoutLockScreen, "the iPhone Duo locks without a lock screen to wait for")
         let lock = NSSelectorFromString("pressLockButton")
         guard XCUIDevice.shared.responds(to: lock) else {
             return fail("XCUIDevice has no pressLockButton any more: nothing locks the device")
@@ -106,6 +107,52 @@ final class VideoPlacementTests: PlezyUITestCase {
         XCTAssertGreaterThanOrEqual(locked.played, 3, "the playback goes on while the device is locked")
     }
 
+    /// iPhone: an external screen that goes while the device is locked with the video on it (as above) leaves the video
+    /// paused rather than playing on in a locked device nobody looks at, and back in the app it plays again. The
+    /// external screen goes as a file `external-display-off` in the run's exchange folder (`PLEZY_EXCHANGE`) asks the
+    /// harness that attached it to power it off, which is for good: this test sorts after the others that need it.
+    /// Skipped without an external screen or an exchange folder, and on the iPhone Duo (`locksWithoutLockScreen`).
+    func testVideoPausesWhenTheExternalScreenGoesWhileLocked() throws {
+        guard externalScreen != nil else { throw XCTSkip("no external screen attached") }
+        try XCTSkipIf(locksWithoutLockScreen, "the iPhone Duo locks without a lock screen to wait for")
+        guard let exchange = ProcessInfo.processInfo.environment["PLEZY_EXCHANGE"], !exchange.isEmpty else {
+            throw XCTSkip("no exchange folder: nothing powers the external screen off")
+        }
+        let lock = NSSelectorFromString("pressLockButton")
+        guard XCUIDevice.shared.responds(to: lock) else {
+            return fail("XCUIDevice has no pressLockButton any more: nothing locks the device")
+        }
+        play()
+        let surface = element("player.surface")
+        if !waitUntil(150, { surface.label == "here external" }) {
+            return fail("the video never moved to an external screen: \(surface.label)")
+        }
+        _ = waitUntil(60) { self.position() >= 3 }
+        XCUIDevice.shared.perform(lock)
+        addTeardownBlock { if self.lockScreen.exists { _ = self.openDevice() } }
+        if !lockScreen.waitForExistence(timeout: 10) { return fail("the device didn't lock: no lock screen") }
+        let locked = position()
+        sleep(4)
+        if position() - locked < 3 { return fail("the video doesn't play on the external screen while locked") }
+        FileManager.default.createFile(atPath: exchange + "/external-display-off", contents: nil)
+        if !waitUntil(30, { surface.label == "here" }) {
+            return fail("the video never came back from the external screen: \(surface.label)")
+        }
+        // The pause follows the move; nothing on this side signals it.
+        sleep(2)
+        let start = position()
+        sleep(4)
+        let played = position() - start
+        let report = XCTAttachment(string: "after the screen went: played \(played) s in 4 s\nengine: \(reading(element("player.engine")))")
+        report.name = "playback after the external screen went"
+        report.lifetime = .keepAlways
+        add(report)
+        if !openDevice() { return fail("the device didn't open again: its lock screen stayed") }
+        XCTAssertLessThan(played, 0.5, "the video pauses once the external screen goes while the device is locked")
+        let back = position()
+        XCTAssertTrue(waitUntil(15) { self.position() > back + 1 }, "back in the app the video plays again")
+    }
+
     /// iPhone: an external screen attached (as above) gets the app's own black scene while nothing plays, rather than a
     /// mirror of the device: the app's window offers it from the launch on (`display.external`). Waits up to 30 s for
     /// the scene.
@@ -124,6 +171,12 @@ final class VideoPlacementTests: PlezyUITestCase {
     /// Retina.
     private var externalScreen: XCUIScreen? {
         XCUIScreen.screens.first { $0 != XCUIScreen.main && $0.screenshot().image.scale < 2 }
+    }
+
+    /// The iPhone Duo, whose second screen is its own (Retina): its lock button darkens both screens, but SpringBoard
+    /// shows no lock screen there (its windows the same locked as open).
+    private var locksWithoutLockScreen: Bool {
+        XCUIScreen.screens.contains { $0 != XCUIScreen.main && $0.screenshot().image.scale >= 2 }
     }
 
     private func play(arguments: [String] = []) {

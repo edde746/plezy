@@ -176,13 +176,12 @@ internal class AppWatchTogether(
         return bridge.release(continuing = replaced)
     }
 
-    /** The app out of sight on a phone, tablet or TV, outside picture in picture; a covered desktop window plays on. */
+    /**
+     * The app out of sight on a phone, tablet or TV, its video not staying in sight ([ActivePlayback.outOfSight]); a
+     * covered desktop window plays on.
+     */
     private fun backgrounded(playback: ActivePlayback): Flow<Boolean> =
-        if (platform.formFactor == FormFactor.DESKTOP) {
-            flowOf(false)
-        } else {
-            combine(graph.foreground, playback.store.inPictureInPicture) { foreground, pip -> !foreground && !pip }
-        }
+        if (platform.formFactor == FormFactor.DESKTOP) flowOf(false) else playback.outOfSight(graph.foreground)
 
     /**
      * The file the player committed to, as the room knows it, and where it opens; a download is shared while its server

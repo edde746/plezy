@@ -328,6 +328,7 @@ class PlayerStore(
     private var fit = VideoFit.CONTAIN
     private var zoom = 1.0
     private val mutablePictureInPicture = MutableStateFlow(false)
+    private val mutableExternalScreen = MutableStateFlow(false)
     private val pictureInPicture: Boolean get() = mutablePictureInPicture.value
     /** The player is on screen: not minimized, hidden or in the background ([onVisibleChanged]). */
     private var visible = true
@@ -472,6 +473,9 @@ class PlayerStore(
 
     /** The player shows in a picture-in-picture window ([onPictureInPictureChanged]): a watch-together room's player stays in the room. */
     internal val inPictureInPicture: StateFlow<Boolean> = mutablePictureInPicture.asStateFlow()
+
+    /** The video shows on an external screen ([onExternalScreenChanged]): watched there while the device is locked. */
+    internal val videoOnExternalScreen: StateFlow<Boolean> = mutableExternalScreen.asStateFlow()
 
     private val audioItems = Memo<TrackKey, List<TrackItem>> { TrackLabels.items(it.tracks, TrackKind.AUDIO, it.selected, it.second, it.locale) }
     private val subtitleItems = Memo<TrackKey, List<TrackItem>> { TrackLabels.items(it.tracks, TrackKind.SUBTITLE, it.selected, it.second, it.locale) }
@@ -773,6 +777,11 @@ class PlayerStore(
                 if (active) ambientLighting?.enterPictureInPicture() else if (ambientLighting?.exitPictureInPicture() == true) onAmbientLightingOn()
             }
         }
+    }
+
+    /** The video went to an external screen ([shows]), or came back from it to the device. */
+    fun onExternalScreenChanged(shows: Boolean) {
+        mutableExternalScreen.value = shows
     }
 
     /** A picture-in-picture start failed: [text] says why, as the transient message ([PlayerUiState.osd]). */

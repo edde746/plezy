@@ -78,6 +78,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -105,6 +106,16 @@ class ActivePlayback internal constructor(
     internal val scope: CoroutineScope,
 ) {
     val engine: PlayerEngine get() = platform.engine
+
+    /** The video stays in sight as the app leaves now ([videoStaysInSight]). */
+    internal val videoStaysInSight: Boolean get() = videoStaysInSight(store, platform, session.engineState.value)
+
+    /**
+     * The app is out of sight with the video not staying in sight ([videoStaysInSight]), as [foreground] and the ways
+     * the video stays in sight change.
+     */
+    internal fun outOfSight(foreground: Flow<Boolean>): Flow<Boolean> =
+        combine(foreground, store.inPictureInPicture, store.videoOnExternalScreen) { inFront, _, _ -> !inFront && !videoStaysInSight }
 }
 
 /**
@@ -249,12 +260,8 @@ internal class PlaybackController(
     private fun playbackAllowed(): Boolean =
         vehicleAllows() && !mutableHeldForProfile.value && mutableActive.value?.lifecycle?.holdsPlayback != true
 
-    /** The active playback's video stays in sight as the app leaves now ([videoStaysInSight]). */
-    val videoStaysInSight: Boolean
-        get() {
-            val active = mutableActive.value ?: return false
-            return videoStaysInSight(active.store, active.platform, active.session.engineState.value)
-        }
+    /** The active playback's video stays in sight as the app leaves now ([ActivePlayback.videoStaysInSight]). */
+    val videoStaysInSight: Boolean get() = mutableActive.value?.videoStaysInSight == true
 
     private fun vehicleAllows(): Boolean =
         automotivePlaybackAllowed(automotive, graph.foreground.value, car()?.state?.value ?: CarUxRestrictionState.UNKNOWN)
@@ -698,5 +705,5 @@ private val ROOM_RELEASE_TIMEOUT = 2.seconds
  * while it plays: auto picture in picture opens for a playing video only), or an external screen does.
  */
 private fun videoStaysInSight(store: PlayerStore, playback: PlatformPlayback, state: EngineState): Boolean =
-    store.inPictureInPicture.value || playback.videoOnExternalScreen ||
+    store.inPictureInPicture.value || store.videoOnExternalScreen.value ||
         playback.pictureInPictureStarting && state.loaded && !state.paused && !state.eof

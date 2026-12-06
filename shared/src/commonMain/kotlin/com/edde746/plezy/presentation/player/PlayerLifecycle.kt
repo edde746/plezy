@@ -44,7 +44,8 @@ data class BackgroundPolicy(val pauses: Boolean, val tv: Boolean, val suspends: 
  *   On a TV, nothing starts the video meanwhile ([holdsPlayback]): the session's playback gate pauses any start. On an
  *   Android TV an on-demand video still in the background after [SUSPEND_GRACE] gives the engine's decoders back and
  *   ends its server session ([PlayerSession.suspendInBackground]), the display back in its own mode; while a reload or
- *   the first frame is on its way, it waits another grace.
+ *   the first frame is on its way, it waits another grace. A video left playing because an external screen showed it
+ *   gets the same decision again once that screen no longer does ([PlayerStore.videoOnExternalScreen]).
  * - Back: the grace ends, a suspended video opens again where it was ([PlayerSession.restoreAfterBackground]), the
  *   controls come back as they are now, and a video that played before plays again ([PlayerStore.resumeAfterBackground]:
  *   back by rewind-on-resume first).
@@ -66,6 +67,8 @@ internal class PlayerLifecycle(
     var holdsPlayback = false
         private set
 
+    /** In the background since the leaving's decision ([onBackground]), until back. */
+    private var left = false
     private var away = false
     private var wasPlaying = false
     private var grace: Job? = null
@@ -75,9 +78,13 @@ internal class PlayerLifecycle(
         scope.launch {
             foreground.drop(1).distinctUntilChanged().collect { inFront -> if (inFront) onForeground() else onBackground() }
         }
+        scope.launch {
+            store.videoOnExternalScreen.drop(1).collect { shows -> if (!shows && left && !away) onBackground() }
+        }
     }
 
     private fun onBackground() {
+        left = true
         if (!policy.pauses) return
         if (videoStaysInSight()) return breadcrumb("hidden", "skipped, the video stays in sight")
         if (policy.tv && !session.info.value.live && session.finishesIfClosed()) {
@@ -107,6 +114,7 @@ internal class PlayerLifecycle(
     private suspend fun onForeground() {
         grace?.cancel()
         grace = null
+        left = false
         if (!away) return
         away = false
         holdsPlayback = false

@@ -94,15 +94,6 @@ final class ApplePlayback: @preconcurrency PlatformPlayback {
         #endif
     }
 
-    /// iOS: the video is on an external screen (`VideoSurface.placeVideo`), watched there while the device is locked.
-    var videoOnExternalScreen: Bool {
-        #if os(iOS)
-        surface.videoOnExternalScreen
-        #else
-        false
-        #endif
-    }
-
     /// VideoToolbox; the simulators have none and always decode in software.
     var hardwareDecoder: HardwareDecoder {
         #if targetEnvironment(simulator)
@@ -132,7 +123,20 @@ final class ApplePlayback: @preconcurrency PlatformPlayback {
             store?.onPictureInPictureFailed(text: PictureInPictureRules.shared.message(result: failure))
         }
         #endif
+        #if os(iOS)
+        surface.onPlacementChanged = { [weak self] in self?.followExternalScreen() }
+        followExternalScreen()
+        #endif
     }
+
+    #if os(iOS)
+    /// The store hears the video go to an external screen and back (`PlayerStore.onExternalScreenChanged`), and mpv
+    /// decodes the video in the background while the external screen shows it (`decodeVideoWhileSeen`).
+    private func followExternalScreen() {
+        attachedStore?.onExternalScreenChanged(shows: surface.videoOnExternalScreen)
+        decodeVideoWhileSeen()
+    }
+    #endif
 
     func release() {
         attachedStore = nil
