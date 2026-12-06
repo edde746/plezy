@@ -23,6 +23,8 @@ import com.edde746.plezy.model.MediaLibrary
 import com.edde746.plezy.model.drainPages
 import com.edde746.plezy.model.fallbackPageTotal
 import com.edde746.plezy.net.UriComponent
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -109,8 +111,10 @@ internal suspend fun PlexClient.fetchPlexPage(
     query: Map<String, Any?>? = null,
 ): LibraryPage<MediaItem> {
     val response = getWithFailover(path, query.orEmpty() + plexPaginationParams(start, size))
-    val items = metadataItems(response, librarySectionId, librarySectionTitle)
-    return LibraryPage(items, plexResponseTotalSize(response, items.size, start, size), start ?: 0)
+    return withContext(browseMapping) {
+        val items = metadataItems(response, librarySectionId, librarySectionTitle)
+        LibraryPage(items, plexResponseTotalSize(response, items.size, start, size), start ?: 0)
+    }
 }
 
 /**
@@ -384,17 +388,18 @@ private fun hasStreamDetail(metadata: JsonObject?): Boolean =
 
 // Hubs.
 
-private fun PlexClient.parseHubs(
+private suspend fun PlexClient.parseHubs(
     response: MediaServerResponse,
     librarySectionId: Int?,
     librarySectionTitle: String?,
     filter: (MediaItem) -> Boolean,
-): List<MediaHub> {
-    val container = response.data.mediaContainer() ?: return emptyList()
+): List<MediaHub> = withContext(browseMapping) {
+    val container = response.data.mediaContainer() ?: return@withContext emptyList()
     val containerId = plexLibrarySectionIdFromJson(container) ?: librarySectionId
     val containerTitle = plexLibrarySectionTitleFromJson(container) ?: librarySectionTitle
     val hubs = ArrayList<MediaHub>()
     for (json in container["Hub"].objectList()) {
+        ensureActive()
         try {
             val hubId = plexLibrarySectionIdFromJson(json) ?: containerId
             val hubTitle = plexLibrarySectionTitleFromJson(json) ?: containerTitle
@@ -405,7 +410,7 @@ private fun PlexClient.parseHubs(
             Log.w(TAG, e) { "Skipping a hub that does not parse" }
         }
     }
-    return hubs
+    hubs
 }
 
 /** A hub request within [deadline] (connection errors retried, no endpoint failover); a failure is recorded and no hubs. */
