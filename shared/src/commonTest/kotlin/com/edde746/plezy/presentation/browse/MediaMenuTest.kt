@@ -912,6 +912,25 @@ class MediaMenuTest {
     }
 
     @Test
+    fun aJellyfinItemsCollectionAddFindsItsLibraryThroughItsAncestors() = runTest {
+        // Jellyfin and Emby rows name no library: the server's ancestors of the item do (stampLibrary).
+        val server = jellyfin(permission = { true })
+        admins += server.serverId
+        server.library = "lib-movies"
+        server.items = { id -> MediaItem(id, BackendKind.JELLYFIN, MediaKind.MOVIE, title = "Heat", serverId = server.serverId.value) }
+        val menu = menu()
+        menu.opened(movie(server).copy(libraryId = null))
+        menu.select(ADD_TO_COLLECTION)
+        runCurrent()
+        assertIs<MenuPrompt.Picker>(menu.prompt.value).picker.pick("col-1")
+        advanceUntilIdle()
+
+        assertEquals(listOf("lib-movies"), server.collectionQueries)
+        assertEquals(listOf("col-1" to "m-1"), server.addedToCollection)
+        assertEquals(null, menu.message.value?.takeIf { it.isError })
+    }
+
+    @Test
     fun aCollectionAddNeedsTheItemsLibrary() = runTest {
         val server = plex()
         server.items = { null }
@@ -1887,6 +1906,11 @@ class MediaMenuTest {
         val deletedCollections = mutableListOf<String>()
         val deletedPlaylists = mutableListOf<String>()
         var fileInfo: suspend () -> MediaFileInfo? = { null }
+
+        /** The library [stampLibrary] finds for any item; null: none (the item as it is). */
+        var library: String? = null
+
+        override suspend fun stampLibrary(item: MediaItem): MediaItem = library?.let { item.copy(libraryId = it) } ?: item
 
         /** The answer the item's list carried ([MediaDeletionPermission.carriedDeletePermission]). */
         var carried: Boolean? = null

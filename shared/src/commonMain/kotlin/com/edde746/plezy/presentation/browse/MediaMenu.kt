@@ -703,8 +703,8 @@ class MediaMenu(
 
     private suspend fun addToCollection(item: MediaItem, client: MediaBackend) {
         val libraryId = item.libraryId?.takeIf { it.isNotEmpty() }
-            ?: libraryOf(client, item.id)
-            ?: item.grandparentId?.let { libraryOf(client, it) }
+            ?: libraryOf(client, item)
+            ?: item.grandparentId?.let { client.fetchItemOrNull(it)?.libraryId?.takeIf { id -> id.isNotEmpty() } }
             ?: return show(T.messages.unableToDetermineLibrarySection, isError = true)
         val picked = pick(T.collections.selectCollection, T.collections.searchCollections, T.libraries.noCollections) { start, size ->
             val page = client.fetchCollectionsPage(libraryId, start, size)
@@ -732,12 +732,29 @@ class MediaMenu(
         }
     }
 
-    private suspend fun libraryOf(client: MediaBackend, id: String): String? = try {
-        client.fetchItem(id)?.libraryId?.takeIf { it.isNotEmpty() }
+    /**
+     * [item]'s library as its server names it: the row fetched again (Plex rows carry their library), else the
+     * backend's [MediaBackend.stampLibrary] (Jellyfin and Emby rows name none; their server's ancestors of the item do).
+     */
+    private suspend fun libraryOf(client: MediaBackend, item: MediaItem): String? {
+        val fetched = client.fetchItemOrNull(item.id) ?: item
+        fetched.libraryId?.takeIf { it.isNotEmpty() }?.let { return it }
+        return try {
+            client.stampLibrary(fetched).libraryId?.takeIf { it.isNotEmpty() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e) { "Resolving the library of ${item.id} failed" }
+            null
+        }
+    }
+
+    private suspend fun MediaBackend.fetchItemOrNull(id: String): MediaItem? = try {
+        fetchItem(id)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        Log.w(TAG, e) { "Resolving the library of $id failed" }
+        Log.w(TAG, e) { "Fetching $id failed" }
         null
     }
 
