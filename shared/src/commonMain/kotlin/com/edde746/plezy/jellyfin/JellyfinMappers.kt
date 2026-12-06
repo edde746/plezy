@@ -1,6 +1,7 @@
 package com.edde746.plezy.jellyfin
 
 import com.edde746.plezy.format.resolutionLabelFromDimensions
+import com.edde746.plezy.model.ContentTypes
 import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.model.MediaDisplayCriteria
 import com.edde746.plezy.model.MediaHub
@@ -213,7 +214,14 @@ object JellyfinMappers {
     ): MediaItem? {
         val id = item.str("Id")?.ifEmpty { null } ?: return null
         val type = item.str("Type")
-        val kind = if (type == null && item.bool("IsFolder") == true) MediaKind.FOLDER else MediaKind.fromString(type)
+        // A video of its own (a home video), not an extra of a title: a movie that shows as a clip, as Plex's home
+        // videos are, so it keeps a movie's actions (download, rate, add to).
+        val homeVideo = type.equals("Video", ignoreCase = true) && item.str("ExtraType") == null
+        val kind = when {
+            type == null && item.bool("IsFolder") == true -> MediaKind.FOLDER
+            homeVideo -> MediaKind.MOVIE
+            else -> MediaKind.fromString(type)
+        }
         val childCount = nonNegative(item["ChildCount"].flexibleLong())
         val leafCount = nonNegative(item["RecursiveItemCount"].flexibleLong()) ?: childCount
         val albumPrimary = if (kind == MediaKind.TRACK) albumPrimaryImage(item) else null
@@ -227,6 +235,7 @@ object JellyfinMappers {
             id = id,
             backend = dialect.backend,
             kind = kind,
+            subtype = if (homeVideo) ContentTypes.CLIP else null,
             guid = id,
             title = item.str("Name"),
             titleSort = item.str("SortName"),

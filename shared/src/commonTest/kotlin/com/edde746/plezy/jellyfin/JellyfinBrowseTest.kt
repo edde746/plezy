@@ -1098,7 +1098,7 @@ class JellyfinBrowseTest {
 
         val items = browse.fetchPlayableFolderDescendants("folder-1")
 
-        assertEquals(MediaKind.CLIP, items.single().kind)
+        assertEquals(MediaKind.MOVIE, items.single().kind)
         val query = server.requests.single().query
         assertEquals("folder-1", query["ParentId"])
         assertEquals("true", query["Recursive"])

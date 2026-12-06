@@ -130,12 +130,15 @@ class JellyfinMappersTest {
         assertNull(item("""{"Id":"no-userdata","Name":"No UserData","Type":"Movie"}""").isFavorite)
     }
 
-    @Test fun genericVideoTypesArePlayableClips() {
+    @Test fun aGenericVideoIsAHomeVideoAndAMusicVideoAClip() {
         val video = item("""{"Id":"home-video","Name":"Home Video","Type":"Video"}""")
         val musicVideo = item("""{"Id":"music-video","Name":"Music Video","Type":"MusicVideo"}""")
-        assertEquals(MediaKind.CLIP, video.kind)
+        val featurette = item("""{"Id":"featurette","Name":"Making Of","Type":"Video","ExtraType":"Featurette"}""")
+        assertEquals(MediaKind.MOVIE, video.kind, "a home video keeps a movie's actions, download among them")
+        assertEquals("clip", video.subtype)
+        assertTrue(video.usesWideAspectRatio(EpisodePosterMode.SERIES_POSTER), "a home video's card is a clip's")
         assertEquals(MediaKind.CLIP, musicVideo.kind)
-        assertTrue(video.kind.isVideo)
+        assertEquals(MediaKind.CLIP, featurette.kind, "an extra stays a clip")
         assertTrue(musicVideo.kind.isVideo)
     }
 
