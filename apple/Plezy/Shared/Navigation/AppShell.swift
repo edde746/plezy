@@ -118,6 +118,8 @@ struct AppShell: View {
         let reduced = ArtworkScreen.display(scale: displayScale, tv: appearance.tv, visualEffects: appearance.visualEffects).reduced
         chrome(shell: shell, screens: screens.filter { !($0 is RouteNowPlaying) }, nowPlaying: nowPlaying)
             #if os(macOS)
+            // Under Now Playing, which covers the window, the screens aren't the ones shown.
+            .environment(\.screenOnTop, !nowPlaying)
             // Under the player the screens take no keys: Tab and the arrows stay in the player's controls rather than
             // reaching the screen hidden behind it.
             .disabled(playerShown)

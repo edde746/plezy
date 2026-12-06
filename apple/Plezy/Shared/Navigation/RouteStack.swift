@@ -26,6 +26,7 @@ struct RouteStack: View {
     #endif
     @Environment(\.dimens) private var dimens
     @Environment(\.screenSides) private var sides
+    @Environment(\.screenOnTop) private var onTop
 
     var body: some View {
         let root = stack[0]
@@ -33,6 +34,7 @@ struct RouteStack: View {
         let shown = poppedTo.map { Array(pages.prefix($0)) } ?? pages
         NavigationStack(path: pathBinding(pages, shown: shown)) {
             page(root)
+                .environment(\.screenOnTop, onTop && shown.isEmpty)
                 .toastBand(shown.isEmpty ? toasts : nil)
                 #if !os(tvOS)
                 // The chrome names the destination: no second title while its screen is on top.
@@ -45,6 +47,7 @@ struct RouteStack: View {
                 #endif
                 .navigationDestination(for: RouteKey.self) { key in
                     page(key.route)
+                        .environment(\.screenOnTop, onTop && key == shown.last)
                         .toastBand(key == shown.last ? toasts : nil)
                         .windowToolbarBand()
                         #if os(macOS)
@@ -110,6 +113,12 @@ struct RouteStack: View {
             }
         )
     }
+}
+
+extension EnvironmentValues {
+    /// The view's screen is the one shown: no page is pushed over it (a covered page stays in its stack, laid out where
+    /// it was) and, on the Mac, Now Playing doesn't cover the window.
+    @Entry var screenOnTop = true
 }
 
 /// A route as a `NavigationStack` path element: routes are Kotlin values, equal and hashed as Kotlin compares them.

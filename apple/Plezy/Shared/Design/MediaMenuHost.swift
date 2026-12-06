@@ -590,8 +590,9 @@ private struct ItemFrameReading: Equatable {
 /// from a store a moment later (`MediaMenu` resolves the entries after the press), and a `.contextMenu` needs its
 /// entries at the click, so the press is caught (`PointerItem`) and the menu shows at the pointer. The press finds the
 /// item by where it lands (the item's shown frame), not by the pointer's hover, which needn't have come (a window that
-/// had no mouse move over it yet): a view of its own over every card had AppKit place and hit-test it on every frame of
-/// a scroll. The pointer coming over it warms what its menu should know (`MediaMenu.warm`: the watchlist's
+/// had no mouse move over it yet); only items that can take it count: on the screen shown (`screenOnTop`, a covered
+/// page keeps its frames) and enabled (not under the player, not a row's hidden sizer). A view of its own over every
+/// card had AppKit place and hit-test it on every frame of a scroll. The pointer coming over it warms what its menu should know (`MediaMenu.warm`: the watchlist's
 /// membership), as focus does elsewhere: nothing runs while the system's menu shows, so the open menu can't learn it.
 private struct SecondaryClick: ViewModifier {
     let open: (() -> Void)?
@@ -599,16 +600,20 @@ private struct SecondaryClick: ViewModifier {
     let frame: ItemFrame
 
     @Environment(\.mediaMenu) private var model
+    @Environment(\.screenOnTop) private var onTop
+    @Environment(\.isEnabled) private var enabled
 
     func body(content: Content) -> some View {
         if let open {
+            let live = onTop && enabled
             content
                 .onHover { inside in
                     if inside { model?.menu.warm(request: open) }
                 }
-                .onAppear { PointerItem.shared.show(frame, open: open) }
-                .onChange(of: item) { PointerItem.shared.show(frame, open: open) }
-                .onDisappear { PointerItem.shared.hide(frame) }
+                .onAppear { PointerItem.shared.set(frame, open: live ? open : nil) }
+                .onChange(of: live) { PointerItem.shared.set(frame, open: live ? open : nil) }
+                .onChange(of: item) { PointerItem.shared.set(frame, open: live ? open : nil) }
+                .onDisappear { PointerItem.shared.set(frame, open: nil) }
         } else {
             content
         }
@@ -632,13 +637,9 @@ private final class PointerItem {
         }
     }
 
-    /// The item whose frame is `frame` shows, its menu opened by `open`.
-    func show(_ frame: ItemFrame, open: @escaping () -> Void) {
-        items[ObjectIdentifier(frame)] = (frame, open)
-    }
-
-    func hide(_ frame: ItemFrame) {
-        items[ObjectIdentifier(frame)] = nil
+    /// The item whose frame is `frame` takes a press, its menu opened by `open`; no `open`, it takes none.
+    func set(_ frame: ItemFrame, open: (() -> Void)?) {
+        items[ObjectIdentifier(frame)] = open.map { (frame, $0) }
     }
 
     /// Opens the menu of the item a secondary press lands on, which it then takes. A press in a sheet, or in a window
