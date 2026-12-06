@@ -286,6 +286,12 @@ interface PlatformPlayback {
      * Android while a window it started by itself is on its way): the player leaves its background pause alone.
      */
     val pictureInPictureStarting: Boolean get() = false
+
+    /**
+     * The video shows on an external screen (iOS: a TV or monitor on a cable, AirPlay to a screen), watched there while
+     * the device is locked or in another app: the player leaves its background pause alone.
+     */
+    val videoOnExternalScreen: Boolean get() = false
 }
 
 /** A text file of the app's bundled resources ([AppPlatform.bundledTexts]): its [path] under the folder asked for. */

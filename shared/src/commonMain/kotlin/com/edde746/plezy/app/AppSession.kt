@@ -1828,7 +1828,7 @@ class AppSession(
         scope.launch {
             // Visibility, not activation: a Mac window left in sight while another app is in front was never away.
             graph.visible.drop(1).collect { foreground ->
-                if (!foreground) return@collect resumeGate.backgrounded(inPictureInPicture = playbacks.continuesInPictureInPicture)
+                if (!foreground) return@collect resumeGate.backgrounded(videoInSight = playbacks.videoStaysInSight)
                 val resume = resumeGate.resumed() ?: return@collect
                 if (!primed) return@collect
                 scope.launch { seerr.refreshUser() }

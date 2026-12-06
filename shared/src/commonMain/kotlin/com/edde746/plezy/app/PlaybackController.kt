@@ -22,6 +22,7 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.AmbientLightingController
+import com.edde746.plezy.playback.EngineState
 import com.edde746.plezy.playback.PlaybackOptions
 import com.edde746.plezy.playback.PlayerEngine
 import com.edde746.plezy.playback.SubtitleStyle
@@ -248,16 +249,11 @@ internal class PlaybackController(
     private fun playbackAllowed(): Boolean =
         vehicleAllows() && !mutableHeldForProfile.value && mutableActive.value?.lifecycle?.holdsPlayback != true
 
-    /**
-     * The video plays on in picture in picture as the app leaves now: its window is up, or opens as the app leaves while
-     * it plays (auto picture in picture opens for a playing video only).
-     */
-    val continuesInPictureInPicture: Boolean
+    /** The active playback's video stays in sight as the app leaves now ([videoStaysInSight]). */
+    val videoStaysInSight: Boolean
         get() {
             val active = mutableActive.value ?: return false
-            val state = active.session.engineState.value
-            return active.store.inPictureInPicture.value ||
-                active.platform.pictureInPictureStarting && state.loaded && !state.paused && !state.eof
+            return videoStaysInSight(active.store, active.platform, active.session.engineState.value)
         }
 
     private fun vehicleAllows(): Boolean =
@@ -417,7 +413,7 @@ internal class PlaybackController(
         val background = PlayerLifecycle(
             store, session, controls, output,
             BackgroundPolicy.of(platform.formFactor, platform.appleTv, automotive),
-            skipsForPictureInPicture = { store.inPictureInPicture.value || playback.pictureInPictureStarting },
+            videoStaysInSight = { videoStaysInSight(store, playback, session.engineState.value) },
             close = ::closePlayer,
             foreground = graph.foreground,
             scope = playbackScope,
@@ -696,3 +692,11 @@ private const val TAG = "playback"
 
 /** The longest a player's disposal waits for its watch-together room to let go of it. */
 private val ROOM_RELEASE_TIMEOUT = 2.seconds
+
+/**
+ * The video stays in sight as the app leaves: picture in picture shows it (its window up, or opening as the app leaves
+ * while it plays: auto picture in picture opens for a playing video only), or an external screen does.
+ */
+private fun videoStaysInSight(store: PlayerStore, playback: PlatformPlayback, state: EngineState): Boolean =
+    store.inPictureInPicture.value || playback.videoOnExternalScreen ||
+        playback.pictureInPictureStarting && state.loaded && !state.paused && !state.eof

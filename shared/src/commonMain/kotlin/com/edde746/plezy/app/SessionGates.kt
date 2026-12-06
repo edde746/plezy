@@ -12,8 +12,9 @@ import kotlin.time.TimeSource
  * - [staleRefresh]: the app was in the background at least [staleAfter] (counted from the first time it went, however
  *   often it went again meanwhile): the content tabs load again, since a TV launcher resumes the resident process hours
  *   later instead of starting it.
- * - [prompt]: it was in the background other than with its video playing on in picture in picture: the "ask for a
- *   profile on open" rule applies again. A video that stayed in sight never needs a profile chosen again.
+ * - [prompt]: it was in the background other than with its video staying in sight (picture in picture or an external
+ *   screen showing it): the "ask for a profile on open" rule applies again. A video that stayed in sight never needs a
+ *   profile chosen again.
  *
  * The cold start's first foreground is no return ([resumed] is null).
  */
@@ -25,12 +26,12 @@ internal class ResumeGate(private val timeSource: TimeSource = TimeSource.Monoto
     data class Resume(val prompt: Boolean, val staleRefresh: Boolean)
 
     /**
-     * The app went to the background, its video playing on in picture in picture or not ([inPictureInPicture]); the
-     * earliest time is kept until the next [resumed].
+     * The app went to the background, its video staying in sight or not ([videoInSight]); the earliest time is kept
+     * until the next [resumed].
      */
-    fun backgrounded(inPictureInPicture: Boolean = false) {
+    fun backgrounded(videoInSight: Boolean = false) {
         if (backgroundedAt == null) backgroundedAt = timeSource.markNow()
-        if (!inPictureInPicture) prompts = true
+        if (!videoInSight) prompts = true
     }
 
     /** The app came back to the foreground: what to do, once per backgrounding; null when it wasn't in the background. */

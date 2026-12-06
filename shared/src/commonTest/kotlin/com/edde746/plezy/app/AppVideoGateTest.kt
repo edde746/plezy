@@ -155,6 +155,27 @@ class AppVideoGateTest {
         app.session.close()
     }
 
+    @Test
+    fun `on a phone a video on an external screen plays on in the background and one on the device pauses`() = runTest {
+        val app = app(formFactor = FormFactor.HANDHELD)
+        app.session.play(VIDEO)
+        runCurrent()
+        opens(app)
+        val playback = app.platform.playbacks.last()
+        playback.videoOnExternalScreen = true
+        app.graph.setForeground(false)
+        runCurrent()
+        assertEquals(listOf(false), app.engine.pauses, "the external screen still shows it: nothing paused it")
+
+        app.graph.setForeground(true)
+        runCurrent()
+        playback.videoOnExternalScreen = false
+        app.graph.setForeground(false)
+        runCurrent()
+        assertEquals(listOf(false, true), app.engine.pauses, "back on the device, the background paused it")
+        app.session.close()
+    }
+
     private companion object {
         val VIDEO = PlayRequest.Url("http://h/video.mkv")
     }

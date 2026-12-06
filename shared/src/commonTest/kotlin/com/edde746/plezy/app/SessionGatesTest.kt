@@ -55,11 +55,11 @@ class SessionGatesTest {
 
     @Test
     fun aBackgroundingSpentInPictureInPictureDoesNotPromptButStillCountsAsStale() {
-        gate.backgrounded(inPictureInPicture = true)
+        gate.backgrounded(videoInSight = true)
         time += 10.minutes
         assertEquals(ResumeGate.Resume(prompt = false, staleRefresh = true), gate.resumed())
 
-        gate.backgrounded(inPictureInPicture = true)
+        gate.backgrounded(videoInSight = true)
         gate.backgrounded()
         assertEquals(ResumeGate.Resume(prompt = true, staleRefresh = false), gate.resumed(), "it left picture in picture in the background")
     }

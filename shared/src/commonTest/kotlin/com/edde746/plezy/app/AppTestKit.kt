@@ -127,6 +127,9 @@ internal class FakePlatformPlayback(private val number: Int, private val log: Mu
         private set
     val awake = mutableListOf<Boolean>()
 
+    /** The video shows on an external screen, as a test sets it. */
+    override var videoOnExternalScreen = false
+
     override val engine: PlayerEngine = object : PlayerEngine by scripted {
         override fun release() {
             scripted.release()
