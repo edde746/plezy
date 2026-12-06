@@ -18,6 +18,9 @@ struct Confirmation: Identifiable {
     var warning: String?
     /// The confirm that also does what the store's switch says (delete the downloads too), after the plain confirm.
     var toggle: ConfirmationToggle?
+    /// Off while what it asks is still being checked: confirm (and its toggle) wait, disabled, and Cancel answers. The
+    /// checked question replaces it in the alert that is up.
+    var confirmEnabled = true
 
     var id: String { "\(confirmId)\u{0}\(title)" }
 }
@@ -104,9 +107,11 @@ private struct ConfirmationAlert: ViewModifier {
             let role: ButtonRole? = confirmation.destructive ? .destructive : nil
             #endif
             Button(confirmation.confirmLabel, role: role) { answer(onConfirm) }
+                .disabled(!confirmation.confirmEnabled)
                 .accessibilityIdentifier(confirmation.confirmId)
             if let toggle = confirmation.toggle {
                 Button(toggle.label, role: role) { answer(onToggledConfirm) }
+                    .disabled(!confirmation.confirmEnabled)
                     .accessibilityIdentifier(toggle.id)
             }
             Button(confirmation.cancelLabel, role: .cancel) { answer(onCancel) }

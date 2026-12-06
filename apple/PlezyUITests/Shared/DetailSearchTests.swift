@@ -296,8 +296,8 @@ final class DetailSearchTests: PlezyUITestCase {
         require("detail.screen", "the movie's detail once the menu closes")
     }
 
-    /// ⋯'s Delete on a movie's detail asks first, in the system's alert, once the server has said the item may be
-    /// deleted (the busy sheet while it asks): Cancel keeps the movie, Delete deletes it and its detail leaves. The
+    /// ⋯'s Delete on a movie's detail asks first, in the system's alert, up at once with Delete disabled until the
+    /// server has said the item may be deleted: Cancel keeps the movie, Delete deletes it and its detail leaves. The
     /// test's proxy answers the deletion itself, passing nothing on to the server.
     func testDetailDeleteAsksFirst() {
         guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
@@ -325,7 +325,9 @@ final class DetailSearchTests: PlezyUITestCase {
 
         tap(require("detail.more", "the movie's ⋯ after Cancel"))
         tapSettled(require("menu.delete_media", "⋯'s Delete after Cancel"))
-        tap(require("menu.confirm.ok", "Delete's confirmation, asked again"))
+        let again = require("menu.confirm.ok", "Delete's confirmation, asked again")
+        if !waitUntil(20, { again.isEnabled }) { fail("Delete stays disabled once the server's checks are in") }
+        tap(again)
         if !waitUntil(20, { proxy.log.contains("DELETE /Items/") }) { fail("confirming sends no deletion") }
         if !element("detail.screen").waitForNonExistence(timeout: 20) { fail("the deleted movie's detail stays") }
         shot("after delete")

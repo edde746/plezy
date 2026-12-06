@@ -300,23 +300,17 @@ private struct MediaMenuHost: ViewModifier {
     let presenting: Bool
 
     /// The progress sheet is up or still going. A presentation started while a sheet is being dismissed never shows
-    /// (iOS drops it: Delete's question, asked as the server's answer on the permission closed the progress sheet, never
-    /// came), so what follows it waits until the sheet has gone.
+    /// (iOS drops it: Delete's question, asked as the server's answer on the permission closed the progress sheet, once
+    /// never came), so what follows it waits until the sheet has gone.
     @State private var busySheet = false
 
     func body(content: Content) -> some View {
         let menu = model.menu
         let current = presenting ? model.prompt.map { onEnum(of: $0) } : nil
         let busy: MenuPromptBusy? = if case .busy(let busy) = current { busy } else { nil }
-        // Options or a question still loading wait in the progress sheet: the system's dialogs show only whole.
-        let loading = switch current {
-        case .options(let options): options.loading
-        case .confirm(let confirm): confirm.loading
-        default: false
-        }
-        let waiting = busy != nil || loading
+        let waiting = Self.waits(self.presenting ? model.prompt : nil)
         let presenting = self.presenting && (waiting || !busySheet)
-        let prompt = presenting && !loading ? current : nil
+        let prompt = presenting && !waiting ? current : nil
         #if os(tvOS)
         let options: MenuPromptOptions? = if case .options(let options) = prompt { options } else { nil }
         #else
@@ -377,13 +371,27 @@ private struct MediaMenuHost: ViewModifier {
                 busy?.title,
                 isPresented: waiting,
                 id: "menu.busy",
-                cancel: waiting ? SheetAction(title: T.shared.common.cancel, id: "menu.busy.cancel", action: menu.closePrompt) : nil,
+                cancel: waiting ? SheetAction(title: T.shared.common.cancel, id: "menu.busy.cancel", action: { [model] in
+                    // SwiftUI may report the sheet's closing late, after the loaded prompt took the waiting one's
+                    // place: that prompt isn't the sheet's to cancel.
+                    if Self.waits(model.prompt) { model.menu.closePrompt() }
+                }) : nil,
                 onDismiss: { busySheet = false }
             ) {
                 // Set as the sheet shows, not as it is asked for: a presentation that never showed holds nothing.
                 ProgressView().largeSpinner().onAppear { busySheet = true }
             }
             .task { await model.observe() }
+    }
+
+    /// `prompt` waits in the progress sheet: a play queue loading, or options still being fetched, which the system's
+    /// dialog shows only whole.
+    private static func waits(_ prompt: MenuPrompt?) -> Bool {
+        switch prompt.map({ onEnum(of: $0) }) {
+        case .busy: true
+        case .options(let options): options.loading
+        default: false
+        }
     }
 
     private func optionEntries(_ options: MenuPromptOptions?, menu: MediaMenu) -> [ItemMenuEntry] {
@@ -401,11 +409,14 @@ private struct MediaMenuHost: ViewModifier {
         }
     }
 
+    /// The prompt as the system's question, up at once: while the server's checks run its confirm waits, disabled,
+    /// and Cancel cancels the action; the checked question replaces it in the same alert.
     private var confirmation: Confirmation? {
-        guard let prompt = model.prompt as? MenuPromptConfirm, !prompt.loading else { return nil }
+        guard let prompt = model.prompt as? MenuPromptConfirm else { return nil }
         return Confirmation(
             title: prompt.title, message: prompt.message, confirmLabel: prompt.confirmLabel, cancelLabel: T.shared.common.cancel,
-            destructive: prompt.destructive, confirmId: "menu.confirm.ok", cancelId: "menu.confirm.cancel", warning: prompt.warning
+            destructive: prompt.destructive, confirmId: "menu.confirm.ok", cancelId: "menu.confirm.cancel", warning: prompt.warning,
+            confirmEnabled: !prompt.loading
         )
     }
 
