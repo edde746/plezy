@@ -74,7 +74,7 @@ struct CatalogDetailScreen: View {
                     }
                 }
                 #if os(iOS)
-                // As Detail's: once the title has scrolled under the status bar and Back, a bar naming the page.
+                // As Detail's: the bar names the page once the title has scrolled under it.
                 .titleBand(state.title, top: proxy.safeAreaInsets.top)
                 #endif
             }
@@ -82,7 +82,9 @@ struct CatalogDetailScreen: View {
             // Pushed with no title on Apple TV, as Detail is: the hero names the screen.
             .navigationTitle(state.title)
             .inlineNavigationTitle()
+            #if os(macOS)
             .titleInContent()
+            #endif
             #endif
             .toast(state.message, id: "catalogDetail.message", onShown: model.store.messageShown)
             .toast(actions.message, id: "catalog.message") { actions.message = nil }

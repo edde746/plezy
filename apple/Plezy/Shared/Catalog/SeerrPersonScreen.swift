@@ -29,7 +29,13 @@ struct SeerrPersonScreen: View {
                     LoadingStateView().accessibilityIdentifier("seerrPerson.loading")
                 }
             }
+            #if os(iOS)
+            // The bar names the page once the header has scrolled under it (`titleBand`).
+            .navigationTitle(state.name)
+            .inlineNavigationTitle()
+            #else
             .pageTitle(state.name, inContent: true)
+            #endif
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("seerrPerson.screen")
             .task { await model.state.observe() }
@@ -71,7 +77,9 @@ struct SeerrPersonScreen: View {
                 .padding(.vertical, dimens.sectionSpacing)
             }
             .scrollIndicators(.hidden)
-            .personTitleBar(state.name, top: proxy.safeAreaInsets.top)
+            #if os(iOS)
+            .titleBand(state.name, top: proxy.safeAreaInsets.top)
+            #endif
         }
     }
 }
