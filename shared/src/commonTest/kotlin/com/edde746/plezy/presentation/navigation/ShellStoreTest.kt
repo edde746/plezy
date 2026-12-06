@@ -157,6 +157,24 @@ class ShellStoreTest {
     }
 
     @Test
+    fun anUndecidedAvailabilityChangesNothingUntilItIsDecided() = runTest {
+        val shell = Shell(this, online.copy(hasLiveTv = true), preferred = LIVE_TV)
+        val schedule = Route.LiveTvShowSchedule("News", "server_1")
+        shell.navigator.navigate(schedule)
+
+        // A profile whose servers haven't answered yet: Live TV stays where it is, with its screens.
+        shell.availability.value = online.copy(decided = false)
+        runCurrent()
+        assertTrue(LIVE_TV in shell.store.state.value.destinations)
+        assertEquals(listOf(Route.LiveTv, schedule), shell.stack)
+
+        shell.availability.value = online
+        runCurrent()
+        assertFalse(LIVE_TV in shell.store.state.value.destinations)
+        assertEquals(HOME, shell.selected)
+    }
+
+    @Test
     fun liveTvGoingAwayShowsTheFirstDestinationAndForgetsLiveTvsScreens() = runTest {
         val shell = Shell(this, online.copy(hasLiveTv = true), preferred = LIVE_TV)
         val schedule = Route.LiveTvShowSchedule("News", "server_1")

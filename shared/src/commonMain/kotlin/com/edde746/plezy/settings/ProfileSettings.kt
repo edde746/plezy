@@ -49,6 +49,9 @@ object ProfileSettings {
     /** The Explore tab's source (`plex`, `trakt`, `mal`, `anilist`, `simkl`, `seerr`, `mdblist`); null for the first connected. */
     val catalogActiveSource = ProfileSetting<String?>("catalog_active_source", null, String.serializer().nullable)
 
+    /** Whether the profile's servers offered Live TV the last time they answered: the chrome's start until they answer again. */
+    val liveTvOffered = ProfileSetting<Boolean?>("live_tv_offered", null, Boolean.serializer().nullable)
+
     /** Watch-together rooms joined or created: `{code, relayScope, name?, lastUsed}`, at most 20. */
     val watchTogetherRecentRooms = ProfileSetting<JsonArray?>("watch_together_recent_rooms", null, JsonArray.serializer().nullable)
 

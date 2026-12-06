@@ -119,6 +119,8 @@ import com.edde746.plezy.presentation.home.libraryShortcuts
 import com.edde746.plezy.presentation.home.shortcutsSettled
 import com.edde746.plezy.presentation.libraries.LibrariesScreenStore
 import com.edde746.plezy.presentation.libraries.LibraryPlayRequest
+import com.edde746.plezy.presentation.navigation.KnownLiveTv
+import com.edde746.plezy.presentation.navigation.LiveTvOffer
 import com.edde746.plezy.presentation.navigation.NavigationTabs
 import com.edde746.plezy.presentation.navigation.PlezyNavigator
 import com.edde746.plezy.presentation.navigation.Route
@@ -172,12 +174,14 @@ import com.edde746.plezy.profiles.mediaBrowser
 import com.edde746.plezy.profiles.plexAccount
 import com.edde746.plezy.profiles.resolveActivePlexIdentity
 import com.edde746.plezy.profiles.resolveActivePlexToken
+import com.edde746.plezy.profiles.profileUserScope
 import com.edde746.plezy.seerr.SeerrAccounts
 import com.edde746.plezy.servers.DownloadedWatchItem
 import com.edde746.plezy.servers.MediaBrowserServerClient
 import com.edde746.plezy.servers.OfflineWatchDownloads
 import com.edde746.plezy.settings.AppLocale
 import com.edde746.plezy.settings.AppSettings
+import com.edde746.plezy.settings.ProfileSettings
 import com.edde746.plezy.strings.InterfaceLocale
 import com.edde746.plezy.trackers.TrackerHub
 import com.edde746.plezy.strings.Locales
@@ -414,32 +418,72 @@ class AppSession(
         }
     }
 
+    /** Whether the active profile's servers offer Live TV, kept per profile across launches for the chrome's start. */
+    private val liveTv = KnownLiveTv(
+        profiles.active.map { it?.id }.stateIn(scope, SharingStarted.Eagerly, profiles.active.value?.id),
+        servers.store.state,
+        profiles.bindState,
+        load = { id -> graph.data.profileSettings.value(profileUserScope(id), ProfileSettings.liveTvOffered) },
+        save = { id, hasLiveTv -> graph.data.profileSettings.set(profileUserScope(id), ProfileSettings.liveTvOffered, hasLiveTv) },
+        scope = scope,
+    )
+
     /**
-     * Offline mode ([com.edde746.plezy.servers.OfflineModeStore]: no server the profile sees is reachable), an offline
-     * start no server has ended yet, or a development session's offline switch ([AppGraph.offlineHeld]). The device's
-     * network is not part of it: a server on loopback or a LAN without internet answers with no network reported.
+     * Offline: offline mode ([com.edde746.plezy.servers.OfflineModeStore]: no server the profile sees is reachable), an
+     * offline start no server has ended yet, or a development session's offline switch ([AppGraph.offlineHeld]). The
+     * device's network is not part of it: a server on loopback or a LAN without internet answers with no network
+     * reported. Live TV as [liveTv] knows it; Explore once the active profile's catalog sources are bound.
      */
     private val availability: StateFlow<ShellAvailability> =
         combine(
             combine(servers.offlineMode.isOffline, offlineUntilConnected, graph.offlineHeld) { mode, start, held -> mode || start || held },
-            servers.store.state,
+            liveTv.state,
             storedAppearance,
             catalog.state,
-        ) { offline, servers, stored, sources ->
-            ShellAvailability(
-                offline = offline,
-                hasLiveTv = servers.hasLiveTv,
-                hasExplore = sources.hasAnySource && stored.showExploreTab,
-            )
-        }.stateIn(
+            combine(boundProfile, profiles.active) { bound, active -> bound == active?.id },
+            ::shellAvailability,
+        ).stateIn(
             scope,
             SharingStarted.Eagerly,
-            ShellAvailability(
-                offline = servers.offlineMode.isOffline.value || offlineUntilConnected.value || graph.offlineHeld.value,
-                hasLiveTv = servers.store.state.value.hasLiveTv,
-                hasExplore = catalog.state.value.hasAnySource && storedAppearance.value.showExploreTab,
+            shellAvailability(
+                servers.offlineMode.isOffline.value || offlineUntilConnected.value || graph.offlineHeld.value,
+                liveTv.state.value,
+                storedAppearance.value,
+                catalog.state.value,
+                boundProfile.value == profiles.active.value?.id,
             ),
         )
+
+    private fun shellAvailability(offline: Boolean, liveTv: LiveTvOffer, stored: AppearanceSettings, sources: CatalogSourcesState, sourcesBound: Boolean) =
+        ShellAvailability(
+            offline = offline,
+            hasLiveTv = liveTv.hasLiveTv,
+            hasExplore = sources.hasAnySource && stored.showExploreTab,
+            // Offline, neither shows whatever the servers answer.
+            decided = offline || liveTv.decided && sourcesBound,
+        )
+
+    /**
+     * Returns once the chrome's destinations are decided ([ShellAvailability.decided]), so it shows them whole from its
+     * first frame, or once a PIN is asked, which shows over the app.
+     */
+    internal suspend fun awaitShellDecided() {
+        combine(availability, onboarding.pin.request) { availability, pin -> availability.decided || pin != null }.first { it }
+    }
+
+    /**
+     * Entering the app from the sign-in or the required picker: returns once the active profile's screens are up, its
+     * chrome's destinations decided and, its servers answered, its libraries in ([shortcutsSettled]), so the chrome and
+     * Home's library row show whole from their first frame; or once a PIN is asked, which shows over the app.
+     */
+    private suspend fun awaitEntry() {
+        val id = profiles.active.value?.id ?: return
+        awaitScreensFor(id)
+        combine(availability, servers.libraries.state, servers.store.state, profiles.bindState, onboarding.pin.request) { availability, libraries, servers, bind, pin ->
+            val noServer = !bind.unsettled && !servers.hasConnectedServers
+            pin != null || availability.decided && (noServer || shortcutsSettled(libraries, servers, bind))
+        }.first { it }
+    }
 
     /** The shell is offline ([ShellAvailability.offline]). */
     val offline: Boolean get() = availability.value.offline
@@ -479,6 +523,8 @@ class AppSession(
                 graph.data.apiCache.clearVolatile()
                 // A play still opening was the last profile's: it opens nothing in this one's screens.
                 if (!fromNone) playbacks.stop()
+                // The new profile's chrome shows once its destinations are decided: the screens restart for it then.
+                availability.first { it.decided }
                 navigator.restart { it is Route.ProfilePicker || fromNone && it == Route.Player }
                 mutableProfileSession.value++
                 screensProfile.value = id
@@ -1329,9 +1375,15 @@ class AppSession(
     )
 
     /** Where the sign-in, profile and connection screens lead, and the PIN they ask for ([Onboarding.pin]). */
-    val onboarding = Onboarding(navigator, platform::openUrl, platform::closeInAppBrowser, platform::exit, { appearance.value.tv }) {
-        servers.profiles.active.value?.id
-    }
+    val onboarding = Onboarding(
+        navigator,
+        platform::openUrl,
+        platform::closeInAppBrowser,
+        platform::exit,
+        { appearance.value.tv },
+        activeProfileId = { servers.profiles.active.value?.id },
+        awaitEntry = ::awaitEntry,
+    )
 
     /** The offline strip's and rail's Reconnect. */
     val reconnect = ReconnectStore(servers.profiles, servers.manager, servers.store, scope)

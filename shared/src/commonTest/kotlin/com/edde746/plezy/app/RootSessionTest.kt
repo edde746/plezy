@@ -14,6 +14,7 @@ import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.settings.AppLocale
 import com.edde746.plezy.settings.AppSettings
+import com.edde746.plezy.settings.ProfileSettings
 import com.edde746.plezy.strings.InterfaceLocale
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
@@ -140,6 +141,24 @@ class RootSessionTest {
     }
 
     @Test
+    fun withANetworkAFirstStartKeepsTheSplashUntilTheServersAnswerForLiveTv() = runTest {
+        val answering = CompletableDeferred<Unit>()
+        val server = JellyfinTestServer(handler = {
+            answering.await()
+            FakeResponse(503)
+        })
+        val root = RootSession(signedInGraph(server, liveTvKept = false), FakeAppPlatform(), Startup(backgroundScope, Duration.ZERO))
+        runCurrent()
+        assertEquals(RootScreen.Starting, root.screen.value)
+
+        // The server can't be reached: no Live TV shows, and the app starts.
+        answering.complete(Unit)
+        val main = assertIs<RootScreen.Main>(root.screen.first { it is RootScreen.Main })
+        assertEquals(BootRoute.MAIN, main.entry)
+        root.close()
+    }
+
+    @Test
     fun withoutANetworkTheSplashWaitsForTheStartupBindUpToTheCap() = runTest {
         val server = JellyfinTestServer(handler = { awaitCancellation() })
         val graph = signedInGraph(server)
@@ -185,8 +204,11 @@ class RootSessionTest {
         }
     }
 
-    /** A graph whose active profile is bound to one Jellyfin user of [server]. */
-    private suspend fun TestScope.signedInGraph(server: JellyfinTestServer): AppGraph {
+    /**
+     * A graph whose active profile is bound to one Jellyfin user of [server]; with [liveTvKept], its servers' Live TV
+     * answer from an earlier start is kept.
+     */
+    private suspend fun TestScope.signedInGraph(server: JellyfinTestServer, liveTvKept: Boolean = true): AppGraph {
         val data = testData()
         val secrets = MemorySecretStore()
         val connection = server.connection()
@@ -197,6 +219,7 @@ class RootSessionTest {
             makeDefault = true,
         )
         ProfileIdentity(data).setActiveProfileId("profile-1")
+        if (liveTvKept) data.profileSettings.set("profile-1", ProfileSettings.liveTvOffered, false)
         return testGraph(data, http = server.http, secrets = secrets)
     }
 

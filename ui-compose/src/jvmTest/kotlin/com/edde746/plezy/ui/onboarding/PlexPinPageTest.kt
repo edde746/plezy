@@ -115,8 +115,8 @@ class PlexPinPageTest {
         override val tv = false
         override fun open(route: Route) = Unit
         override fun back() = Unit
-        override fun connectionAdded(from: Route, pickProfile: Boolean) = Unit
-        override fun profileChosen(from: Route) = Unit
+        override suspend fun connectionAdded(from: Route, pickProfile: Boolean) = Unit
+        override suspend fun profileChosen(from: Route) = Unit
         override fun leavePicker(from: Route) = Unit
         override fun signedOut() = Unit
         override fun pickRequired() = Unit

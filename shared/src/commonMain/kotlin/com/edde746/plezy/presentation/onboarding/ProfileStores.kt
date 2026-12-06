@@ -151,28 +151,30 @@ class ProfilePickerStore(
         }
     }
 
-    /** Switches to profile [id]; on success the picker closes (a required pick enters the app). */
+    /** Switches to profile [id]; on success the picker closes (a required pick enters the app, the picker busy until then). */
     fun select(id: String) {
         val profile = byId[id] ?: return
         if (selecting.value || (profile.id == profiles.active.value?.id && !route.required)) return
         selecting.value = true
         switchOrder = mutableState.value.tiles.map { it.id }
         scope.launch {
-            val result = try {
-                profiles.switchProfile(profile, pins::ask)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, e) { "Switching to ${profile.id} failed" }
-                ProfileSwitchResult.FAILED
+            try {
+                val result = try {
+                    profiles.switchProfile(profile, pins::ask)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, e) { "Switching to ${profile.id} failed" }
+                    ProfileSwitchResult.FAILED
+                }
+                if (result != ProfileSwitchResult.SWITCHED) switchOrder = null
+                mutableState.value = mutableState.value.copy(
+                    message = if (result == ProfileSwitchResult.FAILED) T.errors.failedToSwitchProfile(profile.displayName) else null,
+                )
+                if (result == ProfileSwitchResult.SWITCHED) host.profileChosen(route)
             } finally {
                 selecting.value = false
             }
-            if (result != ProfileSwitchResult.SWITCHED) switchOrder = null
-            mutableState.value = mutableState.value.copy(
-                message = if (result == ProfileSwitchResult.FAILED) T.errors.failedToSwitchProfile(profile.displayName) else null,
-            )
-            if (result == ProfileSwitchResult.SWITCHED) host.profileChosen(route)
         }
     }
 

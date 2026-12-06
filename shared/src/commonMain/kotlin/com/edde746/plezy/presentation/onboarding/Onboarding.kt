@@ -10,8 +10,9 @@ import kotlinx.coroutines.CompletableDeferred
  * Where the sign-in, profile and connection screens lead ([AccountsHost]), over the app's [navigator].
  *
  * The sign-in ([Route.SignIn]) and the required profile picker take the shown stack alone, without the chrome, until
- * the app is entered: then the destination the stack belongs to shows at its root. Added from inside the app (Settings,
- * the picker, a profile), a connection's flow closes back to the screen it was opened from.
+ * the app is entered: then, once [awaitEntry] returns (the chrome and the first screen can show whole), the destination
+ * the stack belongs to shows at its root. Added from inside the app (Settings, the picker, a profile), a connection's
+ * flow closes back to the screen it was opened from.
  *
  * @param openUrlAs opens a web link as a mode asks ([com.edde746.plezy.app.AppPlatform.openUrl]); [closeInAppBrowser]
  *   closes the in-app view it showed ([com.edde746.plezy.app.AppPlatform.closeInAppBrowser]).
@@ -24,6 +25,7 @@ class Onboarding(
     private val exitApp: () -> Unit,
     private val isTv: () -> Boolean,
     private val activeProfileId: () -> String? = { null },
+    private val awaitEntry: suspend () -> Unit = {},
 ) : AccountsHost {
     /** Asks for profile PINs: the picker's, a profile's own and the binder's ([com.edde746.plezy.profiles.ProfileServices.pinPrompt]). */
     val pin = PinPrompter()
@@ -75,7 +77,7 @@ class Onboarding(
         navigator.back()
     }
 
-    override fun connectionAdded(from: Route, pickProfile: Boolean) {
+    override suspend fun connectionAdded(from: Route, pickProfile: Boolean) {
         pendingBorrow?.let { (waiting, result) ->
             if (from != waiting) return@let
             // The flow that waits for this borrow closes itself once it has handled it.
@@ -87,7 +89,7 @@ class Onboarding(
         val stack = navigator.backStack.value
         when {
             stack.first() == Route.SignIn ->
-                if (pickProfile) navigator.replaceStack(listOf(Route.ProfilePicker(required = true))) else enterApp()
+                if (pickProfile) navigator.replaceStack(listOf(Route.ProfilePicker(required = true))) else enterApp(Route.SignIn)
             else -> {
                 val start = stack.indexOfFirst { it.isAddFlow }.takeIf { it > 0 } ?: stack.indexOf(from).coerceAtLeast(1)
                 navigator.replaceStack(stack.take(start))
@@ -95,13 +97,13 @@ class Onboarding(
         }
     }
 
-    override fun profileChosen(from: Route) {
+    override suspend fun profileChosen(from: Route) {
         pendingPick?.let {
             pendingPick = null
             it.complete(true)
         }
         // A picker at the root of the stack (the boot's, or one a stack switch left there) has nothing under it to pop to.
-        if (navigator.backStack.value.first() == from) enterApp() else navigator.pop(from)
+        if (navigator.backStack.value.first() == from) enterApp(from) else navigator.pop(from)
     }
 
     override fun leavePicker(from: Route) {
@@ -145,8 +147,10 @@ class Onboarding(
 
     override fun exit() = exitApp()
 
-    private fun enterApp() {
-        navigator.select(navigator.stacks.value.shown)
+    /** Enters the app from [gate], the sign-in or the required picker at the bottom of the stack, unless it left meanwhile. */
+    private suspend fun enterApp(gate: Route) {
+        awaitEntry()
+        if (navigator.backStack.value.first() == gate) navigator.select(navigator.stacks.value.shown)
     }
 }
 
@@ -166,12 +170,12 @@ interface AccountsHost {
 
     /**
      * A connection was added from [from]'s flow. On the sign-in the app is entered (the picker first when
-     * [pickProfile]); inside the app the flow closes.
+     * [pickProfile]), once it can show whole; inside the app the flow closes.
      */
-    fun connectionAdded(from: Route, pickProfile: Boolean)
+    suspend fun connectionAdded(from: Route, pickProfile: Boolean)
 
-    /** The picker at [from] made a profile active. */
-    fun profileChosen(from: Route)
+    /** The picker at [from] made a profile active; a required one at the bottom enters the app once it can show whole. */
+    suspend fun profileChosen(from: Route)
 
     /** Back on the picker at [from]: a required one at the bottom leaves the app. */
     fun leavePicker(from: Route)
