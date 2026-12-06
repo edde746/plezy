@@ -36,9 +36,13 @@ struct MetadataEditScreen: View {
             }
             #endif
             // The first row takes focus where keys move it (a TV, a keyboard), as the screen opens.
+            #if os(tvOS)
+            .firstFocus($focus, to: state.sections.first?.fields.first?.id)
+            #else
             .task(id: state.load) {
                 await FocusRestore.restore($focus, to: state.sections.first?.fields.first?.id, hold: 1.5)
             }
+            #endif
             .appSheet(item: state.dialog.map(DialogItem.init), onDismiss: store.dismissDialog) { item in
                 EditorDialogView(store: store, dialog: item.dialog)
             }

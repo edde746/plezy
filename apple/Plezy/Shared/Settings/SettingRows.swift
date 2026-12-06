@@ -312,12 +312,14 @@ private struct SettingNumberSheet: View {
             }
             .settingsForm()
             #if os(tvOS)
-            .defaultFocus($focus, first)
+            .firstFocus($focus, to: first)
             #endif
         }
         .backAction(onClose)
         .onChange(of: text) { error = onCheck(text) }
+        #if !os(tvOS)
         .task { await FocusRestore.restore($focus, to: first) }
+        #endif
     }
 }
 

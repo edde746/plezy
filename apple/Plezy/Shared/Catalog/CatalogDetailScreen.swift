@@ -143,11 +143,6 @@ private struct CatalogHeadline: View {
     @Environment(\.formFactor) private var formFactor
     /// The focused action, by name.
     @FocusState private var action: String?
-    #if os(tvOS)
-    /// The first action has had its first focus: coming back to the screen (from a library copy's detail) leaves focus
-    /// where the focus engine returns it.
-    @State private var focusedFirst = false
-    #endif
 
     var body: some View {
         let alignment: HorizontalAlignment = centred ? .center : .leading
@@ -180,11 +175,8 @@ private struct CatalogHeadline: View {
         .multilineTextAlignment(centred ? .center : .leading)
         .frame(maxWidth: centred ? .infinity : (tv ? 1000 : 640), alignment: centred ? .center : .leading)
         #if os(tvOS)
-        .task(id: firstAction) {
-            guard !focusedFirst, firstAction != nil else { return }
-            focusedFirst = true
-            await FocusRestore.restore($action, to: firstAction, hold: 1.5)
-        }
+        // Once: coming back to the screen (from a library copy's detail) leaves focus where the focus engine returns it.
+        .firstFocus($action, to: firstAction)
         // Request turning into Requested under the focus (a request sent from the sheet) hands focus to the first action
         // that takes a press: never left on a status label.
         .onChange(of: state.request?.enabled) { _, enabled in

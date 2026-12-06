@@ -173,7 +173,7 @@ private struct BackFocusHolder: ViewModifier {
                 .focusEffectDisabled()
                 .focused($focus, equals: "back")
                 // Taken from the tab bar too, which the system focuses a moment after launch.
-                .task { await FocusRestore.restore($focus, to: "back", hold: 1.5) }
+                .firstFocus($focus, to: "back")
         } else {
             content
         }

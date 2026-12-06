@@ -129,11 +129,9 @@ struct ProfilePickerScreen: View {
                     .frame(maxWidth: .infinity, minHeight: proxy.size.height)
                 }
             }
-            .task {
-                #if os(tvOS)
-                await FocusRestore.restore($focusedTile, to: state.tiles.isEmpty ? Self.addTile : 0, hold: 1)
-                #endif
-            }
+            #if os(tvOS)
+            .firstFocus($focusedTile, to: state.tiles.isEmpty ? Self.addTile : 0)
+            #endif
         }
     }
 }

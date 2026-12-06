@@ -93,8 +93,12 @@ struct ShowScheduleScreen: View {
                 }
             }
             .readableColumn()
+            #if os(tvOS)
+            .firstFocus($focusedRow, to: state.rows.isEmpty ? nil : 0)
+            #else
             // Given until it holds: opened at launch, the system first puts focus elsewhere.
             .task { await FocusRestore.restore($focusedRow, to: 0, hold: 1.5) }
+            #endif
         }
     }
 

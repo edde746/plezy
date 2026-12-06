@@ -179,7 +179,7 @@ struct PinPad<Header: View>: View {
         #endif
         .onAppear { focusedKey = 1 }
         #if os(tvOS)
-        .task { await FocusRestore.restore($focusedKey, to: 1) }
+        .firstFocus($focusedKey, to: 1)
         #endif
     }
 
