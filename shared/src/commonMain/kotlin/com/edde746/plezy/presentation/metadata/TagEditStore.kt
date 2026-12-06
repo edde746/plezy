@@ -14,19 +14,30 @@ import kotlinx.coroutines.launch
 
 /**
  * A tag list's editor (the editor's tag fields, Quick Tag): the [tags] so far, typed ones added, rows removed, and up to
- * [MAX_SUGGESTIONS] suggestion chips not yet applied that contain what is typed. [suggestions] load meanwhile; a
- * failure leaves the dialog without chips.
+ * [MAX_SUGGESTIONS] suggestion chips not yet applied that contain what is typed. Until [load] gives the item's tags
+ * nothing is added; the [suggestions] then load, [TagEditUiState.loading] until they are in. A failure leaves the
+ * dialog without chips.
  */
-class TagEditStore(title: String, initialTags: List<String>, suggestions: suspend () -> List<String>, parentScope: CoroutineScope) {
+class TagEditStore(title: String, parentScope: CoroutineScope) {
     private val scope = parentScope.childScope()
     private var all: List<String> = emptyList()
-    private val mutableState = MutableStateFlow(TagEditUiState(title = title, tags = initialTags.toList()))
+    private var tagsLoaded = false
+    private val mutableState = MutableStateFlow(TagEditUiState(title = title, tags = emptyList()))
 
     val state: StateFlow<TagEditUiState> = mutableState.asStateFlow()
 
     val tags: List<String> get() = mutableState.value.tags
 
-    init {
+    /** A list whose tags are known: [load]ed at once. */
+    constructor(title: String, initialTags: List<String>, suggestions: suspend () -> List<String>, parentScope: CoroutineScope) :
+        this(title, parentScope) {
+        load(initialTags, suggestions)
+    }
+
+    /** The item's [initialTags], which tags now add to and remove from; [suggestions] load meanwhile. */
+    fun load(initialTags: List<String>, suggestions: suspend () -> List<String>) {
+        tagsLoaded = true
+        mutableState.update { it.copy(tags = initialTags.toList()) }
         scope.launch {
             all = try {
                 suggestions()
@@ -36,7 +47,8 @@ class TagEditStore(title: String, initialTags: List<String>, suggestions: suspen
                 Log.w(TAG, e) { "Tag suggestions unavailable" }
                 emptyList()
             }
-            render()
+            // One state: the chips come with the end of loading.
+            mutableState.update { it.copy(loading = false, suggestions = visibleSuggestions(all, it.tags, it.query)) }
         }
     }
 
@@ -47,10 +59,11 @@ class TagEditStore(title: String, initialTags: List<String>, suggestions: suspen
     }
 
     /**
-     * Adds [text] (what is typed, by default), trimmed; empty text, or a tag already there in any case, is ignored.
-     * True when it was added: the field clears.
+     * Adds [text] (what is typed, by default), trimmed; empty text, a tag already there in any case, or any before the
+     * item's tags are [load]ed, is ignored. True when it was added: the field clears.
      */
     fun add(text: String = mutableState.value.query): Boolean {
+        if (!tagsLoaded) return false
         val tag = text.trim()
         val current = mutableState.value.tags
         if (tag.isEmpty() || current.any { it.equals(tag, ignoreCase = true) }) return false
@@ -86,6 +99,8 @@ class TagEditStore(title: String, initialTags: List<String>, suggestions: suspen
 data class TagEditUiState(
     val title: String,
     val tags: List<String>,
+    /** The item's tags or the suggestions are still loading: the dialog shows a spinner where they go. */
+    val loading: Boolean = true,
     /** The chips: applied tags and ones not matching [query] left out. */
     val suggestions: List<String> = emptyList(),
     val query: String = "",

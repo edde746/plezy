@@ -193,9 +193,9 @@ object UnmatchConfirm {
 }
 
 /**
- * Quick Tag on a movie or show: a spinner while the item loads, then the Label tag dialog with recent and server tags;
- * Save writes the labels unless they are the same set, with the spinner again, and says how it went. [done] once
- * it is over: the UI drops it.
+ * Quick Tag on a movie or show: the Label tag dialog at once, loading the item's labels and the recent and server tags
+ * ([TagEditUiState.loading]); Save writes the labels unless they are the same set, the dialog [saving] meanwhile, and
+ * says how it went. [done] once it is over: the UI drops it.
  */
 class QuickTagStore internal constructor(
     private val item: MediaItem,
@@ -205,7 +205,8 @@ class QuickTagStore internal constructor(
 ) {
     private val adapter = MetadataEditAdapter.of(deps.client(serverId))
     private var draft: MetadataDraft? = null
-    private val mutableState = MutableStateFlow(QuickTagUiState(busy = true))
+    private val tags = TagEditStore(T.metadataEdit.label, scope)
+    private val mutableState = MutableStateFlow(QuickTagUiState(tags))
 
     val state: StateFlow<QuickTagUiState> = mutableState.asStateFlow()
 
@@ -217,11 +218,10 @@ class QuickTagStore internal constructor(
                 val field = adapter.schema(loaded).flatMap { it.fields }.firstOrNull { it.id == LABEL } ?: return@launch finish()
                 draft = loaded
                 val existing = loaded.list(LABEL)
-                val tags = TagEditStore(field.label, existing, {
+                tags.load(existing) {
                     val recent = deps.recentTags(serverId.value, LABEL)
                     RecentTags.mergeSuggestions(recent, adapter.tagSuggestions(loaded, field), existing)
-                }, scope)
-                mutableState.value = QuickTagUiState(busy = false, tags = tags)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -232,15 +232,14 @@ class QuickTagStore internal constructor(
         }
     }
 
-    /** The dialog's Save: writes the labels unless they're the same set as before. */
+    /** The dialog's Save: writes the labels unless they're the same set as before; nothing before they're loaded. */
     fun save() {
-        val tags = mutableState.value.tags ?: return
         val adapter = adapter ?: return
         val loaded = draft ?: return
+        if (mutableState.value.saving) return
         val result = tags.tags
-        tags.close()
         if (metadataStringListEquals(result, loaded.originalValues[LABEL])) return finish()
-        mutableState.value = QuickTagUiState(busy = true)
+        mutableState.value = mutableState.value.copy(saving = true)
         val added = loaded.with(LABEL, result).addedTags(adapter.schema(loaded).flatMap { it.fields }.filter { it.id == LABEL })
         scope.launch {
             val saved = try {
@@ -263,13 +262,11 @@ class QuickTagStore internal constructor(
     }
 
     /** The dialog's Cancel (or Back): nothing is written. */
-    fun cancel() {
-        mutableState.value.tags?.close()
-        finish()
-    }
+    fun cancel() = finish()
 
     private fun finish() {
-        mutableState.value = QuickTagUiState(busy = false, done = true)
+        tags.close()
+        mutableState.value = mutableState.value.copy(done = true)
     }
 
     private companion object {
@@ -278,5 +275,5 @@ class QuickTagStore internal constructor(
     }
 }
 
-/** [busy]: the blocking spinner; [tags]: the Label dialog; [done]: over. */
-data class QuickTagUiState(val busy: Boolean, val tags: TagEditStore? = null, val done: Boolean = false)
+/** [tags]: the Label dialog; [saving]: its Save is writing; [done]: over. */
+data class QuickTagUiState(val tags: TagEditStore, val saving: Boolean = false, val done: Boolean = false)

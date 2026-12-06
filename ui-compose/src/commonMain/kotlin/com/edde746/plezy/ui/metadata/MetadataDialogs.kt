@@ -4,10 +4,13 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,6 +20,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,6 +35,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusDirection
@@ -48,7 +53,7 @@ import com.edde746.plezy.presentation.metadata.EditorDialog
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.metadata.QuickTagStore
 import com.edde746.plezy.presentation.metadata.TagEditStore
-import com.edde746.plezy.ui.components.BusyOverlay
+import com.edde746.plezy.presentation.metadata.TagEditUiState
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.components.ButtonStyle
 import com.edde746.plezy.ui.components.GroupRow
@@ -151,15 +156,19 @@ internal fun ChoiceDialog(dialog: EditorDialog.Choice, onChoose: (String) -> Uni
 }
 
 /**
- * A tag list's dialog ([TagEditStore]): the "Add tag" field with its + button (Enter adds too), up to 12 suggestion
- * chips under it (at most 120 dp high), the tags (a press removes one, focus back to the field), Cancel and Save.
- * Down from the field goes to the first chip while any shows; from the chips the D-pad moves on by direction, to the
- * tags and the buttons. Harness names `metadata.tags.<field|add|chip.N|tag.N|cancel|save>`.
+ * A tag list's dialog ([TagEditStore]): the "Add tag" field with its + button (Enter adds too), then, in an area of
+ * one height from the first frame (on TV the panel's rest), a spinner while the tags load and then up to 12 suggestion
+ * chips (at most 120 dp high) over the tags (a press removes one, focus back to the field); Cancel and Save, a spinner
+ * in Save while [saving]. The field has focus as the dialog opens; on a touch screen its keyboard waits for a tap, so
+ * the chips (the main action) stay in view and the dialog keeps its place until the user types. Down from the field
+ * goes to the first chip while any shows; from the chips the D-pad moves on by direction, to the tags and the buttons.
+ * Harness names `metadata.tags.<field|add|loading|chip.N|tag.N|cancel|save>`.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TagEditDialog(store: TagEditStore, onSave: () -> Unit, onCancel: () -> Unit) {
+fun TagEditDialog(store: TagEditStore, onSave: () -> Unit, onCancel: () -> Unit, saving: Boolean = false) {
     val state by store.state.collectAsState()
+    val tv = LocalWindowLayout.current.formFactor == FormFactor.TV
     val keyboard = rememberKeyboardOnSelect()
     val field = remember { FocusRequester() }
     val firstChip = remember { FocusRequester() }
@@ -179,7 +188,7 @@ fun TagEditDialog(store: TagEditStore, onSave: () -> Unit, onCancel: () -> Unit)
             label = { Text(state.addTagLabel) },
             lineLimits = TextFieldLineLimits.SingleLine,
             readOnly = keyboard.readOnly,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, showKeyboardOnFocus = tv),
             onKeyboardAction = { add() },
             trailingIcon = { PlezyIconButton(PlezyIcons.Add, state.addTagLabel, { add() }, Modifier.layoutProbe("metadata.tags.add")) },
             modifier = Modifier
@@ -207,11 +216,34 @@ fun TagEditDialog(store: TagEditStore, onSave: () -> Unit, onCancel: () -> Unit)
                 .inViewAboveKeyboard()
                 .layoutProbe("metadata.tags.field"),
         )
+        // Weighted: in a window the keyboard has shortened, the area scrolls and the buttons keep their height.
+        Column(
+            Modifier.fillMaxWidth().weight(1f, fill = tv).then(if (tv) Modifier else Modifier.height(TAG_AREA_HEIGHT)),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (state.loading) {
+                Box(Modifier.fillMaxSize().layoutProbe("metadata.tags.loading"), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(24.dp))
+                }
+            } else {
+                TagLists(state, store, field, firstChip)
+            }
+        }
+        OverlayActions(primary = saveFocus) {
+            PlezyButton(state.cancelLabel, onCancel, Modifier.layoutProbe("metadata.tags.cancel"), style = ButtonStyle.TEXT)
+            PlezyButton(state.saveLabel, onSave, Modifier.focusRequester(saveFocus).layoutProbe("metadata.tags.save"), style = ButtonStyle.PRIMARY, busy = saving)
+        }
+    }
+}
+
+/** The tag dialog's chips over its tags, scrolling together in the area left to them. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TagLists(state: TagEditUiState, store: TagEditStore, field: FocusRequester, firstChip: FocusRequester) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (state.suggestions.isNotEmpty()) {
-            // Weighted as the tags are: in a window the keyboard has shortened the chips scroll, and the buttons keep
-            // their height.
             FlowRow(
-                Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 120.dp).verticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth().heightIn(max = 120.dp).verticalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -231,10 +263,7 @@ fun TagEditDialog(store: TagEditStore, onSave: () -> Unit, onCancel: () -> Unit)
             }
         }
         if (state.tags.isNotEmpty()) {
-            Column(
-                Modifier.weight(1f, fill = false).heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 state.tags.forEachIndexed { index, tag ->
                     GroupRow(
                         title = tag,
@@ -249,23 +278,21 @@ fun TagEditDialog(store: TagEditStore, onSave: () -> Unit, onCancel: () -> Unit)
                 }
             }
         }
-        OverlayActions(primary = saveFocus) {
-            PlezyButton(state.cancelLabel, onCancel, Modifier.layoutProbe("metadata.tags.cancel"), style = ButtonStyle.TEXT)
-            PlezyButton(state.saveLabel, onSave, Modifier.focusRequester(saveFocus).layoutProbe("metadata.tags.save"), style = ButtonStyle.PRIMARY)
-        }
     }
 }
 
+/** The tag dialog's area for its chips and tags off TV: about three rows of chips and three tags. */
+private val TAG_AREA_HEIGHT = 280.dp
+
 /**
- * Quick Tag of an item's menu ([com.edde746.plezy.presentation.metadata.MetadataEditing.open]): a blocking spinner
- * while it loads or saves, the Label dialog between; [onDone] once it is over.
+ * Quick Tag of an item's menu ([com.edde746.plezy.presentation.metadata.MetadataEditing.open]): the Label dialog at
+ * once, loading in place; [onDone] once it is over.
  */
 @Composable
 fun QuickTagHost(store: QuickTagStore, onDone: () -> Unit) {
     val state by store.state.collectAsState()
     LaunchedEffect(state.done) { if (state.done) onDone() }
-    if (state.busy) BusyOverlay(null, null, "metadata.quickTag.busy")
-    state.tags?.let { TagEditDialog(it, onSave = store::save, onCancel = store::cancel) }
+    if (!state.done) TagEditDialog(state.tags, onSave = store::save, onCancel = store::cancel, saving = state.saving)
 }
 
 private const val MILLIS_PER_DAY = 86_400_000L

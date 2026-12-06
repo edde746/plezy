@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -57,6 +59,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.presentation.browse.MediaMenu
 import com.edde746.plezy.presentation.browse.MenuEntry
@@ -66,6 +69,7 @@ import com.edde746.plezy.presentation.browse.MenuPrompt
 import com.edde746.plezy.presentation.browse.PickerState
 import com.edde746.plezy.presentation.trackers.WatchlistSourceOption
 import com.edde746.plezy.strings.T
+import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.components.BusyOverlay
 import com.edde746.plezy.ui.components.ButtonStyle
 import com.edde746.plezy.ui.components.ConfirmDialog
@@ -278,12 +282,16 @@ private fun OptionRows(prompt: MenuPrompt.Options, menu: MediaMenu, first: Focus
     }
 }
 
+/**
+ * The playlist or collection picker: "Create new", then the filter (ten or more loaded) and the rows, in an area of one
+ * height from the first frame (on TV the panel's rest), a spinner in it until the first page is in.
+ */
 @Composable
 private fun PickerPrompt(prompt: MenuPrompt.Picker, menu: MediaMenu) {
     val picker = prompt.picker
     val state by picker.state.collectAsState()
+    val tv = LocalWindowLayout.current.formFactor == FormFactor.TV
     val keyboard = rememberKeyboardOnSelect()
-    val filterFocus = remember { FocusRequester() }
     val createFocus = remember { FocusRequester() }
     val filter = remember { TextFieldState() }
     val list = rememberLazyListState()
@@ -294,54 +302,64 @@ private fun PickerPrompt(prompt: MenuPrompt.Picker, menu: MediaMenu) {
         snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index to list.layoutInfo.totalItemsCount }
             .collect { (last, total) -> if (last != null && last >= total - 3) picker.loadMore() }
     }
-    ModalOverlay(title = state.title, onDismiss = picker::cancel, initialFocus = if (state.showFilter) filterFocus else createFocus) {
-        if (state.showFilter) {
-            OutlinedTextField(
-                state = filter,
-                lineLimits = TextFieldLineLimits.SingleLine,
-                readOnly = keyboard.readOnly,
-                placeholder = { Text(state.searchHint) },
-                leadingIcon = { Icon(PlezyIcons.Search, contentDescription = null) },
-                shape = RoundedCornerShape(50),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(filterFocus)
-                    .then(keyboard.modifier)
-                    .onPreviewKeyEvent { event ->
-                        event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && focusManager.moveFocus(FocusDirection.Down)
-                    }
-                    .remoteLeavesField(filter)
-                    .layoutProbe("menu.picker.filter"),
+    ModalOverlay(title = state.title, onDismiss = picker::cancel, initialFocus = createFocus) {
+        Column(
+            Modifier.fillMaxWidth().weight(1f, fill = tv).then(if (tv) Modifier else Modifier.height(PICKER_LIST_HEIGHT)),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            SheetOption(
+                T.common.createNew,
+                onClick = picker::createNew,
+                modifier = Modifier.focusRequester(createFocus).layoutProbe("menu.picker.create"),
+                icon = PlezyIcons.Add,
+                choice = false,
             )
-        }
-        LazyColumn(Modifier.weight(1f, fill = false), state = list, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            item {
-                SheetOption(
-                    T.common.createNew,
-                    onClick = picker::createNew,
-                    modifier = Modifier.focusRequester(createFocus).layoutProbe("menu.picker.create"),
-                    icon = PlezyIcons.Add,
-                    choice = false,
-                )
+            if (state.firstPageLoading) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
+            } else {
+                if (state.showFilter) {
+                    OutlinedTextField(
+                        state = filter,
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        readOnly = keyboard.readOnly,
+                        placeholder = { Text(state.searchHint) },
+                        leadingIcon = { Icon(PlezyIcons.Search, contentDescription = null) },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp)
+                            .then(keyboard.modifier)
+                            .onPreviewKeyEvent { event ->
+                                event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && focusManager.moveFocus(FocusDirection.Down)
+                            }
+                            .remoteLeavesField(filter)
+                            .layoutProbe("menu.picker.filter"),
+                    )
+                }
+                LazyColumn(Modifier.weight(1f, fill = false), state = list, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    itemsIndexed(state.rows, key = { _, row -> row.id }) { _, row ->
+                        SheetOption(
+                            row.title,
+                            onClick = { if (row.enabled) picker.pick(row.id) },
+                            modifier = Modifier.alpha(if (row.enabled) 1f else 0.4f).layoutProbe("menu.picker.${row.id}"),
+                            detail = row.subtitle,
+                            icon = row.icon.vector,
+                            choice = false,
+                            contentLabel = true,
+                        )
+                    }
+                    item { PickerStatus(state, picker::retry) }
+                }
             }
-            itemsIndexed(state.rows, key = { _, row -> row.id }) { _, row ->
-                SheetOption(
-                    row.title,
-                    onClick = { if (row.enabled) picker.pick(row.id) },
-                    modifier = Modifier.alpha(if (row.enabled) 1f else 0.4f).layoutProbe("menu.picker.${row.id}"),
-                    detail = row.subtitle,
-                    icon = row.icon.vector,
-                    choice = false,
-                    contentLabel = true,
-                )
-            }
-            item { PickerStatus(state, picker::retry) }
         }
         OverlayActions {
             PlezyButton(T.common.cancel, picker::cancel, Modifier.layoutProbe("menu.picker.cancel"), style = ButtonStyle.TEXT)
         }
     }
 }
+
+/** The picker's area off TV: "Create new" and about five rows. */
+private val PICKER_LIST_HEIGHT = 340.dp
 
 @Composable
 private fun PickerStatus(state: PickerState, retry: () -> Unit) {

@@ -105,6 +105,9 @@ data class PickerState(
     val emptyMessage: String,
 ) {
     val empty: Boolean get() = rows.isEmpty() && !loading && !hasMore && error == null
+
+    /** Nothing is in yet: the first page is still loading (a spinner where the rows go). */
+    val firstPageLoading: Boolean get() = rows.isEmpty() && filter.isEmpty() && hasMore && error == null
 }
 
 /** What a [ContainerPicker] answered. */

@@ -112,8 +112,8 @@ struct PlexMatchScreen: View {
     }
 }
 
-/// Quick Tag of an item's menu (`MetadataEditing.open`): a blocking spinner while it loads or saves, the Label sheet
-/// between; `onDone` once it is over.
+/// Quick Tag of an item's menu (`MetadataEditing.open`): the Label sheet, loading its tags in place; a blocking spinner
+/// while it saves; `onDone` once it is over.
 struct QuickTagView: View {
     let store: QuickTagStore
     let onDone: () -> Void
@@ -128,12 +128,12 @@ struct QuickTagView: View {
     var body: some View {
         let state = state.state
         ZStack {
-            if state.busy {
+            if state.saving {
                 Color.black.opacity(0.3).ignoresSafeArea()
                 ProgressView().largeSpinner().accessibilityIdentifier("metadata.quickTag.busy")
             }
         }
-        .appSheet(item: state.tags, onDismiss: store.cancel) { tags in
+        .appSheet(item: state.saving ? nil : state.tags, onDismiss: store.cancel) { tags in
             TagEditSheet(store: tags, onSave: store.save, onCancel: store.cancel)
         }
         .onChange(of: state.done) { if state.done { onDone() } }

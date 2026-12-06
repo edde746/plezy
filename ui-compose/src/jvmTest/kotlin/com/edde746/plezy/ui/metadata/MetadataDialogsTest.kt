@@ -30,15 +30,17 @@ import com.edde746.plezy.presentation.metadata.TagEditStore
 import com.edde746.plezy.ui.TvFrame
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.theme.PlezyTheme
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The metadata dialogs on a phone: the tag dialog keeps its buttons whole above the keyboard while suggestion chips
- * show, and the release date's picker shows its whole week. On TV the date's panel opens on Save, shown whole, and
+ * The metadata dialogs on a phone: the tag dialog keeps its size and place as its tags load and its buttons whole above
+ * the keyboard while suggestion chips show, and the release date's picker shows its whole week. On TV the date's panel opens on Save, shown whole, and
  * the remote moves its months by whole pages: Up from the buttons stays in the shown month.
  */
 @OptIn(ExperimentalTestApi::class, ExperimentalFoundationApi::class)
@@ -55,6 +57,25 @@ class MetadataDialogsTest {
                 val button = onNode(hasText(label) and hasClickAction()).getUnclippedBoundsInRoot()
                 assertTrue(button.height >= 40.dp, "$label is ${button.height} high")
             }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun theTagDialogKeepsItsSizeAndPlaceAsItsTagsLoad() = runComposeUiTest {
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        try {
+            val suggestions = CompletableDeferred<List<String>>()
+            val store = TagEditStore("Label", listOf("Kids", "Family"), { suggestions.await() }, scope)
+            phone(411.dp, 800.dp) { TagEditDialog(store, onSave = {}, onCancel = {}) }
+            waitForIdle()
+            val before = listOf(onNode(hasText("Label")).getUnclippedBoundsInRoot(), onNode(hasText("Save") and hasClickAction()).getUnclippedBoundsInRoot())
+            suggestions.complete((1..12).map { "Suggested tag $it" })
+            waitUntil(timeoutMillis = 5_000) { onAllNodes(hasText("Suggested tag 12")).fetchSemanticsNodes().isNotEmpty() }
+            onNode(hasText("Family")).assertExists()
+            val after = listOf(onNode(hasText("Label")).getUnclippedBoundsInRoot(), onNode(hasText("Save") and hasClickAction()).getUnclippedBoundsInRoot())
+            assertEquals(before, after, "the title and Save moved as the tags loaded")
         } finally {
             scope.cancel()
         }

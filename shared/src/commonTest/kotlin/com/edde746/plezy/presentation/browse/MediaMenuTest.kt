@@ -1851,6 +1851,30 @@ class MediaMenuTest {
     }
 
     @Test
+    fun thePickerWaitsOnlyForItsFirstPage() = runTest {
+        val firstPage = CompletableDeferred<Unit>()
+        var failing = false
+        val rows = (1..150).map { PickerRow("r$it", "List $it", null, MenuIcon.PLAYLIST) }
+        val picker = ContainerPicker("Pick", "Search", "None", { start, size ->
+            if (start == 0) firstPage.await()
+            if (failing) throw IllegalStateException("offline")
+            LibraryPage(rows.drop(start).take(size), rows.size, start)
+        }, foreground())
+        runCurrent()
+        assertTrue(picker.state.value.firstPageLoading)
+
+        firstPage.complete(Unit)
+        runCurrent()
+        assertFalse(picker.state.value.firstPageLoading)
+        // A filter matching nothing, its pages loading on: the list is in, not waiting.
+        failing = true
+        picker.filter("nothing")
+        assertFalse(picker.state.value.firstPageLoading)
+        runCurrent()
+        assertFalse(picker.state.value.firstPageLoading)
+    }
+
+    @Test
     fun aCollectionAddFindsTheLibraryThroughTheShowThenAddsToOneOrCreatesIt() = runTest {
         val server = plex()
         admins += server.serverId

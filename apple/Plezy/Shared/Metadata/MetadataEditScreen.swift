@@ -335,7 +335,11 @@ struct TagEditSheet: View {
                             .accessibilityIdentifier("metadata.tags.add")
                     }
                 }
-                if !state.suggestions.isEmpty {
+                if state.loading {
+                    Section {
+                        ProgressView().frame(maxWidth: .infinity).accessibilityIdentifier("metadata.tags.loading")
+                    }
+                } else if !state.suggestions.isEmpty {
                     Section {
                         SideScroll {
                             HStack(spacing: 8) {
@@ -361,7 +365,7 @@ struct TagEditSheet: View {
                         #endif
                     }
                 }
-                if !state.tags.isEmpty {
+                if !state.loading && !state.tags.isEmpty {
                     Section {
                         ForEach(Array(state.tags.enumerated()), id: \.offset) { index, tag in
                             Button {
