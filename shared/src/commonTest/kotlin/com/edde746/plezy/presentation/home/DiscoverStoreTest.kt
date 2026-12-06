@@ -18,6 +18,7 @@ import com.edde746.plezy.model.SpecialsOrdering
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.browse.MediaActions
 import com.edde746.plezy.presentation.browse.MediaMenu
+import com.edde746.plezy.presentation.browse.WATCH
 import com.edde746.plezy.presentation.navigation.PlezyNavigator
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.servers.DataAggregationService
@@ -53,6 +54,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -158,6 +160,9 @@ private class Fixture(val test: TestScope, profileId: String? = "profile-a", wit
     var playing = false
     var globalHubs: () -> Boolean = { true }
     val store: DiscoverStore
+
+    /** The item menu of the Home [HomeStoreTest] builds over this store, once built. */
+    lateinit var menu: MediaMenu
 
     init {
         if (withServer) online.register(server.backend)
@@ -1171,20 +1176,55 @@ class HomeStoreTest {
         assertEquals(1, f.server.hubCalls)
     }
 
+    @Test
+    fun markingAMergedRowWatchedMarksEveryCopyAndTheRowLeavesWithoutComingBack() = runTest {
+        val f = Fixture(this)
+        val second = f.add("server_2")
+        // The same film in progress on two servers: one row, standing for both copies.
+        fun film(serverId: String) = item("film", serverId, MediaKind.MOVIE, title = "Film", guid = "plex://movie/film", viewOffsetMs = 10_000, durationMs = 100_000)
+        val watched = mutableSetOf<String>()
+        f.server.onDeck = { listOfNotNull(film("server_1").takeIf { "server_1" !in watched }, item("ep-1")) }
+        second.onDeck = { listOfNotNull(film("server_2").takeIf { "server_2" !in watched }) }
+        val clients = FakeWatchClients()
+        for (server in listOf(f.server, second)) {
+            server.backend.markWatchedHandler = { watched += server.backend.serverId.value }
+            clients.register(server.backend)
+        }
+        f.store.load().await()
+        val home = home(f, clients = clients)
+        runCurrent()
+        val row = f.state.onDeck.first()
+        assertEquals(listOf("film", "ep-1"), f.onDeckIds)
+        assertEquals(setOf("server_1", "server_2"), f.store.continueWatchingCopiesOf(row).map { it.serverId }.toSet())
+        val shown = mutableListOf<List<String>>()
+        backgroundScope.launch { f.store.state.collect { state -> shown += state.onDeck.map { it.globalKey } } }
+        runCurrent()
+        shown.clear()
+
+        home.menu(HomeStore.CONTINUE_WATCHING_ID, row.globalKey)
+        runCurrent()
+        f.menu.select(WATCH)
+        runCurrent()
+
+        assertEquals(setOf("server_1", "server_2"), watched)
+        // The film leaves once and no copy of it comes back; the card after it keeps its own identity.
+        assertEquals(listOf(listOf("server_1:ep-1")), shown.distinct())
+    }
+
     /**
      * Home over [f]'s Discover with [libraries]' shortcuts, a shortcut's tap to [selectLibrary], the cards under
-     * [watchState]'s overlay; its cards' actions go unused here.
+     * [watchState]'s overlay; its menu marks through [clients] and tells [f]'s watch-state events.
      */
     private fun TestScope.home(
         f: Fixture,
         libraries: Flow<List<LibraryShortcutUi>> = flowOf(emptyList()),
         selectLibrary: (String) -> Unit = {},
         watchState: WatchStateStore? = null,
+        clients: FakeWatchClients = FakeWatchClients(),
     ): HomeStore {
         val navigator = PlezyNavigator(Route.Home)
-        val clients = FakeWatchClients()
         val offlineMode = ToggleOfflineMode()
-        val notifier = WatchStateNotifier()
+        val notifier = f.watchStates
         val trackers = RecordingTrackers()
         val sync = OfflineWatchSyncService(
             InMemoryOfflineWatchQueue(), FakeOfflineWatchDownloads(), clients, notifier, trackers,
@@ -1216,7 +1256,9 @@ class HomeStoreTest {
             play = {},
             launchQueue = { throw AssertionError("no queue launch expected") },
             scope = backgroundScope,
+            continueWatchingCopiesOf = f.store::continueWatchingCopiesOf,
         )
+        f.menu = menu
         val actions = MediaActions(
             navigator,
             MutableStateFlow(ContinueWatchingAction.PLAY),

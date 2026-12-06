@@ -100,6 +100,8 @@ class MediaMenu(
     private val savedVersion: (suspend (MediaItem) -> Int?)? = null,
     /** The quality Play plays at. */
     private val currentQuality: (suspend () -> TranscodeQualityPreset)? = null,
+    /** The copies merged into a Continue Watching row (empty: the row stands alone), which its watched mark marks too. */
+    private val continueWatchingCopiesOf: (MediaItem) -> List<MediaItem> = { emptyList() },
 ) {
     private val mutableMenu = MutableStateFlow<ItemMenu?>(null)
     private val mutablePrompt = MutableStateFlow<MenuPrompt?>(null)
@@ -551,7 +553,7 @@ class MediaMenu(
         when (id) {
             PLAY_FROM_BEGINNING -> play(PlayRequest.Item(serverIdOf(item.serverId), item.id, item.copy(viewOffsetMs = 0), startPosition = Duration.ZERO))
             PLAY_TRAILER -> opened.playTrailer?.invoke()
-            WATCH, UNWATCH -> setWatched(item, id == WATCH)
+            WATCH, UNWATCH -> setWatched(item, id == WATCH, if (place.continueWatching) continueWatchingCopiesOf(item) else emptyList())
             REMOVE_FROM_CONTINUE_WATCHING -> {
                 watchActions.removeFromContinueWatching(item)
                 show(T.messages.removedFromContinueWatching)
@@ -571,8 +573,9 @@ class MediaMenu(
         }
     }
 
-    private suspend fun setWatched(item: MediaItem, watched: Boolean) {
-        val text = when (watchActions.setWatched(item, watched)) {
+    /** Marks [item] and, from a Continue Watching row, the [copies] it merged: the row leaves for good. */
+    private suspend fun setWatched(item: MediaItem, watched: Boolean, copies: List<MediaItem>) {
+        val text = when (watchActions.setWatched(item, watched, copies = copies)) {
             WatchMarkOutcome.QUEUED_OFFLINE -> if (watched) T.messages.markedAsWatchedOffline else T.messages.markedAsUnwatchedOffline
             WatchMarkOutcome.MARKED -> if (watched) T.messages.markedAsWatched else T.messages.markedAsUnwatched
             WatchMarkOutcome.SKIPPED -> return show(T.messages.errorLoading(error = T.errors.reasonUnreachable), isError = true)

@@ -15,6 +15,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
@@ -91,6 +92,28 @@ class WatchActionsTest {
 
         assertEquals(WatchMarkOutcome.SKIPPED, actions.setWatched(movie, watched = true))
         assertEquals(WatchMarkOutcome.SKIPPED, actions.setWatched(movie.copy(serverId = null), watched = true, offline = true))
+    }
+
+    @Test
+    fun copiesAreMarkedBeforeAnyEventAndAFailedCopyStaysAsItWas() = runTest {
+        val actions = actions()
+        val client = RecordingBackend("srv", BackendKind.PLEX)
+        val other = RecordingBackend("other", BackendKind.JELLYFIN)
+        val broken = RecordingBackend("broken", BackendKind.EMBY)
+        broken.markWatchedHandler = { error("down") }
+        listOf(client, other, broken).forEach(clients::register)
+        // Each event with the copies the other server had marked when it went out.
+        val events = mutableListOf<Pair<String, List<String>>>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { notifier.events.collect { events += it.globalKey to other.watched.toList() } }
+        runCurrent()
+        val copies = listOf(movie, movie.copy(id = "7", serverId = "other"), movie.copy(id = "9", serverId = "broken"), movie.copy(serverId = "gone"))
+
+        assertEquals(WatchMarkOutcome.MARKED, actions.setWatched(movie, watched = true, copies = copies))
+        runCurrent()
+
+        assertEquals(listOf("42"), client.watched)
+        assertEquals(listOf("srv:42" to listOf("7"), "other:7" to listOf("7")), events)
+        assertEquals(listOf("42" to true), trackers.marks)
     }
 
     @Test
