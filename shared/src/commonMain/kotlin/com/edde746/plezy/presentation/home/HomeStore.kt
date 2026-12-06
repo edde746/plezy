@@ -11,7 +11,6 @@ import com.edde746.plezy.presentation.browse.MenuPlace
 import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.browse.MediaActions
 import com.edde746.plezy.presentation.layout.CardShape
-import com.edde746.plezy.presentation.browse.isMixedHub
 import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.browse.toHubUi
 import com.edde746.plezy.presentation.layout.hubShape
@@ -197,9 +196,14 @@ class HomeStore(
         )
     }
 
+    /**
+     * Continue Watching is a mixed row whatever it holds now: with episode thumbnails every card is wide (movies and shows
+     * in their wide art), so the row has its loading shelf's shape ([HomeUiState.loadingShape]) and keeps it as its kinds
+     * change.
+     */
     private fun continueWatchingRow(onDeck: List<MediaItem>, more: Boolean, options: CardOptions): HubUi? {
         if (onDeck.isEmpty()) return null
-        val mixed = options.copy(mixedHub = isMixedHub(onDeck, options.episodePosterMode))
+        val mixed = options.copy(mixedHub = true)
         val cards = onDeck.map { it.toCardUi(client(it), mixed) }
         return HubUi(
             id = CONTINUE_WATCHING_ID,

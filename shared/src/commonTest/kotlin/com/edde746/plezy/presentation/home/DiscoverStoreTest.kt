@@ -19,6 +19,7 @@ import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.browse.MediaActions
 import com.edde746.plezy.presentation.browse.MediaMenu
 import com.edde746.plezy.presentation.browse.WATCH
+import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.navigation.PlezyNavigator
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.servers.DataAggregationService
@@ -589,6 +590,25 @@ class DiscoverStoreTest {
     }
 
     @Test
+    fun withoutAProfileNoServersKeepsLoadingUntilOneComesOnline() = runTest {
+        val f = Fixture(this, profileId = null, withServer = false)
+
+        f.store.load().await()
+        assertTrue(f.state.isLoading)
+        assertNull(f.state.error)
+
+        f.online.register(f.server.backend)
+        f.server.onDeck = { listOf(item("a")) }
+        f.server.hubs = { listOf(hub("hub-1")) }
+        f.store.syncToOnlineServers(setOf(ServerId("server_1")))
+
+        assertEquals(listOf("a"), f.onDeckIds)
+        assertEquals(listOf("hub-1"), f.hubIds)
+        assertFalse(f.state.isLoading)
+        assertNull(f.state.error)
+    }
+
+    @Test
     fun nothingIsFetchedWhileTheProfileBinderRuns() = runTest {
         val f = Fixture(this)
         f.binding = true
@@ -1112,6 +1132,21 @@ class DiscoverStoreTest {
 }
 
 class HomeStoreTest {
+    @Test
+    fun continueWatchingOfMoviesAloneHasItsLoadingShelfsShape() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { listOf(item("film", kind = MediaKind.MOVIE)) }
+        f.store.load().await()
+        val home = home(f)
+        runCurrent()
+
+        val state = home.state.value
+        val row = assertNotNull(state.continueWatching)
+        assertEquals(CardShape.WIDE, state.loadingShape)
+        assertEquals(state.loadingShape, row.shape)
+        assertEquals(listOf(CardShape.WIDE), row.items.map { it.shape })
+    }
+
     @Test
     fun refreshingHoldsWithTheRowsShownUntilTheRefreshLandsOrFails() = runTest {
         val f = Fixture(this)

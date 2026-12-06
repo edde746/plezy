@@ -154,20 +154,19 @@ class AppServersTest {
         app.close()
     }
 
-    /** No profile once the start settles (a first run, a sign-out): Home says it could not load, with Retry, rather than load forever. */
+    /**
+     * No profile once the start settles (a sign-in on its way to its profile): Home stays loading, with no error, for the
+     * profile's store to take over.
+     */
     @Test
-    fun homeWithoutAProfileShowsItsErrorOnceTheStartSettles() = runTest {
+    fun homeWithoutAProfileStaysLoadingOnceTheStartSettles() = runTest {
         val app = AppSession(testGraph(), FakeAppPlatform())
         val home = assertNotNull(app.home(Route.Home))
         app.profiles.bindState.first { !it.unsettled }
         runCurrent()
         assertNull(app.profiles.active.value)
-        assertEquals(LoadState.ERROR, home.state.value.load)
-        assertEquals(T.errors.unableToLoad(T.discover.title), home.state.value.error)
-
-        home.retry()
-        runCurrent()
-        assertEquals(LoadState.ERROR, home.state.value.load)
+        assertEquals(LoadState.LOADING, home.state.value.load)
+        assertNull(home.state.value.error)
         app.close()
     }
 

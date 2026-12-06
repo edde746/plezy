@@ -1211,8 +1211,8 @@ class AppSession(
         }
         scope.launch {
             // The store loads once the first bind settles, and again after each later bind: before, the servers may still
-            // answer as no profile or the previous one. Without a profile it loads too: no server answers, and Home shows
-            // the error with Retry rather than load forever.
+            // answer as no profile or the previous one. Without a profile it stays loading (no server can answer yet) until
+            // the profile's store replaces it or a server comes online.
             combine(mutableDiscover, profiles.bindState.map { !it.unsettled }.distinctUntilChanged()) { store, settled -> store to settled }
                 .collect { (store, settled) -> if (settled) store.load() }
         }

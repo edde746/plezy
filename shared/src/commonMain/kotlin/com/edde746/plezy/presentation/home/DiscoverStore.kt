@@ -420,6 +420,10 @@ class DiscoverStore(
             if (servers.visibleOnlineClients.isEmpty()) {
                 // No server signed in or reachable yet is a normal state, not a failure worth a stack trace.
                 Log.i(TAG) { "Home has no servers to load" }
+                // Without a profile (the launch before the stored one binds, a sign-in before its profile exists) no
+                // server can answer yet: Home stays loading until the profile's own store takes over. A profile whose
+                // servers are all unreachable shows the error with Retry.
+                if (profileId == null && previousOnDeck.isEmpty() && previousHubs.isEmpty()) return
                 fail(T.errors.unableToLoad(T.discover.title))
                 return
             }
