@@ -311,16 +311,24 @@ struct LoadingShelf: View {
     }
 }
 
-/// `rows` shelves whose items are on their way (`LoadingShelf`), headings' bars over blank cards. Nothing in them takes
-/// focus.
+/// Shelves whose items are on their way (`LoadingShelf`), one of each of `shapes` (`rows` posters), headings' bars
+/// over blank cards. Nothing in them takes focus.
 struct LoadingShelves: View {
-    var rows = 3
+    var shapes: [CardShape_]
+
+    init(rows: Int = 3) {
+        shapes = Array(repeating: .poster, count: rows)
+    }
+
+    init(shapes: [CardShape_]) {
+        self.shapes = shapes
+    }
 
     @Environment(\.dimens) private var dimens
 
     var body: some View {
         VStack(alignment: .leading, spacing: dimens.sectionSpacing) {
-            ForEach(0..<rows, id: \.self) { _ in LoadingShelf() }
+            ForEach(Array(shapes.enumerated()), id: \.offset) { LoadingShelf(shape: $0.element) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(T.shared.common.loading)

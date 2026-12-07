@@ -1221,13 +1221,13 @@ class HomeStoreTest {
     @Test
     fun libraryShortcutsFollowTheLibrariesAndOpenTheOneShown() = runTest {
         val f = Fixture(this)
-        val libraries = MutableStateFlow(listOf(LibraryShortcutUi("server_1:movies", "Movies", null, MediaKind.MOVIE)))
+        val libraries = MutableStateFlow(listOf(LibraryShortcutUi("server_1:movies", "Movies", null, MediaKind.MOVIE, BackendKind.PLEX)))
         val opened = mutableListOf<String>()
-        val home = home(f, libraries, opened::add)
+        val home = home(f, libraries, selectLibrary = opened::add)
         runCurrent()
         assertEquals(listOf("Movies"), home.state.value.libraries.map { it.title })
 
-        libraries.value = libraries.value + LibraryShortcutUi("server_1:shows", "Shows", null, MediaKind.MOVIE)
+        libraries.value = libraries.value + LibraryShortcutUi("server_1:shows", "Shows", null, MediaKind.MOVIE, BackendKind.PLEX)
         runCurrent()
         assertEquals(listOf("Movies", "Shows"), home.state.value.libraries.map { it.title })
 
@@ -1235,6 +1235,47 @@ class HomeStoreTest {
         home.openLibrary("server_1:gone")
         assertEquals(listOf("server_1:shows"), opened)
     }
+
+    @Test
+    fun hubLoadingShelvesTakeTheJellyfinRowsShapesOnceTheChipRowIsWhole() = runTest {
+        val f = Fixture(this)
+        val gate = CompletableDeferred<Unit>()
+        f.server.hubGate = gate
+        val settled = MutableStateFlow(false)
+        val libraries = flowOf(
+            listOf(
+                shortcut("videos", MediaKind.CLIP),
+                shortcut("playlists", MediaKind.PLAYLIST),
+                shortcut("music", MediaKind.ARTIST),
+                shortcut("movies", MediaKind.MOVIE),
+            ),
+        )
+        val home = home(f, libraries, settled = settled)
+        f.store.load()
+        runCurrent()
+        assertTrue(home.state.value.hubsLoading)
+        assertEquals(List(3) { CardShape.POSTER }, home.state.value.loadingHubs)
+
+        settled.value = true
+        runCurrent()
+        assertEquals(listOf(CardShape.WIDE, CardShape.SQUARE, CardShape.POSTER), home.state.value.loadingHubs)
+        gate.complete(Unit)
+    }
+
+    @Test
+    fun hubLoadingShelvesStayPostersFromTheFirstPlexLibrary() {
+        val shapes = homeLoadingShelves(
+            listOf(
+                shortcut("videos", MediaKind.CLIP),
+                shortcut("plex", MediaKind.MOVIE, BackendKind.PLEX),
+                shortcut("emby", MediaKind.CLIP, BackendKind.EMBY),
+            ),
+        )
+        assertEquals(listOf(CardShape.WIDE, CardShape.POSTER, CardShape.POSTER), shapes)
+    }
+
+    private fun shortcut(id: String, kind: MediaKind, backend: BackendKind = BackendKind.JELLYFIN) =
+        LibraryShortcutUi("server_1:$id", id, null, kind, backend)
 
     @Test
     fun aHubCardShowsItsItemWatchedOnceMarkedWithoutAReload() = runTest {
@@ -1303,6 +1344,7 @@ class HomeStoreTest {
     private fun TestScope.home(
         f: Fixture,
         libraries: Flow<List<LibraryShortcutUi>> = flowOf(emptyList()),
+        settled: Flow<Boolean> = flowOf(true),
         selectLibrary: (String) -> Unit = {},
         watchState: WatchStateStore? = null,
         clients: FakeWatchClients = FakeWatchClients(),
@@ -1357,7 +1399,7 @@ class HomeStoreTest {
         )
         return HomeStore(
             MutableStateFlow(f.store), { null }, MutableStateFlow(CardOptions()), MutableStateFlow(false), watchState, actions, navigator,
-            libraries, flowOf(true), selectLibrary, f.scope,
+            libraries, settled, selectLibrary, f.scope,
         )
     }
 }

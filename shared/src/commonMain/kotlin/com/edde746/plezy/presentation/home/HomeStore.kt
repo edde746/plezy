@@ -3,6 +3,7 @@ package com.edde746.plezy.presentation.home
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaHub
+import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.presentation.browse.CardOptions
@@ -17,6 +18,7 @@ import com.edde746.plezy.presentation.layout.hubShape
 import com.edde746.plezy.presentation.navigation.PlezyNavigator
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
+import com.edde746.plezy.servers.DEFAULT_HUB_LIBRARY_KINDS
 import com.edde746.plezy.servers.WatchStateStore
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.model.EpisodePosterMode
@@ -48,6 +50,8 @@ import kotlinx.coroutines.launch
  *   settings (wide with episode thumbnails), so the row keeps its height as the cards arrive.
  * @param shortcutsSettled the chip row is whole ([shortcutsSettled]): the profile's servers have bound, each online one
  *   has answered for its libraries and said whether it has Live TV, so the row shows at once rather than change in steps.
+ * @param loadingHubs the shapes of the hubs' loading shelves while [hubsLoading], one per shelf: posters until the chip
+ *   row is whole, then the shapes of the rows to come where the libraries tell them ([homeLoadingShelves]).
  */
 data class HomeUiState(
     val load: LoadState,
@@ -59,9 +63,35 @@ data class HomeUiState(
     val libraries: List<LibraryShortcutUi> = emptyList(),
     val loadingShape: CardShape = CardShape.POSTER,
     val shortcutsSettled: Boolean = true,
+    val loadingHubs: List<CardShape> = GENERIC_LOADING_SHELVES,
 ) {
     /** Every row in order: Continue Watching, then the hubs. */
     val rows: List<HubUi> get() = listOfNotNull(continueWatching) + hubs
+}
+
+/** The hubs' loading shelves before anything is known of the rows to come. */
+private val GENERIC_LOADING_SHELVES = List(3) { CardShape.POSTER }
+
+/**
+ * The shapes of Home's loading shelves under the chips once its [libraries] (the visible ones, in the hubs' order) are
+ * known: a Jellyfin or Emby library of a kind Home lists has one row there, its Recently Added (Latest Albums for music),
+ * whose shape its kind decides: wide for home and music videos, square for music, a poster for movies and shows. A Plex
+ * library's rows are its server's hubs, as many as it sends, so from the first Plex library on the shelves stay posters.
+ */
+fun homeLoadingShelves(libraries: List<LibraryShortcutUi>): List<CardShape> {
+    val known = libraries.asSequence()
+        .takeWhile { it.backend.usesMediaBrowserApi }
+        .filter { it.kind in DEFAULT_HUB_LIBRARY_KINDS }
+        .map {
+            when (it.kind) {
+                MediaKind.CLIP -> CardShape.WIDE
+                MediaKind.ARTIST -> CardShape.SQUARE
+                else -> CardShape.POSTER
+            }
+        }
+        .take(GENERIC_LOADING_SHELVES.size)
+        .toList()
+    return known + GENERIC_LOADING_SHELVES.drop(known.size)
 }
 
 /**
@@ -108,7 +138,12 @@ class HomeStore(
         mutableMessage,
         combine(libraries, shortcutsSettled, ::Pair),
     ) { data, options, serverName, message, (shortcuts, settled) ->
-        uiState(data, options, serverName).copy(message = message, libraries = shortcuts, shortcutsSettled = settled)
+        uiState(data, options, serverName).copy(
+            message = message,
+            libraries = shortcuts,
+            shortcutsSettled = settled,
+            loadingHubs = if (settled) homeLoadingShelves(shortcuts) else GENERIC_LOADING_SHELVES,
+        )
     }.stateIn(scope, SharingStarted.Eagerly, uiState(DiscoverState(), cardOptions.value, showServerName.value).copy(shortcutsSettled = false))
 
     init {

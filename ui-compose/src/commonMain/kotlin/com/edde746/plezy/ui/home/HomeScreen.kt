@@ -292,7 +292,7 @@ internal fun HomeContent(
                             itemsIndexed(hubs, key = { _, hub -> hub.id }, contentType = { _, _ -> SHELF }) { index, hub ->
                                 shelf(hub, keys.size - hubs.size + index)
                             }
-                            if (state.hubsLoading) items(LOADING_SHELVES, contentType = { LOADING }) { LoadingShelf("") }
+                            if (state.hubsLoading) items(state.loadingHubs, contentType = { LOADING }) { LoadingShelf("", shape = it) }
                         }
                     }
                 }
@@ -577,7 +577,6 @@ private const val SHORTCUTS = "shortcuts"
 private const val SHELF = "shelf"
 private const val LOADING = "loading"
 private const val STATE = "state"
-private const val LOADING_SHELVES = 3
 
 /** How long focus rests on a card before its backdrop comes. */
 internal const val BACKDROP_SETTLE_MS = 350L

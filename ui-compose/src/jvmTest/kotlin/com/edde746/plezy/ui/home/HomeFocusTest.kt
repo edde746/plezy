@@ -23,6 +23,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.edde746.plezy.image.Artwork
+import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.browse.HubUi
@@ -434,9 +435,9 @@ class HomeFocusTest {
         const val DOWNLOADS = "Downloads"
         const val VIEW_ALL = "View All"
         val LIBRARIES = listOf(
-            LibraryShortcutUi("a/movies", "Movies", "Server A", MediaKind.MOVIE),
-            LibraryShortcutUi("a/shows", "Shows", null, MediaKind.SHOW),
-            LibraryShortcutUi("b/movies", "Movies", "Server B", MediaKind.MOVIE),
+            LibraryShortcutUi("a/movies", "Movies", "Server A", MediaKind.MOVIE, BackendKind.PLEX),
+            LibraryShortcutUi("a/shows", "Shows", null, MediaKind.SHOW, BackendKind.PLEX),
+            LibraryShortcutUi("b/movies", "Movies", "Server B", MediaKind.MOVIE, BackendKind.PLEX),
         )
 
         fun continueWatchingOf(vararg cards: MediaCardUi) =

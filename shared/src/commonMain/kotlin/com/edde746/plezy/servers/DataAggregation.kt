@@ -44,6 +44,9 @@ private const val TAG = "DataAggregation"
 /** Libraries one home layout fetches hubs for at once. */
 private const val LIBRARY_HUB_CONCURRENCY = 3
 
+/** The kinds of library whose rows a per-library home layout fetches. */
+internal val DEFAULT_HUB_LIBRARY_KINDS = setOf(MediaKind.MOVIE, MediaKind.SHOW, MediaKind.CLIP, MediaKind.ARTIST)
+
 /** The servers aggregation and push channels fan out over. */
 interface OnlineServers {
     /** Online clients visible to the active profile, in the profile's server order. */
@@ -728,7 +731,6 @@ class DataAggregationService(
 
     private companion object {
         val WHITESPACE = Regex("\\s+")
-        val DEFAULT_HUB_LIBRARY_KINDS = setOf(MediaKind.MOVIE, MediaKind.SHOW, MediaKind.CLIP, MediaKind.ARTIST)
     }
 }
 
