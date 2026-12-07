@@ -3,6 +3,9 @@ import PlezyKit
 #if os(macOS)
 import AppKit
 #endif
+#if os(tvOS)
+import Combine
+#endif
 
 /// Items' and playlists' menus (`MediaMenu`, `AppSession.mediaActions.menu`) mirrored for SwiftUI: the open menu, its
 /// action's question or sheet, and the action's message.
@@ -297,13 +300,26 @@ private struct MediaMenuHost: ViewModifier {
     /// (iOS drops it: Delete's question, asked as the server's answer on the permission closed the progress sheet, once
     /// never came), so what follows it waits until the sheet has gone.
     @State private var busySheet = false
+    #if os(tvOS)
+    /// A system menu holds focus (`FocusRestore.inSystemMenu`): the context menu an entry was picked from, closing.
+    @State private var systemMenuFocused = false
+    #endif
 
     func body(content: Content) -> some View {
         let menu = model.menu
         let current = presenting ? model.prompt.map { onEnum(of: $0) } : nil
         let busy: MenuPromptBusy? = if case .busy(let busy) = current { busy } else { nil }
-        let waiting = Self.waits(self.presenting ? model.prompt : nil)
-        let presenting = self.presenting && (waiting || !busySheet)
+        #if os(tvOS)
+        // Work picked from a context menu waits for the menu to have gone before its progress sheet comes up: work done
+        // by then (a version list fetched as the menu closes) shows its question at once, not a progress sheet that
+        // comes up only to go again, the question waiting for it to go.
+        let held = systemMenuFocused
+        #else
+        let held = false
+        #endif
+        let pending = Self.waits(self.presenting ? model.prompt : nil)
+        let waiting = pending && !held
+        let presenting = self.presenting && !(pending && held) && (waiting || !busySheet)
         let prompt = presenting && !waiting ? current : nil
         #if os(tvOS)
         let options: MenuPromptOptions? = if case .options(let options) = prompt { options } else { nil }
@@ -376,6 +392,13 @@ private struct MediaMenuHost: ViewModifier {
                 ProgressView().largeSpinner().onAppear { busySheet = true }
             }
             .task { await model.observe() }
+            #if os(tvOS)
+            .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.didUpdateNotification)) { notification in
+                let context = notification.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext
+                let inMenu = FocusRestore.inSystemMenu(context?.nextFocusedItem)
+                if inMenu != systemMenuFocused { systemMenuFocused = inMenu }
+            }
+            #endif
     }
 
     /// `prompt` waits in the progress sheet: a play queue loading, or options still being fetched, which the system's

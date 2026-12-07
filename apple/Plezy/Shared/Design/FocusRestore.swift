@@ -44,6 +44,17 @@ enum FocusRestore {
         }
         return false
     }
+
+    /// `item` is in a system menu: a context menu (a held Select's), open or closing after a pick, which holds focus
+    /// until it has gone.
+    static func inSystemMenu(_ item: (any UIFocusItem)?) -> Bool {
+        var node: (any UIFocusEnvironment)? = item
+        while let current = node {
+            if String(describing: type(of: current)).hasPrefix("_UIContextMenu") { return true }
+            node = current.parentFocusEnvironment
+        }
+        return false
+    }
     #endif
 
     /// Whether a cover (the profile picker over the session's screens) is up: a restore asked for `afterCover` waits
