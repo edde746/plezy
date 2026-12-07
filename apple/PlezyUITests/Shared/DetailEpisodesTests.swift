@@ -99,6 +99,21 @@ final class DetailEpisodesTests: PlezyUITestCase {
         shot("season chip after an episode marked watched")
     }
 
+    /// Signed in as the server's admin, an episode row's menu offers Edit..., which opens the episode's editor.
+    func testEpisodeMenuEditOpensTheEditor() {
+        openMaestroShow(as: Self.server)
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'detail.episode.' AND NOT (identifier ENDSWITH '.menu')")).firstMatch
+        if !row.exists(within: 30) { fail("the show lists no episode") }
+        openMenu(on: row)
+        let edit = require("menu.edit_metadata", timeout: 10, "the episode's menu offers Edit...")
+        shotOfMenu("episode menu with edit")
+        tap(edit)
+        require("metadata.edit.save", timeout: 30, "the editor that the episode's Edit... opens")
+        require("metadata.field.title", timeout: 30, "the episode's title in its editor")
+        shot("episode editor")
+    }
+
     /// Launches signed in as `server` and opens Maestro Show: on the Mac from the Shows grid, typing nothing
     /// (`LibrarySteps.openCard`: Search's typing leaves later right clicks reaching no item), elsewhere from Search.
     private func openMaestroShow(as server: String) {

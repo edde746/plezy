@@ -6,21 +6,36 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.HttpSend
 import io.ktor.client.plugins.plugin
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsBytes
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Url
 import io.ktor.http.headersOf
+import io.ktor.http.takeFrom
 import io.ktor.util.AttributeKey
 import kotlinx.io.IOException
 
 /**
  * The session's HTTP client: with `--dev-plex fixture`, plex.tv answered from recorded responses (a new PIN that is
  * never claimed, so the sign-in waits on its code; `expired`: one plex.tv no longer knows, so it expires as it is
- * first checked) and every other host refused; otherwise the product's. While the session holds the device offline
- * (`offline=true`, [holdDevOffline]) every request fails as it does without a network.
+ * first checked) and every other host refused; with `--dev-plex <server url>`, plex.tv answered by an account that owns
+ * the Plex Media Server at that URL (its PIN claimed at its first check) and every other host reached as the product
+ * reaches it; otherwise the product's. While the session holds the device offline (`offline=true`, [holdDevOffline])
+ * every request fails as it does without a network.
  */
 fun DevLaunch.httpClient(appVersion: String): HttpClient {
-    val client = plex?.let(::recordedPlexTv) ?: PlezyHttpClient.create(appVersion)
+    val client = when (val plex = plex) {
+        null -> PlezyHttpClient.create(appVersion)
+        is DevPlex.Owner -> ownerPlexTv(plex.serverUrl, appVersion)
+        else -> recordedPlexTv(plex)
+    }
     client.plugin(HttpSend).intercept { request ->
         if (client.attributes.getOrNull(HELD_OFFLINE) == true) throw IOException("${request.url.host}: no network (held offline)")
         execute(request)
@@ -35,8 +50,25 @@ internal fun HttpClient.holdDevOffline(held: Boolean) {
 
 private val HELD_OFFLINE = AttributeKey<Boolean>("DevHeldOffline")
 
-/** `--dev-plex <fixture|expired>`: where plex.tv's answers come from, and whether its PINs expire. */
-enum class DevPlex { FIXTURE, EXPIRED }
+/**
+ * `--dev-plex <fixture|expired|server url>`: where plex.tv's answers come from, whether its PINs expire, or the Plex
+ * Media Server its account owns ([Owner]: a server that takes requests without a token, as an unclaimed one on the
+ * local network does).
+ */
+sealed interface DevPlex {
+    data object Fixture : DevPlex
+    data object Expired : DevPlex
+    data class Owner(val serverUrl: String) : DevPlex
+
+    companion object {
+        fun parse(value: String): DevPlex = when {
+            value == "fixture" -> Fixture
+            value == "expired" -> Expired
+            value.startsWith("http://") || value.startsWith("https://") -> Owner(value.trimEnd('/'))
+            else -> throw IllegalArgumentException("needs fixture, expired or a server's http(s) URL, got '$value'")
+        }
+    }
+}
 
 private fun recordedPlexTv(plex: DevPlex): HttpClient = HttpClient(MockEngine) {
     engine {
@@ -47,7 +79,7 @@ private fun recordedPlexTv(plex: DevPlex): HttpClient = HttpClient(MockEngine) {
                 request.url.host != "plex.tv" -> respond("", HttpStatusCode.ServiceUnavailable)
                 request.method == HttpMethod.Post && path == "/api/v2/pins" ->
                     respond(if (request.url.parameters["strong"] == "true") PIN_CREATED else SHORT_PIN_CREATED, HttpStatusCode.Created, json)
-                plex == DevPlex.EXPIRED -> respond("", HttpStatusCode.NotFound)
+                plex == DevPlex.Expired -> respond("", HttpStatusCode.NotFound)
                 request.method == HttpMethod.Get && path == "/api/v2/pins/$PIN_ID" -> respond(PIN_WAITING, HttpStatusCode.OK, json)
                 request.method == HttpMethod.Get && path == "/api/v2/pins/$SHORT_PIN_ID" -> respond(SHORT_PIN_CREATED, HttpStatusCode.OK, json)
                 else -> respond("", HttpStatusCode.NotFound)
@@ -55,6 +87,68 @@ private fun recordedPlexTv(plex: DevPlex): HttpClient = HttpClient(MockEngine) {
         }
     }
 }
+
+/**
+ * plex.tv as the account that owns the server at [serverUrl] answers it: a PIN claimed at its first check, the account,
+ * its Plex Home of one admin and its one server (named and identified as the server says, at that URL). Other plex.tv
+ * hosts (Discover, the watchlist) answer nothing; every other request goes out through the product's client.
+ */
+private fun ownerPlexTv(serverUrl: String, appVersion: String): HttpClient {
+    val product = PlezyHttpClient.create(appVersion)
+    return HttpClient(MockEngine) {
+        engine {
+            addHandler { request ->
+                val json = headersOf(HttpHeaders.ContentType, "application/json")
+                val host = request.url.host
+                val path = request.url.encodedPath
+                when {
+                    host != "plex.tv" && host != "clients.plex.tv" && !host.endsWith(".plex.tv") -> {
+                        val response = product.request {
+                            url.takeFrom(request.url)
+                            method = request.method
+                            headers.appendAll(request.headers)
+                            setBody(request.body)
+                        }
+                        val kept = Headers.build {
+                            appendAll(response.headers)
+                            remove(HttpHeaders.ContentEncoding)
+                            remove(HttpHeaders.ContentLength)
+                            remove(HttpHeaders.TransferEncoding)
+                        }
+                        respond(response.bodyAsBytes(), response.status, kept)
+                    }
+                    host != "plex.tv" && host != "clients.plex.tv" -> respond("", HttpStatusCode.NotFound)
+                    request.method == HttpMethod.Post && path == "/api/v2/pins" ->
+                        respond(if (request.url.parameters["strong"] == "true") PIN_CREATED else SHORT_PIN_CREATED, HttpStatusCode.Created, json)
+                    request.method == HttpMethod.Get && path.startsWith("/api/v2/pins/") ->
+                        respond("""{"id":${path.substringAfterLast('/')},"code":"OWNER","authToken":"$OWNER_TOKEN"}""", HttpStatusCode.OK, json)
+                    request.method == HttpMethod.Get && path == "/api/v2/user" -> respond(OWNER_USER, HttpStatusCode.OK, json)
+                    request.method == HttpMethod.Get && path == "/api/v2/home/users" ->
+                        respond("""{"id":1,"users":[$OWNER_USER]}""", HttpStatusCode.OK, json)
+                    request.method == HttpMethod.Get && path == "/api/v2/user/profile" -> respond("{}", HttpStatusCode.OK, json)
+                    request.method == HttpMethod.Post && path.startsWith("/api/v2/home/users/") && path.endsWith("/switch") ->
+                        respond(OWNER_USER, HttpStatusCode.OK, json)
+                    request.method == HttpMethod.Get && path == "/api/v2/resources" -> {
+                        val identity = product.get("$serverUrl/identity") { header(HttpHeaders.Accept, "application/json") }.bodyAsText()
+                        val machine = Regex("\"machineIdentifier\"\\s*:\\s*\"([^\"]+)\"").find(identity)?.groupValues?.get(1)
+                            ?: error("$serverUrl/identity names no machineIdentifier: $identity")
+                        val url = Url(serverUrl)
+                        val resource = """{"name":"Owned Plex","product":"Plex Media Server","provides":"server","clientIdentifier":"$machine",""" +
+                            """"accessToken":"$OWNER_TOKEN","owned":true,"connections":[{"protocol":"${url.protocol.name}","address":"${url.host}",""" +
+                            """"port":${url.port},"uri":"$serverUrl","local":true,"relay":false,"IPv6":false}]}"""
+                        respond("[$resource]", HttpStatusCode.OK, json)
+                    }
+                    else -> respond("", HttpStatusCode.NotFound)
+                }
+            }
+        }
+    }
+}
+
+private const val OWNER_TOKEN = "dev-plex-owner-token"
+private const val OWNER_USER =
+    """{"id":1,"uuid":"dev-plex-owner","username":"owner","title":"owner","email":"owner@example.invalid","thumb":"",""" +
+        """"authToken":"$OWNER_TOKEN","admin":true,"restricted":false,"protected":false,"hasPassword":false}"""
 
 private const val PIN_ID = 2_103_465_201
 private const val SHORT_PIN_ID = 1_013_914_539

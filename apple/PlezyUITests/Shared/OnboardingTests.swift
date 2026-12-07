@@ -38,6 +38,38 @@ final class OnboardingTests: PlezyUITestCase {
         shot("home hubs")
     }
 
+    #if os(iOS)
+    /// Signed in through Plex's QR code as the account that owns the test Plex server (`--dev-plex <server url>`), an
+    /// episode row's menu on Maestro Show's page offers Edit..., which opens the episode's editor.
+    func testPlexEpisodeMenuEditOpensTheEditor() {
+        launchDev(arguments: ["--dev-entry", "boot", "--dev-plex", "http://192.168.0.15:32400"])
+        let qr = require("signin.qr", timeout: 60, "the sign-in's Show QR Code")
+        if !waitUntil(20, { qr.isEnabled }) { fail("Show QR Code stays disabled") }
+        activate("signin.qr", "Show QR Code")
+        require("home.screen", timeout: 60, "Home after the Plex sign-in")
+        element("nav.search").tap()
+        let field = requireSearchField()
+        field.tap()
+        field.typeText("Maestro Show")
+        let result = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", "Maestro Show")).firstMatch
+        if !result.exists(within: 30) { fail("typing Maestro Show lists no Maestro Show") }
+        _ = waitUntil(5) { result.isHittable }
+        result.tap()
+        require("detail.title", timeout: 30, "Maestro Show's title")
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'detail.episode.' AND NOT (identifier ENDSWITH '.menu')")).firstMatch
+        if !row.exists(within: 30) { fail("the show lists no episode") }
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).press(forDuration: 1.0)
+        let edit = require("menu.edit_metadata", timeout: 10, "the episode's menu offers Edit...")
+        shot("plex episode menu")
+        edit.tap()
+        require("metadata.edit.save", timeout: 30, "the editor that the episode's Edit... opens")
+        require("metadata.field.title", timeout: 30, "the episode's title in its editor")
+        shot("plex episode editor")
+    }
+    #endif
+
     /// Add server's LAN search ending (with nothing found on the Mac, whose app has no Local Network access here; with
     /// the test server elsewhere) moves nothing: Find server stays where it was while the search ran, and the search's
     /// section keeps its line (its result, or "No results found").

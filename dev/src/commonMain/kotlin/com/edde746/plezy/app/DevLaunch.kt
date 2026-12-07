@@ -89,7 +89,10 @@ class DevLaunch private constructor(
      * profile picker when asked); `main` (the default) starts on the main screen.
      */
     val entry: DevEntry,
-    /** `--dev-plex fixture|expired`: plex.tv answered from recorded responses ([httpClient]); the real plex.tv without it. */
+    /**
+     * `--dev-plex fixture|expired|<server url>`: plex.tv answered from recorded responses, or by an account owning the
+     * Plex Media Server at that URL ([httpClient]); the real plex.tv without it.
+     */
     val plex: DevPlex?,
     /**
      * `--dev-music-url <url>[,<url>…]`, repeatable: the music session plays these streams (http(s) or file URLs) as one
@@ -238,7 +241,7 @@ class DevLaunch private constructor(
                     PLAY -> play = read(name, value(), DevPlay::parse)
                     TRACKERS -> trackers = read(name, value(), ::httpUrl)
                     ENTRY -> entry = read(name, value()) { v -> oneOf(DevEntry.entries, v) }
-                    PLEX -> plex = read(name, value()) { v -> oneOf(DevPlex.entries, v) }
+                    PLEX -> plex = read(name, value(), DevPlex::parse)
                     MUSIC_URL -> musicUrls = musicUrls + read(name, value(), ::streamUrls)
                     OPEN_MUSIC -> openMusic = read(name, value(), DevOpenMusic::parse)
                     OPEN_SHOW_SCHEDULE -> openShowSchedule = value().replace('_', ' ').trim().ifEmpty { throw IllegalArgumentException("$name needs a show's title") }
