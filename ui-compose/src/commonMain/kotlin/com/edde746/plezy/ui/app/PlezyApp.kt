@@ -269,9 +269,10 @@ internal fun scaledDensity(density: Density, scale: Double): Density =
  * The running app. While the sign-in or the required profile picker holds the shown stack ([accountGate]) it is that
  * alone, the account shell ([AccountShell]), outside the navigation chrome and without a cross-fade. Otherwise the
  * navigation frame over the shell's destinations ([AppSession.shell]) with the running profile's avatar at the foot of
- * the rail and the TV column ([ProfileButton]), and the shown destination's back stack of [app] in the navigation
- * container, each screen drawn by its route ([RouteContent]); over the screen a line while the device is offline or a
- * server refuses the account ([OfflineLine], [AuthLine]).
+ * the rail and the TV column ([ProfileButton]) or at the end of a phone's bar, which carries the offline mark and
+ * offers Reconnect while the device is offline, and the shown destination's back stack of [app] in the navigation
+ * container, each screen drawn by its route ([RouteContent]); over the screen a line while a server refuses the
+ * account ([AuthLine]).
  *
  * Every screen but the player paints the theme background; the player stays transparent, so the platform's video
  * surface under the window content shows through. Back pops the stack; at a destination's root it goes through the
@@ -348,7 +349,7 @@ private fun ChromeContent(app: AppSession) {
         afterFirstFrame(app.graph, platform)
     }
     val menuAnchor = remember { MenuAnchor() }
-    // Every screen's saved state, held here, above the navigation display, which an offline switch makes anew.
+    // Every screen's saved state, held here, above the navigation display.
     val screenStates = rememberScreenStates(navigator)
     // A card's title and season links open their detail through the navigator; artwork timers run only while visible.
     val openRoute = remember(navigator) { { route: Route -> navigator.navigate(route) } }
@@ -385,31 +386,21 @@ private fun ChromeContent(app: AppSession) {
                 }
             },
             atRoot = backStack.size == 1,
-            footer = { expanded, selected -> ProfileButton(app, shell.offline, expanded, selected) },
+            footer = { expanded, selected -> ProfileButton(app, expanded, selected) },
             barProfile = BarProfile(
                 name = profile?.name ?: T.profiles.sectionTitle,
                 avatar = { size ->
                     if (profile != null) ProfileAvatar(profile.name, profile.avatarUrl, size, locked = false) else Icon(PlezyIcons.AccountCircle, contentDescription = null, Modifier.size(size))
                 },
+                offline = shell.offline,
                 menu = { held, open, onDismiss -> ProfileMenu(app, open, onDismiss, held, app.shell::select) },
             ),
         ) {
-            val lined = screen != Route.Player && screen != Route.NowPlaying
-            val offlineLine = lined && shell.offline
-            val authLine = banner?.takeIf { lined && !shell.offline }
-            // A destination switch that comes with the offline line (going offline, back online) replaces the screen in
-            // the frame the line comes or goes. The navigation display moves to a stack it is given only from its next
-            // frame on, so such a switch gets a display made anew on the new stack: the screen leaving never shows under
-            // the line coming, or moved by the one going. The screens keep their saved state, held outside it
-            // ([screenStates]).
-            val shownLine = remember { ShownLine(shell.offline, backStack) }
-            val lineSwaps = if (shell.offline != shownLine.offline && backStack != shownLine.backStack) shownLine.swaps + 1 else shownLine.swaps
-            SideEffect { shownLine.shown(shell.offline, backStack, lineSwaps) }
+            val authLine = banner?.takeIf { screen != Route.Player && screen != Route.NowPlaying && !shell.offline }
             Column(Modifier.fillMaxSize()) {
-                if (offlineLine) OfflineLine(reconnect.reconnecting, app.reconnect::reconnect, Modifier.padding(top = statusBarOverlap))
                 authLine?.let { AuthLine(it, app::signInAgain, Modifier.padding(top = statusBarOverlap)) }
-                // Under a line the screen starts below the status bar.
-                CompositionLocalProvider(LocalStatusBarOverlap provides if (offlineLine || authLine != null) null else LocalStatusBarOverlap.current) {
+                // Under the line the screen starts below the status bar.
+                CompositionLocalProvider(LocalStatusBarOverlap provides if (authLine != null) null else LocalStatusBarOverlap.current) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 // A pushed screen is drawn over the one under it, a popped one over the one it returns to. TV boxes animate
                 // that one layer (the pushed screen fades in, the popped one fades out); elsewhere the two cross-fade. The
@@ -419,7 +410,6 @@ private fun ChromeContent(app: AppSession) {
                 val atOnce: AnimatedContentTransitionScope<Scene<Route>>.() -> Boolean = {
                     still || besideList && swapsSettingsPane(initialState.routes(), targetState.routes())
                 }
-                key(lineSwaps) {
                 NavDisplay(
                     backStack = layout.screens,
                     modifier = Modifier.fillMaxSize(),
@@ -464,7 +454,6 @@ private fun ChromeContent(app: AppSession) {
                         }
                     },
                 )
-                }
             }
                 }
             }
@@ -548,21 +537,6 @@ private const val ScreenRoute = "plezy.route"
 
 /** The stack a scene draws, bottom to top. */
 private fun Scene<Route>.routes(): List<Route> = (previousEntries + entries).map { it.metadata.getValue(ScreenRoute) as Route }
-
-/**
- * Whether the shown chrome is offline and the stack it shows, as last composed, and the destination switches the
- * offline line's coming or going has brought ([swaps]), each of which makes the navigation display anew.
- */
-private class ShownLine(var offline: Boolean, var backStack: List<Route>) {
-    var swaps = 0
-        private set
-
-    fun shown(offline: Boolean, backStack: List<Route>, swaps: Int) {
-        this.offline = offline
-        this.backStack = backStack
-        this.swaps = swaps
-    }
-}
 
 /**
  * Each screen's saved state (what it keeps with `rememberSaveable`: its scroll position, its focus memory), kept while
