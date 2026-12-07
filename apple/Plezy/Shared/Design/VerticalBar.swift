@@ -34,7 +34,9 @@ extension View {
     }
 
     /// Sets `verticalBarEdge` for everything below from the window's traits (`UITraitCollection.verticalBarEdge`: set
-    /// where the system places the bar, whether or not a presentation turns it off), kept as they change (a fold).
+    /// where the system places the bar), kept as they change (a fold). The window's own, which a presentation that turns
+    /// the bar off leaves alone: the splash and the sign-in turn it off at the window's root (`verticalBarDisabled`), whose
+    /// views' traits then lose the edge until the system has put the bar back, a few frames after the shell's first.
     @ViewBuilder
     func verticalBarEnvironment() -> some View {
         #if os(iOS)
@@ -100,7 +102,8 @@ private struct VerticalBarEnvironment: ViewModifier {
     }
 }
 
-/// Reports the side the system places the vertical bar at in the window it is in, nil where it places none.
+/// Reports the side the system places the vertical bar at in the window it is in, nil where it places none: the window's
+/// trait, not the view's, which is unset under a root that turns the bar off.
 @available(iOS 27.1, *)
 private struct VerticalBarEdge: UIViewRepresentable {
     @Binding var edge: HorizontalEdge?
@@ -115,26 +118,35 @@ private struct VerticalBarEdge: UIViewRepresentable {
     final class EdgeView: UIView {
         var report: ((HorizontalEdge?) -> Void)?
         private var reported: HorizontalEdge??
+        /// The window watched for its traits' changes.
+        private var watched: (window: UIWindow, registration: any UITraitChangeRegistration)?
 
         override init(frame: CGRect) {
             super.init(frame: frame)
             isUserInteractionEnabled = false
-            registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (view: EdgeView, _: UITraitCollection) in
-                view.update()
-            }
         }
 
         required init?(coder: NSCoder) { nil }
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            if let watched, watched.window !== window {
+                watched.window.unregisterForTraitChanges(watched.registration)
+                self.watched = nil
+            }
+            if let window, watched == nil {
+                let registration = window.registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) {
+                    [weak self] (_: UIWindow, _: UITraitCollection) in self?.update()
+                }
+                watched = (window, registration)
+            }
             update()
         }
 
         func update() {
-            guard window != nil else { return }
+            guard let window else { return }
             // The trait's sides are the layout direction's, as SwiftUI's are.
-            let edge: HorizontalEdge? = switch traitCollection.verticalBarEdge {
+            let edge: HorizontalEdge? = switch window.traitCollection.verticalBarEdge {
             case .leading: .leading
             case .trailing: .trailing
             default: nil
