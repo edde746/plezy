@@ -551,6 +551,8 @@ private struct HeaderForms<Content: View>: View {
 /// Every form at once (`ViewThatFits` in `ViewThatFits`, a level per rank) made the forms anew whenever the row changed:
 /// on iPad (iOS 27.0) 4 to 8 s of the main thread as Libraries first showed and each time a library opened from the
 /// sidebar, on the Mac 100 to 300 ms. The forms' widths only shrink rank by rank, so the steps never go back and forth.
+/// Each width is kept under its form's index (`FormFit`): a measure lands an update after it is taken, so one can land
+/// after a step, and then must not pass for the width of the form shown since.
 /// `width` is the row's frame as laid out (`HeaderRow`'s), not a width it is placed in: SwiftUI places a view in other
 /// sizes too, to find its alignment guides, and a choice made on those went back and forth for good. Not hidden while
 /// the width is unknown (its first frame, which a row too narrow for its first form shows cut short): the Mac's
@@ -561,14 +563,14 @@ private struct LineForms<Content: View>: View {
 
     /// The form shown: an index of `HeaderRank.lineForms`, or their count for the compact form.
     @State private var shown = 0
-    /// The shown form's own width and the next wider one's, as last measured.
-    @State private var needs = FormNeeds()
+    /// The forms' own widths as last measured, by index: the shown one's and the next wider one's.
+    @State private var needs: [Int: CGFloat] = [:]
 
     var body: some View {
-        FormFit(need: $needs.shown) { form(shown) }
+        FormFit(form: shown, needs: $needs) { form(shown) }
             .background(alignment: .topLeading) {
                 if shown > 0 {
-                    FormFit(need: $needs.wider) { form(shown - 1) }
+                    FormFit(form: shown - 1, needs: $needs) { form(shown - 1) }
                         .fixedSize()
                         .hidden()
                         .accessibilityHidden(true)
@@ -588,32 +590,27 @@ private struct LineForms<Content: View>: View {
     /// One step to the narrower form while the shown one doesn't fit, else to the wider one where that fits.
     private func step() {
         guard let width else { return }
-        if let need = needs.shown, need > width + 0.5, shown < HeaderRank.lineForms.count {
+        if let need = needs[shown], need > width + 0.5, shown < HeaderRank.lineForms.count {
             shown += 1
-            needs = FormNeeds(shown: nil, wider: need)
-        } else if shown > 0, let wider = needs.wider, wider <= width + 0.5 {
+            needs = [shown - 1: need]
+        } else if shown > 0, let wider = needs[shown - 1], wider <= width + 0.5 {
             shown -= 1
-            needs = FormNeeds(shown: wider, wider: nil)
+            needs = [shown: wider]
         }
     }
-}
-
-/// The own widths `LineForms` chooses by: the shown form's and the next wider one's, nil until measured.
-private struct FormNeeds: Equatable {
-    var shown: CGFloat?
-    var wider: CGFloat?
 }
 
 /// What `LineForms` steps on: the row's width and its forms' widths.
 private struct FormStep: Equatable {
     let width: CGFloat?
-    let needs: FormNeeds
+    let needs: [Int: CGFloat]
 }
 
-/// Its one view at the size it is given, its own width in `need` (after the update under way: SwiftUI's state changes
-/// in the next one).
+/// Its one view at the size it is given, its own width in `needs` under its `form` (after the update under way:
+/// SwiftUI's state changes in the next one).
 private struct FormFit: Layout {
-    let need: Binding<CGFloat?>
+    let form: Int
+    let needs: Binding<[Int: CGFloat]>
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         subviews.first?.sizeThatFits(proposal) ?? .zero
@@ -622,10 +619,10 @@ private struct FormFit: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard let view = subviews.first else { return }
         let own = view.sizeThatFits(.unspecified).width
-        if own != need.wrappedValue {
-            let need = need
+        if own != needs.wrappedValue[form] {
+            let needs = needs, form = form
             Task { @MainActor in
-                if need.wrappedValue != own { need.wrappedValue = own }
+                if needs.wrappedValue[form] != own { needs.wrappedValue[form] = own }
             }
         }
         view.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
