@@ -5,7 +5,8 @@ import PlezyKit
 /// The sidebar (the Mac; iPad before iOS 18): the destinations, then Libraries' libraries (the visible ones, under their
 /// servers' names where the list groups them by server (`railSections`), then a collapsed Hidden libraries group, which
 /// a click on its title opens or closes as one on its chevron does; a library shows Libraries with it selected), and at
-/// its bottom the offline or refused-account line and the running profile (`ProfileHeader`), whose menu holds Settings:
+/// its bottom the refused-account line and the running profile (`ProfileHeader`), whose menu holds Settings (and
+/// Reconnect while offline, its avatar marked):
 /// the list has no Settings row, and the profile shows selected while Settings shows. The libraries stand for
 /// Libraries, which has no row of its own; Downloads has its row among the destinations where the device keeps them,
 /// offline alone. The selected row is the one the screen on top
@@ -228,10 +229,11 @@ struct SidebarBarProfile: View {
 #endif
 
 /// The running profile's avatar and name at the sidebar's foot (iPad, the Mac): a menu in the store's order, as the
-/// bar's and the rail's, one list: Settings, the other profiles (a lock where a PIN guards one), Manage profiles and
-/// Log out (`UserMenuStore`'s `leadingActions`, `profiles`, `trailingActions`); off while a switch runs.
-/// Identifiers `nav.profile`, its entries `nav.profile.<i>`, `nav.profile.<manage|settings|logout>`. As a `row` (the
-/// Mac's sidebar) it reaches across the sidebar, padded as a row is, and the whole row opens the menu.
+/// bar's and the rail's, one list: Reconnect while offline (`OfflineMenuEntry`), Settings, the other profiles (a lock
+/// where a PIN guards one), Manage profiles and Log out (`UserMenuStore`'s `leadingActions`, `profiles`,
+/// `trailingActions`); off while a switch runs. Offline its avatar carries the offline mark (`offlineMark`) and it reads
+/// as offline. Identifiers `nav.profile`, its entries `nav.profile.<i>`, `nav.profile.<manage|settings|logout>`. As a
+/// `row` (the Mac's sidebar) it reaches across the sidebar, padded as a row is, and the whole row opens the menu.
 struct ProfileHeader: View {
     let app: AppModel
     var row = false
@@ -248,7 +250,9 @@ struct ProfileHeader: View {
         // The store's value itself: the sidebar a sign-in shows draws before this store's mirror has the profile.
         let state = app.userMenu.now
         let store = app.session.userMenu
+        let offline = app.shell.state.offline
         Menu {
+            OfflineMenuEntry(app: app)
             ForEach(state.leadingActions, id: \.self) { action(store, $0) }
             ForEach(Array(state.profiles.enumerated()), id: \.offset) { index, profile in
                 Button { store.switchTo(id: profile.id) } label: {
@@ -260,10 +264,10 @@ struct ProfileHeader: View {
         } label: {
             HStack(spacing: 10) {
                 if let active = state.active {
-                    ProfileAvatar(name: active.name, url: active.avatarUrl, size: avatarSide)
+                    ProfileAvatar(name: active.name, url: active.avatarUrl, size: avatarSide).offlineMark(offline, side: avatarSide)
                     Text(active.name).font(.headline).lineLimit(1)
                 } else {
-                    Image(systemName: "person.crop.circle.fill").font(.system(size: avatarSide - 2))
+                    Image(systemName: "person.crop.circle.fill").font(.system(size: avatarSide - 2)).offlineMark(offline, side: avatarSide)
                     Text(T.shared.profiles.sectionTitle).font(.headline).lineLimit(1)
                 }
             }
@@ -278,6 +282,7 @@ struct ProfileHeader: View {
         .menuIndicator(.hidden)
         .disabled(state.switching)
         .accessibilityLabel(state.active?.name ?? T.shared.profiles.sectionTitle)
+        .accessibilityValue(offline ? T.shared.downloads.syncRuleOffline : "")
         .accessibilityIdentifier("nav.profile")
     }
 
@@ -299,25 +304,55 @@ struct ProfileHeader: View {
     }
 }
 
-/// The line over the screens while the app is offline (Reconnect) or a server refuses the account (Sign in again for a
-/// rejected token; nothing to do for a refused account): its symbol in the error colour and its words in the text
-/// colour on the raised surface; nothing otherwise. Across the top of the screens on iPhone, iPad and Apple TV, at the
-/// sidebar's foot on the Mac (`compact`). Identifiers `offline.reconnect`, `app.authBanner.expired`, `.denied`,
-/// `.signIn`.
+/// A profile menu's first entry while the app is offline, apart from the entries after it: Reconnect, saying
+/// Reconnecting while it runs, with Offline under it; nothing online. No `Section` heading says Offline: it would drop
+/// the entry's identifier, `offline.reconnect`.
+struct OfflineMenuEntry: View {
+    let app: AppModel
+
+    var body: some View {
+        if app.shell.state.offline {
+            let reconnecting = app.reconnect.state.reconnecting
+            Button { app.session.reconnect.reconnect() } label: {
+                Label(reconnecting ? T.shared.watchTogether.reconnecting : T.shared.common.reconnect, systemImage: "arrow.clockwise")
+                Text(T.shared.downloads.syncRuleOffline)
+            }
+            .disabled(reconnecting)
+            .accessibilityIdentifier("offline.reconnect")
+            Divider()
+        }
+    }
+}
+
+extension View {
+    /// The offline mark on a profile's avatar `side` points wide while `offline`: the crossed cloud in a disc of the
+    /// background's colour over the avatar's lower trailing corner. Drawn over the avatar, it takes no room.
+    func offlineMark(_ offline: Bool, side: CGFloat) -> some View {
+        overlay(alignment: .bottomTrailing) {
+            if offline {
+                let mark = (side * 0.55).rounded()
+                Image(systemName: "icloud.slash")
+                    .font(.system(size: mark * 0.55, weight: .semibold))
+                    .foregroundStyle(Palette.onSurfaceVariant)
+                    .frame(width: mark, height: mark)
+                    .background(Circle().fill(Palette.background))
+                    .offset(x: mark * 0.2, y: mark * 0.2)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+/// The line over the screens while a server refuses the account (Sign in again for a rejected token; nothing to do for
+/// a refused account): its symbol in the error colour and its words in the text colour on the raised surface; nothing
+/// otherwise. Across the top of the screens on iPhone, iPad and Apple TV, at the sidebar's foot on the Mac (`compact`).
+/// Identifiers `app.authBanner.expired`, `.denied`, `.signIn`.
 struct ShellNoticeLine: View {
     let app: AppModel
     var compact = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if app.shell.state.offline {
-                let reconnecting = app.reconnect.state.reconnecting
-                row(systemImage: "icloud.slash", text: T.shared.downloads.syncRuleOffline, id: "shell.offline") {
-                    Button(T.shared.common.reconnect) { app.session.reconnect.reconnect() }
-                        .disabled(reconnecting)
-                        .accessibilityIdentifier("offline.reconnect")
-                }
-            }
             if let state = app.authErrorBanner.state {
                 if let expired = state.sessionExpired {
                     row(systemImage: "lock.fill", text: expired, id: "app.authBanner.expired") {

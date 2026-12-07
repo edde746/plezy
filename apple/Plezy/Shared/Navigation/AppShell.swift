@@ -24,11 +24,14 @@ import PlezyKit
 /// - Apple TV: the top tab bar.
 ///
 /// A stack with no top-level destination (the sign-in, the required profile picker, a `--dev-open` start on another
-/// screen) shows its screens without the chrome: the root switch between signing in and the running app. Offline, or
-/// while a server refuses the account, a line over the screens says so (`ShellNoticeLine`): on iOS across the top of
-/// each tab's stack, whose screens start under it (`tabScreen`). The shell's toasts show in the band at the foot of the
-/// screen on top (`ToastRelay`, `RouteStack`), clear of the tab bar, the mini-player and the cast or playback bar, and
-/// over the Mac's Now Playing in its own. The menus' destinations (`AppCommands`) go through the shell too. Music: Now
+/// screen) shows its screens without the chrome: the root switch between signing in and the running app. Offline, the
+/// running profile's item in the chrome carries the offline mark and its menu starts with Reconnect (iPhone's profile tab,
+/// the sidebars' `ProfileHeader`; Settings' profile row, which Apple TV and iPad's bar without a sidebar have alone);
+/// nothing over the screens moves. While a server refuses the account, a line over the screens says so
+/// (`ShellNoticeLine`): on iOS across the top of each tab's stack, whose screens start under it (`tabScreen`). The
+/// shell's toasts show in the band at the foot of the screen on top (`ToastRelay`, `RouteStack`), clear of the tab bar,
+/// the mini-player and the cast or playback bar, and over the Mac's Now Playing in its own. The menus' destinations
+/// (`AppCommands`) go through the shell too. Music: Now
 /// Playing is a full-screen cover while it is the top screen; on the Mac the full-window player over the window, with the playback
 /// bar and its side panel on the split view while music plays (`MacNowPlaying`). On Apple TV the remote's Play/Pause
 /// that no screen takes pauses the music or plays it again (`NowPlayingCenter.remotePlayPause`).
@@ -396,8 +399,9 @@ struct AppShell: View {
                 tabScreen(held.contains(shell.selected) ? shell.selected : first, shell: shell, screens: screens, tab: .profile)
                     .modifier(profileMenu(held, shell: shell))
                     .tabItem {
-                        profileTabLabel(selected: selection.wrappedValue == .profile)
+                        profileTabLabel(selected: selection.wrappedValue == .profile, offline: shell.offline)
                             .accessibilityLabel(T.shared.navigation.profileMenu(name: profileTitle))
+                            .accessibilityValue(shell.offline ? T.shared.downloads.syncRuleOffline : "")
                             .accessibilityIdentifier("nav.profile")
                     }
                     .tag(ShellTab.profile)
@@ -411,11 +415,13 @@ struct AppShell: View {
     private var profileTitle: String { app.userMenu.now.active?.name ?? T.shared.profiles.sectionTitle }
 
     /// The profile tab's label: the running profile's name over its avatar (`TabProfileAvatar`, ringed while
-    /// `selected`), the person symbol without a profile.
+    /// `selected`, the offline mark on it while `offline`), the person symbol without a profile.
     @ViewBuilder
-    private func profileTabLabel(selected: Bool) -> some View {
+    private func profileTabLabel(selected: Bool, offline: Bool) -> some View {
         if let active = app.userMenu.now.active,
-           let image = tabAvatar.image(name: active.name, url: active.avatarUrl, selected: selected, tint: Palette.primary, scale: displayScale) {
+           let image = tabAvatar.image(
+               name: active.name, url: active.avatarUrl, selected: selected, offline: offline, tint: Palette.primary, scale: displayScale
+           ) {
             Label {
                 Text(active.name)
             } icon: {
@@ -426,9 +432,10 @@ struct AppShell: View {
         }
     }
 
-    /// The profile menu on a tab's screen (`ProfileTabMenu`), one list: the destinations `held` but Settings (the shown
-    /// one checked; a pick shows it), Settings, the other profiles (a lock where a PIN guards one) with Manage profiles,
-    /// and Log out (`UserMenuStore`, which asks first). None while the bar has no profile tab.
+    /// The profile menu on a tab's screen (`ProfileTabMenu`), one list: Reconnect while offline (`OfflineMenuEntry`'s,
+    /// apart from the rest; identifier `offline.reconnect`), the destinations `held` but Settings (the shown one
+    /// checked; a pick shows it), Settings, the other profiles (a lock where a PIN guards one) with Manage profiles, and
+    /// Log out (`UserMenuStore`, which asks first). None while the bar has no profile tab.
     private func profileMenu(_ held: [TopLevelDestination], shell: ShellUiState) -> ProfileTabMenu {
         guard !held.isEmpty else { return ProfileTabMenu(menu: nil, title: profileTitle, request: profileMenuRequest) }
         let state = app.userMenu.state
@@ -452,9 +459,21 @@ struct AppShell: View {
                 store.switchTo(id: profile.id)
             }
         }
+        var offline: [UIMenuElement] = []
+        if shell.offline {
+            let reconnecting = app.reconnect.state.reconnecting
+            let reconnect = UIAction(
+                title: reconnecting ? T.shared.watchTogether.reconnecting : T.shared.common.reconnect,
+                subtitle: T.shared.downloads.syncRuleOffline,
+                image: UIImage(systemName: "arrow.clockwise"),
+                attributes: reconnecting ? .disabled : []
+            ) { _ in app.session.reconnect.reconnect() }
+            reconnect.accessibilityIdentifier = "offline.reconnect"
+            offline = [UIMenu(options: .displayInline, children: [reconnect])]
+        }
         // One list without dividers in the store's order (Settings, the profiles, Manage profiles, Log out): the menu
-        // is short.
-        let entries = destinations + state.leadingActions.map(entry) + profiles + state.trailingActions.map(entry)
+        // is short. Offline's Reconnect heads it, apart.
+        let entries: [UIMenuElement] = offline + destinations + state.leadingActions.map(entry) + profiles + state.trailingActions.map(entry)
         return ProfileTabMenu(menu: UIMenu(children: entries), title: profileTitle, request: profileMenuRequest)
     }
     #endif
@@ -512,10 +531,11 @@ struct AppShell: View {
                 Tab(value: ShellTab.profile) {
                     tabPage(held.contains(shell.selected) ? shell.selected : first, shell: shell, screens: screens, host: host, tab: .profile, held: held)
                 } label: {
-                    profileTabLabel(selected: selection.wrappedValue == .profile)
+                    profileTabLabel(selected: selection.wrappedValue == .profile, offline: shell.offline)
                 }
                 .accessibilityIdentifier("nav.profile")
                 .accessibilityLabel(Text(T.shared.navigation.profileMenu(name: profileTitle)))
+                .accessibilityValue(Text(shell.offline ? T.shared.downloads.syncRuleOffline : ""))
             }
             #endif
             if searchLast {
@@ -677,7 +697,7 @@ struct AppShell: View {
     /// kept stack while another is, its root alone before it first shows. In iPad's sidebar the highlighted row's tab
     /// (`host`, `highlightedTab`) shows the shown stack instead, and the shown destination's own tab its root meanwhile.
     /// Each tab keeps its screens while another shows. One `RouteStack` throughout: a stand-in replaced by the stack as
-    /// the tab showed took Apple TV's focus from the tab bar into the screen. On iOS the offline or refused-account line
+    /// the tab showed took Apple TV's focus from the tab bar into the screen. On iOS the refused-account line
     /// (`ShellNoticeLine`) goes above the stack, which starts under it, its navigation bar and its screens' header rows
     /// too: as an inset of the tab view (or of the stack) it drew over them (iPad's navigation bar kept its line under it).
     /// The shown tab's stack holds the shell's toasts.

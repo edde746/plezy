@@ -511,6 +511,83 @@ class PlezyUITestCase: XCTestCase {
     }
     #endif
 
+    /// The running profile's item reads as offline (its value), where its chrome shows it: iPhone's profile tab, the
+    /// sidebar's profile (iPad's while its sidebar shows, the Mac's).
+    var profileReadsOffline: Bool {
+        let profile = element("nav.profile")
+        return profile.exists && profile.value as? String == "Offline"
+    }
+
+    /// Holds the device offline (`offline=true`) and waits for the offline chrome: Home leaves it, and the running
+    /// profile's item, where it shows, reads as offline.
+    func goOffline() {
+        changeDevSetting("offline=true")
+        if !element("nav.home").waitForNonExistence(timeout: 30) { return fail("Home stays in the chrome offline") }
+        if element("nav.profile").exists, !waitUntil(10, { self.profileReadsOffline }) { fail("the profile's item doesn't read as offline") }
+    }
+
+    /// Lets the device back online and waits for the online chrome: Home back in it, the profile's item no longer
+    /// offline.
+    func goOnline() {
+        changeDevSetting("offline=false")
+        require("nav.home", timeout: 30, "Home in the chrome back online")
+        if !waitUntil(10, { !self.profileReadsOffline }) { fail("the profile's item still reads as offline back online") }
+    }
+
+    #if !os(tvOS)
+    /// Opens the running profile's menu: iPhone's profile tab; the sidebar's profile on the Mac, and on iPad, whose
+    /// sidebar shows for it where it is hidden. Returns true when it showed iPad's sidebar (`closeProfileSidebar`).
+    @discardableResult
+    func openProfileMenu() -> Bool {
+        #if os(macOS)
+        require("nav.profile", "the sidebar's profile").click()
+        // Lets the menu open.
+        sleep(1)
+        return false
+        #else
+        let profile = element("nav.profile")
+        let sidebar = UIDevice.current.userInterfaceIdiom == .pad && !(profile.exists && profile.isHittable)
+        if sidebar {
+            if !sidebarToggle.exists(within: 5) { fail("the tab bar's sidebar button") }
+            sidebarToggle.tap()
+        }
+        require("nav.profile", timeout: 10, "the running profile's item").tap()
+        return sidebar
+        #endif
+    }
+
+    #if os(iOS)
+    /// iPad's floating tab bar's button that shows its sidebar, and the sidebar's that hides it.
+    private var sidebarToggle: XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'sidebar'")).firstMatch
+    }
+    #endif
+
+    /// Hides iPad's sidebar again where `openProfileMenu` showed it (`shown`).
+    func closeProfileSidebar(_ shown: Bool) {
+        #if os(iOS)
+        if shown, sidebarToggle.exists(within: 5) { sidebarToggle.tap() }
+        #endif
+    }
+
+    /// Offline: picks Reconnect, the first entry of the running profile's menu (`openProfileMenu`), and waits until the
+    /// attempt ends, saying how it went (its message announced: the toast goes again in seconds).
+    func reconnectFromProfileMenu() {
+        let announcements = require("app.announcements", "the announcements probe")
+        let before = announcements.label
+        let sidebar = openProfileMenu()
+        #if os(macOS)
+        // AppKit's open menu isn't in the accessibility tree: its entry is picked by typing its title.
+        app.typeText("Reconnect")
+        app.typeKey(.return, modifierFlags: [])
+        #else
+        require("offline.reconnect", timeout: 5, "the profile menu's Reconnect").tap()
+        #endif
+        if !waitUntil(60, { announcements.label != before }) { fail("Reconnect says nothing of how it went") }
+        closeProfileSidebar(sidebar)
+    }
+    #endif
+
     #if os(iOS)
     /// Settings picked in the chrome: its tab, on iPhone the profile tab's menu's entry `label` (Settings' name in the
     /// language the app runs in).

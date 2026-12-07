@@ -7,9 +7,10 @@ import UIKit
 private let log = Logger(subsystem: "com.edde746.plezy", category: "artwork")
 
 /// The running profile's avatar as iPhone's profile tab shows it: its picture where it has one and it loaded, else its
-/// initial on its colour (`ProfileAvatar`). The tab bar draws a tab's image as a template in its tints; this one it
-/// draws as it is (`alwaysOriginal`). Selected, a ring in the bar's tint goes round it, as the selected tab's name takes
-/// the tint; the image keeps its size either way, so nothing in the bar moves.
+/// initial on its colour (`ProfileAvatar`), the offline mark on it while offline (`offlineMark`). The tab bar draws a
+/// tab's image as a template in its tints; this one it draws as it is (`alwaysOriginal`). Selected, a ring in the bar's
+/// tint goes round it, as the selected tab's name takes the tint; the image keeps its size either way, so nothing in
+/// the bar moves.
 @MainActor
 @Observable
 final class TabProfileAvatar {
@@ -36,19 +37,20 @@ final class TabProfileAvatar {
         }
     }
 
-    /// The tab's image for the profile `name` with its picture at `url`, ringed in `tint` while `selected`.
-    func image(name: String, url: String?, selected: Bool, tint: Color, scale: CGFloat) -> UIImage? {
+    /// The tab's image for the profile `name` with its picture at `url`, ringed in `tint` while `selected`, marked while
+    /// `offline`.
+    func image(name: String, url: String?, selected: Bool, offline: Bool, tint: Color, scale: CGFloat) -> UIImage? {
         let shown = picture.flatMap { $0.url == url ? $0.image : nil }
-        let key = "\(name)|\(shown.map { _ in url ?? "" } ?? "")|\(selected)|\(tint)|\(scale)"
+        let key = "\(name)|\(shown.map { _ in url ?? "" } ?? "")|\(selected)|\(offline)|\(tint)|\(scale)"
         if let made, made.key == key { return made.image }
-        let renderer = ImageRenderer(content: Self.drawing(name: name, picture: shown, ring: selected ? tint : nil))
+        let renderer = ImageRenderer(content: Self.drawing(name: name, picture: shown, ring: selected ? tint : nil, offline: offline))
         renderer.scale = scale
         guard let image = renderer.uiImage?.withRenderingMode(.alwaysOriginal) else { return nil }
         made = (key, image)
         return image
     }
 
-    private static func drawing(name: String, picture: UIImage?, ring: Color?) -> some View {
+    private static func drawing(name: String, picture: UIImage?, ring: Color?, offline: Bool) -> some View {
         ZStack {
             if let ring { Circle().strokeBorder(ring, lineWidth: 2) }
             ProfileAvatar(name: name, url: nil, size: avatarSide)
@@ -57,6 +59,7 @@ final class TabProfileAvatar {
                         Image(uiImage: picture).resizable().scaledToFill().clipShape(Circle())
                     }
                 }
+                .offlineMark(offline, side: avatarSide)
         }
         .frame(width: side, height: side)
     }

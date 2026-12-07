@@ -1404,7 +1404,7 @@ class AppSession(
         awaitEntry = ::awaitEntry,
     )
 
-    /** The offline strip's and rail's Reconnect. */
+    /** The profile menu's Reconnect. */
     val reconnect = ReconnectStore(servers.profiles, servers.manager, servers.store, scope)
 
     init {

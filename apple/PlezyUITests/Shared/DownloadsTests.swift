@@ -31,7 +31,7 @@ final class DownloadsTests: PlezyUITestCase {
     private let season = "Season 1"
 
     /// Waits for the Downloads screen; on the Mac brings its window to the front, which then takes the clicks, and shows
-    /// its sidebar where the window came back with it collapsed (the offline line sits at its foot).
+    /// its sidebar where the window came back with it collapsed (the running profile, offline's menu, sits at its foot).
     private func opened() {
         require("downloads.screen", timeout: 60, "the Downloads screen")
         #if os(macOS)
@@ -138,7 +138,7 @@ final class DownloadsTests: PlezyUITestCase {
         opened()
         XCTAssertFalse(element("nav.home").exists, "no Home offline")
         XCTAssertFalse(element("nav.libraries").exists, "no Libraries offline")
-        // Lets the offline line settle before the shot.
+        // Lets the offline chrome settle before the shot.
         Thread.sleep(forTimeInterval: 1)
         shot("downloads offline start")
     }
@@ -262,6 +262,7 @@ final class DownloadsTests: PlezyUITestCase {
         if !sheet.waitForNonExistence(timeout: 5) { fail("the filters sheet stays after closing") }
 
         goOffline()
+        reconnectFromProfileMenu()
         shot("downloads offline")
         show("TV Shows")
         require("downloads.items", "the TV Shows tab's episodes offline")
@@ -286,6 +287,7 @@ final class DownloadsTests: PlezyUITestCase {
         if !movieRow.exists(within: 180) { fail("no Manage row of \(movie) after 180 s") }
         if !waitUntil(300, every: 5, { offers(movieRow, "delete") }) { fail("\(movie) didn't complete within 300 s") }
         goOffline()
+        reconnectFromProfileMenu()
         show("Movies")
         let card = require("downloads.items", "the Movies tab's titles")
             .descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.'")).firstMatch
@@ -345,27 +347,6 @@ final class DownloadsTests: PlezyUITestCase {
             if Int(channels.max()!) - Int(channels.min()!) > 100 { colourful += 1 }
         }
         return Double(colourful) / Double(width * height)
-    }
-
-    /// Holds the device offline (`offline=true`) and waits until the app knows its server is gone: the offline chrome's
-    /// Reconnect, pressed, ends its attempt.
-    private func goOffline() {
-        changeDevSetting("offline=true")
-        let reconnect = require("offline.reconnect", timeout: 30, "the offline chrome's Reconnect")
-        _ = waitUntil(5) { reconnect.isHittable && reconnect.isEnabled }
-        press(reconnect)
-        let settled = NSPredicate(format: "enabled == true")
-        if XCTWaiter.wait(for: [expectation(for: settled, evaluatedWith: reconnect)], timeout: 60) != .completed {
-            fail("Reconnect still runs offline after 60 s")
-        }
-        // Lets the offline chrome finish settling after Reconnect before the screenshot or the next press.
-        Thread.sleep(forTimeInterval: 1)
-    }
-
-    /// Lets the device back online and waits for the online chrome.
-    private func goOnline() {
-        changeDevSetting("offline=false")
-        if !element("offline.reconnect").waitForNonExistence(timeout: 30) { fail("the offline chrome stays after going online") }
     }
 
     /// Taps `element` on touch, clicks it on the Mac.

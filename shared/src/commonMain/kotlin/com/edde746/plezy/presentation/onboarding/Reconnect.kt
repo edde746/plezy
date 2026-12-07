@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** The offline strip's and rail's Reconnect: [reconnecting] shows a spinner; [message] a snackbar to show once. */
+/** The profile menu's Reconnect: [reconnecting] while it runs; [message] a snackbar to show once. */
 data class ReconnectUiState(val reconnecting: Boolean = false, val message: String? = null)
 
 /**

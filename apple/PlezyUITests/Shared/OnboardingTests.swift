@@ -276,23 +276,17 @@ final class OnboardingTests: PlezyUITestCase {
         shot("add plex qr code")
     }
 
-    /// A device held offline offers Reconnect; pressing it tries, and says how that went. The session goes offline once
-    /// signed in: Home shows once the launch's user is signed in, its hubs once the profile is bound to the server, and
-    /// a sign-in held offline would end the launch.
+    /// A device held offline offers Reconnect in the running profile's menu; picking it tries, and says how that went.
+    /// The session goes offline once signed in: Home shows once the launch's user is signed in, its hubs once the
+    /// profile is bound to the server, and a sign-in held offline would end the launch.
     func testReconnect() {
         launchDev(arguments: Self.devServer)
         require("home.screen", timeout: 60, "Home")
         let hub = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.'")).firstMatch
         if !hub.exists(within: 60) { fail("Home shows none of the server's hubs") }
-        changeDevSetting("offline=true")
-        let reconnect = require("offline.reconnect", timeout: 60, "Reconnect while offline")
+        goOffline()
         shot("offline")
-        reconnect.tap()
-        let message = element("shell.reconnect.message")
-        let spinner = app.activityIndicators.firstMatch
-        if !waitUntil(30, { spinner.exists || message.exists }) { fail("Reconnect shows neither a spinner nor a message") }
-        shot("reconnecting")
-        if !message.exists(within: 60) { fail("Reconnect says nothing of how it went") }
+        reconnectFromProfileMenu()
         shot("reconnect message")
     }
 

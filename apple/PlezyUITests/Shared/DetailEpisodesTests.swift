@@ -180,12 +180,9 @@ final class DetailEpisodesTests: PlezyUITestCase {
         }
         if !done { fail("Maestro Episode 3 was still downloading after 300 s") }
 
-        // Offline: the app knows its server is gone once the offline chrome's Reconnect, pressed, ends its attempt.
-        changeDevSetting("offline=true")
-        let reconnect = require("offline.reconnect", timeout: 30, "the offline chrome's Reconnect")
-        _ = waitUntil(5) { reconnect.isHittable && reconnect.isEnabled }
-        tap(reconnect)
-        if !waitUntil(60, { reconnect.isEnabled }) { fail("Reconnect still runs offline after 60 s") }
+        // Offline: the app knows its server is gone once the profile menu's Reconnect, picked, ends its attempt.
+        goOffline()
+        reconnectFromProfileMenu()
 
         let steps = LibrarySteps(test: self)
         tap(require("downloads.tab", "the Downloads tab menu"))
