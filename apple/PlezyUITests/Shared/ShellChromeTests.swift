@@ -662,6 +662,53 @@ final class ShellChromeTests: PlezyUITestCase {
     }
 
     #if os(tvOS)
+    /// The tab bar holds the shell's tabs alone, its selection on the tab shown, through offline and back: on Settings,
+    /// offline the bar holds Settings alone (Apple TV has no Downloads), selected, and nothing else; back online every
+    /// tab is back and Settings, still shown, is the selected one.
+    func testTabBarFollowsTheShownTabThroughOffline() throws {
+        try launch("settings")
+        require("settings.screen", timeout: 60, "Settings")
+        _ = waitUntil(20) { self.tabBar().selected == ["nav.settings"] }
+        let online = tabBar()
+        XCTAssertTrue(online.tabs.contains("nav.home"), "Home's tab online, in \(online.tabs)")
+        XCTAssertEqual(online.selected, ["nav.settings"], "Settings' tab selected online")
+        goOffline()
+        requireTabBar(tabs: ["nav.settings"], "offline")
+        shot("tab bar offline")
+        goOnline()
+        requireTabBar(tabs: online.tabs, "back online")
+        shot("tab bar online again")
+    }
+
+    /// The tab bar's tabs (its buttons' identifiers, leading to trailing; a button without a name as "unnamed") and the
+    /// tab each selection pill in it sits behind ("none" for a pill behind no tab).
+    private func tabBar() -> (tabs: [String], selected: [String]) {
+        guard let bar = try? app.tabBars.firstMatch.snapshot() else { return ([], []) }
+        var buttons: [XCUIElementSnapshot] = [], pills: [CGRect] = []
+        func walk(_ element: XCUIElementSnapshot) {
+            if element.elementType == .button {
+                buttons.append(element)
+            } else if element.elementType == .other, element.frame.height < bar.frame.height - 4 {
+                pills.append(element.frame)
+            }
+            element.children.forEach(walk)
+        }
+        walk(bar)
+        let tabs = buttons.map { $0.label.isEmpty ? "unnamed" : $0.identifier }
+        let selected = pills.map { pill in
+            buttons.first { pill.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }?.identifier ?? "none"
+        }
+        return (tabs, selected)
+    }
+
+    /// The tab bar holds `tabs` and one selection pill, behind Settings' tab (`tabBar`).
+    private func requireTabBar(tabs: [String], _ when: String) {
+        _ = waitUntil(10) { let bar = self.tabBar(); return bar.tabs == tabs && bar.selected == ["nav.settings"] }
+        let bar = tabBar()
+        XCTAssertEqual(bar.tabs, tabs, "the tab bar's tabs \(when)")
+        XCTAssertEqual(bar.selected, ["nav.settings"], "the tab bar's selection, behind Settings' tab alone, \(when)")
+    }
+
     /// Over a screen on Home, Menu pops the screen and stays in the app; at Home's root it leaves.
     func testMenuOverAScreenPopsIt() throws {
         try launch()

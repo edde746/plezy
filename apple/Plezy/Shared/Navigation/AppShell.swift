@@ -580,13 +580,14 @@ struct AppShell: View {
         .modifier(TabBarSearch(app: app, selected: shell.selected == .search))
         .task(id: app.userMenu.now.active?.avatarUrl) { await tabAvatar.load(app.userMenu.now.active?.avatarUrl) }
         .tint(sidebarShown ? Palette.onSurfaceVariant : Palette.primary)
-        // Made anew when the destinations change (online again, Explore turned on): the bar's buttons for tabs added
-        // to a shown tab view carry no accessibility identifiers.
-        .id(shell.destinations)
         #endif
         #if os(tvOS)
         .background(TabBarSelect { repick(shell, screens: screens) })
         #endif
+        // Made anew when the destinations change (offline, online again, Explore turned on): the bar's buttons for tabs
+        // added to a shown tab view carry no accessibility identifiers, and Apple TV's bar kept its selection by index,
+        // its pill behind no tab or behind another tab than the one shown.
+        .id(shell.destinations)
     }
 
     /// A tab's screen (`tabScreen`) with the bar's buttons' identifiers, and what each tab's carries on iOS: the bar's
