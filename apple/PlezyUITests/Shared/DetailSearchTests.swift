@@ -1134,7 +1134,17 @@ final class DetailSearchTests: PlezyUITestCase {
         if !hasFocus() { fail("the search field doesn't take the keyboard focus") }
         if UIDevice.current.userInterfaceIdiom == .pad {
             // The iPad simulator (iOS 27.0) ends the app in UIKit when typeText switches it to the hardware keyboard
-            // while the software one shows: the software keyboard's keys instead.
+            // while the software one shows: the software keyboard's keys instead. That keyboard comes in moving (scaled
+            // down, or up from under the window's foot), and a key pressed before it settled was no longer there when
+            // the press landed: the first key waits for the keyboard docked, as wide as the window and wholly in it.
+            let keyboard = app.keyboards.firstMatch
+            let window = app.windows.firstMatch.frame
+            let docked = waitUntil(10) {
+                guard keyboard.exists else { return false }
+                let frame = keyboard.frame
+                return abs(frame.width - window.width) < 1 && window.insetBy(dx: -1, dy: -1).contains(frame)
+            }
+            if !docked { fail("the keyboard doesn't dock at the window's foot") }
             for character in text.lowercased() {
                 let name = character == " " ? "space" : String(character)
                 let key = app.keyboards.keys.matching(NSPredicate(format: "label ==[c] %@ OR identifier ==[c] %@", name, name)).firstMatch
