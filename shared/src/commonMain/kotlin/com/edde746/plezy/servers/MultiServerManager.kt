@@ -269,8 +269,8 @@ class MultiServerManager(
     }
 
     /** Requests metadata in [languageCode] on every Plex client. */
-    fun updatePlexLanguage(languageCode: String) {
-        for (client in clients.values) if (client is PlexServerClient) client.applyLanguage(languageCode)
+    suspend fun updatePlexLanguage(languageCode: String) {
+        for (client in clients.values.toList()) if (client is PlexServerClient) client.applyLanguage(languageCode)
     }
 
     /** Publishes [serverId] online or offline, clearing its refusal. */

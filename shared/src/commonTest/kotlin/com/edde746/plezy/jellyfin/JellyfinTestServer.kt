@@ -13,6 +13,8 @@ import io.ktor.http.Url
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.ktor.util.CaseInsensitiveMap
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -80,8 +82,9 @@ class JellyfinTestServer(
 
     val store = InMemoryApiCacheStore()
 
-    fun core(dialect: MediaBrowserDialect = MediaBrowserDialect.JELLYFIN) =
-        JellyfinCore(connection(dialect), http, JellyfinDeviceIdentity("Plezy Linux", "Test Box", "1.2.3", "dev-1"), store = store)
+    /** A core of [dialect] whose client's calls run on [requests] (in place by default). */
+    fun core(dialect: MediaBrowserDialect = MediaBrowserDialect.JELLYFIN, requests: CoroutineContext = EmptyCoroutineContext) =
+        JellyfinCore(connection(dialect), http, JellyfinDeviceIdentity("Plezy Linux", "Test Box", "1.2.3", "dev-1"), store = store, requests = requests)
 
     /** The Live TV adapter over one core of [dialect]; favourites go through [readFavorites] and [writeFavorites]. */
     internal fun liveTv(
@@ -89,8 +92,9 @@ class JellyfinTestServer(
         dialect: MediaBrowserDialect = MediaBrowserDialect.JELLYFIN,
         readFavorites: suspend (String) -> List<FavoriteChannel> = { emptyList() },
         writeFavorites: suspend (String, List<FavoriteChannel>) -> Unit = { _, _ -> },
+        requests: CoroutineContext = EmptyCoroutineContext,
     ): JellyfinLiveTvSupport {
-        val core = core(dialect)
+        val core = core(dialect, requests)
         val playback = JellyfinPlayback(core, fetchItem = { null }, fetchItemFreshCacheFirst = { null }, cachedItem = { null })
         return JellyfinLiveTvSupport(core, playback, JellyfinWatchState(core)::setItemFavorite, readFavorites, writeFavorites, scope)
     }

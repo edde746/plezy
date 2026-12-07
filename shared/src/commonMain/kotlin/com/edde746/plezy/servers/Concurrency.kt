@@ -7,8 +7,11 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 
 /** A scope that inherits this one's context and is cancelled with it, but whose failing children leave this one running. */
@@ -68,3 +71,46 @@ private fun <T> releaseWhenDone(work: Deferred<T>, operation: String, scope: Cor
         }
     }
 }
+
+/**
+ * [block] on [context], for a result that owns something only it can name (a tuned channel). A result its caller never
+ * takes, cancelled while the result was on its way back, is handed to [release] in [scope]. Failures of [release] are
+ * logged at debug and dropped.
+ */
+suspend fun <T> withContextReleasingUntaken(
+    context: CoroutineContext,
+    scope: CoroutineScope,
+    release: suspend (T) -> Unit,
+    block: suspend CoroutineScope.() -> T,
+): T {
+    var made: Settled<T>? = null
+    try {
+        return withContext(context) { block().also { made = Settled(it) } }
+    } catch (e: CancellationException) {
+        made?.let { untaken ->
+            scope.launch {
+                try {
+                    release(untaken.value)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.d(TAG, e) { "Releasing a result its caller never took failed" }
+                }
+            }
+        }
+        throw e
+    }
+}
+
+/** The context a callback of the calling coroutine runs on: the caller's, without its job. */
+suspend fun callerContext(): CoroutineContext = currentCoroutineContext().minusKey(Job)
+
+/**
+ * This progress callback for work that runs on another context than the [caller] it reports to ([callerContext]): each
+ * call runs on the caller's and the work waits for it to return, so the caller hears every call in order, before the
+ * work's result.
+ */
+fun <T> ((T) -> Unit).calledOn(caller: CoroutineContext): suspend (T) -> Unit = { value -> withContext(caller) { this@calledOn(value) } }
+
+/** [calledOn] for a callback without a value (a check that throws to stop the work). */
+fun (() -> Unit).calledOn(caller: CoroutineContext): suspend () -> Unit = { withContext(caller) { this@calledOn() } }

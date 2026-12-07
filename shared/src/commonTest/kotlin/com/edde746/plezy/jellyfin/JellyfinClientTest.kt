@@ -20,7 +20,11 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 class JellyfinClientTest {
@@ -145,6 +149,30 @@ class JellyfinClientTest {
     }
 
     // Fallback endpoints.
+    @Test fun `a request cancelled on a fallback leaves the client on its preferred endpoint`() = runTest {
+        val primary = "https://primary.example.com"
+        var primaryUp = false
+        val server = JellyfinTestServer { req ->
+            when {
+                req.url.host == "primary.example.com" && !primaryUp -> throw IOException("primary down")
+                req.path == "/System/Info/Public" -> publicInfo()
+                req.url.host == "primary.example.com" -> FakeResponse(body = """{"Items":[]}""")
+                else -> awaitCancellation()
+            }
+        }
+        val c = client(server, server.connection().copy(baseUrl = primary, baseUrls = listOf(primary, "https://fallback.example.com")))
+        val onFallback = launch { c.fetchLibraries() }
+        runCurrent()
+        assertEquals("fallback.example.com", server.requests.last().url.host)
+
+        onFallback.cancelAndJoin()
+        primaryUp = true
+
+        assertEquals(primary, c.connection.baseUrl)
+        c.fetchLibraries()
+        assertEquals("primary.example.com", server.requests.last().url.host)
+    }
+
     @Test fun failsOverToAFallbackOfTheSameServerAndPersistsIt() = runTest {
         val primary = "https://primary.example.com"
         val fallback = "https://fallback.example.com"

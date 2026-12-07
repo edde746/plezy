@@ -95,7 +95,7 @@ class FakePlexClient(
         if (switchToFirst) baseUrl = endpoints.first()
     }
 
-    override fun applyLanguage(languageCode: String) {
+    override suspend fun applyLanguage(languageCode: String) {
         language = languageCode
     }
 

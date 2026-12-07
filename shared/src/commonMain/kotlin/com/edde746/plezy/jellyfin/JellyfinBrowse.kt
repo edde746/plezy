@@ -323,7 +323,7 @@ internal class JellyfinBrowse(
     }
 
     /** Direct children (`Recursive=false`), as Jellyfin Web's folder view; Browse recurses instead. */
-    suspend fun fetchLibraryFolders(libraryId: String, onPage: ((List<MediaItem>) -> Unit)? = null): List<MediaItem> =
+    suspend fun fetchLibraryFolders(libraryId: String, onPage: (suspend (List<MediaItem>) -> Unit)? = null): List<MediaItem> =
         fetchDirectFolderChildren(libraryId, onPage)
 
     /** Show and season rows expand through the metadata hierarchy ([fetchChildren]); other folders by direct children. */
@@ -332,7 +332,7 @@ internal class JellyfinBrowse(
         folder: MediaItem,
         libraryId: String? = null,
         libraryTitle: String? = null,
-        onPage: ((List<MediaItem>) -> Unit)? = null,
+        onPage: (suspend (List<MediaItem>) -> Unit)? = null,
     ): List<MediaItem> =
         if (folder.kind == MediaKind.SHOW || folder.kind == MediaKind.SEASON) {
             fetchChildrenInternal(folder.id, onPage)
@@ -346,7 +346,7 @@ internal class JellyfinBrowse(
      * name. [onPage] fires only once the folder query has landed, so partial lists never reorder later.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private suspend fun fetchDirectFolderChildren(parentId: String, onPage: ((List<MediaItem>) -> Unit)?): List<MediaItem> {
+    private suspend fun fetchDirectFolderChildren(parentId: String, onPage: (suspend (List<MediaItem>) -> Unit)?): List<MediaItem> {
         val cacheKey = "/Items?ParentId=$parentId&Recursive=false&userId=${core.userId}"
         if (core.offlineMode) return core.store?.get(core.cacheServerId, cacheKey)?.let { core.mapItems(core.itemsArray(it)) }.orEmpty()
 
@@ -372,7 +372,7 @@ internal class JellyfinBrowse(
         parentId: String,
         typeParams: List<Pair<String, String>>,
         fields: String,
-        onRawPage: ((List<JsonObject>) -> Unit)?,
+        onRawPage: (suspend (List<JsonObject>) -> Unit)?,
     ): List<JsonObject> = drainPages(CHILDREN_PAGE_SIZE, stopOnShortPage = true, onPage = onRawPage) { start, size ->
         val response = core.get(
             "/Items",
@@ -464,7 +464,7 @@ internal class JellyfinBrowse(
      * in-progress episode beats its series' Next Up entry: Next Up alone skips an episode left in progress once a later
      * one is played.
      */
-    suspend fun fetchItemWithOnDeck(id: String, onItemReady: ((MediaItem) -> Unit)? = null): ItemWithOnDeck = coroutineScope {
+    suspend fun fetchItemWithOnDeck(id: String, onItemReady: (suspend (MediaItem) -> Unit)? = null): ItemWithOnDeck = coroutineScope {
         val library = if (core.offlineMode) null else async { libraryOf(id) }
         val item = fetchItem(id, cacheWrites = this)
         if (item == null) {
@@ -530,7 +530,7 @@ internal class JellyfinBrowse(
      * direct-children query. Cache keys name the user: the rows carry per-user watch state. [onPage] sees the
      * accumulated items after each intermediate page of the direct-children query only.
      */
-    private suspend fun fetchChildrenInternal(parentId: String, onPage: ((List<MediaItem>) -> Unit)?): List<MediaItem> {
+    private suspend fun fetchChildrenInternal(parentId: String, onPage: (suspend (List<MediaItem>) -> Unit)?): List<MediaItem> {
         val seasonsKey = seasonsCacheKey(parentId)
         val childrenKey = childrenCacheKey(parentId)
         val store = core.store

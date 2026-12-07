@@ -22,6 +22,8 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -156,7 +158,7 @@ internal class JellyfinHubs(
             )
         }
 
-        fun hub(suffix: String, title: String, type: String, rows: List<JsonObject>) =
+        suspend fun hub(suffix: String, title: String, type: String, rows: List<JsonObject>) =
             JellyfinMappers.syntheticHub(
                 identifier = "$idPrefix.$suffix",
                 title = title,
@@ -191,8 +193,12 @@ internal class JellyfinHubs(
         ).filter { it.items.isNotEmpty() }
     }
 
-    /** Library-scoped rows carry the library: a DTO never names it, and home orders and hides rows by it. */
-    private fun mapRows(rows: List<JsonObject>, library: Pair<String, String>?): List<MediaItem> {
+    /**
+     * Library-scoped rows carry the library: a DTO never names it, and home orders and hides rows by it. A cancelled
+     * caller stops it between hubs and between a hub's rows.
+     */
+    private suspend fun mapRows(rows: List<JsonObject>, library: Pair<String, String>?): List<MediaItem> {
+        currentCoroutineContext().ensureActive()
         val items = core.mapItems(rows)
         return if (library == null) items else items.map { it.copy(libraryId = library.first, libraryTitle = library.second) }
     }
@@ -211,7 +217,7 @@ internal class JellyfinHubs(
         val library = libraryId to libraryName
         val latest = async { safeFetchItemsArray(latestItemsPath, latestAlbumsQuery(limit, libraryId), LIBRARY_HUBS, diagnostics) }
 
-        fun hub(suffix: String, title: String, type: String, rows: List<JsonObject>) =
+        suspend fun hub(suffix: String, title: String, type: String, rows: List<JsonObject>) =
             JellyfinMappers.syntheticHub(
                 identifier = "library.$libraryId.$suffix",
                 title = title,

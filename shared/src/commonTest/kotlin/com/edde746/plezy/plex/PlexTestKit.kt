@@ -21,6 +21,8 @@ import io.ktor.http.headersOf
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 
 internal const val TEST_SERVER_ID = "server-1"
@@ -105,6 +107,9 @@ internal fun testPlexClient(
     machineIdentifier: String? = null,
     languageCode: String? = null,
     scope: CoroutineScope = CoroutineScope(SupervisorJob()),
+    requests: CoroutineContext = EmptyCoroutineContext,
+    mapping: CoroutineContext = EmptyCoroutineContext,
+    providers: PlexMediaProviders = PlexMediaProviders(),
 ): PlexClient = PlexClient(
     config = PlexConfig(
         baseUrl = baseUrl, token = token, clientIdentifier = "client-1", version = "1.0", platform = "Linux",
@@ -122,6 +127,9 @@ internal fun testPlexClient(
     prioritizedEndpoints = prioritizedEndpoints,
     events = events,
     appScope = scope,
+    requests = requests,
+    mapping = mapping,
+    providers = providers,
 )
 
 /** [PlexClientEvents] that record what the client reported. */

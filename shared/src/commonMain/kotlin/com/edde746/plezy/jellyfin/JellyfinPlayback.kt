@@ -313,6 +313,9 @@ internal class JellyfinPlayback(
      * with the [JellyfinDeviceProfile]. [maxStreamingBitrate] null leaves high-bitrate originals uncapped. A cold
      * tuner open ([isLiveTv] with [autoOpenLiveStream]) gets the tune transport budget. The answer must be an object
      * with a `MediaSources` list (possibly empty), else a [MediaServerHttpException] that carries none of the body.
+     *
+     * Only [autoOpenLiveStream] leaves something open on the server (the live stream the answer names). A
+     * `TranscodingUrl` is a description: its encode starts when the URL is first read.
      */
     suspend fun getPlaybackInfo(
         itemId: String,

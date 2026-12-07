@@ -92,6 +92,9 @@ interface LibraryEventChannel {
  *   usable entity. `Boolean` mutations return true on accepted success and false only for the local preconditions they
  *   document, never instead of a request failure.
  * - Reads are `fetch*`. Caches are keyed by [cacheServerId], never [serverId].
+ * - Members may be called from any thread. A client runs its suspend members where it runs its calls (the app's: off
+ *   the main thread, on one thread at a time per client) and its caller resumes with the result. A callback a member
+ *   takes is called on the caller's context, the member waiting for it to return: in order, before the result.
  */
 interface MediaBackend {
     val serverId: ServerId

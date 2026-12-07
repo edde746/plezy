@@ -121,9 +121,8 @@ class DetailDeps(
      */
     val placeIn: (Route, String) -> Unit = { _, _ -> },
     /**
-     * Where the detail's server calls run (the item, its extras and related hubs, the track probe): the app's is off the
-     * main thread, so a call's steps between its requests never wait behind the frames the screen draws meanwhile, and
-     * the store hears back once per call. In place by default.
+     * Where the track probe's own work runs (the saved version, the track selection, the labels): the app's is off the
+     * main thread. In place by default.
      */
     val requests: CoroutineContext = EmptyCoroutineContext,
 )
@@ -344,19 +343,13 @@ class MediaDetailStore(
         var failed = false
         var landed: MediaItem? = null
         val settled = try {
-            // On [DetailDeps.requests]: the item's library and on-deck episode are asked for as soon as it lands, not once
-            // the main thread is free of the frames it draws meanwhile.
-            withContext(deps.requests) {
-                client.fetchItemWithOnDeck(itemId) { first ->
-                    landed = first
-                    // The item shows as it lands, unless the whole fetch has ended by then.
-                    scope.launch {
-                        if (fullyLoaded || itemFailed || first.kind == MediaKind.SEASON) return@launch
-                        item = first.stamped(client)
-                        showingSeed = false
-                        render()
-                    }
-                }
+            client.fetchItemWithOnDeck(itemId) { first ->
+                landed = first
+                // The item shows as it lands, unless another load has settled the screen by then.
+                if (fullyLoaded || itemFailed || first.kind == MediaKind.SEASON) return@fetchItemWithOnDeck
+                item = first.stamped(client)
+                showingSeed = false
+                render()
             }
         } catch (e: CancellationException) {
             throw e
@@ -620,12 +613,13 @@ class MediaDetailStore(
         }
     }
 
-    /** Asks for the item's extras and related hubs at once ([DetailDeps.requests]), each empty when its request fails. */
-    private fun requestSupplements(client: MediaBackend): Deferred<Pair<List<MediaItem>, List<MediaHub>>> = scope.async(deps.requests) {
-        val extrasLeg = async { bestEffort("extras") { client.fetchExtras(itemId) } }
-        val relatedLeg = async { bestEffort("related") { client.fetchRelatedHubs(itemId) } }
-        extrasLeg.await().orEmpty() to relatedLeg.await().orEmpty()
-    }
+    /** Asks for the item's extras and related hubs at once, each empty when its request fails. */
+    private fun requestSupplements(client: MediaBackend): Deferred<Pair<List<MediaItem>, List<MediaHub>>> =
+        scope.async(start = CoroutineStart.UNDISPATCHED) {
+            val extrasLeg = async(start = CoroutineStart.UNDISPATCHED) { bestEffort("extras") { client.fetchExtras(itemId) } }
+            val relatedLeg = async(start = CoroutineStart.UNDISPATCHED) { bestEffort("related") { client.fetchRelatedHubs(itemId) } }
+            extrasLeg.await().orEmpty() to relatedLeg.await().orEmpty()
+        }
 
     /** Shows [loaded]'s extras and related hubs ([requested]: already asked for), a movie's or a show's only. */
     private suspend fun loadSupplements(client: MediaBackend, loaded: MediaItem, requested: Deferred<Pair<List<MediaItem>, List<MediaHub>>>?) {

@@ -120,12 +120,13 @@ suspend fun PlexClient.getVideoPlaybackData(
     preferredVersionSignature: String? = null,
     position: Duration? = null,
     forceRefresh: Boolean = false,
-): PlexVideoPlaybackData {
+): PlexVideoPlaybackData = onRequests {
+    val context = captureRequestContext()
     val cacheKey = "/library/metadata/$ratingKey"
     fun parse(metadata: JsonObject?) = parsePlexVideoPlaybackDataFromJson(
         metadata,
         baseUrl = config.baseUrl,
-        token = config.token,
+        token = context.token,
         mediaIndex = mediaIndex,
         selectedMediaSourceId = selectedMediaSourceId,
         preferredVersionSignature = preferredVersionSignature,
@@ -135,11 +136,11 @@ suspend fun PlexClient.getVideoPlaybackData(
         position = position,
     )
     if (!forceRefresh) {
-        val fresh = cache.store.getIfFresh(cacheServerId, cacheKey, PLAYBACK_METADATA_CACHE_FRESHNESS)
+        val fresh = cache.store.getIfFresh(context.cacheServerId, cacheKey, PLAYBACK_METADATA_CACHE_FRESHNESS)
         if (fresh != null) {
             try {
                 val metadata = validatedPlaybackMetadata(fresh)
-                if (metadata != null && plexMetadataHasStreamDetail(metadata)) return parse(metadata)
+                if (metadata != null && plexMetadataHasStreamDetail(metadata)) return@onRequests parse(metadata)
             } catch (_: IllegalArgumentException) {
                 // A malformed cached row: the network read below overwrites it.
             }
@@ -147,14 +148,14 @@ suspend fun PlexClient.getVideoPlaybackData(
     }
     val data = fetchWithCacheFallback(
         cache = cache.store,
-        cacheServerId = cacheServerId,
+        cacheServerId = context.cacheServerId,
         cacheKey = cacheKey,
         offline = isOfflineMode,
-        networkCall = { http.get(cacheKey, PLAYBACK_METADATA_QUERY) },
+        networkCall = { http.get(cacheKey, PLAYBACK_METADATA_QUERY, context.headers) },
         parseCache = { it },
         parseResponse = { response -> responseObject(response.data) },
     )
-    return parse(validatedPlaybackMetadata(data))
+    parse(validatedPlaybackMetadata(data))
 }
 
 private fun responseObject(data: JsonElement?): JsonObject? = when (data) {
@@ -462,35 +463,37 @@ suspend fun PlexClient.buildTranscodeStartPath(
     partId: Int? = null,
     withholdDirectPlay: Boolean = false,
 ): PlexTranscodeStart = try {
-    selectSubtitleStreamForBurn(partId, selectedSubtitleTrack)
-    fun params(useTsFallbackTarget: Boolean) = PlexTranscode.videoParams(
-        config = config,
-        ratingKey = ratingKey,
-        mediaIndex = mediaIndex,
-        partIndex = partIndex,
-        isOriginal = preset.isOriginal,
-        maxVideoBitrateKbps = preset.videoBitrateKbps,
-        videoResolution = preset.videoResolution,
-        videoQuality = preset.videoQuality,
-        sessionIdentifier = sessionIdentifier,
-        transcodeSessionId = transcodeSessionId,
-        transcodeVideoCodecIds = environment.transcodeVideoCodecIds(),
-        audioStreamId = audioStreamId,
-        burnSubtitle = burnableSubtitle(selectedSubtitleTrack) != null,
-        useTsFallbackTarget = useTsFallbackTarget,
-        withholdDirectPlay = withholdDirectPlay,
-    )
-    val primary = runTranscodeDecision(PlexTranscode.VIDEO_START_ENDPOINT, params(false), preset.isOriginal, PlexTranscode.VOD_CONTAINER)
-    if (primary.containerHonored) {
-        PlexTranscodeStart(primary.startPath, primary.outcome)
-    } else {
-        Log.i(TAG) { "Retrying transcode decision with the TS fallback profile" }
-        val fallback = runTranscodeDecision(PlexTranscode.VIDEO_START_ENDPOINT, params(true), preset.isOriginal, PlexTranscode.VOD_TS_CONTAINER)
-        if (fallback.containerHonored) {
-            PlexTranscodeStart(fallback.startPath, fallback.outcome)
+    onRequests {
+        selectSubtitleStreamForBurn(partId, selectedSubtitleTrack)
+        fun params(useTsFallbackTarget: Boolean) = PlexTranscode.videoParams(
+            config = config,
+            ratingKey = ratingKey,
+            mediaIndex = mediaIndex,
+            partIndex = partIndex,
+            isOriginal = preset.isOriginal,
+            maxVideoBitrateKbps = preset.videoBitrateKbps,
+            videoResolution = preset.videoResolution,
+            videoQuality = preset.videoQuality,
+            sessionIdentifier = sessionIdentifier,
+            transcodeSessionId = transcodeSessionId,
+            transcodeVideoCodecIds = environment.transcodeVideoCodecIds(),
+            audioStreamId = audioStreamId,
+            burnSubtitle = burnableSubtitle(selectedSubtitleTrack) != null,
+            useTsFallbackTarget = useTsFallbackTarget,
+            withholdDirectPlay = withholdDirectPlay,
+        )
+        val primary = runTranscodeDecision(PlexTranscode.VIDEO_START_ENDPOINT, params(false), preset.isOriginal, PlexTranscode.VOD_CONTAINER)
+        if (primary.containerHonored) {
+            PlexTranscodeStart(primary.startPath, primary.outcome)
         } else {
-            Log.w(TAG) { "Transcode decision honoured neither requested container; falling back to direct play" }
-            PlexTranscodeStart(null, TranscodeDecisionOutcome.FAILED)
+            Log.i(TAG) { "Retrying transcode decision with the TS fallback profile" }
+            val fallback = runTranscodeDecision(PlexTranscode.VIDEO_START_ENDPOINT, params(true), preset.isOriginal, PlexTranscode.VOD_TS_CONTAINER)
+            if (fallback.containerHonored) {
+                PlexTranscodeStart(fallback.startPath, fallback.outcome)
+            } else {
+                Log.w(TAG) { "Transcode decision honoured neither requested container; falling back to direct play" }
+                PlexTranscodeStart(null, TranscodeDecisionOutcome.FAILED)
+            }
         }
     }
 } catch (e: CancellationException) {
@@ -505,8 +508,8 @@ suspend fun PlexClient.buildTranscodeStartPath(
  * ignores a `subtitleStreamID` beside `subtitles=burn`. A no-op unless [track] is a burnable embedded stream; throws
  * when the selection can't be made, so the transcode fails over to direct play instead of burning the wrong stream.
  */
-suspend fun PlexClient.selectSubtitleStreamForBurn(partId: Int?, track: MediaSubtitleTrack?) {
-    val target = burnableSubtitle(track) ?: return
+suspend fun PlexClient.selectSubtitleStreamForBurn(partId: Int?, track: MediaSubtitleTrack?): Unit = onRequests {
+    val target = burnableSubtitle(track) ?: return@onRequests
     checkNotNull(partId) { "Cannot burn subtitle stream ${target.id}: no part id to select it on" }
     check(selectStreams(partId, subtitleStreamId = target.id)) {
         "Server refused to select subtitle stream ${target.id} on part $partId for burn-in"
@@ -522,9 +525,11 @@ suspend fun PlexClient.buildMusicTranscodeStartPath(
     sessionIdentifier: String,
     transcodeSessionId: String,
 ): PlexTranscodeStart = try {
-    val params = PlexTranscode.musicParams(config, ratingKey, mediaIndex, partIndex, preset.bitrateKbps, sessionIdentifier, transcodeSessionId)
-    val result = runTranscodeDecision(PlexTranscode.MUSIC_START_ENDPOINT, params, preset.isOriginal, requiredContainer = null)
-    PlexTranscodeStart(result.startPath, result.outcome)
+    onRequests {
+        val params = PlexTranscode.musicParams(config, ratingKey, mediaIndex, partIndex, preset.bitrateKbps, sessionIdentifier, transcodeSessionId)
+        val result = runTranscodeDecision(PlexTranscode.MUSIC_START_ENDPOINT, params, preset.isOriginal, requiredContainer = null)
+        PlexTranscodeStart(result.startPath, result.outcome)
+    }
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
@@ -566,7 +571,7 @@ private suspend fun PlexClient.runTranscodeDecision(
 }
 
 /** Keeps a paused transcode alive beside the paused timelines. Best effort: a failure is logged and swallowed. */
-suspend fun PlexClient.pingTranscodeSession(transcodeSessionId: String) {
+suspend fun PlexClient.pingTranscodeSession(transcodeSessionId: String): Unit = onRequests {
     try {
         http.get(PlexTranscode.VIDEO_PING_ENDPOINT, mapOf("session" to transcodeSessionId))
     } catch (e: CancellationException) {
@@ -582,8 +587,8 @@ suspend fun PlexClient.pingTranscodeSession(transcodeSessionId: String) {
  * Selects the audio and/or subtitle stream on every part of [partId]'s media (`PUT /library/parts/{id}`). Nothing to
  * select is true without a request; an HTTP error throws; else whether the server answered 200.
  */
-suspend fun PlexClient.selectStreams(partId: Int, audioStreamId: Int? = null, subtitleStreamId: Int? = null): Boolean {
-    if (audioStreamId == null && subtitleStreamId == null) return true
+suspend fun PlexClient.selectStreams(partId: Int, audioStreamId: Int? = null, subtitleStreamId: Int? = null): Boolean = onRequests {
+    if (audioStreamId == null && subtitleStreamId == null) return@onRequests true
     val query = buildMap<String, Any?> {
         audioStreamId?.let { put("audioStreamID", it) }
         subtitleStreamId?.let { put("subtitleStreamID", it) }
@@ -591,7 +596,7 @@ suspend fun PlexClient.selectStreams(partId: Int, audioStreamId: Int? = null, su
     }
     val response = http.put("/library/parts/$partId", query)
     throwIfHttpError(response)
-    return response.statusCode == 200
+    response.statusCode == 200
 }
 
 /** Searches the server's subtitle providers for [ratingKey] in [language] (ISO 639-1). An HTTP error throws. */
@@ -601,7 +606,7 @@ suspend fun PlexClient.searchSubtitles(
     title: String? = null,
     hearingImpaired: Int = 0,
     forced: Int = 0,
-): List<PlexSubtitleSearchResult> {
+): List<PlexSubtitleSearchResult> = onRequests {
     val query = buildMap<String, Any?> {
         put("language", language)
         if (!title.isNullOrEmpty()) put("title", title)
@@ -610,7 +615,7 @@ suspend fun PlexClient.searchSubtitles(
     }
     val response = http.get("/library/metadata/$ratingKey/subtitles", query)
     throwIfHttpError(response)
-    return response.data.mediaContainer()?.get("Stream").objectList().map(PlexSubtitleSearchResult::fromJson)
+    response.data.mediaContainer()?.get("Stream").objectList().map(PlexSubtitleSearchResult::fromJson)
 }
 
 /**
@@ -625,7 +630,7 @@ suspend fun PlexClient.downloadSubtitle(
     hearingImpaired: Boolean,
     forced: Boolean,
     providerTitle: String,
-): Boolean {
+): Boolean = onRequests {
     val response = http.put(
         "/library/metadata/$ratingKey/subtitles",
         mapOf(
@@ -638,7 +643,7 @@ suspend fun PlexClient.downloadSubtitle(
         ),
     )
     throwIfHttpError(response)
-    return response.statusCode == 200
+    response.statusCode == 200
 }
 
 // Extras and cached sources.
@@ -743,9 +748,9 @@ private suspend fun PlexClient.loadBifPreview(partId: Int?, aspectRatio: Double?
 }
 
 /** The part's BIF index (`/library/parts/{id}/indexes/sd`), failing past [maxBytes]; null for an empty body. */
-suspend fun PlexClient.downloadBifFile(partId: Int, maxBytes: Long): ByteArray? {
+suspend fun PlexClient.downloadBifFile(partId: Int, maxBytes: Long): ByteArray? = onRequests {
     val bytes = http.getBytes("${http.baseUrl}/library/parts/$partId/indexes/sd", timeout = 30.seconds, maxBytes = maxBytes)
-    return bytes.takeIf { it.isNotEmpty() }
+    bytes.takeIf { it.isNotEmpty() }
 }
 
 // External players and downloads.
@@ -842,13 +847,13 @@ internal suspend fun PlexClient.fetchLyricsImpl(track: MediaItem): Lyrics? = try
     ).firstMetadata()
     var streamKey = lyricStreamKey(metadata)
     if (streamKey == null && !hasStreamMetadata(metadata) && !isOfflineMode) {
-        metadata = getWithFailover(cacheKey, mapOf("checkFiles" to 1, "includeStreams" to 1)).firstMetadata()
+        metadata = getWithFailover(cacheKey, mapOf("checkFiles" to 1, "includeStreams" to 1), context.headers).firstMetadata()
         streamKey = lyricStreamKey(metadata)
     }
     if (streamKey == null) {
         null
     } else {
-        val response = getWithFailover(streamKey, mapOf("format" to "xml"), mapOf("Accept" to "application/xml"))
+        val response = getWithFailover(streamKey, mapOf("format" to "xml"), context.headers + ("Accept" to "application/xml"))
         parsePlexLyricsResponse(response.data ?: response.text?.let(::JsonPrimitive))
     }
 } catch (e: CancellationException) {

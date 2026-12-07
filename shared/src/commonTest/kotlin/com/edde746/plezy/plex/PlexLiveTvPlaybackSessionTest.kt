@@ -1,5 +1,6 @@
 package com.edde746.plezy.plex
 
+import com.edde746.plezy.backend.HeldCaller
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.MediaServerTimeouts
 import com.edde746.plezy.backend.TranscodeQualityPreset
@@ -17,6 +18,7 @@ import io.ktor.http.Url
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -453,5 +455,34 @@ class PlexLiveTvPlaybackSessionTest {
         val recovered = assertNotNull(session.recover(directStream = true, directStreamAudio = true)).url().parameters
         assertEquals("1", recovered["directStream"])
         assertTrue("value=2000" in recovered["X-Plex-Client-Profile-Extra"]!!)
+    }
+
+    @Test
+    fun aTuneItsCancelledCallerNeverTakesIsReleased() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient(
+            { request ->
+                requests += request
+                if (request.url.encodedPath.endsWith("/tune")) jsonResponse(tuneResponse) else jsonResponse("{}")
+            },
+            scope = backgroundScope,
+            requests = StandardTestDispatcher(testScheduler),
+        )
+        val caller = HeldCaller()
+        val tune = backgroundScope.async(caller) { client.liveTv.startPlayback("ch-1", "dvr-1", TranscodeQualityPreset.ORIGINAL) }
+        caller.run()
+        runCurrent()
+        assertEquals(listOf("/livetv/dvrs/dvr-1/channels/ch-1/tune"), requests.map { it.url.encodedPath })
+        assertEquals(1, caller.waiting, "the tuned session is on its way to its caller")
+
+        tune.cancel()
+        caller.run()
+        runCurrent()
+
+        assertTrue(tune.isCancelled)
+        val release = requests.last()
+        assertEquals("/:/timeline", release.url.encodedPath)
+        assertEquals("stopped", release.url.parameters["state"])
+        assertEquals("/livetv/sessions/session-abc", release.url.parameters["key"])
     }
 }

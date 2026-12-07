@@ -74,8 +74,8 @@ interface PlexServerClient : MediaBackend {
      */
     suspend fun applyProfileUpdate(token: String, profileScopeId: PlexProfileScopeId): Boolean
 
-    /** The language metadata is requested in from now on. */
-    fun applyLanguage(languageCode: String)
+    /** The language metadata is requested in once this returns. */
+    suspend fun applyLanguage(languageCode: String)
 
     /** The plex.tv account this client acts for (Live TV favorites are keyed by it). */
     fun bindAccount(accountId: String, accountToken: String)

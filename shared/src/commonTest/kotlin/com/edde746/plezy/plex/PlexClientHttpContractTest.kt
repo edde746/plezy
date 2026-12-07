@@ -8,6 +8,10 @@ import com.edde746.plezy.backend.PlaybackSessionTerminatedException
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.client.request.HttpRequestData
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -270,6 +274,37 @@ class PlexClientHttpContractTest {
             events,
         )
         assertEquals("https://plex-fallback.example.com", client.config.baseUrl)
+        client.close()
+    }
+
+    @Test
+    fun `a request cancelled on a fallback leaves the client on its preferred endpoint`() = runTest {
+        var primaryUp = false
+        val asked = mutableListOf<String>()
+        val client = testPlexClient(
+            { request ->
+                val host = request.url.host
+                if (!request.isProbe()) asked += host
+                when {
+                    host == "plex.example.com" && !primaryUp -> throw ConnectTimeoutException("primary down")
+                    request.isProbe() || host == "plex.example.com" -> jsonResponse(identity(TEST_SERVER_ID))
+                    else -> awaitCancellation()
+                }
+            },
+            store,
+            baseUrl = "https://plex.example.com",
+            prioritizedEndpoints = listOf("https://plex.example.com", "https://plex-fallback.example.com"),
+        )
+        val onFallback = launch { client.getMachineIdentifier() }
+        runCurrent()
+        assertEquals("plex-fallback.example.com", asked.last())
+
+        onFallback.cancelAndJoin()
+        primaryUp = true
+
+        assertEquals("https://plex.example.com", client.config.baseUrl)
+        assertEquals(TEST_SERVER_ID, client.getMachineIdentifier())
+        assertEquals("plex.example.com", asked.last())
         client.close()
     }
 

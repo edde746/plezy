@@ -23,17 +23,19 @@ data class PlexActivity(
  * propagates; any other failure is an empty list.
  */
 suspend fun PlexClient.getActivities(): List<PlexActivity> = try {
-    getWithFailover("/activities").data.mediaContainer()?.get("Activity").objectList().mapNotNull { row ->
-        val uuid = row["uuid"].scalarString().orEmpty()
-        if (uuid.isEmpty()) return@mapNotNull null
-        PlexActivity(
-            uuid = uuid,
-            type = row["type"].scalarString().orEmpty(),
-            title = row["title"].scalarString().orEmpty(),
-            subtitle = row["subtitle"].scalarString(),
-            progress = row["progress"].flexInt() ?: 0,
-            cancellable = row["cancellable"].flexBool(),
-        )
+    onRequests {
+        getWithFailover("/activities").data.mediaContainer()?.get("Activity").objectList().mapNotNull { row ->
+            val uuid = row["uuid"].scalarString().orEmpty()
+            if (uuid.isEmpty()) return@mapNotNull null
+            PlexActivity(
+                uuid = uuid,
+                type = row["type"].scalarString().orEmpty(),
+                title = row["title"].scalarString().orEmpty(),
+                subtitle = row["subtitle"].scalarString(),
+                progress = row["progress"].flexInt() ?: 0,
+                cancellable = row["cancellable"].flexBool(),
+            )
+        }
     }
 } catch (e: CancellationException) {
     throw e
@@ -47,6 +49,6 @@ suspend fun PlexClient.getActivities(): List<PlexActivity> = try {
 }
 
 /** `DELETE /activities/{uuid}`; a status of 400 or more throws. */
-suspend fun PlexClient.cancelActivity(uuid: String) {
+suspend fun PlexClient.cancelActivity(uuid: String): Unit = onRequests {
     throwIfHttpError(http.delete("/activities/$uuid"))
 }

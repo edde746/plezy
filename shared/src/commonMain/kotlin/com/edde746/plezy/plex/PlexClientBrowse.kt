@@ -27,6 +27,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -83,21 +85,30 @@ internal fun PlexClient.mediaItemFromJson(json: JsonObject, librarySectionId: In
     PlexMappers.mediaItem(json, serverId, serverName)
         .withPlexLibrary(plexLibrarySectionIdFromJson(json) ?: librarySectionId, plexLibrarySectionTitleFromJson(json) ?: librarySectionTitle)
 
-private fun PlexClient.metadataItemsOf(container: JsonObject?, librarySectionId: Int?, librarySectionTitle: String?): List<MediaItem> {
+/** A cancelled caller stops it between rows. */
+private suspend fun PlexClient.metadataItemsOf(container: JsonObject?, librarySectionId: Int?, librarySectionTitle: String?): List<MediaItem> {
     val sectionId = plexLibrarySectionIdFromJson(container) ?: librarySectionId
     val sectionTitle = plexLibrarySectionTitleFromJson(container) ?: librarySectionTitle
-    return container?.get("Metadata").objectList().map { mediaItemFromJson(it, sectionId, sectionTitle) }
+    val caller = currentCoroutineContext()
+    return container?.get("Metadata").objectList().map {
+        caller.ensureActive()
+        mediaItemFromJson(it, sectionId, sectionTitle)
+    }
 }
 
-/** The container's `Metadata` rows; a row without a library inherits the container's, else the given one. */
-internal fun PlexClient.metadataItems(
+/**
+ * The container's `Metadata` rows; a row without a library inherits the container's, else the given one. Mapped where
+ * it is called: a call that stores its answer once it maps stays on the client's context, so answers are stored in
+ * the order they came.
+ */
+internal suspend fun PlexClient.metadataItems(
     response: MediaServerResponse,
     librarySectionId: Int? = null,
     librarySectionTitle: String? = null,
 ): List<MediaItem> = metadataItemsOf(response.data.mediaContainer(), librarySectionId, librarySectionTitle)
 
 /** [metadataItems] of a cached response. */
-internal fun PlexClient.metadataItemsFromCache(cached: JsonObject): List<MediaItem> = metadataItemsOf(cached.mediaContainer(), null, null)
+internal suspend fun PlexClient.metadataItemsFromCache(cached: JsonObject): List<MediaItem> = metadataItemsOf(cached.mediaContainer(), null, null)
 
 /** One page of [path]: its items and [plexResponseTotalSize]. */
 internal suspend fun PlexClient.fetchPlexPage(
@@ -109,21 +120,22 @@ internal suspend fun PlexClient.fetchPlexPage(
     query: Map<String, Any?>? = null,
 ): LibraryPage<MediaItem> {
     val response = getWithFailover(path, query.orEmpty() + plexPaginationParams(start, size))
-    val items = metadataItems(response, librarySectionId, librarySectionTitle)
+    val items = onMapping { metadataItems(response, librarySectionId, librarySectionTitle) }
     return LibraryPage(items, plexResponseTotalSize(response, items.size, start, size), start ?: 0)
 }
 
 /**
- * Every page of [path] ([PLEX_FETCH_ALL_PAGE_SIZE] each) as one response: the first page's container fields, status
- * and headers, every page's `Metadata`, and `size`/`totalSize` set to the count. It caches as one row.
+ * Every page of [path] ([PLEX_FETCH_ALL_PAGE_SIZE] each), all asked under [headers], as one response: the first page's
+ * container fields, status and headers, every page's `Metadata`, and `size`/`totalSize` set to the count. It caches as
+ * one row.
  */
-internal suspend fun PlexClient.fetchAllPagesResponse(path: String, query: Map<String, Any?>? = null): MediaServerResponse {
+internal suspend fun PlexClient.fetchAllPagesResponse(path: String, headers: Map<String, String>, query: Map<String, Any?>? = null): MediaServerResponse {
     var first: MediaServerResponse? = null
     var firstContainer: JsonObject? = null
     val all = ArrayList<JsonElement>()
     var start = 0
     while (true) {
-        val response = getWithFailover(path, query.orEmpty() + plexPaginationParams(start, PLEX_FETCH_ALL_PAGE_SIZE))
+        val response = getWithFailover(path, query.orEmpty() + plexPaginationParams(start, PLEX_FETCH_ALL_PAGE_SIZE), headers)
         val container = response.data.mediaContainer()
         val page = container?.get("Metadata") as? JsonArray ?: JsonArray(emptyList())
         if (first == null) {
@@ -261,12 +273,13 @@ private suspend fun PlexClient.fetchMetadataWithImages(ratingKey: String, includ
         put("checkFiles", 1)
         put("includeStreams", 1)
     }
+    val context = captureRequestContext()
     return fetchWithCacheFallback(
         cache = cache.store,
-        cacheServerId = cacheServerId,
+        cacheServerId = context.cacheServerId,
         cacheKey = endpoint,
         offline = isOfflineMode,
-        networkCall = { http.get(endpoint, query) },
+        networkCall = { http.get(endpoint, query, context.headers) },
         parseCache = { cached -> ItemWithOnDeck(metadataItemsFromCache(cached).firstOrNull(), null) },
         parseResponse = { response ->
             val container = response.data.mediaContainer()
@@ -300,12 +313,13 @@ private suspend fun PlexClient.lookupItem(id: String, includeOnDeck: Boolean): I
 /** Every child (every page), cached as one row; the cache answers offline or after any failure. */
 internal suspend fun PlexClient.fetchChildrenImpl(parentId: String): List<MediaItem> {
     val endpoint = "/library/metadata/$parentId/children"
+    val context = captureRequestContext()
     return fetchWithCacheFallback(
         cache = cache.store,
-        cacheServerId = cacheServerId,
+        cacheServerId = context.cacheServerId,
         cacheKey = endpoint,
         offline = isOfflineMode,
-        networkCall = { fetchAllPagesResponse(endpoint, mapOf("includeStreams" to 1)) },
+        networkCall = { fetchAllPagesResponse(endpoint, context.headers, mapOf("includeStreams" to 1)) },
         parseCache = { metadataItemsFromCache(it) },
         parseResponse = { metadataItems(it) },
     ).orEmpty()
@@ -336,12 +350,13 @@ private suspend fun PlexClient.fetchItemKind(ratingKey: String): MediaKind = try
 /** Trailers and other extras; the cache answers offline or after any failure. */
 internal suspend fun PlexClient.fetchExtrasImpl(id: String): List<MediaItem> {
     val endpoint = "/library/metadata/$id/extras"
+    val context = captureRequestContext()
     return fetchWithCacheFallback(
         cache = cache.store,
-        cacheServerId = cacheServerId,
+        cacheServerId = context.cacheServerId,
         cacheKey = endpoint,
         offline = isOfflineMode,
-        networkCall = { http.get(endpoint) },
+        networkCall = { http.get(endpoint, headers = context.headers) },
         parseCache = { metadataItemsFromCache(it) },
         parseResponse = { metadataItems(it) },
     ).orEmpty()
@@ -384,17 +399,19 @@ private fun hasStreamDetail(metadata: JsonObject?): Boolean =
 
 // Hubs.
 
-private fun PlexClient.parseHubs(
+/** The response's hubs with their rows; a cancelled caller stops it between hubs and between a hub's rows. */
+private suspend fun PlexClient.parseHubs(
     response: MediaServerResponse,
     librarySectionId: Int?,
     librarySectionTitle: String?,
     filter: (MediaItem) -> Boolean,
-): List<MediaHub> {
-    val container = response.data.mediaContainer() ?: return emptyList()
+): List<MediaHub> = onMapping {
+    val container = response.data.mediaContainer() ?: return@onMapping emptyList()
     val containerId = plexLibrarySectionIdFromJson(container) ?: librarySectionId
     val containerTitle = plexLibrarySectionTitleFromJson(container) ?: librarySectionTitle
     val hubs = ArrayList<MediaHub>()
     for (json in container["Hub"].objectList()) {
+        ensureActive()
         try {
             val hubId = plexLibrarySectionIdFromJson(json) ?: containerId
             val hubTitle = plexLibrarySectionTitleFromJson(json) ?: containerTitle
@@ -405,7 +422,7 @@ private fun PlexClient.parseHubs(
             Log.w(TAG, e) { "Skipping a hub that does not parse" }
         }
     }
-    return hubs
+    hubs
 }
 
 /** A hub request within [deadline] (connection errors retried, no endpoint failover); a failure is recorded and no hubs. */

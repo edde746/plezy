@@ -10,7 +10,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.TestScope
@@ -109,7 +108,7 @@ class JellyfinLiveTvFavoritesTest {
         val failure = IllegalStateException("baseline unavailable")
         val store = MemoryFavorites(emptyList(), readError = failure)
         val server = JellyfinTestServer { FakeResponse(status = 204, body = "") }
-        assertSame(failure, assertFailsWith<IllegalStateException> { liveTv(server, store).setFavoriteChannels(listOf(favorite("add"))) })
+        assertEquals(failure.message, assertFailsWith<IllegalStateException> { liveTv(server, store).setFavoriteChannels(listOf(favorite("add"))) }.message)
         assertEquals(emptyList(), server.requests)
         assertEquals(0, store.writeAttempts)
     }
@@ -118,7 +117,7 @@ class JellyfinLiveTvFavoritesTest {
         val failure = IllegalStateException("durable write unavailable")
         val store = MemoryFavorites(emptyList(), writeError = failure)
         val server = JellyfinTestServer { FakeResponse(status = 204, body = "") }
-        assertSame(failure, assertFailsWith<IllegalStateException> { liveTv(server, store).setFavoriteChannels(listOf(favorite("add"))) })
+        assertEquals(failure.message, assertFailsWith<IllegalStateException> { liveTv(server, store).setFavoriteChannels(listOf(favorite("add"))) }.message)
         assertEquals(1, server.requests.size)
         assertEquals(1, store.writeAttempts)
         assertEquals(emptyList(), store.current)
@@ -159,6 +158,6 @@ class JellyfinLiveTvFavoritesTest {
 
         val failure = IllegalStateException("favorite store unavailable")
         val failing = server.liveTv(this, readFavorites = { throw failure })
-        assertSame(failure, assertFailsWith<IllegalStateException> { failing.fetchFavoriteChannels() })
+        assertEquals(failure.message, assertFailsWith<IllegalStateException> { failing.fetchFavoriteChannels() }.message)
     }
 }

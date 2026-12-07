@@ -30,6 +30,8 @@ import com.edde746.plezy.model.classifyMediaDisplayColor
 import com.edde746.plezy.playback.ChapterMarkerClassifier
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -429,12 +431,15 @@ object PlexMappers {
 
     /**
      * A hub: `Metadata` then `Directory` rows, a typeless `Directory` read as a show when it counts children and a
-     * folder otherwise. A row that does not map is left out. `size` defaults to the item count.
+     * folder otherwise. A row that does not map is left out. `size` defaults to the item count. A cancelled caller
+     * stops it between rows.
      */
-    fun mediaHub(json: JsonObject, serverId: ServerId? = null, serverName: String? = null): MediaHub {
+    suspend fun mediaHub(json: JsonObject, serverId: ServerId? = null, serverName: String? = null): MediaHub {
+        val caller = currentCoroutineContext()
         val items = ArrayList<MediaItem>()
         fun append(rows: JsonElement?, isDirectory: Boolean) {
             for (row in (rows as? JsonArray).orEmpty()) {
+                caller.ensureActive()
                 if (row !is JsonObject) continue
                 val entry = if (isDirectory && "type" !in row) {
                     val type = if ("leafCount" in row || "childCount" in row) "show" else "folder"

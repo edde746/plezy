@@ -73,16 +73,16 @@ private fun mutationSucceeded(response: MediaServerResponse): Boolean {
 }
 
 /** The item as the server has it now (never the cache); null on 404 or without a row. */
-suspend fun PlexClient.fetchEditableItem(id: String): MediaItem? {
+suspend fun PlexClient.fetchEditableItem(id: String): MediaItem? = onRequests {
     val response = try {
         getWithFailover("/library/metadata/$id")
     } catch (e: MediaServerHttpException) {
-        if (e.statusCode == 404) return null
+        if (e.statusCode == 404) return@onRequests null
         throw e
     }
     val container = response.data.mediaContainer()
-    val metadata = container?.get("Metadata").firstObject() ?: return null
-    return mediaItemFromJson(
+    val metadata = container?.get("Metadata").firstObject() ?: return@onRequests null
+    mediaItemFromJson(
         metadata,
         plexLibrarySectionIdFromJson(metadata) ?: plexLibrarySectionIdFromJson(container),
         plexLibrarySectionTitleFromJson(metadata) ?: plexLibrarySectionTitleFromJson(container),
@@ -108,7 +108,7 @@ suspend fun PlexClient.updateMetadata(
     tagline: String? = null,
     summary: String? = null,
     tagChanges: Map<String, PlexTagChange>? = null,
-): Boolean {
+): Boolean = onRequests {
     val path = "/library/sections/$sectionId/all"
     val query = linkedMapOf<String, Any?>("type" to typeNumber, "id" to ratingKey)
     val deferred = mutableListOf<Triple<String, List<String>, List<String>>>()
@@ -135,7 +135,7 @@ suspend fun PlexClient.updateMetadata(
         query["$name.locked"] = "1"
     }
 
-    if (!mutationSucceeded(http.put(path, query))) return false
+    if (!mutationSucceeded(http.put(path, query))) return@onRequests false
     for ((name, current, removed) in deferred) {
         for (tag in removed) {
             val removal = buildMap<String, Any?> {
@@ -145,15 +145,15 @@ suspend fun PlexClient.updateMetadata(
                 put("$name[].tag.tag-", tag)
                 put("$name.locked", "1")
             }
-            if (!mutationSucceeded(http.put(path, removal))) return false
+            if (!mutationSucceeded(http.put(path, removal))) return@onRequests false
         }
     }
     invalidateEditedItem(ratingKey)
-    return true
+    true
 }
 
 /** `GET /library/metadata/{id}/matches?manual=1`, sending only non-empty filters; a failed request throws. */
-suspend fun PlexClient.findMatches(ratingKey: String, title: String? = null, year: String? = null, agent: String? = null, language: String? = null): List<PlexMatchResult> {
+suspend fun PlexClient.findMatches(ratingKey: String, title: String? = null, year: String? = null, agent: String? = null, language: String? = null): List<PlexMatchResult> = onRequests {
     val query = buildMap<String, Any?> {
         put("manual", 1)
         if (!title.isNullOrEmpty()) put("title", title)
@@ -161,25 +161,28 @@ suspend fun PlexClient.findMatches(ratingKey: String, title: String? = null, yea
         if (!agent.isNullOrEmpty()) put("agent", agent)
         if (!language.isNullOrEmpty()) put("language", language)
     }
-    return getWithFailover("/library/metadata/$ratingKey/matches", query).data.mediaContainer()?.get("SearchResult")
+    getWithFailover("/library/metadata/$ratingKey/matches", query).data.mediaContainer()?.get("SearchResult")
         .objectList().map(PlexMatchResult::fromJson)
 }
 
-suspend fun PlexClient.applyMatch(ratingKey: String, guid: String, name: String? = null, year: String? = null): Boolean {
+suspend fun PlexClient.applyMatch(ratingKey: String, guid: String, name: String? = null, year: String? = null): Boolean = onRequests {
     val query = buildMap<String, Any?> {
         put("guid", guid)
         if (!name.isNullOrEmpty()) put("name", name)
         if (!year.isNullOrEmpty()) put("year", year)
     }
-    return mutationSucceeded(http.put("/library/metadata/$ratingKey/match", query)).also { if (it) invalidateEditedItem(ratingKey) }
+    mutationSucceeded(http.put("/library/metadata/$ratingKey/match", query)).also { if (it) invalidateEditedItem(ratingKey) }
 }
 
-suspend fun PlexClient.unmatchItem(ratingKey: String): Boolean =
+suspend fun PlexClient.unmatchItem(ratingKey: String): Boolean = onRequests {
     mutationSucceeded(http.put("/library/metadata/$ratingKey/unmatch")).also { if (it) invalidateEditedItem(ratingKey) }
+}
 
 /** The artwork choices of [element] (`posters`, `arts`, `clearLogos`, `squareArts`); empty on failure. */
 suspend fun PlexClient.getAvailableArtwork(ratingKey: String, element: String): List<JsonObject> = try {
-    getWithFailover("/library/metadata/$ratingKey/$element").data.mediaContainer()?.get("Metadata").objectList()
+    onRequests {
+        getWithFailover("/library/metadata/$ratingKey/$element").data.mediaContainer()?.get("Metadata").objectList()
+    }
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
@@ -187,11 +190,12 @@ suspend fun PlexClient.getAvailableArtwork(ratingKey: String, element: String): 
     emptyList()
 }
 
-suspend fun PlexClient.setArtworkFromUrl(ratingKey: String, element: String, url: String): Boolean =
+suspend fun PlexClient.setArtworkFromUrl(ratingKey: String, element: String, url: String): Boolean = onRequests {
     mutationSucceeded(http.put("/library/metadata/$ratingKey/${artworkTarget(element)}", mapOf("url" to url)))
         .also { if (it) invalidateEditedItem(ratingKey) }
+}
 
-suspend fun PlexClient.uploadArtwork(ratingKey: String, element: String, bytes: ByteArray): Boolean =
+suspend fun PlexClient.uploadArtwork(ratingKey: String, element: String, bytes: ByteArray): Boolean = onRequests {
     mutationSucceeded(
         http.put(
             "/library/metadata/$ratingKey/${artworkTarget(element)}",
@@ -199,14 +203,17 @@ suspend fun PlexClient.uploadArtwork(ratingKey: String, element: String, bytes: 
             body = bytes,
         ),
     ).also { if (it) invalidateEditedItem(ratingKey) }
+}
 
-suspend fun PlexClient.getMetadataPrefs(ratingKey: String): Map<String, String> =
+suspend fun PlexClient.getMetadataPrefs(ratingKey: String): Map<String, String> = onRequests {
     PlexMetadataPreferences.fromMediaContainer(
         getWithFailover("/library/metadata/$ratingKey", mapOf("includePreferences" to 1)).data.mediaContainer(),
     )
+}
 
-suspend fun PlexClient.updateMetadataPrefs(ratingKey: String, prefs: Map<String, String>): Boolean =
+suspend fun PlexClient.updateMetadataPrefs(ratingKey: String, prefs: Map<String, String>): Boolean = onRequests {
     mutationSucceeded(http.put("/library/metadata/$ratingKey/prefs", prefs)).also { if (it) invalidateEditedItem(ratingKey) }
+}
 
 /** `posters` → `poster`: the singular path sets the element. */
 private fun artworkTarget(element: String): String = element.removeSuffix("s")

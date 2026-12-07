@@ -35,8 +35,13 @@ class PlexLiveTvTest {
         token: String = TEST_TOKEN,
         prioritizedEndpoints: List<String> = emptyList(),
         handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
-    ) = testPlexClient(handler, token = token, prioritizedEndpoints = prioritizedEndpoints, machineIdentifier = "machine-1")
-        .also { it.providers = PlexMediaProviders(epg = epg) }
+    ) = testPlexClient(
+        handler,
+        token = token,
+        prioritizedEndpoints = prioritizedEndpoints,
+        machineIdentifier = "machine-1",
+        providers = PlexMediaProviders(epg = epg),
+    )
 
     private val PlexClient.dvr get() = liveTvDvr!!
 

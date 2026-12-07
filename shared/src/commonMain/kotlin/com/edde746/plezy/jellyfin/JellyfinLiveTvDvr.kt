@@ -12,6 +12,8 @@ import com.edde746.plezy.livetv.SubscriptionSetting
 import com.edde746.plezy.livetv.SubscriptionTemplate
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.flexibleInt
+import com.edde746.plezy.servers.calledOn
+import com.edde746.plezy.servers.callerContext
 import com.edde746.plezy.strings.T
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.json.Json
@@ -45,18 +47,17 @@ internal class JellyfinLiveTvDvr(private val core: JellyfinCore) : LiveTvDvrSupp
 
     override val supportsRuleProcessing: Boolean get() = false
 
-    override suspend fun processRecordingRules() {
+    override suspend fun processRecordingRules(): Unit =
         throw UnsupportedOperationException("$productName has no recording-rule re-evaluation endpoint")
-    }
 
     /**
      * "Record episode" (selected), plus "Record series" only for a program the server calls a series (a series timer
      * on anything else fails server-side); a failed series probe offers the episode alone.
      */
-    override suspend fun getSubscriptionTemplate(guid: String): List<SubscriptionTemplate> {
-        if (guid.isEmpty()) return emptyList()
+    override suspend fun getSubscriptionTemplate(guid: String): List<SubscriptionTemplate> = core.onRequests {
+        if (guid.isEmpty()) return@onRequests emptyList()
         val route = JellyfinLiveTvRoutes.timerDefaults(guid)
-        val defaults = core.get(route.path, route.query).throwIfError().obj ?: return emptyList()
+        val defaults = core.get(route.path, route.query).throwIfError().obj ?: return@onRequests emptyList()
         val stash = defaults.toString()
         val entries = listOfNotNull(
             MediaSubscription(
@@ -79,7 +80,7 @@ internal class JellyfinLiveTvDvr(private val core: JellyfinCore) : LiveTvDvrSupp
                 null
             },
         )
-        return listOf(SubscriptionTemplate(entries))
+        listOf(SubscriptionTemplate(entries))
     }
 
     private suspend fun programIsSeries(programId: String): Boolean = try {
@@ -93,7 +94,7 @@ internal class JellyfinLiveTvDvr(private val core: JellyfinCore) : LiveTvDvrSupp
     }
 
     /** Null: the created timer shows on the next fetch. A one-off's 400 is the server's duplicate answer. */
-    override suspend fun createRecordingRule(request: MediaSubscriptionCreateRequest): MediaSubscription? {
+    override suspend fun createRecordingRule(request: MediaSubscriptionCreateRequest): MediaSubscription? = core.onRequests {
         val stash = request.parameters
         require(!stash.isNullOrEmpty()) { "The recording request is missing the timer defaults" }
         val defaults = Json.parseToJsonElement(stash) as? JsonObject ?: throw IllegalArgumentException("The timer defaults aren't an object")
@@ -101,11 +102,16 @@ internal class JellyfinLiveTvDvr(private val core: JellyfinCore) : LiveTvDvrSupp
         val response = core.post(if (isSeries) JellyfinLiveTvRoutes.SERIES_TIMERS else JellyfinLiveTvRoutes.TIMERS, body = defaults.withPrefs(request.prefs))
         if (!isSeries && response.status == 400) throw RecordingConflictException("A recording is already scheduled for this program")
         response.throwIfError()
-        return null
+        null
     }
 
     /** Series rules only (`series:` keys): one-off timers have no settings the server honours beyond cancelling. */
     override suspend fun updateRecordingRule(subscriptionId: String, prefs: Map<String, Any?>, checkCurrent: (() -> Unit)?): MediaSubscription? {
+        val check = checkCurrent?.calledOn(callerContext())
+        return core.onRequests { updateSeriesTimer(subscriptionId, prefs, check) }
+    }
+
+    private suspend fun updateSeriesTimer(subscriptionId: String, prefs: Map<String, Any?>, checkCurrent: (suspend () -> Unit)?): MediaSubscription? {
         checkCurrent?.invoke()
         val id = stripPrefix(subscriptionId, SERIES_RULE_PREFIX) ?: throw IllegalArgumentException("Expected a series rule key")
         val path = JellyfinLiveTvRoutes.seriesTimer(id)
@@ -122,16 +128,16 @@ internal class JellyfinLiveTvDvr(private val core: JellyfinCore) : LiveTvDvrSupp
     }
 
     /** A series rule's delete removes its child timers server-side. */
-    override suspend fun deleteRecordingRule(subscriptionId: String) {
+    override suspend fun deleteRecordingRule(subscriptionId: String): Unit = core.onRequests {
         val path = stripPrefix(subscriptionId, SERIES_RULE_PREFIX)?.let(JellyfinLiveTvRoutes::seriesTimer)
             ?: stripPrefix(subscriptionId, TIMER_RULE_PREFIX)?.let(JellyfinLiveTvRoutes::timer)
             ?: throw IllegalArgumentException("Expected a timer or series rule key")
         core.delete(path).throwIfError()
     }
 
-    override suspend fun fetchScheduledRecordings(): List<MediaGrabOperation> = fetchActiveTimers().map(::grabFromTimer)
+    override suspend fun fetchScheduledRecordings(): List<MediaGrabOperation> = core.onRequests { fetchActiveTimers().map(::grabFromTimer) }
 
-    override suspend fun cancelGrab(operationId: String) {
+    override suspend fun cancelGrab(operationId: String): Unit = core.onRequests {
         val id = stripPrefix(operationId, TIMER_RULE_PREFIX) ?: operationId
         require(id.isNotEmpty()) { "The recording id is empty" }
         core.delete(JellyfinLiveTvRoutes.timer(id)).throwIfError()
@@ -142,7 +148,7 @@ internal class JellyfinLiveTvDvr(private val core: JellyfinCore) : LiveTvDvrSupp
         emptyList()
 
     /** Series rules, each with its scheduled children unless [includeGrabs] is false. Rules have no storage totals. */
-    override suspend fun fetchRecordingRules(includeGrabs: Boolean, includeStorage: Boolean): List<MediaSubscription> {
+    override suspend fun fetchRecordingRules(includeGrabs: Boolean, includeStorage: Boolean): List<MediaSubscription> = core.onRequests {
         val route = JellyfinLiveTvRoutes.seriesTimersByName
         val rules = core.itemsArray(core.get(route.path, route.query).throwIfError().data)
         val grabsByRule = if (includeGrabs && rules.isNotEmpty()) {
@@ -152,7 +158,7 @@ internal class JellyfinLiveTvDvr(private val core: JellyfinCore) : LiveTvDvrSupp
         } else {
             emptyMap()
         }
-        return rules.map { dto ->
+        rules.map { dto ->
             val key = SERIES_RULE_PREFIX + dto.str("Id").orEmpty()
             MediaSubscription(
                 key = key,

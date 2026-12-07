@@ -16,6 +16,7 @@ import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpStatusCode
@@ -25,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -123,6 +125,134 @@ class PlexProfileUpdateTest {
             assertEquals(testProfileScope, client.profileScopeId)
             client.close()
         }
+    }
+
+    @Test
+    fun `a language applied during a profile update is kept with the new token and scope`() = runTest {
+        val providers = CompletableDeferred<Unit>()
+        val seen = mutableListOf<HttpRequestData>()
+        val client = testPlexClient(
+            { request ->
+                seen += request
+                if (request.url.encodedPath == "/media/providers" && request.token == "token-b") providers.await()
+                if (request.url.encodedPath == "/") jsonResponse(identity) else jsonResponse(providersWithLibrary)
+            },
+            scope = backgroundScope,
+            requests = StandardTestDispatcher(testScheduler),
+        )
+        val update = async { client.applyProfileUpdate("token-b", scope("b")) }
+        runCurrent()
+        assertEquals("/media/providers", seen.last().url.encodedPath, "the update waits for the new profile's providers")
+
+        client.applyLanguage("fr")
+        providers.complete(Unit)
+        assertTrue(update.await())
+
+        assertEquals("token-b", client.config.token)
+        assertEquals("fr", client.config.languageCode)
+        assertEquals(scope("b"), client.profileScopeId)
+        client.fetchChildren("9")
+        assertEquals("token-b" to "fr", seen.last().token to seen.last().headers["X-Plex-Language"], "one request carries both")
+        client.close()
+    }
+
+    /** One row titled with the token it was asked under, of [total]: an answer says whose it is. */
+    private fun MockRequestHandleScope.rowUnderItsToken(request: HttpRequestData, total: Int = 1) = jsonResponse(
+        """{"MediaContainer":{"Metadata":[{"ratingKey":"1","type":"season","title":"${request.token}"}]}}""",
+        headers = mapOf("X-Plex-Container-Total-Size" to "$total"),
+    )
+
+    @Test
+    fun `a profile switched during a child walk leaves every page and the stored row with the profile that began it`() = runTest {
+        val firstPage = CompletableDeferred<Unit>()
+        val pages = mutableListOf<String?>()
+        val store = MemoryApiCacheStore()
+        val client = testPlexClient(
+            { request ->
+                when (request.url.encodedPath) {
+                    "/" -> jsonResponse(identity)
+                    "/media/providers" -> jsonResponse(emptyProviders)
+                    else -> {
+                        pages += request.token
+                        if (pages.size == 1) firstPage.await()
+                        rowUnderItsToken(request, total = 2)
+                    }
+                }
+            },
+            store,
+        )
+        val children = async { client.fetchChildren("9") }
+        runCurrent()
+        assertTrue(client.applyProfileUpdate("token-b", scope("b")))
+        firstPage.complete(Unit)
+
+        assertEquals(listOf(TEST_TOKEN, TEST_TOKEN), children.await().map { it.title })
+        assertEquals(listOf<String?>(TEST_TOKEN, TEST_TOKEN), pages)
+        assertEquals(setOf("${testProfileScope.value}:/library/metadata/9/children"), store.rows.keys)
+        client.close()
+    }
+
+    @Test
+    fun `a profile switched while an item request fails over leaves the retry and the stored row with the profile that began it`() = runTest {
+        val primaryDown = CompletableDeferred<Unit>()
+        val asked = mutableListOf<Pair<String, String?>>()
+        val store = MemoryApiCacheStore()
+        val client = testPlexClient(
+            { request ->
+                val onPrimary = request.url.host == "plex.test"
+                when (request.url.encodedPath) {
+                    "/" -> jsonResponse(identity)
+                    "/media/providers" -> jsonResponse(emptyProviders)
+                    // The failover's own probe: by then the primary is down.
+                    "/identity" -> if (onPrimary) throw ConnectTimeoutException("primary down") else jsonResponse(identity)
+                    else -> {
+                        asked += request.url.host to request.token
+                        if (onPrimary) {
+                            primaryDown.await()
+                            throw ConnectTimeoutException("primary down")
+                        }
+                        rowUnderItsToken(request)
+                    }
+                }
+            },
+            store,
+            prioritizedEndpoints = listOf(TEST_BASE_URL, "https://fallback.test:32400"),
+        )
+        val item = async { client.fetchItem("9") }
+        runCurrent()
+        assertTrue(client.applyProfileUpdate("token-b", scope("b")))
+        primaryDown.complete(Unit)
+
+        assertEquals(TEST_TOKEN, item.await()?.title)
+        assertEquals("fallback.test" to TEST_TOKEN, asked.last())
+        assertEquals(setOf<String?>(TEST_TOKEN), asked.map { it.second }.toSet())
+        assertEquals(setOf("${testProfileScope.value}:/library/metadata/9"), store.rows.keys)
+        client.close()
+    }
+
+    @Test
+    fun `a profile switched while playback data is read leaves its url with the token it was read under`() = runTest {
+        val metadata = CompletableDeferred<Unit>()
+        val client = testPlexClient({ request ->
+            when (request.url.encodedPath) {
+                "/" -> jsonResponse(identity)
+                "/media/providers" -> jsonResponse(emptyProviders)
+                else -> {
+                    metadata.await()
+                    jsonResponse(
+                        """{"MediaContainer":{"Metadata":[{"ratingKey":"9","type":"movie","Media":[{"id":7,"container":"mkv",
+                        "Part":[{"id":99,"key":"/library/parts/99/file.mkv","exists":true,"accessible":true,"Stream":[]}]}]}]}}""",
+                    )
+                }
+            }
+        })
+        val data = async { client.getVideoPlaybackData("9") }
+        runCurrent()
+        assertTrue(client.applyProfileUpdate("token-b", scope("b")))
+        metadata.complete(Unit)
+
+        assertTrue(data.await().videoUrl!!.endsWith("X-Plex-Token=$TEST_TOKEN"))
+        client.close()
     }
 
     @Test

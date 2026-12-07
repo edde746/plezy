@@ -97,7 +97,7 @@ fun fallbackPageTotal(offset: Int, itemCount: Int, requestedSize: Int?): Int {
 suspend fun <T> drainPages(
     pageSize: Int,
     stopOnShortPage: Boolean = false,
-    onPage: ((List<T>) -> Unit)? = null,
+    onPage: (suspend (List<T>) -> Unit)? = null,
     fetchPage: suspend (start: Int, size: Int) -> LibraryPage<T>,
 ): List<T> {
     val all = mutableListOf<T>()

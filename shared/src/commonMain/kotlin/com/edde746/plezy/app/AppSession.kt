@@ -1794,7 +1794,7 @@ class AppSession(
         seasonPostersOnTabs = { seasonPostersOnTabs.value },
         playingKey = playingKey,
         placeIn = navigator::placeIn,
-        requests = Dispatchers.Default,
+        requests = graph.requestDispatcher,
     )
 
     private val seasonPostersOnTabs = graph.data.deviceSettings.observe(AppSettings.showSeasonPostersOnTabs)

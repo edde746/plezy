@@ -78,6 +78,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 
 /**
@@ -205,8 +206,8 @@ class AppServers internal constructor(
     val cachedPlaybackMetadata: CachedPlaybackMetadata
 
     init {
-        val plexCache = PlexApiCache(data.apiCache, graph.clock)
-        val jellyfinCache = JellyfinApiCache(data.apiCache, jellyfinCacheResolver)
+        val plexCache = PlexApiCache(data.apiCache, graph.clock, ownRequests())
+        val jellyfinCache = JellyfinApiCache(data.apiCache, jellyfinCacheResolver, ownRequests())
         caches = mapOf(BackendKind.PLEX to plexCache, BackendKind.JELLYFIN to jellyfinCache, BackendKind.EMBY to jellyfinCache)
         cachedPlaybackMetadata = CachedPlaybackMetadata(data.apiCache, jellyfinCacheResolver)
         val plex = plexConnector(plexCache, plexEnvironment)
@@ -358,6 +359,9 @@ class AppServers internal constructor(
         }
     }
 
+    /** Where one client, or one cache, runs its calls: off the main thread, on one thread at a time. */
+    private fun ownRequests(): CoroutineContext = graph.requestDispatcher.limitedParallelism(1)
+
     private fun plexConnector(cache: PlexApiCache, environment: PlexClientEnvironment) = PlexPlatformConnector(
         httpClient = graph.http,
         cache = cache,
@@ -370,6 +374,8 @@ class AppServers internal constructor(
         model = device.plexModel,
         languageCode = { plexLanguageCode(InterfaceLocale.tag.value) },
         refreshServers = { accountId -> profiles.refreshPlexServers(accountId) },
+        requests = ::ownRequests,
+        mapping = graph.requestDispatcher,
     )
 
     private fun jellyfinConnector(cache: BackendCache) = JellyfinConnector(
@@ -381,6 +387,8 @@ class AppServers internal constructor(
         codecs = { videoCodecSupport(videoCapabilities, refusedVideoCodecs.value) },
         specialsOrdering = { specialsOrdering.value },
         favorites = data.liveTvFavorites,
+        requests = ::ownRequests,
+        mapping = graph.requestDispatcher,
     )
 
     /**
@@ -390,7 +398,8 @@ class AppServers internal constructor(
      * endpoint answers.
      */
     internal suspend fun handedOverPlexClient(server: PlexServer, clientIdentifier: String, profileScope: PlexProfileScopeId): PlexServerClient {
-        val connector = plexConnector(PlexApiCache(HandedOverApiCache(graph.clock), graph.clock), plexEnvironment.copy(onWatchedThresholdChanged = { _, _ -> }))
+        val cache = PlexApiCache(HandedOverApiCache(graph.clock), graph.clock, ownRequests())
+        val connector = plexConnector(cache, plexEnvironment.copy(onWatchedThresholdChanged = { _, _ -> }))
         val first = connector.raceEndpoints(server, null, clientIdentifier).firstOrNull()
             ?: throw IllegalStateException("No working connection found for ${server.name}")
         return connector.createClient(server, first, server.prioritizedEndpointUrls(first.url), clientIdentifier, profileScope, HandedOverEvents)
@@ -400,7 +409,7 @@ class AppServers internal constructor(
     internal suspend fun handedOverMediaBrowserClient(connection: JellyfinConnection): MediaBackend {
         val cache = HandedOverApiCache(graph.clock)
         val resolver = JellyfinCacheResolver(cache, connections = { listOf(connection) }, bindings = { emptyList() })
-        return jellyfinConnector(JellyfinApiCache(cache, resolver)).createClient(connection, HandedOverEvents)
+        return jellyfinConnector(JellyfinApiCache(cache, resolver, ownRequests())).createClient(connection, HandedOverEvents)
     }
 
     /** A handed-over client's reports go nowhere: no failover to follow, no connection to store. */
