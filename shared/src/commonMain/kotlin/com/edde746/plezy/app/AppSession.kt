@@ -115,7 +115,10 @@ import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.home.DiscoverStore
 import com.edde746.plezy.presentation.home.HomeStore
 import com.edde746.plezy.presentation.home.HubDetailStore
-import com.edde746.plezy.presentation.home.libraryShortcuts
+import com.edde746.plezy.presentation.home.KnownLibraryRow
+import com.edde746.plezy.presentation.home.librariesAnswer
+import com.edde746.plezy.presentation.home.remembered
+import com.edde746.plezy.presentation.home.shortcut
 import com.edde746.plezy.presentation.home.shortcutsSettled
 import com.edde746.plezy.presentation.libraries.LibrariesScreenStore
 import com.edde746.plezy.presentation.libraries.LibraryPlayRequest
@@ -428,6 +431,19 @@ class AppSession(
         scope = scope,
     )
 
+    /** Home's chip row of the active profile's libraries, kept per profile across launches for Home's first frame. */
+    private val libraryRow = KnownLibraryRow(
+        profiles.active.map { it?.id }.stateIn(scope, SharingStarted.Eagerly, profiles.active.value?.id),
+        combine(servers.libraries.state, servers.hiddenLibraries.state, servers.store.state, profiles.bindState, ::librariesAnswer)
+            .stateIn(
+                scope, SharingStarted.Eagerly,
+                librariesAnswer(servers.libraries.state.value, servers.hiddenLibraries.state.value, servers.store.state.value, profiles.bindState.value),
+            ),
+        load = { id -> graph.data.profileSettings.value(profileUserScope(id), ProfileSettings.homeLibraryRow)?.map { it.shortcut() } },
+        save = { id, libraries -> graph.data.profileSettings.set(profileUserScope(id), ProfileSettings.homeLibraryRow, libraries.map { it.remembered() }) },
+        scope = scope,
+    )
+
     /**
      * Offline: offline mode ([com.edde746.plezy.servers.OfflineModeStore]: no server the profile sees is reachable), an
      * offline start no server has ended yet, or a development session's offline switch ([AppGraph.offlineHeld]). The
@@ -465,10 +481,12 @@ class AppSession(
 
     /**
      * Returns once the chrome's destinations are decided ([ShellAvailability.decided]), so it shows them whole from its
-     * first frame, or once a PIN is asked, which shows over the app.
+     * first frame, and Home's chip row is known as well as it can be ([KnownLibraryRow.awaitKnown]), so Home's first
+     * frame has its chips and its loading shelves' shapes; or once a PIN is asked, which shows over the app.
      */
     internal suspend fun awaitShellDecided() {
         combine(availability, onboarding.pin.request) { availability, pin -> availability.decided || pin != null }.first { it }
+        libraryRow.awaitKnown()
     }
 
     /**
@@ -523,9 +541,11 @@ class AppSession(
                 graph.data.apiCache.clearVolatile()
                 // A play still opening was the last profile's: it opens nothing in this one's screens.
                 if (!fromNone) playbacks.stop()
-                // The new profile's chrome shows once its destinations are decided: the screens restart for it then. The
-                // sign-in's or required picker's flow belongs to no profile: it stays, to enter the app ([Onboarding]).
+                // The new profile's chrome shows once its destinations are decided and its Home's chip row is known:
+                // the screens restart for it then. The sign-in's or required picker's flow belongs to no profile: it
+                // stays, to enter the app ([Onboarding]).
                 availability.first { it.decided }
+                libraryRow.awaitKnown()
                 val gated = onboarding.gated
                 navigator.restart { gated || it is Route.ProfilePicker || fromNone && it == Route.Player }
                 mutableProfileSession.value++
@@ -1301,10 +1321,7 @@ class AppSession(
                 servers.watchState,
                 mediaActions,
                 navigator,
-                libraries = combine(servers.libraries.state, servers.hiddenLibraries.state) { libraries, hidden ->
-                    libraryShortcuts(libraries.libraries, hidden.hiddenLibraryKeys)
-                },
-                shortcutsSettled = combine(servers.libraries.state, servers.store.state, profiles.bindState, ::shortcutsSettled),
+                libraryRow.state,
                 // As the sidebar's library rows.
                 selectLibrary = ::pickLibrary,
                 scope = scope,

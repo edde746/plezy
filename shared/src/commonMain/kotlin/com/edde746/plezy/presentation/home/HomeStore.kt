@@ -48,10 +48,11 @@ import kotlinx.coroutines.launch
  * @param libraries the visible libraries' shortcuts, after Home's own in its chip row ([libraryShortcuts]).
  * @param loadingShape the shape Continue Watching's loading shelf takes: its cards' usual shape under the card
  *   settings (wide with episode thumbnails), so the row keeps its height as the cards arrive.
- * @param shortcutsSettled the chip row is whole ([shortcutsSettled]): the profile's servers have bound, each online one
- *   has answered for its libraries and said whether it has Live TV, so the row shows at once rather than change in steps.
- * @param loadingHubs the shapes of the hubs' loading shelves while [hubsLoading], one per shelf: posters until the chip
- *   row is whole, then the shapes of the rows to come where the libraries tell them ([homeLoadingShelves]).
+ * @param shortcutsSettled the chip row is whole ([LibraryRow.settled]): as the profile's servers answered, now or the
+ *   last time ([KnownLibraryRow]), so the row shows at once rather than change in steps.
+ * @param loadingHubs the shapes of the hubs' loading shelves while [hubsLoading], one per shelf: the shapes of the rows
+ *   to come as the chip row's libraries tell them ([homeLoadingShelves]), none until the row is whole, so no shelf
+ *   changes shape under the user.
  */
 data class HomeUiState(
     val load: LoadState,
@@ -63,13 +64,13 @@ data class HomeUiState(
     val libraries: List<LibraryShortcutUi> = emptyList(),
     val loadingShape: CardShape = CardShape.POSTER,
     val shortcutsSettled: Boolean = true,
-    val loadingHubs: List<CardShape> = GENERIC_LOADING_SHELVES,
+    val loadingHubs: List<CardShape> = emptyList(),
 ) {
     /** Every row in order: Continue Watching, then the hubs. */
     val rows: List<HubUi> get() = listOfNotNull(continueWatching) + hubs
 }
 
-/** The hubs' loading shelves before anything is known of the rows to come. */
+/** The hubs' loading shelves where the libraries tell nothing of the rows to come. */
 private val GENERIC_LOADING_SHELVES = List(3) { CardShape.POSTER }
 
 /**
@@ -97,10 +98,11 @@ fun homeLoadingShelves(libraries: List<LibraryShortcutUi>): List<CardShape> {
 /**
  * Home's screen state over the active profile's [DiscoverStore] ([discover] follows profile switches): the rows as
  * cards under the card settings ([cardOptions]), the server's name after a hub's title when [showServerName] is on or
- * the hubs come from several servers, and what the screen does: open a card ([open], Continue Watching's play
- * directly), View all ([openHub]), Refresh ([refresh], a failure as [HomeUiState.message], [refreshing] until it ends),
- * the card's menu ([menu]), a library's shortcut ([openLibrary], as the sidebar's library rows: [selectLibrary]).
- * Main thread only.
+ * the hubs come from several servers, the chip row's libraries ([libraryRow]), and what the screen does: open a card
+ * ([open], Continue Watching's play directly), View all ([openHub]), Refresh ([refresh], a failure as
+ * [HomeUiState.message], [refreshing] until it ends), the card's menu ([menu]), a library's shortcut ([openLibrary], as
+ * the sidebar's library rows: [selectLibrary]). Its [state] starts from its sources' current values, so Home's first
+ * frame is as whole as they are. Main thread only.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeStore(
@@ -111,8 +113,7 @@ class HomeStore(
     watchState: WatchStateStore?,
     private val actions: MediaActions,
     private val navigator: PlezyNavigator,
-    libraries: Flow<List<LibraryShortcutUi>>,
-    shortcutsSettled: Flow<Boolean>,
+    libraryRow: StateFlow<LibraryRow>,
     private val selectLibrary: (globalKey: String) -> Unit,
     private val scope: CoroutineScope,
 ) {
@@ -131,20 +132,8 @@ class HomeStore(
     /** Bumped by every [refresh]; only the latest one ends [refreshing]. */
     private var refreshes = 0
 
-    val state: StateFlow<HomeUiState> = combine(
-        data,
-        cardOptions,
-        showServerName,
-        mutableMessage,
-        combine(libraries, shortcutsSettled, ::Pair),
-    ) { data, options, serverName, message, (shortcuts, settled) ->
-        uiState(data, options, serverName).copy(
-            message = message,
-            libraries = shortcuts,
-            shortcutsSettled = settled,
-            loadingHubs = if (settled) homeLoadingShelves(shortcuts) else GENERIC_LOADING_SHELVES,
-        )
-    }.stateIn(scope, SharingStarted.Eagerly, uiState(DiscoverState(), cardOptions.value, showServerName.value).copy(shortcutsSettled = false))
+    val state: StateFlow<HomeUiState> = combine(data, cardOptions, showServerName, mutableMessage, libraryRow, ::uiState)
+        .stateIn(scope, SharingStarted.Eagerly, uiState(discover.value.state.value, cardOptions.value, showServerName.value, null, libraryRow.value))
 
     init {
         // Home in view again (its tab, the player or a screen over it closing), or picked again while it shows: stale
@@ -207,7 +196,7 @@ class HomeStore(
         mutableMessage.value = null
     }
 
-    private fun uiState(data: DiscoverState, options: CardOptions, showServerName: Boolean): HomeUiState {
+    private fun uiState(data: DiscoverState, options: CardOptions, showServerName: Boolean, message: String?, row: LibraryRow): HomeUiState {
         val continueWatching = continueWatchingRow(data.onDeck, data.hasMoreContinueWatching, options)
         val spansServers = data.hubs.mapNotNull { it.serverId }.toSet().size > 1
         val hubs = data.hubs.map { hub ->
@@ -227,7 +216,11 @@ class HomeStore(
             hubs = hubs,
             hubsLoading = data.areHubsLoading && hubs.isEmpty(),
             error = if (load == LoadState.ERROR) T.errors.unableToLoad(T.discover.title) else null,
+            message = message,
+            libraries = row.libraries,
             loadingShape = if (options.episodePosterMode == EpisodePosterMode.EPISODE_THUMBNAIL) CardShape.WIDE else CardShape.POSTER,
+            shortcutsSettled = row.settled,
+            loadingHubs = if (row.settled) homeLoadingShelves(row.libraries) else emptyList(),
         )
     }
 

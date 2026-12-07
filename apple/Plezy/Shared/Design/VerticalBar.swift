@@ -17,8 +17,8 @@ extension View {
     /// Duo's screens and adds the column's width to that side's safe area alone: under a sheet's navigation bar too, and
     /// in a cover that hides the status bar, which left their content off-centre beside an empty strip. Without the bar
     /// the sides' safe areas are the same and the status bar runs along the top, as on an iPhone. For the player's
-    /// cover, sheets (`sheetFrame`) and the screen before the app's shell (the splash), whose
-    /// column holds the status bar alone.
+    /// cover and sheets (`sheetFrame`). The splash keeps the bar, its column holding the status bar alone as the launch
+    /// screen's does, so the status bar stays in the column from the launch on rather than move to the top and back.
     @ViewBuilder
     func verticalBarDisabled(_ disabled: Bool = true) -> some View {
         #if os(iOS)
@@ -34,9 +34,8 @@ extension View {
     }
 
     /// Sets `verticalBarEdge` for everything below from the window's traits (`UITraitCollection.verticalBarEdge`: set
-    /// where the system places the bar), kept as they change (a fold). The window's own, which a presentation that turns
-    /// the bar off leaves alone: the splash and the sign-in turn it off at the window's root (`verticalBarDisabled`), whose
-    /// views' traits then lose the edge until the system has put the bar back, a few frames after the shell's first.
+    /// where the system places the bar), kept as they change (a fold). The window's own, which a presentation turning the
+    /// bar off (a cover, a sheet) leaves alone, where a view's trait goes unset for a few frames after the bar returns.
     @ViewBuilder
     func verticalBarEnvironment() -> some View {
         #if os(iOS)

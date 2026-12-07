@@ -11,7 +11,6 @@ struct RootView: View {
 
     var body: some View {
         let screen = onEnum(of: root.screen.state)
-        let shell = if case .main = screen { true } else { false }
         Group {
             switch screen {
             case .starting:
@@ -24,8 +23,6 @@ struct RootView: View {
                     .task { root.updates.checkAtLaunch(graph: root.graph) }
             }
         }
-        // Before the shell the vertical bar would hold the status bar alone.
-        .verticalBarDisabled(!shell)
         .updatePrompt(root.updates)
         .task { await root.screen.observe() }
         .task { await root.paintStartupTheme() }

@@ -4,8 +4,8 @@ import PlezyKit
 /// Home: Continue Watching first, then Home's shortcuts (`HomeShortcuts`), then the hubs, each a
 /// shelf (`HubShelf`). Nothing sits above the first shelf: no header and no bar buttons on any device; Refresh is also
 /// ⌘R and pull to refresh. While Home loads, a loading shelf in Continue Watching's place (titled, in its cards' shape,
-/// as tall as its row) and loading shelves in the hubs', in the shapes of the rows to come where the libraries tell them
-/// (`HomeUiState.loadingHubs`); the error with Retry or the empty state in the hubs' place.
+/// as tall as its row) and loading shelves in the hubs', in the shapes of the rows to come once the chip row's libraries
+/// tell them (`HomeUiState.loadingHubs`); the error with Retry or the empty state in the hubs' place.
 /// The shortcuts stay above them in every state, their row's place kept until it shows whole. A card opens its item
 /// (Continue Watching's play directly, asking first which copy when the row merged several); its menu is the item's
 /// (`MediaMenu`); a hub with more opens its View all from its heading's link or its last card (`HubShelf`). On Apple TV

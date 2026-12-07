@@ -4,6 +4,7 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaLibrary
 import com.edde746.plezy.profiles.ProfileBindState
+import com.edde746.plezy.servers.HiddenLibrariesState
 import com.edde746.plezy.servers.LibrariesLoadState
 import com.edde746.plezy.servers.LibrariesState
 import com.edde746.plezy.servers.MultiServerState
@@ -42,3 +43,11 @@ fun shortcutsSettled(libraries: LibrariesState, servers: MultiServerState, bind:
         else -> false
     }
 }
+
+/** The active profile's libraries as Home's chip row takes them ([KnownLibraryRow]), from where they stand now. */
+fun librariesAnswer(libraries: LibrariesState, hidden: HiddenLibrariesState, servers: MultiServerState, bind: ProfileBindState): LibrariesAnswer =
+    LibrariesAnswer(
+        libraryShortcuts(libraries.libraries, hidden.hiddenLibraryKeys),
+        settled = shortcutsSettled(libraries, servers, bind),
+        failed = libraries.loadState == LibrariesLoadState.ERROR,
+    )

@@ -16,6 +16,7 @@ import com.edde746.plezy.model.MediaLibrary
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.SpecialsOrdering
 import com.edde746.plezy.presentation.browse.CardOptions
+import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.browse.MediaActions
 import com.edde746.plezy.presentation.browse.MediaMenu
 import com.edde746.plezy.presentation.browse.WATCH
@@ -50,12 +51,12 @@ import com.edde746.plezy.settings.EpisodeAction
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -1221,13 +1222,13 @@ class HomeStoreTest {
     @Test
     fun libraryShortcutsFollowTheLibrariesAndOpenTheOneShown() = runTest {
         val f = Fixture(this)
-        val libraries = MutableStateFlow(listOf(LibraryShortcutUi("server_1:movies", "Movies", null, MediaKind.MOVIE, BackendKind.PLEX)))
+        val row = MutableStateFlow(LibraryRow(listOf(LibraryShortcutUi("server_1:movies", "Movies", null, MediaKind.MOVIE, BackendKind.PLEX)), settled = true))
         val opened = mutableListOf<String>()
-        val home = home(f, libraries, selectLibrary = opened::add)
+        val home = home(f, row, selectLibrary = opened::add)
         runCurrent()
         assertEquals(listOf("Movies"), home.state.value.libraries.map { it.title })
 
-        libraries.value = libraries.value + LibraryShortcutUi("server_1:shows", "Shows", null, MediaKind.MOVIE, BackendKind.PLEX)
+        row.value = row.value.copy(libraries = row.value.libraries + LibraryShortcutUi("server_1:shows", "Shows", null, MediaKind.MOVIE, BackendKind.PLEX))
         runCurrent()
         assertEquals(listOf("Movies", "Shows"), home.state.value.libraries.map { it.title })
 
@@ -1241,25 +1242,44 @@ class HomeStoreTest {
         val f = Fixture(this)
         val gate = CompletableDeferred<Unit>()
         f.server.hubGate = gate
-        val settled = MutableStateFlow(false)
-        val libraries = flowOf(
-            listOf(
-                shortcut("videos", MediaKind.CLIP),
-                shortcut("playlists", MediaKind.PLAYLIST),
-                shortcut("music", MediaKind.ARTIST),
-                shortcut("movies", MediaKind.MOVIE),
-            ),
+        val libraries = listOf(
+            shortcut("videos", MediaKind.CLIP),
+            shortcut("playlists", MediaKind.PLAYLIST),
+            shortcut("music", MediaKind.ARTIST),
+            shortcut("movies", MediaKind.MOVIE),
         )
-        val home = home(f, libraries, settled = settled)
+        val row = MutableStateFlow(LibraryRow(libraries, settled = false))
+        val home = home(f, row)
         f.store.load()
         runCurrent()
         assertTrue(home.state.value.hubsLoading)
-        assertEquals(List(3) { CardShape.POSTER }, home.state.value.loadingHubs)
+        // No shelf whose shape the libraries may yet change.
+        assertEquals(emptyList(), home.state.value.loadingHubs)
 
-        settled.value = true
+        row.value = row.value.copy(settled = true)
         runCurrent()
         assertEquals(listOf(CardShape.WIDE, CardShape.SQUARE, CardShape.POSTER), home.state.value.loadingHubs)
         gate.complete(Unit)
+    }
+
+    @Test
+    fun homeStartsFromWhatItsSourcesHoldAlready() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { listOf(item("a", kind = MediaKind.MOVIE)) }
+        f.server.hubs = { listOf(hub("hub-1")) }
+        f.store.load().await()
+        val row = MutableStateFlow(LibraryRow(listOf(shortcut("videos", MediaKind.CLIP)), settled = true))
+        // A scope that hasn't run yet: what Home shows before its first collection.
+        val home = home(f, row, scope = CoroutineScope(backgroundScope.coroutineContext + StandardTestDispatcher(testScheduler)))
+
+        val first = home.state.value
+        assertEquals(LoadState.CONTENT, first.load)
+        assertEquals(listOf("a"), first.continueWatching?.items?.map { it.title })
+        assertEquals(listOf("hub-1"), first.hubs.map { it.title })
+        assertTrue(first.shortcutsSettled)
+        assertEquals(listOf("videos"), first.libraries.map { it.title })
+        runCurrent()
+        assertEquals(first, home.state.value)
     }
 
     @Test
@@ -1338,16 +1358,16 @@ class HomeStoreTest {
     }
 
     /**
-     * Home over [f]'s Discover with [libraries]' shortcuts, a shortcut's tap to [selectLibrary], the cards under
-     * [watchState]'s overlay; its menu marks through [clients] and tells [f]'s watch-state events.
+     * Home over [f]'s Discover with [row]'s library chips, a shortcut's tap to [selectLibrary], the cards under
+     * [watchState]'s overlay, on [scope]; its menu marks through [clients] and tells [f]'s watch-state events.
      */
     private fun TestScope.home(
         f: Fixture,
-        libraries: Flow<List<LibraryShortcutUi>> = flowOf(emptyList()),
-        settled: Flow<Boolean> = flowOf(true),
+        row: StateFlow<LibraryRow> = MutableStateFlow(LibraryRow(emptyList(), settled = true)),
         selectLibrary: (String) -> Unit = {},
         watchState: WatchStateStore? = null,
         clients: FakeWatchClients = FakeWatchClients(),
+        scope: CoroutineScope = f.scope,
     ): HomeStore {
         val navigator = PlezyNavigator(Route.Home)
         val offlineMode = ToggleOfflineMode()
@@ -1399,7 +1419,7 @@ class HomeStoreTest {
         )
         return HomeStore(
             MutableStateFlow(f.store), { null }, MutableStateFlow(CardOptions()), MutableStateFlow(false), watchState, actions, navigator,
-            libraries, settled, selectLibrary, f.scope,
+            row, selectLibrary, scope,
         )
     }
 }
