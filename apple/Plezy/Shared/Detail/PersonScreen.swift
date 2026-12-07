@@ -34,7 +34,7 @@ struct PersonScreen: View {
                 }
             }
             #if os(iOS)
-            // The bar names the page once the header has scrolled under it (`titleBand`).
+            // The bar names the page once the header has scrolled under it, beside the vertical bar never (`titleBand`).
             .navigationTitle(state.name)
             .inlineNavigationTitle()
             #else

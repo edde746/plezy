@@ -338,7 +338,8 @@ extension View {
     /// it behind the hard scroll edge effect, Back and the bar's items (the cast button) on the bar's glass. Over the
     /// art at the top of a page that starts under the bar (Detail's, the catalog's) the bar shows nothing but its items,
     /// until the page scrolls. Beside iOS 27.1's vertical bar (the iPhone Duo) the system places the bar's items in the
-    /// bar's column and draws no bar over the page, as Settings there.
+    /// bar's column, so the bar itself would come only with its title and push the page down by its height against the
+    /// scroll: there the page keeps naming itself at every scroll position (`titleInContent`) and the bar never comes.
     ///
     /// On the Mac a bar of the page's own (`DetailTitleBar`) fades in over the page as the title goes under the toolbar,
     /// on the toolbar's band over the band's fade, which it draws under itself as a header row does (`HeaderRowKey`):
@@ -422,9 +423,13 @@ private struct TitleBandFade: View {
 
 #if os(iOS)
 /// `titleBand` on iOS: the system's hard scroll edge effect once the page's title has started under the bar (over the
-/// art above it the bar stays clear), and the bar's title once the page's title has gone under it.
+/// art above it the bar stays clear), and the bar's title once the page's title has gone under it; beside the vertical
+/// bar, whose column holds Back and the bar's items, never the bar's title, which would bring the bar and with it a
+/// taller top safe area.
 private struct TitleInBarOnScroll: ViewModifier {
     let top: CGFloat
+
+    @Environment(\.verticalBarEdge) private var verticalBar
 
     /// How far the page's title has gone under the bar: 0 not at all, 1 started, 2 whole.
     @State private var under = 0
@@ -442,11 +447,11 @@ private struct TitleInBarOnScroll: ViewModifier {
             }
         if #available(iOS 26, *) {
             tracked
-                .toolbarTitleHidden(under < 2)
+                .toolbarTitleHidden(under < 2 || verticalBar != nil)
                 .scrollEdgeEffectStyle(.hard, for: .top)
                 .scrollEdgeEffectHidden(under < 1, for: .top)
         } else if #available(iOS 18, *) {
-            tracked.toolbarTitleHidden(under < 2)
+            tracked.toolbarTitleHidden(under < 2 || verticalBar != nil)
         } else {
             tracked.titleInContent()
         }
