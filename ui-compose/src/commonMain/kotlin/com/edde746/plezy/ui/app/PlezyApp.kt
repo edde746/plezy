@@ -348,6 +348,8 @@ private fun ChromeContent(app: AppSession) {
         afterFirstFrame(app.graph, platform)
     }
     val menuAnchor = remember { MenuAnchor() }
+    // Every screen's saved state, held here, above the navigation display, which an offline switch makes anew.
+    val screenStates = rememberScreenStates(navigator)
     // A card's title and season links open their detail through the navigator; artwork timers run only while visible.
     val openRoute = remember(navigator) { { route: Route -> navigator.navigate(route) } }
     val visible by app.graph.visible.collectAsState(true)
@@ -398,7 +400,8 @@ private fun ChromeContent(app: AppSession) {
             // A destination switch that comes with the offline line (going offline, back online) replaces the screen in
             // the frame the line comes or goes. The navigation display moves to a stack it is given only from its next
             // frame on, so such a switch gets a display made anew on the new stack: the screen leaving never shows under
-            // the line coming, or moved by the one going. The screens keep their saved state ([rememberScreenStates]).
+            // the line coming, or moved by the one going. The screens keep their saved state, held outside it
+            // ([screenStates]).
             val shownLine = remember { ShownLine(shell.offline, backStack) }
             val lineSwaps = if (shell.offline != shownLine.offline && backStack != shownLine.backStack) shownLine.swaps + 1 else shownLine.swaps
             SideEffect { shownLine.shown(shell.offline, backStack, lineSwaps) }
@@ -421,7 +424,7 @@ private fun ChromeContent(app: AppSession) {
                     backStack = layout.screens,
                     modifier = Modifier.fillMaxSize(),
                     onBack = { navigator.back() },
-                    entryDecorators = listOf(rememberScreenStates(navigator)),
+                    entryDecorators = listOf(screenStates),
                     transitionSpec = {
                         when {
                             atOnce() -> EnterTransition.None togetherWith ExitTransition.None
