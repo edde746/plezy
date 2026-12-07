@@ -138,6 +138,8 @@ class DownloadsControllerStorageStopTest {
         h.downloading(movie)
 
         h.controller.queueDownload(testMediaItem("season-1", MediaKind.SEASON, "srv", title = "Season 1", index = 1), client)
+        // The queue runs each held episode's enqueue started have found the stop before the next request lifts it.
+        h.dms.idle()
 
         assertTrue(h.manager.queueBlockedByStorageFailure)
         assertEquals(1, queueRuns)
