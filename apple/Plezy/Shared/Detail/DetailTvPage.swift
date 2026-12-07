@@ -8,8 +8,9 @@ import PlezyKit
 /// season's episodes, the cast, the extras and the related hubs. The information block shows as soon as the item does
 /// (the card's while the server's loads); the actions (their room kept meanwhile) and the rail come in whole once the
 /// page is `ready`, Play focused. While an episode card has focus the hero, Play and the track status follow that
-/// episode (`MediaDetailStore.focusEpisode`); focus anywhere else gives them back to the item. Selecting the
-/// information block opens the details sheet (`DetailInfoSheet`).
+/// episode (`MediaDetailStore.focusEpisode`); focus the user moves anywhere else gives them back to the item, focus
+/// something over the page takes (a held Select's menu, a sheet) leaves them as they are. Selecting the information
+/// block opens the details sheet (`DetailInfoSheet`).
 struct DetailTvPage: View {
     let state: MediaDetailUiState
     let hero: DetailHeroUi
@@ -35,6 +36,9 @@ struct DetailTvPage: View {
     /// The user's moves of focus (`FocusRestore.userMoves`) as the page appeared or an overlay closed: the first focus
     /// and focus coming back are given until the user moves.
     @State private var moves = 0
+    /// The user's moves of focus (`FocusRestore.userMoves`) as focus last came onto one of the page's keyed controls:
+    /// focus that leaves them with no move of the user's since was taken by something over the page.
+    @State private var movesOnPage = 0
     #if os(tvOS)
     @Namespace private var page
     @Environment(\.resetFocus) private var resetFocus
@@ -88,9 +92,17 @@ struct DetailTvPage: View {
             askSystemFocus()
         }
         .onChange(of: focus) { _, key in
-            if let key { lastFocus = key }
+            if let key {
+                lastFocus = key
+                movesOnPage = FocusRestore.userMoves
+            }
             // An overlay takes focus away; the hero keeps the episode under it, and as focus comes back.
             guard !overlayShown else { return }
+            #if os(tvOS)
+            // Focus taken off the page with no move of the user's: the system's context menu a held Select opens over
+            // it, which the page isn't told of. The hero keeps the episode under it too.
+            if key == nil, FocusRestore.userMoves == movesOnPage { return }
+            #endif
             if let back = returning {
                 guard key == back || FocusRestore.userMoves != moves else { return }
                 returning = nil
