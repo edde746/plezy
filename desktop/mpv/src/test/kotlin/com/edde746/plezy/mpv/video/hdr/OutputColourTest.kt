@@ -86,7 +86,7 @@ class OutputColourTest {
         assertEquals(listOf("auto", "auto", "auto", "auto"), output.applied)
     }
 
-    /** The SDR fallback maps to the compositor's reference white in sRGB with mobius, and only it uses mobius. */
+    /** The SDR fallback maps to HDR reference white in sRGB with mobius, and only it uses mobius. */
     @Test
     fun anSdrRequestWithAReferenceWhiteNamesTheMeasuredTerms() {
         assertEquals(Result.APPLIED, output.apply(SourceTransfer.SDR, 203))

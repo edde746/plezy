@@ -311,21 +311,35 @@ class HdrMetadataTest {
         assertEquals(600L, decision.targetPeakNits)
     }
 
-    /** Undescribed, the buffer is an SDR signal, so mpv maps to the output's white, not to the HDR-mode peak. */
+    /** Undescribed, the buffer is an SDR signal, so mpv maps to HDR reference white, not to the HDR-mode peak. */
     @Test
-    fun anUndescribedHdrSourceAdoptsTheSdrReference() {
+    fun anUndescribedHdrSourceTargetsHdrReferenceWhite() {
         for (transfer in hdrTransfers) {
             val source = metadata(1000, 400, 1000, 0.0001, transfer)
             val inputs = allGatesPass.copy(outputIsHdr = false, displayPeakNits = 600, sdrReferenceNits = 200)
             val decision = decideHdr(inputs, source)
             assertFalse(decision.describe)
             assertTrue(decision.toneMapInPlayer)
-            assertEquals(200L, decision.targetPeakNits)
+            assertEquals(203L, decision.targetPeakNits)
 
             val player = decideHdr(inputs.copy(requested = HdrToneMapping.PLAYER), source)
             assertFalse(player.describe)
             assertTrue(player.toneMapInPlayer)
-            assertEquals(200L, player.targetPeakNits)
+            assertEquals(203L, player.targetPeakNits)
+        }
+    }
+
+    /** GNOME reports 80 for an SDR output; whatever the compositor's number, 203 nits becomes SDR white. */
+    @Test
+    fun anUndescribedTargetIgnoresTheReportedReferenceValue() {
+        for (reference in listOf(10L, 80L, 161L, 200L, 203L, 300L, 99999L)) {
+            for (transfer in hdrTransfers) {
+                val inputs = allGatesPass.copy(outputIsHdr = false, sdrReferenceNits = reference)
+                val decision = decideHdr(inputs, metadata(1000, 400, 1000, 0.0001, transfer))
+                assertFalse(decision.describe)
+                assertTrue(decision.toneMapInPlayer)
+                assertEquals(203L, decision.targetPeakNits, "reference $reference $transfer")
+            }
         }
     }
 
@@ -334,8 +348,9 @@ class HdrMetadataTest {
         val source = metadata(1000, 400, 1000, 0.0001)
         val inputs = allGatesPass.copy(outputIsHdr = false, displayPeakNits = 600)
         assertEquals(0L, decideHdr(inputs, source).targetPeakNits)
+        assertFalse(decideHdr(inputs, source).toneMapInPlayer)
         assertEquals(0L, decideHdr(inputs.copy(sdrReferenceNits = 9), source).targetPeakNits)
-        assertEquals(10L, decideHdr(inputs.copy(sdrReferenceNits = 10), source).targetPeakNits)
+        assertEquals(203L, decideHdr(inputs.copy(sdrReferenceNits = 10), source).targetPeakNits)
     }
 
     /** An ordinary BT.709 file has nothing to map down, so naming a peak would change plain SDR playback. */
@@ -397,7 +412,7 @@ class HdrMetadataTest {
             metadata(0, 0, 0, 0.0001, SourceTransfer.PQ),
         )
         assertFalse(fallback.describe)
-        assertEquals(10000L, fallback.targetPeakNits)
+        assertEquals(203L, fallback.targetPeakNits)
     }
 
     @Test
@@ -507,14 +522,14 @@ class HdrMetadataTest {
 
     /** The undescribed fallback belongs to any veto, not only an SDR output. */
     @Test
-    fun everyVetoStillAdoptsTheSdrReference() {
+    fun everyVetoStillTargetsHdrReferenceWhite() {
         val vetoes = listOf(
             allGatesPass.copy(allowed = false),
             allGatesPass.copy(clientCanDescribe = false),
             allGatesPass.copy(sourceDescribable = false),
         )
         for (inputs in vetoes) {
-            val decision = decideHdr(inputs.copy(sdrReferenceNits = 203), metadata(1000, 400, 1000, 0.005))
+            val decision = decideHdr(inputs.copy(sdrReferenceNits = 80), metadata(1000, 400, 1000, 0.005))
             assertFalse(decision.describe)
             assertEquals(203L, decision.targetPeakNits)
             assertTrue(decision.toneMapInPlayer)
