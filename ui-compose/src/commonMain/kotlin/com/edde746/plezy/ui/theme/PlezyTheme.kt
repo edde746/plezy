@@ -163,7 +163,7 @@ object PlezyColors {
     /** Errors: failed states, destructive actions. */
     val Error: Color @Composable @ReadOnlyComposable get() = LocalPlezyColors.current.error
 
-    /** The player's live dot, beside LIVE in [OnVideo]: the one red of a live playback. */
+    /** The red of live: the player's live dot, beside LIVE in [OnVideo], and the Live TV guide's line at now. */
     val Live = Color(0xFFE5251B)
 
     /** The track under the player's timeline and volume, filled in [OnVideo]. */

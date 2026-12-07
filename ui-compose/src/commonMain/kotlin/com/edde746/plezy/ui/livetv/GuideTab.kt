@@ -517,7 +517,6 @@ private fun PerformScroll(state: State<GuideUiState>, scroll: GuideScrollState, 
  */
 @Composable
 private fun Ruler(marks: List<GuideTimeMark>, nowOffset: Double?, form: GuideForm, scroll: GuideScrollState) {
-    val primary = MaterialTheme.colorScheme.primary
     Row(Modifier.fillMaxWidth().height(RULER_HEIGHT)) {
         Spacer(Modifier.width(form.channelWidth))
         Layout(
@@ -526,7 +525,7 @@ private fun Ruler(marks: List<GuideTimeMark>, nowOffset: Double?, form: GuideFor
                     Text(mark.label, style = MaterialTheme.typography.labelMedium, color = PlezyColors.TextMuted, maxLines = 1)
                 }
             },
-            modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds().drawBehind { drawNowLine(nowOffset, scroll, primary, 0f) },
+            modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds().drawBehind { drawNowLine(nowOffset, scroll, 0f) },
         ) { measurables, constraints ->
             val placeables = measurables.map { it.measure(Constraints()) }
             val gap = RULER_GAP.roundToPx()
@@ -581,14 +580,13 @@ private fun ChannelRow(state: State<GuideUiState>, row: GuideRow.Channel, guide:
         }
     }
     val nowOffset = shows.nowOffset
-    val primary = MaterialTheme.colorScheme.primary
     Row(
         Modifier
             .fillMaxWidth()
             .height(GuideLayout.ROW_HEIGHT.dp)
             .drawWithContent {
                 drawContent()
-                drawNowLine(nowOffset, scroll, primary, form.channelWidth.toPx())
+                drawNowLine(nowOffset, scroll, form.channelWidth.toPx())
             }
             .padding(vertical = CELL_GAP / 2)
             .layoutProbe("guide.row.$index", reportsFocus = false),
@@ -647,12 +645,12 @@ private fun ChannelRow(state: State<GuideUiState>, row: GuideRow.Channel, guide:
 }
 
 /**
- * The line at now across the whole height, [start] px from the left where the airings' view begins; none while now is
- * out of view, so it never crosses the channel column.
+ * The line at now in the live red across the whole height, [start] px from the left where the airings' view begins;
+ * none while now is out of view, so it never crosses the channel column.
  */
-private fun DrawScope.drawNowLine(nowOffset: Double?, scroll: GuideScrollState, color: Color, start: Float) {
+private fun DrawScope.drawNowLine(nowOffset: Double?, scroll: GuideScrollState, start: Float) {
     val x = ((nowOffset ?: return) - scroll.offset).toFloat() * scroll.pxPerPoint
-    if (x in 0f..scroll.viewport * scroll.pxPerPoint) drawLine(color, Offset(start + x, 0f), Offset(start + x, size.height), strokeWidth = NOW_LINE.toPx())
+    if (x in 0f..scroll.viewport * scroll.pxPerPoint) drawLine(PlezyColors.Live, Offset(start + x, 0f), Offset(start + x, size.height), strokeWidth = NOW_LINE.toPx())
 }
 
 /**
