@@ -3,7 +3,9 @@ import PlezyKit
 
 /// Content is on its way: the large spinner in the middle of the space it is given, as pages show while they
 /// load, and, with a `caption`, that caption in the lower half just under it (the spinner stays where it is when the
-/// caption comes). On a pushed tvOS screen it holds focus (`holdsBackFocus`), so Menu goes back.
+/// caption comes). On Apple TV that space reaches under the bars (the top tab bar, a page's title), as the splash's
+/// does: a screen's spinner sits where the splash's was and stays there as the tab bar comes in. On a pushed tvOS
+/// screen it holds focus (`holdsBackFocus`), so Menu goes back.
 struct LoadingStateView<Caption: View>: View {
     @ViewBuilder var caption: Caption
 
@@ -20,6 +22,9 @@ struct LoadingStateView<Caption: View>: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        #if os(tvOS)
+        .ignoresSafeArea()
+        #endif
         .holdsBackFocus()
     }
 }
