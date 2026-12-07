@@ -6,14 +6,14 @@ extension View {
     /// included: on iPhone, iPad and Apple TV in a window of its own above the app's (`CastPromptWindow`), so the
     /// player's cover and any sheet stay under it (Apple TV: in the docked side panel, `TrailingPanel`); on the Mac a
     /// sheet over the window, the player's overlay under it. Back (the remote's Menu, Escape) refuses.
-    func castReceiverPrompt(_ cast: CastModel) -> some View {
+    func castReceiverPrompt(_ cast: CastModel, interfaceScale: CGFloat = 1) -> some View {
         #if os(macOS)
         appSheet(item: cast.receiverState.state.prompt, id: "cast.prompt.panel", size: .progress, onDismiss: cast.receiver.refuse) { prompt in
             CastPromptCard(prompt: prompt, receiver: cast.receiver)
         }
         #else
         onChange(of: cast.receiverState.state.prompt, initial: true) { _, prompt in
-            CastPromptWindow.shared.show(prompt, receiver: cast.receiver)
+            CastPromptWindow.shared.show(prompt, receiver: cast.receiver, interfaceScale: interfaceScale)
         }
         #endif
     }
@@ -93,12 +93,15 @@ final class CastPromptWindow {
     private weak var previousKey: UIWindow?
 
     /// Shows `prompt`, replacing the one showing, or takes the window down (nil).
-    func show(_ prompt: CastPairingPrompt?, receiver: CastReceiver) {
+    func show(_ prompt: CastPairingPrompt?, receiver: CastReceiver, interfaceScale: CGFloat) {
         guard let prompt else {
             hide()
             return
         }
         let root = CastPromptOverlay(prompt: prompt, receiver: receiver).id(prompt.code)
+            #if os(tvOS)
+            .environment(\.tvInterfaceScale, interfaceScale)
+            #endif
         if let host = window?.rootViewController as? UIHostingController<AnyView> {
             host.rootView = AnyView(root)
             return

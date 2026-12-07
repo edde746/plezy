@@ -37,7 +37,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -74,6 +73,7 @@ import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.icons.watchedIcon
 import com.edde746.plezy.ui.image.BACKDROP_SCALE
 import com.edde746.plezy.ui.image.BackdropBlur
+import com.edde746.plezy.ui.image.artworkDensity
 import com.edde746.plezy.ui.image.LocalArtworkDisplay
 import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.image.SizedArtwork
@@ -181,13 +181,13 @@ private fun FolderBackdrop(key: Any, backdrops: List<Artwork>) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val context = LocalPlatformContext.current
     val display = LocalArtworkDisplay.current
-    val density = LocalDensity.current.density
+    val density = artworkDensity
     var area by remember { mutableStateOf(IntSize.Zero) }
     NavigationBackdrop(Modifier.fillMaxWidth().fillMaxHeight(0.7f)) {
         Box(Modifier.matchParentSize().onSizeChanged { area = it }) {
             if (area != IntSize.Zero) {
                 CyclingBackdrop(key, backdrops, Modifier.fillMaxSize().graphicsLayer { alpha = BACKDROP_ALPHA }, fill = Color.Transparent) { artwork, layer, onResult ->
-                    val request = remember(artwork, area) {
+                    val request = remember(artwork, area, display, density) {
                         ImageRequest.Builder(context)
                             .data(SizedArtwork(artwork, display, density))
                             .size(area.width / BACKDROP_SCALE, area.height / BACKDROP_SCALE)

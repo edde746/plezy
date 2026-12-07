@@ -27,11 +27,14 @@ struct PlayerTVPanel: View {
     let store: PlayerStore
     let focus: FocusState<PlayerFocus?>.Binding
 
+    let panelWidth: CGFloat
+
     /// AVKit's menus are 450 pt across; the options' rows hold a symbol, a label and a value, so a little wider.
     static let menuWidth: CGFloat = 520
     /// The file info's card, which holds two columns of fields.
     static let fileInfoWidth: CGFloat = 1100
     @State private var rowsHeight: CGFloat?
+    @State private var viewportHeight: CGFloat?
     /// How far the card's rows have scrolled, back to 0 as a page opens (`rows`).
     @State private var rowsOffset: CGFloat = 0
 
@@ -110,7 +113,7 @@ struct PlayerTVPanel: View {
                     .accessibilityIdentifier("player.queue.panel")
                 }
             }
-            .frame(width: PlayerMetrics.panelWidth, alignment: .leading)
+            .frame(width: panelWidth, alignment: .leading)
             // Its small text reads over a darker glass, whatever the video under it shows.
             .background(Color.black.opacity(0.45), in: shape)
             .playerGlass(in: shape)
@@ -260,10 +263,11 @@ struct PlayerTVPanel: View {
         let edge = Self.scrollEdge
         let clear = Self.titleClear
         let limit = Self.maxRowsHeight
-        let fits = (rowsHeight ?? limit) + 2 * Self.restInset <= limit
+        let fits = (rowsHeight ?? limit) + 2 * Self.restInset <= min(limit, viewportHeight ?? limit)
         let inset = fits ? Self.restInset : edge
         let full = (rowsHeight ?? limit) + 2 * inset
-        let height = min(full, limit)
+        let maximum = min(full, limit)
+        let height = max(1, min(maximum, viewportHeight ?? maximum))
         let foot = full - rowsOffset - height > edge ? Self.moreFade : edge
         return ScrollView {
             VStack(alignment: .leading, spacing: 4) { rows() }
@@ -275,7 +279,8 @@ struct PlayerTVPanel: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, inset)
         }
-        .frame(height: height)
+        .frame(maxHeight: maximum)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewportHeight = $0 }
         .mask {
             Group {
                 if fits {

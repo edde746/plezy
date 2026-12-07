@@ -4,6 +4,7 @@ import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.data.connections.StoredConnection
 import com.edde746.plezy.jellyfin.FakeResponse
 import com.edde746.plezy.jellyfin.JellyfinTestServer
+import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.net.NetworkState
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.profiles.BootRoute
@@ -59,6 +60,39 @@ class RootSessionTest {
         assertEquals(BootRoute.SIGN_IN, main.entry)
         assertEquals(false, main.recoveryRequired)
         root.close()
+    }
+
+    @Test
+    fun startupAndTheRunningSessionUseTheDevicesInterfaceScale() = runTest {
+        suspend fun checkScale(os: String, factor: FormFactor, car: Boolean, initial: Double, updated: Double) {
+            val data = testData()
+            data.deviceSettings.set(AppSettings.tvUiScalePercent, 75)
+            data.deviceSettings.set(AppSettings.automotiveUiScale, 1.8)
+            data.deviceSettings.set(AppSettings.forceTvMode, true)
+            val platform = object : AppPlatform by FakeAppPlatform(formFactor = factor, appleTv = os == "tvOS") {
+                override val device = DeviceIdentity(os, "1", null, null, isTv = factor == FormFactor.TV)
+                override val automotive = car
+            }
+            val root = RootSession(testGraph(data), platform, Startup(backgroundScope, Duration.ZERO))
+            try {
+                runCurrent()
+                val app = assertIs<RootScreen.Main>(root.screen.value).app
+                assertEquals(initial, root.startupAppearance.value?.uiScale)
+                assertEquals(initial, app.appearance.value.uiScale)
+                data.deviceSettings.set(AppSettings.tvUiScalePercent, 125)
+                runCurrent()
+                assertEquals(updated, app.appearance.value.uiScale)
+                assertEquals(if (car) 1.0 else updated, app.appearance.value.tvUiScale)
+            } finally {
+                root.close()
+            }
+        }
+        checkScale("Android", FormFactor.TV, car = false, initial = 0.75, updated = 1.25)
+        checkScale("Android", FormFactor.HANDHELD, car = false, initial = 1.0, updated = 1.0)
+        checkScale("Android", FormFactor.HANDHELD, car = true, initial = 1.8, updated = 1.8)
+        checkScale("tvOS", FormFactor.TV, car = false, initial = 0.75, updated = 1.25)
+        checkScale("iOS", FormFactor.HANDHELD, car = false, initial = 1.0, updated = 1.0)
+        checkScale("Linux", FormFactor.DESKTOP, car = false, initial = 1.0, updated = 1.0)
     }
 
     @Test

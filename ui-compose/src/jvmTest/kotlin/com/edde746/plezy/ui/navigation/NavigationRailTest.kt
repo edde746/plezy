@@ -1,5 +1,6 @@
 package com.edde746.plezy.ui.navigation
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
@@ -29,6 +31,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -37,6 +40,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -315,6 +319,56 @@ class NavigationRailTest {
         onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
         mainClock.advanceTimeByFrame()
         assertTrue(probe.focused?.startsWith("nav.") == true, "Left from the chip while the column narrows went to ${probe.focused}")
+    }
+
+    @Test
+    fun theTvDestinationsCentreOnTheWindowAtDefaultScaleWithTheProfilePinned() = runComposeUiTest {
+        scaledTvColumn(1f)
+        val window = onNode(hasTestTag("window")).fetchSemanticsNode().boundsInRoot
+        val first = onNode(named(destinations.first().label)).fetchSemanticsNode().boundsInRoot
+        val last = onNode(named(destinations.last().label)).fetchSemanticsNode().boundsInRoot
+        val profile = onNode(hasTestTag("profile")).fetchSemanticsNode().boundsInRoot
+        assertEquals(window.center.y, (first.top + last.bottom) / 2, 1f)
+        assertEquals(48f, first.height)
+        assertEquals(48f, last.height)
+        assertEquals(27f, window.bottom - profile.bottom)
+    }
+
+    @Test
+    fun aTvRemoteReachesEveryFullHeightDestinationAt150Percent() = runComposeUiTest {
+        scaledTvColumn(1.5f)
+        val profileNode = onNode(hasTestTag("profile"))
+        val profile = profileNode.fetchSemanticsNode().boundsInRoot
+        onNode(named(destinations.first().label)).requestFocus()
+        for ((index, destination) in destinations.withIndex()) {
+            if (index > 0) press(Key.DirectionDown)
+            val item = onNode(named(destination.label) and hasClickAction()).assertIsFocused().fetchSemanticsNode().boundsInRoot
+            assertEquals(72f, item.height, 1f, "${destination.label} is clipped at $item")
+            assertTrue(item.bottom <= profile.top, "${destination.label} overlaps the profile")
+            assertEquals(profile.top, profileNode.fetchSemanticsNode().boundsInRoot.top)
+        }
+        press(Key.DirectionDown)
+        profileNode.assertIsFocused()
+        press(Key.DirectionUp)
+        onNode(named(destinations.last().label) and hasClickAction()).assertIsFocused()
+    }
+
+    /** A fixed 960 by 540 pixel TV window at a platform density of 1, with the interface scale inside it. */
+    private fun ComposeUiTest.scaledTvColumn(scale: Float) = setContent {
+        CompositionLocalProvider(LocalDensity provides Density(1f)) {
+            Box(Modifier.size(960.dp, 540.dp).testTag("window")) {
+                CompositionLocalProvider(LocalDensity provides Density(scale)) {
+                    PlezyTheme {
+                        AdaptiveLayout(FormFactor.TV, Modifier.arrowKeyFocus(), tvScale = scale.toDouble()) {
+                            NavigationScaffold(
+                                destinations, destinations.first(), onSelect = {}, showNavigation = true,
+                                footer = { _, _ -> Box(Modifier.size(48.dp).testTag("profile").focusable()) },
+                            ) { Box(Modifier.fillMaxSize()) }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun ComposeUiTest.shown(matcher: SemanticsMatcher): DpRect = onNode(matcher).getBoundsInRoot()

@@ -36,6 +36,9 @@ struct RouteStack: View {
             page(root)
                 .environment(\.screenOnTop, onTop && shown.isEmpty)
                 .toastBand(shown.isEmpty ? toasts : nil)
+                #if os(tvOS)
+                .tvInterfaceScaled()
+                #endif
                 #if !os(tvOS)
                 // The chrome names the destination: no second title while its screen is on top.
                 .destinationChrome(TopLevelDestination.companion.of(route: root), onTop: shown.isEmpty)
@@ -49,6 +52,9 @@ struct RouteStack: View {
                     page(key.route)
                         .environment(\.screenOnTop, onTop && key == shown.last)
                         .toastBand(key == shown.last ? toasts : nil)
+                        #if os(tvOS)
+                        .tvInterfaceScaled()
+                        #endif
                         .windowToolbarBand()
                         #if os(macOS)
                         .musicBarRoom()

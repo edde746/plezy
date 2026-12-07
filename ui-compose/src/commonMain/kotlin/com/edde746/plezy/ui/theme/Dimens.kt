@@ -58,7 +58,14 @@ data class PlezyDimens(
     val contentMaxWidth: Dp,
     val gridRoundsUp: Boolean = false,
     val device: PlezyDimens? = null,
+    val tvSafeVertical: Dp = 0.dp,
 ) {
+    /** Keep up to the first 27 dp of a stock inset at platform density when the TV interface shrinks. */
+    fun tvVerticalInset(stock: Dp): Dp {
+        val physicalFloor = minOf(stock, TvSafeVertical) * (tvSafeVertical / TvSafeVertical)
+        return maxOf(stock, physicalFloor)
+    }
+
     /** Whether focused elements grow (TV). */
     val focusGrows: Boolean get() = controlFocusScale > 1f
 
@@ -108,15 +115,19 @@ data class PlezyDimens(
          * The tokens for [layout] on [device], the form factor the device itself has. A TV layout on a handheld or a
          * desktop (Force TV mode) sizes its grids from the device's own ([PlezyDimens.device]).
          */
-        fun of(layout: WindowLayout, device: FormFactor = layout.formFactor): PlezyDimens {
-            if (layout.formFactor != FormFactor.TV || device == FormFactor.TV) return own(layout)
-            return own(layout).copy(device = own(WindowLayout(device, layout.widthClass)))
+        fun of(layout: WindowLayout, device: FormFactor = layout.formFactor, tvScale: Double = 1.0): PlezyDimens {
+            val tokens = own(layout)
+            if (layout.formFactor != FormFactor.TV) return tokens
+            if (device != FormFactor.TV) return tokens.copy(device = own(WindowLayout(device, layout.widthClass)))
+            if (tvScale >= 1.0) return tokens
+            val scale = tvScale.toFloat()
+            return tokens.copy(screenPadding = tokens.screenPadding / scale, tvSafeVertical = TvSafeVertical / scale)
         }
 
         /** The tokens of [layout]'s own form factor. */
         private fun own(layout: WindowLayout): PlezyDimens = when {
             layout.formFactor == FormFactor.TV -> PlezyDimens(
-                screenPadding = 48.dp, gutter = 16.dp, sectionSpacing = 24.dp, shelfHeaderGap = 6.dp, posterWidth = 105.dp,
+                tvSafeVertical = TvSafeVertical, screenPadding = 48.dp, gutter = 16.dp, sectionSpacing = 24.dp, shelfHeaderGap = 6.dp, posterWidth = 105.dp,
                 sectionTitleSize = 22.sp, chipHeight = 40.dp, controlHeight = 48.dp, iconButtonSize = 48.dp,
                 controlFocusScale = 1.05f, posterFocusScale = 1.06f, focusRing = 2.dp, contentMaxWidth = 1100.dp,
                 gridRoundsUp = true,

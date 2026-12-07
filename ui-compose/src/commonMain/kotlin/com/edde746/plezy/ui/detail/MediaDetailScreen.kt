@@ -53,6 +53,7 @@ import com.edde746.plezy.ui.focus.RestoreFocus
 import com.edde746.plezy.ui.focus.rememberFocusMemory
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
+import com.edde746.plezy.ui.image.artworkDensity
 import com.edde746.plezy.ui.image.LocalArtworkDisplay
 import com.edde746.plezy.ui.image.prefetchImage
 import com.edde746.plezy.ui.theme.LocalAppearance
@@ -220,12 +221,13 @@ private const val BACK_GUARD_FRAMES = 2
 private fun PrefetchRelated(hubs: List<HubUi>) {
     val context = LocalPlatformContext.current
     val display = LocalArtworkDisplay.current
-    val density = LocalDensity.current.density
+    val density = artworkDensity
+    val layoutDensity = LocalDensity.current.density
     val widths = CardShape.entries.associateWith { rowCardWidth(it) }
-    val asked = remember { HashSet<String>() }
+    val asked = remember(display, density, layoutDensity, widths) { HashSet<String>() }
     SideEffect {
         for (hub in hubs) {
-            val width = (widths.getValue(hub.shape).value * density).roundToInt()
+            val width = (widths.getValue(hub.shape).value * layoutDensity).roundToInt()
             val height = (width / hub.shape.aspectRatio).roundToInt()
             for (card in hub.items.take(PREFETCHED_CARDS)) {
                 val artwork = card.primaryArtwork ?: continue

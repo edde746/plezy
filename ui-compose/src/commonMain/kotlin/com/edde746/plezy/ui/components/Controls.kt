@@ -716,8 +716,10 @@ fun dropdownChipWidths(labels: List<String>, icon: Boolean): List<Int> {
     val density = LocalDensity.current
     return remember(labels, icon, tv, style, density) {
         with(density) {
-            val start = if (icon) CHIP_ICON_START + CHIP_ICON + CHIP_ICON_GAP else if (tv) 18.dp else 14.dp
-            val beside = (start + CHIP_ICON_GAP + CHIP_TRAILING_ICON + CHIP_ARROW_END).roundToPx()
+            val textEdge = if (tv) 18.dp else 14.dp
+            val gap = CHIP_ICON_GAP.roundToPx()
+            val start = if (icon) CHIP_ICON_START.roundToPx() + CHIP_ICON.roundToPx() + gap else textEdge.roundToPx()
+            val beside = start + gap + CHIP_TRAILING_ICON.roundToPx() + CHIP_ARROW_END.roundToPx()
             labels.map { measurer.measure(it, style, maxLines = 1).size.width + beside }
         }
     }

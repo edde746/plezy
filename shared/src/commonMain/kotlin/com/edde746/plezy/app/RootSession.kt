@@ -268,7 +268,7 @@ class RootSession(
     private suspend fun readStartupAppearance() {
         mutableStartupAppearance.value = try {
             val settings = graph.data.deviceSettings
-            Appearance.of(AppearanceSettings.read(settings), platform.formFactor, settings.value(AppSettings.supporterEntitlementCached))
+            Appearance.of(AppearanceSettings.read(settings), platform, settings.value(AppSettings.supporterEntitlementCached))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

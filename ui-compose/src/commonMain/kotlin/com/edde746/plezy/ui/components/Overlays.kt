@@ -132,7 +132,6 @@ import com.edde746.plezy.ui.theme.LocalPlezyColors
 import com.edde746.plezy.ui.theme.OnVideoTheme
 import com.edde746.plezy.ui.theme.PlezyColors
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
-import com.edde746.plezy.ui.theme.TvSafeVertical
 import com.edde746.plezy.ui.theme.contentDirection
 import kotlinx.coroutines.launch
 
@@ -539,6 +538,7 @@ private fun OverlayCard(
     SystemBackHandler(onBack = onDismiss)
     // On TV no card in the middle: the sheet's panel along the right edge.
     val docked = LocalWindowLayout.current.formFactor == FormFactor.TV
+    val dimens = LocalPlezyDimens.current
     Box(
         Modifier
             .fillMaxSize()
@@ -547,7 +547,7 @@ private fun OverlayCard(
         contentAlignment = if (docked) Alignment.CenterEnd else Alignment.Center,
     ) {
         val padding = when {
-            docked -> PaddingValues(start = 32.dp, end = 48.dp, top = 32.dp, bottom = 24.dp)
+            docked -> PaddingValues(start = 32.dp, end = dimens.screenPadding, top = dimens.tvVerticalInset(32.dp), bottom = dimens.tvVerticalInset(24.dp))
             padded -> PaddingValues(24.dp)
             else -> PaddingValues(0.dp)
         }
@@ -760,7 +760,8 @@ private fun SheetFrame(
     val back by rememberUpdatedState(onBack)
     val press = LocalBackPress.current
     val tv = layout.formFactor == FormFactor.TV
-    val (start, end) = layout.sheetSides(bottom)
+    val dimens = LocalPlezyDimens.current
+    val (start, end) = layout.sheetSides(bottom, dimens.screenPadding)
     if (shown.targetState) SystemBackHandler { back() }
     // One transition for the scrim and the sheet, so the sheet counts as gone once both are.
     val transition = rememberTransition(shown, label = "sheet")
@@ -812,12 +813,12 @@ private fun SheetFrame(
                 // past the insets the window keeps the app clear of (a phone's camera cutout, its navigation bar):
                 // its content keeps clear of them.
                 val close = if (layout.formFactor == FormFactor.DESKTOP || handheldDock) LocalPlezyDimens.current.iconButtonSize else null
-                val top = if (tv) 32.dp else 16.dp
+                val top = if (tv) dimens.tvVerticalInset(32.dp) else 16.dp
                 // The header line can stand taller than the button (the music queue's icons): the button centres on it.
                 var headerHeight by remember { mutableStateOf(0.dp) }
                 Box(modifier.sidePanel().then(trap).background(PlezyColors.Surface)) {
                     Column(
-                        Modifier.fillMaxSize().padding(start = start, end = end + after, top = top + above, bottom = (if (tv) TvSafeVertical else 16.dp) + below),
+                        Modifier.fillMaxSize().padding(start = start, end = end + after, top = top + above, bottom = (if (tv) dimens.tvSafeVertical else 16.dp) + below),
                         verticalArrangement = Arrangement.spacedBy(if (tv) 16.dp else 8.dp),
                     ) {
                         val style = if (tv) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge
@@ -847,7 +848,7 @@ private fun SheetFrame(
             }
         } else {
             val limit = maxHeight * 0.9f
-            // On TV the card stands in the middle of the overscan-safe area (5 % of the height off each edge: [TvSafeVertical]), its list
+            // On TV the card stands in the middle of the overscan-safe area (5 % of the height off each edge), its list
             // scrolling inside it.
             val safe = if (tv) maxHeight * 0.05f else 0.dp
             transition.AnimatedVisibility(
@@ -1141,8 +1142,8 @@ internal fun Modifier.beyond(insets: WindowInsets): Modifier = layout { measurab
  * sheet's ([bottom]: the TV music queue). A row that scrolls sideways reaches across it to the sheet's edges (the
  * Streams list's row of addons), its first element still at the content's start.
  */
-internal fun WindowLayout.sheetSides(bottom: Boolean = false): Pair<Dp, Dp> = when {
-    formFactor == FormFactor.TV && !bottom -> 32.dp to 48.dp
+private fun WindowLayout.sheetSides(bottom: Boolean, screenPadding: Dp): Pair<Dp, Dp> = when {
+    formFactor == FormFactor.TV && !bottom -> 32.dp to screenPadding
     widthClass == WidthClass.COMPACT -> 16.dp to 16.dp
     formFactor == FormFactor.TV -> 32.dp to 32.dp
     else -> 24.dp to 24.dp

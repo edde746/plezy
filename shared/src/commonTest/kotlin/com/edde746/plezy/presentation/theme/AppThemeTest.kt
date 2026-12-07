@@ -132,6 +132,15 @@ class AppearanceTest {
     }
 
     @Test
+    fun tvInterfaceScaleCanShrinkOrEnlargeTheLayout() {
+        for (percent in listOf(50, 75, 100, 125, 150)) {
+            val settings = AppearanceSettings(tvUiScalePercent = percent)
+            assertEquals(percent / 100.0, Appearance.of(settings, FormFactor.TV, false, scalableTv = true).uiScale)
+            assertEquals(1.0, Appearance.of(settings, FormFactor.HANDHELD, false).uiScale)
+        }
+    }
+
+    @Test
     fun anythingButACarDrawsAtTheDensityOfItsPlatformWhateverIsStored() {
         for (formFactor in FormFactor.entries) {
             val appearance = Appearance.of(AppearanceSettings(automotiveUiScale = 1.8), formFactor, supporterUnlocked = false)

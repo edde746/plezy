@@ -10,4 +10,6 @@ object DevicePlatform {
     const val ANDROID_TV: String = "android_tv"
     const val WINDOWS: String = "windows"
     const val LINUX: String = "linux"
+
+    internal fun supportsTvInterfaceScale(os: String): Boolean = os == ANDROID_TV || os == TVOS
 }

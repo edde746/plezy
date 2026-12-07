@@ -1,8 +1,11 @@
 package com.edde746.plezy.presentation.theme
 
+import com.edde746.plezy.app.AppPlatform
+import com.edde746.plezy.app.DevicePlatform
 import com.edde746.plezy.data.settings.DeviceSettingsRepository
 import com.edde746.plezy.model.EpisodePosterMode
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.presentation.settings.SettingsFacts
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.CustomThemePalette
 import com.edde746.plezy.settings.GridSpacing
@@ -39,6 +42,7 @@ data class AppearanceSettings(
     val visualEffects: VisualEffects = VisualEffects.AUTO,
     /** Null: never chosen, the car's default ([AppSettings.automotiveUiScale]). */
     val automotiveUiScale: Double? = null,
+    val tvUiScalePercent: Int = AppSettings.tvUiScalePercent.default,
 ) {
     companion object {
         private val SETTINGS = listOf(
@@ -46,6 +50,7 @@ data class AppearanceSettings(
             AppSettings.alwaysKeepSidebarOpen, AppSettings.showExploreTab, AppSettings.startupSection, AppSettings.gridSpacing,
             AppSettings.libraryDensity, AppSettings.viewMode, AppSettings.episodePosterMode, AppSettings.tvFullCardLayout,
             AppSettings.focusGlow, AppSettings.showHeroSection, AppSettings.visualEffects, AppSettings.automotiveUiScale,
+            AppSettings.tvUiScalePercent,
         )
 
         /** The stored settings now and after every change. */
@@ -72,6 +77,7 @@ data class AppearanceSettings(
             showHeroSection = values[13] as Boolean,
             visualEffects = values[14] as VisualEffects,
             automotiveUiScale = values[15] as Double?,
+            tvUiScalePercent = values[16] as Int,
         )
     }
 }
@@ -97,20 +103,32 @@ data class Appearance(
     val visualEffects: VisualEffects,
     /** A car's display (Android Automotive, [com.edde746.plezy.app.AppPlatform.automotive]): Now Playing's transport keeps its full size. */
     val automotive: Boolean,
-    /**
-     * How much larger the whole interface draws than the platform's own density: the car's display scale (1.35 unless
-     * the user picked one, 1.0 to 2.0) on a head unit, 1 everywhere else whatever is stored.
-     */
+    /** Multiplier on platform density for TV and automotive layouts. */
     val uiScale: Double,
 ) {
     val tv: Boolean get() = formFactor == FormFactor.TV
 
+    /** The TV multiplier, used by Compose to retain the screen's physical safe area. */
+    val tvUiScale: Double get() = if (tv && !automotive) uiScale else 1.0
+
     companion object {
+        internal fun of(settings: AppearanceSettings, platform: AppPlatform, supporterUnlocked: Boolean): Appearance =
+            of(
+                settings, platform.formFactor, supporterUnlocked, automotive = platform.automotive,
+                scalableTv = DevicePlatform.supportsTvInterfaceScale(SettingsFacts.osOf(platform.device)),
+            )
+
         /**
          * [settings] on a device of [detected] form factor, [automotive] on a car's display; Supporter themes paint only
          * while [supporterUnlocked]. Force TV mode makes a handheld or desktop a TV.
          */
-        fun of(settings: AppearanceSettings, detected: FormFactor, supporterUnlocked: Boolean, automotive: Boolean = false): Appearance {
+        fun of(
+            settings: AppearanceSettings,
+            detected: FormFactor,
+            supporterUnlocked: Boolean,
+            automotive: Boolean = false,
+            scalableTv: Boolean = false,
+        ): Appearance {
             val formFactor = if (settings.forceTvMode) FormFactor.TV else detected
             val tv = formFactor == FormFactor.TV
             return Appearance(
@@ -127,7 +145,11 @@ data class Appearance(
                 alwaysKeepSidebarOpen = settings.alwaysKeepSidebarOpen,
                 visualEffects = settings.visualEffects,
                 automotive = automotive,
-                uiScale = if (automotive) AppSettings.automotiveUiScale(settings.automotiveUiScale, isAutomotive = true) else 1.0,
+                uiScale = when {
+                    automotive -> AppSettings.automotiveUiScale(settings.automotiveUiScale, isAutomotive = true)
+                    scalableTv -> settings.tvUiScalePercent / 100.0
+                    else -> 1.0
+                },
             )
         }
     }

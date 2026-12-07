@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
@@ -37,6 +38,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.navigationevent.DirectNavigationEventInput
@@ -290,6 +292,32 @@ class PlezySheetTest {
         val close = onNodeWithContentDescription(T.common.close).getBoundsInRoot()
         assertEquals((title.top + title.bottom).value / 2, (close.top + close.bottom).value / 2, 1f, "the close button $close on the title's line $title")
         assertEquals((title.left - panel.left).value, (panel.right - close.right).value, 1f, "the close button $close inset as the title $title in $panel")
+    }
+
+    @Test
+    fun theTvSideSheetsContentKeepsItsPlatformEdgeInsetsAtHalfScale() = runComposeUiTest {
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Box(Modifier.size(960.dp, 540.dp).testTag("window")) {
+                    CompositionLocalProvider(LocalDensity provides Density(0.5f)) {
+                        PlezyTheme {
+                            AdaptiveLayout(FormFactor.TV, tvScale = 0.5) {
+                                OverlayHostBox(Modifier.fillMaxSize()) {
+                                    PlezySheet(onDismiss = {}) {
+                                        Box(Modifier.fillMaxSize().testTag("sheetBody"))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val window = onNodeWithTag("window").fetchSemanticsNode().boundsInRoot
+        val content = onNodeWithTag("sheetBody").fetchSemanticsNode().boundsInRoot
+        assertEquals(48f, window.right - content.right, 1f)
+        assertEquals(27f, content.top - window.top, 1f)
+        assertEquals(27f, window.bottom - content.bottom, 1f)
     }
 
     /** On TV the bottom sheet (the music queue) is a card inside the overscan-safe area, a long list scrolling in it. */

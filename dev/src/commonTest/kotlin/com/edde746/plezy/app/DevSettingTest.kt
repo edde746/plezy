@@ -169,6 +169,7 @@ class DevSettingTest {
         assertEquals(DevSetting.Value(AppSettings.forceTvMode, true, "true"), DevSetting.parse("force_tv_mode=true"))
         assertEquals(DevSetting.Value(AppSettings.startupSection, StartupSection.LIVE_TV, "liveTv"), DevSetting.parse("startup_section=liveTv"))
         assertEquals(DevSetting.Value(AppSettings.gridSpacing, GridSpacing.SPACIOUS, "spacious"), DevSetting.parse("grid_spacing=spacious"))
+        assertEquals(DevSetting.Value(AppSettings.tvUiScalePercent, 75, "75"), DevSetting.parse("tv_ui_scale_percent=75"))
         assertEquals(DevSetting.Value(AppSettings.libraryDensity, 5, "5"), DevSetting.parse("library_density=5"))
         assertEquals(
             DevSetting.Value(AppSettings.episodePosterMode, EpisodePosterMode.SERIES_POSTER, "seriesPoster"),

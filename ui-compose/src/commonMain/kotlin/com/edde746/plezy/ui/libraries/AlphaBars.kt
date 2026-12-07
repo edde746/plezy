@@ -56,7 +56,6 @@ import com.edde746.plezy.presentation.libraries.alphaLetterDown
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.PlezyColors
-import com.edde746.plezy.ui.theme.TvSafeVertical
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -111,8 +110,9 @@ internal fun AlphaJumpBar(
     val jump by rememberUpdatedState(onJump)
     val settle by rememberUpdatedState(onSettle)
     val marked by rememberUpdatedState(current)
-    val width = LocalPlezyDimens.current.alphaBarWidth
-    val bottom = if (LocalPlezyDimens.current.focusGrows) TvSafeVertical else 8.dp
+    val dimens = LocalPlezyDimens.current
+    val width = dimens.alphaBarWidth
+    val bottom = if (dimens.focusGrows) dimens.tvSafeVertical else 8.dp
     BoxWithConstraints(modifier.width(width).fillMaxSize().padding(top = 8.dp, bottom = bottom)) {
         val letterMin = with(LocalDensity.current) { MaterialTheme.typography.labelSmall.lineHeight.toDp() }
         val fits = (maxHeight / letterMin).toInt().coerceAtLeast(1)

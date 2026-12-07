@@ -27,13 +27,15 @@ import com.edde746.plezy.presentation.theme.AppearanceSettings
 import com.edde746.plezy.ui.TestMain
 import com.edde746.plezy.ui.components.TimedToast
 import com.edde746.plezy.ui.components.sheetOptionMinHeight
+import com.edde746.plezy.ui.image.artworkDensity
+import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
  * A car's interface scale over the whole app ([PlezyFrame]): the screens lay out in a window that many times smaller
- * in dp, drawn back over the whole window; anything but a car draws at the platform's density. The app's session runs
+ * in dp, drawn back over the whole window. The app's session runs
  * on the tests' main thread ([TestMain]), as the product's does on its own.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -55,17 +57,47 @@ class CarScaleTest {
     }
 
     @Test
-    fun anythingButACarLaysTheAppOutAtThePlatformsDensity() = runComposeUiTest {
+    fun aPhoneIgnoresTheCarScale() = runComposeUiTest {
         assertEquals(960f, frameWidth(automotive = false, stored = 1.8), 0.5f)
+    }
+
+    @Test
+    fun aTvShrinksTheInterfaceWhileKeepingPhysicalInsetsAndArtworkDensity() = runComposeUiTest {
+        AppBootstrap.local(DatabaseFactory.inMemory(), BuildFlavor.SIDELOADED, "test").use { boot ->
+            val appearance = Appearance.of(AppearanceSettings(tvUiScalePercent = 50), FormFactor.TV, supporterUnlocked = false, scalableTv = true)
+            val platform = LaunchFocusTest.TestPlatform(FormFactor.TV)
+            val platformDensity = density.density
+            var layoutDensity = 0f
+            var imageDensity = 0f
+            var horizontalInsetPx = 0
+            var verticalInsetPx = 0
+            setContent {
+                PlezyFrame(boot.graph, platform, appearance, Modifier.fillMaxSize()) {
+                    val dimensions = LocalPlezyDimens.current
+                    imageDensity = artworkDensity
+                    with(LocalDensity.current) {
+                        layoutDensity = this.density
+                        horizontalInsetPx = dimensions.screenPadding.roundToPx()
+                        verticalInsetPx = dimensions.tvSafeVertical.roundToPx()
+                    }
+                }
+            }
+            waitForIdle()
+            assertEquals(platformDensity * 0.5f, layoutDensity)
+            assertEquals(platformDensity, imageDensity)
+            assertEquals(with(density) { 48.dp.roundToPx() }, horizontalInsetPx)
+            assertEquals(with(density) { 27.dp.roundToPx() }, verticalInsetPx)
+        }
     }
 
     @Test
     fun theScaleMultipliesTheDensityAndKeepsTheFontScale() {
         val platform = Density(2f, fontScale = 1.3f)
-        assertEquals(platform.density, scaledDensity(platform, 1.0).density)
-        val car = scaledDensity(platform, 1.5)
-        assertEquals(platform.density * 1.5f, car.density)
-        assertEquals(platform.fontScale, car.fontScale)
+        for (scale in listOf(0.5, 1.0, 1.5)) {
+            val scaled = scaledDensity(platform, scale)
+            assertEquals(platform.density * scale.toFloat(), scaled.density)
+            assertEquals(platform.fontScale, scaled.fontScale)
+        }
     }
 
     @Test

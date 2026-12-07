@@ -19,29 +19,24 @@ struct TVControls: View {
     let playback: PlayerModel
     let state: PlayerUiState
     let focus: FocusState<PlayerFocus?>.Binding
+    let bottomPadding: CGFloat
+    let onTitleTop: (CGFloat) -> Void
     let onControlsTop: (CGFloat) -> Void
     /// The top of the buttons (global), which a menu opens above.
     let onButtonsTop: (CGFloat) -> Void
-
-    /// The top of the title lines (global), as they last laid out: how far the scrim's bottom edge reaches
-    /// (`PlayerScrim`).
-    @State private var titleTop: CGFloat?
 
     var body: some View {
         let store = playback.store
         // Over the error the title alone, where the bar has it (`showsPlaybackControls`): no buttons or timeline (live:
         // play/pause and the live label) behind it to focus.
         if state.controlsVisible, !state.showsPlaybackControls {
-            ZStack(alignment: .bottomLeading) {
-                PlayerScrim(titleTop: titleTop)
-                PlayerTitle(state: state)
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { titleTop = $0 }
-                    .playbackInfoObstacle()
-            }
-            .transition(.opacity)
+            PlayerTitle(state: state)
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { onTitleTop($0) }
+                .playbackInfoObstacle()
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                .transition(.opacity)
         } else if state.controlsVisible {
-            ZStack(alignment: .bottom) {
-                PlayerScrim(titleTop: titleTop)
+            Group {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .bottom, spacing: 32) {
                         PlayerTitle(state: state)
@@ -92,15 +87,15 @@ struct TVControls: View {
                 }
                 .playbackInfoObstacle()
                 // 44 pt above the screen's bottom, inside the bottom safe area, where AVKit's Info tab ended.
-                .padding(.bottom, 44)
-                .ignoresSafeArea(edges: .bottom)
+                .padding(.bottom, bottomPadding)
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {
-                    titleTop = $0
+                    onTitleTop($0)
                     onControlsTop($0)
                 }
                 // The timeline moves as the video plays: followed while the bar shows it.
                 .task { await playback.timeline.observe() }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             // Under a menu only its own controls take focus (over the error the bar is the title alone, above); under a
             // menu the bar keeps its strength.
             .disabled(PlayerPanelTab(state) != nil)

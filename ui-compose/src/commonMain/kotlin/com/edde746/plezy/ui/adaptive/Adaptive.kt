@@ -83,14 +83,20 @@ val LocalWindowSize = compositionLocalOf<State<DpSize>> { mutableStateOf(DpSize(
  * it opens an item's menu, a shorter press activates the item.
  */
 @Composable
-fun AdaptiveLayout(formFactor: FormFactor, modifier: Modifier = Modifier, device: FormFactor = formFactor, content: @Composable () -> Unit) {
+fun AdaptiveLayout(
+    formFactor: FormFactor,
+    modifier: Modifier = Modifier,
+    device: FormFactor = formFactor,
+    tvScale: Double = 1.0,
+    content: @Composable () -> Unit,
+) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         // The space in the composition's density, not the measure's: a new density (the car's scale changed) over the
         // same pixels recomposes this before it measures again.
         val (width, height) = with(LocalDensity.current) { constraints.maxWidth.toDp() to constraints.maxHeight.toDp() }
         val widthClass = WidthClass.of(width)
         val layout = remember(formFactor, widthClass) { WindowLayout(formFactor, widthClass) }
-        val dimens = remember(layout, device) { PlezyDimens.of(layout, device) }
+        val dimens = remember(layout, device, tvScale) { PlezyDimens.of(layout, device, tvScale) }
         val measured = DpSize(width, height)
         val size = remember { mutableStateOf(measured) }
         SideEffect { size.value = measured }

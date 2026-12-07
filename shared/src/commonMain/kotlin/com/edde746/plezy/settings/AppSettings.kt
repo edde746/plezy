@@ -64,6 +64,8 @@ object AppSettings {
     /** The ranges a few settings are clamped to when stored and read, shared with [ScopedPlayerPrefs]. */
     val PLAYBACK_SPEED_RANGE: ClosedFloatingPointRange<Double> = 0.25..8.0
     val VIDEO_ZOOM_RANGE: ClosedFloatingPointRange<Double> = 0.5..2.0
+    const val TV_UI_SCALE_PERCENT_STEP = 5
+    val TV_UI_SCALE_PERCENT_RANGE = 50..150
     val LIBRARY_DENSITY_RANGE: IntRange = 1..5
     val AUTOMOTIVE_UI_SCALE_RANGE: ClosedFloatingPointRange<Double> = 1.0..2.0
     val SUBTITLE_BACKGROUND_RANGE = SettingRange(0, 100)
@@ -136,6 +138,16 @@ object AppSettings {
         Double.serializer().nullable,
         { it?.coerceIn(AUTOMOTIVE_UI_SCALE_RANGE) },
         R_E,
+    )
+
+    /** TV interface scale in percent, also snapped to a slider stop when read from an imported file. */
+    val tvUiScalePercent = AppSetting(
+        "tv_ui_scale_percent", 100, Int.serializer(),
+        { percent ->
+            val bounded = percent.coerceIn(TV_UI_SCALE_PERCENT_RANGE)
+            ((bounded + TV_UI_SCALE_PERCENT_STEP / 2) / TV_UI_SCALE_PERCENT_STEP) * TV_UI_SCALE_PERCENT_STEP
+        },
+        E,
     )
 
     val showHeroSection = bool("show_hero_section", true, R_E)
@@ -512,7 +524,7 @@ object AppSettings {
             enableDebugLogging, crashReporting, startupSection, appLocale, requireProfileSelectionOnOpen, forceTvMode,
             visualEffects, autoCheckUpdatesOnStartup, startInFullscreen, enableDiscordRpc, allowCasting,
             watchPartyRelayUrl, themeMode, customThemePalette, viewMode, libraryDensity,
-            gridSpacing, automotiveUiScale, showHeroSection, tvFullCardLayout, focusGlow, useGlobalHubs,
+            gridSpacing, automotiveUiScale, tvUiScalePercent, showHeroSection, tvFullCardLayout, focusGlow, useGlobalHubs,
             showServerNameOnHubs, groupLibrariesByServer, showExploreTab, alwaysKeepSidebarOpen,
             showUnwatchedCount, showWatchedIndicators, showEpisodeNumberOnCards,
             showSeasonPostersOnTabs, hideSpoilers, showNavBarLabels, tvCornerSpotlightBackdrop, liveTvDefaultFavorites,
@@ -579,6 +591,7 @@ object AppSettings {
         "default_box_fit_mode" -> 0.0..2.0
         "default_video_zoom" -> VIDEO_ZOOM_RANGE
         "library_density" -> LIBRARY_DENSITY_RANGE.first.toDouble()..LIBRARY_DENSITY_RANGE.last.toDouble()
+        "tv_ui_scale_percent" -> TV_UI_SCALE_PERCENT_RANGE.first.toDouble()..TV_UI_SCALE_PERCENT_RANGE.last.toDouble()
         "automotive_ui_scale" -> AUTOMOTIVE_UI_SCALE_RANGE
         "remembered_brightness_level" -> -1.0..1.0
         else -> null

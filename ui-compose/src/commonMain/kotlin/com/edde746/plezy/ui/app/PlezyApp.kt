@@ -112,6 +112,7 @@ import com.edde746.plezy.ui.menu.LocalMenuAnchor
 import com.edde746.plezy.ui.menu.trackMenuAnchor
 import com.edde746.plezy.ui.ratings.RatingSheet
 import com.edde746.plezy.ui.playlists.PlaylistDetailScreen
+import com.edde746.plezy.ui.image.LocalArtworkDensity
 import com.edde746.plezy.ui.image.LocalArtworkDisplay
 import com.edde746.plezy.ui.image.ProvideImageLoader
 import com.edde746.plezy.ui.image.reducedEffects
@@ -190,8 +191,7 @@ fun framePalette(appearance: Appearance?, formFactor: FormFactor, systemDark: Bo
  * [transparent] the frame paints no background: the player, whose video surface lies under the window's content (mpv's
  * child window on Windows, the video plane on Linux, the SurfaceView on Android) and shows through, and Android's
  * splash, which leaves the launch screen on display. While [playerShown] the system bars are tinted for the dark video.
- * On a car the whole frame draws at the car's interface scale ([scaledDensity]): every screen, the dialogs, sheets and
- * notices over them, and the safe area [modifier] keeps beside the system bars, on every side, for every route.
+ * Android TV and automotive interface scales apply to the whole frame, including dialogs, sheets and notices.
  */
 @Composable
 internal fun PlezyFrame(
@@ -217,6 +217,7 @@ internal fun PlezyFrame(
     val direction = if (InterfaceLocale.isRightToLeft(language)) LayoutDirection.Rtl else LayoutDirection.Ltr
     // The display artwork is sized for: the window's density, the TV floor, the visual effects tier, the display.
     val density = LocalDensity.current.density
+    val tvScale = appearance?.tvUiScale ?: 1.0
     val visualEffects = appearance?.visualEffects ?: VisualEffects.AUTO
     val artworkDisplay = remember(density, formFactor, visualEffects, platform) {
         ArtworkDisplay.of(density.toDouble(), formFactor == FormFactor.TV, visualEffects, platform.artworkDevice)
@@ -239,6 +240,7 @@ internal fun PlezyFrame(
         LocalFocusVisibility provides focusVisibility,
         LocalLayoutDirection provides direction,
         LocalArtworkDisplay provides artworkDisplay,
+        LocalArtworkDensity provides density.takeIf { tvScale != 1.0 },
         LocalDensity provides scaledDensity(LocalDensity.current, appearance?.uiScale ?: 1.0),
     ) {
         key(language) {
@@ -247,7 +249,10 @@ internal fun PlezyFrame(
                 // The theme's background drawn before [modifier]'s insets: under the system bars too.
                 val background = if (transparent) Color.Transparent else MaterialTheme.colorScheme.background
                 val frame = Modifier.background(background).then(modifier)
-                AdaptiveLayout(formFactor, frame.trackFocusVisibility(focusVisibility, tv = formFactor == FormFactor.TV).arrowKeyFocus(), device = platform.formFactor) {
+                AdaptiveLayout(
+                    formFactor, frame.trackFocusVisibility(focusVisibility, tv = formFactor == FormFactor.TV).arrowKeyFocus(),
+                    device = platform.formFactor, tvScale = tvScale,
+                ) {
                     CompositionLocalProvider(LocalAppearance provides (appearance ?: LocalAppearance.current)) {
                         OverlayHostBox(Modifier.fillMaxSize().layoutProbe("app", reportsFocus = false)) { content() }
                     }
@@ -258,7 +263,7 @@ internal fun PlezyFrame(
 }
 
 /**
- * [density] [scale] times larger (a car's interface scale, [Appearance.uiScale]): every dp and sp draws that much
+ * [density] multiplied by [Appearance.uiScale]: every dp and sp draws that much
  * larger, so the screens lay out in a window [scale] times smaller in dp. The system bars' insets are in pixels and
  * keep their size, so the safe area still keeps the controls off the bars. At 1, [density] itself.
  */

@@ -200,6 +200,7 @@ struct LibraryPagedGrid: View {
     @State private var cardHeight: CGFloat = 0
     #else
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.artworkPointScale) private var artworkPointScale
     @Environment(\.tabBarHoldsFocus) private var tabBarHoldsFocus
     /// The cells shown now, out of the view's state: a cell coming or going redraws no other.
     @State private var shown = ShownCells()
@@ -400,8 +401,10 @@ struct LibraryPagedGrid: View {
         shown.prefetched = Set(loaded)
         guard !artworks.isEmpty else { return }
         let appearance = app.appearance.state
+        let cell = CGSize(width: layout.cell, height: layout.cell / CGFloat(shape.aspect))
+        let screenCell = cell.applying(CGAffineTransform(scaleX: artworkPointScale, y: artworkPointScale))
         ArtworkPrefetch.start(
-            artworks, size: CGSize(width: layout.cell, height: layout.cell / CGFloat(shape.aspect)), displayScale: displayScale,
+            artworks, size: screenCell, displayScale: displayScale,
             tv: appearance.tv, visualEffects: appearance.visualEffects
         )
     }
