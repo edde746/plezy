@@ -395,11 +395,13 @@ private fun ChromeContent(app: AppSession) {
             val lined = screen != Route.Player && screen != Route.NowPlaying
             val offlineLine = lined && shell.offline
             val authLine = banner?.takeIf { lined && !shell.offline }
-            // A destination switch that comes with the offline line (going offline, back online) replaces the screen at
-            // once, in the frame the line comes or goes: the screen leaving never shows moved by it.
-            val shownOffline = remember { booleanArrayOf(shell.offline) }
-            val lineSwitch = shownOffline[0] != shell.offline
-            SideEffect { shownOffline[0] = shell.offline }
+            // A destination switch that comes with the offline line (going offline, back online) replaces the screen in
+            // the frame the line comes or goes. The navigation display moves to a stack it is given only from its next
+            // frame on, so such a switch gets a display made anew on the new stack: the screen leaving never shows under
+            // the line coming, or moved by the one going. The screens keep their saved state ([rememberScreenStates]).
+            val shownLine = remember { ShownLine(shell.offline, backStack) }
+            val lineSwaps = if (shell.offline != shownLine.offline && backStack != shownLine.backStack) shownLine.swaps + 1 else shownLine.swaps
+            SideEffect { shownLine.shown(shell.offline, backStack, lineSwaps) }
             Column(Modifier.fillMaxSize()) {
                 if (offlineLine) OfflineLine(reconnect.reconnecting, app.reconnect::reconnect, Modifier.padding(top = statusBarOverlap))
                 authLine?.let { AuthLine(it, app::signInAgain, Modifier.padding(top = statusBarOverlap)) }
@@ -408,13 +410,13 @@ private fun ChromeContent(app: AppSession) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 // A pushed screen is drawn over the one under it, a popped one over the one it returns to. TV boxes animate
                 // that one layer (the pushed screen fades in, the popped one fades out); elsewhere the two cross-fade. The
-                // player opens at once ([PlayerOpensAtOnce]), and so does every screen on the reduced effects tier, one the
-                // offline line's coming or going switches to, and a screen opened from Settings' list beside it in place of
-                // the one there ([swapsSettingsPane]).
+                // player opens at once ([PlayerOpensAtOnce]), and so does every screen on the reduced effects tier, and a
+                // screen opened from Settings' list beside it in place of the one there ([swapsSettingsPane]).
                 val besideList = listBeside(maxWidth, tv)
                 val atOnce: AnimatedContentTransitionScope<Scene<Route>>.() -> Boolean = {
-                    still || lineSwitch || besideList && swapsSettingsPane(initialState.routes(), targetState.routes())
+                    still || besideList && swapsSettingsPane(initialState.routes(), targetState.routes())
                 }
+                key(lineSwaps) {
                 NavDisplay(
                     backStack = layout.screens,
                     modifier = Modifier.fillMaxSize(),
@@ -459,6 +461,7 @@ private fun ChromeContent(app: AppSession) {
                         }
                     },
                 )
+                }
             }
                 }
             }
@@ -542,6 +545,21 @@ private const val ScreenRoute = "plezy.route"
 
 /** The stack a scene draws, bottom to top. */
 private fun Scene<Route>.routes(): List<Route> = (previousEntries + entries).map { it.metadata.getValue(ScreenRoute) as Route }
+
+/**
+ * Whether the shown chrome is offline and the stack it shows, as last composed, and the destination switches the
+ * offline line's coming or going has brought ([swaps]), each of which makes the navigation display anew.
+ */
+private class ShownLine(var offline: Boolean, var backStack: List<Route>) {
+    var swaps = 0
+        private set
+
+    fun shown(offline: Boolean, backStack: List<Route>, swaps: Int) {
+        this.offline = offline
+        this.backStack = backStack
+        this.swaps = swaps
+    }
+}
 
 /**
  * Each screen's saved state (what it keeps with `rememberSaveable`: its scroll position, its focus memory), kept while
