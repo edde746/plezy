@@ -362,7 +362,14 @@ class AppSession(
     val profiles: ProfileServices get() = servers.profiles
 
     /** The active profile's Seerr account; a Plex sign-in and its re-auth take the profile's Plex token. */
-    val seerr = SeerrAccounts(graph.http, graph.secrets, scope, plexToken = { activePlexToken()?.token }, language = ::serviceLanguage)
+    val seerr = SeerrAccounts(
+        graph.http,
+        graph.secrets,
+        scope,
+        plexToken = { activePlexToken()?.token },
+        language = ::serviceLanguage,
+        dispatcher = graph.requestDispatcher,
+    )
 
     /** Removing profiles, connections and accounts with their downloads and integrations. */
     private val removal = ProfileRemoval(profiles, graph.data, downloads?.controller, seerr)

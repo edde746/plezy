@@ -75,8 +75,8 @@ enum class BuildFlavor {
  *
  * Construct it off the main thread (it opens the database); use the rest from the main thread. [scope] is the app's
  * main-thread scope: stores and sessions run in it. [requestDispatcher] is where work runs off the main thread: each
- * media-server client's calls, on one thread at a time per client, and a play's start as it reads the database
- * ([com.edde746.plezy.playback.session.PlaybackEnvironment.requests]).
+ * media-server client's calls, on one thread at a time per client, the Seerr account's, and a play's start as it reads
+ * the database ([com.edde746.plezy.playback.session.PlaybackEnvironment.requests]).
  *
  * @param appVersion as About shows it ("2.26.0"); sent as `User-Agent: Plezy/<version>` by the HTTP client and the
  *   player.
