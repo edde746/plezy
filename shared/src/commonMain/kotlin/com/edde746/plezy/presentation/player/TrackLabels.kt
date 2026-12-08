@@ -3,7 +3,6 @@ package com.edde746.plezy.presentation.player
 import com.edde746.plezy.lang.LanguageNames
 import com.edde746.plezy.playback.Track
 import com.edde746.plezy.playback.TrackKind
-import com.edde746.plezy.playback.session.TrackChooser
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.strings.isolate
 
@@ -75,11 +74,14 @@ internal object TrackLabels {
         return Triple(label, language == null && title != null, title?.takeIf { language != null && !restates(it, language, track) })
     }
 
+    /** The words a track's title says it is an audio description with. */
+    private val audioDescriptionWords = listOf("description", "descriptive", "described", "ad")
+
     /** Forced, SDH and Audio description, unless the track's title already says so. */
     private fun flags(track: Track): List<String> = buildList {
         if (track.forced && !track.title.mentions("forced")) add(T.player.track.forced)
         if (track.hearingImpaired && !track.title.mentions("sdh")) add(T.player.track.sdh)
-        if (track.visualImpaired && TrackChooser.audioDescriptionWords.none { track.title.mentions(it) }) {
+        if (track.visualImpaired && audioDescriptionWords.none { track.title.mentions(it) }) {
             add(T.player.track.audioDescription)
         }
     }

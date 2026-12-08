@@ -218,6 +218,3 @@ internal val EPISODE_2_TRACKS = listOf(
     track(4, TrackKind.SUBTITLE, "en", "English (forced)", forced = true, default = true, codec = "subrip"),
     track(5, TrackKind.SUBTITLE, "es", "Español", codec = "ass"),
 )
-
-/** The track of [kind] with [id]. */
-internal fun List<Track>.withId(kind: TrackKind, id: Long): Track = single { it.kind == kind && it.id == id }

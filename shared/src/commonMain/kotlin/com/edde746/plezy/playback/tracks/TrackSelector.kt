@@ -6,6 +6,8 @@ import com.edde746.plezy.model.MediaServerUserProfile
 import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.model.MediaSubtitleTrack
 import com.edde746.plezy.model.SubtitlePlaybackMode
+import com.edde746.plezy.model.titleSaysSdh
+import com.edde746.plezy.playback.SystemMediaAccessibility
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.first
@@ -36,12 +38,14 @@ data class TrackSelectionResult<T>(val track: T, val priority: TrackSelectionPri
  * Picks the audio and subtitle tracks for one open of [backend]'s item from the player's tracks, by priority: the
  * viewer's carried pick, the server's selection for the item ([sourceInfo]), the account's preferences ([profile]),
  * then the file's default. Per-item language overrides are not a rung: every backend folds them into the source's
- * selected stream already.
+ * selected stream already. [captions]: the system's captions are on (Android's captions switch, Apple's Closed
+ * Captions + SDH), which turns on full subtitles where they would otherwise stay off or forced only ([captionTrack]).
  */
 class TrackSelector(
     private val backend: BackendKind,
     private val sourceInfo: MediaSourceInfo?,
     private val profile: MediaServerUserProfile? = null,
+    private val captions: Boolean = SystemMediaAccessibility.preferences.value.captions,
 ) {
     /**
      * The best of [tracks] for subtitle [preferred]: one with the same id, title and language (a reload passing back its
@@ -185,6 +189,8 @@ class TrackSelector(
     /**
      * Subtitles by priority: the caller's [preference], the server's selected row (MediaBrowser: its default index, -1
      * being off; Plex with rows but none selected: off), the account's subtitle mode, the default-flagged track, off.
+     * With the system's [captions] on, off or a forced track from any of those but the caller's own becomes
+     * [captionTrack] when there is one.
      *
      * Null only while the source can still deliver the wanted subtitle as a player track. With [waitForPendingSource]
      * false every pending branch falls through instead, so a deadline pass gets a real decision.
@@ -226,6 +232,28 @@ class TrackSelector(
             }
         }
 
+        val result = selectSubtitleTrackBySource(tracks, audio, waitForPendingSource) ?: return null
+        if (!captions || (result.track.isReal && !result.track.effectiveForced)) return result
+        return captionTrack(tracks, audio)?.let { TrackSelectionResult(it, TrackSelectionPriority.PROFILE) } ?: result
+    }
+
+    /**
+     * The subtitle captions ask for: a full (not forced) track in the profile's subtitle language, else in the audio's,
+     * SDH first, then the default-flagged one, then the first; null when neither language has one.
+     */
+    private fun captionTrack(tracks: List<NativeSubtitleTrack>, audio: NativeAudioTrack?): NativeSubtitleTrack? {
+        val full = tracks.filter { it.isReal && !it.effectiveForced }
+        val order = compareBy<NativeSubtitleTrack> { !titleSaysSdh(it.title) }.thenBy { !it.isDefault }
+        return listOfNotNull(profile?.defaultSubtitleLanguage?.takeIf { it.isNotEmpty() }, audio?.language)
+            .firstNotNullOfOrNull { language -> full.filter { languageMatches(it.language, language) }.minWithOrNull(order) }
+    }
+
+    /** [selectSubtitleTrack]'s rungs after the caller's preference: the server's selection, the profile's, the file's. */
+    private fun selectSubtitleTrackBySource(
+        tracks: List<NativeSubtitleTrack>,
+        audio: NativeAudioTrack?,
+        waitForPendingSource: Boolean,
+    ): TrackSelectionResult<NativeSubtitleTrack>? {
         val info = sourceInfo
         if (info != null) {
             val serverSelected = info.subtitleTracks.firstOrNull { it.selected }
