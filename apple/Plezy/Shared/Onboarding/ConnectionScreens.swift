@@ -216,6 +216,9 @@ struct AddMediaBrowserScreen: View {
     private func form(_ state: AddMediaBrowserUiState, store: AddMediaBrowserStore) -> some View {
         let add = T.shared.addServer
         let product = state.dialect.productName
+        // A field's error: said by VoiceOver as it shows, and the field's hint while it does.
+        let urlError = state.urlRequired ? add.enterMediaBrowserUrlError(product: product) : nil
+        let usernameError = state.usernameRequired ? add.required : nil
         return Form {
             Section {
                 StoreText(value: state.urls, send: { store.setUrls(text: $0) }) { text in
@@ -224,9 +227,10 @@ struct AddMediaBrowserScreen: View {
                     }
                     .focused($focus, equals: .urls)
                     .disabled(state.busy)
+                    .accessibilityHint(urlError ?? "")
                 }
-                if state.urlRequired {
-                    Text(add.enterMediaBrowserUrlError(product: product)).font(.footnote).foregroundStyle(Palette.error)
+                if let urlError {
+                    Text(urlError).font(.footnote).foregroundStyle(Palette.error).announcing(urlError)
                 }
             } header: {
                 Text(add.serverUrls)
@@ -264,10 +268,11 @@ struct AddMediaBrowserScreen: View {
                             .focused($focus, equals: .username)
                             .disabled(state.busy)
                             .accessibilityIdentifier("addserver.username")
+                            .accessibilityHint(usernameError ?? "")
                             .formFieldRow()
                     }
-                    if state.usernameRequired {
-                        Text(add.required).font(.footnote).foregroundStyle(Palette.error)
+                    if let usernameError {
+                        Text(usernameError).font(.footnote).foregroundStyle(Palette.error).announcing(usernameError)
                     }
                     StoreText(value: state.password, send: { store.setPassword(text: $0) }) { text in
                         SecureField(add.password, text: text, prompt: Text(add.password))

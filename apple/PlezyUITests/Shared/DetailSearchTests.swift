@@ -11,7 +11,7 @@ import UIKit
 /// lists its season chips and episodes and offers Shuffle; on Apple TV the hero follows the focused episode and opens
 /// the details sheet;
 /// a cast member opens the actor's screen; an album's result opens its music screen and a track's plays it; a query of
-/// several kinds lists each under its kind's heading. Each screen
+/// several kinds lists each under its kind's heading; VoiceOver hears what each search found. Each screen
 /// is kept as a screenshot.
 final class DetailSearchTests: PlezyUITestCase {
     private static let movie = "Maestro Movie"
@@ -480,6 +480,26 @@ final class DetailSearchTests: PlezyUITestCase {
         shot("search empty")
         if !shows(empty, "No results found") { fail("the empty state doesn't say No results found") }
         if shows(empty, "Try a different search term") { fail("a second line shows under No results found") }
+    }
+
+    /// VoiceOver hears what each search found as it lands, its focus left in the field: how many results, then none
+    /// once a term nothing matches is typed on.
+    func testSearchSaysWhatItFound() {
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.server])
+        require("search.screen", timeout: 90, "the Search screen")
+        let announcements = require("app.announcements", "the announcements probe")
+        let said = { (matches: (String) -> Bool) in announcements.label.components(separatedBy: "\n").contains(where: matches) }
+        type(Self.movie)
+        let result = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.'")).firstMatch
+        if !result.exists(within: 30) { fail("typing \(Self.movie) lists no result") }
+        if !waitUntil(10, { said { $0.range(of: #"^\d+ results?$"#, options: .regularExpression) != nil } }) {
+            fail("the results aren't announced: \(announcements.label)")
+        }
+        if said({ $0 == "No results found" }) { fail("No results found is announced before a search found none") }
+        type("zzqxvj")
+        require("search.empty", timeout: 30, "no results once a term nothing matches is typed on")
+        if !waitUntil(10, { said { $0 == "No results found" } }) { fail("No results found isn't announced: \(announcements.label)") }
+        shot("search empty announced")
     }
 
     /// From the detail on screen, opens its first cast member's screen.

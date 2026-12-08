@@ -1,7 +1,8 @@
 import XCTest
 
 /// The first run as a user meets it (`--dev-entry boot`: fresh data, the sign-in): Connect to Jellyfin, the test
-/// server's URL, Find server, its user and password, Sign in, then Home with the server's hubs. On Apple TV Quick
+/// server's URL, Find server, its user and password, Sign in, then Home with the server's hubs; VoiceOver hears a field's
+/// error (no URL, no username) as it shows. On Apple TV Quick
 /// Connect starts by itself once the server is found: it is cancelled and the form filled in. `--dev-plex fixture`
 /// shows Plex's QR code with the code to enter at plex.tv/link (`expired`: the code expires at once). Past the sign-in
 /// (a session signed in by `--dev-server`): on iPhone a second profile borrows
@@ -36,6 +37,24 @@ final class OnboardingTests: PlezyUITestCase {
         _ = waitUntil(5) { dismissSavePassword() }
         #endif
         shot("home hubs")
+    }
+
+    /// VoiceOver hears what a field still needs as the form says it: Find server with no URL, then Sign in with the
+    /// password alone.
+    func testSignInSaysWhatAFieldNeeds() {
+        launchDev(arguments: ["--dev-entry", "boot"])
+        require("signin.jellyfin", timeout: 60, "the sign-in")
+        activate("signin.jellyfin", "Connect to Jellyfin")
+        let announcements = require("app.announcements", "the announcements probe")
+        let said = { (text: String) in announcements.label.components(separatedBy: "\n").contains(text) }
+        activate("addserver.find", "Find server with no URL")
+        if !waitUntil(10, { said("Enter your Jellyfin server URL") }) { fail("the missing URL isn't announced: \(announcements.label)") }
+        shot("url required")
+        findJellyfin()
+        type(Self.password, into: "addserver.password", "the password")
+        activate("addserver.signin", "Sign in with no username")
+        if !waitUntil(10, { said("Required") }) { fail("the missing username isn't announced: \(announcements.label)") }
+        shot("username required")
     }
 
     #if os(iOS)
@@ -725,6 +744,28 @@ final class OnboardingTests: PlezyUITestCase {
         require("signin.jellyfin", timeout: 60, "the sign-in")
         shot("sign-in")
         activate("signin.jellyfin", "Connect to Jellyfin")
+        findJellyfin()
+        type(Self.user, into: "addserver.username", "the username")
+        shot("username typed")
+        type(Self.password, into: "addserver.password", "the password")
+        shot("credentials")
+        activate("addserver.signin", "Sign in")
+        require(chrome, timeout: 60, "the app after signing in")
+        #if os(iOS)
+        // AutoFill offers to save the password typed, a moment after the form goes, over the tab bar: not now.
+        let tabs = element("nav.home")
+        if !waitUntil(40, { _ = dismissSavePassword(); return tabs.exists && !app.buttons["Not Now"].exists }) { fail("the tab bar: no nav.home") }
+        #elseif os(tvOS)
+        require("nav.home", "the tab bar")
+        #else
+        let split = app.splitGroups.matching(NSPredicate(format: "identifier CONTAINS 'SidebarNavigationSplitView'")).firstMatch
+        if !split.exists(within: 20) { fail("Home isn't in the sidebar's split view") }
+        #endif
+    }
+
+    /// On Connect to Jellyfin: the test server's URL typed and found, its username field showing (on Apple TV Quick
+    /// Connect, which starts by itself, cancelled).
+    private func findJellyfin() {
         type(Self.server + "\n", into: "addserver.url", "the server's URL")
         // Return finds the server; on the Mac and iPhone Find server is pressed too where Return didn't.
         let username = element("addserver.username")
@@ -742,22 +783,6 @@ final class OnboardingTests: PlezyUITestCase {
         }
         #endif
         require("addserver.username", "the username field")
-        type(Self.user, into: "addserver.username", "the username")
-        shot("username typed")
-        type(Self.password, into: "addserver.password", "the password")
-        shot("credentials")
-        activate("addserver.signin", "Sign in")
-        require(chrome, timeout: 60, "the app after signing in")
-        #if os(iOS)
-        // AutoFill offers to save the password typed, a moment after the form goes, over the tab bar: not now.
-        let tabs = element("nav.home")
-        if !waitUntil(40, { _ = dismissSavePassword(); return tabs.exists && !app.buttons["Not Now"].exists }) { fail("the tab bar: no nav.home") }
-        #elseif os(tvOS)
-        require("nav.home", "the tab bar")
-        #else
-        let split = app.splitGroups.matching(NSPredicate(format: "identifier CONTAINS 'SidebarNavigationSplitView'")).firstMatch
-        if !split.exists(within: 20) { fail("Home isn't in the sidebar's split view") }
-        #endif
     }
 
     #if os(iOS)

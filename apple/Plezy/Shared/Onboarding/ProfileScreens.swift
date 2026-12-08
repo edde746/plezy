@@ -18,6 +18,8 @@ struct AddProfileScreen: View {
             let state = model.state.state
             let store = model.store
             let profiles = T.shared.profiles
+            // The name's error: said by VoiceOver as it shows, and the field's hint while it does.
+            let nameError = state.nameRequired ? T.shared.addServer.required : nil
             Form {
                 Section(profiles.profileNameLabel) {
                     StoreText(value: state.name, send: { store.setName(text: $0) }) { text in
@@ -26,11 +28,12 @@ struct AddProfileScreen: View {
                             .submitLabel(.done)
                             .onSubmit { store.save() }
                             .accessibilityIdentifier("addprofile.name")
+                            .accessibilityHint(nameError ?? "")
                             .focused($focus, equals: .name)
                             .formFieldRow()
                     }
-                    if state.nameRequired {
-                        Text(T.shared.addServer.required).font(.footnote).foregroundStyle(Palette.error)
+                    if let nameError {
+                        Text(nameError).font(.footnote).foregroundStyle(Palette.error).announcing(nameError)
                     }
                 }
                 Section {
