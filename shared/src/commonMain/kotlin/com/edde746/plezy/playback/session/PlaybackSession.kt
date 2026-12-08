@@ -13,6 +13,8 @@ import com.edde746.plezy.backend.SubtitleSidecar
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.backend.classifyPlaybackFailure
 import com.edde746.plezy.data.settings.SkipMode
+import com.edde746.plezy.format.isImageSubtitleCodec
+import com.edde746.plezy.format.isTranscodableSubtitleCodec
 import com.edde746.plezy.input.VideoClickAction
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
@@ -1858,10 +1860,22 @@ class PlaybackSession(
         return playing.result.mediaInfo?.audioTracks.orEmpty().map { SourceTrack(it.id, it.label.primary, it.label.secondary, selected = it.id == active || active == null && it.selected) }
     }
 
+    /**
+     * The server's subtitles a transcode can show: one with a sidecar, else one the server burns in. A bitmap is burned
+     * in wherever it comes from; a text file the client has to fetch itself is shown only through its sidecar, so
+     * without one it isn't offered.
+     */
     private fun sourceSubtitles(playing: Playing): List<SourceTrack> {
         if (!playing.result.isTranscoding) return emptyList()
         val selected = playing.subtitleSourceId
-        return playing.result.mediaInfo?.subtitleTracks.orEmpty().map { SourceTrack(it.id, it.label.primary, it.label.secondary, selected = it.id == selected) }
+        val sidecars = playing.result.subtitleSidecars.mapNotNullTo(HashSet()) { it.sourceStreamId }
+        return playing.result.mediaInfo?.subtitleTracks.orEmpty()
+            .filter { row ->
+                val needsSidecar = !isImageSubtitleCodec(row.codec) &&
+                    (row.isExternalFile || !row.usesExternalDelivery && !row.key.isNullOrEmpty())
+                row.id in sidecars || !needsSidecar && isTranscodableSubtitleCodec(row.codec)
+            }
+            .map { SourceTrack(it.id, it.label.primary, it.label.secondary, selected = it.id == selected) }
     }
 
     private fun isPlaying(): Boolean = mutableEngineState.value.let { !it.paused && !it.eof }

@@ -1444,7 +1444,7 @@ class PlayerStore(
             }
             is PlayerCommand.SelectSourceTrack -> update {
                 session.selectSourceTrack(command.kind, command.id)
-                if (menu == PlayerMenu.TRACKS || menu == PlayerMenu.AUDIO) menu = null
+                if (menu == PlayerMenu.TRACKS || menu == PlayerMenu.AUDIO || menu == PlayerMenu.SUBTITLES) menu = null
             }
             PlayerCommand.ForceTranscode -> if (info.failure?.transcodeOffered == true) {
                 update { session.forceTranscode() }
@@ -3118,6 +3118,12 @@ class PlayerStore(
             queue = info.queue.map { QueueItem(it.key, it.title, it.subtitle, it.imageUrl, it.current, it.spoiler) },
             sourceAudioTracks = info.sourceAudio.takeIf { it.size > 1 }
                 ?.map { TrackItem(it.id.toLong(), it.label, it.detail, it.selected) }
+                .orEmpty(),
+            sourceSubtitleTracks = info.sourceSubtitles.takeIf { it.isNotEmpty() }
+                ?.let { rows ->
+                    listOf(TrackItem(id = null, label = T.player.track.off, detail = null, selected = rows.none { it.selected })) +
+                        rows.map { TrackItem(it.id.toLong(), it.label, it.detail, it.selected) }
+                }
                 .orEmpty(),
             subtitleSearch = subtitleSearchState(locale),
             fileInfo = fileInfo.takeIf { info.fileInfo && !info.live },

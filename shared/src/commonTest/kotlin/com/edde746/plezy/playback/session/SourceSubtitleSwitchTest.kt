@@ -56,6 +56,32 @@ class SourceSubtitleSwitchTest {
     private fun TestScope.rig(transcoding: Boolean, burned: Boolean = false) = subtitleRig(transcoding, burned)
 
     @Test
+    fun aTranscodeOffersWhatItCanShowOfTheServersSubtitles() = runTest {
+        with(rig(transcoding = true)) {
+            val bitmapFile = MediaSubtitleTrack(
+                id = 13, codec = "pgs", language = "Deutsch", languageCode = "de", selected = false, forced = false,
+                key = "/library/streams/13", external = true,
+            )
+            val textFileWithoutSidecar = MediaSubtitleTrack(
+                id = 14, codec = "srt", language = "Español", languageCode = "es", selected = false, forced = false,
+                key = "/library/streams/14", external = true,
+            )
+            val initialize = backend.initialize
+            backend.initialize = { options ->
+                val stream = initialize(options)
+                stream.copy(mediaInfo = stream.mediaInfo?.let { it.copy(subtitleTracks = it.subtitleTracks + bitmapFile + textFileWithoutSidecar) })
+            }
+            play(movie())
+            open(600.0)
+            assertEquals(
+                listOf(11, 12, 13),
+                session.info.value.sourceSubtitles.map { it.id },
+                "the embedded and the sidecarred text, the burned bitmap; not a text file with no sidecar to show it",
+            )
+        }
+    }
+
+    @Test
     fun aListedSidecarIsSelectedInPlaceAndOffToo() = runTest {
         with(rig(transcoding = true)) {
             play(movie())

@@ -67,6 +67,9 @@ import kotlin.time.TimeMark
  * @param sourceAudioTracks the server's audio tracks, the tracks sheet's audio column in place of [audioTracks] while
  *   the server transcodes (or the file's audio comes from the server) and the source has more than one; empty
  *   otherwise ([PlayerCommand.SelectSourceTrack]).
+ * @param sourceSubtitleTracks the server's subtitles, starting with the "Off" entry: the subtitle menu's rows in place of
+ *   [subtitleTracks] while the server transcodes (or the stream is live) and offers any; a pick reopens the video with
+ *   it ([PlayerCommand.SelectSourceTrack]). Empty otherwise.
  * @param versions the version and quality sheet ([PlayerMenu.VERSIONS]); null when there is nothing to choose (one
  *   version and no transcoding, live, a download).
  * @param chapters the chapter sheet's and the content strip's chapters, with their thumbnails; empty without chapters.
@@ -139,6 +142,7 @@ data class PlayerUiState(
     val keepAwake: Boolean,
     val hdrPicture: Boolean = false,
     val sourceAudioTracks: List<TrackItem> = emptyList(),
+    val sourceSubtitleTracks: List<TrackItem> = emptyList(),
     val versions: VersionsMenu? = null,
     val chapters: List<ChapterItem> = emptyList(),
     val previousChapterTitle: String? = null,
@@ -211,8 +215,8 @@ data class PlayerUiState(
      */
     val selectedEntry: Int
         get() = when (menu) {
-            PlayerMenu.AUDIO -> audioTracks.indexOfFirst { it.selected }
-            PlayerMenu.SUBTITLES -> subtitleTracks.indexOfFirst { it.selected }
+            PlayerMenu.AUDIO -> sourceAudioTracks.ifEmpty { audioTracks }.indexOfFirst { it.selected }
+            PlayerMenu.SUBTITLES -> sourceSubtitleTracks.ifEmpty { subtitleTracks }.indexOfFirst { it.selected }
             PlayerMenu.SUBTITLE_LANGUAGE -> subtitleLanguage?.subtitles?.indexOfFirst { it.selected } ?: 0
             else -> openOption?.choices?.indexOfFirst { it.selected } ?: 0
         }.coerceAtLeast(0)
@@ -238,8 +242,9 @@ data class PlayerUiState(
     /** The audio menu's button shows: the video has an audio track. */
     val showsAudioMenu: Boolean get() = audioTracks.isNotEmpty() || sourceAudioTracks.isNotEmpty()
 
-    /** The subtitle menu's button shows: there is a track besides Off, or a subtitle to add or search for. */
-    val showsSubtitleMenu: Boolean get() = subtitleTracks.size > 1 || moreSubtitles.isNotEmpty() || subtitleSearch != null
+    /** The subtitle menu's button shows: there is a track besides Off, the server's subtitles, or one to add or search for. */
+    val showsSubtitleMenu: Boolean
+        get() = subtitleTracks.size > 1 || sourceSubtitleTracks.isNotEmpty() || moreSubtitles.isNotEmpty() || subtitleSearch != null
 
     /**
      * The controls show more than the title and Back (where the platform's controls have them): the transport, the

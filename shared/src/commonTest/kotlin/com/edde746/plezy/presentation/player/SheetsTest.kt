@@ -102,6 +102,27 @@ class SheetsTest {
     }
 
     @Test
+    fun theServersSubtitlesAreTheSubtitleMenuWhileItOffersAny() = playerTest {
+        playing()
+        assertEquals(emptyList(), state.sourceSubtitleTracks, "none offered: the player's own tracks")
+        sessionInfo { it.copy(sourceSubtitles = listOf(SourceTrack(11, "English", "PGS · Forced", selected = true), SourceTrack(12, "Spanish", "ASS"))) }
+        assertEquals(
+            listOf(
+                TrackItem(null, "Off", null, selected = false),
+                TrackItem(11, "English", "PGS · Forced", selected = true),
+                TrackItem(12, "Spanish", "ASS", selected = false),
+            ),
+            state.sourceSubtitleTracks,
+        )
+        assertTrue(state.showsSubtitleMenu)
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLES))
+        assertEquals(1, state.selectedEntry, "the menu opens on the subtitle shown")
+        dispatch(PlayerCommand.SelectSourceTrack(TrackKind.SUBTITLE, 12))
+        assertEquals("source SUBTITLE 12", session.actions.last())
+        assertNull(state.menu, "the pick closes the subtitle menu")
+    }
+
+    @Test
     fun fileInfoLoadsAsItsPageOpensOrSaysWhyNot() = playerTest {
         playing()
         dispatch(PlayerCommand.OpenMenu(PlayerMenu.FILE_INFO))

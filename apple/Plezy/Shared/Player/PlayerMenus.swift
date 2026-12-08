@@ -71,7 +71,7 @@ struct PlayerMenuBar: View {
                 .subtitles,
                 systemImage: "captions.bubble",
                 label: T.shared.player.menu.subtitles,
-                value: state.subtitleTracks.first(where: \.selected)?.label,
+                value: PlayerMenuContent.subtitleTracks(state).first(where: \.selected)?.label,
                 id: "player.subtitles",
                 struck: state.subtitlesHidden
             )
@@ -111,8 +111,9 @@ struct PlayerMenuBar: View {
 }
 
 /// A menu's entries, from the store's state, under its title (`PlayerUiState.menuTitle`): the tracks (subtitles start
-/// with Off; a subtitle row's hold shows or removes the second subtitle, `Entry.hold`; the server's audio tracks while
-/// it transcodes, `PlayerUiState.sourceAudioTracks`), with More subtitles' count and Search subtitles in the subtitle
+/// with Off; a subtitle row's hold shows or removes the second subtitle, `Entry.hold`; the server's audio tracks and
+/// subtitles while it transcodes, `PlayerUiState.sourceAudioTracks` and `sourceSubtitleTracks`, whose rows have no
+/// hold), with More subtitles' count and Search subtitles in the subtitle
 /// menu while there are subtitles to add or a search, and the delay entry (the audio menu's settings follow it, listed
 /// apart: `NativeMenu.track`, the TV panel); More subtitles' languages, each with its count, opening its page, and a
 /// language's subtitles, a pick of which adds it and selects it (Apple TV's pages; the system menus on iOS and the Mac
@@ -165,7 +166,7 @@ struct PlayerMenuContent {
             entries = Self.tracks(Self.audioTracks(state), kind: .audio, source: !state.sourceAudioTracks.isEmpty, store: store)
             delay = state.audioDelay
         case .subtitles:
-            entries = Self.tracks(state.subtitleTracks, kind: .subtitle, source: false, store: store)
+            entries = Self.tracks(Self.subtitleTracks(state), kind: .subtitle, source: !state.sourceSubtitleTracks.isEmpty, store: store)
             more = state.moreSubtitles.isEmpty ? nil : state.moreSubtitlesCount
             search = state.subtitleSearch != nil
             delay = state.subtitleDelay
@@ -198,6 +199,12 @@ struct PlayerMenuContent {
         state.sourceAudioTracks.isEmpty ? state.audioTracks : state.sourceAudioTracks
     }
 
+    /// The subtitle menu's tracks: the server's while it transcodes (or the stream is live) and offers any, else the
+    /// player's.
+    static func subtitleTracks(_ state: PlayerUiState) -> [TrackItem] {
+        state.sourceSubtitleTracks.isEmpty ? state.subtitleTracks : state.sourceSubtitleTracks
+    }
+
     /// Choices as entries: an option's (its page), a language's subtitles to add, a version or a quality.
     static func choices(_ choices: [OptionChoice], store: PlayerStore) -> [Entry] {
         choices.map { choice in
@@ -213,7 +220,7 @@ struct PlayerMenuContent {
         let hasSecond = tracks.contains(where: \.second)
         return tracks.map { track in
             var hold: Hold?
-            if kind == .subtitle {
+            if kind == .subtitle && !source {
                 let name: String? = if track.second || (track.id == nil && hasSecond) {
                     T.shared.player.track.removeSecond
                 } else if track.id != nil && !track.selected {
@@ -961,6 +968,7 @@ private extension NativeMenu {
                 && lhs.audioOptions == rhs.audioOptions
         }
         return lhs.subtitleTracks == rhs.subtitleTracks
+            && lhs.sourceSubtitleTracks == rhs.sourceSubtitleTracks
             && lhs.moreSubtitles == rhs.moreSubtitles
             && (lhs.subtitleSearch == nil) == (rhs.subtitleSearch == nil)
             && lhs.subtitleDelay == rhs.subtitleDelay

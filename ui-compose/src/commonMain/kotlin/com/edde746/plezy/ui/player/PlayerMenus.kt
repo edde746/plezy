@@ -386,10 +386,14 @@ private fun PlayerMenuContent(
             // Back from More subtitles or the search, focus returns to its entry.
             val from = pages.from
             val backFromPage = from == PlayerMenu.MORE_SUBTITLES || from == PlayerMenu.SUBTITLE_SEARCH
+            // While the server transcodes, its subtitles (the source's) in place of the stream's; no second subtitle.
+            val source = state.sourceSubtitleTracks.isNotEmpty()
             TrackList(
-                state.subtitleTracks,
-                select = { PlayerCommand.SelectTrack(TrackKind.SUBTITLE, it.id) },
-                second = true,
+                if (source) state.sourceSubtitleTracks else state.subtitleTracks,
+                select = { track ->
+                    if (source) PlayerCommand.SelectSourceTrack(TrackKind.SUBTITLE, track.id?.toInt()) else PlayerCommand.SelectTrack(TrackKind.SUBTITLE, track.id)
+                },
+                second = !source,
                 initial,
                 focusSelected = !backFromPage,
                 onCommand,
