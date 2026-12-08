@@ -7,8 +7,10 @@ import com.edde746.plezy.presentation.explore.CatalogSourcesState
 import com.edde746.plezy.strings.T
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What an entry of a catalog card's menu does. */
 sealed interface CatalogMenuAction {
@@ -41,7 +43,8 @@ data class CatalogMenuEntry(val label: String, val action: CatalogMenuAction)
  *   (still unknown: the change is sent as asked), one made while the title's change runs moves where that change
  *   ends. It says what happened ("Added to watchlist") or that it failed.
  *
- * Call everything on the main thread.
+ * Its state is main-thread state: [entries] and [run] run on the main thread whichever thread calls (Swift's calls
+ * arrive on another).
  */
 class CatalogItemMenu(
     private val sources: StateFlow<CatalogSourcesState>,
@@ -52,7 +55,7 @@ class CatalogItemMenu(
     private val wanted = mutableMapOf<String, Boolean>()
 
     /** [item]'s entries, in order. */
-    suspend fun entries(item: CatalogItem): List<CatalogMenuEntry> {
+    suspend fun entries(item: CatalogItem): List<CatalogMenuEntry> = withContext(Dispatchers.Main.immediate) {
         val source = sources.value.watchlistSourceFor(item)
         val onWatchlist = source?.isOnWatchlist(item.kind, item.ids)
         if (source != null && onWatchlist == null) scope.launch { source.ensureWatchlistLoaded() }
@@ -68,7 +71,7 @@ class CatalogItemMenu(
             val label = if (onWatchlist == true) T.explore.removeFromWatchlist else T.explore.addToWatchlist
             entries += CatalogMenuEntry(label, CatalogMenuAction.Watchlist(add = onWatchlist != true))
         }
-        return entries
+        entries
     }
 
     /**
@@ -76,11 +79,13 @@ class CatalogItemMenu(
      * a watchlist change's outcome ("Added to watchlist", "Couldn't update watchlist"; none for a pick a running change
      * takes over), or why a link didn't open ("Couldn't open the trailer on this device"); else null.
      */
-    suspend fun run(item: CatalogItem, action: CatalogMenuAction): String? = when (action) {
-        CatalogMenuAction.ViewDetails -> null
-        is CatalogMenuAction.Trailer -> if (open(action.url)) null else T.explore.detail.trailerUnavailable
-        is CatalogMenuAction.Link -> if (open(action.url)) null else T.explore.detail.linkUnavailable
-        is CatalogMenuAction.Watchlist -> toggleWatchlist(item, action.add)
+    suspend fun run(item: CatalogItem, action: CatalogMenuAction): String? = withContext(Dispatchers.Main.immediate) {
+        when (action) {
+            CatalogMenuAction.ViewDetails -> null
+            is CatalogMenuAction.Trailer -> if (open(action.url)) null else T.explore.detail.trailerUnavailable
+            is CatalogMenuAction.Link -> if (open(action.url)) null else T.explore.detail.linkUnavailable
+            is CatalogMenuAction.Watchlist -> toggleWatchlist(item, action.add)
+        }
     }
 
     private suspend fun toggleWatchlist(item: CatalogItem, add: Boolean): String? {

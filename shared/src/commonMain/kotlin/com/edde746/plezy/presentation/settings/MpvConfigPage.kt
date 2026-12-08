@@ -9,6 +9,7 @@ import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.time.Clock
 
 /**
@@ -118,9 +120,9 @@ internal class MpvConfigPage(
         edit(lines.joinToString("\n"))
     }
 
-    override suspend fun flush(): Boolean {
+    override suspend fun flush(): Boolean = withContext(Dispatchers.Main.immediate) {
         debounce?.cancel()
-        drain?.let { return it.await() }
+        drain?.let { return@withContext it.await() }
         val run = CompletableDeferred<Boolean>()
         drain = run
         try {
@@ -130,7 +132,7 @@ internal class MpvConfigPage(
             run.complete(false)
             drain = null
         }
-        return run.await()
+        run.await()
     }
 
     override fun savePreset(name: String) {

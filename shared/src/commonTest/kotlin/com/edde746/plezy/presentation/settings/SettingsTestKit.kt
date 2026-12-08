@@ -121,7 +121,8 @@ internal class FakePlayerApps(
 
 /**
  * A dispatcher that runs on [inner] until [held]: then it keeps what is dispatched to it and runs it, in order, once
- * released. The settings' database runs on one, so a test holds a write in flight.
+ * released. The settings' database runs on one, so a test holds a write in flight. [onDispatch] runs on the thread
+ * that dispatches, as it dispatches.
  */
 internal class HoldableDispatcher(private val inner: CoroutineDispatcher) : CoroutineDispatcher() {
     private val queued = ArrayDeque<Pair<CoroutineContext, Runnable>>()
@@ -137,7 +138,10 @@ internal class HoldableDispatcher(private val inner: CoroutineDispatcher) : Coro
             }
         }
 
+    var onDispatch: () -> Unit = {}
+
     override fun dispatch(context: CoroutineContext, block: Runnable) {
+        onDispatch()
         if (held) queued.addLast(context to block) else inner.dispatch(context, block)
     }
 }

@@ -4,12 +4,21 @@ import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.MpvPreset
 import com.edde746.plezy.strings.T
+import com.edde746.plezy.presentation.MainProbe
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -46,6 +55,27 @@ class MpvConfigPageTest {
         val mpv = Mpv(fixture, fixture.stores.mpvConfig())
         runCurrent()
         return mpv
+    }
+
+    // The page flushes on the main dispatcher: a test one that runs it at once, unless a test sets its own.
+    @BeforeTest
+    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @AfterTest
+    fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun aFlushAskedOffTheMainThreadWritesFromIt() = runTest {
+        val main = MainProbe(StandardTestDispatcher(testScheduler))
+        Dispatchers.setMain(main)
+        val mpv = mpv()
+        mpv.store.edit("volume=80")
+        var writtenFromMain: Boolean? = null
+        mpv.fixture.io.onDispatch = { if (writtenFromMain == null) writtenFromMain = main.running }
+
+        assertTrue(withContext(Dispatchers.Default) { mpv.store.flush() })
+        assertEquals(true, writtenFromMain, "the write starts on the main thread")
+        assertEquals("volume=80", mpv.stored())
     }
 
     private fun TestScope.debounce(millis: Long = MpvConfigPage.DEBOUNCE_MILLIS) {

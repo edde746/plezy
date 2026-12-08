@@ -7,13 +7,22 @@ import com.edde746.plezy.settings.HotkeyModifier
 import com.edde746.plezy.settings.Hotkeys
 import com.edde746.plezy.settings.ShortcutAction
 import com.edde746.plezy.strings.T
+import com.edde746.plezy.presentation.MainProbe
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -41,6 +50,28 @@ class KeyboardShortcutsPageTest {
         val shortcuts = Shortcuts(fixture, fixture.stores.keyboardShortcuts())
         runCurrent()
         return shortcuts
+    }
+
+    // The recorder saves on the main dispatcher: a test one that runs it at once, unless a test sets its own.
+    @BeforeTest
+    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @AfterTest
+    fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun aSaveAskedOffTheMainThreadStoresFromIt() = runTest {
+        val main = MainProbe(StandardTestDispatcher(testScheduler))
+        Dispatchers.setMain(main)
+        val shortcuts = shortcuts()
+        val recorder = shortcuts.store.recorder("play_pause")
+        recorder.clear()
+        var storedFromMain: Boolean? = null
+        shortcuts.fixture.io.onDispatch = { if (storedFromMain == null) storedFromMain = main.running }
+
+        assertEquals(ShortcutResult.SAVED, withContext(Dispatchers.Default) { recorder.save() })
+        assertEquals(true, storedFromMain, "the shortcut is stored from the main thread")
+        assertEquals(Json.parseToJsonElement("""{"disabled":true}"""), shortcuts.stored()["play_pause"])
     }
 
     @Test

@@ -8,12 +8,21 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.presentation.explore.CatalogSourcesState
 import com.edde746.plezy.presentation.explore.FakeCatalogSource
 import com.edde746.plezy.strings.T
+import com.edde746.plezy.presentation.MainProbe
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -30,6 +39,8 @@ class CatalogItemMenuTest {
         val changes = mutableListOf<String>()
         var gate: CompletableDeferred<Unit>? = null
         var fails = false
+        var main: MainProbe? = null
+        val changesOnMain = mutableListOf<Boolean>()
 
         override suspend fun ensureWatchlistLoaded() {
             loads++
@@ -43,6 +54,7 @@ class CatalogItemMenuTest {
 
         private suspend fun change(call: String, ids: CatalogItemIds, on: Boolean) {
             changes += call
+            main?.let { changesOnMain += it.running }
             val before = changed[ids.tmdb]
             changed[ids.tmdb] = on
             gate?.await()
@@ -66,7 +78,15 @@ class CatalogItemMenuTest {
 
     private val source = WatchlistSource()
 
-    private fun TestScope.menu() = CatalogItemMenu(MutableStateFlow(CatalogSourcesState(connected = listOf(source))), Host, backgroundScope)
+    private fun TestScope.menu(host: CatalogDetailHost = Host) =
+        CatalogItemMenu(MutableStateFlow(CatalogSourcesState(connected = listOf(source))), host, backgroundScope)
+
+    // The menu runs its work on the main dispatcher: a test one that runs it at once, unless a test sets its own.
+    @BeforeTest
+    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @AfterTest
+    fun tearDown() = Dispatchers.resetMain()
 
     @Test
     fun anUnknownMembershipOffersAddAtOnceAndLoadsTheWatchlistInTheBackground() = runTest {
@@ -118,6 +138,37 @@ class CatalogItemMenuTest {
         source.fails = true
         assertEquals(T.explore.watchlistUpdateFailed, menu.run(matrix, CatalogMenuAction.Watchlist(add = true)))
         assertEquals(4, source.changes.size, "the title is free again once its change ended")
+    }
+
+    /** A host that records whether each read of [hasBrowser] ran on [main]. */
+    private class MainHost(private val main: MainProbe) : CatalogDetailHost {
+        val browserReadsOnMain = mutableListOf<Boolean>()
+        override val hasBrowser get() = true.also { browserReadsOnMain += main.running }
+        override val use24HourClock = true
+
+        override suspend fun youTubeAppInstalled() = true
+
+        override fun openUrl(url: String) = true
+
+        override fun playTrailer(trailer: MediaItem) = true
+    }
+
+    @Test
+    fun entriesAndAPickAskedOffTheMainThreadRunOnIt() = runTest {
+        val main = MainProbe(StandardTestDispatcher(testScheduler))
+        Dispatchers.setMain(main)
+        val host = MainHost(main)
+        val menu = menu(host)
+        val item = source.item("Matrix")
+        source.membership = false
+        source.main = main
+
+        val entries = withContext(Dispatchers.Default) { menu.entries(item) }
+        assertEquals(CatalogMenuAction.Watchlist(add = true), entries.last().action)
+        assertEquals(setOf(true), host.browserReadsOnMain.toSet(), "the entries are read on the main thread")
+
+        assertEquals(T.explore.addedToWatchlist, withContext(Dispatchers.Default) { menu.run(item, CatalogMenuAction.Watchlist(add = true)) })
+        assertEquals(listOf(true), source.changesOnMain, "the watchlist change runs on the main thread")
     }
 
     private class BrowserHost(override val hasBrowser: Boolean, private val youTube: Boolean) : CatalogDetailHost {

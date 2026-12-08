@@ -26,6 +26,7 @@ import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.browse.SortMenu
 import com.edde746.plezy.presentation.browse.activationOf
+import com.edde746.plezy.presentation.MainProbe
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.DeletionOrigin
@@ -40,9 +41,7 @@ import com.edde746.plezy.settings.EpisodeAction
 import com.edde746.plezy.strings.T
 import io.ktor.client.request.HttpRequestData
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -55,7 +54,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -1674,24 +1672,6 @@ class PlexAlphaBarTest {
             assertEquals("Drama", FilterValueNames.lookup("s1", section.globalKey, "genre", store.valueId(genre, values.single())))
         } finally {
             Dispatchers.resetMain()
-        }
-    }
-
-    /** A main dispatcher over [inner] that tells whether it is running a task now. */
-    private class MainProbe(private val inner: CoroutineDispatcher) : CoroutineDispatcher() {
-        var running = false
-
-        override fun isDispatchNeeded(context: CoroutineContext): Boolean = !running
-
-        override fun dispatch(context: CoroutineContext, block: Runnable) {
-            inner.dispatch(context, Runnable {
-                running = true
-                try {
-                    block.run()
-                } finally {
-                    running = false
-                }
-            })
         }
     }
 }
