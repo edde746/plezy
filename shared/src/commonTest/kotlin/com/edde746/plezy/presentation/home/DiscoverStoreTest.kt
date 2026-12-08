@@ -164,6 +164,9 @@ private class Fixture(val test: TestScope, profileId: String? = "profile-a", wit
     var binding = false
     var playing = false
     var globalHubs: () -> Boolean = { true }
+
+    /** Waits for the last reports of the playbacks that ended ([DiscoverStore]'s awaitPlaybackReports). */
+    var awaitPlaybackReports: suspend () -> Unit = {}
     val store: DiscoverStore
 
     /** The item menu of the Home [HomeStoreTest] builds over this store, once built. */
@@ -188,6 +191,7 @@ private class Fixture(val test: TestScope, profileId: String? = "profile-a", wit
             timeSource = test.testScheduler.timeSource,
             pacing = DiscoverPacing(debounce = 40.milliseconds, blockedRetry = 40.milliseconds, cooldown = 0.milliseconds),
             removals = removals.events,
+            awaitPlaybackReports = { awaitPlaybackReports() },
         )
     }
 
@@ -427,6 +431,26 @@ class DiscoverStoreTest {
         f.store.onShown()
         runCurrent()
         assertEquals("server_2:film", f.state.onDeck.first().globalKey)
+    }
+
+    @Test
+    fun homeShownAsThePlayerClosesReadsContinueWatchingOnceThePlaybacksLastReportsAreIn() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { listOf(item("ep-1")) }
+        f.store.load().await()
+        val calls = f.server.onDeckCalls
+
+        // The player closed over Home; its stopped report (which marks Episode 1 watched) is still on its way.
+        val reportsIn = CompletableDeferred<Unit>()
+        f.awaitPlaybackReports = { reportsIn.await() }
+        f.store.onShown()
+        runCurrent()
+        assertEquals(calls, f.server.onDeckCalls, "nothing is read before the server took the playback's end")
+
+        f.server.onDeck = { listOf(item("ep-2")) }
+        reportsIn.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("ep-2"), f.onDeckIds)
     }
 
     @Test

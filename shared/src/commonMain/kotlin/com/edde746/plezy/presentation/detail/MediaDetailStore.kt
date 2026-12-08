@@ -67,6 +67,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
@@ -123,6 +124,11 @@ class DetailDeps(
     val seasonPostersOnTabs: () -> Boolean = { false },
     /** The global key of the server item playing now ([com.edde746.plezy.app.AppSession.playingKey]); null while none is. */
     val playingKey: StateFlow<String?> = MutableStateFlow(null),
+    /**
+     * Waits for the last reports of the playbacks that ended ([com.edde746.plezy.app.PlaybackController.awaitEnded]):
+     * the screen reads its items again after a playback only once the server took them.
+     */
+    val awaitPlaybackReports: suspend () -> Unit = {},
     /**
      * Tells the navigation the library (its global key) the route's item belongs to, once the item is loaded
      * ([com.edde746.plezy.presentation.navigation.PlezyNavigator.placeIn]).
@@ -272,6 +278,13 @@ class MediaDetailStore(
     private var reloadJob: Job? = null
 
     /**
+     * The fetches of the item and its on-deck episode ([load], [retryDetails], [refreshItem], [reload]), numbered as they
+     * go out, and the newest whose answer the screen shows: an answer older than that lands too late and is dropped.
+     */
+    private var itemFetchesSent = 0
+    private var itemFetchShown = 0
+
+    /**
      * The global key of the item playing that turned watched as it played (its crossing): the server's on-deck moves
      * on only as that playback ends, whose last report brings no event once watched, so the screen reads again then.
      */
@@ -370,11 +383,12 @@ class MediaDetailStore(
         }
         var failure: Exception? = null
         var landed: MediaItem? = null
+        val fetch = ++itemFetchesSent
         val settled = try {
             client.fetchItemWithOnDeck(itemId) { first ->
                 landed = first
                 // The item shows as it lands, unless another load has settled the screen by then.
-                if (fullyLoaded || itemFailed || first.kind == MediaKind.SEASON) return@fetchItemWithOnDeck
+                if (fullyLoaded || itemFailed || first.kind == MediaKind.SEASON || !showsItemFetch(fetch)) return@fetchItemWithOnDeck
                 item = first.stamped(client)
                 showingSeed = false
                 render()
@@ -396,10 +410,13 @@ class MediaDetailStore(
             return
         }
         if (loaded.kind == MediaKind.SEASON) return openSeasonShow(loaded) { load(client) }
-        item = loaded
+        // A refresh sent after this load whose answer landed first shows the newer item and on-deck episode.
+        if (showsItemFetch(fetch) || item == null) {
+            item = loaded
+            onDeck = settled?.onDeckEpisode?.stamped(client)
+        }
         showingSeed = false
         placeInLibrary(loaded)
-        onDeck = settled?.onDeckEpisode?.stamped(client)
         fullyLoaded = true
         followRatings(client, loaded)
         followDownload(loaded)
@@ -442,6 +459,7 @@ class MediaDetailStore(
     }
 
     private suspend fun retryDetails(client: MediaBackend) {
+        val fetch = ++itemFetchesSent
         val settled = try {
             client.fetchItemWithOnDeck(itemId)
         } catch (e: CancellationException) {
@@ -453,8 +471,10 @@ class MediaDetailStore(
             return
         }
         val fetched = settled.item?.stamped(client) ?: return
-        item = fetched
-        onDeck = settled.onDeckEpisode?.stamped(client) ?: onDeck
+        if (showsItemFetch(fetch)) {
+            item = fetched
+            onDeck = settled.onDeckEpisode?.stamped(client) ?: onDeck
+        }
         loadError = null
         placeInLibrary(fetched)
         render()
@@ -877,7 +897,8 @@ class MediaDetailStore(
         val client = client ?: return
         scope.launch {
             val feedback = try {
-                downloads.press(target, client, target.mediaVersions)
+                // The download goes ahead when the screen is left meanwhile.
+                withContext(NonCancellable) { downloads.press(target, client, target.mediaVersions) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -951,7 +972,8 @@ class MediaDetailStore(
     private fun setWatched(target: MediaItem, watched: Boolean) {
         scope.launch {
             val outcome = try {
-                deps.watchActions.setWatched(target, watched, offline = offline.takeIf { it })
+                // The mark goes ahead when the screen is left meanwhile: the server takes it and every screen hears of it.
+                withContext(NonCancellable) { deps.watchActions.setWatched(target, watched, offline = offline.takeIf { it }) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1001,13 +1023,22 @@ class MediaDetailStore(
         trackKey = null
         val client = client ?: return
         if (offline) return
+        val fetch = ++itemFetchesSent
         scope.launch {
             val fresh = bestEffort("refresh") { client.fetchItemWithOnDeck(itemId) } ?: return@launch
+            if (!showsItemFetch(fetch)) return@launch
             fresh.item?.let { item = it.stamped(client) }
             onDeck = fresh.onDeckEpisode?.stamped(client)
             if (onDeck == null) selectedKey()?.let(pagers::get)?.let { ensureFallbackOnDeck(it.items) }
             render()
         }
+    }
+
+    /** Whether the answer of the item fetch [fetch] is at least as new as the one shown: it is shown from now on. */
+    private fun showsItemFetch(fetch: Int): Boolean {
+        if (fetch < itemFetchShown) return false
+        itemFetchShown = fetch
+        return true
     }
 
     /** Fetches the season, episode or extra [itemId] again and swaps it in wherever this screen holds it. */
@@ -1065,7 +1096,10 @@ class MediaDetailStore(
         trackKey = null
         reloadJob?.cancel()
         reloadJob = scope.launch {
+            // What the server took of a playback that ended is read once its last reports are in.
+            deps.awaitPlaybackReports()
             val watermark = deps.watchState.observationWatermark
+            val fetch = ++itemFetchesSent
             val fresh = bestEffort("reload") { client.fetchItemWithOnDeck(itemId) } ?: return@launch
             val freshSeasons = if (shown.kind == MediaKind.SHOW && seasons.isNotEmpty()) {
                 bestEffort("seasons") { client.fetchChildren(shown.id).filter { it.kind == MediaKind.SEASON }.map { it.stamped(client, shown) } }
@@ -1084,8 +1118,10 @@ class MediaDetailStore(
             }
             val freshItem = fresh.item?.stamped(client)
             val freshOnDeck = fresh.onDeckEpisode?.stamped(client)
-            freshItem?.let { item = it }
-            onDeck = freshOnDeck
+            if (showsItemFetch(fetch)) {
+                freshItem?.let { item = it }
+                onDeck = freshOnDeck
+            }
             freshSeasons?.let(::replaceSeasons)
             for ((pager, generation, rows) in freshPages) {
                 if (pager.generation != generation) continue

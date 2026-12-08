@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -96,6 +97,9 @@ class MediaDetailStoreTest {
 
     /** The global key of the item playing now ([DetailDeps.playingKey]). */
     private val playing = MutableStateFlow<String?>(null)
+
+    /** Waits for the last reports of the playbacks that ended ([DetailDeps.awaitPlaybackReports]). */
+    private var awaitPlaybackReports: suspend () -> Unit = {}
 
     /** The client every server resolves to in place of [backend]. */
     private var otherClient: com.edde746.plezy.backend.MediaBackend? = null
@@ -152,6 +156,7 @@ class MediaDetailStoreTest {
             edited = edits,
             pruneDistantSeasons = pruneDistantSeasons,
             playingKey = playing,
+            awaitPlaybackReports = { awaitPlaybackReports() },
         )
         val route = Route.MediaDetail(serverId, id, initialSeasonId = seasonId, initialEpisodeId = episodeId, offline = offline)
         return MediaDetailStore(seed?.let(route::seeded) ?: route, extra(deps), backgroundScope)
@@ -1498,6 +1503,111 @@ class MediaDetailStoreTest {
         runCurrent()
         assertEquals("S1 E2", store.state.value.actions.playLabel)
         assertTrue(store.state.value.episodes!!.rows.single { it.onDeck }.id == "s1e2")
+    }
+
+    @Test
+    fun `a show reads its next episode only once the ended playbacks last reports are in`() = runTest {
+        val (first, second) = episodes(s1, 3)
+        var serverOnDeck = first
+        var reads = 0
+        backend.detail = { _, _ ->
+            reads++
+            ItemWithOnDeck(show, serverOnDeck)
+        }
+        backend.children = { listOf(s1, s2) }
+        backend.childrenPage = { id, _, _ ->
+            val rows = episodes(if (id == "s1") s1 else s2, 3)
+            LibraryPage(rows, rows.size, 0)
+        }
+        val store = store("show")
+        runCurrent()
+        playing.value = first.globalKey
+        notifier.notifyWatched(first)
+        runCurrent()
+        val readsWhilePlaying = reads
+
+        // The player closed; its stopped report (which has the server move on) is still on its way.
+        val reportsIn = CompletableDeferred<Unit>()
+        awaitPlaybackReports = { reportsIn.await() }
+        playing.value = null
+        runCurrent()
+        assertEquals(readsWhilePlaying, reads, "nothing is read before the server took the playback's end")
+
+        serverOnDeck = second
+        reportsIn.complete(Unit)
+        runCurrent()
+        assertEquals("S1 E2", store.state.value.actions.playLabel)
+    }
+
+    @Test
+    fun `an older refresh landing after a newer one leaves the newer next episode`() = runTest {
+        val (first, second, third) = episodes(s1, 3)
+        val answers = ArrayDeque<CompletableDeferred<ItemWithOnDeck>>()
+        backend.detail = { _, _ -> answers.removeFirstOrNull()?.await() ?: ItemWithOnDeck(show, first) }
+        backend.children = { listOf(s1, s2) }
+        backend.childrenPage = { id, _, _ ->
+            val rows = episodes(if (id == "s1") s1 else s2, 3)
+            LibraryPage(rows, rows.size, 0)
+        }
+        val store = store("show")
+        runCurrent()
+        assertEquals("S1 E1", store.state.value.actions.playLabel)
+
+        val older = CompletableDeferred<ItemWithOnDeck>()
+        val newer = CompletableDeferred<ItemWithOnDeck>()
+        answers += older
+        answers += newer
+        notifier.notifyWatched(first)
+        runCurrent()
+        notifier.notifyWatched(second)
+        runCurrent()
+        newer.complete(ItemWithOnDeck(show, third))
+        runCurrent()
+        older.complete(ItemWithOnDeck(show, second))
+        runCurrent()
+        assertEquals("S1 E3", store.state.value.actions.playLabel)
+    }
+
+    @Test
+    fun `a mark made just before leaving the screen still reaches the server and every screen`() = runTest {
+        backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE), null) }
+        val answer = CompletableDeferred<Unit>()
+        backend.markWatchedHandler = { answer.await() }
+        val events = mutableListOf<com.edde746.plezy.servers.WatchStateEvent>()
+        backgroundScope.launch { notifier.events.collect { events += it } }
+        val store = store("m")
+        runCurrent()
+        store.toggleWatched()
+        runCurrent()
+        store.close()
+        answer.complete(Unit)
+        runCurrent()
+        assertTrue(events.any { it.itemId == "m" && it.serverAcknowledged && it.changeType == com.edde746.plezy.servers.WatchStateChangeType.WATCHED }, "$events")
+    }
+
+    @Test
+    fun `a download pressed just before leaving the screen still goes ahead`() = runTest {
+        val answer = CompletableDeferred<Unit>()
+        var queued = false
+        downloads = object : DetailDownloads {
+            override fun spec(item: MediaItem) = flowOf(DownloadButtonSpec(DownloadButtonIcon.entries.first(), null))
+            override val changes = flowOf(Unit)
+            override fun episodeStatus(episode: MediaItem): EpisodeDownloadUi? = null
+            override suspend fun press(item: MediaItem, client: com.edde746.plezy.backend.MediaBackend, fallbackVersions: List<MediaVersion>?): DownloadFeedback? {
+                answer.await()
+                queued = true
+                return null
+            }
+        }
+        backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE), null) }
+        val store = store("m")
+        runCurrent()
+        store.pressDownload()
+        runCurrent()
+        store.close()
+        answer.complete(Unit)
+        runCurrent()
+        assertTrue(queued)
     }
 
     @Test

@@ -124,6 +124,8 @@ data class DiscoverPacing(
  * @param onlineServerChanges the visible online servers after each change.
  * @param useGlobalHubs the `use_global_hubs` setting, read at each pass.
  * @param watchState the watch-state overlay, told which rows a committed pass re-observed.
+ * @param awaitPlaybackReports waits for the last reports of the playbacks that ended: Continue Watching is fetched
+ *   after them, so the player closing shows what the server took of its playback (a scrobbled episode's successor).
  */
 class DiscoverStore(
     private val servers: OnlineServers,
@@ -144,6 +146,7 @@ class DiscoverStore(
     pacing: DiscoverPacing = DiscoverPacing(),
     /** The removals the user makes ([RemovalNotifier]). */
     removals: Flow<RemovalEvent> = emptyFlow(),
+    private val awaitPlaybackReports: suspend () -> Unit = {},
 ) {
     private val scope = parentScope.childScope()
     private val mutableState = MutableStateFlow(DiscoverState())
@@ -364,6 +367,7 @@ class DiscoverStore(
     }
 
     private suspend fun loadOnce() {
+        awaitPlaybackReports()
         var outcome = DiscoverRefreshOutcome.CANCELLED
         var cleared = false
         var shelfToken: List<MediaItem>? = null
@@ -628,6 +632,7 @@ class DiscoverStore(
     }
 
     private suspend fun refreshContinueWatchingOnce() {
+        awaitPlaybackReports()
         try {
             if (isProfileBinding() || servers.visibleOnlineClients.isEmpty()) return
             val revision = contentRevision

@@ -17,6 +17,7 @@ import com.edde746.plezy.settings.AppSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -247,6 +248,31 @@ class AppSessionPlayTest {
         assertTrue(platform.playbacks[1].scripted.released, "a room that never lets go holds the player 2 s at most")
         assertEquals(3, platform.playbacks.size)
         assertEquals(FIRST.url, platform.playbacks[2].scripted.loads.single().url)
+        app.playbacks.roomRelease = null
+        app.close()
+    }
+
+    @Test
+    fun theEndedPlaybacksAreAwaitedWhileTheirWatchTogetherRoomStillHoldsThePlayer() = runTest {
+        val (app, platform) = app()
+        val held = Job()
+        app.playbacks.roomRelease = { _, _ -> held }
+        app.play(FIRST)
+        runCurrent()
+        assertNotNull(app.player.value).store.dispatch(PlayerCommand.Close)
+        runCurrent()
+        var ended = false
+        backgroundScope.launch {
+            app.playbacks.awaitEnded()
+            ended = true
+        }
+        runCurrent()
+        assertFalse(ended, "the playback isn't disposed of yet: its last reports haven't gone")
+
+        held.complete()
+        runCurrent()
+        assertTrue(platform.playbacks.single().scripted.released)
+        assertTrue(ended)
         app.playbacks.roomRelease = null
         app.close()
     }

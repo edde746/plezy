@@ -169,6 +169,9 @@ internal class PlaybackController(
     /** The one video at a time, and the last reports of each that ended. */
     private val videoSessions = VideoSessions()
 
+    /** The disposal of the playback stopped last, while its watch-together room still holds its player. */
+    private var disposing: Job? = null
+
     /**
      * What every server item's playback shares. Its last reports finish in the graph's scope: after the player closed,
      * and after the app session closed with a playback open.
@@ -624,7 +627,7 @@ internal class PlaybackController(
         return scope.launch {
             if (withTimeoutOrNull(ROOM_RELEASE_TIMEOUT) { roomReleased.join() } == null) Log.w(TAG) { "The room didn't let go of the player in time" }
             dispose(playback)
-        }
+        }.also { disposing = it }
     }
 
     private fun dispose(playback: ActivePlayback) {
@@ -643,8 +646,14 @@ internal class PlaybackController(
         videoSessions.shutdownVideo()
     }
 
-    /** Waits for the last reports of the playbacks that ended. */
-    suspend fun awaitEnded() = videoSessions.awaitRetirements()
+    /**
+     * Waits for the last reports of the playbacks that ended, a playback stopped while its room held its player
+     * included: what the screens read after a playback is then what the server took of it.
+     */
+    suspend fun awaitEnded() {
+        disposing?.join()
+        videoSessions.awaitRetirements()
+    }
 
     /** Ends the playback for good, and any play still opening: the app is closing. */
     fun close() {
