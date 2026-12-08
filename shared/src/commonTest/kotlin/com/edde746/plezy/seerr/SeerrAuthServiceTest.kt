@@ -237,6 +237,18 @@ class SeerrAuthServiceTest {
     }
 
     @Test
+    fun plexSignInPassesSeerrCsrfProtection() = runTest {
+        val server = MockServer(this, csrfProtected { if (it.path == "/api/v1/auth/plex") login() else json(user()) })
+        val session = authService(server).signInWithPlex(BASE_URL, "plex-token")
+        assertEquals("fresh-cookie", session.cookie)
+        assertEquals(
+            listOf("/api/v1/auth/plex", "/api/v1/settings/public", "/api/v1/auth/plex", "/api/v1/auth/me"),
+            server.requests.map { it.path },
+        )
+        assertEquals(CSRF_TOKEN, server.requests[2].headers["X-XSRF-TOKEN"])
+    }
+
+    @Test
     fun signInTakesTheUserFromAuthMeNotFromTheLoginBody() = runTest {
         // POST /auth/local returns the user it loaded to check the password: permissions 0 and the email as name.
         val server = MockServer(this) { request ->

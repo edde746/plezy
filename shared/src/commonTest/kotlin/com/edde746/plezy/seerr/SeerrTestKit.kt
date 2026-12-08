@@ -5,10 +5,13 @@ import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
+import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteReadChannel
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -93,3 +96,31 @@ internal fun TestScope.seerrClient(
     onSessionUpdated,
     onSessionInvalidated,
 )
+
+/**
+ * Seerr with its CSRF protection on, as csurf runs it in front of [routes]: a request without the `_csrf` secret
+ * cookie is answered with one, every answer that passes sets the `XSRF-TOKEN` cookie, and a write whose
+ * `X-XSRF-TOKEN` header doesn't match is refused with 403 `invalid csrf token` before [routes] see it.
+ */
+internal fun csrfProtected(
+    routes: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
+): suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { request ->
+    val hasSecret = request.cookie.orEmpty().split("; ").contains("_csrf=$CSRF_SECRET")
+    val secretCookie = "_csrf=$CSRF_SECRET; Path=/; HttpOnly; SameSite=Strict".takeUnless { hasSecret }
+    val write = request.method != HttpMethod.Get
+    if (write && (!hasSecret || request.headers["X-XSRF-TOKEN"] != CSRF_TOKEN)) {
+        json("""{"message":"invalid csrf token"}""", 403, setCookie = secretCookie)
+    } else {
+        val answer = routes(request)
+        val cookies = answer.headers.getAll(HttpHeaders.SetCookie).orEmpty() + listOfNotNull(secretCookie, "XSRF-TOKEN=$CSRF_TOKEN; Path=/; SameSite=Strict")
+        val headers = Headers.build {
+            appendAll(answer.headers)
+            remove(HttpHeaders.SetCookie)
+            appendAll(HttpHeaders.SetCookie, cookies)
+        }
+        respond(answer.body as ByteReadChannel, answer.statusCode, headers)
+    }
+}
+
+internal const val CSRF_SECRET = "csrf-secret"
+internal const val CSRF_TOKEN = "salt-token"

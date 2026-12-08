@@ -85,27 +85,27 @@ class SeerrHttp(baseUrl: String, private val http: HttpClient, cookie: String? =
         this.cookie = cookie
     }
 
-    /**
-     * Keeps the `connect.sid` value of [headers]' `Set-Cookie`; returns whether there was one. Each header is split on
-     * `,` (cookie values are URL-encoded and hold no comma), and the chunk naming `connect.sid` gives the value up to
-     * its `;`, trimmed; an empty value is skipped.
-     */
+    /** The CSRF secret (`_csrf`) and token (`XSRF-TOKEN`) Seerr sets when its CSRF protection is on, null until then. */
+    @Volatile
+    private var csrfSecret: String? = null
+
+    @Volatile
+    private var csrfToken: String? = null
+
+    /** Keeps the `connect.sid` value of [headers]' `Set-Cookie`; returns whether there was one. */
     fun captureSessionCookie(headers: Headers): Boolean {
-        val prefix = SeerrConstants.SESSION_COOKIE_NAME + "="
-        for (chunk in headers.getAll(HttpHeaders.SetCookie).orEmpty().flatMap { it.split(',') }) {
-            val trimmed = chunk.trimStart()
-            if (!trimmed.startsWith(prefix)) continue
-            val value = trimmed.substring(prefix.length).substringBefore(';').trim()
-            if (value.isEmpty()) continue
-            cookie = value
-            return true
-        }
-        return false
+        cookie = setCookieValue(headers, SeerrConstants.SESSION_COOKIE_NAME) ?: return false
+        return true
     }
 
     /**
      * Sends [method] [path] with [query] and a JSON [body], and returns the answer whatever its status: callers
      * [classify] it first, so a session rejection can reach the silent re-auth. [authenticated] sends the cookie.
+     *
+     * With Seerr's CSRF protection on, every request carries the `_csrf` secret cookie and every write the
+     * `XSRF-TOKEN` value as `X-XSRF-TOKEN`, both kept from Seerr's `Set-Cookie`. A write Seerr refuses for a missing or
+     * stale token (403 `invalid csrf token`, before any route runs) is sent again once after `GET /settings/public`
+     * collected a token.
      *
      * @throws IllegalArgumentException for a method other than GET, POST, PUT and DELETE.
      * @throws HttpRequestTimeoutException when no answer came within [timeout]; any transport failure as it is.
@@ -120,22 +120,42 @@ class SeerrHttp(baseUrl: String, private val http: HttpClient, cookie: String? =
     ): SeerrResponse {
         require(method in METHODS) { "Unsupported HTTP method: ${method.value}" }
         val encoded = encodeQueryParameters(query)
-        val url = baseUrl + SeerrConstants.API_PATH + path + if (encoded.isEmpty()) "" else "?$encoded"
-        val operation = "Seerr ${method.value} $path"
-        val sentCookie = cookie.takeIf { authenticated }
+        val pathAndQuery = path + if (encoded.isEmpty()) "" else "?$encoded"
+        val response = exchange(method, pathAndQuery, body, timeout, authenticated)
+        if (method == HttpMethod.Get || !isCsrfRejection(response)) return response
+        exchange(HttpMethod.Get, SeerrAuthService.SETTINGS_PATH, null, timeout, authenticated = false)
+        return exchange(method, pathAndQuery, body, timeout, authenticated)
+    }
+
+    private suspend fun exchange(
+        method: HttpMethod,
+        pathAndQuery: String,
+        body: JsonObject?,
+        timeout: Duration,
+        authenticated: Boolean,
+    ): SeerrResponse {
+        val operation = "Seerr ${method.value} ${pathAndQuery.substringBefore('?')}"
+        val cookies = listOfNotNull(
+            cookie?.takeIf { authenticated }?.let { "${SeerrConstants.SESSION_COOKIE_NAME}=$it" },
+            csrfSecret?.let { "$CSRF_SECRET_COOKIE=$it" },
+        )
+        val token = csrfToken.takeIf { method != HttpMethod.Get }
         val started = TimeSource.Monotonic.markNow()
         val response = withTimeoutOrNull(timeout) {
-            http.prepareRequest(url) {
+            http.prepareRequest(baseUrl + SeerrConstants.API_PATH + pathAndQuery) {
                 this.method = method
                 expectSuccess = false
                 header(HttpHeaders.Accept, ContentType.Application.Json.toString())
-                if (sentCookie != null) header(HttpHeaders.Cookie, "${SeerrConstants.SESSION_COOKIE_NAME}=$sentCookie")
+                if (cookies.isNotEmpty()) header(HttpHeaders.Cookie, cookies.joinToString("; "))
+                if (token != null) header(CSRF_TOKEN_HEADER, token)
                 if (body != null) setBody(TextContent(body.toString(), ContentType.Application.Json))
             }.execute { answer ->
                 val text = checkNotNull(answer.readText(MAX_BODY_BYTES)) { "$operation answered more than $MAX_BODY_BYTES bytes" }
                 SeerrResponse(answer.status.value, answer.headers, parseJsonOrNull(text))
             }
         } ?: throw HttpRequestTimeoutException(operation, timeout.inWholeMilliseconds)
+        setCookieValue(response.headers, CSRF_SECRET_COOKIE)?.let { csrfSecret = it }
+        setCookieValue(response.headers, CSRF_TOKEN_COOKIE)?.let { csrfToken = it }
         Log.d(TAG) { "$operation -> ${response.status} (${started.elapsedNow().inWholeMilliseconds} ms)" }
         return response
     }
@@ -143,6 +163,31 @@ class SeerrHttp(baseUrl: String, private val http: HttpClient, cookie: String? =
     companion object {
         private const val TAG = "seerr"
         private val METHODS = setOf(HttpMethod.Get, HttpMethod.Post, HttpMethod.Put, HttpMethod.Delete)
+
+        /** Seerr's CSRF protection (csurf): the secret cookie, the token cookie it sets, and the header it reads. */
+        private const val CSRF_SECRET_COOKIE = "_csrf"
+        private const val CSRF_TOKEN_COOKIE = "XSRF-TOKEN"
+        private const val CSRF_TOKEN_HEADER = "X-XSRF-TOKEN"
+        private const val CSRF_REJECTION = "invalid csrf token"
+
+        private fun isCsrfRejection(res: SeerrResponse): Boolean =
+            res.status == 403 && ((res.data as? JsonObject)?.get("message") as? JsonPrimitive)?.content == CSRF_REJECTION
+
+        /**
+         * The value [headers]' `Set-Cookie` gives cookie [name], null when none does. Each header is split on `,`
+         * (cookie values are URL-encoded and hold no comma), and the chunk naming [name] gives the value up to its `;`,
+         * trimmed; an empty value is skipped.
+         */
+        private fun setCookieValue(headers: Headers, name: String): String? {
+            val prefix = "$name="
+            for (chunk in headers.getAll(HttpHeaders.SetCookie).orEmpty().flatMap { it.split(',') }) {
+                val trimmed = chunk.trimStart()
+                if (!trimmed.startsWith(prefix)) continue
+                val value = trimmed.substring(prefix.length).substringBefore(';').trim()
+                if (value.isNotEmpty()) return value
+            }
+            return null
+        }
 
         /** Discover pages and title details are tens of kilobytes; this only stops a runaway answer. */
         private const val MAX_BODY_BYTES = 8L * 1024 * 1024
