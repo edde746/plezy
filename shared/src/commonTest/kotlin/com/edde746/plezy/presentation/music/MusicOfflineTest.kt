@@ -15,6 +15,7 @@ import com.edde746.plezy.presentation.downloads.DownloadButtonTint
 import com.edde746.plezy.presentation.downloads.DownloadMenuEntry
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.strings.T
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -39,6 +40,9 @@ class MusicOfflineTest {
         var feedback: DownloadFeedback? = DownloadFeedback("Queued", isError = false)
         val pressed = mutableListOf<String>()
 
+        /** Holds each press until it completes. */
+        var gate: CompletableDeferred<Unit>? = null
+
         /** Each playlist action performed: the playlist, the action and the tracks it fetched. */
         val performed = mutableListOf<Triple<MediaItem, DownloadMenuEntry, List<String>>>()
 
@@ -53,6 +57,7 @@ class MusicOfflineTest {
         override fun buttonSpec(item: MediaItem) = spec
 
         override suspend fun press(item: MediaItem, client: MediaBackend): DownloadFeedback? {
+            gate?.await()
             pressed += item.id
             return feedback
         }
@@ -166,6 +171,22 @@ class MusicOfflineTest {
         store.play()
         assertEquals(listOf(false), h.playback.offlinePlays)
         store.close()
+    }
+
+    @Test
+    fun aDownloadPressedJustBeforeLeavingTheAlbumStillGoesAheadAndSaysSo() = test { h, downloads, backend ->
+        val album = MediaItem(id = "album_1", backend = sine[0].backend, kind = MediaKind.ALBUM, title = "Sine Album", serverId = SERVER)
+        backend.items = { id -> album.takeIf { id == "album_1" } }
+        backend.albumTracks = { sine }
+        val store = h.screens.album(Route.MusicAlbum(SERVER, "album_1"))
+        val gate = CompletableDeferred<Unit>()
+        downloads.gate = gate
+
+        store.download()
+        store.close()
+        gate.complete(Unit)
+        assertEquals(listOf("album_1"), downloads.pressed)
+        assertEquals(listOf(MusicMessage("Queued", error = false)), h.messages)
     }
 
     @Test

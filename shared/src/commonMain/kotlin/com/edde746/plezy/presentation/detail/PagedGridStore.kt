@@ -28,6 +28,7 @@ import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** A grid of a server's items loaded in pages: a person's titles, a collection's items. */
 data class PagedGridUi(
@@ -316,7 +318,8 @@ class CollectionStore(
         val folder = collection ?: return
         val watched = !allWatched()
         scope.launch {
-            val feedback = source.setWatched(folder, watched)
+            // The mark goes ahead when the screen is left meanwhile.
+            val feedback = withContext(NonCancellable) { source.setWatched(folder, watched) }
             reload()
             show(feedback.message)
         }

@@ -45,12 +45,14 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * What the catalog detail screen asks of the device around it; called on the main thread.
@@ -226,15 +228,18 @@ class CatalogDetailStore internal constructor(
         if (running) return
         scope.launch {
             try {
-                if (source.isOnWatchlist(current.kind, current.ids) == null) source.ensureWatchlistLoaded()
-                var applied: Boolean? = null
-                while (true) {
-                    val target = wantedOnWatchlist ?: break
-                    if (target == applied) break
-                    if ((source.isOnWatchlist(current.kind, current.ids) ?: !target) != target) {
-                        if (target) source.addToWatchlist(current.kind, current.ids) else source.removeFromWatchlist(current.kind, current.ids)
+                // The change goes ahead when the screen is left meanwhile.
+                withContext(NonCancellable) {
+                    if (source.isOnWatchlist(current.kind, current.ids) == null) source.ensureWatchlistLoaded()
+                    var applied: Boolean? = null
+                    while (true) {
+                        val target = wantedOnWatchlist ?: break
+                        if (target == applied) break
+                        if ((source.isOnWatchlist(current.kind, current.ids) ?: !target) != target) {
+                            if (target) source.addToWatchlist(current.kind, current.ids) else source.removeFromWatchlist(current.kind, current.ids)
+                        }
+                        applied = target
                     }
-                    applied = target
                 }
             } catch (e: CancellationException) {
                 throw e

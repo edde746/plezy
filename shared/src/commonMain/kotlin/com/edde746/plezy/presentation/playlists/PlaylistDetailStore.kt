@@ -22,6 +22,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * One row of a playlist: [key] tells repeated entries of the same item apart (the playlist entry's id), [card] its
@@ -259,13 +261,18 @@ class PlaylistDetailStore(
         pending = true
         publish()
         scope.launch {
-            val accepted = try {
-                call()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, e) { "Changing playlist $playlistId failed" }
-                null
+            // The change goes ahead when the screen is left meanwhile, and its failure is said wherever the user is.
+            val accepted = withContext(NonCancellable) {
+                val accepted = try {
+                    call()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, e) { "Changing playlist $playlistId failed" }
+                    null
+                }
+                if (accepted != true) message(failure, true)
+                accepted
             }
             pending = false
             when (accepted) {
@@ -276,12 +283,8 @@ class PlaylistDetailStore(
                 false -> {
                     setRows(before)
                     publish()
-                    message(failure, true)
                 }
-                null -> {
-                    load()
-                    message(failure, true)
-                }
+                null -> load()
             }
         }
     }

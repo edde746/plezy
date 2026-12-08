@@ -666,6 +666,20 @@ class CatalogDetailStoreTest {
     }
 
     @Test
+    fun aPressJustBeforeLeavingTheScreenStillReachesTheWatchlist() = runTest {
+        val source = FakeCatalogSource(watchlistLoading = true)
+        val harness = DetailHarness(this, source)
+        runCurrent()
+
+        harness.store.toggleWatchlist()
+        runCurrent()
+        harness.store.release()
+        source.completeWatchlistLoad()
+        runCurrent()
+        assertEquals(1, source.addCalls)
+    }
+
+    @Test
     fun pressesDuringAWatchlistChangeEndWhereTheLastOneAsked() = runTest {
         val source = FakeCatalogSource()
         val gate = CompletableDeferred<Unit>()

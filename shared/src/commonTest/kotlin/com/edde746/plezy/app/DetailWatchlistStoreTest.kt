@@ -110,6 +110,21 @@ class DetailWatchlistStoreTest {
     }
 
     @Test
+    fun aPressJustBeforeLeavingTheScreenStillReachesTheWatchlist() = runTest {
+        trakt.members = null
+        val loading = CompletableDeferred<Unit>()
+        trakt.loading = loading
+        trakt.onLoad = mutableSetOf()
+        val store = store()
+        store.press()
+        runCurrent()
+        store.release()
+        loading.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("add tt1"), trakt.mutations)
+    }
+
+    @Test
     fun pressesDuringAChangeEndWhereTheLastOneAsked() = runTest {
         val store = store()
         val held = CompletableDeferred<Unit>()

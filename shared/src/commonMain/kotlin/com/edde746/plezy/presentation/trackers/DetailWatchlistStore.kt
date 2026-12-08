@@ -11,12 +11,14 @@ import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.coroutineScope
 
@@ -195,13 +197,16 @@ class DetailWatchlistStore internal constructor(
         if (running) return
         scope.launch {
             try {
-                if (candidate.isMember() == null) candidate.source.ensureWatchlistLoaded()
-                var applied: Boolean? = null
-                while (true) {
-                    val target = wanted.getValue(candidate)
-                    if (target == applied) break
-                    if ((candidate.isMember() ?: !target) != target) candidates.mutateWatchlistMembership(kind, candidate, target)
-                    applied = target
+                // The change goes ahead when the screen is left meanwhile.
+                withContext(NonCancellable) {
+                    if (candidate.isMember() == null) candidate.source.ensureWatchlistLoaded()
+                    var applied: Boolean? = null
+                    while (true) {
+                        val target = wanted.getValue(candidate)
+                        if (target == applied) break
+                        if ((candidate.isMember() ?: !target) != target) candidates.mutateWatchlistMembership(kind, candidate, target)
+                        applied = target
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e

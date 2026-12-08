@@ -376,6 +376,19 @@ class MusicDetailStoresTest {
     }
 
     @Test
+    fun aRemovalRefusedAfterLeavingThePlaylistStillSaysSo() = test { h, backend ->
+        roadTrip(backend)
+        val store = h.playlist()
+        store.edit(true)
+        val answer = CompletableDeferred<Boolean>()
+        backend.removeAnswer = { answer.await() }
+        store.remove(1)
+        store.close()
+        answer.complete(false)
+        assertEquals(listOf(MusicMessage(T.playlists.errorRemoving, error = true)), h.messages)
+    }
+
+    @Test
     fun aMoveGoesToTheServerAndAnErrorLoadsTheServersOrderAgain() = test { h, backend ->
         roadTrip(backend)
         val store = h.playlist()

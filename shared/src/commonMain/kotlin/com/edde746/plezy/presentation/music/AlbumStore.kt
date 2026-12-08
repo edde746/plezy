@@ -19,6 +19,7 @@ import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * An album's screen.
@@ -119,12 +121,15 @@ class AlbumStore internal constructor(private val screens: MusicScreens, private
         val downloads = screens.downloads ?: return
         val backend = backend ?: return
         scope.launch {
-            try {
-                downloads.press(album, backend)?.let { screens.message(it.message, it.isError) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                screens.message(T.messages.errorLoading(localizedErrorReason(e)), error = true)
+            // The download goes ahead when the screen is left meanwhile, and says how it went wherever the user is.
+            withContext(NonCancellable) {
+                try {
+                    downloads.press(album, backend)?.let { screens.message(it.message, it.isError) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    screens.message(T.messages.errorLoading(localizedErrorReason(e)), error = true)
+                }
             }
         }
     }

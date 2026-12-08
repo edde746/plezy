@@ -104,6 +104,40 @@ class PlaylistDetailStoreTest {
     }
 
     @Test
+    fun aMoveMadeJustBeforeLeavingTheScreenStillReachesTheServer() = runTest {
+        server.entries = entries(3)
+        val answer = CompletableDeferred<Boolean>()
+        server.moveAnswer = { answer.await() }
+        val store = store()
+        advanceUntilIdle()
+
+        store.move(0, 2)
+        runCurrent()
+        store.close()
+        answer.complete(true)
+        advanceUntilIdle()
+
+        assertEquals(listOf("e-2", "e-3", "e-1"), server.entries.map { it.id })
+    }
+
+    @Test
+    fun aRemovalRefusedAfterLeavingTheScreenStillSaysSo() = runTest {
+        server.entries = entries(3)
+        val answer = CompletableDeferred<Boolean>()
+        server.removeAnswer = { answer.await() }
+        val store = store()
+        advanceUntilIdle()
+
+        store.remove(0)
+        runCurrent()
+        store.close()
+        answer.complete(false)
+        advanceUntilIdle()
+
+        assertEquals(listOf(T.playlists.errorRemoving to true), messages)
+    }
+
+    @Test
     fun aPendingMoveDisablesMutationsAndARejectionRestoresTheExactOrder() = runTest {
         server.entries = entries(4)
         val answer = CompletableDeferred<Boolean>()
