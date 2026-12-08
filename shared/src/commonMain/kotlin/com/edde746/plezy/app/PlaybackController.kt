@@ -471,7 +471,7 @@ internal class PlaybackController(
                 playback.engine,
                 request.url,
                 { PlaybackOptions.of(graph.data.deviceSettings.settings(), playback.hardwareDecoder) },
-                graph.data.deviceSettings.observe().map { SubtitleStyle.of(it.subtitles) }.distinctUntilChanged(),
+                SubtitleStyle.follow(graph.data.deviceSettings.observe()),
                 scope,
                 playbackAllowed = ::playbackAllowed,
             )
@@ -483,7 +483,7 @@ internal class PlaybackController(
                 client = request.servers::client,
                 playbackOptions = { PlaybackOptions.of(graph.data.deviceSettings.settings(), playback.hardwareDecoder) },
                 quality = ::defaultQuality,
-                subtitleStyle = graph.data.deviceSettings.observe().map { SubtitleStyle.of(it.subtitles) }.distinctUntilChanged(),
+                subtitleStyle = SubtitleStyle.follow(graph.data.deviceSettings.observe()),
                 videoClick = graph.data.deviceSettings.observe(AppSettings.clickVideoTogglesPlayback).map(VideoClickAction::of),
                 foreground = graph.foreground,
                 tv = platform.formFactor == FormFactor.TV,

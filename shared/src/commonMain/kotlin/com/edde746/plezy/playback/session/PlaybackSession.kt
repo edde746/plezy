@@ -92,8 +92,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -293,7 +291,7 @@ class PlaybackSession(
             for (reported in states) onEngineState(reported)
         }
         scope.launch {
-            env.settings.observe().map { SubtitleStyle.of(it.subtitles) }.distinctUntilChanged().collect(output::setSubtitleStyle)
+            SubtitleStyle.follow(env.settings.observe()).collect(output::setSubtitleStyle)
         }
         scope.launch { followSettings() }
         scope.launch { followServers() }
