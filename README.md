@@ -184,6 +184,7 @@ sudo moss pad plezy
 
 ### <img src=".github/readme/readme_icons/customization.svg" height="20" alt="" align="center" /> Platform & Customization
 - Desktop, mobile, and TV — full D-pad, keyboard, and gamepad support
+- Screen readers — VoiceOver on Apple platforms, TalkBack on Android, and NVDA or JAWS on Windows[^sr]
 - Multiple servers at once — Plex, Jellyfin, and Emby side by side
 - Profiles with per-profile downloads, watch state, and settings; Plex Home switching with PIN
 - Jellyfin and Emby local-server discovery and multiple URLs per server; Quick Connect sign-in[^jf]
@@ -210,6 +211,7 @@ sudo moss pad plezy
 [^rt]: Real-time scrobbling on Trakt and Simkl; MyAnimeList and AniList update on completion.
 [^shelf]: Android TV / Fire TV and tvOS.
 [^links]: Android, iOS, macOS, and tvOS.
+[^sr]: Narrator can't read the Windows app, and no screen reader can read the Linux app yet: Compose Multiplatform, the UI toolkit of both, doesn't support them.
 
 ## plezy:// links
 

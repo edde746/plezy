@@ -36,6 +36,7 @@ import com.edde746.plezy.desktop.linux.LinuxDisplayAwake
 import com.edde746.plezy.desktop.linux.LinuxJoysticks
 import com.edde746.plezy.desktop.linux.LinuxMediaControls
 import com.edde746.plezy.desktop.linux.LinuxPlaybackOutput
+import com.edde746.plezy.desktop.linux.LinuxAccessibility
 import com.edde746.plezy.desktop.players.DesktopPlayerApps
 import com.edde746.plezy.desktop.players.DesktopSystem
 import com.edde746.plezy.desktop.updates.desktopUpdates
@@ -46,6 +47,7 @@ import com.edde746.plezy.desktop.windows.WindowsDisplayMatching
 import com.edde746.plezy.desktop.windows.WindowsMediaControls
 import com.edde746.plezy.desktop.windows.WindowCloak
 import com.edde746.plezy.desktop.windows.WindowsWindowPlacement
+import com.edde746.plezy.desktop.windows.WindowsAccessibility
 import com.edde746.plezy.image.ArtworkDevice
 import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.model.FormFactor
@@ -516,6 +518,12 @@ private class DesktopApp(
         DesktopSubtitleFonts(data.resolve("subtitle_fonts"))
     }
 
+    /**
+     * The OS's accessibility settings ([SystemAccessibility]): read as the app starts, and again whenever its window
+     * comes to the front, as the user may have changed them meanwhile ([refreshAccessibility]). Compose state.
+     */
+    private var accessibility by mutableStateOf(readAccessibility())
+
     private val platform = object : PlezyPlatform {
         override val formFactor = FormFactor.DESKTOP
         override val appleTv = false
@@ -539,6 +547,12 @@ private class DesktopApp(
 
         /** False while the window is minimized (the listener in [show]). */
         override var windowVisible by mutableStateOf(true)
+
+        /** A screen reader runs (Windows): the player keeps its controls up. */
+        override val assistiveTechnology: Boolean get() = accessibility.screenReader
+
+        /** The OS's animations are off (Windows's Animation effects, the Linux desktop's reduced motion). */
+        override val reducedMotion: Boolean get() = accessibility.reducedMotion
 
         override fun createPlayback(settings: DeviceSettings): PlatformPlayback {
             engines.removeIf { it.awaitReleased(Duration.ZERO) }
@@ -733,7 +747,10 @@ private class DesktopApp(
             override fun windowClosing(e: WindowEvent) = close(0)
 
             // The desktop's foreground: the window came back.
-            override fun windowActivated(e: WindowEvent) = boot.onForeground()
+            override fun windowActivated(e: WindowEvent) {
+                boot.onForeground()
+                refreshAccessibility()
+            }
 
             // Minimized, the app is in the background and the player lets the display sleep
             // (PlezyPlatform.windowVisible).
@@ -759,7 +776,8 @@ private class DesktopApp(
             LaunchedEffect(palette) { window.paintTheme(palette) }
             val base = LocalDensity.current
             CompositionLocalProvider(
-                LocalDensity provides Density(base.density * scale, base.fontScale),
+                // The OS's text size over the desktop's scale.
+                LocalDensity provides Density(base.density * scale, base.fontScale * accessibility.textScale),
                 LocalLayoutProbe provides test?.layoutProbe,
             ) {
                 content()
@@ -786,6 +804,28 @@ private class DesktopApp(
         if (window.extendedState and Frame.ICONIFIED != 0) window.extendedState = window.extendedState and Frame.ICONIFIED.inv()
         window.toFront()
         window.requestFocus()
+    }
+
+    /**
+     * This OS's accessibility settings ([WindowsAccessibility], [LinuxAccessibility]); none elsewhere. A test launch's
+     * report has each read. Off the UI thread.
+     */
+    private fun readAccessibility(): SystemAccessibility {
+        val read = when {
+            isWindows -> WindowsAccessibility.read()
+            isLinux -> LinuxAccessibility.read()
+            else -> SystemAccessibility()
+        }
+        test?.event("accessibility", mapOf("reducedMotion" to read.reducedMotion, "screenReader" to read.screenReader, "textScale" to read.textScale))
+        return read
+    }
+
+    /** Reads the OS's accessibility settings again off the UI thread, then applies them on it ([accessibility]). */
+    private fun refreshAccessibility() {
+        boot.graph.scope.launch(Dispatchers.IO) {
+            val read = readAccessibility()
+            SwingUtilities.invokeLater { accessibility = read }
+        }
     }
 
     /**
