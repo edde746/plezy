@@ -1,8 +1,15 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+// ignore: depend_on_referenced_packages
+import 'package:url_launcher_platform_interface/link.dart';
+// ignore: depend_on_referenced_packages
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'app_logger.dart';
+import 'platform_detector.dart';
 
 const _tvosBuild = bool.fromEnvironment('TVOS_BUILD');
 
@@ -34,6 +41,55 @@ Future<bool> tvosCanOpenUrl(Uri uri) async {
 /// Hands [uri] to whichever tvOS app handles it; false when none did.
 Future<bool> tvosOpenUrl(Uri uri) async {
   return await _tvosHandoffChannel.invokeMethod<bool>('openUrl', {'url': uri.toString()}) ?? false;
+}
+
+void installSailfishUrlLauncher() {
+  if (!PlatformDetector.isSailfishOS()) return;
+  UrlLauncherPlatform.instance = _SailfishUrlLauncher();
+}
+
+class _SailfishUrlLauncher extends UrlLauncherPlatform {
+  @override
+  LinkDelegate? get linkDelegate => null;
+
+  @override
+  Future<bool> canLaunch(String url) async {
+    final uri = Uri.tryParse(url);
+    return uri != null && uri.hasScheme;
+  }
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) => _open(url);
+
+  @override
+  Future<bool> launch(
+    String url, {
+    required bool useSafariVC,
+    required bool useWebView,
+    required bool enableJavaScript,
+    required bool enableDomStorage,
+    required bool universalLinksOnly,
+    required Map<String, String> headers,
+    String? webOnlyWindowName,
+  }) => _open(url);
+
+  @override
+  Future<bool> supportsMode(PreferredLaunchMode mode) async {
+    return mode == PreferredLaunchMode.platformDefault || mode == PreferredLaunchMode.externalApplication;
+  }
+
+  @override
+  Future<bool> supportsCloseForMode(PreferredLaunchMode mode) async => false;
+
+  Future<bool> _open(String url) async {
+    try {
+      await Process.start('xdg-open', [url], mode: ProcessStartMode.detached);
+      return true;
+    } catch (error, stackTrace) {
+      appLogger.w('Could not open an external URL', error: error, stackTrace: stackTrace);
+      return false;
+    }
+  }
 }
 
 /// Opens [uri] outside Plezy: through the tvOS Runner's handoff channel there,

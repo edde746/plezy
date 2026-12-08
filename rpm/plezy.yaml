@@ -1,0 +1,51 @@
+Name: plezy
+Summary: Plex and Jellyfin client for Sailfish OS
+Version: 2.26.0
+Release: 2
+Group: Applications/Multimedia
+License: GPL-3.0
+Sources:
+- '%{name}-%{version}.tar.bz2'
+Description: |
+    Plezy with an elinux/ runner, AOT via flutter-sfos 3.47.7.
+Configure: none
+Builder: none
+NoIconCache: true
+Requires:
+- flutter-sfos-3.47.7 = 3.47.7
+PkgBR:
+- clang
+- cmake
+- make
+- git
+- unzip
+- curl
+- golang
+- flutter-sfos-3.47.7-devel
+ExtraInstall: |
+  /usr/libexec/flutter-sfos/3.47.7/flutter-sfos-aot "$PWD" "$PWD/build/sfos/bundle"
+  mkdir -p %{buildroot}%{_datadir}/plezy
+  mkdir -p %{buildroot}%{_bindir}
+  mkdir -p %{buildroot}%{_datadir}/applications
+  mkdir -p %{buildroot}%{_datadir}/icons/hicolor/86x86/apps
+  mkdir -p %{buildroot}%{_datadir}/icons/hicolor/108x108/apps
+  mkdir -p %{buildroot}%{_datadir}/icons/hicolor/128x128/apps
+  mkdir -p %{buildroot}%{_datadir}/icons/hicolor/256x256/apps
+  cp -a build/sfos/bundle/. %{buildroot}%{_datadir}/plezy/
+  install -m 644 assets/plezy.png %{buildroot}%{_datadir}/icons/hicolor/86x86/apps/plezy.png
+  install -m 644 assets/plezy.png %{buildroot}%{_datadir}/icons/hicolor/108x108/apps/plezy.png
+  install -m 644 assets/plezy.png %{buildroot}%{_datadir}/icons/hicolor/128x128/apps/plezy.png
+  install -m 644 assets/plezy.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/plezy.png
+  rm -f %{buildroot}%{_datadir}/plezy/lib/libflutter_engine.so \
+    %{buildroot}%{_datadir}/plezy/lib/libflutter_elinux_*.so
+  install -m 755 rpm/plezy.sh %{buildroot}%{_bindir}/plezy
+  install -m 644 rpm/plezy.desktop %{buildroot}%{_datadir}/applications/plezy.desktop
+Files:
+- '%{_bindir}/plezy'
+- '%{_datadir}/applications/plezy.desktop'
+- '%{_datadir}/icons/hicolor/86x86/apps/plezy.png'
+- '%{_datadir}/icons/hicolor/108x108/apps/plezy.png'
+- '%{_datadir}/icons/hicolor/128x128/apps/plezy.png'
+- '%{_datadir}/icons/hicolor/256x256/apps/plezy.png'
+- '%dir %{_datadir}/plezy'
+- '%{_datadir}/plezy/'

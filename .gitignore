@@ -31,6 +31,8 @@ migrate_working_dir/
 .pub/
 /build/
 /debug-info/
+/*.rpm
+/rpms/
 
 # Windows Store packaging output (windows/build-msix.ps1)
 /staging-msix/
@@ -75,3 +77,5 @@ maestro/**/*.png
 
 server/deploy.sh
 server/Caddyfile
+
+*.list
