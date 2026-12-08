@@ -34,7 +34,8 @@ struct ShowScheduleRoute: View {
 /// Record Options sheet and the snackbar.
 ///
 /// Accessibility identifiers: `livetv.schedule`, `livetv.schedule.record`, `livetv.schedule.row.<index>`,
-/// `livetv.schedule.empty`, `livetv.schedule.error`, `livetv.schedule.message`.
+/// `livetv.schedule.empty`, `livetv.schedule.error` (where the error is the
+/// screen's only content it takes `livetv.schedule`'s), `livetv.schedule.message`.
 struct ShowScheduleScreen: View {
     let state: ShowScheduleUiState
     let store: ShowScheduleStore

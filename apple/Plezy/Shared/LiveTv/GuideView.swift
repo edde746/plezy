@@ -34,7 +34,7 @@ enum GuideFocusKey: Hashable {
 /// - The store's scrolls (`GuideUiState.scroll`: to now as a window loads, to a search result) are performed once each.
 ///
 /// Accessibility identifiers: `livetv.guide`, `livetv.guide.loading`, `livetv.guide.error` (the airings couldn't load:
-/// the message with Retry in the grid's place), `livetv.guide.earlier`, `livetv.guide.day`,
+/// the message with Retry in the grid's place; where it is the guide's only content it takes `livetv.guide`'s), `livetv.guide.earlier`, `livetv.guide.day`,
 /// `livetv.guide.later`, `livetv.guide.grid`, `livetv.guide.channel.<channel index>` (its label the channel's name, its
 /// value "Favorites" on a favourite), `livetv.guide.watch`, `livetv.guide.favorite` and `livetv.guide.details` (the
 /// context menu's entries),
