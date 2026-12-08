@@ -161,10 +161,10 @@ private val PictureUnderText = 34.dp
  * rail the list reaches under it, so the backdrop runs to the window's edge. Up to the actions (from the overview or a
  * row below) scrolls the page back to its top. A deep link's episode or season is scrolled to the middle and focused
  * once ([MediaDetailUiState.initialFocus]). Once the title has scrolled under the back button the bar over the top
- * shows it ([TitleBar]). While the item loads ([MediaDetailUiState.itemLoading]) only the backdrop and the title show:
- * the rest comes in together once it has landed. A show's episodes and the sections below them come in together once
- * its first episode list has ([MediaDetailUiState.episodesPending]), the chips and the rows at their size, so nothing
- * below them moves. Harness name of the list `detail.list`.
+ * shows it ([TitleBar]). Until the action row's buttons are known ([MediaDetailUiState.actionsReady]) only the
+ * backdrop and the title show: the rest comes in together then. A show's episodes and the sections below them come in
+ * together once its first episode list has ([MediaDetailUiState.episodesPending]), the chips and the rows at their
+ * size, so nothing below them moves. Harness name of the list `detail.list`.
  */
 @Composable
 internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: FocusMemory, intents: DetailIntents, width: Dp, height: Dp) {
@@ -199,7 +199,7 @@ internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Fo
                 }
             }
         }
-        if (state.itemLoading || state.episodesPending) return@LazyColumn
+        if (!state.actionsReady || state.episodesPending) return@LazyColumn
         if (state.episodes != null) {
             if (state.seasons.isNotEmpty()) {
                 item(key = "seasons") {
@@ -302,8 +302,9 @@ internal fun RelatedHub(hub: HubUi, menus: Boolean, focus: FocusMemory, intents:
  * chips and episode rows in a column on the right (at the window's end, as [wideColumns] sizes it), the backdrop
  * dimmed under them. A movie's column runs to the window's end; a show's takes what the episodes leave, so nothing
  * but the gap lies between the two. The text stays at most [InfoMaxWidth] wide while the rows fill the column, and the
- * backdrop clears past the text. A movie's details start lower, under the backdrop's picture. While the item loads
- * only the backdrop and the title show; a show's episodes come in once its first episode list has, whole.
+ * backdrop clears past the text. A movie's details start lower, under the backdrop's picture. Until the action row's
+ * buttons are known ([MediaDetailUiState.actionsReady]) only the backdrop and the title show; a show's episodes come
+ * in once its first episode list has, whole.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -334,7 +335,7 @@ internal fun WidePage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Focu
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 Headline(state, hero, focus, intents, centred = false, box, scrollToTop = { scroll.animateScrollTo(0) }, textWidth = textWidth)
-                if (!state.itemLoading) {
+                if (state.actionsReady) {
                     CompositionLocalProvider(LocalPlezyDimens provides dimens.copy(screenPadding = reach)) {
                         CastShelf(state.cast, focus, intents, Modifier.bleed(reach))
                         ExtrasShelf(state.extras, focus, intents, Modifier.bleed(reach))
@@ -347,7 +348,7 @@ internal fun WidePage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Focu
         // Under the back button, once the details' column has left its top: across the page, as on every screen, so the
         // backdrop under the column shows no edge of it (a show's episodes are drawn over it).
         ScrollEdgeScrim({ scroll.canScrollBackward }, BackButtonSpace)
-        if (series && !state.itemLoading && !state.episodesPending) {
+        if (series && state.actionsReady && !state.episodesPending) {
             EpisodesPane(
                 state,
                 focus,
@@ -412,8 +413,8 @@ private fun EpisodesPane(state: MediaDetailUiState, focus: FocusMemory, intents:
  * ([centred], narrow windows) or from the start; the overview across the column, the title, the metadata line, the
  * track status and the overview at most [textWidth] wide (the actions' row across the whole column). The title fills
  * [titleBox] ([titleModifier] on it). A move Up onto the actions with the keyboard or a D-pad brings the page back to
- * its top ([scrollToTop]). While the item loads ([MediaDetailUiState.itemLoading]) the title shows alone: what follows
- * it comes in together once the item has landed, so nothing it brings moves the page.
+ * its top ([scrollToTop]). Until the action row's buttons are known ([MediaDetailUiState.actionsReady]) the title shows
+ * alone: what follows it comes in together then, so nothing moves the page or re-centres the row.
  */
 @Composable
 private fun Headline(
@@ -433,7 +434,7 @@ private fun Headline(
     val play = focus.requester(PLAY_KEY)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HeadlineGap), horizontalAlignment = alignment) {
         TitleArt(hero, centred, titleBox, titleModifier.widthIn(max = textWidth))
-        if (state.itemLoading) return@Column
+        if (!state.actionsReady) return@Column
         Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = alignment) {
             MetaLine(hero, centred, Modifier.widthIn(max = textWidth))
             RatingsRow(hero, centred)

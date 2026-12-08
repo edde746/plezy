@@ -228,7 +228,6 @@ class MediaDetailStoreTest {
         scriptShow(hold = mapOf("s1" to first, "s2" to later))
         val store = store("show")
         runCurrent()
-        assertFalse(store.state.value.itemLoading)
         assertEquals(2, store.state.value.seasons.size)
         assertTrue(store.state.value.episodesPending)
         first.complete(Unit)
@@ -651,14 +650,12 @@ class MediaDetailStoreTest {
         assertEquals("From the card", store.state.value.hero?.title)
         assertFalse(store.state.value.actionsReady)
         assertFalse(store.state.value.ready)
-        assertTrue(store.state.value.itemLoading)
         assertTrue(store.state.value.tracksLoading)
         assertEquals(emptyList(), probed)
         gate.complete(Unit)
         runCurrent()
         assertEquals("Fetched", store.state.value.hero?.title)
         assertTrue(store.state.value.actionsReady)
-        assertFalse(store.state.value.itemLoading)
         assertEquals(listOf<String?>("Fetched"), probed)
         assertEquals("English", store.state.value.tracks?.audio)
     }
@@ -676,12 +673,10 @@ class MediaDetailStoreTest {
         val store = store("m", seed = item("m", MediaKind.MOVIE))
         runCurrent()
         assertFalse(store.state.value.actionsReady)
-        assertTrue(store.state.value.itemLoading)
         assertFalse(store.state.value.ready)
         specs.emit(DownloadButtonSpec(DownloadButtonIcon.entries.first(), "Download"))
         runCurrent()
         assertEquals("Download", store.state.value.download?.tooltip)
-        assertFalse(store.state.value.itemLoading)
         assertTrue(store.state.value.ready)
         assertTrue(store.state.value.actionsReady)
     }
@@ -731,6 +726,21 @@ class MediaDetailStoreTest {
         assertFalse(onDeck.state.value.ready)
         assertEquals("S1 E2", onDeck.state.value.actions.playLabel)
         again.complete(Unit)
+    }
+
+    @Test
+    fun `a shows action row stays as a season chosen later loads`() = runTest {
+        val later = CompletableDeferred<Unit>()
+        scriptShow(hold = mapOf("s2" to later), watched = 3)
+        val store = store("show")
+        runCurrent()
+        assertTrue(store.state.value.actionsReady)
+        // Every episode watched: Play has no episode of its own to name, so only its episodes settled showed the row.
+        store.selectSeason(1)
+        runCurrent()
+        assertEquals(SectionLoad.LOADING, store.state.value.episodes?.load)
+        assertTrue(store.state.value.actionsReady)
+        later.complete(Unit)
     }
 
     @Test

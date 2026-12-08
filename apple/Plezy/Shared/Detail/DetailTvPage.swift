@@ -151,7 +151,9 @@ struct DetailTvPage: View {
             Button { showingDetails = true } label: {
                 info(scale: scale, tvScale: tvScale)
             }
-            .buttonStyle(DetailInfoBlockStyle(radius: 8 * scale))
+            // Unlit until the row shows: as the page loads the block holds focus only so Menu goes back (as
+            // `holdsBackFocus`), and focus goes on to Play as the row comes in with nothing lit on the way.
+            .buttonStyle(DetailInfoBlockStyle(radius: 8 * scale, lit: state.actionsReady))
             .focused($focus, equals: Self.infoKey)
             .focusEffectDisabled()
             .accessibilityLabel(infoLabel)
@@ -412,27 +414,32 @@ private extension String {
 }
 
 /// The TV hero's information block as one button: no look of its own; focused, a light fill (the text colour at the
-/// focus fill's alpha) with `radius` corners around it, without growing.
+/// focus fill's alpha) with `radius` corners around it, without growing. Only focus that comes to it while `lit` lights
+/// it: focus it held before stays unlit as `lit` turns on (it moves on to Play then).
 private struct DetailInfoBlockStyle: ButtonStyle {
     let radius: CGFloat
+    let lit: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        Block(configuration: configuration, radius: radius)
+        Block(configuration: configuration, radius: radius, lit: lit)
     }
 
     private struct Block: View {
         let configuration: Configuration
         let radius: CGFloat
+        let lit: Bool
         @Environment(\.isFocused) private var focused
+        @State private var fill = false
 
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
             configuration.label
                 .padding(radius)
-                .background(Palette.onBackground.opacity(focused ? 0.12 : 0), in: shape)
+                .background(Palette.onBackground.opacity(fill ? 0.12 : 0), in: shape)
                 .contentShape(shape)
                 .padding(-radius)
-                .effectsAnimation(.easeOut(duration: 0.15), value: focused)
+                .effectsAnimation(.easeOut(duration: 0.15), value: fill)
+                .onChange(of: focused, initial: true) { _, now in fill = now && lit }
                 #if os(tvOS)
                 .tvPressed(configuration.isPressed)
                 #else

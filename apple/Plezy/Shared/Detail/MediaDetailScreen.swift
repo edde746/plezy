@@ -253,8 +253,8 @@ private struct DetailParts {
 /// background under the title; the title, the metadata line, the ratings and the actions centred over its foot; then
 /// the overview, a show's season chips and the season's episodes, the cast, the information, then the extras and the
 /// related hubs. Once the title has scrolled under the navigation bar (on the Mac the toolbar), a bar with it fades in
-/// over the page (`titleBand`). While the item loads (`itemLoading`) only the backdrop and the title show: the rest comes
-/// in together once it has landed.
+/// over the page (`titleBand`). Until the action row's buttons are known (`actionsReady`) only the backdrop and the
+/// title show: the rest comes in together then.
 private struct DetailNarrowLayout: View {
     let parts: DetailParts
     let width: CGFloat
@@ -289,7 +289,7 @@ private struct DetailNarrowLayout: View {
                         .frame(width: width)
                         .padding(.top, backdrop ? top : insets.top + 12)
                 }
-                if !parts.state.itemLoading {
+                if parts.state.actionsReady {
                     if parts.hasEpisodes {
                         parts.episodes(thumbnailWidth: formFactor == .compact ? 128 : 176)
                             .padding(.leading, sides.leading - DetailMetrics.rowInset)
@@ -512,8 +512,8 @@ struct DetailTitleBar: View {
 /// go under its details, the extras and related titles after the information.
 /// The headline and the information are at most `DetailMetrics.infoMaxWidth`. An item with nothing beside its details
 /// starts them lower, under the backdrop's picture. On the Mac each column is a focus section, and once the details'
-/// title has scrolled under the toolbar (`top` tall), a bar with it fades in over the page (`titleBand`). While the item
-/// loads (`itemLoading`) only the backdrop and the title show.
+/// title has scrolled under the toolbar (`top` tall), a bar with it fades in over the page (`titleBand`). Until the
+/// action row's buttons are known (`actionsReady`) only the backdrop and the title show.
 private struct DetailWideLayout: View {
     let parts: DetailParts
     let size: CGSize
@@ -543,7 +543,7 @@ private struct DetailWideLayout: View {
                 VStack(alignment: .leading, spacing: 20) {
                     parts.headline(centred: false, logoWidth: textWidth)
                         .frame(width: textWidth, alignment: .leading)
-                    if !parts.state.itemLoading {
+                    if parts.state.actionsReady {
                         if !shelvesBeside && parts.hasShelves {
                             // The shelves scroll across the column, their headings at its start.
                             parts.shelves()
@@ -571,7 +571,7 @@ private struct DetailWideLayout: View {
             .scrollIndicators(.hidden)
             .frame(width: columnWidth + 2 * reach)
             .shelfFocusSection()
-            if beside && !parts.state.itemLoading {
+            if beside && parts.state.actionsReady {
                 ScrollView {
                     Group {
                         if series {

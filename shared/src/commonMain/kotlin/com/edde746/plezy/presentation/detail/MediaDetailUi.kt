@@ -41,16 +41,13 @@ data class MediaDetailUiState(
     val ready: Boolean,
     /**
      * The action row's buttons are all known (the item with its download button, a movie's or show's extras for the
-     * trailer, Play's target or a show's episodes): the TV layouts show the row then, whole, ahead of [ready], and focus
-     * Play where focus starts there.
+     * trailer, Play's target or a show's episodes); once true it stays so. Until then the hero is the card's it was
+     * opened from, or the item without all its buttons. The phone, tablet and desktop pages show only its artwork and
+     * title meanwhile, and bring in the facts, the actions, the overview and the sections below together then, so
+     * nothing moves the page or the row. The TV layouts show the row then, whole, ahead of [ready], and focus Play
+     * where focus starts there.
      */
     val actionsReady: Boolean = false,
-    /**
-     * The item (with its on-deck episode and its download button) is still to come: the hero is the card's it was
-     * opened from. The phone, tablet and desktop pages show only its artwork and title meanwhile, and bring in the facts,
-     * the actions, the overview and the sections below once it has landed, so nothing it brings moves the page.
-     */
-    val itemLoading: Boolean = false,
     /**
      * A show's episodes haven't come in yet (its seasons and the selected list's first page): the phone, tablet and
      * desktop pages hold the episodes and the sections below them until they have, so the season chips and the rows come

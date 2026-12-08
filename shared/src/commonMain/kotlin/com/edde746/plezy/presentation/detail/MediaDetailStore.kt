@@ -228,6 +228,8 @@ class MediaDetailStore(
     private var supplementsLoaded = false
     /** A show's first episode list has come in ([MediaDetailUiState.episodesPending]). */
     private var episodesArrived = false
+    /** The action row's buttons have been known ([MediaDetailUiState.actionsReady]); a later season's load keeps it. */
+    private var actionsArrived = false
     private var gone = false
     private var message: String? = null
     private val offlineSource: OfflineDetailSource? = deps.offline.takeIf { route.offline }
@@ -238,8 +240,8 @@ class MediaDetailStore(
     private var communityJob: Job? = null
     private var download: DownloadButtonSpec? = null
     /**
-     * The download button is followed but hasn't said its state yet: the page waits for it ([MediaDetailUiState.itemLoading],
-     * [MediaDetailUiState.ready]).
+     * The download button is followed but hasn't said its state yet: the page waits for it
+     * ([MediaDetailUiState.actionsReady], [MediaDetailUiState.ready]).
      */
     private var downloadPending = false
     private var downloadJob: Job? = null
@@ -1172,6 +1174,8 @@ class MediaDetailStore(
         val episodesSettled = !hasEpisodes ||
             (seasonsLoad != SectionLoad.LOADING && (seasonsLoad != SectionLoad.CONTENT || pager != null && pager.load != SectionLoad.LOADING))
         if (hasEpisodes && episodesSettled) episodesArrived = true
+        // Play's target known: a show without an on-deck episode from the server takes one from its episodes.
+        if (fullyLoaded && !downloadPending && extrasLoaded && (target != null || episodesSettled)) actionsArrived = true
         scheduleTrackProbe(target)
         val rows = episodes.map { episodeRow(it, options, onDeck?.id) }
         val tabs = if (shown.kind == MediaKind.SHOW && !flattened) seasons.map { seasonTab(deps.watchState.apply(it), options) } else emptyList()
@@ -1231,9 +1235,7 @@ class MediaDetailStore(
             related = related(),
             info = infoRows(shown),
             ready = fullyLoaded && !downloadPending && supplementsLoaded && episodesSettled,
-            // Play's target known: a show without an on-deck episode from the server takes one from its episodes.
-            actionsReady = fullyLoaded && !downloadPending && extrasLoaded && (target != null || episodesSettled),
-            itemLoading = !fullyLoaded || downloadPending,
+            actionsReady = actionsArrived,
             episodesPending = hasEpisodes && !episodesArrived,
             tracks = tracks,
             tracksLoading = tracksLoading,

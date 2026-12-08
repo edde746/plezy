@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
@@ -39,6 +40,7 @@ import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.detail.EpisodeDownloadUi
+import com.edde746.plezy.presentation.detail.MediaDetailUiState
 import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.presentation.theme.AppearanceSettings
 import com.edde746.plezy.strings.T
@@ -54,9 +56,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * What a phone's detail page shows: the download button only online, an episode's still blurred while it would spoil
- * the episode, an episode's download state said to screen readers, an offline episode's menu on a long press, and a
- * season chip's check, ring or nothing as its season is watched, partly watched or not started.
+ * What a phone's detail page shows: the action row only whole, the download button only online, an episode's still
+ * blurred while it would spoil the episode, an episode's download state said to screen readers, an offline episode's
+ * menu on a long press, and a season chip's check, ring or nothing as its season is watched, partly watched or not
+ * started.
  */
 @OptIn(ExperimentalTestApi::class)
 class DetailPageContentTest {
@@ -71,6 +74,25 @@ class DetailPageContentTest {
     @Test
     fun `an online detail has a download button`() = runComposeUiTest {
         detail(DetailFixture.movie(tv = false))
+        onAllNodesWithContentDescription(T.downloads.downloadNow).assertCountEquals(1)
+    }
+
+    /**
+     * A movie whose extras are still out: nothing after its title shows, so its row never comes in without its trailer
+     * button only to re-centre as that lands; then the row comes in whole.
+     */
+    @Test
+    fun `a phones action row comes in with its trailer button not ahead of it`() = runComposeUiTest {
+        val extrasIn = mutableStateOf(false)
+        detail(DetailFixture.movie(tv = false)) {
+            if (extrasIn.value) it else it.copy(actionsReady = false, actions = it.actions.copy(trailer = false))
+        }
+        val trailer = hasContentDescription(T.tooltips.playTrailer) and hasClickAction()
+        onAllNodesWithText("Arrival").onFirst().assertExists()
+        onAllNodesWithContentDescription(T.downloads.downloadNow).assertCountEquals(0)
+        onAllNodes(trailer).assertCountEquals(0)
+        extrasIn.value = true
+        waitForIdle()
         onAllNodesWithContentDescription(T.downloads.downloadNow).assertCountEquals(1)
     }
 
@@ -157,7 +179,7 @@ class DetailPageContentTest {
         SingletonImageLoader.setUnsafe(ImageLoader.Builder(PlatformContext.INSTANCE).components { add(recorder) }.build())
     }
 
-    private fun ComposeUiTest.detail(fixture: DetailFixture) {
+    private fun ComposeUiTest.detail(fixture: DetailFixture, shown: (MediaDetailUiState) -> MediaDetailUiState = { it }) {
         setContent {
             val owner = remember {
                 object : NavigationEventDispatcherOwner {
@@ -173,7 +195,7 @@ class DetailPageContentTest {
                         AdaptiveLayout(FormFactor.HANDHELD) {
                             OverlayHostBox {
                                 val state by fixture.store.state.collectAsState()
-                                DetailContent(state, fixture.intents)
+                                DetailContent(shown(state), fixture.intents)
                             }
                         }
                     }

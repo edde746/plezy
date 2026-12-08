@@ -6,8 +6,8 @@ import PlezyKit
 /// title, one metadata line (the year or air date, the certification, the runtime, the quality labels, the size, the
 /// edition), the genres, the ratings row (each source's logo and score), the action row (`DetailActionRow`, with the
 /// download and the track status; Rate is in its ⋯) and the overview (three lines, then More). On phones (`centred`)
-/// everything but the overview is centred under the backdrop. While the item loads (`itemLoading`) the title shows
-/// alone: what follows it comes in together once the item has landed, so nothing it brings moves the page.
+/// everything but the overview is centred under the backdrop. Until the action row's buttons are known (`actionsReady`)
+/// the title shows alone: what follows it comes in together then, so nothing moves the page or re-centres the row.
 struct DetailHeadline: View {
     let state: MediaDetailUiState
     let hero: DetailHeroUi
@@ -31,7 +31,7 @@ struct DetailHeadline: View {
                         .multilineTextAlignment(textAlignment)
                 }
             }
-            if !state.itemLoading {
+            if state.actionsReady {
                 VStack(alignment: alignment, spacing: 8) {
                     let facts = hero.metadata + hero.qualityLabels + [hero.sizeLabel, hero.edition].compactMap { $0 }
                     if !facts.isEmpty {
