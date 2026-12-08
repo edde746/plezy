@@ -62,8 +62,8 @@ internal enum class MusicMenuAction {
 
 /**
  * The music screens' shared ground: the profile's music session, the servers the items come from, where the screens
- * go and the snackbars they show ([messages]). It makes each music screen's store; the app makes one per profile
- * session. Main thread only.
+ * go and the snackbars they show ([messages]), a playback failure's among them whatever screen shows. It makes each
+ * music screen's store; the app makes one per profile session. Main thread only.
  *
  * @param clients the client of a connected server.
  * @param serverOnline whether a server answers now (Instant Mix in a menu needs it).
@@ -94,6 +94,7 @@ class MusicScreens(
     internal val backStack get() = navigator.backStack
 
     init {
+        scope.launch { playback.errors.collect { message(musicErrorText(it), error = true) } }
         if (tv) {
             scope.launch {
                 playback.state.map { it.pending != null }.distinctUntilChanged().collect { pending -> if (pending) openNowPlaying() }
@@ -286,8 +287,12 @@ class MusicScreens(
     private fun requireBackend(item: MediaItem): MediaBackend =
         backend(item.serverId) ?: throw IllegalStateException("No client for ${item.serverId}")
 
-    /** Runs [block], showing its failure as a snackbar. */
+    /**
+     * Runs [block], showing its failure as a snackbar; an album's or an artist's, whose tracks come from its server,
+     * says at once that the server isn't connected when it has no client.
+     */
     private fun launchReporting(item: MediaItem, block: suspend () -> Unit) {
+        if (item.kind != MediaKind.TRACK && backend(item.serverId) == null) return message(T.errors.noClientAvailable, error = true)
         scope.launch {
             try {
                 block()

@@ -1767,6 +1767,7 @@
     "instantMixFailed": "Failed to load the instant mix",
     "instantMixEmpty": "The instant mix came back with no tracks",
     "noAudioUrl": "No audio URL is available for ${track}",
+    "trackFailed": "Couldn't play this track",
     "discography": {
       "singlesAndEps": "Singles & EPs",
       "live": "Live",

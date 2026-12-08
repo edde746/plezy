@@ -481,6 +481,8 @@ private fun ChromeContent(app: AppSession) {
             TimedToast(message, "app.linkMessage", { app.links.dismissMessage(message) }, Modifier.align(Alignment.BottomCenter))
         }
         val notice by app.notice.collectAsState()
+        // The music screens' snackbars, a playback failure's among them, show as the app's notice over any screen.
+        LaunchedEffect(app) { app.musicScreens.messages.collect { app.notify(it.text, it.error) } }
         notice?.let { TimedToast(it.text, "app.notice", app::noticeShown, Modifier.align(Alignment.BottomCenter).padding(16.dp).padding(bottom = 72.dp), isError = it.isError) }
         MediaMenuHost(app.mediaActions.menu, menuAnchor, Modifier.fillMaxSize())
         // The rating sheet an item menu's Rate opened.

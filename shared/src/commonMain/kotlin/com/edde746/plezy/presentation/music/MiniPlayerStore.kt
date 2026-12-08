@@ -23,6 +23,8 @@ import kotlin.time.Duration
  * @param track the session's track, or while nothing plays a pending play's ([MusicPendingPlay.toTrackUi]); null
  *   when neither.
  * @param loading Play/Pause spins: a picked play loads its tracks, or the track opens.
+ * @param failed the session parked on a track that failed to play ([MusicPlaybackStatus.ERROR]): the track's artist
+ *   line says so ([T.music.trackFailed]), and Play/Pause is Retry, which opens the track again.
  * @param visible the bar shows: a track or a pending play, not a TV, not dismissed, and neither Now Playing nor the
  *   player on top nor a sheet open.
  * @param railItem the TV rail shows Now Playing (a TV, online, a track or a pending play).
@@ -33,6 +35,7 @@ data class MiniPlayerUiState(
     val track: MusicTrackUi? = null,
     val isPlaying: Boolean = false,
     val loading: Boolean = false,
+    val failed: Boolean = false,
     val visible: Boolean = false,
     val railItem: Boolean = false,
     val canGoPrevious: Boolean = false,
@@ -89,7 +92,8 @@ class MiniPlayerStore internal constructor(private val screens: MusicScreens, pa
                 val current = music.currentTrack
                 if (current?.globalKey != track?.globalKey) mutableProgress.value = 0f
                 track = current
-                val shown = current?.toTrackUi(screens.backend(current.serverId))
+                val failed = music.pending == null && music.status == MusicPlaybackStatus.ERROR
+                val shown = current?.toTrackUi(screens.backend(current.serverId))?.let { if (failed) it.copy(artist = T.music.trackFailed) else it }
                     ?: music.pending?.let { it.toTrackUi(screens.backend(it.item?.serverId)) }
                 shownKey = shown?.globalKey
                 // A dismissed card stays away for its track; the next session's track brings it back.
@@ -100,6 +104,7 @@ class MiniPlayerStore internal constructor(private val screens: MusicScreens, pa
                     track = shown,
                     isPlaying = music.status == MusicPlaybackStatus.PLAYING,
                     loading = music.pending != null || music.status == MusicPlaybackStatus.LOADING,
+                    failed = failed,
                     visible = session && !sheet,
                     railItem = screens.tv && !offline && shown != null,
                     canGoPrevious = music.canGoPrevious,
@@ -118,6 +123,7 @@ class MiniPlayerStore internal constructor(private val screens: MusicScreens, pa
     /** The card tapped: Now Playing opens. */
     fun open() = screens.openNowPlaying()
 
+    /** Play/Pause, or Retry on a failed track ([MiniPlayerUiState.failed]). */
     fun togglePlayPause() {
         scope.launch { playback.togglePlayPause() }
     }

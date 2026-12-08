@@ -207,6 +207,15 @@ class MusicUiTest {
     }
 
     @Test
+    fun aMenuActionOnAnAlbumOrArtistWhoseServerIsNotConnectedSaysSo() = runTest(UnconfinedTestDispatcher()) {
+        val h = MusicHarness(backgroundScope)
+        h.screens.runMenuAction(album.copy(serverId = "server_2"), MusicMenuAction.PLAY)
+        h.screens.runMenuAction(artist.copy(serverId = "server_2"), MusicMenuAction.ADD_TO_QUEUE)
+        assertEquals(List(2) { MusicMessage(T.errors.noClientAvailable, true) }, h.messages)
+        assertEquals(emptyList(), h.playback.played)
+    }
+
+    @Test
     fun aFailedInstantMixSaysSoAndAnEmptyOneToo() = runTest(UnconfinedTestDispatcher()) {
         val h = MusicHarness(backgroundScope)
         h.playback.mix = { error("boom") }

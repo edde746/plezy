@@ -89,8 +89,9 @@ interface MusicPlayback {
     val playheadJumps: Flow<Duration?>
 
     /**
-     * Failures mid-playback the screen shows (a snackbar); the session already recovered (skipped or stopped). Never
-     * Instant Mix failures, which [playInstantMix] throws.
+     * Failures mid-playback the screen shows (a snackbar); the session already recovered (skipped, or parked on the
+     * failed track with [MusicPlaybackStatus.ERROR], where play tries it again). Never Instant Mix failures, which
+     * [playInstantMix] throws.
      */
     val errors: Flow<Throwable>
 

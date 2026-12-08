@@ -73,7 +73,8 @@ import kotlin.time.TimeSource
  * track stopped where it is and open the target.
  *
  * Errors: a failed resolve, open or engine error goes out on [errors] and skips to the next track; three failures in a
- * row without playback progress stop the session with [MusicPlaybackStatus.ERROR].
+ * row without playback progress, or one with no next track, park the session on the failed track with
+ * [MusicPlaybackStatus.ERROR] ([parkOnFailure]): its queue and saved session stay, and play tries it again.
  *
  * Main thread. [scope] is the app's: the final reports, the session writes and the volume write outlive [close].
  *
@@ -213,7 +214,7 @@ class MusicPlaybackService(
         }
     }
 
-    private val stopForVideoClaim: suspend () -> Unit = { stopSession(MusicPlaybackStatus.IDLE) }
+    private val stopForVideoClaim: suspend () -> Unit = { stopSession() }
 
     private val commands = object : MediaCommandHandler {
         override fun perform(command: MediaCommand) = onMediaCommand(command)
@@ -754,10 +755,33 @@ class MusicPlaybackService(
         consecutiveFailures++
         val next = queue.nextIndex(manual = true)
         if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES || next == null) {
-            spawn { stopSession(MusicPlaybackStatus.ERROR) }
+            spawn { parkOnFailure() }
             return
         }
         spawn { advanceTo(next) }
+    }
+
+    /**
+     * Playback failed for good: the session parks on the failed track with [MusicPlaybackStatus.ERROR], as a restored
+     * session parks (no audio core, the queue and the saved session kept), at the point it reached (its start when it
+     * never opened). Play opens it there again; Next, Previous and the queue move on from it.
+     */
+    private suspend fun parkOnFailure() {
+        val track = currentTrack ?: return
+        val position = if (status == MusicPlaybackStatus.LOADING) Duration.ZERO else currentPosition()
+        generation++
+        invalidateArmRequests()
+        cancelTimersAndFinalizeTrack()
+        currentSource = null
+        armed = null
+        staleArm = null
+        resumeAfterInterruption = false
+        pausedByCarRestriction = false
+        pendingResume = PendingResume(track.globalKey, position)
+        mutablePosition.value = position
+        persistSessionProgress(position)
+        setStatus(MusicPlaybackStatus.ERROR)
+        releasePlayer()
     }
 
     // ---- Per-track services -------------------------------------------------------------------------------------
@@ -1112,7 +1136,7 @@ class MusicPlaybackService(
 
     // ---- Stop and teardown --------------------------------------------------------------------------------------
 
-    override suspend fun stop() = stopSession(MusicPlaybackStatus.IDLE)
+    override suspend fun stop() = stopSession()
 
     /**
      * The active profile changed to the one of [store] (null: no profile): the session the previous profile left is
@@ -1121,16 +1145,16 @@ class MusicPlaybackService(
     suspend fun switchProfile(store: MusicSessionStore?) {
         if (disposed || store === sessionStore) return
         persistSessionProgress()
-        stopSession(MusicPlaybackStatus.IDLE, forgetSaved = false)
+        stopSession(forgetSaved = false)
         sessionStore = store
         if (store != null) restoreSession(store)
     }
 
     /**
-     * The full end, shared by a stop, an error stop, video's claim and a profile switch: the audio core is gone when
-     * it returns. A session the user saw end comes back on no launch; a profile switch ([forgetSaved] false) keeps it.
+     * The full end, shared by a stop, video's claim and a profile switch: the audio core is gone when it returns. A
+     * session the user saw end comes back on no launch; a profile switch ([forgetSaved] false) keeps it.
      */
-    private suspend fun stopSession(endStatus: MusicPlaybackStatus, forgetSaved: Boolean = true) {
+    private suspend fun stopSession(forgetSaved: Boolean = true) {
         beginPlayIntent()
         queueRevision++
         generation++
@@ -1148,7 +1172,12 @@ class MusicPlaybackService(
         resumeAfterInterruption = false
         // The car's claim dies with the session.
         pausedByCarRestriction = false
-        setStatus(endStatus)
+        setStatus(MusicPlaybackStatus.IDLE)
+        releasePlayer()
+    }
+
+    /** Detaches the player and its controls ([teardownPlayerAndControls]), then stops and disposes it. */
+    private suspend fun releasePlayer() {
         val player = teardownPlayerAndControls()
         if (player != null && !player.disposed) {
             try {

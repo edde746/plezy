@@ -64,7 +64,8 @@ import kotlin.math.roundToInt
  * The mini-player, docked at the content's foot (the navigation scaffold's bottom accessory): above the bottom bar on
  * phones, under the screen beside the rail on wider windows, never on TV. A bar across the content on the surface
  * colour, the track's progress as a thin line along its top edge: the artwork, the title over the artist, previous
- * (desktop), play or pause (a spinner in its place while a picked play loads or the track opens), next and stop (✕).
+ * (desktop), play or pause (a spinner in its place while a picked play loads or the track opens; Retry on a track that
+ * failed, whose artist line says so), next and stop (✕).
  * A tap opens Now Playing; a long press, a right click or the Menu key the track's item menu ([menu]); a swipe
  * sideways stops the session too. It expands in and collapses out.
  */
@@ -144,8 +145,16 @@ private fun MiniPlayerBar(store: MiniPlayerStore, menu: MediaMenu, desktop: Bool
                     }
                 } else {
                     PlezyIconButton(
-                        if (state.isPlaying) PlezyIcons.Pause else PlezyIcons.PlayArrow,
-                        if (state.isPlaying) T.common.pause else T.common.play,
+                        when {
+                            state.failed -> PlezyIcons.Refresh
+                            state.isPlaying -> PlezyIcons.Pause
+                            else -> PlezyIcons.PlayArrow
+                        },
+                        when {
+                            state.failed -> T.common.retry
+                            state.isPlaying -> T.common.pause
+                            else -> T.common.play
+                        },
                         store::togglePlayPause,
                         Modifier.layoutProbe("music.mini.playPause"),
                         style = IconButtonStyle.PLAIN,

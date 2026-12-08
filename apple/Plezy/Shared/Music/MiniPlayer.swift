@@ -77,7 +77,8 @@ private struct MiniPlayerInset: ViewModifier {
 
 #if os(iOS)
 /// The mini-player: the track's artwork, title and artist, then Play/Pause (a spinner in its place while a picked play
-/// loads or the track opens), Next and Stop (✕, which ends the session).
+/// loads or the track opens; Retry on a track that failed, whose artist line says so), Next and Stop (✕, which ends the
+/// session).
 /// Docked across the content, the played part of the track runs as a thin line along its foot; the tab bar's accessory
 /// shows none. A tap opens Now Playing (the buttons act alone), a long press or right click opens the track's item menu
 /// (`MusicChromeModel.openMenu`), a sideways swipe stops the session too.
@@ -128,7 +129,8 @@ private struct MiniPlayerBar: View {
                     .accessibilityIdentifier("music.mini.playPause")
             } else {
                 control(
-                    state.isPlaying ? "pause.fill" : "play.fill", state.isPlaying ? T.shared.common.pause : T.shared.common.play,
+                    state.failed ? "arrow.clockwise" : state.isPlaying ? "pause.fill" : "play.fill",
+                    state.failed ? T.shared.common.retry : state.isPlaying ? T.shared.common.pause : T.shared.common.play,
                     "music.mini.playPause", store.togglePlayPause
                 )
             }

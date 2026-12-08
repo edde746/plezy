@@ -109,7 +109,8 @@ data class NowPlayingUiState(
 /**
  * The Now Playing screen's store: the session's track, transport, queue, lyrics and sleep timer. The playhead moves
  * on [progress] alone, so its ticks never touch [state]. When the session ends the screen closes once, taking only its
- * own route off the stack. Failures mid-playback show as snackbars while it is open. [close] when the screen goes.
+ * own route off the stack; a session parked by a failure keeps it ([MusicPlaybackStatus.ERROR]: the artist line says
+ * [T.music.trackFailed], Play tries again). [close] when the screen goes.
  */
 class NowPlayingStore internal constructor(private val screens: MusicScreens, parentScope: CoroutineScope) {
     private val playback = screens.playback
@@ -164,7 +165,6 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
                 publishProgress()
             }
         }
-        scope.launch { playback.errors.collect { screens.message(musicErrorText(it), error = true) } }
         scope.launch {
             screens.sleepTimerMinutes.collect { mutableState.value = mutableState.value.copy(sleepTimer = sleepTimerOptions(playback.state.value, it)) }
         }
@@ -306,7 +306,9 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
         }
         currentTrack = track
         mutableState.value = mutableState.value.copy(
-            track = track.toTrackUi(backend),
+            track = track.toTrackUi(backend).let {
+                if (music.pending == null && music.status == MusicPlaybackStatus.ERROR) it.copy(artist = T.music.trackFailed, artistLinked = false) else it
+            },
             playingFrom = playingFromTitle(track, music.playContext)?.let { T.music.playingFrom(it) },
             status = music.status,
             pending = music.pending != null,
