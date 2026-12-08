@@ -2395,7 +2395,7 @@
     "responseNotJson": "Сервер жауабы жарамды JSON болмады",
     "responseMissingIdentity": "Жауапта ID немесе сервер атауы жоқ — бұл ${product} сервері ме?",
     "probeFailed": "Серверге қосылу мүмкін болмады: ${error}",
-    "serverTooOld": "${product} ${version} тым ескі. Plezy үшін ${product} ${minimum} немесе жаңарағы қажет.",
+    "serverTooOld": "${product} ${version} тым ескі. Plezy үшін ${product} ${minimum} немесе одан жаңасы қажет.",
     "enterAtLeastOneUrl": "Кемінде бір ${product} серверінің URL-ін енгізіңіз",
     "noReachableServer": "${product} серверлерінің ешқайсысы жауап бермеді. Мекенжай мен портты және сервердің жұмыс істеп тұрғанын тексеріңіз.",
     "alreadyAdded": "Қосылған",
