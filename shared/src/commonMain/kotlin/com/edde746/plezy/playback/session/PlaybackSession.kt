@@ -257,6 +257,9 @@ class PlaybackSession(
     private var rememberTrackSelections = true
     private var transition: Job? = null
 
+    /** The reload [transition] runs, when it is one: a newer reload replaces it while it resolves. */
+    private var reloading: Reload? = null
+
     /** The pause (true) or play (false) asked for while [transition] runs: how its file opens. Null: none asked. */
     private var pausedDuringReload: Boolean? = null
 
@@ -1060,20 +1063,22 @@ class PlaybackSession(
     override fun selectVersion(index: Int) {
         val playing = current ?: return
         val version = playing.result.availableVersions.getOrNull(index) ?: return
-        if (closed || index == playing.source.mediaIndex) return
+        if (closed || reloading == null && index == playing.source.mediaIndex) return
         scope.launch { versionPreferences.save(playing.item, MediaVersionPreference.forVersion(version, index, env.clock.now())) }
-        val at = currentItemSeconds()
-        reload(
-            playing.target.copy(mediaIndex = index, mediaSourceId = version.id, versionSignature = null, audioStreamId = null, startPosition = at.seconds, autoStart = resumesAfterReload(), itemChanged = false),
-            "version switch",
-        )
+        val base = switchBase(playing)
+        if (base.item.globalKey == playing.item.globalKey) {
+            reload(base.copy(mediaIndex = index, mediaSourceId = version.id, versionSignature = null, audioStreamId = null), "version switch") { it.copy(versionIndex = index) }
+        } else {
+            // Another item opening: it takes the version that matches this one.
+            reload(base.copy(versionSignature = version.signature), "version switch")
+        }
     }
 
     override fun selectQuality(preset: TranscodeQualityPreset) {
         val playing = current ?: return
-        if (closed || preset == playing.target.quality) return
+        if (closed || reloading == null && preset == playing.target.quality) return
         quality = (quality ?: StartupQuality(preset, explicit = true)).picked(preset)
-        reload(playing.target.copy(quality = preset, forceTranscode = false, startPosition = currentItemSeconds().seconds, autoStart = resumesAfterReload(), itemChanged = false), "quality switch")
+        reload(switchBase(playing).copy(quality = preset, forceTranscode = false), "quality switch") { it.copy(quality = it.quality?.copy(selected = preset)) }
     }
 
     override fun selectSourceTrack(kind: TrackKind, id: Int?) {
@@ -1082,16 +1087,29 @@ class PlaybackSession(
         when (kind) {
             TrackKind.AUDIO -> {
                 val streamId = id ?: return
-                if (streamId == playing.target.audioStreamId) return
+                if (reloading == null && streamId == playing.target.audioStreamId) return
                 playing.result.mediaInfo?.audioTracks?.firstOrNull { it.id == streamId }?.let { row ->
                     audioPreference = PlaybackSubtitleResolver.audioTrackForSource(row)
                 }
-                reload(playing.target.copy(audioStreamId = streamId, startPosition = currentItemSeconds().seconds, autoStart = resumesAfterReload(), itemChanged = false), "audio switch")
+                val base = switchBase(playing)
+                if (base.item.globalKey == playing.item.globalKey) {
+                    reload(base.copy(audioStreamId = streamId), "audio switch") { it.copy(sourceAudio = it.sourceAudio.map { t -> t.copy(selected = t.id == streamId) }) }
+                } else {
+                    // Another item opening: it takes the audio preference the pick set.
+                    reload(base, "audio switch")
+                }
             }
             TrackKind.SUBTITLE -> scope.launch { switchSourceSubtitle(id?.let { SourceSubtitleChoice.Source(it) } ?: SourceSubtitleChoice.Off) }
             TrackKind.VIDEO -> {}
         }
     }
+
+    /**
+     * What a pick in the player changes: the target of the reload under way, which the pick's reload replaces, else the
+     * file playing's, at the playhead and resuming if it plays.
+     */
+    private fun switchBase(playing: Playing): Target =
+        reloading?.target ?: playing.target.copy(startPosition = currentItemSeconds().seconds, autoStart = resumesAfterReload(), itemChanged = false)
 
     override fun cycleSourceSubtitles() {
         if (closed || current == null) return
@@ -1175,28 +1193,35 @@ class PlaybackSession(
      * The server subtitle [choice] picked: the engine's own track for that stream when it has one (a sidecar added at
      * open, or the file's own track while the server burns nothing in), else a reload with it. A transcode reloads when
      * the change needs a new burn-in: something is burned in now, or the target is embedded. A sidecar the engine
-     * hasn't listed yet is selected once it shows up. Picking the current choice again reloads nothing; another switch
-     * or a reload running makes it [SourceSwitchOutcome.BUSY].
+     * hasn't listed yet is selected once it shows up. Picking the current choice again reloads nothing. Another subtitle
+     * switch under way finishes first; a reload under way is replaced by one with [choice].
      */
     private suspend fun switchSourceSubtitle(choice: SourceSubtitleChoice): SourceSwitchOutcome {
+        while (reloading == null) {
+            val lease = transition ?: break
+            lease.join()
+        }
         val playing = current ?: return SourceSwitchOutcome.UNAVAILABLE
         if (closed) return SourceSwitchOutcome.UNAVAILABLE
-        if (transition != null) return SourceSwitchOutcome.BUSY
-        val lease = Job()
-        transition = lease
-        val selected = try {
-            selectSourceSubtitleLocally(playing, choice)
-        } finally {
-            lease.complete()
-            if (transition === lease) transition = null
+        if (reloading == null) {
+            val lease = Job()
+            transition = lease
+            val selected = try {
+                selectSourceSubtitleLocally(playing, choice)
+            } finally {
+                lease.complete()
+                if (transition === lease) transition = null
+            }
+            if (closed || current !== playing) return SourceSwitchOutcome.SUPERSEDED
+            if (selected) return SourceSwitchOutcome.APPLIED
+            val shown = playing.subtitleSourceId?.let { SourceSubtitleChoice.Source(it) } ?: SourceSubtitleChoice.Off
+            if (choice == shown) return SourceSwitchOutcome.UNCHANGED
         }
-        if (closed || current !== playing) return SourceSwitchOutcome.SUPERSEDED
-        if (selected) return SourceSwitchOutcome.APPLIED
-        val shown = playing.subtitleSourceId?.let { SourceSubtitleChoice.Source(it) } ?: SourceSubtitleChoice.Off
-        if (choice == shown) return SourceSwitchOutcome.UNCHANGED
-        val track = (choice as? SourceSubtitleChoice.Source)?.let { PlaybackSubtitleResolver.preferredTrackForSource(playing.result.mediaInfo, it.id) }
+        val id = (choice as? SourceSubtitleChoice.Source)?.id
+        val track = id?.let { PlaybackSubtitleResolver.preferredTrackForSource(playing.result.mediaInfo, it) }
         subtitlePreference = track?.let { PreferredSubtitle.Native(it) } ?: PreferredSubtitle.Off
-        return reloadForSubtitle(playing, "subtitle switch")
+        val sameItem = switchBase(playing).item.globalKey == playing.item.globalKey
+        return reloadForSubtitle(playing, "subtitle switch") { if (sameItem) it.copy(sourceSubtitles = it.sourceSubtitles.map { s -> s.copy(selected = s.id == id) }) else it }
     }
 
     /** Applies [choice] to the engine without a reload; false when only a reload can show it. */
@@ -1266,15 +1291,13 @@ class PlaybackSession(
         tracker?.onTracksChanged()
     }
 
-    private suspend fun reloadForSubtitle(playing: Playing, reason: String): SourceSwitchOutcome {
-        val refreshed = playing.target.copy(startPosition = currentItemSeconds().seconds, autoStart = resumesAfterReload(), itemChanged = false)
-        return when (reload(refreshed, reason).await()) {
+    private suspend fun reloadForSubtitle(playing: Playing, reason: String, shows: (SessionInfo) -> SessionInfo = { it }): SourceSwitchOutcome =
+        when (reload(switchBase(playing), reason, shows = shows).await()) {
             ReloadOutcome.OPENED -> SourceSwitchOutcome.APPLIED
             ReloadOutcome.REJECTED -> SourceSwitchOutcome.BUSY
             ReloadOutcome.SUPERSEDED -> SourceSwitchOutcome.SUPERSEDED
             ReloadOutcome.FAILED -> SourceSwitchOutcome.FAILED
         }
-    }
 
     override suspend fun loadFileInfo(): MediaFileInfo? {
         val playing = current ?: return null
@@ -1398,28 +1421,50 @@ class PlaybackSession(
     // Reloads
 
     /**
-     * Reopens the video as [target] says, in place: refused while another reload runs. The old file is paused, its
-     * stopped report delivered (at its end when [target] is another item and the old one was left past its credits,
-     * [pastCredits]) and trackers told it stopped before the new one resolves. A pause or play asked for meanwhile is
-     * how the new file opens (unless a room starts it). A resolve that fails, or a load the engine refuses, rolls back
+     * Reopens the video as [target] says, in place, the player showing it resolving with [shows] applied (a pick's
+     * selection). The old file is paused, its stopped report delivered (at its end when [target] is another item and the
+     * old one was left past its credits, [pastCredits]) and trackers told it stopped before the new one resolves. A
+     * reload still resolving is replaced ([ReloadOutcome.SUPERSEDED]): this one goes back, if it fails, to the file
+     * before both. One already opening its file, or a subtitle switch, is waited for. A pause or play asked for meanwhile
+     * is how the new file opens (unless a room starts it). A resolve that fails, or a load the engine refuses, rolls back
      * to the old file ([rollBack]).
      */
-    private fun reload(target: Target, reason: String, showError: Boolean = true, restoreFailure: PlaybackFailure? = null): Deferred<ReloadOutcome> {
-        if (closed || transition != null) return CompletableDeferred(ReloadOutcome.REJECTED)
-        val previous = current ?: return CompletableDeferred(ReloadOutcome.REJECTED)
-        val fileBefore = file
-        pausedDuringReload = null
-        val back = Rollback(
-            playing = previous, file = fileBefore, info = mutableInfo.value, key = mutablePlayingKey.value, gate = firstFrame.snapshot(),
-            request = request, opened = mutableOpened.value, adjacency = adjacency, tracker = tracker, trackManager = trackManager,
-            fatal = fatal, wasPlaying = isPlaying(), showError = showError, restoreFailure = restoreFailure,
-        )
-        val result = scope.async {
+    private fun reload(
+        target: Target,
+        reason: String,
+        showError: Boolean = true,
+        restoreFailure: PlaybackFailure? = null,
+        shows: (SessionInfo) -> SessionInfo = { it },
+    ): Deferred<ReloadOutcome> {
+        if (closed || current == null) return CompletableDeferred(ReloadOutcome.REJECTED)
+        val running = reloading
+        val replaced = running?.takeUnless { it.opening }
+        if (replaced != null) {
+            Log.i(TAG) { "the $reason replaces the reload under way" }
+            replaced.job.cancel()
+            replaced.outcome.complete(ReloadOutcome.SUPERSEDED)
+        }
+        if (running == null) pausedDuringReload = null
+        val before = transition
+        // A replaced reload that never began hasn't shown its pick yet: this one shows it under its own.
+        val unshown = replaced?.takeIf { it.back == null }?.shows
+        val reload = Reload(target, carried = replaced?.let { it.back ?: it.carried }, shows = if (unshown == null) shows else { info -> shows(unshown(info)) })
+        reload.job = scope.launch {
+            before?.join()
+            val previous = current ?: return@launch
+            val fileBefore = file
+            val back = reload.carried?.copy(showError = showError, restoreFailure = restoreFailure) ?: Rollback(
+                playing = previous, file = fileBefore, info = mutableInfo.value, key = mutablePlayingKey.value, gate = firstFrame.snapshot(),
+                request = request, opened = mutableOpened.value, adjacency = adjacency, tracker = tracker, trackManager = trackManager,
+                fatal = fatal, wasPlaying = isPlaying(), showError = showError, restoreFailure = restoreFailure,
+            )
+            reload.back = back
             Log.i(TAG) { "reloading in place: $reason" }
             output.setPaused(true)
-            if (target.itemChanged) {
-                mutablePlayingKey.value = target.item.globalKey
-                updateInfo { it.copy(title = titleOf(target.item), subtitle = subtitleOf(target.item), nextEpisode = null, resolving = true) }
+            if (target.itemChanged) mutablePlayingKey.value = target.item.globalKey
+            updateInfo {
+                val shown = reload.shows(it).copy(resolving = true)
+                if (target.itemChanged) shown.copy(title = titleOf(target.item), subtitle = subtitleOf(target.item), nextEpisode = null) else shown
             }
             // Another item from the credits finishes this one: its end is reported, since the servers mark played only
             // past their own threshold (MediaBrowser's MaxResumePct, Plex's percent) and would keep a resume point.
@@ -1439,15 +1484,23 @@ class PlaybackSession(
                 val failure = classify(e)
                 reloadFailure = failure.reason
                 rollBack(back, failure.message)
-                return@async ReloadOutcome.FAILED
+                reload.outcome.complete(ReloadOutcome.FAILED)
+                return@launch
             }
             val asked = pausedDuringReload?.takeUnless { roomOwnsStart() }
+            reload.opening = true
             open(if (asked == null) target else target.copy(autoStart = !asked), context, back)
-            ReloadOutcome.OPENED
+            reload.outcome.complete(ReloadOutcome.OPENED)
         }
-        transition = result
-        result.invokeOnCompletion { if (transition === result) transition = null }
-        return result
+        transition = reload.job
+        reloading = reload
+        reload.job.invokeOnCompletion {
+            // Ended without an outcome: the session closed.
+            reload.outcome.complete(ReloadOutcome.REJECTED)
+            if (transition === reload.job) transition = null
+            if (reloading === reload) reloading = null
+        }
+        return reload.outcome
     }
 
     /**
@@ -1877,7 +1930,7 @@ class PlaybackSession(
     }
 
     /** What a reload replaces, as it was when the reload began: what [rollBack] restores. */
-    private class Rollback(
+    private data class Rollback(
         val playing: Playing,
         val file: EngineFile?,
         val info: SessionInfo,
@@ -1893,6 +1946,19 @@ class PlaybackSession(
         val showError: Boolean,
         val restoreFailure: PlaybackFailure?,
     )
+
+    /**
+     * A reload under way ([reload]): what it opens, what it replaces ([back], once it began; [carried] from the reload
+     * it replaced) and how it ended.
+     */
+    private class Reload(val target: Target, val carried: Rollback?, val shows: (SessionInfo) -> SessionInfo) {
+        var back: Rollback? = null
+        val outcome = CompletableDeferred<ReloadOutcome>()
+
+        /** It is opening its file: a newer reload waits for it instead of replacing it. */
+        var opening = false
+        lateinit var job: Job
+    }
 
     /** What to open: the item, its version, quality and server tracks, where, and whether it plays at once. */
     internal data class Target(

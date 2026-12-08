@@ -1,16 +1,20 @@
 package com.edde746.plezy.playback.session
 
 import com.edde746.plezy.backend.PlaybackSubtitleSidecar
+import com.edde746.plezy.backend.SubtitlePreference
 import com.edde746.plezy.backend.SubtitleSidecar
+import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.model.MediaSubtitleTrack
 import com.edde746.plezy.playback.TrackKind
 import io.ktor.client.engine.mock.respond
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 
 private val english = MediaSubtitleTrack(id = 11, index = 2, codec = "subrip", language = "English", languageCode = "en", title = "English", selected = false, forced = false)
@@ -121,6 +125,30 @@ class SourceSubtitleSwitchTest {
             idle()
             assertEquals(2, backend.initializations.size)
             assertEquals(2, engine.loads.size)
+            assertEquals(42.0, engine.loads.last().startSeconds)
+            open(600.0)
+            assertEquals(11, shownSourceSubtitle())
+        }
+    }
+
+    @Test
+    fun aPickWhileAQualitySwitchResolvesJoinsIt() = runTest {
+        with(rig(transcoding = true)) {
+            play(movie())
+            open(600.0)
+            at(42.0)
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            runCurrent()
+            session.selectSourceTrack(TrackKind.SUBTITLE, 11)
+            runCurrent()
+            assertEquals(11, shownSourceSubtitle(), "the pick shows while the switch resolves")
+            gate.complete(Unit)
+            idle()
+            assertEquals(2, backend.initializations.size, "the first open and one switch with both picks")
+            assertEquals(TranscodeQualityPreset.P720_2MBPS, backend.initializations.last().qualityPreset)
+            assertIs<SubtitlePreference.Track>(backend.initializations.last().preferredSubtitleTrack)
             assertEquals(42.0, engine.loads.last().startSeconds)
             open(600.0)
             assertEquals(11, shownSourceSubtitle())
