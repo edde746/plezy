@@ -309,6 +309,7 @@
     "watchTogetherRelayHint": "https://moj-relay.przyklad.pl",
     "watchTogetherRelayInvalid": "Wprowadź prawidłowy bazowy adres URL serwera pośredniczącego HTTP lub HTTPS.",
     "crashReporting": "Raportowanie błędów",
+    "crashReportingDescription": "Wysyła awarie i błędy do Plezy razem z wersją aplikacji, modelem urządzenia i systemem operacyjnym. Ścieżki plików, adresy i tokeny są usuwane.",
     "debugLogging": "Rejestrowanie diagnostyczne",
     "debugLoggingDescription": "Włącz szczegółowe rejestrowanie, aby ułatwić rozwiązywanie problemów",
     "viewLogs": "Pokaż logi",
@@ -390,6 +391,7 @@
     "maxVolumeDescription": "Pozwól na wzmocnienie głośności powyżej 100% dla cichych multimediów",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
+    "discordRichPresenceDescription": "Pokazuj na Discordzie, co oglądasz. Jego plakat jest przesyłany na serwer Plezy i jest publiczny przez maksymalnie 3 godziny.",
     "services": "Usługi",
     "servicesDescription": "Połącz Trakt, MyAnimeList, Seerr i inne",
     "manageLibrariesDescription": "Zmieniaj kolejność i ukrywaj biblioteki",
@@ -2901,7 +2903,8 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": ", "
+    "listSeparator": ", ",
+    "labelValue": "${label}: ${value}"
   },
   "session": {
     "episode": "S${season}:O${episode}",

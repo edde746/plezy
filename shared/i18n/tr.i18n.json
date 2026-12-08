@@ -305,6 +305,7 @@
     "watchTogetherRelayHint": "https://ornek-aktarici.com",
     "watchTogetherRelayInvalid": "Geçerli bir HTTP veya HTTPS aktarıcı adresi girin.",
     "crashReporting": "Çökme Bildirimi",
+    "crashReportingDescription": "Çökmeleri ve hataları uygulama sürümü, cihaz modeli ve işletim sistemiyle birlikte Plezy'ye gönderir. Dosya yolları, adresler ve belirteçler kaldırılır.",
     "debugLogging": "Hata Ayıklama Günlüğü",
     "debugLoggingDescription": "Sorun giderme için ayrıntılı günlük kaydını etkinleştir",
     "viewLogs": "Günlükleri Görüntüle",
@@ -386,6 +387,7 @@
     "maxVolumeDescription": "Kısık sesli medyalar için %100'ün üzerinde ses yükseltmeye izin ver",
     "maxVolumePercent": "%${percent}",
     "discordRichPresence": "Discord Rich Presence",
+    "discordRichPresenceDescription": "İzlediğiniz içeriği Discord'da gösterin. Afişi Plezy sunucusuna yüklenir ve 3 saate kadar herkese açık kalır.",
     "services": "Servisler",
     "servicesDescription": "Trakt, MyAnimeList, Seerr ve daha fazlasını bağlayın",
     "manageLibrariesDescription": "Kitaplıkları yeniden sıralayın ve gizleyin",
@@ -2842,7 +2844,8 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": ", "
+    "listSeparator": ", ",
+    "labelValue": "${label}: ${value}"
   },
   "session": {
     "episode": "S${season}:B${episode}",

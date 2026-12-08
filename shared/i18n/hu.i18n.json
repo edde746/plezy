@@ -305,6 +305,7 @@
     "watchTogetherRelayHint": "https://my-relay.example.com",
     "watchTogetherRelayInvalid": "Adj meg egy érvényes HTTP- vagy HTTPS-alapú relészerver-URL-t.",
     "crashReporting": "Összeomlási jelentések",
+    "crashReportingDescription": "Elküldi az összeomlásokat és hibákat a Plezynek az alkalmazásverzióval, az eszköz modelljével és az operációs rendszerrel. A fájlelérési utakat, címeket és tokeneket eltávolítja.",
     "debugLogging": "Hibakeresési naplózás",
     "debugLoggingDescription": "Részletes naplózás engedélyezése a hibaelhárításhoz",
     "viewLogs": "Naplók megtekintése",
@@ -386,6 +387,7 @@
     "maxVolumeDescription": "A hangerő 100% fölé emelésének engedélyezése halk tartalmak esetén",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
+    "discordRichPresenceDescription": "Mutasd meg a Discordon, mit nézel. A borítója felkerül a Plezy szerverére, és legfeljebb 3 óráig nyilvános.",
     "services": "Szolgáltatások",
     "servicesDescription": "Trakt, MyAnimeList, Seerr és egyéb szolgáltatások csatlakoztatása",
     "manageLibrariesDescription": "Könyvtárak sorrendjének módosítása és elrejtése",
@@ -2842,7 +2844,8 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": ", "
+    "listSeparator": ", ",
+    "labelValue": "${label}: ${value}"
   },
   "session": {
     "episode": "S${season}E${episode}",

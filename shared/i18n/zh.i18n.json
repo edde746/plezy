@@ -303,6 +303,7 @@
     "watchTogetherRelayHint": "https://my-relay.example.com",
     "watchTogetherRelayInvalid": "请输入有效的 HTTP 或 HTTPS 中继服务器基础 URL。",
     "crashReporting": "崩溃报告",
+    "crashReportingDescription": "将崩溃和错误连同应用版本、设备型号和操作系统发送给 Plezy。文件路径、地址和令牌会被移除。",
     "debugLogging": "调试日志",
     "debugLoggingDescription": "启用详细日志记录以便故障排除",
     "viewLogs": "查看日志",
@@ -384,6 +385,7 @@
     "maxVolumeDescription": "允许音量超过 100%，以便播放音量较低的内容",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord 动态状态",
+    "discordRichPresenceDescription": "在 Discord 上显示你正在观看的内容。其海报会上传到 Plezy 的服务器，并公开最长 3 小时。",
     "services": "服务",
     "servicesDescription": "连接 Trakt、MyAnimeList、Seerr 等",
     "manageLibrariesDescription": "重新排序和隐藏媒体库",
@@ -2800,7 +2802,8 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": "，"
+    "listSeparator": "，",
+    "labelValue": "${label}：${value}"
   },
   "session": {
     "episode": "S${season}E${episode}",

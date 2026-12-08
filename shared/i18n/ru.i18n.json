@@ -303,6 +303,7 @@
     "watchTogetherRelayHint": "https://my-relay.example.com",
     "watchTogetherRelayInvalid": "Введите допустимый базовый HTTP- или HTTPS-адрес сервера ретрансляции.",
     "crashReporting": "Отчёты об ошибках",
+    "crashReportingDescription": "Отправляет сбои и ошибки в Plezy вместе с версией приложения, моделью устройства и ОС. Пути к файлам, адреса и токены удаляются.",
     "debugLogging": "Журнал отладки",
     "debugLoggingDescription": "Включить подробное журналирование для устранения неполадок",
     "viewLogs": "Просмотр логов",
@@ -384,6 +385,7 @@
     "maxVolumeDescription": "Разрешить усиление громкости выше 100% для тихих медиа",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
+    "discordRichPresenceDescription": "Показывайте в Discord, что вы смотрите. Постер загружается на сервер Plezy и остаётся общедоступным до 3 часов.",
     "services": "Сервисы",
     "servicesDescription": "Подключите Trakt, MyAnimeList, Seerr и другие",
     "manageLibrariesDescription": "Изменять порядок и скрывать библиотеки",
@@ -2910,7 +2912,8 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": ", "
+    "listSeparator": ", ",
+    "labelValue": "${label}: ${value}"
   },
   "session": {
     "episode": "S${season}E${episode}",

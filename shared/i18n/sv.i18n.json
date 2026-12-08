@@ -305,6 +305,7 @@
     "watchTogetherRelayHint": "https://mitt-rela.exempel.se",
     "watchTogetherRelayInvalid": "Ange en giltig HTTP- eller HTTPS-bas-URL för reläservern.",
     "crashReporting": "Kraschrapportering",
+    "crashReportingDescription": "Skickar krascher och fel till Plezy med appversion, enhetsmodell och operativsystem. Filsökvägar, adresser och tokens tas bort.",
     "debugLogging": "Felsökningsloggning",
     "debugLoggingDescription": "Aktivera detaljerad loggning för felsökning",
     "viewLogs": "Visa loggar",
@@ -386,6 +387,7 @@
     "maxVolumeDescription": "Tillåt att volymen höjs över 100 % för innehåll med låg ljudnivå",
     "maxVolumePercent": "${percent} %",
     "discordRichPresence": "Discord Rich Presence",
+    "discordRichPresenceDescription": "Visa vad du tittar på i Discord. Affischen laddas upp till Plezys server och är offentlig i upp till 3 timmar.",
     "services": "Tjänster",
     "servicesDescription": "Anslut Trakt, MyAnimeList, Seerr med mera",
     "manageLibrariesDescription": "Ordna om och dölj bibliotek",
@@ -2842,7 +2844,8 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": ", "
+    "listSeparator": ", ",
+    "labelValue": "${label}: ${value}"
   },
   "session": {
     "episode": "S${season}:A${episode}",

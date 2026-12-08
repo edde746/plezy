@@ -305,6 +305,7 @@
     "watchTogetherRelayHint": "https://min-relay.eksempel.dk",
     "watchTogetherRelayInvalid": "Angiv en gyldig basis-URL til en HTTP- eller HTTPS-relayserver.",
     "crashReporting": "Fejlrapportering",
+    "crashReportingDescription": "Sender nedbrud og fejl til Plezy med appversion, enhedsmodel og operativsystem. Filstier, adresser og tokens fjernes.",
     "debugLogging": "Fejlfindingslogning",
     "debugLoggingDescription": "Aktiver detaljeret logning til fejlfinding",
     "viewLogs": "Vis logfiler",
@@ -386,6 +387,7 @@
     "maxVolumeDescription": "Tillad lydstyrkeforstærkning over 100 % for stille medier",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
+    "discordRichPresenceDescription": "Vis, hvad du ser, på Discord. Plakaten uploades til Plezys server og er offentlig i op til 3 timer.",
     "services": "Tjenester",
     "servicesDescription": "Forbind Trakt, MyAnimeList, Seerr og mere",
     "manageLibrariesDescription": "Omarranger og skjul biblioteker",
@@ -2842,7 +2844,8 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": ", "
+    "listSeparator": ", ",
+    "labelValue": "${label}: ${value}"
   },
   "session": {
     "episode": "S${season}E${episode}",

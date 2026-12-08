@@ -305,6 +305,7 @@
     "watchTogetherRelayHint": "https://my-relay.example.com",
     "watchTogetherRelayInvalid": "Toʻgʻri HTTP yoki HTTPS rele manzilini kiriting.",
     "crashReporting": "Xatoliklar haqida hisobot",
+    "crashReportingDescription": "Ilova versiyasi, qurilma modeli va OT bilan birga uzilishlar va xatoliklarni Plezyga yuboradi. Fayl yoʻllari, manzillar va tokenlar olib tashlanadi.",
     "debugLogging": "Nosozliklarni aniqlash jurnali",
     "debugLoggingDescription": "Muammolarni hal qilish uchun batafsil jurnal yuritishni yoqing",
     "viewLogs": "Jurnallarni koʻrish",
@@ -386,6 +387,7 @@
     "maxVolumeDescription": "Pastroq ovozli videolar uchun ovozni 100%-dan oshirishga ruxsat berish",
     "maxVolumePercent": "%${percent}",
     "discordRichPresence": "Discord Rich Presence",
+    "discordRichPresenceDescription": "Discordda nima tomosha qilayotganingizni koʻrsating. Uning posteri Plezy serveriga yuklanadi va 3 soatgacha hamma uchun ochiq boʻladi.",
     "services": "Xizmatlar",
     "servicesDescription": "Trakt, MyAnimeList, Seerr va boshqalarni ulang",
     "manageLibrariesDescription": "Kutubxonalarni tartiblash va yashirish",
@@ -2842,7 +2844,8 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": ", "
+    "listSeparator": ", ",
+    "labelValue": "${label}: ${value}"
   },
   "session": {
     "episode": "S${season}E${episode}",

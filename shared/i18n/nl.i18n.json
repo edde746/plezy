@@ -305,6 +305,7 @@
     "watchTogetherRelayHint": "https://mijn-relay.voorbeeld.nl",
     "watchTogetherRelayInvalid": "Voer een geldige HTTP- of HTTPS-basis-URL voor de relay in.",
     "crashReporting": "Crashrapportage",
+    "crashReportingDescription": "Stuurt crashes en fouten naar Plezy met de appversie, het apparaatmodel en het besturingssysteem. Bestandspaden, adressen en tokens worden verwijderd.",
     "debugLogging": "Debuglogboek",
     "debugLoggingDescription": "Schakel gedetailleerde logboekregistratie in om problemen op te lossen",
     "viewLogs": "Logbestanden bekijken",
@@ -386,6 +387,7 @@
     "maxVolumeDescription": "Volume boven 100% toestaan voor stille media",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
+    "discordRichPresenceDescription": "Toon op Discord wat je kijkt. De poster wordt geüpload naar de server van Plezy en is maximaal 3 uur openbaar.",
     "services": "Diensten",
     "servicesDescription": "Koppel Trakt, MyAnimeList, Seerr en meer",
     "manageLibrariesDescription": "Bibliotheken herordenen en verbergen",
@@ -2842,7 +2844,8 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": ", "
+    "listSeparator": ", ",
+    "labelValue": "${label}: ${value}"
   },
   "session": {
     "episode": "S${season}A${episode}",

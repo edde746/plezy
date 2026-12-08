@@ -303,6 +303,7 @@
     "watchTogetherRelayHint": "https://my-relay.example.com",
     "watchTogetherRelayInvalid": "請輸入有效的 HTTP 或 HTTPS 中繼伺服器根網址。",
     "crashReporting": "當機報告",
+    "crashReportingDescription": "將當機與錯誤連同 App 版本、裝置型號和作業系統傳送給 Plezy。檔案路徑、位址和權杖會被移除。",
     "debugLogging": "偵錯日誌",
     "debugLoggingDescription": "啟用詳細日誌記錄以便進行疑難排解",
     "viewLogs": "查看日誌",
@@ -384,6 +385,7 @@
     "maxVolumeDescription": "允許音量調大至 100% 以上，以適應聲音過小的媒體",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord 狀態整合（Rich Presence）",
+    "discordRichPresenceDescription": "在 Discord 上顯示你正在觀看的內容。其海報會上傳到 Plezy 的伺服器，並公開最多 3 小時。",
     "services": "外部服務",
     "servicesDescription": "連結 Trakt、MyAnimeList、Seerr 等服務",
     "manageLibrariesDescription": "重新排序與隱藏媒體庫",
@@ -2800,7 +2802,8 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": "、"
+    "listSeparator": "、",
+    "labelValue": "${label}：${value}"
   },
   "session": {
     "episode": "S${season}E${episode}",

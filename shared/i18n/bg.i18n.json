@@ -305,6 +305,7 @@
     "watchTogetherRelayHint": "https://my-relay.example.com",
     "watchTogetherRelayInvalid": "Въведете валиден основен HTTP или HTTPS URL адрес на релейния сървър.",
     "crashReporting": "Докладване на сривове",
+    "crashReportingDescription": "Изпраща сривове и грешки до Plezy с версията на приложението, модела на устройството и операционната система. Пътищата до файлове, адресите и токените се премахват.",
     "debugLogging": "Логове за отстраняване на грешки",
     "debugLoggingDescription": "Включи подробни логове за диагностика",
     "viewLogs": "Виж логовете",
@@ -386,6 +387,7 @@
     "maxVolumeDescription": "Позволи усилване на звука над 100% за тихи медии",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
+    "discordRichPresenceDescription": "Показвай какво гледаш в Discord. Постерът му се качва на сървъра на Plezy и е публичен до 3 часа.",
     "services": "Услуги",
     "servicesDescription": "Свържи Trakt, MyAnimeList, Seerr и още",
     "manageLibrariesDescription": "Пренареждай и скривай библиотеки",
@@ -2861,7 +2863,8 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": ", "
+    "listSeparator": ", ",
+    "labelValue": "${label}: ${value}"
   },
   "session": {
     "episode": "S${season}E${episode}",

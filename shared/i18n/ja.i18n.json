@@ -303,6 +303,7 @@
     "watchTogetherRelayHint": "https://my-relay.example.com",
     "watchTogetherRelayInvalid": "有効なHTTPまたはHTTPSのリレーサーバーURLを入力してください。",
     "crashReporting": "クラッシュレポート",
+    "crashReportingDescription": "クラッシュとエラーを、アプリのバージョン、デバイスのモデル、OSとともにPlezyに送信します。ファイルパス、アドレス、トークンは削除されます。",
     "debugLogging": "デバッグログ",
     "debugLoggingDescription": "トラブルシューティング用の詳細なログを有効化",
     "viewLogs": "ログを表示",
@@ -384,6 +385,7 @@
     "maxVolumeDescription": "静かなメディアに対して100%以上の音量ブーストを許可",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
+    "discordRichPresenceDescription": "視聴中の作品をDiscordに表示します。そのポスターはPlezyのサーバーにアップロードされ、最大3時間公開されます。",
     "services": "サービス",
     "servicesDescription": "Trakt、MyAnimeList、Seerrなどを接続",
     "manageLibrariesDescription": "ライブラリを並べ替えたり非表示にしたりできます",
@@ -2800,7 +2802,8 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": "、"
+    "listSeparator": "、",
+    "labelValue": "${label}: ${value}"
   },
   "session": {
     "episode": "S${season}E${episode}",

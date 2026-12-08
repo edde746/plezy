@@ -307,6 +307,7 @@
     "watchTogetherRelayHint": "https://mon-relais.exemple.fr",
     "watchTogetherRelayInvalid": "Saisissez une URL de base HTTP ou HTTPS valide pour le relais.",
     "crashReporting": "Rapports de plantage",
+    "crashReportingDescription": "Envoie les plantages et les erreurs à Plezy avec la version de l’app, le modèle de l’appareil et le système. Les chemins de fichiers, les adresses et les jetons sont supprimés.",
     "debugLogging": "Journalisation de débogage",
     "debugLoggingDescription": "Activer la journalisation détaillée pour le dépannage",
     "viewLogs": "Voir les journaux",
@@ -388,6 +389,7 @@
     "maxVolumeDescription": "Autoriser l'augmentation du volume au-delà de 100 % pour les médias silencieux",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
+    "discordRichPresenceDescription": "Affichez sur Discord ce que vous regardez. Son affiche est envoyée sur le serveur de Plezy et reste publique jusqu’à 3 heures.",
     "services": "Services",
     "servicesDescription": "Connecter Trakt, MyAnimeList, Seerr et d’autres services",
     "manageLibrariesDescription": "Réorganiser et masquer les bibliothèques",
@@ -2890,7 +2892,8 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": ", "
+    "listSeparator": ", ",
+    "labelValue": "${label} : ${value}"
   },
   "session": {
     "episode": "S${season}E${episode}",

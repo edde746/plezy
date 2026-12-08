@@ -305,6 +305,7 @@
     "watchTogetherRelayHint": "https://my-relay.example.com",
     "watchTogetherRelayInvalid": "Дұрыс HTTP немесе HTTPS реле мекенжайын енгізіңіз.",
     "crashReporting": "Қателіктер туралы есеп",
+    "crashReportingDescription": "Бұзылулар мен қателерді қолданба нұсқасымен, құрылғы моделімен және ОЖ-мен бірге Plezy-ге жібереді. Файл жолдары, мекенжайлар және токендер жойылады.",
     "debugLogging": "Жөндеу журналы",
     "debugLoggingDescription": "Мәселелерді шешу үшін толық журнал жүргізуді қосу",
     "viewLogs": "Журналдарды көру",
@@ -386,6 +387,7 @@
     "maxVolumeDescription": "Ақырын видеолар үшін дыбысты 100%-дан асыруға рұқсат беру",
     "maxVolumePercent": "%${percent}",
     "discordRichPresence": "Discord Rich Presence",
+    "discordRichPresenceDescription": "Discord-та не көріп жатқаныңызды көрсетіңіз. Оның постері Plezy серверіне жүктеледі және 3 сағатқа дейін көпшілікке ашық болады.",
     "services": "Қызметтер",
     "servicesDescription": "Trakt, MyAnimeList, Seerr және т.б. қосыңыз",
     "manageLibrariesDescription": "Кітапханаларды қайта реттеу және жасыру",
@@ -2842,7 +2844,8 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": ", "
+    "listSeparator": ", ",
+    "labelValue": "${label}: ${value}"
   },
   "session": {
     "episode": "М${season}Б${episode}",
