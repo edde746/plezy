@@ -124,6 +124,9 @@ class DownloadActionsTest {
 
         assertEquals(2, answeredAtFetch, "the questions open at the press, the items are fetched after them")
         assertTrue(c.isQueueing(collection.globalKey), "the list is queueing while its items are fetched")
+        // A second download of the list meanwhile asks nothing and says why.
+        val second = detail.perform(collection, DownloadMenuEntry.DOWNLOAD_COLLECTION, FakeMediaBackend("srv")) { emptyList() }
+        assertEquals(T.downloads.alreadyQueueing, second?.message)
         server.complete(emptyList())
         feedback.await()
 

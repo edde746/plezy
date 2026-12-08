@@ -38,6 +38,9 @@ import kotlinx.coroutines.CancellationException
 /** Whether [rule] mirrors a collection or playlist (its filter is edited) rather than a show or season (its count). */
 val SyncRule.isListRule: Boolean get() = target == SyncRuleTarget.COLLECTION || target == SyncRuleTarget.PLAYLIST
 
+/** The answer to a download of an item or list while it is still being queued. */
+internal fun alreadyQueueing() = DownloadFeedback(T.downloads.alreadyQueueing, isError = false)
+
 /**
  * The download flows the detail screens, the context menus and the sync rules screen share, their questions asked
  * through [dialogs]:
@@ -126,9 +129,12 @@ class DownloadActions(
         }
     }
 
-    /** [showDownloadOptionsAndQueue] with its outcome as feedback; null when nothing happened. */
+    /**
+     * [showDownloadOptionsAndQueue] with its outcome as feedback; null when nothing happened. An item already being
+     * queued asks nothing and says so.
+     */
     suspend fun queueDownloadWithFeedback(item: MediaItem, client: MediaBackend, onDelete: (suspend () -> Unit)? = null): DownloadFeedback? =
-        queueWithFeedback { showDownloadOptionsAndQueue(item, client, onDelete) }
+        if (controller.isQueueing(item.globalKey)) alreadyQueueing() else queueWithFeedback { showDownloadOptionsAndQueue(item, client, onDelete) }
 
     /**
      * The version and quality to download: a version picker when [item] (or a show's or season's representative
@@ -269,13 +275,17 @@ class DownloadActions(
         }
     }
 
-    /** [showListDownloadOptionsAndQueue] with its outcome as feedback; null when nothing happened. */
+    /**
+     * [showListDownloadOptionsAndQueue] with its outcome as feedback; null when nothing happened. A list already being
+     * queued asks nothing and says so.
+     */
     suspend fun fetchAndQueueListDownload(
         root: MediaItem,
         target: SyncRuleTarget,
         client: MediaBackend,
         fetchItems: suspend () -> List<MediaItem>,
-    ): DownloadFeedback? = queueWithFeedback { showListDownloadOptionsAndQueue(root, target, client, fetchItems) }
+    ): DownloadFeedback? =
+        if (controller.isQueueing(root.globalKey)) alreadyQueueing() else queueWithFeedback { showListDownloadOptionsAndQueue(root, target, client, fetchItems) }
 
     private suspend fun askSyncChoice(): Boolean? {
         val choices = listOf(SyncChoice.DOWNLOAD_ONCE, SyncChoice.KEEP_SYNCED)

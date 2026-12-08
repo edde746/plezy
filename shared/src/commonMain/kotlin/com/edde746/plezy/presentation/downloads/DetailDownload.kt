@@ -126,7 +126,8 @@ class DetailDownload(
         val globalKey = item.globalKey
         val ruleKey = controller.syncRuleKeyOf(item)
         val status = controller.getProgress(globalKey)?.status
-        if (controller.isQueueing(globalKey) || status == DownloadedMediaStatus.QUEUED || status == DownloadedMediaStatus.DOWNLOADING) return null
+        if (controller.isQueueing(globalKey)) return alreadyQueueing()
+        if (status == DownloadedMediaStatus.QUEUED || status == DownloadedMediaStatus.DOWNLOADING) return null
 
         return when (status) {
             DownloadedMediaStatus.PAUSED -> {

@@ -1920,6 +1920,7 @@
     "deleteDownload": "Delete Download",
     "retryDownload": "Retry download",
     "downloadQueued": "Download queued",
+    "alreadyQueueing": "Already being added to downloads",
     "downloadResumed": "Download resumed",
     "serverErrorBitrate": "Server error: file may exceed the remote bitrate limit",
     "storageFull": "Downloads stopped to protect available storage. Free some space or choose another download location, then retry.",

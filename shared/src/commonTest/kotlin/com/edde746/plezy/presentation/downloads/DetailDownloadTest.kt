@@ -99,6 +99,10 @@ class DetailDownloadTest {
         val pending = downloadButtonSpec(c, show)
         assertEquals(DownloadButtonIcon.SPINNER, pending.icon, "the button spins while the versions are looked up")
         assertFalse(pending.interactive)
+        // A second download of the show meanwhile, from its menu or the button, asks nothing and says why.
+        assertEquals(T.downloads.alreadyQueueing, detail.perform(show, DownloadMenuEntry.DOWNLOAD, client)?.message)
+        assertEquals(T.downloads.alreadyQueueing, detail.press(show, client)?.message)
+        assertEquals(null, dialogs.dialog.value)
 
         server.complete(Unit)
         assertTrue(assertNotNull(feedback.await()).isError, "the failure says so")
