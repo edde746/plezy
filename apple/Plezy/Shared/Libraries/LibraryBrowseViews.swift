@@ -239,7 +239,7 @@ struct LibraryPagedGrid: View {
                         margins: EdgeInsets(top: dimens.focusRoom + 4, leading: sides.leading, bottom: dimens.focusRoom + 4, trailing: sides.trailing - trailingRoom),
                         safeArea: proxy.safeAreaInsets, active: active, tv: appearance.tv, visualEffects: appearance.visualEffects,
                         onVisible: onVisible, onScrolling: onScrolling, onMove: onMove, onScrolledUnderTop: scrolledUnderTop?.report,
-                        onMissing: onMissing, onOpen: onOpen, onMenu: onMenu
+                        onMissing: onMissing, onOpen: onOpen, onMenu: onMenu, identifier: "libraries.grid"
                     )
                     // Up and down under the bars, as a scroll view reaches, its items starting below them.
                     .ignoresSafeArea(.container, edges: .vertical)
