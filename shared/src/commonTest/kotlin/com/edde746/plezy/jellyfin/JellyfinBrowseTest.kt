@@ -561,6 +561,31 @@ class JellyfinBrowseTest {
     }
 
     @Test
+    fun twoPartMovieStoppedInTheSecondPartResumesThereOnTheWholeMovie() = runTest {
+        val (browse, _) = browse()
+        server.handler = { req ->
+            when (req.path) {
+                // The first part was played to its end: the server marked the movie played.
+                "/Users/user-1/Items/item-1" -> FakeResponse(
+                    200,
+                    """{"Id":"item-1","Name":"Movie","Type":"Movie","PartCount":2,"RunTimeTicks":6000000000,"UserData":{"Played":true,"PlaybackPositionTicks":0}}""",
+                )
+                "/Videos/item-1/AdditionalParts" -> FakeResponse(
+                    200,
+                    """{"Items":[{"Id":"part-2","Type":"Movie","RunTimeTicks":3000000000,"UserData":{"Played":false,"PlaybackPositionTicks":1200000000}}]}""",
+                )
+                else -> notFound
+            }
+        }
+
+        val movie = assertNotNull(browse.fetchItem("item-1"))
+
+        assertEquals(15 * 60_000L, movie.durationMs)
+        assertEquals(12 * 60_000L, movie.viewOffsetMs)
+        assertFalse(movie.isWatched)
+    }
+
+    @Test
     fun fetchItemFailureModes() = runTest {
         val (browse, _) = browse()
         server.handler = { notFound }

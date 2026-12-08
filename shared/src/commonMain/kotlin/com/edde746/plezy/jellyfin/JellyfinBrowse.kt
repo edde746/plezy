@@ -433,7 +433,7 @@ internal class JellyfinBrowse(
             val data = core.get(endpoint, listOf("Fields" to JellyfinCore.DETAIL_FIELDS)).throwIfError().obj ?: return null
             // Undispatched, it queues for the lock now: the writes keep the order the items landed in.
             cacheWrites.launch(start = CoroutineStart.UNDISPATCHED) { itemWrites.withLock { writeCache(endpoint, data) } }
-            return core.mapItem(data)
+            return core.mapItem(data)?.let { withStackedProgress(data, it) }
         } catch (e: MediaServerHttpException) {
             if (e.statusCode == 404) return null
             if (e.statusCode != null || e.isCancellation) throw e
@@ -445,6 +445,30 @@ internal class JellyfinBrowse(
             Log.w(TAG, e) { "fetchItem failed" }
             return cachedItem(endpoint) ?: throw e
         }
+    }
+
+    /**
+     * A movie stacked across files (`PartCount`) keeps its progress on its parts, each an item of its own: playing the
+     * first file to its end marks the movie played, and a stop inside a later part leaves the resume point on that part.
+     * The item gets the whole movie's length and, when a later part is in progress, that resume point placed on the
+     * whole movie, unwatched. Without the parts (a failed request, a missing length) the item stays as the server sent it.
+     */
+    private suspend fun withStackedProgress(raw: JsonObject, item: MediaItem): MediaItem {
+        if ((raw["PartCount"].flexibleLong() ?: 1) < 2) return item
+        val parts = try {
+            core.get("/Videos/${JellyfinCore.segment(item.id)}/AdditionalParts", listOf("userId" to core.userId)).throwIfError().obj?.objects("Items").orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e) { "additional parts unavailable" }
+            return item
+        }
+        val lengths = (listOf(raw) + parts).map { JellyfinTime.ticksToMs(it["RunTimeTicks"].flexibleLong()) ?: return item }
+        val whole = item.copy(durationMs = lengths.sum())
+        val offsets = parts.map { JellyfinTime.ticksToMs((it["UserData"] as? JsonObject)?.get("PlaybackPositionTicks").flexibleLong()) ?: 0L }
+        val resumed = offsets.indexOfLast { it > 0 }
+        if (resumed < 0) return whole
+        return whole.copy(viewOffsetMs = lengths.take(resumed + 1).sum() + offsets[resumed]).withWatchedFlag(false)
     }
 
     /** The fallback row for [fetchItemOnce]; null on a miss or a cache failure, so the caller rethrows its own. */
