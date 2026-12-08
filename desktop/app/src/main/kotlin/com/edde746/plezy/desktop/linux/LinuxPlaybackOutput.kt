@@ -8,8 +8,8 @@ import com.edde746.plezy.playback.output.PlaybackOutputHost
 import com.edde746.plezy.playback.output.awaitHdrOutput
 
 /**
- * A playback's output on Linux: the audio passthrough ([MpvPlayerEngine.setAudioPassthrough]), on every output, since
- * nothing here says which formats a device takes undecoded, and whether the video plane may present HDR
+ * A playback's output on Linux: the audio passthrough ([MpvPlayerEngine.setAudioPassthrough]), in the formats the
+ * output takes undecoded ([PipeWirePassthrough]), and whether the video plane may present HDR
  * ([MpvPlayerEngine.setHdrOutput]). Linux switches neither the display's mode nor its HDR state: the compositor shows
  * an HDR plane in HDR where its output is in HDR mode, so the display reads as HDR-capable and HDR-enabled when the
  * compositor can show an HDR plane at all (the plane itself still checks the output), and there is nothing to restore.

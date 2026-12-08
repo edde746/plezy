@@ -183,14 +183,14 @@ class MpvPlayerEngineTest {
     }
 
     /**
-     * The Passthrough setting in mpv's options: on, `audio-spdif` names every
-     * format mpv wraps for a receiver and `audio-exclusive` is yes, from the core's start when set before it. Both go
-     * back to mpv's defaults while the audio must be decoded (normalized, mixed down to stereo, played at another speed
-     * than 1) and return after; a 5.1 mix only shapes decoded audio and leaves them. Off, mpv's defaults.
+     * The Passthrough setting in mpv's options: on, `audio-spdif` names every format mpv wraps for a receiver, from the
+     * core's start when set before it, and goes back to mpv's default while the audio must be decoded (normalized,
+     * mixed down to stereo, played at another speed than 1) and returns after; a 5.1 mix only shapes decoded audio and
+     * leaves it. Off, mpv's default. `audio-exclusive` stays off throughout: it would open decoded audio exclusively too.
      */
     @Test
     fun passthroughSetsMpvsOptionsAndStepsAsideWhileTheAudioMustBeDecoded() {
-        val on = mapOf("audio-spdif" to "ac3,eac3,dts,dts-hd,truehd", "audio-exclusive" to "yes")
+        val on = mapOf("audio-spdif" to "ac3,eac3,dts,dts-hd,truehd", "audio-exclusive" to "no")
         val off = mapOf("audio-spdif" to "", "audio-exclusive" to "no")
         fun options() = engine.properties(listOf("audio-spdif", "audio-exclusive"))
         engine.setAudioPassthrough(true)
@@ -215,6 +215,26 @@ class MpvPlayerEngineTest {
         assertEquals(off, options(), "turned on while normalized")
         engine.setAudioNormalization(false)
         assertEquals(on, options(), "then normalized no more")
+    }
+
+    /** Passthrough offers what the output takes undecoded, asked again for an output picked while it plays. */
+    @Test
+    fun passthroughFollowsTheFormatsOfTheOutput() {
+        val formats = mapOf("auto" to listOf("ac3", "eac3"), "pipewire/hdmi" to listOf("ac3", "eac3", "dts", "truehd"))
+        val output = MpvPlayerEngine(WINDOWLESS.copy(passthroughCodecs = { formats[it].orEmpty() }), WindowlessHost())
+        try {
+            fun spdif() = output.properties(listOf("audio-spdif"))["audio-spdif"]
+            output.setAudioPassthrough(true)
+            output.startWithoutWindow()
+            assertEquals("ac3,eac3", spdif(), "the system's output")
+            output.setAudioDevice("pipewire/hdmi")
+            assertEquals("ac3,eac3,dts,truehd", spdif(), "a receiver picked")
+            output.setAudioDevice("pipewire/headphones")
+            assertEquals("", spdif(), "an output that takes none")
+        } finally {
+            output.release()
+            output.awaitReleased(10.seconds)
+        }
     }
 
     /**

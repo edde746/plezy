@@ -367,12 +367,10 @@ class MpvPlayerEngine(
 
     /**
      * The audio options and the speed, applied in an order that never hands a bitstream to the filter, a fold or
-     * another speed (executor). Android never claims the device: the audiotrack output ignores `audio-exclusive`, and
-     * each write of it reopens the audio output.
+     * another speed (executor).
      */
     private val audio = AudioStateReconciler(
         normalizationFilter = ANDROID_LOUDNESS_NORMALIZATION_FILTER,
-        exclusiveHint = false,
         codecs = { passthroughCodecs.joinToString(",") },
         warn = { message, e -> Log.w(TAG, "mpv $message", e) },
     ) { name, value ->

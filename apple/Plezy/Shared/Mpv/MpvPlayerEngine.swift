@@ -145,7 +145,6 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     /// refusal), so none is rolled back here.
     private lazy var audio = AudioStateReconciler(
         normalizationFilter: AudioOptionsKt.LOUDNESS_NORMALIZATION_FILTER,
-        exclusiveHint: false,
         codecs: { Self.passthroughCodecs.joined(separator: ",") },
         warn: { [log] message, _ in log.error("mpv \(message)") },
         writer: AudioPropertyWriter { [unowned self] name, value in

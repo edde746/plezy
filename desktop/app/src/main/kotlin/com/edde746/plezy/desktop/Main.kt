@@ -37,6 +37,7 @@ import com.edde746.plezy.desktop.linux.LinuxJoysticks
 import com.edde746.plezy.desktop.linux.LinuxMediaControls
 import com.edde746.plezy.desktop.linux.LinuxPlaybackOutput
 import com.edde746.plezy.desktop.linux.LinuxAccessibility
+import com.edde746.plezy.desktop.linux.PipeWirePassthrough
 import com.edde746.plezy.desktop.players.DesktopPlayerApps
 import com.edde746.plezy.desktop.players.DesktopSystem
 import com.edde746.plezy.desktop.updates.desktopUpdates
@@ -559,7 +560,8 @@ private class DesktopApp(
             playbacks++
             // Every playback gets its own engine; a later one logs next to the first (each starts its log file anew).
             val log = cli.mpvLog?.let { if (playbacks == 1) it else it.resolveSibling("${it.fileName.toString().substringBeforeLast('.')}-$playbacks.log") }
-            val mpv = MpvPlayerEngine(engineOptions(cli, test?.session, log, shaderCache, settings, this@DesktopApp.subtitleFonts.directory))
+            val options = engineOptions(cli, test?.session, log, shaderCache, settings, this@DesktopApp.subtitleFonts.directory)
+            val mpv = MpvPlayerEngine(if (isLinux) options.copy(passthroughCodecs = PipeWirePassthrough::codecs) else options)
             // Linux's video plane: who tone-maps HDR shown as HDR (the HDR tone mapping setting).
             if (isLinux) mpv.setHdrToneMapping(settings.hdrToneMapping == HdrToneMapping.PLAYER)
             engines += mpv

@@ -39,7 +39,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * window hears nothing of the change, and presents HDR only with the plan's HDR output ([MpvPlayerEngine.setHdrOutput]);
  * while it presents HDR, SDR video's white is the display's SDR white level ([MpvPlayerEngine.setSdrWhite]), read at
  * each plan. The plan's audio passthrough goes to the playback's mpv as each plan comes
- * ([MpvPlayerEngine.setAudioPassthrough]), on every output: Windows doesn't say which formats a device takes undecoded.
+ * ([MpvPlayerEngine.setAudioPassthrough]), offering every format: Windows doesn't say which formats a device takes
+ * undecoded, so WASAPI asks the device as it opens a bitstream, in exclusive mode (the only one that carries one), and
+ * mpv decodes what it refuses and plays that in shared mode, through the system's mixer and its spatial sound.
  *
  * @param window the window's HWND, read on the main thread when a playback reads the display.
  * @param onEvent what was switched, for the test report.
