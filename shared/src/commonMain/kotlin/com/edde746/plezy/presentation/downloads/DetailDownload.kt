@@ -156,12 +156,14 @@ class DetailDownload(
                 // An album or artist queues itself again: the tracks the profile has are skipped, the rest queue.
                 if (!(item.isShow || item.isSeason)) return actions.queueDownloadWithFeedback(item, client)
                 if (!warning.confirmBeforeDownload()) return null
-                val versionConfig = actions.resolveDownloadVersion(item, client, fallbackVersions) ?: return null
-                val count = controller.queueMissingEpisodes(item, client, versionConfig)
-                DownloadFeedback(
-                    if (count > 0) T.downloads.episodesQueued(count = count.toString()) else T.downloads.allEpisodesAlreadyDownloaded,
-                    isError = false,
-                )
+                controller.whileQueueing(globalKey) {
+                    val versionConfig = actions.resolveDownloadVersion(item, client, fallbackVersions) ?: return@whileQueueing null
+                    val count = controller.queueMissingEpisodes(item, client, versionConfig)
+                    DownloadFeedback(
+                        if (count > 0) T.downloads.episodesQueued(count = count.toString()) else T.downloads.allEpisodesAlreadyDownloaded,
+                        isError = false,
+                    )
+                }
             }
             DownloadedMediaStatus.COMPLETED -> {
                 if (controller.hasSyncRule(ruleKey)) return syncRuleActions(item, ruleKey)
@@ -180,13 +182,15 @@ class DetailDownload(
     private suspend fun retry(item: MediaItem, client: MediaBackend, fallbackVersions: List<MediaVersion>?): DownloadFeedback? {
         // A failure is the likeliest moment for a background restriction to be the cause: check before trying again.
         if (!warning.confirmBeforeDownload()) return null
-        val versionConfig = actions.resolveDownloadVersion(item, client, fallbackVersions) ?: return null
-        controller.deleteDownload(item.globalKey)
-        return try {
-            controller.queueDownload(item, client, versionConfig)
-            DownloadFeedback(T.downloads.downloadQueued, isError = false)
-        } catch (_: CellularDownloadBlockedException) {
-            DownloadFeedback(T.settings.cellularDownloadBlocked, isError = true)
+        return controller.whileQueueing(item.globalKey) {
+            val versionConfig = actions.resolveDownloadVersion(item, client, fallbackVersions) ?: return@whileQueueing null
+            controller.deleteDownload(item.globalKey)
+            try {
+                controller.queueDownload(item, client, versionConfig)
+                DownloadFeedback(T.downloads.downloadQueued, isError = false)
+            } catch (_: CellularDownloadBlockedException) {
+                DownloadFeedback(T.settings.cellularDownloadBlocked, isError = true)
+            }
         }
     }
 

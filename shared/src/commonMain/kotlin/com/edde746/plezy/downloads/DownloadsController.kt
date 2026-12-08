@@ -48,6 +48,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -60,6 +61,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -1025,6 +1029,35 @@ class DownloadsController internal constructor(
     }
 
     /**
+     * Holds [globalKey] as queueing (the download button's spinner, a second press ignored) while [request] runs: the
+     * version lookups and questions before a download is queued, and the queueing itself ([queueDownload] of the same
+     * key inside [request] runs under this claim). Null, without running [request], while [globalKey] is already
+     * queueing elsewhere.
+     */
+    suspend fun <T> whileQueueing(globalKey: String, request: suspend () -> T): T? {
+        val held = currentCoroutineContext()[QueueClaim]
+        if (held != null && held.globalKey == globalKey && queueing[globalKey] == held.ownership) return request()
+        if (globalKey in queueing) return null
+        val ownership = captureQueueOwnership()
+        // Claimed before the first suspension, so a second tap cannot start a duplicate expansion.
+        queueing[globalKey] = ownership
+        notifyChanged()
+        try {
+            return withContext(QueueClaim(globalKey, ownership)) { request() }
+        } finally {
+            if (queueing[globalKey] == ownership) {
+                queueing -= globalKey
+                notifyChanged()
+            }
+        }
+    }
+
+    /** The [whileQueueing] claim the running request holds. */
+    private class QueueClaim(val globalKey: String, val ownership: QueueOwnership) : AbstractCoroutineContextElement(QueueClaim) {
+        companion object Key : CoroutineContext.Key<QueueClaim>
+    }
+
+    /**
      * Queues [item]: a movie, episode or track directly; a show or season as its episodes ([filter], [maxCount],
      * Specials per [includeSpecials]); an album or artist as its tracks. Returns how many items were queued; 0 while
      * the same key is still being expanded. Throws [CellularDownloadBlockedException] when Wi-Fi-only blocks it.
@@ -1038,21 +1071,16 @@ class DownloadsController internal constructor(
         includeSpecials: Boolean = true,
     ): Int {
         if (!manager.downloadsSupported) return 0
-        val ownership = captureQueueOwnership()
-        val globalKey = item.globalKey
         val config = versionConfig ?: DownloadVersionConfig()
-        if (globalKey in queueing) return 0
-        // Claimed before the first suspension, and held while the permission prompt is open, so a second tap
-        // cannot start a duplicate expansion.
-        queueing[globalKey] = ownership
-        notifyChanged()
-        try {
+        // The claim is held while the permission prompt is open too.
+        return whileQueueing(item.globalKey) {
+            val ownership = captureQueueOwnership()
             ensureNotCellularBlocked()
-            if (!isCurrent(ownership)) return 0
+            if (!isCurrent(ownership)) return@whileQueueing 0
             notificationPermission.ensure()
-            if (!isCurrent(ownership)) return 0
+            if (!isCurrent(ownership)) return@whileQueueing 0
             manager.beginUserDownloadRequest()
-            return when (item.kind) {
+            when (item.kind) {
                 MediaKind.MOVIE, MediaKind.EPISODE, MediaKind.TRACK ->
                     if (queueSingleDownload(item, client, ownership, mediaIndex = config.mediaIndex, quality = config.quality)) 1 else 0
                 MediaKind.ALBUM, MediaKind.ARTIST ->
@@ -1062,12 +1090,7 @@ class DownloadsController internal constructor(
                 }
                 else -> throw IllegalArgumentException("Cannot download ${item.kind.id}")
             }
-        } finally {
-            if (queueing[globalKey] == ownership) {
-                queueing -= globalKey
-                notifyChanged()
-            }
-        }
+        } ?: 0
     }
 
     private suspend fun <T> withStashedMetadata(item: MediaItem, ownership: QueueOwnership, operation: suspend () -> T): T {
