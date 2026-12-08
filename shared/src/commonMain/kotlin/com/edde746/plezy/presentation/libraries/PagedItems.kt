@@ -3,7 +3,6 @@ package com.edde746.plezy.presentation.libraries
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.LibraryPage
-import com.edde746.plezy.presentation.browse.MediaCardUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -282,32 +281,5 @@ class PagedItems<T>(
     companion object {
         private const val TAG = "PagedItems"
         private val PREFETCH_THROTTLE = 100.milliseconds
-    }
-}
-
-/**
- * The cards of a [PagedItems]' loaded items, each made once and kept while its slot holds the same item and the cards
- * are made under the same [cards] key (the client, the card settings, the shape): a page that lands makes cards for its
- * own items alone, and an unchanged list gives back equal cards, which a state flow doesn't emit again.
- */
-internal class PagedCards<T> {
-    private var key: Any? = null
-    private var made = HashMap<Int, Pair<T, MediaCardUi>>()
-
-    fun cards(items: Map<Int, T>, key: Any?, make: (T) -> MediaCardUi): Map<Int, MediaCardUi> {
-        if (key != this.key) {
-            made = HashMap()
-            this.key = key
-        }
-        val next = HashMap<Int, Pair<T, MediaCardUi>>(items.size)
-        val cards = HashMap<Int, MediaCardUi>(items.size)
-        for ((index, item) in items) {
-            val kept = made[index]?.takeIf { it.first === item }
-            val card = kept?.second ?: make(item)
-            next[index] = item to card
-            cards[index] = card
-        }
-        made = next
-        return cards
     }
 }

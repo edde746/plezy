@@ -22,6 +22,7 @@ import com.edde746.plezy.plex.fetchFirstCharacters
 import com.edde746.plezy.plex.plexFilterQueryParameters
 import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.browse.MediaCardUi
+import com.edde746.plezy.presentation.browse.PagedCards
 import com.edde746.plezy.presentation.browse.SortMenu
 import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.layout.CardShape
@@ -146,7 +147,7 @@ class LibraryBrowseStore(
 
     private val backend = context.library.backend
     private val pages = PagedItems(scope, { start, size -> fetchPage(start, size) }, ::publish)
-    private val madeCards = PagedCards<MediaItem>()
+    private val madeCards = PagedCards<MediaItem, MediaCardUi>()
     private var loading: Job? = null
     private var cachedValues: Map<String, List<MediaFilterValue>> = emptyMap()
     private var alpha = AlphaJump(emptyList())

@@ -12,6 +12,7 @@ import com.edde746.plezy.model.MediaPlaylist
 import com.edde746.plezy.model.formatEpisodeLabel
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.browse.MediaCardUi
+import com.edde746.plezy.presentation.browse.PagedCards
 import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.detail.AppendPager
 import com.edde746.plezy.presentation.detail.SectionLoad
@@ -99,6 +100,7 @@ class PlaylistDetailStore(
     private var loadJob: Job? = null
     private var moreJob: Job? = null
     private var shown: List<MediaItem> = emptyList()
+    private val madeRows = PagedCards<MediaItem, PlaylistRow>()
 
     val state: StateFlow<PlaylistDetailState> = mutableState.asStateFlow()
 
@@ -309,16 +311,16 @@ class PlaylistDetailStore(
     private fun publish(fresh: List<MediaItem> = shown, base: PlaylistDetailState = mutableState.value) {
         shown = fresh
         val options = cardOptions()
+        // A row's 60 × 90 poster is an episode's series poster whatever the cards show; a smart playlist's grid follows them.
+        val poster = if (playlist?.smart == true) options else options.copy(episodePosterMode = EpisodePosterMode.SERIES_POSTER)
         mutableState.value = base.copy(
-            rows = fresh.map { it.row(options) },
+            rows = madeRows.cards(fresh, poster) { it.row(poster) },
             editable = canMutate(),
         )
     }
 
-    private fun MediaItem.row(options: CardOptions): PlaylistRow {
+    private fun MediaItem.row(poster: CardOptions): PlaylistRow {
         val key = rowKey(this)
-        // A row's 60 × 90 poster is an episode's series poster whatever the cards show; a smart playlist's grid follows them.
-        val poster = if (playlist?.smart == true) options else options.copy(episodePosterMode = EpisodePosterMode.SERIES_POSTER)
         return PlaylistRow(
             key = key,
             card = toCardUi(client, poster).copy(id = key, title = displayTitle),

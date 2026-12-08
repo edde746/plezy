@@ -19,6 +19,7 @@ import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.browse.HubUi
 import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.browse.MediaCardUi
+import com.edde746.plezy.presentation.browse.PagedCards
 import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.browse.toHubUi
 import com.edde746.plezy.presentation.layout.CardShape
@@ -413,7 +414,7 @@ abstract class LibraryPagedTabStore<R> internal constructor(
     private var loading: Job? = null
 
     protected val pages = PagedItems(scope, { start, size -> fetchPage(requireClient(), start, size) }, ::publish)
-    private val madeCards = PagedCards<R>()
+    private val madeCards = PagedCards<R, MediaCardUi>()
 
     init {
         // In place: what changed (a list made, added to or deleted here) swaps in without the grid emptying first.
