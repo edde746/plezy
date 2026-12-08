@@ -7,6 +7,7 @@ import com.edde746.plezy.backend.net.MediaServerResponse
 import com.edde746.plezy.backend.net.encodeQueryParameters
 import com.edde746.plezy.backend.net.throwIfHttpError
 import com.edde746.plezy.data.livetv.FavoriteChannel
+import com.edde746.plezy.livetv.ChannelMapping
 import com.edde746.plezy.livetv.FavoriteChannelPersistenceMode
 import com.edde746.plezy.livetv.LiveTvChannel
 import com.edde746.plezy.livetv.LiveTvDvr
@@ -24,6 +25,7 @@ import com.edde746.plezy.livetv.SubscriptionTemplate
 import com.edde746.plezy.livetv.favoriteChannelFromJson
 import com.edde746.plezy.livetv.toJson
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.model.parseFlexibleJsonList
 import com.edde746.plezy.strings.T
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -38,8 +40,9 @@ private const val TAG = "PlexLiveTv"
 private const val FAVORITE_CHANNELS_URL = "https://epg.provider.plex.tv/settings/favoriteChannels"
 private const val DEFAULT_EPG_PROVIDER = "tv.plex.provider.epg"
 
-/** Plex's cloud guides; their channels come from the server-wide `/lineups/plex/channels` first. */
-private const val CLOUD_EPG_PREFIX = "tv.plex.providers.epg"
+/** Plex's cloud guide; its channels come from the server-wide `/lineups/plex/channels` first. */
+private const val CLOUD_EPG_PREFIX = "tv.plex.providers.epg.cloud"
+private const val LINEUP_SCHEME = "lineup://"
 
 /**
  * Plex's Live TV: the EPG providers `/media/providers` advertised ([PlexClient.providers]), the DVRs under
@@ -64,8 +67,8 @@ internal class PlexLiveTvSupport(
     }
 
     /**
-     * The channels of each EPG provider matching [lineup] (every provider when none matches), from `Channel` or
-     * `Metadata` rows with a key. A cloud guide reads `/lineups/plex/channels` first and falls back to
+     * The channels of each EPG provider serving [lineup] (every provider when none does), from `Channel` or `Metadata`
+     * rows with a key. The cloud guide reads `/lineups/plex/channels` first and falls back to
      * `/{provider}/lineups/dvr/channels`; a provider that fails contributes nothing.
      */
     override suspend fun fetchChannels(lineup: String?): List<LiveTvChannel> = client.onRequests {
@@ -148,7 +151,7 @@ internal class PlexLiveTvSupport(
         return PlexLiveTvPlaybackSession.start(client, scope, dvrKey, channelKey, quality, directStream = true, directStreamAudio = true)
     }
 
-    /** `server://{machineId}/{provider}` for the first provider matching [lineup]. */
+    /** `server://{machineId}/{provider}` for the first provider serving [lineup]. */
     override suspend fun buildFavoriteChannelSource(lineup: String?): String {
         val provider = providersForLineup(lineup).firstOrNull()?.identifier ?: DEFAULT_EPG_PROVIDER
         return "server://${client.config.machineIdentifier ?: client.serverId.value}/$provider"
@@ -187,13 +190,13 @@ internal class PlexLiveTvSupport(
         client.plexAccountToken?.let { put("X-Plex-Token", it) }
     }
 
-    /** `GET /livetv/dvrs`: each `Dvr` inherits the root `ChannelMapping` when it has none of its own. */
+    /** `GET /livetv/dvrs`: a `Dvr` that maps no channel, itself or through its devices, inherits the root `ChannelMapping`. */
     override suspend fun fetchDvrs(): List<LiveTvDvr> = client.onRequests {
         val container = client.getWithFailover("/livetv/dvrs").data.mediaContainer() ?: return@onRequests emptyList()
-        val rootMappings = container["ChannelMapping"]
-        container["Dvr"].objectList().map { dvr ->
-            val ownMappings = dvr["ChannelMapping"]
-            LiveTvDvr.fromJson(if ((ownMappings == null || ownMappings is JsonNull) && rootMappings != null) JsonObject(dvr + ("ChannelMapping" to rootMappings)) else dvr)
+        val rootMappings = parseFlexibleJsonList(container["ChannelMapping"], ChannelMapping::fromJson)
+        container["Dvr"].objectList().map { json ->
+            val dvr = LiveTvDvr.fromJson(json)
+            if (dvr.channelMappings.isEmpty()) dvr.copy(channelMappings = rootMappings) else dvr
         }
     }
 
@@ -312,10 +315,15 @@ internal class PlexLiveTvSupport(
         return LiveTvHub(title = hub["title"].stringOrNull() ?: T.liveTv.unknownHub, hubKey = hub["key"].stringOrNull() ?: "", entries = entries)
     }
 
+    /**
+     * The providers serving [lineup], every provider when none does. A DVR's lineup is `lineup://{source}/{id}`, served
+     * by the provider `{source}:{n}`; a lineup may also name a provider itself.
+     */
     private fun providersForLineup(lineup: String?): List<PlexEpgProvider> {
         val epg = client.providers.epg
         if (lineup.isNullOrEmpty()) return epg
-        return epg.filter { it.identifier == lineup || lineup in it.gridEndpoint }.ifEmpty { epg }
+        val source = lineup.removePrefix(LINEUP_SCHEME).substringBefore('/')
+        return epg.filter { it.identifier == lineup || lineup in it.gridEndpoint || it.identifier.substringBefore(':') == source }.ifEmpty { epg }
     }
 }
 

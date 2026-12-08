@@ -7,6 +7,7 @@ import com.edde746.plezy.model.flexibleBoolNullable
 import com.edde746.plezy.model.flexibleDouble
 import com.edde746.plezy.model.flexibleInt
 import com.edde746.plezy.model.flexibleLong
+import com.edde746.plezy.model.flexibleMapList
 import com.edde746.plezy.model.firstFlexibleMap
 import com.edde746.plezy.model.formatEpisodeCode
 import com.edde746.plezy.model.parseFlexibleJsonList
@@ -239,12 +240,15 @@ data class LiveTvDvr(
     val channelMappings: List<ChannelMapping> = emptyList(),
 ) {
     companion object {
+        /** The mappings are the DVR's own `ChannelMapping` or, where Plex nests them, those of its `Device` entries. */
         fun fromJson(json: JsonObject): LiveTvDvr = LiveTvDvr(
             key = readStringField(json, "key") ?: "",
             lineup = json.string("lineup"),
             lineupTitle = json.string("lineupTitle"),
             lineupUrl = json.string("lineupURL"),
-            channelMappings = parseFlexibleJsonList(json["ChannelMapping"], ChannelMapping::fromJson),
+            channelMappings = parseFlexibleJsonList(json["ChannelMapping"], ChannelMapping::fromJson).ifEmpty {
+                flexibleMapList(json["Device"]).flatMap { parseFlexibleJsonList(it["ChannelMapping"], ChannelMapping::fromJson) }
+            },
         )
     }
 }
