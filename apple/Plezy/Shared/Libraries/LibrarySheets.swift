@@ -107,6 +107,16 @@ struct LibraryFiltersSheet: View {
                 .frame(maxWidth: .infinity)
                 .accessibilityIdentifier("libraries.filters.loading")
         }
+        if state.filtersFailed {
+            HStack(spacing: 12) {
+                Text(T.shared.libraries.filtersLoadFailed)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                ActionButton(title: T.shared.common.retry, id: "libraries.filters.retry", systemImage: "arrow.clockwise", fullWidth: false) {
+                    browse.retryFilters()
+                }
+            }
+        }
         ForEach(state.filters, id: \.filter) { field in
             if field.isBoolean {
                 booleanRow(field)
@@ -208,6 +218,12 @@ struct LibraryFiltersMenu: View {
                 Button(T.shared.common.loading) {}
                     .disabled(true)
                     .accessibilityIdentifier("libraries.filters.loading")
+            }
+            if state.filtersFailed {
+                Section(T.shared.libraries.filtersLoadFailed) {
+                    Button(T.shared.common.retry, systemImage: "arrow.clockwise") { browse.retryFilters() }
+                        .accessibilityIdentifier("libraries.filters.retry")
+                }
             }
             ForEach(state.filters, id: \.filter) { field in
                 entry(field)

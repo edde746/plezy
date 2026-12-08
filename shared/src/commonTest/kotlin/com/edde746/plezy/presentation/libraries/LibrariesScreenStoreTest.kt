@@ -1419,10 +1419,10 @@ class LibraryBrowseStoreTest {
 
     /**
      * Jellyfin's filter fields load beside the items: the options show whole (the Filters chip with them) before the
-     * fields land, a reload keeps showing them, and a failure only logs, leaving no Filters chip.
+     * fields land, a reload keeps showing them, and a failure keeps the Filters chip, whose sheet says so with Retry.
      */
     @Test
-    fun aJellyfinLibrarysFirstPageSkipsTheFiltersWhoseFailureOnlyLogs() = runTest {
+    fun aJellyfinLibrarysFirstPageSkipsTheFiltersWhoseFailureOffersRetry() = runTest {
         val h = Harness(this, listOf(movies)).start()
         val genre = MediaFilter("genre", "Genre")
         h.backend.pageItems = listOf(mediaItem("m1"))
@@ -1445,10 +1445,76 @@ class LibraryBrowseStoreTest {
         store.reload()
         assertTrue(store.state.value.optionsLoaded && store.state.value.showsFilters, "a reload hid the options")
         settle()
-        assertFalse(store.state.value.showsFilters)
+        assertTrue(store.state.value.filtersFailed && store.state.value.showsFilters, "the sheet says the fields failed")
+        assertTrue(store.state.value.filters.isEmpty())
         assertEquals(LoadState.CONTENT, store.state.value.load)
         assertNull(store.state.value.error)
         assertTrue(h.errors.isEmpty())
+
+        h.backend.filtersFailure = null
+        store.retryFilters()
+        assertTrue(store.state.value.filtersPending && !store.state.value.filtersFailed, "Retry shows the fields loading at once")
+        settle()
+        assertEquals(listOf(genre), store.state.value.filters)
+        assertFalse(store.state.value.filtersFailed)
+    }
+
+    @Test
+    fun aBrowsePageFailingAfterTheFirstShowsItsErrorWaitsForRetryAndFillsOnRetry() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        h.backend.pageItems = (0 until 3000).map { mediaItem("m$it") }
+        val store = LibraryBrowseStore(h.context(movies), backgroundScope, h.prefs, canGroupByFolders = false)
+        store.reload()
+        settle()
+        assertEquals(LoadState.CONTENT, store.state.value.load)
+        assertNull(store.state.value.pageError)
+
+        h.backend.pageFailure = IllegalStateException("down")
+        store.ensureIndexLoaded(2500)
+        settle()
+        val asked = h.backend.queries.size
+        assertNotNull(store.state.value.pageError)
+        assertNull(store.state.value.card(2500))
+        settle()
+        assertEquals(asked, h.backend.queries.size, "a failed page waits for Retry")
+
+        h.backend.pageFailure = null
+        val gate = CompletableDeferred<Unit>()
+        h.backend.gate = gate
+        store.retryPage()
+        runCurrent()
+        assertTrue(store.state.value.pageRetrying, "Retry shows at once")
+        assertNotNull(store.state.value.pageError, "the notice stays while asked again")
+        gate.complete(Unit)
+        settle()
+        assertNull(store.state.value.pageError)
+        assertFalse(store.state.value.pageRetrying)
+        assertNotNull(store.state.value.card(2500))
+    }
+
+    @Test
+    fun aCollectionsPageFailingAfterTheFirstShowsItsErrorAndRetryFillsIt() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        h.backend.collections = (0 until 100).map { mediaItem("c$it", MediaKind.COLLECTION) }
+        val store = LibraryCollectionsStore(h.context(movies), backgroundScope)
+        store.reload()
+        settle()
+        assertEquals(100, store.state.value.total)
+
+        h.backend.collectionsFailure = IllegalStateException("down")
+        store.ensureIndexLoaded(80)
+        settle()
+        val asked = h.backend.collectionRequests.size
+        assertEquals(LoadState.CONTENT, store.state.value.load)
+        assertNotNull(store.state.value.pageError)
+        settle()
+        assertEquals(asked, h.backend.collectionRequests.size, "a failed page waits for Retry")
+
+        h.backend.collectionsFailure = null
+        store.retryPage()
+        settle()
+        assertNull(store.state.value.pageError)
+        assertNotNull(store.state.value.card(80))
     }
 
     @Test

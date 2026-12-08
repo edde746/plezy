@@ -35,6 +35,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
@@ -111,6 +112,7 @@ import com.edde746.plezy.ui.components.BlankCard
 import com.edde746.plezy.ui.components.BusyOverlay
 import com.edde746.plezy.ui.components.EmptyState
 import com.edde746.plezy.ui.components.ErrorState
+import com.edde746.plezy.ui.components.MoreFooter
 import com.edde746.plezy.ui.components.FILTER_GAP
 import com.edde746.plezy.ui.components.NAME_MIN
 import com.edde746.plezy.ui.components.FilterChip
@@ -783,6 +785,9 @@ private fun BrowseTab(browse: LibraryBrowseStore, store: LibrariesScreenStore, f
                 onMissing = browse::ensureIndexLoaded,
                 onClick = onOpen,
                 onLongClick = onMenu,
+                pageError = state.pageError,
+                pageRetrying = state.pageRetrying,
+                onRetryPage = browse::retryPage,
             )
         }
     }
@@ -958,6 +963,9 @@ private fun PagedTab(tab: LibraryPagedTabStore<*>, libraryTab: LibraryTab, store
             onMissing = tab::ensureIndexLoaded,
             onClick = onOpen,
             onLongClick = onMenu,
+            pageError = state.pageError,
+            pageRetrying = state.pageRetrying,
+            onRetryPage = tab::retryPage,
         )
     }
 }
@@ -1002,6 +1010,9 @@ internal fun PagedItemsGrid(
     onLayout: (columns: Int, rows: Int) -> Unit = { _, _ -> },
     onVisible: (first: Int, count: Int) -> Unit = { _, _ -> },
     onScrolling: (Boolean) -> Unit = {},
+    pageError: String? = null,
+    pageRetrying: Boolean = false,
+    onRetryPage: () -> Unit = {},
 ) {
     val firstId = if (total > 0) card(0)?.id else null
     SideEffect { focus.report(tab, firstId) }
@@ -1016,8 +1027,12 @@ internal fun PagedItemsGrid(
     val visible by rememberUpdatedState(onVisible)
     val scrolling by rememberUpdatedState(onScrolling)
     val letter by rememberUpdatedState(onLetter)
+    val gridColumns = remember { mutableIntStateOf(1) }
     LaunchedEffect(gridState, reach) {
-        snapshotFlow { gridState.layoutInfo.screenGeometry(reach) }.filterNotNull().distinctUntilChanged().collect { (columns, rows) -> layout(columns, rows) }
+        snapshotFlow { gridState.layoutInfo.screenGeometry(reach) }.filterNotNull().distinctUntilChanged().collect { (columns, rows) ->
+            gridColumns.intValue = columns
+            layout(columns, rows)
+        }
     }
     LaunchedEffect(gridState) {
         snapshotFlow { gridState.firstVisibleItemIndex to gridState.layoutInfo.visibleItemsInfo.size }
@@ -1061,8 +1076,16 @@ internal fun PagedItemsGrid(
                         .layoutProbe("libraries.letterFilter"),
                 )
             }
+            val retryFocus = remember { FocusRequester() }
+            val failed by rememberUpdatedState(pageError != null)
+            val cardAt by rememberUpdatedState(card)
             val itemCardModifier = remember(focus) {
-                { _: Int, item: MediaCardUi -> Modifier.rememberFocus(focus.memory, itemKey(item.id)) }
+                { index: Int, item: MediaCardUi ->
+                    Modifier
+                        // Down from a card with no loaded card under it reaches the failed page's Retry over the grid.
+                        .focusProperties { if (failed && cardAt(index + gridColumns.intValue) == null) down = retryFocus }
+                        .rememberFocus(focus.memory, itemKey(item.id))
+                }
             }
             val gridModifier = remember(filterLetter, letterFocus) {
                 Modifier
@@ -1092,6 +1115,45 @@ internal fun PagedItemsGrid(
                     layerMotion = appearance.tv,
                 )
                 if (total == 0) empty?.invoke()
+                // A later page failed: over the grid's foot, so no card moves; Retry asks for it again.
+                var retryFocused by remember { mutableStateOf(false) }
+                // With the remote on Retry: the first slot missing, whose card takes focus once the page fills.
+                var refocus by remember { mutableStateOf<Int?>(null) }
+                if (pageError != null) {
+                    Surface(
+                        Modifier.align(Alignment.BottomCenter).padding(horizontal = side, vertical = 8.dp)
+                            .focusRequester(retryFocus)
+                            .onFocusChanged { retryFocused = it.hasFocus }
+                            .focusGroup(),
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        val retry = {
+                            refocus = if (retryFocused) (0 until total).firstOrNull { card(it) == null } else null
+                            onRetryPage()
+                        }
+                        MoreFooter(pageError.takeUnless { pageRetrying }, retry, Modifier.padding(horizontal = 16.dp))
+                    }
+                }
+                // Retry pressed with the remote gives way to its spinner: focus waits on the card it came from, then moves
+                // to the first card of the page that filled.
+                val filled = refocus?.let(card)?.id
+                var retried by remember { mutableStateOf(false) }
+                LaunchedEffect(refocus, pageRetrying, filled) {
+                    when {
+                        refocus == null -> retried = false
+                        filled != null -> {
+                            refocus = null
+                            focus.memory.focus(itemKey(filled))
+                        }
+                        pageRetrying -> {
+                            retried = true
+                            focus.memory.lastFocused?.let(focus.memory::focus)
+                        }
+                        // Asked again and failed again: Retry is back, focus stays where the user takes it.
+                        retried -> refocus = null
+                    }
+                }
             }
         }
         if (bar) {

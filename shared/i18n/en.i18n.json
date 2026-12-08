@@ -1248,6 +1248,7 @@
     "ascending": "Ascending",
     "descending": "Descending",
     "filters": "Filters",
+    "filtersLoadFailed": "Couldn't load filters",
     "moveUp": "Move up",
     "moveUpNamed": "Move ${name} up",
     "moveDown": "Move down",

@@ -5,7 +5,6 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.EpisodePosterMode
 import com.edde746.plezy.model.LibraryFilter
-import com.edde746.plezy.model.LibraryFilterResult
 import com.edde746.plezy.model.LibraryFirstCharacter
 import com.edde746.plezy.model.LibraryPage
 import com.edde746.plezy.model.LibraryQuery
@@ -79,10 +78,16 @@ data class BrowseUiState(
     val optionsLoaded: Boolean = false,
     /** Jellyfin's and Emby's filter fields, which load beside the items, are still on their way. */
     val filtersPending: Boolean = false,
+    /** Jellyfin's and Emby's filter fields failed to load: the Filters sheet says so, with Retry. */
+    val filtersFailed: Boolean = false,
+    /** A page after the first failed and its slots are still missing: why, with Retry ([LibraryBrowseStore.retryPage]). */
+    val pageError: String? = null,
+    /** That page is being asked for again. */
+    val pageRetrying: Boolean = false,
 ) {
     val filterCount: Int get() = activeFilterFieldCount(selectedFilters)
     val filtersActive: Boolean get() = selectedFilters.isNotEmpty()
-    val showsFilters: Boolean get() = grouping != BrowseGrouping.FOLDERS && (filters.isNotEmpty() || selectedFilters.isNotEmpty() || filtersPending)
+    val showsFilters: Boolean get() = grouping != BrowseGrouping.FOLDERS && (filters.isNotEmpty() || selectedFilters.isNotEmpty() || filtersPending || filtersFailed)
     val showsSort: Boolean get() = grouping != BrowseGrouping.FOLDERS && sorts.isNotEmpty()
 
     /**
@@ -245,6 +250,7 @@ class LibraryBrowseStore(
                 sortDescending = shown.sortDescending,
                 optionsLoaded = true,
                 filtersPending = shown.filtersPending,
+                filtersFailed = shown.filtersFailed,
             )
         }
         loading = scope.launch {
@@ -270,6 +276,7 @@ class LibraryBrowseStore(
                     sortDescending = sort != null && savedSort.direction == LibrarySortDirection.DESCENDING,
                     optionsLoaded = true,
                     filtersPending = filterResult == null,
+                    filtersFailed = false,
                 )
                 if (filterResult == null) loadFiltersInBackground(client, contentLoad)
                 if (grouping == BrowseGrouping.FOLDERS) {
@@ -328,13 +335,25 @@ class LibraryBrowseStore(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "Library filters failed; browse content remains available" }
-                LibraryFilterResult.EMPTY
+                if (load == contentLoad) mutableState.value = mutableState.value.copy(filters = emptyList(), filtersPending = false, filtersFailed = true)
+                return@launch
             }
             if (load != contentLoad) return@launch
             cachedValues = result.cachedValues
-            mutableState.value = mutableState.value.copy(filters = booleansFirst(result.filters), filtersPending = false)
+            mutableState.value = mutableState.value.copy(filters = booleansFirst(result.filters), filtersPending = false, filtersFailed = false)
         }
     }
+
+    /** The Filters sheet's Retry after the filter fields failed to load. */
+    fun retryFilters() {
+        if (!mutableState.value.filtersFailed) return
+        val client = context.client ?: return
+        mutableState.value = mutableState.value.copy(filtersPending = true, filtersFailed = false)
+        loadFiltersInBackground(client, contentLoad)
+    }
+
+    /** The grid's Retry after a page failed: the failed pages again. */
+    fun retryPage() = pages.retry()
 
     private suspend fun fetchPage(start: Int, size: Int): LibraryPage<MediaItem> =
         requireClient().fetchLibraryPagedContent(library.id, buildQuery(start, size), library.kind)
@@ -574,6 +593,8 @@ class LibraryBrowseStore(
             shape = shape,
             captionsAlways = state.grouping.isMusic,
             folders = folderTree?.state,
+            pageError = pages.error?.let(::errorText),
+            pageRetrying = pages.error != null && pages.isLoading,
             load = when {
                 state.load == LoadState.ERROR -> LoadState.ERROR
                 state.grouping == BrowseGrouping.FOLDERS -> folderTree?.state?.load ?: LoadState.LOADING

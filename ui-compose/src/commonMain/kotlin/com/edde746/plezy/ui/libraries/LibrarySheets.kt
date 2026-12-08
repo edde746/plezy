@@ -85,6 +85,7 @@ import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.focus.OnTextChange
 import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
 import com.edde746.plezy.ui.focus.remoteLeavesField
+import com.edde746.plezy.ui.components.MoreFooter
 import com.edde746.plezy.ui.components.BooleanFilterRow
 import com.edde746.plezy.ui.components.ButtonStyle
 import com.edde746.plezy.ui.components.FilterFieldRow
@@ -281,6 +282,7 @@ private fun ColumnScope.FiltersEditor(
         if (staged.isNotEmpty()) SheetOption(T.libraries.clearAll, onClick = { onStaged(emptyList()) }, icon = PlezyIcons.ClearAll, choice = false, modifier = Modifier.layoutProbe("libraries.filters.clear"))
         // Jellyfin's and Emby's fields still on their way (the chip shows from the start).
         if (state.filtersPending && state.filters.isEmpty()) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        if (state.filtersFailed) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { MoreFooter(T.libraries.filtersLoadFailed, browse::retryFilters) }
         for (filter in state.filters) {
             if (filter.isBoolean) {
                 BooleanFilterRow(

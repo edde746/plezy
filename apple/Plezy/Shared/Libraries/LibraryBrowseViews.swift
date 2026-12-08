@@ -65,6 +65,11 @@ struct BrowseTab: View {
                         onOpen: { store.open(cardId: $0.id) },
                         onMenu: { store.menu(cardId: $0.id) }
                     )
+                    .overlay(alignment: .bottom) {
+                        if let message = current.pageError {
+                            PageErrorBar(message: message, retrying: current.pageRetrying) { browse.retryPage() }
+                        }
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -142,12 +147,46 @@ struct PagedTab<Item: AnyObject>: View {
                     onOpen: { store.open(cardId: $0.id) },
                     onMenu: { store.menu(cardId: $0.id) }
                 )
+                .overlay(alignment: .bottom) {
+                    if let message = current.pageError {
+                        PageErrorBar(message: message, retrying: current.pageRetrying) { tab.retryPage() }
+                    }
+                }
             }
         }
         .task {
             state = observer
             await observer.observe()
         }
+    }
+}
+
+/// A page after the first failed: why, with Retry (a spinner while it is asked for again), over the grid's foot so no
+/// card moves.
+struct PageErrorBar: View {
+    let message: String
+    let retrying: Bool
+    let onRetry: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(message)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            if retrying {
+                ProgressView()
+                    .accessibilityIdentifier("grid.retrying")
+            } else {
+                ActionButton(title: T.shared.common.retry, id: "grid.retry", systemImage: "arrow.clockwise", fullWidth: false, action: onRetry)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.regularMaterial, in: .rect(cornerRadius: 16))
+        .padding(8)
+        #if os(tvOS)
+        .focusSection()
+        #endif
     }
 }
 

@@ -369,13 +369,19 @@ private val GENRE_ACCENTS = intArrayOf(
     0x347431, 0x51284C, 0x37397A, 0x7A281A, 0x3B8265, 0x892959, 0x673E8B, 0x57222B, 0x704A23, 0x884624,
 )
 
-/** A paged grid tab's content: [total] slots, the loaded ones in [cards]. */
+/**
+ * A paged grid tab's content: [total] slots, the loaded ones in [cards]. [pageError] is why a page after the first
+ * failed while its slots are still missing, with Retry ([LibraryPagedTabStore.retryPage]); [pageRetrying] while it is
+ * asked for again.
+ */
 data class PagedGridUiState(
     val load: LoadState,
     val total: Int,
     val cards: Map<Int, MediaCardUi>,
     val shape: CardShape,
     val error: String?,
+    val pageError: String? = null,
+    val pageRetrying: Boolean = false,
 ) {
     fun card(index: Int): MediaCardUi? = cards[index]
 
@@ -462,6 +468,9 @@ abstract class LibraryPagedTabStore<R> internal constructor(
     /** A skeleton at [index] showed: loads its page. */
     fun ensureIndexLoaded(index: Int) = pages.ensureIndexLoaded(index, pageSize)
 
+    /** The grid's Retry after a page failed: the failed pages again. */
+    fun retryPage() = pages.retry()
+
     override fun refreshCards() {
         if (mutableState.value.load == LoadState.CONTENT) publish()
     }
@@ -476,7 +485,8 @@ abstract class LibraryPagedTabStore<R> internal constructor(
             else -> LoadState.EMPTY
         }
         val cards = madeCards.cards(loaded, Pair(context.client, context.cardOptions())) { card(it) }
-        mutableState.value = PagedGridUiState(load, total, cards, shapeFor(loaded.values), null)
+        val pageError = pages.error?.let(::errorText)
+        mutableState.value = PagedGridUiState(load, total, cards, shapeFor(loaded.values), null, pageError, pageError != null && pages.isLoading)
     }
 }
 
