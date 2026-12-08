@@ -400,6 +400,17 @@ class PlexClientHttpContractTest {
     }
 
     @Test
+    fun `a request the server answers with 401 is reported as a refusal`() = runTest {
+        val clientEvents = RecordingPlexClientEvents()
+        val client = testPlexClient({ jsonResponse("""{"errors":[{"code":1001,"message":"User could not be authenticated"}]}""", status = 401) }, store, events = clientEvents)
+
+        assertNull(client.getMachineIdentifier())
+        assertEquals(1, clientEvents.refused)
+        assertEquals(0, clientEvents.exhausted)
+        client.close()
+    }
+
+    @Test
     fun `health stays online when the probe times out on a dead pooled socket but the server answers`() = runTest {
         val events = mutableListOf<String>()
         val clientEvents = RecordingPlexClientEvents()

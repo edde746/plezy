@@ -56,6 +56,8 @@ class JellyfinCore(
     /** A switch to another of the connection's URLs; persisted ones are for the caller to store. */
     private val onConnectionUpdated: suspend (JellyfinConnection) -> Unit = {},
     onAllEndpointsExhausted: (() -> Unit)? = null,
+    /** A request the server answered with a 401 or 403. */
+    onRequestRefused: (() -> Unit)? = null,
     /** Runs on one thread at a time; in place by default. */
     private val requests: CoroutineContext = EmptyCoroutineContext,
     /** Any number of threads; in place by default. */
@@ -97,6 +99,7 @@ class JellyfinCore(
         prioritizedEndpoints = connection.baseUrls,
         onEndpointSwitch = { url, persist -> switchEndpoint(url, persist) },
         onAllEndpointsExhausted = onAllEndpointsExhausted,
+        onRequestRefused = onRequestRefused,
         validateCandidate = { url -> JellyfinEndpointDiscovery(http, connection.dialect).probe(url).machineId == connection.serverMachineId },
     )
 

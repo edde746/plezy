@@ -416,6 +416,10 @@ class MultiServerManager(
                     work.launch { onServerEndpointsExhausted(serverId) }
                 }
 
+                override fun onRequestRefused() {
+                    work.launch { onServerRequestRefused(serverId) }
+                }
+
                 override suspend fun onEndpointChanged(newUrl: String) {
                     withContext(managerThread) {
                         Log.i(TAG) { "Endpoint changed for ${server.name} after failover: $newUrl" }
@@ -573,15 +577,20 @@ class MultiServerManager(
             val connectionId = connection.id
             var created: MediaBrowserServerClient? = null
             val events = object : MediaBrowserClientEvents {
-                override fun onAllEndpointsExhausted() {
+                // Only the machine's active user speaks for it.
+                private fun fromActiveUser(report: String, handle: suspend (ServerId) -> Unit) {
                     work.launch {
                         if (!isActiveMediaBrowser(machineId, connectionId)) {
-                            Log.d(TAG) { "Ignoring endpoint exhaustion from an inactive MediaBrowser client $connectionId" }
+                            Log.d(TAG) { "Ignoring $report from an inactive MediaBrowser client $connectionId" }
                             return@launch
                         }
-                        onServerEndpointsExhausted(machineId)
+                        handle(machineId)
                     }
                 }
+
+                override fun onAllEndpointsExhausted() = fromActiveUser("endpoint exhaustion") { onServerEndpointsExhausted(it) }
+
+                override fun onRequestRefused() = fromActiveUser("a refused request") { onServerRequestRefused(it) }
 
                 override suspend fun onConnectionUpdated(updated: MediaBrowserConnection) {
                     withContext(managerThread) { created?.let { applyConnectionUpdate(it, updated) } }
@@ -1071,11 +1080,20 @@ class MultiServerManager(
         exhaustionDebounce[serverId] = work.launch {
             delay(EXHAUSTION_DEBOUNCE)
             exhaustionDebounce.remove(serverId)
-            verifyServerEndpointsExhausted(serverId)
+            verifyFailedServer(serverId)
         }
     }
 
-    private suspend fun verifyServerEndpointsExhausted(serverId: ServerId) {
+    // A refused request (401 or 403): the token or the account was revoked, or the request was one this account may not
+    // make. The health probe tells them apart at once, so a revoked sign-in is published while the user is on the
+    // screen that failed; a published refusal needs no probe.
+    private suspend fun onServerRequestRefused(serverId: ServerId) {
+        if (serverId in refused) return
+        exhaustionDebounce.remove(serverId)?.cancel()
+        verifyFailedServer(serverId)
+    }
+
+    private suspend fun verifyFailedServer(serverId: ServerId) {
         val client = clients[serverId] ?: return
         if (!endpointHealthChecks.add(serverId)) return
         try {
@@ -1084,7 +1102,7 @@ class MultiServerManager(
             if (client is MediaBrowserServerClient) mediaBrowserHealth[client.connection.id] = health
             applyHealth(serverId, health)
             if (health == HealthStatus.ONLINE) {
-                Log.d(TAG) { "Endpoint exhaustion not confirmed for $serverId" }
+                Log.d(TAG) { "Request failure not confirmed for $serverId" }
                 return
             }
             // The server answered: every other endpoint gets the same refusal.

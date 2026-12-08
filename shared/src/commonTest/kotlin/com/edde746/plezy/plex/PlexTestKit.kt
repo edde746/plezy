@@ -135,10 +135,15 @@ internal fun testPlexClient(
 /** [PlexClientEvents] that record what the client reported. */
 internal class RecordingPlexClientEvents : PlexClientEvents {
     var exhausted = 0
+    var refused = 0
     val endpointChanges = mutableListOf<String>()
 
     override fun onAllEndpointsExhausted() {
         exhausted++
+    }
+
+    override fun onRequestRefused() {
+        refused++
     }
 
     override suspend fun onEndpointChanged(newUrl: String) {

@@ -54,6 +54,7 @@ class FailoverHttpClientTest {
         val server = MockServer(scope, handler)
         val switches = mutableListOf<Pair<String, Boolean>>()
         var exhausted = 0
+        var refused = 0
         lateinit var client: FailoverHttpClient
 
         init {
@@ -69,11 +70,31 @@ class FailoverHttpClientTest {
                     client.baseUrl = url
                 },
                 onAllEndpointsExhausted = { exhausted++ },
+                onRequestRefused = { refused++ },
                 validateCandidate = validateCandidate,
             )
         }
 
         val hosts: List<String> get() = server.requests.map { it.url.host }
+    }
+
+    @Test
+    fun everyVerbReportsA401OrA403AndNothingElse() = runTest {
+        val h = harness(listOf(PRIMARY)) { request -> respond("", HttpStatusCode.fromValue(request.url.encodedPath.removePrefix("/").toInt())) }
+
+        for (status in listOf(401, 403)) {
+            h.client.get("/$status")
+            h.client.post("/$status")
+            h.client.put("/$status")
+            h.client.delete("/$status")
+        }
+        assertEquals(8, h.refused)
+
+        for (status in listOf(200, 404, 500)) {
+            h.client.get("/$status")
+            h.client.put("/$status")
+        }
+        assertEquals(8, h.refused)
     }
 
     private fun TestScope.harness(

@@ -69,6 +69,15 @@ class ErrorMessagesTest {
     }
 
     @Test
+    fun aLoadTheServerRefusedSaysWhetherTheSignInExpiredOrTheAccountIsRefused() {
+        fun load(status: Int) = localizedLoadErrorText(MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "HTTP $status", statusCode = status), "Biblioteca")
+
+        assertEquals(T.errors.unableToLoadSignInExpired("Biblioteca"), load(401))
+        assertEquals(T.errors.unableToLoadAccessRefused("Biblioteca"), load(403))
+        assertEquals(3, setOf(load(401), load(403), T.errors.unableToLoad("Biblioteca")).size)
+    }
+
+    @Test
     fun theReasonPrefersTheExceptionsOwnDisplayText() {
         val error = MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_ERROR, "socket closed", display = "El servidor rechazó la conexión")
 
@@ -81,16 +90,16 @@ class ErrorMessagesTest {
 
         val timedOut = reason(MediaServerHttpErrorType.CONNECTION_TIMEOUT)
         val unreachable = reason(MediaServerHttpErrorType.CONNECTION_ERROR)
+        val expired = reason(MediaServerHttpErrorType.UNKNOWN, 401)
         val refused = reason(MediaServerHttpErrorType.UNKNOWN, 403)
         val gone = reason(MediaServerHttpErrorType.UNKNOWN, 404)
         val serverSide = reason(MediaServerHttpErrorType.UNKNOWN, 503)
         val cancelled = reason(MediaServerHttpErrorType.CANCELLED)
 
         assertEquals(timedOut, reason(MediaServerHttpErrorType.RECEIVE_TIMEOUT))
-        assertEquals(refused, reason(MediaServerHttpErrorType.UNKNOWN, 401))
         assertEquals(refused, localizedErrorReason(MediaServerAuthException("token refused")))
-        val kinds = setOf(timedOut, unreachable, refused, gone, serverSide, cancelled)
-        assertEquals(6, kinds.size)
+        val kinds = setOf(timedOut, unreachable, expired, refused, gone, serverSide, cancelled)
+        assertEquals(7, kinds.size)
         assertFalse(localizedErrorReason(IllegalStateException("boom")) in kinds)
     }
 

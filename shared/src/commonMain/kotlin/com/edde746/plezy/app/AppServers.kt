@@ -416,6 +416,8 @@ class AppServers internal constructor(
     private object HandedOverEvents : PlexClientEvents, MediaBrowserClientEvents {
         override fun onAllEndpointsExhausted() = Unit
 
+        override fun onRequestRefused() = Unit
+
         override suspend fun onEndpointChanged(newUrl: String) = Unit
 
         override suspend fun onConnectionUpdated(updated: MediaBrowserConnection) = Unit

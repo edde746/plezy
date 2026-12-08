@@ -216,6 +216,7 @@ class PlexClient internal constructor(
         prioritizedEndpoints = prioritizedEndpoints,
         onEndpointSwitch = { url, persist -> handleEndpointSwitch(url, persist) },
         onAllEndpointsExhausted = events?.let { it::onAllEndpointsExhausted },
+        onRequestRefused = events?.let { it::onRequestRefused },
         validateCandidate = { validateFailoverCandidate(it) },
     )
 

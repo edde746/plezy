@@ -86,6 +86,9 @@ interface PlexClientEvents {
     /** One request failed on every endpoint. */
     fun onAllEndpointsExhausted()
 
+    /** The server answered a request with a 401 or 403: the token or the account may have been revoked. */
+    fun onRequestRefused()
+
     /** Failover moved the client to [newUrl]. */
     suspend fun onEndpointChanged(newUrl: String)
 }
@@ -145,6 +148,9 @@ interface MediaBrowserServerClient : MediaBackend {
 interface MediaBrowserClientEvents {
     /** One request failed on every endpoint. */
     fun onAllEndpointsExhausted()
+
+    /** The server answered a request with a 401 or 403: the token or the account may have been revoked. */
+    fun onRequestRefused()
 
     /**
      * The client learned a changed connection (admin flag, avatar tag, endpoints), as it is to be stored. Returns once

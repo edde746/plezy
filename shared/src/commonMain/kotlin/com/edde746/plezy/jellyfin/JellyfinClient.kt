@@ -85,10 +85,12 @@ class JellyfinClient(
     warmImage: ((String) -> Unit)? = null,
     onConnectionUpdated: suspend (JellyfinConnection) -> Unit = {},
     onAllEndpointsExhausted: (() -> Unit)? = null,
+    onRequestRefused: (() -> Unit)? = null,
     requests: CoroutineContext = EmptyCoroutineContext,
     mapping: CoroutineContext = EmptyCoroutineContext,
 ) : MediaBrowserServerClient, SeasonEpisodePaging, MediaDeletionPermission, DownloadTranscoding {
-    internal val core = JellyfinCore(connection, http, identity, codecs, cache.store, onConnectionUpdated, onAllEndpointsExhausted, requests, mapping)
+    internal val core =
+        JellyfinCore(connection, http, identity, codecs, cache.store, onConnectionUpdated, onAllEndpointsExhausted, onRequestRefused, requests, mapping)
 
     private val browse = JellyfinBrowse(core, specialsOrdering)
     private val libraries: suspend () -> List<MediaLibrary> = { browse.loadedLibraryViews ?: browse.fetchLibraries() }

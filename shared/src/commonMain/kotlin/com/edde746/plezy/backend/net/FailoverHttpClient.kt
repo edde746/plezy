@@ -29,6 +29,9 @@ import kotlin.time.Duration
  * (not for a cancellation), and the original failure stands. When [resetEndpoints] replaces the list while the resend is
  * pending, the resend's outcome goes to the caller and the newer endpoint state is left untouched.
  *
+ * Any request the server answers with a 401 or 403 (the token or the account refused) is reported to [onRequestRefused]
+ * as it returns to its caller.
+ *
  * Requests may come from any thread. The failover and its callbacks run on the thread of the request that failed: a
  * receiver that is confined to one thread moves to it.
  */
@@ -40,6 +43,7 @@ class FailoverHttpClient(
     prioritizedEndpoints: List<String>,
     private val onEndpointSwitch: suspend (newBaseUrl: String, persist: Boolean) -> Unit,
     private val onAllEndpointsExhausted: (() -> Unit)? = null,
+    private val onRequestRefused: (() -> Unit)? = null,
     private val validateCandidate: (suspend (candidateBaseUrl: String) -> Boolean)? = null,
     connectTimeout: Duration = MediaServerTimeouts.CONNECT,
     responseTimeout: Duration = MediaServerTimeouts.RESPONSE,
@@ -81,7 +85,24 @@ class FailoverHttpClient(
         allowEndpointFailover: Boolean = false,
     ): MediaServerResponse = sendWithFailover("POST", allowEndpointFailover, false) { super.post(path, query, headers, body, timeout) }
 
+    override suspend fun put(path: String, query: Map<String, Any?>?, headers: Map<String, String>?, body: Any?, timeout: Duration?): MediaServerResponse =
+        sendWithFailover("PUT", false, false) { super.put(path, query, headers, body, timeout) }
+
+    override suspend fun delete(path: String, query: Map<String, Any?>?, headers: Map<String, String>?, timeout: Duration?): MediaServerResponse =
+        sendWithFailover("DELETE", false, false) { super.delete(path, query, headers, timeout) }
+
     private suspend fun sendWithFailover(
+        verb: String,
+        allowEndpointFailover: Boolean,
+        retryTimeoutInPlace: Boolean,
+        send: suspend () -> MediaServerResponse,
+    ): MediaServerResponse {
+        val response = sendFailingOver(verb, allowEndpointFailover, retryTimeoutInPlace, send)
+        if (response.statusCode == 401 || response.statusCode == 403) onRequestRefused?.invoke()
+        return response
+    }
+
+    private suspend fun sendFailingOver(
         verb: String,
         allowEndpointFailover: Boolean,
         retryTimeoutInPlace: Boolean,

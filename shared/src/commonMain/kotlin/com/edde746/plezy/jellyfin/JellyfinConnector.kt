@@ -87,6 +87,7 @@ class JellyfinConnector(
             // updates.
             onConnectionUpdated = { updated -> events.onConnectionUpdated(if (raceValidated) updated else updated.copy(baseUrls = stored.baseUrls)) },
             onAllEndpointsExhausted = events::onAllEndpointsExhausted,
+            onRequestRefused = events::onRequestRefused,
             requests = requests(),
             mapping = mapping,
         )

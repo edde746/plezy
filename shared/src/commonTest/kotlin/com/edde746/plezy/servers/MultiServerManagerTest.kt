@@ -183,6 +183,79 @@ class MultiServerManagerTest {
         assertEquals(2, client.calls.count { it == "checkHealth" })
     }
 
+    // Refused requests.
+
+    @Test
+    fun aRefusedRequestPublishesTheExpiredSignInAtOnce() = runTest {
+        val h = ManagerHarness(this)
+        val client = h.addJellyfin("user-a")
+        client.health = { HealthStatus.AUTH_ERROR }
+        val emitted = collected(h.manager.statusUpdates)
+
+        client.events.onRequestRefused()
+        runCurrent()
+
+        assertEquals(setOf(jf), h.manager.authErrorServerIds)
+        assertEquals(listOf(status("jf-machine" to false)), emitted)
+        assertEquals(2, client.calls.count { it == "checkHealth" }, "the add probe and the confirmation, no reconnect probe")
+    }
+
+    @Test
+    fun aRefusedPlexRequestPublishesTheRefusedAccountAtOnce() = runTest {
+        val h = ManagerHarness(this)
+        val serverId = ServerId("server-a")
+        h.manager.refreshTokensForProfile(FakePlexAccount("account", listOf(plexServer("server-a"))), "profile-a")
+        h.plex.clients.getValue(serverId).health = { HealthStatus.ACCESS_DENIED }
+
+        h.plex.calls.last { it.serverId == serverId }.events.onRequestRefused()
+        runCurrent()
+
+        assertEquals(setOf(serverId), h.manager.accessDeniedServerIds.toSet())
+        assertFalse(h.manager.isServerOnline(serverId))
+    }
+
+    @Test
+    fun aRefusalTheProbeDoesNotConfirmLeavesTheServerOnline() = runTest {
+        val h = ManagerHarness(this)
+        val client = h.addJellyfin("user-a")
+        val emitted = collected(h.manager.statusUpdates)
+
+        client.events.onRequestRefused()
+        runCurrent()
+
+        assertTrue(h.manager.isServerOnline(jf))
+        assertTrue(h.manager.authErrorServerIds.isEmpty())
+        assertEquals(emptyList(), emitted)
+    }
+
+    @Test
+    fun refusalsAfterThePublishedOneProbeNoMore() = runTest {
+        val h = ManagerHarness(this)
+        val client = h.addJellyfin("user-a")
+        client.health = { HealthStatus.AUTH_ERROR }
+
+        repeat(3) {
+            client.events.onRequestRefused()
+            runCurrent()
+        }
+
+        assertEquals(2, client.calls.count { it == "checkHealth" }, "the add probe and one confirmation")
+    }
+
+    @Test
+    fun anInactiveUsersRefusalIsIgnored() = runTest {
+        val h = ManagerHarness(this)
+        val first = h.addJellyfin("user-a")
+        h.addJellyfin("user-b")
+        first.health = { HealthStatus.AUTH_ERROR }
+
+        first.events.onRequestRefused()
+        runCurrent()
+
+        assertTrue(h.manager.authErrorServerIds.isEmpty())
+        assertTrue(h.manager.isServerOnline(jf))
+    }
+
     @Test
     fun aConfirmedOfflineProbePublishesOfflineOnceAndSchedulesAReconnection() = runTest {
         val h = ManagerHarness(this)

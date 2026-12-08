@@ -9,6 +9,7 @@ import com.edde746.plezy.data.downloads.DownloadedMediaStatus.DOWNLOADING
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.FAILED
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.PAUSED
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.QUEUED
+import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
@@ -239,8 +240,30 @@ class DownloadManagerServiceReportsTest {
     }
 
     @Test
-    fun `HTTP 500 fails for good with the bitrate hint instead of retrying`() = failsForGood(TaskException.HttpResponse(500, "HTTP 500")) {
+    fun `HTTP 500 from Plex fails for good with the bitrate hint instead of retrying`() = failsForGood(TaskException.HttpResponse(500, "HTTP 500")) {
         T.downloads.serverErrorBitrate
+    }
+
+    @Test
+    fun `HTTP 500 from Jellyfin is retried without the Plex bitrate hint`() = retried(TaskException.HttpResponse(500, "HTTP 500"), BackendKind.JELLYFIN)
+
+    @Test
+    fun `HTTP 401 fails for good saying the sign in expired`() = failsForGood(TaskException.HttpResponse(401, "Unauthorized")) {
+        T.downloads.errorDownloadFailedWithReason(T.errors.reasonSignInExpired)
+    }
+
+    @Test
+    fun `HTTP 401 has the client probe the server so the rejected sign in reaches the app`() = runTest {
+        harness = DmsHarness.create()
+        seed(DOWNLOADING, queued = true)
+        val item = testMediaItem("item-1", MediaKind.MOVIE, "srv", title = "Movie")
+        val client = SupplementaryBackend(item, { DownloadResolution("https://example.test/video") })
+        started(harness.manager(clientResolver = { _, _ -> client }, downloader = downloader, autoRetryDelay = Duration.ZERO, queueProcessorOverride = {}))
+
+        report(TaskStatusUpdate(current, TaskStatus.FAILED, TaskException.HttpResponse(401, "Unauthorized")))
+        harness.idle()
+
+        assertEquals(1, client.calls.count { it == "checkHealth" })
     }
 
     @Test
@@ -253,11 +276,11 @@ class DownloadManagerServiceReportsTest {
     fun `a download that lost the network is retried`() = retried(TaskException.Connection("NSURLErrorDomain -1009"))
 
     /** A client resolves and retries come at once: the failure is queued again by now. */
-    private fun retried(exception: TaskException) = runTest {
+    private fun retried(exception: TaskException, backend: BackendKind = BackendKind.PLEX) = runTest {
         harness = DmsHarness.create()
         seed(DOWNLOADING, queued = true)
         val item = testMediaItem("item-1", MediaKind.MOVIE, "srv", title = "Movie")
-        val client = SupplementaryBackend(item, { DownloadResolution("https://example.test/video") })
+        val client = SupplementaryBackend(item, { DownloadResolution("https://example.test/video") }, backend = backend)
         started(harness.manager(clientResolver = { _, _ -> client }, downloader = downloader, autoRetryDelay = Duration.ZERO, queueProcessorOverride = {}))
 
         report(TaskStatusUpdate(current, TaskStatus.FAILED, exception))
@@ -307,7 +330,8 @@ class DownloadManagerServiceReportsTest {
             TaskStatusUpdate(current, TaskStatus.FAILED, TaskException.HttpResponse(500, "IOException: No space left on device : /config/transcodes")),
         )
 
-        assertEquals(T.downloads.serverErrorBitrate, row().error_message)
+        // No connection or client says the server is Plex: no bitrate hint.
+        assertEquals(T.downloads.errorHttpStatus("500"), row().error_message)
         assertEquals(QUEUED.code, row("srv:item-2").status)
         assertNull(row("srv:item-2").error_message)
     }

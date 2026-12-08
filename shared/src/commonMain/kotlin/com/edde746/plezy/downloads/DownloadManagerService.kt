@@ -1422,8 +1422,8 @@ class DownloadManagerService internal constructor(
     }
 
     /**
-     * A failed transfer: storage exhaustion stops the queue; a 403 and a 500 (with the bitrate hint) fail for good;
-     * otherwise an app retry while retries remain, which continues from the partial file the task kept
+     * A failed transfer: storage exhaustion stops the queue; a 401, a 403 and a Plex 500 (with the bitrate hint) fail
+     * for good; otherwise an app retry while retries remain, which continues from the partial file the task kept
      * ([resumableTask]). A server that gives no answer never gets here: the downloader waits for it. The user never
      * sees the native description, only the log does: an HTTP body is the server's, other text the platform's (it can
      * quote the tokenized URL); a server's own full disk says nothing about this device's.
@@ -1444,17 +1444,24 @@ class DownloadManagerService internal constructor(
             failPermanently(globalKey, T.downloads.errorDownloadNotAllowed)
             return
         }
+        val client = metadata.clientForDownloadKey(globalKey)
+        if (httpStatus == 401) {
+            failPermanently(globalKey, T.downloads.errorDownloadFailedWithReason(T.errors.reasonSignInExpired))
+            // The client's own probe reports the rejected token to the app, which then offers Sign in again.
+            client?.let { scope.launch { it.checkHealth() } }
+            return
+        }
         val errorMessage = when (exception) {
             null -> T.downloads.errorDownloadFailed
             is TaskException.HttpResponse -> T.downloads.errorHttpStatus(exception.httpResponseCode.toString())
             else -> T.downloads.errorDownloadFailedWithReason(nativeDownloadFailureReason(exception))
         }
-        val isServerError = httpStatus == 500
-        val client = metadata.clientForDownloadKey(globalKey)
-        if (!isServerError && existing.retry_count < MAX_APP_RETRIES && client != null) {
+        // Plex answers a transcoded download over its remote bitrate limit with a 500 every time.
+        val overBitrateLimit = httpStatus == 500 && parseGlobalKey(globalKey)?.let { (serverId, _) -> metadata.backendForServer(serverId) } == BackendKind.PLEX
+        if (!overBitrateLimit && existing.retry_count < MAX_APP_RETRIES && client != null) {
             scheduleDownloadRetry(globalKey, client, existing.retry_count.toInt(), errorMessage, processQueueAfterProgress = existing.downloaded_bytes > 0)
         } else {
-            failPermanently(globalKey, if (isServerError) T.downloads.serverErrorBitrate else errorMessage)
+            failPermanently(globalKey, if (overBitrateLimit) T.downloads.serverErrorBitrate else errorMessage)
         }
     }
 

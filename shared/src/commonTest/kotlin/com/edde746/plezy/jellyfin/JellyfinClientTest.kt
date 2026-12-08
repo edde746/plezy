@@ -280,10 +280,24 @@ class JellyfinConnectorTest {
 
     private class Events : MediaBrowserClientEvents {
         val updates = mutableListOf<MediaBrowserConnection>()
+        var refused = 0
         override fun onAllEndpointsExhausted() = Unit
+        override fun onRequestRefused() {
+            refused++
+        }
         override suspend fun onConnectionUpdated(updated: MediaBrowserConnection) {
             updates += updated
         }
+    }
+
+    @Test fun aLoadTheServerAnswersWith401IsReportedAsARefusal() = runTest {
+        val server = JellyfinTestServer { FakeResponse(status = 401, body = "") }
+        val events = Events()
+        val client = connector(server, this).createClient(server.connection(), events)
+
+        runCatching { client.fetchContinueWatching(5, emptySet()) }
+
+        assertTrue(events.refused > 0)
     }
 
     @Test fun reusesALiveClientOnlyWhileItsBakedInFieldsMatch() = runTest {
@@ -329,6 +343,7 @@ class JellyfinConnectorTest {
         }
         val failing = object : MediaBrowserClientEvents {
             override fun onAllEndpointsExhausted() = Unit
+            override fun onRequestRefused() = Unit
             override suspend fun onConnectionUpdated(updated: MediaBrowserConnection) = throw IllegalStateException("disk full")
         }
         val client = connector(server, this).createClient(base, failing)
