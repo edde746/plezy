@@ -271,10 +271,15 @@ internal class DmsHarness private constructor(val root: StorageRoot, val data: L
         private set
 
     /**
-     * The managers' scope, on one thread as the app's main scope is: a manager keeps its state (the queue drain's
-     * guard, its maps) unsynchronized on that thread, and two of its coroutines on a pool would race on it.
+     * The app's main thread for the managers and controllers: a manager keeps its state (the queue drain's guard, its
+     * maps) unsynchronized on that thread, and two of its coroutines on a pool would race on it. A test that checks a
+     * call's state before the work the call launched runs the call here, as the app makes it: that work then starts
+     * only once the test yields, never alongside it.
      */
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
+    val main = Dispatchers.Default.limitedParallelism(1)
+
+    /** The managers' scope, on [main]. */
+    val scope = CoroutineScope(SupervisorJob() + main)
     private val managers = mutableListOf<DownloadManagerService>()
 
     /** One parent per manager: its one child is the manager's own scope, whose children are the work it launched. */

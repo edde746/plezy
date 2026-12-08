@@ -30,6 +30,7 @@ import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -104,13 +105,16 @@ class DownloadsControllerTest {
         h.dms.library.addDownloadOwner("test-profile", "srv:owned-a")
         h.controller.createSyncRule(srv, "show-a", SyncRuleTarget.SHOW, 1)
         h.load()
-        val before = h.controller.changeCount()
 
-        h.controller.setActiveProfileId("profile-b")
+        // On the controller's thread, where the app switches: the reload the switch starts waits until this block ends.
+        withContext(h.dms.main) {
+            val before = h.controller.changeCount()
+            h.controller.setActiveProfileId("profile-b")
 
-        assertTrue(h.controller.downloads.isEmpty())
-        assertTrue(h.controller.syncRules.isEmpty())
-        assertEquals(before + 1, h.controller.changeCount())
+            assertTrue(h.controller.downloads.isEmpty())
+            assertTrue(h.controller.syncRules.isEmpty())
+            assertEquals(before + 1, h.controller.changeCount())
+        }
         h.idle()
     }
 
