@@ -69,6 +69,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -237,6 +238,8 @@ class MediaDetailStore(
     private val pagers = HashMap<String, AppendPager<MediaItem>>()
 
     private var extras: List<MediaItem> = emptyList()
+    /** A show's seasons' own extras, by season id, read with each season's first page ([fetchPage]). */
+    private val seasonExtras = HashMap<String, List<MediaItem>>()
     private var relatedHubs: List<MediaHub> = emptyList()
     /** The extras are in (or never coming): the trailer button is known ([MediaDetailUiState.actionsReady]). */
     private var extrasLoaded = false
@@ -652,7 +655,13 @@ class MediaDetailStore(
                 val page = client.fetchPlayableDescendantsPage(show.id, start, AppendPager.PAGE_SIZE)
                 LibraryPage(page.items.filter { it.kind == MediaKind.EPISODE }.map { it.stamped(client, show) }, page.totalCount, page.offset)
             }
-            show.kind == MediaKind.SHOW -> fetchSeasonEpisodePage(client, show, season, start, AppendPager.PAGE_SIZE)
+            show.kind == MediaKind.SHOW -> coroutineScope {
+                // A season's own extras come with its first page: its episodes and extras show together.
+                val own = if (start == 0) async { bestEffort("season ${season.id} extras") { client.fetchExtras(season.id) } } else null
+                val page = fetchSeasonEpisodePage(client, show, season, start, AppendPager.PAGE_SIZE)
+                own?.await()?.let { found -> seasonExtras[season.id] = found.map { it.stamped(client, show) } }
+                page
+            }
             else -> {
                 // A season's own detail: its show is its parent.
                 val seriesId = season.parentId
@@ -809,7 +818,7 @@ class MediaDetailStore(
 
     /** Plays the extra or episode whose card or row is [id] (an extra's card id, an episode's id). */
     fun playExtra(cardId: String) {
-        extras.firstOrNull { it.globalKey == cardId }?.let { deps.play(request(it)) }
+        shownExtras().firstOrNull { it.globalKey == cardId }?.let { deps.play(request(it)) }
     }
 
     fun playEpisode(episodeId: String) {
@@ -1006,6 +1015,7 @@ class MediaDetailStore(
         val client = client ?: return
         if (offline) return
         val held = seasons.any { it.id == itemId } || allEpisodes().any { it.id == itemId } || extras.any { it.id == itemId } ||
+            seasonExtras.values.any { list -> list.any { it.id == itemId } } ||
             relatedHubs.any { hub -> hub.items.any { it.id == itemId } } || onDeck?.id == itemId
         if (!held) return
         scope.launch {
@@ -1014,6 +1024,7 @@ class MediaDetailStore(
             seasons = swap(seasons)
             for (pager in pagers.values) pager.items = swap(pager.items)
             extras = swap(extras)
+            for (entry in seasonExtras.entries) entry.setValue(swap(entry.value))
             relatedHubs = relatedHubs.map { hub -> hub.copy(items = swap(hub.items)) }
             onDeck = onDeck?.let { if (it.id == itemId) fetched.stamped(client, it) else it }
             render()
@@ -1192,7 +1203,7 @@ class MediaDetailStore(
     fun seasonItem(seasonId: String): MediaItem? = seasons.firstOrNull { it.id == seasonId }?.takeIf { !offline }?.let(deps.watchState::apply)
 
     /** The extra whose card is [cardId] as it shows now, for its menu; null offline. */
-    fun extraItem(cardId: String): MediaItem? = extras.firstOrNull { it.globalKey == cardId }?.takeIf { !offline }?.let(deps.watchState::apply)
+    fun extraItem(cardId: String): MediaItem? = shownExtras().firstOrNull { it.globalKey == cardId }?.takeIf { !offline }?.let(deps.watchState::apply)
 
     /** The related hubs' card [cardId] as it shows now, for its menu; null offline. */
     fun relatedItem(cardId: String): MediaItem? =
@@ -1226,6 +1237,9 @@ class MediaDetailStore(
     }
 
     private fun allEpisodes(): List<MediaItem> = pagers.values.flatMap { it.items }
+
+    /** The item's extras, then the selected season's own: the item's cards keep their places as the season changes. */
+    private fun shownExtras(): List<MediaItem> = extras + selectedSeasonItem()?.let { seasonExtras[it.id] }.orEmpty()
 
     private fun initialState() = MediaDetailUiState(
         load = SectionLoad.LOADING,
@@ -1328,7 +1342,7 @@ class MediaDetailStore(
             cast = castOf(shown).map { role ->
                 CastUi(role.id, role.tag, role.role, art(role.thumbPath, ImageKind.SQUARE))
             },
-            extras = extras.map { it.toCardUi(client, options) },
+            extras = shownExtras().map { it.toCardUi(client, options) },
             related = related(),
             info = infoRows(shown),
             ready = fullyLoaded && !downloadPending && supplementsLoaded && episodesSettled,

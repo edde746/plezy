@@ -812,6 +812,36 @@ class MediaDetailStoreTest {
     }
 
     @Test
+    fun `the selected seasons own extras follow the shows and show with its episodes`() = runTest {
+        scriptShow()
+        val gagReel = CompletableDeferred<List<MediaItem>>()
+        backend.extrasOf = { id ->
+            when (id) {
+                "show" -> listOf(item("trailer", MediaKind.CLIP))
+                "s2" -> gagReel.await()
+                else -> emptyList()
+            }
+        }
+        val store = store("show")
+        runCurrent()
+        assertEquals(listOf("trailer"), store.state.value.extras.map { it.title })
+
+        store.selectSeason(1)
+        runCurrent()
+        assertEquals(SectionLoad.LOADING, store.state.value.episodes?.load)
+        gagReel.complete(listOf(item("gag reel", MediaKind.CLIP)))
+        runCurrent()
+        assertEquals(listOf("s2e1", "s2e2", "s2e3"), store.state.value.episodes!!.rows.map { it.id })
+        assertEquals(listOf("trailer", "gag reel"), store.state.value.extras.map { it.title })
+        store.playExtra(store.state.value.extras[1].id)
+        assertEquals(listOf("gag reel"), plays.map { (it as PlayRequest.Item).itemId })
+
+        store.selectSeason(0)
+        runCurrent()
+        assertEquals(listOf("trailer"), store.state.value.extras.map { it.title })
+    }
+
+    @Test
     fun `show play with no episode at hand shows its loading dialog at once and plays the first episode once fetched`() = runTest {
         scriptShow(watched = 3)
         val store = store("show")
