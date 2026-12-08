@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -63,9 +64,11 @@ import kotlin.math.roundToInt
 /**
  * The mini-player, docked at the content's foot (the navigation scaffold's bottom accessory): above the bottom bar on
  * phones, under the screen beside the rail on wider windows, never on TV. A bar across the content on the surface
- * colour, the track's progress as a thin line along its top edge: the artwork, the title over the artist, previous
- * (desktop), play or pause (a spinner in its place while a picked play loads or the track opens; Retry on a track that
- * failed, whose artist line says so), next and stop (✕).
+ * colour, the track's progress as a thin line along its top edge (for the eye only: screen readers hear the playhead on
+ * Now Playing's seek bar, and a line read as a progress bar would send every accessibility service a content change at
+ * each tick, four a second): the artwork, the title over the artist, previous (desktop), play or pause (a spinner in its
+ * place while a picked play loads or the track opens; Retry on a track that failed, whose artist line says so), next
+ * and stop (✕).
  * A tap opens Now Playing; a long press, a right click or the Menu key the track's item menu ([menu]); a swipe
  * sideways stops the session too. It expands in and collapses out.
  */
@@ -87,7 +90,7 @@ private fun MiniPlayerBar(store: MiniPlayerStore, menu: MediaMenu, desktop: Bool
     Column(Modifier.fillMaxWidth().background(PlezyColors.Surface)) {
         LinearProgressIndicator(
             progress = { progress },
-            modifier = Modifier.fillMaxWidth().height(2.dp),
+            modifier = Modifier.fillMaxWidth().height(2.dp).clearAndSetSemantics {},
             color = MaterialTheme.colorScheme.primary,
             trackColor = PlezyColors.Hairline,
             drawStopIndicator = {},
