@@ -2,6 +2,8 @@ package com.edde746.plezy.data
 
 import android.content.Context
 import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.db.SqlSchema
@@ -18,19 +20,29 @@ actual class DatabaseFactory private constructor(context: Context, private val n
 
     constructor(context: Context) : this(context, DATABASE_FILE_NAME)
 
-    internal actual fun createDriver(schema: SqlSchema<QueryResult.Value<Unit>>): SqlDriver {
-        if (name != null) {
-            val file = Path(context.getDatabasePath(name).path)
-            removeOrphanedSidecars(file)
-            prepareOpen(file, schema.version)
-        }
-        return driver(schema)
-    }
-
-    private fun driver(schema: SqlSchema<QueryResult.Value<Unit>>): SqlDriver = AndroidSqliteDriver(
+    /**
+     * The driver opens the database at its first statement, on the thread that runs it (the I/O context, in
+     * [LocalData.open]): the file is readied for the open there too ([removeOrphanedSidecars], [prepareOpen]), never as
+     * the driver is created on the main thread. A failed open is tried again, readying included, at the next statement.
+     */
+    internal actual fun createDriver(schema: SqlSchema<QueryResult.Value<Unit>>): SqlDriver = AndroidSqliteDriver(
         schema = schema,
         context = context,
         name = name,
+        factory = { configuration ->
+            val helper = FrameworkSQLiteOpenHelperFactory().create(configuration)
+            val file = name?.let { Path(context.getDatabasePath(it).path) }
+            object : SupportSQLiteOpenHelper by helper {
+                override val writableDatabase: SupportSQLiteDatabase
+                    get() {
+                        if (file != null) {
+                            removeOrphanedSidecars(file)
+                            prepareOpen(file, schema.version)
+                        }
+                        return helper.writableDatabase
+                    }
+            }
+        },
         callback = object : AndroidSqliteDriver.Callback(schema) {
             // WAL lets query flows read while a write is in progress (in-memory databases stay in memory mode); every
             // connection enforces the schema's foreign keys.
