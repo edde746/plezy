@@ -24,6 +24,7 @@ import com.edde746.plezy.presentation.player.DiscordPresence
 import com.edde746.plezy.presentation.player.DiscordPresenceHost
 import com.edde746.plezy.presentation.player.MediaCommand
 import com.edde746.plezy.presentation.player.MediaCommandHandler
+import com.edde746.plezy.presentation.player.MediaControls
 import com.edde746.plezy.presentation.player.MediaControlsHost
 import com.edde746.plezy.presentation.player.NowPlaying
 import com.edde746.plezy.presentation.player.NowPlayingKind
@@ -204,7 +205,6 @@ class MusicPlaybackService(
     private var controlsActive = false
     private var shownNowPlaying: NowPlaying? = null
     private var shownAt: TimeMark? = null
-    private var trailingControls: Job? = null
     private val nowPlaying = MutableStateFlow<NowPlaying?>(null)
     private var artwork: Pair<String, String?>? = null
     private var hardwareTransport: MusicHardwareTransport? = null
@@ -1215,8 +1215,6 @@ class MusicPlaybackService(
         nowPlaying.value = null
         val player = player
         this.player = null
-        trailingControls?.cancel()
-        trailingControls = null
         if (controlsActive) {
             controlsActive = false
             if (shownNowPlaying != null) controls?.hide()
@@ -1494,8 +1492,9 @@ class MusicPlaybackService(
     }
 
     /**
-     * Publishes the OS controls' [NowPlaying]: at once when anything but the playhead changed (or [force]), else at
-     * most once a second, the latest playhead last.
+     * Publishes the OS controls' [NowPlaying] when anything but the playhead changed (or [force]), or when the playhead
+     * leaves where the OS extrapolates it from the last one ([MediaControls.changed]: a seek, a stall); steady playback
+     * publishes nothing.
      */
     private fun updateControls(force: Boolean = false) {
         val next = currentNowPlaying()
@@ -1503,21 +1502,10 @@ class MusicPlaybackService(
         if (!controlsActive || controls == null || next == null) return
         val shown = shownNowPlaying
         val since = shownAt?.elapsedNow()
-        when {
-            force || shown == null || since == null || shown.copy(positionSeconds = next.positionSeconds) != next -> show(next)
-            since >= CONTROLS_INTERVAL -> show(next)
-            trailingControls == null -> trailingControls = session.launch {
-                delay(CONTROLS_INTERVAL - since)
-                trailingControls = null
-                val latest = currentNowPlaying()
-                if (controlsActive && latest != null) show(latest)
-            }
-        }
+        if (force || shown == null || since == null || MediaControls.changed(shown, since.toDouble(DurationUnit.SECONDS), next)) show(next)
     }
 
     private fun show(nowPlaying: NowPlaying) {
-        trailingControls?.cancel()
-        trailingControls = null
         shownNowPlaying = nowPlaying
         shownAt = timeSource.markNow()
         controls?.show(nowPlaying, commands)
@@ -1589,7 +1577,6 @@ class MusicPlaybackService(
         private const val MAX_CONSECUTIVE_FAILURES = 3
         private const val ARTWORK_SIZE = 512
         private val PREVIOUS_RESTART_THRESHOLD = 3.seconds
-        private val CONTROLS_INTERVAL = 1.seconds
 
         /** The step of an in-track skip without the OS's own interval (hardware fast forward and rewind, a remote). */
         val SKIP_INTERVAL: Duration = 15.seconds

@@ -10,6 +10,7 @@ import com.edde746.plezy.presentation.player.MediaCommandHandler
 import com.edde746.plezy.presentation.player.MediaControlsHost
 import com.edde746.plezy.presentation.player.NowPlaying
 import com.edde746.plezy.presentation.player.NowPlayingKind
+import com.edde746.plezy.presentation.player.NowPlayingStatus
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
@@ -1011,23 +1012,24 @@ class MusicPlaybackServiceTest {
     }
 
     @Test
-    fun playheadUpdatesReachTheOsAtMostOnceASecondWithTheLatestLast() = musicTest {
+    fun steadyPlaybackPublishesNothingWhileASeekAndAPauseGoOutAtOnce() = musicTest {
         val h = MusicHarness(this)
         h.playTracks(listOf(t1))
-        advanceTimeBy(2.seconds)
+        val shown = h.controls.last
+        assertEquals(NowPlayingStatus.PLAYING, shown.status)
         val before = h.controls.shows.size
 
-        h.player.setPosition(1.seconds)
-        h.pump()
-        h.player.setPosition(1.2.seconds)
-        h.player.setPosition(1.4.seconds)
-        h.pump()
-        assertEquals(before + 1, h.controls.shows.size, "the leading update only")
+        repeat(20) {
+            advanceTimeBy(1.seconds)
+            h.player.setPosition((shown.positionSeconds + it + 1).seconds)
+            h.pump()
+        }
+        assertEquals(before, h.controls.shows.size, "the OS carries the playhead on itself")
 
-        advanceTimeBy(1.seconds)
-        runCurrent()
-        assertEquals(before + 2, h.controls.shows.size)
-        assertEquals(1.4, h.controls.last.positionSeconds)
+        h.player.setPosition(2.minutes)
+        h.pump()
+        assertEquals(before + 1, h.controls.shows.size, "a seek goes out at once")
+        assertEquals(120.0, h.controls.last.positionSeconds)
 
         h.service.pause()
         h.pump()
