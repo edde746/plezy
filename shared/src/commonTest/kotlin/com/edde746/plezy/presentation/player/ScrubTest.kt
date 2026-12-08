@@ -204,6 +204,24 @@ class ScrubTest {
         assertNull(timeline.hover)
     }
 
+    /** A mouse resting over the bar before the thumbnails come in gets the thumbnail once they are there. */
+    @Test
+    fun aHoverRestingBeforeTheThumbnailsCameInShowsThemOnceTheyAreThere() = playerTest {
+        playing(position = 100.0, duration = 600.0)
+        dispatch(PlayerCommand.HoverTimeline(0.5))
+        assertNull(assertNotNull(timeline.hover).frame)
+        sessionInfo {
+            it.copy(
+                scrubPreview = object : ScrubPreviewSource {
+                    override val isAvailable = true
+                    override fun frameAt(time: Duration): ScrubFrame = ScrubFrame.Bytes(byteArrayOf(1))
+                    override fun dispose() = Unit
+                },
+            )
+        }
+        assertNotNull(timeline.hover?.frame)
+    }
+
     /**
      * The position, the cache and a drag's preview move the timeline alone: the rest of the player's state stays the
      * same value, so the views that don't draw the timeline aren't drawn again as the video plays.

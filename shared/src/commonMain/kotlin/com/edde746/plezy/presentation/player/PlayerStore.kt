@@ -269,7 +269,10 @@ class PlayerStore(
     private val scrubber = Scrubber(scope, seek = { engine.seek(it, exact = true) }, commit = ::onScrubCommitted)
     /** Where a mouse rests over the seek bar, a fraction of its length ([PlayerCommand.HoverTimeline]); null off it. */
     private var hoverFraction: Double? = null
-    /** The hover's tooltip, made once for each second it rests over: a move within it shows the very same. */
+    /**
+     * The hover's tooltip, made once for each second it rests over: a move within it shows the very same. One made before
+     * the thumbnails came in is made again once they are there.
+     */
     private var hoverPreview: ScrubState? = null
     /** The platform's 12/24-hour setting ([setUse24HourClock]), for the end time and a live window's clock times. */
     private var use24HourClock = true
@@ -3150,7 +3153,8 @@ class PlayerStore(
         ).copy(hover = hoverFraction?.takeIf { preview == null && duration > 0 }?.let { fraction ->
             // The whole second under the mouse, without an offset (no scrub started): a move within it shows the same tooltip.
             val second = floor(fraction * duration)
-            hoverPreview?.takeIf { it.seconds == second } ?: previewAt(second, second).copy(offset = "").also { hoverPreview = it }
+            hoverPreview?.takeIf { it.seconds == second && (it.frame != null || info.scrubPreview?.isAvailable != true) }
+                ?: previewAt(second, second).copy(offset = "").also { hoverPreview = it }
         }).withEndsAt(finishClock(position, duration))
     }
 
