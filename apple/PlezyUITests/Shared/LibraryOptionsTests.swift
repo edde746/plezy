@@ -203,6 +203,30 @@ final class LibraryOptionsTests: PlezyUITestCase {
         }
     }
 
+    #if os(iOS)
+    /// The header row's ⋯ and, on a phone, Sort & Filter take presses over Apple's 44 pt touch target: a press 5 pt past
+    /// each edge of their glass opens the menu, but where the point is in a neighbour's target too (8 pt between glass).
+    func testHeaderMenusTakePressesPastTheirGlass() throws {
+        try launch()
+        steps.pickLibrary("Movies")
+        require("libraries.grid", timeout: 30, "the Browse grid")
+        XCTAssertTrue(steps.card(prefix: "Alpha Archive").exists(within: 30), "the first title")
+        shot("header at rest")
+        let header = ["libraries.library", "libraries.view", "libraries.options", "libraries.shuffle", "libraries.more"]
+        var menus = [("libraries.more", "libraries.refresh")]
+        if UIDevice.current.userInterfaceIdiom == .phone { menus.append(("libraries.options", "libraries.sort")) }
+        for (id, entry) in menus {
+            for (name, edge) in [("leading", CGRectEdge.minXEdge), ("trailing", .maxXEdge), ("top", .minYEdge), ("bottom", .maxYEdge)] {
+                guard pressTouchTargetEdge(id, edge, neighbours: header.filter { $0 != id }) else { continue }
+                require(entry, timeout: 10, "\(id)'s menu from a press past its glass's \(name) edge")
+                shotOfMenu("\(id) from past its \(name) edge")
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+                if !element(entry).waitForNonExistence(timeout: 5) { fail("\(id)'s menu stays open") }
+            }
+        }
+    }
+    #endif
+
     /// The window's width changing under a pushed screen (turned either way; iPad's sidebar hidden is the same
     /// change) leaves Browse in place when the screen pops: its first card starts at the chip row's leading edge.
     func testBrowseKeepsItsPlaceAcrossAWidthChange() throws {

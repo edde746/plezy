@@ -312,25 +312,38 @@ class PlezyUITestCase: XCTestCase {
 
     #if os(iOS)
     /// Presses the control `id` (its smallest element of that identifier) 1 pt inside `edge` of Apple's 44 pt touch
-    /// target around what it draws: its drawn frame grown all round by as much as brings its shorter side to 44 pt (a
-    /// 36 pt chip's 4 pt, a 32 pt button's 6 pt), so the press lands past the drawn shape. Logged as
+    /// target around what it draws (`touchTarget`), so the press lands past the drawn shape. A point that is also inside
+    /// the target of one of `neighbours` belongs to both: it is not pressed, and the call returns false. Logged as
     /// "touch target <id>: drawn <frame> target <frame>".
-    func pressTouchTargetEdge(_ id: String, _ edge: CGRectEdge) {
+    @discardableResult
+    func pressTouchTargetEdge(_ id: String, _ edge: CGRectEdge, neighbours: [String] = []) -> Bool {
+        guard let (drawn, target) = touchTarget(id) else { fail("no frame for \(id)"); return false }
+        print("touch target \(id): drawn \(drawn) target \(target)")
+        let point = switch edge {
+        case .minYEdge: CGPoint(x: target.midX, y: target.minY + 1)
+        case .maxYEdge: CGPoint(x: target.midX, y: target.maxY - 1)
+        case .minXEdge: CGPoint(x: target.minX + 1, y: target.midY)
+        case .maxXEdge: CGPoint(x: target.maxX - 1, y: target.midY)
+        @unknown default: CGPoint(x: target.midX, y: target.midY)
+        }
+        if let shared = neighbours.first(where: { element($0).exists && touchTarget($0)?.target.contains(point) == true }) {
+            print("touch target \(id): \(point) is in \(shared)'s too, not pressed")
+            return false
+        }
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
+        return true
+    }
+
+    /// The frame `id` draws (its smallest element of that identifier) and Apple's 44 pt touch target around it: the
+    /// drawn frame grown all round by as much as brings its shorter side to 44 pt (a 36 pt chip's 4 pt, a 32 pt
+    /// button's 6 pt).
+    func touchTarget(_ id: String) -> (drawn: CGRect, target: CGRect)? {
         require(id, timeout: 30, id)
         let frames = app.descendants(matching: .any).matching(identifier: id).allElementsBoundByIndex.map(\.frame)
             .filter { !$0.isEmpty }
-        guard let drawn = frames.min(by: { $0.width * $0.height < $1.width * $1.height }) else { return fail("no frame for \(id)") }
+        guard let drawn = frames.min(by: { $0.width * $0.height < $1.width * $1.height }) else { return nil }
         let slop = max(0, (44 - min(drawn.width, drawn.height)) / 2)
-        let target = drawn.insetBy(dx: -slop, dy: -slop)
-        print("touch target \(id): drawn \(drawn) target \(target)")
-        let point = switch edge {
-        case .minYEdge: CGVector(dx: target.midX, dy: target.minY + 1)
-        case .maxYEdge: CGVector(dx: target.midX, dy: target.maxY - 1)
-        case .minXEdge: CGVector(dx: target.minX + 1, dy: target.midY)
-        case .maxXEdge: CGVector(dx: target.maxX - 1, dy: target.midY)
-        @unknown default: CGVector(dx: target.midX, dy: target.midY)
-        }
-        app.coordinate(withNormalizedOffset: .zero).withOffset(point).tap()
+        return (drawn, drawn.insetBy(dx: -slop, dy: -slop))
     }
     #endif
 
