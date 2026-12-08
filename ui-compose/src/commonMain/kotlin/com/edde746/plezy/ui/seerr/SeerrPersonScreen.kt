@@ -74,7 +74,7 @@ fun SeerrPersonContent(state: SeerrPersonUiState, intents: SeerrPersonIntents, m
         modifier = modifier.layoutProbe("seerrPerson", reportsFocus = false),
     ) {
         item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
-            PersonHeader(state.image, state.department, state.titleCount, state.facts, state.biography, memory)
+            PersonHeader(state.name, state.image, state.department, state.titleCount, state.facts, state.biography, memory)
         }
     }
     RestoreFocus(memory, ready = grid.items.isNotEmpty(), fallback = firstCardKey(grid))

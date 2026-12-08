@@ -192,7 +192,7 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
                             TitleArt(hero, centred = false, LogoBox)
                             MetaLine(hero, centred = false, maxLines = 1)
                             RatingsRow(hero, centred = false, tv = true)
-                            hero.summary?.let { Overview(it, focus, up = null) }
+                            hero.summary?.let { Overview(it, hero.title, focus, up = null) }
                         }
                     }
                 }

@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import com.edde746.plezy.image.Artwork
 import com.edde746.plezy.ui.components.DownloadMark
+import com.edde746.plezy.ui.components.TextSheet
 import com.edde746.plezy.ui.components.icon
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -416,27 +417,31 @@ internal fun MoreButton(intents: DetailIntents, onRow: Set<RowAction>, modifier:
 
 /**
  * The overview: three lines, then More opens the rest (Less closes it again); More and Less take focus, Up from them
- * going to Play ([up]) and Left and Right staying. Text that fits is plain text and takes no focus. Harness names
- * `detail.overview`, of the toggle `detail.overviewMore`.
+ * going to Play ([up]) and Left and Right staying. Text that fits is plain text and takes no focus. On TV More opens
+ * the whole text in a sheet titled [title] instead: a page can't scroll through text taller than the screen. Harness
+ * names `detail.overview`, of the toggle `detail.overviewMore`, of the sheet `detail.overview.sheet`.
  */
 @Composable
-internal fun Overview(text: String, focus: FocusMemory, up: FocusRequester?, modifier: Modifier = Modifier, lines: Int = 3) {
+internal fun Overview(text: String, title: String, focus: FocusMemory, up: FocusRequester?, modifier: Modifier = Modifier, lines: Int = 3) {
+    val tv = LocalAppearance.current.tv
     var expanded by rememberSaveable(text) { mutableStateOf(false) }
     var overflows by remember(text) { mutableStateOf(false) }
+    val open = expanded && !tv
     Column(modifier.fillMaxWidth().layoutProbe("detail.overview", reportsFocus = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             text,
             style = MaterialTheme.typography.bodyMedium.contentDirection(),
             color = PlezyColors.TextMuted,
-            maxLines = if (expanded) Int.MAX_VALUE else lines,
+            maxLines = if (open) Int.MAX_VALUE else lines,
             overflow = TextOverflow.Ellipsis,
-            onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow },
+            onTextLayout = { if (!open) overflows = it.hasVisualOverflow },
         )
-        if (overflows || expanded) {
+        if (overflows || open) {
             PlezySurface(
                 onClick = { expanded = !expanded },
                 modifier = Modifier
                     .offset(x = (-8).dp)
+                    .overlayOpener()
                     .rememberFocus(focus, OVERVIEW_KEY)
                     .focusProperties {
                         if (up != null) this.up = up
@@ -451,12 +456,13 @@ internal fun Overview(text: String, focus: FocusMemory, up: FocusRequester?, mod
                 grows = false,
             ) {
                 Text(
-                    if (expanded) T.discover.less else T.discover.more,
+                    if (open) T.discover.less else T.discover.more,
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
         }
+        if (tv && expanded) TextSheet(title, text, "detail.overview") { expanded = false }
     }
 }
 

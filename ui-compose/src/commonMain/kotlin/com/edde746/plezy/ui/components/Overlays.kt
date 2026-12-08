@@ -12,6 +12,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.focusable
+import com.edde746.plezy.ui.focus.focusReach
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.Orientation
@@ -733,6 +737,44 @@ fun PlezySheet(
             shown.targetState = false
             // Focus back to the app once the sheet has gone (dismissed, or no longer composed).
             host?.closed(focus.opener, focus.held)
+        }
+    }
+}
+
+/**
+ * Long text whole on TV (an overview, a bio), titled [title]: one focus stop in a sheet that Up and Down scroll by half
+ * its height (a remote can't scroll text with nothing in it to focus). Harness names `<probe>.sheet`, `<probe>.text`.
+ */
+@Composable
+fun TextSheet(title: String, text: String, probe: String, onDismiss: () -> Unit) {
+    val scroll = rememberScrollState()
+    val focus = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    PlezySheet(onDismiss = onDismiss, title = title, initialFocus = focus, probe = "$probe.sheet", contentTitle = true) {
+        Column(
+            Modifier
+                .weight(1f, fill = false)
+                .verticalScroll(scroll)
+                .padding(horizontal = 16.dp, vertical = LocalPlezyDimens.current.focusReach),
+        ) {
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyLarge.contentDirection(),
+                modifier = Modifier
+                    .focusRequester(focus)
+                    .onKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                        val by = when {
+                            event.key == Key.DirectionDown && scroll.canScrollForward -> scroll.viewportSize / 2f
+                            event.key == Key.DirectionUp && scroll.canScrollBackward -> -scroll.viewportSize / 2f
+                            else -> return@onKeyEvent false
+                        }
+                        scope.launch { scroll.animateScrollBy(by) }
+                        true
+                    }
+                    .focusable()
+                    .layoutProbe("$probe.text"),
+            )
         }
     }
 }

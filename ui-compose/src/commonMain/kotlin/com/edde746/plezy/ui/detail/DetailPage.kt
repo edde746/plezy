@@ -452,7 +452,7 @@ private fun Headline(
                 if (centred) Modifier else Modifier.widthIn(max = textWidth).fillMaxWidth(),
             )
         }
-        hero.summary?.let { Overview(it, focus, up = play, Modifier.widthIn(max = textWidth)) }
+        hero.summary?.let { Overview(it, hero.title, focus, up = play, Modifier.widthIn(max = textWidth)) }
         state.loadError?.let { DetailsFailed(it, intents.store::retry, centred, Modifier.widthIn(max = textWidth)) }
     }
 }
