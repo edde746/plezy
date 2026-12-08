@@ -79,7 +79,7 @@ class MpvAmbientLightingTest {
         ambient.set(SHADER)
         calls.clear()
         ambient.afterShadersRebuilt()
-        assertEquals(listOf("change-list glsl-shaders append $SHADER"), calls)
+        assertEquals(listOf("change-list glsl-shaders remove $SHADER", "change-list glsl-shaders append $SHADER"), calls)
     }
 
     @Test

@@ -1854,12 +1854,13 @@ class PlayerStore(
     }
 
     /**
-     * Keeps a copy of the `.glsl` file [fileName]'s [source] and runs it, named after the file; anything else, or a
-     * copy that fails, says it couldn't import the shader.
+     * Keeps a copy of the `.glsl` or `.hook` file [fileName]'s [source] and runs it, named after the file; anything
+     * else, or a copy that fails, says it couldn't import the shader.
      */
     private fun importShader(files: ShaderFiles, fileName: String, source: String) {
         val name = fileName.substringAfterLast('/').substringAfterLast('\\')
-        if (!name.endsWith(GLSL, ignoreCase = true) || name.length == GLSL.length) {
+        val extension = SHADER_EXTENSIONS.firstOrNull { name.endsWith(it, ignoreCase = true) }
+        if (extension == null || name.length == extension.length) {
             update { showOsd(T.player.options.shader.importFailed) }
             return
         }
@@ -1873,7 +1874,7 @@ class PlayerStore(
                 update { showOsd(T.player.options.shader.importFailed) }
                 return@launch
             }
-            val custom = CustomShader("custom_$stored", name.dropLast(GLSL.length), stored)
+            val custom = CustomShader("custom_$stored", name.dropLast(extension.length), stored)
             update {
                 customShaders = customShaders + custom
                 shader = ShaderPreset.Custom(custom)
@@ -3253,8 +3254,8 @@ class PlayerStore(
     private companion object {
         const val TAG = "PlayerStore"
 
-        /** An imported shader's file ends so: mpv's user shaders are GLSL. */
-        const val GLSL = ".glsl"
+        /** An imported shader's file ends so: mpv's user shaders are GLSL, shared as `.glsl` or `.hook` files. */
+        val SHADER_EXTENSIONS = listOf(".glsl", ".hook")
 
         /** A seek's target shows until the engine reports a position this close, or [SEEK_SETTLE_TIMEOUT] passes. */
         const val SEEK_SETTLED_SECONDS = 1.0

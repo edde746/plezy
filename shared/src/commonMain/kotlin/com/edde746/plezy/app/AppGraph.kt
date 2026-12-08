@@ -15,6 +15,7 @@ import com.edde746.plezy.playback.CustomShader
 import com.edde746.plezy.playback.Downmix
 import com.edde746.plezy.playback.ShaderPreset
 import com.edde746.plezy.playback.VideoFit
+import com.edde746.plezy.playback.mpv.MpvUserConfig
 import com.edde746.plezy.presentation.player.DiscordPosters
 import com.edde746.plezy.presentation.player.PictureChoices
 import com.edde746.plezy.presentation.player.PlayerChoices
@@ -24,7 +25,6 @@ import com.edde746.plezy.secrets.SecretStore
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ScopedPlayerPref
 import com.edde746.plezy.settings.ScopedPlayerPrefs
-import com.edde746.plezy.settings.parseMpvConfigText
 import com.edde746.plezy.trackers.BuildTrackerConfig
 import com.edde746.plezy.trackers.TrackerHub
 import com.edde746.plezy.trackers.TrackerTokenStore
@@ -258,7 +258,7 @@ class AppGraph internal constructor(
                 audioChannels = it.audioChannels,
                 hdr = it.hdr,
                 audioOutputDevice = values[4] as String,
-                configAudioDevice = parseMpvConfigText(it.mpvConfigText).any { (name, _) -> name == "audio-device" },
+                configAudioDevice = "audio-device" in MpvUserConfig.of(it.mpvConfigText, linuxPlane = false).keys,
                 sleepTimerMinutes = values[5] as Int,
                 dolbyVisionConversion = it.dvConversionMode,
                 brightnessSwipe = it.brightnessSwipe,

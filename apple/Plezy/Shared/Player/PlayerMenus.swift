@@ -555,8 +555,8 @@ struct ShaderPromptsPresenter: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.shaderPrompts, prompts)
-            // A `.glsl` file; any file where the system knows no such type, its extension checked once picked.
-            .fileImporter(isPresented: $prompts.importing, allowedContentTypes: [UTType(filenameExtension: "glsl") ?? .data]) { result in
+            // A `.glsl` or `.hook` file; any file where the system knows no such type, its extension checked once picked.
+            .fileImporter(isPresented: $prompts.importing, allowedContentTypes: ["glsl", "hook"].map { UTType(filenameExtension: $0) ?? .data }) { result in
                 if case .success(let url) = result { Task { await importShader(url) } }
             }
             .confirmation(

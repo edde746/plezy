@@ -303,8 +303,8 @@ private fun valueSetting(key: String, value: String, spec: String): DevSetting? 
         AppSettings.subtitleRenderResolution.key -> named(AppSettings.subtitleRenderResolution, SubtitleRenderResolution.entries)
         // A family as given (none stored: the default), on this device or not.
         AppSettings.subtitleFont.key -> DevSetting.Value(AppSettings.subtitleFont, value.trim().takeIf(String::isNotEmpty), value)
-        // The user's mpv.conf as given.
-        AppSettings.mpvConfigText.key -> DevSetting.Value(AppSettings.mpvConfigText, value, value)
+        // The user's mpv.conf as given, each `\n` a line break: a UI test's launch argument loses real ones.
+        AppSettings.mpvConfigText.key -> value.replace("\\n", "\n").let { DevSetting.Value(AppSettings.mpvConfigText, it, it) }
         AppSettings.skipIntroMode.key -> named(AppSettings.skipIntroMode, SkipMode.entries)
         AppSettings.skipCreditsMode.key -> named(AppSettings.skipCreditsMode, SkipMode.entries)
         // Unset is the form factor's default (`DeviceSettings.audioPassthroughOn`); a run sets it either way.

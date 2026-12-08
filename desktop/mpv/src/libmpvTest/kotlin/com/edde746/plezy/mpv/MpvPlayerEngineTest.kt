@@ -408,6 +408,59 @@ class MpvPlayerEngineTest {
         }
     }
 
+    /**
+     * The user's mpv.conf as mpv reads a config file: a flag, an inline comment, repeated shader lines (the app's
+     * shaders go after them and leave them there), and profiles applied only while their `profile-cond` holds.
+     */
+    @Test
+    fun theUsersMpvConfIsReadAsMpvReadsAConfigFile() {
+        val file = silentAc3()
+        val spaced = file.resolveSibling("conf shader.hook").toString()
+        val plain = file.resolveSibling("conf-shader.glsl").toString()
+        val app = file.resolveSibling("app-shader.glsl").toString()
+        val conf = listOf(
+            "deband=no",
+            "deband-iterations=4 # strong",
+            "no-sub-visibility",
+            "glsl-shader=\"$spaced\"",
+            "glsl-shader=$plain",
+            "",
+            "[Silent AC-3]",
+            "profile-cond=get(\"audio-codec-name\") == \"ac3\"",
+            "profile-restore=copy",
+            "deband=yes",
+            "",
+            "[Never]",
+            "profile-cond=false",
+            "deband-grain=7",
+        ).joinToString("\n")
+        val configured = MpvPlayerEngine(WINDOWLESS.copy(settings = DeviceSettings.DEFAULT.copy(mpvConfigText = conf)), WindowlessHost())
+        try {
+            val reports = Reports()
+            configured.setListener(reports)
+            configured.startWithoutWindow()
+            val id = configured.load(LoadRequest(url = file.toString(), options = PlaybackOptions.of(DeviceSettings.DEFAULT, HardwareDecoder.LINUX)))
+            fun value(name: String) = configured.properties(listOf(name))[name]
+            reports.await("the profile its condition holds for applied") { it.loadId == id && value("deband") == "yes" }
+            assertEquals("4", value("deband-iterations"))
+            assertEquals("no", value("sub-visibility"))
+            assertEquals("48", value("deband-grain"), "the profile whose condition doesn't hold")
+            // The engine's thread takes the shaders before it reads the list.
+            configured.setShaders(listOf(app))
+            assertEquals(listOf(spaced, plain, app), shaders(value("glsl-shaders")))
+            configured.setShaders(emptyList())
+            assertEquals(listOf(spaced, plain), shaders(value("glsl-shaders")))
+        } finally {
+            configured.release()
+            configured.awaitReleased(10.seconds)
+            Files.deleteIfExists(file)
+        }
+    }
+
+    /** mpv's `glsl-shaders` as its paths: the list's separator is `;` on Windows, `:` elsewhere. */
+    private fun shaders(list: String?): List<String> =
+        list.orEmpty().split(if (System.getProperty("os.name").startsWith("Windows")) ';' else ':').filter { it.isNotEmpty() }
+
     /** Two loads in turn on an engine with [host], each failing. */
     private fun assertEveryLoadFails(host: WindowlessHost) {
         val failing = MpvPlayerEngine(WINDOWLESS, host)
