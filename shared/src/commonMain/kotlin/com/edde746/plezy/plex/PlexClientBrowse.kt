@@ -39,6 +39,18 @@ import kotlin.time.Duration
 /** Page size when walking every page of a paginated endpoint. */
 internal const val PLEX_FETCH_ALL_PAGE_SIZE = 200
 
+/**
+ * [id] (a rating key, a section id) as one request path segment: percent-encoded, so a `/`, `?` or `#` in it can't reach
+ * another path or the query. `.` and `..` would still step up a level, so they throw.
+ */
+internal fun plexPathSegment(id: String): String {
+    require(id.isNotEmpty() && id != "." && id != "..") { "Not a Plex id: \"$id\"" }
+    return UriComponent.encode(id)
+}
+
+/** `/library/metadata/{ratingKey}`, also the cache key of the item's metadata row. */
+internal fun plexMetadataPath(ratingKey: String): String = "/library/metadata/${plexPathSegment(ratingKey)}"
+
 /** PMS caps a collection's `/children` page at this size. */
 private const val COLLECTION_CHILDREN_MAX_PAGE_SIZE = 120
 
@@ -162,7 +174,7 @@ internal suspend fun PlexClient.fetchAllPagesResponse(path: String, headers: Map
  * markers, files, streams) under [context], so the token sent and the cache scope written belong to one profile.
  */
 internal suspend fun PlexClient.fetchRawMetadataJsonCacheFirst(ratingKey: String, context: PlexClient.RequestContext = captureRequestContext()): JsonObject? {
-    val endpoint = "/library/metadata/$ratingKey"
+    val endpoint = plexMetadataPath(ratingKey)
     val data = fetchWithCacheFirst(
         cache = cache.store,
         cacheServerId = context.cacheServerId,
@@ -255,7 +267,7 @@ internal suspend fun PlexClient.fetchLibrariesImpl(): List<MediaLibrary> {
 /** One page of a section (`shared`: the individually shared items), collections included. */
 internal suspend fun PlexClient.fetchLibraryPagedContentImpl(libraryId: String, query: LibraryQuery, libraryKind: MediaKind?): LibraryPage<MediaItem> {
     val filters = plexLibraryQueryParameters(query).toMap() + ("includeCollections" to "1")
-    val path = if (libraryId == "shared") "/library/shared/all" else "/library/sections/$libraryId/all"
+    val path = if (libraryId == "shared") "/library/shared/all" else "/library/sections/${plexPathSegment(libraryId)}/all"
     return fetchPlexPage(path, query.offset, query.limit, plexLibrarySectionIdFromString(libraryId), query = filters)
 }
 
@@ -265,7 +277,7 @@ internal suspend fun PlexClient.fetchLibraryPagedContentImpl(libraryId: String, 
 private fun shouldFallbackItemLookup(error: Throwable) = error is MediaServerHttpException && error.isTransient
 
 private suspend fun PlexClient.fetchMetadataWithImages(ratingKey: String, includeOnDeck: Boolean): ItemWithOnDeck {
-    val endpoint = "/library/metadata/$ratingKey"
+    val endpoint = plexMetadataPath(ratingKey)
     val query = buildMap<String, Any?> {
         put("includeChapters", 1)
         put("includeMarkers", 1)
@@ -312,7 +324,7 @@ private suspend fun PlexClient.lookupItem(id: String, includeOnDeck: Boolean): I
 
 /** Every child (every page), cached as one row; the cache answers offline or after any failure. */
 internal suspend fun PlexClient.fetchChildrenImpl(parentId: String): List<MediaItem> {
-    val endpoint = "/library/metadata/$parentId/children"
+    val endpoint = "${plexMetadataPath(parentId)}/children"
     val context = captureRequestContext()
     return fetchWithCacheFallback(
         cache = cache.store,
@@ -326,11 +338,11 @@ internal suspend fun PlexClient.fetchChildrenImpl(parentId: String): List<MediaI
 }
 
 internal suspend fun PlexClient.fetchChildrenPageImpl(parentId: String, start: Int?, size: Int?): LibraryPage<MediaItem> =
-    fetchPlexPage("/library/metadata/$parentId/children", start, size, query = mapOf("includeStreams" to 1))
+    fetchPlexPage("${plexMetadataPath(parentId)}/children", start, size, query = mapOf("includeStreams" to 1))
 
 /** The episodes under a show or season (`/grandchildren`: `/allLeaves` answers nothing for a season). */
 internal suspend fun PlexClient.fetchPlayableDescendantsPageImpl(parentId: String, start: Int?, size: Int?): LibraryPage<MediaItem> =
-    fetchPlexPage("/library/metadata/$parentId/grandchildren", start, size, query = mapOf("includeStreams" to 1))
+    fetchPlexPage("${plexMetadataPath(parentId)}/grandchildren", start, size, query = mapOf("includeStreams" to 1))
 
 /** An album's tracks are its children; an artist's tracks and a show's or season's episodes its grandchildren. */
 internal suspend fun PlexClient.fetchPlayableDescendantsImpl(parentId: String): List<MediaItem> {
@@ -349,7 +361,7 @@ private suspend fun PlexClient.fetchItemKind(ratingKey: String): MediaKind = try
 
 /** Trailers and other extras; the cache answers offline or after any failure. */
 internal suspend fun PlexClient.fetchExtrasImpl(id: String): List<MediaItem> {
-    val endpoint = "/library/metadata/$id/extras"
+    val endpoint = "${plexMetadataPath(id)}/extras"
     val context = captureRequestContext()
     return fetchWithCacheFallback(
         cache = cache.store,
@@ -371,7 +383,7 @@ internal suspend fun PlexClient.getFileInfoImpl(item: MediaItem): MediaFileInfo?
     val context = captureRequestContext()
     var json = fetchRawMetadataJsonCacheFirst(item.id, context)
     if (!hasStreamDetail(json) && !isOfflineMode) {
-        val endpoint = "/library/metadata/${item.id}"
+        val endpoint = plexMetadataPath(item.id)
         val refetched = fetchWithCacheFallback(
             cache = cache.store,
             cacheServerId = context.cacheServerId,
@@ -460,7 +472,7 @@ internal suspend fun PlexClient.fetchGlobalHubsImpl(limit: Int, diagnostics: Hub
 
 /** A section's hubs, stamped with the section; video and music rows. */
 internal suspend fun PlexClient.fetchLibraryHubsImpl(libraryId: String, limit: Int, diagnostics: HubFetchDiagnostics?): List<MediaHub> = fetchHubs(
-    path = "/hubs/sections/$libraryId",
+    path = "/hubs/sections/${plexPathSegment(libraryId)}",
     query = mapOf("count" to limit, "includeGuids" to 1),
     operation = "Plex library hubs",
     deadline = MediaServerTimeouts.LIBRARY_HUB_DEADLINE,
@@ -471,7 +483,7 @@ internal suspend fun PlexClient.fetchLibraryHubsImpl(libraryId: String, limit: I
 
 /** Collections, similar titles and "more from" rows of an item; video and collection rows. */
 internal suspend fun PlexClient.fetchRelatedHubsImpl(id: String, count: Int): List<MediaHub> = fetchHubs(
-    path = "/hubs/metadata/$id/related",
+    path = "/hubs/metadata/${plexPathSegment(id)}/related",
     query = mapOf("count" to count),
     operation = "Plex related hubs",
     deadline = MediaServerTimeouts.LIBRARY_HUB_DEADLINE,
@@ -569,7 +581,7 @@ private suspend fun PlexClient.backfillMissingLogos(items: MutableList<MediaItem
     }
     if (missingByOwner.isEmpty()) return items
     try {
-        val response = getWithFailover("/library/metadata/${missingByOwner.keys.joinToString(",")}", allowEndpointFailover = false)
+        val response = getWithFailover("/library/metadata/${missingByOwner.keys.joinToString(",", transform = ::plexPathSegment)}", allowEndpointFailover = false)
         val logos = HashMap<String, String>()
         for (json in response.data.mediaContainer()?.get("Metadata").objectList()) {
             val owner = PlexMappers.mediaItem(json)
@@ -700,7 +712,7 @@ internal suspend fun PlexClient.updateProgress(
 ) {
     val query = buildMap<String, Any?> {
         put("ratingKey", itemId)
-        put("key", "/library/metadata/$itemId")
+        put("key", plexMetadataPath(itemId))
         put("time", position.inWholeMilliseconds)
         put("state", state)
         put("duration", duration?.inWholeMilliseconds)

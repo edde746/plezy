@@ -150,6 +150,15 @@ class PlexApiCacheTest {
     }
 
     @Test
+    fun `a rating key the client encodes into its path is pinned read and listed under the key itself`() = runTest {
+        store.put("srv", "/library/metadata/a%20b%2Fc", container(ratingKey = "a b/c", title = "Odd"))
+        cache.pinForOffline("srv", "a b/c")
+
+        assertEquals("Odd", cache.getMetadata("srv", "a b/c")!!.title)
+        assertEquals(setOf("srv:a b/c"), cache.getAllPinnedMetadata(null).keys)
+    }
+
+    @Test
     fun `getAllPinnedMetadata skips non metadata rows and malformed rows`() = runTest {
         store.rows["srv:/library/sections/1/all"] = ApiCacheRow("srv:/library/sections/1/all", container().toString(), 0, pinned = true)
         store.rows["srv:/library/metadata/bad"] = ApiCacheRow("srv:/library/metadata/bad", "not-json", 0, pinned = true)

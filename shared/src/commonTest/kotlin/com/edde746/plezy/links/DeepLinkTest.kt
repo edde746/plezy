@@ -51,6 +51,18 @@ class DeepLinkTest {
     }
 
     @Test
+    fun anItemIdThatCouldReachAnotherServerPathIsNoLink() {
+        for (id in listOf("1%2F..%2F..%2F%3A%2Fscrobble%3Fkey%3D1", "..", ".", "1%3Fa%3D1", "1%232", "1%202", "1%252F", "%C3%A9")) {
+            assertNull(DeepLink.parse("plezy://play?server=s&id=$id"), id)
+            assertNull(DeepLink.parse("plezy://play?content_id=plezy_s_$id"), id)
+        }
+        // Plex rating keys, Jellyfin ids with or without dashes, Emby ids.
+        for (id in listOf("52601", "0123456789abcdef0123456789ABCDEF", "01234567-89ab-cdef-0123-456789abcdef", "a_b")) {
+            assertEquals(PlayTarget.Item(ServerId("s"), id), assertIs<DeepLink.Play>(DeepLink.parse("plezy://play?server=s&id=$id")).target)
+        }
+    }
+
+    @Test
     fun readsACatalogueTitleAndNormalizesItsIds() {
         val link = assertIs<DeepLink.Play>(DeepLink.parse("plezy://play?type=Show&tvdb=81189&imdb=TT0903747&plex=5d9c086c46115600200aa2fe"))
         val target = PlayTarget.Catalog(MediaKind.SHOW, ExternalIds(tvdb = 81189, imdb = "tt0903747"), "5d9c086c46115600200aa2fe")
@@ -123,7 +135,7 @@ class DeepLinkTest {
         val links = listOf(
             DeepLink.Open(),
             DeepLink.Open(profile = "Kids"),
-            DeepLink.Play(PlayTarget.Item(ServerId("srv 1"), "a/b&c")),
+            DeepLink.Play(PlayTarget.Item(ServerId("srv 1&2"), "a_b-c")),
             DeepLink.Play(PlayTarget.Catalog(MediaKind.MOVIE, ExternalIds(tmdb = 603, imdb = "tt0133093")), profile = "plex-home-1"),
             DeepLink.Play(PlayTarget.Catalog(MediaKind.SHOW, plexHash = "5d9c086c46115600200aa2fe"), PlayMode.SHUFFLE),
             DeepLink.Live("KNTV & co", ServerId("abc"), LiveTvStartPosition.LIVE),

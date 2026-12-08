@@ -324,6 +324,8 @@ class MediaDescriptorTest {
             plezy(JsonPrimitive("server:item")), plezy(JsonArray(listOf(s, i))), plezy(obj("server" to s)), plezy(obj("item" to i)),
             plezy(obj("server" to JsonPrimitive(""), "item" to i)), plezy(obj("server" to s, "item" to JsonPrimitive(""))),
             plezy(obj("server" to JsonPrimitive(1), "item" to i)), plezy(obj("server" to s, "item" to obj("id" to i))),
+            plezy(obj("server" to s, "item" to JsonPrimitive("1/../../:/scrobble?key=1"))), plezy(obj("server" to s, "item" to JsonPrimitive(".."))),
+            plezy(obj("server" to s, "item" to JsonPrimitive("1 2"))), plezy(obj("server" to s, "item" to JsonPrimitive("1%2F2"))),
         )
         ) {
             assertNull(MediaDescriptor.plezyRef(media(ext)), "$ext")

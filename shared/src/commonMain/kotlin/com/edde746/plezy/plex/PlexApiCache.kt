@@ -5,6 +5,7 @@ import com.edde746.plezy.backend.BackendCache
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.net.UriComponent
 import com.edde746.plezy.servers.publicPlexServerIdFromCacheScope
 import kotlinx.serialization.json.JsonElement
 import com.edde746.plezy.model.buildGlobalKey
@@ -132,9 +133,9 @@ class PlexApiCache(
         const val TAG = "PlexApiCache"
         val METADATA_KEY = Regex("/library/metadata/([^/]+)$")
 
-        fun metadataEndpoint(ratingKey: String) = "/library/metadata/$ratingKey"
+        fun metadataEndpoint(ratingKey: String) = plexMetadataPath(ratingKey)
 
-        fun pinnedRatingKey(endpoint: String): String? = METADATA_KEY.find(endpoint)?.groupValues?.get(1)
+        fun pinnedRatingKey(endpoint: String): String? = METADATA_KEY.find(endpoint)?.groupValues?.get(1)?.let(UriComponent::decode)
 
         fun publicServerId(cacheServerId: String): ServerId = publicPlexServerIdFromCacheScope(cacheServerId) ?: ServerId(cacheServerId)
     }

@@ -20,6 +20,13 @@ value class ServerId(val value: String) {
     }
 }
 
+/**
+ * Whether [id] is shaped like an item id of any backend (Plex rating keys, Jellyfin and Emby ids): ASCII letters, digits,
+ * `-` and `_`. An id from outside the app (a link, a Watch Together room) needs this shape before a server sees it.
+ */
+fun isWellFormedItemId(id: String): Boolean =
+    id.isNotEmpty() && id.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' }
+
 /** `"{serverId}:{id}"`: an item, library or playlist's key across every server. */
 fun buildGlobalKey(serverId: ServerId, id: String): String = "$serverId:$id"
 
