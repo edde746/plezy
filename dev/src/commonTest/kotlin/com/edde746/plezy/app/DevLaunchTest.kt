@@ -134,6 +134,16 @@ class DevLaunchTest {
     }
 
     @Test
+    fun aDetailFailureNamesItsKind() {
+        assertEquals(DevDetailFailure.UNREACHABLE, parse("--dev", "--dev-fail-detail", "unreachable").failDetail)
+        assertEquals(DevDetailFailure.EXPIRED, parse("--dev", "--dev-fail-detail", "expired").failDetail)
+        assertEquals(DevDetailFailure.GONE, parse("--dev", "--dev-fail-detail", "gone").failDetail)
+        assertNull(parse("--dev").failDetail)
+        refused("--dev", "--dev-fail-detail", "slow")
+        refused("--dev-fail-detail", "gone")
+    }
+
+    @Test
     fun aValueTheOptionDoesntTakeFailsTheLaunch() {
         refused("--dev", "--dev-open")
         refused("--dev", "--dev-open", "library")

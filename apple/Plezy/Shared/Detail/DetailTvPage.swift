@@ -66,6 +66,13 @@ struct DetailTvPage: View {
                             // title-safe area's top (60 pt) rather than up past it.
                             .padding(.top, 60)
                             .frame(minHeight: proxy.size.height * 0.6, alignment: .bottomLeading)
+                        // Under the hero's block, not in it: the block grows up from the 60 % line, so the notice would
+                        // lift the title it comes under.
+                        if state.actionsReady, let loadError = state.loadError {
+                            DetailLoadError(message: loadError, store: store, alignment: .leading)
+                                .padding(.horizontal, sides)
+                                .padding(.top, 16 * scale)
+                        }
                         if state.ready {
                             rails(sides: sides)
                                 .padding(.top, 16 * scale)

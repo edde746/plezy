@@ -30,7 +30,7 @@ struct MediaDetailScreen: View {
             let loading = state.load != .error && (state.hero == nil || state.load != .content)
             ZStack {
                 if state.load == .error {
-                    ErrorStateView(message: T.shared.messages.mediaUnavailable, onRetry: state.canRetry ? { model.store.retry() } : nil)
+                    ErrorStateView(message: state.loadError ?? T.shared.messages.mediaUnavailable, onRetry: state.canRetry ? { model.store.retry() } : nil)
                         .accessibilityIdentifier("detail.error")
                 } else if let hero = state.hero, state.load == .content {
                     if tv {

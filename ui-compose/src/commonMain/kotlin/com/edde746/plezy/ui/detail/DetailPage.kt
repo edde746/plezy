@@ -453,6 +453,7 @@ private fun Headline(
             )
         }
         hero.summary?.let { Overview(it, focus, up = play, Modifier.widthIn(max = textWidth)) }
+        state.loadError?.let { DetailsFailed(it, intents.store::retry, centred, Modifier.widthIn(max = textWidth)) }
     }
 }
 

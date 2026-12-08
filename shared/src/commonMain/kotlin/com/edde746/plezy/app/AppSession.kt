@@ -256,6 +256,7 @@ import kotlinx.coroutines.flow.collectLatest
  * @param serverTaskServers where Home's Server Tasks come from: the online Plex servers, or a development session's.
  * @param liveTvServerStandIns Live TV's servers and clients from the signed-in ones: as they are, or a development
  *   session's stand-ins for them.
+ * @param detailClientStandIn a detail page's client from the server's: as it is, or a development session's stand-in.
  */
 class AppSession(
     val graph: AppGraph,
@@ -267,6 +268,7 @@ class AppSession(
     supporterCached: Boolean = false,
     serverTaskServers: ServerTaskServers? = null,
     private val liveTvServerStandIns: (LiveTvServers) -> LiveTvServers = { it },
+    private val detailClientStandIn: (MediaBackend) -> MediaBackend = { it },
 ) {
     private val scope = graph.scope.childScope()
     private val storedAppearance: StateFlow<AppearanceSettings> =
@@ -1804,7 +1806,7 @@ class AppSession(
     }
 
     private fun detailDeps() = DetailDeps(
-        client = servers.manager::client,
+        client = { servers.manager.client(it)?.let(detailClientStandIn) },
         watchActions = servers.watchActions,
         watchState = servers.watchState,
         watchEvents = servers.watchStates.events,
@@ -1827,6 +1829,7 @@ class AppSession(
         trackInvalidations = graph.data.deviceSettings.observe(AppSettings.mediaVersionPreferences).drop(1),
         offline = downloads?.let { DownloadsOfflineDetail(it.controller, servers.offlineWatch) },
         edited = metadata.edited,
+        deviceOffline = { !servers.offlineMode.state.value.connectivity.hasNetwork },
         pruneDistantSeasons = appearance.value.tv && platform.lowEndHardware,
         seasonPostersOnTabs = { seasonPostersOnTabs.value },
         playingKey = playingKey,

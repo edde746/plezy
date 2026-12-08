@@ -1096,6 +1096,67 @@ final class DetailSearchTests: PlezyUITestCase {
 
     /// Starts on Search, types `title`, opens its result and waits for the detail to load. The app signs in to `server`
     /// (a `--dev-server` spec), the default test Jellyfin otherwise.
+    /// A detail opened from a result whose fetch failed (`--dev-fail-detail unreachable`: the first one fails as an
+    /// unreachable server) shows the result's item and says under it that the rest didn't load, with Retry, below the
+    /// action row so it moves nothing above it; Retry loads the rest.
+    func testDetailFailureWithAResultKeepsItWithRetry() {
+        openResult(Self.movie, arguments: ["--dev-fail-detail", "unreachable"])
+        #if os(tvOS)
+        let title = require("detail.info", timeout: 30, "the result's information block")
+        #else
+        let title = require("detail.title", timeout: 30, "the result's title")
+        #endif
+        let titleFrame = title.frame
+        let play = require("detail.play", "the result's Play").frame
+        Thread.sleep(forTimeInterval: 3)
+        shot("detail details failed")
+        let retry = require("detail.loadError.retry", "the missing details' Retry")
+        XCTAssertTrue(
+            app.staticTexts["Couldn't load all of this item's details: the server could not be reached"].exists,
+            "the page says why the details are missing"
+        )
+        XCTAssertGreaterThanOrEqual(element("detail.loadError").frame.minY, play.maxY, "the notice sits under the action row")
+        XCTAssertEqual(title.frame.minY, titleFrame.minY, accuracy: 1, "the notice moved the title as it came")
+        pressDetailRetry(retry)
+        if !waitUntil(30, { !self.element("detail.loadError").exists }) { fail("the notice stays after Retry") }
+        Thread.sleep(forTimeInterval: 3)
+        shot("detail details after retry")
+    }
+
+    /// A detail opened with no result to show (`--dev-open-item`) whose fetch failed as an expired sign-in
+    /// (`--dev-fail-detail expired`) says so with Retry, not that the item is gone; Retry loads it.
+    func testDetailFailureWithoutAResultSaysWhy() {
+        launchDev(arguments: ["--dev-server", Self.server, "--dev-open-item", Self.movie, "--dev-fail-detail", "expired"])
+        require("detail.error", timeout: 90, "the detail's error")
+        Thread.sleep(forTimeInterval: 1)
+        shot("detail failed")
+        // The error state takes the screen's identifier: its Retry is the button labelled so.
+        let retry = app.buttons.matching(NSPredicate(format: "identifier == 'detail.error' AND label == 'Retry'")).firstMatch
+        if !retry.exists(within: 20) { fail("the detail's error offers no Retry") }
+        XCTAssertTrue(
+            app.staticTexts["Couldn't load this item: your sign-in to the server has expired"].exists,
+            "the detail says the sign-in expired"
+        )
+        XCTAssertFalse(app.staticTexts["This content is no longer available."].exists, "not that the item is gone")
+        pressDetailRetry(retry)
+        require("detail.play", timeout: 60, "the movie's Play after Retry")
+        Thread.sleep(forTimeInterval: 3)
+        shot("detail after retry")
+    }
+
+    /// Presses `retry`: on Apple TV with the remote, focus moved down to it first.
+    private func pressDetailRetry(_ retry: XCUIElement) {
+        #if os(tvOS)
+        for _ in 0..<4 where !waitUntil(2, { retry.hasFocus }) { press(.down) }
+        if !retry.hasFocus { fail("Retry takes no focus") }
+        press(.select)
+        #elseif os(macOS)
+        retry.click()
+        #else
+        retry.tap()
+        #endif
+    }
+
     private func openDetail(of title: String, settings: [String] = [], server: String = DetailSearchTests.server) {
         openResult(title, settings: settings, server: server)
         waitForDetail(of: title)
@@ -1123,8 +1184,8 @@ final class DetailSearchTests: PlezyUITestCase {
     }
 
     /// Starts on Search, types `title` and selects its result.
-    private func openResult(_ title: String, settings: [String] = [], server: String = DetailSearchTests.server) {
-        launchDev(settings: settings, arguments: ["--dev-open", "search", "--dev-server", server])
+    private func openResult(_ title: String, settings: [String] = [], server: String = DetailSearchTests.server, arguments: [String] = []) {
+        launchDev(settings: settings, arguments: ["--dev-open", "search", "--dev-server", server] + arguments)
         require("search.screen", timeout: 90, "the Search screen")
         pickResult(title)
     }

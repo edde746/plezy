@@ -1,6 +1,8 @@
 package com.edde746.plezy.presentation.detail
 
 import com.edde746.plezy.backend.MediaBackend
+import com.edde746.plezy.backend.MediaServerHttpErrorType
+import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.localizedErrorReason
 import com.edde746.plezy.backend.SeasonEpisodePaging
 import com.edde746.plezy.backend.TranscodeQualityPreset
@@ -112,6 +114,8 @@ class DetailDeps(
     val offline: OfflineDetailSource? = null,
     /** Items whose metadata was edited: one this screen shows is fetched again and patched in. */
     val edited: Flow<EditedItem> = emptyFlow(),
+    /** The device has no network: a server that can't be reached says so. */
+    val deviceOffline: () -> Boolean = { false },
     /** Low-end TV hardware: only the selected season's episode pages and its neighbours' stay cached. */
     val pruneDistantSeasons: Boolean = false,
     /** The season tabs show the seasons' posters (the setting). */
@@ -216,6 +220,13 @@ class MediaDetailStore(
     /** [item] is still the route's seed, shown while the fetch runs: its tracks wait for the server's item. */
     private var showingSeed = false
     private var itemFailed = false
+    /**
+     * Why the item couldn't load ([itemFailed]), or why its full details didn't while the seed shows in their place;
+     * null when nothing failed.
+     */
+    private var loadError: String? = null
+    /** A Retry of the details missing beside the seed. */
+    private var detailsRetry: Job? = null
     private var onDeck: MediaItem? = null
     private var fullyLoaded = false
 
@@ -289,6 +300,7 @@ class MediaDetailStore(
             source != null -> scope.launch { loadOffline(source) }
             client == null -> {
                 itemFailed = true
+                loadError = T.messages.detailLoadFailed(error = T.errors.reasonNotConnected)
                 render()
             }
             else -> {
@@ -353,7 +365,7 @@ class MediaDetailStore(
                 render()
             }
         }
-        var failed = false
+        var failure: Exception? = null
         var landed: MediaItem? = null
         val settled = try {
             client.fetchItemWithOnDeck(itemId) { first ->
@@ -368,13 +380,15 @@ class MediaDetailStore(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, e) { "detail $itemId failed to load" }
-            failed = true
+            failure = e
             null
         }
         val fetched = settled?.item?.stamped(client) ?: landed?.stamped(client)
         val loaded = fetched ?: route.seed?.stamped(client)
+        if (fetched == null) loadError = failure?.let(::failureText)
         if (loaded == null) {
             itemFailed = true
+            if (loadError == null) loadError = T.messages.mediaUnavailable
             render()
             return
         }
@@ -389,7 +403,7 @@ class MediaDetailStore(
         if (loaded.kind != MediaKind.SHOW) seasonsLoad = SectionLoad.CONTENT
         render()
         // The extras and related hubs load beside a show's seasons and episodes: the action row waits for the extras.
-        if (failed && fetched == null) {
+        if (failure != null && fetched == null) {
             supplements?.cancel()
             relatedHubs = emptyList()
             extrasLoaded = true
@@ -406,13 +420,53 @@ class MediaDetailStore(
         loaded.libraryId?.let { deps.placeIn(route, buildGlobalKey(route.serverId, it)) }
     }
 
-    /** Fetches the item again after it was unavailable ([MediaDetailUiState.canRetry]). */
+    /**
+     * Fetches the item again after it was unavailable, or its details after only the seed could show
+     * ([MediaDetailUiState.canRetry]). The seed and its notice stay while the details are asked for again.
+     */
     fun retry() {
         val client = client ?: return
-        if (!itemFailed || offline) return
-        itemFailed = false
+        if (offline || loadError == null) return
+        if (itemFailed) {
+            itemFailed = false
+            loadError = null
+            render()
+            scope.launch { load(client) }
+            return
+        }
+        if (detailsRetry?.isActive == true) return
+        detailsRetry = scope.launch { retryDetails(client) }
+    }
+
+    private suspend fun retryDetails(client: MediaBackend) {
+        val settled = try {
+            client.fetchItemWithOnDeck(itemId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e) { "detail $itemId failed to load again" }
+            loadError = failureText(e)
+            render()
+            return
+        }
+        val fetched = settled.item?.stamped(client) ?: return
+        item = fetched
+        onDeck = settled.onDeckEpisode?.stamped(client) ?: onDeck
+        loadError = null
+        placeInLibrary(fetched)
         render()
-        scope.launch { load(client) }
+        loadSupplements(client, fetched, null)
+    }
+
+    /**
+     * What the screen says when fetching the item failed with [error]: that it is gone (404), that the device is offline,
+     * or the reason as a clause ([localizedErrorReason]: an expired sign-in among them).
+     */
+    private fun failureText(error: Exception): String {
+        if (error is MediaServerHttpException && error.statusCode == 404) return T.messages.mediaUnavailable
+        val offline = error is MediaServerHttpException && error.type == MediaServerHttpErrorType.CONNECTION_ERROR && deps.deviceOffline()
+        val reason = if (offline) T.errors.reasonOffline else localizedErrorReason(error)
+        return if (item != null) T.messages.detailIncomplete(error = reason) else T.messages.detailLoadFailed(error = reason)
     }
 
     /** The item, its seasons and episodes from the downloads, without the server. */
@@ -427,6 +481,7 @@ class MediaDetailStore(
         }
         if (loaded == null) {
             itemFailed = true
+            loadError = T.messages.mediaUnavailable
             render()
             return
         }
@@ -461,6 +516,7 @@ class MediaDetailStore(
         val show = season.seasonShowId
         if (show == null) {
             itemFailed = true
+            loadError = T.messages.mediaUnavailable
             render()
             return
         }
@@ -896,7 +952,7 @@ class MediaDetailStore(
             when (outcome) {
                 WatchMarkOutcome.QUEUED_OFFLINE -> emit(if (watched) T.messages.markedAsWatchedOffline else T.messages.markedAsUnwatchedOffline)
                 WatchMarkOutcome.MARKED -> emit(if (watched) T.messages.markedAsWatched else T.messages.markedAsUnwatched)
-                WatchMarkOutcome.SKIPPED -> Unit
+                WatchMarkOutcome.SKIPPED -> emit(T.messages.errorLoading(error = T.errors.reasonUnreachable))
             }
         }
     }
@@ -1197,6 +1253,7 @@ class MediaDetailStore(
         if (raw == null) {
             mutableState.value = initialState().copy(
                 load = if (itemFailed) SectionLoad.ERROR else SectionLoad.LOADING,
+                loadError = loadError,
                 canRetry = itemFailed && !offline && client != null,
                 message = message,
                 gone = gone,
@@ -1284,6 +1341,8 @@ class MediaDetailStore(
             launching = launching?.title,
             seasonPosters = !deps.tv && deps.seasonPostersOnTabs(),
             initialFocus = initialFocus(tabs, rows, pager),
+            loadError = loadError,
+            canRetry = loadError != null && !offline,
             message = message,
             gone = gone,
         )

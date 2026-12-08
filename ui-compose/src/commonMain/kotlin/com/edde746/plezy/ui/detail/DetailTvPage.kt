@@ -217,6 +217,7 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
                                         Modifier.padding(top = 12.dp).widthIn(max = TextColumnWidth),
                                     )
                                 }
+                                state.loadError?.let { DetailsFailed(it, store::retry, centred = false, Modifier.padding(top = 20.dp).widthIn(max = TextColumnWidth)) }
                             }
                         }
                     }

@@ -676,6 +676,22 @@ internal fun SectionSpinner(modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * The item's full details failed to load while the card's item shows in their place: why ([message]) and Retry
+ * ([onRetry]), [centred] under a centred headline. Harness name `detail.loadError`.
+ */
+@Composable
+internal fun DetailsFailed(message: String, onRetry: () -> Unit, centred: Boolean, modifier: Modifier = Modifier) {
+    Column(
+        modifier.layoutProbe("detail.loadError", reportsFocus = false),
+        horizontalAlignment = if (centred) Alignment.CenterHorizontally else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(message, color = PlezyColors.TextMuted, textAlign = if (centred) TextAlign.Center else TextAlign.Start)
+        PlezyButton(T.common.retry, onRetry, icon = PlezyIcons.Refresh)
+    }
+}
+
 /** A section that failed: [message] and Retry ([onRetry]). */
 @Composable
 internal fun SectionRetry(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {

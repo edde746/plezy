@@ -278,3 +278,21 @@ extension MediaDetailStore {
         menu.open(item: item, place: menuPlace, extras: [], playTrailer: nil, onRow: [])
     }
 }
+
+/// The item's full details failed to load while the card's item shows in their place: why (`loadError`) and Retry
+/// (`MediaDetailStore.retry`), under the action row, its track status and summary.
+struct DetailLoadError: View {
+    let message: String
+    let store: MediaDetailStore
+    let alignment: HorizontalAlignment
+
+    var body: some View {
+        VStack(alignment: alignment, spacing: 12) {
+            ErrorLine(text: message)
+                .multilineTextAlignment(alignment == .center ? .center : .leading)
+            ActionButton(title: T.shared.common.retry, id: "detail.loadError.retry", fullWidth: false, action: { store.retry() })
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("detail.loadError")
+    }
+}

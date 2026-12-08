@@ -120,10 +120,11 @@ internal fun DetailContent(state: MediaDetailUiState, intents: DetailIntents, mo
     ) {
         when {
             state.load == SectionLoad.ERROR -> {
+                val message = state.loadError ?: T.messages.mediaUnavailable
                 if (state.canRetry) {
-                    ErrorState(T.messages.mediaUnavailable, onRetry = intents.store::retry)
+                    ErrorState(message, onRetry = intents.store::retry)
                 } else {
-                    EmptyState(T.messages.mediaUnavailable, icon = PlezyIcons.Block)
+                    EmptyState(message, icon = PlezyIcons.Block)
                 }
                 if (!tv) BackButton(intents.back, Modifier.padding(LocalPlezyDimens.current.screenPadding / 2))
             }

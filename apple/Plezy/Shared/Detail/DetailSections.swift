@@ -76,6 +76,9 @@ struct DetailHeadline: View {
                 if let summary = hero.summary {
                     DetailOverview(text: summary, color: Self.secondary)
                 }
+                if let loadError = state.loadError {
+                    DetailLoadError(message: loadError, store: store, alignment: alignment)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: centred ? .center : .leading)

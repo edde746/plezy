@@ -75,7 +75,12 @@ data class MediaDetailUiState(
     val seasonPosters: Boolean = false,
     /** Where a deep link's focus lands first (not on TV); null when the route asks for none or it isn't known yet. */
     val initialFocus: DetailInitialFocus? = null,
-    /** The unavailable state offers Retry ([MediaDetailStore.retry]): the server's fetch failed and may work again. */
+    /**
+     * Why the item couldn't load (the unavailable state's text), or, with the item shown, why its full details didn't
+     * (a notice above the actions); null when nothing failed.
+     */
+    val loadError: String? = null,
+    /** [loadError] offers Retry ([MediaDetailStore.retry]): the server's fetch failed and may work again. */
     val canRetry: Boolean = false,
     /** A one-off message (a toast) until the screen has shown it ([MediaDetailStore.messageShown]). */
     val message: String? = null,

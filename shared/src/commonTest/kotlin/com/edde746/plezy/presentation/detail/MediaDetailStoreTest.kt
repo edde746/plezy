@@ -3,6 +3,8 @@ package com.edde746.plezy.presentation.detail
 import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus
 import com.edde746.plezy.backend.ItemWithOnDeck
+import com.edde746.plezy.backend.MediaServerHttpErrorType
+import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.format.formatDurationTextual
 import com.edde746.plezy.model.BackendKind
@@ -89,6 +91,8 @@ class MediaDetailStoreTest {
     private val plays = mutableListOf<PlayRequest>()
     private val edits = MutableSharedFlow<com.edde746.plezy.presentation.metadata.EditedItem>(extraBufferCapacity = 4)
     private var pruneDistantSeasons = false
+    /** The watch marks reach [backend]: false when its server isn't connected for them. */
+    private var watchClientBound = true
 
     /** The global key of the item playing now ([DetailDeps.playingKey]). */
     private val playing = MutableStateFlow<String?>(null)
@@ -113,7 +117,7 @@ class MediaDetailStoreTest {
         seed: MediaItem? = null,
         extra: (DetailDeps) -> DetailDeps = { it },
     ): MediaDetailStore {
-        val clients = FakeWatchClients().apply { register(backend) }
+        val clients = FakeWatchClients().apply { if (watchClientBound) register(backend) }
         // An offline detail's session is offline too: its watch marks queue for the server.
         val offlineMode = ToggleOfflineMode(offline)
         val sync = OfflineWatchSyncService(
@@ -419,6 +423,70 @@ class MediaDetailStoreTest {
         assertEquals(listOf("s1", "s2"), state.seasons.map { it.id })
         assertEquals(listOf("s1e1", "s1e2", "s1e3"), state.episodes!!.rows.map { it.id })
         assertTrue(state.ready)
+    }
+
+    @Test
+    fun `a failed fetch without a seed says why`() = runTest {
+        val failures = listOf(
+            MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_ERROR) to T.messages.detailLoadFailed(error = T.errors.reasonUnreachable),
+            MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, statusCode = 401) to T.messages.detailLoadFailed(error = T.errors.reasonSignInExpired),
+            MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, statusCode = 404) to T.messages.mediaUnavailable,
+        )
+        for ((failure, text) in failures) {
+            backend.detail = { _, _ -> throw failure }
+            val store = store("m")
+            runCurrent()
+            assertEquals(SectionLoad.ERROR, store.state.value.load)
+            assertEquals(text, store.state.value.loadError)
+            assertTrue(store.state.value.canRetry)
+            store.close()
+        }
+    }
+
+    @Test
+    fun `a server that isnt connected is named as the reason`() = runTest {
+        val store = store("m", extra = { DetailDeps({ null }, it.watchActions, it.watchState, it.watchEvents, it.deletions, it.play, it.cardOptions, false) })
+        runCurrent()
+        assertEquals(SectionLoad.ERROR, store.state.value.load)
+        assertEquals(T.messages.detailLoadFailed(error = T.errors.reasonNotConnected), store.state.value.loadError)
+        assertFalse(store.state.value.canRetry)
+    }
+
+    @Test
+    fun `a failed fetch with a seed says the details are missing and Retry loads them`() = runTest {
+        backend.detail = { _, _ -> throw MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_ERROR) }
+        backend.extrasOf = { listOf(item("trailer", MediaKind.CLIP)) }
+        val store = store("m", seed = item("m", MediaKind.MOVIE) { copy(title = "From the card") })
+        runCurrent()
+        assertEquals("From the card", store.state.value.hero?.title)
+        assertEquals(T.messages.detailIncomplete(error = T.errors.reasonUnreachable), store.state.value.loadError)
+        assertTrue(store.state.value.canRetry)
+        assertTrue(store.state.value.ready)
+
+        backend.detail = { _, _ -> throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, statusCode = 401) }
+        store.retry()
+        runCurrent()
+        assertEquals(T.messages.detailIncomplete(error = T.errors.reasonSignInExpired), store.state.value.loadError)
+        assertEquals("From the card", store.state.value.hero?.title)
+
+        backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE) { copy(title = "Fetched") }, null) }
+        store.retry()
+        runCurrent()
+        assertEquals("Fetched", store.state.value.hero?.title)
+        assertNull(store.state.value.loadError)
+        assertFalse(store.state.value.canRetry)
+        assertEquals(1, store.state.value.extras.size)
+    }
+
+    @Test
+    fun `marking watched when the server isnt connected says so`() = runTest {
+        backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE), null) }
+        watchClientBound = false
+        val store = store("m")
+        runCurrent()
+        store.toggleWatched()
+        runCurrent()
+        assertEquals(T.messages.errorLoading(error = T.errors.reasonUnreachable), store.state.value.message)
     }
 
     @Test

@@ -893,6 +893,8 @@
     "playbackFailedDetail": "Playback could not be started: ${error}",
     "audioOutputFailed": "The audio output stopped responding. Check the TV or receiver's audio connection; if other apps have no sound either, restart the device.",
     "mediaUnavailable": "This content is no longer available.",
+    "detailLoadFailed": "Couldn't load this item: ${error}",
+    "detailIncomplete": "Couldn't load all of this item's details: ${error}",
     "errorLoadingFileInfo": "Error loading file info: ${error}",
     "errorLoadingSeries": "Error loading series",
     "musicNotSupported": "Music playback is not yet supported",
@@ -1203,7 +1205,9 @@
     "reasonServerError": "the server reported an error",
     "reasonCancelled": "the request was cancelled",
     "reasonUnexpected": "an unexpected error occurred",
-    "reasonNotSaved": "the server did not save the change"
+    "reasonNotSaved": "the server did not save the change",
+    "reasonNotConnected": "the item's server isn't connected",
+    "reasonOffline": "this device is offline"
   },
   "libraries": {
     "title": "Libraries",
