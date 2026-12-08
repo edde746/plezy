@@ -4,6 +4,7 @@ import com.edde746.plezy.data.DatabaseFactory
 import com.edde746.plezy.mpv.MpvNatives
 import com.edde746.plezy.mpv.ffi.MpvFfi
 import com.edde746.plezy.mpv.os.Posix
+import com.edde746.plezy.mpv.os.Win32
 import com.edde746.plezy.mpv.os.utf8
 import com.edde746.plezy.net.trustedRootsFile
 import com.edde746.plezy.playback.COMMON_MPV_OPTIONS
@@ -14,8 +15,14 @@ import java.lang.foreign.ValueLayout
 /**
  * One libmpv handle over the jextract bindings. Not thread-safe by itself: the engine calls it from its own thread
  * only, except [wakeup], which libmpv allows from any thread.
+ *
+ * On Windows a core holds COM's multithreaded apartment open from its creation until [terminateDestroy] returns
+ * ([mtaHold]). libmpv's WASAPI device listener starts on the thread that first reads `audio-device-list` (the engine's
+ * thread: a client's property read runs on the client's thread), which joins the apartment for it, and it stops only
+ * as mpv terminates. The engine's thread ends before that; were it the last thread in the apartment, COM would close it
+ * and unload MMDevAPI.dll, and the listener's unregister would then call into the unloaded DLL.
  */
-internal class MpvCore private constructor(val handle: MemorySegment) {
+internal class MpvCore private constructor(val handle: MemorySegment, private val mtaHold: MemorySegment? = null) {
 
     fun setOption(name: String, value: String): Int = Arena.ofConfined().use { a ->
         MpvFfi.mpv_set_option_string(handle, a.allocateFrom(name), a.allocateFrom(value))
@@ -72,8 +79,14 @@ internal class MpvCore private constructor(val handle: MemorySegment) {
 
     fun wakeup() = MpvFfi.mpv_wakeup(handle)
 
-    /** Blocks until mpv has shut down (it may wait on network teardown); callers run it on a throwaway thread. */
-    fun terminateDestroy() = MpvFfi.mpv_terminate_destroy(handle)
+    /**
+     * Blocks until mpv has shut down (it may wait on network teardown), then lets the apartment go; callers run it on a
+     * throwaway thread.
+     */
+    fun terminateDestroy() {
+        MpvFfi.mpv_terminate_destroy(handle)
+        mtaHold?.let(Win32::releaseMta)
+    }
 
     /**
      * A weak client of this initialized core (mpv_create_weak_client), with its own events and log level, for another
@@ -98,10 +111,11 @@ internal class MpvCore private constructor(val handle: MemorySegment) {
          */
         fun create(options: Map<String, String>, setUp: (MpvCore) -> Unit = {}): MpvCore {
             MpvNatives.library // fail with the setup hint rather than an ExceptionInInitializerError from MpvFfi
-            if (!System.getProperty("os.name").startsWith("Windows")) Posix.useCNumericLocale()
+            val windows = System.getProperty("os.name").startsWith("Windows")
+            if (!windows) Posix.useCNumericLocale()
             val handle = MpvFfi.mpv_create()
             check(handle.address() != 0L) { "mpv_create failed" }
-            val core = MpvCore(handle)
+            val core = MpvCore(handle, if (windows) Win32.holdMta() else null)
             try {
                 val roots = trustedRootsFile(DatabaseFactory.defaultDirectory().resolve("cache").toFile())
                 for ((k, v) in COMMON_MPV_OPTIONS + ("tls-ca-file" to roots.path) + options) {
@@ -112,7 +126,7 @@ internal class MpvCore private constructor(val handle: MemorySegment) {
                 check(rc >= 0) { "mpv_initialize: ${errorString(rc)}" }
                 setUp(core)
             } catch (t: Throwable) {
-                MpvFfi.mpv_terminate_destroy(handle)
+                core.terminateDestroy()
                 throw t
             }
             return core
