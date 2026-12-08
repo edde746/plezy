@@ -40,11 +40,29 @@ class DetailWatchlistStoreTest {
         assertNull(store(mediaItem("a", MediaKind.ALBUM)).state.value)
         server.externalIds = { ExternalIds() }
         assertEquals(none, store().state.value)
-        server.externalIds = { error("down") }
-        assertEquals(none, store().state.value)
         sources = emptyList()
         server.externalIds = { ExternalIds(imdb = "tt1") }
         assertEquals(none, store().state.value)
+    }
+
+    @Test
+    fun aFailedLookupKeepsTheButtonAndAPressLooksTheItemUpAgain() = runTest {
+        server.externalIds = { error("down") }
+        val store = store()
+        assertEquals(none.copy(enabled = true), store.state.value)
+        server.externalIds = { ExternalIds(imdb = "tt1") }
+        store.press()
+        runCurrent()
+        assertEquals(listOf("add tt1"), trakt.mutations)
+    }
+
+    @Test
+    fun aPressWhoseLookupFailsAgainSaysTheLookupFailed() = runTest {
+        server.externalIds = { error("down") }
+        val store = store()
+        store.press()
+        runCurrent()
+        assertEquals(none.copy(enabled = true, message = T.explore.watchlistLookupFailed), store.state.value)
     }
 
     @Test

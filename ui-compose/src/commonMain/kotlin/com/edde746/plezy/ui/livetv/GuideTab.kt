@@ -126,6 +126,7 @@ import com.edde746.plezy.presentation.livetv.guide.guideScrollToNowOffset
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.WidthClass
+import com.edde746.plezy.ui.components.ErrorState
 import com.edde746.plezy.ui.components.LoadingState
 import com.edde746.plezy.ui.components.LocalBackPress
 import com.edde746.plezy.ui.components.PlezyChip
@@ -171,7 +172,8 @@ private enum class GuideForm(val channelWidth: Dp) {
  * airings scroll sideways under the ruler (a drag, Shift with the wheel, a trackpad's sideways swipe), the rows up and
  * down beside their channels. Only the airings near the view are composed ([guideBlockVisible]), and the D-pad's target.
  * Harness names `guide`, `guide.earlier`, `guide.day`, `guide.later`, `guide.dayMenu.<i>`, `guide.slotMenu.<i>`,
- * `guide.details`, `guide.grid`, `guide.row.<i>`, `guide.channel.<i>`.
+ * `guide.details`, `guide.grid`, `guide.row.<i>`, `guide.channel.<i>`, `guide.error` (the airings couldn't load: the
+ * message with Retry in the guide's place).
  *
  * @param logo a channel's logo; null without one (its name shows).
  * @param thumb an airing's picture for the details; null without one (its channel's logo shows).
@@ -196,6 +198,11 @@ internal fun GuideTab(
     val showsFullSpinner by remember(state) { derivedStateOf { state.value.showsFullSpinner } }
     if (showsFullSpinner) {
         LoadingState(modifier)
+        return
+    }
+    val errorText by remember(state) { derivedStateOf { state.value.errorText } }
+    errorText?.let {
+        ErrorState(it, modifier.focusRequester(focusRequester).layoutProbe("guide.error"), onRetry = guide::retry)
         return
     }
     val layout = LocalWindowLayout.current

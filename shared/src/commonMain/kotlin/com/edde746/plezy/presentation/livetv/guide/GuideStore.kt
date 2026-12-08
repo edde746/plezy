@@ -1,6 +1,7 @@
 package com.edde746.plezy.presentation.livetv.guide
 
 import com.edde746.plezy.backend.MediaBackend
+import com.edde746.plezy.backend.localizedLoadErrorText
 import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.livetv.LiveTvChannel
 import com.edde746.plezy.livetv.LiveTvChannelGroup
@@ -43,7 +44,8 @@ import kotlin.time.Instant
  * pointer gestures to it and render. What it asks of the Live TV screen comes out of [events].
  *
  * - Loading: every Live TV server once (the first of its entries) gives the window's airings and its recordings'
- *   keys. A load another one supersedes never lands; a server that fails is logged and the others show.
+ *   keys. A load another one supersedes never lands; a server that fails is logged and the others show. When every
+ *   server fails the guide says so ([GuideUiState.errorText]) and [retry] loads the window again.
  * - The window opens an hour before the current half hour ("now-anchored"). ◀ ▶ move it two hours, the day picker to a
  *   day (keeping its time of day) and then a time slot. Every minute the now line moves on, and a now-anchored window
  *   now has left is moved to now; a picked one never is. Coming back after half an hour or more scrolls back to now.
@@ -81,6 +83,7 @@ class GuideStore(
 
     private var isLoading = true
     private var hasLoadedOnce = false
+    private var loadError: String? = null
     private var loadJob: Job? = null
     private var scheduledKeysJob: Job? = null
 
@@ -540,9 +543,15 @@ class GuideStore(
         load()
     }
 
+    /** Loads the window again after [GuideUiState.errorText]. */
+    fun retry() {
+        if (!isLoading) load()
+    }
+
     private fun load() {
         loadJob?.cancel()
         isLoading = true
+        loadError = null
         viewStart = null
         publish()
         val from = Instant.fromEpochSeconds(windowStart)
@@ -554,13 +563,28 @@ class GuideStore(
         scope.launch(job, start = CoroutineStart.UNDISPATCHED) {
             val loaded = mutableListOf<LiveTvProgram>()
             val keys = HashSet<String>()
+            var tried = 0
+            var failures = 0
+            var firstFailure: Exception? = null
             servers.forEachLiveTvServer(
-                onError = { _, entry, error -> Log.e(TAG, error) { "Failed to load programs from server ${entry.serverId.value}" } },
+                onError = { _, entry, error ->
+                    Log.e(TAG, error) { "Failed to load programs from server ${entry.serverId.value}" }
+                    failures++
+                    if (firstFailure == null) firstFailure = error
+                },
             ) { client, entry ->
+                tried++
                 loaded += client.liveTv.fetchSchedule(from, to)
                 addScheduledKeys(client, entry.serverId.value, keys)
             }
-            commit(loaded, keys)
+            val failure = firstFailure
+            if (failure != null && failures == tried) {
+                isLoading = false
+                loadError = localizedLoadErrorText(failure, T.liveTv.guide)
+                publish()
+            } else {
+                commit(loaded, keys)
+            }
         }
         job.complete()
     }
@@ -808,6 +832,7 @@ class GuideStore(
             nowOffset = if (nowSeconds < windowStart || nowSeconds > end) null else guideOffsetAt(windowStart + (nowSeconds - windowStart) / 60 * 60, windowStart),
             isLoading = isLoading,
             hasLoadedOnce = hasLoadedOnce,
+            errorText = loadError,
             focus = focus,
             hasFocus = hasFocus,
             menu = menu,

@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.coroutineScope
 
 /**
  * A detail page's watchlist button: [onWatchlist] true when the item is on any source's watchlist (a filled mark),
@@ -58,12 +59,13 @@ internal fun watchlistSourceOption(source: CatalogSourceId, member: Boolean?): W
  * [reserved]: a connected source may hold the item (known at once, before any request), so a movie's or show's page
  * keeps the button's place from its first frame, drawing [placeholder] wherever [state] has no button: the candidates
  * arriving fill the place in, and an item no source turns out to hold keeps it, disabled (a press made before then
- * says no watchlist matched).
+ * says no watchlist matched). When looking the candidates up failed the button stays enabled: a press looks them up
+ * again and is applied once they are (a press made before then says the lookup failed).
  */
 class DetailWatchlistStore internal constructor(
     item: suspend () -> MediaItem?,
     private val candidates: LibraryWatchlistCandidates,
-    client: MediaBackend?,
+    private val client: MediaBackend?,
     parentScope: CoroutineScope,
     reserved: Boolean,
 ) {
@@ -78,6 +80,10 @@ class DetailWatchlistStore internal constructor(
     private var found: List<WatchlistCandidate> = emptyList()
     private var chooser: List<WatchlistCandidate>? = null
     private var message: String? = null
+    private var loadedItem: MediaItem? = null
+
+    /** Looking the candidates up failed: a press looks them up again. */
+    private var lookupFailed = false
 
     /** A press before the candidates were known, applied once they are. */
     private var waiting = false
@@ -92,16 +98,8 @@ class DetailWatchlistStore internal constructor(
             val loaded = item()
             if (loaded != null && loaded.kind != MediaKind.MOVIE && loaded.kind != MediaKind.SHOW) return@launch
             loaded?.let { kind = it.kind }
-            found = loaded?.let { candidatesOf(it, client) }.orEmpty()
-            resolved = true
-            if (waiting) {
-                waiting = false
-                if (found.isEmpty()) message = T.explore.watchlistNoMatch else press()
-            }
-            publish()
-            if (found.isEmpty()) return@launch
-            for (candidate in found) launch { candidate.source.ensureWatchlistLoaded() }
-            merge(*found.map { it.source.watchlistChanges }.distinct().toTypedArray()).collect { publish() }
+            loadedItem = loaded
+            resolve()
         }
     }
 
@@ -111,6 +109,13 @@ class DetailWatchlistStore internal constructor(
      */
     fun press() {
         when {
+            lookupFailed -> {
+                lookupFailed = false
+                resolved = false
+                waiting = true
+                publish()
+                scope.launch { resolve() }
+            }
             !resolved -> {
                 waiting = !waiting
                 publish()
@@ -144,7 +149,30 @@ class DetailWatchlistStore internal constructor(
 
     fun release() = scope.cancel()
 
-    private suspend fun candidatesOf(item: MediaItem, client: MediaBackend?): List<WatchlistCandidate> {
+    private suspend fun resolve() {
+        val loaded = loadedItem
+        val result = if (loaded == null) emptyList() else candidatesOf(loaded)
+        lookupFailed = result == null
+        found = result.orEmpty()
+        resolved = true
+        if (waiting) {
+            waiting = false
+            when {
+                lookupFailed -> message = T.explore.watchlistLookupFailed
+                found.isEmpty() -> message = T.explore.watchlistNoMatch
+                else -> press()
+            }
+        }
+        publish()
+        if (found.isEmpty()) return
+        coroutineScope {
+            for (candidate in found) launch { candidate.source.ensureWatchlistLoaded() }
+            merge(*found.map { it.source.watchlistChanges }.distinct().toTypedArray()).collect { publish() }
+        }
+    }
+
+    /** [item]'s candidates; null when looking them up failed. */
+    private suspend fun candidatesOf(item: MediaItem): List<WatchlistCandidate>? {
         val serverId = ServerId.tryParse(item.serverId) ?: return emptyList()
         return try {
             candidates.watchlistCandidatesFor(serverId, item.id, kind, client)
@@ -152,7 +180,7 @@ class DetailWatchlistStore internal constructor(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, e) { "Watchlist candidates of ${item.id} failed" }
-            emptyList()
+            null
         }
     }
 
@@ -193,7 +221,7 @@ class DetailWatchlistStore internal constructor(
             return
         }
         if (found.isEmpty()) {
-            mutableState.value = placeholder?.copy(enabled = false, message = message)
+            mutableState.value = placeholder?.copy(enabled = lookupFailed, message = message)
             return
         }
         val members = found.map { it.shown() }
