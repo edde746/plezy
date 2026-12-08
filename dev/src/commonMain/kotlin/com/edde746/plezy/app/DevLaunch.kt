@@ -169,6 +169,17 @@ class DevLaunch private constructor(
      * as an unreachable server ([DevLiveTvFailures]); later ones go through, so Retry loads.
      */
     val failLiveTv: DevLiveTvFailure?,
+    /**
+     * `--dev-unsynced-watch <n>`: once signed in, [n] watched marks of items the first server doesn't have are queued
+     * for the active profile with every attempt used, as the server's refusals leave them ([seedDevSyncFailures]):
+     * Sync rules offers them for Retry and Discard. Needs `--dev-server`.
+     */
+    val unsyncedWatch: Int,
+    /**
+     * `--dev-failing-sync-rule`, a flag: once signed in, a sync rule for a playlist the first server doesn't have is
+     * made and run, so its row on Sync rules says why it failed ([seedDevSyncFailures]). Needs `--dev-server`.
+     */
+    val failingSyncRule: Boolean,
 ) {
     companion object {
         /**
@@ -210,6 +221,8 @@ class DevLaunch private constructor(
             var serverTasks = false
             var noAudio = false
             var failLiveTv: DevLiveTvFailure? = null
+            var unsyncedWatch = 0
+            var failingSyncRule = false
             val given = linkedSetOf<String>()
             var i = 0
             while (i < args.size) {
@@ -226,6 +239,7 @@ class DevLaunch private constructor(
                         REVOKE_TOKEN -> revokeToken = true
                         SERVER_TASKS -> serverTasks = true
                         NO_AUDIO -> noAudio = true
+                        FAILING_SYNC_RULE -> failingSyncRule = true
                         AUTOMOTIVE -> automotive = true
                         else -> Unit
                     }
@@ -258,6 +272,7 @@ class DevLaunch private constructor(
                     PLAYLIST -> playlist = read(name, value(), DevPlaylist::parse)
                     WATCH_ROOM -> watchRoom = read(name, value(), ::roomCode)
                     FAIL_LIVE_TV -> failLiveTv = read(name, value()) { v -> oneOf(DevLiveTvFailure.entries, v) }
+                    UNSYNCED_WATCH -> unsyncedWatch = read(name, value(), ::markCount)
                     else -> throw IllegalArgumentException("unknown option $name")
                 }
             }
@@ -272,11 +287,13 @@ class DevLaunch private constructor(
             require(openItem == null || servers.isNotEmpty()) { "$OPEN_ITEM needs $SERVER: it opens the first server's item" }
             require(downloads.isEmpty() || servers.isNotEmpty()) { "$DOWNLOAD needs $SERVER: it downloads from the first server" }
             require(!revokeToken || servers.isNotEmpty()) { "$REVOKE_TOKEN needs $SERVER: it signs out of the first server" }
+            require(unsyncedWatch == 0 || servers.isNotEmpty()) { "$UNSYNCED_WATCH needs $SERVER: it queues marks for the first server" }
+            require(!failingSyncRule || servers.isNotEmpty()) { "$FAILING_SYNC_RULE needs $SERVER: it makes a rule on the first server" }
             return DevLaunch(
                 dev, open, settings + listOfNotNull(language), servers, downloads, discord, crashReports, data, slowStartMillis, url, play,
                 trackers, trackersConnected, entry, plex, musicUrls, openMusic, openItem, openShowSchedule, seerr, supporter, edit, playlist, watchRoom,
                 automotive,
-                revokeToken, serverTasks, noAudio, failLiveTv,
+                revokeToken, serverTasks, noAudio, failLiveTv, unsyncedWatch, failingSyncRule,
             )
         }
 
@@ -357,6 +374,9 @@ class DevLaunch private constructor(
             return (seconds * 1000).toLong()
         }
 
+        private fun markCount(spec: String): Int =
+            spec.toIntOrNull()?.takeIf { it in 1..MAX_DEV_MARKS } ?: throw IllegalArgumentException("needs a count from 1 to $MAX_DEV_MARKS, got '$spec'")
+
         private fun streamUrls(spec: String): List<String> {
             val urls = spec.split(',').map { it.trim() }
             require(urls.all { it.startsWith("http://") || it.startsWith("https://") || it.startsWith("file://") }) {
@@ -391,9 +411,12 @@ class DevLaunch private constructor(
         private const val SERVER_TASKS = "--dev-server-tasks"
         private const val NO_AUDIO = "--dev-no-audio"
         private const val FAIL_LIVE_TV = "--dev-fail-live-tv"
+        private const val UNSYNCED_WATCH = "--dev-unsynced-watch"
+        private const val FAILING_SYNC_RULE = "--dev-failing-sync-rule"
+        private const val MAX_DEV_MARKS = 50
 
         /** The options that take no value. */
-        private val FLAGS = setOf(DEV, TRACKERS_CONNECTED, AUTOMOTIVE, REVOKE_TOKEN, SERVER_TASKS, NO_AUDIO)
+        private val FLAGS = setOf(DEV, TRACKERS_CONNECTED, AUTOMOTIVE, REVOKE_TOKEN, SERVER_TASKS, NO_AUDIO, FAILING_SYNC_RULE)
         private const val ENTRY = "--dev-entry"
         private const val PLEX = "--dev-plex"
         private const val SUPPORTER = "--dev-supporter"

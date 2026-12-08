@@ -108,6 +108,9 @@ fun AppGraph.devAppSession(launch: DevLaunch, platform: AppPlatform, failed: (St
             }
             if (launch.revokeToken) app.revokeDevToken(sessions.first())
             if (launch.downloads.isNotEmpty()) app.queueDevDownloads(sessions.first(), launch.downloads)
+            if (launch.unsyncedWatch > 0 || launch.failingSyncRule) {
+                app.seedDevSyncFailures(sessions.first(), data.offlineWatch, launch.unsyncedWatch, launch.failingSyncRule)
+            }
             launch.openMusic?.let { app.openDevMusic(it, sessions.first()) }
             launch.openItem?.let { app.openDevItem(it, sessions.first()) }
             launch.openShowSchedule?.let { app.openDevShowSchedule(it, sessions.first()) }

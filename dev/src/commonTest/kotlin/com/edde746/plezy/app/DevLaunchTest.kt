@@ -222,6 +222,17 @@ class DevLaunchTest {
     }
 
     @Test
+    fun syncFailuresNeedAServerAndACountInRange() {
+        val launch = parse("--dev", "--dev-unsynced-watch", "3", "--dev-failing-sync-rule", "--dev-server", "jellyfin=a:b@http://media.test:8096")
+        assertEquals(3, launch.unsyncedWatch)
+        assertTrue(launch.failingSyncRule)
+        assertFalse(DevLaunch.takesValue("--dev-failing-sync-rule"))
+        refused("--dev", "--dev-unsynced-watch", "3")
+        refused("--dev", "--dev-failing-sync-rule")
+        refused("--dev", "--dev-server", "jellyfin=a:b@http://media.test:8096", "--dev-unsynced-watch", "0")
+    }
+
+    @Test
     fun aPlatformsParserKnowsWhichOptionsTakeAValue() {
         assertTrue(DevLaunch.isOption("--dev-anything"))
         assertFalse(DevLaunch.isOption("--report"))
