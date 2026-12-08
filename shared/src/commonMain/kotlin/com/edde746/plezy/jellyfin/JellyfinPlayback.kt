@@ -266,11 +266,13 @@ internal class JellyfinPlayback(
             validAudioStreamId(options.selectedAudioStreamId, mediaInfo)
         }
         val requestedSubtitleStreamId = subtitleStreamIdFor(options.preferredSubtitleTrack, mediaInfo)
-        val maxStreamingBitrate: Long? = when {
-            wantsOriginal -> null
+        // Original still sends a ceiling: without one the server applies its own 8 Mbps default.
+        val maxStreamingBitrate: Long = when {
+            wantsOriginal -> ORIGINAL_BITRATE
             isTrack -> audioPreset.bitrateKbps!! * 1000L
             else -> (preset.videoBitrateKbps ?: 100_000) * 1000L
         }
+        val maxResolution = if (isTrack || wantsOriginal) null else preset.videoResolution
         val resumeOffsetMs = if (timeline == null) metadata.viewOffsetMs else options.startPosition?.minus(timeline.current.start)?.inWholeMilliseconds
         val startTimeTicks = if (transcodes && resumeOffsetMs != null && resumeOffsetMs > 0) JellyfinTime.msToTicks(resumeOffsetMs) else null
 
@@ -287,6 +289,7 @@ internal class JellyfinPlayback(
                 enableDirectPlay = if (options.forceTranscode) false else null,
                 enableDirectStream = if (options.forceTranscode) false else null,
                 audioProfile = isTrack,
+                maxResolution = maxResolution,
             )
             chosenSource = selectNegotiatedSource(negotiation.array("MediaSources"), bundle.selectedSourceId)
         } catch (e: CancellationException) {
@@ -307,11 +310,15 @@ internal class JellyfinPlayback(
                 mediaInfo = JellyfinMediaInfo.mediaSourceInfo(chosen, primary.chapters, bundle.trickplay, primary.selectedSourceIndex)
             }
             val transcodingUrl = chosen.str("TranscodingUrl")
-            if (transcodes && !transcodingUrl.isNullOrEmpty()) {
+            playSessionId = negotiation?.str("PlaySessionId")
+            // At original quality only the server's own bandwidth policy refuses direct play: follow it.
+            val serverLimited = !transcodingUrl.isNullOrEmpty() && chosen.bool("SupportsDirectPlay") != true &&
+                JellyfinImageAbsolutizer.queryParams(transcodingUrl)["TranscodeReasons"].orEmpty().split(',').contains("ContainerBitrateExceedsLimit")
+            if ((transcodes || serverLimited) && !transcodingUrl.isNullOrEmpty()) {
                 // Server-relative and already carrying container, codecs, MediaSourceId and PlaySessionId; only the
                 // token is added.
                 val urlSessionId = JellyfinImageAbsolutizer.queryParams(transcodingUrl)["PlaySessionId"]
-                playSessionId = urlSessionId?.ifEmpty { null } ?: negotiation?.str("PlaySessionId")
+                playSessionId = urlSessionId?.ifEmpty { null } ?: playSessionId
                 videoUrl = core.withApiKey(transcodingUrl)
                 playMethod = "Transcode"
                 isTranscoding = true
@@ -414,7 +421,8 @@ internal class JellyfinPlayback(
 
     /**
      * `POST /Items/{id}/PlaybackInfo`: the negotiation fields go out stringified in the query and typed in the body,
-     * with the [JellyfinDeviceProfile]. [maxStreamingBitrate] null leaves high-bitrate originals uncapped. A cold
+     * with the [JellyfinDeviceProfile]. Original quality asks for [ORIGINAL_BITRATE]: an omitted ceiling reads as 8 Mbps
+     * server-side. [maxResolution] (`WxH`) caps the picture a direct play may have. A cold
      * tuner open ([isLiveTv] with [autoOpenLiveStream]) gets the tune transport budget. The answer must be an object
      * with a `MediaSources` list (possibly empty), else a [MediaServerHttpException] that carries none of the body.
      *
@@ -423,7 +431,8 @@ internal class JellyfinPlayback(
      */
     suspend fun getPlaybackInfo(
         itemId: String,
-        maxStreamingBitrate: Long? = 100_000_000,
+        maxStreamingBitrate: Long = ORIGINAL_BITRATE,
+        maxResolution: String? = null,
         mediaSourceId: String? = null,
         liveStreamId: String? = null,
         startTimeTicks: Long? = null,
@@ -441,7 +450,7 @@ internal class JellyfinPlayback(
         deviceProfile: JsonObject? = null,
     ): JsonObject {
         val negotiation = listOfNotNull(
-            maxStreamingBitrate?.let { "MaxStreamingBitrate" to JsonPrimitive(it) },
+            "MaxStreamingBitrate" to JsonPrimitive(maxStreamingBitrate),
             mediaSourceId?.let { "MediaSourceId" to JsonPrimitive(it) },
             liveStreamId?.let { "LiveStreamId" to JsonPrimitive(it) },
             startTimeTicks?.let { "StartTimeTicks" to JsonPrimitive(it) },
@@ -457,7 +466,7 @@ internal class JellyfinPlayback(
         val body = buildJsonObject {
             put("UserId", core.userId)
             negotiation.forEach { (key, value) -> put(key, value) }
-            put("DeviceProfile", deviceProfile ?: JellyfinDeviceProfile.build(core.dialect, core.codecs, maxStreamingBitrate, isLiveTv, audioProfile))
+            put("DeviceProfile", deviceProfile ?: JellyfinDeviceProfile.build(core.dialect, core.codecs, maxStreamingBitrate, maxResolution, isLiveTv, audioProfile))
         }
         val response = core.post(
             "/Items/${JellyfinCore.segment(itemId)}/PlaybackInfo",
@@ -874,3 +883,6 @@ internal class JellyfinPlayback(
         }
     }
 }
+
+/** The negotiation ceiling at original quality. */
+internal const val ORIGINAL_BITRATE = 100_000_000L

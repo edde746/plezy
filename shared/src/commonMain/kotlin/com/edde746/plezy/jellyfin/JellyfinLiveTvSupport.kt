@@ -336,7 +336,6 @@ internal class JellyfinLiveTvSupport(
 
     companion object {
         private const val TAG = "JellyfinLiveTv"
-        private const val ORIGINAL_BITRATE = 100_000_000L
         const val DIRECT_PLAY = "DirectPlay"
         const val DIRECT_STREAM = "DirectStream"
         const val TRANSCODE = "Transcode"

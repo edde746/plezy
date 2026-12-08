@@ -200,10 +200,10 @@ class JellyfinPlaybackTest {
         }
         val none = profileFor(hevc = false, av1 = false)
         assertEquals("h264", none.firstCodecs("TranscodingProfiles"))
-        assertEquals("h264,vp8,vp9,mpeg4,mpeg2video", none.firstCodecs("DirectPlayProfiles"))
+        assertEquals("h264,vp8,vp9,mpeg4,mpeg2video,mpeg1video,vc1,wmv3,msmpeg4v3,theora", none.firstCodecs("DirectPlayProfiles"))
         val hevcOnly = profileFor(hevc = true, av1 = false)
         assertEquals("hevc,h264", hevcOnly.firstCodecs("TranscodingProfiles"))
-        assertEquals("hevc,h264,h265,vp8,vp9,mpeg4,mpeg2video", hevcOnly.firstCodecs("DirectPlayProfiles"))
+        assertEquals("hevc,h264,h265,vp8,vp9,mpeg4,mpeg2video,mpeg1video,vc1,wmv3,msmpeg4v3,theora", hevcOnly.firstCodecs("DirectPlayProfiles"))
     }
 
     @Test fun embyNeverLeadsTheTranscodeListWithAv1() = runTest {
@@ -213,7 +213,7 @@ class JellyfinPlaybackTest {
         f.playback.getPlaybackInfo("item-1")
         val body = f.server.requests.single().json()
         assertEquals("hevc,h264", body.firstCodecs("TranscodingProfiles"))
-        assertEquals("hevc,h264,h265,vp8,vp9,av1,mpeg4,mpeg2video", body.firstCodecs("DirectPlayProfiles"))
+        assertEquals("hevc,h264,h265,vp8,vp9,av1,mpeg4,mpeg2video,mpeg1video,vc1,wmv3,msmpeg4v3,theora", body.firstCodecs("DirectPlayProfiles"))
     }
 
     @Test fun playbackInfoPreservesStatusFailures() = runTest {
@@ -469,7 +469,7 @@ class JellyfinPlaybackTest {
         assertTrue(tracks.single { it.id == 3 }.selected)
     }
 
-    @Test fun originalPlaybackUsesTheStaticStreamWithoutABitrateCap() = runTest {
+    @Test fun originalPlaybackSendsTheCeilingAndKeepsTheNegotiatedSession() = runTest {
         val f = PlaybackFixture()
         f.movie(sources = """[{"Id":"src-1","Container":"mp4","MediaStreams":[{"Index":1,"Type":"Audio","Codec":"aac","Language":"eng"}]}]""") {
             ok(
@@ -482,17 +482,18 @@ class JellyfinPlaybackTest {
         }
         val result = f.initialize()
         val req = f.playbackInfoRequests().single()
-        assertFalse("MaxStreamingBitrate" in req.query)
+        assertEquals("100000000", req.query["MaxStreamingBitrate"])
         assertFalse("StartTimeTicks" in req.query)
         assertEquals("src-1", req.query["MediaSourceId"])
         val body = req.json()
-        assertFalse("MaxStreamingBitrate" in body)
+        assertEquals(100_000_000, body["MaxStreamingBitrate"]!!.jsonPrimitive.intOrNull)
         assertFalse("StartTimeTicks" in body)
-        assertFalse("MaxStreamingBitrate" in body.profile())
+        assertEquals(100_000_000, body.profile()["MaxStreamingBitrate"]!!.jsonPrimitive.intOrNull)
+        assertTrue(body.profile()["CodecProfiles"]!!.jsonArray.isEmpty())
 
         assertFalse(result.isTranscoding)
         assertEquals("DirectPlay", result.playMethod)
-        assertNull(result.playSessionId)
+        assertEquals("play-session-direct", result.playSessionId)
         assertNull(result.activeAudioStreamId)
         assertTrue(result.mediaInfo!!.audioTracks.single().selected)
         val url = result.videoUrl!!
@@ -577,6 +578,59 @@ class JellyfinPlaybackTest {
         val url = result.videoUrl!!
         assertEquals("/Videos/item-1/stream", path(url))
         assertEquals(mapOf("Static" to "true", "ApiKey" to "tok-abc", "DeviceId" to "dev-1", "Container" to "mkv", "MediaSourceId" to "src-1"), params(url))
+    }
+
+    @Test fun originalPlaybackPlaysTheTranscodeWhenTheServerLimitsTheBitrate() = runTest {
+        val f = PlaybackFixture()
+        f.movie {
+            ok(
+                """{"PlaySessionId":"s1","MediaSources":[{"Id":"src-1","SupportsDirectPlay":false,"SupportsDirectStream":false,
+                  "TranscodingUrl":"/Videos/item-1/master.m3u8?MediaSourceId=src-1&PlaySessionId=s1&TranscodeReasons=ContainerBitrateExceedsLimit","MediaStreams":[]}]}""",
+            )
+        }
+        val result = f.initialize()
+        assertTrue(result.isTranscoding)
+        assertEquals("Transcode", result.playMethod)
+        assertEquals("s1", result.playSessionId)
+        assertEquals("/Videos/item-1/master.m3u8", path(result.videoUrl!!))
+    }
+
+    @Test fun originalPlaybackDirectPlaysWhatTheServerRefusesForAnotherReason() = runTest {
+        val f = PlaybackFixture()
+        f.movie {
+            ok(
+                """{"MediaSources":[{"Id":"src-1","SupportsDirectPlay":false,"SupportsDirectStream":false,
+                  "TranscodingUrl":"/Videos/item-1/master.m3u8?MediaSourceId=src-1&TranscodeReasons=VideoCodecNotSupported","MediaStreams":[]}]}""",
+            )
+        }
+        val result = f.initialize()
+        assertFalse(result.isTranscoding)
+        assertEquals("/Videos/item-1/stream", path(result.videoUrl!!))
+    }
+
+    @Test fun cappedPresetCapsThePictureThatMayPlayDirectly() = runTest {
+        val f = PlaybackFixture()
+        f.movie { ok("""{"MediaSources":[{"Id":"src-1","SupportsDirectPlay":true,"MediaStreams":[]}]}""") }
+        f.initialize(qualityPreset = capped)
+        val profile = f.playbackInfoRequests().single().json().profile()
+        val conditions = profile["CodecProfiles"]!!.jsonArray.single().jsonObject.let { video ->
+            assertEquals("Video", video["Type"]!!.jsonPrimitive.content)
+            video["Conditions"]!!.jsonArray.map { it.jsonObject }
+        }
+        assertEquals(
+            listOf("Width" to "1280", "Height" to "720"),
+            conditions.map { it["Property"]!!.jsonPrimitive.content to it["Value"]!!.jsonPrimitive.content },
+        )
+        assertTrue(conditions.all { it["Condition"]!!.jsonPrimitive.content == "LessThanEqual" })
+    }
+
+    @Test fun anAviFileIsOfferedForDirectPlay() = runTest {
+        val f = PlaybackFixture()
+        f.movie { ok("""{"MediaSources":[{"Id":"src-1","SupportsDirectPlay":true,"MediaStreams":[]}]}""") }
+        f.initialize(qualityPreset = capped)
+        val video = f.playbackInfoRequests().single().json().profile()["DirectPlayProfiles"]!!.jsonArray.first().jsonObject
+        assertTrue("avi" in video["Container"]!!.jsonPrimitive.content.split(','))
+        assertTrue("msmpeg4v3" in video["VideoCodec"]!!.jsonPrimitive.content.split(','))
     }
 
     @Test fun singleSourceDirectPlayStillPinsMediaSourceIdEqualToTheItemId() = runTest {
