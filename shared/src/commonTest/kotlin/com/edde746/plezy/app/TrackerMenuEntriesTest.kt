@@ -42,6 +42,7 @@ internal class WatchlistSource(override val id: CatalogSourceId, var members: Mu
     val mutations = mutableListOf<String>()
     var loads = 0
     var failMutation: Throwable? = null
+    var failResolve: Throwable? = null
     /** The membership a load brings while [members] is null (not loaded yet), once, as a real snapshot loads. */
     var onLoad: MutableSet<String>? = null
     /** The loads that fetched the watchlist ([onLoad]). */
@@ -78,7 +79,10 @@ internal class WatchlistSource(override val id: CatalogSourceId, var members: Mu
 
     override fun isOnWatchlist(kind: MediaKind, ids: CatalogItemIds): Boolean? = members?.contains(ids.imdb)
 
-    override suspend fun resolveItemIds(kind: MediaKind, external: ExternalIds): CatalogItemIds? = external.imdb?.let { CatalogItemIds(imdb = it) }
+    override suspend fun resolveItemIds(kind: MediaKind, external: ExternalIds): CatalogItemIds? {
+        failResolve?.let { throw it }
+        return external.imdb?.let { CatalogItemIds(imdb = it) }
+    }
 
     override suspend fun addToWatchlist(kind: MediaKind, ids: CatalogItemIds) = mutate("add", ids)
 

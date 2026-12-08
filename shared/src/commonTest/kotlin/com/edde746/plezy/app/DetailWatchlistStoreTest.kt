@@ -57,6 +57,17 @@ class DetailWatchlistStoreTest {
     }
 
     @Test
+    fun everySourceFailingToMatchTheItemKeepsTheButtonForARetry() = runTest {
+        trakt.failResolve = IllegalStateException("down")
+        val store = store()
+        assertEquals(none.copy(enabled = true), store.state.value)
+        trakt.failResolve = null
+        store.press()
+        runCurrent()
+        assertEquals(listOf("add tt1"), trakt.mutations)
+    }
+
+    @Test
     fun aPressWhoseLookupFailsAgainSaysTheLookupFailed() = runTest {
         server.externalIds = { error("down") }
         val store = store()

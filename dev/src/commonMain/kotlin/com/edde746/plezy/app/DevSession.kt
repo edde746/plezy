@@ -70,6 +70,7 @@ fun AppGraph.devAppSession(launch: DevLaunch, platform: AppPlatform, failed: (St
         musicSources = musicSources,
         supporterPlatform = launch.supporter?.let(platform.supporter::withMode) ?: platform.supporter,
         serverTaskServers = if (launch.serverTasks) DevServerTasks() else null,
+        liveTvServerStandIns = launch.failLiveTv?.let { DevLiveTvFailures(it)::wrap } ?: { it },
     )
     if (castDemo?.receiver == true) demo?.startReceiver(app, scope)
     launch.url?.let { app.play(PlayRequest.Url(it)) }

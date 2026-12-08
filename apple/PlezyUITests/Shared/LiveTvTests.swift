@@ -592,6 +592,50 @@ final class LiveTvTests: PlezyUITestCase {
         #endif
     }
 
+    /// The guide whose airings couldn't load (`--dev-fail-live-tv guide`: its first request fails as an unreachable
+    /// server) says so with Retry in the grid's place; Retry loads the guide.
+    func testGuideFailureOffersRetry() {
+        launchDev(arguments: ["--dev-server", Self.server, "--dev-open", "live_tv", "--dev-fail-live-tv", "guide"])
+        require("livetv.guide.error", timeout: 90, "the guide's error")
+        require("state.retry", "the error's Retry")
+        XCTAssertFalse(element("livetv.guide.channel.0").exists, "no grid beside the error")
+        shot("livetv guide error")
+        pressRetry()
+        require("livetv.guide.channel.0", timeout: 60, "the guide's channels after Retry")
+        XCTAssertFalse(element("livetv.guide.error").exists, "the error gone with the guide")
+        Thread.sleep(forTimeInterval: 3)
+        shot("livetv guide after retry")
+    }
+
+    /// A show's schedule that couldn't load (`--dev-fail-live-tv schedule`) says so with Retry, not that nothing airs;
+    /// Retry loads the airings.
+    func testShowScheduleFailureOffersRetry() throws {
+        let show = try JellyfinApi(server: Self.server).seriesAiringNow()
+        launchDev(arguments: ["--dev-server", Self.server, "--dev-open", "live_tv", "--dev-open-show-schedule", show, "--dev-fail-live-tv", "schedule"])
+        require("livetv.schedule.error", timeout: 90, "the schedule's error")
+        require("state.retry", "the error's Retry")
+        XCTAssertFalse(element("livetv.schedule.empty").exists, "not the empty state")
+        shot("livetv schedule error")
+        pressRetry()
+        require("livetv.schedule.row.0", timeout: 60, "the schedule's airings after Retry")
+        XCTAssertFalse(element("livetv.schedule.error").exists, "the error gone with the airings")
+        shot("livetv schedule after retry")
+    }
+
+    /// Presses the error state's Retry: on Apple TV with the remote, once focus is on it.
+    private func pressRetry() {
+        let retry = element("state.retry")
+        #if os(tvOS)
+        if !waitUntil(5, { hasFocus(retry) }) { XCUIRemote.shared.press(.down) }
+        if !waitUntil(5, { hasFocus(retry) }) { fail("Retry takes no focus") }
+        XCUIRemote.shared.press(.select)
+        #elseif os(macOS)
+        retry.click()
+        #else
+        retry.tap()
+        #endif
+    }
+
     /// A show's schedule (`--dev-open-show-schedule`, a series on now): its title and airings, Record show reached and
     /// its sheet cancelled, a later airing's details, the airing on now tuned into the player, then Back to Live TV.
     func testShowSchedule() throws {

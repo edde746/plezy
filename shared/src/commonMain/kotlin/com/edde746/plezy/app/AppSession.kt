@@ -95,6 +95,7 @@ import com.edde746.plezy.presentation.explore.ExploreBody
 import com.edde746.plezy.presentation.explore.ExploreRowStore
 import com.edde746.plezy.presentation.livetv.LiveTvAction
 import com.edde746.plezy.presentation.livetv.LiveTvScreen
+import com.edde746.plezy.presentation.livetv.LiveTvServers
 import com.edde746.plezy.presentation.livetv.channelsOf
 import com.edde746.plezy.presentation.livetv.liveTvServers
 import com.edde746.plezy.presentation.livetv.schedule.ShowScheduleStore
@@ -253,6 +254,8 @@ import kotlinx.coroutines.flow.collectLatest
  * @param supporterPlatform the Supporter perks' platform: [AppPlatform.supporter], or a development session's choice.
  * @param supporterCached the cached Supporter entitlement, read as the app starts, so a perk never flashes locked.
  * @param serverTaskServers where Home's Server Tasks come from: the online Plex servers, or a development session's.
+ * @param liveTvServerStandIns Live TV's servers and clients from the signed-in ones: as they are, or a development
+ *   session's stand-ins for them.
  */
 class AppSession(
     val graph: AppGraph,
@@ -263,6 +266,7 @@ class AppSession(
     supporterPlatform: SupporterPlatform = platform.supporter,
     supporterCached: Boolean = false,
     serverTaskServers: ServerTaskServers? = null,
+    private val liveTvServerStandIns: (LiveTvServers) -> LiveTvServers = { it },
 ) {
     private val scope = graph.scope.childScope()
     private val storedAppearance: StateFlow<AppearanceSettings> =
@@ -643,7 +647,7 @@ class AppSession(
         if (route != Route.LiveTv) return null
         return navigator.retain(route, LIVE_TV, {
             LiveTvScreen(
-                servers = servers.store.liveTvServers(),
+                servers = liveTvServerStandIns(servers.store.liveTvServers()),
                 serverSettings = graph.data.serverSettings,
                 play = ::playLive,
                 openShowSchedule = { title, serverId -> navigator.navigate(Route.LiveTvShowSchedule(title, serverId.value)) },
@@ -660,7 +664,7 @@ class AppSession(
     fun liveTvShowSchedule(route: Route, use24HourClock: Boolean): ShowScheduleStore? {
         if (route !is Route.LiveTvShowSchedule) return null
         val serverId = ServerId(route.serverId)
-        val liveTvServers = servers.store.liveTvServers()
+        val liveTvServers = liveTvServerStandIns(servers.store.liveTvServers())
         // The Live TV screen's channels, which What's On opens a schedule over; a schedule opened before them (or without
         // the screen) loads the server's own once its Live TV is known.
         val channels = flow {
@@ -688,7 +692,7 @@ class AppSession(
 
     /** Opens the player on a Live TV channel (a tab's tune, a `plezy://live` link). */
     fun playLive(launch: LiveTvLaunch) {
-        play(PlayRequest.Live(launch, servers.store.liveTvServers()))
+        play(PlayRequest.Live(launch, liveTvServerStandIns(servers.store.liveTvServers())))
     }
 
     /** The Explore destination's store, kept while its route is on a stack; null for another route. */

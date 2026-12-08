@@ -143,6 +143,23 @@ class LibraryWatchlistCandidatesTest {
         }
     }
 
+    @Test
+    fun everySourceFailingPropagatesToTheCaller() = runTest {
+        val failed = mutableListOf<CatalogSource>()
+        assertFailsWith<IllegalStateException> {
+            resolveWatchlistCandidates(
+                ExternalIdsServer(ExternalIds(imdb = "tt1")),
+                ITEM,
+                MediaKind.MOVIE,
+                listOf(
+                    FakeWatchlistSource(CatalogSourceId.TRAKT, resolveError = IllegalStateException("down")),
+                    FakeWatchlistSource(CatalogSourceId.MAL, resolveError = IllegalStateException("down")),
+                ),
+            ) { failed += it }
+        }
+        assertEquals(2, failed.size)
+    }
+
     // The session cache.
 
     @Test

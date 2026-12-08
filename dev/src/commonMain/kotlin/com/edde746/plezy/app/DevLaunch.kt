@@ -164,6 +164,11 @@ class DevLaunch private constructor(
      * playback runs silently on a host with no audio device. The desktop engine's only.
      */
     val noAudio: Boolean,
+    /**
+     * `--dev-fail-live-tv guide|schedule`: the first request for the guide's airings, or for a show's schedule, fails
+     * as an unreachable server ([DevLiveTvFailures]); later ones go through, so Retry loads.
+     */
+    val failLiveTv: DevLiveTvFailure?,
 ) {
     companion object {
         /**
@@ -204,6 +209,7 @@ class DevLaunch private constructor(
             var revokeToken = false
             var serverTasks = false
             var noAudio = false
+            var failLiveTv: DevLiveTvFailure? = null
             val given = linkedSetOf<String>()
             var i = 0
             while (i < args.size) {
@@ -251,6 +257,7 @@ class DevLaunch private constructor(
                     EDIT -> edit = read(name, value(), DevPlay::parse)
                     PLAYLIST -> playlist = read(name, value(), DevPlaylist::parse)
                     WATCH_ROOM -> watchRoom = read(name, value(), ::roomCode)
+                    FAIL_LIVE_TV -> failLiveTv = read(name, value()) { v -> oneOf(DevLiveTvFailure.entries, v) }
                     else -> throw IllegalArgumentException("unknown option $name")
                 }
             }
@@ -269,7 +276,7 @@ class DevLaunch private constructor(
                 dev, open, settings + listOfNotNull(language), servers, downloads, discord, crashReports, data, slowStartMillis, url, play,
                 trackers, trackersConnected, entry, plex, musicUrls, openMusic, openItem, openShowSchedule, seerr, supporter, edit, playlist, watchRoom,
                 automotive,
-                revokeToken, serverTasks, noAudio,
+                revokeToken, serverTasks, noAudio, failLiveTv,
             )
         }
 
@@ -383,6 +390,7 @@ class DevLaunch private constructor(
         private const val REVOKE_TOKEN = "--dev-revoke-token"
         private const val SERVER_TASKS = "--dev-server-tasks"
         private const val NO_AUDIO = "--dev-no-audio"
+        private const val FAIL_LIVE_TV = "--dev-fail-live-tv"
 
         /** The options that take no value. */
         private val FLAGS = setOf(DEV, TRACKERS_CONNECTED, AUTOMOTIVE, REVOKE_TOKEN, SERVER_TASKS, NO_AUDIO)

@@ -204,6 +204,14 @@ class DevLaunchTest {
     }
 
     @Test
+    fun aLiveTvFailureNamesTheGuideOrTheSchedule() {
+        assertEquals(DevLiveTvFailure.GUIDE, parse("--dev", "--dev-fail-live-tv", "guide").failLiveTv)
+        assertEquals(DevLiveTvFailure.SCHEDULE, parse("--dev", "--dev-fail-live-tv", "schedule").failLiveTv)
+        assertNull(parse("--dev").failLiveTv)
+        refused("--dev", "--dev-fail-live-tv", "channels")
+    }
+
+    @Test
     fun theHomeFakesAreFlagsAndARevokeNeedsAServer() {
         val launch = parse("--dev", "--dev-server-tasks", "--dev-revoke-token", "--dev-server", "jellyfin=a:b@http://media.test:8096")
         assertTrue(launch.serverTasks)
