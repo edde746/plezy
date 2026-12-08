@@ -513,7 +513,11 @@ class LibraryBrowseStore(
         if (backend != BackendKind.PLEX) return@withContext cachedValues[filter.filter].orEmpty()
         val values = (requireClient() as PlexClient).fetchFilterValues(filter.key)
         val serverId = library.serverId
-        if (serverId != null) values.forEach { FilterValueNames.remember(serverId, library.globalKey, filter.filter, valueId(filter, it), it.title) }
+        if (serverId != null) {
+            val titles = HashMap<String, String>(values.size * 2)
+            for (value in values) titles[valueId(filter, value)] = value.title
+            FilterValueNames.rememberField(serverId, library.globalKey, filter.filter, titles)
+        }
         values
     }
 

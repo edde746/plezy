@@ -118,18 +118,31 @@ fun withTextMatch(filters: List<LibraryFilter>, field: String, text: String, op:
 
 /**
  * The titles of filter values, which a summary shows: Plex's value ids are opaque, so a title is remembered when the
- * user sees it. Process-wide, at most about 1000 entries.
+ * user sees it. Process-wide, by field: a field's fetched list replaces its titles whole, however long it is, and the
+ * fields least recently fetched go past [MAX_FIELDS].
  */
 object FilterValueNames {
-    private const val MAX_ENTRIES = 1000
-    private val names = HashMap<String, String>()
+    private const val MAX_FIELDS = 64
+    private val fields = LinkedHashMap<String, HashMap<String, String>>()
 
     fun remember(serverId: String, libraryKey: String, field: String, value: String, title: String) {
-        if (names.size > MAX_ENTRIES) names.clear()
-        names["$serverId:$libraryKey:$field:$value"] = title
+        fields.getOrPut("$serverId:$libraryKey:$field") { HashMap() }[value] = title
+        trim()
     }
 
-    fun lookup(serverId: String, libraryKey: String, field: String, value: String): String? = names["$serverId:$libraryKey:$field:$value"]
+    /** Replaces [field]'s titles with [titles], by value id. */
+    fun rememberField(serverId: String, libraryKey: String, field: String, titles: HashMap<String, String>) {
+        val key = "$serverId:$libraryKey:$field"
+        fields.remove(key)
+        fields[key] = titles
+        trim()
+    }
+
+    fun lookup(serverId: String, libraryKey: String, field: String, value: String): String? = fields["$serverId:$libraryKey:$field"]?.get(value)
+
+    private fun trim() {
+        while (fields.size > MAX_FIELDS) fields.remove(fields.keys.first())
+    }
 }
 
 /** One line of what [filter] selects in [clauses], or null while it is unset. */

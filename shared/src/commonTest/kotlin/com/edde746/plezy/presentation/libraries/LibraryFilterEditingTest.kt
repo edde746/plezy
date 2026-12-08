@@ -127,20 +127,30 @@ class LibraryFilterEditingTest {
     }
 
     @Test
-    fun theValueTitleCacheEmptiesOnceItHoldsMoreThan1000() {
-        FilterValueNames.remember("cache", "cache:lib", "genre", "sentinel", "Sentinel")
-        var filled = 0
-        while (FilterValueNames.lookup("cache", "cache:lib", "genre", "sentinel") != null) {
-            FilterValueNames.remember("cache", "cache:lib", "genre", "fill$filled", "Fill")
-            filled++
-            assertTrue(filled <= 1002, "the cache never empties")
-        }
-        // It just emptied and holds the one title remembered since.
-        FilterValueNames.remember("cache", "cache:lib", "genre", "kept", "Kept")
-        repeat(999) { FilterValueNames.remember("cache", "cache:lib", "genre", "more$it", "More") }
-        assertEquals("Kept", FilterValueNames.lookup("cache", "cache:lib", "genre", "kept"), "1001 titles still fit")
-        FilterValueNames.remember("cache", "cache:lib", "genre", "over", "Over")
-        assertNull(FilterValueNames.lookup("cache", "cache:lib", "genre", "kept"))
-        assertEquals("Over", FilterValueNames.lookup("cache", "cache:lib", "genre", "over"))
+    fun aPickedValueKeepsItsTitleFromAFieldOf20000Values() {
+        val titles = HashMap<String, String>()
+        repeat(20_000) { titles["actor$it"] = "Actor $it" }
+        FilterValueNames.rememberField("big", "big:lib", "actor", titles)
+        val actor = MediaFilter("actor", "Actor", key = "/library/sections/1/actor")
+        val picked = listOf(LibraryFilter("actor", listOf("actor3", "actor19999")))
+        assertEquals("Actor 3, Actor 19999", filterFieldSummary(actor, picked, "big", "big:lib"))
+    }
+
+    @Test
+    fun aFieldsNewListReplacesItsOldTitles() {
+        FilterValueNames.rememberField("swap", "swap:lib", "genre", hashMapOf("1" to "Drama", "2" to "Comedy"))
+        FilterValueNames.rememberField("swap", "swap:lib", "genre", hashMapOf("2" to "Comedy"))
+        assertNull(FilterValueNames.lookup("swap", "swap:lib", "genre", "1"))
+        assertEquals("Comedy", FilterValueNames.lookup("swap", "swap:lib", "genre", "2"))
+    }
+
+    @Test
+    fun theLeastRecentlyFetchedFieldsGoPast64() {
+        FilterValueNames.rememberField("lru", "lru:lib", "oldest", hashMapOf("1" to "Old"))
+        repeat(63) { FilterValueNames.rememberField("lru", "lru:lib", "field$it", hashMapOf("1" to "Kept")) }
+        assertEquals("Old", FilterValueNames.lookup("lru", "lru:lib", "oldest", "1"))
+        FilterValueNames.rememberField("lru", "lru:lib", "newest", hashMapOf("1" to "New"))
+        assertNull(FilterValueNames.lookup("lru", "lru:lib", "oldest", "1"))
+        assertEquals("Kept", FilterValueNames.lookup("lru", "lru:lib", "field0", "1"))
     }
 }
