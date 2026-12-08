@@ -326,6 +326,27 @@ final class SettingsTourTests: PlezyUITestCase {
             shot("\(platform) countdown at zero \(language)")
         }
     }
+
+    /// Video Playback's quality choices in the run's language (`PLEZY_LANGUAGE`), no server needed: the default
+    /// quality's bitrates with the language's decimal separator and units, and the music quality's.
+    func testQualityChoicesInTheRunsLanguage() {
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "settings"])
+        require("settings.screen", timeout: 90, "the settings screen")
+        let playback = reveal("settings.row.playback")
+        guard playback.exists else { return fail("no Video Playback row") }
+        press(playback)
+        require("settings.page.video_playback", "the Video Playback page")
+        for (id, name) in [("default_quality_preset", "default quality"), ("music_quality_preset", "music quality")] {
+            let row = reveal("settings.row.\(id)")
+            guard row.exists else { return fail("no \(name) row") }
+            press(row)
+            // The menu opens with nothing to wait on before the shot.
+            Thread.sleep(forTimeInterval: 1)
+            shotOfMenu("\(platform) \(name) choices \(Self.languages.joined(separator: ","))")
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+            Thread.sleep(forTimeInterval: 1)
+        }
+    }
     #endif
 
     #if !os(tvOS)
