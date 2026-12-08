@@ -84,6 +84,7 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Clock
@@ -218,6 +219,8 @@ class PlayerStore(
     private var chromeWasVisible = config.profile != InputProfile.TV
     /** An assistive technology that moves through the controls one at a time runs ([onAssistiveTechnologyChanged]). */
     private var assistiveTechnology = false
+    /** The least time the controls stay before hiding by themselves ([onControlsTimeoutChanged]). */
+    private var controlsTimeout = Duration.ZERO
     private var menu: PlayerMenu? = null
     /** [PlayerMenu.WATCH_TOGETHER] was opened from [PlayerMenu.OPTIONS]: Back returns there rather than closing it. */
     private var watchFromOptions = false
@@ -843,11 +846,20 @@ class PlayerStore(
 
     /**
      * An assistive technology that moves through the controls one at a time started or stopped: VoiceOver or Switch
-     * Control on Apple's platforms, TalkBack's touch exploration on Android. While one runs the controls stay up, and
-     * the prompt button with them past its first seconds: no timer takes away the control the viewer is reaching.
+     * Control on Apple's platforms, TalkBack, Switch Access or Voice Access on Android. While one runs the controls stay
+     * up, and the prompt button with them past its first seconds: no timer takes away the control the viewer is
+     * reaching. The video then offers no way to hide them ([PlayerUiState.assistiveTechnology]).
      */
     fun onAssistiveTechnologyChanged(running: Boolean) {
         if (running != assistiveTechnology) update { assistiveTechnology = running }
+    }
+
+    /**
+     * The time the viewer asked to have for acting on controls that go away by themselves (Android's Time to take
+     * action), zero when they asked for none: the controls hide by themselves no sooner than that.
+     */
+    fun onControlsTimeoutChanged(timeout: Duration) {
+        if (timeout != controlsTimeout) update { controlsTimeout = timeout }
     }
 
     /**
@@ -2306,7 +2318,7 @@ class PlayerStore(
             config.profile == InputProfile.TOUCH || directional() -> TOUCH_HIDE_DELAY
             else -> MOUSE_HIDE_DELAY
         }
-        chrome.configure(hideDelay = delay, hasFirstFrame = engineState.loaded)
+        chrome.configure(hideDelay = delay.coerceAtLeast(controlsTimeout), hasFirstFrame = engineState.loaded)
         val ended = engineState.loaded && engineState.eof
         val pausedNow = engineState.loaded && !ended && paused.resolve(engineState.paused)
         chrome.setPlaying(engineState.loaded && !ended && !pausedNow)
@@ -3007,6 +3019,7 @@ class PlayerStore(
             controlsVisible = controlsVisible(),
             playPauseFocus = playPauseFocus(),
             seekSeconds = seekSeconds.roundToInt(),
+            assistiveTechnology = assistiveTechnology,
             skipBadge = if (badgeShown) SkipBadge(badgeForward, skipBadgeLabel(badgeTotal.roundToInt()), badgeSerial) else null,
             mode = when {
                 window != null -> PlaybackMode.LIVE_WINDOW

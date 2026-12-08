@@ -511,15 +511,16 @@ private fun BoxScope.PlayerOverlays(
     val desktopMenuOpen = desktop && panelMenu != null
     val underMenu = if (desktopMenuOpen) Modifier.clearAndSetSemantics { } else Modifier
     // The video itself: touches, clicks and the wheel. Controls above it take their own pointer input. A screen reader
-    // reaches it as the button that shows or hides the controls.
+    // reaches it as the button that shows or hides the controls; while an assistive technology keeps the controls up
+    // that button would do nothing, so it is the video, by its title, with no action.
     Box(
         Modifier
             .fillMaxSize()
             .then(
-                if (desktopMenuOpen) {
-                    Modifier
-                } else {
-                    Modifier.semantics {
+                when {
+                    desktopMenuOpen -> Modifier
+                    state.assistiveTechnology -> Modifier.semantics { contentDescription = state.title }
+                    else -> Modifier.semantics {
                         role = Role.Button
                         contentDescription = if (state.controlsVisible) T.videoControls.hidePlaybackControls else T.videoControls.showPlaybackControls
                         onClick {

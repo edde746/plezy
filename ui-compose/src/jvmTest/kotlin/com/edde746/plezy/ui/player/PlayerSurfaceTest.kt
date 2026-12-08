@@ -2,6 +2,7 @@ package com.edde746.plezy.ui.player
 
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -33,6 +34,15 @@ class PlayerSurfaceTest {
     fun withTheControlsDownTheVideoOffersToShowThem() = runComposeUiTest {
         player(FormFactor.DESKTOP) { testPlayerState().copy(controlsVisible = false) }
         onNodeWithContentDescription(T.videoControls.showPlaybackControls).assertExists()
+    }
+
+    /** While an assistive technology keeps the controls up the video is no button that would do nothing: its title alone. */
+    @Test
+    fun withAnAssistiveTechnologyTheVideoIsItsTitleWithNoAction() = runComposeUiTest {
+        val state = testPlayerState().copy(assistiveTechnology = true)
+        player(FormFactor.HANDHELD) { state }
+        onNodeWithContentDescription(T.videoControls.hidePlaybackControls).assertDoesNotExist()
+        onNodeWithContentDescription(state.title).assertHasNoClickAction()
     }
 
     /**

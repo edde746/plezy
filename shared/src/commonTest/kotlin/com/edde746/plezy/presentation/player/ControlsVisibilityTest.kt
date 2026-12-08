@@ -17,6 +17,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class ControlsVisibilityTest {
@@ -215,13 +216,31 @@ class ControlsVisibilityTest {
         assertFalse(state.controlsVisible)
         store.onAssistiveTechnologyChanged(true)
         assertTrue(state.controlsVisible, "VoiceOver starting brings the controls up")
+        assertTrue(state.assistiveTechnology, "the video stops offering to hide them")
         advance(30.seconds)
         assertTrue(state.controlsVisible, "past the auto-hide delay while it runs")
         dispatch(PlayerCommand.ToggleControls)
         assertTrue(state.controlsVisible, "a tap on the video doesn't take them away either")
         store.onAssistiveTechnologyChanged(false)
+        assertFalse(state.assistiveTechnology)
         advance(2999.milliseconds)
         assertTrue(state.controlsVisible, "stopping it restarts the timer")
+        advance(1.milliseconds)
+        assertFalse(state.controlsVisible)
+    }
+
+    @Test
+    fun theTimeToTakeActionKeepsTheControlsUpAtLeastThatLong() = playerTest(InputProfile.TOUCH) {
+        store.onControlsTimeoutChanged(1.minutes)
+        playing()
+        advance(59999.milliseconds)
+        assertTrue(state.controlsVisible, "past the five seconds of a touch screen")
+        advance(1.milliseconds)
+        assertFalse(state.controlsVisible)
+        store.onControlsTimeoutChanged(1.seconds)
+        dispatch(PlayerCommand.ShowControls)
+        advance(4999.milliseconds)
+        assertTrue(state.controlsVisible, "a shorter time never shortens the delay")
         advance(1.milliseconds)
         assertFalse(state.controlsVisible)
     }

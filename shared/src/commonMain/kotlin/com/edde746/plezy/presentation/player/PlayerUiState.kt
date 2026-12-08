@@ -99,6 +99,8 @@ import kotlin.time.TimeMark
  *   menu is open.
  * @param seekSeconds the small seek step in whole seconds (the Small Skip Duration setting): the seek buttons' step,
  *   icon and label, and the system media controls' skip interval.
+ * @param assistiveTechnology an assistive technology that moves through the controls one at a time runs
+ *   ([PlayerStore.onAssistiveTechnologyChanged]): the controls stay up, so the video offers no way to show or hide them.
  */
 data class PlayerUiState(
     val title: String,
@@ -158,6 +160,7 @@ data class PlayerUiState(
     val playbackInfo: PlaybackInfoState? = null,
     val playPauseFocus: Int = 0,
     val seekSeconds: Int = 10,
+    val assistiveTechnology: Boolean = false,
 ) {
     /** The option whose page [menu] is, if it is one: of the options, the audio settings or the fit. */
     val openOption: PlayerOption?
