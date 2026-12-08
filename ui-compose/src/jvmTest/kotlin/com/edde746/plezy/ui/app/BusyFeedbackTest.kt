@@ -33,10 +33,7 @@ import com.edde746.plezy.ui.TestMain
 import com.edde746.plezy.ui.probe.LayoutProbe
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.setMain
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.file.Files
@@ -50,7 +47,7 @@ import kotlin.test.Test
  * any screen, under the phone's bar and beside the rail alike, and the download location's button spins while its
  * folder is picked.
  */
-@OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalTestApi::class)
 class BusyFeedbackTest {
     @BeforeTest
     fun setUp() {
@@ -126,7 +123,7 @@ class BusyFeedbackTest {
 
     /** An app session started on Home in a [width] by [height] window, then [test] with the probes placed and where. */
     private fun ComposeUiTest.session(width: Dp, height: Dp, picker: FolderPicker? = null, test: ComposeUiTest.(AppSession, Map<String, Rect>) -> Unit) {
-        Dispatchers.setMain(EventThreadMain())
+        TestMain.install(EventThreadMain())
         AppBootstrap.local(DatabaseFactory.inMemory(), BuildFlavor.SIDELOADED, "test").use { boot ->
             val directory = Files.createTempDirectory("busy").toString()
             val platform = if (picker != null) TestDesktop(directory, picker) else TestDesktop(directory)

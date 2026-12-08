@@ -33,11 +33,8 @@ import com.edde746.plezy.ui.TestDesktop
 import com.edde746.plezy.ui.TestMain
 import com.edde746.plezy.ui.probe.LayoutProbe
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.MainCoroutineDispatcher
 import kotlinx.coroutines.Runnable
-import kotlinx.coroutines.test.setMain
 import java.awt.EventQueue
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
@@ -55,7 +52,7 @@ import kotlin.test.fail
  * keep their state through it. As on the desktop, the app's session runs on the UI's thread (Main is Swing's event
  * thread, [EventThreadMain]), where the navigation display's screens make their lifecycles.
  */
-@OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalTestApi::class)
 class OfflineSwitchTest {
     @BeforeTest
     fun setUp() {
@@ -100,7 +97,7 @@ class OfflineSwitchTest {
 
     /** An app session started on Home in a [width] by [height] window, then [test] with the probes placed and where. */
     private fun ComposeUiTest.session(width: Dp, height: Dp, test: ComposeUiTest.(AppSession, Map<String, Rect>) -> Unit) {
-        Dispatchers.setMain(EventThreadMain())
+        TestMain.install(EventThreadMain())
         AppBootstrap.local(DatabaseFactory.inMemory(), BuildFlavor.SIDELOADED, "test").use { boot ->
             val platform = TestDesktop(Files.createTempDirectory("offline").toString())
             val app = runOnUiThread { AppSession(boot.graph, platform, TopLevelDestination.HOME) }
