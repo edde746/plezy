@@ -1,11 +1,14 @@
 package com.edde746.plezy.servers
 
 import com.edde746.plezy.backend.MediaBackend
+import com.edde746.plezy.backend.ServerUnavailableException
+import com.edde746.plezy.backend.localizedErrorReason
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.SpecialsOrdering
+import com.edde746.plezy.strings.T
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -186,7 +189,8 @@ class WatchActionsTest {
     @Test
     fun removingFromContinueWatchingNeedsAClientAndLeavesWatchStateAlone() = runTest {
         val actions = actions()
-        assertFailsWith<IllegalStateException> { actions.removeFromContinueWatching(movie) }
+        val unavailable = assertFailsWith<ServerUnavailableException> { actions.removeFromContinueWatching(movie) }
+        assertEquals(T.errors.reasonUnreachable, localizedErrorReason(unavailable))
 
         val client = RecordingBackend("srv", BackendKind.PLEX)
         client.removeFromContinueWatchingHandler = {}

@@ -956,6 +956,25 @@ class ProfileDetailStoreTest {
     }
 
     @Test
+    fun `a connection removal that fails says so and keeps the connection`() = profileTest { h ->
+        h.services.start()
+        val kids = h.services.createLocalProfile("Kids")
+        val jf = jellyfin("user-b", "jf-b")
+        h.store(jf)
+        h.bindings.upsert(ProfileConnection(kids.id, jf.id, jf.accessToken, jf.userId))
+        val store = detail(h, kids)
+        h.downloads.failure = IllegalStateException("disk full")
+
+        store.remove(jf.id)
+        advanceTimeBy(5_000)
+        store.confirm()
+        advanceTimeBy(5_000)
+
+        assertEquals(T.profiles.removeConnectionFailed(jf.serverName), store.state.value.message)
+        assertEquals(listOf(jf.id), h.bindings.listForProfile(kids.id).map { it.connectionId })
+    }
+
+    @Test
     fun `deleting a local profile asks first then deletes its downloads with it`() = profileTest { h ->
         h.services.start()
         h.services.createLocalProfile("Main")

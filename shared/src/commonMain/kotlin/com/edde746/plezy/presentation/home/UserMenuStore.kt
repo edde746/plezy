@@ -7,6 +7,7 @@ import com.edde746.plezy.presentation.onboarding.AccountsHost
 import com.edde746.plezy.presentation.onboarding.ConfirmUi
 import com.edde746.plezy.presentation.onboarding.PinPrompter
 import com.edde746.plezy.presentation.onboarding.profileSwitchBusy
+import com.edde746.plezy.presentation.onboarding.profileSwitchFailure
 import com.edde746.plezy.profiles.Profile
 import com.edde746.plezy.profiles.ProfileConnectionRegistry
 import com.edde746.plezy.profiles.ProfileRemoval
@@ -142,7 +143,7 @@ class UserMenuStore(
             } finally {
                 switchingTo.value = false
             }
-            if (result == ProfileSwitchResult.FAILED) mutableState.update { it.copy(message = T.errors.failedToSwitchProfile(profile.displayName)) }
+            profileSwitchFailure(result, profile)?.let { message -> mutableState.update { it.copy(message = message) } }
         }
     }
 
@@ -160,7 +161,15 @@ class UserMenuStore(
         if (mutableState.value.confirm == null) return
         mutableState.update { it.copy(confirm = null) }
         scope.launch {
-            removal.logOutAll()
+            try {
+                removal.logOutAll()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, e) { "Logging out failed" }
+                mutableState.update { it.copy(message = T.errors.failedToLogOut) }
+                return@launch
+            }
             host.signedOut()
         }
     }

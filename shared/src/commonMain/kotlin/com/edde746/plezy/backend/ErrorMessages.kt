@@ -35,6 +35,7 @@ fun localizedLoadErrorText(error: Throwable, context: String): String {
 fun localizedErrorReason(error: Throwable): String {
     if (error is PlaybackException) return error.message.orEmpty()
     if (error is MediaServerException) error.display?.takeIf { it.isNotEmpty() }?.let { return it }
+    if (error is ServerUnavailableException) return T.errors.reasonUnreachable
     if (error is MediaServerHttpException) {
         when (error.type) {
             MediaServerHttpErrorType.CONNECTION_TIMEOUT, MediaServerHttpErrorType.RECEIVE_TIMEOUT -> return T.errors.reasonTimedOut

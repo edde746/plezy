@@ -1,10 +1,10 @@
 package com.edde746.plezy.servers
 
 import com.edde746.plezy.backend.MediaBackend
+import com.edde746.plezy.backend.ServerUnavailableException
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.ServerId
-import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -92,9 +92,9 @@ class WatchActions(
         if (watched) client.markWatched(item) else client.markUnwatched(item)
     }
 
-    /** Removes [item] from Continue Watching, watch state untouched. Throws when no client is bound for its server. */
+    /** Removes [item] from Continue Watching, watch state untouched. Throws [ServerUnavailableException] when no client is bound for its server. */
     suspend fun removeFromContinueWatching(item: MediaItem) {
-        val client = ServerId.tryParse(item.serverId)?.let(clients::client) ?: throw IllegalStateException(T.errors.noClientAvailable)
+        val client = ServerId.tryParse(item.serverId)?.let(clients::client) ?: throw ServerUnavailableException(item.serverId)
         client.removeFromContinueWatching(item)
         notifier.notifyRemovedFromContinueWatching(item)
     }

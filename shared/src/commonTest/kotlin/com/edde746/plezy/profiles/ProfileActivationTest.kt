@@ -172,6 +172,22 @@ class ProfileActivationTest {
     }
 
     @Test
+    fun aHomeUserWhoseAccountPlexTvRefusesAsksToSignInAgain() = profileTest { h ->
+        h.plexTv = { plexTvAnswer(it) }
+        h.store(plexAccount())
+        h.cacheHomeUsers("plex.account", user)
+        h.data.profiles.upsert(local("local-a"))
+        h.identity.setActiveProfileId("local-a")
+        assertTrue(h.startAndSettle())
+        h.pins = mutableListOf("1234")
+
+        assertEquals(ProfileSwitchResult.SIGN_IN_REJECTED, h.services.switchProfile(h.profile(homeId), h.pinPrompt))
+
+        assertEquals("local-a", h.services.active.value?.id)
+        assertEquals(1, h.requestsTo("/switch").size)
+    }
+
+    @Test
     fun anOfflineProfileOwningDownloadsStaysActive() = profileTest { h ->
         h.twoLocals(HealthStatus.OFFLINE)
         h.data.downloadLibrary.addDownloadOwner("local-b", "jf-machine:item-1")
