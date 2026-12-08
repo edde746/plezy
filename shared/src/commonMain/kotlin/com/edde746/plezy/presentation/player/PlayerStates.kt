@@ -311,25 +311,20 @@ internal object PlayerStates {
     )
 
     /**
-     * The error card for [failure]: Retry (its primary button, focused and filled on every UI) and Close. The server's
-     * limit (HTTP 500) says so, and where the session can play the file transcoded its primary button tries that
-     * ([PlayerCommand.ForceTranscode]) instead of Retry.
+     * The error card for [failure]: Retry (its primary button, focused and filled on every UI) and Close. Where the
+     * session can play the item transcoded ([PlaybackFailure.transcodeOffered]: a direct play the server refused or the
+     * player couldn't decode) its primary button tries that ([PlayerCommand.ForceTranscode]) instead of Retry, which
+     * would only repeat the failure. The server's limit (HTTP 500) says so in its title.
      */
     fun error(failure: PlaybackFailure): ErrorState {
-        val close = ErrorButton(ErrorAction.CLOSE, T.player.error.close, PlayerCommand.Close, primary = false)
-        if (failure is PlaybackFailure.ServerLimit) {
-            val first = if (failure.transcodeOffered) {
-                ErrorButton(ErrorAction.TRANSCODE, T.messages.serverLimitTranscode, PlayerCommand.ForceTranscode, primary = true)
-            } else {
-                ErrorButton(ErrorAction.RETRY, T.player.error.retry, PlayerCommand.Retry, primary = true)
-            }
-            return ErrorState(T.messages.serverLimitTitle, failure.displayText, listOf(first, close))
+        val first = if (failure.transcodeOffered) {
+            ErrorButton(ErrorAction.TRANSCODE, T.messages.serverLimitTranscode, PlayerCommand.ForceTranscode, primary = true)
+        } else {
+            ErrorButton(ErrorAction.RETRY, T.player.error.retry, PlayerCommand.Retry, primary = true)
         }
-        return ErrorState(
-            title = T.player.error.title,
-            message = failure.displayText,
-            buttons = listOf(ErrorButton(ErrorAction.RETRY, T.player.error.retry, PlayerCommand.Retry, primary = true), close),
-        )
+        val close = ErrorButton(ErrorAction.CLOSE, T.player.error.close, PlayerCommand.Close, primary = false)
+        val title = if (failure is PlaybackFailure.ServerLimit) T.messages.serverLimitTitle else T.player.error.title
+        return ErrorState(title, failure.displayText, listOf(first, close))
     }
 
     /**

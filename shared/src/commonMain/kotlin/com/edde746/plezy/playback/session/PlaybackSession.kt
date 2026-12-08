@@ -1,6 +1,7 @@
 package com.edde746.plezy.playback.session
 
 import com.edde746.plezy.backend.AudioTrackPreference
+import com.edde746.plezy.backend.HealthStatus
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.PlaybackException
 import com.edde746.plezy.backend.PlaybackFailureReason
@@ -88,6 +89,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -139,7 +141,10 @@ import kotlin.time.Duration.Companion.seconds
  *   it was on the way back ([restoreAfterBackground]).
  * - Failures follow [resolvePlaybackFailureAction]: HTTP statuses the engine logged (403, 404, 500) latch per open, a
  *   503 open ends after [Http503Watchdog.PATIENCE], an open that stops progressing after [OpenOutcome.DEADLINE]; the
- *   first fatal one latches until the next open ([retry], a reload).
+ *   first fatal one latches until the next open ([retry], a reload). A direct play the server refused (HTTP 500) or the
+ *   player couldn't read or decode offers the item transcoded once ([offersTranscode], [forceTranscode]).
+ * - A server stream that starts waiting for data while it plays asks its server once whether it answers, and tells a
+ *   lost connection when it doesn't ([followStall]).
  *
  * [leave] leaves the player (pops its route, which closes the session): how a stop from outside the player leaves it
  * ([VideoSessions.stopVideoAndExit]).
@@ -264,7 +269,10 @@ class PlaybackSession(
     /** Subtitle shortcut presses not applied yet ([cycleSourceSubtitles]), and the loop applying them. */
     private var pendingSubtitleCycles = 0
     private var subtitleCycleDrain: Job? = null
-    private var serverLimitFallbackUsed = false
+    private var transcodeFallbackUsed = false
+
+    /** The server's probe of the stream waiting for data ([followStall]); null while it doesn't wait. */
+    private var stallProbe: Job? = null
     private var fatal = false
     private var registered = false
     private var queueJoined = false
@@ -314,7 +322,7 @@ class PlaybackSession(
     private fun start(request: PlayRequest.Item, prepare: suspend () -> Prepared) {
         check(!closed) { "the session is closed" }
         this.request = request
-        serverLimitFallbackUsed = false
+        transcodeFallbackUsed = false
         workingTarget = null
         mutablePlayingKey.value = request.globalKey
         val item = request.item
@@ -407,7 +415,7 @@ class PlaybackSession(
         if (!sameItem) {
             eofRecovery.resetBudget()
             adjacency = AdjacentEpisodes.UNAVAILABLE
-            serverLimitFallbackUsed = false
+            transcodeFallbackUsed = false
         }
         if (result.fallbackReason != null && !target.quality.isOriginal) showNotice(T.videoControls.transcodeUnavailableFallback)
         if (!context.usesLocalMedia && request?.offline != true) scope.launch { env.history.recordPlayback(context.item) }
@@ -434,6 +442,7 @@ class PlaybackSession(
 
         val newFile = EngineFile(playing, partStart, startAt)
         file?.cancelSidecarFetches()
+        endStall()
         file = newFile
         fatal = false
         firstFrame.resetUiForOpen()
@@ -610,6 +619,7 @@ class PlaybackSession(
         if (!file.rendered) onFirstFrame(file, state)
         followPosition(file, state)
         followPlaying(file, state)
+        followStall(file, state)
         if (state.eof) onEnd(file, state)
         followServerStop()
     }
@@ -803,7 +813,7 @@ class PlaybackSession(
             shown.kind == EngineErrorKind.AUDIO_OUTPUT -> FailureCause.AUDIO_OUTPUT
             shown.httpStatus == 500 -> FailureCause.SERVER_HTTP_500
             shown.httpStatus == 404 -> FailureCause.SERVER_HTTP_404
-            shown.kind == EngineErrorKind.DECODE && !file.rendered -> FailureCause.STREAM_INIT
+            (shown.kind == EngineErrorKind.DECODE || shown.kind == EngineErrorKind.FORMAT) && !file.rendered -> FailureCause.STREAM_INIT
             else -> null
         }
         decide(file, cause, shown)
@@ -820,19 +830,18 @@ class PlaybackSession(
     private fun decide(file: EngineFile, cause: FailureCause?, error: EngineError) {
         if (fatal || this.file !== file) return
         val playing = file.playing
+        val transcodeOffered = offersTranscode(
+            live = false,
+            capabilities = playing.backend?.capabilities,
+            directPlay = !playing.context.usesLocalMedia && !playing.result.isTranscoding,
+            fallbackAlreadyUsed = transcodeFallbackUsed || playing.target.forceTranscode,
+        )
         val failure = when (resolvePlaybackFailureAction(cause, file.latchedStatuses.toSet() + listOfNotNull(error.httpStatus?.takeIf { it == 403 }), live = false)) {
             PlaybackFailureAction.PLAYBACK_NOT_ALLOWED -> PlaybackFailure.Server(PlaybackFailureReason.PLAYBACK_NOT_ALLOWED, T.messages.playbackNotAllowedBody)
-            PlaybackFailureAction.SERVER_LIMIT -> PlaybackFailure.ServerLimit(
-                offersServerLimitTranscode(
-                    live = false,
-                    plexBacked = playing.item.backend == BackendKind.PLEX,
-                    serverSupportsTranscoding = playing.backend?.capabilities?.videoTranscoding == true,
-                    requestedPreset = playing.target.quality,
-                    fallbackAlreadyUsed = serverLimitFallbackUsed || playing.target.forceTranscode,
-                ),
-            )
+            PlaybackFailureAction.SERVER_LIMIT -> PlaybackFailure.ServerLimit(transcodeOffered)
             PlaybackFailureAction.MEDIA_UNREADABLE -> PlaybackFailure.Server(PlaybackFailureReason.NO_PLAYABLE_SOURCE, T.messages.mediaUnreadableBody)
             PlaybackFailureAction.SERVER_BUSY -> PlaybackFailure.Server(PlaybackFailureReason.SERVER_UNAVAILABLE, T.messages.serverBusyBody)
+            PlaybackFailureAction.UNPLAYABLE -> PlaybackFailure.Engine(error, transcodeOffered)
             else -> PlaybackFailure.Engine(error)
         }
         fail(failure)
@@ -842,6 +851,7 @@ class PlaybackSession(
     private fun fail(failure: PlaybackFailure) {
         fatal = true
         watchdog.disarm()
+        endStall()
         file?.outcome?.abort("failed")
         firstFrame.forceUiReadyOnFailure()
         output.setPaused(true)
@@ -1147,13 +1157,18 @@ class PlaybackSession(
 
     override fun forceTranscode() {
         val playing = current ?: return
-        val failure = mutableInfo.value.failure as? PlaybackFailure.ServerLimit ?: return
+        val failure = mutableInfo.value.failure ?: return
         if (closed || !failure.transcodeOffered) return
-        serverLimitFallbackUsed = true
+        transcodeFallbackUsed = true
         file?.latchedStatuses?.clear()
         updateInfo { it.copy(failure = null, resolving = true) }
-        // A transcode that can't even start shows the server's limit again, without the offer it used.
-        reload(playing.target.copy(forceTranscode = true, autoStart = true), "server limit transcode", restoreFailure = PlaybackFailure.ServerLimit(transcodeOffered = false))
+        // A transcode that can't even start shows the failure again, without the offer it used.
+        val restore = when (failure) {
+            is PlaybackFailure.Engine -> failure.copy(transcodeOffered = false)
+            is PlaybackFailure.ServerLimit -> failure.copy(transcodeOffered = false)
+            is PlaybackFailure.Server -> failure
+        }
+        reload(playing.target.copy(forceTranscode = true, autoStart = true), "transcode fallback", restoreFailure = restore)
     }
 
     override suspend fun searchSubtitles(language: String, title: String?): List<SubtitleSearchHit> {
@@ -1700,6 +1715,31 @@ class PlaybackSession(
                 }
             }
         }
+    }
+
+    /**
+     * A server stream that starts waiting for data ([EngineState.buffering]) while its file plays asks its server once
+     * whether it still answers ([MediaBackend.checkHealth]): one that doesn't shows the wait as a lost connection
+     * ([SessionInfo.connectionLost]) until the stream plays again. The stream's own reconnects bring it back
+     * ([com.edde746.plezy.playback.mpv.MpvLoad]); the app's servers are left as they are, so a blip never takes the app
+     * offline under the player.
+     */
+    private fun followStall(file: EngineFile, state: EngineState) {
+        val backend = file.playing.backend?.takeUnless { file.playing.context.usesLocalMedia }
+        if (!state.buffering || backend == null) return endStall()
+        if (stallProbe != null) return
+        stallProbe = scope.launch {
+            val lost = backend.checkHealth(reportUnreachable = false) == HealthStatus.OFFLINE
+            ensureActive()
+            if (lost) updateInfo { it.copy(connectionLost = true) }
+        }
+    }
+
+    /** The stream plays again (or its file is gone): no probe, no lost connection. */
+    private fun endStall() {
+        stallProbe?.cancel()
+        stallProbe = null
+        if (mutableInfo.value.connectionLost) updateInfo { it.copy(connectionLost = false) }
     }
 
     private suspend fun applySpeed(item: MediaItem) {

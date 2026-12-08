@@ -131,8 +131,12 @@ interface MediaBackend {
     /** A fresh library-change channel the caller owns, or null when the backend has none. */
     fun createLibraryEventChannel(): LibraryEventChannel? = null
 
-    /** An auth-required lightweight probe. Never throws: 401 → AUTH_ERROR, 403 → ACCESS_DENIED, else failures OFFLINE. */
-    suspend fun checkHealth(): HealthStatus
+    /**
+     * An auth-required lightweight probe. Never throws: 401 → AUTH_ERROR, 403 → ACCESS_DENIED, else failures OFFLINE.
+     * [reportUnreachable] false: a failure leaves the app's server state as it is (the endpoints' exhaustion isn't
+     * reported), for a probe whose answer only its caller acts on.
+     */
+    suspend fun checkHealth(reportUnreachable: Boolean = true): HealthStatus
 
     /** The server's own unique id; null when the probe fails. */
     suspend fun getMachineIdentifier(): String?

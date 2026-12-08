@@ -165,10 +165,15 @@ class JellyfinClient(
      * Auth-required current-user probe: a revoked token shows on the next sweep. 401 is an auth error, 403 a refused
      * account (remote access denied, parental schedule). A changed admin flag or avatar tag updates the connection.
      */
-    override suspend fun checkHealth(): HealthStatus = core.onRequests {
+    override suspend fun checkHealth(reportUnreachable: Boolean): HealthStatus = core.onRequests {
         try {
             // A dead pooled socket times out once; the retry opens a fresh one.
-            val response = core.transport.get(core.paths.currentUser, timeout = MediaServerTimeouts.JELLYFIN_PROBE, retryTimeoutInPlace = true)
+            val response = core.transport.get(
+                core.paths.currentUser,
+                timeout = MediaServerTimeouts.JELLYFIN_PROBE,
+                retryTimeoutInPlace = true,
+                reportExhaustion = reportUnreachable,
+            )
             if (response.statusCode !in 200..299) return@onRequests refusalHealth(response.statusCode) ?: HealthStatus.OFFLINE
             (response.data as? JsonObject)?.let { refreshUser(it) }
             return@onRequests HealthStatus.ONLINE

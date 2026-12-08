@@ -490,6 +490,17 @@ class FailoverHttpClientTest {
     }
 
     @Test
+    fun aGetThatDoesntReportLeavesTheExhaustedCallbackAloneAndAnOrdinaryOneStillCallsIt() = runTest {
+        val h = harness(listOf(PRIMARY)) { timeout() }
+
+        assertFailsWith<MediaServerHttpException> { h.client.get("/path", reportExhaustion = false) }
+        assertEquals(0, h.exhausted)
+
+        assertFailsWith<MediaServerHttpException> { h.client.get("/path") }
+        assertEquals(1, h.exhausted)
+    }
+
+    @Test
     fun noEndpointsDisablesFailoverAndTheExhaustedCallback() = runTest {
         val h = harness(emptyList()) { timeout() }
 

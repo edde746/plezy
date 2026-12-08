@@ -2459,6 +2459,7 @@
   "player": {
     "nowPlaying": "Now playing",
     "buffering": "Buffering…",
+    "connectionLost": "Lost connection to the server. Retrying…",
     "position": "${position} / ${duration}",
     "timeline": "Playback position",
     "play": "Play",

@@ -1,5 +1,6 @@
 package com.edde746.plezy.playback.session
 
+import com.edde746.plezy.backend.HealthStatus
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
@@ -713,7 +714,7 @@ class PlaybackSessionTest {
     }
 
     @Test
-    fun aCappedPresetOrAJellyfinServerGetsNoTranscodeOffer() = runTest {
+    fun aCappedPresetGetsNoTranscodeOfferAndAJellyfinServerDoes() = runTest {
         with(rig()) {
             play(movie()) { it.copy(qualityPreset = TranscodeQualityPreset.P720_3MBPS) }
             engine.fail("loading failed", httpStatus = 500, kind = EngineErrorKind.OPEN)
@@ -724,7 +725,10 @@ class PlaybackSessionTest {
             play(movie(backend = BackendKind.JELLYFIN))
             engine.fail("loading failed", httpStatus = 500, kind = EngineErrorKind.OPEN)
             idle()
-            assertEquals(PlaybackFailure.ServerLimit(transcodeOffered = false), session.info.value.failure)
+            assertEquals(PlaybackFailure.ServerLimit(transcodeOffered = true), session.info.value.failure)
+            session.forceTranscode()
+            idle()
+            assertTrue(backend.initializations.last().forceTranscode)
         }
     }
 
@@ -741,6 +745,56 @@ class PlaybackSessionTest {
             engine.report { it.copy(positionSeconds = 90.0, eof = true, transportFault = true) }
             idle()
             assertTrue(backend.initializations.last().forceTranscode, "the recovery reload stays transcoded")
+        }
+    }
+
+    @Test
+    fun aDirectPlayThePlayerCantDecodeOffersOneTranscodeAndAFailedTranscodeNoMore() = runTest {
+        with(rig()) {
+            play(movie())
+            engine.fail("no video or audio to play", kind = EngineErrorKind.DECODE)
+            idle()
+            assertEquals(true, assertIs<PlaybackFailure.Engine>(session.info.value.failure).transcodeOffered)
+
+            session.forceTranscode()
+            idle()
+            val reopen = backend.initializations.last()
+            assertTrue(reopen.forceTranscode, "the file isn't asked for as it is again")
+            assertEquals(TranscodeQualityPreset.ORIGINAL, reopen.qualityPreset, "no cap of ours")
+            assertEquals("https://srv/m1/transcode/ORIGINAL", engine.loads.last().url)
+            assertNull(session.info.value.failure)
+
+            engine.fail("no video or audio to play", kind = EngineErrorKind.DECODE)
+            idle()
+            assertEquals(false, assertIs<PlaybackFailure.Engine>(session.info.value.failure).transcodeOffered)
+            session.forceTranscode()
+            idle()
+            assertEquals(2, engine.loads.size, "nothing more opens")
+        }
+    }
+
+    @Test
+    fun anUnreadableFormatOffersATranscodeButAFailureAfterTheFirstFrameOrOnAServerThatCantForceOneDoesNot() = runTest {
+        with(rig()) {
+            play(movie())
+            engine.fail("failed to recognize file format", kind = EngineErrorKind.FORMAT)
+            idle()
+            assertEquals(true, session.info.value.failure?.transcodeOffered)
+        }
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(30.0)
+            engine.fail("video decoding stalled", kind = EngineErrorKind.DECODE)
+            idle()
+            assertEquals(false, session.info.value.failure?.transcodeOffered)
+        }
+        with(rig()) {
+            backend.capabilities = backend.capabilities.copy(forcedTranscode = false)
+            play(movie())
+            engine.fail("failed to recognize file format", kind = EngineErrorKind.FORMAT)
+            idle()
+            assertEquals(false, session.info.value.failure?.transcodeOffered)
         }
     }
 
@@ -842,6 +896,42 @@ class PlaybackSessionTest {
             idle()
             assertEquals(100.0, engine.state.positionSeconds)
             assertEquals(2, engine.state.playbackRestarts, "a seek in place")
+        }
+    }
+
+    @Test
+    fun aStreamWaitingOnAServerThatDoesntAnswerSaysSoUntilItPlaysAgain() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(100.0)
+            backend.health = { HealthStatus.OFFLINE }
+            engine.report { it.copy(buffering = true) }
+            runCurrent()
+            assertTrue(session.info.value.connectionLost)
+            assertEquals(listOf(false), backend.healthReports, "one probe, which leaves the app's server state alone")
+
+            elapse(120.seconds)
+            assertEquals(1, backend.calls.count { it == "checkHealth" }, "asked once per wait")
+            engine.report { it.copy(buffering = false, positionSeconds = 100.5) }
+            runCurrent()
+            assertFalse(session.info.value.connectionLost)
+        }
+    }
+
+    @Test
+    fun aStreamWaitingOnAServerThatAnswersStaysAPlainWait() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(100.0)
+            engine.report { it.copy(buffering = true) }
+            runCurrent()
+            engine.report { it.copy(positionSeconds = 100.5) }
+            elapse(60.seconds)
+            assertFalse(session.info.value.connectionLost)
+            assertEquals(1, backend.calls.count { it == "checkHealth" }, "asked once per wait")
+            assertEquals(1, engine.state.playbackRestarts, "nothing reopens")
         }
     }
 

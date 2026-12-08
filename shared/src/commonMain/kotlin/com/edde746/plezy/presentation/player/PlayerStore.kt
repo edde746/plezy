@@ -1431,7 +1431,7 @@ class PlayerStore(
                 session.selectSourceTrack(command.kind, command.id)
                 if (menu == PlayerMenu.TRACKS || menu == PlayerMenu.AUDIO) menu = null
             }
-            PlayerCommand.ForceTranscode -> if ((info.failure as? PlaybackFailure.ServerLimit)?.transcodeOffered == true) {
+            PlayerCommand.ForceTranscode -> if (info.failure?.transcodeOffered == true) {
                 update { session.forceTranscode() }
             }
             is PlayerCommand.PlayQueueItem -> update {
@@ -2282,7 +2282,8 @@ class PlayerStore(
 
     /**
      * What [chrome] goes by, from the state: its holds (picture in picture, the content strip, a menu, the sleep
-     * timer's question, a failure or an assistive technology, a scrub), the play state, the first frame and the delay.
+     * timer's question, a failure, a lost connection (its Close in reach) or an assistive technology, a scrub), the play
+     * state, the first frame and the delay.
      * With a remote or arrow keys the content strip holds nothing: it goes with the controls after [STRIP_HIDE_DELAY],
      * each key starting that over, as the controls do after theirs.
      * A pause, from here or elsewhere (a media key, the sleep timer, a room, a cast sender), shows the controls, which
@@ -2295,7 +2296,8 @@ class PlayerStore(
         holdIf(ChromeHold.CONTENT_STRIP, strip && !directional())
         holdIf(
             ChromeHold.PROMPT_INTERACTION,
-            menu != null && menu != PlayerMenu.CONTENT_STRIP || sleep.asking != null || info.failure != null || assistiveTechnology,
+            menu != null && menu != PlayerMenu.CONTENT_STRIP || sleep.asking != null || info.failure != null || info.connectionLost ||
+                assistiveTechnology,
         )
         holdIf(ChromeHold.SCRUB, scrubber.active)
         val delay = when {
@@ -2996,7 +2998,7 @@ class PlayerStore(
             loadingText = when (status) {
                 PlaybackStatus.RESOLVING -> T.player.resolving
                 PlaybackStatus.OPENING -> T.player.opening
-                PlaybackStatus.BUFFERING -> T.player.buffering
+                PlaybackStatus.BUFFERING -> if (info.connectionLost) T.player.connectionLost else T.player.buffering
                 else -> null
             },
             paused = isPaused,

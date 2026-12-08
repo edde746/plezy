@@ -9,6 +9,11 @@ data class ServerCapabilities(
     val liveTv: Boolean = false,
     val liveTvDvr: Boolean = false,
     val videoTranscoding: Boolean = true,
+    /**
+     * A playback asked for with direct play withheld ([com.edde746.plezy.backend.PlaybackInitializationOptions.forceTranscode])
+     * comes back transcoded, at Original too: what a file direct play failed on is offered as.
+     */
+    val forcedTranscode: Boolean = false,
     /** The server transcodes a download to a smaller quality ([com.edde746.plezy.backend.DownloadTranscoding]). */
     val downloadTranscoding: Boolean = false,
     /** Curated global home hubs; without them home is built from per-library hubs. */
@@ -31,6 +36,7 @@ data class ServerCapabilities(
         val PLEX = ServerCapabilities(
             liveTv = true,
             liveTvDvr = true,
+            forcedTranscode = true,
             richHubs = true,
             numericUserRating = true,
             continueWatchingRemoval = true,
@@ -45,6 +51,7 @@ data class ServerCapabilities(
         val JELLYFIN = ServerCapabilities(
             liveTv = true,
             liveTvDvr = true,
+            forcedTranscode = true,
             userFavorites = true,
             richMetadataEdit = true,
             scrubThumbnails = true,
