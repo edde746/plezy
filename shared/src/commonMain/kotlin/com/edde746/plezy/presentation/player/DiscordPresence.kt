@@ -323,8 +323,10 @@ class DiscordPresence internal constructor(
     private val sent = ArrayDeque<TimeMark>()
 
     init {
-        // The item's hosted poster: none while it uploads, so the card goes up at once and gains its image after.
-        val hostedPoster = nowPlaying.map { it?.item }.distinctUntilChanged().transformLatest { item ->
+        // The item's hosted poster, asked for only while presence is on: none while it uploads, so the card goes up at
+        // once and gains its image after. Turning presence off cancels an upload under way.
+        val items = nowPlaying.map { it?.item }.distinctUntilChanged()
+        val hostedPoster = combine(items, enabled) { playing, on -> playing.takeIf { on } }.distinctUntilChanged().transformLatest { item ->
             emit(null)
             if (item != null) emit(poster(item))
         }

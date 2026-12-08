@@ -313,6 +313,57 @@ class DiscordPresenceTest {
         assertEquals(count, host.published.size, "the stopped item's late poster publishes nothing")
     }
 
+    @Test
+    fun noPosterIsUploadedWhilePresenceIsOff() = runTest {
+        val asked = mutableListOf<String>()
+        val enabled = MutableStateFlow(false)
+        val presence = posterPresence(enabled, asked) { CompletableDeferred<String?>().await() }
+        runCurrent()
+        assertEquals(emptyList(), asked, "presence off: no upload")
+
+        enabled.value = true
+        runCurrent()
+        assertEquals(listOf("1"), asked)
+        enabled.value = false
+        runCurrent()
+        presence.release()
+    }
+
+    @Test
+    fun turningPresenceOnUploadsThePlayingItemsPoster() = runTest {
+        val asked = mutableListOf<String>()
+        val enabled = MutableStateFlow(false)
+        val host = RecordingHost()
+        val presence = posterPresence(enabled, asked, host) { "https://ice.plezy.app/posters/heat.jpg" }
+        runCurrent()
+        enabled.value = true
+        runCurrent()
+        assertEquals(listOf("1"), asked)
+        assertEquals("https://ice.plezy.app/posters/heat.jpg", host.published.last()?.imageUrl)
+        presence.release()
+    }
+
+    private fun TestScope.posterPresence(
+        enabled: MutableStateFlow<Boolean>,
+        asked: MutableList<String>,
+        host: RecordingHost = RecordingHost(),
+        upload: suspend () -> String?,
+    ): DiscordPresence {
+        val item = MediaItem(id = "1", backend = BackendKind.PLEX, kind = MediaKind.MOVIE, title = "Heat", serverId = "srv")
+        val playing = NowPlaying(
+            title = "Heat", subtitle = null, artworkUrl = null, durationSeconds = 600.0, positionSeconds = 10.0,
+            rate = 1.0, status = NowPlayingStatus.PLAYING, canSeek = true, canSkipNext = false, canSkipPrevious = false,
+            live = false, item = item,
+        )
+        val clock = object : Clock {
+            override fun now() = Instant.fromEpochMilliseconds(START_MILLIS + currentTime)
+        }
+        return DiscordPresence(MutableStateFlow(playing), enabled, host, backgroundScope, clock, testScheduler.timeSource) {
+            asked += it.id
+            upload()
+        }
+    }
+
     private fun JsonObject.obj(key: String) = getValue(key).jsonObject
 
     private fun JsonObject.text(key: String) = getValue(key).jsonPrimitive.content
