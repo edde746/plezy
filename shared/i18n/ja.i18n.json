@@ -726,6 +726,7 @@
     "deleteShowConfirm": "番組を削除",
     "deleteMovieConfirm": "映画を削除",
     "deleteAnyway": "それでも削除",
+    "stillWorking": "直前の操作を処理中です。しばらくしてからもう一度お試しください。",
     "confirmDeleteTarget": "サーバーから「${title}」を完全に削除しますか？",
     "deleteMultipleWarning": "すべてのエピソードとそのファイルが含まれます。",
     "deleteEpisodeCountWarning": {

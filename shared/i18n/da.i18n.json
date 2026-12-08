@@ -726,6 +726,7 @@
     "deleteShowConfirm": "Slet TV-serie",
     "deleteMovieConfirm": "Slet film",
     "deleteAnyway": "Slet alligevel",
+    "stillWorking": "Arbejder stadig på den sidste handling. Prøv igen om et øjeblik.",
     "confirmDeleteTarget": "Slet ${title} permanent fra din server?",
     "deleteMultipleWarning": "Dette inkluderer alle episoder og deres filer.",
     "deleteEpisodeCountWarning": {

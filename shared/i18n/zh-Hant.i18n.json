@@ -726,6 +726,7 @@
     "deleteShowConfirm": "刪除影集",
     "deleteMovieConfirm": "刪除電影",
     "deleteAnyway": "仍要刪除",
+    "stillWorking": "上一個操作仍在處理中，請稍後再試。",
     "confirmDeleteTarget": "確定要從您的伺服器永久刪除「${title}」嗎？",
     "deleteMultipleWarning": "這將會刪除所有單集及其檔案。",
     "deleteEpisodeCountWarning": {

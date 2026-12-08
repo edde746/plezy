@@ -726,6 +726,7 @@
     "deleteShowConfirm": "Serie verwijderen",
     "deleteMovieConfirm": "Film verwijderen",
     "deleteAnyway": "Toch verwijderen",
+    "stillWorking": "De laatste actie is nog bezig. Probeer het zo meteen opnieuw.",
     "confirmDeleteTarget": "${title} definitief van je server verwijderen?",
     "deleteMultipleWarning": "Dit omvat alle afleveringen en hun bestanden.",
     "deleteEpisodeCountWarning": {

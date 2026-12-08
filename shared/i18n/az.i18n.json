@@ -726,6 +726,7 @@
     "deleteShowConfirm": "Serialı sil",
     "deleteMovieConfirm": "Kinonu sil",
     "deleteAnyway": "Yenə də sil",
+    "stillWorking": "Son əməliyyat hələ davam edir. Bir azdan yenidən cəhd edin.",
     "confirmDeleteTarget": "${title} serverinizdən birdəfəlik silinsin?",
     "deleteMultipleWarning": "Bu bütün seriyaları və faylları əhatə edir.",
     "deleteEpisodeCountWarning": {

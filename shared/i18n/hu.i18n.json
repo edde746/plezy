@@ -726,6 +726,7 @@
     "deleteShowConfirm": "Sorozat törlése",
     "deleteMovieConfirm": "Film törlése",
     "deleteAnyway": "Törlés mindenképp",
+    "stillWorking": "Az utolsó művelet még folyamatban van. Próbáld újra egy pillanat múlva.",
     "confirmDeleteTarget": "Véglegesen töröljük a(z) ${title} elemet a szerverről?",
     "deleteMultipleWarning": "Ez magában foglalja az összes epizódot és azok fájljait.",
     "deleteEpisodeCountWarning": {

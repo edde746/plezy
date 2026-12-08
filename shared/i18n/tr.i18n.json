@@ -726,6 +726,7 @@
     "deleteShowConfirm": "Diziyi Sil",
     "deleteMovieConfirm": "Filmi Sil",
     "deleteAnyway": "Yine de Sil",
+    "stillWorking": "Son işlem hâlâ sürüyor. Birazdan tekrar deneyin.",
     "confirmDeleteTarget": "${title} sunucunuzdan kalıcı olarak silinsin mi?",
     "deleteMultipleWarning": "Bu işlem tüm bölümleri ve dosyalarını içerir.",
     "deleteEpisodeCountWarning": {

@@ -726,6 +726,7 @@
     "deleteShowConfirm": "Smazat seriál",
     "deleteMovieConfirm": "Smazat film",
     "deleteAnyway": "Přesto smazat",
+    "stillWorking": "Poslední akce stále probíhá. Zkuste to za chvíli znovu.",
     "confirmDeleteTarget": "Trvale smazat ${title} z vašeho serveru?",
     "deleteMultipleWarning": "Zahrnuje všechny epizody a jejich soubory.",
     "deleteEpisodeCountWarning": {

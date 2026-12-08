@@ -726,6 +726,7 @@
     "deleteShowConfirm": "Supprimer la série",
     "deleteMovieConfirm": "Supprimer le film",
     "deleteAnyway": "Supprimer quand même",
+    "stillWorking": "La dernière action est toujours en cours. Réessayez dans un instant.",
     "confirmDeleteTarget": "Supprimer définitivement ${title} de votre serveur ?",
     "deleteMultipleWarning": "Cela inclut tous les épisodes et leurs fichiers.",
     "deleteEpisodeCountWarning": {

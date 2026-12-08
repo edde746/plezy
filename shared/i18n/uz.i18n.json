@@ -726,6 +726,7 @@
     "deleteShowConfirm": "Shouni oʻchirish",
     "deleteMovieConfirm": "Filmni oʻchirish",
     "deleteAnyway": "Baribir oʻchirish",
+    "stillWorking": "Oxirgi amal hali bajarilmoqda. Birozdan keyin qayta urinib ko'ring.",
     "confirmDeleteTarget": "${title} serveringizdan butunlay oʻchirilsinmi?",
     "deleteMultipleWarning": "Bu barcha qismlar va fayllarga taʼsir qiladi.",
     "deleteEpisodeCountWarning": {

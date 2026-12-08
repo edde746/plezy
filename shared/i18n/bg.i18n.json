@@ -726,6 +726,7 @@
     "deleteShowConfirm": "Изтрий сериала",
     "deleteMovieConfirm": "Изтрий филма",
     "deleteAnyway": "Изтрий въпреки това",
+    "stillWorking": "Последното действие все още се изпълнява. Опитайте отново след малко.",
     "confirmDeleteTarget": "Завинаги да изтрия ли ${title} от сървъра ви?",
     "deleteMultipleWarning": "Това включва всички епизоди и техните файлове.",
     "deleteEpisodeCountWarning": {

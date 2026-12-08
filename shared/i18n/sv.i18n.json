@@ -726,6 +726,7 @@
     "deleteShowConfirm": "Ta bort serie",
     "deleteMovieConfirm": "Ta bort film",
     "deleteAnyway": "Ta bort ändå",
+    "stillWorking": "Den senaste åtgärden pågår fortfarande. Försök igen om en stund.",
     "confirmDeleteTarget": "Ta bort ${title} permanent från servern?",
     "deleteMultipleWarning": "Detta omfattar alla avsnitt och deras filer.",
     "deleteEpisodeCountWarning": {

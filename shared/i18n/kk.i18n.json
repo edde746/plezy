@@ -726,6 +726,7 @@
     "deleteShowConfirm": "Сериалды өшіру",
     "deleteMovieConfirm": "Фильмді өшіру",
     "deleteAnyway": "Бәрібір өшіру",
+    "stillWorking": "Соңғы әрекет әлі орындалуда. Біраздан соң қайталап көріңіз.",
     "confirmDeleteTarget": "${title} серверіңізден толық өшірілсін бе?",
     "deleteMultipleWarning": "Бұл барлық бөлімдер мен файлдарға әсер етеді.",
     "deleteEpisodeCountWarning": {
