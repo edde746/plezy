@@ -60,14 +60,16 @@ final class DownloadsTests: PlezyUITestCase {
 
         show("Movies")
         require("downloads.empty", "Movies' empty state")
-        press(require("downloads.grouping", "the grouping menu"))
-        let grouping = option("downloads.grouping")
-        if !grouping.exists(within: 5) { fail("the grouping menu's options") }
+        let tab = require("downloads.tab", "the Downloads tab menu"), grouping = require("downloads.grouping", "the grouping menu")
+        XCTAssertLessThanOrEqual(tab.frame.maxX, grouping.frame.minX + 1, "the tab menu's frame \(tab.frame) ends before the grouping menu's \(grouping.frame)")
+        press(grouping)
+        let groupingOption = option("downloads.grouping")
+        if !groupingOption.exists(within: 5) { fail("the grouping menu's options") }
         // Lets the menu's opening animation finish before the screenshot.
         Thread.sleep(forTimeInterval: 1)
         shot("downloads movies grouping")
         dismissMenu()
-        if !grouping.waitForNonExistence(timeout: 5) { fail("the grouping menu stays open") }
+        if !groupingOption.waitForNonExistence(timeout: 5) { fail("the grouping menu stays open") }
 
         show("Music")
         require("downloads.empty", "Music's empty state")

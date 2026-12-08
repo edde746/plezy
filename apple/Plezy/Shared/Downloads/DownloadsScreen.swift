@@ -101,6 +101,9 @@ struct DownloadsScreen: View {
             options: tabs.map { FilterOption(label: $0.label, selected: $0 == state.selected) },
             id: "downloads.tab"
         ) { store.select(tab: tabs[$0]) }
+        // Made anew as the tab's options come and go: iOS 27.0 kept the whole row's frame as the accessibility frame of
+        // a menu made before the options joined it.
+        .id(store.options[state.selected] != nil && options != nil)
         if let tabOptions = store.options[state.selected], let options = options?.state {
             let groupings = state.selected.groupings
             if groupings.count > 1 {

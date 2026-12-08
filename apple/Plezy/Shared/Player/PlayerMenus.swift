@@ -43,7 +43,9 @@ struct PlayerMenuBar: View {
             if !state.queue.isEmpty {
                 sheetButton(.queue, systemImage: "play.square.stack", label: T.shared.videoControls.queue, id: "player.queue")
             }
-            options
+            // Made anew as the buttons before it come and go: iOS 27.0 kept the whole row's frame as the accessibility
+            // frame of a ⋯ made before the track and chapter buttons joined it.
+            options.id([state.showsAudioMenu, state.showsSubtitleMenu, state.chapters.isEmpty, state.queue.isEmpty])
             #endif
         }
     }

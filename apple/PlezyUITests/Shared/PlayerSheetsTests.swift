@@ -16,6 +16,9 @@ final class PlayerSheetsTests: PlezyUITestCase {
         trackMenu("player.audio", "audio", sync: "Audio Sync")
         trackMenu("player.subtitles", "subtitles", sync: "Subtitle Sync")
         subtitleSearch()
+        #if os(iOS)
+        optionsKeepsItsOwnFrame()
+        #endif
         options()
         #if os(tvOS)
         panel()
@@ -143,7 +146,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
         pickQuality("320p 0.7 Mbps")
         shot("second pick loading")
         if !element("player.loading").waitForNonExistence(timeout: 90) { return fail("the switch never ended") }
-        raiseControls()
+        optionsKeepsItsOwnFrame()
         openOptions()
         open(entry("Version & Quality", "the options menu holds Version & Quality"))
         let picked = entry("320p 0.7 Mbps", "the quality picked last")
@@ -159,12 +162,21 @@ final class PlayerSheetsTests: PlezyUITestCase {
         pick(entry(label, "Version & Quality offers \(label)"))
     }
 
-    /// Taps the options button: `player.more`'s frame spans the top bar's menu buttons on an item with subtitles and
-    /// chapters, the options button last, so its middle is the chapters button.
+    /// Taps the options button.
     private func openOptions() {
         let more = element("player.more")
         guard more.exists(within: 3) else { return fail("no options button") }
-        more.coordinate(withNormalizedOffset: CGVector(dx: 1 - 22 / max(more.frame.width, 44), dy: 0.5)).tap()
+        more.tap()
+    }
+
+    /// The options button's accessibility frame is its own square after the chapters button, not the top bar's row of
+    /// menu buttons it was made before.
+    private func optionsKeepsItsOwnFrame() {
+        raiseControls()
+        let more = element("player.more"), chapters = element("player.chapters")
+        guard more.exists(within: 3), chapters.exists(within: 3) else { return fail("no options or chapters button") }
+        XCTAssertEqual(more.frame.width, more.frame.height, accuracy: 1, "the options button's frame \(more.frame) is a square")
+        XCTAssertGreaterThanOrEqual(more.frame.minX, chapters.frame.maxX - 1, "the options button's frame \(more.frame) follows the chapters button's \(chapters.frame)")
     }
     #endif
 
