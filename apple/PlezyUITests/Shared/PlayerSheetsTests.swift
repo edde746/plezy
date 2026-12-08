@@ -124,6 +124,50 @@ final class PlayerSheetsTests: PlezyUITestCase {
         queueSheet(picks: true)
     }
 
+    #if os(iOS)
+    /// On a slow server a quality pick shows the player loading at once, and a second pick made while the first switch
+    /// still resolves replaces it: once the new stream is up, the second is the quality checked. Runs with
+    /// `PLEZY_SLOW_SERVER` set, `PLEZY_SERVER` through a proxy that holds each request a few seconds and `PLEZY_PLAY` an
+    /// item whose menu offers 240p and 320p (Codec Remux); skipped otherwise, since on a fast server the first switch is
+    /// over before the second pick.
+    func testAQualityPickedWhileAnotherResolvesReplacesIt() throws {
+        guard ProcessInfo.processInfo.environment["PLEZY_SLOW_SERVER"] != nil else {
+            throw XCTSkip("PLEZY_SLOW_SERVER: a server slow enough to pick during a switch")
+        }
+        try openPlayer()
+        pickQuality("240p 0.3 Mbps")
+        require("player.loading", timeout: 2, "the switch shows the player loading at once")
+        shot("first pick loading")
+        // The timeline is away while the player loads: the options button alone is waited for.
+        if !element("player.more").exists(within: 1) { element("player.video").tap() }
+        pickQuality("320p 0.7 Mbps")
+        shot("second pick loading")
+        if !element("player.loading").waitForNonExistence(timeout: 90) { return fail("the switch never ended") }
+        raiseControls()
+        openOptions()
+        open(entry("Version & Quality", "the options menu holds Version & Quality"))
+        let picked = entry("320p 0.7 Mbps", "the quality picked last")
+        shotOfMenu("quality after both picks")
+        XCTAssertTrue(picked.isSelected, "the quality picked last is checked")
+        dismissMenu()
+    }
+
+    private func pickQuality(_ label: String) {
+        if element(transport).exists { raiseControls() }
+        openOptions()
+        open(entry("Version & Quality", "the options menu holds Version & Quality"))
+        pick(entry(label, "Version & Quality offers \(label)"))
+    }
+
+    /// Taps the options button: `player.more`'s frame spans the top bar's menu buttons on an item with subtitles and
+    /// chapters, the options button last, so its middle is the chapters button.
+    private func openOptions() {
+        let more = element("player.more")
+        guard more.exists(within: 3) else { return fail("no options button") }
+        more.coordinate(withNormalizedOffset: CGVector(dx: 1 - 22 / max(more.frame.width, 44), dy: 0.5)).tap()
+    }
+    #endif
+
     /// A queue longer than its sheet (the Movies library shuffled, `PLEZY_DEV_SERVER`'s), twelve Nexts in: the queue
     /// sheet opens scrolled so the entry playing shows whole under the sheet's header (`requireCurrentRowInView`), not
     /// half under it.
