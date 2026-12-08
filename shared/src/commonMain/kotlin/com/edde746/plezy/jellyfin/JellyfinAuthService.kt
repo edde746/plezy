@@ -6,6 +6,7 @@ import com.edde746.plezy.backend.MediaServerTimeouts
 import com.edde746.plezy.backend.net.MediaServerHttpClient
 import com.edde746.plezy.backend.net.MediaServerResponse
 import com.edde746.plezy.backend.net.throwIfHttpError
+import com.edde746.plezy.log.Log
 import com.edde746.plezy.log.LogRedaction
 import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.strings.T
@@ -30,6 +31,8 @@ data class JellyfinQuickConnectInitiation(val code: String, val secret: String)
 
 /** Consecutive Quick Connect polls the server must fail to answer before polling gives up as unreachable. */
 private const val QUICK_CONNECT_UNREACHABLE_POLLS = 3
+
+private const val TAG = "JellyfinAuth"
 
 /**
  * Sign-in for a new Jellyfin/Emby connection: probe the URL, then exchange a password or an approved Quick Connect
@@ -101,13 +104,16 @@ class JellyfinAuthService(
         }
     }
 
-    /** Starts a Quick Connect session. Current Jellyfin takes GET; older builds only POST, answering GET with 405. */
+    /**
+     * Starts a Quick Connect session. Jellyfin takes POST (10.11 still answers GET too, later builds only POST); a build
+     * that answers POST with 405 is asked with GET.
+     */
     suspend fun initiateQuickConnect(baseUrl: String): JellyfinQuickConnectInitiation {
         requireQuickConnect()
         val authorization = authorization()
         val normalized = JellyfinEndpointDiscovery.normalizeBaseUrl(baseUrl)
-        var response = send(HttpMethod.Get, normalized, "/QuickConnect/Initiate", authorization)
-        if (response.statusCode == 405) response = send(HttpMethod.Post, normalized, "/QuickConnect/Initiate", authorization)
+        var response = send(HttpMethod.Post, normalized, "/QuickConnect/Initiate", authorization)
+        if (response.statusCode == 405) response = send(HttpMethod.Get, normalized, "/QuickConnect/Initiate", authorization)
         if (response.statusCode == 401 || response.statusCode == 403) {
             throw MediaServerAuthException("Quick Connect rejected by server", response.statusCode, T.addServer.quickConnectRejected)
         }
@@ -153,6 +159,21 @@ class JellyfinAuthService(
             notJsonDisplay = T.addServer.quickConnectNotJson,
         )
         return buildConnection(info, normalized, baseUrls, auth)
+    }
+
+    /**
+     * `POST /Sessions/Logout` with [connection]'s token, as its device: the server revokes the token and ends the
+     * session. Best effort, for a connection being removed: a failure is only logged.
+     */
+    suspend fun logout(connection: JellyfinConnection) {
+        try {
+            val device = identity.copy(deviceId = connection.deviceId.ifEmpty { identity.deviceId })
+            throwIfHttpError(send(HttpMethod.Post, connection.baseUrl, "/Sessions/Logout", device.authorization(connection.accessToken)))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.d(TAG, e) { "logout failed (best effort)" }
+        }
     }
 
     private suspend fun pollApproval(

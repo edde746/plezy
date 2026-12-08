@@ -135,7 +135,7 @@ class ProfileServices(
     private var startupClaimed = false
 
     /** Removing profiles, connections and accounts; follow a removal with [settleAfterRemoval]. */
-    val teardown = ProfileTeardown(data, connections, bindings)
+    val teardown = ProfileTeardown(data, connections, bindings, jellyfinAuth, work)
 
     /** The local profiles and one per cached Plex Home user, most recently used first. */
     val profiles: StateFlow<List<Profile>> get() = provider.profiles

@@ -250,10 +250,10 @@ class JellyfinAuthServiceTest {
     // initiateQuickConnect
 
     @Test
-    fun initiateReturnsCodeAndSecretFromGet() = time.test {
+    fun initiateReturnsCodeAndSecretFromPost() = time.test {
         val svc = service { req ->
             assertEquals("/QuickConnect/Initiate", req.path)
-            assertEquals("GET", req.method.value)
+            assertEquals("POST", req.method.value)
             json("""{"Code":"ABCDE","Secret":"sec-xyz"}""")
         }
         assertEquals(JellyfinQuickConnectInitiation("ABCDE", "sec-xyz"), svc.initiateQuickConnect("https://jf.example.com"))
@@ -278,15 +278,33 @@ class JellyfinAuthServiceTest {
     }
 
     @Test
-    fun initiateFallsBackToPostOn405() = time.test {
+    fun initiateFallsBackToGetOn405() = time.test {
         val methods = mutableListOf<String>()
         val svc = service { req ->
             assertEquals("/QuickConnect/Initiate", req.path)
             methods += req.method.value
-            if (req.method.value == "GET") status(405) else json("""{"Code":"ABCDE","Secret":"sec-xyz"}""")
+            if (req.method.value == "POST") status(405) else json("""{"Code":"ABCDE","Secret":"sec-xyz"}""")
         }
         assertEquals("ABCDE", svc.initiateQuickConnect("https://jf.example.com").code)
-        assertEquals(listOf("GET", "POST"), methods)
+        assertEquals(listOf("POST", "GET"), methods)
+    }
+
+    // logout
+
+    @Test
+    fun logoutPostsSessionsLogoutWithTheConnectionsTokenAndDevice() = time.test {
+        val requests = mutableListOf<HttpRequestData>()
+        val connection = authenticateWithUser("""{"Id":"u1","Name":"edde"}""").copy(accessToken = "tok-old", deviceId = "dev-old")
+        service { req ->
+            requests += req
+            status(204)
+        }.logout(connection)
+        val req = requests.single()
+        assertEquals("POST", req.method.value)
+        assertEquals("/Sessions/Logout", req.path)
+        val authorization = req.headers[HttpHeaders.Authorization].orEmpty()
+        assertTrue("Token=\"tok-old\"" in authorization, authorization)
+        assertTrue("DeviceId=\"dev-old\"" in authorization, authorization)
     }
 
     @Test
@@ -532,7 +550,7 @@ class JellyfinAuthServiceTest {
         }.initiateQuickConnect("https://jf.example.com")
 
         val req = assertNotNull(request)
-        assertEquals("GET", req.method.value)
+        assertEquals("POST", req.method.value)
         assertEquals(header, req.headers[HttpHeaders.Authorization])
     }
 

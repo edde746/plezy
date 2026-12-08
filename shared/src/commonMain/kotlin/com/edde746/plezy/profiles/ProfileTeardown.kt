@@ -3,9 +3,13 @@ package com.edde746.plezy.profiles
 import com.edde746.plezy.data.LocalData
 import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.data.connections.StoredConnection
+import com.edde746.plezy.jellyfin.JellyfinAuthService
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ServerSettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -34,13 +38,16 @@ sealed interface PostRemovalOutcome {
 /**
  * Removing profiles, their connections and accounts from the device's data, and everything they leave behind:
  * bindings, connections no profile uses any more, per-profile settings and rows, library preferences of servers the
- * profile no longer reaches. Downloads and integrations aren't touched here: the user's removals go through
+ * profile no longer reaches. A Jellyfin/Emby connection it removes is signed out at its server on [scope] (best effort),
+ * so the server revokes its token. Downloads and integrations aren't touched here: the user's removals go through
  * [ProfileRemoval], which releases the downloads first.
  */
 class ProfileTeardown(
     private val localData: LocalData,
     private val connections: ConnectionStore,
     private val profileConnections: ProfileConnectionRegistry,
+    private val jellyfinAuth: suspend (MediaBrowserDialect) -> JellyfinAuthService,
+    private val scope: CoroutineScope,
 ) {
     private val identity = ProfileIdentity(localData)
 
@@ -149,18 +156,20 @@ class ProfileTeardown(
 
     /**
      * Logs out of everything: the client identifier and library preferences, download owners (the downloads stay for
-     * the next profile), every binding, profile, connection, cached Home user list, the active profile, recency, every
-     * profile's settings, queued watch actions, sync rules, download collections, every server's remembered endpoint,
-     * the earlier releases' server order and the cached server answers that aren't pinned for downloads. The device's
-     * other settings stay.
+     * the next profile), every binding, profile, connection (a Jellyfin/Emby one signed out at its server), cached Home
+     * user list, the active profile, recency, every profile's settings, queued watch actions, sync rules, download
+     * collections, every server's remembered endpoint, the earlier releases' server order and the cached server answers
+     * that aren't pinned for downloads. The device's other settings stay.
      */
     suspend fun logOutAll() {
+        val mediaBrowser = connections.list().filter { it.kind.usesMediaBrowserApi }
         identity.clearClientIdentifier()
         localData.libraryPrefs.clearAll()
         localData.downloadLibrary.detachDownloadsForLogout()
         profileConnections.clear()
         localData.profiles.clear()
         connections.clear()
+        mediaBrowser.forEach(::revoke)
         identity.clearAllPlexHomeUsers()
         identity.clearActiveProfileId()
         identity.clearAllProfileLastUsed()
@@ -215,9 +224,16 @@ class ProfileTeardown(
 
     private suspend fun removeMediaBrowserConnection(connection: StoredConnection) {
         connections.remove(connection.id)
+        revoke(connection)
         for (serverId in connection.serverIds()) {
             if (!isServerReferenced(serverId)) localData.libraryPrefs.clearForServerEverywhere(serverId)
         }
+    }
+
+    /** Signs [connection], a removed Jellyfin/Emby row, out at its server ([JellyfinAuthService.logout]). */
+    private fun revoke(connection: StoredConnection) {
+        val mediaBrowser = connection.mediaBrowser() ?: return
+        scope.launch { jellyfinAuth(mediaBrowser.dialect).logout(mediaBrowser) }
     }
 
     /** The servers [profileId] reaches through its bindings (not a Plex Home profile's implicit account). */
