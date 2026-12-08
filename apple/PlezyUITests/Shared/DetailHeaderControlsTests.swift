@@ -305,9 +305,28 @@ final class DetailHeaderControlsTests: PlezyUITestCase {
         return ratio
     }
 
-    /// Starts on Search, types `title`, opens its result and waits for its detail.
-    private func openDetail(_ title: String, settings: [String] = []) {
-        launchDev(settings: settings, arguments: ["--dev-server", Self.server, "--dev-open", "search"])
+    /// The watched button over a server slow to take a mark (the run's `DEV_SERVER` behind a proxy that holds the mark
+    /// for seconds), as an account of the test's own: it turns at once, before the server has the mark, and the
+    /// server gets it.
+    func testWatchedButtonTurnsBeforeTheServerAnswers() throws {
+        let records = try WatchRecords.ownAccount(on: Self.server)
+        addTeardownBlock { try records.removeAccount() }
+        openDetail("Maestro Movie", server: records.server)
+        let button = require("detail.watched", timeout: 30, "Maestro Movie's watched button")
+        if button.label.lowercased().contains("unwatched") { return fail("Maestro Movie starts watched") }
+        tap(button)
+        let turned = waitUntil(2) { button.label.lowercased().contains("unwatched") }
+        shot("watched button right after the press")
+        if !turned { fail("the watched button still says \(button.label) 2 s after the press") }
+        if try records.played("Maestro Movie") { throw XCTSkip("the server took the mark at once: no slow server in between") }
+        if !waitUntil(30, every: 1, { (try? records.played("Maestro Movie")) == true }) { fail("the mark never reached the server") }
+        if !button.label.lowercased().contains("unwatched") { fail("the watched button says \(button.label) once the server has the mark") }
+        shot("watched button once the server has the mark")
+    }
+
+    /// Starts on Search as `server`, types `title`, opens its result and waits for its detail.
+    private func openDetail(_ title: String, settings: [String] = [], server: String = DetailHeaderControlsTests.server) {
+        launchDev(settings: settings, arguments: ["--dev-server", server, "--dev-open", "search"])
         require("search.screen", timeout: 90, "the Search screen")
         let field = requireSearchField("the search field")
         // Just after a relaunch the field can be in the tree before it has a frame.
