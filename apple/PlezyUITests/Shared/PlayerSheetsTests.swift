@@ -236,7 +236,15 @@ final class PlayerSheetsTests: PlezyUITestCase {
     /// The sleep timer's page in German (run with `LANGUAGE=de`): 60 minutes picked, the page shows the banner's time
     /// left and its extension in German units.
     func testSleepTimerBannerInGerman() throws {
-        try openPlayer()
+        let env = ProcessInfo.processInfo.environment
+        guard let server = env["PLEZY_SERVER"], let play = env["PLEZY_PLAY"]?.removingPercentEncoding else {
+            throw XCTSkip("PLEZY_SERVER and PLEZY_PLAY name the server and the item to play")
+        }
+        // openPlayer's checks read the English play/pause label: this test opens the player itself.
+        launchDev(languages: ["de"], arguments: ["--dev-server", server, "--dev-play", play])
+        require("player.video", timeout: 90, "the player opening on \(play)")
+        sleep(5)
+        raiseControls()
         pickOption(label: "Sleep-Timer", id: "player.option.sleepTimer", choice: "60 Minuten")
         if !waitUntil(5, { self.state("sleep") != "none" }) { return fail("picking 60 Minuten starts no sleep timer: \(stateReading)") }
         openOption(label: "Sleep-Timer", id: "player.option.sleepTimer")
