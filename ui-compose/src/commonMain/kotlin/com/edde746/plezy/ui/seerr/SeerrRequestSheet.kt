@@ -35,7 +35,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -305,7 +304,6 @@ private fun Advanced(section: SeerrAdvancedSection, enabled: Boolean, intents: S
                     tags.label,
                     onClick = intents.toggleTagsExpanded.takeIf { enabled },
                     modifier = Modifier.layoutProbe("seerr.request.tags").semantics {
-                        stateDescription = if (tags.expanded) T.common.expanded else T.common.collapsed
                         if (enabled) {
                             if (tags.expanded) collapse { intents.toggleTagsExpanded(); true } else expand { intents.toggleTagsExpanded(); true }
                         }

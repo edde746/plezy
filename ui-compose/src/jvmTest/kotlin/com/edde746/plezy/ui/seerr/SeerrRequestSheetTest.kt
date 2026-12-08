@@ -28,7 +28,6 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.performSemanticsAction
@@ -136,12 +135,12 @@ class SeerrRequestSheetTest {
             state(form().copy(advanced = SeerrAdvancedSection("Advanced", loading = false, pickers = emptyList(), tags = tags, animeNote = null)))
         }
         val row = onNodeWithText("Tags")
-        row.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, T.common.collapsed))
+        row.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.Collapse))
         row.performSemanticsAction(SemanticsActions.Expand)
         runOnIdle { assertEquals(listOf("tags"), calls) }
 
         expanded = true
-        row.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, T.common.expanded))
+        row.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.Expand))
         row.performSemanticsAction(SemanticsActions.Collapse)
         runOnIdle { assertEquals(listOf("tags", "tags"), calls) }
     }

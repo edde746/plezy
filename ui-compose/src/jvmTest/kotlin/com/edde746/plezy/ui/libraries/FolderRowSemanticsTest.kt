@@ -14,7 +14,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.edde746.plezy.presentation.browse.PlaceholderKind
 import com.edde746.plezy.presentation.libraries.FolderRowUi
-import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -32,12 +31,12 @@ class FolderRowSemanticsTest {
             }
         }
         val row = onNodeWithText("Holiday 2026")
-        row.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, T.common.collapsed))
+        row.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.Collapse))
         row.performSemanticsAction(SemanticsActions.Expand)
         runOnIdle { assertEquals(1, toggles) }
 
         expanded = true
-        row.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, T.common.expanded))
+        row.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.Expand))
         row.performSemanticsAction(SemanticsActions.Collapse)
         runOnIdle { assertEquals(2, toggles) }
     }
@@ -50,8 +49,8 @@ class FolderRowSemanticsTest {
             }
         }
         onNodeWithText("Holiday 2026")
-            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
             .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.Expand))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.Collapse))
     }
 
     private fun folder(expanded: Boolean) = FolderRowUi(

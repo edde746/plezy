@@ -81,7 +81,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -1304,7 +1303,6 @@ internal fun FolderRow(row: FolderRowUi, playable: Boolean, modifier: Modifier, 
             modifier = modifier.fillMaxWidth().focusRequester(self).menuGestures(openMenu).layoutProbe("libraries.folder.${row.title}")
                 .semantics {
                     if (row.folder || row.expandable) {
-                        stateDescription = if (row.expanded) T.common.expanded else T.common.collapsed
                         if (row.expanded) collapse { onClick(); true } else expand { onClick(); true }
                     }
                 },
