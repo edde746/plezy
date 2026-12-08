@@ -245,6 +245,31 @@ final class DetailEpisodesTests: PlezyUITestCase {
 
     /// Launches signed in as `server` and opens Maestro Show: on the Mac from the Shows grid, typing nothing
     /// (`LibrarySteps.openCard`: Search's typing leaves later right clicks reaching no item), elsewhere from Search.
+    #if os(iOS)
+    /// The show's season chips and an episode's ⋯ take presses over Apple's 44 pt touch target, past what they draw: a
+    /// press at the bottom of a season chip's target picks the season, at the leading edge of the ⋯'s, beside the row's
+    /// Play, the episode's menu opens. As an account of the test's own: a press that misses the ⋯ plays the episode.
+    func testShowControlsTakePressesOverTheirTouchTarget() throws {
+        let records = try WatchRecords.ownAccount(on: Self.server)
+        addTeardownBlock { try records.removeAccount() }
+        openMaestroShow(as: records.server)
+        let first = require("detail.season.0", timeout: 30, "the show's season chips")
+        let second = element("detail.season.1")
+        let menu = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'detail.episode.' AND identifier ENDSWITH '.menu'")).firstMatch
+        if !menu.exists(within: 20) { fail("the show lists no episode") }
+        shot("show controls")
+        let chip = first.isSelected ? second : first
+        pressTouchTargetEdge(chip.identifier, .maxYEdge)
+        XCTAssertTrue(waitUntil(5) { chip.isSelected }, "a press at the bottom of \(chip.identifier)'s touch target picks its season")
+        if !menu.exists(within: 20) { fail("the season lists no episode") }
+        pressTouchTargetEdge(menu.identifier, .minXEdge)
+        require("menu.download", timeout: 10, "a press at the leading edge of the ⋯'s touch target opens the episode's menu")
+        shotOfMenu("episode menu from its target's edge")
+        dismissMenu()
+    }
+    #endif
+
     private func openMaestroShow(as server: String, arguments: [String] = []) {
         #if os(macOS)
         launchDev(arguments: ["--dev-open", "libraries", "--dev-server", server] + arguments)

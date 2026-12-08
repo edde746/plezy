@@ -310,6 +310,30 @@ class PlezyUITestCase: XCTestCase {
     }
     #endif
 
+    #if os(iOS)
+    /// Presses the control `id` (its smallest element of that identifier) 1 pt inside `edge` of Apple's 44 pt touch
+    /// target around what it draws: its drawn frame grown all round by as much as brings its shorter side to 44 pt (a
+    /// 36 pt chip's 4 pt, a 32 pt button's 6 pt), so the press lands past the drawn shape. Logged as
+    /// "touch target <id>: drawn <frame> target <frame>".
+    func pressTouchTargetEdge(_ id: String, _ edge: CGRectEdge) {
+        require(id, timeout: 30, id)
+        let frames = app.descendants(matching: .any).matching(identifier: id).allElementsBoundByIndex.map(\.frame)
+            .filter { !$0.isEmpty }
+        guard let drawn = frames.min(by: { $0.width * $0.height < $1.width * $1.height }) else { return fail("no frame for \(id)") }
+        let slop = max(0, (44 - min(drawn.width, drawn.height)) / 2)
+        let target = drawn.insetBy(dx: -slop, dy: -slop)
+        print("touch target \(id): drawn \(drawn) target \(target)")
+        let point = switch edge {
+        case .minYEdge: CGVector(dx: target.midX, dy: target.minY + 1)
+        case .maxYEdge: CGVector(dx: target.midX, dy: target.maxY - 1)
+        case .minXEdge: CGVector(dx: target.minX + 1, dy: target.midY)
+        case .maxXEdge: CGVector(dx: target.maxX - 1, dy: target.midY)
+        @unknown default: CGVector(dx: target.midX, dy: target.midY)
+        }
+        app.coordinate(withNormalizedOffset: .zero).withOffset(point).tap()
+    }
+    #endif
+
     /// The element with accessibility identifier `id`, of any type.
     func element(_ id: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
