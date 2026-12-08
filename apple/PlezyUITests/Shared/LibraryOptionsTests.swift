@@ -39,6 +39,31 @@ final class LibraryOptionsTests: PlezyUITestCase {
         shot("back on browse")
     }
 
+    /// Shuffle library shows the loading dialog with Cancel while the queue loads, and Cancel closes it with nothing
+    /// played. The test's proxy holds the queue's request (Jellyfin and Emby's items, Plex's play queue) until Cancel.
+    func testShuffleLibraryShowsItsLoadingDialogAndCancels() throws {
+        let spec = try steps.libraryServer()
+        guard let upstream = ServerProxy.upstream(of: spec), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(spec)")
+        }
+        addTeardownBlock { proxy.stop() }
+        try launch(server: proxy.server(for: spec))
+        steps.pickLibrary("Movies")
+        _ = require("libraries.grid", timeout: 60, "the Browse grid")
+        proxy.hold(everyPathContaining: "/Items")
+        proxy.hold(everyPathContaining: "/playQueues")
+        if !element("libraries.shuffle").exists { steps.press(require("libraries.more", timeout: 10, "the more menu")) }
+        steps.press(require("libraries.shuffle", timeout: 10, "Shuffle library"))
+        let cancel = require("launching.cancel", timeout: 10, "the loading dialog's Cancel while the queue loads")
+        shot("shuffle loading")
+        steps.press(cancel)
+        XCTAssertTrue(waitUntil(10) { !element("launching.dialog").exists }, "Cancel closes the loading dialog")
+        proxy.release()
+        XCTAssertFalse(waitUntil(3) { element("player.surface").exists }, "nothing plays once the held request is answered")
+        XCTAssertTrue(element("libraries.grid").exists, "Browse is still shown")
+        shot("shuffle cancelled")
+    }
+
     /// Mostly vertical drags on Browse's grid, a little sideways (40 to 60 points across 400 up or down, slow and fast;
     /// straight, and bent as a thumb's that starts aslant, `TouchPath`), scroll the grid alone: the pager
     /// (`libraries.pager`, the probe of its place) never leaves Browse's page, during the drags or after them.

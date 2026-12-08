@@ -128,6 +128,13 @@ struct LibrariesScreen: View {
             #endif
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // While a play queue loads: its title, a spinner and Cancel.
+        .progressSheet(
+            state.launching, isPresented: state.launching != nil, id: "launching.dialog",
+            cancel: SheetAction(title: T.shared.common.cancel, id: "launching.cancel", action: model.store.cancelLaunch)
+        ) {
+            ProgressView().largeSpinner()
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("libraries.screen")
         // Only while Libraries is the top screen, not under one pushed over it (the Mac's Manage libraries).

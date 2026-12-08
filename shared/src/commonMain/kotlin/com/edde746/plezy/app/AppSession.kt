@@ -738,12 +738,14 @@ class AppSession(
                 when (request) {
                     is LibraryPlayRequest.ShuffleLibrary -> if (request.library.kind == MediaKind.ARTIST) {
                         musicScreens.shuffleLibrary(request.library)
+                        null
                     } else {
                         playQueues.launchShuffledLibrary(request.library)
                     }
                     is LibraryPlayRequest.Folder -> playQueues.launchFolder(request.folder, request.shuffle)
                     is LibraryPlayRequest.Track -> {
-                        music.playTrackWithAlbumContext(request.track, ServerId.tryParse(request.track.serverId)?.let(servers.manager::client))
+                        scope.launch { music.playTrackWithAlbumContext(request.track, ServerId.tryParse(request.track.serverId)?.let(servers.manager::client)) }
+                        null
                     }
                 }
             },

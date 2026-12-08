@@ -108,6 +108,7 @@ import com.edde746.plezy.settings.ViewMode
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.components.BlankCard
+import com.edde746.plezy.ui.components.BusyOverlay
 import com.edde746.plezy.ui.components.EmptyState
 import com.edde746.plezy.ui.components.ErrorState
 import com.edde746.plezy.ui.components.FILTER_GAP
@@ -299,6 +300,7 @@ fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
         }
     }
     sheet?.let { LibrarySheets(it, store, onDismiss = { sheet = null }) }
+    state.launching?.let { BusyOverlay(it, store::cancelLaunch, "libraries.launching") }
     focus.Restore(state, ready = state.load == LibrariesLoad.CONTENT && rowShown, placed = appearance.tv || !touch)
 }
 

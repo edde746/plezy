@@ -17,6 +17,8 @@ import com.edde746.plezy.model.MediaLibrary
 import com.edde746.plezy.model.MediaPlaylist
 import com.edde746.plezy.model.MediaSort
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.playback.queue.PlayQueueLaunch
+import com.edde746.plezy.playback.queue.PlayQueueResult
 import com.edde746.plezy.plex.jsonResponse
 import com.edde746.plezy.plex.testPlexClient
 import com.edde746.plezy.presentation.browse.ItemActivation
@@ -344,7 +346,7 @@ class LibrariesScreenStoreTest {
         val h = Harness(this, listOf(movies)).start()
         assertFalse(h.screen().also { settle() }.state.value.canShuffle)
         val played = mutableListOf<LibraryPlayRequest>()
-        val screen = h.screen { played += it }
+        val screen = h.screen { played += it; null }
         settle()
         assertTrue(screen.state.value.canShuffle)
         screen.shuffle()
@@ -353,11 +355,40 @@ class LibrariesScreenStoreTest {
     }
 
     @Test
+    fun shuffleHoldsTheLaunchWithCancelAndShowsItsFailure() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        var gate = CompletableDeferred<PlayQueueResult>()
+        val launches = mutableListOf<PlayQueueLaunch>()
+        val screen = h.screen {
+            val answer = gate
+            PlayQueueLaunch("Shuffle", backgroundScope) { answer.await() }.also { launches += it }
+        }
+        settle()
+        screen.shuffle()
+        settle()
+        assertEquals("Shuffle", screen.state.value.launching)
+        screen.shuffle()
+        assertEquals(1, launches.size)
+        gate.complete(PlayQueueResult.Empty)
+        settle()
+        assertNull(screen.state.value.launching)
+        assertEquals(listOf(PlayQueueResult.Empty.message to true), h.notices)
+
+        gate = CompletableDeferred()
+        screen.shuffle()
+        settle()
+        screen.cancelLaunch()
+        settle()
+        assertNull(screen.state.value.launching)
+        assertEquals(1, h.notices.size)
+    }
+
+    @Test
     fun aMusicLibraryOffersShuffleAndPlaysItself() = runTest {
         val music = lib("music", MediaKind.ARTIST)
         val h = Harness(this, listOf(music)).start()
         val played = mutableListOf<LibraryPlayRequest>()
-        val screen = h.screen { played += it }
+        val screen = h.screen { played += it; null }
         settle()
         assertTrue(screen.state.value.canShuffle)
         screen.shuffle()
@@ -425,7 +456,7 @@ class LibrariesScreenStoreTest {
         val track = mediaItem("t", MediaKind.TRACK)
         h.backend.pageItems = listOf(artist, track)
         val played = mutableListOf<LibraryPlayRequest>()
-        val screen = h.screen { played += it }
+        val screen = h.screen { played += it; null }
         settle()
         screen.selectTab(LibraryTab.BROWSE)
         settle()
