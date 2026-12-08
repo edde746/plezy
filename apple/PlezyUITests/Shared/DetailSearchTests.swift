@@ -834,6 +834,35 @@ final class DetailSearchTests: PlezyUITestCase {
         deleteDownload(back)
     }
 
+    /// A show's Download spins from the episode pick on, through the version lookup (the show's first episode, held at
+    /// the test's own proxy), and takes no second press; a queue that then fails (its episodes answering 404) says so
+    /// and leaves the button at Download.
+    func testShowDownloadSpinsThroughTheVersionLookup() {
+        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.server)")
+        }
+        addTeardownBlock { proxy.stop() }
+        openDetail(of: Self.show, server: proxy.server(for: Self.server))
+        let button = require("detail.download", timeout: 30, "the show's download button")
+        guard button.label == "Download" else { return fail("the show's download button reads \(downloadState(button)), not Download") }
+        shot("show download idle", of: button)
+
+        proxy.hold(firstPathContaining: "/Episodes")
+        tap(button)
+        tap(require("downloads.dialog.option.0", timeout: 10, "the episode choices' All episodes"))
+        if proxy.heldPath(within: 30) == nil { return fail("the show's download looked up no episode") }
+        shot("show download looking up versions", of: button)
+        XCTAssertEqual(downloadState(button), "Download Loading…", "the button spins while the versions are looked up")
+
+        proxy.respondNotFound(pathContaining: "/Items")
+        proxy.release()
+        let idle = NSPredicate(format: "label == 'Download' AND NOT (value CONTAINS 'Loading')")
+        if XCTWaiter.wait(for: [expectation(for: idle, evaluatedWith: button)], timeout: 60) != .completed {
+            return fail("after the failed download the button reads \(downloadState(button)), not Download")
+        }
+        shot("show download failed")
+    }
+
     private static let bigMovie = "Codec Numbered Chapters"
     /// A film of the Movies library apart from the collection OfflineCollectionTests downloads.
     private static let secondMovie = "Alpha Archive"
