@@ -113,6 +113,10 @@ struct PlayerOverlay: View {
     nonisolated static let space = "PlayerOverlay"
     #endif
     @State private var cornerHeight: CGFloat = 0
+    #if os(iOS)
+    /// The text size asked for, before the overlay holds its text to the first accessibility size.
+    @Environment(\.dynamicTypeSize) private var textSize
+    #endif
 
     var body: some View {
         let store = playback.store
@@ -160,6 +164,7 @@ struct PlayerOverlay: View {
             TouchControls(
                 playback: playback,
                 state: state,
+                textSize: textSize,
                 centreAlone: centreAlone,
                 pictureInPicture: inPictureInPicture,
                 transportHidden: cardHidesTransport,
@@ -294,7 +299,8 @@ struct PlayerOverlay: View {
         }
         #if os(iOS)
         // The text over the video grows to the first accessibility size and no further: past it the bars' rows took
-        // the video's height. The buttons' symbols grow with it (`PlayerIconButton`); a long press shows one large.
+        // the video's height. The bottom bar's title and times grow on (`TouchControls`). The buttons' symbols grow
+        // with the text (`PlayerIconButton`); a long press shows one large.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         #endif
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bounds = $0 }
@@ -604,25 +610,59 @@ struct TimelineRow: View {
 
     var body: some View {
         let now = timeline.state
-        HStack(spacing: PlayerMetrics.timelineSpacing) {
-            Text(now.position)
-                .accessibilityIdentifier("player.position")
-            ScrubBar(state: state, timeline: now, store: store, focus: focus)
-                .accessibilityIdentifier("player.scrub")
-            if state.mode == .liveWindow {
-                #if os(iOS)
-                LiveLabel(timeline: timeline, store: store)
-                #endif
-            } else {
-                Text(now.finishClock.isEmpty ? now.remaining : "\(now.remaining) · \(now.finishClock)")
-                    .accessibilityLabel(now.endsAt.isEmpty ? now.remaining : "\(now.remaining), \(now.endsAt)")
-                    .accessibilityIdentifier("player.remaining")
+        Group {
+            #if os(iOS)
+            // At accessibility text sizes, where the times don't fit beside the timeline, they go on a line above it.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: PlayerMetrics.timelineSpacing) {
+                    position(now).fixedSize()
+                    scrub(now)
+                    end(now).fixedSize()
+                }
+                VStack(spacing: 6) {
+                    HStack(spacing: PlayerMetrics.timelineSpacing) {
+                        position(now)
+                        Spacer(minLength: 0)
+                        end(now)
+                    }
+                    scrub(now)
+                }
             }
+            #else
+            HStack(spacing: PlayerMetrics.timelineSpacing) {
+                position(now)
+                scrub(now)
+                end(now)
+            }
+            #endif
         }
         .font(PlayerMetrics.timeFont)
         .lineLimit(1)
         .fixedSize(horizontal: false, vertical: true)
         .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private func position(_ now: TimelineState) -> some View {
+        Text(now.position)
+            .accessibilityIdentifier("player.position")
+    }
+
+    private func scrub(_ now: TimelineState) -> some View {
+        ScrubBar(state: state, timeline: now, store: store, focus: focus)
+            .accessibilityIdentifier("player.scrub")
+    }
+
+    @ViewBuilder
+    private func end(_ now: TimelineState) -> some View {
+        if state.mode == .liveWindow {
+            #if os(iOS)
+            LiveLabel(timeline: timeline, store: store)
+            #endif
+        } else {
+            Text(now.finishClock.isEmpty ? now.remaining : "\(now.remaining) · \(now.finishClock)")
+                .accessibilityLabel(now.endsAt.isEmpty ? now.remaining : "\(now.remaining), \(now.endsAt)")
+                .accessibilityIdentifier("player.remaining")
+        }
     }
 }
 #endif

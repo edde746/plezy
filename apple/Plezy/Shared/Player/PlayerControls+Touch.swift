@@ -9,6 +9,8 @@ import PlezyKit
 struct TouchControls: View {
     let playback: PlayerModel
     let state: PlayerUiState
+    /// The text size asked for: the bottom bar's title and times grow to it.
+    let textSize: DynamicTypeSize
     /// An error takes the middle (`PlayerOverlay`): no transport, no bottom bar.
     let centreAlone: Bool
     /// Picture in picture runs: close and its button alone, up all along; no menus, transport or bottom bar.
@@ -107,6 +109,9 @@ struct TouchControls: View {
                             }
                             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { onTimelineTop($0) }
                         }
+                        // The text size asked for, past the overlay's hold (`PlayerOverlay`): two lines of text and the
+                        // timeline's, the times above it where they don't fit beside it (`TimelineRow`).
+                        .dynamicTypeSize(textSize)
                         .accessibilityElement(children: .contain)
                         .accessibilityIdentifier("player.bar.bottom")
                         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {

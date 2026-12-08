@@ -693,9 +693,12 @@ struct DetailTitleArt: View {
     let maxHeight: CGFloat
     let fontSize: CGFloat
 
+    /// The title grows with Dynamic Type as the large title does; shrinking to fit, it keeps to 0.6 of that size.
+    @ScaledMetric(relativeTo: .largeTitle) private var scale: CGFloat = 1
+
     var body: some View {
         let title = Text(hero.title)
-            .font(.system(size: fontSize, weight: .bold))
+            .font(.system(size: fontSize * scale, weight: .bold))
             .foregroundStyle(Palette.onBackground)
             .multilineTextAlignment(centered ? .center : .leading)
             .lineLimit(3)
