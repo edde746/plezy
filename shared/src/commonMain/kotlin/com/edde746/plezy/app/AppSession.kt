@@ -269,6 +269,8 @@ class AppSession(
     serverTaskServers: ServerTaskServers? = null,
     private val liveTvServerStandIns: (LiveTvServers) -> LiveTvServers = { it },
     private val detailClientStandIn: (MediaBackend) -> MediaBackend = { it },
+    /** The server Libraries' tabs browse, as given (development builds stand in a failing one). */
+    private val libraryClient: (MediaBackend) -> MediaBackend = { it },
 ) {
     private val scope = graph.scope.childScope()
     private val storedAppearance: StateFlow<AppearanceSettings> =
@@ -732,7 +734,7 @@ class AppSession(
             hidden = servers.hiddenLibraries,
             prefs = graph.data.libraryPrefs,
             settings = graph.data.deviceSettings,
-            clientFor = { library -> ServerId.tryParse(library.serverId)?.let(servers.manager::client) },
+            clientFor = { library -> ServerId.tryParse(library.serverId)?.let(servers.manager::client)?.let(libraryClient) },
             libraryEvents = servers.libraryContent.events,
             watchStates = servers.watchStates.events,
             deletions = servers.deletions.events,

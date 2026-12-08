@@ -243,6 +243,14 @@ class DevLaunchTest {
     }
 
     @Test
+    fun aLibraryFailureNamesPagesOrFilters() {
+        assertEquals(DevLibraryFailure.PAGES, parse("--dev", "--dev-fail-library", "pages").failLibrary)
+        assertEquals(DevLibraryFailure.FILTERS, parse("--dev", "--dev-fail-library", "filters").failLibrary)
+        assertNull(parse("--dev").failLibrary)
+        refused("--dev", "--dev-fail-library", "hubs")
+    }
+
+    @Test
     fun aPlatformsParserKnowsWhichOptionsTakeAValue() {
         assertTrue(DevLaunch.isOption("--dev-anything"))
         assertFalse(DevLaunch.isOption("--report"))

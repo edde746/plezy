@@ -1255,6 +1255,48 @@ final class LibraryOptionsTests: PlezyUITestCase {
 
     private var steps: LibrarySteps { LibrarySteps(test: self) }
 
+    #if os(iOS)
+    // MARK: - Failures
+
+    /// A page after the first that fails (`--dev-fail-library pages`: its first request fails as an unreachable server,
+    /// asking again goes through) says so over the grid's foot with Retry, and Retry fills it.
+    func testAFailedPageSaysSoAndRetryFillsIt() throws {
+        launchDev(arguments: ["--dev-server", try steps.libraryServer(), "--dev-open", "libraries", "--dev-fail-library", "pages"])
+        require("libraries.screen", timeout: 60, "Libraries")
+        steps.pickLibrary("Movies")
+        let grid = require("libraries.grid", timeout: 30, "the Browse grid")
+        XCTAssertTrue(steps.card(prefix: "Alpha Archive").exists(within: 30), "the first title")
+        let retry = element("grid.retry")
+        for _ in 0..<8 where !retry.exists {
+            grid.swipeUp(velocity: .fast)
+            _ = retry.exists(within: 2)
+        }
+        XCTAssertTrue(retry.exists(within: 10), "the failed page's Retry")
+        shot("page failed")
+        steps.press(retry)
+        XCTAssertTrue(waitUntil(15) { !retry.exists && !element("grid.retrying").exists }, "Retry loaded the page")
+        shot("page retried")
+    }
+
+    /// Filter fields that fail to load (`--dev-fail-library filters`) say so in the Filters sheet with Retry, and Retry
+    /// brings them.
+    func testFailedFiltersSaySoAndRetryLoadsThem() throws {
+        launchDev(arguments: ["--dev-server", try steps.libraryServer(), "--dev-open", "libraries", "--dev-fail-library", "filters"])
+        require("libraries.screen", timeout: 60, "Libraries")
+        steps.pickLibrary("Movies")
+        require("libraries.grid", timeout: 30, "the Browse grid")
+        steps.pressInHeader("libraries.filters", "the Filters capsule")
+        let retry = require("libraries.filters.retry", "the filters' Retry")
+        // Lets the sheet settle before the shot.
+        sleep(1)
+        shot("filters failed")
+        steps.press(retry)
+        require("libraries.filter.unwatched", "the Unwatched field after Retry")
+        XCTAssertFalse(retry.exists, "Retry left with the failure")
+        shot("filters retried")
+    }
+    #endif
+
     private func launch(server: String? = nil) throws {
         launchDev(arguments: ["--dev-server", try server ?? steps.libraryServer(), "--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")

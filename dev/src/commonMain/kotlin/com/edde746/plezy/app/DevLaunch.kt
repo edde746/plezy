@@ -186,6 +186,12 @@ class DevLaunch private constructor(
      * loads.
      */
     val failDetail: DevDetailFailure? = null,
+    /**
+     * `--dev-fail-library pages|filters`: each library's first request for any part of a page after the first (Browse,
+     * Collections, Playlists), or for Jellyfin's and Emby's filter fields, fails as an unreachable server
+     * ([DevLibraryFailures]); asking again for what failed goes through, so Retry loads.
+     */
+    val failLibrary: DevLibraryFailure? = null,
 ) {
     companion object {
         /**
@@ -230,6 +236,7 @@ class DevLaunch private constructor(
             var unsyncedWatch = 0
             var failingSyncRule = false
             var failDetail: DevDetailFailure? = null
+            var failLibrary: DevLibraryFailure? = null
             val given = linkedSetOf<String>()
             var i = 0
             while (i < args.size) {
@@ -281,6 +288,7 @@ class DevLaunch private constructor(
                     FAIL_LIVE_TV -> failLiveTv = read(name, value()) { v -> oneOf(DevLiveTvFailure.entries, v) }
                     UNSYNCED_WATCH -> unsyncedWatch = read(name, value(), ::markCount)
                     FAIL_DETAIL -> failDetail = read(name, value()) { v -> oneOf(DevDetailFailure.entries, v) }
+                    FAIL_LIBRARY -> failLibrary = read(name, value()) { v -> oneOf(DevLibraryFailure.entries, v) }
                     else -> throw IllegalArgumentException("unknown option $name")
                 }
             }
@@ -301,7 +309,7 @@ class DevLaunch private constructor(
                 dev, open, settings + listOfNotNull(language), servers, downloads, discord, crashReports, data, slowStartMillis, url, play,
                 trackers, trackersConnected, entry, plex, musicUrls, openMusic, openItem, openShowSchedule, seerr, supporter, edit, playlist, watchRoom,
                 automotive,
-                revokeToken, serverTasks, noAudio, failLiveTv, unsyncedWatch, failingSyncRule, failDetail,
+                revokeToken, serverTasks, noAudio, failLiveTv, unsyncedWatch, failingSyncRule, failDetail, failLibrary,
             )
         }
 
@@ -423,6 +431,7 @@ class DevLaunch private constructor(
         private const val FAILING_SYNC_RULE = "--dev-failing-sync-rule"
         private const val MAX_DEV_MARKS = 50
         private const val FAIL_DETAIL = "--dev-fail-detail"
+        private const val FAIL_LIBRARY = "--dev-fail-library"
 
         /** The options that take no value. */
         private val FLAGS = setOf(DEV, TRACKERS_CONNECTED, AUTOMOTIVE, REVOKE_TOKEN, SERVER_TASKS, NO_AUDIO, FAILING_SYNC_RULE)
