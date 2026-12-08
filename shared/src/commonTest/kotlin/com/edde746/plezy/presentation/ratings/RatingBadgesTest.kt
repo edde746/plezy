@@ -101,12 +101,17 @@ class RatingBadgesTest {
 
         assertEquals(
             listOf(
-                RatingChip(RatingIcon.IMDB, T.common.ratingSource.imdb, "9.3 (${T.explore.stats.votes("3.21M")})"),
+                RatingChip(RatingIcon.IMDB, T.common.ratingSource.imdb, "9.3 (${T.explore.stats.votes(3_210_000, "3.21M")})"),
                 RatingChip(null, T.common.ratingSource.critic, "${T.common.ratingSource.critic} 7.0"),
-                RatingChip(RatingIcon.MAL, T.common.ratingSource.mal, "8.62 (${T.explore.stats.votes("1.23K")})"),
+                RatingChip(RatingIcon.MAL, T.common.ratingSource.mal, "8.62 (${T.explore.stats.votes(1_230, "1.23K")})"),
             ),
             chips,
         )
+    }
+
+    @Test
+    fun oneVoteIsCountedInTheSingular() {
+        assertEquals("9.3 (1 vote)", ratingChips(listOf(MediaRatingSource("imdb", 9.3, 1))).single().label)
     }
 
     @Test

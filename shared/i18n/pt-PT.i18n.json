@@ -199,11 +199,8 @@
     "seriesPoster": "Póster da série",
     "seasonPoster": "Póster da temporada",
     "episodeThumbnail": "Miniatura",
-    "secondsLabel": "Segundos",
-    "minutesLabel": "Minutos",
     "secondsShort": "s",
     "minutesShort": "m",
-    "durationHint": "Introduza a duração (${min}-${max})",
     "systemTheme": "Sistema",
     "lightTheme": "Claro",
     "darkTheme": "Escuro",
@@ -271,9 +268,13 @@
     "smallSkipDuration": "Duração do avanço curto",
     "largeSkipDuration": "Duração do avanço longo",
     "rewindOnResume": "Rebobinar ao retomar",
-    "secondsUnit": "${seconds} segundos",
+    "secondsUnit": {
+      "other": "${n} segundos"
+    },
     "defaultSleepTimer": "Temporizador de suspensão predefinido",
-    "minutesUnit": "${minutes} minutos",
+    "minutesUnit": {
+      "other": "${n} minutos"
+    },
     "rememberTrackSelections": "Lembrar a seleção de faixas por série/filme",
     "rememberTrackSelectionsDescription": "Lembrar o áudio e as legendas por título",
     "rememberTrackSelectionsBackendRule": "Guardado no servidor; não para Emby",
@@ -330,7 +331,6 @@
     "autoCheckUpdatesOnStartup": "Verificar atualizações automaticamente ao iniciar",
     "autoCheckUpdatesOnStartupDescription": "Notificar ao iniciar quando houver uma atualização disponível",
     "validationErrorEnterNumber": "Introduza um número válido",
-    "validationErrorDuration": "A duração deve estar entre ${min} e ${max} ${unit}",
     "shortcutAlreadyAssigned": "Atalho já atribuído a ${action}",
     "shortcutUpdated": "Atalho atualizado para ${action}",
     "saveFailed": "Não foi possível guardar as alterações. Tente novamente.",
@@ -410,7 +410,6 @@
     "audioChannelLimitStereoDescription": "Desativa a passagem direta",
     "downmixCenterBoost": "Reforço do canal central",
     "downmixCenterBoostValue": "${db} dB",
-    "downmixCenterBoostLabel": "Reforço (dB)",
     "downmixCenterBoostShort": "dB",
     "audioDownmixNormalize": "Normalizar volume na conversão para estéreo",
     "audioDownmixNormalizeDescription": "Baixar a mistura para evitar saturação em cenas altas",
@@ -1013,8 +1012,12 @@
     "signOutFailed": "Falha ao terminar sessão.",
     "sectionTitle": "Perfis",
     "summarySingle": "Adicione perfis para combinar utilizadores geridos e identidades locais",
-    "summaryMultipleWithActive": "${count} perfis · ativo: ${activeName}",
-    "summaryMultiple": "${count} perfis",
+    "summaryMultipleWithActive": {
+      "other": "${n} perfis · ativo: ${activeName}"
+    },
+    "summaryMultiple": {
+      "other": "${n} perfis"
+    },
     "removeConnectionTitle": "Remover ligação?",
     "removeConnectionMessage": "Remover o acesso de ${displayName} a ${connectionLabel}. Os outros perfis mantêm o acesso.",
     "deleteProfileTitle": "Eliminar perfil?",
@@ -1068,9 +1071,13 @@
     "addConnectionSubtitleNoProfile": "Inicie sessão no Plex ou ligue um servidor Jellyfin ou Emby",
     "addConnectionSubtitleScoped": "Adicionar a ${displayName}: Plex, Jellyfin, Emby ou outra ligação de perfil",
     "sessionExpiredOne": "Sessão de ${name} expirada",
-    "sessionExpiredMany": "Sessões expiradas em ${count} servidores",
+    "sessionExpiredMany": {
+      "other": "Sessões expiradas em ${n} servidores"
+    },
     "accessDeniedOne": "${name} negou o acesso a esta conta",
-    "accessDeniedMany": "${count} servidores negaram o acesso a esta conta",
+    "accessDeniedMany": {
+      "other": "${n} servidores negaram o acesso a esta conta"
+    },
     "signInAgain": "Iniciar sessão novamente",
     "editMediaBrowserTitle": "Editar ligação do ${product}",
     "editMediaBrowserIntro": "Adicione ou remova URLs para ${serverName}. O Plezy usará o URL acessível com menor latência."
@@ -1078,7 +1085,9 @@
   "accountPreferences": {
     "sectionTitle": "Preferências da conta",
     "hubSubtitleSingle": "Opções de áudio, legendas e biblioteca guardadas em ${account}",
-    "hubSubtitleMultiple": "Opções de áudio, legendas e biblioteca guardadas em ${count} contas",
+    "hubSubtitleMultiple": {
+      "other": "Opções de áudio, legendas e biblioteca guardadas em ${n} contas"
+    },
     "pickAccount": "Cada conta guarda as suas próprias preferências. Escolha a que pretende editar.",
     "storedOnAccount": "Estas opções são guardadas na própria conta, por isso todas as aplicações ligadas a ela as utilizam — incluindo o Plezy nos seus outros dispositivos.",
     "noAccounts": "Nenhuma conta para configurar",
@@ -1175,8 +1184,8 @@
     "minutesLeft": "${minutes} min restantes",
     "moreLikeThis": "Títulos semelhantes",
     "titleCount": {
-      "one": "${n} título",
-      "other": "${n} títulos"
+      "one": "${count} título",
+      "other": "${count} títulos"
     },
     "person": {
       "born": "Nascimento",
@@ -1326,11 +1335,17 @@
       "yes": "Sim",
       "no": "Não",
       "not": "Exceto ${value}",
-      "valueCount": "${count} selecionados",
-      "valueCountExcluded": "${count} excluídos",
+      "valueCount": {
+        "other": "${n} selecionados"
+      },
+      "valueCountExcluded": {
+        "other": "${n} excluídos"
+      },
       "searchValues": "Pesquisar valores",
       "noValues": "Nenhum valor",
-      "moreValues": "mais ${count}: pesquise para os encontrar",
+      "moreValues": {
+        "other": "mais ${n}: pesquise para os encontrar"
+      },
       "matchContains": "Contém",
       "matchNotContains": "Não contém",
       "matchIs": "É",
@@ -1343,9 +1358,13 @@
       "range": "${from} a ${to}",
       "atLeast": "${value} ou mais",
       "atMost": "Até ${value}",
-      "dateLastDays": "Últimos ${count} dias",
+      "dateLastDays": {
+        "other": "Últimos ${n} dias"
+      },
       "dateLastYear": "Último ano",
-      "dateOlderThanDays": "Há mais de ${count} dias",
+      "dateOlderThanDays": {
+        "other": "Há mais de ${n} dias"
+      },
       "dateOlderThanYear": "Há mais de um ano"
     }
   },
@@ -1454,7 +1473,9 @@
       "rankRated": "#${n} mais bem avaliado",
       "rankTrending": "#${n} em tendência",
       "rankSeasonal": "#${n} em ${season}",
-      "watchingNow": "${n} a ver",
+      "watchingNow": {
+        "other": "${count} a ver"
+      },
       "available": "Disponível",
       "partiallyAvailable": "Parcialmente disponível",
       "availableIn4k": "4K disponível",
@@ -1467,29 +1488,57 @@
       "seasonsAvailable": "${available}/${total} temporadas",
       "nextEpisodeIn": "Ep ${episode} dentro de ${duration}",
       "nextAiringIn": "Próximo dentro de ${duration}",
-      "episodesShort": "${n} eps",
+      "episodesShort": {
+        "other": "${n} eps"
+      },
       "minutesPerEpisode": "${n} min/ep",
       "adult": "18+"
     },
     "stats": {
-      "listed": "${n} listados",
-      "viewersDay": "${n} viram hoje",
-      "viewersWeek": "${n} viram esta semana",
-      "viewersMonth": "${n} viram este mês",
-      "viewersYear": "${n} viram este ano",
-      "viewersAllTime": "${n} espectadores",
-      "planning": "${n} pretendem ver",
-      "favorited": "${n} favoritos",
+      "listed": {
+        "other": "${count} listados"
+      },
+      "viewersDay": {
+        "other": "${count} viram hoje"
+      },
+      "viewersWeek": {
+        "other": "${count} viram esta semana"
+      },
+      "viewersMonth": {
+        "other": "${count} viram este mês"
+      },
+      "viewersYear": {
+        "other": "${count} viram este ano"
+      },
+      "viewersAllTime": {
+        "other": "${count} espectadores"
+      },
+      "planning": {
+        "other": "${count} pretendem ver"
+      },
+      "favorited": {
+        "other": "${count} favoritos"
+      },
       "dropRate": "${percent} abandonaram",
       "comments": {
-        "one": "${n} comentário",
-        "other": "${n} comentários"
+        "one": "${count} comentário",
+        "other": "${count} comentários"
       },
-      "votes": "${n} votos",
-      "watching": "${n} a ver",
-      "completed": "${n} concluíram",
-      "onHold": "${n} em pausa",
-      "dropped": "${n} abandonaram"
+      "votes": {
+        "other": "${count} votos"
+      },
+      "watching": {
+        "other": "${count} a ver"
+      },
+      "completed": {
+        "other": "${count} concluíram"
+      },
+      "onHold": {
+        "other": "${count} em pausa"
+      },
+      "dropped": {
+        "other": "${count} abandonaram"
+      }
     },
     "season": {
       "winter": "Inverno",
@@ -1571,14 +1620,16 @@
       },
       "recommendedBy": "Recomendado por ${who}",
       "favoritedBy": "Adicionado aos favoritos por ${who}",
-      "unairedEpisodes": "${n} ainda não exibidos",
+      "unairedEpisodes": {
+        "other": "${n} ainda não exibidos"
+      },
       "recommendedByPercent": "Recomendado por ${percent} dos espectadores",
       "relatedTitles": "Títulos relacionados",
       "background": "Contexto"
     },
     "totalResults": {
-      "one": "${n} resultado",
-      "other": "${n} resultados"
+      "one": "${count} resultado",
+      "other": "${count} resultados"
     }
   },
   "liveTv": {
@@ -1654,7 +1705,9 @@
     "recordingRuleDeleted": "Regra de gravação eliminada",
     "processRecordingRules": "Reavaliar regras",
     "recordingInProgress": "A gravar agora",
-    "recordingsCount": "${count} agendadas",
+    "recordingsCount": {
+      "other": "${n} agendadas"
+    },
     "editRule": "Editar regra",
     "editRuleAction": "Editar",
     "recordingRuleUpdated": "Regra de gravação atualizada",
@@ -1715,8 +1768,10 @@
     "delete": "Eliminar playlist",
     "removeItem": "Remover da playlist",
     "smartPlaylist": "Playlist inteligente",
-    "itemCount": "${count} itens",
-    "oneItem": "1 item",
+    "itemCount": {
+      "one": "${n} item",
+      "other": "${n} itens"
+    },
     "emptyPlaylist": "Esta playlist está vazia",
     "deleteConfirm": "Eliminar playlist?",
     "deleteMessage": "Tem a certeza de que pretende eliminar \"${name}\"?",
@@ -1755,7 +1810,9 @@
     "noLyrics": "Nenhuma letra disponível",
     "sleepTimer": "Temporizador de suspensão",
     "sleepTimerEndOfTrack": "Fim da faixa",
-    "sleepTimerMinutes": "${n} minutos",
+    "sleepTimerMinutes": {
+      "other": "${n} minutos"
+    },
     "stopPlayback": "Parar a reprodução",
     "previousTrack": "Faixa anterior",
     "nextTrack": "Próxima faixa",
@@ -1936,7 +1993,9 @@
     "tvShows": "Séries de TV",
     "movies": "Filmes",
     "music": "Música",
-    "tracksQueued": "${count} faixas na fila para transferência",
+    "tracksQueued": {
+      "other": "${n} faixas na fila para transferência"
+    },
     "noDownloads": "Ainda não há transferências",
     "noDownloadsDescription": "O conteúdo transferido aparecerá aqui para ver offline",
     "downloadNow": "Transferir",
@@ -1948,9 +2007,15 @@
     "serverErrorBitrate": "Erro do servidor: o ficheiro pode exceder o limite remoto de taxa de bits",
     "storageFull": "As transferências foram interrompidas para proteger o espaço disponível. Liberte espaço ou escolha outro local de transferência e tente novamente.",
     "storageUnavailable": "As transferências foram interrompidas porque não foi possível verificar o armazenamento disponível. Verifique o local de transferência e tente novamente.",
-    "episodesQueued": "${count} episódios na fila de transferência",
-    "moviesQueued": "${count} filmes na fila de transferência",
-    "itemsQueued": "${count} itens na fila de transferência",
+    "episodesQueued": {
+      "other": "${n} episódios na fila de transferência"
+    },
+    "moviesQueued": {
+      "other": "${n} filmes na fila de transferência"
+    },
+    "itemsQueued": {
+      "other": "${n} itens na fila de transferência"
+    },
     "downloadDeleted": "Transferência eliminada",
     "deleteConfirm": "Eliminar \"${title}\" deste dispositivo?",
     "deleteCollectionDownloads": "Eliminar transferências",
@@ -1991,20 +2056,26 @@
     "invalidEpisodeCount": "Introduza um número de episódios válido.",
     "keepSynced": "Manter sincronizado",
     "downloadOnce": "Transferir uma vez",
-    "keepNUnwatched": "Manter ${count} episódios não vistos",
+    "keepNUnwatched": {
+      "other": "Manter ${n} episódios não vistos"
+    },
     "editSyncRule": "Editar regra de sincronização",
     "removeSyncRule": "Remover regra de sincronização",
     "removeSyncRuleConfirm": "Parar de sincronizar \"${title}\"? Os episódios transferidos serão mantidos.",
     "removeListSyncRuleConfirm": "Parar a sincronização de \"${title}\"?",
     "deleteSyncRuleDownloads": "Eliminar também as transferências associadas",
     "deleteSyncRuleDownloadsDescription": "As transferências usadas por outra regra de sincronização ou perfil serão mantidas.",
-    "syncRuleCreated": "Regra de sincronização criada — a manter ${count} episódios não vistos",
+    "syncRuleCreated": {
+      "other": "Regra de sincronização criada — a manter ${n} episódios não vistos"
+    },
     "syncRuleUpdated": "Regra de sincronização atualizada",
     "syncRuleRemoved": "Regra de sincronização removida",
     "syncRuleAndDownloadsRemoved": "Regra de sincronização e transferências associadas removidas",
     "syncRuleCleanupBusy": "As regras de sincronização estão a ser atualizadas. Tente novamente daqui a pouco.",
     "syncRuleCleanupUnavailable": "Não foi possível identificar com segurança as transferências associadas. Volte a ligar o servidor e tente novamente, ou remova a regra sem eliminar as transferências.",
-    "syncedNewEpisodes": "${count} novos episódios sincronizados para ${title}",
+    "syncedNewEpisodes": {
+      "other": "${n} novos episódios sincronizados para ${title}"
+    },
     "activeSyncRules": "Regras de sincronização",
     "noSyncRules": "Nenhuma regra de sincronização",
     "manageSyncRule": "Gerir sincronização",
@@ -2230,9 +2301,13 @@
     "newestFirst": "Mais recentes primeiro",
     "keep": "Manter",
     "allEpisodes": "Todos os episódios",
-    "latestEpisodes": "${count} episódios mais recentes",
+    "latestEpisodes": {
+      "other": "${n} episódios mais recentes"
+    },
     "latestEpisode": "Episódio mais recente",
-    "episodesAddedPastDays": "Episódios adicionados nos últimos ${count} dias",
+    "episodesAddedPastDays": {
+      "other": "Episódios adicionados nos últimos ${n} dias"
+    },
     "deleteAfterPlaying": "Eliminar episódios após reproduzir",
     "never": "Nunca",
     "afterADay": "Após um dia",
@@ -2389,8 +2464,12 @@
       "title": "Filtro de bibliotecas",
       "subtitleAllSyncing": "A sincronizar todas as bibliotecas",
       "subtitleNoneSyncing": "Nada a sincronizar",
-      "subtitleBlocked": "${count} bloqueadas",
-      "subtitleAllowed": "${count} permitidas",
+      "subtitleBlocked": {
+        "other": "${n} bloqueadas"
+      },
+      "subtitleAllowed": {
+        "other": "${n} permitidas"
+      },
       "mode": "Modo de filtro",
       "modeBlacklist": "Lista de bloqueio",
       "modeWhitelist": "Lista de permissões",

@@ -199,11 +199,8 @@
     "seriesPoster": "시리즈 포스터",
     "seasonPoster": "시즌 포스터",
     "episodeThumbnail": "썸네일",
-    "secondsLabel": "초",
-    "minutesLabel": "분",
     "secondsShort": "초",
     "minutesShort": "분",
-    "durationHint": "기간 입력 (${min}-${max})",
     "systemTheme": "시스템",
     "lightTheme": "라이트",
     "darkTheme": "다크",
@@ -271,9 +268,13 @@
     "smallSkipDuration": "짧은 건너뛰기 시간",
     "largeSkipDuration": "긴 건너뛰기 시간",
     "rewindOnResume": "재개 시 되감기",
-    "secondsUnit": "${seconds}초",
+    "secondsUnit": {
+      "other": "${n}초"
+    },
     "defaultSleepTimer": "기본 취침 타이머",
-    "minutesUnit": "${minutes}분",
+    "minutesUnit": {
+      "other": "${n}분"
+    },
     "rememberTrackSelections": "시리즈/영화별 트랙 선택 기억",
     "rememberTrackSelectionsDescription": "작품별 오디오 및 자막 기억",
     "rememberTrackSelectionsBackendRule": "서버에 저장됩니다. Emby는 지원되지 않습니다",
@@ -330,7 +331,6 @@
     "autoCheckUpdatesOnStartup": "시작 시 자동으로 업데이트 확인",
     "autoCheckUpdatesOnStartupDescription": "실행 시 업데이트가 있으면 알림",
     "validationErrorEnterNumber": "유효한 숫자를 입력하세요",
-    "validationErrorDuration": "기간은 ${min}과 ${max} ${unit} 사이여야 합니다",
     "shortcutAlreadyAssigned": "단축키가 이미 ${action}에 할당되었습니다",
     "shortcutUpdated": "${action} 단축키가 업데이트되었습니다",
     "saveFailed": "변경 사항을 저장하지 못했습니다. 다시 시도하세요.",
@@ -410,7 +410,6 @@
     "audioChannelLimitStereoDescription": "패스스루가 꺼집니다",
     "downmixCenterBoost": "센터 채널 부스트",
     "downmixCenterBoostValue": "${db} dB",
-    "downmixCenterBoostLabel": "부스트 (dB)",
     "downmixCenterBoostShort": "dB",
     "audioDownmixNormalize": "다운믹스 시 음량 정규화",
     "audioDownmixNormalizeDescription": "큰 소리 장면의 클리핑을 방지하도록 믹스 음량을 낮춥니다",
@@ -1009,8 +1008,12 @@
     "signOutFailed": "로그아웃에 실패했습니다.",
     "sectionTitle": "프로필",
     "summarySingle": "관리되는 사용자와 로컬 ID를 혼합하려면 프로필을 추가하세요",
-    "summaryMultipleWithActive": "${count}개 프로필 · 활성: ${activeName}",
-    "summaryMultiple": "${count}개 프로필",
+    "summaryMultipleWithActive": {
+      "other": "${n}개 프로필 · 활성: ${activeName}"
+    },
+    "summaryMultiple": {
+      "other": "${n}개 프로필"
+    },
     "removeConnectionTitle": "연결을 제거하시겠습니까?",
     "removeConnectionMessage": "${displayName}의 ${connectionLabel} 접근 권한을 제거합니다. 다른 프로필에는 유지됩니다.",
     "deleteProfileTitle": "프로필을 삭제하시겠습니까?",
@@ -1064,9 +1067,13 @@
     "addConnectionSubtitleNoProfile": "Plex로 로그인하거나 Jellyfin 또는 Emby 서버에 연결",
     "addConnectionSubtitleScoped": "${displayName}에 추가: Plex, Jellyfin, Emby 또는 다른 프로필 연결",
     "sessionExpiredOne": "${name}의 세션이 만료되었습니다",
-    "sessionExpiredMany": "${count}개 서버의 세션이 만료되었습니다",
+    "sessionExpiredMany": {
+      "other": "${n}개 서버의 세션이 만료되었습니다"
+    },
     "accessDeniedOne": "${name}에서 이 계정의 접근을 거부했습니다",
-    "accessDeniedMany": "${count}개 서버에서 이 계정의 접근을 거부했습니다",
+    "accessDeniedMany": {
+      "other": "${n}개 서버에서 이 계정의 접근을 거부했습니다"
+    },
     "signInAgain": "다시 로그인",
     "editMediaBrowserTitle": "${product} 연결 편집",
     "editMediaBrowserIntro": "${serverName}의 URL을 추가하거나 제거하세요. Plezy는 연결 가능한 URL 중 지연 시간이 가장 낮은 URL을 사용합니다."
@@ -1074,7 +1081,9 @@
   "accountPreferences": {
     "sectionTitle": "계정 기본 설정",
     "hubSubtitleSingle": "${account}에 저장된 오디오, 자막 및 라이브러리 옵션",
-    "hubSubtitleMultiple": "${count}개 계정에 저장된 오디오, 자막 및 라이브러리 옵션",
+    "hubSubtitleMultiple": {
+      "other": "${n}개 계정에 저장된 오디오, 자막 및 라이브러리 옵션"
+    },
     "pickAccount": "각 계정은 고유한 기본 설정을 저장합니다. 편집할 계정을 선택하세요.",
     "storedOnAccount": "이 옵션은 계정 자체에 저장되므로 해당 계정으로 로그인한 모든 앱에서 사용됩니다 — 다른 기기의 Plezy를 포함합니다.",
     "noAccounts": "구성할 계정이 없습니다",
@@ -1171,7 +1180,7 @@
     "minutesLeft": "${minutes}분 남음",
     "moreLikeThis": "비슷한 콘텐츠",
     "titleCount": {
-      "other": "${n}개 타이틀"
+      "other": "${count}개 타이틀"
     },
     "person": {
       "born": "출생",
@@ -1321,11 +1330,17 @@
       "yes": "예",
       "no": "아니오",
       "not": "${value} 제외",
-      "valueCount": "${count}개 선택됨",
-      "valueCountExcluded": "${count}개 제외됨",
+      "valueCount": {
+        "other": "${n}개 선택됨"
+      },
+      "valueCountExcluded": {
+        "other": "${n}개 제외됨"
+      },
       "searchValues": "값 검색",
       "noValues": "값 없음",
-      "moreValues": "${count}개 더 있음: 검색하여 찾으세요",
+      "moreValues": {
+        "other": "${n}개 더 있음: 검색하여 찾으세요"
+      },
       "matchContains": "포함",
       "matchNotContains": "포함하지 않음",
       "matchIs": "같음",
@@ -1338,9 +1353,13 @@
       "range": "${from}~${to}",
       "atLeast": "${value} 이상",
       "atMost": "${value} 이하",
-      "dateLastDays": "최근 ${count}일",
+      "dateLastDays": {
+        "other": "최근 ${n}일"
+      },
       "dateLastYear": "최근 1년",
-      "dateOlderThanDays": "${count}일 이상 지남",
+      "dateOlderThanDays": {
+        "other": "${n}일 이상 지남"
+      },
       "dateOlderThanYear": "1년 이상 지남"
     }
   },
@@ -1447,7 +1466,9 @@
       "rankRated": "#${n} 평가",
       "rankTrending": "#${n} 트렌드",
       "rankSeasonal": "#${n} ${season}",
-      "watchingNow": "${n}명 시청 중",
+      "watchingNow": {
+        "other": "${count}명 시청 중"
+      },
       "available": "이용 가능",
       "partiallyAvailable": "부분 이용 가능",
       "availableIn4k": "4K 이용 가능",
@@ -1460,28 +1481,56 @@
       "seasonsAvailable": "시즌 ${available}/${total}",
       "nextEpisodeIn": "${episode}화 · ${duration} 후",
       "nextAiringIn": "${duration} 후 다음 화",
-      "episodesShort": "${n}화",
+      "episodesShort": {
+        "other": "${n}화"
+      },
       "minutesPerEpisode": "${n}분/화",
       "adult": "18+"
     },
     "stats": {
-      "listed": "${n}명 등록",
-      "viewersDay": "오늘 ${n}명 시청",
-      "viewersWeek": "이번 주 ${n}명 시청",
-      "viewersMonth": "이번 달 ${n}명 시청",
-      "viewersYear": "올해 ${n}명 시청",
-      "viewersAllTime": "시청자 ${n}명",
-      "planning": "${n}명 볼 예정",
-      "favorited": "즐겨찾기 ${n}명",
+      "listed": {
+        "other": "${count}명 등록"
+      },
+      "viewersDay": {
+        "other": "오늘 ${count}명 시청"
+      },
+      "viewersWeek": {
+        "other": "이번 주 ${count}명 시청"
+      },
+      "viewersMonth": {
+        "other": "이번 달 ${count}명 시청"
+      },
+      "viewersYear": {
+        "other": "올해 ${count}명 시청"
+      },
+      "viewersAllTime": {
+        "other": "시청자 ${count}명"
+      },
+      "planning": {
+        "other": "${count}명 볼 예정"
+      },
+      "favorited": {
+        "other": "즐겨찾기 ${count}명"
+      },
       "dropRate": "${percent} 하차",
       "comments": {
-        "other": "댓글 ${n}개"
+        "other": "댓글 ${count}개"
       },
-      "votes": "투표 ${n}개",
-      "watching": "시청 중 ${n}명",
-      "completed": "완료 ${n}명",
-      "onHold": "보류 ${n}명",
-      "dropped": "하차 ${n}명"
+      "votes": {
+        "other": "투표 ${count}개"
+      },
+      "watching": {
+        "other": "시청 중 ${count}명"
+      },
+      "completed": {
+        "other": "완료 ${count}명"
+      },
+      "onHold": {
+        "other": "보류 ${count}명"
+      },
+      "dropped": {
+        "other": "하차 ${count}명"
+      }
     },
     "season": {
       "winter": "겨울",
@@ -1562,13 +1611,15 @@
       },
       "recommendedBy": "${who} 추천",
       "favoritedBy": "${who} 즐겨찾기",
-      "unairedEpisodes": "미방영 ${n}개",
+      "unairedEpisodes": {
+        "other": "미방영 ${n}개"
+      },
       "recommendedByPercent": "시청자의 ${percent} 추천",
       "relatedTitles": "관련 작품",
       "background": "배경"
     },
     "totalResults": {
-      "other": "결과 ${n}개"
+      "other": "결과 ${count}개"
     }
   },
   "liveTv": {
@@ -1644,7 +1695,9 @@
     "recordingRuleDeleted": "녹화 규칙 삭제됨",
     "processRecordingRules": "규칙 재평가",
     "recordingInProgress": "녹화 중",
-    "recordingsCount": "${count}개 예약됨",
+    "recordingsCount": {
+      "other": "${n}개 예약됨"
+    },
     "editRule": "규칙 편집",
     "editRuleAction": "편집",
     "recordingRuleUpdated": "녹화 규칙 업데이트됨",
@@ -1705,8 +1758,10 @@
     "delete": "재생 목록 삭제",
     "removeItem": "재생 목록에서 항목 제거",
     "smartPlaylist": "스마트 재생 목록",
-    "itemCount": "${count}개 항목",
-    "oneItem": "1개 항목",
+    "itemCount": {
+      "one": "${n}개 항목",
+      "other": "${n}개 항목"
+    },
     "emptyPlaylist": "이 재생 목록은 비어 있습니다",
     "deleteConfirm": "재생 목록을 삭제하시겠습니까?",
     "deleteMessage": "\"${name}\"을(를) 삭제하시겠습니까?",
@@ -1744,7 +1799,9 @@
     "noLyrics": "가사 없음",
     "sleepTimer": "취침 타이머",
     "sleepTimerEndOfTrack": "곡 종료 시",
-    "sleepTimerMinutes": "${n}분",
+    "sleepTimerMinutes": {
+      "other": "${n}분"
+    },
     "stopPlayback": "재생 중지",
     "previousTrack": "이전 곡",
     "nextTrack": "다음 곡",
@@ -1924,7 +1981,9 @@
     "tvShows": "TV 프로그램",
     "movies": "영화",
     "music": "음악",
-    "tracksQueued": "${count}곡 다운로드 대기 중",
+    "tracksQueued": {
+      "other": "${n}곡 다운로드 대기 중"
+    },
     "noDownloads": "다운로드 없음",
     "noDownloadsDescription": "다운로드한 콘텐츠는 오프라인 시청을 위해 여기에 표시됩니다",
     "downloadNow": "다운로드",
@@ -1936,9 +1995,15 @@
     "serverErrorBitrate": "서버 오류: 파일이 원격 비트레이트 제한을 초과할 수 있습니다",
     "storageFull": "사용 가능한 저장 공간을 보호하기 위해 다운로드를 중지했습니다. 공간을 확보하거나 다른 다운로드 위치를 선택한 후 다시 시도하세요.",
     "storageUnavailable": "사용 가능한 저장 공간을 확인할 수 없어 다운로드를 중지했습니다. 다운로드 위치를 확인한 후 다시 시도하세요.",
-    "episodesQueued": "에피소드 ${count}개가 다운로드 대기열에 추가되었습니다",
-    "moviesQueued": "영화 ${count}개가 다운로드 대기열에 추가되었습니다",
-    "itemsQueued": "항목 ${count}개가 다운로드 대기열에 추가되었습니다",
+    "episodesQueued": {
+      "other": "에피소드 ${n}개가 다운로드 대기열에 추가되었습니다"
+    },
+    "moviesQueued": {
+      "other": "영화 ${n}개가 다운로드 대기열에 추가되었습니다"
+    },
+    "itemsQueued": {
+      "other": "항목 ${n}개가 다운로드 대기열에 추가되었습니다"
+    },
     "downloadDeleted": "다운로드 삭제됨",
     "deleteConfirm": "이 기기에서 \"${title}\"을(를) 삭제할까요?",
     "deleteCollectionDownloads": "다운로드 삭제",
@@ -1978,20 +2043,26 @@
     "invalidEpisodeCount": "올바른 에피소드 수를 입력하세요.",
     "keepSynced": "동기화 유지",
     "downloadOnce": "한 번만 다운로드",
-    "keepNUnwatched": "미시청 ${count}개 유지",
+    "keepNUnwatched": {
+      "other": "미시청 ${n}개 유지"
+    },
     "editSyncRule": "동기화 규칙 편집",
     "removeSyncRule": "동기화 규칙 제거",
     "removeSyncRuleConfirm": "\"${title}\" 동기화를 중단하시겠습니까? 다운로드된 에피소드는 유지됩니다.",
     "removeListSyncRuleConfirm": "\"${title}\" 동기화를 중지할까요?",
     "deleteSyncRuleDownloads": "연결된 다운로드도 삭제",
     "deleteSyncRuleDownloadsDescription": "다른 동기화 규칙이나 프로필에서 사용하는 다운로드는 유지됩니다.",
-    "syncRuleCreated": "동기화 규칙 생성됨 — 미시청 에피소드 ${count}개 유지",
+    "syncRuleCreated": {
+      "other": "동기화 규칙 생성됨 — 미시청 에피소드 ${n}개 유지"
+    },
     "syncRuleUpdated": "동기화 규칙 업데이트됨",
     "syncRuleRemoved": "동기화 규칙 제거됨",
     "syncRuleAndDownloadsRemoved": "동기화 규칙과 연결된 다운로드가 삭제되었습니다",
     "syncRuleCleanupBusy": "동기화 규칙이 현재 업데이트 중입니다. 잠시 후 다시 시도하세요.",
     "syncRuleCleanupUnavailable": "연결된 다운로드를 안전하게 확인할 수 없습니다. 서버에 다시 연결한 후 시도하거나, 다운로드를 삭제하지 않고 규칙만 제거하세요.",
-    "syncedNewEpisodes": "${title}의 새 에피소드 ${count}개 동기화됨",
+    "syncedNewEpisodes": {
+      "other": "${title}의 새 에피소드 ${n}개 동기화됨"
+    },
     "activeSyncRules": "동기화 규칙",
     "noSyncRules": "동기화 규칙 없음",
     "manageSyncRule": "동기화 관리",
@@ -2215,9 +2286,13 @@
     "newestFirst": "최신 순",
     "keep": "유지",
     "allEpisodes": "모든 에피소드",
-    "latestEpisodes": "최신 에피소드 ${count}개",
+    "latestEpisodes": {
+      "other": "최신 에피소드 ${n}개"
+    },
     "latestEpisode": "최신 에피소드",
-    "episodesAddedPastDays": "최근 ${count}일 내 추가된 에피소드",
+    "episodesAddedPastDays": {
+      "other": "최근 ${n}일 내 추가된 에피소드"
+    },
     "deleteAfterPlaying": "재생 후 에피소드 삭제",
     "never": "안 함",
     "afterADay": "하루 후",
@@ -2374,8 +2449,12 @@
       "title": "라이브러리 필터",
       "subtitleAllSyncing": "모든 라이브러리 동기화 중",
       "subtitleNoneSyncing": "동기화 안 함",
-      "subtitleBlocked": "${count}개 차단됨",
-      "subtitleAllowed": "${count}개 허용됨",
+      "subtitleBlocked": {
+        "other": "${n}개 차단됨"
+      },
+      "subtitleAllowed": {
+        "other": "${n}개 허용됨"
+      },
       "mode": "필터 모드",
       "modeBlacklist": "차단 목록",
       "modeWhitelist": "허용 목록",

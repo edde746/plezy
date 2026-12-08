@@ -887,7 +887,7 @@ class MediaMenuTest {
         menu.select(ADD_TO)
         runCurrent()
         val picker = assertIs<MenuPrompt.Picker>(menu.prompt.value).picker
-        assertEquals(listOf(PickerRow("pl-1", "Favourites", T.playlists.itemCount(count = "3"), MenuIcon.PLAYLIST)), picker.state.value.rows)
+        assertEquals(listOf(PickerRow("pl-1", "Favourites", T.playlists.itemCount(3), MenuIcon.PLAYLIST)), picker.state.value.rows)
         picker.pick("pl-1")
         advanceUntilIdle()
 
@@ -1875,8 +1875,8 @@ class MediaMenuTest {
         assertEquals(listOf<Pair<String, Boolean?>>("video" to false), server.playlistQueries)
         assertEquals(
             listOf(
-                PickerRow("pl-1", "One", T.playlists.oneItem, MenuIcon.PLAYLIST),
-                PickerRow("pl-2", "Auto", T.playlists.itemCount(count = "5"), MenuIcon.SMART_PLAYLIST, enabled = false),
+                PickerRow("pl-1", "One", T.playlists.itemCount(1), MenuIcon.PLAYLIST),
+                PickerRow("pl-2", "Auto", T.playlists.itemCount(5), MenuIcon.SMART_PLAYLIST, enabled = false),
             ),
             picker.state.value.rows,
         )
@@ -1968,7 +1968,7 @@ class MediaMenuTest {
 
         val picker = collectionPicker()
         assertEquals(listOf("7"), server.collectionQueries)
-        assertEquals(listOf(PickerRow("c-1", "Faves", T.playlists.oneItem, MenuIcon.COLLECTION)), picker.state.value.rows)
+        assertEquals(listOf(PickerRow("c-1", "Faves", T.playlists.itemCount(1), MenuIcon.COLLECTION)), picker.state.value.rows)
         picker.pick("c-1")
         advanceUntilIdle()
         assertEquals(listOf("c-1" to "ep-2"), server.addedToCollection)

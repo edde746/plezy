@@ -255,10 +255,9 @@ internal abstract class RowPageStore(
 
         /**
          * A number typed into a dialog for [setting], in the bounds the screens offer for it
-         * ([AppSettings.numericBounds]), shown as [valueLabel] gives it; [label] names the value in the field and, lower
-         * case, the unit of the range error.
+         * ([AppSettings.numericBounds]), shown as [valueLabel] gives it; the field shows [suffix] after it.
          */
-        fun number(id: String, setting: DeviceSetting<Int>, title: String, valueLabel: (Int) -> String, label: String, suffix: String, icon: SettingIcon?): SettingNumberRow {
+        fun number(id: String, setting: DeviceSetting<Int>, title: String, valueLabel: (Int) -> String, suffix: String, icon: SettingIcon?): SettingNumberRow {
             val bounds = checkNotNull(AppSettings.numericBounds(setting)) { "${setting.key} has no bounds" }
             val min = bounds.start.toInt()
             val max = bounds.endInclusive.toInt()
@@ -266,7 +265,7 @@ internal abstract class RowPageStore(
             val check = { text: String ->
                 when (text.trim().toIntOrNull()) {
                     null -> T.settings.validationErrorEnterNumber
-                    !in min..max -> T.settings.validationErrorDuration(min.toString(), max.toString(), label.lowercase())
+                    !in min..max -> T.settings.validationErrorRange(min.toString(), max.toString())
                     else -> null
                 }
             }
@@ -278,7 +277,7 @@ internal abstract class RowPageStore(
                     null
                 }
             }
-            return SettingNumberRow(id, title, valueLabel(current), current, min, max, suffix, T.settings.durationHint(min.toString(), max.toString()), icon)
+            return SettingNumberRow(id, title, valueLabel(current), current, min, max, suffix, T.settings.numberHint(min.toString(), max.toString()), icon)
         }
 
         /**

@@ -6,6 +6,7 @@ import com.edde746.plezy.backend.PlaybackFailureReason
 import com.edde746.plezy.downloads.DownloadFeedback
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.format.DateLength
+import com.edde746.plezy.format.formatCount
 import com.edde746.plezy.format.formatDate
 import com.edde746.plezy.image.Artwork
 import com.edde746.plezy.image.ImageKind
@@ -131,7 +132,7 @@ class PersonStore(
             characterName = route.characterName?.takeIf { it.isNotBlank() },
             facts = personFacts(details, today()),
             biography = details.biography?.takeIf { it.isNotBlank() },
-            titleCount = if (pages.load == SectionLoad.CONTENT || pages.load == SectionLoad.EMPTY) T.discover.titleCount(pages.total) else null,
+            titleCount = if (pages.load == SectionLoad.CONTENT || pages.load == SectionLoad.EMPTY) T.discover.titleCount(pages.total, formatCount(pages.total, T.locale)) else null,
             grid = PagedGridUi(pages.load, pages.error, pages.items.map { it.toCardUi(client, options) }, pages.total, pages.moreError),
             settled = detailsSettled && pages.settled,
         )
@@ -403,7 +404,7 @@ class CollectionStore(
             null
         }
         val meta = listOfNotNull(
-            count?.let { if (it == 1) T.playlists.oneItem else T.playlists.itemCount(it.toString()) },
+            count?.let(T.playlists::itemCount),
             span,
             c?.contentRating?.let(::formatContentRating)?.takeIf { it.isNotEmpty() },
         ).takeIf { it.isNotEmpty() }?.joinToString("  ·  ")

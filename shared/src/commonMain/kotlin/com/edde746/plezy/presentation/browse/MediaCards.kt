@@ -84,7 +84,7 @@ fun MediaItem.toCardUi(client: MediaBackend?, options: CardOptions = CardOptions
  * list metadata "N items • 2h 10m • Smart Playlist".
  */
 fun MediaPlaylist.toCardUi(client: MediaBackend?, shape: CardShape): MediaCardUi {
-    val count = leafCount?.takeIf { it > 0 }?.let { T.playlists.itemCount(it.toString()) }
+    val count = leafCount?.takeIf { it > 0 }?.let(T.playlists::itemCount)
     return MediaCardUi(
         id = globalKey,
         title = title,
@@ -117,7 +117,7 @@ fun titleLinkOf(item: MediaItem): Route? = when (item.kind) {
 fun MediaItem.listMetadataLine(): String {
     if (kind == MediaKind.COLLECTION) {
         val count = childCount ?: leafCount
-        return if (count != null && count > 0) T.playlists.itemCount(count.toString()) else ""
+        return if (count != null && count > 0) T.playlists.itemCount(count) else ""
     }
     return listOfNotNull(
         contentRating?.takeIf { it.isNotEmpty() }?.let(::formatContentRating)?.takeIf { it.isNotEmpty() },
@@ -174,7 +174,7 @@ fun hubKey(serverId: String?, hubId: String): String = serverId?.let { "$it:$hub
 fun MediaItem.gridCaption(showEpisodeNumber: Boolean, showTitleImplied: Boolean = false): String? {
     if (kind == MediaKind.COLLECTION) {
         val count = childCount ?: leafCount
-        if (count != null && count > 0) return T.playlists.itemCount(count.toString())
+        if (count != null && count > 0) return T.playlists.itemCount(count)
     }
     if (kind == MediaKind.ALBUM && albumArtistTitle != null) return albumArtistTitle
     if (kind == MediaKind.TRACK) {

@@ -374,7 +374,7 @@ private fun ColumnScope.ValuePage(browse: LibraryBrowseStore, field: MediaFilter
             }
             if (matching.size > shown.size) {
                 Text(
-                    T.libraries.advancedFilters.moreValues((matching.size - shown.size).toString()),
+                    T.libraries.advancedFilters.moreValues(matching.size - shown.size),
                     color = PlezyColors.TextMuted,
                     modifier = Modifier.padding(16.dp).layoutProbe("libraries.values.more"),
                 )

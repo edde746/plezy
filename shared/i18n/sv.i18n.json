@@ -199,11 +199,8 @@
     "seriesPoster": "Serieaffisch",
     "seasonPoster": "Säsongsaffisch",
     "episodeThumbnail": "Miniatyr",
-    "secondsLabel": "Sekunder",
-    "minutesLabel": "Minuter",
     "secondsShort": "s",
     "minutesShort": "min",
-    "durationHint": "Ange tid (${min}-${max})",
     "systemTheme": "System",
     "lightTheme": "Ljust",
     "darkTheme": "Mörkt",
@@ -271,9 +268,13 @@
     "smallSkipDuration": "Litet hoppsteg",
     "largeSkipDuration": "Stort hoppsteg",
     "rewindOnResume": "Spola tillbaka vid återupptagning",
-    "secondsUnit": "${seconds} sekunder",
+    "secondsUnit": {
+      "other": "${n} sekunder"
+    },
     "defaultSleepTimer": "Förvald insomningstimer",
-    "minutesUnit": "${minutes} minuter",
+    "minutesUnit": {
+      "other": "${n} minuter"
+    },
     "rememberTrackSelections": "Kom ihåg spårval per serie/film",
     "rememberTrackSelectionsDescription": "Kom ihåg ljud och undertexter per titel",
     "rememberTrackSelectionsBackendRule": "Sparas på servern; gäller inte Emby",
@@ -330,7 +331,6 @@
     "autoCheckUpdatesOnStartup": "Kontrollera uppdateringar automatiskt vid start",
     "autoCheckUpdatesOnStartupDescription": "Meddela när en uppdatering finns vid start",
     "validationErrorEnterNumber": "Ange ett giltigt tal",
-    "validationErrorDuration": "Tiden måste vara mellan ${min} och ${max} ${unit}",
     "shortcutAlreadyAssigned": "Genvägen används redan för ${action}",
     "shortcutUpdated": "Genvägen för ${action} har uppdaterats",
     "saveFailed": "Det gick inte att spara ändringarna. Försök igen.",
@@ -410,7 +410,6 @@
     "audioChannelLimitStereoDescription": "Stänger av genomströmning",
     "downmixCenterBoost": "Förstärkning av centerkanal",
     "downmixCenterBoostValue": "${db} dB",
-    "downmixCenterBoostLabel": "Förstärkning (dB)",
     "downmixCenterBoostShort": "dB",
     "audioDownmixNormalize": "Normalisera ljudstyrka vid nedmixning",
     "audioDownmixNormalizeDescription": "Sänk ljudnivån för att förhindra klippning vid starka ljud",
@@ -1013,8 +1012,12 @@
     "signOutFailed": "Utloggningen misslyckades.",
     "sectionTitle": "Profiler",
     "summarySingle": "Lägg till profiler för att kombinera hanterade användare och lokala identiteter",
-    "summaryMultipleWithActive": "${count} profiler · aktiv: ${activeName}",
-    "summaryMultiple": "${count} profiler",
+    "summaryMultipleWithActive": {
+      "other": "${n} profiler · aktiv: ${activeName}"
+    },
+    "summaryMultiple": {
+      "other": "${n} profiler"
+    },
     "removeConnectionTitle": "Ta bort anslutningen?",
     "removeConnectionMessage": "Ta bort åtkomsten till ${connectionLabel} för ${displayName}. Andra profiler behåller den.",
     "deleteProfileTitle": "Ta bort profilen?",
@@ -1068,9 +1071,13 @@
     "addConnectionSubtitleNoProfile": "Logga in med Plex eller anslut en Jellyfin- eller Emby-server",
     "addConnectionSubtitleScoped": "Lägg till för ${displayName}: Plex, Jellyfin, Emby eller en annan profilanslutning",
     "sessionExpiredOne": "Sessionen har gått ut för ${name}",
-    "sessionExpiredMany": "Sessionen har gått ut för ${count} servrar",
+    "sessionExpiredMany": {
+      "other": "Sessionen har gått ut för ${n} servrar"
+    },
     "accessDeniedOne": "${name} nekade åtkomst för det här kontot",
-    "accessDeniedMany": "${count} servrar nekade åtkomst för det här kontot",
+    "accessDeniedMany": {
+      "other": "${n} servrar nekade åtkomst för det här kontot"
+    },
     "signInAgain": "Logga in igen",
     "editMediaBrowserTitle": "Redigera ${product}-anslutning",
     "editMediaBrowserIntro": "Lägg till eller ta bort URL:er för ${serverName}. Plezy använder den nåbara URL:en med lägst latens."
@@ -1078,7 +1085,9 @@
   "accountPreferences": {
     "sectionTitle": "Kontoinställningar",
     "hubSubtitleSingle": "Ljud-, undertext- och biblioteksalternativ sparade på ${account}",
-    "hubSubtitleMultiple": "Ljud-, undertext- och biblioteksalternativ sparade på ${count} konton",
+    "hubSubtitleMultiple": {
+      "other": "Ljud-, undertext- och biblioteksalternativ sparade på ${n} konton"
+    },
     "pickAccount": "Varje konto lagrar sina egna inställningar. Välj det du vill redigera.",
     "storedOnAccount": "Dessa alternativ sparas på själva kontot, så alla appar som är inloggade på det använder dem — inklusive Plezy på dina andra enheter.",
     "noAccounts": "Inga konton att konfigurera",
@@ -1175,8 +1184,8 @@
     "minutesLeft": "${minutes} min kvar",
     "moreLikeThis": "Mer liknande innehåll",
     "titleCount": {
-      "one": "${n} titel",
-      "other": "${n} titlar"
+      "one": "${count} titel",
+      "other": "${count} titlar"
     },
     "person": {
       "born": "Född",
@@ -1326,11 +1335,17 @@
       "yes": "Ja",
       "no": "Nej",
       "not": "Inte ${value}",
-      "valueCount": "${count} valda",
-      "valueCountExcluded": "${count} exkluderade",
+      "valueCount": {
+        "other": "${n} valda"
+      },
+      "valueCountExcluded": {
+        "other": "${n} exkluderade"
+      },
       "searchValues": "Sök värden",
       "noValues": "Inga värden",
-      "moreValues": "${count} till: sök för att hitta dem",
+      "moreValues": {
+        "other": "${n} till: sök för att hitta dem"
+      },
       "matchContains": "Innehåller",
       "matchNotContains": "Innehåller inte",
       "matchIs": "Är",
@@ -1343,9 +1358,13 @@
       "range": "${from} till ${to}",
       "atLeast": "${value} och uppåt",
       "atMost": "Upp till ${value}",
-      "dateLastDays": "Senaste ${count} dagarna",
+      "dateLastDays": {
+        "other": "Senaste ${n} dagarna"
+      },
       "dateLastYear": "Senaste året",
-      "dateOlderThanDays": "Äldre än ${count} dagar",
+      "dateOlderThanDays": {
+        "other": "Äldre än ${n} dagar"
+      },
       "dateOlderThanYear": "Äldre än ett år"
     }
   },
@@ -1454,7 +1473,9 @@
       "rankRated": "#${n} bäst betygsatta",
       "rankTrending": "#${n} trendar",
       "rankSeasonal": "#${n} i ${season}",
-      "watchingNow": "${n} tittar nu",
+      "watchingNow": {
+        "other": "${count} tittar nu"
+      },
       "available": "Tillgänglig",
       "partiallyAvailable": "Delvis tillgänglig",
       "availableIn4k": "4K tillgängligt",
@@ -1467,29 +1488,57 @@
       "seasonsAvailable": "${available}/${total} säsonger",
       "nextEpisodeIn": "Avsnitt ${episode} om ${duration}",
       "nextAiringIn": "Nästa om ${duration}",
-      "episodesShort": "${n} avsn.",
+      "episodesShort": {
+        "other": "${n} avsn."
+      },
       "minutesPerEpisode": "${n} min/avsn",
       "adult": "18+"
     },
     "stats": {
-      "listed": "${n} listade",
-      "viewersDay": "${n} tittade idag",
-      "viewersWeek": "${n} tittade denna vecka",
-      "viewersMonth": "${n} tittade denna månad",
-      "viewersYear": "${n} tittade i år",
-      "viewersAllTime": "${n} tittare",
-      "planning": "${n} planerar att titta",
-      "favorited": "${n} favoriter",
+      "listed": {
+        "other": "${count} listade"
+      },
+      "viewersDay": {
+        "other": "${count} tittade idag"
+      },
+      "viewersWeek": {
+        "other": "${count} tittade denna vecka"
+      },
+      "viewersMonth": {
+        "other": "${count} tittade denna månad"
+      },
+      "viewersYear": {
+        "other": "${count} tittade i år"
+      },
+      "viewersAllTime": {
+        "other": "${count} tittare"
+      },
+      "planning": {
+        "other": "${count} planerar att titta"
+      },
+      "favorited": {
+        "other": "${count} favoriter"
+      },
       "dropRate": "${percent} hoppade av",
       "comments": {
-        "one": "${n} kommentar",
-        "other": "${n} kommentarer"
+        "one": "${count} kommentar",
+        "other": "${count} kommentarer"
       },
-      "votes": "${n} röster",
-      "watching": "${n} tittar på den",
-      "completed": "${n} avslutade",
-      "onHold": "${n} på paus",
-      "dropped": "${n} hoppade av"
+      "votes": {
+        "other": "${count} röster"
+      },
+      "watching": {
+        "other": "${count} tittar på den"
+      },
+      "completed": {
+        "other": "${count} avslutade"
+      },
+      "onHold": {
+        "other": "${count} på paus"
+      },
+      "dropped": {
+        "other": "${count} hoppade av"
+      }
     },
     "season": {
       "winter": "Vinter",
@@ -1571,14 +1620,16 @@
       },
       "recommendedBy": "Rekommenderad av ${who}",
       "favoritedBy": "Favoritmarkerad av ${who}",
-      "unairedEpisodes": "${n} inte sända ännu",
+      "unairedEpisodes": {
+        "other": "${n} inte sända ännu"
+      },
       "recommendedByPercent": "Rekommenderad av ${percent} av tittarna",
       "relatedTitles": "Relaterade titlar",
       "background": "Bakgrund"
     },
     "totalResults": {
-      "one": "${n} resultat",
-      "other": "${n} resultat"
+      "one": "${count} resultat",
+      "other": "${count} resultat"
     }
   },
   "liveTv": {
@@ -1654,7 +1705,9 @@
     "recordingRuleDeleted": "Inspelningsregeln har tagits bort",
     "processRecordingRules": "Utvärdera regler igen",
     "recordingInProgress": "Spelar in nu",
-    "recordingsCount": "${count} schemalagda",
+    "recordingsCount": {
+      "other": "${n} schemalagda"
+    },
     "editRule": "Redigera regel",
     "editRuleAction": "Redigera",
     "recordingRuleUpdated": "Inspelningsregel uppdaterad",
@@ -1715,8 +1768,10 @@
     "delete": "Ta bort spellista",
     "removeItem": "Ta bort från spellista",
     "smartPlaylist": "Smart spellista",
-    "itemCount": "${count} objekt",
-    "oneItem": "1 objekt",
+    "itemCount": {
+      "one": "${n} objekt",
+      "other": "${n} objekt"
+    },
     "emptyPlaylist": "Denna spellista är tom",
     "deleteConfirm": "Ta bort spellista?",
     "deleteMessage": "Är du säker på att du vill ta bort \"${name}\"?",
@@ -1755,7 +1810,9 @@
     "noLyrics": "Ingen låttext tillgänglig",
     "sleepTimer": "Insomningstimer",
     "sleepTimerEndOfTrack": "Slutet av låten",
-    "sleepTimerMinutes": "${n} minuter",
+    "sleepTimerMinutes": {
+      "other": "${n} minuter"
+    },
     "stopPlayback": "Stoppa uppspelning",
     "previousTrack": "Föregående låt",
     "nextTrack": "Nästa låt",
@@ -1936,7 +1993,9 @@
     "tvShows": "TV-serier",
     "movies": "Filmer",
     "music": "Musik",
-    "tracksQueued": "${count} låtar i nedladdningskö",
+    "tracksQueued": {
+      "other": "${n} låtar i nedladdningskö"
+    },
     "noDownloads": "Inga nedladdningar ännu",
     "noDownloadsDescription": "Nedladdat innehåll visas här så att du kan titta offline",
     "downloadNow": "Ladda ner",
@@ -1948,9 +2007,15 @@
     "serverErrorBitrate": "Serverfel: filen kan överskrida serverns bithastighetsgräns",
     "storageFull": "Nedladdningarna stoppades för att skydda det lediga lagringsutrymmet. Frigör utrymme eller välj en annan nedladdningsplats och försök igen.",
     "storageUnavailable": "Nedladdningarna stoppades eftersom det lediga lagringsutrymmet inte kunde kontrolleras. Kontrollera nedladdningsplatsen och försök igen.",
-    "episodesQueued": "${count} avsnitt köade för nedladdning",
-    "moviesQueued": "${count} filmer köade för nedladdning",
-    "itemsQueued": "${count} objekt köade för nedladdning",
+    "episodesQueued": {
+      "other": "${n} avsnitt köade för nedladdning"
+    },
+    "moviesQueued": {
+      "other": "${n} filmer köade för nedladdning"
+    },
+    "itemsQueued": {
+      "other": "${n} objekt köade för nedladdning"
+    },
     "downloadDeleted": "Nedladdning borttagen",
     "deleteConfirm": "Ta bort \"${title}\" från den här enheten?",
     "deleteCollectionDownloads": "Ta bort nedladdningar",
@@ -1991,20 +2056,26 @@
     "invalidEpisodeCount": "Ange ett giltigt antal avsnitt.",
     "keepSynced": "Håll synkroniserad",
     "downloadOnce": "Ladda ner en gång",
-    "keepNUnwatched": "Behåll ${count} osedda",
+    "keepNUnwatched": {
+      "other": "Behåll ${n} osedda"
+    },
     "editSyncRule": "Redigera synkregel",
     "removeSyncRule": "Ta bort synkregel",
     "removeSyncRuleConfirm": "Sluta synkronisera \"${title}\"? Nedladdade avsnitt behålls.",
     "removeListSyncRuleConfirm": "Sluta synkronisera \"${title}\"?",
     "deleteSyncRuleDownloads": "Ta även bort associerade nedladdningar",
     "deleteSyncRuleDownloadsDescription": "Nedladdningar som används av en annan synkregel eller profil behålls.",
-    "syncRuleCreated": "Synkregel skapad — behåller ${count} osedda avsnitt",
+    "syncRuleCreated": {
+      "other": "Synkregel skapad — behåller ${n} osedda avsnitt"
+    },
     "syncRuleUpdated": "Synkregel uppdaterad",
     "syncRuleRemoved": "Synkregel borttagen",
     "syncRuleAndDownloadsRemoved": "Synkregel och associerade nedladdningar borttagna",
     "syncRuleCleanupBusy": "Synkregler uppdateras just nu. Försök igen om en liten stund.",
     "syncRuleCleanupUnavailable": "Associerade nedladdningar kunde inte identifieras på ett säkert sätt. Återanslut servern och försök igen, eller ta bort regeln utan att ta bort nedladdningar.",
-    "syncedNewEpisodes": "Synkroniserade ${count} nya avsnitt för ${title}",
+    "syncedNewEpisodes": {
+      "other": "Synkroniserade ${n} nya avsnitt för ${title}"
+    },
     "activeSyncRules": "Synkregler",
     "noSyncRules": "Inga synkregler",
     "manageSyncRule": "Hantera synkronisering",
@@ -2230,9 +2301,13 @@
     "newestFirst": "Nyast först",
     "keep": "Behåll",
     "allEpisodes": "Alla avsnitt",
-    "latestEpisodes": "${count} senaste avsnitten",
+    "latestEpisodes": {
+      "other": "${n} senaste avsnitten"
+    },
     "latestEpisode": "Senaste avsnittet",
-    "episodesAddedPastDays": "Avsnitt tillagda de senaste ${count} dagarna",
+    "episodesAddedPastDays": {
+      "other": "Avsnitt tillagda de senaste ${n} dagarna"
+    },
     "deleteAfterPlaying": "Ta bort avsnitt efter uppspelning",
     "never": "Aldrig",
     "afterADay": "Efter en dag",
@@ -2389,8 +2464,12 @@
       "title": "Biblioteksfilter",
       "subtitleAllSyncing": "Synkroniserar alla bibliotek",
       "subtitleNoneSyncing": "Ingenting synkroniseras",
-      "subtitleBlocked": "${count} blockerade",
-      "subtitleAllowed": "${count} tillåtna",
+      "subtitleBlocked": {
+        "other": "${n} blockerade"
+      },
+      "subtitleAllowed": {
+        "other": "${n} tillåtna"
+      },
       "mode": "Filterläge",
       "modeBlacklist": "Blockeringslista",
       "modeWhitelist": "Tillåtelselista",

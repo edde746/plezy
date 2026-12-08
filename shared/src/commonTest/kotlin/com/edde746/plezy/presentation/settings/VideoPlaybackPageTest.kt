@@ -105,7 +105,7 @@ class VideoPlaybackPageTest {
 
         page.store.setNumber(Pb.PLAY_NEXT_COUNTDOWN, "12")
         runCurrent()
-        assertEquals(T.settings.secondsUnit("12"), page.rowOf<SettingNumberRow>(Pb.PLAY_NEXT_COUNTDOWN).valueLabel)
+        assertEquals(T.settings.secondsUnit(12), page.rowOf<SettingNumberRow>(Pb.PLAY_NEXT_COUNTDOWN).valueLabel)
     }
 
     @Test
@@ -345,21 +345,20 @@ class VideoPlaybackPageTest {
         val row = page.rowOf<SettingNumberRow>(Pb.SEEK_SMALL)
         assertEquals(1, row.min)
         assertEquals(120, row.max)
-        assertEquals(T.settings.durationHint("1", "120"), row.hint)
+        assertEquals(T.settings.numberHint("1", "120"), row.hint)
         assertEquals(T.settings.secondsShort, row.suffix)
 
         assertEquals(T.settings.validationErrorEnterNumber, page.store.setNumber(Pb.SEEK_SMALL, "ten"))
         assertEquals(T.settings.validationErrorEnterNumber, page.store.setNumber(Pb.SEEK_SMALL, ""))
-        val unit = T.settings.secondsLabel.lowercase()
-        assertEquals(T.settings.validationErrorDuration("1", "120", unit), page.store.setNumber(Pb.SEEK_SMALL, "0"))
-        assertEquals(T.settings.validationErrorDuration("1", "120", unit), page.store.setNumber(Pb.SEEK_SMALL, "121"))
+        assertEquals(T.settings.validationErrorRange("1", "120"), page.store.setNumber(Pb.SEEK_SMALL, "0"))
+        assertEquals(T.settings.validationErrorRange("1", "120"), page.store.setNumber(Pb.SEEK_SMALL, "121"))
         runCurrent()
         assertEquals(AppSettings.seekTimeSmall.default, fixture.data.deviceSettings.value(AppSettings.seekTimeSmall))
 
         assertNull(page.store.setNumber(Pb.SEEK_SMALL, " 45 "))
         runCurrent()
         assertEquals(45, fixture.data.deviceSettings.value(AppSettings.seekTimeSmall))
-        assertEquals(T.settings.secondsUnit("45"), page.rowOf<SettingNumberRow>(Pb.SEEK_SMALL).valueLabel)
+        assertEquals(T.settings.secondsUnit(45), page.rowOf<SettingNumberRow>(Pb.SEEK_SMALL).valueLabel)
 
         for ((id, bounds) in listOf(Pb.MAX_VOLUME to (100 to 300), Pb.AUTO_SKIP_DELAY to (1 to 30), Pb.SLEEP_TIMER to (5 to 240), Pb.REWIND_ON_RESUME to (0 to 10))) {
             val number = page.rowOf<SettingNumberRow>(id)
@@ -386,10 +385,10 @@ class VideoPlaybackPageTest {
             val number = page.rowOf<SettingNumberRow>(id)
             assertEquals(bounds, number.min to number.max, id)
         }
-        assertEquals(T.settings.secondsUnit("45"), page.rowOf<SettingNumberRow>(Pb.SEEK_LARGE).valueLabel)
-        assertEquals(T.settings.secondsUnit("3"), page.rowOf<SettingNumberRow>(Pb.REWIND_ON_RESUME).valueLabel)
-        assertEquals(T.settings.minutesUnit("90"), page.rowOf<SettingNumberRow>(Pb.SLEEP_TIMER).valueLabel)
-        assertEquals(T.settings.secondsUnit("7"), page.rowOf<SettingNumberRow>(Pb.AUTO_SKIP_DELAY).valueLabel)
+        assertEquals(T.settings.secondsUnit(45), page.rowOf<SettingNumberRow>(Pb.SEEK_LARGE).valueLabel)
+        assertEquals(T.settings.secondsUnit(3), page.rowOf<SettingNumberRow>(Pb.REWIND_ON_RESUME).valueLabel)
+        assertEquals(T.settings.minutesUnit(90), page.rowOf<SettingNumberRow>(Pb.SLEEP_TIMER).valueLabel)
+        assertEquals(T.settings.secondsUnit(7), page.rowOf<SettingNumberRow>(Pb.AUTO_SKIP_DELAY).valueLabel)
     }
 
     @Test
@@ -543,12 +542,21 @@ class VideoPlaybackPageTest {
     }
 
     @Test
+    fun aNumberRowAsksForANumberAndSaysItsRangeWithoutCallingItADuration() = runTest {
+        val (_, page) = playback()
+        assertEquals("Enter a number from 100 to 300", page.rowOf<SettingNumberRow>(Pb.MAX_VOLUME).hint)
+        assertEquals("Must be between 100 and 300", page.store.checkNumber(Pb.MAX_VOLUME, "301"))
+        assertNull(page.store.setNumber(Pb.SEEK_SMALL, "1"))
+        runCurrent()
+        assertEquals("1 second", page.rowOf<SettingNumberRow>(Pb.SEEK_SMALL).valueLabel)
+    }
+
+    @Test
     fun numberAndPatternChecksSayWhatSaveWouldRefuseAndStoreNothing() = runTest {
         val (fixture, page) = playback()
-        val unit = T.settings.secondsLabel.lowercase()
         assertEquals(T.settings.validationErrorEnterNumber, page.store.checkNumber(Pb.SEEK_SMALL, "ten"))
         assertEquals(T.settings.validationErrorEnterNumber, page.store.checkNumber(Pb.SEEK_SMALL, ""))
-        assertEquals(T.settings.validationErrorDuration("1", "120", unit), page.store.checkNumber(Pb.SEEK_SMALL, "999"))
+        assertEquals(T.settings.validationErrorRange("1", "120"), page.store.checkNumber(Pb.SEEK_SMALL, "999"))
         assertNull(page.store.checkNumber(Pb.SEEK_SMALL, " 45 "))
         assertEquals(page.store.checkNumber(Pb.SEEK_SMALL, "999"), page.store.setNumber(Pb.SEEK_SMALL, "999"))
 

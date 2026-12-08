@@ -199,11 +199,8 @@
     "seriesPoster": "シリーズポスター",
     "seasonPoster": "シーズンポスター",
     "episodeThumbnail": "サムネイル",
-    "secondsLabel": "秒",
-    "minutesLabel": "分",
     "secondsShort": "秒",
     "minutesShort": "分",
-    "durationHint": "時間を入力 (${min}-${max})",
     "systemTheme": "システム",
     "lightTheme": "ライト",
     "darkTheme": "ダーク",
@@ -271,9 +268,13 @@
     "smallSkipDuration": "短いスキップ時間",
     "largeSkipDuration": "長いスキップ時間",
     "rewindOnResume": "再開時に巻き戻し",
-    "secondsUnit": "${seconds}秒",
+    "secondsUnit": {
+      "other": "${n}秒"
+    },
     "defaultSleepTimer": "デフォルトスリープタイマー",
-    "minutesUnit": "${minutes}分",
+    "minutesUnit": {
+      "other": "${n}分"
+    },
     "rememberTrackSelections": "番組/映画ごとにトラック選択を記憶",
     "rememberTrackSelectionsDescription": "タイトルごとに音声と字幕を記憶します",
     "rememberTrackSelectionsBackendRule": "サーバーに保存します。Embyには対応していません",
@@ -330,7 +331,6 @@
     "autoCheckUpdatesOnStartup": "起動時にアップデートを自動的に確認",
     "autoCheckUpdatesOnStartupDescription": "起動時にアップデートがある場合は通知します",
     "validationErrorEnterNumber": "有効な数値を入力してください",
-    "validationErrorDuration": "時間は${min}から${max} ${unit}の間である必要があります",
     "shortcutAlreadyAssigned": "ショートカットは既に${action}に割り当てられています",
     "shortcutUpdated": "${action}のショートカットを更新しました",
     "saveFailed": "変更を保存できませんでした。もう一度お試しください。",
@@ -410,7 +410,6 @@
     "audioChannelLimitStereoDescription": "パススルーはオフになります",
     "downmixCenterBoost": "センターチャンネルブースト",
     "downmixCenterBoostValue": "${db} dB",
-    "downmixCenterBoostLabel": "ブースト (dB)",
     "downmixCenterBoostShort": "dB",
     "audioDownmixNormalize": "ダウンミックス時の音量正規化",
     "audioDownmixNormalizeDescription": "大音量シーンのクリッピングを防ぐため、ミックス音量を下げます",
@@ -1009,8 +1008,12 @@
     "signOutFailed": "サインアウトに失敗しました。",
     "sectionTitle": "プロフィール",
     "summarySingle": "プロフィールを追加すると、管理対象ユーザーとローカルユーザーを併用できます",
-    "summaryMultipleWithActive": "${count}個のプロフィール · 使用中: ${activeName}",
-    "summaryMultiple": "${count}個のプロフィール",
+    "summaryMultipleWithActive": {
+      "other": "${n}個のプロフィール · 使用中: ${activeName}"
+    },
+    "summaryMultiple": {
+      "other": "${n}個のプロフィール"
+    },
     "removeConnectionTitle": "接続を削除しますか？",
     "removeConnectionMessage": "${displayName}の${connectionLabel}へのアクセスを削除します。他のプロフィールには残ります。",
     "deleteProfileTitle": "プロフィールを削除しますか？",
@@ -1064,9 +1067,13 @@
     "addConnectionSubtitleNoProfile": "Plexでサインインするか、JellyfinまたはEmbyサーバーに接続",
     "addConnectionSubtitleScoped": "${displayName}に追加：Plex、Jellyfin、Emby、または別のプロフィールの接続",
     "sessionExpiredOne": "${name} のセッションの有効期限が切れました",
-    "sessionExpiredMany": "${count} 台のサーバーのセッションの有効期限が切れました",
+    "sessionExpiredMany": {
+      "other": "${n} 台のサーバーのセッションの有効期限が切れました"
+    },
     "accessDeniedOne": "${name} がこのアカウントへのアクセスを拒否しました",
-    "accessDeniedMany": "${count} 台のサーバーがこのアカウントへのアクセスを拒否しました",
+    "accessDeniedMany": {
+      "other": "${n} 台のサーバーがこのアカウントへのアクセスを拒否しました"
+    },
     "signInAgain": "再度サインイン",
     "editMediaBrowserTitle": "${product}接続を編集",
     "editMediaBrowserIntro": "${serverName}のURLを追加または削除します。Plezyは到達可能なURLのうち、レイテンシーが最も低いものを使用します。"
@@ -1074,7 +1081,9 @@
   "accountPreferences": {
     "sectionTitle": "アカウント設定",
     "hubSubtitleSingle": "音声・字幕・ライブラリのオプションは${account}に保存されています",
-    "hubSubtitleMultiple": "音声・字幕・ライブラリのオプションは${count}個のアカウントに保存されています",
+    "hubSubtitleMultiple": {
+      "other": "音声・字幕・ライブラリのオプションは${n}個のアカウントに保存されています"
+    },
     "pickAccount": "各アカウントに独自の設定が保存されています。編集するアカウントを選択してください。",
     "storedOnAccount": "これらのオプションはアカウント自体に保存されるため、サインインしているすべてのアプリ（他のデバイスのPlezyを含む）で使用されます。",
     "noAccounts": "設定できるアカウントがありません",
@@ -1171,7 +1180,7 @@
     "minutesLeft": "残り${minutes}分",
     "moreLikeThis": "似ている作品",
     "titleCount": {
-      "other": "${n}作品"
+      "other": "${count}作品"
     },
     "person": {
       "born": "生年月日",
@@ -1321,11 +1330,17 @@
       "yes": "はい",
       "no": "いいえ",
       "not": "${value}以外",
-      "valueCount": "${count}件選択",
-      "valueCountExcluded": "${count}件除外",
+      "valueCount": {
+        "other": "${n}件選択"
+      },
+      "valueCountExcluded": {
+        "other": "${n}件除外"
+      },
       "searchValues": "値を検索",
       "noValues": "値がありません",
-      "moreValues": "他${count}件：検索して探せます",
+      "moreValues": {
+        "other": "他${n}件：検索して探せます"
+      },
       "matchContains": "含む",
       "matchNotContains": "含まない",
       "matchIs": "一致する",
@@ -1338,9 +1353,13 @@
       "range": "${from}〜${to}",
       "atLeast": "${value}以上",
       "atMost": "${value}以下",
-      "dateLastDays": "過去${count}日間",
+      "dateLastDays": {
+        "other": "過去${n}日間"
+      },
       "dateLastYear": "過去1年間",
-      "dateOlderThanDays": "${count}日以上前",
+      "dateOlderThanDays": {
+        "other": "${n}日以上前"
+      },
       "dateOlderThanYear": "1年以上前"
     }
   },
@@ -1447,7 +1466,9 @@
       "rankRated": "評価 #${n}",
       "rankTrending": "急上昇 #${n}",
       "rankSeasonal": "#${n}（${season}）",
-      "watchingNow": "${n}人視聴中",
+      "watchingNow": {
+        "other": "${count}人視聴中"
+      },
       "available": "視聴可能",
       "partiallyAvailable": "一部視聴可能",
       "availableIn4k": "4K対応",
@@ -1460,28 +1481,56 @@
       "seasonsAvailable": "シーズン ${available}/${total}",
       "nextEpisodeIn": "エピソード${episode} あと${duration}",
       "nextAiringIn": "次回 あと${duration}",
-      "episodesShort": "${n}話",
+      "episodesShort": {
+        "other": "${n}話"
+      },
       "minutesPerEpisode": "${n}分/話",
       "adult": "18+"
     },
     "stats": {
-      "listed": "登録者 ${n}人",
-      "viewersDay": "本日${n}人が視聴",
-      "viewersWeek": "今週${n}人が視聴",
-      "viewersMonth": "今月${n}人が視聴",
-      "viewersYear": "今年${n}人が視聴",
-      "viewersAllTime": "累計視聴者${n}人",
-      "planning": "${n}人が視聴予定",
-      "favorited": "お気に入り ${n}件",
+      "listed": {
+        "other": "登録者 ${count}人"
+      },
+      "viewersDay": {
+        "other": "本日${count}人が視聴"
+      },
+      "viewersWeek": {
+        "other": "今週${count}人が視聴"
+      },
+      "viewersMonth": {
+        "other": "今月${count}人が視聴"
+      },
+      "viewersYear": {
+        "other": "今年${count}人が視聴"
+      },
+      "viewersAllTime": {
+        "other": "累計視聴者${count}人"
+      },
+      "planning": {
+        "other": "${count}人が視聴予定"
+      },
+      "favorited": {
+        "other": "お気に入り ${count}件"
+      },
       "dropRate": "${percent}が視聴中止",
       "comments": {
-        "other": "コメント ${n}件"
+        "other": "コメント ${count}件"
       },
-      "votes": "投票 ${n}件",
-      "watching": "${n}人が視聴中",
-      "completed": "${n}人が視聴済み",
-      "onHold": "${n}人が保留中",
-      "dropped": "${n}人が視聴中止"
+      "votes": {
+        "other": "投票 ${count}件"
+      },
+      "watching": {
+        "other": "${count}人が視聴中"
+      },
+      "completed": {
+        "other": "${count}人が視聴済み"
+      },
+      "onHold": {
+        "other": "${count}人が保留中"
+      },
+      "dropped": {
+        "other": "${count}人が視聴中止"
+      }
     },
     "season": {
       "winter": "冬",
@@ -1562,13 +1611,15 @@
       },
       "recommendedBy": "${who}がおすすめ",
       "favoritedBy": "${who}がお気に入り登録",
-      "unairedEpisodes": "未放送 ${n}話",
+      "unairedEpisodes": {
+        "other": "未放送 ${n}話"
+      },
       "recommendedByPercent": "視聴者の${percent}がおすすめ",
       "relatedTitles": "関連作品",
       "background": "背景"
     },
     "totalResults": {
-      "other": "${n}件の結果"
+      "other": "${count}件の結果"
     }
   },
   "liveTv": {
@@ -1644,7 +1695,9 @@
     "recordingRuleDeleted": "録画ルールを削除しました",
     "processRecordingRules": "ルールを再評価",
     "recordingInProgress": "録画中",
-    "recordingsCount": "${count}件予約済み",
+    "recordingsCount": {
+      "other": "${n}件予約済み"
+    },
     "editRule": "ルールを編集",
     "editRuleAction": "編集",
     "recordingRuleUpdated": "録画ルールを更新しました",
@@ -1705,8 +1758,10 @@
     "delete": "プレイリストを削除",
     "removeItem": "プレイリストから削除",
     "smartPlaylist": "スマートプレイリスト",
-    "itemCount": "${count}件",
-    "oneItem": "1件",
+    "itemCount": {
+      "one": "${n}件",
+      "other": "${n}件"
+    },
     "emptyPlaylist": "このプレイリストは空です",
     "deleteConfirm": "プレイリストを削除しますか？",
     "deleteMessage": "「${name}」を削除しますか？",
@@ -1744,7 +1799,9 @@
     "noLyrics": "歌詞がありません",
     "sleepTimer": "スリープタイマー",
     "sleepTimerEndOfTrack": "曲の終わり",
-    "sleepTimerMinutes": "${n} 分",
+    "sleepTimerMinutes": {
+      "other": "${n} 分"
+    },
     "stopPlayback": "再生を停止",
     "previousTrack": "前の曲",
     "nextTrack": "次の曲",
@@ -1924,7 +1981,9 @@
     "tvShows": "テレビ番組",
     "movies": "映画",
     "music": "音楽",
-    "tracksQueued": "${count} 曲をダウンロード待機中",
+    "tracksQueued": {
+      "other": "${n} 曲をダウンロード待機中"
+    },
     "noDownloads": "ダウンロードはまだありません",
     "noDownloadsDescription": "ダウンロードしたコンテンツはここに表示され、オフラインで視聴できます",
     "downloadNow": "ダウンロード",
@@ -1936,9 +1995,15 @@
     "serverErrorBitrate": "サーバーエラー: ファイルがリモートビットレート制限を超えている可能性があります",
     "storageFull": "空き容量を確保するため、ダウンロードを停止しました。空き容量を確保するか、別のダウンロード先を選んでから、もう一度お試しください。",
     "storageUnavailable": "空き容量を確認できなかったため、ダウンロードを停止しました。ダウンロード先を確認してから、もう一度お試しください。",
-    "episodesQueued": "${count}エピソードをダウンロードキューに追加しました",
-    "moviesQueued": "${count}本の映画をダウンロードキューに追加しました",
-    "itemsQueued": "${count}件のアイテムをダウンロードキューに追加しました",
+    "episodesQueued": {
+      "other": "${n}エピソードをダウンロードキューに追加しました"
+    },
+    "moviesQueued": {
+      "other": "${n}本の映画をダウンロードキューに追加しました"
+    },
+    "itemsQueued": {
+      "other": "${n}件のアイテムをダウンロードキューに追加しました"
+    },
     "downloadDeleted": "ダウンロードを削除しました",
     "deleteConfirm": "このデバイスから「${title}」を削除しますか？",
     "deleteCollectionDownloads": "ダウンロードを削除",
@@ -1978,20 +2043,26 @@
     "invalidEpisodeCount": "有効なエピソード数を入力してください。",
     "keepSynced": "同期を維持",
     "downloadOnce": "一度だけダウンロード",
-    "keepNUnwatched": "未視聴を${count}件保持",
+    "keepNUnwatched": {
+      "other": "未視聴を${n}件保持"
+    },
     "editSyncRule": "同期ルールを編集",
     "removeSyncRule": "同期ルールを削除",
     "removeSyncRuleConfirm": "「${title}」の同期を停止しますか？ダウンロード済みのエピソードは保持されます。",
     "removeListSyncRuleConfirm": "「${title}」の同期を停止しますか？",
     "deleteSyncRuleDownloads": "関連するダウンロードも削除",
     "deleteSyncRuleDownloadsDescription": "別の同期ルールやプロフィールで使用されているダウンロードは保持されます。",
-    "syncRuleCreated": "同期ルールを作成しました — 未視聴のエピソードを${count}件保持",
+    "syncRuleCreated": {
+      "other": "同期ルールを作成しました — 未視聴のエピソードを${n}件保持"
+    },
     "syncRuleUpdated": "同期ルールを更新しました",
     "syncRuleRemoved": "同期ルールを削除しました",
     "syncRuleAndDownloadsRemoved": "同期ルールと関連するダウンロードを削除しました",
     "syncRuleCleanupBusy": "同期ルールが更新中です。しばらくしてからもう一度お試しください。",
     "syncRuleCleanupUnavailable": "関連するダウンロードを安全に特定できませんでした。サーバーに再接続して再試行するか、ダウンロードを削除せずにルールを削除してください。",
-    "syncedNewEpisodes": "${title}の新しいエピソードを${count}件同期しました",
+    "syncedNewEpisodes": {
+      "other": "${title}の新しいエピソードを${n}件同期しました"
+    },
     "activeSyncRules": "同期ルール",
     "noSyncRules": "同期ルールなし",
     "manageSyncRule": "同期を管理",
@@ -2215,9 +2286,13 @@
     "newestFirst": "新しい順",
     "keep": "保持",
     "allEpisodes": "すべてのエピソード",
-    "latestEpisodes": "最新の${count}話",
+    "latestEpisodes": {
+      "other": "最新の${n}話"
+    },
     "latestEpisode": "最新エピソード",
-    "episodesAddedPastDays": "過去${count}日間に追加されたエピソード",
+    "episodesAddedPastDays": {
+      "other": "過去${n}日間に追加されたエピソード"
+    },
     "deleteAfterPlaying": "再生後にエピソードを削除",
     "never": "しない",
     "afterADay": "1日後",
@@ -2374,8 +2449,12 @@
       "title": "ライブラリフィルター",
       "subtitleAllSyncing": "すべてのライブラリを同期中",
       "subtitleNoneSyncing": "同期なし",
-      "subtitleBlocked": "${count} 件をブロック",
-      "subtitleAllowed": "${count} 件を許可",
+      "subtitleBlocked": {
+        "other": "${n} 件をブロック"
+      },
+      "subtitleAllowed": {
+        "other": "${n} 件を許可"
+      },
       "mode": "フィルターモード",
       "modeBlacklist": "ブロックリスト",
       "modeWhitelist": "許可リスト",

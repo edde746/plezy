@@ -1,5 +1,6 @@
 package com.edde746.plezy.presentation.ratings
 
+import com.edde746.plezy.format.compactPluralCount
 import com.edde746.plezy.model.MediaRatingSource
 import com.edde746.plezy.strings.T
 import kotlin.math.abs
@@ -117,7 +118,7 @@ fun ratingChips(ratings: List<MediaRatingSource>): List<RatingChip> = ratings.ma
     val badge = ratingBadgeInfo(rating.source, rating.value)
     if (source == null && badge == null) return@mapNotNull null
     val value = badge?.value ?: "$source ${fixed(rating.value, 1)}"
-    val label = rating.votes?.let { "$value (${T.explore.stats.votes(formatCompactCount(it.toLong()))})" } ?: value
+    val label = rating.votes?.let { "$value (${T.explore.stats.votes(compactPluralCount(it.toLong()), formatCompactCount(it.toLong()))})" } ?: value
     RatingChip(badge?.icon, source, label)
 }
 

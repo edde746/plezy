@@ -66,7 +66,7 @@ class SearchAnnouncementsTest {
         val node = status().fetchSemanticsNode().id
 
         answer.complete(movies)
-        waitUntil(timeoutMillis = 5_000) { says(T.explore.totalResults(2)) }
+        waitUntil(timeoutMillis = 5_000) { says(T.explore.totalResults(2, "2")) }
 
         answer = CompletableDeferred()
         store.setQuery("Maestro zzqxvj")

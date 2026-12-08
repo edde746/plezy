@@ -54,7 +54,7 @@ fun downloadButtonSpec(controller: DownloadsController, item: MediaItem): Downlo
     fun syncRuleSpec(complete: Boolean): DownloadButtonSpec {
         val rule = controller.getSyncRule(ruleKey)
         val enabled = rule?.enabled ?: true
-        val keep = T.downloads.keepNUnwatched(count = rule?.episodeCount?.toString() ?: "?")
+        val keep = rule?.let { T.downloads.keepNUnwatched(it.episodeCount) } ?: T.downloads.keepSynced
         val tooltip = when {
             complete -> keep
             currentFile != null -> T.downloads.syncingFile(file = currentFile, status = keep)
@@ -161,7 +161,7 @@ class DetailDownload(
                     val versionConfig = actions.resolveDownloadVersion(item, client, fallbackVersions) ?: return@whileQueueing null
                     val count = controller.queueMissingEpisodes(item, client, versionConfig)
                     DownloadFeedback(
-                        if (count > 0) T.downloads.episodesQueued(count = count.toString()) else T.downloads.allEpisodesAlreadyDownloaded,
+                        if (count > 0) T.downloads.episodesQueued(count) else T.downloads.allEpisodesAlreadyDownloaded,
                         isError = false,
                     )
                 }

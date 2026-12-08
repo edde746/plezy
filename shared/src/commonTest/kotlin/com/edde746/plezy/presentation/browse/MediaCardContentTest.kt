@@ -53,8 +53,8 @@ class MediaCardContentTest {
         val playlist = MediaPlaylist(id = "p", backend = BackendKind.PLEX, title = "Mix", playlistType = "video", leafCount = 12, durationMs = 7_800_000, smart = true)
         val card = playlist.toCardUi(backend, CardShape.POSTER)
         assertEquals("Mix", card.title)
-        assertEquals(T.playlists.itemCount("12"), card.caption)
-        assertEquals("${T.playlists.itemCount("12")} • 2 h 10 min • ${T.playlists.smartPlaylist}", card.listMetadata)
+        assertEquals(T.playlists.itemCount(12), card.caption)
+        assertEquals("${T.playlists.itemCount(12)} • 2 h 10 min • ${T.playlists.smartPlaylist}", card.listMetadata)
         assertNull(playlist.copy(leafCount = 0).toCardUi(backend, CardShape.POSTER).caption)
     }
 
@@ -82,7 +82,7 @@ class MediaCardContentTest {
         assertEquals("PG-13 • 2006 • Director's Cut • 2 h 10 min • Studio", movie.toCardUi(backend).listMetadata)
         assertEquals(InlineRatingBadge(null, GenericRatingIcon.STAR, "7.7"), movie.toCardUi(backend).listRating, "an unattributed score is a star")
         val collection = item(MediaKind.COLLECTION) { copy(childCount = 4, year = 2006) }
-        assertEquals(T.playlists.itemCount("4"), collection.toCardUi(backend).listMetadata)
+        assertEquals(T.playlists.itemCount(4), collection.toCardUi(backend).listMetadata)
         assertNull(item(MediaKind.SHOW).toCardUi(backend).listMetadata)
     }
 

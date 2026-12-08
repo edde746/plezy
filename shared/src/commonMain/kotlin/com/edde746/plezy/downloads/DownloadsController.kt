@@ -1842,8 +1842,8 @@ class DownloadsController internal constructor(
 
     private fun statusSnapshot(): Map<String, DownloadedMediaStatus> = downloadsMap.filterKeys(::owns).mapValues { it.value.status }
 
-    /** Runs every rule of the active profile ([force] bypasses the cooldown); the queued titles as "Title (n)". */
-    suspend fun executeSyncRules(force: Boolean = false): List<String> {
+    /** Runs every rule of the active profile ([force] bypasses the cooldown); the rules that queued something. */
+    suspend fun executeSyncRules(force: Boolean = false): List<SyncRuleResult> {
         if (!manager.downloadsSupported || syncRuleCleanupInProgress) return emptyList()
         val profileId = activeProfileId
         if (profileId.isNullOrEmpty()) return emptyList()
@@ -1869,7 +1869,7 @@ class DownloadsController internal constructor(
             isOffline = isOffline,
             force = force,
         )
-        return results.filter { it.queuedCount > 0 }.map { "${it.title ?: T.common.unknown} (${it.queuedCount})" }
+        return results.filter { it.queuedCount > 0 }
     }
 
     /** Runs one rule now (after adding to its list), bypassing the cooldown. */
@@ -1963,13 +1963,11 @@ class DownloadsController internal constructor(
                 for (key in targetKeys) {
                     if (!hasSyncRule(key)) continue
                     val result = executeSyncRuleFor(key)
-                    if (result != null && result.queuedCount > 0) {
-                        _syncedNewEpisodes.tryEmit(T.downloads.syncedNewEpisodes(count = "1", title = "${result.title ?: T.common.unknown} (${result.queuedCount})"))
-                    }
+                    if (result != null && result.queuedCount > 0) _syncedNewEpisodes.tryEmit(syncedMessage(listOf(result)))
                 }
             } else {
                 val synced = executeSyncRules(force)
-                if (synced.isNotEmpty()) _syncedNewEpisodes.tryEmit(T.downloads.syncedNewEpisodes(count = synced.size.toString(), title = synced.first()))
+                if (synced.isNotEmpty()) _syncedNewEpisodes.tryEmit(syncedMessage(synced))
             }
         } finally {
             autoDeleteRun = null

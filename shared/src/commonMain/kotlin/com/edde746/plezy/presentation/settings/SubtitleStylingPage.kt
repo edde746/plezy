@@ -57,22 +57,19 @@ internal class SubtitleStylingPage(
             } else {
                 null
             },
-            rows.number(FONT_SIZE, AppSettings.subtitleFontSize, T.subtitlingStyling.fontSize, { it.toString() }, T.subtitlingStyling.fontSize, "", SettingIcon.FONT),
+            rows.number(FONT_SIZE, AppSettings.subtitleFontSize, T.subtitlingStyling.fontSize, { it.toString() }, "", SettingIcon.FONT),
             rows.color(TEXT_COLOR, AppSettings.subtitleTextColor, T.subtitlingStyling.textColor, SettingIcon.COLOR),
-            rows.number(POSITION, AppSettings.subtitlePosition, T.subtitlingStyling.position, ::positionLabel, T.subtitlingStyling.position, "%", SettingIcon.POSITION),
+            rows.number(POSITION, AppSettings.subtitlePosition, T.subtitlingStyling.position, ::positionLabel, "%", SettingIcon.POSITION),
             rows.toggle(USE_MARGINS, AppSettings.subtitleUseMargins, T.subtitlingStyling.useMargins, T.subtitlingStyling.useMarginsDescription, SettingIcon.POSITION),
             rows.toggle(BOLD, AppSettings.subtitleBold, T.subtitlingStyling.bold, null, SettingIcon.BOLD),
             rows.toggle(ITALIC, AppSettings.subtitleItalic, T.subtitlingStyling.italic, null, SettingIcon.ITALIC),
         )
         val border = listOf(
-            rows.number(BORDER_SIZE, AppSettings.subtitleBorderSize, T.subtitlingStyling.borderSize, { it.toString() }, T.subtitlingStyling.borderSize, "", SettingIcon.BORDER),
+            rows.number(BORDER_SIZE, AppSettings.subtitleBorderSize, T.subtitlingStyling.borderSize, { it.toString() }, "", SettingIcon.BORDER),
             rows.color(BORDER_COLOR, AppSettings.subtitleBorderColor, T.subtitlingStyling.borderColor, SettingIcon.COLOR),
         )
         val background = listOf(
-            rows.number(
-                BACKGROUND_OPACITY, AppSettings.subtitleBackgroundOpacity, T.subtitlingStyling.backgroundOpacity, { "$it%" },
-                T.subtitlingStyling.backgroundOpacity, "%", SettingIcon.OPACITY,
-            ),
+            rows.number(BACKGROUND_OPACITY, AppSettings.subtitleBackgroundOpacity, T.subtitlingStyling.backgroundOpacity, { "$it%" }, "%", SettingIcon.OPACITY),
             rows.color(BACKGROUND_COLOR, AppSettings.subtitleBackgroundColor, T.subtitlingStyling.backgroundColor, SettingIcon.COLOR),
         )
         return listOf(

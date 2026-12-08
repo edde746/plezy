@@ -135,15 +135,15 @@ internal class HubPage(
         val addSubtitle = if (active == null) T.connections.addConnectionSubtitleNoProfile else T.connections.addConnectionSubtitleScoped(active.displayName)
         val profilesSubtitle = when {
             profiles.size <= 1 -> T.profiles.summarySingle
-            active != null -> T.profiles.summaryMultipleWithActive(profiles.size.toString(), active.displayName)
-            else -> T.profiles.summaryMultiple(profiles.size.toString())
+            active != null -> T.profiles.summaryMultipleWithActive(profiles.size, active.displayName)
+            else -> T.profiles.summaryMultiple(profiles.size)
         }
         return listOfNotNull(
             rows.link(ADD_CONNECTION, T.connections.addConnection, addSubtitle, SettingIcon.ADD_LINK) { emit(SettingsEvent.OpenExternal(ExternalTarget.ADD_CONNECTION)) },
             rows.link(PROFILES, T.profiles.manageProfiles, profilesSubtitle, SettingIcon.GROUP) { emit(SettingsEvent.OpenExternal(ExternalTarget.PROFILES)) },
             accounts.takeIf { it.isNotEmpty() }?.let { list ->
                 val subtitle = list.singleOrNull()?.let { T.accountPreferences.hubSubtitleSingle(it.target.label) }
-                    ?: T.accountPreferences.hubSubtitleMultiple(list.size.toString())
+                    ?: T.accountPreferences.hubSubtitleMultiple(list.size)
                 rows.page(ACCOUNT_PREFERENCES, T.accountPreferences.sectionTitle, subtitle, SettingIcon.MANAGE_ACCOUNTS, SettingsPageId.ACCOUNT_PREFERENCES)
             },
         )

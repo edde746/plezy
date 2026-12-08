@@ -14,7 +14,9 @@ import com.edde746.plezy.catalog.matching.CatalogLibraryMatcher
 import com.edde746.plezy.catalog.matching.uncheckedServerIds
 import com.edde746.plezy.catalog.youTubeAppUrl
 import com.edde746.plezy.format.clockTime
+import com.edde746.plezy.format.compactPluralCount
 import com.edde746.plezy.format.formatCompactNumber
+import com.edde746.plezy.format.formatCount
 import com.edde746.plezy.format.formatDurationTextual
 import com.edde746.plezy.format.formatMediumDate
 import com.edde746.plezy.format.formatPercent
@@ -521,15 +523,16 @@ class CatalogDetailStore internal constructor(
         fun chip(label: String?) {
             if (!label.isNullOrBlank()) chips += label
         }
-        fun compact(count: Int) = formatCompactNumber(count.toLong(), locale)
+        /** [count] compacted ("12.3K") into [text], whose plural form agrees with the compacted number. */
+        fun compact(count: Int, text: (Int, String) -> String) = text(compactPluralCount(count.toLong()), formatCompactNumber(count.toLong(), locale))
 
         item.rating?.let { rating ->
             val score = oneDecimal(rating)
-            chip(item.votes?.let { "$score (${T.explore.stats.votes(compact(it))})" } ?: score)
+            chip(item.votes?.let { "$score (${compact(it, T.explore.stats::votes)})" } ?: score)
         }
         item.airStatus?.let { chip(it.label) }
         item.episodeCount?.let { chip(T.explore.episodeCount(it)) }
-        item.unairedEpisodeCount?.let { chip(T.explore.detail.unairedEpisodes(it.toString())) }
+        item.unairedEpisodeCount?.let { chip(T.explore.detail.unairedEpisodes(it)) }
         chip(item.network)
         item.broadcastSeason?.let { chip(it.label) }
         item.format?.let { chip(it.label) }
@@ -539,30 +542,29 @@ class CatalogDetailStore internal constructor(
         item.ranks.orEmpty().forEach { chip(it.label) }
 
         item.audience?.let { audience ->
-            audience.watchingNow?.let { chip(T.explore.badge.watchingNow(compact(it))) }
-            audience.listed?.let { chip(T.explore.stats.listed(compact(it))) }
+            audience.watchingNow?.let { chip(compact(it, T.explore.badge::watchingNow)) }
+            audience.listed?.let { chip(compact(it, T.explore.stats::listed)) }
             val viewers = audience.viewers
             val period = audience.viewersPeriod
             if (viewers != null && period != null) {
-                val n = compact(viewers)
                 chip(
                     when (period) {
-                        CatalogAudiencePeriod.DAY -> T.explore.stats.viewersDay(n)
-                        CatalogAudiencePeriod.WEEK -> T.explore.stats.viewersWeek(n)
-                        CatalogAudiencePeriod.MONTH -> T.explore.stats.viewersMonth(n)
-                        CatalogAudiencePeriod.YEAR -> T.explore.stats.viewersYear(n)
-                        CatalogAudiencePeriod.ALL_TIME -> T.explore.stats.viewersAllTime(n)
+                        CatalogAudiencePeriod.DAY -> compact(viewers, T.explore.stats::viewersDay)
+                        CatalogAudiencePeriod.WEEK -> compact(viewers, T.explore.stats::viewersWeek)
+                        CatalogAudiencePeriod.MONTH -> compact(viewers, T.explore.stats::viewersMonth)
+                        CatalogAudiencePeriod.YEAR -> compact(viewers, T.explore.stats::viewersYear)
+                        CatalogAudiencePeriod.ALL_TIME -> compact(viewers, T.explore.stats::viewersAllTime)
                     },
                 )
             }
-            audience.planning?.let { chip(T.explore.stats.planning(compact(it))) }
-            audience.watching?.let { chip(T.explore.stats.watching(compact(it))) }
-            audience.completed?.let { chip(T.explore.stats.completed(compact(it))) }
-            audience.onHold?.let { chip(T.explore.stats.onHold(compact(it))) }
-            audience.dropped?.let { chip(T.explore.stats.dropped(compact(it))) }
-            audience.favorited?.let { chip(T.explore.stats.favorited(compact(it))) }
+            audience.planning?.let { chip(compact(it, T.explore.stats::planning)) }
+            audience.watching?.let { chip(compact(it, T.explore.stats::watching)) }
+            audience.completed?.let { chip(compact(it, T.explore.stats::completed)) }
+            audience.onHold?.let { chip(compact(it, T.explore.stats::onHold)) }
+            audience.dropped?.let { chip(compact(it, T.explore.stats::dropped)) }
+            audience.favorited?.let { chip(compact(it, T.explore.stats::favorited)) }
             audience.dropRate?.let { chip(T.explore.stats.dropRate(formatPercent(it, locale))) }
-            audience.comments?.let { chip(T.explore.stats.comments(it)) }
+            audience.comments?.let { chip(T.explore.stats.comments(it, formatCount(it, locale))) }
         }
 
         item.serverState?.let { server ->

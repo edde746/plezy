@@ -199,11 +199,8 @@
     "seriesPoster": "Постер сериала",
     "seasonPoster": "Постер сезона",
     "episodeThumbnail": "Миниатюра",
-    "secondsLabel": "Секунды",
-    "minutesLabel": "Минуты",
     "secondsShort": "с",
     "minutesShort": "м",
-    "durationHint": "Введите длительность (${min}-${max})",
     "systemTheme": "Системная",
     "lightTheme": "Светлая",
     "darkTheme": "Тёмная",
@@ -271,9 +268,13 @@
     "smallSkipDuration": "Малая перемотка",
     "largeSkipDuration": "Большая перемотка",
     "rewindOnResume": "Перемотка при возобновлении",
-    "secondsUnit": "${seconds} с",
+    "secondsUnit": {
+      "other": "${n} с"
+    },
     "defaultSleepTimer": "Таймер сна по умолчанию",
-    "minutesUnit": "${minutes} мин",
+    "minutesUnit": {
+      "other": "${n} мин"
+    },
     "rememberTrackSelections": "Запоминать выбор дорожек для каждого сериала/фильма",
     "rememberTrackSelectionsDescription": "Запоминать аудио и субтитры для каждого материала",
     "rememberTrackSelectionsBackendRule": "Сохраняется на сервере; Emby не поддерживается",
@@ -330,7 +331,6 @@
     "autoCheckUpdatesOnStartup": "Автоматически проверять обновления при запуске",
     "autoCheckUpdatesOnStartupDescription": "Уведомлять о доступном обновлении при запуске",
     "validationErrorEnterNumber": "Введите корректное число",
-    "validationErrorDuration": "Длительность должна быть от ${min} до ${max} ${unit}",
     "shortcutAlreadyAssigned": "Сочетание клавиш уже назначено действию «${action}»",
     "shortcutUpdated": "Сочетание клавиш для действия «${action}» обновлено",
     "saveFailed": "Не удалось сохранить изменения. Попробуйте снова.",
@@ -410,7 +410,6 @@
     "audioChannelLimitStereoDescription": "Отключает сквозной вывод",
     "downmixCenterBoost": "Усиление центрального канала",
     "downmixCenterBoostValue": "${db} дБ",
-    "downmixCenterBoostLabel": "Усиление (дБ)",
     "downmixCenterBoostShort": "дБ",
     "audioDownmixNormalize": "Нормализация громкости при микшировании",
     "audioDownmixNormalizeDescription": "Снижать уровень микса во избежание клиппинга в громких сценах",
@@ -1021,8 +1020,12 @@
     "signOutFailed": "Не удалось выйти.",
     "sectionTitle": "Профили",
     "summarySingle": "Добавляйте профили, чтобы сочетать управляемых пользователей и локальные профили",
-    "summaryMultipleWithActive": "${count} профилей · активный: ${activeName}",
-    "summaryMultiple": "${count} профилей",
+    "summaryMultipleWithActive": {
+      "other": "${n} профилей · активный: ${activeName}"
+    },
+    "summaryMultiple": {
+      "other": "${n} профилей"
+    },
     "removeConnectionTitle": "Удалить соединение?",
     "removeConnectionMessage": "Удалить доступ ${displayName} к ${connectionLabel}. У других профилей он останется.",
     "deleteProfileTitle": "Удалить профиль?",
@@ -1076,9 +1079,13 @@
     "addConnectionSubtitleNoProfile": "Войдите через Plex или подключите сервер Jellyfin или Emby",
     "addConnectionSubtitleScoped": "Добавить к ${displayName}: Plex, Jellyfin, Emby или подключение другого профиля",
     "sessionExpiredOne": "Сессия истекла для ${name}",
-    "sessionExpiredMany": "Сессия истекла для ${count} серверов",
+    "sessionExpiredMany": {
+      "other": "Сессия истекла для ${n} серверов"
+    },
     "accessDeniedOne": "${name} отказал в доступе этой учётной записи",
-    "accessDeniedMany": "Доступ для этой учётной записи запрещён на ${count} серверах",
+    "accessDeniedMany": {
+      "other": "Доступ для этой учётной записи запрещён на ${n} серверах"
+    },
     "signInAgain": "Войти снова",
     "editMediaBrowserTitle": "Изменить подключение ${product}",
     "editMediaBrowserIntro": "Добавьте или удалите URL-адреса для ${serverName}. Plezy будет использовать доступный URL с наименьшей задержкой."
@@ -1086,7 +1093,9 @@
   "accountPreferences": {
     "sectionTitle": "Настройки аккаунта",
     "hubSubtitleSingle": "Параметры аудио, субтитров и библиотеки сохранены на аккаунте ${account}",
-    "hubSubtitleMultiple": "Параметры аудио, субтитров и библиотеки сохранены на ${count} аккаунтах",
+    "hubSubtitleMultiple": {
+      "other": "Параметры аудио, субтитров и библиотеки сохранены на ${n} аккаунтах"
+    },
     "pickAccount": "Каждый аккаунт хранит собственные настройки. Выберите, какой редактировать.",
     "storedOnAccount": "Эти параметры сохраняются на самом аккаунте, поэтому их используют все приложения, вошедшие в него, — включая Plezy на ваших других устройствах.",
     "noAccounts": "Нет аккаунтов для настройки",
@@ -1183,10 +1192,10 @@
     "minutesLeft": "Осталось ${minutes} мин",
     "moreLikeThis": "Похожее",
     "titleCount": {
-      "one": "${n} название",
-      "few": "${n} названия",
-      "many": "${n} названий",
-      "other": "${n} названия"
+      "one": "${count} название",
+      "few": "${count} названия",
+      "many": "${count} названий",
+      "other": "${count} названия"
     },
     "person": {
       "born": "Дата рождения",
@@ -1336,11 +1345,17 @@
       "yes": "Да",
       "no": "Нет",
       "not": "Не ${value}",
-      "valueCount": "Выбрано: ${count}",
-      "valueCountExcluded": "Исключено: ${count}",
+      "valueCount": {
+        "other": "Выбрано: ${n}"
+      },
+      "valueCountExcluded": {
+        "other": "Исключено: ${n}"
+      },
       "searchValues": "Поиск значений",
       "noValues": "Нет значений",
-      "moreValues": "Ещё ${count}: найдите их через поиск",
+      "moreValues": {
+        "other": "Ещё ${n}: найдите их через поиск"
+      },
       "matchContains": "Содержит",
       "matchNotContains": "Не содержит",
       "matchIs": "Равно",
@@ -1353,9 +1368,13 @@
       "range": "${from} – ${to}",
       "atLeast": "От ${value}",
       "atMost": "До ${value}",
-      "dateLastDays": "Последние ${count} дн.",
+      "dateLastDays": {
+        "other": "Последние ${n} дн."
+      },
       "dateLastYear": "Последний год",
-      "dateOlderThanDays": "Старше ${count} дн.",
+      "dateOlderThanDays": {
+        "other": "Старше ${n} дн."
+      },
       "dateOlderThanYear": "Старше года"
     }
   },
@@ -1468,7 +1487,9 @@
       "rankRated": "#${n} по оценкам",
       "rankTrending": "#${n} в тренде",
       "rankSeasonal": "#${n} в сезоне ${season}",
-      "watchingNow": "${n} смотрят",
+      "watchingNow": {
+        "other": "${count} смотрят"
+      },
       "available": "Доступно",
       "partiallyAvailable": "Доступно частично",
       "availableIn4k": "Доступно в 4K",
@@ -1481,31 +1502,59 @@
       "seasonsAvailable": "${available}/${total} сезонов",
       "nextEpisodeIn": "Серия ${episode} через ${duration}",
       "nextAiringIn": "Далее через ${duration}",
-      "episodesShort": "${n} эп.",
+      "episodesShort": {
+        "other": "${n} эп."
+      },
       "minutesPerEpisode": "${n} мин/эп.",
       "adult": "18+"
     },
     "stats": {
-      "listed": "${n} в списках",
-      "viewersDay": "${n} посмотрели сегодня",
-      "viewersWeek": "${n} посмотрели на этой неделе",
-      "viewersMonth": "${n} посмотрели в этом месяце",
-      "viewersYear": "${n} посмотрели в этом году",
-      "viewersAllTime": "${n} зрителей",
-      "planning": "${n} планируют посмотреть",
-      "favorited": "${n} в избранном",
+      "listed": {
+        "other": "${count} в списках"
+      },
+      "viewersDay": {
+        "other": "${count} посмотрели сегодня"
+      },
+      "viewersWeek": {
+        "other": "${count} посмотрели на этой неделе"
+      },
+      "viewersMonth": {
+        "other": "${count} посмотрели в этом месяце"
+      },
+      "viewersYear": {
+        "other": "${count} посмотрели в этом году"
+      },
+      "viewersAllTime": {
+        "other": "${count} зрителей"
+      },
+      "planning": {
+        "other": "${count} планируют посмотреть"
+      },
+      "favorited": {
+        "other": "${count} в избранном"
+      },
       "dropRate": "${percent} бросили",
       "comments": {
-        "one": "${n} комментарий",
-        "few": "${n} комментария",
-        "many": "${n} комментариев",
-        "other": "${n} комментариев"
+        "one": "${count} комментарий",
+        "few": "${count} комментария",
+        "many": "${count} комментариев",
+        "other": "${count} комментариев"
       },
-      "votes": "${n} голосов",
-      "watching": "${n} смотрят",
-      "completed": "${n} завершили",
-      "onHold": "${n} отложили",
-      "dropped": "${n} бросили"
+      "votes": {
+        "other": "${count} голосов"
+      },
+      "watching": {
+        "other": "${count} смотрят"
+      },
+      "completed": {
+        "other": "${count} завершили"
+      },
+      "onHold": {
+        "other": "${count} отложили"
+      },
+      "dropped": {
+        "other": "${count} бросили"
+      }
     },
     "season": {
       "winter": "Зима",
@@ -1589,16 +1638,18 @@
       },
       "recommendedBy": "Рекомендовано: ${who}",
       "favoritedBy": "В избранном у ${who}",
-      "unairedEpisodes": "${n} ещё не вышли",
+      "unairedEpisodes": {
+        "other": "${n} ещё не вышли"
+      },
       "recommendedByPercent": "Рекомендуют ${percent} зрителей",
       "relatedTitles": "Связанные названия",
       "background": "Фон"
     },
     "totalResults": {
-      "one": "${n} результат",
-      "few": "${n} результата",
-      "many": "${n} результатов",
-      "other": "${n} результатов"
+      "one": "${count} результат",
+      "few": "${count} результата",
+      "many": "${count} результатов",
+      "other": "${count} результатов"
     }
   },
   "liveTv": {
@@ -1674,7 +1725,9 @@
     "recordingRuleDeleted": "Правило записи удалено",
     "processRecordingRules": "Пересчитать правила",
     "recordingInProgress": "Идёт запись",
-    "recordingsCount": "Запланировано: ${count}",
+    "recordingsCount": {
+      "other": "Запланировано: ${n}"
+    },
     "editRule": "Изменить правило",
     "editRuleAction": "Изменить",
     "recordingRuleUpdated": "Правило записи обновлено",
@@ -1735,8 +1788,10 @@
     "delete": "Удалить плейлист",
     "removeItem": "Удалить из плейлиста",
     "smartPlaylist": "Умный плейлист",
-    "itemCount": "${count} элементов",
-    "oneItem": "1 элемент",
+    "itemCount": {
+      "one": "${n} элемент",
+      "other": "${n} элементов"
+    },
     "emptyPlaylist": "Этот плейлист пуст",
     "deleteConfirm": "Удалить плейлист?",
     "deleteMessage": "Вы уверены, что хотите удалить \"${name}\"?",
@@ -1777,7 +1832,9 @@
     "noLyrics": "Текст песни недоступен",
     "sleepTimer": "Таймер сна",
     "sleepTimerEndOfTrack": "Конец трека",
-    "sleepTimerMinutes": "${n} минут",
+    "sleepTimerMinutes": {
+      "other": "${n} минут"
+    },
     "stopPlayback": "Остановить воспроизведение",
     "previousTrack": "Предыдущий трек",
     "nextTrack": "Следующий трек",
@@ -1960,7 +2017,9 @@
     "tvShows": "Сериалы",
     "movies": "Фильмы",
     "music": "Музыка",
-    "tracksQueued": "${count} треков в очереди на загрузку",
+    "tracksQueued": {
+      "other": "${n} треков в очереди на загрузку"
+    },
     "noDownloads": "Загрузок пока нет",
     "noDownloadsDescription": "Загруженный контент появится здесь для просмотра офлайн",
     "downloadNow": "Загрузить",
@@ -1972,9 +2031,15 @@
     "serverErrorBitrate": "Ошибка сервера: файл может превышать установленное на сервере ограничение битрейта",
     "storageFull": "Загрузки остановлены, чтобы сохранить свободное место. Освободите место или выберите другое расположение для загрузок и повторите попытку.",
     "storageUnavailable": "Загрузки остановлены, так как не удалось проверить доступное место. Проверьте место загрузки и повторите попытку.",
-    "episodesQueued": "${count} эпизодов поставлено в очередь загрузки",
-    "moviesQueued": "${count} фильмов поставлено в очередь загрузки",
-    "itemsQueued": "${count} элементов поставлено в очередь загрузки",
+    "episodesQueued": {
+      "other": "${n} эпизодов поставлено в очередь загрузки"
+    },
+    "moviesQueued": {
+      "other": "${n} фильмов поставлено в очередь загрузки"
+    },
+    "itemsQueued": {
+      "other": "${n} элементов поставлено в очередь загрузки"
+    },
     "downloadDeleted": "Загрузка удалена",
     "deleteConfirm": "Удалить \"${title}\" с этого устройства?",
     "deleteCollectionDownloads": "Удалить загрузки",
@@ -2017,20 +2082,26 @@
     "invalidEpisodeCount": "Введите допустимое количество эпизодов.",
     "keepSynced": "Синхронизировать",
     "downloadOnce": "Скачать один раз",
-    "keepNUnwatched": "Хранить ${count} непросмотренных",
+    "keepNUnwatched": {
+      "other": "Хранить ${n} непросмотренных"
+    },
     "editSyncRule": "Редактировать правило синхронизации",
     "removeSyncRule": "Удалить правило синхронизации",
     "removeSyncRuleConfirm": "Прекратить синхронизацию «${title}»? Скачанные эпизоды будут сохранены.",
     "removeListSyncRuleConfirm": "Прекратить синхронизацию \"${title}\"?",
     "deleteSyncRuleDownloads": "Также удалить связанные загрузки",
     "deleteSyncRuleDownloadsDescription": "Загрузки, используемые другим правилом синхронизации или профилем, будут сохранены.",
-    "syncRuleCreated": "Правило синхронизации создано — хранится ${count} непросмотренных эпизодов",
+    "syncRuleCreated": {
+      "other": "Правило синхронизации создано — хранится ${n} непросмотренных эпизодов"
+    },
     "syncRuleUpdated": "Правило синхронизации обновлено",
     "syncRuleRemoved": "Правило синхронизации удалено",
     "syncRuleAndDownloadsRemoved": "Правило синхронизации и связанные загрузки удалены",
     "syncRuleCleanupBusy": "Правила синхронизации сейчас обновляются. Попробуйте снова чуть позже.",
     "syncRuleCleanupUnavailable": "Не удалось надёжно определить связанные загрузки. Переподключите сервер и повторите попытку либо удалите правило без удаления загрузок.",
-    "syncedNewEpisodes": "Синхронизировано ${count} новых эпизодов для ${title}",
+    "syncedNewEpisodes": {
+      "other": "Синхронизировано ${n} новых эпизодов для ${title}"
+    },
     "activeSyncRules": "Правила синхронизации",
     "noSyncRules": "Нет правил синхронизации",
     "manageSyncRule": "Управление синхронизацией",
@@ -2260,9 +2331,13 @@
     "newestFirst": "Сначала новые",
     "keep": "Сохранять",
     "allEpisodes": "Все эпизоды",
-    "latestEpisodes": "${count} последних эпизодов",
+    "latestEpisodes": {
+      "other": "${n} последних эпизодов"
+    },
     "latestEpisode": "Последний эпизод",
-    "episodesAddedPastDays": "Эпизоды, добавленные за последние ${count} дней",
+    "episodesAddedPastDays": {
+      "other": "Эпизоды, добавленные за последние ${n} дней"
+    },
     "deleteAfterPlaying": "Удалять эпизоды после просмотра",
     "never": "Никогда",
     "afterADay": "Через день",
@@ -2419,8 +2494,12 @@
       "title": "Фильтр библиотек",
       "subtitleAllSyncing": "Синхронизация всех библиотек",
       "subtitleNoneSyncing": "Ничего не синхронизируется",
-      "subtitleBlocked": "${count} заблокировано",
-      "subtitleAllowed": "${count} разрешено",
+      "subtitleBlocked": {
+        "other": "${n} заблокировано"
+      },
+      "subtitleAllowed": {
+        "other": "${n} разрешено"
+      },
       "mode": "Режим фильтра",
       "modeBlacklist": "Чёрный список",
       "modeWhitelist": "Белый список",

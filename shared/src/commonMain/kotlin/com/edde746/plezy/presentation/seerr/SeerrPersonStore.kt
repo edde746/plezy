@@ -13,6 +13,7 @@ import com.edde746.plezy.presentation.detail.personFacts
 import com.edde746.plezy.presentation.explore.toCatalogCard
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.servers.childScope
+import com.edde746.plezy.format.formatCount
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.strings.isolate
 import kotlin.coroutines.cancellation.CancellationException
@@ -135,7 +136,7 @@ class SeerrPersonStore(
             department = person?.department,
             facts = person?.let { personFacts(it.details, today()) }.orEmpty(),
             biography = person?.details?.biography,
-            titleCount = if (load == SectionLoad.CONTENT || load == SectionLoad.EMPTY) T.discover.titleCount(titles.size) else null,
+            titleCount = if (load == SectionLoad.CONTENT || load == SectionLoad.EMPTY) T.discover.titleCount(titles.size, formatCount(titles.size, T.locale)) else null,
             load = load,
             error = error,
             titles = items,

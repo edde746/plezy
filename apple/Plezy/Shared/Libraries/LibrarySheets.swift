@@ -440,7 +440,7 @@ private struct ValuesPage: View {
                     }
                 }
                 if matching.count > shown.count {
-                    Text(T.shared.libraries.advancedFilters.moreValues(count: String(matching.count - shown.count)))
+                    Text(T.shared.libraries.advancedFilters.moreValues(n: Int32(matching.count - shown.count)))
                         .mutedForeground()
                         .accessibilityIdentifier("libraries.values.more")
                 }

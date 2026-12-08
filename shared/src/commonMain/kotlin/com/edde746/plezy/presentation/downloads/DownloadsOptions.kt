@@ -109,7 +109,7 @@ data class DownloadsOptionsState(
         if (filter.isBoolean) return if (clause.op.isNegated) T.libraries.advancedFilters.no else T.libraries.advancedFilters.yes
         val names = clause.values.map { value -> libraryValues.firstOrNull { it.key == value }?.title }
         if (names.any { it == null }) {
-            val count = clause.values.size.toString()
+            val count = clause.values.size
             return if (clause.op.isNegated) T.libraries.advancedFilters.valueCountExcluded(count) else T.libraries.advancedFilters.valueCount(count)
         }
         val joined = names.joinToString(", ")

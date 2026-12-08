@@ -737,7 +737,7 @@ class MediaMenu(
             ?: return show(T.messages.unableToDetermineLibrarySection, isError = true)
         val picked = pick(T.collections.selectCollection, T.collections.searchCollections, T.libraries.noCollections) { start, size ->
             val page = client.fetchCollectionsPage(libraryId, start, size)
-            LibraryPage(page.items.map { PickerRow(it.id, it.title.orEmpty(), it.childCount?.let(::itemCount), MenuIcon.COLLECTION) }, page.totalCount, page.offset)
+            LibraryPage(page.items.map { PickerRow(it.id, it.title.orEmpty(), it.childCount?.let(T.playlists::itemCount), MenuIcon.COLLECTION) }, page.totalCount, page.offset)
         } ?: return
         when (picked) {
             PickerResult.CreateNew -> {
@@ -1007,12 +1007,10 @@ private fun deleteConfirmLabel(kind: MediaKind): String = when (kind) {
     else -> T.mediaMenu.deleteEpisodeConfirm
 }
 
-private fun itemCount(count: Int): String = if (count == 1) T.playlists.oneItem else T.playlists.itemCount(count = count.toString())
-
 private fun MediaPlaylist.pickerRow() = PickerRow(
     id = id,
     title = title,
-    subtitle = leafCount?.let(::itemCount),
+    subtitle = leafCount?.let(T.playlists::itemCount),
     icon = if (smart) MenuIcon.SMART_PLAYLIST else MenuIcon.PLAYLIST,
     enabled = !smart,
 )

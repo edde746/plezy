@@ -166,7 +166,7 @@ class RecordingsStoreTest {
         assertEquals(listOf(T.liveTv.recordingInProgress, T.common.error), body.grabs.map { it.pill })
         assertEquals("${T.liveTv.today} · 23:10 · ${liveTvDuration(60)} · KABC", body.grabs[0].subtitle)
         assertEquals(listOf("Bravo", "Zulu", "Alpha"), body.rules.map { it.title })
-        assertEquals("${T.liveTv.recordSeries} · New airings · ${T.liveTv.recordingsCount(count = "1")}", body.rules[0].subtitle)
+        assertEquals("${T.liveTv.recordSeries} · New airings · ${T.liveTv.recordingsCount(1)}", body.rules[0].subtitle)
         assertEquals(T.liveTv.recordEpisode, body.rules[2].subtitle)
         // The tab itself is "Scheduled": its recordings' group is headed apart from it.
         assertEquals("Upcoming" to "Recording Rules", store.state.value.scheduledTitle to store.state.value.rulesTitle)

@@ -9,7 +9,9 @@ import com.edde746.plezy.catalog.CatalogRequestState
 import com.edde746.plezy.catalog.CatalogServerState
 import com.edde746.plezy.catalog.catalogItem
 import com.edde746.plezy.catalog.label
+import com.edde746.plezy.format.compactPluralCount
 import com.edde746.plezy.format.formatCompactNumber
+import com.edde746.plezy.format.formatCount
 import com.edde746.plezy.format.formatDurationTextual
 import com.edde746.plezy.format.formatPercent
 import com.edde746.plezy.image.Artwork
@@ -75,7 +77,7 @@ fun ExploreRow.toHubUi(now: Instant, posterPx: Int, backdropPx: Int): HubUi = Hu
     shape = CardShape.POSTER,
     more = hub.more,
     icon = icon.hubIcon,
-    totalResults = totalResults?.let { T.explore.totalResults(it) },
+    totalResults = totalResults?.let { T.explore.totalResults(it, formatCount(it, T.locale)) },
 )
 
 /** [toHubUi] as of now. */
@@ -116,11 +118,11 @@ fun catalogBadges(item: CatalogItem, now: Instant): List<String> {
     item.nextEpisode?.takeIf { it.airsAt > now }?.let { add(nextEpisodeLabel(it, now)) }
     val ranks = item.ranks.orEmpty()
     add(ranks.filterNot { it.allTime }.firstNotNullOfOrNull { it.label } ?: ranks.firstOrNull { it.allTime }?.label)
-    item.audience?.watchingNow?.takeIf { it > 0 }?.let { add(T.explore.badge.watchingNow(formatCompactNumber(it.toLong(), locale))) }
+    item.audience?.watchingNow?.takeIf { it > 0 }?.let { add(T.explore.badge.watchingNow(compactPluralCount(it.toLong()), formatCompactNumber(it.toLong(), locale))) }
     add(viewersBadge(item.audience, locale))
     if (item.kind == MediaKind.SHOW) {
         val parts = listOfNotNull(
-            item.episodeCount?.takeIf { it > 0 }?.let { T.explore.badge.episodesShort(it.toString()) },
+            item.episodeCount?.takeIf { it > 0 }?.let { T.explore.badge.episodesShort(it) },
             item.runtimeMinutes?.takeIf { it > 0 }?.let { T.explore.badge.minutesPerEpisode(it.toString()) },
         )
         add(parts.joinToString(" • "))
@@ -197,13 +199,14 @@ fun catalogBadgeShortForms(item: CatalogItem): Map<String, BadgeShortForm> =
 private fun viewersBadge(audience: CatalogAudience?, locale: String): String? {
     val viewers = audience?.viewers?.takeIf { it > 0 } ?: return null
     val period = audience.viewersPeriod ?: return null
-    val n = formatCompactNumber(viewers.toLong(), locale)
+    val n = compactPluralCount(viewers.toLong())
+    val count = formatCompactNumber(viewers.toLong(), locale)
     return when (period) {
-        CatalogAudiencePeriod.DAY -> T.explore.stats.viewersDay(n)
-        CatalogAudiencePeriod.WEEK -> T.explore.stats.viewersWeek(n)
-        CatalogAudiencePeriod.MONTH -> T.explore.stats.viewersMonth(n)
-        CatalogAudiencePeriod.YEAR -> T.explore.stats.viewersYear(n)
-        CatalogAudiencePeriod.ALL_TIME -> T.explore.stats.viewersAllTime(n)
+        CatalogAudiencePeriod.DAY -> T.explore.stats.viewersDay(n, count)
+        CatalogAudiencePeriod.WEEK -> T.explore.stats.viewersWeek(n, count)
+        CatalogAudiencePeriod.MONTH -> T.explore.stats.viewersMonth(n, count)
+        CatalogAudiencePeriod.YEAR -> T.explore.stats.viewersYear(n, count)
+        CatalogAudiencePeriod.ALL_TIME -> T.explore.stats.viewersAllTime(n, count)
     }
 }
 

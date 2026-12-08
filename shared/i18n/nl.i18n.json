@@ -199,11 +199,8 @@
     "seriesPoster": "Serieposter",
     "seasonPoster": "Seizoensposter",
     "episodeThumbnail": "Miniatuur",
-    "secondsLabel": "Seconden",
-    "minutesLabel": "Minuten",
     "secondsShort": "s",
     "minutesShort": "m",
-    "durationHint": "Voer duur in (${min}-${max})",
     "systemTheme": "Systeem",
     "lightTheme": "Licht",
     "darkTheme": "Donker",
@@ -271,9 +268,13 @@
     "smallSkipDuration": "Korte sprong",
     "largeSkipDuration": "Lange sprong",
     "rewindOnResume": "Terugspoelen bij hervatten",
-    "secondsUnit": "${seconds} seconden",
+    "secondsUnit": {
+      "other": "${n} seconden"
+    },
     "defaultSleepTimer": "Standaardslaaptimer",
-    "minutesUnit": "${minutes} minuten",
+    "minutesUnit": {
+      "other": "${n} minuten"
+    },
     "rememberTrackSelections": "Trackselecties per serie of film onthouden",
     "rememberTrackSelectionsDescription": "Onthoud audio en ondertitels per titel",
     "rememberTrackSelectionsBackendRule": "Opgeslagen op de server; niet voor Emby",
@@ -330,7 +331,6 @@
     "autoCheckUpdatesOnStartup": "Automatisch controleren op updates bij opstarten",
     "autoCheckUpdatesOnStartupDescription": "Melden wanneer er bij start een update beschikbaar is",
     "validationErrorEnterNumber": "Voer een geldig nummer in",
-    "validationErrorDuration": "Duur moet tussen ${min} en ${max} ${unit} zijn",
     "shortcutAlreadyAssigned": "Sneltoets al toegewezen aan ${action}",
     "shortcutUpdated": "Sneltoets bijgewerkt voor ${action}",
     "saveFailed": "Wijzigingen konden niet worden opgeslagen. Probeer het opnieuw.",
@@ -410,7 +410,6 @@
     "audioChannelLimitStereoDescription": "Schakelt doorvoer uit",
     "downmixCenterBoost": "Versterking middenkanaal",
     "downmixCenterBoostValue": "${db} dB",
-    "downmixCenterBoostLabel": "Versterking (dB)",
     "downmixCenterBoostShort": "dB",
     "audioDownmixNormalize": "Volume normaliseren bij downmix",
     "audioDownmixNormalizeDescription": "Verlaag de mix om clipping in luide scènes te voorkomen",
@@ -1013,8 +1012,12 @@
     "signOutFailed": "Afmelden mislukt.",
     "sectionTitle": "Profielen",
     "summarySingle": "Voeg profielen toe om beheerde gebruikers en lokale identiteiten te combineren",
-    "summaryMultipleWithActive": "${count} profielen · actief: ${activeName}",
-    "summaryMultiple": "${count} profielen",
+    "summaryMultipleWithActive": {
+      "other": "${n} profielen · actief: ${activeName}"
+    },
+    "summaryMultiple": {
+      "other": "${n} profielen"
+    },
     "removeConnectionTitle": "Verbinding verwijderen?",
     "removeConnectionMessage": "Verwijder de toegang van ${displayName} tot ${connectionLabel}. Andere profielen behouden deze toegang.",
     "deleteProfileTitle": "Profiel verwijderen?",
@@ -1068,9 +1071,13 @@
     "addConnectionSubtitleNoProfile": "Meld je aan met Plex of verbind een Jellyfin- of Emby-server",
     "addConnectionSubtitleScoped": "Toevoegen aan ${displayName}: Plex, Jellyfin, Emby of een andere profielverbinding",
     "sessionExpiredOne": "Sessie verlopen voor ${name}",
-    "sessionExpiredMany": "Sessie verlopen voor ${count} servers",
+    "sessionExpiredMany": {
+      "other": "Sessie verlopen voor ${n} servers"
+    },
     "accessDeniedOne": "${name} weigerde toegang voor dit account",
-    "accessDeniedMany": "${count} servers weigerden toegang voor dit account",
+    "accessDeniedMany": {
+      "other": "${n} servers weigerden toegang voor dit account"
+    },
     "signInAgain": "Opnieuw aanmelden",
     "editMediaBrowserTitle": "${product}-verbinding bewerken",
     "editMediaBrowserIntro": "Voeg URL's toe aan ${serverName} of verwijder ze. Plezy gebruikt de bereikbare URL met de laagste latentie."
@@ -1078,7 +1085,9 @@
   "accountPreferences": {
     "sectionTitle": "Accountvoorkeuren",
     "hubSubtitleSingle": "Audio-, ondertitel- en bibliotheekopties opgeslagen op ${account}",
-    "hubSubtitleMultiple": "Audio-, ondertitel- en bibliotheekopties opgeslagen op ${count} accounts",
+    "hubSubtitleMultiple": {
+      "other": "Audio-, ondertitel- en bibliotheekopties opgeslagen op ${n} accounts"
+    },
     "pickAccount": "Elk account slaat zijn eigen voorkeuren op. Kies het account dat je wilt bewerken.",
     "storedOnAccount": "Deze opties worden op het account zelf opgeslagen, zodat elke app die ermee is aangemeld ze gebruikt — ook Plezy op je andere apparaten.",
     "noAccounts": "Geen accounts om te configureren",
@@ -1175,8 +1184,8 @@
     "minutesLeft": "nog ${minutes} min",
     "moreLikeThis": "Meer zoals dit",
     "titleCount": {
-      "one": "${n} titel",
-      "other": "${n} titels"
+      "one": "${count} titel",
+      "other": "${count} titels"
     },
     "person": {
       "born": "Geboren",
@@ -1326,11 +1335,17 @@
       "yes": "Ja",
       "no": "Nee",
       "not": "Niet ${value}",
-      "valueCount": "${count} geselecteerd",
-      "valueCountExcluded": "${count} uitgesloten",
+      "valueCount": {
+        "other": "${n} geselecteerd"
+      },
+      "valueCountExcluded": {
+        "other": "${n} uitgesloten"
+      },
       "searchValues": "Waarden zoeken",
       "noValues": "Geen waarden",
-      "moreValues": "nog ${count}: zoek om ze te vinden",
+      "moreValues": {
+        "other": "nog ${n}: zoek om ze te vinden"
+      },
       "matchContains": "Bevat",
       "matchNotContains": "Bevat niet",
       "matchIs": "Is",
@@ -1343,9 +1358,13 @@
       "range": "${from} tot ${to}",
       "atLeast": "${value} en hoger",
       "atMost": "Tot ${value}",
-      "dateLastDays": "Afgelopen ${count} dagen",
+      "dateLastDays": {
+        "other": "Afgelopen ${n} dagen"
+      },
       "dateLastYear": "Afgelopen jaar",
-      "dateOlderThanDays": "Ouder dan ${count} dagen",
+      "dateOlderThanDays": {
+        "other": "Ouder dan ${n} dagen"
+      },
       "dateOlderThanYear": "Ouder dan een jaar"
     }
   },
@@ -1454,7 +1473,9 @@
       "rankRated": "#${n} beoordeeld",
       "rankTrending": "#${n} trending",
       "rankSeasonal": "#${n} in ${season}",
-      "watchingNow": "${n} kijken",
+      "watchingNow": {
+        "other": "${count} kijken"
+      },
       "available": "Beschikbaar",
       "partiallyAvailable": "Gedeeltelijk beschikbaar",
       "availableIn4k": "4K beschikbaar",
@@ -1467,29 +1488,57 @@
       "seasonsAvailable": "${available}/${total} seizoenen",
       "nextEpisodeIn": "Afl. ${episode} over ${duration}",
       "nextAiringIn": "Volgende over ${duration}",
-      "episodesShort": "${n} afl.",
+      "episodesShort": {
+        "other": "${n} afl."
+      },
       "minutesPerEpisode": "${n} min/afl.",
       "adult": "18+"
     },
     "stats": {
-      "listed": "${n} op de lijst",
-      "viewersDay": "${n} vandaag bekeken",
-      "viewersWeek": "${n} deze week bekeken",
-      "viewersMonth": "${n} deze maand bekeken",
-      "viewersYear": "${n} dit jaar bekeken",
-      "viewersAllTime": "${n} kijkers",
-      "planning": "${n} van plan om te kijken",
-      "favorited": "${n} favorieten",
+      "listed": {
+        "other": "${count} op de lijst"
+      },
+      "viewersDay": {
+        "other": "${count} vandaag bekeken"
+      },
+      "viewersWeek": {
+        "other": "${count} deze week bekeken"
+      },
+      "viewersMonth": {
+        "other": "${count} deze maand bekeken"
+      },
+      "viewersYear": {
+        "other": "${count} dit jaar bekeken"
+      },
+      "viewersAllTime": {
+        "other": "${count} kijkers"
+      },
+      "planning": {
+        "other": "${count} van plan om te kijken"
+      },
+      "favorited": {
+        "other": "${count} favorieten"
+      },
       "dropRate": "${percent} is ermee gestopt",
       "comments": {
-        "one": "${n} reactie",
-        "other": "${n} reacties"
+        "one": "${count} reactie",
+        "other": "${count} reacties"
       },
-      "votes": "${n} stemmen",
-      "watching": "${n} kijken ernaar",
-      "completed": "${n} afgerond",
-      "onHold": "${n} op pauze",
-      "dropped": "${n} gestopt"
+      "votes": {
+        "other": "${count} stemmen"
+      },
+      "watching": {
+        "other": "${count} kijken ernaar"
+      },
+      "completed": {
+        "other": "${count} afgerond"
+      },
+      "onHold": {
+        "other": "${count} op pauze"
+      },
+      "dropped": {
+        "other": "${count} gestopt"
+      }
     },
     "season": {
       "winter": "Winter",
@@ -1571,14 +1620,16 @@
       },
       "recommendedBy": "Aanbevolen door ${who}",
       "favoritedBy": "Favoriet bij ${who}",
-      "unairedEpisodes": "${n} nog niet uitgezonden",
+      "unairedEpisodes": {
+        "other": "${n} nog niet uitgezonden"
+      },
       "recommendedByPercent": "Aanbevolen door ${percent} van de kijkers",
       "relatedTitles": "Gerelateerde titels",
       "background": "Achtergrond"
     },
     "totalResults": {
-      "one": "${n} resultaat",
-      "other": "${n} resultaten"
+      "one": "${count} resultaat",
+      "other": "${count} resultaten"
     }
   },
   "liveTv": {
@@ -1654,7 +1705,9 @@
     "recordingRuleDeleted": "Opnameregel verwijderd",
     "processRecordingRules": "Regels opnieuw evalueren",
     "recordingInProgress": "Nu aan het opnemen",
-    "recordingsCount": "${count} gepland",
+    "recordingsCount": {
+      "other": "${n} gepland"
+    },
     "editRule": "Regel bewerken",
     "editRuleAction": "Bewerken",
     "recordingRuleUpdated": "Opnameregel bijgewerkt",
@@ -1715,8 +1768,10 @@
     "delete": "Afspeellijst verwijderen",
     "removeItem": "Verwijderen uit afspeellijst",
     "smartPlaylist": "Slimme afspeellijst",
-    "itemCount": "${count} items",
-    "oneItem": "1 item",
+    "itemCount": {
+      "one": "${n} item",
+      "other": "${n} items"
+    },
     "emptyPlaylist": "Deze afspeellijst is leeg",
     "deleteConfirm": "Afspeellijst verwijderen?",
     "deleteMessage": "Weet je zeker dat je \"${name}\" wilt verwijderen?",
@@ -1755,7 +1810,9 @@
     "noLyrics": "Geen songtekst beschikbaar",
     "sleepTimer": "Slaaptimer",
     "sleepTimerEndOfTrack": "Einde van nummer",
-    "sleepTimerMinutes": "${n} minuten",
+    "sleepTimerMinutes": {
+      "other": "${n} minuten"
+    },
     "stopPlayback": "Afspelen stoppen",
     "previousTrack": "Vorig nummer",
     "nextTrack": "Volgend nummer",
@@ -1936,7 +1993,9 @@
     "tvShows": "Series",
     "movies": "Films",
     "music": "Muziek",
-    "tracksQueued": "${count} nummers in wachtrij voor download",
+    "tracksQueued": {
+      "other": "${n} nummers in wachtrij voor download"
+    },
     "noDownloads": "Nog geen downloads",
     "noDownloadsDescription": "Gedownloade inhoud verschijnt hier om offline te bekijken",
     "downloadNow": "Downloaden",
@@ -1948,9 +2007,15 @@
     "serverErrorBitrate": "Serverfout: bestand overschrijdt mogelijk de externe bitrate-limiet",
     "storageFull": "Downloads zijn gestopt om de beschikbare opslagruimte te beschermen. Maak ruimte vrij of kies een andere downloadlocatie en probeer het opnieuw.",
     "storageUnavailable": "Downloads zijn gestopt omdat de beschikbare opslag niet kon worden gecontroleerd. Controleer de downloadlocatie en probeer het opnieuw.",
-    "episodesQueued": "${count} afleveringen in wachtrij voor download",
-    "moviesQueued": "${count} films in wachtrij voor download",
-    "itemsQueued": "${count} items in wachtrij voor download",
+    "episodesQueued": {
+      "other": "${n} afleveringen in wachtrij voor download"
+    },
+    "moviesQueued": {
+      "other": "${n} films in wachtrij voor download"
+    },
+    "itemsQueued": {
+      "other": "${n} items in wachtrij voor download"
+    },
     "downloadDeleted": "Download verwijderd",
     "deleteConfirm": "\"${title}\" van dit apparaat verwijderen?",
     "deleteCollectionDownloads": "Downloads verwijderen",
@@ -1991,20 +2056,26 @@
     "invalidEpisodeCount": "Voer een geldig aantal afleveringen in.",
     "keepSynced": "Gesynchroniseerd houden",
     "downloadOnce": "Eenmalig downloaden",
-    "keepNUnwatched": "${count} ongekeken afleveringen behouden",
+    "keepNUnwatched": {
+      "other": "${n} ongekeken afleveringen behouden"
+    },
     "editSyncRule": "Synchronisatieregel bewerken",
     "removeSyncRule": "Synchronisatieregel verwijderen",
     "removeSyncRuleConfirm": "Synchronisatie van \"${title}\" stoppen? Gedownloade afleveringen worden behouden.",
     "removeListSyncRuleConfirm": "Stoppen met synchroniseren van \"${title}\"?",
     "deleteSyncRuleDownloads": "Gekoppelde downloads ook verwijderen",
     "deleteSyncRuleDownloadsDescription": "Downloads die door een andere synchronisatieregel of een ander profiel worden gebruikt, blijven behouden.",
-    "syncRuleCreated": "Synchronisatieregel aangemaakt — ${count} onbekeken afleveringen behouden",
+    "syncRuleCreated": {
+      "other": "Synchronisatieregel aangemaakt — ${n} onbekeken afleveringen behouden"
+    },
     "syncRuleUpdated": "Synchronisatieregel bijgewerkt",
     "syncRuleRemoved": "Synchronisatieregel verwijderd",
     "syncRuleAndDownloadsRemoved": "Synchronisatieregel en gekoppelde downloads verwijderd",
     "syncRuleCleanupBusy": "Synchronisatieregels worden momenteel bijgewerkt. Probeer het over een moment opnieuw.",
     "syncRuleCleanupUnavailable": "Gekoppelde downloads konden niet veilig worden geïdentificeerd. Maak opnieuw verbinding met de server en probeer het opnieuw, of verwijder de regel zonder de downloads te verwijderen.",
-    "syncedNewEpisodes": "${count} nieuwe afleveringen gesynchroniseerd voor ${title}",
+    "syncedNewEpisodes": {
+      "other": "${n} nieuwe afleveringen gesynchroniseerd voor ${title}"
+    },
     "activeSyncRules": "Synchronisatieregels",
     "noSyncRules": "Geen synchronisatieregels",
     "manageSyncRule": "Synchronisatie beheren",
@@ -2230,9 +2301,13 @@
     "newestFirst": "Nieuwste eerst",
     "keep": "Bewaren",
     "allEpisodes": "Alle afleveringen",
-    "latestEpisodes": "${count} nieuwste afleveringen",
+    "latestEpisodes": {
+      "other": "${n} nieuwste afleveringen"
+    },
     "latestEpisode": "Nieuwste aflevering",
-    "episodesAddedPastDays": "Afleveringen toegevoegd in de afgelopen ${count} dagen",
+    "episodesAddedPastDays": {
+      "other": "Afleveringen toegevoegd in de afgelopen ${n} dagen"
+    },
     "deleteAfterPlaying": "Afleveringen verwijderen na afspelen",
     "never": "Nooit",
     "afterADay": "Na een dag",
@@ -2389,8 +2464,12 @@
       "title": "Bibliotheekfilter",
       "subtitleAllSyncing": "Alle bibliotheken synchroniseren",
       "subtitleNoneSyncing": "Niets wordt gesynchroniseerd",
-      "subtitleBlocked": "${count} geblokkeerd",
-      "subtitleAllowed": "${count} toegestaan",
+      "subtitleBlocked": {
+        "other": "${n} geblokkeerd"
+      },
+      "subtitleAllowed": {
+        "other": "${n} toegestaan"
+      },
       "mode": "Filtermodus",
       "modeBlacklist": "Blokkeerlijst",
       "modeWhitelist": "Toelatingslijst",

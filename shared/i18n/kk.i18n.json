@@ -199,11 +199,8 @@
     "seriesPoster": "Сериал постері",
     "seasonPoster": "Маусым постері",
     "episodeThumbnail": "Кадр алдын ала көрінісі",
-    "secondsLabel": "Секунд",
-    "minutesLabel": "Минут",
     "secondsShort": "сек",
     "minutesShort": "мин",
-    "durationHint": "Уақытты енгізіңіз (${min}-${max})",
     "systemTheme": "Жүйелік",
     "lightTheme": "Жарық",
     "darkTheme": "Қараңғы",
@@ -271,9 +268,13 @@
     "smallSkipDuration": "Шағын өткізіп жіберу уақыты",
     "largeSkipDuration": "Үлкен өткізіп жіберу уақыты",
     "rewindOnResume": "Жалғастырғанда артқа айналдыру",
-    "secondsUnit": "${seconds} секунд",
+    "secondsUnit": {
+      "other": "${n} секунд"
+    },
     "defaultSleepTimer": "Әдепкі ұйқы таймері",
-    "minutesUnit": "${minutes} минут",
+    "minutesUnit": {
+      "other": "${n} минут"
+    },
     "rememberTrackSelections": "Әр фильм/сериал үшін дыбыс/субтитр таңдауын есте сақтау",
     "rememberTrackSelectionsDescription": "Әр медиа үшін дыбыс пен субтитрлерді сақтау",
     "rememberTrackSelectionsBackendRule": "Серверде сақталады; Emby-де қолдау көрсетілмейді",
@@ -330,7 +331,6 @@
     "autoCheckUpdatesOnStartup": "Іске қосылғанда жаңартуларды автоматты тексеру",
     "autoCheckUpdatesOnStartupDescription": "Іске қосылғанда жаңарту бар болса хабарлау",
     "validationErrorEnterNumber": "Дұрыс сан енгізіңіз",
-    "validationErrorDuration": "Уақыт ${min} және ${max} ${unit} аралығында болуы керек",
     "shortcutAlreadyAssigned": "Бұл тіркес ${action} әрекетіне тағайындалған",
     "shortcutUpdated": "${action} үшін пернелер тіркесі жаңартылды",
     "saveFailed": "Өзгерістер сақталмады. Қайтадан байқап көріңіз.",
@@ -410,7 +410,6 @@
     "audioChannelLimitStereoDescription": "Тікелей өткізуді өшіреді",
     "downmixCenterBoost": "Орталық арнаны күшейту",
     "downmixCenterBoostValue": "${db} дБ",
-    "downmixCenterBoostLabel": "Күшейту (дБ)",
     "downmixCenterBoostShort": "дБ",
     "audioDownmixNormalize": "Түрлендіруде дыбысты нормалау",
     "audioDownmixNormalizeDescription": "Қатты көріністерде дыбыс бұзылуын болдырмау үшін деңгейді төмендету",
@@ -1013,8 +1012,12 @@
     "signOutFailed": "Шығу мүмкін болмады.",
     "sectionTitle": "Профильдер",
     "summarySingle": "Басқарылатын пайдаланушыларды біріктіру үшін профильдер қосыңыз",
-    "summaryMultipleWithActive": "${count} профиль · белсенді: ${activeName}",
-    "summaryMultiple": "${count} профиль",
+    "summaryMultipleWithActive": {
+      "other": "${n} профиль · белсенді: ${activeName}"
+    },
+    "summaryMultiple": {
+      "other": "${n} профиль"
+    },
     "removeConnectionTitle": "Қосылым өшірілсін бе?",
     "removeConnectionMessage": "${displayName} пайдаланушысының ${connectionLabel} қолжетімділігі өшіріледі.",
     "deleteProfileTitle": "Профиль өшірілсін бе?",
@@ -1068,9 +1071,13 @@
     "addConnectionSubtitleNoProfile": "Plex арқылы кіріңіз немесе Jellyfin не Emby серверіне қосылыңыз",
     "addConnectionSubtitleScoped": "${displayName} профиліне қосу: Plex, Jellyfin, Emby немесе басқа қосылым",
     "sessionExpiredOne": "${name} үшін сеанс мерзімі өтті",
-    "sessionExpiredMany": "${count} сервер үшін сеанс мерзімі өтті",
+    "sessionExpiredMany": {
+      "other": "${n} сервер үшін сеанс мерзімі өтті"
+    },
     "accessDeniedOne": "${name} бұл тіркелгіге кіруден бас тартты",
-    "accessDeniedMany": "${count} сервер бұл тіркелгіге кіруден бас тартты",
+    "accessDeniedMany": {
+      "other": "${n} сервер бұл тіркелгіге кіруден бас тартты"
+    },
     "signInAgain": "Қайтадан кіру",
     "editMediaBrowserTitle": "${product} қосылымын өңдеу",
     "editMediaBrowserIntro": "${serverName} үшін URL мекенжайларды қосыңыз немесе өшіріңіз. Plezy ең төмен кідірісі бар қолжетімді URL мекенжайды пайдаланады."
@@ -1078,7 +1085,9 @@
   "accountPreferences": {
     "sectionTitle": "Тіркелгі баптаулары",
     "hubSubtitleSingle": "${account} тіркелгісінде сақталған аудио, субтитр және кітапхана баптаулары",
-    "hubSubtitleMultiple": "${count} тіркелгіде сақталған аудио, субтитр және кітапхана баптаулары",
+    "hubSubtitleMultiple": {
+      "other": "${n} тіркелгіде сақталған аудио, субтитр және кітапхана баптаулары"
+    },
     "pickAccount": "Әр тіркелгі өз баптауларын сақтайды. Өңдеу үшін біреуін таңдаңыз.",
     "storedOnAccount": "Бұл баптаулар тіркелгінің өзінде сақталады, сондықтан оған кірген әрбір қолданба оларды пайдаланады — басқа құрылғыларыңыздағы Plezy қоса.",
     "noAccounts": "Баптауға тіркелгілер жоқ",
@@ -1175,8 +1184,8 @@
     "minutesLeft": "${minutes} мин қалды",
     "moreLikeThis": "Ұқсастар",
     "titleCount": {
-      "one": "${n} атау",
-      "other": "${n} атау"
+      "one": "${count} атау",
+      "other": "${count} атау"
     },
     "person": {
       "born": "Туған күні",
@@ -1326,11 +1335,17 @@
       "yes": "Иә",
       "no": "Жоқ",
       "not": "${value} емес",
-      "valueCount": "${count} таңдалды",
-      "valueCountExcluded": "${count} алынып тасталды",
+      "valueCount": {
+        "other": "${n} таңдалды"
+      },
+      "valueCountExcluded": {
+        "other": "${n} алынып тасталды"
+      },
       "searchValues": "Мәндерді іздеу",
       "noValues": "Мәндер жоқ",
-      "moreValues": "тағы ${count}: табу үшін іздеңіз",
+      "moreValues": {
+        "other": "тағы ${n}: табу үшін іздеңіз"
+      },
       "matchContains": "Қамтиды",
       "matchNotContains": "Қамтымайды",
       "matchIs": "Тең",
@@ -1343,9 +1358,13 @@
       "range": "${from} – ${to}",
       "atLeast": "${value} және одан жоғары",
       "atMost": "${value} және одан төмен",
-      "dateLastDays": "Соңғы ${count} күн",
+      "dateLastDays": {
+        "other": "Соңғы ${n} күн"
+      },
       "dateLastYear": "Соңғы бір жыл",
-      "dateOlderThanDays": "${count} күннен бұрынғы",
+      "dateOlderThanDays": {
+        "other": "${n} күннен бұрынғы"
+      },
       "dateOlderThanYear": "Бір жылдан бұрынғы"
     }
   },
@@ -1454,7 +1473,9 @@
       "rankRated": "#${n} бағаланған",
       "rankTrending": "#${n} трендте",
       "rankSeasonal": "#${n} — ${season}",
-      "watchingNow": "${n} қарауда",
+      "watchingNow": {
+        "other": "${count} қарауда"
+      },
       "available": "Қолжетімді",
       "partiallyAvailable": "Жартылай қолжетімді",
       "availableIn4k": "4K қолжетімді",
@@ -1467,29 +1488,57 @@
       "seasonsAvailable": "${available}/${total} маусым",
       "nextEpisodeIn": "${episode}-бөлім ${duration} ішінде",
       "nextAiringIn": "Келесісі ${duration} ішінде",
-      "episodesShort": "${n} бөл.",
+      "episodesShort": {
+        "other": "${n} бөл."
+      },
       "minutesPerEpisode": "${n} мин/бөл.",
       "adult": "18+"
     },
     "stats": {
-      "listed": "${n} тізімде",
-      "viewersDay": "Бүгін ${n} көрді",
-      "viewersWeek": "Осы аптада ${n} көрді",
-      "viewersMonth": "Осы айда ${n} көрді",
-      "viewersYear": "Осы жылы ${n} көрді",
-      "viewersAllTime": "${n} көрермен",
-      "planning": "${n} көруді жоспарлауда",
-      "favorited": "${n} таңдаулы",
+      "listed": {
+        "other": "${count} тізімде"
+      },
+      "viewersDay": {
+        "other": "Бүгін ${count} көрді"
+      },
+      "viewersWeek": {
+        "other": "Осы аптада ${count} көрді"
+      },
+      "viewersMonth": {
+        "other": "Осы айда ${count} көрді"
+      },
+      "viewersYear": {
+        "other": "Осы жылы ${count} көрді"
+      },
+      "viewersAllTime": {
+        "other": "${count} көрермен"
+      },
+      "planning": {
+        "other": "${count} көруді жоспарлауда"
+      },
+      "favorited": {
+        "other": "${count} таңдаулы"
+      },
       "dropRate": "${percent} тастап кетті",
       "comments": {
-        "one": "${n} пікір",
-        "other": "${n} пікір"
+        "one": "${count} пікір",
+        "other": "${count} пікір"
       },
-      "votes": "${n} дауыс",
-      "watching": "${n} қарап жатыр",
-      "completed": "${n} аяқтады",
-      "onHold": "${n} кейінге қалдырды",
-      "dropped": "${n} тастады"
+      "votes": {
+        "other": "${count} дауыс"
+      },
+      "watching": {
+        "other": "${count} қарап жатыр"
+      },
+      "completed": {
+        "other": "${count} аяқтады"
+      },
+      "onHold": {
+        "other": "${count} кейінге қалдырды"
+      },
+      "dropped": {
+        "other": "${count} тастады"
+      }
     },
     "season": {
       "winter": "Қыс",
@@ -1571,14 +1620,16 @@
       },
       "recommendedBy": "${who} ұсынды",
       "favoritedBy": "${who} таңдаулыға қосты",
-      "unairedEpisodes": "${n} әлі көрсетілмеген",
+      "unairedEpisodes": {
+        "other": "${n} әлі көрсетілмеген"
+      },
       "recommendedByPercent": "Көрермендердің ${percent} ұсынады",
       "relatedTitles": "Қатысты атаулар",
       "background": "Фон"
     },
     "totalResults": {
-      "one": "${n} нәтиже",
-      "other": "${n} нәтиже"
+      "one": "${count} нәтиже",
+      "other": "${count} нәтиже"
     }
   },
   "liveTv": {
@@ -1654,7 +1705,9 @@
     "recordingRuleDeleted": "Жазу ережесі өшірілді",
     "processRecordingRules": "Ережелерді қайта бағалау",
     "recordingInProgress": "Қазір жазылуда",
-    "recordingsCount": "${count} жоспарланған",
+    "recordingsCount": {
+      "other": "${n} жоспарланған"
+    },
     "editRule": "Ережені өңдеу",
     "editRuleAction": "Өңдеу",
     "recordingRuleUpdated": "Жазу ережесі жаңартылды",
@@ -1686,7 +1739,7 @@
     "collection": "Топтама",
     "empty": "Топтама бос",
     "deleteCollection": "Топтаманы өшіру",
-    "deleteConfirm": "\"${title}\" өшірілсін бе?",
+    "deleteConfirm": "\"${title}\" өшірілсін бе? Бұл әрекетті қайтару мүмкін емес.",
     "deleted": "Топтама өшірілді",
     "deleteFailed": "Топтаманы өшіру мүмкін болмады",
     "deleteFailedWithError": "Топтаманы өшіру қатесі: ${error}",
@@ -1715,8 +1768,10 @@
     "delete": "Ойнату тізімін өшіру",
     "removeItem": "Тізімнен өшіру",
     "smartPlaylist": "Ақылды ойнату тізімі",
-    "itemCount": "${count} элемент",
-    "oneItem": "1 элемент",
+    "itemCount": {
+      "one": "${n} элемент",
+      "other": "${n} элемент"
+    },
     "emptyPlaylist": "Бұл ойнату тізімі бос",
     "deleteConfirm": "Ойнату тізімі өшірілсін бе?",
     "deleteMessage": "\"${name}\" өшірілсін бе?",
@@ -1755,7 +1810,9 @@
     "noLyrics": "Ән мәтіні жоқ",
     "sleepTimer": "Ұйқы таймері",
     "sleepTimerEndOfTrack": "Әннің соңы",
-    "sleepTimerMinutes": "${n} минут",
+    "sleepTimerMinutes": {
+      "other": "${n} минут"
+    },
     "stopPlayback": "Ойнатуды тоқтату",
     "previousTrack": "Алдыңғы ән",
     "nextTrack": "Келесі ән",
@@ -1786,7 +1843,7 @@
     "relayCustom": "Бөлмелер ${url} мекенжайындағы релеңізді пайдаланады.",
     "recentRooms": "Соңғы бөлмелер",
     "roomActions": "Бөлме әрекеттері",
-    "renameRoom": "Бөлме атын өзгерткіңіз келе ме?",
+    "renameRoom": "Бөлме атын өзгерту",
     "removeRoom": "Өшіру",
     "enterRoomCode": "Ұйымдастырушыдан алған 6 таңбалы кодты енгізіңіз.",
     "roomCode": "Бөлме коды",
@@ -1936,7 +1993,9 @@
     "tvShows": "TV Шоулар",
     "movies": "Фильмдер",
     "music": "Музыка",
-    "tracksQueued": "${count} ән жүктеу кезегіне қосылды",
+    "tracksQueued": {
+      "other": "${n} ән жүктеу кезегіне қосылды"
+    },
     "noDownloads": "Әлі де жүктеулер жоқ",
     "noDownloadsDescription": "Жүктелген файлдар офлайн көру үшін мұнда көрінеді",
     "downloadNow": "Жүктеу",
@@ -1948,9 +2007,15 @@
     "serverErrorBitrate": "Сервер қатесі: файл жылдамдық шегінен асуы мүмкін",
     "storageFull": "Бос жадты сақтау үшін жүктеулер тоқтатылды. Орын босатыңыз немесе басқа жүктеу орнын таңдап, қайталап көріңіз.",
     "storageUnavailable": "Бос жадыны тексеру мүмкін болмағандықтан жүктеулер тоқтатылды. Жүктеу орнын тексеріп, қайталаңыз.",
-    "episodesQueued": "${count} бөлім жүктеу кезегіне қосылды",
-    "moviesQueued": "${count} фильм жүктеу кезегіне қосылды",
-    "itemsQueued": "${count} элемент жүктеу кезегіне қосылды",
+    "episodesQueued": {
+      "other": "${n} бөлім жүктеу кезегіне қосылды"
+    },
+    "moviesQueued": {
+      "other": "${n} фильм жүктеу кезегіне қосылды"
+    },
+    "itemsQueued": {
+      "other": "${n} элемент жүктеу кезегіне қосылды"
+    },
     "downloadDeleted": "Жүктеу өшірілді",
     "deleteConfirm": "\"${title}\" осы құрылғыдан өшірілсін бе?",
     "deleteCollectionDownloads": "Жүктеулерді өшіру",
@@ -1991,20 +2056,26 @@
     "invalidEpisodeCount": "Дұрыс бөлім санын енгізіңіз.",
     "keepSynced": "Синхрондалған күйде ұстау",
     "downloadOnce": "Бір рет жүктеу",
-    "keepNUnwatched": "${count} көрілмеген бөлімді сақтау",
+    "keepNUnwatched": {
+      "other": "${n} көрілмеген бөлімді сақтау"
+    },
     "editSyncRule": "Синхрондау ережесін өңдеу",
     "removeSyncRule": "Синхрондау ережесін өшіру",
     "removeSyncRuleConfirm": "\"${title}\" синхрондауы тоқтатылсын ба? Жүктелген бөлімдер сақталады.",
     "removeListSyncRuleConfirm": "\"${title}\" синхрондауы тоқтатылсын ба?",
     "deleteSyncRuleDownloads": "Байланысты жүктеулерді де жою",
     "deleteSyncRuleDownloadsDescription": "Басқа синхрондау ережесі немесе профилі пайдаланатын жүктеулер сақталады.",
-    "syncRuleCreated": "Синхрондау ережесі жасалды — ${count} көрілмеген бөлім сақталады",
+    "syncRuleCreated": {
+      "other": "Синхрондау ережесі жасалды — ${n} көрілмеген бөлім сақталады"
+    },
     "syncRuleUpdated": "Синхрондау ережесі жаңартылды",
     "syncRuleRemoved": "Синхрондау ережесі өшірілді",
     "syncRuleAndDownloadsRemoved": "Синхрондау ережесі және байланысты жүктеулер өшірілді",
     "syncRuleCleanupBusy": "Синхрондау ережелері қазір жаңартылуда. Сәлден соң қайталап көріңіз.",
     "syncRuleCleanupUnavailable": "Байланысты жүктеулерді қауіпсіз анықтау мүмкін болмады. Серверге қайта қосылып көріңіз немесе ережені жүктеулерді жоймай өшіріңіз.",
-    "syncedNewEpisodes": "${title} үшін ${count} жаңа бөлім синхрондалды",
+    "syncedNewEpisodes": {
+      "other": "${title} үшін ${n} жаңа бөлім синхрондалды"
+    },
     "activeSyncRules": "Белсенді синхрондау ережелері",
     "noSyncRules": "Синхрондау ережелері жоқ",
     "manageSyncRule": "Синхрондауды басқару",
@@ -2230,9 +2301,13 @@
     "newestFirst": "Басында жаңалары",
     "keep": "Сақтау",
     "allEpisodes": "Барлық бөлімдер",
-    "latestEpisodes": "Соңғы ${count} бөлім",
+    "latestEpisodes": {
+      "other": "Соңғы ${n} бөлім"
+    },
     "latestEpisode": "Соңғы бөлім",
-    "episodesAddedPastDays": "Соңғы ${count} күнде қосылған бөлімдер",
+    "episodesAddedPastDays": {
+      "other": "Соңғы ${n} күнде қосылған бөлімдер"
+    },
     "deleteAfterPlaying": "Ойнатқаннан кейін өшіру",
     "never": "Ешқашан",
     "afterADay": "Бір күннен кейін",
@@ -2389,8 +2464,12 @@
       "title": "Кітапхана фильтрі",
       "subtitleAllSyncing": "Барлық кітапханалар синхрондалуда",
       "subtitleNoneSyncing": "Ештеңе синхрондалмайды",
-      "subtitleBlocked": "${count} бұғатталды",
-      "subtitleAllowed": "${count} рұқсат етілді",
+      "subtitleBlocked": {
+        "other": "${n} бұғатталды"
+      },
+      "subtitleAllowed": {
+        "other": "${n} рұқсат етілді"
+      },
       "mode": "Фильтр режимі",
       "modeBlacklist": "Қара тізім",
       "modeWhitelist": "Ақ тізім",

@@ -199,11 +199,8 @@
     "seriesPoster": "Sorozatborító",
     "seasonPoster": "Évadborító",
     "episodeThumbnail": "Bélyegkép",
-    "secondsLabel": "Másodperc",
-    "minutesLabel": "Perc",
     "secondsShort": "mp",
     "minutesShort": "p",
-    "durationHint": "Add meg az időtartamot (${min}-${max})",
     "systemTheme": "Rendszer",
     "lightTheme": "Világos",
     "darkTheme": "Sötét",
@@ -271,9 +268,13 @@
     "smallSkipDuration": "Kis ugrás időtartama",
     "largeSkipDuration": "Nagy ugrás időtartama",
     "rewindOnResume": "Visszatekerés folytatáskor",
-    "secondsUnit": "${seconds} másodperc",
+    "secondsUnit": {
+      "other": "${n} másodperc"
+    },
     "defaultSleepTimer": "Alapértelmezett elalvási időzítő",
-    "minutesUnit": "${minutes} perc",
+    "minutesUnit": {
+      "other": "${n} perc"
+    },
     "rememberTrackSelections": "Sávválasztások megjegyzése sorozatonként/filmenként",
     "rememberTrackSelectionsDescription": "Hang és felirat megjegyzése címenként",
     "rememberTrackSelectionsBackendRule": "Mentés a szerveren; az Emby nem támogatott",
@@ -330,7 +331,6 @@
     "autoCheckUpdatesOnStartup": "Frissítések automatikus keresése indításkor",
     "autoCheckUpdatesOnStartupDescription": "Értesítés küldése indításkor, ha új frissítés érhető el",
     "validationErrorEnterNumber": "Adj meg egy érvényes számot",
-    "validationErrorDuration": "Az időtartamnak ${min} és ${max} ${unit} között kell lennie",
     "shortcutAlreadyAssigned": "A billentyűparancs már hozzá van rendelve a következőhöz: ${action}",
     "shortcutUpdated": "Billentyűparancs frissítve a következőhöz: ${action}",
     "saveFailed": "Nem sikerült menteni a módosításokat. Próbáld újra.",
@@ -410,7 +410,6 @@
     "audioChannelLimitStereoDescription": "Kikapcsolja a hangtovábbítást",
     "downmixCenterBoost": "Középső csatorna kiemelése",
     "downmixCenterBoostValue": "${db} dB",
-    "downmixCenterBoostLabel": "Kiemelés (dB)",
     "downmixCenterBoostShort": "dB",
     "audioDownmixNormalize": "Hangerő normalizálása lekeveréskor",
     "audioDownmixNormalizeDescription": "A keverés csökkentése a hangos jelenetek torzításának elkerülésére",
@@ -1013,8 +1012,12 @@
     "signOutFailed": "A kijelentkezés nem sikerült.",
     "sectionTitle": "Profilok",
     "summarySingle": "Adj hozzá profilokat a kezelt felhasználók és a helyi profilok együttes használatához",
-    "summaryMultipleWithActive": "${count} profil · aktív: ${activeName}",
-    "summaryMultiple": "${count} profil",
+    "summaryMultipleWithActive": {
+      "other": "${n} profil · aktív: ${activeName}"
+    },
+    "summaryMultiple": {
+      "other": "${n} profil"
+    },
     "removeConnectionTitle": "Eltávolítod a kapcsolatot?",
     "removeConnectionMessage": "Eltávolítod ${displayName} hozzáférését a(z) ${connectionLabel} kapcsolathoz. Más profilok megtartják.",
     "deleteProfileTitle": "Törlöd a profilt?",
@@ -1068,9 +1071,13 @@
     "addConnectionSubtitleNoProfile": "Jelentkezz be Plexszel, vagy csatlakoztass egy Jellyfin- vagy Emby-szervert",
     "addConnectionSubtitleScoped": "Hozzáadás a következőhöz (${displayName}): Plex, Jellyfin, Emby vagy más profilkapcsolat",
     "sessionExpiredOne": "A(z) ${name} munkamenete lejárt",
-    "sessionExpiredMany": "${count} szerver munkamenete lejárt",
+    "sessionExpiredMany": {
+      "other": "${n} szerver munkamenete lejárt"
+    },
     "accessDeniedOne": "A(z) ${name} megtagadta a hozzáférést ettől a fióktól",
-    "accessDeniedMany": "${count} szerver megtagadta a hozzáférést ettől a fióktól",
+    "accessDeniedMany": {
+      "other": "${n} szerver megtagadta a hozzáférést ettől a fióktól"
+    },
     "signInAgain": "Bejelentkezés újra",
     "editMediaBrowserTitle": "A(z) ${product} kapcsolat szerkesztése",
     "editMediaBrowserIntro": "Adjon hozzá vagy távolítson el URL-eket a(z) ${serverName} esetén. A Plezy a legkisebb késleltetésű, elérhető URL-t fogja használni."
@@ -1078,7 +1085,9 @@
   "accountPreferences": {
     "sectionTitle": "Fiókbeállítások",
     "hubSubtitleSingle": "Hang-, felirat- és könyvtárbeállítások mentve a(z) ${account} fiókra",
-    "hubSubtitleMultiple": "Hang-, felirat- és könyvtárbeállítások mentve ${count} fiókra",
+    "hubSubtitleMultiple": {
+      "other": "Hang-, felirat- és könyvtárbeállítások mentve ${n} fiókra"
+    },
     "pickAccount": "Minden fiók a saját beállításait tárolja. Válaszd ki a szerkesztendőt.",
     "storedOnAccount": "Ezek a beállítások magán a fiókon tárolódnak, így minden bejelentkezett alkalmazás használja őket — beleértve a Plezyt a többi eszközödön.",
     "noAccounts": "Nincs beállítható fiók",
@@ -1175,8 +1184,8 @@
     "minutesLeft": "${minutes} perc van hátra",
     "moreLikeThis": "Hasonló tartalmak",
     "titleCount": {
-      "one": "${n} cím",
-      "other": "${n} cím"
+      "one": "${count} cím",
+      "other": "${count} cím"
     },
     "person": {
       "born": "Született",
@@ -1326,11 +1335,17 @@
       "yes": "Igen",
       "no": "Nem",
       "not": "Kivéve: ${value}",
-      "valueCount": "${count} kiválasztva",
-      "valueCountExcluded": "${count} kizárva",
+      "valueCount": {
+        "other": "${n} kiválasztva"
+      },
+      "valueCountExcluded": {
+        "other": "${n} kizárva"
+      },
       "searchValues": "Értékek keresése",
       "noValues": "Nincsenek értékek",
-      "moreValues": "${count} további: kereséssel megtalálhatók",
+      "moreValues": {
+        "other": "${n} további: kereséssel megtalálhatók"
+      },
       "matchContains": "Tartalmazza",
       "matchNotContains": "Nem tartalmazza",
       "matchIs": "Egyezik",
@@ -1343,9 +1358,13 @@
       "range": "${from} – ${to}",
       "atLeast": "Legalább ${value}",
       "atMost": "Legfeljebb ${value}",
-      "dateLastDays": "Az elmúlt ${count} nap",
+      "dateLastDays": {
+        "other": "Az elmúlt ${n} nap"
+      },
       "dateLastYear": "Az elmúlt év",
-      "dateOlderThanDays": "${count} napnál régebbi",
+      "dateOlderThanDays": {
+        "other": "${n} napnál régebbi"
+      },
       "dateOlderThanYear": "Egy évnél régebbi"
     }
   },
@@ -1454,7 +1473,9 @@
       "rankRated": "#${n} értékelt",
       "rankTrending": "#${n} felkapott",
       "rankSeasonal": "#${n} a(z) ${season} évadban",
-      "watchingNow": "${n} nézi",
+      "watchingNow": {
+        "other": "${count} nézi"
+      },
       "available": "Elérhető",
       "partiallyAvailable": "Részben elérhető",
       "availableIn4k": "4K elérhető",
@@ -1467,29 +1488,57 @@
       "seasonsAvailable": "${available}/${total} évad",
       "nextEpisodeIn": "${episode}. ep. ${duration} múlva",
       "nextAiringIn": "Következő ${duration} múlva",
-      "episodesShort": "${n} ep.",
+      "episodesShort": {
+        "other": "${n} ep."
+      },
       "minutesPerEpisode": "${n} perc/ep.",
       "adult": "18+"
     },
     "stats": {
-      "listed": "${n} listázva",
-      "viewersDay": "${n} nézte ma",
-      "viewersWeek": "${n} nézte ezen a héten",
-      "viewersMonth": "${n} nézte ebben a hónapban",
-      "viewersYear": "${n} nézte ebben az évben",
-      "viewersAllTime": "${n} néző",
-      "planning": "${n} tervezi megnézni",
-      "favorited": "${n} kedvenc",
+      "listed": {
+        "other": "${count} listázva"
+      },
+      "viewersDay": {
+        "other": "${count} nézte ma"
+      },
+      "viewersWeek": {
+        "other": "${count} nézte ezen a héten"
+      },
+      "viewersMonth": {
+        "other": "${count} nézte ebben a hónapban"
+      },
+      "viewersYear": {
+        "other": "${count} nézte ebben az évben"
+      },
+      "viewersAllTime": {
+        "other": "${count} néző"
+      },
+      "planning": {
+        "other": "${count} tervezi megnézni"
+      },
+      "favorited": {
+        "other": "${count} kedvenc"
+      },
       "dropRate": "${percent} felhagyott vele",
       "comments": {
-        "one": "${n} hozzászólás",
-        "other": "${n} hozzászólás"
+        "one": "${count} hozzászólás",
+        "other": "${count} hozzászólás"
       },
-      "votes": "${n} szavazat",
-      "watching": "${n} nézi",
-      "completed": "${n} befejezte",
-      "onHold": "${n} szünetelteti",
-      "dropped": "${n} felhagyott vele"
+      "votes": {
+        "other": "${count} szavazat"
+      },
+      "watching": {
+        "other": "${count} nézi"
+      },
+      "completed": {
+        "other": "${count} befejezte"
+      },
+      "onHold": {
+        "other": "${count} szünetelteti"
+      },
+      "dropped": {
+        "other": "${count} felhagyott vele"
+      }
     },
     "season": {
       "winter": "Tél",
@@ -1571,14 +1620,16 @@
       },
       "recommendedBy": "Ajánlotta: ${who}",
       "favoritedBy": "Kedvencek közt: ${who}",
-      "unairedEpisodes": "${n} még nem került adásba",
+      "unairedEpisodes": {
+        "other": "${n} még nem került adásba"
+      },
       "recommendedByPercent": "A nézők ${percent}-a ajánlja",
       "relatedTitles": "Kapcsolódó címek",
       "background": "Háttér"
     },
     "totalResults": {
-      "one": "${n} találat",
-      "other": "${n} találat"
+      "one": "${count} találat",
+      "other": "${count} találat"
     }
   },
   "liveTv": {
@@ -1654,7 +1705,9 @@
     "recordingRuleDeleted": "Felvételi szabály törölve",
     "processRecordingRules": "Szabályok újraértékelése",
     "recordingInProgress": "Rögzítés folyamatban",
-    "recordingsCount": "${count} ütemezve",
+    "recordingsCount": {
+      "other": "${n} ütemezve"
+    },
     "editRule": "Szabály szerkesztése",
     "editRuleAction": "Szerkesztés",
     "recordingRuleUpdated": "Felvételi szabály frissítve",
@@ -1715,8 +1768,10 @@
     "delete": "Lejátszási lista törlése",
     "removeItem": "Eltávolítás a lejátszási listáról",
     "smartPlaylist": "Okos lejátszási lista",
-    "itemCount": "${count} elem",
-    "oneItem": "1 elem",
+    "itemCount": {
+      "one": "${n} elem",
+      "other": "${n} elem"
+    },
     "emptyPlaylist": "Ez a lejátszási lista üres",
     "deleteConfirm": "Törlöd a lejátszási listát?",
     "deleteMessage": "Biztosan törölni szeretnéd a következőt: \"${name}\"?",
@@ -1755,7 +1810,9 @@
     "noLyrics": "Nincs elérhető dalszöveg",
     "sleepTimer": "Elalvási időzítő",
     "sleepTimerEndOfTrack": "Zeneszám vége",
-    "sleepTimerMinutes": "${n} perc",
+    "sleepTimerMinutes": {
+      "other": "${n} perc"
+    },
     "stopPlayback": "Lejátszás leállítása",
     "previousTrack": "Előző szám",
     "nextTrack": "Következő szám",
@@ -1936,7 +1993,9 @@
     "tvShows": "TV-sorozatok",
     "movies": "Filmek",
     "music": "Zene",
-    "tracksQueued": "${count} zeneszám letöltésre sorba állítva",
+    "tracksQueued": {
+      "other": "${n} zeneszám letöltésre sorba állítva"
+    },
     "noDownloads": "Még nincsenek letöltések",
     "noDownloadsDescription": "A letöltött tartalmak itt jelennek meg az offline megtekintéshez",
     "downloadNow": "Letöltés",
@@ -1948,9 +2007,15 @@
     "serverErrorBitrate": "Szerverhiba: a fájl meghaladhatja a távoli bitrátakorlátot",
     "storageFull": "A letöltések leálltak a szabad tárhely védelme érdekében. Szabadíts fel helyet, vagy válassz másik letöltési helyet, majd próbáld újra.",
     "storageUnavailable": "A letöltések leálltak, mert a rendelkezésre álló tárhely nem ellenőrizhető. Ellenőrizd a letöltési helyet, majd próbáld újra.",
-    "episodesQueued": "${count} epizód letöltésre sorba állítva",
-    "moviesQueued": "${count} film letöltésre sorba állítva",
-    "itemsQueued": "${count} elem letöltésre sorba állítva",
+    "episodesQueued": {
+      "other": "${n} epizód letöltésre sorba állítva"
+    },
+    "moviesQueued": {
+      "other": "${n} film letöltésre sorba állítva"
+    },
+    "itemsQueued": {
+      "other": "${n} elem letöltésre sorba állítva"
+    },
     "downloadDeleted": "Letöltés törölve",
     "deleteConfirm": "Törlöd a következőt: \"${title}\" erről az eszközről?",
     "deleteCollectionDownloads": "Letöltések törlése",
@@ -1991,20 +2056,26 @@
     "invalidEpisodeCount": "Adj meg egy érvényes epizódszámot.",
     "keepSynced": "Szinkronban tartás",
     "downloadOnce": "Egyszeri letöltés",
-    "keepNUnwatched": "${count} nem látott epizód megtartása",
+    "keepNUnwatched": {
+      "other": "${n} nem látott epizód megtartása"
+    },
     "editSyncRule": "Szinkronizálási szabály szerkesztése",
     "removeSyncRule": "Szinkronizálási szabály eltávolítása",
     "removeSyncRuleConfirm": "Leállítod a(z) \"${title}\" szinkronizálását? A letöltött epizódok megmaradnak.",
     "removeListSyncRuleConfirm": "Leállítjuk a(z) \"${title}\" szinkronizálását?",
     "deleteSyncRuleDownloads": "A kapcsolódó letöltések törlése is",
     "deleteSyncRuleDownloadsDescription": "A másik szinkronszabály vagy profil által használt letöltések megmaradnak.",
-    "syncRuleCreated": "Szinkronizálási szabály létrehozva — ${count} nem látott epizód megtartása",
+    "syncRuleCreated": {
+      "other": "Szinkronizálási szabály létrehozva — ${n} nem látott epizód megtartása"
+    },
     "syncRuleUpdated": "Szinkronizálási szabály frissítve",
     "syncRuleRemoved": "Szinkronizálási szabály eltávolítva",
     "syncRuleAndDownloadsRemoved": "A szinkronszabály és a kapcsolódó letöltések eltávolítva",
     "syncRuleCleanupBusy": "A szinkronszabályok éppen frissülnek. Próbálja újra egy pillanat múlva.",
     "syncRuleCleanupUnavailable": "A kapcsolódó letöltések nem azonosíthatók biztonságosan. Csatlakoztassa újra a szervert, és próbálja újra, vagy távolítsa el a szabályt a letöltések törlése nélkül.",
-    "syncedNewEpisodes": "${count} új epizód szinkronizálva a következőhöz: ${title}",
+    "syncedNewEpisodes": {
+      "other": "${n} új epizód szinkronizálva a következőhöz: ${title}"
+    },
     "activeSyncRules": "Szinkronizálási szabályok",
     "noSyncRules": "Nincsenek szinkronizálási szabályok",
     "manageSyncRule": "Szinkronizálás kezelése",
@@ -2230,9 +2301,13 @@
     "newestFirst": "Legújabb elöl",
     "keep": "Megtartás",
     "allEpisodes": "Minden epizód",
-    "latestEpisodes": "Legutóbbi ${count} epizód",
+    "latestEpisodes": {
+      "other": "Legutóbbi ${n} epizód"
+    },
     "latestEpisode": "Legutóbbi epizód",
-    "episodesAddedPastDays": "Az elmúlt ${count} napban hozzáadott epizódok",
+    "episodesAddedPastDays": {
+      "other": "Az elmúlt ${n} napban hozzáadott epizódok"
+    },
     "deleteAfterPlaying": "Epizódok törlése lejátszás után",
     "never": "Soha",
     "afterADay": "Egy nap után",
@@ -2389,8 +2464,12 @@
       "title": "Könyvtárszűrő",
       "subtitleAllSyncing": "Minden könyvtár szinkronizálása",
       "subtitleNoneSyncing": "Nincs szinkronizálás",
-      "subtitleBlocked": "${count} kizárva",
-      "subtitleAllowed": "${count} engedélyezve",
+      "subtitleBlocked": {
+        "other": "${n} kizárva"
+      },
+      "subtitleAllowed": {
+        "other": "${n} engedélyezve"
+      },
       "mode": "Szűrési mód",
       "modeBlacklist": "Tiltólista",
       "modeWhitelist": "Engedélyezőlista",

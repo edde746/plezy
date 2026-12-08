@@ -158,7 +158,7 @@ private fun clauseSummary(filter: MediaFilter, clause: LibraryFilter, serverId: 
     val labels = if (filter.hasValueList) {
         val resolved = clause.values.map { FilterValueNames.lookup(serverId, libraryKey, filter.filter, it) }
         if (resolved.any { it == null }) {
-            val count = clause.values.size.toString()
+            val count = clause.values.size
             return if (clause.op.isNegated) T.libraries.advancedFilters.valueCountExcluded(count) else T.libraries.advancedFilters.valueCount(count)
         }
         resolved.joinToString(", ")
@@ -207,7 +207,7 @@ fun relativeDateLabel(value: String, older: Boolean = false): String {
         else -> null
     }
     if (days != null) {
-        return if (older) T.libraries.advancedFilters.dateOlderThanDays(days.toString()) else T.libraries.advancedFilters.dateLastDays(days.toString())
+        return if (older) T.libraries.advancedFilters.dateOlderThanDays(days) else T.libraries.advancedFilters.dateLastDays(days)
     }
     if (value == "-1y") return if (older) T.libraries.advancedFilters.dateOlderThanYear else T.libraries.advancedFilters.dateLastYear
     return value

@@ -104,11 +104,11 @@ class LibraryFilterEditingTest {
         assertEquals("No", filterFieldSummary(unwatched, withBooleanFilter(emptyList(), "unwatched", BooleanFilterState.NO), "s2", "s2:lib"))
 
         val values = listOf(LibraryFilter("genre", listOf("1", "2")))
-        assertEquals(T.libraries.advancedFilters.valueCount("2"), filterFieldSummary(genre, values, "s2", "s2:lib"))
+        assertEquals(T.libraries.advancedFilters.valueCount(2), filterFieldSummary(genre, values, "s2", "s2:lib"))
         FilterValueNames.remember("s2", "s2:lib", "genre", "1", "Drama")
         FilterValueNames.remember("s2", "s2:lib", "genre", "2", "Comedy")
         assertEquals("Drama, Comedy", filterFieldSummary(genre, values, "s2", "s2:lib"))
-        assertEquals(T.libraries.advancedFilters.valueCount("2"), filterFieldSummary(genre, values, "s2", "s2:other"), "titles are remembered per library")
+        assertEquals(T.libraries.advancedFilters.valueCount(2), filterFieldSummary(genre, values, "s2", "s2:other"), "titles are remembered per library")
 
         val title = MediaFilter("title", "Title")
         val text = listOf(

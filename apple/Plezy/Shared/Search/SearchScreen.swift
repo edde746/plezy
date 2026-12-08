@@ -304,7 +304,9 @@ struct SearchScreen: View {
     private static func landed(_ state: SearchUiState) -> String? {
         if state.searching { return nil }
         switch state.phase {
-        case .results: return T.shared.explore.totalResults(n: Int32(state.results.count))
+        case .results:
+            let count = Int32(state.results.count)
+            return T.shared.explore.totalResults(n: count, count: CatalogFormattingKt.formatCount(value: count, locale: T.shared.locale))
         case .empty: return T.shared.messages.noResultsFound
         case .failed: return state.sessionExpired
         default: return nil

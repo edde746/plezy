@@ -174,19 +174,19 @@ class HubPageTest {
         val me = LocalProfile("p1", "Me", createdAt = 0)
         session.profiles.value = listOf(me, LocalProfile("p2", "You", createdAt = 0))
         runCurrent()
-        assertEquals(T.profiles.summaryMultiple("2"), hub.rowOf<SettingLinkRow>(Hub.PROFILES).subtitle)
+        assertEquals(T.profiles.summaryMultiple(2), hub.rowOf<SettingLinkRow>(Hub.PROFILES).subtitle)
 
         session.accounts = listOf(preferencesAccount("a", "Living Room"))
         session.activeProfile.value = me
         runCurrent()
         assertEquals(T.connections.addConnectionSubtitleScoped("Me"), hub.rowOf<SettingLinkRow>(Hub.ADD_CONNECTION).subtitle)
-        assertEquals(T.profiles.summaryMultipleWithActive("2", "Me"), hub.rowOf<SettingLinkRow>(Hub.PROFILES).subtitle)
+        assertEquals(T.profiles.summaryMultipleWithActive(2, "Me"), hub.rowOf<SettingLinkRow>(Hub.PROFILES).subtitle)
         assertEquals(T.accountPreferences.hubSubtitleSingle("Living Room"), hub.rowOf<SettingLinkRow>(Hub.ACCOUNT_PREFERENCES).subtitle)
 
         session.accounts = listOf(preferencesAccount("a", "Living Room"), preferencesAccount("b", "Den"))
         hub.store.resumed()
         runCurrent()
-        assertEquals(T.accountPreferences.hubSubtitleMultiple("2"), hub.rowOf<SettingLinkRow>(Hub.ACCOUNT_PREFERENCES).subtitle)
+        assertEquals(T.accountPreferences.hubSubtitleMultiple(2), hub.rowOf<SettingLinkRow>(Hub.ACCOUNT_PREFERENCES).subtitle)
         hub.store.activate(Hub.ACCOUNT_PREFERENCES)
         assertEquals(SettingsEvent.Open(SettingsPageId.ACCOUNT_PREFERENCES), hub.events.last())
         hub.store.activate(Hub.PROFILES)

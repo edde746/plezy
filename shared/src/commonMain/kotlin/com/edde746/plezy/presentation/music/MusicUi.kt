@@ -107,7 +107,7 @@ fun sleepTimerOptions(state: MusicState, defaultMinutes: Int): List<SleepTimerOp
         add(SleepTimerOptionUi(SleepTimerChoice.Off, T.common.off, !state.sleepTimerActive))
         add(SleepTimerOptionUi(SleepTimerChoice.EndOfTrack, T.music.sleepTimerEndOfTrack, state.sleepTimerEndOfTrack))
         for (minutes in sleepTimerMinutes(defaultMinutes)) {
-            add(SleepTimerOptionUi(SleepTimerChoice.Minutes(minutes), T.music.sleepTimerMinutes(minutes.toString()), timed && state.sleepTimerDuration == minutes.minutes))
+            add(SleepTimerOptionUi(SleepTimerChoice.Minutes(minutes), T.music.sleepTimerMinutes(minutes), timed && state.sleepTimerDuration == minutes.minutes))
         }
     }
 }

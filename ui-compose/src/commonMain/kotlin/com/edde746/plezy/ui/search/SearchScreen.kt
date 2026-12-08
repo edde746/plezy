@@ -55,6 +55,7 @@ import com.edde746.plezy.presentation.search.SearchPhase
 import com.edde746.plezy.presentation.search.SearchResultUi
 import com.edde746.plezy.presentation.search.SearchStore
 import com.edde746.plezy.presentation.search.SearchUiState
+import com.edde746.plezy.format.formatCount
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.largeFontScale
@@ -289,7 +290,7 @@ internal fun SearchBody(state: SearchUiState, store: SearchStore, memory: FocusM
  */
 private fun landedStatus(state: SearchUiState): String? = when {
     state.searching -> null
-    state.phase == SearchPhase.RESULTS -> T.explore.totalResults(state.results.size)
+    state.phase == SearchPhase.RESULTS -> T.explore.totalResults(state.results.size, formatCount(state.results.size, T.locale))
     state.phase == SearchPhase.EMPTY -> T.messages.noResultsFound
     state.phase == SearchPhase.FAILED -> state.sessionExpired ?: T.explore.searchFailed
     else -> null

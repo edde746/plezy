@@ -67,7 +67,7 @@ class SeerrPersonStoreTest {
             state.facts,
         )
         assertEquals("An actor and filmmaker.", state.biography)
-        assertEquals(T.discover.titleCount(1), state.titleCount)
+        assertEquals(T.discover.titleCount(1, "1"), state.titleCount)
         assertEquals(SectionLoad.CONTENT, state.load)
         val card = state.grid(posterPx = 300).items.single()
         assertEquals("Forrest Gump", card.title)
@@ -93,7 +93,7 @@ class SeerrPersonStoreTest {
             listOf("Same Number Movie", "Band of Brothers", "Toy Story", "Forrest Gump", "Untitled Project"),
             state.grid(posterPx = 300).items.map { it.title },
         )
-        assertEquals(T.discover.titleCount(5), state.titleCount)
+        assertEquals(T.discover.titleCount(5, "5"), state.titleCount)
     }
 
     @Test

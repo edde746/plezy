@@ -27,23 +27,39 @@ class DownloadChoicesTest {
     }
 
     @Test
+    fun aSyncPassNamesOneShowWithItsEpisodesAndCountsSeveralShows() {
+        assertEquals("Synced 3 new episodes for The Office", syncedMessage(listOf(SyncRuleResult("srv:1", "The Office", 3))))
+        assertEquals("Synced 1 new episode for The Office", syncedMessage(listOf(SyncRuleResult("srv:1", "The Office", 1))))
+        assertEquals(
+            "Synced new episodes for 2 shows",
+            syncedMessage(listOf(SyncRuleResult("srv:1", "The Office", 3), SyncRuleResult("srv:2", "Severance", 1))),
+        )
+    }
+
+    @Test
+    fun oneQueuedEpisodeIsCountedInTheSingular() {
+        assertEquals("1 episode queued for download", T.downloads.episodesQueued(1))
+        assertEquals("1 track queued for download", T.downloads.tracksQueued(1))
+    }
+
+    @Test
     fun aResultsMessageNamesTheRuleChangeFirstThenTheQueuedKind() {
         assertEquals(T.downloads.syncRuleUpdated, DownloadResult(count = 3, syncRuleCreated = true, syncRuleUpdated = true).toSnackBarMessage())
         assertEquals(T.downloads.syncRuleListCreated, DownloadResult(count = 3, syncRuleCreated = true, isListRule = true).toSnackBarMessage())
-        assertEquals(T.downloads.syncRuleCreated(count = "3"), DownloadResult(count = 3, syncRuleCreated = true).toSnackBarMessage())
-        assertEquals(T.downloads.tracksQueued(count = "4"), DownloadResult(count = 4, unit = QueuedUnit.TRACKS).toSnackBarMessage())
-        assertEquals(T.downloads.episodesQueued(count = "4"), DownloadResult(count = 4).toSnackBarMessage())
+        assertEquals(T.downloads.syncRuleCreated(3), DownloadResult(count = 3, syncRuleCreated = true).toSnackBarMessage())
+        assertEquals(T.downloads.tracksQueued(4), DownloadResult(count = 4, unit = QueuedUnit.TRACKS).toSnackBarMessage())
+        assertEquals(T.downloads.episodesQueued(4), DownloadResult(count = 4).toSnackBarMessage())
         assertEquals(T.downloads.downloadQueued, DownloadResult(count = 1).toSnackBarMessage())
     }
 
     @Test
     fun aCollectionsToastNamesMoviesEpisodesTracksOrItemsByWhatItQueued() {
         fun toast(vararg kinds: MediaKind) = DownloadResult(count = 4, isListRule = true, unit = QueuedUnit.of(kinds.asList())).toSnackBarMessage()
-        assertEquals(T.downloads.moviesQueued(count = "4"), toast(MediaKind.MOVIE, MediaKind.MOVIE))
-        assertEquals(T.downloads.episodesQueued(count = "4"), toast(MediaKind.SHOW, MediaKind.EPISODE))
-        assertEquals(T.downloads.tracksQueued(count = "4"), toast(MediaKind.ALBUM, MediaKind.TRACK))
-        assertEquals(T.downloads.itemsQueued(count = "4"), toast(MediaKind.MOVIE, MediaKind.SHOW))
-        assertEquals(T.downloads.itemsQueued(count = "4"), toast())
+        assertEquals(T.downloads.moviesQueued(4), toast(MediaKind.MOVIE, MediaKind.MOVIE))
+        assertEquals(T.downloads.episodesQueued(4), toast(MediaKind.SHOW, MediaKind.EPISODE))
+        assertEquals(T.downloads.tracksQueued(4), toast(MediaKind.ALBUM, MediaKind.TRACK))
+        assertEquals(T.downloads.itemsQueued(4), toast(MediaKind.MOVIE, MediaKind.SHOW))
+        assertEquals(T.downloads.itemsQueued(4), toast())
     }
 
     @Test

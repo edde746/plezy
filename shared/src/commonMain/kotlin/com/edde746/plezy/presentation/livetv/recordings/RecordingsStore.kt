@@ -318,7 +318,7 @@ class RecordingsStore(
         val parts = listOfNotNull(
             if (subscription.type == MediaSubscription.TYPE_SERIES) T.liveTv.recordSeries else T.liveTv.recordEpisode,
             subscription.airingsType?.takeIf { it.isNotEmpty() },
-            subscription.grabOperations.size.takeIf { it > 0 }?.let { T.liveTv.recordingsCount(count = it.toString()) },
+            subscription.grabOperations.size.takeIf { it > 0 }?.let(T.liveTv::recordingsCount),
         )
         return RuleRow(rule.id, subscription.title.orEmpty(), parts.joinToString(" · "), busy = rule.busyKey in busyRules)
     }

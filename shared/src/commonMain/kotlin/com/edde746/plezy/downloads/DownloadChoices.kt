@@ -66,12 +66,12 @@ data class DownloadResult(
 ) {
     fun toSnackBarMessage(): String = when {
         syncRuleUpdated -> T.downloads.syncRuleUpdated
-        syncRuleCreated -> if (isListRule) T.downloads.syncRuleListCreated else T.downloads.syncRuleCreated(count = count.toString())
+        syncRuleCreated -> if (isListRule) T.downloads.syncRuleListCreated else T.downloads.syncRuleCreated(count)
         count > 1 -> when (unit) {
-            QueuedUnit.EPISODES -> T.downloads.episodesQueued(count = count.toString())
-            QueuedUnit.TRACKS -> T.downloads.tracksQueued(count = count.toString())
-            QueuedUnit.MOVIES -> T.downloads.moviesQueued(count = count.toString())
-            QueuedUnit.ITEMS -> T.downloads.itemsQueued(count = count.toString())
+            QueuedUnit.EPISODES -> T.downloads.episodesQueued(count)
+            QueuedUnit.TRACKS -> T.downloads.tracksQueued(count)
+            QueuedUnit.MOVIES -> T.downloads.moviesQueued(count)
+            QueuedUnit.ITEMS -> T.downloads.itemsQueued(count)
         }
         else -> T.downloads.downloadQueued
     }
@@ -98,6 +98,11 @@ enum class QueuedUnit {
         fun of(kinds: Iterable<MediaKind>): QueuedUnit = kinds.map(::of).distinct().singleOrNull() ?: ITEMS
     }
 }
+
+/** A sync pass's toast for the rules that queued [results]: one show's new episodes by name, else how many shows. */
+internal fun syncedMessage(results: List<SyncRuleResult>): String =
+    results.singleOrNull()?.let { T.downloads.syncedNewEpisodes(it.queuedCount, it.title ?: T.common.unknown) }
+        ?: T.downloads.syncedNewEpisodesShows(results.size)
 
 /** Thrown when Wi-Fi-only downloads are on and cellular is the only link. */
 class CellularDownloadBlockedException : IllegalStateException(T.settings.cellularDownloadBlocked)

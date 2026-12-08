@@ -204,8 +204,8 @@ class PlexMetadataEditAdapter(override val client: PlexClient) : MetadataEditAda
                 choice("episodeSort", m.episodeSorting, o("-1", m.libraryDefault), o("0", m.oldestFirst), o("1", m.newestFirst)),
                 choice(
                     "autoDeletionItemPolicyUnwatchedLibrary", m.keep,
-                    o("0", m.allEpisodes), o("5", m.latestEpisodes("5")), o("3", m.latestEpisodes("3")), o("1", m.latestEpisode),
-                    o("-3", m.episodesAddedPastDays("3")), o("-7", m.episodesAddedPastDays("7")), o("-30", m.episodesAddedPastDays("30")),
+                    o("0", m.allEpisodes), o("5", m.latestEpisodes(5)), o("3", m.latestEpisodes(3)), o("1", m.latestEpisode),
+                    o("-3", m.episodesAddedPastDays(3)), o("-7", m.episodesAddedPastDays(7)), o("-30", m.episodesAddedPastDays(30)),
                 ),
                 choice(
                     "autoDeletionItemPolicyWatchedLibrary", m.deleteAfterPlaying,

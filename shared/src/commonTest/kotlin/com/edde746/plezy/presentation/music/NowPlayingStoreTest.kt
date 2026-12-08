@@ -177,7 +177,7 @@ class NowPlayingStoreTest {
     @Test
     fun theSleepTimerOffersTheVideoSetWithTheConfiguredMinutesAndMarksOnlyTheArmedOne() = test { h, store ->
         h.playback.playing(first)
-        val minutes = listOf(5, 10, 15, 30, 45, 60, 90, 120).map { T.music.sleepTimerMinutes(it.toString()) }
+        val minutes = listOf(5, 10, 15, 30, 45, 60, 90, 120).map { T.music.sleepTimerMinutes(it) }
         assertEquals(listOf(T.common.off, T.music.sleepTimerEndOfTrack) + minutes, store.state.value.sleepTimer.map { it.label })
         assertEquals(listOf(true) + List(9) { false }, store.state.value.sleepTimer.map { it.selected })
 
