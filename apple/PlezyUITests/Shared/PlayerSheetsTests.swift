@@ -1624,18 +1624,19 @@ final class PlayerSheetsTests: PlezyUITestCase {
         return reading.components(separatedBy: " ").first { $0.hasPrefix("\(name)=") }.map { String($0.dropFirst(name.count + 1)) } ?? ""
     }
 
-    /// The seconds in a banner's time left: `4:59`, `1:02:03`, or `1m 48s` / `29s` / `1h 2m` ("Playback will pause in
-    /// 1m 48s"); 0 without one.
+    /// The seconds in a banner's time left: `4:59`, `1:02:03`, or each number before its unit, `1 h 2 min` / `12 min` /
+    /// `29 s` (German `1 Std 2 Min`, `29 Sek`) ("Playback will pause in 12 min"); 0 without one.
     private func minutes(_ banner: String) -> Int {
-        if let clock = banner.split(separator: " ").last(where: { $0.contains(":") }) {
+        let words = banner.split(separator: " ")
+        if let clock = words.last(where: { $0.contains(":") }) {
             return clock.split(separator: ":").compactMap { Int($0.filter(\.isNumber)) }.reduce(0) { $0 * 60 + $1 }
         }
-        return banner.split(separator: " ").reduce(0) { total, word in
-            guard let unit = word.last, let value = Int(word.dropLast()) else { return total }
-            switch unit {
-            case "h": return total + value * 3600
-            case "m": return total + value * 60
-            case "s": return total + value
+        return zip(words, words.dropFirst()).reduce(0) { total, pair in
+            guard let value = Int(pair.0) else { return total }
+            switch pair.1.lowercased() {
+            case "h", "std": return total + value * 3600
+            case "min": return total + value * 60
+            case "s", "sek": return total + value
             default: return total
             }
         }
