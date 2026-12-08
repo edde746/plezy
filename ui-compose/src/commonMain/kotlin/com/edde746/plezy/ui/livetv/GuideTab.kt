@@ -87,6 +87,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
@@ -617,18 +618,21 @@ private fun ChannelRow(state: State<GuideUiState>, row: GuideRow.Channel, guide:
                 )
             }
         }
-        // Read at layout time, so a recomposition that changes no airing measures nothing again.
-        val placeCells = remember(shown, scroll) {
+        // Each cell carries its airing ([ProgramCell]'s layout id), so the layout measures and places the cells composed,
+        // whatever was scrolled or resized since; it reads the offset only while placing, so a scroll that changes no
+        // airing only places the cells again.
+        val placeCells = remember(scroll) {
             MeasurePolicy { measurables, constraints ->
-                val cells = shown.value
                 val gap = CELL_GAP.roundToPx()
-                val placeables = measurables.mapIndexed { n, measurable ->
-                    val width = (cells[n].second.width * scroll.pxPerPoint).roundToInt() - gap
+                val placeables = measurables.map { measurable ->
+                    val width = ((measurable.layoutId as GuideProgramCell).width * scroll.pxPerPoint).roundToInt() - gap
                     measurable.measure(Constraints.fixed(width.coerceAtLeast(gap), constraints.maxHeight))
                 }
                 layout(constraints.maxWidth, constraints.maxHeight) {
                     val start = scroll.offset
-                    placeables.forEachIndexed { n, placeable -> placeable.place(((cells[n].second.left - start) * scroll.pxPerPoint).roundToInt(), 0) }
+                    placeables.forEachIndexed { n, placeable ->
+                        placeable.place((((measurables[n].layoutId as GuideProgramCell).left - start) * scroll.pxPerPoint).roundToInt(), 0)
+                    }
                 }
             }
         }
@@ -811,7 +815,9 @@ private fun ProgramCell(
     val mutedColor = { colors.muted(contentColor()) }
     val shape = MaterialTheme.shapes.small
     Box(
+        // The row lays the cell out by its airing (ChannelRow).
         Modifier
+            .layoutId(cell)
             .focusProperties { canFocus = false }
             .menuGestures(onMenu)
             .semantics {
