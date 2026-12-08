@@ -7,8 +7,8 @@ import XCTest
 /// marked watched, a downloaded episode's row says its download's state to VoiceOver, an
 /// offline show's episode row has its menu, which marks that one episode watched, Continue Watching's episode
 /// (opened to its details) lands on its show with that episode's row in view (in the middle where the page is one
-/// column), and on the Mac, with the system's keyboard navigation on, Tab reaches an episode row and its ⋯. Each step is
-/// kept as a screenshot.
+/// column), on touch a hold on a row the screen's bottom edge cuts off opens its menu, and on the Mac, with the system's
+/// keyboard navigation on, Tab reaches an episode row and its ⋯. Each step is kept as a screenshot.
 final class DetailEpisodesTests: PlezyUITestCase {
     private static var server: String {
         let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
@@ -127,12 +127,6 @@ final class DetailEpisodesTests: PlezyUITestCase {
         let row = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'detail.episode.' AND NOT (identifier ENDSWITH '.menu') AND label CONTAINS 'Maestro Episode 3'")).firstMatch
         if !row.exists(within: 30) { return fail("the show lists no Maestro Episode 3") }
-        #if os(iOS)
-        // Up from the screen's bottom edge, where a press on the row plays it instead.
-        let window = app.windows.firstMatch
-        window.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.7))
-            .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.35)), withVelocity: .slow, thenHoldForDuration: 0.3)
-        #endif
         // The slow server's answers fill the page in for a while, moving the row: a press on a moving row plays it.
         var frame = CGRect.zero
         if !waitUntil(30, every: 1, {
@@ -154,15 +148,60 @@ final class DetailEpisodesTests: PlezyUITestCase {
         shot("editor loaded")
     }
 
+    #if os(iOS)
+    /// A hold on an episode row the screen's bottom edge cuts off, in the edge's last points (where a still finger kept
+    /// the iPhone Duo's edge swipe back undecided, and the hold's lift played the row), opens the episode's menu and
+    /// plays nothing. Where every row shows whole (an upright iPhone) the page turns sideways and scrolls a row to the
+    /// edge; an iPad's page, whose episodes sit beside the show's details, takes the largest text size for its rows to
+    /// reach the edge.
+    func testHoldOnARowCutByTheBottomEdgeOpensItsMenu() {
+        let largeText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        openMaestroShow(as: Self.server, arguments: UIDevice.current.userInterfaceIdiom == .pad ? largeText : [])
+        let rows = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'detail.episode.' AND NOT (identifier ENDSWITH '.menu')"))
+        if !rows.firstMatch.exists(within: 30) { return fail("the show lists no episode") }
+        // Season 1's three episodes, the longest list: the show opens on its next episode's season, which other runs move.
+        let season = require("detail.season.1", timeout: 10, "Season 1's chip")
+        if !season.isSelected { tap(season) }
+        _ = waitUntil(5) { season.isSelected }
+        let window = app.windows.firstMatch
+        // The page fills in for a moment after its rows come, moving them.
+        var frames: [CGRect] = []
+        _ = waitUntil(15, every: 1) {
+            defer { frames = rows.allElementsBoundByIndex.map(\.frame) }
+            return rows.allElementsBoundByIndex.map(\.frame) == frames
+        }
+        let cut = { rows.allElementsBoundByIndex.first { $0.frame.minY < window.frame.maxY - 24 && $0.frame.maxY > window.frame.maxY } }
+        if cut() == nil { turn(to: .landscapeLeft) }
+        var row = cut()
+        for _ in 0..<8 where row == nil {
+            let from = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -60)), withVelocity: .slow, thenHoldForDuration: 0.3)
+            row = cut()
+        }
+        guard let row else { return fail("no episode row reaches the screen's bottom edge") }
+        shot("row cut by the bottom edge")
+        // 3 points from the edge, at the row's middle, or towards its trailing end where a tab bar floats over the middle.
+        let y = window.frame.maxY - 3
+        let bar = app.tabBars.firstMatch
+        let x = [row.frame.midX, row.frame.maxX - 60].first { !(bar.exists && bar.frame.insetBy(dx: -8, dy: -8).contains(CGPoint(x: $0, y: y))) }
+        window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x ?? row.frame.midX, dy: y)).press(forDuration: 1.5)
+        require("menu.title", timeout: 5, "the menu of the row held at the bottom edge")
+        XCTAssertFalse(element("player.video").exists, "the row held at the bottom edge plays")
+        shotOfMenu("menu of the row held at the bottom edge")
+        dismissMenu()
+    }
+    #endif
+
     /// Launches signed in as `server` and opens Maestro Show: on the Mac from the Shows grid, typing nothing
     /// (`LibrarySteps.openCard`: Search's typing leaves later right clicks reaching no item), elsewhere from Search.
-    private func openMaestroShow(as server: String) {
+    private func openMaestroShow(as server: String, arguments: [String] = []) {
         #if os(macOS)
-        launchDev(arguments: ["--dev-open", "libraries", "--dev-server", server])
+        launchDev(arguments: ["--dev-open", "libraries", "--dev-server", server] + arguments)
         require("libraries.screen", timeout: 90, "Libraries")
         LibrarySteps(test: self).openCard("Maestro Show", in: "Shows")
         #else
-        launchDev(arguments: ["--dev-open", "search", "--dev-server", server])
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", server] + arguments)
         require("search.screen", timeout: 90, "the Search screen")
         type("Maestro Show")
         let result = app.descendants(matching: .any)

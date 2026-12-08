@@ -42,6 +42,9 @@ struct RouteStack: View {
                 #endif
                 // Outside the chrome, which narrows the top safe area: the whole band.
                 .windowToolbarBand()
+                #if os(iOS)
+                .edgeSwipeFromEdgeOnly()
+                #endif
                 #if os(macOS)
                 .musicBarRoom()
                 #endif
