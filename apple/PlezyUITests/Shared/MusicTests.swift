@@ -22,10 +22,10 @@ final class MusicTests: PlezyUITestCase {
         #endif
     }
 
-    /// Starts a dev session signed in to the test server on Plezy Test Artist (`--dev-open-music artist=…`) and waits for
-    /// the artist's albums.
-    private func openArtist(settings: [String] = ["theme_mode=dark"], arguments: [String] = []) {
-        launchDev(settings: settings, arguments: ["--dev-server", Self.server, "--dev-open-music", "artist=Plezy Test Artist"] + arguments)
+    /// Starts a dev session signed in to the test server (`server`, the default's unless a proxy stands in front) on Plezy
+    /// Test Artist (`--dev-open-music artist=…`) and waits for the artist's albums.
+    private func openArtist(server: String = MusicTests.server, settings: [String] = ["theme_mode=dark"], arguments: [String] = []) {
+        launchDev(settings: settings, arguments: ["--dev-server", server, "--dev-open-music", "artist=Plezy Test Artist"] + arguments)
         // A dev launch that can't reach its server quits the app: say so, rather than lose it mid-query (with no app,
         // no tree or screenshot either).
         let artist = element("music.artist")
@@ -348,6 +348,34 @@ final class MusicTests: PlezyUITestCase {
         let under = (container.staticTexts.allElementsBoundByIndex + container.switches.allElementsBoundByIndex)
             .first { $0.frame.intersects(covered) }
         if let under { fail("\(what): '\(under.label)' at \(under.frame) lies under the mini-player at \(covered) at the end of the scroll") }
+    }
+    #endif
+
+    #if !os(tvOS)
+    /// The artist's Play while its tracks load: the mini-player (the Mac's playback bar) comes at once, a spinner in
+    /// Play/Pause's place (the mini-player names the artist), and the music plays once they are in. The test's proxy
+    /// holds the artist's track list until the test has looked.
+    func testArtistPlayShowsThePlayerWhileItsTracksLoad() throws {
+        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.server)")
+        }
+        addTeardownBlock { proxy.stop() }
+        openArtist(server: proxy.server(for: Self.server))
+        proxy.hold(everyPathContaining: "/Items")
+        press(require("music.play", "the artist's Play"))
+        #if os(macOS)
+        let playPause = "music.bar.playPause"
+        require("music.bar", timeout: 3, "the playback bar at once after Play")
+        #else
+        let playPause = "music.mini.playPause"
+        require("music.mini", timeout: 3, "the mini-player at once after Play")
+        XCTAssertEqual(element("music.mini.open").label, "Plezy Test Artist", "the mini-player names the artist while its tracks load")
+        #endif
+        XCTAssertEqual(require(playPause, "Play/Pause's place").label, "Loading…", "a spinner in Play/Pause's place")
+        shot("\(device) artist play loading")
+        proxy.release()
+        XCTAssertTrue(waitUntil(30) { element(playPause).label == "Pause" }, "the artist's music plays once its tracks are in")
+        shot("\(device) artist play playing")
     }
     #endif
 
