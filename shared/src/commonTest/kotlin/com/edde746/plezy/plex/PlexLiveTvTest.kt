@@ -1,5 +1,6 @@
 package com.edde746.plezy.plex
 
+import com.edde746.plezy.servers.PlexTvUser
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.RecordingConflictException
 import com.edde746.plezy.data.livetv.FavoriteChannel
@@ -93,8 +94,8 @@ class PlexLiveTvTest {
 
     @Test
     fun favoriteStoreIsAccountScopedInsteadOfTokenScoped() {
-        val a = client(token = "server-token-a") { jsonResponse("{}") }.also { it.bindAccount("plex.account-1", "account-token") }
-        val b = client(token = "server-token-b") { jsonResponse("{}") }.also { it.bindAccount("plex.account-1", "account-token") }
+        val a = client(token = "server-token-a") { jsonResponse("{}") }.also { it.bindPlexTvUser(PlexTvUser("plex.account-1", "account-token")) }
+        val b = client(token = "server-token-b") { jsonResponse("{}") }.also { it.bindPlexTvUser(PlexTvUser("plex.account-1", "account-token")) }
 
         assertEquals(a.liveTv.favoriteStoreKey, b.liveTv.favoriteStoreKey)
     }
@@ -102,8 +103,8 @@ class PlexLiveTvTest {
     @Test
     fun favoriteStoresOfTwoAccountsOnOneDeviceStaySeparate() {
         // The client identifier is device-wide, shared by every account.
-        val a = client { jsonResponse("{}") }.also { it.bindAccount("plex.account-1", "token-1") }
-        val b = client { jsonResponse("{}") }.also { it.bindAccount("plex.account-2", "token-2") }
+        val a = client { jsonResponse("{}") }.also { it.bindPlexTvUser(PlexTvUser("plex.account-1", "token-1")) }
+        val b = client { jsonResponse("{}") }.also { it.bindPlexTvUser(PlexTvUser("plex.account-2", "token-2")) }
 
         assertNotEquals(a.liveTv.favoriteStoreKey, b.liveTv.favoriteStoreKey)
     }
@@ -130,7 +131,7 @@ class PlexLiveTvTest {
             assertEquals("5.1", request.headers["X-Plex-Provider-Version"])
             jsonResponse("""{"MediaContainer":{"FavoriteChannel":[{"source":"server://machine-1/provider-a","key":"7","title":"Seven"}]}}""")
         }
-        client.bindAccount("plex.account-1", "account-token")
+        client.bindPlexTvUser(PlexTvUser("plex.account-1", "account-token"))
 
         val favorites = client.liveTv.fetchFavoriteChannels()
         client.liveTv.setFavoriteChannels(favorites)

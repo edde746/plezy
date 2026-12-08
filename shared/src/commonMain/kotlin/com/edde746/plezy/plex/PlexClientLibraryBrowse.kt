@@ -385,11 +385,11 @@ internal suspend fun PlexClient.fetchPersonMediaPageImpl(personId: String, start
     fetchPlexPage("/library/people/$personId/media", start, size)
 
 /**
- * A person's biography from Plex Discover, reached through the tag's plex.tv id with the plex.tv account token (Discover
- * rejects a Home user's server token). Empty offline, without an account token, or for a tag with no plex.tv id.
+ * A person's biography from Plex Discover, reached through the tag's plex.tv id with the bound plex.tv user's token.
+ * Empty offline, without a plex.tv user, or for a tag with no plex.tv id.
  */
 internal suspend fun PlexClient.fetchPersonDetailsImpl(personId: String): MediaPersonDetails {
-    val accountToken = plexAccountToken
+    val accountToken = plexTvUser?.token
     if (isOfflineMode || accountToken.isNullOrEmpty()) return MediaPersonDetails.EMPTY
     val tagKey = getWithFailover("/library/people/$personId").directories().firstOrNull()?.get("tagKey").stringOrNull()
     if (tagKey.isNullOrEmpty()) return MediaPersonDetails.EMPTY

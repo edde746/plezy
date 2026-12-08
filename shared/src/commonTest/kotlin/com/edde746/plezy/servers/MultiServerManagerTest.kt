@@ -335,7 +335,7 @@ class MultiServerManagerTest {
         assertTrue(m.isServerOnline(id))
         assertEquals("new-token", client.token)
         assertEquals(scope("server-1", "new-profile"), client.scope)
-        assertEquals("account-1", client.accountId, "Live TV favorites are keyed by the owning account")
+        assertEquals("account-1", client.plexTvUser?.id, "Live TV favorites are keyed by the owning account")
         assertEquals(1, h.plex.calls.size)
     }
 
@@ -803,7 +803,7 @@ class MultiServerManagerTest {
 
         val client = h.plex.clients.getValue(id)
         assertEquals(relay, client.baseUrl)
-        assertEquals("relay-account", client.accountId)
+        assertEquals("relay-account", client.plexTvUser?.id)
         assertNull(h.endpoints.saved[id])
 
         discoveries.send(RacedEndpoint(direct))

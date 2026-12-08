@@ -1,5 +1,6 @@
 package com.edde746.plezy.plex
 
+import com.edde746.plezy.servers.PlexTvUser
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.MediaServerUrlException
 import com.edde746.plezy.model.BackendKind
@@ -293,15 +294,15 @@ class PlexProfileUpdateTest {
     }
 
     @Test
-    fun `bindAccount and the events wiring reach the manager`() = runTest {
+    fun `bindPlexTvUser and the events wiring reach the manager`() = runTest {
         val events = RecordingPlexClientEvents()
         val client = testPlexClient({ jsonResponse(identity) }, events = events, prioritizedEndpoints = listOf(TEST_BASE_URL, "https://other.test"))
 
-        client.bindAccount("plex.account-1", "account-token")
+        client.bindPlexTvUser(PlexTvUser("plex.account-1", "account-token"))
         client.updateEndpointPreferences(listOf("https://other.test", TEST_BASE_URL), switchToFirst = true)
 
-        assertEquals("plex.account-1", client.plexAccountId)
-        assertEquals("account-token", client.plexAccountToken)
+        assertEquals("plex.account-1", client.plexTvUser?.id)
+        assertEquals("account-token", client.plexTvUser?.token)
         assertEquals("https://other.test", client.baseUrl)
         assertEquals(listOf("https://other.test"), events.endpointChanges)
         client.close()

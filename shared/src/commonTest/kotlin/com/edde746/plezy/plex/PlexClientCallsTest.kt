@@ -1,5 +1,6 @@
 package com.edde746.plezy.plex
 
+import com.edde746.plezy.servers.PlexTvUser
 import com.edde746.plezy.backend.AudioQualityPreset
 import com.edde746.plezy.backend.HealthStatus
 import com.edde746.plezy.backend.HeldCaller
@@ -40,7 +41,7 @@ class PlexClientCallsTest {
         mapping = mapping,
         machineIdentifier = "machine-1",
         providers = PlexMediaProviders(epg = listOf(PlexEpgProvider("provider-a", "/provider-a/grid", "2"))),
-    ).also { it.bindAccount("plex.account-1", "account-token") }
+    ).also { it.bindPlexTvUser(PlexTvUser("plex.account-1", "account-token")) }
 
     @Test
     fun `every member leaves a held caller at once and asks nothing on it`() = runTest {

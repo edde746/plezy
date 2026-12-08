@@ -157,13 +157,13 @@ internal class PlexLiveTvSupport(
         return "server://${client.config.machineIdentifier ?: client.serverId.value}/$provider"
     }
 
-    /** The plex.tv account's list: the client identifier is shared by every account on the device. */
-    override val favoriteStoreKey: String get() = "plex:${client.plexAccountId ?: client.config.clientIdentifier}"
+    /** The plex.tv user's list (each Home user has their own): the client identifier is shared by every account on the device. */
+    override val favoriteStoreKey: String get() = "plex:${client.plexTvUser?.id ?: client.config.clientIdentifier}"
 
     override val favoritePersistenceMode: FavoriteChannelPersistenceMode get() = FavoriteChannelPersistenceMode.SHARED_FULL_LIST
 
     /**
-     * The account's plex.tv favourites. Never fails the media server over: plex.tv's health says nothing about the
+     * The plex.tv user's favourites. Never fails the media server over: plex.tv's health says nothing about the
      * server's endpoints. A missing container or a non-list `FavoriteChannel` throws; a missing list is empty.
      */
     override suspend fun fetchFavoriteChannels(migrate: Boolean, checkCurrent: (() -> Unit)?): List<FavoriteChannel> = client.onRequests {
@@ -176,7 +176,7 @@ internal class PlexLiveTvSupport(
         rows.map { favoriteChannelFromJson(it as? JsonObject ?: error("Plex FavoriteChannel rows must be objects")) }
     }
 
-    /** Replaces the account's plex.tv list with [channels], sent as JSON. */
+    /** Replaces the plex.tv user's list with [channels], sent as JSON. */
     override suspend fun setFavoriteChannels(channels: List<FavoriteChannel>, checkCurrent: (() -> Unit)?) {
         checkCurrent?.invoke()
         client.onRequests {
@@ -184,10 +184,10 @@ internal class PlexLiveTvSupport(
         }
     }
 
-    /** plex.tv's provider API takes the account's token, never a Home user's server token, when the client has one. */
+    /** plex.tv's provider API takes the bound plex.tv user's token, when the client has one. */
     private fun plexTvHeaders(): Map<String, String> = buildMap {
         put("X-Plex-Provider-Version", "5.1")
-        client.plexAccountToken?.let { put("X-Plex-Token", it) }
+        client.plexTvUser?.let { put("X-Plex-Token", it.token) }
     }
 
     /** `GET /livetv/dvrs`: a `Dvr` that maps no channel, itself or through its devices, inherits the root `ChannelMapping`. */

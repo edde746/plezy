@@ -57,6 +57,7 @@ import com.edde746.plezy.servers.PlexProfileScopeId
 import com.edde746.plezy.backend.MediaServerUrlException
 import com.edde746.plezy.servers.PlexClientEvents
 import com.edde746.plezy.servers.PlexServerClient
+import com.edde746.plezy.servers.PlexTvUser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -168,18 +169,16 @@ class PlexClient internal constructor(
 
     override val token: String? get() = config.token
 
-    /** The plex.tv account this client is bound under and its token; null until bound. */
+    /**
+     * The plex.tv identity this client's cloud calls (Live TV favorites, Discover) run as: the active Home user's, whose
+     * token is a plex.tv token as well as this server's. Null until bound.
+     */
     @Volatile
-    private var account: Pair<String, String>? = null
+    var plexTvUser: PlexTvUser? = null
+        private set
 
-    /** The plex.tv account this client is bound under (scopes account-level stores such as live TV favorites). */
-    val plexAccountId: String? get() = account?.first
-
-    /** That account's plex.tv token: Plex's cloud services take only account credentials, never a Home user's server token. */
-    val plexAccountToken: String? get() = account?.second
-
-    override fun bindAccount(accountId: String, accountToken: String) {
-        account = accountId to accountToken
+    override fun bindPlexTvUser(user: PlexTvUser) {
+        plexTvUser = user
     }
 
     override val baseUrl: String get() = http.baseUrl

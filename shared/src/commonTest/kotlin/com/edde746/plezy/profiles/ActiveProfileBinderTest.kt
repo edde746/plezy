@@ -3,6 +3,7 @@ package com.edde746.plezy.profiles
 import com.edde746.plezy.backend.HealthStatus
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.plex.tv.jsonResponse
+import com.edde746.plezy.servers.PlexTvUser
 import com.edde746.plezy.settings.AppSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
@@ -344,6 +345,26 @@ class ActiveProfileBinderTest {
 
         assertEquals(2, h.requestsTo("/resources").size)
         assertEquals("home-user-token", h.requestsTo("/resources").last().headers["X-Plex-Token"])
+    }
+
+    @Test
+    fun aHomeProfilesPlexTvCallsRunAsTheHomeUserNotTheAccountOwner() = profileTest { h ->
+        h.plexTv = { plexTvAnswer(it, resourcesBody = resources(serverJson(accessToken = "home-user-token"))) }
+        h.activePlexHome()
+
+        assertTrue(h.startAndSettle())
+
+        assertEquals(PlexTvUser("plex.${user.uuid}", "home-user-token"), h.plex.clients.getValue(srv1).plexTvUser)
+    }
+
+    @Test
+    fun aLocalProfileBoundToAHomeUserRunsPlexTvCallsAsThatUser() = profileTest { h ->
+        h.plexTv = { plexTvAnswer(it, switchToken = "fresh-user-token") }
+        h.activeLocalPlex(null)
+
+        assertTrue(h.startAndSettle())
+
+        assertEquals(PlexTvUser("plex.${user.uuid}", "fresh-user-token"), h.plex.clients.getValue(srv1).plexTvUser)
     }
 
     @Test

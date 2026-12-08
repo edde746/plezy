@@ -1,5 +1,6 @@
 package com.edde746.plezy.plex
 
+import com.edde746.plezy.servers.PlexTvUser
 import com.edde746.plezy.model.LibraryFirstCharacter
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.model.CalendarDate
@@ -418,7 +419,7 @@ class PlexFoldersAndPeopleTest {
                 else -> notFound()
             }
         })
-        client.bindAccount("plex.account-1", "account-token")
+        client.bindPlexTvUser(PlexTvUser("plex.account-1", "account-token"))
 
         val details = client.fetchPersonDetails("38943")
 
@@ -443,7 +444,7 @@ class PlexFoldersAndPeopleTest {
                 notFound()
             }
         })
-        client.bindAccount("plex.account-1", "account-token")
+        client.bindPlexTvUser(PlexTvUser("plex.account-1", "account-token"))
 
         assertTrue(client.fetchPersonDetails("7").isEmpty)
         assertFalse("discover.provider.plex.tv" in hosts)
