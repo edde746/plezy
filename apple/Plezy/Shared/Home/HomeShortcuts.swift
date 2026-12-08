@@ -218,7 +218,7 @@ struct ServerTasksButton: View {
         let store = app.session.serverTasks
         let open = Binding(get: { app.serverTasks.state.open }, set: { if !$0 { store.close() } })
         let panel = {
-            ServerTasksPanel(state: app.serverTasks.state) { server, uuid in store.cancel(serverId: server, uuid: uuid) }
+            ServerTasksPanel(state: app.serverTasks.state, onCancel: { server, uuid in store.cancel(serverId: server, uuid: uuid) }, onMessageShown: store.messageShown)
         }
         Group {
             if state.shown {
@@ -236,11 +236,13 @@ struct ServerTasksButton: View {
 }
 
 /// The Server Tasks: the title over Loading…, Failed to load tasks, No tasks running, or each server's tasks under its
-/// name and their count: a task's title, subtitle and progress, and ✕ where it can be cancelled. In a popover 320 wide,
-/// scrolling past 360 tall. Identifiers `home.serverTasks.panel`, `home.serverTasks.cancel.<uuid>`.
+/// name and their count: a task's title, subtitle and progress, and ✕ where it can be cancelled (a spinner while the cancel
+/// is under way); a failed cancel says so in a toast at its foot. In a popover 320 wide, scrolling past 360 tall.
+/// Identifiers `home.serverTasks.panel`, `home.serverTasks.cancel.<uuid>`, `home.serverTasks.message`.
 private struct ServerTasksPanel: View {
     let state: ServerTasksUiState
     let onCancel: (String, String) -> Void
+    let onMessageShown: () -> Void
 
     @Environment(\.dimens) private var dimens
 
@@ -271,6 +273,7 @@ private struct ServerTasksPanel: View {
         #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.serverTasks.panel")
+        .toast(state.message, id: "home.serverTasks.message", isError: true, onShown: onMessageShown)
     }
 
     @ViewBuilder
@@ -312,7 +315,7 @@ private struct ServerTasksPanel: View {
                         }
                         .padding(EdgeInsets(top: 12 * unit, leading: 16 * unit, bottom: 4 * unit, trailing: 16 * unit))
                         ForEach(group.tasks, id: \.uuid) { task in
-                            TaskRow(task: task, unit: unit) { onCancel(group.serverId, task.uuid) }
+                            TaskRow(task: task, cancelling: state.cancelling.contains(task.uuid), unit: unit) { onCancel(group.serverId, task.uuid) }
                         }
                     }
                     Spacer().frame(height: 8 * unit)
@@ -325,9 +328,11 @@ private struct ServerTasksPanel: View {
     }
 }
 
-/// A task: its title (medium), its subtitle (60 %), its progress as a 4 tall bar, and ✕ where it can be cancelled.
+/// A task: its title (medium), its subtitle (60 %), its progress as a 4 tall bar, and ✕ where it can be cancelled, a
+/// spinner in its place while `cancelling`.
 private struct TaskRow: View {
     let task: PlexActivity
+    let cancelling: Bool
     let unit: CGFloat
     let onCancel: () -> Void
 
@@ -352,12 +357,18 @@ private struct TaskRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if task.cancellable {
                 Button(action: onCancel) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 12 * unit, weight: .semibold))
-                        #if !os(tvOS)
-                        .foregroundStyle(Palette.onBackground)
-                        #endif
-                        .frame(width: 32 * unit, height: 32 * unit)
+                    Group {
+                        if cancelling {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 12 * unit, weight: .semibold))
+                                #if !os(tvOS)
+                                .foregroundStyle(Palette.onBackground)
+                                #endif
+                        }
+                    }
+                    .frame(width: 32 * unit, height: 32 * unit)
                 }
                 // A round surface: on Apple TV white with a dark ✕ while focused.
                 .buttonStyle(SurfaceButtonStyle(fill: .clear, radius: 16 * unit))

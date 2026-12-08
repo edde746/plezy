@@ -11,6 +11,7 @@ import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.MultiServerManager
 import com.edde746.plezy.servers.MultiServerStore
 import com.edde746.plezy.servers.NamedServer
+import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -66,13 +67,16 @@ enum class ServerTasksLoad { LOADING, ERROR, CONTENT }
 /**
  * The Server Tasks button and its panel: [shown] while a server can answer and the device isn't a phone or tablet;
  * [open] while the panel is. The panel says Loading…, Failed to load tasks, or lists the servers that run tasks
- * ([groups]; none: No tasks running).
+ * ([groups]; none: No tasks running). [cancelling] holds the tasks (by uuid) whose cancel the servers haven't answered
+ * yet; [message] is a failure to show once (a toast), until [ServerTasksStore.messageShown].
  */
 data class ServerTasksUiState(
     val shown: Boolean = false,
     val open: Boolean = false,
     val load: ServerTasksLoad = ServerTasksLoad.LOADING,
     val groups: List<ServerTasksGroup> = emptyList(),
+    val cancelling: Set<String> = emptySet(),
+    val message: String? = null,
 )
 
 /**
@@ -118,19 +122,33 @@ class ServerTasksStore(
         mutableState.update { it.copy(open = false, groups = emptyList(), load = ServerTasksLoad.LOADING) }
     }
 
-    /** Cancels task [uuid] on [serverId], then loads the panel again. A refusal leaves the panel as it is. */
+    /**
+     * Cancels task [uuid] on [serverId]: the task shows as cancelling at once (a second press does nothing), then the
+     * panel loads again; a refusal says so ([ServerTasksUiState.message]) and the task shows as before.
+     */
     fun cancel(serverId: String, uuid: String) {
+        if (uuid in mutableState.value.cancelling) return
+        mutableState.update { it.copy(cancelling = it.cancelling + uuid) }
         scope.launch {
-            try {
+            val failed = try {
                 source.cancel(ServerId(serverId), uuid)
+                false
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "Cancelling $uuid on $serverId failed" }
-                return@launch
+                true
+            } finally {
+                mutableState.update { it.copy(cancelling = it.cancelling - uuid) }
             }
-            if (mutableState.value.open) refresh()
+            if (failed) mutableState.update { it.copy(message = T.serverTasks.cancelFailed) }
+            else if (mutableState.value.open) refresh()
         }
+    }
+
+    /** The [ServerTasksUiState.message] has shown. */
+    fun messageShown() {
+        mutableState.update { it.copy(message = null) }
     }
 
     fun dispose() = scope.cancel()

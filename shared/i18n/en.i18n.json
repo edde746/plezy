@@ -2239,7 +2239,8 @@
   "serverTasks": {
     "title": "Server Tasks",
     "failedToLoad": "Failed to load tasks",
-    "noTasks": "No tasks running"
+    "noTasks": "No tasks running",
+    "cancelFailed": "Failed to cancel task"
   },
   "trakt": {
     "title": "Trakt",

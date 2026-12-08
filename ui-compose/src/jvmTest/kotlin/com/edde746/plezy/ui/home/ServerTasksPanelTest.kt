@@ -113,6 +113,21 @@ class ServerTasksPanelTest {
     }
 
     @Test
+    fun aTaskBeingCancelledShowsBusyInTheButtonsPlaceAndAFailureSaysSo() = panel {
+        state = tasks
+        waitForIdle()
+        val before = bounds.getValue("home.serverTasks.cancel.bif")
+        state = tasks.copy(cancelling = setOf("bif"))
+        waitForIdle()
+        assertEquals(before, bounds.getValue("home.serverTasks.cancel.bif"))
+        onNodeWithContentDescription(T.common.cancel).performClick()
+        assertEquals(emptyList(), cancelled)
+        state = tasks.copy(message = T.serverTasks.cancelFailed)
+        waitForIdle()
+        onNodeWithText(T.serverTasks.cancelFailed).assertExists()
+    }
+
+    @Test
     fun escapeClosesThePanel() = panel {
         state = tasks
         waitForIdle()
@@ -128,7 +143,7 @@ class ServerTasksPanelTest {
                     AdaptiveLayout(FormFactor.DESKTOP) {
                         Box(Modifier.fillMaxSize()) {
                             Box(Modifier.align(Alignment.TopEnd).padding(top = 20.dp, end = 30.dp).size(40.dp).layoutProbe("button", reportsFocus = false)) {
-                                ServerTasksPanel(state, onCancel = { server, uuid -> cancelled += server to uuid }, onClose = { closed++ })
+                                ServerTasksPanel(state, onCancel = { server, uuid -> cancelled += server to uuid }, onClose = { closed++ }, onMessageShown = {})
                             }
                         }
                     }

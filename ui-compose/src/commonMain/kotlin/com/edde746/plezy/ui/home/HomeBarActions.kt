@@ -1,6 +1,7 @@
 package com.edde746.plezy.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -67,6 +68,7 @@ import com.edde746.plezy.ui.components.IconButtonStyle
 import com.edde746.plezy.ui.components.PlezyChip
 import com.edde746.plezy.ui.components.PlezyIconButton
 import com.edde746.plezy.ui.components.PlezySurface
+import com.edde746.plezy.ui.components.TimedToast
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
@@ -85,7 +87,7 @@ internal fun ServerTasksAction(app: AppSession, modifier: Modifier = Modifier) {
     DisposableEffect(store) { onDispose { store.close() } }
     Box {
         PlezyChip(T.serverTasks.title, selected = false, onClick = store::toggle, modifier = modifier.layoutProbe("home.serverTasks"), leadingIcon = PlezyIcons.MonitorHeart)
-        if (state.open) ServerTasksPanel(state, onCancel = store::cancel, onClose = store::close)
+        if (state.open) ServerTasksPanel(state, onCancel = store::cancel, onClose = store::close, onMessageShown = store::messageShown)
     }
 }
 
@@ -93,12 +95,18 @@ internal fun ServerTasksAction(app: AppSession, modifier: Modifier = Modifier) {
  * The Server Tasks panel, opened under the button it belongs to (place it next to the button in a Box around both):
  * 320 dp wide, its end at the button's end, 4 dp below it; a card (radius 12, elevation 8) of the title over Loading…,
  * Failed to load tasks, No tasks running, or each server's tasks under its name and their count: a task's title,
- * subtitle and progress, and ✕ where it can be cancelled. The list scrolls past 360 dp. Back, Escape and a click
- * outside close it; the arrows reach the cancel buttons, the first of which takes focus. Harness names
- * `home.serverTasks.panel`, `home.serverTasks.cancel.<uuid>`.
+ * subtitle and progress, and ✕ where it can be cancelled (a spinner in its place while the cancel is under way), and
+ * below them a failed cancel's message. The list scrolls past 360 dp. Back, Escape and a click outside close it; the
+ * arrows reach the cancel buttons, the first of which takes focus. Harness names `home.serverTasks.panel`,
+ * `home.serverTasks.cancel.<uuid>`, `home.serverTasks.message`.
  */
 @Composable
-internal fun ServerTasksPanel(state: ServerTasksUiState, onCancel: (serverId: String, uuid: String) -> Unit, onClose: () -> Unit) {
+internal fun ServerTasksPanel(
+    state: ServerTasksUiState,
+    onCancel: (serverId: String, uuid: String) -> Unit,
+    onClose: () -> Unit,
+    onMessageShown: () -> Unit,
+) {
     val gap = with(LocalDensity.current) { 4.dp.roundToPx() }
     val position = remember(gap) { BelowAtEnd(gap) }
     Popup(popupPositionProvider = position, onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
@@ -124,6 +132,9 @@ internal fun ServerTasksPanel(state: ServerTasksUiState, onCancel: (serverId: St
                 }
                 HorizontalDivider(thickness = 1.dp, color = PlezyColors.Hairline)
                 Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) { ServerTasksBody(state, onCancel) }
+                state.message?.let {
+                    TimedToast(it, "home.serverTasks.message", onMessageShown, Modifier.align(Alignment.CenterHorizontally).padding(8.dp), isError = true)
+                }
             }
         }
     }
@@ -170,14 +181,22 @@ private fun ServerTasksBody(state: ServerTasksUiState, onCancel: (String, String
                         }
                         if (task.cancellable) {
                             val isFirst = firstCancellable == (group.serverId to task.uuid)
-                            PlezyIconButton(
-                                PlezyIcons.Close,
-                                T.common.cancel,
-                                { onCancel(group.serverId, task.uuid) },
-                                Modifier.layoutProbe("home.serverTasks.cancel.${task.uuid}").then(if (isFirst) Modifier.focusRequester(first) else Modifier),
-                                style = IconButtonStyle.PLAIN,
-                                size = 32.dp,
-                            )
+                            val probe = Modifier.layoutProbe("home.serverTasks.cancel.${task.uuid}").then(if (isFirst) Modifier.focusRequester(first) else Modifier)
+                            if (task.uuid in state.cancelling) {
+                                // In the button's place and size, so nothing moves.
+                                Box(probe.size(32.dp).focusable().semantics { contentDescription = T.common.cancel }, contentAlignment = Alignment.Center) {
+                                    LoadingIndicator(Modifier.size(20.dp))
+                                }
+                            } else {
+                                PlezyIconButton(
+                                    PlezyIcons.Close,
+                                    T.common.cancel,
+                                    { onCancel(group.serverId, task.uuid) },
+                                    probe,
+                                    style = IconButtonStyle.PLAIN,
+                                    size = 32.dp,
+                                )
+                            }
                         }
                     }
                 }
