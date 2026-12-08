@@ -41,6 +41,7 @@ import com.edde746.plezy.model.findSourceAudioTrackForIntent
 import com.edde746.plezy.model.findSourceTrackForIntent
 import com.edde746.plezy.net.UriComponent
 import com.edde746.plezy.playback.ChapterMarkerClassifier
+import com.edde746.plezy.playback.tracks.SourceSubtitleChoice
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -599,6 +600,23 @@ suspend fun PlexClient.selectStreams(partId: Int, audioStreamId: Int? = null, su
     val response = http.put("/library/parts/$partId", query)
     throwIfHttpError(response)
     response.statusCode == 200
+}
+
+/**
+ * The subtitle the server selects on [partId] now, read fresh: a stored audio pick makes Plex re-apply the account's
+ * subtitle mode (shown with foreign audio, and so on) to the part, and Plex's own players re-read the item and show
+ * what it selected. Null when [partId] is no longer the part at [position]; [SourceSubtitleChoice.Off] when none is.
+ */
+suspend fun PlexClient.selectedSubtitle(
+    ratingKey: String,
+    partId: Int,
+    mediaIndex: Int,
+    mediaSourceId: String?,
+    position: Duration,
+): SourceSubtitleChoice? {
+    val info = getVideoPlaybackData(ratingKey, mediaIndex, mediaSourceId, position = position, forceRefresh = true).mediaInfo
+    if (info?.partId != partId) return null
+    return info.subtitleTracks.firstOrNull { it.selected }?.let { SourceSubtitleChoice.Source(it.id) } ?: SourceSubtitleChoice.Off
 }
 
 /**

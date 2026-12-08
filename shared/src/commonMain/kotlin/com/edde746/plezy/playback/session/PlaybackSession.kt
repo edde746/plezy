@@ -67,6 +67,7 @@ import com.edde746.plezy.playback.tracks.TrackManager
 import com.edde746.plezy.playback.tracks.TrackPlayer
 import com.edde746.plezy.playback.tracks.TrackType
 import com.edde746.plezy.playback.tracks.engineTrackId
+import com.edde746.plezy.playback.tracks.findSourceTrackForNativeSubtitle
 import com.edde746.plezy.playback.tracks.sourceTrackId
 import com.edde746.plezy.playback.tracks.toNativeAudioTrack
 import com.edde746.plezy.playback.tracks.toNativeSubtitleTrack
@@ -76,6 +77,7 @@ import com.edde746.plezy.plex.PlexSubtitleSearchResult
 import com.edde746.plezy.plex.pingTranscodeSession
 import com.edde746.plezy.plex.searchSubtitles
 import com.edde746.plezy.plex.selectStreams
+import com.edde746.plezy.plex.selectedSubtitle
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ScopedPlayerPrefs
@@ -1028,7 +1030,7 @@ class PlaybackSession(
                 TrackKind.AUDIO -> {
                     val track = tracks.firstOrNull { it.kind == kind && it.id == id }?.toNativeAudioTrack() ?: return@launch
                     audioPreference = track
-                    manager.onAudioTrackSelectedByUser(track)
+                    if (manager.onAudioTrackSelectedByUser(track)) followServerSubtitle()
                 }
                 TrackKind.SUBTITLE -> {
                     val track = tracks.firstOrNull { it.kind == kind && it.id == id }?.let { it.toNativeSubtitleTrack(trackPlayer.uriOf(it.id)) } ?: NativeSubtitleTrack.OFF
@@ -1216,7 +1218,7 @@ class PlaybackSession(
      * hasn't listed yet is selected once it shows up. Picking the current choice again reloads nothing. Another subtitle
      * switch under way finishes first; a reload under way is replaced by one with [choice].
      */
-    private suspend fun switchSourceSubtitle(choice: SourceSubtitleChoice): SourceSwitchOutcome {
+    private suspend fun switchSourceSubtitle(choice: SourceSubtitleChoice, persist: Boolean = true): SourceSwitchOutcome {
         while (reloading == null) {
             val lease = transition ?: break
             lease.join()
@@ -1227,7 +1229,7 @@ class PlaybackSession(
             val lease = Job()
             transition = lease
             val selected = try {
-                selectSourceSubtitleLocally(playing, choice)
+                selectSourceSubtitleLocally(playing, choice, persist)
             } finally {
                 lease.complete()
                 if (transition === lease) transition = null
@@ -1245,7 +1247,7 @@ class PlaybackSession(
     }
 
     /** Applies [choice] to the engine without a reload; false when only a reload can show it. */
-    private suspend fun selectSourceSubtitleLocally(playing: Playing, choice: SourceSubtitleChoice): Boolean {
+    private suspend fun selectSourceSubtitleLocally(playing: Playing, choice: SourceSubtitleChoice, persist: Boolean): Boolean {
         val manager = trackManager ?: return false
         val result = playing.result
         val rows = result.mediaInfo?.subtitleTracks.orEmpty()
@@ -1269,7 +1271,7 @@ class PlaybackSession(
             secondarySubtitlePreference = PreferredSubtitle.Off
             trackPlayer.selectSubtitleTrack(NativeSubtitleTrack.OFF)
             if (!isCurrent()) return false
-            commitSourceSubtitle(playing, manager, NativeSubtitleTrack.OFF, null)
+            commitSourceSubtitle(playing, manager, NativeSubtitleTrack.OFF, null, persist)
             return true
         }
         target ?: return false
@@ -1289,26 +1291,60 @@ class PlaybackSession(
             // Added at open but not listed yet: the manager selects it once the engine lists it.
             val deferred = PlaybackSubtitleResolver.subtitleTrackForSource(target, sidecar)
             manager.preferredSubtitle = PreferredSubtitle.Native(deferred)
-            commitSourceSubtitle(playing, manager, deferred, targetId)
+            commitSourceSubtitle(playing, manager, deferred, targetId, persist)
             if (!isCurrent()) return false
             manager.applyTrackSelectionWhenReady()
             return true
         }
         trackPlayer.selectSubtitleTrack(native)
         if (!isCurrent()) return false
-        commitSourceSubtitle(playing, manager, native, targetId)
+        commitSourceSubtitle(playing, manager, native, targetId, persist)
         return true
     }
 
-    /** Keeps [track] (server stream [sourceId]; null: off) as the viewer's pick, carried on and written to the server. */
-    private suspend fun commitSourceSubtitle(playing: Playing, manager: TrackManager, track: NativeSubtitleTrack, sourceId: Int?) {
+    /**
+     * Keeps [track] (server stream [sourceId]; null: off) as the viewer's pick, carried on and, when [persist], written
+     * to the server.
+     */
+    private suspend fun commitSourceSubtitle(playing: Playing, manager: TrackManager, track: NativeSubtitleTrack, sourceId: Int?, persist: Boolean) {
         val reference = sourceId?.let { PlaybackSubtitleResolver.preferredTrackForSource(playing.result.mediaInfo, it) }
         subtitlePreference = reference?.let { PreferredSubtitle.Native(it) } ?: PreferredSubtitle.Off
         playing.subtitleSourceId = sourceId
         playing.subtitleOffIsDeliberate = true
         updateInfo { it.copy(sourceSubtitles = sourceSubtitles(playing)) }
-        manager.onSubtitleTrackSelectedByUser(track, sourceId)
+        if (persist) manager.onSubtitleTrackSelectedByUser(track, sourceId) else manager.invalidatePendingSelection().await()
         tracker?.onTracksChanged()
+    }
+
+    /**
+     * Plex re-selects a part's subtitle when an audio pick is stored on it (the account's subtitle mode, such as shown
+     * with foreign audio), and its own players re-read the item and show that selection: so does this. The server
+     * already holds it, so nothing is written back.
+     */
+    private suspend fun followServerSubtitle() {
+        val playing = current ?: return
+        val plex = playing.backend as? PlexClient ?: return
+        val info = playing.result.mediaInfo ?: return
+        val partId = info.partId ?: return
+        val choice = try {
+            plex.selectedSubtitle(playing.item.id, partId, info.mediaIndex ?: 0, info.mediaSourceId, currentItemSeconds().seconds)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e) { "Could not read the subtitle the server selected for the new audio" }
+            return
+        } ?: return
+        if (closed || current !== playing) return
+        val shown = shownSubtitleSource(playing)?.let { SourceSubtitleChoice.Source(it) } ?: SourceSubtitleChoice.Off
+        if (choice != shown) switchSourceSubtitle(choice, persist = false)
+    }
+
+    /** The server stream the viewer sees as the subtitle: burned in or a sidecar on a transcode, else the engine's. */
+    private fun shownSubtitleSource(playing: Playing): Int? {
+        if (playing.result.isTranscoding) return playing.subtitleSourceId
+        val tracks = trackPlayer.tracks.value
+        val selected = tracks.selectedSubtitle?.takeIf { it.id != NativeSubtitleTrack.OFF.id } ?: return null
+        return findSourceTrackForNativeSubtitle(selected, playing.result.mediaInfo?.subtitleTracks.orEmpty(), tracks.subtitle)?.id
     }
 
     private suspend fun reloadForSubtitle(playing: Playing, reason: String, shows: (SessionInfo) -> SessionInfo = { it }): SourceSwitchOutcome =
