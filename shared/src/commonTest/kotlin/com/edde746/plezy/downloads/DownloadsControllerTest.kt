@@ -643,6 +643,16 @@ class DownloadsControllerTest {
         assertTrue(client.calls.isEmpty())
     }
 
+    @Test
+    fun retryDownloadsCountsTheFailedDownloadsWhoseServerHasNoClient() = runTest {
+        val h = harness()
+        h.seed(downloads = listOf("srv:a", "srv:b", "up:c").associateWith { progress(it, DownloadedMediaStatus.FAILED) })
+
+        val unreachable = h.controller.retryDownloads(listOf("srv:a", "srv:b", "up:c")) { key -> FakeMediaBackend("up").takeIf { key.startsWith("up:") } }
+
+        assertEquals(2, unreachable)
+    }
+
     // Collections
 
     private class CollectionsBackend(var memberships: List<CollectionMembership>) : FakeMediaBackend("srv") {

@@ -1970,6 +1970,10 @@
     "resumeAll": "Resume all",
     "retryAll": "Retry all",
     "retryFailed": "Retry failed downloads",
+    "serverUnreachableCount": {
+      "one": "${n} download did not start: its server could not be reached",
+      "other": "${n} downloads did not start: their server could not be reached"
+    },
     "deleteAll": "Delete all",
     "selectVersion": "Select Version",
     "allEpisodes": "All episodes",

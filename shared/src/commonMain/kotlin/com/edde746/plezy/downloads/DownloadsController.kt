@@ -1405,13 +1405,19 @@ class DownloadsController internal constructor(
 
     /**
      * Retries the failed downloads among [globalKeys] one at a time, in order. A key whose server [clientFor] cannot
-     * resolve stays failed; one key's error does not stop the rest; a profile switch does.
+     * resolve stays failed; one key's error does not stop the rest; a profile switch does. Returns how many stayed
+     * failed because their server has no client.
      */
-    suspend fun retryDownloads(globalKeys: Iterable<String>, clientFor: (String) -> MediaBackend?) {
+    suspend fun retryDownloads(globalKeys: Iterable<String>, clientFor: (String) -> MediaBackend?): Int {
         val generation = profileGeneration
+        var unreachable = 0
         for (globalKey in globalKeys.toList()) {
-            if (disposed || generation != profileGeneration) return
-            val client = clientFor(globalKey) ?: continue
+            if (disposed || generation != profileGeneration) break
+            val client = clientFor(globalKey)
+            if (client == null) {
+                unreachable++
+                continue
+            }
             try {
                 retryDownload(globalKey, client)
             } catch (e: CancellationException) {
@@ -1420,6 +1426,7 @@ class DownloadsController internal constructor(
                 Log.e(TAG, e) { "Failed to retry download $globalKey" }
             }
         }
+        return unreachable
     }
 
     /** Cancels a download: another owner's copy only loses this profile's ownership, the last owner's is removed. */

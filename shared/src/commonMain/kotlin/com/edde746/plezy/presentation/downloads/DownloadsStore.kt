@@ -160,14 +160,14 @@ class DownloadsStore(
             if (action.confirms && !confirmDelete(node.title)) return@launch
             when (action) {
                 DownloadRowAction.PAUSE -> controller.pauseDownload(node.key)
-                DownloadRowAction.RESUME -> resume(node.key)
+                DownloadRowAction.RESUME -> if (!resume(node.key)) showUnreachable(1)
                 DownloadRowAction.CANCEL -> controller.cancelDownload(node.key)
-                DownloadRowAction.RETRY -> clientOf(node.key)?.let { controller.retryDownload(node.key, it) }
+                DownloadRowAction.RETRY -> clientOf(node.key)?.let { controller.retryDownload(node.key, it) } ?: showUnreachable(1)
                 DownloadRowAction.DELETE -> deletion.deleteWithProgress(node.key)
                 DownloadRowAction.PAUSE_ALL -> node.leafKeys { it.status == DownloadedMediaStatus.DOWNLOADING || it.status == DownloadedMediaStatus.QUEUED }
                     .forEach { controller.pauseDownload(it) }
-                DownloadRowAction.RESUME_ALL -> node.leafKeys { it.status == DownloadedMediaStatus.PAUSED }.forEach { resume(it) }
-                DownloadRowAction.RETRY_ALL -> controller.retryDownloads(node.leafKeys { it.status == DownloadedMediaStatus.FAILED }, ::clientOf)
+                DownloadRowAction.RESUME_ALL -> showUnreachable(node.leafKeys { it.status == DownloadedMediaStatus.PAUSED }.count { !resume(it) })
+                DownloadRowAction.RETRY_ALL -> showUnreachable(controller.retryDownloads(node.leafKeys { it.status == DownloadedMediaStatus.FAILED }, ::clientOf))
                 // Through the container's own key, so the whole show, season or album goes in one pass.
                 DownloadRowAction.DELETE_ALL -> resolveDownloadContainerGlobalKey(node, controller.metadata)
                     ?.let { deletion.deleteWithProgress(it) }
@@ -178,7 +178,7 @@ class DownloadsStore(
 
     /** The app bar's Retry failed: every failed download of the profile. */
     fun retryFailed() {
-        scope.launch { controller.retryDownloads(controller.failedDownloadKeys, ::clientOf) }
+        scope.launch { showUnreachable(controller.retryDownloads(controller.failedDownloadKeys, ::clientOf)) }
     }
 
     /** The banner's action. */
@@ -229,8 +229,18 @@ class DownloadsStore(
 
     fun release() = scope.cancel()
 
-    private suspend fun resume(globalKey: String) {
-        clientOf(globalKey)?.let { controller.resumeDownload(globalKey, it) }
+    /** False when the download's server has no client, so nothing was resumed. */
+    private suspend fun resume(globalKey: String): Boolean {
+        val client = clientOf(globalKey) ?: return false
+        controller.resumeDownload(globalKey, client)
+        return true
+    }
+
+    /** Says that [count] downloads did not start because their server could not be reached; nothing when none. */
+    private fun showUnreachable(count: Int) {
+        if (count == 0) return
+        val text = if (count == 1) T.messages.errorLoading(error = T.errors.reasonUnreachable) else T.downloads.serverUnreachableCount(n = count)
+        show(DownloadFeedback(text, isError = true))
     }
 
     private fun clientOf(globalKey: String): MediaBackend? = clientFor(parseGlobalKey(globalKey)?.first?.value ?: globalKey)

@@ -4,9 +4,12 @@ import com.edde746.plezy.backend.artworkStorageKey
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.COMPLETED
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.DOWNLOADING
+import com.edde746.plezy.data.downloads.DownloadedMediaStatus.FAILED
+import com.edde746.plezy.data.downloads.DownloadedMediaStatus.PAUSED
 import com.edde746.plezy.data.testData
 import com.edde746.plezy.downloads.BackgroundWorkStatus
 import com.edde746.plezy.downloads.ControllerHarness
+import com.edde746.plezy.downloads.DownloadFeedback
 import com.edde746.plezy.downloads.DownloadProgress
 import com.edde746.plezy.downloads.FakeBackgroundWorkProbe
 import com.edde746.plezy.downloads.diagnostics
@@ -31,8 +34,10 @@ import com.edde746.plezy.servers.ToggleOfflineMode
 import com.edde746.plezy.servers.WatchActions
 import com.edde746.plezy.servers.WatchStateNotifier
 import com.edde746.plezy.servers.WatchedThresholdSource
+import com.edde746.plezy.strings.T
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -154,5 +159,38 @@ class DownloadsStoreTest {
             assertEquals(Artwork.fixed(poster), posterCard.artwork, "${episode.backend}")
             assertEquals("S1 · ${episode.title}", posterCard.caption, "${episode.backend}")
         }
+    }
+
+    @Test
+    fun retryAndResumeOnADownloadWhoseServerIsUnreachableSaySo() = runTest {
+        val h = ControllerHarness.create().also { harness = it }
+        val failed = testMediaItem("f1", MediaKind.MOVIE, "srv", title = "Failed Movie")
+        val paused = testMediaItem("p1", MediaKind.MOVIE, "srv", title = "Paused Movie")
+        h.seed(
+            downloads = mapOf(failed.globalKey to DownloadProgress(failed.globalKey, FAILED), paused.globalKey to DownloadProgress(paused.globalKey, PAUSED)),
+            metadata = mapOf(failed.globalKey to failed, paused.globalKey to paused),
+        )
+        val store = store(h)
+        val unreachable = T.messages.errorLoading(error = T.errors.reasonUnreachable)
+
+        for ((title, action) in listOf("Failed Movie" to DownloadRowAction.RETRY, "Paused Movie" to DownloadRowAction.RESUME)) {
+            store.messageShown()
+            store.perform(store.state.value.tree.single { it.node.title == title }.node, action)
+            runCurrent()
+            assertEquals(DownloadFeedback(unreachable, isError = true), store.state.value.message, title)
+        }
+    }
+
+    @Test
+    fun retryFailedSaysHowManyStayedFailedBecauseTheirServerIsUnreachable() = runTest {
+        val h = ControllerHarness.create().also { harness = it }
+        val keys = listOf("f1", "f2").map { testMediaItem(it, MediaKind.MOVIE, "srv").globalKey }
+        h.seed(downloads = keys.associateWith { DownloadProgress(it, FAILED) })
+        val store = store(h)
+
+        store.retryFailed()
+        runCurrent()
+
+        assertEquals(DownloadFeedback(T.downloads.serverUnreachableCount(n = 2), isError = true), store.state.value.message)
     }
 }
