@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Plezy
-Comment=A modern Plex and Jellyfin client for desktop and mobile
+Comment=Watch and listen to your Plex, Jellyfin, and Emby libraries
 Exec=plezy %u
 Icon=plezy
 Terminal=false

@@ -927,12 +927,14 @@ jobs:
 
       # Its update information names this repository's latest release
       # (gh-releases-zsync|edde746|plezy|latest|plezy-linux-<arch>.AppImage.zsync), which AppImageUpdate and Gear
-      # Lever follow, so they see a release once it is published. The script fetches its pinned appimagetool and
+      # Lever follow, so they see a release once it is published; a beta's names latest-pre, the newest pre-release. The script fetches its pinned appimagetool and
       # runtime and fails unless the AppImage reports that line and the .zsync exists.
       - name: Build AppImage
+        env:
+          PRERELEASE: ${{ needs.validate-trusted-ref.outputs.prerelease }}
         run: |
           bash desktop/app/packaging/linux/build-appimage.sh --app "$APP_IMAGE" --arch "$ARCH" \
-            --output "$GITHUB_WORKSPACE"
+            --output "$GITHUB_WORKSPACE" ${PRERELEASE:+--prerelease}
 
       # The SDK and Platform the bundle is built against, moved to these commits of Flathub's 26.08 branch. The bundle
       # itself names the branch, so an installed Plezy runs on whatever 26.08 its user has. unzip: flatpak-builder

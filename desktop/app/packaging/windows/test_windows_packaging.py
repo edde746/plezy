@@ -323,7 +323,12 @@ class MsixTest(unittest.TestCase):
         self.assertEqual(identity.get("Version"), "2.26.0.0")
         self.assertEqual(self.find("f:Properties/f:PublisherDisplayName").text, PUBLISHER_DISPLAY_NAME)
         self.assertEqual(self.find("f:Properties/f:DisplayName").text, "Plezy")
-        self.assertEqual([r.get("Language") for r in self.package.iterfind(f"{{{FOUNDATION}}}Resources/*")], ["en-us"])
+        # English first (the default), then every interface language the app ships, in BCP-47 form.
+        declared = [r.get("Language") for r in self.package.iterfind(f"{{{FOUNDATION}}}Resources/*")]
+        shipped = {path.name.removesuffix(".i18n.json") for path in (ROOT / "shared" / "i18n").glob("*.i18n.json")}
+        self.assertEqual(declared[0], "en-us")
+        self.assertEqual(len(declared), len(set(declared)))
+        self.assertEqual({ {"en-us": "en", "zh-Hans": "zh"}.get(tag, tag) for tag in declared}, shipped)
         # The publisher hashes to the package family name Partner Center reports: SHA-256 of the UTF-16LE publisher,
         # first 8 bytes, as 13 characters of Windows' base32 alphabet.
         digest = hashlib.sha256(PUBLISHER.encode("utf-16-le")).digest()[:8]

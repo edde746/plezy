@@ -1340,7 +1340,8 @@
     "openSourceLicenses": "Open Source Licenses",
     "versionLabel": "Version ${version}",
     "appDescription": "A beautiful Plex, Jellyfin, and Emby client",
-    "viewLicensesDescription": "View licenses of third-party libraries"
+    "viewLicensesDescription": "View licenses of third-party libraries",
+    "privacyPolicy": "Privacy Policy"
   },
   "serverSelection": {
     "noServersFoundForAccount": "No servers found for ${username} (${email})",
