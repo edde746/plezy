@@ -34,7 +34,8 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * A device setting a development session starts with (`--dev-setting`, [DevLaunch]), as given on the command line:
  * [parse] reads `<key>=<value>` by [DeviceSetting.key]. The switches
- * (`enable_hardware_decoding`, `enable_hdr`, `match_content_frame_rate`, `audio_passthrough`, `audio_normalization`,
+ * (`enable_hardware_decoding`, `enable_hdr`, `match_content_frame_rate`, `match_content_resolution`, `audio_passthrough`,
+ * `audio_normalization`,
  * `enable_discord_rpc`, `crash_reporting`, `ambient_lighting`, `require_profile_selection_on_open`,
  * the playback info's `show_performance_overlay` and `auto_hide_performance_overlay`, `start_in_fullscreen`,
  * `force_skip_marker_fallback`) take
@@ -225,6 +226,7 @@ private val DEV_SWITCHES: List<DeviceSetting<Boolean>> = listOf(
     AppSettings.enableHardwareDecoding,
     AppSettings.enableHdr,
     AppSettings.matchContentFrameRate,
+    AppSettings.matchContentResolution,
     AppSettings.audioNormalization,
     AppSettings.gestureBrightnessSwipe,
     AppSettings.gestureVolumeSwipe,
