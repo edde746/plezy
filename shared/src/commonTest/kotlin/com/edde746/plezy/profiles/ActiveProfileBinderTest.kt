@@ -187,6 +187,27 @@ class ActiveProfileBinderTest {
     }
 
     @Test
+    fun plexTvServerErrorKeepsTheStoredServersWhenOneOfThemIsOffline() = plexTvOutageKeepsTheStoredServers(status = 503)
+
+    @Test
+    fun plexTvRateLimitKeepsTheStoredServersWhenOneOfThemIsOffline() = plexTvOutageKeepsTheStoredServers(status = 429)
+
+    @Test
+    fun aGarbledPlexTvAnswerKeepsTheStoredServersWhenOneOfThemIsOffline() = plexTvOutageKeepsTheStoredServers(status = 200)
+
+    /** plex.tv answers every request with an empty object and [status]; the second stored server is unreachable. */
+    private fun plexTvOutageKeepsTheStoredServers(status: Int) = profileTest { h ->
+        h.plexTv = { jsonResponse("{}", status) }
+        h.activeLocalPlex("user-token", servers = listOf(plexServer(accessToken = "user-token"), plexServer("srv-2", accessToken = "user-token")))
+        h.plex.offline = setOf(ServerId("srv-2"))
+
+        assertTrue(h.startAndSettle())
+
+        assertEquals(listOf(srv1), h.manager.onlineServerIds)
+        assertEquals("user-token", h.bindings.get("local-a", "plex.account")?.userToken)
+    }
+
+    @Test
     fun aServerThatAnswersSecondsAfterTheBindComesOnlineWithoutAReconnect() = profileTest { h ->
         h.plexTv = { throw IOException("DNS failed") }
         h.activePlexHome()

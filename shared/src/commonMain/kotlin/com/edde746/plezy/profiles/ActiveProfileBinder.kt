@@ -544,7 +544,7 @@ class ActiveProfileBinder(
                     return flagPlexAuthRejected(account, profileId)
                 }
                 FetchStatus.TRANSIENT_FAILURE -> {
-                    Log.w(TAG, outcome.error) { "plex.tv didn't answer for $profileLabel: using the stored servers" }
+                    Log.w(TAG, outcome.error) { "plex.tv couldn't be reached for $profileLabel: using the stored servers" }
                     if (optimistic != null) {
                         if (optimistic.visible.isNotEmpty()) markUsed?.invoke()
                         return optimistic
@@ -604,11 +604,13 @@ class ActiveProfileBinder(
         throw e
     } catch (e: Exception) {
         Log.d(TAG, e) { "Fetching the servers of $profileLabel failed" }
+        val code = (e as? MediaServerHttpException)?.statusCode
         val status = when {
             e is MediaServerHttpException && e.isCancellation -> FetchStatus.CANCELLED
-            e is MediaServerHttpException && (e.statusCode == 401 || e.statusCode == 403) -> FetchStatus.AUTH_REJECTED
-            e is MediaServerHttpException && e.isTransient -> FetchStatus.TRANSIENT_FAILURE
-            else -> FetchStatus.FAILURE
+            code == 401 || code == 403 -> FetchStatus.AUTH_REJECTED
+            // Only plex.tv turning the request down is final; an outage, a rate limit or a garbled answer is not.
+            code != null && code in 400..499 && code != 429 -> FetchStatus.FAILURE
+            else -> FetchStatus.TRANSIENT_FAILURE
         }
         FetchOutcome(status, emptyList(), e)
     }
