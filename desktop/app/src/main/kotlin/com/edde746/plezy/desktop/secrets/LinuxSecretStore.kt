@@ -24,7 +24,8 @@ import java.util.Properties
  * without the portal), and Plezy never needed one, so the app starts there as well.
  *
  * A value written while there was no Secret Service is still found once one appears: [get] falls back to [file] for
- * keys the service lacks, and [put] into the service removes the file's copy.
+ * keys the service lacks, and [put] into the service removes the file's copy. Once the service turned out to be
+ * missing, [unprotectedFile] names the file.
  */
 internal class LinuxSecretStore(private val service: SecretStore, private val file: SecretFile) : SecretStore {
     override suspend fun get(key: String): ByteArray? = try {
@@ -63,11 +64,14 @@ internal class LinuxSecretStore(private val service: SecretStore, private val fi
         file.deleteAll(prefix)
     }
 
-    @Volatile private var reported = false
+    /** Whether the Secret Service turned out to be missing, so [file] is where secrets go. */
+    @Volatile private var fileInUse = false
+
+    override val unprotectedFile: String? get() = if (fileInUse) file.path.toString() else null
 
     private fun unavailable(e: SecretServiceUnavailableException) {
-        if (reported) return
-        reported = true
+        if (fileInUse) return
+        fileInUse = true
         Log.w(TAG, e) { "No Secret Service: secrets are kept in ${file.path}, readable by this user alone" }
     }
 

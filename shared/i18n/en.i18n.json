@@ -1345,7 +1345,8 @@
     "versionLabel": "Version ${version}",
     "appDescription": "A beautiful Plex, Jellyfin, and Emby client",
     "viewLicensesDescription": "View licenses of third-party libraries",
-    "privacyPolicy": "Privacy Policy"
+    "privacyPolicy": "Privacy Policy",
+    "secretsInFile": "No keyring (Secret Service) was found, so sign-ins are kept unencrypted in ${path}, where any program running as you can read them"
   },
   "serverSelection": {
     "noServersFoundForAccount": "No servers found for ${username} (${email})",

@@ -192,7 +192,7 @@ class SettingsStores internal constructor(
         SettingsPageId.VIDEO_PLAYBACK -> VideoPlaybackPage(graph.data.deviceSettings, factsFlow, scope)
         SettingsPageId.SUBTITLE_STYLING -> SubtitleStylingPage(graph.data.deviceSettings, factsFlow, platform.subtitleFonts != null, scope)
         SettingsPageId.SUBTITLE_FONT -> SubtitleFontPage(graph.data.deviceSettings, checkNotNull(platform.subtitleFonts) { "No subtitle fonts here" }, scope)
-        SettingsPageId.ABOUT -> AboutPage(graph.data.deviceSettings, graph.appVersion, scope)
+        SettingsPageId.ABOUT -> AboutPage(graph.data.deviceSettings, graph.appVersion, graph.secrets.unprotectedFile, scope)
         SettingsPageId.ACCOUNT_PREFERENCES -> AccountPreferencesPage(graph.data.deviceSettings, session, arg, scope)
         else -> throw IllegalArgumentException("$id isn't a row page")
     }

@@ -76,6 +76,18 @@ class LinuxSecretStoreTest {
     }
 
     @Test
+    fun `the store names its file once the Secret Service turns out to be missing`() = runBlocking {
+        if (!posix) return@runBlocking
+        val withService = store(Service(available = true))
+        withService.put("connection.jellyfin", token)
+        assertNull(withService.unprotectedFile)
+
+        val withoutService = store(Service(available = false))
+        withoutService.get("connection.jellyfin")
+        assertEquals(path.toString(), withoutService.unprotectedFile)
+    }
+
+    @Test
     fun `deleteAll removes the keys under its prefix from the Secret Service and the file`() = runBlocking {
         if (!posix) return@runBlocking
         store(Service(available = false)).put("profile.1.token", token)
