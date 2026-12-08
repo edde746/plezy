@@ -43,12 +43,17 @@ internal class AppendPager<T>(
     /** Every page is in. */
     val complete: Boolean get() = load != SectionLoad.LOADING && !hasMore
 
-    /** Drops the items and loads the first page; false when a newer first-page load took over meanwhile. */
-    suspend fun loadFirst(): Boolean {
+    /**
+     * Loads the first page, dropping the items first, or, [inPlace], swapping it in for them as it lands (the list
+     * changed under what shows); false when a newer first-page load took over meanwhile.
+     */
+    suspend fun loadFirst(inPlace: Boolean = false): Boolean {
         val started = ++generation
-        items = emptyList()
-        total = 0
-        load = SectionLoad.LOADING
+        if (!inPlace) {
+            items = emptyList()
+            total = 0
+            load = SectionLoad.LOADING
+        }
         error = null
         loadingMore = false
         moreError = null
@@ -56,6 +61,7 @@ internal class AppendPager<T>(
         try {
             val page = fetch(0)
             if (started != generation) return false
+            items = emptyList()
             append(page)
             load = if (items.isEmpty()) SectionLoad.EMPTY else SectionLoad.CONTENT
         } catch (e: CancellationException) {

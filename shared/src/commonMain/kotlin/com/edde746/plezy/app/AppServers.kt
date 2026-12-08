@@ -47,6 +47,7 @@ import com.edde746.plezy.servers.LibraryContentNotifier
 import com.edde746.plezy.servers.LibraryEventService
 import com.edde746.plezy.servers.LocalPlaybackHistory
 import com.edde746.plezy.servers.MultiServerManager
+import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.MultiServerStore
 import com.edde746.plezy.servers.NetworkStateConnectivitySource
 import com.edde746.plezy.servers.OfflineModeStore
@@ -171,6 +172,9 @@ class AppServers internal constructor(
 
     /** Items deleted on a server or in the app, to drop in place. */
     val deletions = DeletionNotifier()
+
+    /** The removals the user makes, as they go: screens take the item out at once and back when refused. */
+    val removals = RemovalNotifier()
 
     /** Playlists or collections changed in the app (one created, added to, deleted): their lists load again. */
     val libraryRefresh = LibraryRefreshNotifier()

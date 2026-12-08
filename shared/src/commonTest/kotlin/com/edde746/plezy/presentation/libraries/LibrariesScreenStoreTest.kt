@@ -101,6 +101,7 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
         libraryEvents = events,
         watchStates = MutableSharedFlow(),
         deletions = MutableSharedFlow(),
+        removals = MutableSharedFlow(),
         refreshes = MutableSharedFlow(),
         visible = visible,
         navigate = { routes += it },

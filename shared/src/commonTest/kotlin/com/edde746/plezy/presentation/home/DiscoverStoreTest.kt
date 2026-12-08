@@ -20,6 +20,7 @@ import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.browse.MediaActions
 import com.edde746.plezy.presentation.browse.MediaMenu
 import com.edde746.plezy.presentation.browse.WATCH
+import com.edde746.plezy.presentation.browse.REMOVE_FROM_CONTINUE_WATCHING
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.navigation.PlezyNavigator
 import com.edde746.plezy.presentation.navigation.Route
@@ -38,6 +39,7 @@ import com.edde746.plezy.servers.LibraryRefreshNotifier
 import com.edde746.plezy.servers.OfflineWatchProvider
 import com.edde746.plezy.servers.OfflineWatchSyncService
 import com.edde746.plezy.servers.RecordingTrackers
+import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.ToggleOfflineMode
 import com.edde746.plezy.servers.WatchActions
 import com.edde746.plezy.servers.WatchPatchId
@@ -158,6 +160,7 @@ private class Fixture(val test: TestScope, profileId: String? = "profile-a", wit
     val watchStates = WatchStateNotifier()
     val deletions = DeletionNotifier()
     val libraryContent = LibraryContentNotifier()
+    val removals = RemovalNotifier()
     var binding = false
     var playing = false
     var globalHubs: () -> Boolean = { true }
@@ -184,6 +187,7 @@ private class Fixture(val test: TestScope, profileId: String? = "profile-a", wit
             parentScope = scope,
             timeSource = test.testScheduler.timeSource,
             pacing = DiscoverPacing(debounce = 40.milliseconds, blockedRetry = 40.milliseconds, cooldown = 0.milliseconds),
+            removals = removals.events,
         )
     }
 
@@ -1323,6 +1327,33 @@ class HomeStoreTest {
     }
 
     @Test
+    fun aRowRemovedFromContinueWatchingLeavesAtOnceAndComesBackWhenTheServerRefuses() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { listOf(item("ep-1"), item("ep-2")) }
+        val answer = CompletableDeferred<Unit>()
+        f.server.backend.removeFromContinueWatchingHandler = {
+            answer.await()
+            throw IllegalStateException("refused")
+        }
+        val clients = FakeWatchClients()
+        clients.register(f.server.backend)
+        f.store.load().await()
+        val home = home(f, clients = clients)
+        runCurrent()
+
+        home.menu(HomeStore.CONTINUE_WATCHING_ID, f.state.onDeck.first().globalKey)
+        runCurrent()
+        f.menu.select(REMOVE_FROM_CONTINUE_WATCHING)
+        runCurrent()
+        assertEquals(listOf("ep-2"), f.onDeckIds)
+
+        answer.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("ep-1", "ep-2"), f.onDeckIds)
+        assertTrue(f.menu.message.value!!.isError)
+    }
+
+    @Test
     fun markingAMergedRowWatchedMarksEveryCopyAndTheRowLeavesWithoutComingBack() = runTest {
         val f = Fixture(this)
         val second = f.add("server_2")
@@ -1388,7 +1419,7 @@ class HomeStoreTest {
         val offlineWatch = OfflineWatchProvider(sync, FakeOfflineWatchDownloads(), notifier, backgroundScope, { SpecialsOrdering.SPECIALS_LAST }, { false })
         val menu = MediaMenu(
             navigator = navigator,
-            client = { null },
+            client = clients::client,
             isOnline = { false },
             isOwnerOrAdmin = { false },
             activeProfile = { null },
@@ -1399,6 +1430,7 @@ class HomeStoreTest {
             watchActions = WatchActions(clients, offlineMode, offlineWatch, notifier, trackers, backgroundScope),
             deletions = DeletionNotifier(),
             libraryRefresh = LibraryRefreshNotifier(),
+            removals = f.removals,
             addedToList = { _, _ -> },
             play = {},
             launchQueue = { throw AssertionError("no queue launch expected") },

@@ -32,6 +32,7 @@ import com.edde746.plezy.servers.OfflineWatchDownloads
 import com.edde746.plezy.servers.OfflineWatchProvider
 import com.edde746.plezy.servers.OfflineWatchQueue
 import com.edde746.plezy.servers.OfflineWatchSyncService
+import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.WatchActions
 import com.edde746.plezy.servers.WatchClients
 import com.edde746.plezy.servers.WatchStateNotifier
@@ -107,6 +108,7 @@ internal class DetailFixture(
         watchActions = watchActions,
         deletions = DeletionNotifier(),
         libraryRefresh = LibraryRefreshNotifier(),
+        removals = RemovalNotifier(),
         addedToList = { _, _ -> },
         play = { plays += it },
         launchQueue = { error("play queues are not part of these tests") },

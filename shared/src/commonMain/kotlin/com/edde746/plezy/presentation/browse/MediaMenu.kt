@@ -28,6 +28,8 @@ import com.edde746.plezy.servers.DeleteImpact
 import com.edde746.plezy.servers.DeleteImpactUnverifiedReason
 import com.edde746.plezy.servers.DeletionNotifier
 import com.edde746.plezy.servers.LibraryRefreshNotifier
+import com.edde746.plezy.servers.RemovalNotifier
+import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchActions
 import com.edde746.plezy.servers.WatchMarkOutcome
 import com.edde746.plezy.servers.resolveDeleteImpact
@@ -94,6 +96,7 @@ class MediaMenu(
     private val watchActions: WatchActions,
     private val deletions: DeletionNotifier,
     private val libraryRefresh: LibraryRefreshNotifier,
+    private val removals: RemovalNotifier,
     private val addedToList: (ServerId, listId: String) -> Unit,
     private val play: (PlayRequest.Item) -> Unit,
     private val launchQueue: (QueueLaunch) -> PlayQueueLaunch,
@@ -245,9 +248,12 @@ class MediaMenu(
         }
     }
 
-    /** Asks "Delete playlist?", then deletes [playlist]; [onDeleted] once it is gone. */
-    fun delete(playlist: MediaPlaylist, onDeleted: () -> Unit) {
-        runAction(DELETE) { if (deletePlaylist(playlist, T.playlists.deleteConfirm)) onDeleted() }
+    /**
+     * Asks "Delete playlist?", then deletes [playlist]; [leave] as the delete goes out (its screen leaves, the playlist
+     * gone from its list until the server refuses).
+     */
+    fun delete(playlist: MediaPlaylist, leave: () -> Unit) {
+        runAction(DELETE) { deletePlaylist(playlist, T.playlists.deleteConfirm, leave) }
     }
 
     private fun runAction(name: String, work: suspend () -> Unit) {
@@ -304,7 +310,7 @@ class MediaMenu(
      * is still loading.
      */
     fun closePrompt() {
-        if (mutablePrompt.value is MenuPrompt.Busy) launch?.cancel() else respond(null)
+        if (mutablePrompt.value is MenuPrompt.Busy && launch != null) launch?.cancel() else respond(null)
     }
 
     /** The [message] has shown. */
@@ -529,11 +535,12 @@ class MediaMenu(
         awaitLaunch(launchQueue(QueueLaunch.Playlist(playlist, shuffle, start)))
     }
 
-    /** Asks, then deletes [playlist]; true when it is gone. */
-    private suspend fun deletePlaylist(playlist: MediaPlaylist, confirmTitle: String = T.playlists.delete): Boolean {
+    /** Asks, then deletes [playlist] ([leaving] as the delete goes out); true when it is gone. */
+    private suspend fun deletePlaylist(playlist: MediaPlaylist, confirmTitle: String = T.playlists.delete, leaving: () -> Unit = {}): Boolean {
         val client = clientOf(playlist.serverId)
         if (ask<Boolean>(MenuPrompt.Confirm(confirmTitle, T.playlists.deleteMessage(name = playlist.title), T.common.delete)) != true) return false
-        val deleted = attempt { client.deletePlaylist(playlist) }
+        leaving()
+        val deleted = attempt { removals.remove(playlist) { client.deletePlaylist(playlist) } }
         if (!deleted) {
             show(T.playlists.errorDeleting, isError = true)
             return false
@@ -548,7 +555,7 @@ class MediaMenu(
         val title = T.collections.deleteCollection
         if (ask<Boolean>(MenuPrompt.Confirm(title, T.collections.deleteConfirm(title = collection.displayTitle), T.common.delete)) != true) return
         try {
-            if (client.deleteCollection(collection)) {
+            if (removals.remove(collection, RemovedFrom.Server) { client.deleteCollection(collection) }) {
                 show(T.collections.deleted)
                 libraryRefresh.notifyCollectionsChanged()
             } else {
@@ -569,7 +576,10 @@ class MediaMenu(
             PLAY_TRAILER -> opened.playTrailer?.invoke()
             WATCH, UNWATCH -> setWatched(item, id == WATCH, if (place.continueWatching) continueWatchingCopiesOf(item) else emptyList())
             REMOVE_FROM_CONTINUE_WATCHING -> {
-                watchActions.removeFromContinueWatching(item)
+                removals.remove(item, RemovedFrom.ContinueWatching) {
+                    watchActions.removeFromContinueWatching(item)
+                    true
+                }
                 show(T.messages.removedFromContinueWatching)
             }
             DETAILS, SERIES -> detailRouteOf(item)?.let(navigator::navigate)
@@ -606,7 +616,7 @@ class MediaMenu(
         )
         if (ask<Boolean>(confirm) != true) return
         try {
-            if (client.removeFromCollection(collectionId, item)) {
+            if (removals.remove(item, RemovedFrom.Collection(collectionId)) { client.removeFromCollection(collectionId, item) }) {
                 show(T.collections.removedFromCollection)
                 libraryRefresh.notifyCollectionsChanged()
             } else {
@@ -702,14 +712,14 @@ class MediaMenu(
         when (picked) {
             PickerResult.CreateNew -> {
                 val name = askName(T.playlists.create, T.playlists.playlistName, T.playlists.enterPlaylistName) ?: return
-                if (attempt { client.createPlaylist(name, listOf(item)) != null }) {
+                if (loading(MenuPrompt.Busy(T.playlists.creating)) { attempt { client.createPlaylist(name, listOf(item)) != null } }) {
                     show(T.playlists.created)
                     libraryRefresh.notifyPlaylistsChanged()
                 } else {
                     show(T.playlists.errorCreating, isError = true)
                 }
             }
-            is PickerResult.Existing -> if (attempt { client.addToPlaylist(picked.id, listOf(item)) }) {
+            is PickerResult.Existing -> if (loading(MenuPrompt.Busy(T.playlists.adding)) { attempt { client.addToPlaylist(picked.id, listOf(item)) } }) {
                 show(T.playlists.itemAdded)
                 libraryRefresh.notifyPlaylistsChanged()
                 addedToList(client.serverId, picked.id)
@@ -721,8 +731,9 @@ class MediaMenu(
 
     private suspend fun addToCollection(item: MediaItem, client: MediaBackend) {
         val libraryId = item.libraryId?.takeIf { it.isNotEmpty() }
-            ?: libraryOf(client, item)
-            ?: item.grandparentId?.let { client.fetchItemOrNull(it)?.libraryId?.takeIf { id -> id.isNotEmpty() } }
+            ?: loading(MenuPrompt.Busy(T.common.loading)) {
+                libraryOf(client, item) ?: item.grandparentId?.let { client.fetchItemOrNull(it)?.libraryId?.takeIf { id -> id.isNotEmpty() } }
+            }
             ?: return show(T.messages.unableToDetermineLibrarySection, isError = true)
         val picked = pick(T.collections.selectCollection, T.collections.searchCollections, T.libraries.noCollections) { start, size ->
             val page = client.fetchCollectionsPage(libraryId, start, size)
@@ -732,7 +743,10 @@ class MediaMenu(
             PickerResult.CreateNew -> {
                 val name = askName(T.common.createNew, T.collections.collectionName, T.collections.enterCollectionName) ?: return
                 var created: String? = null
-                if (attempt { client.createCollection(libraryId, name, listOf(item), item.kind).also { created = it } != null }) {
+                val made = loading(MenuPrompt.Busy(T.collections.creating)) {
+                    attempt { client.createCollection(libraryId, name, listOf(item), item.kind).also { created = it } != null }
+                }
+                if (made) {
                     show(T.collections.created)
                     libraryRefresh.notifyCollectionsChanged()
                     addedToList(client.serverId, created!!)
@@ -740,7 +754,7 @@ class MediaMenu(
                     show(T.collections.errorAddingToCollection, isError = true)
                 }
             }
-            is PickerResult.Existing -> if (attempt { client.addToCollection(picked.id, listOf(item)) }) {
+            is PickerResult.Existing -> if (loading(MenuPrompt.Busy(T.collections.adding)) { attempt { client.addToCollection(picked.id, listOf(item)) } }) {
                 show(T.collections.addedToCollection)
                 libraryRefresh.notifyCollectionsChanged()
                 addedToList(client.serverId, picked.id)
@@ -807,7 +821,7 @@ class MediaMenu(
         )
         if (ask<Boolean>(confirm) != true) return
         val deleted = try {
-            client.deleteMediaItem(item)
+            removals.remove(item, RemovedFrom.Server) { client.deleteMediaItem(item) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: MediaDeletionRefusedException) {

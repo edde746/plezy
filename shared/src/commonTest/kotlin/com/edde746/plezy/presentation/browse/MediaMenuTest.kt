@@ -59,6 +59,9 @@ import com.edde746.plezy.servers.LibraryRefreshType
 import com.edde746.plezy.servers.OfflineWatchProvider
 import com.edde746.plezy.servers.OfflineWatchSyncService
 import com.edde746.plezy.servers.RecordingTrackers
+import com.edde746.plezy.servers.RemovalEvent
+import com.edde746.plezy.servers.RemovalNotifier
+import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.ToggleOfflineMode
 import com.edde746.plezy.servers.WatchActions
 import com.edde746.plezy.servers.WatchStateNotifier
@@ -94,6 +97,7 @@ class MediaMenuTest {
     private var multipleProfiles = false
     private val deletions = DeletionNotifier()
     private val refresh = LibraryRefreshNotifier()
+    private val removals = RemovalNotifier()
     private val navigator = PlezyNavigator(Route.Home)
     private val plays = mutableListOf<PlayRequest.Item>()
     private val offlineMode = ToggleOfflineMode()
@@ -2020,6 +2024,7 @@ class MediaMenuTest {
             watchActions = WatchActions(clients, offlineMode, offlineWatch, notifier, trackers, backgroundScope),
             deletions = deletions,
             libraryRefresh = refresh,
+            removals = removals,
             addedToList = { server, list -> addedToLists += server to list },
             play = { plays += it },
             launchQueue = launchQueue,
@@ -2047,6 +2052,136 @@ class MediaMenuTest {
     }
 
     private fun ids(entries: List<MenuEntry>) = entries.map { it.id }
+
+    @Test
+    fun aDeleteTakesTheItemOutAsItGoesAndPutsItBackWithAMessageWhenTheServerRefuses() = runTest {
+        val server = jellyfin(permission = { true })
+        server.carried = true
+        val answer = CompletableDeferred<Boolean>()
+        server.deleteAnswer = { answer.await() }
+        val show = MediaItem("show-1", BackendKind.JELLYFIN, MediaKind.SHOW, title = "Heat", leafCount = 2, serverId = server.serverId.value)
+        val events = collect(removals)
+        val menu = menu()
+        menu.selectPeeked({ menu.open(show) }, DELETE_MEDIA)
+        advanceUntilIdle()
+        menu.confirm(true)
+        runCurrent()
+
+        assertEquals(listOf(RemovalEvent("show-1", server.serverId, emptyList(), RemovedFrom.Server, MediaKind.SHOW, leafCount = 2)), events)
+        assertNull(menu.message.value)
+        answer.complete(false)
+        advanceUntilIdle()
+        assertEquals(listOf(false, true), events.map { it.refused })
+        assertEquals(MenuMessage(T.mediaMenu.mediaFailedToDelete, isError = true), menu.message.value)
+    }
+
+    @Test
+    fun aCollectionDeleteTakesItOutAsItGoesAndKeepsItOutOnceTheServerTakesIt() = runTest {
+        val server = jellyfin(permission = { false })
+        admins += server.serverId
+        val answer = CompletableDeferred<Boolean>()
+        server.deleteCollectionAnswer = { answer.await() }
+        val collection = MediaItem("col-1", BackendKind.JELLYFIN, MediaKind.COLLECTION, title = "Heist", serverId = server.serverId.value)
+        val events = collect(removals)
+        val menu = menu()
+        menu.opened(collection)
+        menu.select(DELETE)
+        runCurrent()
+        menu.confirm(true)
+        runCurrent()
+
+        assertEquals(listOf(RemovedFrom.Server), events.map { it.from })
+        answer.complete(true)
+        advanceUntilIdle()
+        assertEquals(listOf(false), events.map { it.refused })
+        assertEquals(MenuMessage(T.collections.deleted), menu.message.value)
+    }
+
+    @Test
+    fun aRemovalFromACollectionTakesTheItemOutOfThatCollectionAsItGoes() = runTest {
+        val server = jellyfin(permission = { false })
+        admins += server.serverId
+        val answer = CompletableDeferred<Boolean>()
+        server.removeAnswer = { answer.await() }
+        val events = collect(removals)
+        val menu = menu()
+        menu.opened(movie(server), MenuPlace(collectionId = "c-1"))
+        menu.select(REMOVE_FROM_COLLECTION)
+        runCurrent()
+        menu.confirm(true)
+        runCurrent()
+
+        assertEquals(listOf(RemovedFrom.Collection("c-1")), events.map { it.from })
+        answer.complete(false)
+        advanceUntilIdle()
+        assertEquals(listOf(false, true), events.map { it.refused })
+        assertEquals(MenuMessage(T.collections.removeFromCollectionFailed, isError = true), menu.message.value)
+    }
+
+    @Test
+    fun aRemovalFromContinueWatchingTakesTheRowOutAsItGoesAndPutsItBackWhenTheServerRefuses() = runTest {
+        val server = plex()
+        val answer = CompletableDeferred<Unit>()
+        server.removeFromContinueWatchingHandler = {
+            answer.await()
+            throw IllegalStateException("refused")
+        }
+        val events = collect(removals)
+        val menu = menu()
+        menu.opened(episode, MenuPlace(continueWatching = true))
+        menu.select(REMOVE_FROM_CONTINUE_WATCHING)
+        runCurrent()
+
+        assertEquals(listOf(RemovedFrom.ContinueWatching), events.map { it.from })
+        assertNull(menu.message.value)
+        answer.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(false, true), events.map { it.refused })
+        assertTrue(menu.message.value!!.isError)
+    }
+
+    @Test
+    fun addingToAPlaylistShowsItsProgressUntilTheServerAnswers() = runTest {
+        val server = jellyfin(permission = { false })
+        server.playlists = listOf(MediaPlaylist("pl-1", BackendKind.JELLYFIN, "Favourites", "video", leafCount = 3))
+        val answer = CompletableDeferred<Boolean>()
+        server.addAnswer = { answer.await() }
+        val menu = menu()
+        menu.opened(movie(server))
+        menu.select(ADD_TO)
+        runCurrent()
+        assertIs<MenuPrompt.Picker>(menu.prompt.value).picker.pick("pl-1")
+        runCurrent()
+
+        assertEquals(MenuPrompt.Busy(T.playlists.adding), menu.prompt.value)
+        assertNull(menu.message.value)
+        answer.complete(false)
+        advanceUntilIdle()
+        assertNull(menu.prompt.value)
+        assertEquals(MenuMessage(T.playlists.errorAdding, isError = true), menu.message.value)
+    }
+
+    @Test
+    fun addingToACollectionShowsItsProgressUntilTheServerAnswers() = runTest {
+        val server = jellyfin(permission = { false })
+        admins += server.serverId
+        val answer = CompletableDeferred<Boolean>()
+        server.addAnswer = { answer.await() }
+        val menu = menu()
+        menu.opened(movie(server))
+        menu.select(ADD_TO)
+        runCurrent()
+        menu.choose(1)
+        runCurrent()
+        assertIs<MenuPrompt.Picker>(menu.prompt.value).picker.pick("col-1")
+        runCurrent()
+
+        assertEquals(MenuPrompt.Busy(T.collections.adding), menu.prompt.value)
+        answer.complete(true)
+        advanceUntilIdle()
+        assertNull(menu.prompt.value)
+        assertEquals(MenuMessage(T.collections.addedToCollection), menu.message.value)
+    }
 
     /**
      * A Plex server whose Allow media deletion switch was on as last read (as a client reads it on connecting) and
@@ -2079,6 +2214,13 @@ class MediaMenuTest {
         return events
     }
 
+    private fun TestScope.collect(notifier: RemovalNotifier): List<RemovalEvent> {
+        val events = mutableListOf<RemovalEvent>()
+        foreground().launch { notifier.events.collect { events += it } }
+        runCurrent()
+        return events
+    }
+
     /** A server with playlists, collections and deletions scripted, and the delete answer of [permission]. */
     class MenuBackend(id: String, backend: BackendKind, private val permission: (suspend () -> Boolean)? = null) :
         FakeMediaBackend(id, backend), MediaDeletionPermission {
@@ -2090,6 +2232,7 @@ class MediaMenuTest {
         val deleted = mutableListOf<String>()
         var removeAnswer: suspend () -> Boolean = { true }
         var deleteAnswer: suspend () -> Boolean = { true }
+        var addAnswer: suspend () -> Boolean = { true }
         var collections: List<MediaItem> = listOf(MediaItem("col-1", backend, MediaKind.COLLECTION, title = "Heist"))
         val collectionQueries = mutableListOf<String>()
         val addedToCollection = mutableListOf<Pair<String, String>>()
@@ -2119,7 +2262,7 @@ class MediaMenuTest {
 
         override suspend fun addToPlaylist(playlistId: String, items: List<MediaItem>): Boolean {
             items.forEach { added += playlistId to it.id }
-            return true
+            return addAnswer()
         }
 
         override suspend fun createPlaylist(title: String, items: List<MediaItem>): MediaPlaylist {
@@ -2145,7 +2288,7 @@ class MediaMenuTest {
 
         override suspend fun addToCollection(collectionId: String, items: List<MediaItem>): Boolean {
             items.forEach { addedToCollection += collectionId to it.id }
-            return true
+            return addAnswer()
         }
 
         override suspend fun removeFromCollection(collectionId: String, item: MediaItem): Boolean {

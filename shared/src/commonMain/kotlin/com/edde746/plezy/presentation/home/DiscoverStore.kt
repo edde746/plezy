@@ -23,6 +23,8 @@ import com.edde746.plezy.servers.OnDeckAggregationResult
 import com.edde746.plezy.servers.HubAggregationResult
 import com.edde746.plezy.servers.OnlineServers
 import com.edde746.plezy.servers.RefreshPacer
+import com.edde746.plezy.servers.RemovalEvent
+import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.servers.WatchStateNotifier
@@ -44,6 +46,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -136,6 +139,8 @@ class DiscoverStore(
     private val watchState: WatchStateStore? = null,
     private val timeSource: TimeSource = TimeSource.Monotonic,
     pacing: DiscoverPacing = DiscoverPacing(),
+    /** The removals the user makes ([RemovalNotifier]). */
+    removals: Flow<RemovalEvent> = emptyFlow(),
 ) {
     private val scope = parentScope.childScope()
     private val mutableState = MutableStateFlow(DiscoverState())
@@ -169,6 +174,9 @@ class DiscoverStore(
     private var hubsLoadedAt: TimeMark? = null
     // The next Continue Watching commit takes the fetch's order: the row is empty or Home shows anew ([onShown]).
     private var reorder = true
+
+    /** The removals under way whose rows left ([onRemoval]). */
+    private val removing = mutableSetOf<RemovalEvent>()
 
     private val fullyLoadedServerIds: Set<ServerId> get() = loadedOnDeckServerIds intersect loadedHubServerIds
 
@@ -207,6 +215,7 @@ class DiscoverStore(
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             libraryContent.events.collect { if (it.hasChanges && !closed) pacer.schedule() }
         }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { removals.collect(::onRemoval) }
     }
 
     /**
@@ -714,9 +723,15 @@ class DiscoverStore(
     private fun onDeletion(event: DeletionEvent) {
         // Home lists the servers' items: a deleted download leaves them in place.
         if (event.isDownloadOnly) return
-        // Scoped to the emitting server: Plex rating keys collide across servers.
+        dropDeleted(event.serverId, event.itemId)
+        if (event.origin == DeletionOrigin.LOCAL) refreshContinueWatching()
+    }
+
+    /** Drops [itemId] of [serverId] and what it held (a show's episodes) from every row; true when one showed it. */
+    private fun dropDeleted(serverId: ServerId, itemId: String): Boolean {
+        // Scoped to the server: Plex rating keys collide across servers.
         val affected = { item: MediaItem ->
-            item.serverId == event.serverId.value && (item.id == event.itemId || item.parentId == event.itemId || item.grandparentId == event.itemId)
+            item.serverId == serverId.value && (item.id == itemId || item.parentId == itemId || item.grandparentId == itemId)
         }
         keepCopies { !affected(it) }
         val remaining = onDeck.filterNot(affected)
@@ -730,16 +745,38 @@ class DiscoverStore(
             changed = true
         }
         if (changed) publish()
-        if (event.origin == DeletionOrigin.LOCAL) refreshContinueWatching()
+        return changed
     }
 
-    private fun evictFromOnDeck(matches: (MediaItem) -> Boolean) {
+    /**
+     * A removal under way leaves its rows at once, as its success will; a refused one has what showed it fetched again.
+     */
+    private fun onRemoval(event: RemovalEvent) {
+        if (closed) return
+        if (event.refused) {
+            if (!removing.remove(event.copy(refused = false))) return
+            // The servers' order, as before the row left: it comes back where it was.
+            reorder = true
+            if (event.from == RemovedFrom.ContinueWatching) refreshContinueWatching() else load()
+            return
+        }
+        val dropped = when (event.from) {
+            RemovedFrom.ContinueWatching -> evictFromOnDeck { it.serverId == event.serverId.value && it.id == event.itemId }
+            RemovedFrom.Server -> dropDeleted(event.serverId, event.itemId)
+            is RemovedFrom.Collection -> false
+        }
+        if (dropped) removing += event
+    }
+
+    /** True when a row left. */
+    private fun evictFromOnDeck(matches: (MediaItem) -> Boolean): Boolean {
         keepCopies { !matches(it) }
         val remaining = onDeck.filterNot(matches)
-        if (remaining.size == onDeck.size) return
+        if (remaining.size == onDeck.size) return false
         replaceOnDeck(remaining, hasMore)
         publish()
         syncShelf(onDeck)
+        return true
     }
 
     /**

@@ -1689,7 +1689,9 @@
     "removedFromCollection": "Removed from collection",
     "removeFromCollectionFailed": "Failed to remove from collection",
     "removeFromCollectionError": "Error removing from collection: ${error}",
-    "searchCollections": "Search collections…"
+    "searchCollections": "Search collections…",
+    "adding": "Adding to collection…",
+    "creating": "Creating collection…"
   },
   "playlists": {
     "title": "Playlists",
@@ -1717,7 +1719,9 @@
     "errorLoading": "Failed to load playlists",
     "errorAdding": "Failed to add to playlist",
     "errorReordering": "Failed to reorder playlist item",
-    "errorRemoving": "Failed to remove from playlist"
+    "errorRemoving": "Failed to remove from playlist",
+    "adding": "Adding to playlist…",
+    "creating": "Creating playlist…"
   },
   "music": {
     "goToAlbum": "Go to album",

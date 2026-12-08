@@ -26,6 +26,7 @@ import com.edde746.plezy.presentation.browse.MediaCardUi
 import com.edde746.plezy.presentation.browse.SortMenu
 import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.layout.CardShape
+import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.settings.LibraryPrefs
 import com.edde746.plezy.strings.T
@@ -172,6 +173,11 @@ class LibraryBrowseStore(
                 if (event.isDownloadOnly || event.serverId.value != library.serverId) return@collect
                 onDeleted(event.itemId, event.parentChain, event.leafCount)
             }
+        }
+        followRemovals { event ->
+            if (event.from != RemovedFrom.Server || pages.items.values.none { it.id == event.itemId || it.id in event.parentChain }) return@followRemovals false
+            onDeleted(event.itemId, event.parentChain, event.leafCount)
+            true
         }
         scope.launch {
             context.watchStates.collect { event ->

@@ -734,6 +734,7 @@ class AppSession(
             libraryEvents = servers.libraryContent.events,
             watchStates = servers.watchStates.events,
             deletions = servers.deletions.events,
+            removals = servers.removals.events,
             refreshes = servers.libraryRefresh.events,
             visible = navigator.covered(Route.Libraries).map { !it },
             navigate = navigator::navigate,
@@ -1144,6 +1145,7 @@ class AppSession(
             watchActions = servers.watchActions,
             deletions = servers.deletions,
             libraryRefresh = servers.libraryRefresh,
+            removals = servers.removals,
             addedToList = { serverId, listId -> downloads?.controller?.let { scope.launch { it.onAddedToList(serverId, listId) } } },
             play = ::play,
             launchQueue = { launch ->
@@ -1363,6 +1365,7 @@ class AppSession(
                     watchStates = servers.watchStates.events,
                     edited = metadata.edited,
                     clientOf = { item -> ServerId.tryParse(item.serverId)?.let(servers.store::client) },
+                    removals = servers.removals.events,
                 )
             }
         } else {
@@ -1378,6 +1381,7 @@ class AppSession(
                     scope,
                     watchStates = servers.watchStates.events,
                     edited = metadata.edited,
+                    removals = servers.removals.events,
                 )
             }
         }
@@ -1397,6 +1401,7 @@ class AppSession(
         onlineServerChanges = servers.store.onlineServersChanges,
         watchStates = servers.watchStates,
         deletions = servers.deletions,
+        removals = servers.removals.events,
         libraryContent = servers.libraryContent,
         profileId = profileId,
         isProfileBinding = { profiles.bindState.value.unsettled },
@@ -1787,6 +1792,7 @@ class AppSession(
         watchState = servers.watchState,
         watchEvents = servers.watchStates.events,
         deletions = servers.deletions.events,
+        removals = servers.removals.events,
         play = ::play,
         cardOptions = { cardOptions.value },
         tv = appearance.value.tv,
@@ -1841,6 +1847,7 @@ class AppSession(
                 servers.libraryRefresh.collectionsChanged,
                 scope,
                 offline = downloads?.let { DownloadsOfflineCollection(it.controller, servers.watchActions) { servers.offlineMode.isOffline.value } },
+                removals = servers.removals.events,
             )
         },
         CollectionStore::close,

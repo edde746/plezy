@@ -13,6 +13,8 @@ import com.edde746.plezy.plex.plexLibrarySectionIdFromString
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.ContinuationPage
 import com.edde746.plezy.servers.ContinuationPaginationCoordinator
+import com.edde746.plezy.servers.RemovalEvent
+import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.strings.T
@@ -72,6 +74,8 @@ class HubDetailStore(
     watchStates: Flow<WatchStateEvent> = emptyFlow(),
     edited: Flow<EditedItem> = emptyFlow(),
     private val clientOf: (MediaItem) -> MediaBackend? = { client },
+    /** The removals the user makes: an item being deleted, or being removed from Continue Watching (its View all). */
+    removals: Flow<RemovalEvent> = emptyFlow(),
 ) {
     private val scope = parentScope.childScope()
     private var items: List<MediaItem> = hub.items
@@ -94,6 +98,9 @@ class HubDetailStore(
         onStateChanged = ::publishPaging,
         onError = { Log.w(TAG, it) { "Loading the rest of ${hub.id} failed" } },
     )
+
+    /** The removals under way whose items left ([onRemoval]). */
+    private val removing = mutableSetOf<RemovalEvent>()
 
     init {
         if (hub.more) load()
@@ -118,6 +125,25 @@ class HubDetailStore(
                 items.firstOrNull { it.globalKey == key }?.let { refreshItem(it) }
             }
         }
+        scope.launch { removals.collect(::onRemoval) }
+    }
+
+    /** A removal under way takes its items out at once, as its success will; a refused one has them loaded again. */
+    private fun onRemoval(event: RemovalEvent) {
+        if (event.refused) {
+            if (removing.remove(event.copy(refused = false))) load()
+            return
+        }
+        val gone = { item: MediaItem ->
+            item.serverId == event.serverId.value && when (event.from) {
+                RemovedFrom.Server -> item.id == event.itemId || item.parentId == event.itemId || item.grandparentId == event.itemId
+                RemovedFrom.ContinueWatching -> loadItems != null && item.id == event.itemId
+                is RemovedFrom.Collection -> false
+            }
+        }
+        if (items.none(gone)) return
+        removing += event
+        replaceItems(items.filterNot(gone))
     }
 
     /** Fetches [source] again from its server and swaps it in; a failure keeps what shows. */

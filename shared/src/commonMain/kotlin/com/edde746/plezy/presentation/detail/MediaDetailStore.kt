@@ -50,6 +50,8 @@ import com.edde746.plezy.presentation.player.PlayerStates
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.ObservedRow
+import com.edde746.plezy.servers.RemovalEvent
+import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchActions
 import com.edde746.plezy.servers.WatchMarkOutcome
 import com.edde746.plezy.servers.WatchStateChangeType
@@ -126,6 +128,8 @@ class DetailDeps(
      * main thread. In place by default.
      */
     val requests: CoroutineContext = EmptyCoroutineContext,
+    /** The deletions the user makes, as they go: the screen or its rows leave at once and come back when refused. */
+    val removals: Flow<RemovalEvent> = emptyFlow(),
 )
 
 /** The download button of a detail screen: its look for an item, and what a press does. */
@@ -231,6 +235,9 @@ class MediaDetailStore(
     /** The action row's buttons have been known ([MediaDetailUiState.actionsReady]); a later season's load keeps it. */
     private var actionsArrived = false
     private var gone = false
+
+    /** The deletions under way that took this screen or its rows away ([onRemoval]). */
+    private val removing = mutableSetOf<RemovalEvent>()
     private var message: String? = null
     private val offlineSource: OfflineDetailSource? = deps.offline.takeIf { route.offline }
     private val offline: Boolean get() = offlineSource != null
@@ -297,6 +304,7 @@ class MediaDetailStore(
         if (source != null || client != null) {
             scope.launch { deps.watchEvents.collect(::onWatchEvent) }
             scope.launch { deps.deletions.collect(::onDeletion) }
+            scope.launch { deps.removals.collect(::onRemoval) }
             // Every row resolves against the session's watch state as it renders: a mark made anywhere shows at once.
             scope.launch { deps.watchState.changes.collect { if (item != null) render() } }
             scope.launch { deps.edited.collect(::onEdited) }
@@ -980,8 +988,9 @@ class MediaDetailStore(
      * its reports said (a short item turns watched wherever it stopped), and others may have changed these items
      * meanwhile: the rows read stand over the session's watch state of them that the server took
      * ([com.edde746.plezy.servers.WatchStateStore.recordObservations]).
+     * [whole]: the rows read replace the loaded ones, so a row a refused deletion took out comes back.
      */
-    private fun reload() {
+    private fun reload(whole: Boolean = false) {
         val client = client ?: return
         val shown = item ?: return
         if (offline) return
@@ -998,11 +1007,11 @@ class MediaDetailStore(
             }
             val freshPages = mutableListOf<FreshPages>()
             for ((key, pager) in pagers.toList()) {
-                if (pager.items.isEmpty()) continue
+                if (pager.items.isEmpty() && !whole) continue
                 val season = if (key == FLAT_KEY) null else seasons.firstOrNull { it.id == key } ?: continue
                 val generation = pager.generation
                 val rows = bestEffort("episodes of $key") {
-                    (0 until pager.items.size step AppendPager.PAGE_SIZE).flatMap { start -> fetchPage(client, season, start).items }
+                    (0 until maxOf(pager.items.size, 1) step AppendPager.PAGE_SIZE).flatMap { start -> fetchPage(client, season, start).items }
                 } ?: continue
                 freshPages += FreshPages(pager, generation, rows)
             }
@@ -1014,7 +1023,13 @@ class MediaDetailStore(
             for ((pager, generation, rows) in freshPages) {
                 if (pager.generation != generation) continue
                 val byId = rows.associateBy { it.id }
-                pager.items = pager.items.map { byId[it.id] ?: it }
+                if (whole) {
+                    pager.total += rows.size - pager.items.size
+                    pager.items = rows
+                    pager.load = if (rows.isEmpty()) SectionLoad.EMPTY else SectionLoad.CONTENT
+                } else {
+                    pager.items = pager.items.map { byId[it.id] ?: it }
+                }
             }
             if (onDeck == null) selectedKey()?.let(pagers::get)?.let { ensureFallbackOnDeck(it.items) }
             val read = listOfNotNull(freshItem, freshOnDeck) + freshSeasons.orEmpty() + freshPages.flatMap { it.rows }
@@ -1026,7 +1041,32 @@ class MediaDetailStore(
     private fun onDeletion(event: DeletionEvent) {
         if (event.serverId != route.serverId || gone) return
         if (event.isDownloadOnly && !offline) return
-        if (event.itemId == itemId || itemId in event.parentChain) {
+        dropDeleted(event.itemId, event.parentChain)
+    }
+
+    /**
+     * A deletion under way takes the screen (its item, or what holds it) or its rows away at once, as its success will;
+     * a refused one brings the screen back and has its rows read again.
+     */
+    private fun onRemoval(event: RemovalEvent) {
+        if (event.from != RemovedFrom.Server || event.serverId != route.serverId || offline) return
+        if (event.refused) {
+            if (!removing.remove(event.copy(refused = false))) return
+            gone = false
+            reload(whole = true)
+            return
+        }
+        if (gone) return
+        val shown = event.itemId == itemId || itemId in event.parentChain || seasons.any { it.id == event.itemId } ||
+            pagers.values.any { pager -> pager.items.any { it.id == event.itemId } }
+        if (!shown) return
+        removing += event
+        dropDeleted(event.itemId, event.parentChain)
+    }
+
+    /** Leaves for a deleted item or what holds it, or drops a deleted episode or season from the rows. */
+    private fun dropDeleted(deletedId: String, parentChain: List<String>) {
+        if (deletedId == itemId || itemId in parentChain) {
             gone = true
             trackProbe?.cancel()
             render()
@@ -1034,7 +1074,7 @@ class MediaDetailStore(
         }
         var changed = false
         for (pager in pagers.values) {
-            val kept = pager.items.filterNot { it.id == event.itemId }
+            val kept = pager.items.filterNot { it.id == deletedId }
             if (kept.size != pager.items.size) {
                 pager.items = kept
                 pager.total -= 1
@@ -1042,10 +1082,10 @@ class MediaDetailStore(
                 changed = true
             }
         }
-        val index = seasons.indexOfFirst { it.id == event.itemId }
+        val index = seasons.indexOfFirst { it.id == deletedId }
         if (index >= 0) {
             seasons = seasons.filterIndexed { i, _ -> i != index }
-            pagers.remove(event.itemId)
+            pagers.remove(deletedId)
             if (selectedSeason >= seasons.size) selectedSeason = (seasons.size - 1).coerceAtLeast(0)
             if (seasons.isEmpty()) seasonsLoad = SectionLoad.EMPTY
             changed = true

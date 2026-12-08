@@ -23,6 +23,7 @@ import com.edde746.plezy.servers.HiddenLibrariesStore
 import com.edde746.plezy.servers.LibrariesLoadState
 import com.edde746.plezy.servers.LibrariesStore
 import com.edde746.plezy.servers.LibraryRefreshType
+import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.LibraryPrefs
@@ -131,6 +132,7 @@ class LibrariesScreenStore(
     private val libraryEvents: Flow<LibraryChangeEvent>,
     private val watchStates: Flow<WatchStateEvent>,
     private val deletions: Flow<DeletionEvent>,
+    private val removals: Flow<RemovalEvent>,
     private val refreshes: Flow<LibraryRefreshType>,
     visible: Flow<Boolean>,
     private val navigate: (Route) -> Unit,
@@ -296,6 +298,7 @@ class LibrariesScreenStore(
             libraryEvents = libraryEvents,
             watchStates = watchStates,
             deletions = deletions,
+            removals = removals,
             refreshes = refreshes,
             cardOptions = { cardOptions.value },
             visible = { screenVisible },

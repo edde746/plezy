@@ -3,6 +3,7 @@ package com.edde746.plezy.servers
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.MediaPlaylist
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.buildGlobalKey
 import kotlinx.coroutines.channels.Channel
@@ -134,6 +135,76 @@ class DeletionNotifier {
 
     private companion object {
         const val TAG = "DeletionNotifier"
+    }
+}
+
+/** What a removal takes an item out of. */
+sealed interface RemovedFrom {
+    /** Its server: every list, with what it held (a show's seasons and episodes). */
+    data object Server : RemovedFrom
+
+    /** Continue Watching's rows. */
+    data object ContinueWatching : RemovedFrom
+
+    /** The items of the collection [collectionId]. */
+    data class Collection(val collectionId: String) : RemovedFrom
+}
+
+/**
+ * A removal the user asked a server for, as it goes ([RemovalNotifier.remove]): as it starts ([refused] false) the
+ * screens listing the item leave it out of [from] at once, as if it were done; when the server refuses ([refused] true)
+ * they fetch what they list again, which brings it back. Its success is the change it always was (a [DeletionEvent], a
+ * Continue Watching removal, a collections refresh), which they already follow. [leafCount] is the episodes it holds.
+ */
+data class RemovalEvent(
+    override val itemId: String,
+    override val serverId: ServerId,
+    override val parentChain: List<String>,
+    val from: RemovedFrom,
+    val kind: MediaKind,
+    val leafCount: Int = 1,
+    val refused: Boolean = false,
+) : HierarchicalEvent
+
+/** The app's removals under way. */
+class RemovalNotifier {
+    private val _events = eventFlow<RemovalEvent>()
+    val events: SharedFlow<RemovalEvent> = _events.asSharedFlow()
+
+    /**
+     * Runs [write], which removes [item] from [from]: the screens leave it out as it starts and fetch it back when
+     * [write] answers false or throws (rethrown). An item without a server only runs [write].
+     */
+    suspend fun remove(item: MediaItem, from: RemovedFrom, write: suspend () -> Boolean): Boolean {
+        val serverId = serverIdForEvent(item, TAG, "removal") ?: return write()
+        return remove(RemovalEvent(item.id, serverId, item.parentChain, from, item.kind, item.leafCount ?: 1), write)
+    }
+
+    /** Runs [write], which deletes [playlist], as [remove] runs an item's removal. */
+    suspend fun remove(playlist: MediaPlaylist, write: suspend () -> Boolean): Boolean {
+        val serverId = ServerId.tryParse(playlist.serverId) ?: return write()
+        return remove(RemovalEvent(playlist.id, serverId, emptyList(), RemovedFrom.Server, MediaKind.PLAYLIST), write)
+    }
+
+    private suspend fun remove(event: RemovalEvent, write: suspend () -> Boolean): Boolean {
+        notify(event)
+        val done = try {
+            write()
+        } catch (e: Throwable) {
+            notify(event.copy(refused = true))
+            throw e
+        }
+        if (!done) notify(event.copy(refused = true))
+        return done
+    }
+
+    private fun notify(event: RemovalEvent) {
+        Log.d(TAG) { "${if (event.refused) "refused" else "removing"} ${event.globalKey} from ${event.from}" }
+        _events.tryEmit(event)
+    }
+
+    private companion object {
+        const val TAG = "RemovalNotifier"
     }
 }
 

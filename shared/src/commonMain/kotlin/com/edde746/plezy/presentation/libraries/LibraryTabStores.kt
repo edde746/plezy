@@ -28,6 +28,8 @@ import com.edde746.plezy.servers.DeletionOrigin
 import com.edde746.plezy.servers.LibrariesStore
 import com.edde746.plezy.servers.LibraryRefreshType
 import com.edde746.plezy.servers.RefreshPacer
+import com.edde746.plezy.servers.RemovalEvent
+import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.strings.T
@@ -60,6 +62,8 @@ class LibraryTabContext(
     val libraryEvents: Flow<LibraryChangeEvent>,
     val watchStates: Flow<WatchStateEvent> = emptyFlow(),
     val deletions: Flow<DeletionEvent> = emptyFlow(),
+    /** The removals the user makes, as they go: taken out at once, fetched back when refused. */
+    val removals: Flow<RemovalEvent> = emptyFlow(),
     /** Playlists or collections changed in the app: those tabs load again. */
     val refreshes: Flow<LibraryRefreshType> = emptyFlow(),
     val cardOptions: () -> CardOptions = { CardOptions() },
@@ -115,6 +119,26 @@ abstract class LibraryTabStore internal constructor(protected val context: Libra
         scope.launch {
             context.libraryEvents.collect { event ->
                 if (event.hasChanges && context.libraries.eventTargetsLibrary(event, library) && liveVisible) pacer.schedule()
+            }
+        }
+    }
+
+    /** The removals under way whose items this tab took out ([followRemovals]). */
+    private val removing = mutableSetOf<RemovalEvent>()
+
+    /**
+     * Follows the removals the user makes on the library's server: [drop] takes an item out as its removal starts, true
+     * when the tab showed it; a refused one has the tab fetch again in place ([liveRefresh]).
+     */
+    protected fun followRemovals(drop: (RemovalEvent) -> Boolean) {
+        scope.launch {
+            context.removals.collect { event ->
+                if (event.serverId.value != library.serverId) return@collect
+                if (!event.refused) {
+                    if (drop(event)) removing += event
+                } else if (removing.remove(event.copy(refused = false))) {
+                    liveRefresh()
+                }
             }
         }
     }
@@ -276,11 +300,22 @@ class LibraryRecommendedStore(context: LibraryTabContext, parentScope: Coroutine
                 }
             }
         }
+        followRemovals { event ->
+            val gone = event.itemId
+            when (event.from) {
+                RemovedFrom.Server -> dropFromHubs({ true }) { it.id == gone || it.parentId == gone || it.grandparentId == gone }
+                RemovedFrom.ContinueWatching -> dropFromHubs({ it.isContinueWatchingHub }) { it.id == gone }
+                is RemovedFrom.Collection -> false
+            }
+        }
     }
 
-    private fun dropFromHubs(hubMatches: (MediaHub) -> Boolean, itemMatches: (MediaItem) -> Boolean) {
+    /** True when an item left. */
+    private fun dropFromHubs(hubMatches: (MediaHub) -> Boolean, itemMatches: (MediaItem) -> Boolean): Boolean {
         val kept = raw.map { hub -> if (hubMatches(hub)) hub.copy(items = hub.items.filterNot(itemMatches)) else hub }.filter { it.items.isNotEmpty() }
-        if (kept != raw) replaceRaw(kept)
+        if (kept == raw) return false
+        replaceRaw(kept)
+        return true
     }
 
     override suspend fun fetch(client: MediaBackend): List<MediaHub> {
@@ -375,7 +410,14 @@ abstract class LibraryPagedTabStore<R> internal constructor(
     private val madeCards = PagedCards<R>()
 
     init {
-        scope.launch { context.refreshes.collect { if (it == refreshType) reload() } }
+        // In place: what changed (a list made, added to or deleted here) swaps in without the grid emptying first.
+        scope.launch { context.refreshes.collect { if (it == refreshType) liveRefresh() } }
+        followRemovals { event ->
+            val index = pages.items.entries.firstOrNull { (_, item) -> idOf(item) == event.globalKey }?.key
+            if (event.from != RemovedFrom.Server || index == null) return@followRemovals false
+            pages.removeAndShift(index)
+            true
+        }
     }
 
     protected abstract suspend fun fetchPage(client: MediaBackend, start: Int, size: Int): LibraryPage<R>

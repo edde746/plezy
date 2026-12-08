@@ -101,7 +101,8 @@ class CollectionStoreTest {
         gates[0] = CompletableDeferred()
         changes.tryEmit(Unit)
         runCurrent()
-        assertEquals(SectionLoad.LOADING, store.state.value.grid.load)
+        // The grid stays as it was while the changed collection loads again.
+        assertEquals(SectionLoad.CONTENT, store.state.value.grid.load)
         assertTrue(store.state.value.settled)
     }
 
