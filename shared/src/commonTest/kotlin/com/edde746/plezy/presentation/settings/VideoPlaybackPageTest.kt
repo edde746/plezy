@@ -46,12 +46,12 @@ class VideoPlaybackPageTest {
         fixture.store { set(AppSettings.musicQualityPreset, AudioQualityPreset.MEDIUM) }
         val page = fixture.page(SettingsPageId.VIDEO_PLAYBACK)
         runCurrent()
-        assertEquals("192 kbps", page.rowOf<SettingChoiceRow>(Pb.MUSIC_QUALITY).valueLabel)
+        assertEquals("192 kb/s", page.rowOf<SettingChoiceRow>(Pb.MUSIC_QUALITY).valueLabel)
 
         page.store.choose(Pb.MUSIC_QUALITY, AudioQualityPreset.LOW.name)
         runCurrent()
         assertEquals(AudioQualityPreset.LOW, fixture.data.deviceSettings.value(AppSettings.musicQualityPreset))
-        assertEquals("128 kbps", page.rowOf<SettingChoiceRow>(Pb.MUSIC_QUALITY).valueLabel)
+        assertEquals("128 kb/s", page.rowOf<SettingChoiceRow>(Pb.MUSIC_QUALITY).valueLabel)
     }
 
     /** The remember rows share one caption, their group's footer, instead of each repeating it. */

@@ -60,10 +60,24 @@ class DurationTextTest {
     }
 
     @Test
-    fun `other languages write their own units or english`() {
+    fun `other languages write their own units`() {
         assertEquals("1 Std 5 Min", formatDurationTextual(65.minutes, "de"))
         assertEquals("2 нед 1 д", formatDurationTextual(15.days, "ru"))
         assertEquals("1 týd 2 d", formatDurationTextual(9.days, "cs"))
-        assertEquals("1 h 5 min", formatDurationTextual(65.minutes, "da"), "a language without units of its own writes English")
+        assertEquals("1 t 5 min", formatDurationTextual(65.minutes, "da"))
+    }
+
+    @Test
+    fun `cyrillic languages write cyrillic units`() {
+        assertEquals("1 ч 24 мин", formatDurationTextual(84.minutes, "bg"))
+        assertEquals("1 сағ 24 мин", formatDurationTextual(84.minutes, "kk"))
+        assertEquals("1 ч 24 мин", formatDurationTextual(84.minutes, "ru"))
+        assertEquals("30 с", formatDurationTextual(30.seconds, "ru"))
+    }
+
+    @Test
+    fun `turkish hours and seconds differ`() {
+        assertEquals("1 sa 5 dk", formatDurationTextual(65.minutes, "tr"))
+        assertEquals("30 sn", formatDurationTextual(30.seconds, "tr"))
     }
 }

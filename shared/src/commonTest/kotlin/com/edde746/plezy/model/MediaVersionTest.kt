@@ -93,19 +93,19 @@ class MediaVersionTest {
     @Test
     fun displayLabelJoinsTechnicalPartsAndPrefixesTheName() {
         val tech = MediaVersion(id = "", videoResolution = "1080", videoCodec = "hevc", container = "mkv", bitrate = 8500)
-        assertEquals("1080p HEVC MKV (8.5 Mbps)", tech.displayLabel)
+        assertEquals("1080p HEVC MKV (8.5 Mb/s)", tech.displayLabel)
         assertEquals("720p H.264", MediaVersion(id = "", height = 720, videoCodec = "h264").displayLabel)
-        assertEquals("Director's Cut · 1080p HEVC MKV (8.5 Mbps)", tech.copy(name = "Director's Cut").displayLabel)
+        assertEquals("Director's Cut · 1080p HEVC MKV (8.5 Mb/s)", tech.copy(name = "Director's Cut").displayLabel)
         assertEquals("Director's Cut", MediaVersion(id = "", name = "Director's Cut").displayLabel)
     }
 
     @Test
     fun displayLabelSaysTheResolutionOnceWhereTheNameDoes() {
         val tech = MediaVersion(id = "", videoResolution = "720", videoCodec = "h264", container = "mp4", bitrate = 1200)
-        assertEquals("720p · H.264 MP4 (1.2 Mbps)", tech.copy(name = "720p").displayLabel)
-        assertEquals("720p Remux · H.264 MP4 (1.2 Mbps)", tech.copy(name = "720p Remux").displayLabel)
+        assertEquals("720p · H.264 MP4 (1.2 Mb/s)", tech.copy(name = "720p").displayLabel)
+        assertEquals("720p Remux · H.264 MP4 (1.2 Mb/s)", tech.copy(name = "720p Remux").displayLabel)
         assertEquals("720p", MediaVersion(id = "", height = 720, name = "720p").displayLabel)
-        assertEquals("Theatrical · 720p H.264 MP4 (1.2 Mbps)", tech.copy(name = "Theatrical").displayLabel)
+        assertEquals("Theatrical · 720p H.264 MP4 (1.2 Mb/s)", tech.copy(name = "Theatrical").displayLabel)
     }
 
     @Test

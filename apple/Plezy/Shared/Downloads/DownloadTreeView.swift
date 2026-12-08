@@ -153,7 +153,7 @@ private struct DownloadTreeRowView: View {
                 .progressViewStyle(.linear)
                 .tint(Palette.primary)
             if let progress = node.downloadProgress {
-                Text("\(String(format: "%.1f", node.progress * 100))% - \(progress.speedFormatted)")
+                Text(progress.progressLine)
                     .font(.footnote)
                     .mutedForeground()
             }

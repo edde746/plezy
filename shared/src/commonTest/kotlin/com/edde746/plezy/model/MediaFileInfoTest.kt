@@ -1,5 +1,6 @@
 package com.edde746.plezy.model
 
+import com.edde746.plezy.strings.T
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -60,11 +61,21 @@ class MediaFileInfoTest {
     }
 
     @Test
-    fun formatsDurations() {
-        assertEquals("1h 23m 45s", formatMediaDuration(5025000))
-        assertEquals("23m 45s", formatMediaDuration(1425000))
-        assertEquals("45s", formatMediaDuration(45000))
-        assertNull(formatMediaDuration(null))
+    fun unitsAndDecimalsReadInTheInterfaceLanguage() {
+        try {
+            T.locale = "de"
+            assertEquals("44,1 kHz", stream(sampleRate = 44100).sampleRateFormatted)
+            assertEquals("23,976 fps", stream(frameRate = 23.976).frameRateFormatted)
+            val audio = MediaStreamDetails(kind = MediaStreamKind.AUDIO, ordinal = 1, bitDepth = 24, bitrateKbps = 8500)
+            assertEquals("24 Bit", audio.bitDepthFormatted)
+            assertEquals("8,5 Mb/s", audio.bitrateFormatted)
+            assertEquals("1 Std 24 Min", MediaFileVersion(durationMs = 5025000).durationFormatted)
+            T.locale = "ru"
+            assertEquals("44,1 кГц", stream(sampleRate = 44100).sampleRateFormatted)
+            assertEquals("1 ч 24 мин", MediaFileVersion(durationMs = 5025000).durationFormatted)
+        } finally {
+            T.locale = "en"
+        }
     }
 
     @Test
@@ -94,7 +105,7 @@ class MediaFileInfoTest {
         assertEquals(1536L * 1024 * 1024, version.totalFileSize)
         assertEquals("1.5 GB", version.totalFileSizeFormatted)
         assertNull(MediaFileVersion(parts = listOf(MediaFilePart())).totalFileSizeFormatted)
-        assertEquals("1h 23m 45s", MediaFileVersion(durationMs = 5025000).durationFormatted)
+        assertEquals("1 h 24 min", MediaFileVersion(durationMs = 5025000).durationFormatted)
     }
 
     @Test

@@ -340,6 +340,7 @@ private struct TaskRow: View {
     let cancelling: Bool
     let unit: CGFloat
     let onCancel: () -> Void
+    @Environment(\.locale) private var locale
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -356,7 +357,7 @@ private struct TaskRow: View {
                 }
                 .frame(height: 4 * unit)
                 .padding(.top, 4 * unit)
-                .accessibilityValue("\(task.progress) %")
+                .accessibilityValue((Double(task.progress) / 100).formatted(.percent.locale(locale)))
             }
             .foregroundStyle(Palette.onBackground)
             .frame(maxWidth: .infinity, alignment: .leading)
