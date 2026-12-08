@@ -6,7 +6,6 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
-import com.edde746.plezy.model.isWatchedProgress
 import com.edde746.plezy.servers.EndpointNetworkClass
 import com.edde746.plezy.servers.PlexProfileScopeId
 import com.edde746.plezy.servers.RacedEndpoint
@@ -418,10 +417,9 @@ class PlexProfileUpdateTest {
         // The preferences load on the app's thread, after the connect.
         runCurrent()
 
-        assertEquals(0.95, client.watchedThreshold)
         assertEquals(listOf(95), recorded)
-        assertFalse(isWatchedProgress(92_000, 100_000, client.watchedThreshold))
-        assertTrue(isWatchedProgress(95_000, 100_000, client.watchedThreshold))
+        assertFalse(client.watchedRule("7").isWatched(92_000, 100_000))
+        assertTrue(client.watchedRule("7").isWatched(95_000, 100_000))
         client.close()
     }
 
@@ -434,7 +432,6 @@ class PlexProfileUpdateTest {
         ).createClient(lanServer, RacedEndpoint("http://127.0.0.1:32400", transcoderVideo = true), emptyList(), "client-1", scope("p"), RecordingPlexClientEvents()) as PlexClient
         runCurrent()
 
-        assertEquals(0.9, client.watchedThreshold)
         assertTrue(recorded.isEmpty())
         client.close()
     }

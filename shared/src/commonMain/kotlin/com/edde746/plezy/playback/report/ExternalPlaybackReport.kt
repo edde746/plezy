@@ -5,7 +5,6 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaPartTimeline
 import com.edde746.plezy.model.ServerId
-import com.edde746.plezy.model.isWatchedProgress
 import com.edde746.plezy.playback.players.ExternalPlaybackResult
 import com.edde746.plezy.servers.TrackerWatchMarks
 import com.edde746.plezy.servers.WatchStateNotifier
@@ -26,9 +25,9 @@ private const val TAG = "ExternalPlaybackReport"
  * stacked across files) the file's position is placed on the item (its start plus the position; a completion is the
  * file's end) against the item's duration; else the duration is the player's, else the item's. The position is
  * clamped to the duration. Then a started report (DirectPlay; a failure is logged and the stop goes on) and a stopped
- * one; with a known duration a progress event, and past [MediaBackend.watchedThreshold] the watched mark
- * ([markWatchedFromPlaybackStop]) and the [trackers]' (in [scope]). [isLaunchCurrent] false (a newer launch replaced
- * this one) stops it between steps.
+ * one; with a known duration a progress event, and where the server's [MediaBackend.watchedRule] counts it watched
+ * the watched mark ([markWatchedFromPlaybackStop]) and the [trackers]' (in [scope]). [isLaunchCurrent] false (a newer
+ * launch replaced this one) stops it between steps.
  */
 suspend fun reportExternalPlayback(
     result: ExternalPlaybackResult,
@@ -103,17 +102,17 @@ suspend fun reportExternalPlayback(
     if (!isLaunchCurrent()) return
     if (duration == null) return
 
+    val watched = backend.watchedRule(item.id).isWatched(position.inWholeMilliseconds, duration.inWholeMilliseconds)
     notifier.notifyProgress(
         item = item,
         viewOffset = position.inWholeMilliseconds,
-        duration = duration.inWholeMilliseconds,
+        isNowWatched = watched,
         cacheServerId = backend.cacheServerId,
-        watchedThreshold = backend.watchedThreshold,
         // MediaBrowser keeps a stopped position only for a session its start opened; Plex keeps every report's.
         serverAcknowledged = !item.backend.usesMediaBrowserApi || started,
     )
 
-    if (!isWatchedProgress(position.inWholeMilliseconds, duration.inWholeMilliseconds, backend.watchedThreshold)) return
+    if (!watched) return
     try {
         // A backend that marks on the stopped report gets only the local event: an explicit mark double-scrobbles.
         backend.markWatchedFromPlaybackStop(item, notifier)

@@ -35,6 +35,7 @@ import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.model.MediaSubtitleTrack
 import com.edde746.plezy.model.MediaVersion
 import com.edde746.plezy.model.PlaybackExtras
+import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.model.findSourceAudioTrackForIntent
 import com.edde746.plezy.model.findSourceTrackForIntent
 import com.edde746.plezy.net.UriComponent
@@ -702,6 +703,18 @@ private suspend fun PlexClient.fetchSharedMetadataRow(ratingKey: String, context
         parseResponse = { it.data as? JsonObject },
     )
     return data.firstMetadata()
+}
+
+/**
+ * The server's played rule for [itemId]: its threshold and played-at behaviour as `/:/prefs` last said, with the
+ * item's credits markers from its cached metadata (the playback's own read, markers included) when the behaviour reads
+ * them. An item without cached markers gets the threshold alone, as the server does for one without markers.
+ */
+internal suspend fun PlexClient.watchedRuleImpl(itemId: String): WatchedRule {
+    val rule = WatchedRule.Plex(watchedThresholdPercent, watchedPlayedAt)
+    if (rule.playedAt == WatchedRule.Plex.PlayedAt.THRESHOLD) return rule
+    val metadata = cache.store.get(cacheServerId, "/library/metadata/$itemId").firstMetadata()
+    return rule.copy(credits = plexCreditsMarkers(metadata))
 }
 
 internal suspend fun PlexClient.fetchPlaybackExtrasFromCacheOnlyImpl(

@@ -8,8 +8,8 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.model.buildGlobalKey
-import com.edde746.plezy.model.isWatchedProgress
 import com.edde746.plezy.model.parseGlobalKey
 import com.edde746.plezy.strings.T
 import kotlin.coroutines.cancellation.CancellationException
@@ -33,7 +33,7 @@ import kotlinx.coroutines.sync.withLock
 
 /** Where the offline sync reads a server's watched threshold when its client can't answer it. */
 interface WatchedThresholdSource {
-    /** Whether [client]'s [MediaBackend.watchedThreshold] is the server's own setting (Plex: once `/:/prefs` loaded). */
+    /** Whether [client]'s [MediaBackend.watchedRule] reads the server's own settings (Plex: once `/:/prefs` loaded). */
     fun reportsServerThreshold(client: MediaBackend): Boolean
 
     /** The percent the last successful Plex prefs fetch stored for [serverId] (`watched_threshold_<serverId>`); null when never. */
@@ -125,19 +125,13 @@ class OfflineWatchSyncService(
     }
 
     /**
-     * A threshold for [serverId]: a Plex client's loaded server setting, a MediaBrowser client's fixed one, else the
-     * stored Plex setting, else 90%.
+     * The watched rule of [itemId] on [serverId]: its client's when that reads the server's own (a MediaBrowser client,
+     * a Plex client whose prefs loaded), else Plex's threshold as last stored for the server, else 90 %.
      */
-    fun getWatchedThreshold(serverId: ServerId): Double {
+    suspend fun watchedRule(serverId: ServerId, itemId: String): WatchedRule {
         val client = clients.client(serverId)
-        if (client != null && (client.backend.usesMediaBrowserApi || thresholds.reportsServerThreshold(client))) return client.watchedThreshold
-        return (thresholds.cachedPercent(serverId) ?: DEFAULT_WATCHED_THRESHOLD_PERCENT) / 100.0
-    }
-
-    /** Whether [viewOffsetMs] of [durationMs] counts as watched on [serverId] (90% without one). */
-    fun isWatchedByProgress(viewOffsetMs: Long, durationMs: Long, serverId: ServerId? = null): Boolean {
-        val threshold = serverId?.let(::getWatchedThreshold) ?: (DEFAULT_WATCHED_THRESHOLD_PERCENT / 100.0)
-        return isWatchedProgress(viewOffsetMs, durationMs, threshold)
+        if (client != null && (client.backend.usesMediaBrowserApi || thresholds.reportsServerThreshold(client))) return client.watchedRule(itemId)
+        return WatchedRule.Plex(thresholdPercent = thresholds.cachedPercent(serverId) ?: DEFAULT_WATCHED_THRESHOLD_PERCENT)
     }
 
     /**
@@ -164,7 +158,7 @@ class OfflineWatchSyncService(
     }
 
     suspend fun queueProgressUpdate(serverId: ServerId, itemId: String, viewOffsetMs: Long, durationMs: Long?): QueuedOfflineWatchAction {
-        val shouldMarkWatched = durationMs != null && isWatchedByProgress(viewOffsetMs, durationMs, serverId)
+        val shouldMarkWatched = durationMs != null && watchedRule(serverId, itemId).isWatched(viewOffsetMs, durationMs)
         val clientScopeId = clientScopeIdForItem(serverId, itemId)
         val profileId = activeProfileId
         val queued = queue.upsertProgress(profileId, serverId, clientScopeId, itemId, viewOffsetMs, durationMs, shouldMarkWatched)
@@ -354,12 +348,13 @@ class OfflineWatchSyncService(
 
     /**
      * Writes one action through [client]; whether the server persisted it. Marks fetch the item first (best effort)
-     * so trackers get ids, parents and library. Progress replays a stopped report at the queued position (the duration
-     * when completed) stamped as an offline replay; MediaBrowser drops a stop for a session never opened, so there the
-     * started report must succeed. A completed replay marks watched explicitly only where the stop report doesn't.
-     * Stops before any further write once [pass]'s profile is no longer active (the answer then means nothing).
+     * so trackers get ids, parents and library. MediaBrowser progress is [replayMediaBrowserProgress]'s. Plex progress
+     * replays a stopped report at the queued position (the duration when completed) stamped as an offline replay, and
+     * a completed replay marks watched explicitly only where the stop report doesn't. Stops before any further write
+     * once [pass]'s profile is no longer active (the answer then means nothing).
      */
     private suspend fun syncAction(client: MediaBackend, action: OfflineWatchAction, pass: Replay): Boolean {
+        if (action.type == OfflineWatchActionType.PROGRESS && client.backend.usesMediaBrowserApi) return replayMediaBrowserProgress(client, action, pass)
         val needsRichItem = action.type != OfflineWatchActionType.PROGRESS || action.shouldMarkWatched
         val fetched = if (needsRichItem) {
             try {
@@ -392,12 +387,9 @@ class OfflineWatchSyncService(
                 if (offset != null) {
                     val duration = action.durationMs?.milliseconds
                     val position = if (action.shouldMarkWatched && duration != null) duration else offset.milliseconds
-                    val requiresOpenSession = client.backend.usesMediaBrowserApi
-                    var started = !requiresOpenSession
-                    if (!action.shouldMarkWatched || requiresOpenSession) {
+                    if (!action.shouldMarkWatched) {
                         try {
                             client.reportPlaybackStarted(itemId = action.itemId, position = position, duration = duration)
-                            started = true
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -414,7 +406,7 @@ class OfflineWatchSyncService(
                         duration = duration,
                         report = PlaybackReportMetadata.offlineReplay(recordedAt = Instant.fromEpochMilliseconds(action.updatedAt)),
                     )
-                    persisted = started
+                    persisted = true
                 }
                 if (action.shouldMarkWatched) {
                     if (!pass.isCurrent()) return false
@@ -427,6 +419,30 @@ class OfflineWatchSyncService(
                 return persisted
             }
         }
+    }
+
+    /**
+     * MediaBrowser progress, written as the user data a playback left at the queued position gets under the server's
+     * resume rules ([WatchedRule.MediaBrowser]), last played when it was recorded. A playback session would count a
+     * play, stamp it now and announce it as started. Played when the server's rule or the queued completion says so;
+     * otherwise the item keeps the played flag it has, so its fetch must succeed (Emby resets a flag left out).
+     */
+    private suspend fun replayMediaBrowserProgress(client: MediaBackend, action: OfflineWatchAction, pass: Replay): Boolean {
+        val offset = action.viewOffsetMs
+        val duration = action.durationMs
+        val rule = client.watchedRule(action.itemId) as WatchedRule.MediaBrowser
+        val watched = action.shouldMarkWatched || (offset != null && duration != null && rule.isWatched(offset, duration))
+        if (offset == null && !watched) return false
+        val item = client.fetchItem(action.itemId) ?: throw IllegalStateException("${action.itemId} is gone from its server")
+        if (!pass.isCurrent()) return false
+        val position = when {
+            watched || offset == null -> 0L
+            duration != null -> rule.resumePositionMs(offset, duration)
+            else -> offset
+        }
+        client.writePlayState(item, position.milliseconds, played = watched || item.isWatched, lastPlayedAt = Instant.fromEpochMilliseconds(action.updatedAt))
+        if (watched && pass.isCurrent()) pass.marks.mark(item, client, watched = true)
+        return true
     }
 
     /**

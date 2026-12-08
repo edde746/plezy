@@ -23,7 +23,7 @@ data class TrackedPosition(val positionMillis: Long, val durationMillis: Long, v
 interface TrackedPlayback {
     /**
      * [item] (a movie or an episode of [backend]'s) opened at [at] (the server's resume offset and the duration),
-     * [playing] or paused. It counts as watched past [MediaBackend.watchedThreshold] of its duration. A [live] item
+     * [playing] or paused. It counts as watched where [MediaBackend.watchedRule] says. A [live] item
      * is never reported.
      */
     fun onVideoStarted(item: MediaItem, backend: MediaBackend, at: TrackedPosition, playing: Boolean, live: Boolean)

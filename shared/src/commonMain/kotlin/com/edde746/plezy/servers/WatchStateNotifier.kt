@@ -3,7 +3,6 @@ package com.edde746.plezy.servers
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.ServerId
-import com.edde746.plezy.model.isWatchedProgress
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.jvm.JvmInline
@@ -153,15 +152,14 @@ class WatchStateNotifier {
     }
 
     /**
-     * A progress event; it counts as watched past [watchedThreshold] (pass the server's
-     * [com.edde746.plezy.backend.MediaBackend.watchedThreshold]). Returns the patch id as [notifyWatched] does.
+     * A progress event at [viewOffset]; [isNowWatched] when the item's server counts it as watched
+     * ([com.edde746.plezy.backend.MediaBackend.watchedRule]). Returns the patch id as [notifyWatched] does.
      */
     fun notifyProgress(
         item: MediaItem,
         viewOffset: Long,
-        duration: Long,
+        isNowWatched: Boolean,
         cacheServerId: String? = null,
-        watchedThreshold: Double = 0.9,
         serverAcknowledged: Boolean = false,
         patchId: WatchPatchId? = null,
     ): WatchPatchId? {
@@ -175,7 +173,7 @@ class WatchStateNotifier {
                 parentChain = item.parentChain,
                 cacheServerId = cacheServerId,
                 viewOffset = viewOffset,
-                isNowWatched = isWatchedProgress(viewOffset, duration, watchedThreshold),
+                isNowWatched = isNowWatched,
                 librarySectionId = item.libraryId,
                 serverAcknowledged = serverAcknowledged,
                 patchId = id,

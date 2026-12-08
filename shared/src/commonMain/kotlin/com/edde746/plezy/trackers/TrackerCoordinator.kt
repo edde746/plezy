@@ -9,6 +9,7 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.SpecialsOrdering
+import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.model.collectEpisodes
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.TrackerWatchMarks
@@ -36,8 +37,8 @@ import kotlin.time.TimeSource
  * - **Playback** ([observer]): start, pause, resume, a seek (a position jump of more than 5 s) and stop reach the
  *   [RealtimeScrobble] trackers (Trakt, Simkl, MDBList) pinned when the playback started, as live reports with the
  *   measured progress, within each service's [ScrobblePolicy] and a 1 s debounce of duplicate states. A pause or stop
- *   with no start behind it isn't sent. Once the position reaches the media server's own watched threshold
- *   ([MediaBackend.watchedThreshold]) the other trackers mark it watched, once per playback, or at stop if it got
+ *   with no start behind it isn't sent. Once the media server's own rule counts the position as watched
+ *   ([MediaBackend.watchedRule]) the other trackers mark it watched, once per playback, or at stop if it got
  *   there between two positions.
  * - **One watch, one write per service:** a realtime tracker whose start went out owns the watch; its stop and
  *   [RealtimeScrobble.reconcileWatchedAfterStop] record it, and the threshold mark leaves it out. If its stop didn't
@@ -298,7 +299,7 @@ class TrackerCoordinator internal constructor(
             val tracker = b.tracker as? RealtimeScrobble ?: return@mapNotNull null
             if (canReport(b, library)) PlaybackTarget(b, tracker) else null
         }
-        val p = Playback(context, backend.watchedThreshold, targets)
+        val p = Playback(context, backend.watchedRule(item.id), targets)
         p.move(at)
         playback = p
         if (playing) report(p, ScrobbleState.START)
@@ -754,7 +755,7 @@ class TrackerCoordinator internal constructor(
     private class UnsavedWrite(val service: TrackerService, val connectedAt: Long, val writes: List<TrackerWriteRequest>, val watchedAt: Long)
 
     /** The playback in progress, with the realtime trackers pinned when it began. */
-    private class Playback(val context: TrackerContext, private val threshold: Double, val targets: List<PlaybackTarget>) {
+    private class Playback(val context: TrackerContext, private val rule: WatchedRule, val targets: List<PlaybackTarget>) {
         var positionMillis = 0L
             private set
         private var durationMillis = 0L
@@ -765,8 +766,8 @@ class TrackerCoordinator internal constructor(
             if (at.durationMillis > 0) durationMillis = at.durationMillis
         }
 
-        /** The position reached the media server's own watched threshold. */
-        val reachedThreshold: Boolean get() = durationMillis > 0 && positionMillis.toDouble() / durationMillis >= threshold
+        /** The media server's own rule counts the position as watched. */
+        val reachedThreshold: Boolean get() = rule.isWatched(positionMillis, durationMillis)
 
         /** The position as a percentage (0–100) of the duration, 0 while it is unknown. */
         val percent: Double get() = if (durationMillis <= 0) 0.0 else (positionMillis * 100.0 / durationMillis).coerceIn(0.0, 100.0)

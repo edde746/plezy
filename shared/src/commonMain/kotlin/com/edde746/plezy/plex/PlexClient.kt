@@ -48,6 +48,7 @@ import com.edde746.plezy.model.PlaybackExtras
 import com.edde746.plezy.model.ServerCapabilities
 import com.edde746.plezy.model.SpecialsOrdering
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.withContextReleasingUntaken
 import io.ktor.client.HttpClient
@@ -72,6 +73,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlin.time.TimeSource
 
 /**
@@ -230,7 +232,7 @@ class PlexClient internal constructor(
     var serverPrefs: Map<String, JsonElement> = emptyMap()
         internal set
 
-    /** True once `/:/prefs` answered: [watchedThreshold] then reflects the server's setting. */
+    /** True once `/:/prefs` answered: [watchedRule] then reflects the server's settings. */
     val hasServerPrefs: Boolean get() = serverPrefs.isNotEmpty()
 
     /** The server's Allow media deletion switch as last read (the connection race, [fetchMediaDeletionAllowed]); null before an answer. */
@@ -240,10 +242,17 @@ class PlexClient internal constructor(
     /** `LibraryVideoPlayedThreshold` (number or numeric string), else 90. */
     val watchedThresholdPercent: Int get() = serverPrefs["LibraryVideoPlayedThreshold"].flexInt() ?: 90
 
-    override val watchedThreshold: Double get() = watchedThresholdPercent / 100.0
+    /** `LibraryVideoPlayedAtBehaviour`, else the server's default (the earlier of the threshold and the first credits). */
+    val watchedPlayedAt: WatchedRule.Plex.PlayedAt get() = WatchedRule.Plex.PlayedAt.of(serverPrefs["LibraryVideoPlayedAtBehaviour"].flexInt())
 
-    /** The stop report never marks played on Plex: the caller scrobbles past the threshold itself. */
+    override suspend fun watchedRule(itemId: String): WatchedRule = onRequests { watchedRuleImpl(itemId) }
+
+    /** The stop report never marks played on Plex: the caller scrobbles past the server's rule itself. */
     override val marksWatchedOnPlaybackStopped: Boolean get() = false
+
+    /** Offline progress replays as a timeline report ([PlaybackReportMetadata.offlineReplay]). */
+    override suspend fun writePlayState(item: MediaItem, position: Duration, played: Boolean, lastPlayedAt: Instant) =
+        throw UnsupportedOperationException("Plex replays offline progress as a timeline report.")
 
     override val capabilities: ServerCapabilities
         get() = ServerCapabilities.PLEX.copy(videoTranscoding = transcoderVideo ?: true)

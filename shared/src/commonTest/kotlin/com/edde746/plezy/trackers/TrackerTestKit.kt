@@ -13,6 +13,7 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.secrets.SecretStore
 import kotlinx.coroutines.CompletableDeferred
@@ -404,7 +405,7 @@ internal class TrackerFixture(
     val resolverBackends = mutableListOf<MediaBackend>()
 
     /** The media server the test items come from. */
-    val backend = FakeMediaBackend("s1").apply { watchedThreshold = THRESHOLD_PERCENT / 100.0 }
+    val backend = FakeMediaBackend("s1").apply { rule = WatchedRule.Plex(thresholdPercent = THRESHOLD_PERCENT) }
 
     val clock = object : Clock {
         override fun now(): Instant = Instant.fromEpochMilliseconds(wallClock.now + scope.testScheduler.currentTime)

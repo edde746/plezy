@@ -25,10 +25,12 @@ import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.model.PlaybackExtras
 import com.edde746.plezy.model.ServerCapabilities
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.WatchedRule
 import kotlinx.coroutines.flow.Flow
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 /** Items a hub preview asks for. */
 const val DEFAULT_HUB_PREVIEW_LIMIT: Int = 20
@@ -151,10 +153,13 @@ interface MediaBackend {
      */
     fun authorizeDownloadUrl(url: String): String
 
-    /** 0–1: an item counts as watched once position / duration reaches it. */
-    val watchedThreshold: Double
+    /**
+     * When this server counts [itemId] watched: its own rule, as far as the app can read it (else the server's
+     * defaults). Settings are read once per client; Plex's credits markers come from the item's metadata.
+     */
+    suspend fun watchedRule(itemId: String): WatchedRule
 
-    /** A stopped report past [watchedThreshold] already marks the item played on the server. */
+    /** A stopped report the server's [watchedRule] counts as watched already marks the item played on the server. */
     val marksWatchedOnPlaybackStopped: Boolean
 
     // Libraries and browse.
@@ -291,6 +296,14 @@ interface MediaBackend {
 
     /** 0–10. */
     suspend fun rate(item: MediaItem, rating: Double)
+
+    /**
+     * MediaBrowser only: sets the user's state of [item] as a playback left at [position] leaves it, without a playback
+     * session (which would count a play and stamp it now): [played] (the position cleared) or the position, last
+     * played at [lastPlayedAt]. Plex replays progress as a timeline report instead and throws
+     * [UnsupportedOperationException].
+     */
+    suspend fun writePlayState(item: MediaItem, position: Duration, played: Boolean, lastPlayedAt: Instant)
 
     /** Throws [UnsupportedOperationException] without [ServerCapabilities.userFavorites]. */
     suspend fun setFavorite(item: MediaItem, isFavorite: Boolean)

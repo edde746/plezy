@@ -74,7 +74,6 @@ class JellyfinClientTest {
         assertEquals(BackendKind.JELLYFIN, jellyfin.backend)
         assertEquals(ServerCapabilities.JELLYFIN, jellyfin.capabilities)
         assertFalse(jellyfin.capabilities.continueWatchingRemoval)
-        assertEquals(0.9, jellyfin.watchedThreshold)
         assertTrue(jellyfin.marksWatchedOnPlaybackStopped)
         assertTrue(jellyfin.streamHeaders.isEmpty())
         val emby = client(server, server.connection(MediaBrowserDialect.EMBY))

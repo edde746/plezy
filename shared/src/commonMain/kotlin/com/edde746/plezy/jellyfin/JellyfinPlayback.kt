@@ -553,8 +553,8 @@ internal class JellyfinPlayback(
     }
 
     /**
-     * Emby rejects a session report without a PlaySessionId (400). Callers that never negotiated one (the offline
-     * progress replay) get one derived from the item, so a replay's started/progress/stopped land on one session row.
+     * Emby rejects a session report without a PlaySessionId (400). Callers that never negotiated one (a player app's
+     * reports) get one derived from the item, so its started/progress/stopped land on one session row.
      */
     private fun resolvePlaySessionId(playSessionId: String?, itemId: String): String? = when {
         playSessionId != null -> playSessionId

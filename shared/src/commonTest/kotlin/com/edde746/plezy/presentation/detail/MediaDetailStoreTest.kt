@@ -1429,14 +1429,14 @@ class MediaDetailStoreTest {
         runCurrent()
 
         playing.value = movie.globalKey
-        notifier.notifyProgress(movie, viewOffset = 30_000, duration = 60_000, serverAcknowledged = true)
+        notifier.notifyProgress(movie, viewOffset = 30_000, isNowWatched = false, serverAcknowledged = true)
         runCurrent()
         assertTrue(store.state.value.actions.resume)
         assertEquals(1, reads, "nothing is read again while it plays")
 
         playing.value = null
         server = movie.copy(viewCount = 1)
-        notifier.notifyProgress(movie, viewOffset = 44_000, duration = 60_000, serverAcknowledged = true)
+        notifier.notifyProgress(movie, viewOffset = 44_000, isNowWatched = false, serverAcknowledged = true)
         runCurrent()
         assertEquals(2, reads)
         assertFalse(store.state.value.actions.resume)
@@ -1460,7 +1460,7 @@ class MediaDetailStoreTest {
         runCurrent()
 
         playing.value = third.globalKey
-        notifier.notifyProgress(third, viewOffset = 20_000, duration = 90_000, serverAcknowledged = true)
+        notifier.notifyProgress(third, viewOffset = 20_000, isNowWatched = false, serverAcknowledged = true)
         runCurrent()
         assertEquals(1, reads, "nothing is read again while the episode plays")
 
@@ -1468,7 +1468,7 @@ class MediaDetailStoreTest {
         serverRows = listOf(serverRows[0], second.copy(viewOffsetMs = 45_000), serverRows[2])
         serverSeasons = listOf(season1, s2.copy(leafCount = 2, viewedLeafCount = 2))
         playing.value = null
-        notifier.notifyProgress(third, viewOffset = 20_000, duration = 90_000, serverAcknowledged = true)
+        notifier.notifyProgress(third, viewOffset = 20_000, isNowWatched = false, serverAcknowledged = true)
         runCurrent()
         val rows = store.state.value.episodes!!.rows
         assertTrue(rows[2].watched && rows[2].progress == null, "$rows")

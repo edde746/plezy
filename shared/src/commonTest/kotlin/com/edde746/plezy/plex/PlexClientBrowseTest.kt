@@ -445,7 +445,6 @@ class PlexClientBrowseTest {
         client.fetchServerPrefs()
 
         assertEquals(95, client.watchedThresholdPercent)
-        assertEquals(0.95, client.watchedThreshold)
         assertEquals(listOf(ServerId(TEST_SERVER_ID) to 80, ServerId(TEST_SERVER_ID) to 95), mirrored)
         client.close()
     }
@@ -457,7 +456,6 @@ class PlexClientBrowseTest {
         client.fetchServerPrefs()
 
         assertEquals(90, client.watchedThresholdPercent)
-        assertEquals(0.9, client.watchedThreshold)
         assertFalse(client.hasServerPrefs)
         client.close()
     }

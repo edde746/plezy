@@ -336,7 +336,7 @@ class WatchStateStoreTest {
     @Test
     fun aPromotedPatchBecomesSuppressible() = runTest {
         val store = store()
-        val patchId = notifier.notifyProgress(episode, viewOffset = 1_800_000, duration = 3_600_000)!!
+        val patchId = notifier.notifyProgress(episode, viewOffset = 1_800_000, isNowWatched = false)!!
         runCurrent()
 
         store.observe(fresh)

@@ -47,6 +47,7 @@ import com.edde746.plezy.model.PlaybackExtras
 import com.edde746.plezy.model.ServerCapabilities
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.SpecialsOrdering
+import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.servers.KtorLibraryEventConnector
 import com.edde746.plezy.servers.MediaBrowserServerClient
 import com.edde746.plezy.servers.calledOn
@@ -56,6 +57,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
+import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.json.JsonObject
 
@@ -142,11 +144,10 @@ class JellyfinClient(
     override fun authorizeDownloadUrl(url: String): String =
         JellyfinImageAbsolutizer.setQueryParam(url, core.dialect.tokenQueryParam, core.connection.accessToken)
 
-    /** No per-server pref exists on either dialect; Plex's default. */
-    override val watchedThreshold: Double = 0.9
+    override suspend fun watchedRule(itemId: String): WatchedRule = core.onRequests { watchState.watchedRule(itemId) }
 
     /**
-     * The server marks an item played from `/Sessions/Playing/Stopped` itself (MaxResumePct): an in-player
+     * The server marks an item played from `/Sessions/Playing/Stopped` itself (its resume rules): an in-player
      * auto-scrobble posting the played route too double-scrobbles through the Trakt plugin.
      */
     override val marksWatchedOnPlaybackStopped: Boolean = true
@@ -295,6 +296,8 @@ class JellyfinClient(
 
     // Watch state.
     override suspend fun markWatched(item: MediaItem) = core.onRequests { watchState.markWatched(item) }
+    override suspend fun writePlayState(item: MediaItem, position: Duration, played: Boolean, lastPlayedAt: Instant) =
+        core.onRequests { watchState.writePlayState(item, position, played, lastPlayedAt) }
     override suspend fun markUnwatched(item: MediaItem) = core.onRequests { watchState.markUnwatched(item) }
     override suspend fun removeFromContinueWatching(item: MediaItem) = core.onRequests { watchState.removeFromContinueWatching(item) }
     override suspend fun rate(item: MediaItem, rating: Double) = core.onRequests { watchState.rate(item, rating) }

@@ -360,7 +360,7 @@ class DiscoverStoreTest {
         f.server.onDeck = { listOf(item("ep-1"), item("ep-2"), playing) + (4..21).map { item("ep-$it") } }
         f.store.load().await()
 
-        f.watchStates.notifyProgress(playing, viewOffset = 30_000, duration = 100_000)
+        f.watchStates.notifyProgress(playing, viewOffset = 30_000, isNowWatched = false)
         runCurrent()
 
         // The item played last leads the row before any fetch, as the next fetch lists it: back on Home nothing moves.
@@ -395,7 +395,7 @@ class DiscoverStoreTest {
         assertEquals(listOf("movie-hd", "other"), f.onDeckIds)
         assertEquals(setOf("movie-hd", "movie-uhd"), f.store.continueWatchingCopiesOf(f.state.onDeck.first()).map { it.id }.toSet())
 
-        f.watchStates.notifyProgress(uhd, viewOffset = 40_000, duration = 100_000)
+        f.watchStates.notifyProgress(uhd, viewOffset = 40_000, isNowWatched = false)
         runCurrent()
 
         // The row shows the copy last played, as the next fetch would; the one it replaced stays a pick away.
@@ -468,7 +468,7 @@ class DiscoverStoreTest {
         runCurrent()
         assertEquals(listOf("ep-3"), f.onDeckIds)
 
-        f.watchStates.notifyProgress(item("ep-3"), viewOffset = 95_000, duration = 100_000)
+        f.watchStates.notifyProgress(item("ep-3"), viewOffset = 95_000, isNowWatched = true)
         runCurrent()
         assertEquals(emptyList(), f.onDeckIds)
     }
@@ -1047,7 +1047,7 @@ class DiscoverStoreTest {
         // Played from a hub or a link: its progress isn't the row's, so nothing fetches while it plays.
         val played = item("b", viewOffsetMs = 0, durationMs = 100_000)
         f.server.onDeck = { listOf(item("b", viewOffsetMs = 30_000, durationMs = 100_000), item("a")) }
-        f.watchStates.notifyProgress(played, viewOffset = 30_000, duration = 100_000)
+        f.watchStates.notifyProgress(played, viewOffset = 30_000, isNowWatched = false)
         runCurrent()
         assertEquals(listOf("a"), f.onDeckIds)
         assertEquals(1, f.server.onDeckCalls)
