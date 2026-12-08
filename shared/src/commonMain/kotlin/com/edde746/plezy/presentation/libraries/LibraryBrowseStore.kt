@@ -36,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -305,13 +306,19 @@ class LibraryBrowseStore(
         mutableState.value = mutableState.value.copy(load = LoadState.LOADING, error = null, total = 0, cards = emptyMap())
         pages.reset()
         try {
-            val alphaJob = scope.async { loadFirstCharacters(load) }
-            pages.loadInitial(initialBrowseFetchSize(backend, visibleRows, columns)) ?: return
+            // The bar's letters come alongside the first page and show with it; until both have, the letters shown
+            // before (a filter's previous ones) stay.
+            coroutineScope {
+                val letters = async { alphabet() }
+                pages.loadInitial(initialBrowseFetchSize(backend, visibleRows, columns)) {
+                    val chars = letters.await()
+                    if (isCurrent(load)) showAlphabet(chars)
+                }.also { letters.cancel() }
+            } ?: return
             if (!isCurrent(load)) return
             recordEpoch(epoch)
             mutableState.value = mutableState.value.copy(load = if (pages.total == 0) LoadState.EMPTY else LoadState.CONTENT)
             publish()
-            alphaJob.await()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -383,9 +390,10 @@ class LibraryBrowseStore(
         return if (rootKinds) query.copy(includeKinds = library.defaultBrowseKinds) else query
     }
 
-    private suspend fun loadFirstCharacters(load: Int) {
+    /** The alphabet bar's letters for the current grouping and filters: Jellyfin's fixed ones, else the server's. */
+    private suspend fun alphabet(): List<LibraryFirstCharacter> {
         val state = mutableState.value
-        val chars: List<LibraryFirstCharacter> = when {
+        return when {
             backend == BackendKind.JELLYFIN -> AlphaJump.JELLYFIN_ALPHABET
             library.isShared -> emptyList()
             else -> try {
@@ -403,10 +411,13 @@ class LibraryBrowseStore(
                 emptyList()
             }
         }
-        if (!isCurrent(load)) return
+    }
+
+    /** [chars] as the bar's letters from the next publish on, the items they come with. */
+    private fun showAlphabet(chars: List<LibraryFirstCharacter>) {
+        val state = mutableState.value
         alphaLoaded = chars.size
         alpha = AlphaJump(chars, isTitleSortDescending(state.sort?.key, state.sortDescending))
-        publish()
     }
 
     /**
@@ -567,14 +578,21 @@ class LibraryBrowseStore(
         val epoch = snapshotEpoch()
         val starts = scrollStarts
         val anchorId = pages.items[firstVisible]?.globalKey
-        val anchor = pages.repopulate({ it.globalKey }, anchorId, maxSpan = LIVE_SPAN, windowCenter = firstVisible)
+        val load = generation
+        // The letters come alongside the span and show with it, as on a load.
+        val anchor = coroutineScope {
+            val letters = async { alphabet() }
+            pages.repopulate({ it.globalKey }, anchorId, maxSpan = LIVE_SPAN, windowCenter = firstVisible) {
+                val chars = letters.await()
+                if (isCurrent(load)) showAlphabet(chars)
+            }.also { letters.cancel() }
+        }
         if (anchor == null) return releaseEpoch()
         recordEpoch(epoch)
         mutableState.value = mutableState.value.copy(load = if (pages.total == 0) LoadState.EMPTY else LoadState.CONTENT)
         val old = anchor.oldIndex
         val new = anchor.newIndex
         if (old != null && new != null && old != new && !scrolling && scrollStarts == starts) mutableJumps.tryEmit(new)
-        loadFirstCharacters(generation)
     }
 
     private fun onDeleted(itemId: String, parentChain: List<String>, leafCount: Int) {

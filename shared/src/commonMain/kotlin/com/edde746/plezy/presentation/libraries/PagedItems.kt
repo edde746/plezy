@@ -63,9 +63,10 @@ class PagedItems<T>(
 
     /**
      * Fetches the first page of [pageSize] and shows it; null when a reset superseded it. Throws the fetch's failure
-     * (for the current generation only: a superseded failure returns null).
+     * (for the current generation only: a superseded failure returns null). [beforeShown] runs once the page has come,
+     * before it shows: what must show with it (the alphabet bar's letters) lands in the same frame.
      */
-    suspend fun loadInitial(pageSize: Int): LibraryPage<T>? {
+    suspend fun loadInitial(pageSize: Int, beforeShown: suspend () -> Unit = {}): LibraryPage<T>? {
         val asked = generation
         val page = try {
             fetchPage(0, pageSize)
@@ -75,6 +76,8 @@ class PagedItems<T>(
             if (asked != generation) return null
             throw e
         }
+        if (asked != generation) return null
+        beforeShown()
         if (asked != generation) return null
         page.items.forEachIndexed { i, item -> loaded[i] = item }
         total = page.totalCount
@@ -179,9 +182,15 @@ class PagedItems<T>(
     /**
      * Fetches the loaded span again in one request and swaps it in place (a server push): nothing clears meanwhile.
      * A span wider than [maxSpan] is first cut to [maxSpan] around [windowCenter]. Null when nothing was loaded, the
-     * fetch failed or a reset superseded it.
+     * fetch failed or a reset superseded it. [beforeShown] runs once the span has come, before it shows.
      */
-    suspend fun repopulate(idOf: (T) -> String, anchorId: String? = null, maxSpan: Int? = null, windowCenter: Int? = null): Anchor? {
+    suspend fun repopulate(
+        idOf: (T) -> String,
+        anchorId: String? = null,
+        maxSpan: Int? = null,
+        windowCenter: Int? = null,
+        beforeShown: suspend () -> Unit = {},
+    ): Anchor? {
         if (loaded.isEmpty() || total == 0) return null
         var indices = loaded.keys.sorted()
         if (maxSpan != null && indices.last() - indices.first() + 1 > maxSpan) {
@@ -204,6 +213,8 @@ class PagedItems<T>(
             Log.w(TAG, e) { "Refetching the loaded span failed" }
             return null
         }
+        if (asked != generation) return null
+        beforeShown()
         if (asked != generation) return null
         val newIndex = anchorId?.let { id -> page.items.indexOfFirst { idOf(it) == id }.takeIf { it >= 0 }?.plus(start) }
         loaded.keys.removeAll { it in start until start + size }

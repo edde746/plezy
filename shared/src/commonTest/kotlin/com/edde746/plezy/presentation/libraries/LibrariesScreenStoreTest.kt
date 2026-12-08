@@ -4,11 +4,18 @@ import com.edde746.plezy.app.testData
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
+import com.edde746.plezy.jellyfin.FakeResponse
+import com.edde746.plezy.jellyfin.JellyfinApiCache
+import com.edde746.plezy.jellyfin.JellyfinCacheResolver
+import com.edde746.plezy.jellyfin.JellyfinClient
+import com.edde746.plezy.jellyfin.JellyfinDeviceIdentity
+import com.edde746.plezy.jellyfin.JellyfinTestServer
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.LibraryChangeEvent
 import com.edde746.plezy.model.LibraryFilter
 import com.edde746.plezy.model.LibraryFilterResult
 import com.edde746.plezy.model.LibrarySortDirection
+import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.model.MediaFilter
 import com.edde746.plezy.model.MediaHub
 import com.edde746.plezy.model.MediaItem
@@ -1268,6 +1275,60 @@ class LibraryBrowseStoreTest {
         store.selectLetter("M")
         settle()
         assertNull(h.backend.queries.last().nameStartsWith)
+    }
+
+    /** Emby's letters come from the server: the grid's first page shows with them, and a filter keeps the old ones until its own come. */
+    @Test
+    fun embyLettersShowWithTheirPageAndAFilterKeepsTheOldOnesUntilTheNewCome() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        var gate = CompletableDeferred<Unit>()
+        var prefixes = """[{"Name":"Z"},{"Name":"А"},{"Name":"Б"}]"""
+        val rows = (1..100).joinToString(",") { """{"Id":"m$it","Type":"Movie","Name":"Movie $it"}""" }
+        val server = JellyfinTestServer(handler = { request ->
+            when {
+                request.path == "/Items/Prefixes" -> {
+                    gate.await()
+                    FakeResponse(body = prefixes)
+                }
+                request.path == "/Items" && "StartIndex" in request.query -> FakeResponse(body = """{"Items":[$rows],"TotalRecordCount":100}""")
+                else -> FakeResponse()
+            }
+        })
+        val emby = JellyfinClient(
+            connection = server.connection(MediaBrowserDialect.EMBY),
+            http = server.http,
+            identity = JellyfinDeviceIdentity("Plezy", "Test", "1", "dev-1"),
+            cache = JellyfinApiCache(server.store, JellyfinCacheResolver(server.store, { emptyList() }, { emptyList() })),
+            scope = backgroundScope,
+            favorites = h.data.liveTvFavorites,
+        )
+        val store = LibraryBrowseStore(h.context(lib("movies", backend = BackendKind.EMBY, server = "machine-1"), emby), backgroundScope, h.prefs, canGroupByFolders = true)
+        val seen = mutableListOf<Pair<Int, List<String>>>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { store.state.collect { seen += it.cards.size to it.alphaLetters } }
+        store.setLayout(columns = 5, visibleRows = 4)
+        store.reload()
+        // Time stands still while the letters are held: a moved clock would time their request out.
+        runCurrent()
+        assertEquals(1, server.requests.count { it.path == "/Items" && "StartIndex" in it.query }, "the first page came")
+        assertTrue(store.state.value.load == LoadState.LOADING && seen.all { (cards, _) -> cards == 0 }, "the first page waits for its letters: $seen")
+        gate.complete(Unit)
+        settle()
+        assertEquals(listOf("Z", "А", "Б"), store.state.value.alphaLetters)
+        assertTrue(seen.none { (cards, letters) -> cards > 0 && letters.isEmpty() }, "no page without its letters: $seen")
+
+        gate = CompletableDeferred()
+        prefixes = """[{"Name":"Б"}]"""
+        seen.clear()
+        store.applyFilters(listOf(LibraryFilter("genre", listOf("Drama"))))
+        runCurrent()
+        assertEquals(2, server.requests.count { it.path == "/Items" && "StartIndex" in it.query }, "the filtered page came")
+        assertTrue(seen.all { (_, letters) -> letters == listOf("Z", "А", "Б") }, "the old letters stay meanwhile: $seen")
+        gate.complete(Unit)
+        settle()
+        assertEquals(listOf("Б"), store.state.value.alphaLetters)
+        // The old grid shows on with its letters until the reload clears it; every page after has the new ones.
+        val reloaded = seen.dropWhile { (cards, _) -> cards > 0 }.filter { (cards, _) -> cards > 0 }
+        assertTrue(reloaded.isNotEmpty() && reloaded.all { (_, letters) -> letters == listOf("Б") }, "the new page with the new letters: $seen")
     }
 
     /** Episodes and seasons show their show's name while a letter would match their own: no bar for them. */
