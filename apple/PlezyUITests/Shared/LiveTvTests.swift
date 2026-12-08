@@ -596,13 +596,14 @@ final class LiveTvTests: PlezyUITestCase {
     /// server) says so with Retry in the grid's place; Retry loads the guide.
     func testGuideFailureOffersRetry() {
         launchDev(arguments: ["--dev-server", Self.server, "--dev-open", "live_tv", "--dev-fail-live-tv", "guide"])
-        require("livetv.guide.error", timeout: 90, "the guide's error")
-        require("state.retry", "the error's Retry")
+        // The error is the guide's only content on iPhone and iPad, where it takes the guide's identifier.
+        require("state.retry", timeout: 90, "the guide's error with Retry")
+        XCTAssertTrue(element("livetv.guide").staticTexts[Self.unreachable].exists, "the guide says the server is unreachable")
         XCTAssertFalse(element("livetv.guide.channel.0").exists, "no grid beside the error")
         shot("livetv guide error")
         pressRetry()
         require("livetv.guide.channel.0", timeout: 60, "the guide's channels after Retry")
-        XCTAssertFalse(element("livetv.guide.error").exists, "the error gone with the guide")
+        XCTAssertFalse(element("state.retry").exists, "the error gone with the guide")
         Thread.sleep(forTimeInterval: 3)
         shot("livetv guide after retry")
     }
@@ -612,15 +613,18 @@ final class LiveTvTests: PlezyUITestCase {
     func testShowScheduleFailureOffersRetry() throws {
         let show = try JellyfinApi(server: Self.server).seriesAiringNow()
         launchDev(arguments: ["--dev-server", Self.server, "--dev-open", "live_tv", "--dev-open-show-schedule", show, "--dev-fail-live-tv", "schedule"])
-        require("livetv.schedule.error", timeout: 90, "the schedule's error")
-        require("state.retry", "the error's Retry")
+        require("state.retry", timeout: 90, "the schedule's error with Retry")
+        XCTAssertTrue(element("livetv.schedule").staticTexts[Self.unreachable].exists, "the schedule says the server is unreachable")
         XCTAssertFalse(element("livetv.schedule.empty").exists, "not the empty state")
         shot("livetv schedule error")
         pressRetry()
         require("livetv.schedule.row.0", timeout: 60, "the schedule's airings after Retry")
-        XCTAssertFalse(element("livetv.schedule.error").exists, "the error gone with the airings")
+        XCTAssertFalse(element("state.retry").exists, "the error gone with the airings")
         shot("livetv schedule after retry")
     }
+
+    /// The failure `--dev-fail-live-tv` causes, as the app words it.
+    private static let unreachable = "Unable to connect to media server"
 
     /// Presses the error state's Retry: on Apple TV with the remote, once focus is on it.
     private func pressRetry() {
