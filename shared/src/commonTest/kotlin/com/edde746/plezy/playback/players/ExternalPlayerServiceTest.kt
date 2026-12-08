@@ -2,6 +2,7 @@ package com.edde746.plezy.playback.players
 
 import com.edde746.plezy.backend.ExternalPlaybackTarget
 import com.edde746.plezy.backend.FakeMediaBackend
+import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.SubtitleSidecar
 import com.edde746.plezy.data.LocalData
 import com.edde746.plezy.data.inMemoryDatabase
@@ -19,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -27,6 +29,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -50,6 +53,13 @@ class ExternalPlayerServiceTest {
         }
 
         fun finish(result: ExternalPlaybackResult) = ended!!(result)
+
+        /** The handler of results no launch of this process awaits, as the service registered it. */
+        lateinit var unclaimed: (ExternalPlaybackResult) -> Unit
+
+        override fun onUnclaimedResult(handler: (ExternalPlaybackResult) -> Unit) {
+            unclaimed = handler
+        }
     }
 
     private class Server(val target: ExternalPlaybackTarget?) : FakeMediaBackend("srv") {
@@ -65,7 +75,8 @@ class ExternalPlayerServiceTest {
 
     private fun TestScope.data() = LocalData(inMemoryDatabase(), { 1_790_000_000_000L }, StandardTestDispatcher(testScheduler))
 
-    private fun TestScope.service(launcher: FakeLauncher, data: LocalData = data()) = ExternalPlayerService(launcher, data.deviceSettings, clock)
+    private fun TestScope.service(launcher: FakeLauncher, data: LocalData = data(), backends: suspend (String) -> MediaBackend? = { null }) =
+        ExternalPlayerService(launcher, data.deviceSettings, backgroundScope, backends, clock)
 
     private fun movie(durationMs: Long? = null, viewOffsetMs: Long? = null, versions: List<MediaVersion>? = null) = MediaItem(
         id = "item-1", backend = BackendKind.PLEX, kind = MediaKind.MOVIE, title = " Inception ", year = 2010,
@@ -382,5 +393,95 @@ class ExternalPlayerServiceTest {
             "http://srv/a?X-Plex-Token=<redacted>&x=1 https://jf/v?api_key=<redacted>&b u%3Fapikey%3D<redacted>%26b",
             ExternalPlayerService.redactTokens("http://srv/a?X-Plex-Token=secret&x=1 https://jf/v?api_key=k2&b u%3Fapikey%3Dk3%26b"),
         )
+    }
+
+    // ---- After the app's process died -----------------------------------------------------------------------------
+
+    @Test
+    fun anAndroidResultAfterARestartIsReportedForThePersistedLaunchOnce() = runTest {
+        val data = data()
+        val server = Server(ExternalPlaybackTarget("http://srv/v.mkv", partTimeline = MediaPartTimeline.fromParts(stacked, 1)))
+        val item = movie(durationMs = 5_400_000, viewOffsetMs = 60.minutes.inWholeMilliseconds).copy(serverId = "srv")
+        service(FakeLauncher(ExternalPlayerPlatform.ANDROID), data).launch(item, server, mediaSourceId = "src")
+        runCurrent()
+
+        // A new process: the launch is no longer in memory.
+        server.items = { id -> item.copy(id = id, title = "Fetched") }
+        val launcher = FakeLauncher(ExternalPlayerPlatform.ANDROID)
+        val restarted = service(launcher, data) { id -> server.takeIf { id == "srv" } }
+        val seen = ended(restarted)
+        launcher.unclaimed(ExternalPlaybackResult(600_000, 2_400_000))
+        runCurrent()
+
+        val report = seen.single()
+        assertEquals(ExternalPlaybackResult(600_000, 2_400_000), report.result)
+        assertEquals("item-1", report.item.id)
+        assertEquals("Fetched", report.item.title)
+        assertEquals(server, report.backend)
+        assertEquals("src", report.mediaSourceId)
+        assertEquals(1, report.partTimeline?.currentIndex)
+        assertEquals(stacked.map { it.id }, report.partTimeline?.parts?.map { it.partId })
+
+        launcher.unclaimed(ExternalPlaybackResult(700_000, 2_400_000))
+        runCurrent()
+        assertEquals(1, seen.size)
+        data.close()
+    }
+
+    @Test
+    fun aResultAfterARestartWithItsServerNotConnectedCarriesThePersistedItem() = runTest {
+        val data = data()
+        val item = movie(durationMs = 5_400_000).copy(serverId = "srv")
+        service(FakeLauncher(ExternalPlayerPlatform.ANDROID), data).launch(item, Server(ExternalPlaybackTarget("http://srv/v.mkv")))
+        runCurrent()
+
+        val launcher = FakeLauncher(ExternalPlayerPlatform.ANDROID)
+        val seen = ended(service(launcher, data))
+        launcher.unclaimed(ExternalPlaybackResult(null, null, completed = true))
+        runCurrent()
+
+        val report = seen.single()
+        assertNull(report.backend)
+        assertEquals(item.id, report.item.id)
+        assertEquals("srv", report.item.serverId)
+        assertEquals(BackendKind.PLEX, report.item.backend)
+        assertEquals(MediaKind.MOVIE, report.item.kind)
+        assertEquals(5_400_000, report.item.durationMs)
+        assertNull(report.partTimeline)
+        data.close()
+    }
+
+    @Test
+    fun aReturnLinkAfterARestartIsReportedForThePersistedSessionOnce() = runTest {
+        val data = data()
+        data.deviceSettings.set(AppSettings.selectedExternalPlayer, ExternalPlayerChoice("outplayer", "Outplayer"))
+        val item = movie(durationMs = 6_000_000).copy(serverId = "srv")
+        service(FakeLauncher(ExternalPlayerPlatform.IOS), data).launch(item, Server(ExternalPlaybackTarget("http://srv/v.mkv")))
+        val session = (1_790_000_000_000L * 1000).toString(36)
+
+        val restarted = service(FakeLauncher(ExternalPlayerPlatform.IOS), data)
+        val seen = ended(restarted)
+        assertFalse(restarted.handleCallbackUrl(link("cancel", "other", "position=1234")))
+        assertTrue(restarted.handleCallbackUrl(link("cancel", session, "position=1234.5&duration=6000")))
+        runCurrent()
+        assertEquals(ExternalPlaybackResult(1_234_500, 6_000_000), seen.single().result)
+        assertEquals(item.id, seen.single().item.id)
+        assertFalse(restarted.handleCallbackUrl(link("cancel", session, "position=1234.5&duration=6000")))
+        data.close()
+    }
+
+    @Test
+    fun aPersistedLaunchOlderThanADayIsNotReported() = runTest {
+        val data = data()
+        service(FakeLauncher(ExternalPlayerPlatform.ANDROID), data).launch(movie().copy(serverId = "srv"), Server(ExternalPlaybackTarget("http://srv/v.mkv")))
+        runCurrent()
+        clock.now += 25.hours
+
+        val launcher = FakeLauncher(ExternalPlayerPlatform.ANDROID)
+        val seen = ended(service(launcher, data))
+        launcher.unclaimed(ExternalPlaybackResult(600_000, 2_400_000))
+        runCurrent()
+        assertTrue(seen.isEmpty())
+        data.close()
     }
 }

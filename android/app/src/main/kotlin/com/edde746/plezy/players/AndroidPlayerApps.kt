@@ -47,6 +47,13 @@ internal class AndroidPlayerApps(context: Context) : ExternalPlayerLauncher {
     /** Where the awaited launch's result goes. Main thread. */
     private var pending: ((ExternalPlaybackResult) -> Unit)? = null
 
+    /**
+     * Where a result no launch of this process awaits goes ([onUnclaimedResult]), and those that came before it was
+     * set. Main thread.
+     */
+    private var unclaimedHandler: ((ExternalPlaybackResult) -> Unit)? = null
+    private val unclaimed = mutableListOf<ExternalPlaybackResult>()
+
     override val platform: ExternalPlayerPlatform = ExternalPlayerPlatform.ANDROID
 
     /** Android lists every known player: no app is probed for. */
@@ -120,14 +127,20 @@ internal class AndroidPlayerApps(context: Context) : ExternalPlayerLauncher {
     private fun onResult(result: ActivityResult) {
         val ended = pending
         pending = null
-        if (ended == null) {
-            Log.w(TAG) { "Result received without a pending launch" }
-            return
-        }
         val data = result.data
         val read = readResult(result.resultCode, data)
         Log.i(TAG) { "Player returned ${result.resultCode} (${data?.action}): $read" }
-        ended(read)
+        when {
+            ended != null -> ended(read)
+            unclaimedHandler != null -> unclaimedHandler!!(read)
+            else -> unclaimed += read
+        }
+    }
+
+    override fun onUnclaimedResult(handler: (ExternalPlaybackResult) -> Unit) {
+        unclaimedHandler = handler
+        unclaimed.forEach(handler)
+        unclaimed.clear()
     }
 
     /** [url] as the intent hands it: an http(s) URL as it is, a `content://` URI or a local file shared with a grant. */

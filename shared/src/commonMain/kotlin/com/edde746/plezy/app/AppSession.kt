@@ -892,7 +892,16 @@ class AppSession(
      * External players ([ExternalPlayerService]): plays hand off to the selected one while `use_external_player` is on;
      * null where the platform has none.
      */
-    val externalPlayers: ExternalPlayerService? = platform.externalPlayers?.let { ExternalPlayerService(it, graph.data.deviceSettings, graph.clock) }
+    val externalPlayers: ExternalPlayerService? = platform.externalPlayers?.let {
+        // A result reported after a restart waits for its server to come online.
+        val online: suspend (String) -> MediaBackend? = { id ->
+            ServerId.tryParse(id)?.let { serverId ->
+                servers.store.state.first { serverId in it.onlineServerIds }
+                servers.store.client(serverId)
+            }
+        }
+        ExternalPlayerService(it, graph.data.deviceSettings, scope, online, graph.clock)
+    }
 
     init {
         // Where each external playback stopped goes to its server (or the offline queue) for the session's lifetime.

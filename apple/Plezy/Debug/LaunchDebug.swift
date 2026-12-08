@@ -91,18 +91,13 @@ extension AppLaunch {
 }
 
 extension AppModel {
-    /// A dev session's app takes the links the system hands it (`AppLaunch.openLink`): an external player's return link
-    /// (`ExternalPlayerService.handleCallbackUrl`), `plezy://dev-setting?<key>=<value>` (`followDevSettingLink`),
-    /// `plezy://dev-gamepad?…` (`followDevGamepadLink`),
+    /// A dev session's app takes the links the system hands it (`AppLaunch.openLink`): `plezy://dev-setting?<key>=<value>`
+    /// (`followDevSettingLink`), `plezy://dev-gamepad?…` (`followDevGamepadLink`),
     /// `plezy://dev-crash` (`followDevCrashLink`), on iOS and tvOS `plezy://dev-route-change?reason=<n>`
     /// (`PlaybackAudioSession.followDevRouteChangeLink`) and on tvOS `plezy://dev-increase-contrast?on=<true|false>`
-    /// (`followDevIncreaseContrastLink`); any other link goes to the session's link queue (`AppLinks.open`), as the
-    /// product's do.
+    /// (`followDevIncreaseContrastLink`); any other link, an external player's return link among them, goes to the
+    /// session's link queue (`AppLinks.open`), as the product's do.
     func followDevLink(_ url: String) {
-        if ExternalPlayerService.companion.isReturnLink(url: url) {
-            _ = session.externalPlayers?.handleCallbackUrl(url: url)
-            return
-        }
         if followDevSettingLink(url) { return }
         if followDevCrashLink(url) { return }
         if followDevGamepadLink(url) { return }

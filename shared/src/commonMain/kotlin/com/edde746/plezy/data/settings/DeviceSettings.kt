@@ -2,6 +2,8 @@ package com.edde746.plezy.data.settings
 
 import com.edde746.plezy.data.Db
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.playback.players.ExternalPlayerService
+import com.edde746.plezy.playback.players.PendingExternalLaunch
 import kotlinx.serialization.json.Json
 import com.edde746.plezy.data.Tx
 import com.edde746.plezy.data.db.Device_setting
@@ -35,6 +37,10 @@ abstract class DeviceSetting<T>(val key: String, val default: T, internal val se
         val range = SettingRange(16, 4096)
         override fun normalize(value: Int?) = value?.let(range::clamp)
     }
+
+    /** The external player launch awaiting its result ([ExternalPlayerService]); null when none is. */
+    data object PendingExternalPlayerLaunch :
+        DeviceSetting<PendingExternalLaunch?>("externalPlayer.pendingLaunch", null, PendingExternalLaunch.serializer().nullable)
 }
 
 /** What the decoder makes of Dolby Vision Profile 7 ([AppSettings.dvConversionMode]); [wire] is the engines' name. */
