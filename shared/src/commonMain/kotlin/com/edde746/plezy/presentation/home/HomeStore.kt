@@ -51,8 +51,9 @@ import kotlinx.coroutines.launch
  * @param libraries the visible libraries' shortcuts, after Home's own in its chip row ([libraryShortcuts]).
  * @param loadingShape the shape Continue Watching's loading shelf takes: its cards' usual shape under the card
  *   settings (wide with episode thumbnails), so the row keeps its height as the cards arrive.
- * @param shortcutsSettled the chip row is whole ([LibraryRow.settled]): as the profile's servers answered, now or the
- *   last time ([KnownLibraryRow]), so the row shows at once rather than change in steps.
+ * @param shortcutsShown the chip row shows: it has been whole ([LibraryRow.settled], as the profile's servers answered,
+ *   now or the last time, [KnownLibraryRow]) while this Home lived, so the row shows at once rather than change in
+ *   steps, and stays while the libraries load again.
  * @param loadingHubs the shapes of the hubs' loading shelves while [hubsLoading], one per shelf: the shapes of the rows
  *   to come as the chip row's libraries tell them ([homeLoadingShelves]), none until the row is whole, so no shelf
  *   changes shape under the user.
@@ -68,7 +69,7 @@ data class HomeUiState(
     val message: String? = null,
     val libraries: List<LibraryShortcutUi> = emptyList(),
     val loadingShape: CardShape = CardShape.POSTER,
-    val shortcutsSettled: Boolean = true,
+    val shortcutsShown: Boolean = true,
     val loadingHubs: List<CardShape> = emptyList(),
 ) {
     /** Every row in order: Continue Watching, then the hubs. */
@@ -137,6 +138,9 @@ class HomeStore(
     /** Bumped by every [refresh]; only the latest one ends [refreshing]. */
     private var refreshes = 0
 
+    /** The chip row has been whole ([HomeUiState.shortcutsShown]). */
+    private var shortcutsShown = false
+
     val state: StateFlow<HomeUiState> = combine(data, cardOptions, showServerName, mutableMessage, libraryRow, ::uiState)
         .stateIn(scope, SharingStarted.Eagerly, uiState(discover.value.state.value, cardOptions.value, showServerName.value, null, libraryRow.value))
 
@@ -202,6 +206,7 @@ class HomeStore(
     }
 
     private fun uiState(data: DiscoverState, options: CardOptions, showServerName: Boolean, message: String?, row: LibraryRow): HomeUiState {
+        if (row.settled) shortcutsShown = true
         val continueWatching = continueWatchingRow(data.onDeck, data.hasMoreContinueWatching, options)
         val spansServers = data.hubs.mapNotNull { it.serverId }.toSet().size > 1
         val hubs = data.hubs.map { hub ->
@@ -229,7 +234,7 @@ class HomeStore(
             message = message,
             libraries = row.libraries,
             loadingShape = if (options.episodePosterMode == EpisodePosterMode.EPISODE_THUMBNAIL) CardShape.WIDE else CardShape.POSTER,
-            shortcutsSettled = row.settled,
+            shortcutsShown = shortcutsShown,
             loadingHubs = if (row.settled) homeLoadingShelves(row.libraries) else emptyList(),
         )
     }

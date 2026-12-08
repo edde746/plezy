@@ -12,20 +12,16 @@ import PlezyKit
 /// sidebar's foot). Live TV and Downloads are destinations of the tab bar or sidebar, not chips here. One line of chips
 /// (`ShortcutChip`) from the shelves' leading edge, scrolling sideways; on Apple TV a focus section that lands on its
 /// first chip (Watch Together), so Down from Continue Watching and Up from the shelf under it reach it. The row
-/// shows whole, once `settled` (`HomeUiState.shortcutsSettled`,
-/// at most `wait` after Home opens), its place kept meanwhile and nothing in it shown, focused or read: chips arriving
-/// one by one (the libraries) would push the row's chips along. Accessibility identifiers
+/// shows whole, once `shown` (`HomeUiState.shortcutsShown`), its place kept meanwhile and nothing in it shown, focused or
+/// read: chips arriving one by one (the libraries) would push the row's chips along. Accessibility identifiers
 /// `home.shortcuts` (the row), each chip's `home.<action>` and the libraries' `home.library.<i>`.
 struct HomeShortcuts: View {
     let app: AppModel
     let focus: FocusState<String?>.Binding
     let libraries: [LibraryShortcutUi]
-    let settled: Bool
+    let shown: Bool
     let onRefresh: () -> Void
     let onOpenLibrary: (String) -> Void
-
-    /// The row shows: settled, or `wait` gone by.
-    @State private var shown: Bool
 
     @Environment(\.formFactor) private var formFactor
     @Environment(\.screenSides) private var sides
@@ -35,16 +31,15 @@ struct HomeShortcuts: View {
     #endif
 
     init(
-        app: AppModel, focus: FocusState<String?>.Binding, libraries: [LibraryShortcutUi], settled: Bool,
+        app: AppModel, focus: FocusState<String?>.Binding, libraries: [LibraryShortcutUi], shown: Bool,
         onRefresh: @escaping () -> Void, onOpenLibrary: @escaping (String) -> Void
     ) {
         self.app = app
         self.focus = focus
         self.libraries = libraries
-        self.settled = settled
+        self.shown = shown
         self.onRefresh = onRefresh
         self.onOpenLibrary = onOpenLibrary
-        _shown = State(initialValue: settled)
     }
 
     var body: some View {
@@ -92,12 +87,6 @@ struct HomeShortcuts: View {
         #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.shortcuts")
-        // Restarted as `settled` changes: shown at once once settled, else after `wait`.
-        .task(id: settled) {
-            guard !shown else { return }
-            if !settled { try? await Task.sleep(for: Self.wait) }
-            shown = true
-        }
     }
 
     /// The sidebar lists the libraries (`AppShell`): iPad's at regular width and the Mac's, while Libraries shows.
@@ -117,9 +106,6 @@ struct HomeShortcuts: View {
 
     private static let watchTogetherKey = "shortcut:watchTogether"
     private static func libraryKey(_ globalKey: String) -> String { "shortcut:library:\(globalKey)" }
-
-    /// The longest the row waits to show whole: a slow server's answer doesn't keep it empty.
-    private static let wait = Duration.seconds(3)
 }
 
 /// The running profile's menu on Home where nothing else shows it (a shortcut chip on Apple TV and in an iPad window of

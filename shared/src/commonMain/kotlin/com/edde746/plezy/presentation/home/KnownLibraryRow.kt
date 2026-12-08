@@ -20,15 +20,17 @@ data class LibraryRow(val libraries: List<LibraryShortcutUi>, val settled: Boole
 
 /**
  * The active profile's libraries as they stand: their shortcuts ([libraryShortcuts]), whether the chip row is whole
- * ([shortcutsSettled]), and whether the libraries' first load failed (a whole row of no libraries, never kept).
+ * ([shortcutsSettled]), whether the libraries' first load failed (a whole row of no libraries, never kept), and whether
+ * the profile's servers have all connected or failed with none online ([offline]: nothing more will answer).
  */
-data class LibrariesAnswer(val libraries: List<LibraryShortcutUi>, val settled: Boolean, val failed: Boolean = false)
+data class LibrariesAnswer(val libraries: List<LibraryShortcutUi>, val settled: Boolean, val failed: Boolean = false, val offline: Boolean = false)
 
 /**
  * Home's chip row for the active profile ([state]): its servers' answer once it is whole, else the row they answered the
  * last time, kept per profile across launches ([load], [save]). So a launch on a stored session shows the chips, and
  * the loading shelves in their rows' shapes ([homeLoadingShelves]), from Home's first frame, and the row changes only
- * when the libraries really changed. A profile with neither is unsettled until its servers answer.
+ * when the libraries really changed. A profile with neither is unsettled until its servers answer, or until none of
+ * them is online: its row then shows as it stands, and isn't kept.
  */
 class KnownLibraryRow(
     private val activeProfileId: StateFlow<String?>,
@@ -78,7 +80,7 @@ class KnownLibraryRow(
     private fun row(profileId: String?, answer: LibrariesAnswer, remembered: Remembered?): LibraryRow {
         if (answer.settled) return LibraryRow(answer.libraries, settled = true)
         remembered?.takeIf { it.profileId == profileId }?.libraries?.let { return LibraryRow(it, settled = true) }
-        return LibraryRow(answer.libraries, settled = false)
+        return LibraryRow(answer.libraries, settled = answer.offline)
     }
 }
 

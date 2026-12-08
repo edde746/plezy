@@ -109,7 +109,7 @@ struct HomeView: View {
                         .accessibilityIdentifier("home.continueWatching.loading")
                 }
                 HomeShortcuts(
-                    app: app, focus: $focus, libraries: state.libraries, settled: state.shortcutsSettled, onRefresh: store.refresh,
+                    app: app, focus: $focus, libraries: state.libraries, shown: state.shortcutsShown, onRefresh: store.refresh,
                     onOpenLibrary: store.openLibrary(globalKey:)
                 )
                 switch state.load {

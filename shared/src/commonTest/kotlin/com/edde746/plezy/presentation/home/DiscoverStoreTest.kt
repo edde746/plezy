@@ -1381,6 +1381,24 @@ class HomeStoreTest {
     }
 
     @Test
+    fun theChipRowOnceShownStaysWhileTheLibrariesLoadAgain() = runTest {
+        val f = Fixture(this)
+        val row = MutableStateFlow(LibraryRow(emptyList(), settled = false))
+        val home = home(f, row)
+        runCurrent()
+        assertFalse(home.state.value.shortcutsShown)
+
+        row.value = LibraryRow(listOf(shortcut("videos", MediaKind.CLIP)), settled = true)
+        runCurrent()
+        assertTrue(home.state.value.shortcutsShown)
+
+        // A retry after a failed load: the libraries are on their way again.
+        row.value = LibraryRow(emptyList(), settled = false)
+        runCurrent()
+        assertTrue(home.state.value.shortcutsShown)
+    }
+
+    @Test
     fun homeStartsFromWhatItsSourcesHoldAlready() = runTest {
         val f = Fixture(this)
         f.server.onDeck = { listOf(item("a", kind = MediaKind.MOVIE)) }
@@ -1394,7 +1412,7 @@ class HomeStoreTest {
         assertEquals(LoadState.CONTENT, first.load)
         assertEquals(listOf("a"), first.continueWatching?.items?.map { it.title })
         assertEquals(listOf("hub-1"), first.hubs.map { it.title })
-        assertTrue(first.shortcutsSettled)
+        assertTrue(first.shortcutsShown)
         assertEquals(listOf("videos"), first.libraries.map { it.title })
         runCurrent()
         assertEquals(first, home.state.value)

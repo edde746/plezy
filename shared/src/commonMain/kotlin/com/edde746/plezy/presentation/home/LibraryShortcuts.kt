@@ -50,4 +50,5 @@ fun librariesAnswer(libraries: LibrariesState, hidden: HiddenLibrariesState, ser
         libraryShortcuts(libraries.libraries, hidden.hiddenLibraryKeys),
         settled = shortcutsSettled(libraries, servers, bind),
         failed = libraries.loadState == LibrariesLoadState.ERROR,
+        offline = !bind.unsettled && !servers.hasConnectedServers,
     )

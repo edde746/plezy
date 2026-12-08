@@ -166,7 +166,7 @@ fun HomeScreen(app: AppSession, modifier: Modifier = Modifier) {
         },
     ) {
         HomeContent(state, actions, refreshing = refreshing) { memory, below, shortcutsModifier ->
-            HomeShortcuts(app, state.libraries, state.shortcutsSettled, actions, memory, below, shortcutsModifier)
+            HomeShortcuts(app, state.libraries, state.shortcutsShown, actions, memory, below, shortcutsModifier)
         }
         CopyPickerSheet(app)
     }
@@ -511,28 +511,22 @@ private class BackdropArtwork(private val background: Color, private val rtl: Bo
  * phones and tablets) and Refresh on TV (a pull refreshes on touch, Ctrl+R everywhere). Live TV and Downloads are
  * destinations of the navigation, and the profile menu is the navigation's: the rail's avatar, a phone bar's profile
  * item. Each chip is part of Home's focus [memory], so coming back from the screen one opened finds focus on it; Up or
- * Down into the row lands on Watch Together. The row shows whole, once [settled] ([HomeUiState.shortcutsSettled], at
- * most [SHORTCUTS_WAIT_MS] after Home opens), its height kept until then: chips arriving one by one (the libraries)
- * would push the row's chips along. Once shown it stays, coming back to Home or scrolling back to the row included.
+ * Down into the row lands on Watch Together. The row shows whole, once [shown] ([HomeUiState.shortcutsShown]), its
+ * height kept until then: chips arriving one by one (the libraries) would push the row's chips along.
  * Harness names: `home.refresh`, `home.watchTogether`, `home.serverTasks`, `home.library.<index>`.
  */
 @Composable
 internal fun HomeShortcuts(
     app: AppSession,
     libraries: List<LibraryShortcutUi>,
-    settled: Boolean,
+    shown: Boolean,
     actions: HomeActions,
     memory: FocusMemory,
     below: String?,
     modifier: Modifier,
 ) {
     val layout = LocalWindowLayout.current
-    var shown by rememberSaveable { mutableStateOf(settled) }
     if (!shown) {
-        LaunchedEffect(settled) {
-            if (!settled) delay(SHORTCUTS_WAIT_MS)
-            shown = true
-        }
         Spacer(modifier.fillMaxWidth().height(LocalPlezyDimens.current.chipHeight))
         return
     }
@@ -622,9 +616,6 @@ private const val FAILED_RETRY = "failedServers.retry"
 
 /** How long focus rests on a card before its backdrop comes. */
 internal const val BACKDROP_SETTLE_MS = 350L
-
-/** The longest Home's chip row waits to show whole: a slow server's answer doesn't keep it empty. */
-private const val SHORTCUTS_WAIT_MS = 3000L
 
 /** The artwork's opacity over the page, in colour: the shelf headings stay readable over bright pictures. */
 private const val BACKDROP_ALPHA = 0.3f

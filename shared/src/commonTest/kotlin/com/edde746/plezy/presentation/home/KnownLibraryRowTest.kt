@@ -85,6 +85,24 @@ class KnownLibraryRowTest {
     }
 
     @Test
+    fun `with no server online the row shows as it stands and is not kept`() = runTest {
+        val known = Known(this, emptyMap())
+        known.answer.value = LibrariesAnswer(emptyList(), settled = false, offline = true)
+        runCurrent()
+        assertEquals(LibraryRow(emptyList(), settled = true), known.row)
+        assertEquals(null, known.kept)
+    }
+
+    @Test
+    fun `with no server online the row answered last time stays`() = runTest {
+        val known = Known(this, mapOf("kids" to listOf(videos)))
+        known.answer.value = LibrariesAnswer(emptyList(), settled = false, offline = true)
+        runCurrent()
+        assertEquals(LibraryRow(listOf(videos), settled = true), known.row)
+        assertEquals(listOf(videos), known.kept)
+    }
+
+    @Test
     fun `each profile has its own row`() = runTest {
         val known = Known(this, mapOf("kids" to listOf(videos), "adults" to listOf(movies, music)))
         runCurrent()
