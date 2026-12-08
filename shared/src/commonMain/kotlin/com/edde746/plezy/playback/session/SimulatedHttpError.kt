@@ -16,7 +16,7 @@ object SimulatedHttpError {
 
     /** The failure a real response with [status] names; null for a status no rule singles out. */
     fun cause(status: Int): FailureCause? = when (status) {
-        500 -> FailureCause.SERVER_HTTP_500
+        500, 509 -> FailureCause.SERVER_HTTP_LIMIT
         404 -> FailureCause.SERVER_HTTP_404
         503 -> FailureCause.SERVER_HTTP_503
         else -> null

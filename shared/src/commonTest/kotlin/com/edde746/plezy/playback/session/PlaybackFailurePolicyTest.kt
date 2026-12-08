@@ -58,8 +58,16 @@ class PlaybackFailurePolicyTest {
     fun http500IsTerminalOnDemandAndLiveAndOutranks404() {
         assertEquals(SERVER_LIMIT, resolve(statuses = setOf(500)))
         assertEquals(SERVER_LIMIT, resolve(statuses = setOf(500), live = true))
-        assertEquals(SERVER_LIMIT, resolve(FailureCause.SERVER_HTTP_500, live = true))
+        assertEquals(SERVER_LIMIT, resolve(FailureCause.SERVER_HTTP_LIMIT, live = true))
         assertEquals(SERVER_LIMIT, resolve(statuses = setOf(404, 500)))
+    }
+
+    @Test
+    fun http509InsufficientBandwidthIsTheServersLimitAndOutranks404() {
+        assertEquals(SERVER_LIMIT, resolve(statuses = setOf(509)))
+        assertEquals(SERVER_LIMIT, resolve(statuses = setOf(404, 509)))
+        assertEquals(SERVER_LIMIT, resolve(FailureCause.SERVER_HTTP_503, setOf(509)))
+        assertTrue(509 in FATAL_PLAYBACK_HTTP_STATUSES)
     }
 
     @Test

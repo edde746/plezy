@@ -205,6 +205,26 @@ class PlexClientPlaybackTest {
     }
 
     @Test
+    fun `the decision and start carry wan on a remote or relay endpoint and lan on a local one`() = runTest {
+        for ((networkClass, location) in listOf(
+            PlexNetworkClass.RELAY to "wan",
+            PlexNetworkClass.REMOTE to "wan",
+            PlexNetworkClass.LOCAL to "lan",
+        )) {
+            val decisions = mutableListOf<HttpRequestData>()
+            val client = testPlexClient(
+                { decisions += it; jsonResponse(decisionBody(generalCode = null)) },
+                networkClassOf = { url -> if (url == TEST_BASE_URL) networkClass else PlexNetworkClass.UNKNOWN },
+            )
+            val result = client.buildTranscodeStartPath(
+                ratingKey = "42", mediaIndex = 0, preset = TranscodeQualityPreset.P720_3MBPS, sessionIdentifier = "s", transcodeSessionId = "t",
+            )
+            assertEquals(location, decisions.single().query("location"), networkClass.name)
+            assertEquals(location, Url("https://plex.test${result.startPath!!}").parameters["location"], networkClass.name)
+        }
+    }
+
+    @Test
     fun `the server is asked in the app language but transcode decisions and starts stay in English`() = runTest {
         val requests = mutableListOf<HttpRequestData>()
         val client = testPlexClient(

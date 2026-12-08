@@ -110,6 +110,7 @@ internal fun testPlexClient(
     requests: CoroutineContext = EmptyCoroutineContext,
     mapping: CoroutineContext = EmptyCoroutineContext,
     providers: PlexMediaProviders = PlexMediaProviders(),
+    networkClassOf: (url: String) -> PlexNetworkClass = { PlexNetworkClass.UNKNOWN },
 ): PlexClient = PlexClient(
     config = PlexConfig(
         baseUrl = baseUrl, token = token, clientIdentifier = "client-1", version = "1.0", platform = "Linux",
@@ -130,6 +131,7 @@ internal fun testPlexClient(
     requests = requests,
     mapping = mapping,
     providers = providers,
+    networkClassOf = networkClassOf,
 )
 
 /** [PlexClientEvents] that record what the client reported. */

@@ -122,7 +122,7 @@ internal class PlexLiveTvPlaybackSession private constructor(
             put("directStream", if (directStream) "1" else "0")
             put("subtitleSize", "100")
             put("audioBoost", "100")
-            put("location", "lan")
+            put("location", client.transcodeLocation)
             put("addDebugOverlay", "0")
             put("autoAdjustQuality", "0")
             quality.videoResolution?.let { put("videoResolution", it) }

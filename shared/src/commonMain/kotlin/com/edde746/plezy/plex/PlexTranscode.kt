@@ -26,6 +26,10 @@ object PlexTranscode {
      */
     const val PLATFORM = "Generic"
 
+    /**
+     * What a video transcode's audio may be. Not DTS or TrueHD, though the player decodes both: PMS's fMP4 segmenter
+     * writes DTS under the `mp4a` tag and TrueHD with an empty sample description, and neither opens.
+     */
     private const val AUDIO_CODECS = "aac%2Cac3%2Ceac3%2Cmp3"
 
     /**
@@ -88,6 +92,7 @@ object PlexTranscode {
      * - [burnSubtitle]: a burn is a re-encode, so it forces `directPlay=0` (PMS answers HTTP 400 to both at once).
      * - [withholdDirectPlay]: a refused source codec or a file the server refused (HTTP 500) also forces it.
      * - [maxVideoBitrateKbps], [videoResolution] and [videoQuality] are the preset's caps, all null for Original.
+     * - [location]: `lan` or `wan`, the endpoint in use ([PlexClient.transcodeLocation]).
      */
     fun videoParams(
         config: PlexConfig,
@@ -105,6 +110,7 @@ object PlexTranscode {
         burnSubtitle: Boolean = false,
         useTsFallbackTarget: Boolean = false,
         withholdDirectPlay: Boolean = false,
+        location: String,
     ): Map<String, String> {
         val profileExtra = clientProfileExtra(
             videoTarget = if (useTsFallbackTarget) VOD_TS_VIDEO_TARGET else vodVideoTarget(transcodeVideoCodecIds),
@@ -121,7 +127,7 @@ object PlexTranscode {
             put("directStream", if (isOriginal) "1" else "0")
             put("subtitleSize", "100")
             put("audioBoost", "100")
-            put("location", "lan")
+            put("location", location)
             put("addDebugOverlay", "0")
             put("autoAdjustQuality", "0")
             videoResolution?.let { put("videoResolution", it) }

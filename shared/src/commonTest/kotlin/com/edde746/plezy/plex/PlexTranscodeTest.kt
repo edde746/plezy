@@ -21,7 +21,7 @@ class PlexTranscodeTest {
         config, ratingKey = "42", mediaIndex = 0, isOriginal = isOriginal,
         maxVideoBitrateKbps = if (isOriginal) null else 3000, videoResolution = if (isOriginal) null else "1280x720",
         videoQuality = if (isOriginal) null else 100, sessionIdentifier = "session-id", transcodeSessionId = "transcode-id",
-        transcodeVideoCodecIds = listOf("av1", "hevc", "h264"), burnSubtitle = burn, useTsFallbackTarget = useTs,
+        transcodeVideoCodecIds = listOf("av1", "hevc", "h264"), burnSubtitle = burn, useTsFallbackTarget = useTs, location = "lan",
     )
 
     @Test

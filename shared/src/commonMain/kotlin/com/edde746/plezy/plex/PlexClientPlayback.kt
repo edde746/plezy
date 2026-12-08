@@ -484,6 +484,7 @@ suspend fun PlexClient.buildTranscodeStartPath(
             burnSubtitle = burnableSubtitle(selectedSubtitleTrack) != null,
             useTsFallbackTarget = useTsFallbackTarget,
             withholdDirectPlay = withholdDirectPlay,
+            location = transcodeLocation,
         )
         val primary = runTranscodeDecision(PlexTranscode.VIDEO_START_ENDPOINT, params(false), preset.isOriginal, PlexTranscode.VOD_CONTAINER)
         if (primary.containerHonored) {

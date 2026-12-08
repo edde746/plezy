@@ -157,6 +157,7 @@ class PlexClient internal constructor(
     private val requests: CoroutineContext = EmptyCoroutineContext,
     private val mapping: CoroutineContext = EmptyCoroutineContext,
     providers: PlexMediaProviders = PlexMediaProviders(),
+    private val networkClassOf: (url: String) -> PlexNetworkClass = { PlexNetworkClass.UNKNOWN },
 ) : PlexServerClient, MediaDeletionPermission {
     @Volatile
     private var state = PlexClientState(config, profileScopeId, providers, Any())
@@ -182,6 +183,13 @@ class PlexClient internal constructor(
     }
 
     override val baseUrl: String get() = http.baseUrl
+
+    /** The transcoder's `location` for the endpoint in use: `wan` on a remote or relay endpoint, else `lan`. */
+    internal val transcodeLocation: String
+        get() = when (networkClassOf(baseUrl)) {
+            PlexNetworkClass.REMOTE, PlexNetworkClass.RELAY -> "wan"
+            PlexNetworkClass.LOCAL, PlexNetworkClass.UNKNOWN -> "lan"
+        }
 
     override val backend: BackendKind get() = BackendKind.PLEX
 
@@ -720,6 +728,7 @@ class PlexClient internal constructor(
          * in [appScope]. [seedTranscoderVideo] and [seedAllowMediaDeletion], the connection race's reading, save the
          * capability probe and give menus that show at once the Allow media deletion switch; without the first the probe
          * warms in the background. The server's preferences (its watched threshold) load in the background too.
+         * [networkClassOf] classifies the endpoint in use for the transcoder's `location`.
          */
         suspend fun create(
             config: PlexConfig,
@@ -736,9 +745,12 @@ class PlexClient internal constructor(
             seedAllowMediaDeletion: Boolean? = null,
             requests: CoroutineContext = EmptyCoroutineContext,
             mapping: CoroutineContext = EmptyCoroutineContext,
+            networkClassOf: (url: String) -> PlexNetworkClass = { PlexNetworkClass.UNKNOWN },
         ): PlexClient {
-            val client =
-                PlexClient(config, serverId, profileScopeId, serverName, httpClient, cache, environment, prioritizedEndpoints, events, appScope, requests, mapping)
+            val client = PlexClient(
+                config, serverId, profileScopeId, serverName, httpClient, cache, environment, prioritizedEndpoints, events, appScope, requests,
+                mapping, networkClassOf = networkClassOf,
+            )
             seedTranscoderVideo?.let(client::seedTranscoderVideo)
             client.mediaDeletionAllowed = seedAllowMediaDeletion
             client.initMediaProviders()

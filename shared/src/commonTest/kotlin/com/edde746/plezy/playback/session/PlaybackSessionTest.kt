@@ -714,6 +714,16 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun anHttp509InsufficientBandwidthOnAnOriginalPlexOpenOffersATranscode() = runTest {
+        with(rig()) {
+            play(movie())
+            engine.fail("loading failed", httpStatus = 509, kind = EngineErrorKind.OPEN)
+            idle()
+            assertEquals(PlaybackFailure.ServerLimit(transcodeOffered = true), session.info.value.failure)
+        }
+    }
+
+    @Test
     fun aCappedPresetGetsNoTranscodeOfferAndAJellyfinServerDoes() = runTest {
         with(rig()) {
             play(movie()) { it.copy(qualityPreset = TranscodeQualityPreset.P720_3MBPS) }

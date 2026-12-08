@@ -820,7 +820,7 @@ class PlaybackSession(
         Log.w(TAG) { "engine error (${shown.kind}, HTTP ${shown.httpStatus}): ${shown.message}" }
         val cause = when {
             shown.kind == EngineErrorKind.AUDIO_OUTPUT -> FailureCause.AUDIO_OUTPUT
-            shown.httpStatus == 500 -> FailureCause.SERVER_HTTP_500
+            shown.httpStatus == 500 || shown.httpStatus == 509 -> FailureCause.SERVER_HTTP_LIMIT
             shown.httpStatus == 404 -> FailureCause.SERVER_HTTP_404
             (shown.kind == EngineErrorKind.DECODE || shown.kind == EngineErrorKind.FORMAT) && !file.rendered -> FailureCause.STREAM_INIT
             else -> null

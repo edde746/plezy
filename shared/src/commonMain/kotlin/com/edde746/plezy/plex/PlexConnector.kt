@@ -82,6 +82,7 @@ class PlexPlatformConnector(
         seedAllowMediaDeletion = endpoint.allowMediaDeletion,
         requests = requests(),
         mapping = mapping,
+        networkClassOf = plexServer(server)::plexNetworkClass,
     )
 
     override suspend fun refreshServerList(accountId: String) = refreshServers(accountId)
