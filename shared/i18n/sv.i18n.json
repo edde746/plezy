@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "Plezy kunde inte återställa lokala inloggningsuppgifter och väntande uppspelningsdata på ett säkert sätt. Logga in igen."
   },
   "common": {
+    "expanded": "Utfälld",
+    "collapsed": "Hopfälld",
     "cancel": "Avbryt",
     "apply": "Tillämpa",
     "save": "Spara",
@@ -201,6 +203,7 @@
     "episodeThumbnail": "Miniatyr",
     "secondsShort": "s",
     "minutesShort": "min",
+    "numberHint": "Ange ett tal från ${min} till ${max}",
     "systemTheme": "System",
     "lightTheme": "Ljust",
     "darkTheme": "Mörkt",
@@ -269,10 +272,12 @@
     "largeSkipDuration": "Stort hoppsteg",
     "rewindOnResume": "Spola tillbaka vid återupptagning",
     "secondsUnit": {
+      "one": "${n} sekund",
       "other": "${n} sekunder"
     },
     "defaultSleepTimer": "Förvald insomningstimer",
     "minutesUnit": {
+      "one": "${n} minut",
       "other": "${n} minuter"
     },
     "rememberTrackSelections": "Kom ihåg spårval per serie/film",
@@ -331,6 +336,7 @@
     "autoCheckUpdatesOnStartup": "Kontrollera uppdateringar automatiskt vid start",
     "autoCheckUpdatesOnStartupDescription": "Meddela när en uppdatering finns vid start",
     "validationErrorEnterNumber": "Ange ett giltigt tal",
+    "validationErrorRange": "Måste vara mellan ${min} och ${max}",
     "shortcutAlreadyAssigned": "Genvägen används redan för ${action}",
     "shortcutUpdated": "Genvägen för ${action} har uppdaterats",
     "saveFailed": "Det gick inte att spara ändringarna. Försök igen.",
@@ -1013,9 +1019,11 @@
     "sectionTitle": "Profiler",
     "summarySingle": "Lägg till profiler för att kombinera hanterade användare och lokala identiteter",
     "summaryMultipleWithActive": {
+      "one": "${n} profil · aktiv: ${activeName}",
       "other": "${n} profiler · aktiv: ${activeName}"
     },
     "summaryMultiple": {
+      "one": "${n} profil",
       "other": "${n} profiler"
     },
     "removeConnectionTitle": "Ta bort anslutningen?",
@@ -1072,10 +1080,12 @@
     "addConnectionSubtitleScoped": "Lägg till för ${displayName}: Plex, Jellyfin, Emby eller en annan profilanslutning",
     "sessionExpiredOne": "Sessionen har gått ut för ${name}",
     "sessionExpiredMany": {
+      "one": "Sessionen har gått ut för ${n} server",
       "other": "Sessionen har gått ut för ${n} servrar"
     },
     "accessDeniedOne": "${name} nekade åtkomst för det här kontot",
     "accessDeniedMany": {
+      "one": "${n} server nekade åtkomst för det här kontot",
       "other": "${n} servrar nekade åtkomst för det här kontot"
     },
     "signInAgain": "Logga in igen",
@@ -1086,6 +1096,7 @@
     "sectionTitle": "Kontoinställningar",
     "hubSubtitleSingle": "Ljud-, undertext- och biblioteksalternativ sparade på ${account}",
     "hubSubtitleMultiple": {
+      "one": "Ljud-, undertext- och biblioteksalternativ sparade på ${n} konto",
       "other": "Ljud-, undertext- och biblioteksalternativ sparade på ${n} konton"
     },
     "pickAccount": "Varje konto lagrar sina egna inställningar. Välj det du vill redigera.",
@@ -1359,10 +1370,12 @@
       "atLeast": "${value} och uppåt",
       "atMost": "Upp till ${value}",
       "dateLastDays": {
+        "one": "Senaste ${n} dagen",
         "other": "Senaste ${n} dagarna"
       },
       "dateLastYear": "Senaste året",
       "dateOlderThanDays": {
+        "one": "Äldre än ${n} dag",
         "other": "Äldre än ${n} dagar"
       },
       "dateOlderThanYear": "Äldre än ett år"
@@ -1489,6 +1502,7 @@
       "nextEpisodeIn": "Avsnitt ${episode} om ${duration}",
       "nextAiringIn": "Nästa om ${duration}",
       "episodesShort": {
+        "one": "${n} avsn.",
         "other": "${n} avsn."
       },
       "minutesPerEpisode": "${n} min/avsn",
@@ -1511,12 +1525,14 @@
         "other": "${count} tittade i år"
       },
       "viewersAllTime": {
+        "one": "${count} tittare",
         "other": "${count} tittare"
       },
       "planning": {
         "other": "${count} planerar att titta"
       },
       "favorited": {
+        "one": "${count} favorit",
         "other": "${count} favoriter"
       },
       "dropRate": "${percent} hoppade av",
@@ -1525,6 +1541,7 @@
         "other": "${count} kommentarer"
       },
       "votes": {
+        "one": "${count} röst",
         "other": "${count} röster"
       },
       "watching": {
@@ -1811,6 +1828,7 @@
     "sleepTimer": "Insomningstimer",
     "sleepTimerEndOfTrack": "Slutet av låten",
     "sleepTimerMinutes": {
+      "one": "${n} minut",
       "other": "${n} minuter"
     },
     "stopPlayback": "Stoppa uppspelning",
@@ -1994,6 +2012,7 @@
     "movies": "Filmer",
     "music": "Musik",
     "tracksQueued": {
+      "one": "${n} låt i nedladdningskö",
       "other": "${n} låtar i nedladdningskö"
     },
     "noDownloads": "Inga nedladdningar ännu",
@@ -2008,12 +2027,15 @@
     "storageFull": "Nedladdningarna stoppades för att skydda det lediga lagringsutrymmet. Frigör utrymme eller välj en annan nedladdningsplats och försök igen.",
     "storageUnavailable": "Nedladdningarna stoppades eftersom det lediga lagringsutrymmet inte kunde kontrolleras. Kontrollera nedladdningsplatsen och försök igen.",
     "episodesQueued": {
+      "one": "${n} avsnitt köat för nedladdning",
       "other": "${n} avsnitt köade för nedladdning"
     },
     "moviesQueued": {
+      "one": "${n} film köad för nedladdning",
       "other": "${n} filmer köade för nedladdning"
     },
     "itemsQueued": {
+      "one": "${n} objekt köat för nedladdning",
       "other": "${n} objekt köade för nedladdning"
     },
     "downloadDeleted": "Nedladdning borttagen",
@@ -2066,6 +2088,7 @@
     "deleteSyncRuleDownloads": "Ta även bort associerade nedladdningar",
     "deleteSyncRuleDownloadsDescription": "Nedladdningar som används av en annan synkregel eller profil behålls.",
     "syncRuleCreated": {
+      "one": "Synkregel skapad — behåller ${n} osett avsnitt",
       "other": "Synkregel skapad — behåller ${n} osedda avsnitt"
     },
     "syncRuleUpdated": "Synkregel uppdaterad",
@@ -2074,7 +2097,12 @@
     "syncRuleCleanupBusy": "Synkregler uppdateras just nu. Försök igen om en liten stund.",
     "syncRuleCleanupUnavailable": "Associerade nedladdningar kunde inte identifieras på ett säkert sätt. Återanslut servern och försök igen, eller ta bort regeln utan att ta bort nedladdningar.",
     "syncedNewEpisodes": {
+      "one": "Synkroniserade ${n} nytt avsnitt för ${title}",
       "other": "Synkroniserade ${n} nya avsnitt för ${title}"
+    },
+    "syncedNewEpisodesShows": {
+      "one": "Synkroniserade nya avsnitt för ${n} serie",
+      "other": "Synkroniserade nya avsnitt för ${n} serier"
     },
     "activeSyncRules": "Synkregler",
     "noSyncRules": "Inga synkregler",
@@ -2302,10 +2330,12 @@
     "keep": "Behåll",
     "allEpisodes": "Alla avsnitt",
     "latestEpisodes": {
+      "one": "${n} senaste avsnittet",
       "other": "${n} senaste avsnitten"
     },
     "latestEpisode": "Senaste avsnittet",
     "episodesAddedPastDays": {
+      "one": "Avsnitt tillagda den senaste ${n} dagen",
       "other": "Avsnitt tillagda de senaste ${n} dagarna"
     },
     "deleteAfterPlaying": "Ta bort avsnitt efter uppspelning",

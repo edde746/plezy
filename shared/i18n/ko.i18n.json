@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "Plezy에서 로컬 로그인 정보와 대기 중인 재생 데이터를 안전하게 복구하지 못했습니다. 다시 로그인해 주세요."
   },
   "common": {
+    "expanded": "펼쳐짐",
+    "collapsed": "접힘",
     "cancel": "취소",
     "apply": "적용",
     "save": "저장",
@@ -201,6 +203,7 @@
     "episodeThumbnail": "썸네일",
     "secondsShort": "초",
     "minutesShort": "분",
+    "numberHint": "${min}에서 ${max} 사이의 숫자를 입력하세요",
     "systemTheme": "시스템",
     "lightTheme": "라이트",
     "darkTheme": "다크",
@@ -331,6 +334,7 @@
     "autoCheckUpdatesOnStartup": "시작 시 자동으로 업데이트 확인",
     "autoCheckUpdatesOnStartupDescription": "실행 시 업데이트가 있으면 알림",
     "validationErrorEnterNumber": "유효한 숫자를 입력하세요",
+    "validationErrorRange": "${min}에서 ${max} 사이여야 합니다",
     "shortcutAlreadyAssigned": "단축키가 이미 ${action}에 할당되었습니다",
     "shortcutUpdated": "${action} 단축키가 업데이트되었습니다",
     "saveFailed": "변경 사항을 저장하지 못했습니다. 다시 시도하세요.",
@@ -2062,6 +2066,9 @@
     "syncRuleCleanupUnavailable": "연결된 다운로드를 안전하게 확인할 수 없습니다. 서버에 다시 연결한 후 시도하거나, 다운로드를 삭제하지 않고 규칙만 제거하세요.",
     "syncedNewEpisodes": {
       "other": "${title}의 새 에피소드 ${n}개 동기화됨"
+    },
+    "syncedNewEpisodesShows": {
+      "other": "${n}개 프로그램의 새 에피소드를 동기화했습니다"
     },
     "activeSyncRules": "동기화 규칙",
     "noSyncRules": "동기화 규칙 없음",

@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "Plezy se nepodařilo bezpečně obnovit místní přihlašovací údaje a čekající data o přehrávání. Přihlaste se prosím znovu."
   },
   "common": {
+    "expanded": "Rozbaleno",
+    "collapsed": "Sbaleno",
     "cancel": "Zrušit",
     "apply": "Použít",
     "save": "Uložit",
@@ -201,6 +203,7 @@
     "episodeThumbnail": "Náhled",
     "secondsShort": "s",
     "minutesShort": "min",
+    "numberHint": "Zadejte číslo od ${min} do ${max}",
     "systemTheme": "Systémový",
     "lightTheme": "Světlý",
     "darkTheme": "Tmavý",
@@ -331,6 +334,7 @@
     "autoCheckUpdatesOnStartup": "Automaticky kontrolovat aktualizace při spuštění",
     "autoCheckUpdatesOnStartupDescription": "Upozorní, když je při spuštění dostupná aktualizace",
     "validationErrorEnterNumber": "Zadejte prosím platné číslo",
+    "validationErrorRange": "Musí být mezi ${min} a ${max}",
     "shortcutAlreadyAssigned": "Zkratka je již přiřazena k akci ${action}",
     "shortcutUpdated": "Zkratka pro akci ${action} byla aktualizována",
     "saveFailed": "Změny se nepodařilo uložit. Zkuste to znovu.",
@@ -1369,10 +1373,16 @@
       "atLeast": "${value} a více",
       "atMost": "Až ${value}",
       "dateLastDays": {
+        "one": "Poslední ${n} den",
+        "few": "Poslední ${n} dny",
+        "many": "Poslední ${n} dny",
         "other": "Posledních ${n} dní"
       },
       "dateLastYear": "Poslední rok",
       "dateOlderThanDays": {
+        "one": "Starší než ${n} den",
+        "few": "Starší než ${n} dny",
+        "many": "Starší než ${n} dny",
         "other": "Starší než ${n} dní"
       },
       "dateOlderThanYear": "Starší než rok"
@@ -1790,7 +1800,9 @@
     "smartPlaylist": "Chytrý playlist",
     "itemCount": {
       "one": "${n} položka",
-      "other": "Položek: ${n}"
+      "few": "${n} položky",
+      "many": "${n} položky",
+      "other": "${n} položek"
     },
     "emptyPlaylist": "Tento playlist je prázdný",
     "deleteConfirm": "Smazat playlist?",
@@ -2102,6 +2114,12 @@
     "syncedNewEpisodes": {
       "other": "Synchronizováno nových epizod: ${n} (${title})"
     },
+    "syncedNewEpisodesShows": {
+      "one": "Synchronizovány nové epizody pro ${n} seriál",
+      "few": "Synchronizovány nové epizody pro ${n} seriály",
+      "many": "Synchronizovány nové epizody pro ${n} seriály",
+      "other": "Synchronizovány nové epizody pro ${n} seriálů"
+    },
     "activeSyncRules": "Pravidla synchronizace",
     "noSyncRules": "Žádná pravidla synchronizace",
     "manageSyncRule": "Spravovat synchronizaci",
@@ -2336,6 +2354,9 @@
     },
     "latestEpisode": "Nejnovější epizoda",
     "episodesAddedPastDays": {
+      "one": "Epizody přidané za poslední ${n} den",
+      "few": "Epizody přidané za poslední ${n} dny",
+      "many": "Epizody přidané za poslední ${n} dny",
       "other": "Epizody přidané za posledních ${n} dní"
     },
     "deleteAfterPlaying": "Mazat epizody po přehrání",

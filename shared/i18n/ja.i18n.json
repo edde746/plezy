@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "ローカルのサインイン情報と保留中の再生データを安全に復元できませんでした。もう一度サインインしてください。"
   },
   "common": {
+    "expanded": "展開済み",
+    "collapsed": "折りたたみ済み",
     "cancel": "キャンセル",
     "apply": "適用",
     "save": "保存",
@@ -201,6 +203,7 @@
     "episodeThumbnail": "サムネイル",
     "secondsShort": "秒",
     "minutesShort": "分",
+    "numberHint": "${min}から${max}までの数値を入力してください",
     "systemTheme": "システム",
     "lightTheme": "ライト",
     "darkTheme": "ダーク",
@@ -331,6 +334,7 @@
     "autoCheckUpdatesOnStartup": "起動時にアップデートを自動的に確認",
     "autoCheckUpdatesOnStartupDescription": "起動時にアップデートがある場合は通知します",
     "validationErrorEnterNumber": "有効な数値を入力してください",
+    "validationErrorRange": "${min}から${max}の範囲で指定してください",
     "shortcutAlreadyAssigned": "ショートカットは既に${action}に割り当てられています",
     "shortcutUpdated": "${action}のショートカットを更新しました",
     "saveFailed": "変更を保存できませんでした。もう一度お試しください。",
@@ -2062,6 +2066,9 @@
     "syncRuleCleanupUnavailable": "関連するダウンロードを安全に特定できませんでした。サーバーに再接続して再試行するか、ダウンロードを削除せずにルールを削除してください。",
     "syncedNewEpisodes": {
       "other": "${title}の新しいエピソードを${n}件同期しました"
+    },
+    "syncedNewEpisodesShows": {
+      "other": "${n}件の番組の新しいエピソードを同期しました"
     },
     "activeSyncRules": "同期ルール",
     "noSyncRules": "同期ルールなし",

@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "A Plezy nem tudta biztonságosan helyreállítani a helyi bejelentkezés és a függőben lévő lejátszás adatait. Jelentkezz be újra."
   },
   "common": {
+    "expanded": "Kinyitva",
+    "collapsed": "Összecsukva",
     "cancel": "Mégse",
     "apply": "Alkalmazás",
     "save": "Mentés",
@@ -201,6 +203,7 @@
     "episodeThumbnail": "Bélyegkép",
     "secondsShort": "mp",
     "minutesShort": "p",
+    "numberHint": "Adj meg egy számot ${min} és ${max} között",
     "systemTheme": "Rendszer",
     "lightTheme": "Világos",
     "darkTheme": "Sötét",
@@ -269,10 +272,12 @@
     "largeSkipDuration": "Nagy ugrás időtartama",
     "rewindOnResume": "Visszatekerés folytatáskor",
     "secondsUnit": {
+      "one": "${n} másodperc",
       "other": "${n} másodperc"
     },
     "defaultSleepTimer": "Alapértelmezett elalvási időzítő",
     "minutesUnit": {
+      "one": "${n} perc",
       "other": "${n} perc"
     },
     "rememberTrackSelections": "Sávválasztások megjegyzése sorozatonként/filmenként",
@@ -331,6 +336,7 @@
     "autoCheckUpdatesOnStartup": "Frissítések automatikus keresése indításkor",
     "autoCheckUpdatesOnStartupDescription": "Értesítés küldése indításkor, ha új frissítés érhető el",
     "validationErrorEnterNumber": "Adj meg egy érvényes számot",
+    "validationErrorRange": "${min} és ${max} között kell lennie",
     "shortcutAlreadyAssigned": "A billentyűparancs már hozzá van rendelve a következőhöz: ${action}",
     "shortcutUpdated": "Billentyűparancs frissítve a következőhöz: ${action}",
     "saveFailed": "Nem sikerült menteni a módosításokat. Próbáld újra.",
@@ -1013,9 +1019,11 @@
     "sectionTitle": "Profilok",
     "summarySingle": "Adj hozzá profilokat a kezelt felhasználók és a helyi profilok együttes használatához",
     "summaryMultipleWithActive": {
+      "one": "${n} profil · aktív: ${activeName}",
       "other": "${n} profil · aktív: ${activeName}"
     },
     "summaryMultiple": {
+      "one": "${n} profil",
       "other": "${n} profil"
     },
     "removeConnectionTitle": "Eltávolítod a kapcsolatot?",
@@ -1072,10 +1080,12 @@
     "addConnectionSubtitleScoped": "Hozzáadás a következőhöz (${displayName}): Plex, Jellyfin, Emby vagy más profilkapcsolat",
     "sessionExpiredOne": "A(z) ${name} munkamenete lejárt",
     "sessionExpiredMany": {
+      "one": "${n} szerver munkamenete lejárt",
       "other": "${n} szerver munkamenete lejárt"
     },
     "accessDeniedOne": "A(z) ${name} megtagadta a hozzáférést ettől a fióktól",
     "accessDeniedMany": {
+      "one": "${n} szerver megtagadta a hozzáférést ettől a fióktól",
       "other": "${n} szerver megtagadta a hozzáférést ettől a fióktól"
     },
     "signInAgain": "Bejelentkezés újra",
@@ -1086,6 +1096,7 @@
     "sectionTitle": "Fiókbeállítások",
     "hubSubtitleSingle": "Hang-, felirat- és könyvtárbeállítások mentve a(z) ${account} fiókra",
     "hubSubtitleMultiple": {
+      "one": "Hang-, felirat- és könyvtárbeállítások mentve ${n} fiókra",
       "other": "Hang-, felirat- és könyvtárbeállítások mentve ${n} fiókra"
     },
     "pickAccount": "Minden fiók a saját beállításait tárolja. Válaszd ki a szerkesztendőt.",
@@ -1359,10 +1370,12 @@
       "atLeast": "Legalább ${value}",
       "atMost": "Legfeljebb ${value}",
       "dateLastDays": {
+        "one": "Az elmúlt ${n} nap",
         "other": "Az elmúlt ${n} nap"
       },
       "dateLastYear": "Az elmúlt év",
       "dateOlderThanDays": {
+        "one": "${n} napnál régebbi",
         "other": "${n} napnál régebbi"
       },
       "dateOlderThanYear": "Egy évnél régebbi"
@@ -1489,6 +1502,7 @@
       "nextEpisodeIn": "${episode}. ep. ${duration} múlva",
       "nextAiringIn": "Következő ${duration} múlva",
       "episodesShort": {
+        "one": "${n} ep.",
         "other": "${n} ep."
       },
       "minutesPerEpisode": "${n} perc/ep.",
@@ -1511,12 +1525,14 @@
         "other": "${count} nézte ebben az évben"
       },
       "viewersAllTime": {
+        "one": "${count} néző",
         "other": "${count} néző"
       },
       "planning": {
         "other": "${count} tervezi megnézni"
       },
       "favorited": {
+        "one": "${count} kedvenc",
         "other": "${count} kedvenc"
       },
       "dropRate": "${percent} felhagyott vele",
@@ -1525,6 +1541,7 @@
         "other": "${count} hozzászólás"
       },
       "votes": {
+        "one": "${count} szavazat",
         "other": "${count} szavazat"
       },
       "watching": {
@@ -1811,6 +1828,7 @@
     "sleepTimer": "Elalvási időzítő",
     "sleepTimerEndOfTrack": "Zeneszám vége",
     "sleepTimerMinutes": {
+      "one": "${n} perc",
       "other": "${n} perc"
     },
     "stopPlayback": "Lejátszás leállítása",
@@ -1994,6 +2012,7 @@
     "movies": "Filmek",
     "music": "Zene",
     "tracksQueued": {
+      "one": "${n} zeneszám letöltésre sorba állítva",
       "other": "${n} zeneszám letöltésre sorba állítva"
     },
     "noDownloads": "Még nincsenek letöltések",
@@ -2008,12 +2027,15 @@
     "storageFull": "A letöltések leálltak a szabad tárhely védelme érdekében. Szabadíts fel helyet, vagy válassz másik letöltési helyet, majd próbáld újra.",
     "storageUnavailable": "A letöltések leálltak, mert a rendelkezésre álló tárhely nem ellenőrizhető. Ellenőrizd a letöltési helyet, majd próbáld újra.",
     "episodesQueued": {
+      "one": "${n} epizód letöltésre sorba állítva",
       "other": "${n} epizód letöltésre sorba állítva"
     },
     "moviesQueued": {
+      "one": "${n} film letöltésre sorba állítva",
       "other": "${n} film letöltésre sorba állítva"
     },
     "itemsQueued": {
+      "one": "${n} elem letöltésre sorba állítva",
       "other": "${n} elem letöltésre sorba állítva"
     },
     "downloadDeleted": "Letöltés törölve",
@@ -2066,6 +2088,7 @@
     "deleteSyncRuleDownloads": "A kapcsolódó letöltések törlése is",
     "deleteSyncRuleDownloadsDescription": "A másik szinkronszabály vagy profil által használt letöltések megmaradnak.",
     "syncRuleCreated": {
+      "one": "Szinkronizálási szabály létrehozva — ${n} nem látott epizód megtartása",
       "other": "Szinkronizálási szabály létrehozva — ${n} nem látott epizód megtartása"
     },
     "syncRuleUpdated": "Szinkronizálási szabály frissítve",
@@ -2074,7 +2097,12 @@
     "syncRuleCleanupBusy": "A szinkronszabályok éppen frissülnek. Próbálja újra egy pillanat múlva.",
     "syncRuleCleanupUnavailable": "A kapcsolódó letöltések nem azonosíthatók biztonságosan. Csatlakoztassa újra a szervert, és próbálja újra, vagy távolítsa el a szabályt a letöltések törlése nélkül.",
     "syncedNewEpisodes": {
+      "one": "${n} új epizód szinkronizálva a következőhöz: ${title}",
       "other": "${n} új epizód szinkronizálva a következőhöz: ${title}"
+    },
+    "syncedNewEpisodesShows": {
+      "one": "Új epizódok szinkronizálva ${n} sorozathoz",
+      "other": "Új epizódok szinkronizálva ${n} sorozathoz"
     },
     "activeSyncRules": "Szinkronizálási szabályok",
     "noSyncRules": "Nincsenek szinkronizálási szabályok",
@@ -2302,10 +2330,12 @@
     "keep": "Megtartás",
     "allEpisodes": "Minden epizód",
     "latestEpisodes": {
+      "one": "Legutóbbi ${n} epizód",
       "other": "Legutóbbi ${n} epizód"
     },
     "latestEpisode": "Legutóbbi epizód",
     "episodesAddedPastDays": {
+      "one": "Az elmúlt ${n} napban hozzáadott epizódok",
       "other": "Az elmúlt ${n} napban hozzáadott epizódok"
     },
     "deleteAfterPlaying": "Epizódok törlése lejátszás után",

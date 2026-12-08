@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "Plezy kunne ikke gjenopprette lokale innloggingsdata og ventende avspillingsdata på en sikker måte. Logg inn på nytt."
   },
   "common": {
+    "expanded": "Utvidet",
+    "collapsed": "Skjult",
     "cancel": "Avbryt",
     "apply": "Bruk",
     "save": "Lagre",
@@ -201,6 +203,7 @@
     "episodeThumbnail": "Miniatyrbilde",
     "secondsShort": "s",
     "minutesShort": "m",
+    "numberHint": "Skriv inn et tall fra ${min} til ${max}",
     "systemTheme": "System",
     "lightTheme": "Lyst",
     "darkTheme": "Mørkt",
@@ -269,10 +272,12 @@
     "largeSkipDuration": "Lang hoppvarighet",
     "rewindOnResume": "Spol tilbake ved gjenopptakelse",
     "secondsUnit": {
+      "one": "${n} sekund",
       "other": "${n} sekunder"
     },
     "defaultSleepTimer": "Standard innsovningstimer",
     "minutesUnit": {
+      "one": "${n} minutt",
       "other": "${n} minutter"
     },
     "rememberTrackSelections": "Husk sporvalg per serie/film",
@@ -331,6 +336,7 @@
     "autoCheckUpdatesOnStartup": "Se automatisk etter oppdateringer ved oppstart",
     "autoCheckUpdatesOnStartupDescription": "Varsle når en oppdatering er tilgjengelig ved oppstart",
     "validationErrorEnterNumber": "Vennligst skriv inn et gyldig tall",
+    "validationErrorRange": "Må være mellom ${min} og ${max}",
     "shortcutAlreadyAssigned": "Snarvei allerede tilordnet til ${action}",
     "shortcutUpdated": "Snarvei oppdatert for ${action}",
     "saveFailed": "Kunne ikke lagre endringene. Prøv igjen.",
@@ -1013,9 +1019,11 @@
     "sectionTitle": "Profiler",
     "summarySingle": "Legg til profiler for å blande administrerte brukere og lokale identiteter",
     "summaryMultipleWithActive": {
+      "one": "${n} profil · aktiv: ${activeName}",
       "other": "${n} profiler · aktiv: ${activeName}"
     },
     "summaryMultiple": {
+      "one": "${n} profil",
       "other": "${n} profiler"
     },
     "removeConnectionTitle": "Fjerne tilkobling?",
@@ -1072,10 +1080,12 @@
     "addConnectionSubtitleScoped": "Legg til for ${displayName}: Plex, Jellyfin, Emby eller en annen profiltilkobling",
     "sessionExpiredOne": "Økten er utløpt for ${name}",
     "sessionExpiredMany": {
+      "one": "Økten er utløpt for ${n} server",
       "other": "Økten er utløpt for ${n} servere"
     },
     "accessDeniedOne": "${name} nektet tilgang for denne kontoen",
     "accessDeniedMany": {
+      "one": "${n} server nektet tilgang for denne kontoen",
       "other": "${n} servere nektet tilgang for denne kontoen"
     },
     "signInAgain": "Logg inn igjen",
@@ -1086,6 +1096,7 @@
     "sectionTitle": "Kontoinnstillinger",
     "hubSubtitleSingle": "Lyd-, undertekst- og bibliotekalternativer lagret på ${account}",
     "hubSubtitleMultiple": {
+      "one": "Lyd-, undertekst- og bibliotekalternativer lagret på ${n} konto",
       "other": "Lyd-, undertekst- og bibliotekalternativer lagret på ${n} kontoer"
     },
     "pickAccount": "Hver konto lagrer sine egne innstillinger. Velg hvilken du vil redigere.",
@@ -1359,10 +1370,12 @@
       "atLeast": "${value} og over",
       "atMost": "Opptil ${value}",
       "dateLastDays": {
+        "one": "Siste ${n} dag",
         "other": "Siste ${n} dager"
       },
       "dateLastYear": "Siste år",
       "dateOlderThanDays": {
+        "one": "Eldre enn ${n} dag",
         "other": "Eldre enn ${n} dager"
       },
       "dateOlderThanYear": "Eldre enn ett år"
@@ -1489,6 +1502,7 @@
       "nextEpisodeIn": "Ep ${episode} om ${duration}",
       "nextAiringIn": "Neste om ${duration}",
       "episodesShort": {
+        "one": "${n} ep.",
         "other": "${n} ep."
       },
       "minutesPerEpisode": "${n} min/ep",
@@ -1511,12 +1525,14 @@
         "other": "${count} så på i år"
       },
       "viewersAllTime": {
+        "one": "${count} seer",
         "other": "${count} seere"
       },
       "planning": {
         "other": "${count} planlegger å se"
       },
       "favorited": {
+        "one": "${count} favoritt",
         "other": "${count} favoritter"
       },
       "dropRate": "${percent} droppet den",
@@ -1525,6 +1541,7 @@
         "other": "${count} kommentarer"
       },
       "votes": {
+        "one": "${count} stemme",
         "other": "${count} stemmer"
       },
       "watching": {
@@ -1811,6 +1828,7 @@
     "sleepTimer": "Innsovningstimer",
     "sleepTimerEndOfTrack": "Slutten av sporet",
     "sleepTimerMinutes": {
+      "one": "${n} minutt",
       "other": "${n} minutter"
     },
     "stopPlayback": "Stopp avspilling",
@@ -1994,6 +2012,7 @@
     "movies": "Filmer",
     "music": "Musikk",
     "tracksQueued": {
+      "one": "${n} spor i nedlastingskø",
       "other": "${n} spor i nedlastingskø"
     },
     "noDownloads": "Ingen nedlastinger ennå",
@@ -2008,12 +2027,15 @@
     "storageFull": "Nedlastingene ble stoppet for å beskytte ledig lagringsplass. Frigjør plass eller velg en annen nedlastingsplassering, og prøv igjen.",
     "storageUnavailable": "Nedlastingene ble stoppet fordi tilgjengelig lagringsplass ikke kunne sjekkes. Sjekk nedlastingsstedet, og prøv igjen.",
     "episodesQueued": {
+      "one": "${n} episode i nedlastingskø",
       "other": "${n} episoder i nedlastingskø"
     },
     "moviesQueued": {
+      "one": "${n} film i nedlastingskø",
       "other": "${n} filmer i nedlastingskø"
     },
     "itemsQueued": {
+      "one": "${n} element i nedlastingskø",
       "other": "${n} elementer i nedlastingskø"
     },
     "downloadDeleted": "Nedlasting slettet",
@@ -2066,6 +2088,7 @@
     "deleteSyncRuleDownloads": "Slett også tilknyttede nedlastinger",
     "deleteSyncRuleDownloadsDescription": "Nedlastinger som brukes av en annen synkroniseringsregel eller profil, beholdes.",
     "syncRuleCreated": {
+      "one": "Synkroniseringsregel opprettet — beholder ${n} usett episode",
       "other": "Synkroniseringsregel opprettet — beholder ${n} usette episoder"
     },
     "syncRuleUpdated": "Synkroniseringsregel oppdatert",
@@ -2074,7 +2097,12 @@
     "syncRuleCleanupBusy": "Synkroniseringsreglene oppdateres for øyeblikket. Prøv igjen om et øyeblikk.",
     "syncRuleCleanupUnavailable": "Tilknyttede nedlastinger kunne ikke identifiseres på en trygg måte. Koble til serveren på nytt og prøv igjen, eller fjern regelen uten å slette nedlastingene.",
     "syncedNewEpisodes": {
+      "one": "Synkroniserte ${n} ny episode for ${title}",
       "other": "Synkroniserte ${n} nye episoder for ${title}"
+    },
+    "syncedNewEpisodesShows": {
+      "one": "Synkroniserte nye episoder for ${n} serie",
+      "other": "Synkroniserte nye episoder for ${n} serier"
     },
     "activeSyncRules": "Synkroniseringsregler",
     "noSyncRules": "Ingen synkroniseringsregler",
@@ -2302,10 +2330,12 @@
     "keep": "Behold",
     "allEpisodes": "Alle episoder",
     "latestEpisodes": {
+      "one": "${n} nyeste episode",
       "other": "${n} nyeste episoder"
     },
     "latestEpisode": "Nyeste episode",
     "episodesAddedPastDays": {
+      "one": "Episoder lagt til den siste ${n} dagen",
       "other": "Episoder lagt til de siste ${n} dagene"
     },
     "deleteAfterPlaying": "Slett episoder etter avspilling",

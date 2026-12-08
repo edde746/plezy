@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "Plezy konnte lokale Anmeldedaten und ausstehende Wiedergabedaten nicht sicher wiederherstellen. Bitte melde dich erneut an."
   },
   "common": {
+    "expanded": "Aufgeklappt",
+    "collapsed": "Zugeklappt",
     "cancel": "Abbrechen",
     "apply": "Anwenden",
     "save": "Speichern",
@@ -201,6 +203,7 @@
     "episodeThumbnail": "Vorschaubild",
     "secondsShort": "s",
     "minutesShort": "min",
+    "numberHint": "Gib eine Zahl von ${min} bis ${max} ein",
     "systemTheme": "System",
     "lightTheme": "Hell",
     "darkTheme": "Dunkel",
@@ -269,10 +272,12 @@
     "largeSkipDuration": "Großes Sprungintervall",
     "rewindOnResume": "Zurückspulen bei Fortsetzung",
     "secondsUnit": {
+      "one": "${n} Sekunde",
       "other": "${n} Sekunden"
     },
     "defaultSleepTimer": "Standard-Schlaftimer",
     "minutesUnit": {
+      "one": "${n} Minute",
       "other": "${n} Minuten"
     },
     "rememberTrackSelections": "Spurauswahl pro Serie/Film merken",
@@ -331,6 +336,7 @@
     "autoCheckUpdatesOnStartup": "Beim Start automatisch nach Updates suchen",
     "autoCheckUpdatesOnStartupDescription": "Beim Start benachrichtigen, wenn ein Update verfügbar ist",
     "validationErrorEnterNumber": "Bitte eine gültige Zahl eingeben",
+    "validationErrorRange": "Muss zwischen ${min} und ${max} liegen",
     "shortcutAlreadyAssigned": "Tastenkürzel bereits zugewiesen an ${action}",
     "shortcutUpdated": "Tastenkürzel aktualisiert für ${action}",
     "saveFailed": "Änderungen konnten nicht gespeichert werden. Versuche es erneut.",
@@ -1013,9 +1019,11 @@
     "sectionTitle": "Profile",
     "summarySingle": "Profile hinzufügen, um verwaltete Benutzer mit lokalen Identitäten zu kombinieren",
     "summaryMultipleWithActive": {
+      "one": "${n} Profil · aktiv: ${activeName}",
       "other": "${n} Profile · aktiv: ${activeName}"
     },
     "summaryMultiple": {
+      "one": "${n} Profil",
       "other": "${n} Profile"
     },
     "removeConnectionTitle": "Verbindung entfernen?",
@@ -1072,10 +1080,12 @@
     "addConnectionSubtitleScoped": "Zu ${displayName} hinzufügen: Plex, Jellyfin, Emby oder eine andere Profilverbindung",
     "sessionExpiredOne": "Sitzung für ${name} abgelaufen",
     "sessionExpiredMany": {
+      "one": "Sitzung für ${n} Server abgelaufen",
       "other": "Sitzungen für ${n} Server abgelaufen"
     },
     "accessDeniedOne": "${name} verweigert diesem Konto den Zugriff",
     "accessDeniedMany": {
+      "one": "${n} Server verweigert diesem Konto den Zugriff",
       "other": "${n} Server verweigern diesem Konto den Zugriff"
     },
     "signInAgain": "Erneut anmelden",
@@ -1086,6 +1096,7 @@
     "sectionTitle": "Kontoeinstellungen",
     "hubSubtitleSingle": "Audio-, Untertitel- und Mediathek-Optionen werden auf ${account} gespeichert",
     "hubSubtitleMultiple": {
+      "one": "Audio-, Untertitel- und Mediathek-Optionen werden auf ${n} Konto gespeichert",
       "other": "Audio-, Untertitel- und Mediathek-Optionen werden auf ${n} Konten gespeichert"
     },
     "pickAccount": "Jedes Konto speichert seine eigenen Einstellungen. Wähle das Konto, das du bearbeiten möchtest.",
@@ -1359,10 +1370,12 @@
       "atLeast": "Ab ${value}",
       "atMost": "Bis ${value}",
       "dateLastDays": {
+        "one": "Letzter ${n} Tag",
         "other": "Letzte ${n} Tage"
       },
       "dateLastYear": "Im letzten Jahr",
       "dateOlderThanDays": {
+        "one": "Älter als ${n} Tag",
         "other": "Älter als ${n} Tage"
       },
       "dateOlderThanYear": "Älter als ein Jahr"
@@ -1474,6 +1487,7 @@
       "rankTrending": "#${n} angesagt",
       "rankSeasonal": "#${n} in ${season}",
       "watchingNow": {
+        "one": "${count} schaut gerade",
         "other": "${count} schauen gerade"
       },
       "available": "Verfügbar",
@@ -1489,6 +1503,7 @@
       "nextEpisodeIn": "Folge ${episode} in ${duration}",
       "nextAiringIn": "Nächste in ${duration}",
       "episodesShort": {
+        "one": "${n} Folge",
         "other": "${n} Folgen"
       },
       "minutesPerEpisode": "${n} Min./Folge",
@@ -1511,12 +1526,15 @@
         "other": "${count} dieses Jahr gesehen"
       },
       "viewersAllTime": {
+        "one": "${count} Zuschauer",
         "other": "${count} Zuschauer"
       },
       "planning": {
+        "one": "${count} hat es geplant",
         "other": "${count} haben es geplant"
       },
       "favorited": {
+        "one": "${count} Favorit",
         "other": "${count} Favoriten"
       },
       "dropRate": "${percent} haben es abgebrochen",
@@ -1525,9 +1543,11 @@
         "other": "${count} Kommentare"
       },
       "votes": {
+        "one": "${count} Stimme",
         "other": "${count} Stimmen"
       },
       "watching": {
+        "one": "${count} schaut es gerade",
         "other": "${count} schauen es gerade"
       },
       "completed": {
@@ -1811,6 +1831,7 @@
     "sleepTimer": "Schlaftimer",
     "sleepTimerEndOfTrack": "Ende des Titels",
     "sleepTimerMinutes": {
+      "one": "${n} Minute",
       "other": "${n} Minuten"
     },
     "stopPlayback": "Wiedergabe stoppen",
@@ -1994,6 +2015,7 @@
     "movies": "Filme",
     "music": "Musik",
     "tracksQueued": {
+      "one": "${n} Titel zum Download in Warteschlange",
       "other": "${n} Titel zum Download in Warteschlange"
     },
     "noDownloads": "Noch keine Downloads",
@@ -2008,12 +2030,15 @@
     "storageFull": "Die Downloads wurden angehalten, um den freien Speicherplatz zu schützen. Gib Speicherplatz frei oder wähle einen anderen Download-Speicherort und versuche es erneut.",
     "storageUnavailable": "Downloads wurden angehalten, weil der verfügbare Speicherplatz nicht geprüft werden konnte. Prüfe den Download-Speicherort und versuche es erneut.",
     "episodesQueued": {
+      "one": "${n} Episode zum Download hinzugefügt",
       "other": "${n} Episoden zum Download hinzugefügt"
     },
     "moviesQueued": {
+      "one": "${n} Film zum Download hinzugefügt",
       "other": "${n} Filme zum Download hinzugefügt"
     },
     "itemsQueued": {
+      "one": "${n} Element zum Download hinzugefügt",
       "other": "${n} Elemente zum Download hinzugefügt"
     },
     "downloadDeleted": "Download gelöscht",
@@ -2066,6 +2091,7 @@
     "deleteSyncRuleDownloads": "Zugehörige Downloads ebenfalls löschen",
     "deleteSyncRuleDownloadsDescription": "Downloads, die von einer anderen Synchronisierungsregel oder einem Profil verwendet werden, bleiben erhalten.",
     "syncRuleCreated": {
+      "one": "Synchronisierungsregel erstellt – ${n} ungesehene Episode wird behalten",
       "other": "Synchronisierungsregel erstellt – ${n} ungesehene Episoden werden behalten"
     },
     "syncRuleUpdated": "Synchronisierungsregel aktualisiert",
@@ -2074,7 +2100,12 @@
     "syncRuleCleanupBusy": "Synchronisierungsregeln werden gerade aktualisiert. Versuche es gleich noch einmal.",
     "syncRuleCleanupUnavailable": "Zugehörige Downloads konnten nicht sicher ermittelt werden. Verbinde den Server erneut und versuche es noch einmal, oder entferne die Regel, ohne die Downloads zu löschen.",
     "syncedNewEpisodes": {
+      "one": "${n} neue Episode für ${title} synchronisiert",
       "other": "${n} neue Episoden für ${title} synchronisiert"
+    },
+    "syncedNewEpisodesShows": {
+      "one": "Neue Episoden für ${n} Serie synchronisiert",
+      "other": "Neue Episoden für ${n} Serien synchronisiert"
     },
     "activeSyncRules": "Synchronisierungsregeln",
     "noSyncRules": "Keine Synchronisierungsregeln",
@@ -2302,10 +2333,12 @@
     "keep": "Behalten",
     "allEpisodes": "Alle Episoden",
     "latestEpisodes": {
+      "one": "${n} neueste Episode",
       "other": "${n} neueste Episoden"
     },
     "latestEpisode": "Neueste Episode",
     "episodesAddedPastDays": {
+      "one": "Episoden vom letzten ${n} Tag",
       "other": "Episoden der letzten ${n} Tage"
     },
     "deleteAfterPlaying": "Episoden nach Wiedergabe löschen",

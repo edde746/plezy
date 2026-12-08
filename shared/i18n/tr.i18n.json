@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "Plezy yerel giriş ve bekleyen oynatma verilerini güvenli bir şekilde kurtaramadı. Lütfen tekrar giriş yapın."
   },
   "common": {
+    "expanded": "Genişletildi",
+    "collapsed": "Daraltıldı",
     "cancel": "İptal",
     "apply": "Uygula",
     "save": "Kaydet",
@@ -201,6 +203,7 @@
     "episodeThumbnail": "Küçük Resim",
     "secondsShort": "sn",
     "minutesShort": "dk",
+    "numberHint": "${min} ile ${max} arasında bir sayı girin",
     "systemTheme": "Sistem",
     "lightTheme": "Açık",
     "darkTheme": "Koyu",
@@ -269,10 +272,12 @@
     "largeSkipDuration": "Büyük Atlama Süresi",
     "rewindOnResume": "Devam Ederken Geri Sar",
     "secondsUnit": {
+      "one": "${n} saniye",
       "other": "${n} saniye"
     },
     "defaultSleepTimer": "Varsayılan Uyku Zamanlayıcısı",
     "minutesUnit": {
+      "one": "${n} dakika",
       "other": "${n} dakika"
     },
     "rememberTrackSelections": "Dizi/film başına ses/altyazı seçimlerini hatırla",
@@ -331,6 +336,7 @@
     "autoCheckUpdatesOnStartup": "Açılışta güncellemeleri otomatik kontrol et",
     "autoCheckUpdatesOnStartupDescription": "Açılışta bir güncelleme olduğunda bildir",
     "validationErrorEnterNumber": "Lütfen geçerli bir sayı girin",
+    "validationErrorRange": "${min} ile ${max} arasında olmalıdır",
     "shortcutAlreadyAssigned": "Kısayol zaten ${action} eylemine atanmış",
     "shortcutUpdated": "${action} için kısayol güncellendi",
     "saveFailed": "Değişiklikler kaydedilemedi. Tekrar deneyin.",
@@ -1013,9 +1019,11 @@
     "sectionTitle": "Profiller",
     "summarySingle": "Yönetilen kullanıcıları ve yerel kimlikleri karıştırmak için profiller ekleyin",
     "summaryMultipleWithActive": {
+      "one": "${n} profil · aktif: ${activeName}",
       "other": "${n} profil · aktif: ${activeName}"
     },
     "summaryMultiple": {
+      "one": "${n} profil",
       "other": "${n} profil"
     },
     "removeConnectionTitle": "Bağlantı kaldırılsın mı?",
@@ -1072,10 +1080,12 @@
     "addConnectionSubtitleScoped": "${displayName} profiline ekle: Plex, Jellyfin, Emby veya başka bir profil bağlantısı",
     "sessionExpiredOne": "${name} için oturum süresi doldu",
     "sessionExpiredMany": {
+      "one": "${n} sunucu için oturum süresi doldu",
       "other": "${n} sunucu için oturum süresi doldu"
     },
     "accessDeniedOne": "${name} bu hesabın erişimini reddetti",
     "accessDeniedMany": {
+      "one": "${n} sunucu bu hesabın erişimini reddetti",
       "other": "${n} sunucu bu hesabın erişimini reddetti"
     },
     "signInAgain": "Tekrar giriş yap",
@@ -1086,6 +1096,7 @@
     "sectionTitle": "Hesap tercihleri",
     "hubSubtitleSingle": "Ses, altyazı ve kitaplık seçenekleri ${account} hesabına kaydedildi",
     "hubSubtitleMultiple": {
+      "one": "Ses, altyazı ve kitaplık seçenekleri ${n} hesaba kaydedildi",
       "other": "Ses, altyazı ve kitaplık seçenekleri ${n} hesaba kaydedildi"
     },
     "pickAccount": "Her hesap kendi tercihlerini saklar. Düzenlemek için birini seçin.",
@@ -1359,10 +1370,12 @@
       "atLeast": "${value} ve üzeri",
       "atMost": "En fazla ${value}",
       "dateLastDays": {
+        "one": "Son ${n} gün",
         "other": "Son ${n} gün"
       },
       "dateLastYear": "Son bir yıl",
       "dateOlderThanDays": {
+        "one": "${n} günden eski",
         "other": "${n} günden eski"
       },
       "dateOlderThanYear": "Bir yıldan eski"
@@ -1489,6 +1502,7 @@
       "nextEpisodeIn": "Bölüm ${episode}, ${duration} içinde",
       "nextAiringIn": "Sıradaki ${duration} içinde",
       "episodesShort": {
+        "one": "${n} blm",
         "other": "${n} blm"
       },
       "minutesPerEpisode": "${n} dk/blm",
@@ -1511,12 +1525,14 @@
         "other": "${count} bu yıl izledi"
       },
       "viewersAllTime": {
+        "one": "${count} izleyici",
         "other": "${count} izleyici"
       },
       "planning": {
         "other": "${count} izlemeyi planlıyor"
       },
       "favorited": {
+        "one": "${count} favori",
         "other": "${count} favori"
       },
       "dropRate": "${percent} bıraktı",
@@ -1525,6 +1541,7 @@
         "other": "${count} yorum"
       },
       "votes": {
+        "one": "${count} oy",
         "other": "${count} oy"
       },
       "watching": {
@@ -1811,6 +1828,7 @@
     "sleepTimer": "Uyku zamanlayıcısı",
     "sleepTimerEndOfTrack": "Parçanın sonu",
     "sleepTimerMinutes": {
+      "one": "${n} dakika",
       "other": "${n} dakika"
     },
     "stopPlayback": "Oynatmayı durdur",
@@ -1994,6 +2012,7 @@
     "movies": "Filmler",
     "music": "Müzik",
     "tracksQueued": {
+      "one": "İndirmek için ${n} parça kuyruğa alındı",
       "other": "İndirmek için ${n} parça kuyruğa alındı"
     },
     "noDownloads": "Henüz indirme yok",
@@ -2008,12 +2027,15 @@
     "storageFull": "Kullanılabilir depolama alanını korumak için indirmeler durduruldu. Alan boşaltın veya başka bir indirme konumu seçin, ardından tekrar deneyin.",
     "storageUnavailable": "Kullanılabilir depolama alanı kontrol edilemediği için indirmeler durduruldu. İndirme konumunu kontrol edip tekrar deneyin.",
     "episodesQueued": {
+      "one": "İndirmek için ${n} bölüm kuyruğa alındı",
       "other": "İndirmek için ${n} bölüm kuyruğa alındı"
     },
     "moviesQueued": {
+      "one": "İndirmek için ${n} film kuyruğa alındı",
       "other": "İndirmek için ${n} film kuyruğa alındı"
     },
     "itemsQueued": {
+      "one": "İndirmek için ${n} öge kuyruğa alındı",
       "other": "İndirmek için ${n} öge kuyruğa alındı"
     },
     "downloadDeleted": "İndirme silindi",
@@ -2066,6 +2088,7 @@
     "deleteSyncRuleDownloads": "İlişkili indirmeleri de sil",
     "deleteSyncRuleDownloadsDescription": "Başka bir eşitleme kuralı veya profil tarafından kullanılan indirmeler saklanır.",
     "syncRuleCreated": {
+      "one": "Eşitleme kuralı oluşturuldu — ${n} izlenmeyen bölüm saklanıyor",
       "other": "Eşitleme kuralı oluşturuldu — ${n} izlenmeyen bölüm saklanıyor"
     },
     "syncRuleUpdated": "Eşitleme kuralı güncellendi",
@@ -2074,7 +2097,12 @@
     "syncRuleCleanupBusy": "Eşitleme kuralları şu anda güncelleniyor. Birazdan tekrar deneyin.",
     "syncRuleCleanupUnavailable": "İlişkili indirmeler güvenli biçimde belirlenemedi. Sunucuya yeniden bağlanıp tekrar deneyin veya kuralı indirmeleri silmeden kaldırın.",
     "syncedNewEpisodes": {
+      "one": "${title} için ${n} yeni bölüm eşitlendi",
       "other": "${title} için ${n} yeni bölüm eşitlendi"
+    },
+    "syncedNewEpisodesShows": {
+      "one": "${n} dizi için yeni bölümler eşitlendi",
+      "other": "${n} dizi için yeni bölümler eşitlendi"
     },
     "activeSyncRules": "Eşitleme kuralları",
     "noSyncRules": "Eşitleme kuralı yok",
@@ -2302,10 +2330,12 @@
     "keep": "Sakla",
     "allEpisodes": "Tüm bölümler",
     "latestEpisodes": {
+      "one": "En son ${n} bölüm",
       "other": "En son ${n} bölüm"
     },
     "latestEpisode": "En son bölüm",
     "episodesAddedPastDays": {
+      "one": "Son ${n} günde eklenen bölümler",
       "other": "Son ${n} günde eklenen bölümler"
     },
     "deleteAfterPlaying": "Oynatıldıktan Sonra Bölümleri Sil",

@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "Plezy kunne ikke gendanne lokale loginoplysninger og ventende afspilningsdata på en sikker måde. Log ind igen."
   },
   "common": {
+    "expanded": "Udvidet",
+    "collapsed": "Sammenklappet",
     "cancel": "Annuller",
     "apply": "Anvend",
     "save": "Gem",
@@ -201,6 +203,7 @@
     "episodeThumbnail": "Miniature",
     "secondsShort": "s",
     "minutesShort": "m",
+    "numberHint": "Angiv et tal fra ${min} til ${max}",
     "systemTheme": "System",
     "lightTheme": "Lys",
     "darkTheme": "Mørk",
@@ -269,10 +272,12 @@
     "largeSkipDuration": "Langt spring",
     "rewindOnResume": "Spol tilbage ved genoptagelse",
     "secondsUnit": {
+      "one": "${n} sekund",
       "other": "${n} sekunder"
     },
     "defaultSleepTimer": "Standard-sovetimer",
     "minutesUnit": {
+      "one": "${n} minut",
       "other": "${n} minutter"
     },
     "rememberTrackSelections": "Husk sporvalg for hver serie/film",
@@ -331,6 +336,7 @@
     "autoCheckUpdatesOnStartup": "Søg automatisk efter opdateringer ved opstart",
     "autoCheckUpdatesOnStartupDescription": "Giv besked, når en opdatering er tilgængelig ved start",
     "validationErrorEnterNumber": "Indtast et gyldigt tal",
+    "validationErrorRange": "Skal være mellem ${min} og ${max}",
     "shortcutAlreadyAssigned": "Genvejen er allerede tildelt ${action}",
     "shortcutUpdated": "Genvejen for ${action} er opdateret",
     "saveFailed": "Ændringerne kunne ikke gemmes. Prøv igen.",
@@ -1013,9 +1019,11 @@
     "sectionTitle": "Profiler",
     "summarySingle": "Tilføj profiler for at kombinere administrerede brugere med lokale identiteter",
     "summaryMultipleWithActive": {
+      "one": "${n} profil · aktiv: ${activeName}",
       "other": "${n} profiler · aktiv: ${activeName}"
     },
     "summaryMultiple": {
+      "one": "${n} profil",
       "other": "${n} profiler"
     },
     "removeConnectionTitle": "Fjern forbindelse?",
@@ -1072,10 +1080,12 @@
     "addConnectionSubtitleScoped": "Føj til ${displayName}: Plex, Jellyfin, Emby eller en anden profilforbindelse",
     "sessionExpiredOne": "Sessionen er udløbet for ${name}",
     "sessionExpiredMany": {
+      "one": "Sessionen er udløbet for ${n} server",
       "other": "Sessionerne er udløbet for ${n} servere"
     },
     "accessDeniedOne": "${name} nægtede adgang for denne konto",
     "accessDeniedMany": {
+      "one": "${n} server nægtede adgang for denne konto",
       "other": "${n} servere nægtede adgang for denne konto"
     },
     "signInAgain": "Log ind igen",
@@ -1086,6 +1096,7 @@
     "sectionTitle": "Kontopræferencer",
     "hubSubtitleSingle": "Lyd-, undertekst- og biblioteksindstillinger gemt på ${account}",
     "hubSubtitleMultiple": {
+      "one": "Lyd-, undertekst- og biblioteksindstillinger gemt på ${n} konto",
       "other": "Lyd-, undertekst- og biblioteksindstillinger gemt på ${n} konti"
     },
     "pickAccount": "Hver konto gemmer sine egne præferencer. Vælg den, du vil redigere.",
@@ -1359,10 +1370,12 @@
       "atLeast": "${value} og derover",
       "atMost": "Op til ${value}",
       "dateLastDays": {
+        "one": "Seneste ${n} dag",
         "other": "Seneste ${n} dage"
       },
       "dateLastYear": "Det seneste år",
       "dateOlderThanDays": {
+        "one": "Ældre end ${n} dag",
         "other": "Ældre end ${n} dage"
       },
       "dateOlderThanYear": "Ældre end et år"
@@ -1489,6 +1502,7 @@
       "nextEpisodeIn": "Afsnit ${episode} om ${duration}",
       "nextAiringIn": "Næste om ${duration}",
       "episodesShort": {
+        "one": "${n} afsnit",
         "other": "${n} afsnit"
       },
       "minutesPerEpisode": "${n} min/afsnit",
@@ -1511,12 +1525,14 @@
         "other": "${count} så det i år"
       },
       "viewersAllTime": {
+        "one": "${count} seer",
         "other": "${count} seere"
       },
       "planning": {
         "other": "${count} planlægger at se det"
       },
       "favorited": {
+        "one": "${count} favorit",
         "other": "${count} favoritter"
       },
       "dropRate": "${percent} droppede det",
@@ -1525,6 +1541,7 @@
         "other": "${count} kommentarer"
       },
       "votes": {
+        "one": "${count} stemme",
         "other": "${count} stemmer"
       },
       "watching": {
@@ -1811,6 +1828,7 @@
     "sleepTimer": "Sovetimer",
     "sleepTimerEndOfTrack": "Slutningen af nummeret",
     "sleepTimerMinutes": {
+      "one": "${n} minut",
       "other": "${n} minutter"
     },
     "stopPlayback": "Stop afspilning",
@@ -1994,6 +2012,7 @@
     "movies": "Film",
     "music": "Musik",
     "tracksQueued": {
+      "one": "${n} nummer i kø til download",
       "other": "${n} numre i kø til download"
     },
     "noDownloads": "Ingen downloads endnu",
@@ -2008,12 +2027,15 @@
     "storageFull": "Downloads blev stoppet for at beskytte den ledige lagerplads. Frigør plads, eller vælg en anden downloadplacering, og prøv igen.",
     "storageUnavailable": "Downloads blev stoppet, fordi den tilgængelige lagerplads ikke kunne kontrolleres. Tjek downloadplaceringen, og prøv igen.",
     "episodesQueued": {
+      "one": "${n} episode i downloadkø",
       "other": "${n} episoder i downloadkø"
     },
     "moviesQueued": {
+      "one": "${n} film i downloadkø",
       "other": "${n} film i downloadkø"
     },
     "itemsQueued": {
+      "one": "${n} element i downloadkø",
       "other": "${n} elementer i downloadkø"
     },
     "downloadDeleted": "Download slettet",
@@ -2066,6 +2088,7 @@
     "deleteSyncRuleDownloads": "Slet også tilknyttede downloads",
     "deleteSyncRuleDownloadsDescription": "Downloads, der bruges af en anden synkroniseringsregel eller profil, beholdes.",
     "syncRuleCreated": {
+      "one": "Synkroniseringsregel oprettet — beholder ${n} uset episode",
       "other": "Synkroniseringsregel oprettet — beholder ${n} usete episoder"
     },
     "syncRuleUpdated": "Synkroniseringsregel opdateret",
@@ -2074,7 +2097,12 @@
     "syncRuleCleanupBusy": "Synkroniseringsregler opdateres lige nu. Prøv igen om et øjeblik.",
     "syncRuleCleanupUnavailable": "Tilknyttede downloads kunne ikke identificeres sikkert. Genopret forbindelse til serveren og prøv igen, eller fjern reglen uden at slette downloads.",
     "syncedNewEpisodes": {
+      "one": "Synkroniserede ${n} ny episode for ${title}",
       "other": "Synkroniserede ${n} nye episoder for ${title}"
+    },
+    "syncedNewEpisodesShows": {
+      "one": "Synkroniserede nye episoder for ${n} serie",
+      "other": "Synkroniserede nye episoder for ${n} serier"
     },
     "activeSyncRules": "Synkroniseringsregler",
     "noSyncRules": "Ingen synkroniseringsregler",
@@ -2302,10 +2330,12 @@
     "keep": "Behold",
     "allEpisodes": "Alle episoder",
     "latestEpisodes": {
+      "one": "${n} seneste episode",
       "other": "${n} seneste episoder"
     },
     "latestEpisode": "Seneste episode",
     "episodesAddedPastDays": {
+      "one": "Episoder tilføjet den seneste ${n} dag",
       "other": "Episoder tilføjet de seneste ${n} dage"
     },
     "deleteAfterPlaying": "Slet episoder efter afspilning",

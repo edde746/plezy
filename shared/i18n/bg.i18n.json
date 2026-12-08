@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "Plezy не успя безопасно да възстанови локалните данни за вход и несинхронизираните данни за възпроизвеждане. Моля, влезте отново."
   },
   "common": {
+    "expanded": "Разгънато",
+    "collapsed": "Свито",
     "cancel": "Отказ",
     "apply": "Приложи",
     "save": "Запази",
@@ -201,6 +203,7 @@
     "episodeThumbnail": "Миниатюра",
     "secondsShort": "сек.",
     "minutesShort": "мин.",
+    "numberHint": "Въведете число от ${min} до ${max}",
     "systemTheme": "Системна",
     "lightTheme": "Светла",
     "darkTheme": "Тъмна",
@@ -269,10 +272,12 @@
     "largeSkipDuration": "Голямо прескачане",
     "rewindOnResume": "Връщане назад при продължаване",
     "secondsUnit": {
+      "one": "${n} секунда",
       "other": "${n} секунди"
     },
     "defaultSleepTimer": "Таймер за заспиване по подразбиране",
     "minutesUnit": {
+      "one": "${n} минута",
       "other": "${n} минути"
     },
     "rememberTrackSelections": "Запомняй избора на аудио и субтитри за всеки сериал или филм",
@@ -331,6 +336,7 @@
     "autoCheckUpdatesOnStartup": "Автоматично проверявай за актуализации при стартиране",
     "autoCheckUpdatesOnStartupDescription": "Уведомявай, когато има актуализация при стартиране",
     "validationErrorEnterNumber": "Моля, въведете валидно число",
+    "validationErrorRange": "Трябва да е между ${min} и ${max}",
     "shortcutAlreadyAssigned": "Клавишната комбинация вече е назначена за ${action}",
     "shortcutUpdated": "Клавишната комбинация е обновена за ${action}",
     "saveFailed": "Промените не можаха да бъдат запазени. Опитайте отново.",
@@ -1013,9 +1019,11 @@
     "sectionTitle": "Профили",
     "summarySingle": "Добавете профили, за да комбинирате управлявани потребители и локални идентичности",
     "summaryMultipleWithActive": {
+      "one": "${n} профил · активен: ${activeName}",
       "other": "${n} профила · активен: ${activeName}"
     },
     "summaryMultiple": {
+      "one": "${n} профил",
       "other": "${n} профила"
     },
     "removeConnectionTitle": "Да се премахне ли връзката?",
@@ -1072,10 +1080,12 @@
     "addConnectionSubtitleScoped": "Добави към ${displayName}: Plex, Jellyfin, Emby или връзка от друг профил",
     "sessionExpiredOne": "Сесията за ${name} е изтекла",
     "sessionExpiredMany": {
+      "one": "Сесията за ${n} сървър е изтекла",
       "other": "Сесиите за ${n} сървъра са изтекли"
     },
     "accessDeniedOne": "${name} отказа достъп за този профил",
     "accessDeniedMany": {
+      "one": "${n} сървър отказа достъп за този профил",
       "other": "${n} сървъра отказаха достъп за този профил"
     },
     "signInAgain": "Влез отново",
@@ -1086,6 +1096,7 @@
     "sectionTitle": "Предпочитания на акаунта",
     "hubSubtitleSingle": "Опции за аудио, субтитри и библиотека, запазени на ${account}",
     "hubSubtitleMultiple": {
+      "one": "Опции за аудио, субтитри и библиотека, запазени на ${n} акаунт",
       "other": "Опции за аудио, субтитри и библиотека, запазени на ${n} акаунта"
     },
     "pickAccount": "Всеки акаунт съхранява собствени предпочитания. Изберете кой да редактирате.",
@@ -1336,14 +1347,17 @@
       "no": "Не",
       "not": "Без ${value}",
       "valueCount": {
+        "one": "${n} избран",
         "other": "${n} избрани"
       },
       "valueCountExcluded": {
+        "one": "${n} изключен",
         "other": "${n} изключени"
       },
       "searchValues": "Търсене на стойности",
       "noValues": "Няма стойности",
       "moreValues": {
+        "one": "още ${n}: потърсете, за да го намерите",
         "other": "още ${n}: потърсете, за да ги намерите"
       },
       "matchContains": "Съдържа",
@@ -1359,10 +1373,12 @@
       "atLeast": "${value} и повече",
       "atMost": "До ${value}",
       "dateLastDays": {
+        "one": "Последният ${n} ден",
         "other": "Последните ${n} дни"
       },
       "dateLastYear": "Последната година",
       "dateOlderThanDays": {
+        "one": "Преди повече от ${n} ден",
         "other": "Преди повече от ${n} дни"
       },
       "dateOlderThanYear": "Преди повече от година"
@@ -1474,6 +1490,7 @@
       "rankTrending": "#${n} в тенденция",
       "rankSeasonal": "#${n} през ${season}",
       "watchingNow": {
+        "one": "${count} гледа",
         "other": "${count} гледат"
       },
       "available": "Наличен",
@@ -1489,6 +1506,7 @@
       "nextEpisodeIn": "Еп. ${episode} след ${duration}",
       "nextAiringIn": "Следващ след ${duration}",
       "episodesShort": {
+        "one": "${n} еп.",
         "other": "${n} еп."
       },
       "minutesPerEpisode": "${n} мин/еп",
@@ -1496,27 +1514,35 @@
     },
     "stats": {
       "listed": {
+        "one": "${count} в списък",
         "other": "${count} в списък"
       },
       "viewersDay": {
+        "one": "${count} гледал днес",
         "other": "${count} гледали днес"
       },
       "viewersWeek": {
+        "one": "${count} гледал тази седмица",
         "other": "${count} гледали тази седмица"
       },
       "viewersMonth": {
+        "one": "${count} гледал този месец",
         "other": "${count} гледали този месец"
       },
       "viewersYear": {
+        "one": "${count} гледал тази година",
         "other": "${count} гледали тази година"
       },
       "viewersAllTime": {
+        "one": "${count} зрител",
         "other": "${count} зрители"
       },
       "planning": {
+        "one": "${count} планира да гледа",
         "other": "${count} планират да гледат"
       },
       "favorited": {
+        "one": "${count} в любими",
         "other": "${count} в любими"
       },
       "dropRate": "${percent} го изоставиха",
@@ -1525,18 +1551,23 @@
         "other": "${count} коментара"
       },
       "votes": {
+        "one": "${count} глас",
         "other": "${count} гласа"
       },
       "watching": {
+        "one": "${count} го гледа",
         "other": "${count} го гледат"
       },
       "completed": {
+        "one": "${count} завършил",
         "other": "${count} завършили"
       },
       "onHold": {
+        "one": "${count} на пауза",
         "other": "${count} на пауза"
       },
       "dropped": {
+        "one": "${count} изоставил",
         "other": "${count} изоставили"
       }
     },
@@ -1621,6 +1652,7 @@
       "recommendedBy": "Препоръчан от ${who}",
       "favoritedBy": "В любими от ${who}",
       "unairedEpisodes": {
+        "one": "${n} все още не е излъчен",
         "other": "${n} все още не са излъчени"
       },
       "recommendedByPercent": "Препоръчан от ${percent} от зрителите",
@@ -1706,6 +1738,7 @@
     "processRecordingRules": "Преоцени правилата",
     "recordingInProgress": "Записва се сега",
     "recordingsCount": {
+      "one": "${n} планиран",
       "other": "${n} планирани"
     },
     "editRule": "Редактирай правило",
@@ -1811,6 +1844,7 @@
     "sleepTimer": "Таймер за заспиване",
     "sleepTimerEndOfTrack": "Край на песента",
     "sleepTimerMinutes": {
+      "one": "${n} минута",
       "other": "${n} минути"
     },
     "stopPlayback": "Спри възпроизвеждането",
@@ -1994,6 +2028,7 @@
     "movies": "Филми",
     "music": "Музика",
     "tracksQueued": {
+      "one": "${n} песен в опашката за изтегляне",
       "other": "${n} песни в опашката за изтегляне"
     },
     "noDownloads": "Все още няма изтегляния",
@@ -2008,12 +2043,15 @@
     "storageFull": "Изтеглянията бяха спрени, за да се запази свободното място. Освободете място или изберете друго място за изтегляне и опитайте отново.",
     "storageUnavailable": "Изтеглянията бяха спрени, защото наличното място не можа да бъде проверено. Проверете местоположението за изтегляне и опитайте отново.",
     "episodesQueued": {
+      "one": "${n} епизод е добавен в опашката за изтегляне",
       "other": "${n} епизода са добавени в опашката за изтегляне"
     },
     "moviesQueued": {
+      "one": "${n} филм е добавен в опашката за изтегляне",
       "other": "${n} филма са добавени в опашката за изтегляне"
     },
     "itemsQueued": {
+      "one": "${n} елемент е добавен в опашката за изтегляне",
       "other": "${n} елемента са добавени в опашката за изтегляне"
     },
     "downloadDeleted": "Изтеглянето е изтрито",
@@ -2057,7 +2095,8 @@
     "keepSynced": "Поддържай синхронизирано",
     "downloadOnce": "Изтегли еднократно",
     "keepNUnwatched": {
-      "other": "Пази ${n} негледани"
+      "one": "Пази ${n} негледан епизод",
+      "other": "Пази ${n} негледани епизода"
     },
     "editSyncRule": "Редактирай правило за синхронизация",
     "removeSyncRule": "Премахни правило за синхронизация",
@@ -2066,6 +2105,7 @@
     "deleteSyncRuleDownloads": "Изтрий и свързаните изтегляния",
     "deleteSyncRuleDownloadsDescription": "Изтеглянията, използвани от друго правило за синхронизация или профил, ще бъдат запазени.",
     "syncRuleCreated": {
+      "one": "Правилото за синхронизация е създадено — запазва се ${n} негледан епизод",
       "other": "Правилото за синхронизация е създадено — запазват се ${n} негледани епизода"
     },
     "syncRuleUpdated": "Правилото за синхронизация е обновено",
@@ -2074,7 +2114,12 @@
     "syncRuleCleanupBusy": "Правилата за синхронизация в момента се обновяват. Опитайте отново след малко.",
     "syncRuleCleanupUnavailable": "Свързаните изтегляния не можаха да бъдат идентифицирани безопасно. Свържете се отново със сървъра и опитайте отново, или премахнете правилото, без да изтривате изтеглянията.",
     "syncedNewEpisodes": {
+      "one": "Синхронизиран е ${n} нов епизод за ${title}",
       "other": "Синхронизирани са ${n} нови епизода за ${title}"
+    },
+    "syncedNewEpisodesShows": {
+      "one": "Синхронизирани са нови епизоди за ${n} сериал",
+      "other": "Синхронизирани са нови епизоди за ${n} сериала"
     },
     "activeSyncRules": "Правила за синхронизация",
     "noSyncRules": "Няма правила за синхронизация",
@@ -2302,10 +2347,12 @@
     "keep": "Запазвай",
     "allEpisodes": "Всички епизоди",
     "latestEpisodes": {
+      "one": "${n} последен епизод",
       "other": "${n} последни епизода"
     },
     "latestEpisode": "Последен епизод",
     "episodesAddedPastDays": {
+      "one": "Епизоди, добавени през последния ${n} ден",
       "other": "Епизоди, добавени през последните ${n} дни"
     },
     "deleteAfterPlaying": "Изтрий епизодите след възпроизвеждане",
@@ -2465,9 +2512,11 @@
       "subtitleAllSyncing": "Синхронизират се всички библиотеки",
       "subtitleNoneSyncing": "Нищо не се синхронизира",
       "subtitleBlocked": {
+        "one": "${n} блокиран",
         "other": "${n} блокирани"
       },
       "subtitleAllowed": {
+        "one": "${n} разрешен",
         "other": "${n} разрешени"
       },
       "mode": "Режим на филтъра",

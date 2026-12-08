@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "Plezy 無法安全地復原本機登入資料與待處理的播放資料。請重新登入。"
   },
   "common": {
+    "expanded": "已展開",
+    "collapsed": "已摺疊",
     "cancel": "取消",
     "apply": "套用",
     "save": "儲存",
@@ -201,6 +203,7 @@
     "episodeThumbnail": "縮圖",
     "secondsShort": "秒",
     "minutesShort": "分",
+    "numberHint": "請輸入 ${min} 到 ${max} 之間的數字",
     "systemTheme": "系統預設",
     "lightTheme": "淺色",
     "darkTheme": "深色",
@@ -331,6 +334,7 @@
     "autoCheckUpdatesOnStartup": "啟動時自動檢查更新",
     "autoCheckUpdatesOnStartupDescription": "啟動時若有可用更新便顯示通知",
     "validationErrorEnterNumber": "請輸入有效的數字",
+    "validationErrorRange": "必須介於 ${min} 和 ${max} 之間",
     "shortcutAlreadyAssigned": "該快速鍵已指派給 ${action}",
     "shortcutUpdated": "已更新 ${action} 的快速鍵",
     "saveFailed": "無法儲存變更。請重試。",
@@ -1467,7 +1471,7 @@
       "rankTrending": "#${n} 趨勢",
       "rankSeasonal": "#${n} · ${season}",
       "watchingNow": {
-        "other": "${count} 觀看中"
+        "other": "${count} 人觀看中"
       },
       "available": "可觀看",
       "partiallyAvailable": "部分可觀看",
@@ -2062,6 +2066,9 @@
     "syncRuleCleanupUnavailable": "無法安全地識別相關的下載內容。請重新連線伺服器後再試，或在不刪除下載內容的情況下移除規則。",
     "syncedNewEpisodes": {
       "other": "已為 ${title} 同步 ${n} 個新單集"
+    },
+    "syncedNewEpisodesShows": {
+      "other": "已同步 ${n} 個節目的新單集"
     },
     "activeSyncRules": "同步規則",
     "noSyncRules": "沒有同步規則",

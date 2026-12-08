@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "Plezy 无法安全恢复本地登录状态和待处理的播放数据。请重新登录。"
   },
   "common": {
+    "expanded": "已展开",
+    "collapsed": "已折叠",
     "cancel": "取消",
     "apply": "应用",
     "save": "保存",
@@ -201,6 +203,7 @@
     "episodeThumbnail": "缩略图",
     "secondsShort": "秒",
     "minutesShort": "分钟",
+    "numberHint": "请输入 ${min} 到 ${max} 之间的数字",
     "systemTheme": "系统",
     "lightTheme": "浅色",
     "darkTheme": "深色",
@@ -331,6 +334,7 @@
     "autoCheckUpdatesOnStartup": "启动时自动检查更新",
     "autoCheckUpdatesOnStartupDescription": "启动时有可用更新则通知",
     "validationErrorEnterNumber": "请输入有效数字",
+    "validationErrorRange": "必须介于 ${min} 和 ${max} 之间",
     "shortcutAlreadyAssigned": "快捷键已被分配给 ${action}",
     "shortcutUpdated": "快捷键已为 ${action} 更新",
     "saveFailed": "无法保存更改。请重试。",
@@ -2062,6 +2066,9 @@
     "syncRuleCleanupUnavailable": "无法安全识别相关下载。请重新连接服务器后再试，或在不删除下载的情况下移除规则。",
     "syncedNewEpisodes": {
       "other": "已为 ${title} 同步 ${n} 个新剧集"
+    },
+    "syncedNewEpisodesShows": {
+      "other": "已同步 ${n} 个节目的新剧集"
     },
     "activeSyncRules": "同步规则",
     "noSyncRules": "没有同步规则",
