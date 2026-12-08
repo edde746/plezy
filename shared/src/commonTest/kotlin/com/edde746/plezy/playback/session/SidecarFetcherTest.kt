@@ -47,7 +47,7 @@ class SidecarFetcherTest {
                 }
             },
         ),
-        directory,
+        { directory },
         SystemFileSystem,
         StandardTestDispatcher(testScheduler),
     )
