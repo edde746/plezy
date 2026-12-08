@@ -40,6 +40,10 @@ internal data class JellyfinPlaybackBundle(
     val selectedSourceId: String?,
     val selectedSourceIndex: Int,
     val trickplay: JsonElement?,
+    /** How many files the item is stacked across (`PartCount`): the first is the item, the rest its additional parts. */
+    val partCount: Int = 1,
+    /** The selected source's length, else the item's. */
+    val runTimeMs: Long? = null,
 ) {
     /**
      * The source id to pin in stream and download URLs; null when the server named none. Never invented: the server
@@ -74,6 +78,8 @@ internal data class JellyfinPlaybackBundle(
                 selectedSourceId = source.str("Id"),
                 selectedSourceIndex = index,
                 trickplay = raw["Trickplay"],
+                partCount = raw["PartCount"].flexibleLong()?.toInt() ?: 1,
+                runTimeMs = JellyfinTime.ticksToMs((source["RunTimeTicks"] ?: raw["RunTimeTicks"]).flexibleLong()),
             )
         }
     }

@@ -1284,4 +1284,80 @@ class JellyfinPlaybackTest {
         assertTrue(specs.any { it.url.startsWith("http://jf.local:8096/Items/item-1/Images/Primary") })
         assertTrue(specs.none { "tok-abc" in it.localKey })
     }
+
+    // Forced transcode.
+
+    @Test fun forcedTranscodeRefusesDirectPlayAndPlaysTheTranscodingUrlAtOriginalQuality() = runTest {
+        val f = PlaybackFixture()
+        f.movie { transcodeOf(PlaybackFixture.DEFAULT_SOURCES.removePrefix("[").removeSuffix("]")) }
+        val result = f.playback.getPlaybackInitialization(PlaybackInitializationOptions(metadata = f.item(), selectedMediaIndex = 0, forceTranscode = true))
+
+        val query = f.playbackInfoRequests().single().query
+        assertEquals("false", query["EnableDirectPlay"])
+        assertEquals("false", query["EnableDirectStream"])
+        assertEquals("/Videos/item-1/master.m3u8", path(result.videoUrl!!))
+        assertTrue(result.isTranscoding)
+    }
+
+    // A movie stacked across two files.
+
+    private fun twoPartMovie(f: PlaybackFixture) = f.routes(
+        "/Users/user-1/Items/item-1" to { _ ->
+            ok("""{"Id":"item-1","Type":"Movie","Name":"Movie","PartCount":2,"RunTimeTicks":6000000000,"MediaSources":[{"Id":"item-1","Container":"mkv","RunTimeTicks":6000000000,"MediaStreams":[{"Index":0,"Type":"Video"}]}]}""")
+        },
+        "/Videos/item-1/AdditionalParts" to { _ -> ok("""{"Items":[{"Id":"part-2","Type":"Movie","RunTimeTicks":3000000000}],"TotalRecordCount":1}""") },
+        "/Users/user-1/Items/part-2" to { _ ->
+            ok("""{"Id":"part-2","Type":"Movie","Name":"Movie","RunTimeTicks":3000000000,"MediaSources":[{"Id":"part-2","Container":"mp4","MediaStreams":[{"Index":0,"Type":"Video"}]}]}""")
+        },
+        "/Items/item-1/PlaybackInfo" to { _ -> ok("""{"MediaSources":[{"Id":"item-1","Container":"mkv","SupportsDirectPlay":true,"MediaStreams":[{"Index":0,"Type":"Video"}]}]}""") },
+        "/Items/part-2/PlaybackInfo" to { _ -> ok("""{"MediaSources":[{"Id":"part-2","Container":"mp4","SupportsDirectPlay":true,"MediaStreams":[{"Index":0,"Type":"Video"}]}]}""") },
+    )
+
+    private suspend fun PlaybackFixture.openAt(position: Duration) =
+        playback.getPlaybackInitialization(PlaybackInitializationOptions(metadata = item(), selectedMediaIndex = 0, startPosition = position))
+
+    @Test fun twoPartMovieOpensTheFirstFileOnTheWholeTimeline() = runTest {
+        val f = PlaybackFixture()
+        twoPartMovie(f)
+        val result = f.openAt(Duration.ZERO)
+
+        assertEquals("/Videos/item-1/stream", path(result.videoUrl!!))
+        val timeline = assertNotNull(result.mediaInfo?.partTimeline)
+        assertEquals(listOf("item-1", "part-2"), timeline.parts.map { it.partId })
+        assertEquals(15.minutes, timeline.duration)
+        assertEquals(0, timeline.currentIndex)
+    }
+
+    @Test fun twoPartMoviePastTheFirstFileOpensTheSecondPart() = runTest {
+        val f = PlaybackFixture()
+        twoPartMovie(f)
+        val result = f.openAt(12.minutes)
+
+        assertEquals("/Videos/part-2/stream", path(result.videoUrl!!))
+        assertEquals("part-2", params(result.videoUrl!!)["MediaSourceId"])
+        assertEquals(listOf("/Items/part-2/PlaybackInfo"), f.playbackInfoRequests().map { it.path })
+        assertEquals(1, result.mediaInfo?.partTimeline?.currentIndex)
+        assertEquals("item-1", result.selectedMediaSourceId)
+    }
+
+    @Test fun twoPartMovieReportsLandOnThePartHoldingThePosition() = runTest {
+        val f = PlaybackFixture()
+        twoPartMovie(f)
+        f.openAt(Duration.ZERO)
+        f.server.requests.clear()
+        f.server.handler = { ok("{}") }
+
+        f.playback.reportPlaybackProgress("item-1", 4.minutes, 15.minutes, playSessionId = "s1", mediaSourceId = "item-1")
+        f.playback.reportPlaybackProgress("item-1", 12.minutes, 15.minutes, playSessionId = "s1", mediaSourceId = "item-1")
+        f.playback.reportPlaybackStopped("item-1", 15.minutes, 15.minutes, playSessionId = "s1", mediaSourceId = "item-1")
+
+        val bodies = f.server.requests.map { it.json() }
+        assertEquals(listOf("item-1", "part-2", "part-2"), bodies.map { it["ItemId"]!!.jsonPrimitive.content })
+        assertEquals(
+            listOf(4.minutes, 2.minutes, 5.minutes).map { it.inWholeMilliseconds * 10_000 },
+            bodies.map { it["PositionTicks"]!!.jsonPrimitive.content.toLong() },
+        )
+        assertEquals("item-1", bodies[0]["MediaSourceId"]!!.jsonPrimitive.content)
+        assertFalse("MediaSourceId" in bodies[1])
+    }
 }
