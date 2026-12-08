@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -151,9 +153,10 @@ private fun Modifier.cardActions(onTap: () -> Unit, onLongPress: () -> Unit): Mo
 
 /**
  * Scheduled: the "Upcoming" group (a running recording tinted with "Recording now", a failed one marked) and the
- * "Recording rules" group; a recording asks to be cancelled, a rule offers Edit and Delete. A spinner until the first
- * load, else a message under the record icon when there is nothing. Over it the questions, the Edit rule sheet and the
- * rule's menu. Harness names `liveTv.recordings.grab.<i>`, `liveTv.recordings.rule.<i>`, `liveTv.recordings.menu`.
+ * "Recording rules" group; a recording asks to be cancelled, a rule offers Edit and Delete; a row whose cancel or delete
+ * runs shows a spinner at its end. A spinner until the first load, else a message under the record icon when there is
+ * nothing. Over it the questions, the Edit rule sheet and the rule's menu. Harness names `liveTv.recordings.grab.<i>`,
+ * `liveTv.recordings.rule.<i>`, `liveTv.recordings.menu`.
  */
 @Composable
 internal fun RecordingsTab(store: RecordingsStore, contentFocus: FocusRequester) {
@@ -197,6 +200,7 @@ internal fun RecordingsTab(store: RecordingsStore, contentFocus: FocusRequester)
                                     modifier = Modifier.focusRequester(remember(rule.id) { ruleFocus.getOrPut(rule.id) { FocusRequester() } }).layoutProbe("liveTv.recordings.rule.$index"),
                                     shape = groupShape(index, body.rules.size),
                                     subtitle = rule.subtitle,
+                                    trailing = if (rule.busy) ({ RowSpinner() }) else null,
                                 )
                                 if (tappedRule == rule.id) RuleMenu(store)
                             }
@@ -260,6 +264,13 @@ private fun GrabTile(grab: GrabRow, shape: Shape, onClick: () -> Unit, modifier:
         ) {
             RowText(grab.title, grab.subtitle.takeIf { it.isNotEmpty() }, Modifier.weight(1f))
             grab.pill?.let { StatusPill(it, if (grab.failed) PlezyColors.Error else PlezyColors.Live) }
+            if (grab.busy) RowSpinner()
         }
     }
+}
+
+/** A row's spinner while its change runs, as a busy button's. */
+@Composable
+private fun RowSpinner() {
+    CircularProgressIndicator(Modifier.size(20.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
 }

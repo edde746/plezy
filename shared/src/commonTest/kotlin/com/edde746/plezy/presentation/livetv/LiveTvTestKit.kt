@@ -12,6 +12,7 @@ import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.servers.LiveTvServerEntry
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.time.Duration.Companion.minutes
 
@@ -63,8 +64,12 @@ class FakeWhatsOnTab(override val refresh: LiveTvRefreshGate) : LiveTvWhatsOnTab
 class FakeRecordingsTab(override val refresh: LiveTvRefreshGate) : LiveTvRecordingsTab {
     var reloads = 0
 
-    override fun reload() {
+    /** What a reload returns: a load that has landed, unless a test holds one open. */
+    var load: Job = Job().apply { complete() }
+
+    override fun reload(): Job {
         reloads++
+        return load
     }
 }
 

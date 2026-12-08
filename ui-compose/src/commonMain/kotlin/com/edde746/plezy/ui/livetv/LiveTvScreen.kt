@@ -351,6 +351,7 @@ private fun Actions(actions: List<LiveTvActionUi>, store: LiveTvStore, firstFocu
                     Modifier
                 },
                 selected = if (action.action == LiveTvAction.FAVORITES_FILTER) action.active else null,
+                busy = action.busy,
             )
         }
     }

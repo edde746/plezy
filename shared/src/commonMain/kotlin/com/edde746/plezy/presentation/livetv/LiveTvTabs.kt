@@ -3,6 +3,7 @@ package com.edde746.plezy.presentation.livetv
 import com.edde746.plezy.livetv.LiveTvChannel
 import com.edde746.plezy.livetv.LiveTvChannelGroup
 import com.edde746.plezy.livetv.LiveTvProgram
+import kotlinx.coroutines.Job
 
 /** The Live TV screen's tabs. */
 enum class LiveTvTab { GUIDE, WHATS_ON, RECORDINGS }
@@ -33,6 +34,6 @@ interface LiveTvWhatsOnTab {
 interface LiveTvRecordingsTab {
     val refresh: LiveTvRefreshGate
 
-    /** Loads the scheduled recordings and the rules again now. */
-    fun reload()
+    /** Loads the scheduled recordings and the rules again now; the load lands when the job completes. */
+    fun reload(): Job
 }

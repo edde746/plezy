@@ -6,7 +6,8 @@ import PlezyKit
 /// "{day} · {time} · {length} · {call sign}", a running one with the record symbol and "Recording now", a failed one
 /// with its error) and the "Recording Rules" section (title, "Record series · {airings} · {n} scheduled"), their rows
 /// starting where the header's controls do. A recording asks to be cancelled; a rule offers Edit and Delete
-/// (`ruleRow`). Over it: the confirmation and the Edit rule sheet.
+/// (`ruleRow`); a row whose cancel or delete runs shows a spinner at its end. Over it: the confirmation and the Edit
+/// rule sheet.
 ///
 /// Accessibility identifiers: `livetv.recordings`, `livetv.recordings.loading`, `livetv.recordings.empty`,
 /// `livetv.recordings.grab.<index>`, `livetv.recordings.rule.<index>`, `livetv.recordings.ruleMenu.<0: Edit, 1: Delete>`.
@@ -133,6 +134,7 @@ struct RecordingsTab: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(grab.failed ? Palette.error : Palette.live)
             }
+            if grab.busy { ProgressView().controlSize(.small) }
         }
     }
 
@@ -156,7 +158,7 @@ struct RecordingsTab: View {
     @ViewBuilder
     private func ruleRow(_ rule: RuleRow) -> some View {
         #if os(tvOS)
-        Button { store.tapRule(id: rule.id) } label: { rowText(rule.title, rule.subtitle) }
+        Button { store.tapRule(id: rule.id) } label: { ruleLabel(rule) }
         #else
         Menu {
             Button {
@@ -174,11 +176,20 @@ struct RecordingsTab: View {
             }
             .accessibilityIdentifier("livetv.recordings.ruleMenu.1")
         } label: {
-            rowText(rule.title, rule.subtitle)
+            ruleLabel(rule)
         }
         .menuStyle(.button)
         .formRowButtonStyle()
+        // A rule whose delete runs offers nothing until it ends.
+        .disabled(rule.busy)
         #endif
+    }
+
+    private func ruleLabel(_ rule: RuleRow) -> some View {
+        HStack(spacing: 12) {
+            rowText(rule.title, rule.subtitle)
+            if rule.busy { ProgressView().controlSize(.small) }
+        }
     }
 
     #if os(tvOS)

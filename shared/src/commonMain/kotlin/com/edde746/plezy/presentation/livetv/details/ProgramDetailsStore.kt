@@ -52,7 +52,8 @@ interface ProgramDetailsHost {
 /**
  * A program's details sheet: the [poster] (80×120), [title] with the [premiereBadge] and [liveBadge] (airing) or
  * [endedBadge] (aired) pills, [info] ("{channel} · {start} - {end} · {duration}"), the collapsible [summary] (four
- * lines), the [actions] in a row. Over it: the Record Options page ([recordOptions]) and the delete-rule [confirmation].
+ * lines), the [actions] in a row. Over it: the Record Options page ([recordOptions]), the delete-rule [confirmation] and
+ * the sheet's own snackbar ([message]: why a recording change failed, the sheet staying open).
  */
 data class ProgramDetailsUiState(
     val poster: Artwork?,
@@ -65,10 +66,11 @@ data class ProgramDetailsUiState(
     val actions: List<ProgramAction>,
     val recordOptions: RecordOptionsStore? = null,
     val confirmation: LiveTvConfirmation? = null,
+    val message: LiveTvMessage? = null,
 )
 
-/** A button of the sheet: [filled] or tonal. */
-data class ProgramAction(val kind: ProgramActionKind, val label: String, val filled: Boolean)
+/** A button of the sheet: [filled] or tonal; [busy] while its request runs (a spinner, presses ignored). */
+data class ProgramAction(val kind: ProgramActionKind, val label: String, val filled: Boolean, val busy: Boolean = false)
 
 enum class ProgramActionKind { PLAY, WATCH_CHANNEL, RECORD, MANAGE }
 
@@ -77,8 +79,9 @@ enum class ProgramActionKind { PLAY, WATCH_CHANNEL, RECORD, MANAGE }
  * Record or Manage recording shows when [client] records ([liveTvDvr]) and the program has a guid, once the sheet
  * knows which (Record only until the program ends): an airing tagged with its rule ([LiveTvProgram.recordingRuleKey])
  * is managed at once; otherwise the provider's subscription mapping for its ratingKey says (a failure means Record).
- * Manage deletes the rule after a confirmation; Record opens the Record Options page. Either reports the new recording
- * state to the [host] and closes.
+ * Manage deletes the rule after a confirmation; Record asks for the recording templates, then opens the Record Options
+ * page. The button is busy while its request runs. Done, either reports the new recording state and its message to the
+ * [host] and closes; failed, the sheet stays and says why ([ProgramDetailsUiState.message]).
  */
 class ProgramDetailsStore(
     private val program: LiveTvProgram,
@@ -97,6 +100,7 @@ class ProgramDetailsStore(
     private var mappingChecked = !canRecord
     private var existing: MediaSubscription? = null
     private var pendingDelete: MediaSubscription? = null
+    private var busy: ProgramActionKind? = null
 
     private val mutableState = MutableStateFlow(snapshot(use24HourClock))
     val state: StateFlow<ProgramDetailsUiState> = mutableState.asStateFlow()
@@ -106,7 +110,7 @@ class ProgramDetailsStore(
     }
 
     fun act(kind: ProgramActionKind) {
-        if (state.value.actions.none { it.kind == kind }) return
+        if (state.value.actions.none { it.kind == kind } || kind == busy) return
         when (kind) {
             ProgramActionKind.PLAY, ProgramActionKind.WATCH_CHANNEL -> channel?.let {
                 host.closeDetails()
@@ -116,7 +120,10 @@ class ProgramDetailsStore(
                 pendingDelete = it
                 mutableState.value = mutableState.value.copy(confirmation = deleteRuleConfirmation(it.title))
             }
-            ProgramActionKind.RECORD -> scope.launch { record() }
+            ProgramActionKind.RECORD -> {
+                setBusy(ProgramActionKind.RECORD)
+                scope.launch { record() }
+            }
         }
     }
 
@@ -126,12 +133,16 @@ class ProgramDetailsStore(
         val client = client ?: return
         pendingDelete = null
         mutableState.value = mutableState.value.copy(confirmation = null)
+        setBusy(ProgramActionKind.MANAGE)
         scope.launch {
             val change = deleteRecordingRule(client, rule.key)
-            host.showMessage(change.message)
+            setBusy(null)
             if (change.done) {
+                host.showMessage(change.message)
                 host.recordingChanged(program, false)
                 host.closeDetails()
+            } else {
+                showMessage(change.message)
             }
         }
     }
@@ -141,6 +152,10 @@ class ProgramDetailsStore(
         mutableState.value = mutableState.value.copy(confirmation = null)
     }
 
+    fun messageShown() {
+        mutableState.value = mutableState.value.copy(message = null)
+    }
+
     fun release() {
         state.value.recordOptions?.release()
         scope.cancel()
@@ -148,21 +163,35 @@ class ProgramDetailsStore(
 
     private suspend fun record() {
         val client = client ?: return
-        when (val entries = recordEntriesFor(client, program)) {
-            is RecordEntries.Unavailable -> host.showMessage(entries.message)
+        val entries = recordEntriesFor(client, program)
+        setBusy(null)
+        when (entries) {
+            is RecordEntries.Unavailable -> showMessage(entries.message)
             is RecordEntries.Ready -> {
                 val options = RecordOptionsStore(client, serverSettings, RecordOptionsMode.Create(program.displayTitle, entries.entries), scope) { outcome ->
                     state.value.recordOptions?.release()
                     mutableState.value = mutableState.value.copy(recordOptions = null)
-                    recordOutcomeMessage(outcome)?.let(host::showMessage)
+                    val message = recordOutcomeMessage(outcome)
                     if (outcome == RecordOutcome.SCHEDULED || outcome == RecordOutcome.ALREADY_SCHEDULED) {
+                        message?.let(host::showMessage)
                         host.recordingChanged(program, true)
                         host.closeDetails()
+                    } else {
+                        message?.let(::showMessage)
                     }
                 }
                 mutableState.value = mutableState.value.copy(recordOptions = options)
             }
         }
+    }
+
+    private fun setBusy(kind: ProgramActionKind?) {
+        busy = kind
+        mutableState.value = mutableState.value.copy(actions = actions())
+    }
+
+    private fun showMessage(message: LiveTvMessage) {
+        mutableState.value = mutableState.value.copy(message = message)
     }
 
     private suspend fun checkMapping() {
@@ -199,9 +228,9 @@ class ProgramDetailsStore(
         }
         if (canRecord && mappingChecked) {
             if (existing != null) {
-                add(ProgramAction(ProgramActionKind.MANAGE, T.liveTv.manageRecording, filled = true))
+                add(ProgramAction(ProgramActionKind.MANAGE, T.liveTv.manageRecording, filled = true, busy = busy == ProgramActionKind.MANAGE))
             } else if (!hasEnded()) {
-                add(ProgramAction(ProgramActionKind.RECORD, T.liveTv.record, filled = true))
+                add(ProgramAction(ProgramActionKind.RECORD, T.liveTv.record, filled = true, busy = busy == ProgramActionKind.RECORD))
             }
         }
     }

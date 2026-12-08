@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -90,6 +91,8 @@ import com.edde746.plezy.ui.components.PlezySurface
 import com.edde746.plezy.ui.components.PlezyToggleSurface
 import com.edde746.plezy.ui.components.RowGroup
 import com.edde746.plezy.ui.components.RowSwitch
+import com.edde746.plezy.ui.components.TimedToast
+import com.edde746.plezy.ui.components.TopOverlay
 import com.edde746.plezy.ui.components.TextAndTrailing
 import com.edde746.plezy.ui.components.groupShape
 import com.edde746.plezy.ui.focus.OnTextChange
@@ -109,9 +112,10 @@ import com.edde746.plezy.ui.theme.PlezyColors
 
 /**
  * A program's details ([ProgramDetailsStore]): its poster beside the title with its NEW and LIVE pills, the channel and
- * times, the summary (four lines until tapped), then its actions (Play or Watch channel, Record or Manage recording).
- * Over it the Record Options sheet and the delete-rule question. Harness names `liveTv.details`,
- * `liveTv.details.<play|watch|record|manage>`.
+ * times, the summary (four lines until tapped), then its actions (Play or Watch channel, Record or Manage recording; a
+ * spinner in a button's icon place while its request runs). Over it the Record Options sheet, the delete-rule question
+ * and the failure of a recording change. Harness names `liveTv.details`, `liveTv.details.<play|watch|record|manage>`,
+ * `liveTv.details.message`.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -165,6 +169,7 @@ internal fun ProgramDetailsSheet(store: ProgramDetailsStore, onDismiss: () -> Un
                         Modifier.then(if (index == 0) Modifier.focusRequester(firstAction) else Modifier).layoutProbe("liveTv.details.$probe"),
                         style = if (action.filled) ButtonStyle.PRIMARY else ButtonStyle.SECONDARY,
                         icon = icon,
+                        busy = action.busy,
                     )
                     // The cast button beside what plays.
                     if (index == castAfter) CastButton()
@@ -176,13 +181,21 @@ internal fun ProgramDetailsSheet(store: ProgramDetailsStore, onDismiss: () -> Un
     state.confirmation?.let {
         ConfirmDialog(it.title, it.message, it.confirmText, store::confirm, store::dismissConfirmation, "liveTv.details.confirm")
     }
+    // Over the sheet, which stays open: why a recording change failed.
+    state.message?.let { message ->
+        TopOverlay(focus = null, onBack = {}) {
+            Box(Modifier.fillMaxSize().padding(bottom = LocalPlezyDimens.current.sectionSpacing, start = 16.dp, end = 16.dp), contentAlignment = Alignment.BottomCenter) {
+                TimedToast(message.text, "liveTv.details.message", store::messageShown, isError = message.isError)
+            }
+        }
+    }
 }
 
 /**
  * Record Options or Edit rule ([RecordOptionsStore]): the template's entries as chips when there are several, the
- * library it saves to, one row per setting (a switch, a picker or a field), then Cancel and Save (disabled while
- * saving). Back cancels. Harness names `liveTv.recordOptions`, `.entry.<i>`, `.target`, `.setting.<id>`, `.cancel`,
- * `.save`.
+ * library it saves to, one row per setting (a switch, a picker or a field), then Cancel (disabled while saving) and
+ * Save, a spinner in its icon's place while saving. Back cancels. Harness names `liveTv.recordOptions`, `.entry.<i>`,
+ * `.target`, `.setting.<id>`, `.cancel`, `.save`.
  */
 @Composable
 internal fun RecordOptionsSheet(store: RecordOptionsStore) {
@@ -229,12 +242,14 @@ internal fun RecordOptionsSheet(store: RecordOptionsStore) {
         val save = remember { FocusRequester() }
         OverlayActions(Modifier.padding(top = 8.dp), primary = save) {
             PlezyButton(state.cancelLabel, store::cancel, Modifier.layoutProbe("liveTv.recordOptions.cancel"), style = ButtonStyle.TEXT, enabled = !state.saving)
+            // While it saves, Save keeps its label and focus, a spinner in its icon's place; the store ignores presses.
             PlezyButton(
                 state.saveLabel,
                 store::save,
                 Modifier.focusRequester(save).layoutProbe("liveTv.recordOptions.save"),
                 style = ButtonStyle.PRIMARY,
-                enabled = !state.saving,
+                icon = PlezyIcons.Record,
+                busy = state.saving,
             )
         }
     }

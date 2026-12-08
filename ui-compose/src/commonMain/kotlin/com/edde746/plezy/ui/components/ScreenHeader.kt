@@ -198,11 +198,12 @@ fun HeaderScaffold(
 
 /**
  * A header row's action: a round icon button as tall as the chips beside it, its icon theirs ([CHIP_ICON]), so the row's
- * round buttons and round chips are one size with one icon size. Harness name [probe].
+ * round buttons and round chips are one size with one icon size; [busy] puts a spinner in its icon's place. Harness
+ * name [probe].
  */
 @Composable
-fun HeaderAction(icon: ImageVector, label: String, onClick: () -> Unit, probe: String, modifier: Modifier = Modifier, selected: Boolean? = null) {
-    PlezyIconButton(icon, label, onClick, modifier.layoutProbe(probe), selected = selected, size = LocalPlezyDimens.current.chipHeight, focusInset = true, iconSize = CHIP_ICON)
+fun HeaderAction(icon: ImageVector, label: String, onClick: () -> Unit, probe: String, modifier: Modifier = Modifier, selected: Boolean? = null, busy: Boolean = false) {
+    PlezyIconButton(icon, label, onClick, modifier.layoutProbe(probe), selected = selected, size = LocalPlezyDimens.current.chipHeight, focusInset = true, iconSize = CHIP_ICON, busy = busy)
 }
 
 /**
