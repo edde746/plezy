@@ -26,14 +26,20 @@ data class PickedFolder(val path: String, val type: String) {
     }
 }
 
+/** A writable storage volume offered as a download location: the platform's [label] for it and its folder [path]. */
+data class StorageVolumeChoice(val label: String, val path: String)
+
 /**
  * The platform's folder picker. [available] false: none on this device (Android TV without a documents UI).
- * [pick] returns null when the user cancelled.
+ * [pick] returns null when the user cancelled. [volumes]: the storage volumes offered instead of a picker (Android
+ * TV's app folders on each mounted volume), empty elsewhere.
  */
 interface FolderPicker {
     val available: Boolean
 
     suspend fun pick(title: String): PickedFolder?
+
+    fun volumes(): List<StorageVolumeChoice>
 }
 
 /**
@@ -47,6 +53,8 @@ data class DownloadLocationUiState(
     val dialogOpen: Boolean = false,
     val busy: Boolean = false,
     val message: DownloadFeedback? = null,
+    val volumes: List<StorageVolumeChoice> = emptyList(),
+    val offersPicker: Boolean = true,
 ) {
     val rowTitle: String get() = T.settings.downloadLocation
     val rowValue: String get() = if (isCustom) shortFolder(currentPath) else T.settings.downloadLocationAppStorage
@@ -99,8 +107,10 @@ class DownloadLocationModel(
         }
     }
 
+    /** Opens the dialog with the volumes on offer now (a card can be mounted or removed between openings). */
     fun openDialog() {
-        mutableState.value = mutableState.value.copy(dialogOpen = true)
+        val volumes = picker.volumes()
+        mutableState.value = mutableState.value.copy(dialogOpen = true, volumes = volumes, offersPicker = picker.available || volumes.isEmpty())
     }
 
     fun closeDialog() {
@@ -115,6 +125,14 @@ class DownloadLocationModel(
             return@work DownloadFeedback(T.settings.downloadLocationInvalid, isError = true)
         }
         controller.setDownloadLocation(picked.path, picked.type)
+        closeDialog()
+        DownloadFeedback(T.settings.downloadLocationChanged, isError = false)
+    }
+
+    /** One of [DownloadLocationUiState.volumes]: switches to its folder once [isWritable] says a file can be created there. */
+    fun selectVolume(volume: StorageVolumeChoice) = work {
+        if (!isWritable(volume.path)) return@work DownloadFeedback(T.settings.downloadLocationInvalid, isError = true)
+        controller.setDownloadLocation(volume.path, PickedFolder.FILE)
         closeDialog()
         DownloadFeedback(T.settings.downloadLocationChanged, isError = false)
     }

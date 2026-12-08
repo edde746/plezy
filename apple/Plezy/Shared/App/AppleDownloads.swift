@@ -26,6 +26,8 @@ final class AppleDownloads: PlatformDownloads {
 
 /// The Mac's folder panel; iPhone and iPad offer no download folder.
 private final class AppleFolderPicker: FolderPicker {
+    func volumes() -> [StorageVolumeChoice] { [] }
+
     #if os(macOS)
     var available: Bool { true }
 

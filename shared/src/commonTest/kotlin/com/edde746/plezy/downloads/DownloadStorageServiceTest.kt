@@ -454,6 +454,52 @@ class DownloadStorageServiceTest {
         assertEquals("ab", DownloadStorageService.sanitizeFileName(" <a>:\"b|?* "))
     }
 
+    @Test
+    fun longTitlesAreCutToTheByteLimitWithoutSplittingACharacter() {
+        val name = DownloadStorageService.sanitizeFileName("é".repeat(200))
+        assertEquals("é".repeat(DownloadStorageService.MAX_NAME_BYTES / 2), name)
+        assertEquals("ab", DownloadStorageService.sanitizeFileName("ab"))
+        val emoji = DownloadStorageService.sanitizeFileName("a" + "😀".repeat(40))
+        assertEquals("a" + "😀".repeat(29), emoji)
+    }
+
+    @Test
+    fun anEpisodeWithAVeryLongTitleGetsAFileNameWithin255Bytes() = runTest {
+        val storage = initialized()
+        val episode = episode("Show", 2005, season = 3, number = 18, title = "Sozin Comet ".repeat(40))
+
+        val video = storage.getEpisodeVideoPath(episode, "mkv")
+        val subtitles = storage.getEpisodeSubtitlesDirectory(episode)
+
+        assertTrue(LocalPath.basename(video).encodeToByteArray().size <= 255)
+        assertTrue(LocalPath.basename(video).endsWith(" ${tag(episode)}.mkv"))
+        assertTrue(isDirectory(subtitles))
+    }
+
+    @Test
+    fun windowsDeviceNamesAndControlCharactersAreMadeSafe() {
+        assertEquals("_con", DownloadStorageService.sanitizeFileName("con"))
+        assertEquals("ab", DownloadStorageService.sanitizeFileName("a\u0000\nb"))
+    }
+
+    @Test
+    fun hostileServerAndItemIdsStayInsideTheDownloadsFolder() = runTest {
+        val storage = initialized()
+        val downloads = storage.getDownloadsDirectory()
+        val hostile = listOf("..", "../../etc", "/abs/olute", "C:\\Users\\x\\Startup", "\\\\host\\share", "x".repeat(400))
+
+        for (id in hostile) {
+            val video = storage.getVideoFilePath(ServerId(id), id, "mkv")
+            assertTrue(LocalPath.isWithin(downloads, video), video)
+            assertEquals(2, LocalPath.relative(LocalPath.dirname(video), downloads).split(SystemPathSeparator).size, video)
+            assertTrue(LocalPath.isWithin(downloads, storage.getSubtitlePath(ServerId(id), id, 3, "srt")))
+            assertTrue(LocalPath.isWithin(downloads, storage.getPartSubtitlesDirectory(ServerId(id), id, 1)))
+            assertTrue(storage.safTarget(clip(id), "mp4", serverId = id).components.none { it.isEmpty() || it == ".." || '/' in it || '\\' in it })
+        }
+    }
+
+    private fun clip(id: String) = MediaItem(id = id, backend = BackendKind.PLEX, kind = MediaKind.CLIP, title = "Clip")
+
     // Download identity in file names
 
     private fun sameTitle(kind: MediaKind, serverId: String, id: String) = MediaItem(

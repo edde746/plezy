@@ -23,6 +23,7 @@ import com.edde746.plezy.data.DatabaseFactory
 import com.edde746.plezy.jellyfin.JellyfinConnection
 import com.edde746.plezy.presentation.downloads.FolderPicker
 import com.edde746.plezy.presentation.downloads.PickedFolder
+import com.edde746.plezy.presentation.downloads.StorageVolumeChoice
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.profiles.ProfileConnection
 import com.edde746.plezy.profiles.stored
@@ -70,6 +71,8 @@ class BusyFeedbackTest {
             override val available = true
 
             override suspend fun pick(title: String): PickedFolder? = picked.await()
+
+            override fun volumes(): List<StorageVolumeChoice> = emptyList()
         }
         runComposeUiTest {
             session(1280.dp, 720.dp, picker) { app, _ ->

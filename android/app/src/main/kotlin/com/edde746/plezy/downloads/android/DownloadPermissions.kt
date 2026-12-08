@@ -5,6 +5,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Environment
+import android.os.storage.StorageManager
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContract
@@ -12,13 +14,15 @@ import com.edde746.plezy.downloads.AndroidSafStorage
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.presentation.downloads.FolderPicker
 import com.edde746.plezy.presentation.downloads.PickedFolder
+import com.edde746.plezy.presentation.downloads.StorageVolumeChoice
+import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 
 /**
  * The download folder picker's activity-result request, one per process ([FolderPicker]: the document tree, its read
  * and write grant made persistent). The activity on screen registers its launcher before it starts ([attach]).
  */
-internal class DownloadPermissions(context: Context, television: Boolean) : FolderPicker {
+internal class DownloadPermissions(context: Context, private val television: Boolean) : FolderPicker {
     private val context: Context = context.applicationContext
 
     private var activity: ComponentActivity? = null
@@ -43,6 +47,23 @@ internal class DownloadPermissions(context: Context, television: Boolean) : Fold
 
     /** Phones and tablets: TV boxes have no usable document tree picker (none, the framework's stub, or no remote input). */
     override val available: Boolean = !television
+
+    /**
+     * TV boxes: a `downloads` folder in the app's own folder on each mounted volume (internal shared storage, an SD
+     * card, a USB drive), which needs no permission, labelled with the system's name for the volume.
+     */
+    override fun volumes(): List<StorageVolumeChoice> {
+        if (!television) return emptyList()
+        val manager = context.getSystemService(StorageManager::class.java)
+        return context.getExternalFilesDirs(null).filterNotNull()
+            .filter { Environment.getExternalStorageState(it) == Environment.MEDIA_MOUNTED }
+            .mapNotNull { dir ->
+                val label = manager.getStorageVolume(dir)?.getDescription(context) ?: return@mapNotNull null
+                val downloads = File(dir, DOWNLOADS)
+                if (!downloads.isDirectory && !downloads.mkdirs()) return@mapNotNull null.also { Log.w(TAG) { "Cannot create $downloads" } }
+                StorageVolumeChoice(label, downloads.path)
+            }
+    }
 
     override suspend fun pick(title: String): PickedFolder? {
         val launcher = folderLauncher ?: return null.also { Log.w(TAG) { "No activity for the folder picker" } }
@@ -75,5 +96,6 @@ internal class DownloadPermissions(context: Context, television: Boolean) : Fold
 
     private companion object {
         const val TAG = "DownloadPermissions"
+        const val DOWNLOADS = "downloads"
     }
 }

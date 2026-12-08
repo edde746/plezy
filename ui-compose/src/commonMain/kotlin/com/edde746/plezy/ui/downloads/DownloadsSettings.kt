@@ -29,24 +29,29 @@ import com.edde746.plezy.ui.theme.PlezyColors
 @Composable
 fun DownloadLocationOverlay(model: DownloadLocationModel, toastModifier: Modifier = Modifier) {
     val state by model.state.collectAsState()
-    // Which button started the work, for its spinner: the model runs one at a time.
-    var resetting by remember { mutableStateOf(false) }
+    // Which button started the work (its label), for its spinner: the model runs one at a time.
+    var started by remember { mutableStateOf("") }
     if (state.dialogOpen) {
         ModalOverlay(state.dialogTitle, onDismiss = model::closeDialog, Modifier.layoutProbe("settings.downloadLocation.dialog", reportsFocus = false)) {
             Text(state.description, style = MaterialTheme.typography.bodyMedium)
             Text(state.currentPathLine, style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted, modifier = Modifier.padding(top = 8.dp))
             OverlayActions(Modifier.padding(top = 16.dp)) {
                 if (state.offersReset) {
-                    PlezyButton(state.resetLabel, onClick = { resetting = true; model.reset() }, enabled = !state.busy, busy = state.busy && resetting)
+                    PlezyButton(state.resetLabel, onClick = { started = state.resetLabel; model.reset() }, enabled = !state.busy, busy = state.busy && started == state.resetLabel)
                 }
                 PlezyButton(T.common.cancel, onClick = model::closeDialog)
-                PlezyButton(
-                    state.selectLabel,
-                    onClick = { resetting = false; model.selectFolder() },
-                    style = ButtonStyle.PRIMARY,
-                    enabled = !state.busy,
-                    busy = state.busy && !resetting,
-                )
+                state.volumes.forEach { volume ->
+                    PlezyButton(volume.label, onClick = { started = volume.label; model.selectVolume(volume) }, enabled = !state.busy, busy = state.busy && started == volume.label)
+                }
+                if (state.offersPicker) {
+                    PlezyButton(
+                        state.selectLabel,
+                        onClick = { started = state.selectLabel; model.selectFolder() },
+                        style = ButtonStyle.PRIMARY,
+                        enabled = !state.busy,
+                        busy = state.busy && started == state.selectLabel,
+                    )
+                }
             }
         }
     }

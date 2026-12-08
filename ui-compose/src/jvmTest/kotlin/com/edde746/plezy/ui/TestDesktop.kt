@@ -24,6 +24,7 @@ import com.edde746.plezy.music.engine.AudioPlayer
 import com.edde746.plezy.playback.PlayerEngine
 import com.edde746.plezy.presentation.downloads.FolderPicker
 import com.edde746.plezy.presentation.downloads.PickedFolder
+import com.edde746.plezy.presentation.downloads.StorageVolumeChoice
 import com.edde746.plezy.presentation.player.PlayerConfig
 import com.edde746.plezy.presentation.settings.DeviceFeatures
 import com.edde746.plezy.ui.app.PlezyPlatform
@@ -95,4 +96,6 @@ private object NoFolderPicker : FolderPicker {
     override val available = false
 
     override suspend fun pick(title: String): PickedFolder? = null
+
+    override fun volumes(): List<StorageVolumeChoice> = emptyList()
 }
