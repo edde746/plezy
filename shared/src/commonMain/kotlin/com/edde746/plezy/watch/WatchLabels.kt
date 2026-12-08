@@ -109,7 +109,7 @@ internal object WatchLabels {
     /** A copy's item in one line: title, and series and season/episode for an episode. */
     fun copyTitle(copy: WatchCopy): String = copy.item?.let(::formatMediaTargetLabel) ?: T.common.unknown
 
-    /** The copy's version as its technical label, with the server and length: "1080p H.264 MKV (8.5 Mb/s) · Home server · 2 h 1 min". */
+    /** The copy's version as its technical label, with the server and length: "1080p H.264 MKV (8.5 Mbps) · Home server · 2 h 1 min". */
     fun copyDetails(copy: WatchCopy): String {
         val duration = copy.durationMs
         return listOfNotNull(

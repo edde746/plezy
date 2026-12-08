@@ -18,7 +18,7 @@ class VersionsTest {
     @Test
     fun theOriginalCarriesTheSourcesBitrateWhenKnown() {
         assertEquals("Original", label(TranscodeQualityPreset.ORIGINAL))
-        assertEquals("Original 12.4 Mb/s", label(TranscodeQualityPreset.ORIGINAL, 12400))
+        assertEquals("Original 12.4 Mbps", label(TranscodeQualityPreset.ORIGINAL, 12400))
         assertEquals("Original", label(TranscodeQualityPreset.ORIGINAL, 0))
     }
 
@@ -145,7 +145,7 @@ class VersionsTest {
         assertEquals(PlayerCommand.SelectVersion(0), menu.versions[0].command)
         val expected = PlayerStates.offeredQualities(8500, TranscodeQualityPreset.P720_4MBPS)
         assertEquals(expected.map { it.label }, menu.qualities.map { it.label }, "the list every version and quality choice shows")
-        assertEquals("Original 8.5 Mb/s", menu.qualities[0].label)
+        assertEquals("Original 8.5 Mbps", menu.qualities[0].label)
         assertEquals(expected.map { it.selected }, menu.qualities.map { it.selected })
         assertEquals("720p 4 Mbps", menu.qualities.single { it.selected }.label)
         assertEquals(PlayerCommand.SelectQuality(TranscodeQualityPreset.ORIGINAL), menu.qualities[0].command)

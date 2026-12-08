@@ -35,7 +35,7 @@ internal fun qualityLabel(preset: TranscodeQualityPreset): String {
     return T.videoControls.qualityPresetLabel(preset.resolutionHeight?.toString().orEmpty(), bitrate)
 }
 
-/** "Original", or "{kbps} kb/s". */
+/** "Original", or "{kbps} kbps". */
 internal fun musicQualityLabel(preset: AudioQualityPreset): String =
     if (preset.isOriginal) T.videoControls.qualityOriginal else T.player.info.kilobitsPerSecond(preset.bitrateKbps.toString())
 

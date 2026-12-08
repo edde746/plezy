@@ -16,7 +16,7 @@ fun formatVideoCodec(codec: String): String = when (codec.lowercase()) {
     else -> codec.uppercase()
 }
 
-/** `850 kb/s`, `8.5 Mb/s`, `8 Mb/s`: in the current language's units and notation. */
+/** `850 kbps`, `8.5 Mbps`, `8 Mbps`: in the current language's units and notation. */
 fun formatBitrate(kbps: Int): String {
     if (kbps < 1000) return T.player.info.kilobitsPerSecond(localizedDecimal(kbps.toDouble(), 0, 0, T.locale))
     return T.player.info.megabitsPerSecond(localizedDecimal(kbps / 1000.0, 0, 1, T.locale))

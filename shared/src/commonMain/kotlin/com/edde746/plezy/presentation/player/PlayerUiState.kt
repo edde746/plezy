@@ -640,7 +640,7 @@ enum class InfoSectionId { STREAM, VIDEO, COLOR, HDR, AUDIO, SUBTITLES, PERFORMA
 data class InfoSection(val id: InfoSectionId, val title: String, val rows: List<InfoRow>)
 
 /**
- * One line of the playback info: the label ("Bitrate") and its value ("38.6 Mb/s"). A [freeText] value (a file's name, a
+ * One line of the playback info: the label ("Bitrate") and its value ("38.6 Mbps"). A [freeText] value (a file's name, a
  * track's title, the audio output's device) may end in "…" where it doesn't fit; any other value is data (a bitrate, a
  * codec, a resolution, a size, a timing, a count), shown whole or not at all.
  */

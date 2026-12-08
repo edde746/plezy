@@ -338,7 +338,7 @@ internal object PlaybackInfo {
         return listOfNotNull(track.codec?.takeIf { it.isNotBlank() }?.let(CodecNames::subtitle), where).joinToString(SEPARATOR)
     }
 
-    /** "38.6 Mb/s", one decimal from 1 Mb/s; "640 kb/s" below. */
+    /** "38.6 Mbps", one decimal from 1 Mbps; "640 kbps" below. */
     fun bitrate(bitsPerSecond: Double): String = when {
         bitsPerSecond >= 999_950 -> T.player.info.megabitsPerSecond(PlayerText.decimal(bitsPerSecond / 1_000_000, 1, 1))
         else -> T.player.info.kilobitsPerSecond((bitsPerSecond.coerceAtLeast(0.0) / 1000).roundToLong().toString())

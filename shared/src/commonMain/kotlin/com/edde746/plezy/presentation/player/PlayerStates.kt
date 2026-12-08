@@ -219,7 +219,7 @@ internal object PlayerStates {
         }
     }
 
-    /** "Original" (with the source's bitrate when known: "Original 8.5 Mb/s"), else "720p 2 Mbps", "480p 1.5 Mbps". */
+    /** "Original" (with the source's bitrate when known: "Original 8.5 Mbps"), else "720p 2 Mbps", "480p 1.5 Mbps". */
     fun qualityLabel(preset: TranscodeQualityPreset, sourceBitrateKbps: Int?): String {
         if (preset.isOriginal) {
             val bitrate = sourceBitrateKbps?.takeIf { it > 0 }?.let(::formatBitrate)
