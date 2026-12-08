@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Plezy
+Comment=Plex and Jellyfin client on Sailfish OS
+Icon=plezy
+Exec=plezy
+X-Nemo-Application-Type=generic
+
+[X-Sailjail]
+Sandboxing=Disabled

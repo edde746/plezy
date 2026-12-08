@@ -55,6 +55,7 @@ void main() {
           ['sh', '-c', _commandProbe, 'plezy-command-probe', 'vlc'],
           ['sh', '-c', _commandProbe, 'plezy-command-probe', 'mpv'],
           ['sh', '-c', _commandProbe, 'plezy-command-probe', 'celluloid'],
+          ['sh', '-c', _commandProbe, 'plezy-command-probe', 'picoplayer'],
         ]),
       );
     });

@@ -268,6 +268,18 @@ dart run slang
 </details>
 
 <details>
+<summary>Packaging a Sailfish RPM</summary>
+
+sfosbuild: `go install github.com/MrCyjaneK/sfosbuild@latest`
+
+```bash
+sfosbuild --network --in-place 5.2.0.22 aarch64 rpm/plezy.yaml
+sfosbuild deploy defaultuser@<device> rpm/plezy.yaml
+```
+
+</details>
+
+<details>
 <summary>Packaging a Flatpak bundle</summary>
 
 Packages an **already fully resolved Linux release bundle** — pinned libmpv and bundled libraries included, not a Flathub source-build manifest. Run it on Linux, on the same architecture as the bundle, after following the bundle preparation steps in [the Linux release workflow](.github/workflows/build.yml): `flutter build linux` alone does not produce all the required bundled libraries.

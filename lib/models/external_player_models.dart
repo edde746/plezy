@@ -433,6 +433,12 @@ class KnownPlayers {
       isAvailable: Platform.isLinux,
       launch: (url) => _launchCommand('celluloid', url),
     ),
+    ExternalPlayer(
+      id: 'picoplayer',
+      name: 'Pico Player',
+      isAvailable: Platform.isLinux,
+      launch: (url) => _launchCommand('picoplayer', url),
+    ),
   ];
 
   static const _xCallbackPlayers = <String, XCallbackPlayer>{
@@ -503,6 +509,7 @@ class KnownPlayers {
         detectors['vlc'] = () => _posixCommandExists('vlc');
         detectors['mpv'] = () => _posixCommandExists('mpv');
         detectors['celluloid'] = () => _posixCommandExists('celluloid');
+        detectors['picoplayer'] = () => _posixCommandExists('picoplayer');
       case 'macos':
         detectors['vlc'] = () => probe.applicationInstalled('org.videolan.vlc');
         detectors['iina'] = () => probe.applicationInstalled('com.colliderli.iina');

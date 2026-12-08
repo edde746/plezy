@@ -293,6 +293,20 @@ class PlatformDetector {
     _debugIsDesktopOSOverride = value;
   }
 
+  static bool isSailfishOS() {
+    try {
+      for (final line in File('/etc/os-release').readAsStringSync().split('\n')) {
+        final trimmed = line.trim();
+        if (!trimmed.startsWith('ID=')) continue;
+        final id = trimmed.substring(3).replaceAll(RegExp(r'''^["']|["']$'''), '');
+        return id == 'sailfishos';
+      }
+    } catch (error, stackTrace) {
+      appLogger.e('Failed to read /etc/os-release', error: error, stackTrace: stackTrace);
+    }
+    return false;
+  }
+
   /// Whether an executable path belongs to a packaged (MSIX/Store) install.
   /// Packaged apps run from C:\Program Files\WindowsApps\<package>\, matched
   /// case-insensitively because a casing difference would silently re-enable
