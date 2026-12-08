@@ -364,6 +364,49 @@ class MusicPlaybackServiceTest {
     }
 
     @Test
+    fun aSlowInstantMixShowsItsSeedAsPendingUntilTheMixPlays() = musicTest {
+        val h = MusicHarness(this)
+        val mixGate = CompletableDeferred<List<MediaItem>>()
+        h.backend.instantMixGate = mixGate
+
+        val mix = async { h.service.playInstantMix(t1) }
+        runCurrent()
+        assertEquals(MusicPendingPlay("Track t1", t1), h.state.pending)
+        assertNull(h.state.currentTrack)
+
+        mixGate.complete(listOf(t2, t3))
+        assertEquals(InstantMixOutcome.STARTED, mix.await())
+        assertNull(h.state.pending)
+        assertEquals("t2", h.state.currentTrack?.id)
+    }
+
+    @Test
+    fun aFailedCancelledOrStoppedFetchDropsItsPendingPlay() = musicTest {
+        val h = MusicHarness(this)
+        val context = MusicPlayContext("Test Artist", MusicPlayContextKind.ARTIST)
+        val failing = CompletableDeferred<List<MediaItem>>()
+        val failed = async { h.service.playFetchedTracks(fetch = { failing.await() }, playContext = context, onError = {}) }
+        runCurrent()
+        assertEquals(MusicPendingPlay("Test Artist"), h.state.pending)
+        failing.completeExceptionally(IllegalStateException("down"))
+        assertFalse(failed.await())
+        assertNull(h.state.pending)
+
+        val cancelled = launch { h.service.playFetchedTracks(fetch = { CompletableDeferred<List<MediaItem>>().await() }, playContext = context) }
+        runCurrent()
+        assertNotNull(h.state.pending)
+        cancelled.cancel()
+        runCurrent()
+        assertNull(h.state.pending)
+
+        val stopped = launch { h.service.playFetchedTracks(fetch = { CompletableDeferred<List<MediaItem>>().await() }, playContext = context) }
+        runCurrent()
+        h.service.stop()
+        assertNull(h.state.pending)
+        stopped.cancel()
+    }
+
+    @Test
     fun anInstantMixWhoseOpenLosesToANewerQueueReportsSuperseded() = musicTest {
         val h = MusicHarness(this)
         h.backend.instantMixGate = CompletableDeferred(listOf(t1, t2))

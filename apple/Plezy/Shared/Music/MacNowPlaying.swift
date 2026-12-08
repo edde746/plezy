@@ -135,10 +135,18 @@ private struct MacPlaybackBar: View {
             HStack(spacing: 6) {
                 control("shuffle", T.shared.common.shuffle, "music.bar.shuffle", isOn: state.shuffled, action: store.toggleShuffle)
                 control("backward.fill", T.shared.music.previousTrack, "music.bar.previous", enabled: state.canGoPrevious, action: store.previous)
-                control(
-                    state.isPlaying ? "pause.fill" : "play.fill", state.isPlaying ? T.shared.common.pause : T.shared.common.play,
-                    "music.bar.playPause", size: 20, action: store.togglePlayPause
-                )
+                if state.loading {
+                    ProgressView()
+                        .controlSize(.small)
+                        .frame(width: 28, height: 28)
+                        .accessibilityLabel(T.shared.common.loading)
+                        .accessibilityIdentifier("music.bar.playPause")
+                } else {
+                    control(
+                        state.isPlaying ? "pause.fill" : "play.fill", state.isPlaying ? T.shared.common.pause : T.shared.common.play,
+                        "music.bar.playPause", size: 20, action: store.togglePlayPause
+                    )
+                }
                 control("forward.fill", T.shared.music.nextTrack, "music.bar.next", enabled: state.canGoNext, action: store.next)
                 control(state.repeatMode.systemImage, state.repeatMode.label, "music.bar.repeat", isOn: state.repeatMode != .off, action: store.cycleRepeat)
             }

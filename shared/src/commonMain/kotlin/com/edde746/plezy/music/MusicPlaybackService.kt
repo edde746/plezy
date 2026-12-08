@@ -159,6 +159,7 @@ class MusicPlaybackService(
     /** Bumped on every open, advance and stop: stale continuations drop out. */
     private var generation = 0
     private var playIntentGeneration = 0
+    private var pending: MusicPendingPlay? = null
     private var queueRevision = 0
 
     // Gapless arming runs in one latest-request slot: the generation stales continuations, the pending flag tells a
@@ -273,9 +274,22 @@ class MusicPlaybackService(
 
     private val isPlaying: Boolean get() = status == MusicPlaybackStatus.PLAYING
 
-    override fun beginPlayIntent(): Int = ++playIntentGeneration
+    override fun beginPlayIntent(pending: MusicPendingPlay?): Int {
+        val intent = ++playIntentGeneration
+        if (pending != this.pending) {
+            this.pending = pending
+            publish()
+        }
+        return intent
+    }
 
     override fun isPlayIntentCurrent(intent: Int): Boolean = !disposed && intent == playIntentGeneration
+
+    override fun endPlayIntent(intent: Int) {
+        if (!isPlayIntentCurrent(intent) || pending == null) return
+        pending = null
+        publish()
+    }
 
     override val queueSessionRevision: Int get() = queueRevision
 
@@ -307,27 +321,31 @@ class MusicPlaybackService(
     }
 
     override suspend fun playInstantMix(seed: MediaItem): InstantMixOutcome {
-        val intent = beginPlayIntent()
-        val backend = clientFor(seed)
-        if (backend == null) {
+        val intent = beginPlayIntent(MusicPendingPlay(seed.displayTitle, seed))
+        try {
+            val backend = clientFor(seed)
+            if (backend == null) {
+                if (!isPlayIntentCurrent(intent)) return InstantMixOutcome.SUPERSEDED
+                throw PlaybackException(T.music.instantMixNoServer, PlaybackFailureReason.SERVER_UNAVAILABLE)
+            }
+            val tracks = try {
+                backend.fetchInstantMix(seed.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isPlayIntentCurrent(intent)) return InstantMixOutcome.SUPERSEDED
+                Log.w(TAG, e) { "Instant mix fetch failed for ${seed.id}" }
+                throw e
+            }
             if (!isPlayIntentCurrent(intent)) return InstantMixOutcome.SUPERSEDED
-            throw PlaybackException(T.music.instantMixNoServer, PlaybackFailureReason.SERVER_UNAVAILABLE)
+            if (tracks.isEmpty()) return InstantMixOutcome.EMPTY
+            val context = MusicPlayContext(seed.displayTitle, MusicPlayContextKind.MIX)
+            if (castElsewhere(tracks, null, context, shuffle = false)) return InstantMixOutcome.STARTED
+            val started = startQueue(tracks, null, context, shuffle = false, autoplay = true)
+            return if (started) InstantMixOutcome.STARTED else InstantMixOutcome.SUPERSEDED
+        } finally {
+            endPlayIntent(intent)
         }
-        val tracks = try {
-            backend.fetchInstantMix(seed.id)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (!isPlayIntentCurrent(intent)) return InstantMixOutcome.SUPERSEDED
-            Log.w(TAG, e) { "Instant mix fetch failed for ${seed.id}" }
-            throw e
-        }
-        if (!isPlayIntentCurrent(intent)) return InstantMixOutcome.SUPERSEDED
-        if (tracks.isEmpty()) return InstantMixOutcome.EMPTY
-        val context = MusicPlayContext(seed.displayTitle, MusicPlayContextKind.MIX)
-        if (castElsewhere(tracks, null, context, shuffle = false)) return InstantMixOutcome.STARTED
-        val started = startQueue(tracks, null, context, shuffle = false, autoplay = true)
-        return if (started) InstantMixOutcome.STARTED else InstantMixOutcome.SUPERSEDED
     }
 
     private suspend fun startQueue(
@@ -1441,6 +1459,7 @@ class MusicPlaybackService(
             canGoPrevious = queue.previousIndex() != null,
             canGoNext = queue.nextIndex(manual = true) != null,
             volume = volume,
+            pending = pending,
         )
         updateControls()
     }

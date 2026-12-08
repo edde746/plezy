@@ -21,6 +21,12 @@ enum class MusicPlayContextKind(val id: String) { ALBUM("album"), ARTIST("artist
 data class MusicPlayContext(val title: String, val kind: MusicPlayContextKind)
 
 /**
+ * A play the user picked whose tracks are still loading: [title] names what was picked (an artist, an album, a library,
+ * a track), [item] lends its artwork when there is one.
+ */
+data class MusicPendingPlay(val title: String, val item: MediaItem? = null)
+
+/**
  * [MusicPlayback.playInstantMix]'s answer. A failed fetch throws instead; [SUPERSEDED]: a newer play request took the
  * session while the mix loaded, and the caller stays silent.
  */
@@ -40,6 +46,8 @@ enum class InstantMixOutcome { STARTED, EMPTY, SUPERSEDED }
  * @param canGoNext a manual next exists: an entry after the current one, or the first under repeat-all (Next is enabled
  *   only then).
  * @param volume 0–100, the music volume, independent of the video player's.
+ * @param pending a play the user picked is loading its tracks ([MusicPlayback.beginPlayIntent]); null once its queue
+ *   starts, it fails or comes back empty, or a newer play or a stop takes over.
  */
 data class MusicState(
     val status: MusicPlaybackStatus = MusicPlaybackStatus.IDLE,
@@ -56,6 +64,7 @@ data class MusicState(
     val canGoPrevious: Boolean = false,
     val canGoNext: Boolean = false,
     val volume: Double = 100.0,
+    val pending: MusicPendingPlay? = null,
 ) {
     val isPlaying: Boolean get() = status == MusicPlaybackStatus.PLAYING
 }
@@ -90,10 +99,14 @@ interface MusicPlayback {
 
     /**
      * Claims the latest intent to replace playback before fetching its tracks; commit only while [isPlayIntentCurrent].
+     * [pending] shows as [MusicState.pending] at once, until the queue starts or [endPlayIntent].
      */
-    fun beginPlayIntent(): Int
+    fun beginPlayIntent(pending: MusicPendingPlay? = null): Int
 
     fun isPlayIntentCurrent(intent: Int): Boolean
+
+    /** [intent]'s fetch ended without starting a queue (it failed, came back empty, was cancelled): its pending goes. */
+    fun endPlayIntent(intent: Int)
 
     /** Changes whenever a queue session starts or stops: an enqueue whose fetch spans a change is dropped. */
     val queueSessionRevision: Int

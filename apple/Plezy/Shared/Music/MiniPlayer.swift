@@ -76,7 +76,8 @@ private struct MiniPlayerInset: ViewModifier {
 }
 
 #if os(iOS)
-/// The mini-player: the track's artwork, title and artist, then Play/Pause, Next and Stop (✕, which ends the session).
+/// The mini-player: the track's artwork, title and artist, then Play/Pause (a spinner in its place while a picked play
+/// loads or the track opens), Next and Stop (✕, which ends the session).
 /// Docked across the content, the played part of the track runs as a thin line along its foot; the tab bar's accessory
 /// shows none. A tap opens Now Playing (the buttons act alone), a long press or right click opens the track's item menu
 /// (`MusicChromeModel.openMenu`), a sideways swipe stops the session too.
@@ -120,10 +121,17 @@ private struct MiniPlayerBar: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("music.mini.open")
             .mediaMenuTrigger(chrome.openMenu, item: track)
-            control(
-                state.isPlaying ? "pause.fill" : "play.fill", state.isPlaying ? T.shared.common.pause : T.shared.common.play,
-                "music.mini.playPause", store.togglePlayPause
-            )
+            if state.loading {
+                ProgressView()
+                    .frame(width: 36, height: 36)
+                    .accessibilityLabel(T.shared.common.loading)
+                    .accessibilityIdentifier("music.mini.playPause")
+            } else {
+                control(
+                    state.isPlaying ? "pause.fill" : "play.fill", state.isPlaying ? T.shared.common.pause : T.shared.common.play,
+                    "music.mini.playPause", store.togglePlayPause
+                )
+            }
             control("forward.fill", T.shared.music.nextTrack, "music.mini.next", enabled: state.canGoNext, store.next)
             control("xmark", T.shared.music.stopPlayback, "music.mini.close", store.dismiss)
         }

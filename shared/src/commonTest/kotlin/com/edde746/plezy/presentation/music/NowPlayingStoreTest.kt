@@ -3,6 +3,7 @@ package com.edde746.plezy.presentation.music
 import com.edde746.plezy.backend.PlaybackException
 import com.edde746.plezy.model.LyricLine
 import com.edde746.plezy.model.Lyrics
+import com.edde746.plezy.music.MusicPendingPlay
 import com.edde746.plezy.music.MusicPlayContext
 import com.edde746.plezy.music.MusicPlayContextKind
 import com.edde746.plezy.music.MusicRepeatMode
@@ -135,6 +136,21 @@ class NowPlayingStoreTest {
 
         h.navigator.back()
         assertEquals(listOf<Route>(Route.Home), h.navigator.backStack.value)
+    }
+
+    @Test
+    fun aPendingPlayKeepsNowPlayingOpenLoadingUntilItEndsWithoutMusic() = runTest(UnconfinedTestDispatcher()) {
+        val h = MusicHarness(backgroundScope)
+        val intent = h.playback.beginPlayIntent(MusicPendingPlay("Test Artist"))
+        h.navigator.navigate(Route.NowPlaying)
+        val store = h.screens.nowPlaying()
+        assertEquals("Test Artist", store.state.value.track?.title)
+        assertTrue(store.state.value.loading)
+        assertEquals(Route.NowPlaying, h.navigator.current)
+
+        h.playback.endPlayIntent(intent)
+        assertEquals(listOf<Route>(Route.Home), h.navigator.backStack.value)
+        store.close()
     }
 
     @Test

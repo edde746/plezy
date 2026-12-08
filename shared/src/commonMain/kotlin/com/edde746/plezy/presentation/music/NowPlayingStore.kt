@@ -78,9 +78,11 @@ data class QueueUi(
 )
 
 /**
- * Now Playing, while the session has a track. [track] null: the session ended and the screen is leaving.
+ * Now Playing, while the session has a track, or a picked play loads its tracks with none ([track] is then the pending
+ * play's, [MusicPendingPlay.toTrackUi]). [track] null: the session ended and the screen is leaving.
  *
  * @param playingFrom "Playing from …", null hides the line ([playingFromTitle]).
+ * @param pending a picked play loads its tracks ([MusicState.pending]).
  * @param canGoPrevious Previous is enabled: the queue has an entry before the current one ([MusicState.canGoPrevious]).
  * @param canGoNext Next is enabled: the queue has an entry after the current one ([MusicState.canGoNext]).
  */
@@ -88,6 +90,7 @@ data class NowPlayingUiState(
     val track: MusicTrackUi? = null,
     val playingFrom: String? = null,
     val status: MusicPlaybackStatus = MusicPlaybackStatus.IDLE,
+    val pending: Boolean = false,
     val shuffled: Boolean = false,
     val repeatMode: MusicRepeatMode = MusicRepeatMode.OFF,
     val canGoPrevious: Boolean = false,
@@ -99,8 +102,8 @@ data class NowPlayingUiState(
 ) {
     val isPlaying: Boolean get() = status == MusicPlaybackStatus.PLAYING
 
-    /** The play button spins. */
-    val loading: Boolean get() = status == MusicPlaybackStatus.LOADING
+    /** The play button spins: the track opens, or a picked play loads its tracks. */
+    val loading: Boolean get() = pending || status == MusicPlaybackStatus.LOADING
 }
 
 /**
@@ -276,8 +279,13 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
     private fun onState(music: MusicState) {
         val track = music.currentTrack
         if (track == null) {
-            mutableState.value = mutableState.value.copy(track = null, status = music.status)
-            if (!closed) {
+            val pending = music.pending
+            mutableState.value = mutableState.value.copy(
+                track = pending?.toTrackUi(screens.backend(pending.item?.serverId)),
+                status = music.status,
+                pending = pending != null,
+            )
+            if (pending == null && !closed) {
                 closed = true
                 screens.closeNowPlaying()
             }
@@ -301,6 +309,7 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
             track = track.toTrackUi(backend),
             playingFrom = playingFromTitle(track, music.playContext)?.let { T.music.playingFrom(it) },
             status = music.status,
+            pending = music.pending != null,
             shuffled = music.shuffled,
             repeatMode = music.repeatMode,
             canGoPrevious = music.canGoPrevious,

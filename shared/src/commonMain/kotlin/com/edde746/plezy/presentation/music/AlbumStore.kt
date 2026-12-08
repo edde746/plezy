@@ -95,9 +95,10 @@ class AlbumStore internal constructor(private val screens: MusicScreens, private
         scope.launch { screens.playTracks(tracks, context(), startTrack = track, offline = offline) }
     }
 
+    /** The mix outlives this screen, as its pending card does. */
     fun instantMix() {
         val album = album ?: return
-        scope.launch { screens.playInstantMix(album) }
+        screens.scope.launch { screens.playInstantMix(album) }
     }
 
     /** The artist line: the album's artist opens. */

@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -51,6 +55,7 @@ import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.navigation.RailExtra
 import com.edde746.plezy.ui.probe.layoutProbe
+import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -59,8 +64,9 @@ import kotlin.math.roundToInt
  * The mini-player, docked at the content's foot (the navigation scaffold's bottom accessory): above the bottom bar on
  * phones, under the screen beside the rail on wider windows, never on TV. A bar across the content on the surface
  * colour, the track's progress as a thin line along its top edge: the artwork, the title over the artist, previous
- * (desktop), play or pause, next and stop (✕). A tap opens Now Playing; a long press, a right click or the Menu
- * key the track's item menu ([menu]); a swipe sideways stops the session too. It expands in and collapses out.
+ * (desktop), play or pause (a spinner in its place while a picked play loads or the track opens), next and stop (✕).
+ * A tap opens Now Playing; a long press, a right click or the Menu key the track's item menu ([menu]); a swipe
+ * sideways stops the session too. It expands in and collapses out.
  */
 @Composable
 fun MiniPlayer(store: MiniPlayerStore, menu: MediaMenu) {
@@ -70,6 +76,7 @@ fun MiniPlayer(store: MiniPlayerStore, menu: MediaMenu) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MiniPlayerBar(store: MiniPlayerStore, menu: MediaMenu, desktop: Boolean) {
     val state by store.state.collectAsState()
@@ -128,13 +135,22 @@ private fun MiniPlayerBar(store: MiniPlayerStore, menu: MediaMenu, desktop: Bool
                         enabled = state.canGoPrevious,
                     )
                 }
-                PlezyIconButton(
-                    if (state.isPlaying) PlezyIcons.Pause else PlezyIcons.PlayArrow,
-                    if (state.isPlaying) T.common.pause else T.common.play,
-                    store::togglePlayPause,
-                    Modifier.layoutProbe("music.mini.playPause"),
-                    style = IconButtonStyle.PLAIN,
-                )
+                if (state.loading) {
+                    Box(
+                        Modifier.size(LocalPlezyDimens.current.iconButtonSize).layoutProbe("music.mini.playPause").semantics { contentDescription = T.common.loading },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LoadingIndicator(Modifier.size(24.dp))
+                    }
+                } else {
+                    PlezyIconButton(
+                        if (state.isPlaying) PlezyIcons.Pause else PlezyIcons.PlayArrow,
+                        if (state.isPlaying) T.common.pause else T.common.play,
+                        store::togglePlayPause,
+                        Modifier.layoutProbe("music.mini.playPause"),
+                        style = IconButtonStyle.PLAIN,
+                    )
+                }
                 PlezyIconButton(PlezyIcons.SkipNext, T.music.nextTrack, store::next, Modifier.layoutProbe("music.mini.next"), style = IconButtonStyle.PLAIN, enabled = state.canGoNext)
                 PlezyIconButton(PlezyIcons.Close, T.music.stopPlayback, store::dismiss, Modifier.layoutProbe("music.mini.close"), style = IconButtonStyle.PLAIN)
             }
