@@ -202,7 +202,13 @@ internal fun GuideTab(
     }
     val errorText by remember(state) { derivedStateOf { state.value.errorText } }
     errorText?.let {
-        ErrorState(it, modifier.focusRequester(focusRequester).layoutProbe("guide.error"), onRetry = guide::retry)
+        // The time choices stay, so another window can be picked from the error.
+        Column(modifier.fillMaxSize()) {
+            if (timeChoicesBeside == null) {
+                TimeChoices(state, guide, Modifier.fillMaxWidth().padding(start = LocalPlezyDimens.current.screenPadding, end = LocalPlezyDimens.current.screenPadding, bottom = 8.dp))
+            }
+            ErrorState(it, Modifier.weight(1f).focusRequester(focusRequester).layoutProbe("guide.error"), onRetry = guide::retry)
+        }
         return
     }
     val layout = LocalWindowLayout.current
