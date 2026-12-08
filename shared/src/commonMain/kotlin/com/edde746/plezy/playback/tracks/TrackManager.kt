@@ -243,6 +243,16 @@ class TrackManager(
         return saveAudioTrack(track)
     }
 
+    /**
+     * Records the viewer's pick of the server's audio stream [streamId], which a reload will play (a transcode carries
+     * one audio track), as [onAudioTrackSelectedByUser]. True when the server stored it per part.
+     */
+    suspend fun onSourceAudioSelectedByUser(streamId: Int): Boolean {
+        invalidatePendingSelection().await()
+        val partId = guardTrackChange(mediaInfo, TrackType.AUDIO) ?: return false
+        return saveTrackPreference(partId, TrackType.AUDIO, streamId)
+    }
+
     /** Records the viewer's subtitle pick as [onAudioTrackSelectedByUser]; [sourceStreamId] the row, when known. */
     suspend fun onSubtitleTrackSelectedByUser(track: NativeSubtitleTrack, sourceStreamId: Int? = null) {
         invalidatePendingSelection().await()

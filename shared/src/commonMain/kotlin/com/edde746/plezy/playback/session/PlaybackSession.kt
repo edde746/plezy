@@ -1109,11 +1109,18 @@ class PlaybackSession(
                     audioPreference = PlaybackSubtitleResolver.audioTrackForSource(row)
                 }
                 val base = switchBase(playing)
-                if (base.item.globalKey == playing.item.globalKey) {
-                    reload(base.copy(audioStreamId = streamId), "audio switch") { it.copy(sourceAudio = it.sourceAudio.map { t -> t.copy(selected = t.id == streamId) }) }
-                } else {
+                val manager = trackManager
+                when {
                     // Another item opening: it takes the audio preference the pick set.
-                    reload(base, "audio switch")
+                    base.item.globalKey != playing.item.globalKey -> reload(base, "audio switch")
+                    playing.backend !is PlexClient || manager == null -> reloadAudio(playing, base, streamId)
+                    // As Plex's own players: the pick is stored first, the server re-picks the subtitle for the new
+                    // audio, and the transcode restarts with both.
+                    else -> scope.launch {
+                        val subtitle = if (manager.onSourceAudioSelectedByUser(streamId)) serverSubtitle(playing) else null
+                        if (closed || current !== playing) return@launch
+                        reloadAudio(playing, switchBase(playing), streamId, subtitle)
+                    }
                 }
             }
             TrackKind.SUBTITLE -> scope.launch { switchSourceSubtitle(id?.let { SourceSubtitleChoice.Source(it) } ?: SourceSubtitleChoice.Off) }
@@ -1317,26 +1324,47 @@ class PlaybackSession(
     }
 
     /**
+     * Reloads [playing]'s item at [base] with the server's audio stream [streamId]; with [subtitle], the subtitle the
+     * server picked for it, shown instead of the current one.
+     */
+    private fun reloadAudio(playing: Playing, base: Target, streamId: Int, subtitle: SourceSubtitleChoice? = null) {
+        val subtitleId = (subtitle as? SourceSubtitleChoice.Source)?.id
+        if (subtitle != null) {
+            subtitlePreference = subtitleId?.let { PlaybackSubtitleResolver.preferredTrackForSource(playing.result.mediaInfo, it) }
+                ?.let { PreferredSubtitle.Native(it) } ?: PreferredSubtitle.Off
+        }
+        reload(base.copy(audioStreamId = streamId), "audio switch") { info ->
+            val shown = info.copy(sourceAudio = info.sourceAudio.map { it.copy(selected = it.id == streamId) })
+            if (subtitle == null) shown else shown.copy(sourceSubtitles = shown.sourceSubtitles.map { it.copy(selected = it.id == subtitleId) })
+        }
+    }
+
+    /**
      * Plex re-selects a part's subtitle when an audio pick is stored on it (the account's subtitle mode, such as shown
      * with foreign audio), and its own players re-read the item and show that selection: so does this. The server
      * already holds it, so nothing is written back.
      */
     private suspend fun followServerSubtitle() {
         val playing = current ?: return
-        val plex = playing.backend as? PlexClient ?: return
-        val info = playing.result.mediaInfo ?: return
-        val partId = info.partId ?: return
-        val choice = try {
+        val choice = serverSubtitle(playing) ?: return
+        if (closed || current !== playing) return
+        val shown = shownSubtitleSource(playing)?.let { SourceSubtitleChoice.Source(it) } ?: SourceSubtitleChoice.Off
+        if (choice != shown) switchSourceSubtitle(choice, persist = false)
+    }
+
+    /** The subtitle the Plex server selects now on the part [playing] plays; null when it can't be read. */
+    private suspend fun serverSubtitle(playing: Playing): SourceSubtitleChoice? {
+        val plex = playing.backend as? PlexClient ?: return null
+        val info = playing.result.mediaInfo ?: return null
+        val partId = info.partId ?: return null
+        return try {
             plex.selectedSubtitle(playing.item.id, partId, info.mediaIndex ?: 0, info.mediaSourceId, currentItemSeconds().seconds)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, e) { "Could not read the subtitle the server selected for the new audio" }
-            return
-        } ?: return
-        if (closed || current !== playing) return
-        val shown = shownSubtitleSource(playing)?.let { SourceSubtitleChoice.Source(it) } ?: SourceSubtitleChoice.Off
-        if (choice != shown) switchSourceSubtitle(choice, persist = false)
+            null
+        }
     }
 
     /** The server stream the viewer sees as the subtitle: burned in or a sidecar on a transcode, else the engine's. */

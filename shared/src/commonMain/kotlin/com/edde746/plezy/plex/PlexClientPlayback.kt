@@ -509,11 +509,13 @@ suspend fun PlexClient.buildTranscodeStartPath(
 
 /**
  * Points the part's subtitle selection at [track] before a burn: the transcoder burns the part's selected stream and
- * ignores a `subtitleStreamID` beside `subtitles=burn`. A no-op unless [track] is a burnable embedded stream; throws
- * when the selection can't be made, so the transcode fails over to direct play instead of burning the wrong stream.
+ * ignores a `subtitleStreamID` beside `subtitles=burn`. A no-op unless [track] is a burnable embedded stream the server
+ * doesn't select already: a stored pick, even of the stream it selects, stops the server re-picking the subtitle when
+ * the audio changes. Throws when the selection can't be made, so the transcode fails over to direct play instead of
+ * burning the wrong stream.
  */
 suspend fun PlexClient.selectSubtitleStreamForBurn(partId: Int?, track: MediaSubtitleTrack?): Unit = onRequests {
-    val target = burnableSubtitle(track) ?: return@onRequests
+    val target = burnableSubtitle(track)?.takeUnless { it.selected } ?: return@onRequests
     checkNotNull(partId) { "Cannot burn subtitle stream ${target.id}: no part id to select it on" }
     check(selectStreams(partId, subtitleStreamId = target.id)) {
         "Server refused to select subtitle stream ${target.id} on part $partId for burn-in"

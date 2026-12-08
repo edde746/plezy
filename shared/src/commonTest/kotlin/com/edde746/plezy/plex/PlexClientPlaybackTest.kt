@@ -105,7 +105,7 @@ class PlexClientPlaybackTest {
         assertTrue(requests.isEmpty())
     }
 
-    private val embeddedAss = MediaSubtitleTrack(id = 401, index = 3, codec = "ass", selected = true, forced = false)
+    private val embeddedAss = MediaSubtitleTrack(id = 401, index = 3, codec = "ass", selected = false, forced = false)
 
     @Test
     fun `a burn aims at the caller track by selecting it on the part first`() = runTest {
@@ -117,6 +117,16 @@ class PlexClientPlaybackTest {
         val put = requests.single { it.method == HttpMethod.Put }
         assertEquals("/library/parts/99", put.path)
         assertEquals("401", put.query("subtitleStreamID"))
+    }
+
+    @Test
+    fun `a burn of the stream the server selects stores no pick`() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({ requests += it; jsonResponse("", 200) })
+
+        client.selectSubtitleStreamForBurn(partId = 99, track = embeddedAss.copy(selected = true))
+
+        assertTrue(requests.isEmpty(), "a stored pick would stop the server re-picking it for another audio")
     }
 
     @Test
@@ -393,9 +403,7 @@ class PlexClientPlaybackTest {
         assertNull(decision.query("offset"))
         assertNull(decision.query("subtitleStreamID"))
         assertEquals("1", decision.query("X-Plex-Incomplete-Segments"))
-        val selection = requests.single { it.method == HttpMethod.Put }
-        assertEquals("401", selection.query("subtitleStreamID"))
-        assertNull(selection.query("audioStreamID"))
+        assertTrue(requests.none { it.method == HttpMethod.Put }, "the server already selects the burned stream")
         assertTrue(result.isTranscoding)
         assertEquals("Transcode", result.playMethod)
         assertEquals("session-id", result.playSessionId)
