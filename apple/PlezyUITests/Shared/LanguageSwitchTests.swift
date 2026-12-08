@@ -82,13 +82,20 @@ final class LanguageSwitchTests: PlezyUITestCase {
         press(require("settings.row.general", timeout: 60, "the hub's General row"))
         require("settings.page.general", "the General page")
         press(require("settings.row.language", "the Language row"))
+        // A menu item on the Mac titled System; elsewhere a button whose label goes on with the language under it.
+        #if os(macOS)
+        let system = menuItem("System")
+        #else
         let system = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "System")).firstMatch
+        #endif
         _ = system.waitForExistence(timeout: 5)
         shotOfMenu("language menu system")
         guard system.exists else { return fail("the Language menu has no System entry") }
         press(system)
         let language = require("settings.row.language", "the Language row")
-        if !waitUntil(10, { language.label.contains("System") }) { fail("after System the row reads '\(language.label)'") }
+        if !waitUntil(10, { language.label == "Language" && (language.value as? String) == "System" }) {
+            fail("after System the row reads '\(language.label)': '\(language.value ?? "")'")
+        }
         shot("general system")
     }
 
