@@ -2,7 +2,6 @@ package com.edde746.plezy.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -62,7 +61,6 @@ import com.edde746.plezy.presentation.home.ServerTasksLoad
 import com.edde746.plezy.presentation.home.ServerTasksUiState
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
-import com.edde746.plezy.ui.components.BusyOverlay
 import com.edde746.plezy.ui.components.EmptyState
 import com.edde746.plezy.ui.components.ErrorState
 import com.edde746.plezy.ui.components.IconButtonStyle
@@ -73,16 +71,6 @@ import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
-
-/**
- * "Switching profile…" over Home while a profile switch runs (the profile menu's Log out question and messages are the
- * menu's own). Harness name `home.switching`.
- */
-@Composable
-internal fun BoxScope.UserMenuOverlays(app: AppSession) {
-    val state by app.userMenu.state.collectAsState()
-    if (state.switching) BusyOverlay(T.profiles.switchingProfile, null, "home.switching")
-}
 
 /**
  * Home's Server Tasks ([AppSession.serverTasks]): off phones and tablets, while a Plex server is online, a shortcut

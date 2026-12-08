@@ -165,7 +165,6 @@ fun HomeScreen(app: AppSession, modifier: Modifier = Modifier) {
             HomeShortcuts(app, state.libraries, state.shortcutsSettled, actions, memory, below, shortcutsModifier)
         }
         CopyPickerSheet(app)
-        UserMenuOverlays(app)
     }
 }
 
