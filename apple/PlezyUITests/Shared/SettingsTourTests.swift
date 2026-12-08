@@ -229,7 +229,12 @@ final class SettingsTourTests: PlezyUITestCase {
     func testCastingIsAllowedByDefaultOnTvsAndMacsOnly() {
         launchDev(arguments: ["--dev-open", "settings"])
         require("settings.screen", timeout: 90, "the settings screen")
+        #if os(tvOS)
+        focus("settings.row.cast_allow")
+        let allow = element("settings.row.cast_allow")
+        #else
         let allow = reveal("settings.row.cast_allow")
+        #endif
         if !waitUntil(10, { allow.exists }) { return fail("the hub has no Allow casting row") }
         shot("allow casting")
         let value = (allow.value as? NSNumber).map { "\($0.intValue)" } ?? allow.value as? String ?? ""

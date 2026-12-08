@@ -1,3 +1,4 @@
+#if !os(tvOS)
 import XCTest
 
 /// A Plex server's item plays over the server's HTTPS connection (its `plex.direct` name, whose certificate the player
@@ -75,3 +76,4 @@ final class PlexStreamTests: PlezyUITestCase {
         element.label.isEmpty ? (element.value as? String ?? "") : element.label
     }
 }
+#endif
