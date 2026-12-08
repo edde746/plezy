@@ -225,6 +225,21 @@ final class SettingsTourTests: PlezyUITestCase {
         return found
     }
 
+    /// Allow casting to this device until the user sets it: on for a Mac or an Apple TV, off for an iPhone or iPad.
+    func testCastingIsAllowedByDefaultOnTvsAndMacsOnly() {
+        launchDev(arguments: ["--dev-open", "settings"])
+        require("settings.screen", timeout: 90, "the settings screen")
+        let allow = reveal("settings.row.cast_allow")
+        if !waitUntil(10, { allow.exists }) { return fail("the hub has no Allow casting row") }
+        shot("allow casting")
+        let value = (allow.value as? NSNumber).map { "\($0.intValue)" } ?? allow.value as? String ?? ""
+        #if os(iOS)
+        XCTAssertEqual(value, "0", "an iPhone or iPad receives casts only once its user allows it")
+        #else
+        XCTAssertEqual(value, "1", "a Mac or an Apple TV receives casts until its user turns it off")
+        #endif
+    }
+
     /// The hub's top tile in the build's own Supporter mode (`--dev-supporter build`): the
     /// App Store's iPhone, iPad and Apple TV builds (the test build's flavor; Apple TV in every build) sell the perks,
     /// so the Supporter tile leads the hub; the Mac's DMG gives them free and links to donations instead.
