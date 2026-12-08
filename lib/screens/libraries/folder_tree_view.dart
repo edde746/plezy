@@ -347,7 +347,7 @@ class FolderTreeViewState extends State<FolderTreeView> {
   void _jumpGridScrollTo(double offset) {
     final position = Scrollable.maybeOf(context)?.position;
     if (position == null || !position.hasContentDimensions) return;
-    position.jumpTo(clampDouble(offset, position.minScrollExtent, position.maxScrollExtent));
+    position.jumpTo(offset.clamp(position.minScrollExtent, position.maxScrollExtent));
   }
 
   /// Open [folder] (the card at [index]) in place of the current listing.
