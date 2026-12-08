@@ -49,7 +49,7 @@ class GeneralPageTest {
         val row = page.rowOf<SettingChoiceRow>(General.LANGUAGE)
         assertEquals(
             listOf(
-                T.settings.systemTheme, "English", "Azərbaycanca", "Български", "Čeština", "Dansk", "Deutsch", "Español", "Français", "Magyar", "Italiano", "日本語",
+                T.settings.systemLanguage, "English", "Azərbaycanca", "Български", "Čeština", "Dansk", "Deutsch", "Español", "Français", "Magyar", "Italiano", "日本語",
                 "Қазақша", "한국어", "Norsk bokmål", "Nederlands", "Polski", "Português (Brasil)", "Português (Portugal)", "Русский", "Svenska",
                 "Türkçe", "Oʻzbekcha", "简体中文", "繁體中文",
             ),
@@ -59,7 +59,7 @@ class GeneralPageTest {
         val system = row.options.first()
         assertEquals("English", system.subtitle, "the language the device's languages give")
         assertEquals(listOf(General.SYSTEM_LANGUAGE), row.options.filter { it.selected }.map { it.id })
-        assertEquals(T.settings.systemTheme, row.valueLabel)
+        assertEquals(T.settings.systemLanguage, row.valueLabel)
     }
 
     /** English picked on a British device keeps British formats; System again clears the choice. */

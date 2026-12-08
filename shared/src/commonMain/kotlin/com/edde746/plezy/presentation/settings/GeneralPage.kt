@@ -82,7 +82,7 @@ internal class GeneralPage(
      */
     private fun languageRow(rows: Rows): SettingChoiceRow {
         val system = AppLocale.forTag(InterfaceLocale.systemLanguage())
-        val systemChoice = Choice<AppLocale?>(null, SYSTEM_LANGUAGE, T.settings.systemTheme, LANGUAGE_CHOICES.first { it.first == system }.second)
+        val systemChoice = Choice<AppLocale?>(null, SYSTEM_LANGUAGE, T.settings.systemLanguage, LANGUAGE_CHOICES.first { it.first == system }.second)
         return rows.choice(
             LANGUAGE,
             T.settings.language,

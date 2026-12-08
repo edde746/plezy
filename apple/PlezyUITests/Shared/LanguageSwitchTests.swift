@@ -75,6 +75,23 @@ final class LanguageSwitchTests: PlezyUITestCase {
         }
     }
 
+    /// The Language menu offers System first, over the language the device's languages give; picked after German, the
+    /// interface is in the device's English again and the row reads System.
+    func testSystemComesFirstInTheLanguageMenuAndReturnsToTheDevicesLanguage() {
+        launchDev(settings: ["app_locale=de"], arguments: ["--dev-open", "settings"])
+        press(require("settings.row.general", timeout: 60, "the hub's General row"))
+        require("settings.page.general", "the General page")
+        press(require("settings.row.language", "the Language row"))
+        let system = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "System")).firstMatch
+        _ = system.waitForExistence(timeout: 5)
+        shotOfMenu("language menu system")
+        guard system.exists else { return fail("the Language menu has no System entry") }
+        press(system)
+        let language = require("settings.row.language", "the Language row")
+        if !waitUntil(10, { language.label.contains("System") }) { fail("after System the row reads '\(language.label)'") }
+        shot("general system")
+    }
+
     /// The menu's item `label`: a menu item on the Mac, a button on iPhone and iPad.
     private func menuItem(_ label: String) -> XCUIElement {
         #if os(macOS)
@@ -92,6 +109,27 @@ final class LanguageSwitchTests: PlezyUITestCase {
         #endif
     }
     #endif
+
+    /// English picked on a British device keeps the British formats: an episode's air date reads 2 Feb 2026, not
+    /// Feb 2, 2026.
+    func testEnglishPickedOnABritishDeviceKeepsBritishDates() {
+        #if os(macOS)
+        let host = "127.0.0.1"
+        #else
+        let host = "192.168.0.15"
+        #endif
+        launchDev(
+            settings: ["app_locale=en"],
+            languages: ["en-GB"],
+            arguments: ["--dev-server", "jellyfin=maestro:maestro@http://\(host):28096", "--dev-open-item", "Maestro_Show/Season_1/Maestro_Episode_2"]
+        )
+        require("detail.play", timeout: 60, "Maestro Episode 2's detail")
+        let date = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Feb", "Feb")).firstMatch
+        _ = date.waitForExistence(timeout: 10)
+        shot("episode date en on en-GB")
+        let british = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "2 Feb 2026", "2 Feb 2026")).firstMatch
+        if !british.exists { fail("no '2 Feb 2026' on the detail; its date reads '\(date.exists ? date.label : "nothing")'") }
+    }
 
     /// The first element whose text starts with `prefix`: its label, or on the Mac a text's value.
     private func text(beginningWith prefix: String) -> XCUIElement {
