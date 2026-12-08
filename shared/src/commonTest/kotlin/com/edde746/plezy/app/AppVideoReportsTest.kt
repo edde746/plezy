@@ -41,9 +41,9 @@ class AppVideoReportsTest {
             when {
                 request.path == "/Users/user-1" || request.path == "/Users/Me" ->
                     FakeResponse(200, """{"Id":"user-1","Name":"edde","Policy":{"IsAdministrator":false}}""")
-                request.path == "/Users/user-1/Views" ->
+                request.path == "/UserViews" ->
                     FakeResponse(200, """{"Items":[{"Id":"lib-movies","Name":"Movies","CollectionType":"movies","Type":"CollectionFolder"}]}""")
-                request.path == "/Users/user-1/Items/movie-1" -> FakeResponse(200, """{"Id":"movie-1","Type":"Movie","Name":"Heat","MediaSources":$SOURCES}""")
+                request.path == "/Items/movie-1" -> FakeResponse(200, """{"Id":"movie-1","Type":"Movie","Name":"Heat","MediaSources":$SOURCES}""")
                 request.path == "/Items/movie-1/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
                 request.path.startsWith("/Sessions/Playing") -> FakeResponse(204, "")
                 else -> FakeResponse(404)

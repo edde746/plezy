@@ -186,6 +186,23 @@ class JellyfinEndpointDiscoveryTest {
     }
 
     @Test
+    fun aJellyfinBelow109IsRefusedWithItsVersion() = time.test {
+        val d = discovery { json("""{"Id":"srv-1","ServerName":"Home","Version":"10.8.13","ProductName":"Jellyfin Server"}""") }
+        val probed = assertFailsWith<MediaServerUrlException> { d.probe("https://jf.example.com") }
+        assertEquals(T.addServer.serverTooOld(product = "Jellyfin", version = "10.8.13", minimum = "10.9"), probed.display)
+        val raced = assertFailsWith<MediaServerUrlException> { d.raceEndpoints(listOf("https://jf.example.com")) }
+        assertEquals(T.addServer.serverTooOld(product = "Jellyfin", version = "10.8.13", minimum = "10.9"), raced.display)
+    }
+
+    @Test
+    fun jellyfin109AndEmbyVersionsAreAccepted() = time.test {
+        val jellyfin = discovery { json("""{"Id":"srv-1","ServerName":"Home","Version":"10.9.0","ProductName":"Jellyfin Server"}""") }
+        assertEquals("10.9.0", jellyfin.probe("https://jf.example.com").version)
+        val emby = discovery(MediaBrowserDialect.EMBY) { json("""{"Id":"srv-2","ServerName":"Home","Version":"4.9.1.0","LocalAddresses":[],"RemoteAddresses":[]}""") }
+        assertEquals("4.9.1.0", emby.probe("https://emby.example.com").version)
+    }
+
+    @Test
     fun aBareHostWithNothingAnsweringFailsAsNoReachableServer() = time.test {
         val d = discovery { offline() }
         val error = assertFailsWith<MediaServerUrlException> { d.raceUserInput(JellyfinEndpointDiscovery.buildUserInputCandidates(listOf("jf.example.com"))) }

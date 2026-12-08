@@ -2383,6 +2383,7 @@
     "responseNotJson": "サーバーのレスポンスが有効なJSONではありません",
     "responseMissingIdentity": "レスポンスにIDまたはサーバー名がありません。これは${product}サーバーですか？",
     "probeFailed": "サーバーに接続できませんでした: ${error}",
+    "serverTooOld": "${product} ${version} は古すぎます。Plezy には ${product} ${minimum} 以降が必要です。",
     "enterAtLeastOneUrl": "${product}サーバーのURLを1つ以上入力してください",
     "noReachableServer": "${product}サーバーから応答がありませんでした。アドレスとポートを確認し、サーバーが実行されているか確認してください。",
     "alreadyAdded": "追加済み",

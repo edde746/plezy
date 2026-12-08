@@ -2419,6 +2419,7 @@
     "responseNotJson": "Ответ сервера не является допустимым JSON",
     "responseMissingIdentity": "В ответе отсутствует идентификатор или имя сервера. Это точно сервер ${product}?",
     "probeFailed": "Не удалось связаться с сервером: ${error}",
+    "serverTooOld": "${product} ${version} слишком старый. Plezy требуется ${product} ${minimum} или новее.",
     "enterAtLeastOneUrl": "Введите хотя бы один URL сервера ${product}",
     "noReachableServer": "Ни один сервер ${product} не ответил. Проверьте адрес и порт, а также что сервер запущен.",
     "alreadyAdded": "Добавлено",

@@ -2395,6 +2395,7 @@
     "responseNotJson": "Serversvaret var ikke gyldig JSON",
     "responseMissingIdentity": "Svaret mangler et ID eller servernavn – er dette en ${product}-server?",
     "probeFailed": "Kunne ikke nå serveren: ${error}",
+    "serverTooOld": "${product} ${version} er for gammel. Plezy kræver ${product} ${minimum} eller nyere.",
     "enterAtLeastOneUrl": "Indtast mindst én URL til en ${product}-server",
     "noReachableServer": "Ingen ${product}-server svarede. Kontrollér adressen og porten, og at serveren kører.",
     "alreadyAdded": "Tilføjet",

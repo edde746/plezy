@@ -2395,6 +2395,7 @@
     "responseNotJson": "Server javobi yaroqli JSON emas",
     "responseMissingIdentity": "Javobda ID yoki server nomi yoʻq — bu ${product} serverimi?",
     "probeFailed": "Serverga ulanib boʻlmadi: ${error}",
+    "serverTooOld": "${product} ${version} juda eski. Plezy uchun ${product} ${minimum} yoki yangiroq kerak.",
     "enterAtLeastOneUrl": "Kamida bitta ${product} server URL-ini kiriting",
     "noReachableServer": "Hech bir ${product} serveri javob bermadi. Manzil va portni, hamda server ishlayotganini tekshiring.",
     "alreadyAdded": "Qoʻshilgan",

@@ -2395,6 +2395,7 @@
     "responseNotJson": "Отговорът на сървъра не беше валиден JSON",
     "responseMissingIdentity": "В отговора липсва ID или име на сървъра — това сървър на ${product} ли е?",
     "probeFailed": "Сървърът не може да бъде достигнат: ${error}",
+    "serverTooOld": "${product} ${version} е твърде стар. Plezy изисква ${product} ${minimum} или по-нов.",
     "enterAtLeastOneUrl": "Въведете поне един URL на сървър на ${product}",
     "noReachableServer": "Никой сървър на ${product} не отговори. Провери адреса и порта, както и дали сървърът работи.",
     "alreadyAdded": "Добавено",

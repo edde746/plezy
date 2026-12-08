@@ -64,11 +64,11 @@ class AppServersTest {
         handler = { request ->
             when (request.path) {
                 "/Users/user-1", "/Users/Me" -> FakeResponse(200, """{"Id":"user-1","Name":"edde","Policy":{"IsAdministrator":false}}""")
-                "/Users/user-1/Views" -> FakeResponse(
+                "/UserViews" -> FakeResponse(
                     200,
                     """{"Items":[{"Id":"lib-movies","Name":"Movies","CollectionType":"movies","Type":"CollectionFolder"}]}""",
                 )
-                "/Users/user-1/Items/Latest" -> FakeResponse(200, """{"Items":[{"Id":"movie-1","Name":"Movie One","Type":"Movie"}]}""")
+                "/Items/Latest" -> FakeResponse(200, """{"Items":[{"Id":"movie-1","Name":"Movie One","Type":"Movie"}]}""")
                 // Continue Watching's rows: a failed resume read fails the shelf before its Next Up request goes out.
                 "/UserItems/Resume", "/Shows/NextUp" -> FakeResponse(200, """{"Items":[]}""")
                 "/UserPlayedItems/movie-1" -> FakeResponse(200, """{"Played":${request.method == "POST"}}""")
@@ -87,7 +87,7 @@ class AppServersTest {
         assertEquals(listOf("lib-movies"), libraries.libraries.map { it.id })
         // The connection's own device id, and this device's name for itself.
         // Home and the library list both read the views.
-        val authorization = server.requests.first { it.path == "/Users/user-1/Views" }.headers.getValue("Authorization")
+        val authorization = server.requests.first { it.path == "/UserViews" }.headers.getValue("Authorization")
         assertTrue("DeviceId=\"dev-1\"" in authorization, authorization)
         assertTrue("Client=\"Plezy%20Linux\"" in authorization, authorization)
         assertTrue("Device=\"test-box\"" in authorization, authorization)
@@ -99,7 +99,7 @@ class AppServersTest {
         val app = appWithJellyfin(connection = server.connection().copy(deviceId = ""))
         val clientIdentifier = app.servers.identity.getOrCreateClientIdentifier()
         assertTrue(Regex("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}").matches(clientIdentifier), clientIdentifier)
-        val authorization = server.requests.first { it.path == "/Users/user-1/Views" }.headers.getValue("Authorization")
+        val authorization = server.requests.first { it.path == "/UserViews" }.headers.getValue("Authorization")
         assertTrue("DeviceId=\"$clientIdentifier\"" in authorization, authorization)
         app.close()
     }
@@ -109,7 +109,7 @@ class AppServersTest {
         val app = appWithJellyfin(frontAfterStart = true)
         app.graph.setWindowVisible(true)
         runCurrent()
-        fun viewFetches() = server.requests.count { it.path == "/Users/user-1/Views" }
+        fun viewFetches() = server.requests.count { it.path == "/UserViews" }
         val before = viewFetches()
 
         app.graph.setForeground(false)
@@ -182,7 +182,7 @@ class AppServersTest {
         runCurrent()
 
         assertTrue(LoadState.ERROR !in loads, "$loads")
-        assertEquals(1, server.requests.count { it.path == "/Users/user-1/Items/Latest" })
+        assertEquals(1, server.requests.count { it.path == "/Items/Latest" })
         app.close()
     }
 
@@ -253,7 +253,7 @@ class AppServersTest {
         app.discover.value.state.first { !it.isLoading && !it.areHubsLoading }
         app.graph.setForeground(true)
         runCurrent()
-        fun viewsReads() = server.requests.count { it.path == "/Users/user-1/Views" }
+        fun viewsReads() = server.requests.count { it.path == "/UserViews" }
         fun resumeAfter(background: Duration): Int {
             app.graph.setForeground(false)
             runCurrent()

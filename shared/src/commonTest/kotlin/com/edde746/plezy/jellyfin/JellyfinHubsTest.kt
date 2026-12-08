@@ -68,7 +68,7 @@ class JellyfinHubsTest {
     fun globalHubsIssueLatestResumeAndNextUpAndBuildTheThreeRows() = runTest {
         val server = testServer { request ->
             when (request.path) {
-                "/Users/user-1/Items/Latest" -> items(row("new-1", "Movie"))
+                "/Items/Latest" -> items(row("new-1", "Movie"))
                 "/UserItems/Resume" -> items(row("resume-1", "Movie"))
                 "/Shows/NextUp" -> items(row("next-1", "Episode"))
                 else -> items()
@@ -77,8 +77,8 @@ class JellyfinHubsTest {
 
         val hubs = hubs(server).fetchGlobalHubs(limit = 12)
 
-        assertEquals(listOf("/Users/user-1/Items/Latest", "/UserItems/Resume", "/Shows/NextUp"), server.requests.map { it.path })
-        val latest = server.single("/Users/user-1/Items/Latest").query
+        assertEquals(listOf("/Items/Latest", "/UserItems/Resume", "/Shows/NextUp"), server.requests.map { it.path })
+        val latest = server.single("/Items/Latest").query
         assertEquals("12", latest["Limit"])
         assertEquals("Overview,DateCreated,CanDelete", latest["Fields"])
         assertEquals("Movie,Series,Episode", latest["IncludeItemTypes"])
@@ -123,7 +123,7 @@ class JellyfinHubsTest {
 
         hubs(server).fetchGlobalHubs(limit = 12, includePlaybackHubs = false)
 
-        assertEquals(listOf("/Users/user-1/Items/Latest"), server.requests.map { it.path })
+        assertEquals(listOf("/Items/Latest"), server.requests.map { it.path })
         assertEquals("Movie,Series,Episode", server.requests.single().query["IncludeItemTypes"])
         assertEquals("12", server.requests.single().query["Limit"])
     }
@@ -189,7 +189,7 @@ class JellyfinHubsTest {
 
         hubs(server).fetchLibraryHubs("lib-99", libraryName = "Movies", limit = 12, includePlaybackHubs = false)
 
-        assertEquals(listOf("/Users/user-1/Items/Latest"), server.requests.map { it.path })
+        assertEquals(listOf("/Items/Latest"), server.requests.map { it.path })
         assertEquals("lib-99", server.requests.single().query["ParentId"])
         assertEquals("12", server.requests.single().query["Limit"])
         assertNull(server.requests.single().query["IncludeItemTypes"])
@@ -212,7 +212,7 @@ class JellyfinHubsTest {
     fun musicLibraryHubsAreLatestAlbumsRecentlyPlayedAndMostPlayed() = runTest {
         val server = testServer { request ->
             when (request.path) {
-                "/Users/user-1/Items/Latest" -> items(row("album-1", "MusicAlbum"))
+                "/Items/Latest" -> items(row("album-1", "MusicAlbum"))
                 else -> items(row("track-${request.query["SortBy"]}", "Audio"))
             }
         }
@@ -221,7 +221,7 @@ class JellyfinHubsTest {
 
         assertEquals(listOf("library.lib-music.latestalbums", "library.lib-music.recentlyplayed", "library.lib-music.mostplayed"), hubs.map { it.id })
         assertEquals(listOf("album", "track", "track"), hubs.map { it.type })
-        val latest = server.single("/Users/user-1/Items/Latest").query
+        val latest = server.single("/Items/Latest").query
         assertEquals("PremiereDate,OriginalTitle,SortName,DateCreated", latest["Fields"])
         assertEquals("false", latest["EnableUserData"])
         assertEquals("lib-music", latest["ParentId"])
@@ -244,7 +244,7 @@ class JellyfinHubsTest {
 
         val hubs = hubs(server).fetchLibraryHubs("lib-music", libraryName = "Music", libraryKind = MediaKind.ARTIST, includePlaybackHubs = false)
 
-        assertEquals(listOf("/Users/user-1/Items/Latest"), server.requests.map { it.path })
+        assertEquals(listOf("/Items/Latest"), server.requests.map { it.path })
         assertEquals(listOf("library.lib-music.latestalbums"), hubs.map { it.id })
     }
 
@@ -364,7 +364,7 @@ class JellyfinHubsTest {
 
         hubs(server).fetchMoreHubItems("library.lib-99.latestalbums", limit = 30)
 
-        val query = server.single("/Users/user-1/Items/Latest").query
+        val query = server.single("/Items/Latest").query
         assertEquals("lib-99", query["ParentId"])
         assertEquals("30", query["Limit"])
         assertEquals("PremiereDate,OriginalTitle,SortName,DateCreated", query["Fields"])

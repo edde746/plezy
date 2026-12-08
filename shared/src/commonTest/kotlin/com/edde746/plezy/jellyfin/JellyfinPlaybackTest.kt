@@ -40,8 +40,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * A [JellyfinPlayback] over the fake server. Item lookups GET `/Users/user-1/Items/{id}`; [cached] stands in for the
- * persisted detail rows, and [lookups] records which item lookup each call took.
+ * A [JellyfinPlayback] over the fake server. Item lookups GET `/Items/{id}` (Emby: `/Users/user-1/Items/{id}`);
+ * [cached] stands in for the persisted detail rows, and [lookups] records which item lookup each call took.
  */
 internal class PlaybackFixture(
     dialect: MediaBrowserDialect = MediaBrowserDialect.JELLYFIN,
@@ -61,7 +61,7 @@ internal class PlaybackFixture(
     val lookups = mutableListOf<String>()
 
     private suspend fun network(id: String): MediaItem? =
-        core.get("/Users/${core.userId}/Items/${JellyfinCore.segment(id)}").throwIfError().obj?.let(core::mapItem)
+        core.get(core.paths.item(id)).throwIfError().obj?.let(core::mapItem)
 
     val playback = JellyfinPlayback(
         core,
@@ -85,7 +85,7 @@ internal class PlaybackFixture(
 
     /** The movie `item-1` with [sources] and a `PlaybackInfo` answered by [playbackInfo]. */
     fun movie(sources: String = DEFAULT_SOURCES, extra: String = "", playbackInfo: (RecordedRequest) -> FakeResponse) = routes(
-        "/Users/user-1/Items/item-1" to { _ -> FakeResponse(body = """{"Id":"item-1","Type":"Movie","Name":"Movie"$extra,"MediaSources":$sources}""") },
+        "/Items/item-1" to { _ -> FakeResponse(body = """{"Id":"item-1","Type":"Movie","Name":"Movie"$extra,"MediaSources":$sources}""") },
         "/Items/item-1/PlaybackInfo" to playbackInfo,
     )
 
@@ -278,7 +278,7 @@ class JellyfinPlaybackTest {
         val f = PlaybackFixture()
         var attempts = 0
         f.routes(
-            "/Users/user-1/Items/item-1" to { _ ->
+            "/Items/item-1" to { _ ->
                 attempts++
                 if (attempts == 1) throw IOException("connection reset")
                 ok("""{"Id":"item-1","Type":"Movie","MediaSources":[{"Id":"src-1","Container":"mkv"}]}""")
@@ -658,7 +658,7 @@ class JellyfinPlaybackTest {
     @Test fun trackPlaybackNegotiatesWithTheAudioProfileAndPreset() = runTest {
         val f = PlaybackFixture()
         f.routes(
-            "/Users/user-1/Items/track-1" to { ok("""{"Id":"track-1","Type":"Audio","MediaSources":[{"Id":"src-1","Container":"flac","MediaStreams":[]}]}""") },
+            "/Items/track-1" to { ok("""{"Id":"track-1","Type":"Audio","MediaSources":[{"Id":"src-1","Container":"flac","MediaStreams":[]}]}""") },
             "/Items/track-1/PlaybackInfo" to { ok("""{"MediaSources":[{"Id":"src-1","SupportsDirectPlay":true}]}""") },
         )
         val result = f.initialize(item = f.item(id = "track-1", kind = MediaKind.TRACK), qualityPreset = capped, audioQualityPreset = AudioQualityPreset.HIGH)
@@ -754,7 +754,7 @@ class JellyfinPlaybackTest {
     @Test fun bareRelativeTranscodingUrlKeepsTheReverseProxySubpath() = runTest {
         val f = PlaybackFixture(baseUrl = "https://jf.example.com/jellyfin")
         f.routes(
-            "/jellyfin/Users/user-1/Items/item-1" to { ok("""{"Id":"item-1","Type":"Movie","MediaSources":[{"Id":"src-1","Container":"mp4","MediaStreams":[]}]}""") },
+            "/jellyfin/Items/item-1" to { ok("""{"Id":"item-1","Type":"Movie","MediaSources":[{"Id":"src-1","Container":"mp4","MediaStreams":[]}]}""") },
             "/jellyfin/Items/item-1/PlaybackInfo" to {
                 ok("""{"PlaySessionId":"play-session-direct","MediaSources":[{"Id":"src-1","TranscodingUrl":"Videos/item-1/stream?MediaSourceId=src-1&PlaySessionId=play-session-direct"}]}""")
             },
@@ -794,7 +794,7 @@ class JellyfinPlaybackTest {
     @Test fun selectedSourceNeverInheritsAnotherSourcesNestedTrickplay() = runTest {
         val f = PlaybackFixture()
         f.routes(
-            "/Users/user-1/Items/item-trickplay" to {
+            "/Items/item-trickplay" to {
                 ok(
                     """{"Id":"item-trickplay","Type":"Movie","MediaSources":[{"Id":"src-a","Container":"mkv","MediaStreams":[]},{"Id":"src-b","Container":"mp4","MediaStreams":[]}],
                       "Trickplay":{"src-a":{"160":{"Width":160,"Height":90,"TileWidth":4,"TileHeight":4,"ThumbnailCount":16,"Interval":10000}}}}""",
@@ -826,7 +826,7 @@ class JellyfinPlaybackTest {
 
     @Test fun externalPlaybackUsesTheAudioEndpointForTracks() = runTest {
         val f = PlaybackFixture()
-        f.routes("/Users/user-1/Items/track-1" to { ok("""{"Id":"track-1","Type":"Audio","MediaSources":[{"Id":"src-1","Container":"flac","MediaStreams":[]}]}""") })
+        f.routes("/Items/track-1" to { ok("""{"Id":"track-1","Type":"Audio","MediaSources":[{"Id":"src-1","Container":"flac","MediaStreams":[]}]}""") })
         assertEquals("/Audio/track-1/stream.flac", path(f.playback.resolveExternalPlayback(f.item(id = "track-1", kind = MediaKind.TRACK))!!.url))
     }
 
@@ -848,7 +848,7 @@ class JellyfinPlaybackTest {
     @Test fun externalPlaybackPinsThePrimarySourceIdWhenAlternatesExist() = runTest {
         val f = PlaybackFixture()
         f.routes(
-            "/Users/user-1/Items/item-1" to {
+            "/Items/item-1" to {
                 ok("""{"Id":"item-1","Type":"Movie","MediaSources":[{"Id":"item-1","Container":"mp4","MediaStreams":[]},{"Id":"src-alt","Container":"mkv","MediaStreams":[]}]}""")
             },
         )
@@ -859,7 +859,7 @@ class JellyfinPlaybackTest {
 
     @Test fun externalPlaybackWithoutSourcesFallsBackToTheBareStream() = runTest {
         val f = PlaybackFixture()
-        f.routes("/Users/user-1/Items/item-1" to { ok("""{"Id":"item-1","Type":"Movie"}""") })
+        f.routes("/Items/item-1" to { ok("""{"Id":"item-1","Type":"Movie"}""") })
         val url = f.playback.resolveExternalPlayback(f.item())!!.url
         assertEquals("/Videos/item-1/stream", path(url))
         assertNull(params(url)["MediaSourceId"])
@@ -1074,13 +1074,13 @@ class JellyfinPlaybackTest {
     @Test fun extrasLoadNativeSegmentsAndCacheThem() = runTest {
         val f = PlaybackFixture()
         f.routes(
-            "/Users/user-1/Items/item-1" to { ok("""{"Id":"item-1","Type":"Episode","Name":"Episode","Chapters":[]}""") },
+            "/Items/item-1" to { ok("""{"Id":"item-1","Type":"Episode","Name":"Episode","Chapters":[]}""") },
             "/MediaSegments/item-1" to {
                 ok("""{"Items":[{"Type":"Intro","StartTicks":50000000,"EndTicks":450000000},{"Type":"Outro","StartTicks":900000000,"EndTicks":1000000000}]}""")
             },
         )
         val extras = f.playback.fetchPlaybackExtras("item-1")
-        assertEquals(listOf("GET /Users/user-1/Items/item-1", "GET /MediaSegments/item-1"), f.server.requests.map { "${it.method} ${it.path}" })
+        assertEquals(listOf("GET /Items/item-1", "GET /MediaSegments/item-1"), f.server.requests.map { "${it.method} ${it.path}" })
         assertTrue(f.server.requests.last().query.isEmpty())
         assertEquals(listOf("intro", "credits"), extras.markers.map { it.type })
         assertEquals(5000L to 45_000L, extras.markers.first().startTimeOffset to extras.markers.first().endTimeOffset)
@@ -1093,7 +1093,7 @@ class JellyfinPlaybackTest {
 
     @Test fun extrasFallBackToOpEdChaptersWhenSegmentsAreMissing() = runTest {
         val f = PlaybackFixture()
-        f.routes("/Users/user-1/Items/item-1" to { ok(opEdEpisode) })
+        f.routes("/Items/item-1" to { ok(opEdEpisode) })
         val extras = f.playback.fetchPlaybackExtras("item-1")
         assertEquals(listOf("intro", "credits"), extras.markers.map { it.type })
         assertEquals(45_000L, extras.markers.first().endTimeOffset)
@@ -1115,7 +1115,7 @@ class JellyfinPlaybackTest {
         val f = PlaybackFixture()
         f.server.store.put("machine-1/user-1", "/MediaSegments/item-1", Json.parseToJsonElement("""{"Items":[{"Type":"Intro","StartTicks":0,"EndTicks":300000000}]}""").jsonObject)
         f.routes(
-            "/Users/user-1/Items/item-1" to { ok("""{"Id":"item-1","Type":"Episode","Chapters":[]}""") },
+            "/Items/item-1" to { ok("""{"Id":"item-1","Type":"Episode","Chapters":[]}""") },
             "/MediaSegments/item-1" to { FakeResponse(500) },
         )
         assertEquals(listOf(0L to 30_000L), f.playback.fetchPlaybackExtras("item-1").markers.map { it.startTimeOffset to it.endTimeOffset })
@@ -1123,7 +1123,7 @@ class JellyfinPlaybackTest {
 
     @Test fun extrasRideTheFreshRowUnlessForcedToRefresh() = runTest {
         val f = PlaybackFixture()
-        f.routes("/Users/user-1/Items/item-1" to { ok(opEdEpisode) }, "/MediaSegments/item-1" to { FakeResponse(404) })
+        f.routes("/Items/item-1" to { ok(opEdEpisode) }, "/MediaSegments/item-1" to { FakeResponse(404) })
         f.playback.fetchPlaybackExtras("item-1")
         f.playback.fetchPlaybackExtras("item-1", forceRefresh = true)
         assertEquals(listOf("fresh:item-1", "network:item-1"), f.lookups)
@@ -1267,7 +1267,7 @@ class JellyfinPlaybackTest {
 
     @Test fun fileInfoUsesInlineSourcesAndFetchesWhenARowLacksThem() = runTest {
         val f = PlaybackFixture()
-        f.routes("/Users/user-1/Items/item-1" to { ok("""{"Id":"item-1","Type":"Movie","MediaSources":[{"Id":"src-1","Container":"mkv"}]}""") })
+        f.routes("/Items/item-1" to { ok("""{"Id":"item-1","Type":"Movie","MediaSources":[{"Id":"src-1","Container":"mkv"}]}""") })
         val inline = f.mapped("""{"Id":"item-1","Type":"Movie","MediaSources":[{"Id":"inline","Container":"mp4"}]}""")
         assertEquals("inline", f.playback.getFileInfo(inline)!!.versions.single().id)
         assertTrue(f.server.requests.isEmpty())
@@ -1302,11 +1302,11 @@ class JellyfinPlaybackTest {
     // A movie stacked across two files.
 
     private fun twoPartMovie(f: PlaybackFixture) = f.routes(
-        "/Users/user-1/Items/item-1" to { _ ->
+        "/Items/item-1" to { _ ->
             ok("""{"Id":"item-1","Type":"Movie","Name":"Movie","PartCount":2,"RunTimeTicks":6000000000,"MediaSources":[{"Id":"item-1","Container":"mkv","RunTimeTicks":6000000000,"MediaStreams":[{"Index":0,"Type":"Video"}]}]}""")
         },
         "/Videos/item-1/AdditionalParts" to { _ -> ok("""{"Items":[{"Id":"part-2","Type":"Movie","RunTimeTicks":3000000000}],"TotalRecordCount":1}""") },
-        "/Users/user-1/Items/part-2" to { _ ->
+        "/Items/part-2" to { _ ->
             ok("""{"Id":"part-2","Type":"Movie","Name":"Movie","RunTimeTicks":3000000000,"MediaSources":[{"Id":"part-2","Container":"mp4","MediaStreams":[{"Index":0,"Type":"Video"}]}]}""")
         },
         "/Items/item-1/PlaybackInfo" to { _ -> ok("""{"MediaSources":[{"Id":"item-1","Container":"mkv","SupportsDirectPlay":true,"MediaStreams":[{"Index":0,"Type":"Video"}]}]}""") },

@@ -2419,6 +2419,7 @@
     "responseNotJson": "Odpověď serveru nebyla platný JSON",
     "responseMissingIdentity": "V odpovědi chybí ID nebo název serveru — je to server ${product}?",
     "probeFailed": "Server se nepodařilo kontaktovat: ${error}",
+    "serverTooOld": "${product} ${version} je příliš starý. Plezy vyžaduje ${product} ${minimum} nebo novější.",
     "enterAtLeastOneUrl": "Zadejte alespoň jednu adresu serveru ${product}",
     "noReachableServer": "Server ${product} neodpověděl. Zkontrolujte adresu a port a zda server běží.",
     "alreadyAdded": "Přidáno",

@@ -2395,6 +2395,7 @@
     "responseNotJson": "Serversvaret var inte ett giltigt JSON-svar",
     "responseMissingIdentity": "Svaret saknar ett ID eller servernamn – är det här en ${product}-server?",
     "probeFailed": "Kunde inte nå servern: ${error}",
+    "serverTooOld": "${product} ${version} är för gammal. Plezy kräver ${product} ${minimum} eller senare.",
     "enterAtLeastOneUrl": "Ange minst en server-URL för ${product}",
     "noReachableServer": "Ingen ${product}-server svarade. Kontrollera adressen och porten och att servern körs.",
     "alreadyAdded": "Tillagd",

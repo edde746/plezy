@@ -77,12 +77,12 @@ class AppCastReceiverTest {
         val graph = testGraph(http = server.http)
         val app = AppSession(graph, platform)
         val sender = link(app.castReceiver)
-        val itemA = CompletableDeferred<Unit>().also { held["a.test/Users/user-a/Items/movie-1"] = it }
+        val itemA = CompletableDeferred<Unit>().also { held["a.test/Items/movie-1"] = it }
         val healthB = CompletableDeferred<Unit>().also { held["b.test/Users/Me"] = it }
 
         sender.send(CastMessage.Load(access("a"), CastItem.Video("movie-1")))
         runCurrent()
-        assertTrue(server.requests.any { it.url.host == "a.test" && it.path == "/Users/user-a/Items/movie-1" }, "A's play asks for its item")
+        assertTrue(server.requests.any { it.url.host == "a.test" && it.path == "/Items/movie-1" }, "A's play asks for its item")
         // B takes over while its server still answers the health check, so A's play still opens meanwhile.
         sender.send(CastMessage.Load(access("b"), CastItem.Video("movie-1")))
         runCurrent()
@@ -113,7 +113,7 @@ class AppCastReceiverTest {
         val name = request.url.host.removeSuffix(".test")
         return when (request.path) {
             "/Users/Me", "/Users/user-$name" -> FakeResponse(200, """{"Id":"user-$name","Name":"$name","Policy":{"IsAdministrator":false}}""")
-            "/Users/user-$name/Items/movie-1" -> FakeResponse(200, MOVIE)
+            "/Items/movie-1" -> FakeResponse(200, MOVIE)
             "/Items/movie-1/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
             else -> FakeResponse(404)
         }

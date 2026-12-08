@@ -2383,6 +2383,7 @@
     "responseNotJson": "서버 응답이 유효한 JSON이 아닙니다",
     "responseMissingIdentity": "응답에 ID 또는 서버 이름이 없습니다. 이 서버가 ${product} 서버인가요?",
     "probeFailed": "서버에 연결할 수 없습니다: ${error}",
+    "serverTooOld": "${product} ${version}은(는) 너무 오래되었습니다. Plezy에는 ${product} ${minimum} 이상이 필요합니다.",
     "enterAtLeastOneUrl": "${product} 서버 URL을 하나 이상 입력하세요",
     "noReachableServer": "${product} 서버가 응답하지 않았습니다. 주소와 포트를 확인하고 서버가 실행 중인지 확인하세요.",
     "alreadyAdded": "추가됨",

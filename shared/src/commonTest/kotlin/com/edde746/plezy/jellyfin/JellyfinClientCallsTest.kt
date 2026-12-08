@@ -173,7 +173,7 @@ class JellyfinClientCallsTest {
             // One library to the views request and the body to everything else.
             fun answering(body: String = "{}") = JellyfinTestServer { request ->
                 asked()
-                FakeResponse(body = if (request.path.endsWith("/Views")) """{"Items":[{"Id":"1","Name":"Movies","CollectionType":"movies"}]}""" else body)
+                FakeResponse(body = if (request.path.endsWith("Views")) """{"Items":[{"Id":"1","Name":"Movies","CollectionType":"movies"}]}""" else body)
             }
             val server = answering()
             val client = client(server)
@@ -229,7 +229,7 @@ class JellyfinClientCallsTest {
 
         client.fetchLibraries()
 
-        assertTrue(server.requests.last().path.endsWith("/Views"))
+        assertTrue(server.requests.last().path.endsWith("Views"))
         assertFalse(children.isCompleted)
         mapping.run()
         assertEquals(listOf("Season 1"), children.await().map { it.title })

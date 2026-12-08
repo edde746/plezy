@@ -2419,6 +2419,7 @@
     "responseNotJson": "Odpowiedź serwera ma nieprawidłowy format JSON",
     "responseMissingIdentity": "W odpowiedzi brakuje identyfikatora lub nazwy serwera — czy to serwer ${product}?",
     "probeFailed": "Nie udało się połączyć z serwerem: ${error}",
+    "serverTooOld": "${product} ${version} jest zbyt stary. Plezy wymaga ${product} ${minimum} lub nowszego.",
     "enterAtLeastOneUrl": "Wprowadź co najmniej jeden adres URL serwera ${product}",
     "noReachableServer": "Żaden serwer ${product} nie odpowiada. Sprawdź adres i port oraz czy serwer działa.",
     "alreadyAdded": "Dodano",

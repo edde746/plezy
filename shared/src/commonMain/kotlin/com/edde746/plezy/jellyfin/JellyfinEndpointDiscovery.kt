@@ -95,9 +95,23 @@ class JellyfinEndpointDiscovery(
 
     private class Probed(val serverInfo: JellyfinServerInfo, val effectiveBaseUrl: String)
 
-    /** The server at [baseUrl], without authenticating. Every failure is a [MediaServerUrlException]. */
+    /** The server at [baseUrl], without authenticating. Every failure, a Jellyfin below 10.9 included, is a [MediaServerUrlException]. */
     suspend fun probe(baseUrl: String, timeout: Duration = MediaServerTimeouts.JELLYFIN_PROBE): JellyfinServerInfo =
-        probeServer(baseUrl, MediaServerTimeouts.CONNECT, timeout).serverInfo
+        probeServer(baseUrl, MediaServerTimeouts.CONNECT, timeout).serverInfo.also(::requireSupportedVersion)
+
+    /** Jellyfin before 10.9 lacks the `/UserItems`, `/UserPlayedItems`, `/UserFavoriteItems` and `/UserViews` routes. */
+    private fun requireSupportedVersion(info: JellyfinServerInfo) {
+        if (info.dialect != MediaBrowserDialect.JELLYFIN) return
+        val parts = info.version.split('.').map { it.toIntOrNull() ?: return }
+        val major = parts.getOrNull(0) ?: return
+        val minor = parts.getOrNull(1) ?: 0
+        if (major > MINIMUM_JELLYFIN_MAJOR || (major == MINIMUM_JELLYFIN_MAJOR && minor >= MINIMUM_JELLYFIN_MINOR)) return
+        val minimum = "$MINIMUM_JELLYFIN_MAJOR.$MINIMUM_JELLYFIN_MINOR"
+        throw MediaServerUrlException(
+            "Jellyfin ${info.version} is older than $minimum",
+            T.addServer.serverTooOld(product = MediaBrowserDialect.JELLYFIN.productName, version = info.version, minimum = minimum),
+        )
+    }
 
     /** [connectTimeout] bounds reaching the server, [timeout] (when given) the whole probe. */
     private suspend fun probeServer(baseUrl: String, connectTimeout: Duration, timeout: Duration?): Probed {
@@ -250,6 +264,7 @@ class JellyfinEndpointDiscovery(
         }
         val selectedInfo = selectedResult.serverInfo
             ?: throw MediaServerUrlException("No reachable $product server found", T.addServer.noReachableServer(product = product))
+        requireSupportedVersion(selectedInfo)
 
         val expected = expectedId ?: selectedInfo.machineId
         val differentServers = MediaServerUrlException(
@@ -352,6 +367,8 @@ class JellyfinEndpointDiscovery(
         const val DEFAULT_PORT = 8096
         private const val PUBLIC_INFO_PATH = "/System/Info/Public"
         private const val TAG = "JellyfinEndpointDiscovery"
+        private const val MINIMUM_JELLYFIN_MAJOR = 10
+        private const val MINIMUM_JELLYFIN_MINOR = 9
 
         /** A concrete base URL, canonicalized; no scheme or port is invented. */
         fun normalizeBaseUrl(input: String): String = canonicalizeBaseUrl(input)

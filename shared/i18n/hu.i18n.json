@@ -2395,6 +2395,7 @@
     "responseNotJson": "A szerver válasza nem érvényes JSON",
     "responseMissingIdentity": "A válaszból hiányzik az azonosító vagy a szerver neve – ez valóban ${product}-szerver?",
     "probeFailed": "Nem sikerült elérni a szervert: ${error}",
+    "serverTooOld": "A(z) ${product} ${version} túl régi. A Plezyhez ${product} ${minimum} vagy újabb kell.",
     "enterAtLeastOneUrl": "Adj meg legalább egy ${product}-szerverhez tartozó URL-t",
     "noReachableServer": "Egyetlen ${product}-szerver sem válaszolt. Ellenőrizd a címet és a portot, valamint hogy fut-e a szerver.",
     "alreadyAdded": "Hozzáadva",

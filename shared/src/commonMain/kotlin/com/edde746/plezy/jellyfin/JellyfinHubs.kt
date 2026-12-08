@@ -47,8 +47,6 @@ internal class JellyfinHubs(
 
     private class SplitRows(val resume: List<JsonObject>, val nextUp: List<JsonObject>)
 
-    private val latestItemsPath: String get() = "/Users/${JellyfinCore.segment(core.userId)}/Items/Latest"
-
     suspend fun fetchContinueWatching(count: Int? = 20, excludedLibraryIds: Set<String> = emptySet()): List<MediaItem> {
         if (excludedLibraryIds.isEmpty()) {
             val rows = continueWatchingRows(count, library = null)
@@ -150,7 +148,7 @@ internal class JellyfinHubs(
         val parentId = library?.first
         val latest = async {
             safeFetchItemsArray(
-                latestItemsPath,
+                core.paths.latestItems,
                 listOf("Limit" to "$limit", "ParentId" to parentId, "Fields" to core.hubRowFields, "IncludeItemTypes" to latestItemTypes) +
                     JellyfinCore.IMAGE_PARAMS,
                 policy,
@@ -215,7 +213,7 @@ internal class JellyfinHubs(
         diagnostics: HubFetchDiagnostics?,
     ): List<MediaHub> = coroutineScope {
         val library = libraryId to libraryName
-        val latest = async { safeFetchItemsArray(latestItemsPath, latestAlbumsQuery(limit, libraryId), LIBRARY_HUBS, diagnostics) }
+        val latest = async { safeFetchItemsArray(core.paths.latestItems, latestAlbumsQuery(limit, libraryId), LIBRARY_HUBS, diagnostics) }
 
         suspend fun hub(suffix: String, title: String, type: String, rows: List<JsonObject>) =
             JellyfinMappers.syntheticHub(
@@ -285,7 +283,7 @@ internal class JellyfinHubs(
             "latestalbums" -> if (offset > 0) {
                 LibraryPage(emptyList(), totalCount = offset, offset = offset)
             } else {
-                fetchMediaPage(latestItemsPath, latestAlbumsQuery(pageSize, parentId), offset, pageSize, singlePage = true)
+                fetchMediaPage(core.paths.latestItems, latestAlbumsQuery(pageSize, parentId), offset, pageSize, singlePage = true)
             }
             "continue" -> if (!core.dialect.resumeReturnsOnlyStartedItems) {
                 val resume = splitEmbyResumeRows(fetchItemsArray(core.paths.resumeItems, embyResumeWindowQuery(parentId))).resume

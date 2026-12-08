@@ -2395,6 +2395,7 @@
     "responseNotJson": "Het serverantwoord was geen geldige JSON",
     "responseMissingIdentity": "In het antwoord ontbreekt een ID of servernaam — is dit een ${product}-server?",
     "probeFailed": "Kon de server niet bereiken: ${error}",
+    "serverTooOld": "${product} ${version} is te oud. Plezy heeft ${product} ${minimum} of nieuwer nodig.",
     "enterAtLeastOneUrl": "Voer ten minste één URL van een ${product}-server in",
     "noReachableServer": "Geen ${product}-server antwoordde. Controleer het adres en de poort, en of de server draait.",
     "alreadyAdded": "Toegevoegd",

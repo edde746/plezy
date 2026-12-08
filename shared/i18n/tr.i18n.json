@@ -2395,6 +2395,7 @@
     "responseNotJson": "Sunucu yanıtı geçerli bir JSON değildi",
     "responseMissingIdentity": "Yanıtta kimlik veya sunucu adı eksik — bu bir ${product} sunucusu mu?",
     "probeFailed": "Sunucuya ulaşılamadı: ${error}",
+    "serverTooOld": "${product} ${version} çok eski. Plezy, ${product} ${minimum} veya daha yenisini gerektirir.",
     "enterAtLeastOneUrl": "En az bir ${product} sunucu URL'si girin",
     "noReachableServer": "Hiçbir ${product} sunucusu yanıt vermedi. Adresi ve portu, ayrıca sunucunun çalıştığını kontrol edin.",
     "alreadyAdded": "Eklendi",

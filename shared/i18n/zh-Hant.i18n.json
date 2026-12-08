@@ -2383,6 +2383,7 @@
     "responseNotJson": "伺服器回應不是有效的 JSON",
     "responseMissingIdentity": "回應缺少 ID 或伺服器名稱——這是 ${product} 伺服器嗎？",
     "probeFailed": "無法連線至伺服器：${error}",
+    "serverTooOld": "${product} ${version} 版本過舊。Plezy 需要 ${product} ${minimum} 或更新版本。",
     "enterAtLeastOneUrl": "請輸入至少一個 ${product} 伺服器 URL",
     "noReachableServer": "沒有 ${product} 伺服器回應。請檢查位址與連接埠，並確認伺服器正在執行。",
     "alreadyAdded": "已新增",

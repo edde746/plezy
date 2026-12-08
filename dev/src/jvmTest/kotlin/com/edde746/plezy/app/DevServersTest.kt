@@ -325,7 +325,7 @@ class DevServersTest {
                     if ("\"Pw\":\"secret\"" in body) json("""{"AccessToken":"token-1","User":$user}""") else respond("", HttpStatusCode.Unauthorized)
                 }
                 "/Users/user-1", "/Users/Me" -> json(user)
-                "/Users/user-1/Views" -> json(
+                "/UserViews" -> json(
                     """{"Items":[{"Id":"lib-movies","Name":"Movies","CollectionType":"movies","Type":"CollectionFolder"},""" +
                         """{"Id":"lib-shows","Name":"Shows","CollectionType":"tvshows","Type":"CollectionFolder"}]}""",
                 )

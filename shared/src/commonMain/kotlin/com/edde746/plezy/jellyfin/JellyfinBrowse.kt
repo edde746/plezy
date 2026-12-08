@@ -86,7 +86,7 @@ internal class JellyfinBrowse(
      * items), and the app reaches it through its own Live TV entry.
      */
     suspend fun fetchLibraryViews(): List<MediaLibrary> {
-        val response = core.get("/Users/${seg(core.userId)}/Views").throwIfError()
+        val response = core.get(core.paths.userViews).throwIfError()
         return core.itemsArray(response.data)
             .filter { view -> view.str("CollectionType")?.lowercase().let { it != "boxsets" && it != "playlists" && it != "livetv" } }
             .mapNotNull { JellyfinMappers.library(it, core.serverId, core.connection.serverName, core.dialect) }
@@ -417,7 +417,7 @@ internal class JellyfinBrowse(
     /** [fetchItem], but a cached detail row younger than [PLAYBACK_METADATA_CACHE_FRESHNESS] skips the round trip. */
     suspend fun fetchItemFreshCacheFirst(id: String): MediaItem? {
         try {
-            core.store?.getIfFresh(core.cacheServerId, itemEndpoint(id), PLAYBACK_METADATA_CACHE_FRESHNESS)?.let(core::mapItem)?.let { return it }
+            core.store?.getIfFresh(core.cacheServerId, itemCacheKey(id), PLAYBACK_METADATA_CACHE_FRESHNESS)?.let(core::mapItem)?.let { return it }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -427,10 +427,10 @@ internal class JellyfinBrowse(
     }
 
     private suspend fun fetchItemOnce(id: String, cacheWrites: CoroutineScope): MediaItem? {
-        val endpoint = itemEndpoint(id)
+        val endpoint = itemCacheKey(id)
         if (core.offlineMode) return core.store?.get(core.cacheServerId, endpoint)?.let(core::mapItem)
         try {
-            val data = core.get(endpoint, listOf("Fields" to JellyfinCore.DETAIL_FIELDS)).throwIfError().obj ?: return null
+            val data = core.get(core.paths.item(id), listOf("Fields" to JellyfinCore.DETAIL_FIELDS)).throwIfError().obj ?: return null
             // Undispatched, it queues for the lock now: the writes keep the order the items landed in.
             cacheWrites.launch(start = CoroutineStart.UNDISPATCHED) { itemWrites.withLock { writeCache(endpoint, data) } }
             return core.mapItem(data)?.let { withStackedProgress(data, it) }
@@ -799,7 +799,7 @@ internal class JellyfinBrowse(
     /** Not cached: [fetchItem] is the only writer of this endpoint's row, and a person has none of its fields. */
     suspend fun fetchPersonDetails(personId: String): MediaPersonDetails {
         if (core.offlineMode) return MediaPersonDetails.EMPTY
-        val response = core.get("/Users/${seg(core.userId)}/Items/${seg(personId)}", listOf("Fields" to "Overview,ProductionLocations")).throwIfError()
+        val response = core.get(core.paths.item(personId), listOf("Fields" to "Overview,ProductionLocations")).throwIfError()
         val data = response.obj ?: return MediaPersonDetails.EMPTY
         return MediaPersonDetails(
             biography = data.str("Overview")?.trim()?.ifEmpty { null },
@@ -850,7 +850,8 @@ internal class JellyfinBrowse(
 
     // Helpers.
 
-    private fun itemEndpoint(id: String) = "/Users/${seg(core.userId)}/Items/${seg(id)}"
+    /** The cache layer's item key, the user-scoped spelling on both dialects. */
+    private fun itemCacheKey(id: String) = "/Users/${seg(core.userId)}/Items/${seg(id)}"
 
     private fun seasonsCacheKey(parentId: String) = "/Shows/$parentId/Seasons?userId=${core.userId}"
 

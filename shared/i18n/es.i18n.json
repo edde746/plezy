@@ -2395,6 +2395,7 @@
     "responseNotJson": "La respuesta del servidor no era un JSON válido",
     "responseMissingIdentity": "A la respuesta le falta un ID o el nombre del servidor. ¿Es este un servidor ${product}?",
     "probeFailed": "No se pudo conectar con el servidor: ${error}",
+    "serverTooOld": "${product} ${version} es demasiado antiguo. Plezy necesita ${product} ${minimum} o posterior.",
     "enterAtLeastOneUrl": "Introduce al menos una URL de servidor ${product}",
     "noReachableServer": "Ningún servidor ${product} respondió. Comprueba la dirección y el puerto, y que el servidor esté en marcha.",
     "alreadyAdded": "Añadido",

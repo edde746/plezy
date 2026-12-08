@@ -2395,6 +2395,7 @@
     "responseNotJson": "Server cavabı etibarlı JSON deyildi",
     "responseMissingIdentity": "Cavabda ID və ya server adı yoxdur — bu, ${product} serveridir?",
     "probeFailed": "Serverə çatmaq olmadı: ${error}",
+    "serverTooOld": "${product} ${version} çox köhnədir. Plezy üçün ${product} ${minimum} və ya daha yenisi lazımdır.",
     "enterAtLeastOneUrl": "Ən azı bir ${product} server URL-i daxil edin",
     "noReachableServer": "Heç bir ${product} serveri cavab vermədi. Ünvanı və portu, həmçinin serverin işlədiyini yoxlayın.",
     "alreadyAdded": "Əlavə edilib",

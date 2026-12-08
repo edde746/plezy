@@ -2395,6 +2395,7 @@
     "responseNotJson": "Die Serverantwort war kein gültiges JSON",
     "responseMissingIdentity": "In der Antwort fehlt eine ID oder ein Servername – ist dies ein ${product}-Server?",
     "probeFailed": "Server nicht erreichbar: ${error}",
+    "serverTooOld": "${product} ${version} ist zu alt. Plezy benötigt ${product} ${minimum} oder neuer.",
     "enterAtLeastOneUrl": "Gib mindestens eine URL eines ${product}-Servers ein",
     "noReachableServer": "Kein ${product}-Server hat geantwortet. Prüfe Adresse und Port und ob der Server läuft.",
     "alreadyAdded": "Hinzugefügt",
