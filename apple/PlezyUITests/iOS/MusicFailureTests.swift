@@ -1,0 +1,34 @@
+import XCTest
+
+/// A music queue whose tracks fail, on iPhone with Now Playing closed: a dev session plays three tracks the test Plex
+/// server doesn't have, then one it has (`--dev-music-url`). After three failures in a row the session stays on the
+/// third: the mini-player says the track couldn't play and offers Retry, the failure shows as a toast, and Next plays the
+/// track the queue kept after it.
+final class MusicFailureTests: PlezyUITestCase {
+    /// Parts the test Plex server (unclaimed: no token) doesn't have, then a track of its Sine Album.
+    private static let tracks = (1...3).map { "http://192.168.0.15:32400/library/parts/99999\($0)/1/file.flac" } + [
+        "http://192.168.0.15:32400/library/parts/121/1793975694/file.flac",
+    ]
+
+    func testAQueueThatFailsStaysOnTheMiniPlayerWithRetry() {
+        launchDev(arguments: ["--dev-music-url", Self.tracks.joined(separator: ",")])
+        let card = require("music.mini.open", timeout: 60, "the mini-player")
+        let failed = NSPredicate(format: "value == %@", "Couldn't play this track")
+        if XCTWaiter().wait(for: [expectation(for: failed, evaluatedWith: card)], timeout: 60) != .completed {
+            fail("the mini-player never said the track failed: \(String(describing: card.value))")
+        }
+        XCTAssertTrue(element("music.message").exists(within: 5), "the failure's toast")
+        shot("failed")
+        XCTAssertEqual(require("music.mini.playPause", "Play/Pause").label, "Retry")
+        let next = require("music.mini.next", "Next")
+        XCTAssertTrue(next.isEnabled, "Next: the queue is kept")
+
+        next.tap()
+        let probe = require("music.nowPlaying", timeout: 60, "the music probe")
+        let playing = NSPredicate(format: "label CONTAINS 'state=playing'")
+        if XCTWaiter().wait(for: [expectation(for: playing, evaluatedWith: probe)], timeout: 60) != .completed {
+            fail("Next never played the kept track: \(probe.label)")
+        }
+        shot("next")
+    }
+}
