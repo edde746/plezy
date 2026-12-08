@@ -9,17 +9,17 @@ import com.edde746.plezy.presentation.explore.CatalogSourcesState
 import com.edde746.plezy.presentation.explore.FakeCatalogSource
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.presentation.MainProbe
+import com.edde746.plezy.testmain.MainSwitch
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -81,15 +81,18 @@ class CatalogItemMenuTest {
     private fun TestScope.menu(host: CatalogDetailHost = Host) =
         CatalogItemMenu(MutableStateFlow(CatalogSourcesState(connected = listOf(source))), host, backgroundScope)
 
+    /** The test's scheduler (`runTest(scheduler)`) and its main dispatcher's: the test's clock runs both. */
+    private val scheduler = TestCoroutineScheduler()
+
     // The menu runs its work on the main dispatcher: a test one that runs it at once, unless a test sets its own.
     @BeforeTest
-    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    fun setUp() = MainSwitch.use(UnconfinedTestDispatcher(scheduler))
 
     @AfterTest
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown() = MainSwitch.reset()
 
     @Test
-    fun anUnknownMembershipOffersAddAtOnceAndLoadsTheWatchlistInTheBackground() = runTest {
+    fun anUnknownMembershipOffersAddAtOnceAndLoadsTheWatchlistInTheBackground() = runTest(scheduler) {
         val menu = menu()
         val item = source.item("Matrix")
         assertEquals(CatalogMenuEntry(T.explore.addToWatchlist, CatalogMenuAction.Watchlist(add = true)), menu.entries(item).last())
@@ -103,7 +106,7 @@ class CatalogItemMenuTest {
     }
 
     @Test
-    fun aPickEndsAsItAsksWhateverTheMembershipBecame() = runTest {
+    fun aPickEndsAsItAsksWhateverTheMembershipBecame() = runTest(scheduler) {
         val menu = menu()
         val item = source.item("Matrix")
         source.membership = true
@@ -116,7 +119,7 @@ class CatalogItemMenuTest {
     }
 
     @Test
-    fun aPickDuringTheTitlesChangeMovesWhereItEndsAndAFailureSaysSo() = runTest {
+    fun aPickDuringTheTitlesChangeMovesWhereItEndsAndAFailureSaysSo() = runTest(scheduler) {
         val menu = menu()
         val matrix = source.item("Matrix")
         val other = source.item("Other")
@@ -154,9 +157,9 @@ class CatalogItemMenuTest {
     }
 
     @Test
-    fun entriesAndAPickAskedOffTheMainThreadRunOnIt() = runTest {
+    fun entriesAndAPickAskedOffTheMainThreadRunOnIt() = runTest(scheduler) {
         val main = MainProbe(StandardTestDispatcher(testScheduler))
-        Dispatchers.setMain(main)
+        MainSwitch.use(main)
         val host = MainHost(main)
         val menu = menu(host)
         val item = source.item("Matrix")
@@ -182,7 +185,7 @@ class CatalogItemMenuTest {
     }
 
     @Test
-    fun entriesComeInOrderAndSkipLinksWithoutAWebUrlOrAName() = runTest {
+    fun entriesComeInOrderAndSkipLinksWithoutAWebUrlOrAName() = runTest(scheduler) {
         source.membership = false
         val item = source.item("Matrix").copy(
             trailerUrl = "https://www.youtube.com/watch?v=abc",
@@ -207,7 +210,7 @@ class CatalogItemMenuTest {
     }
 
     @Test
-    fun withoutABrowserThereAreNoLinksAndNoTrailerUnlessTheYoutubeAppIsInstalled() = runTest {
+    fun withoutABrowserThereAreNoLinksAndNoTrailerUnlessTheYoutubeAppIsInstalled() = runTest(scheduler) {
         source.membership = true
         val state = MutableStateFlow(CatalogSourcesState(connected = listOf(source)))
         val item = source.item("Matrix").copy(

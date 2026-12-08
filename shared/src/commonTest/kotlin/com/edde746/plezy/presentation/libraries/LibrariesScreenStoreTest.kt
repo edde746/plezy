@@ -46,6 +46,7 @@ import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ContinueWatchingAction
 import com.edde746.plezy.settings.EpisodeAction
 import com.edde746.plezy.strings.T
+import com.edde746.plezy.testmain.MainSwitch
 import io.ktor.client.request.HttpRequestData
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -56,10 +57,8 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -1776,7 +1775,7 @@ class PlexAlphaBarTest {
     @Test
     fun plexFilterValuesAskedOffTheMainThreadAreFetchedAndNamedOnIt() = runTest {
         val main = MainProbe(StandardTestDispatcher(testScheduler))
-        Dispatchers.setMain(main)
+        MainSwitch.use(main)
         try {
             val h = Harness(this, listOf(movies)).start()
             var fetchedOnMain: Boolean? = null
@@ -1798,7 +1797,7 @@ class PlexAlphaBarTest {
             assertEquals(true, fetchedOnMain, "the fetch runs on the main thread")
             assertEquals("Drama", FilterValueNames.lookup("s1", section.globalKey, "genre", store.valueId(genre, values.single())))
         } finally {
-            Dispatchers.resetMain()
+            MainSwitch.reset()
         }
     }
 }

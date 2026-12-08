@@ -5,16 +5,16 @@ import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.MpvPreset
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.presentation.MainProbe
+import com.edde746.plezy.testmain.MainSwitch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlin.test.AfterTest
@@ -57,17 +57,20 @@ class MpvConfigPageTest {
         return mpv
     }
 
+    /** The test's scheduler (`runTest(scheduler)`) and its main dispatcher's: the test's clock runs both. */
+    private val scheduler = TestCoroutineScheduler()
+
     // The page flushes on the main dispatcher: a test one that runs it at once, unless a test sets its own.
     @BeforeTest
-    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    fun setUp() = MainSwitch.use(UnconfinedTestDispatcher(scheduler))
 
     @AfterTest
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown() = MainSwitch.reset()
 
     @Test
-    fun aFlushAskedOffTheMainThreadWritesFromIt() = runTest {
+    fun aFlushAskedOffTheMainThreadWritesFromIt() = runTest(scheduler) {
         val main = MainProbe(StandardTestDispatcher(testScheduler))
-        Dispatchers.setMain(main)
+        MainSwitch.use(main)
         val mpv = mpv()
         mpv.store.edit("volume=80")
         var writtenFromMain: Boolean? = null
@@ -84,7 +87,7 @@ class MpvConfigPageTest {
     }
 
     @Test
-    fun aTypingBurstIsWrittenOnceAfterTheDebounce() = runTest {
+    fun aTypingBurstIsWrittenOnceAfterTheDebounce() = runTest(scheduler) {
         val mpv = mpv()
         mpv.store.edit("vo")
         mpv.store.edit("vol")
@@ -98,7 +101,7 @@ class MpvConfigPageTest {
     }
 
     @Test
-    fun editsDuringAWriteWaitForItAndOnlyTheLatestFollows() = runTest {
+    fun editsDuringAWriteWaitForItAndOnlyTheLatestFollows() = runTest(scheduler) {
         val mpv = mpv()
         mpv.fixture.io.held = true
         mpv.store.edit("first=1")
@@ -115,7 +118,7 @@ class MpvConfigPageTest {
     }
 
     @Test
-    fun aChangeMadeElsewhereReplacesTheText() = runTest {
+    fun aChangeMadeElsewhereReplacesTheText() = runTest(scheduler) {
         val mpv = mpv(initial = "hwdec=auto")
         assertEquals("hwdec=auto", mpv.state.text)
 
@@ -126,7 +129,7 @@ class MpvConfigPageTest {
     }
 
     @Test
-    fun aChangeMadeElsewhereDuringALocalWriteEndsUpStored() = runTest {
+    fun aChangeMadeElsewhereDuringALocalWriteEndsUpStored() = runTest(scheduler) {
         val mpv = mpv()
         mpv.fixture.io.held = true
         mpv.store.edit("local=old")
@@ -142,7 +145,7 @@ class MpvConfigPageTest {
     }
 
     @Test
-    fun aFailedWriteSaysSoAndStaysPendingUntilARetrySucceeds() = runTest {
+    fun aFailedWriteSaysSoAndStaysPendingUntilARetrySucceeds() = runTest(scheduler) {
         val mpv = mpv()
         mpv.fixture.failWrites(key)
         mpv.store.edit("gpu-api=vulkan")
@@ -158,7 +161,7 @@ class MpvConfigPageTest {
     }
 
     @Test
-    fun closingThePageStoresAnEditStillPending() = runTest {
+    fun closingThePageStoresAnEditStillPending() = runTest(scheduler) {
         val mpv = mpv()
         mpv.store.edit("video-sync=display-resample")
         mpv.store.release()
@@ -167,7 +170,7 @@ class MpvConfigPageTest {
     }
 
     @Test
-    fun anEditThatFailsToStoreAsThePageClosesSaysSoOverTheApp() = runTest {
+    fun anEditThatFailsToStoreAsThePageClosesSaysSoOverTheApp() = runTest(scheduler) {
         val mpv = mpv()
         mpv.fixture.failWrites(key)
         mpv.store.edit("video-sync=display-resample")
@@ -179,7 +182,7 @@ class MpvConfigPageTest {
     }
 
     @Test
-    fun savingAPresetStoresTheTextOnlyOnceItIsWritten() = runTest {
+    fun savingAPresetStoresTheTextOnlyOnceItIsWritten() = runTest(scheduler) {
         val mpv = mpv()
         assertFalse(mpv.state.canSavePreset)
         mpv.fixture.io.held = true
@@ -206,7 +209,7 @@ class MpvConfigPageTest {
     }
 
     @Test
-    fun loadingAPresetWaitsForTheWriteInFlightAndIsStoredLast() = runTest {
+    fun loadingAPresetWaitsForTheWriteInFlightAndIsStoredLast() = runTest(scheduler) {
         val mpv = mpv(presets = listOf(MpvPreset("Cinema", "profile=gpu-hq", "2026-01-01T00:00:00Z")))
         mpv.fixture.io.held = true
         mpv.store.edit("old-edit=yes")
@@ -224,7 +227,7 @@ class MpvConfigPageTest {
     }
 
     @Test
-    fun deletingAPresetRemovesIt() = runTest {
+    fun deletingAPresetRemovesIt() = runTest(scheduler) {
         val mpv = mpv(presets = listOf(MpvPreset("a", "x=1", "t"), MpvPreset("b", "y=2", "t")))
         assertEquals(listOf("a", "b"), mpv.state.presets)
         mpv.store.deletePreset("a")
@@ -234,7 +237,7 @@ class MpvConfigPageTest {
     }
 
     @Test
-    fun theLineEditorIsTheTvsAndTheLinuxNoteLinuxs() = runTest {
+    fun theLineEditorIsTheTvsAndTheLinuxNoteLinuxs() = runTest(scheduler) {
         assertTrue(mpv(tv).state.lineEditor)
         val desktop = mpv(SettingsPlatform(os = "Windows"))
         assertFalse(desktop.state.lineEditor)
@@ -243,7 +246,7 @@ class MpvConfigPageTest {
     }
 
     @Test
-    fun theTvLineEditorShowsARowPerLineAndStoresThemJoined() = runTest {
+    fun theTvLineEditorShowsARowPerLineAndStoresThemJoined() = runTest(scheduler) {
         val mpv = mpv(tv, initial = "hwdec=auto\n# comment")
         assertEquals(listOf("hwdec=auto", "# comment"), mpv.state.lines)
 
@@ -253,7 +256,7 @@ class MpvConfigPageTest {
     }
 
     @Test
-    fun aPastedValueWithLineBreaksBecomesRows() = runTest {
+    fun aPastedValueWithLineBreaksBecomesRows() = runTest(scheduler) {
         val mpv = mpv(tv, initial = "first\nlast")
         mpv.store.editLine(0, "first\r\ngpu-api=vulkan\nhwdec=auto")
         assertEquals(listOf("first", "gpu-api=vulkan", "hwdec=auto", "last"), mpv.state.lines)
@@ -262,7 +265,7 @@ class MpvConfigPageTest {
     }
 
     @Test
-    fun removingRowsKeepsTheRestAndTheLastOneClearsToAnEmptyDocument() = runTest {
+    fun removingRowsKeepsTheRestAndTheLastOneClearsToAnEmptyDocument() = runTest(scheduler) {
         val mpv = mpv(tv, initial = "a\nb")
         mpv.store.removeLine(0)
         debounce()
@@ -276,7 +279,7 @@ class MpvConfigPageTest {
     }
 
     @Test
-    fun aSecondPressOnARowOrPresetAlreadyGoneChangesNothing() = runTest {
+    fun aSecondPressOnARowOrPresetAlreadyGoneChangesNothing() = runTest(scheduler) {
         val mpv = mpv(tv, initial = "a\nb", presets = listOf(MpvPreset("quality", "profile=gpu-hq", "t")))
         mpv.store.removeLine(1)
         mpv.store.removeLine(1)
@@ -292,7 +295,7 @@ class MpvConfigPageTest {
     }
 
     @Test
-    fun addLineAppendsAnEmptyRowAndAPresetReplacesTheRows() = runTest {
+    fun addLineAppendsAnEmptyRowAndAPresetReplacesTheRows() = runTest(scheduler) {
         val mpv = mpv(tv, initial = "a", presets = listOf(MpvPreset("quality", "profile=gpu-hq\ndeband=yes", "t")))
         mpv.store.addLine()
         assertEquals(listOf("a", ""), mpv.state.lines)

@@ -17,6 +17,7 @@ import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.T
+import com.edde746.plezy.testmain.MainSwitch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
@@ -24,10 +25,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import kotlinx.io.IOException
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
@@ -48,13 +47,13 @@ class AppBootstrapTest {
     fun restore() {
         Log.sink = originalSink
         Log.minLevel = Log.Level.INFO
-        Dispatchers.resetMain()
+        MainSwitch.reset()
     }
 
     /** A development session (a process of its own) logs at the level the Debug logging setting asks for, as the product does. */
     @Test
     fun aDevelopmentSessionFollowsTheDebugLoggingSetting() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        MainSwitch.use(StandardTestDispatcher(testScheduler))
         SystemInputs.report(listOf("en"), region = null, captions = false, audioDescriptions = false)
         AppBootstrap.local(inMemoryDatabase(), BuildFlavor.SIDELOADED, "test").use { boot ->
             suspend fun levelBecomes(level: Log.Level) =
@@ -70,7 +69,7 @@ class AppBootstrapTest {
 
     @Test
     fun aStoresCoroutineThatThrowsIsLoggedAndTheProductRunsOn() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        MainSwitch.use(StandardTestDispatcher(testScheduler))
         // The system's settings, as a platform reports them before it builds a core.
         SystemInputs.report(listOf("en"), region = null, captions = false, audioDescriptions = false)
         val errors = mutableListOf<String>()
@@ -94,7 +93,7 @@ class AppBootstrapTest {
 
     @Test
     fun aDatabaseThatCantOpenOnAFullDiskOpensAfterThePartialDownloadsAreDiscarded() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        MainSwitch.use(StandardTestDispatcher(testScheduler))
         SystemInputs.report(listOf("en"), region = null, captions = false, audioDescriptions = false)
         val temp = Path(SystemTemporaryDirectory, "plezy-download-tasks-${Random.nextLong().toULong()}")
         SystemFileSystem.createDirectories(temp)

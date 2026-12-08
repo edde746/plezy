@@ -62,6 +62,8 @@ kotlin {
             // The artwork loader's tests answer its requests.
             implementation(libs.ktor.client.mock)
         }
+        // Dispatchers.Main for tests, set once per test process: shared's (commonTest, testmain/), compiled here too.
+        jvmTest.configure { kotlin.srcDir("../shared/src/commonTest/kotlin/com/edde746/plezy/testmain") }
     }
 }
 
