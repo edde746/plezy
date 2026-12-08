@@ -121,8 +121,9 @@ class AppServers internal constructor(
     private val specialsOrdering = data.deviceSettings.observe(AppSettings.specialsOrdering).current(AppSettings.specialsOrdering.default)
     private val autoRemoveWatchedDownloads = data.deviceSettings.observe(AppSettings.autoRemoveWatchedDownloads).current(AppSettings.autoRemoveWatchedDownloads.default)
 
-    // Hardware decoders are read once, at the first negotiation; the user's refusals live.
-    private val videoCapabilities by lazy { platform.videoCapabilities() }
+    // Hardware decoders and the screen are read once, here on the main thread (the platform's contract): the
+    // negotiations that use them run on request threads. The user's refusals live.
+    private val videoCapabilities = platform.videoCapabilities()
 
     /** The stored connections. The app's only instance: two would interleave their token writes. */
     val connections = ConnectionStore(data, graph.secrets)

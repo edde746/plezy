@@ -308,8 +308,8 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
 
     init {
         // Android reads the codec list once per process (MediaCodecList's own cache), in tens of milliseconds of calls to
-        // the media server: read here on a thread of its own, so the first server's client, made on the main thread as
-        // the app starts ([videoCapabilities]), finds it read.
+        // the media server: read here on a thread of its own, so the session's servers, made on the main thread as the
+        // app starts, find it read when they read [videoCapabilities].
         thread(name = "codec list") { MediaCodecList(MediaCodecList.REGULAR_CODECS) }
     }
 
