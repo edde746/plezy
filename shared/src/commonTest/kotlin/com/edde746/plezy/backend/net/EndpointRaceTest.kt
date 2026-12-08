@@ -326,6 +326,40 @@ class EndpointRaceTest {
     }
 
     @Test
+    fun aHeldFallbackTierSuccessIsAcceptedOnceTheRaceTimeoutPassesWithThePreferredTierStillWaiting() = runTest {
+        val gates = Gates()
+        val selections = mutableListOf<EndpointRaceSelection<String, Probe>>()
+        val job = collect(race(listOf("direct", "relay"), tierOf = relayTier) { gates.probe(it) }, selections)
+        runCurrent()
+        gates.answer("relay", ok = true)
+
+        advanceTimeBy(499.milliseconds)
+        runCurrent()
+        assertEquals(emptyList(), selections)
+
+        advanceTimeBy(1.milliseconds)
+        runCurrent()
+        assertEquals("relay", selections.first().candidate)
+        job.cancel()
+    }
+
+    @Test
+    fun aFallbackTierAnsweringAfterTheRaceTimeoutWinsAtOnceWhileThePreferredTierStillWaits() = runTest {
+        val gates = Gates()
+        val selections = mutableListOf<EndpointRaceSelection<String, Probe>>()
+        val job = collect(race(listOf("direct", "relay"), tierOf = relayTier) { gates.probe(it) }, selections)
+        runCurrent()
+        advanceTimeBy(4_000.milliseconds)
+        runCurrent()
+        assertEquals(emptyList(), selections, "a candidate still answering is not given up on")
+
+        gates.answer("relay", ok = true)
+        runCurrent()
+        assertEquals("relay", selections.first().candidate)
+        job.cancel()
+    }
+
+    @Test
     fun emitsNothingWhenEveryTierFails() = runTest {
         assertEquals(emptyList(), race(listOf("direct", "relay"), tierOf = relayTier) { Probe(it, false) }.toList())
     }

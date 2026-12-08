@@ -8,6 +8,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
@@ -34,11 +35,14 @@ data class EndpointRaceSelection<C, R>(
  * Races [candidates] for a working endpoint.
  *
  * Phase 1: the [preferredUrl] (the last good endpoint), when it maps to a candidate of tier 0, is probed first with
- * [preferredTimeout]; answering within [preferredHeadStart] wins at once. A failure inside the head start falls back to
- * the plain race; still pending, it joins the race with its probe kept. In the race every candidate is probed with
- * [raceTimeout]; a success wins unless a lower (better) [tierOf] tier still has probes pending, in which case it is held
- * and accepted only once every lower tier failed (a slow direct endpoint beats a fast relay). The first winner is
- * emitted as [EndpointRacePhase.FIRST].
+ * [preferredTimeout] to reach it; answering within [preferredHeadStart] wins at once. A failure inside the head start
+ * falls back to the plain race; still pending, it joins the race with its probe kept. In the race every candidate is
+ * probed with [raceTimeout] to reach it. A probe's timeout bounds only reaching the candidate (its connect): one that
+ * can't be reached fails within it, one that was reached is waited for until it answers or fails, however slow. A
+ * success wins unless a lower (better) [tierOf] tier still has probes pending, in which case it is held and accepted
+ * once every lower tier failed or [raceTimeout] passed since the race began (a direct endpoint answering within it
+ * beats a fast relay); after that the first success wins whatever its tier. The first winner is emitted as
+ * [EndpointRacePhase.FIRST].
  *
  * Phase 2: every candidate is [measure]d; when any succeed, [selectBestCandidate]'s pick is emitted as
  * [EndpointRacePhase.BEST]. Nothing is emitted when no candidate works. A probe that throws counts as failed.
@@ -102,7 +106,7 @@ fun <C, R> raceEndpointCandidates(
         if (first == null) {
             val merged = if (pendingCached != null) cached else null
             val raceCandidates = if (merged == null) candidates else listOf(merged) + candidates.filter { urlOf(it) != preferredUrl }
-            val winner = raceFirstSuccess(label, raceCandidates, tierOf, displayTypeOf, isSuccess) { candidate ->
+            val winner = raceFirstSuccess(label, raceCandidates, tierOf, displayTypeOf, isSuccess, raceTimeout) { candidate ->
                 if (merged != null && candidate === merged) pendingCached!!.await() else probeOrNull(probe, candidate, raceTimeout)
             }
             if (winner == null) {
@@ -152,13 +156,17 @@ private suspend fun <R> runCatchingProbe(block: suspend () -> R): R? = try {
     null
 }
 
-/** The first success under the tier-holding rule, or null when every candidate failed. Losing probes are cancelled. */
+/**
+ * The first success under the tier-holding rule, holding only for [holdFor]; null when every candidate failed. Losing
+ * probes are cancelled.
+ */
 private suspend fun <C, R> raceFirstSuccess(
     label: String,
     candidates: List<C>,
     tierOf: ((C) -> Int)?,
     displayTypeOf: ((C) -> String)?,
     isSuccess: (R) -> Boolean,
+    holdFor: Duration,
     probe: suspend (C) -> R?,
 ): Pair<C, R>? = coroutineScope {
     fun tierFor(candidate: C) = tierOf?.invoke(candidate) ?: 0
@@ -166,14 +174,15 @@ private suspend fun <C, R> raceFirstSuccess(
     for (candidate in candidates) pendingByTier[tierFor(candidate)] = (pendingByTier[tierFor(candidate)] ?: 0) + 1
     val outcome = CompletableDeferred<Pair<C, R>?>()
     var held: Triple<C, R, Int>? = null
+    var holding = true
 
-    fun lowerTierPending(tier: Int) = pendingByTier.any { (key, count) -> key < tier && count > 0 }
+    fun lowerTierPending(tier: Int) = holding && pendingByTier.any { (key, count) -> key < tier && count > 0 }
 
     fun settle() {
         if (outcome.isCompleted) return
         val fallback = held
         if (fallback != null && !lowerTierPending(fallback.third)) {
-            Log.i(TAG) { "$label fallback-tier endpoint accepted after preferred tiers failed (${displayTypeOf?.invoke(fallback.first)})" }
+            Log.i(TAG) { "$label fallback-tier endpoint accepted, no preferred tier answered (${displayTypeOf?.invoke(fallback.first)})" }
             outcome.complete(fallback.first to fallback.second)
             return
         }
@@ -202,7 +211,13 @@ private suspend fun <C, R> raceFirstSuccess(
             }
         }
     }
+    val holdEnds = launch {
+        delay(holdFor)
+        holding = false
+        settle()
+    }
     val winner = outcome.await()
+    holdEnds.cancel()
     probes.forEach { it.cancel() }
     winner
 }

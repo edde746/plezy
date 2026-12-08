@@ -756,18 +756,19 @@ class PlexClient internal constructor(
         /**
          * `GET {baseUrl}/` with [token], timed, asking for JSON. With [clientIdentifier] the probe also names the product
          * and device, so Plex doesn't announce a "new device" for every probe. Success is HTTP 200; the root's
-         * `transcoderVideo` (absent stays null) and `allowMediaDeletion` (absent is off) are captured.
+         * `transcoderVideo` (absent stays null) and `allowMediaDeletion` (absent is off) are captured. [connectTimeout]
+         * bounds reaching the server; a server that was reached is waited for as any request is, however slow it answers.
          */
         suspend fun testConnectionWithLatency(
             httpClient: HttpClient,
             baseUrl: String,
             token: String,
-            timeout: Duration = 5.seconds,
+            connectTimeout: Duration = 5.seconds,
             clientIdentifier: String? = null,
             deviceName: String? = null,
         ): ConnectionTestResult {
             val started = TimeSource.Monotonic.markNow()
-            val client = MediaServerHttpClient(httpClient, baseUrl = baseUrl, connectTimeout = timeout)
+            val client = MediaServerHttpClient(httpClient, baseUrl = baseUrl, connectTimeout = connectTimeout)
             return try {
                 val headers = buildMap {
                     put("X-Plex-Token", token)
@@ -778,7 +779,7 @@ class PlexClient internal constructor(
                         put("X-Plex-Device-Name", sanitizeHeaderValue(deviceName) ?: PLEX_PRODUCT)
                     }
                 }
-                val response = client.get("/", headers = headers, timeout = timeout)
+                val response = client.get("/", headers = headers)
                 val latency = started.elapsedNow().inWholeMilliseconds
                 val success = response.statusCode == 200
                 val root = if (success) response.data.mediaContainer() else null
@@ -815,13 +816,13 @@ class PlexClient internal constructor(
             baseUrl: String,
             token: String,
             attempts: Int = 3,
-            timeout: Duration = 5.seconds,
+            connectTimeout: Duration = 5.seconds,
             clientIdentifier: String? = null,
             deviceName: String? = null,
         ): ConnectionTestResult {
             var total = 0L
             repeat(attempts) {
-                val result = testConnectionWithLatency(httpClient, baseUrl, token, timeout, clientIdentifier, deviceName)
+                val result = testConnectionWithLatency(httpClient, baseUrl, token, connectTimeout, clientIdentifier, deviceName)
                 if (!result.success) return ConnectionTestResult(false, result.latencyMs)
                 total += result.latencyMs
             }

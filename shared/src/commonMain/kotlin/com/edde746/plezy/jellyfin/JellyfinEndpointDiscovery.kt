@@ -97,15 +97,16 @@ class JellyfinEndpointDiscovery(
 
     /** The server at [baseUrl], without authenticating. Every failure is a [MediaServerUrlException]. */
     suspend fun probe(baseUrl: String, timeout: Duration = MediaServerTimeouts.JELLYFIN_PROBE): JellyfinServerInfo =
-        probeServer(baseUrl, timeout).serverInfo
+        probeServer(baseUrl, MediaServerTimeouts.CONNECT, timeout).serverInfo
 
-    private suspend fun probeServer(baseUrl: String, timeout: Duration): Probed {
+    /** [connectTimeout] bounds reaching the server, [timeout] (when given) the whole probe. */
+    private suspend fun probeServer(baseUrl: String, connectTimeout: Duration, timeout: Duration?): Probed {
         val requested = normalizeBaseUrl(baseUrl)
         val product = dialect.productName
         // Before any traffic: a self-hosted origin never reaches a log line, not even a failed probe's warning.
         LogRedaction.registerServerUrl(requested)
         try {
-            val response = MediaServerHttpClient(http, requested).get(PUBLIC_INFO_PATH, timeout = timeout)
+            val response = MediaServerHttpClient(http, requested, connectTimeout = connectTimeout).get(PUBLIC_INFO_PATH, timeout = timeout)
             // The client does not follow an HTTPS downgrade; judge such a redirect by its target instead.
             val location = response.headers.entries.firstOrNull { it.key.equals(HttpHeaders.Location, ignoreCase = true) }?.value
             if (response.statusCode in 300..399 && location != null) {
@@ -216,14 +217,14 @@ class JellyfinEndpointDiscovery(
 
         var first: EndpointRaceSelection<Candidate, ProbeResult>? = null
         var best: EndpointRaceSelection<Candidate, ProbeResult>? = null
-        // The first-success race returns while slower phase-one probes still run (each bounded by the race timeout).
-        // They run in this scope, so it waits for their identities before persisted fallbacks are filtered.
+        // The first-success race returns while slower phase-one probes still run (each until its URL can't be reached
+        // or answers). They run in this scope, so it waits for their identities before persisted fallbacks are filtered.
         coroutineScope {
             raceEndpointCandidates(
                 label = "$product server URL",
                 candidates = candidates,
                 urlOf = { it.url },
-                probe = { candidate, timeout -> async { record(candidate, probeWithLatency(candidate.url, timeout)) }.await() },
+                probe = { candidate, connectTimeout -> async { record(candidate, probeWithLatency(candidate.url, connectTimeout)) }.await() },
                 measure = { candidate -> record(candidate, probeWithAverageLatency(candidate.url, attempts = 2)) },
                 isSuccess = { it.success },
                 selectBestCandidate = ::lowestLatency,
@@ -282,10 +283,11 @@ class JellyfinEndpointDiscovery(
         return JellyfinEndpointRaceResult(activeBaseUrl, activeFirst(activeBaseUrl, persisted), selectedInfo, effectiveUrls, mismatched)
     }
 
-    private suspend fun probeWithLatency(baseUrl: String, timeout: Duration): ProbeResult {
+    /** A URL that can't be reached within [connectTimeout] fails; one that was reached is waited for however slow. */
+    private suspend fun probeWithLatency(baseUrl: String, connectTimeout: Duration): ProbeResult {
         val start = timeSource.markNow()
         return try {
-            val probed = probeServer(baseUrl, timeout)
+            val probed = probeServer(baseUrl, connectTimeout, timeout = null)
             ProbeResult(true, start.elapsedNow().inWholeMilliseconds, probed.serverInfo, probed.effectiveBaseUrl)
         } catch (e: MediaServerUrlException) {
             Log.w(TAG, e) { "Probing $baseUrl failed" }

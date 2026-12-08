@@ -289,6 +289,20 @@ class JellyfinEndpointDiscoveryTest {
     }
 
     @Test
+    fun aReachableEndpointThatTakesSecondsToAnswerIsUsed() = time.test {
+        val d = discovery { req ->
+            if (req.url.host == "offline.example.com") offline()
+            delay(4_000)
+            info("srv-1")
+        }
+
+        val result = d.raceEndpoints(listOf("https://offline.example.com", "https://slow.example.com"))
+
+        assertEquals("https://slow.example.com", result.activeBaseUrl)
+        assertEquals("srv-1", result.serverInfo.machineId)
+    }
+
+    @Test
     fun anUnreachablePersistedEndpointSurvivesASave() = time.test {
         val d = discovery { req -> if (req.url.host == "offline.example.com") offline() else info("srv-1") }
         val urls = listOf("https://offline.example.com", "https://jf.example.com")

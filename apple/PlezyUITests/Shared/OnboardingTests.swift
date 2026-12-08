@@ -39,15 +39,22 @@ final class OnboardingTests: PlezyUITestCase {
     }
 
     #if os(iOS)
-    /// Signed in through Plex's QR code as the account that owns the test Plex server (`--dev-plex <server url>`; the
-    /// run's `PLEX_SERVER` when set), an episode row's menu on Maestro Show's page offers Edit..., which opens the
+    /// Signed in through Plex's QR code, Home shows the Plex server's hubs, however slowly it answers (the run's
+    /// `PLEX_SERVER` behind a proxy that holds each request): never the offline shell, which opens on Downloads.
+    func testPlexSignInShowsHome() {
+        signInToPlex()
+        let hub = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.'")).firstMatch
+        let offline = element("downloads.screen")
+        _ = waitUntil(90) { hub.exists || offline.exists }
+        shot("plex sign-in")
+        if offline.exists { fail("the Plex sign-in ended offline, on Downloads") }
+        if !hub.exists { fail("Home shows none of the Plex server's hubs") }
+    }
+
+    /// Signed in through Plex's QR code, an episode row's menu on Maestro Show's page offers Edit..., which opens the
     /// episode's editor.
     func testPlexEpisodeMenuEditOpensTheEditor() {
-        let plex = ProcessInfo.processInfo.environment["PLEZY_PLEX_SERVER"] ?? "http://192.168.0.15:32400"
-        launchDev(arguments: ["--dev-entry", "boot", "--dev-plex", plex])
-        let qr = require("signin.qr", timeout: 60, "the sign-in's Show QR Code")
-        if !waitUntil(20, { qr.isEnabled }) { fail("Show QR Code stays disabled") }
-        activate("signin.qr", "Show QR Code")
+        signInToPlex()
         require("home.screen", timeout: 60, "Home after the Plex sign-in")
         element("nav.search").tap()
         let field = requireSearchField()
@@ -752,6 +759,18 @@ final class OnboardingTests: PlezyUITestCase {
         if !split.exists(within: 20) { fail("Home isn't in the sidebar's split view") }
         #endif
     }
+
+    #if os(iOS)
+    /// From the sign-in through Plex's QR code, as the account that owns the test Plex server (`--dev-plex <server
+    /// url>`; the run's `PLEX_SERVER` when set).
+    private func signInToPlex() {
+        let plex = ProcessInfo.processInfo.environment["PLEZY_PLEX_SERVER"] ?? "http://192.168.0.15:32400"
+        launchDev(arguments: ["--dev-entry", "boot", "--dev-plex", plex])
+        let qr = require("signin.qr", timeout: 60, "the sign-in's Show QR Code")
+        if !waitUntil(20, { qr.isEnabled }) { fail("Show QR Code stays disabled") }
+        activate("signin.qr", "Show QR Code")
+    }
+    #endif
 
     /// Presses `id` as each platform does: a tap (swiped into view first while a list hasn't made it yet, or it lies past
     /// the window's foot, under the tab bar or under the software keyboard), a click, or the remote's focus walked there

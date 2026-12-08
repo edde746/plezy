@@ -4,7 +4,6 @@ import com.edde746.plezy.backend.HealthStatus
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.MediaServerAuthException
 import com.edde746.plezy.backend.MediaServerHttpException
-import com.edde746.plezy.backend.MediaServerTimeouts
 import com.edde746.plezy.crash.Breadcrumb
 import com.edde746.plezy.crash.CrashCapture
 import com.edde746.plezy.log.Log
@@ -297,17 +296,14 @@ class MultiServerManager(
 
     /**
      * Binds [account]'s servers to [profileId], every server in parallel. A Plex client that is online or refused moves
-     * to the new token and scope in place; any other server gets a new client within [timeout] (one that connects later
-     * is closed). Each server reports on [connectProgress]; one status snapshot follows. A bind superseded by a newer
-     * one for the same account, or by a disconnect, commits nothing and returns empty.
+     * to the new token and scope in place; any other server gets a new client on the first of its endpoints to answer,
+     * however slowly, and fails once its race found none. Each server reports on [connectProgress]; one status snapshot
+     * follows. A bind superseded by a newer one for the same account, or by a disconnect, commits nothing and returns
+     * empty.
      *
      * @return the servers that ended up bound.
      */
-    suspend fun refreshTokensForProfile(
-        account: PlexAccountServers,
-        profileId: String,
-        timeout: Duration = MediaServerTimeouts.PER_SERVER_CONNECT,
-    ): Set<ServerId> {
+    suspend fun refreshTokensForProfile(account: PlexAccountServers, profileId: String): Set<ServerId> {
         val accountId = account.accountId
         val epoch = profileRefreshEpoch
         val generation = (profileRefreshGenerations[accountId] ?: 0) + 1
@@ -319,7 +315,7 @@ class MultiServerManager(
         }
         val bound = LinkedHashSet<ServerId>()
         coroutineScope {
-            for (server in account.servers) launch { bindPlexServer(server, account, profileId, timeout, isStale, bound) }
+            for (server in account.servers) launch { bindPlexServer(server, account, profileId, isStale, bound) }
         }
         if (isStale()) return emptySet()
         emitStatus()
@@ -334,7 +330,6 @@ class MultiServerManager(
         server: PlexServerEntry,
         account: PlexAccountServers,
         profileId: String,
-        timeout: Duration,
         isStale: () -> Boolean,
         bound: MutableSet<ServerId>,
     ) {
@@ -369,12 +364,7 @@ class MultiServerManager(
         }
         registerPlexServer(serverId, server, account, profileScope)
         try {
-            val client = timeoutReleasingLate(
-                timeLimit = timeout,
-                operation = "connect to ${server.name}",
-                scope = work,
-                releaseLate = { late -> closeClient(late) },
-            ) { createClientForServer(server, account.clientIdentifier, profileScope) }
+            val client = createClientForServer(server, account.clientIdentifier, profileScope)
             if (isStale() || plexServers[serverId] !== server) {
                 closeLater(client)
                 return

@@ -9,10 +9,11 @@ import kotlinx.coroutines.flow.flow
 
 /**
  * The server's working connections, best last: the first that answers (IPv6 held until every IPv4 direct candidate
- * failed, relay until every direct one did; a cached fallback-tier URL gets no head start), then its HTTPS upgrade when
- * that answers, then the latency sweep's pick when it differs (local > remote > relay, IPv4 > IPv6, HTTPS > HTTP, lowest
- * latency, plex.direct on ties). Nothing is emitted when no candidate works. [onFirstSuccess] gets the first success's
- * probe, with what it read from the root.
+ * failed, relay until every direct one did, each hold ending once the race timeout passes; a cached fallback-tier URL
+ * gets no head start), then its HTTPS upgrade when that answers, then the latency sweep's pick when it differs (local >
+ * remote > relay, IPv4 > IPv6, HTTPS > HTTP, lowest latency, plex.direct on ties). A candidate fails when it can't be
+ * reached within its probe's timeout; one that was reached is waited for however slowly it answers. Nothing is emitted
+ * when no candidate works. [onFirstSuccess] gets the first success's probe, with what it read from the root.
  */
 fun PlexServer.findBestWorkingConnection(
     httpClient: HttpClient,
@@ -24,14 +25,14 @@ fun PlexServer.findBestWorkingConnection(
     val candidates = prioritizedCandidates()
     if (candidates.isEmpty()) return@flow
     var firstConnection: PlexConnection? = null
-    suspend fun probe(url: String, timeout: kotlin.time.Duration) =
-        PlexClient.testConnectionWithLatency(httpClient, url, accessToken, timeout, clientIdentifier, deviceName)
+    suspend fun probe(url: String, connectTimeout: kotlin.time.Duration) =
+        PlexClient.testConnectionWithLatency(httpClient, url, accessToken, connectTimeout, clientIdentifier, deviceName)
 
     raceEndpointCandidates(
         label = "Plex server connection",
         candidates = candidates,
         urlOf = { it.url },
-        probe = { candidate, timeout -> probe(candidate.url, timeout) },
+        probe = { candidate, connectTimeout -> probe(candidate.url, connectTimeout) },
         measure = {
             PlexClient.testConnectionWithAverageLatency(
                 httpClient, it.url, accessToken, attempts = 2, clientIdentifier = clientIdentifier, deviceName = deviceName,
