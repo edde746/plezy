@@ -513,11 +513,11 @@ private class BackdropArtwork(private val background: Color, private val rtl: Bo
  * item. Each chip is part of Home's focus [memory], so coming back from the screen one opened finds focus on it; Up or
  * Down into the row lands on Watch Together. The row shows whole, once [settled] ([HomeUiState.shortcutsSettled], at
  * most [SHORTCUTS_WAIT_MS] after Home opens), its height kept until then: chips arriving one by one (the libraries)
- * would push the row's chips along.
+ * would push the row's chips along. Once shown it stays, coming back to Home or scrolling back to the row included.
  * Harness names: `home.refresh`, `home.watchTogether`, `home.serverTasks`, `home.library.<index>`.
  */
 @Composable
-private fun HomeShortcuts(
+internal fun HomeShortcuts(
     app: AppSession,
     libraries: List<LibraryShortcutUi>,
     settled: Boolean,
@@ -527,7 +527,7 @@ private fun HomeShortcuts(
     modifier: Modifier,
 ) {
     val layout = LocalWindowLayout.current
-    var shown by remember { mutableStateOf(settled) }
+    var shown by rememberSaveable { mutableStateOf(settled) }
     if (!shown) {
         LaunchedEffect(settled) {
             if (!settled) delay(SHORTCUTS_WAIT_MS)
