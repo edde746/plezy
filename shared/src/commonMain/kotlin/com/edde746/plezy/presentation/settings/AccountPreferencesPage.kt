@@ -71,7 +71,11 @@ internal class AccountPreferencesPage(
 
     override fun activate(id: String) {
         if (id == SettingsEmptyState.RETRY_ID) {
-            check(failure != null) { "Nothing to retry" }
+            // A second press: the first one's read is under way or done.
+            if (failure == null) {
+                Log.d(TAG) { "nothing to retry" }
+                return
+            }
             load(forceRefresh = true)
             return
         }

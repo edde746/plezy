@@ -138,8 +138,14 @@ class AccountPreferencesPageTest {
         var gate: CompletableDeferred<Unit>? = null
         var refuse = false
         val writes = mutableListOf<AccountPreferencesPatch>()
+        var failReads = false
+        var reads = 0
 
-        override suspend fun read() = values
+        override suspend fun read(): AccountPreferences {
+            reads++
+            if (failReads) error("unreachable")
+            return values
+        }
 
         override suspend fun write(patch: AccountPreferencesPatch, checkCurrent: (() -> Unit)?): AccountPreferences {
             writes += patch
@@ -220,6 +226,21 @@ class AccountPreferencesPageTest {
         val page = page(account("jf/u", "Jellyfin", null))
         assertEquals(T.accountPreferences.unavailable, page.state.empty?.title)
         assertEquals(T.common.retry, page.state.empty?.retryLabel)
+    }
+
+    @Test
+    fun aSecondRetryPressWhileTheFirstReadsAgainDoesNothing() = runTest {
+        val source = FakeSource(values = AccountPreferences(hidePlayedInLatest = true)).apply { failReads = true }
+        val page = page(account("jf/u", "Jellyfin", source))
+        assertEquals(T.accountPreferences.loadFailed, page.state.empty?.title)
+
+        source.failReads = false
+        page.store.activate(SettingsEmptyState.RETRY_ID)
+        page.store.activate(SettingsEmptyState.RETRY_ID)
+        runCurrent()
+
+        assertEquals(2, source.reads, "the first read and one retry")
+        assertTrue(page.rowOf<SettingToggleRow>(hidePlayed).checked)
     }
 
     @Test
