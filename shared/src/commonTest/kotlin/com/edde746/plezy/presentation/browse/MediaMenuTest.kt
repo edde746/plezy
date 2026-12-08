@@ -542,6 +542,65 @@ class MediaMenuTest {
         assertTrue(menu.menu.value!!.title.endsWith("Cat's in the Bag..."))
     }
 
+    @Test
+    fun anEntryPickedWhileAnEarlierOneWaitsOnItsServerRunsAtOnce() = runTest {
+        val server = plex()
+        val slow = CompletableDeferred<Unit>()
+        server.markWatchedHandler = { slow.await() }
+        val provider = object : MenuEntryProvider {
+            override val slot = MenuSlot.METADATA
+            var performed: String? = null
+
+            override fun entries(target: MenuTarget, place: MenuPlace) = listOf(MenuEntry("edit_metadata", "Edit…", MenuIcon.EDIT))
+
+            override suspend fun perform(target: MenuTarget, place: MenuPlace, entryId: String): MenuMessage? {
+                performed = entryId
+                return null
+            }
+        }
+        val menu = menu(providers = listOf(provider))
+        menu.selectPeeked({ menu.open(episode) }, WATCH)
+        runCurrent()
+        assertEquals(listOf("markWatched:ep-2"), server.calls)
+
+        menu.selectPeeked({ menu.open(episode) }, "edit_metadata")
+        runCurrent()
+        assertEquals("edit_metadata", provider.performed, "Edit ran while the mark waits on the server")
+
+        slow.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(MenuMessage(T.messages.markedAsWatched), menu.message.value)
+    }
+
+    @Test
+    fun anEntryThatAsksWhileAnEarlierOneHoldsTheQuestionsSaysTheEarlierOneIsStillWorking() = runTest {
+        val server = plex()
+        admins += server.serverId
+        server.files("ep-2" to listOf("/tv/bb/S01E02.mkv"))
+        val slow = CompletableDeferred<Boolean>()
+        server.deleteAnswer = { slow.await() }
+        var fileInfoAsked = false
+        server.fileInfo = { fileInfoAsked = true; null }
+        val menu = menu()
+        assertTrue(DELETE_MEDIA in ids(menu.opened(episode)))
+        menu.select(DELETE_MEDIA)
+        advanceUntilIdle()
+        assertIs<MenuPrompt.Confirm>(menu.prompt.value)
+        menu.confirm(true)
+        runCurrent()
+
+        menu.selectPeeked({ menu.open(episode) }, FILE_INFO)
+        runCurrent()
+        assertEquals(MenuMessage(T.mediaMenu.stillWorking), menu.message.value)
+        assertNull(menu.prompt.value)
+        assertFalse(fileInfoAsked)
+
+        slow.complete(true)
+        advanceUntilIdle()
+        assertEquals(listOf("ep-2"), server.deleted)
+        assertEquals(MenuMessage(T.mediaMenu.mediaDeletedSuccessfully), menu.message.value)
+    }
+
     // Music items: the music actions first, then the menu's own entries and the downloads'.
 
     private val track = musicTrack("t")

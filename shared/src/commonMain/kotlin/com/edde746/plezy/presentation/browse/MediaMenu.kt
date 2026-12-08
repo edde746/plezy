@@ -39,6 +39,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,6 +47,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 
 /**
@@ -53,7 +56,9 @@ import kotlin.time.Duration
  * server answers, its own per-item delete answer, the [providers]' entries) and publishes it as [menu], and again while
  * it is open once the providers have fetched what it should know (the watchlist's membership); [select] runs an entry,
  * whose questions and sheets come up one at a time as [prompt] and whose outcome lands in [message]. One menu at a
- * time: an open while a menu is open or its action runs does nothing. Main thread only.
+ * time: an open while a menu is open does nothing. An entry picked while an earlier one still runs runs at once; one
+ * that asks something while the earlier one's question or sheet is up (or still to come back) says the earlier one is
+ * still working instead. Main thread only.
  *
  * A UI whose menus are the system's, which need their entries as they open (the context menus of iOS and Apple TV),
  * reads an item's menu as it shows it ([peek]: from what is at hand, at once), reads it again as [revision] moves, and
@@ -106,13 +111,18 @@ class MediaMenu(
     private val mutableMenu = MutableStateFlow<ItemMenu?>(null)
     private val mutablePrompt = MutableStateFlow<MenuPrompt?>(null)
     private val mutableMessage = MutableStateFlow<MenuMessage?>(null)
-    private var busy = false
+
+    /** [open]'s menu is being resolved or shows: until [dismiss] or [select]. */
+    private var menuOpen = false
     private var opened: Opened? = null
     private var answer: CompletableDeferred<Any?>? = null
     private var launch: PlayQueueLaunch? = null
 
-    /** The last action started ([runAction]): dismissing its loading prompt cancels it. */
-    private var action: Job? = null
+    /**
+     * The action whose questions and sheets [prompt] shows, from its first ([claimPrompts]) to its end: dismissing its
+     * loading prompt cancels it.
+     */
+    private var prompting: Action? = null
 
     /** [prompt] shows what the action is still fetching ([loading]). */
     private var fetching = false
@@ -166,8 +176,6 @@ class MediaMenu(
     /** Runs the entry [entryId] of the menu [request] opens, peeked again, as [select] runs an open menu's. */
     fun selectPeeked(request: () -> Unit, entryId: String) {
         val current = peeked(request) ?: return
-        if (busy) return
-        busy = true
         runAction(entryId) {
             try {
                 run(current, entryId)
@@ -217,15 +225,15 @@ class MediaMenu(
     fun dismiss() {
         if (mutableMenu.value == null) return
         mutableMenu.value = null
-        busy = false
+        menuOpen = false
     }
 
     /** Runs the menu's entry [entryId] and closes the menu. */
     fun select(entryId: String) {
         val current = opened ?: return
-        if (busy && mutableMenu.value == null) return
+        if (menuOpen && mutableMenu.value == null) return
         opened = null
-        busy = true
+        menuOpen = false
         mutableMenu.value = null
         runAction(entryId) { run(current, entryId) }
     }
@@ -235,20 +243,21 @@ class MediaMenu(
      * loading prompt; an audio playlist in the music player.
      */
     fun play(playlist: MediaPlaylist, shuffle: Boolean, start: MediaItem? = null) {
-        if (busy) return
-        busy = true
-        runAction("play") { playPlaylist(playlist, shuffle, start) }
+        // Held from the start, the music player's included: a second tap while it starts says so and plays nothing.
+        runAction("play") {
+            claimPrompts()
+            playPlaylist(playlist, shuffle, start)
+        }
     }
 
     /** Asks "Delete playlist?", then deletes [playlist]; [onDeleted] once it is gone. */
     fun delete(playlist: MediaPlaylist, onDeleted: () -> Unit) {
-        if (busy) return
-        busy = true
         runAction(DELETE) { if (deletePlaylist(playlist, T.playlists.deleteConfirm)) onDeleted() }
     }
 
     private fun runAction(name: String, work: suspend () -> Unit) {
-        action = scope.launch {
+        val action = Action()
+        action.job = scope.launch(action) {
             try {
                 work()
             } catch (e: CancellationException) {
@@ -257,11 +266,27 @@ class MediaMenu(
                 Log.w(TAG, e) { "Menu action $name failed" }
                 show(T.messages.errorLoading(error = reason(e)), isError = true)
             } finally {
-                launch = null
-                mutablePrompt.value = null
-                busy = false
+                if (prompting === action) {
+                    prompting = null
+                    launch = null
+                    mutablePrompt.value = null
+                }
             }
         }
+    }
+
+    /**
+     * The running action takes the prompts for its questions and sheets, to its end. While another action holds them
+     * (its question or sheet is up, or it has more to ask), this one says that action is still working and stops.
+     */
+    private suspend fun claimPrompts() {
+        val action = checkNotNull(currentCoroutineContext()[Action]) { "A menu prompt outside a menu action" }
+        if (prompting === action) return
+        if (prompting != null) {
+            show(T.mediaMenu.stillWorking)
+            throw CancellationException("Another menu action holds the prompts")
+        }
+        prompting = action
     }
 
     /** Answers a [MenuPrompt.Confirm]. */
@@ -299,8 +324,8 @@ class MediaMenu(
             refreshQuality()
             return
         }
-        if (busy) return
-        busy = true
+        if (menuOpen) return
+        menuOpen = true
         scope.launch {
             try {
                 currentQuality?.let { quality = it() }
@@ -313,10 +338,10 @@ class MediaMenu(
                 val learnt = resolve(target, place, extras, playTrailer, onRow, deletePermission, version)
                 if (learnt.entries.map { it.first } != resolved.entries.map { it.first }) publish(learnt)
             } catch (e: CancellationException) {
-                busy = false
+                menuOpen = false
                 throw e
             } catch (e: Exception) {
-                busy = false
+                menuOpen = false
                 Log.w(TAG, e) { "Opening the menu of ${target.title} failed" }
                 show(T.messages.errorLoading(error = reason(e)), isError = true)
             }
@@ -820,6 +845,7 @@ class MediaMenu(
     }
 
     private suspend fun awaitLaunch(launch: PlayQueueLaunch) {
+        claimPrompts()
         this.launch = launch
         mutablePrompt.value = MenuPrompt.Busy(launch.title)
         val result = try {
@@ -837,6 +863,7 @@ class MediaMenu(
         empty: String,
         loadPage: suspend (Int, Int) -> LibraryPage<PickerRow>,
     ): PickerResult? {
+        claimPrompts()
         val picker = ContainerPicker(title, searchHint, empty, loadPage, scope)
         mutablePrompt.value = MenuPrompt.Picker(picker)
         return try {
@@ -851,6 +878,7 @@ class MediaMenu(
 
     @Suppress("UNCHECKED_CAST")
     private suspend fun <R> ask(prompt: MenuPrompt): R? {
+        claimPrompts()
         val deferred = CompletableDeferred<Any?>()
         answer = deferred
         mutablePrompt.value = prompt
@@ -864,7 +892,7 @@ class MediaMenu(
 
     private fun respond(value: Any?) {
         // A prompt still loading takes no answer but its dismissal, which cancels the action.
-        if (!fetching) answer?.complete(value) else if (value == null || value == false) action?.cancel()
+        if (!fetching) answer?.complete(value) else if (value == null || value == false) prompting?.job?.cancel()
     }
 
     /**
@@ -872,6 +900,7 @@ class MediaMenu(
      * cancels the action. The prompt stays until the next replaces it in place, or the action ends.
      */
     private suspend inline fun <R> loading(prompt: MenuPrompt, work: () -> R): R {
+        claimPrompts()
         mutablePrompt.value = prompt
         fetching = true
         return try {
@@ -919,6 +948,13 @@ class MediaMenu(
     /** A [peek] under way: the menu its request opened. */
     private class Peek {
         var opened: Opened? = null
+    }
+
+    /** A running action ([runAction]), in the context of its coroutines. */
+    private class Action : AbstractCoroutineContextElement(Action) {
+        var job: Job? = null
+
+        companion object Key : CoroutineContext.Key<Action>
     }
 
     /** The item's server has no client: an action can't reach it. */

@@ -114,6 +114,46 @@ final class DetailEpisodesTests: PlezyUITestCase {
         shot("episode editor")
     }
 
+    /// Edit... picked from an episode's menu right after Mark as Watched, while the mark still waits on the server (a
+    /// slow one: the run's `DEV_SERVER` behind a proxy that holds writes for seconds), opens the editor at once, loading
+    /// in place; the mark still reaches the server. Maestro Episode 3 is unwatched again as the test ends.
+    func testEditRightAfterAMarkOpensTheEditorAtOnce() throws {
+        let records = try WatchRecords(server: Self.server)
+        addTeardownBlock {
+            // Unwatched and never played, as the seed has it (a last played date the API can't clear goes to 2001).
+            try records.set("Maestro Episode 3", seconds: 0, ago: Date().timeIntervalSince(Date(timeIntervalSince1970: 978_307_200)))
+        }
+        openMaestroShow(as: Self.server)
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'detail.episode.' AND NOT (identifier ENDSWITH '.menu') AND label CONTAINS 'Maestro Episode 3'")).firstMatch
+        if !row.exists(within: 30) { return fail("the show lists no Maestro Episode 3") }
+        #if os(iOS)
+        // Up from the screen's bottom edge, where a press on the row plays it instead.
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.7))
+            .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.35)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        #endif
+        // The slow server's answers fill the page in for a while, moving the row: a press on a moving row plays it.
+        var frame = CGRect.zero
+        if !waitUntil(30, every: 1, {
+            defer { frame = row.frame }
+            return row.isHittable && row.frame == frame
+        }) { return fail("Maestro Episode 3's row keeps moving") }
+        openMenu(on: row)
+        tap(require("menu.watch", timeout: 10, "Maestro Episode 3's menu offers Mark as Watched"))
+        openMenu(on: row)
+        let edit = require("menu.edit_metadata", timeout: 10, "the episode's menu offers Edit...")
+        shotOfMenu("menu while the mark runs")
+        tap(edit)
+        require("metadata.edit.save", timeout: 3, "the editor, at once after Edit... while the mark still runs")
+        shot("editor while the mark runs")
+        if !waitUntil(30, every: 1, { (try? records.played("Maestro Episode 3")) == true }) {
+            fail("the mark picked before Edit... never reached the server")
+        }
+        require("metadata.field.title", timeout: 30, "the episode's title in its editor")
+        shot("editor loaded")
+    }
+
     /// Launches signed in as `server` and opens Maestro Show: on the Mac from the Shows grid, typing nothing
     /// (`LibrarySteps.openCard`: Search's typing leaves later right clicks reaching no item), elsewhere from Search.
     private func openMaestroShow(as server: String) {

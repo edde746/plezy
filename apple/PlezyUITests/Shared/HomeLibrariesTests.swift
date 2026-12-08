@@ -1445,6 +1445,12 @@ struct WatchRecords {
         ])
     }
 
+    /// Whether `title` is watched, as the server says now.
+    func played(_ title: String) throws -> Bool {
+        let item = try Self.call("GET", "\(base)/Users/\(user)/Items/\(id(of: title))", client: client, token: token, body: nil)
+        return (item["UserData"] as? [String: Any])?["Played"] as? Bool == true
+    }
+
     /// The names of the account's libraries (the server's views).
     func libraries() throws -> [String] {
         let views = try Self.call("GET", "\(base)/Users/\(user)/Views", client: client, token: token, body: nil)

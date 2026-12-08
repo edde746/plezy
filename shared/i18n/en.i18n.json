@@ -726,6 +726,7 @@
     "deleteShowConfirm": "Delete show",
     "deleteMovieConfirm": "Delete movie",
     "deleteAnyway": "Delete anyway",
+    "stillWorking": "Still working on the last action. Try again in a moment.",
     "confirmDeleteTarget": "Permanently delete ${title} from your server?",
     "deleteMultipleWarning": "This includes all episodes and their files.",
     "deleteEpisodeCountWarning": {

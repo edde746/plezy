@@ -39,10 +39,12 @@ final class OnboardingTests: PlezyUITestCase {
     }
 
     #if os(iOS)
-    /// Signed in through Plex's QR code as the account that owns the test Plex server (`--dev-plex <server url>`), an
-    /// episode row's menu on Maestro Show's page offers Edit..., which opens the episode's editor.
+    /// Signed in through Plex's QR code as the account that owns the test Plex server (`--dev-plex <server url>`; the
+    /// run's `PLEX_SERVER` when set), an episode row's menu on Maestro Show's page offers Edit..., which opens the
+    /// episode's editor.
     func testPlexEpisodeMenuEditOpensTheEditor() {
-        launchDev(arguments: ["--dev-entry", "boot", "--dev-plex", "http://192.168.0.15:32400"])
+        let plex = ProcessInfo.processInfo.environment["PLEZY_PLEX_SERVER"] ?? "http://192.168.0.15:32400"
+        launchDev(arguments: ["--dev-entry", "boot", "--dev-plex", plex])
         let qr = require("signin.qr", timeout: 60, "the sign-in's Show QR Code")
         if !waitUntil(20, { qr.isEnabled }) { fail("Show QR Code stays disabled") }
         activate("signin.qr", "Show QR Code")
