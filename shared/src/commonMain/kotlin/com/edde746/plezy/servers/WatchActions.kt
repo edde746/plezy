@@ -36,8 +36,9 @@ class WatchActions(
     /**
      * Marks [item] watched or unwatched, with its [copies]: the same title in another library or on another server,
      * which a Continue Watching row merged into one and so stands for. Every copy is marked before any event goes out,
-     * so a refetch the first event starts can't find a copy still unmarked; the trackers hear of the title once. A
-     * copy whose server has no client, or whose mark fails, stays as it is. [offline] overrides the app's offline state
+     * so a refetch the first event starts can't find a copy still unmarked; the trackers hear of the title once. Each
+     * mark shows before its server answers and goes again if that fails; a copy whose server has no client, or whose
+     * mark fails, stays as it is. [offline] overrides the app's offline state
      * (downloaded-content screens).
      */
     suspend fun setWatched(item: MediaItem, watched: Boolean, offline: Boolean? = null, copies: List<MediaItem> = emptyList()): WatchMarkOutcome {
@@ -52,21 +53,36 @@ class WatchActions(
         }
         if (serverId == null) return WatchMarkOutcome.SKIPPED
         val client = clients.client(serverId) ?: return WatchMarkOutcome.SKIPPED
-        mark(client, item, watched)
-        val marked = listOf(item to client) + others.mapNotNull { copy ->
-            val copyClient = ServerId.tryParse(copy.serverId)?.let(clients::client) ?: return@mapNotNull null
-            try {
-                mark(copyClient, copy, watched)
-                copy to copyClient
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, e) { "Marking the copy ${copy.globalKey} failed; it stays as it was" }
-                null
-            }
+        val targets = listOf(item to client) + others.mapNotNull { copy ->
+            ServerId.tryParse(copy.serverId)?.let(clients::client)?.let { copy to it }
         }
-        for ((copy, copyClient) in marked) {
-            notifier.notifyWatched(copy, isNowWatched = watched, cacheServerId = copyClient.cacheServerId, serverAcknowledged = true)
+        // The marks show at once; each server's answer settles its mark or takes it back.
+        val shown = targets.map { (copy, copyClient) -> notifier.notifyPendingWatched(copy, watched, copyClient.cacheServerId) }
+        val marked = BooleanArray(targets.size)
+        try {
+            mark(client, item, watched)
+            marked[0] = true
+            for (i in 1 until targets.size) {
+                val (copy, copyClient) = targets[i]
+                try {
+                    mark(copyClient, copy, watched)
+                    marked[i] = true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, e) { "Marking the copy ${copy.globalKey} failed; it stays as it was" }
+                }
+            }
+        } finally {
+            for ((i, target) in targets.withIndex()) {
+                val patchId = shown[i] ?: continue
+                val (copy, copyClient) = target
+                if (marked[i]) {
+                    notifier.notifyWatched(copy, isNowWatched = watched, cacheServerId = copyClient.cacheServerId, serverAcknowledged = true, patchId = patchId)
+                } else {
+                    notifier.revert(patchId)
+                }
+            }
         }
         scope.launch { trackers.mark(item, client, watched) }
         return WatchMarkOutcome.MARKED

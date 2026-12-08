@@ -13,6 +13,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -114,6 +116,71 @@ class WatchActionsTest {
         assertEquals(listOf("42"), client.watched)
         assertEquals(listOf("srv:42" to listOf("7"), "other:7" to listOf("7")), events)
         assertEquals(listOf("42" to true), trackers.marks)
+    }
+
+    @Test
+    fun aMarkShowsBeforeTheServerAnswersAndNothingElseHearsOfItYet() = runTest {
+        val actions = actions()
+        val store = WatchStateStore(notifier, backgroundScope)
+        val client = RecordingBackend("srv", BackendKind.PLEX)
+        val answer = CompletableDeferred<Unit>()
+        client.markWatchedHandler = { answer.await() }
+        clients.register(client)
+        val events = collectEvents()
+
+        val marking = async { actions.setWatched(movie, watched = true) }
+        runCurrent()
+
+        assertTrue(store.apply(movie).isWatched)
+        assertTrue(events.isEmpty())
+
+        answer.complete(Unit)
+        assertEquals(WatchMarkOutcome.MARKED, marking.await())
+        runCurrent()
+        assertTrue(events.single().serverAcknowledged)
+        assertTrue(store.apply(movie).isWatched)
+    }
+
+    @Test
+    fun aFailedMarkTakesItsMarkBackAndThrows() = runTest {
+        val actions = actions()
+        val store = WatchStateStore(notifier, backgroundScope)
+        val client = RecordingBackend("srv", BackendKind.PLEX)
+        val other = RecordingBackend("other", BackendKind.JELLYFIN)
+        val answer = CompletableDeferred<Unit>()
+        client.markWatchedHandler = { answer.await(); error("down") }
+        listOf(client, other).forEach(clients::register)
+        val copy = movie.copy(id = "7", serverId = "other")
+        val events = collectEvents()
+
+        val marking = async { runCatching { actions.setWatched(movie, watched = true, copies = listOf(copy)) } }
+        runCurrent()
+        assertTrue(store.apply(movie).isWatched)
+        assertTrue(store.apply(copy).isWatched)
+
+        answer.complete(Unit)
+        assertTrue(marking.await().isFailure)
+        runCurrent()
+        assertFalse(store.apply(movie).isWatched)
+        assertFalse(store.apply(copy).isWatched)
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun aFailedCopyTakesOnlyItsOwnMarkBack() = runTest {
+        val actions = actions()
+        val store = WatchStateStore(notifier, backgroundScope)
+        val client = RecordingBackend("srv", BackendKind.PLEX)
+        val broken = RecordingBackend("broken", BackendKind.EMBY)
+        broken.markWatchedHandler = { error("down") }
+        listOf(client, broken).forEach(clients::register)
+        val copy = movie.copy(id = "9", serverId = "broken")
+
+        assertEquals(WatchMarkOutcome.MARKED, actions.setWatched(movie, watched = true, copies = listOf(copy)))
+        runCurrent()
+
+        assertTrue(store.apply(movie).isWatched)
+        assertFalse(store.apply(copy).isWatched)
     }
 
     @Test

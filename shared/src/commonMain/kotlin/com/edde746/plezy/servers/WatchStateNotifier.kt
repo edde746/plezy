@@ -80,6 +80,16 @@ class WatchStateNotifier {
      */
     val promotions: SharedFlow<WatchPatchPromotion> = _promotions.asSharedFlow()
 
+    private val _pending = eventFlow<WatchStateEvent>()
+
+    /** Marks still owed to the server ([notifyPendingWatched]); the overlay alone collects them. */
+    val pending: SharedFlow<WatchStateEvent> = _pending.asSharedFlow()
+
+    private val _reverts = eventFlow<WatchPatchId>()
+
+    /** Marks whose write failed ([revert]). */
+    val reverts: SharedFlow<WatchPatchId> = _reverts.asSharedFlow()
+
     private val sequence = AtomicLong(0L)
 
     fun notify(event: WatchStateEvent) {
@@ -98,22 +108,48 @@ class WatchStateNotifier {
         serverAcknowledged: Boolean = false,
         patchId: WatchPatchId? = null,
     ): WatchPatchId? {
+        val event = watchedEvent(item, isNowWatched, cacheServerId, serverAcknowledged, patchId) ?: return null
+        notify(event)
+        return event.patchId
+    }
+
+    /**
+     * Shows a watched or unwatched mark the server has yet to take: only the overlay draws it ([pending]), so nothing
+     * that acts on [events] acts on a write that may fail. Settle the returned id with an acknowledged [notifyWatched]
+     * carrying it, or take the mark back with [revert].
+     */
+    fun notifyPendingWatched(item: MediaItem, isNowWatched: Boolean, cacheServerId: String? = null): WatchPatchId? {
+        val event = watchedEvent(item, isNowWatched, cacheServerId, serverAcknowledged = false, patchId = null) ?: return null
+        Log.d(TAG) { "pending ${event.changeType} ${event.globalKey}" }
+        _pending.tryEmit(event)
+        return event.patchId
+    }
+
+    /** The write behind [patchId] failed: its mark goes, unless a newer one replaced it. */
+    fun revert(patchId: WatchPatchId) {
+        Log.d(TAG) { "reverting $patchId" }
+        _reverts.tryEmit(patchId)
+    }
+
+    private fun watchedEvent(
+        item: MediaItem,
+        isNowWatched: Boolean,
+        cacheServerId: String?,
+        serverAcknowledged: Boolean,
+        patchId: WatchPatchId?,
+    ): WatchStateEvent? {
         val serverId = serverIdForEvent(item, TAG, "watched") ?: return null
-        val id = patchId ?: WatchPatchId.session(sequence.addAndFetch(1L))
-        notify(
-            WatchStateEvent(
-                itemId = item.id,
-                serverId = serverId,
-                changeType = if (isNowWatched) WatchStateChangeType.WATCHED else WatchStateChangeType.UNWATCHED,
-                parentChain = item.parentChain,
-                cacheServerId = cacheServerId,
-                isNowWatched = isNowWatched,
-                librarySectionId = item.libraryId,
-                serverAcknowledged = serverAcknowledged,
-                patchId = id,
-            ),
+        return WatchStateEvent(
+            itemId = item.id,
+            serverId = serverId,
+            changeType = if (isNowWatched) WatchStateChangeType.WATCHED else WatchStateChangeType.UNWATCHED,
+            parentChain = item.parentChain,
+            cacheServerId = cacheServerId,
+            isNowWatched = isNowWatched,
+            librarySectionId = item.libraryId,
+            serverAcknowledged = serverAcknowledged,
+            patchId = patchId ?: WatchPatchId.session(sequence.addAndFetch(1L)),
         )
-        return id
     }
 
     /**
