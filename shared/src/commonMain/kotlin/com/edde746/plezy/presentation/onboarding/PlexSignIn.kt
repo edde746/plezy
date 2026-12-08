@@ -18,7 +18,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -77,7 +76,6 @@ class PlexPinFlow(
     private val mutableState = MutableStateFlow(PlexPinUiState())
     private var service: PlexAuthService? = null
     private var attempt: Job? = null
-    private var retrying: Job? = null
 
     val state: StateFlow<PlexPinUiState> = mutableState.asStateFlow()
 
@@ -92,21 +90,12 @@ class PlexPinFlow(
 
     fun startQr() = start(useQr = true)
 
-    /** Starts again in the same mode, after 100 ms. */
-    fun retry() {
-        val useQr = mutableState.value.phase == PlexPinPhase.QR
-        attempt?.cancel()
-        retrying?.cancel()
-        retrying = scope.launch {
-            delay(100)
-            start(useQr)
-        }
-    }
+    /** Starts again in the same mode. */
+    fun retry() = start(useQr = mutableState.value.phase == PlexPinPhase.QR)
 
     /** Abandons the attempt and returns to the buttons. */
     fun cancel() {
         attempt?.cancel()
-        retrying?.cancel()
         mutableState.value = PlexPinUiState(ready = service != null)
     }
 

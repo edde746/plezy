@@ -221,7 +221,7 @@ class PlexPinFlowTest {
     }
 
     @Test
-    fun `retry starts a new PIN in the same mode`() = runTest {
+    fun `retry starts a new PIN in the same mode at once`() = runTest {
         var created = 0
         val (auth, _) = authWith { req ->
             if (req.url.encodedPath.endsWith("/pins")) jsonResponse("""{"id":${++created},"code":"c$created"}""", 201) else jsonResponse("{}")
@@ -231,7 +231,7 @@ class PlexPinFlowTest {
         flow.startQr()
         runCurrent()
         flow.retry()
-        advanceTimeBy(150)
+        runCurrent()
         assertEquals(2, created)
         assertEquals(PlexPinPhase.QR, flow.state.value.phase)
         assertEquals("c2", flow.state.value.code)
