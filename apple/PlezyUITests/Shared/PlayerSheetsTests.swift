@@ -233,6 +233,17 @@ final class PlayerSheetsTests: PlezyUITestCase {
     }
     #endif
 
+    /// The sleep timer's page in German (run with `LANGUAGE=de`): 60 minutes picked, the page shows the banner's time
+    /// left and its extension in German units.
+    func testSleepTimerBannerInGerman() throws {
+        try openPlayer()
+        pickOption(label: "Sleep-Timer", id: "player.option.sleepTimer", choice: "60 Minuten")
+        if !waitUntil(5, { self.state("sleep") != "none" }) { return fail("picking 60 Minuten starts no sleep timer: \(stateReading)") }
+        openOption(label: "Sleep-Timer", id: "player.option.sleepTimer")
+        shotOfMenu("sleep timer active de")
+        dismissMenu()
+    }
+
     /// The sleep timer (fast timers: a minute lasts 6 s): 5 minutes picked from the options' Sleep timer says so in a
     /// message and starts the timer; the page then shows the banner ("Playback will pause in …") with its extension,
     /// which adds to the time left; 5 minutes again, played on, ends in "Still watching?" over the video, whose Continue
