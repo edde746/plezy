@@ -11,6 +11,22 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import kotlinx.coroutines.launch
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.gestures.animateScrollBy
+import com.edde746.plezy.ui.theme.LocalPlezyDimens
+import com.edde746.plezy.ui.theme.LocalAppearance
+import com.edde746.plezy.ui.focus.focusReach
+import com.edde746.plezy.ui.components.PlezySheet
+import com.edde746.plezy.ui.components.overlayOpener
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -246,6 +262,44 @@ fun MusicActions(
 }
 
 /**
+ * The whole bio on TV, titled [title]: one focus stop in a sheet that Up and Down scroll by half its height (a remote
+ * can't scroll text with nothing in it to focus). Harness names `music.bio.sheet`, `music.bio.text`.
+ */
+@Composable
+private fun BioSheet(title: String, bio: String, onDismiss: () -> Unit) {
+    val scroll = rememberScrollState()
+    val text = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    PlezySheet(onDismiss = onDismiss, title = title, initialFocus = text, probe = "music.bio.sheet", contentTitle = true) {
+        Column(
+            Modifier
+                .weight(1f, fill = false)
+                .verticalScroll(scroll)
+                .padding(horizontal = 16.dp, vertical = LocalPlezyDimens.current.focusReach),
+        ) {
+            Text(
+                bio,
+                style = MaterialTheme.typography.bodyLarge.contentDirection(),
+                modifier = Modifier
+                    .focusRequester(text)
+                    .onKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                        val by = when {
+                            event.key == Key.DirectionDown && scroll.canScrollForward -> scroll.viewportSize / 2f
+                            event.key == Key.DirectionUp && scroll.canScrollBackward -> -scroll.viewportSize / 2f
+                            else -> return@onKeyEvent false
+                        }
+                        scope.launch { scroll.animateScrollBy(by) }
+                        true
+                    }
+                    .focusable()
+                    .layoutProbe("music.bio.text"),
+            )
+        }
+    }
+}
+
+/**
  * The album and artist header: below [MUSIC_HEADER_WIDE_FROM] the artwork ([compactArtwork] square) over centred
  * text and the actions; from it the artwork at 180 beside left-aligned text and the actions. Without artwork it shows
  * [placeholder], an artist's round.
@@ -294,17 +348,20 @@ fun MusicDetailHeader(
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = PlezyColors.TextMuted, textAlign = align)
                 }
                 header.bio?.let { bio ->
+                    // On TV the whole bio opens in a sheet: a page can't scroll through text taller than the screen.
+                    val tv = LocalAppearance.current.tv
                     var expanded by remember { mutableStateOf(false) }
                     Spacer(Modifier.height(12.dp))
                     Text(
                         bio,
                         style = MaterialTheme.typography.bodyMedium,
                         color = PlezyColors.TextMuted,
-                        maxLines = if (expanded) Int.MAX_VALUE else 3,
+                        maxLines = if (expanded && !tv) Int.MAX_VALUE else 3,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = align,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).combinedClickable { expanded = !expanded }.layoutProbe("music.header.bio"),
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).overlayOpener().combinedClickable { expanded = !expanded }.layoutProbe("music.header.bio"),
                     )
+                    if (tv && expanded) BioSheet(header.title, bio) { expanded = false }
                 }
             }
         }

@@ -457,47 +457,12 @@ struct DetailInfoSheet: View {
     let hero: DetailHeroUi
     let onClose: () -> Void
 
-    @State private var viewport: CGFloat = 0
-    @State private var content: CGFloat = 0
-    @State private var page = 0
-    @FocusState private var focused: Bool
     @Environment(\.dimens) private var dimens
 
     var body: some View {
-        let unit = dimens.unit
-        let step = max(viewport / 2, 1)
-        let lastPage = content > viewport ? Int(((content - viewport) / step).rounded(.up)) : 0
         SheetPage(id: "detail.infoSheet", title: hero.title, close: SheetAction(title: T.shared.common.close, id: "detail.infoSheet.close", action: onClose)) {
-            ScrollViewReader { reader in
-                ScrollView(.vertical) {
-                    ZStack(alignment: .topLeading) {
-                        // A mark every half page, for Up and Down to scroll to.
-                        ForEach(0...lastPage, id: \.self) { mark in
-                            Color.clear.frame(width: 1, height: 1).id(mark).padding(.top, CGFloat(mark) * step)
-                        }
-                        details(unit: unit)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { content = $0 }
-                    }
-                }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
-                #if !os(iOS)
-                .focusable()
-                .focused($focused)
-                .focusEffectDisabled()
-                .onMoveCommand { direction in
-                    let next = switch direction {
-                    case .up: max(page - 1, 0)
-                    case .down: min(page + 1, lastPage)
-                    default: page
-                    }
-                    guard next != page else { return }
-                    page = next
-                    withAnimation(.easeOut(duration: 0.15)) { reader.scrollTo(next, anchor: .top) }
-                }
-                #endif
-            }
+            PagedScroll { details(unit: dimens.unit) }
         }
-        .task { focused = true }
     }
 
     private func details(unit: CGFloat) -> some View {

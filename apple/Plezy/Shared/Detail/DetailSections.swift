@@ -562,13 +562,15 @@ struct DetailCastRow: View {
 
 /// The overview, three lines until More opens the rest (Less closes it again), in `color` (the muted text colour by
 /// default); More shows only where the text runs past three lines, its press reaching out of the layout to a 44 pt
-/// target on touch screens.
+/// target on touch screens. On Apple TV, whose focus can't scroll through text taller than the screen, More opens the
+/// whole text in a panel (`<id>.panel`) instead.
 struct DetailOverview: View {
     let text: String
     var id = "detail.overview"
     var color: Color?
 
     @State private var expanded = false
+    @State private var reading = false
     @State private var fullHeight: CGFloat = 0
     @State private var shownHeight: CGFloat = 0
 
@@ -590,7 +592,13 @@ struct DetailOverview: View {
                 }
                 .accessibilityIdentifier(id)
             if expanded || fullHeight > shownHeight + 1 {
-                Button { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } } label: {
+                Button {
+                    #if os(tvOS)
+                    reading = true
+                    #else
+                    withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() }
+                    #endif
+                } label: {
                     Text(expanded ? T.shared.discover.less : T.shared.discover.more)
                         .font(.subheadline.weight(.semibold))
                         #if os(iOS)
@@ -612,6 +620,24 @@ struct DetailOverview: View {
                 .accessibilityIdentifier("\(id).toggle")
             }
         }
+        #if os(tvOS)
+        .appSheet(isPresented: $reading, id: "\(id).panel", size: .panel) {
+            SheetPage(
+                id: "\(id).sheet",
+                title: T.shared.discover.overview,
+                close: SheetAction(title: T.shared.common.close, id: "\(id).sheet.close") { reading = false }
+            ) {
+                PagedScroll {
+                    Text(text)
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(EdgeInsets(top: 4, leading: 16, bottom: 24, trailing: 16))
+                        .accessibilityIdentifier("\(id).full")
+                }
+            }
+        }
+        #endif
     }
 
     #if os(iOS)
@@ -619,6 +645,69 @@ struct DetailOverview: View {
     private static let reach = CGSize(width: 8, height: 13)
     #endif
 }
+
+/// A scroll view of text with no controls in it, one focus stop on Apple TV and the Mac that Up and Down scroll by half
+/// its height (a remote can't scroll what has nothing to focus). It takes the focus as it appears. Before macOS 15 (no
+/// scroll position to set) a plain scroll view.
+struct PagedScroll<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        #if os(iOS)
+        ScrollView(.vertical) { content() }
+        #elseif os(macOS)
+        if #available(macOS 15, *) {
+            KeyPagedScroll(content: content)
+        } else {
+            ScrollView(.vertical) { content() }
+        }
+        #else
+        KeyPagedScroll(content: content)
+        #endif
+    }
+}
+
+#if !os(iOS)
+@available(macOS 15, *)
+private struct KeyPagedScroll<Content: View>: View {
+    let content: () -> Content
+
+    @State private var position = ScrollPosition()
+    @State private var metrics = Metrics()
+    @FocusState private var focused: Bool
+
+    private struct Metrics: Equatable {
+        var offset: CGFloat = 0
+        var viewport: CGFloat = 0
+        var height: CGFloat = 0
+    }
+
+    var body: some View {
+        ScrollView(.vertical) { content() }
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: Metrics.self) {
+                Metrics(offset: $0.contentOffset.y + $0.contentInsets.top, viewport: $0.containerSize.height, height: $0.contentSize.height)
+            } action: { _, now in
+                metrics = now
+            }
+            .focusable()
+            .focused($focused)
+            .focusEffectDisabled()
+            .onMoveCommand { direction in
+                let end = max(metrics.height - metrics.viewport, 0)
+                let step = metrics.viewport / 2
+                let next = switch direction {
+                case .up: max(metrics.offset - step, 0)
+                case .down: min(metrics.offset + step, end)
+                default: metrics.offset
+                }
+                guard abs(next - metrics.offset) > 0.5 else { return }
+                withAnimation(.easeOut(duration: 0.15)) { position.scrollTo(y: next) }
+            }
+            .task { focused = true }
+    }
+}
+#endif
 
 /// A section still loading: a spinner, centred.
 struct DetailSectionSpinner: View {
