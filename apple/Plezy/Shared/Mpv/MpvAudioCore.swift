@@ -25,7 +25,8 @@ final class AppleMpvAudioCore: MpvAudioCore, @unchecked Sendable {
     /// A new music player on this platform's audio outputs (the video engine's `ao`), passing AC-3 and E-AC-3 (and from
     /// 26 TrueHD and DTS-HD) through where the music session turns passthrough on.
     static func player() -> any AudioPlayer {
-        var options: [String: String] = [:]
+        // Mozilla's roots and those of the servers the app reached, as the video engine's (`trustedRootsFile`).
+        var options: [String: String] = ["tls-ca-file": TrustedRootsKt.trustedRootsFile()]
         if !MpvPlayerEngine.audioOutput.isEmpty { options["ao"] = MpvPlayerEngine.audioOutput }
         #if !os(macOS)
         // ao_audiounit (iOS's fallback, tvOS's PCM output) asks the session to mix with others unless this is set, and

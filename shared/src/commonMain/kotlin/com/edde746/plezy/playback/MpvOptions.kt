@@ -50,4 +50,8 @@ val COMMON_MPV_OPTIONS: Map<String, String> = linkedMapOf(
     "load-context-menu" to "no",
     // Nor scripts from a config directory (the Apple engine has one, for its subtitle font).
     "load-scripts" to "no",
+    // An HTTPS stream checks the server's certificate and name, which mpv 0.41 has FFmpeg skip unless this is set.
+    // FFmpeg's TLS (OpenSSL; GnuTLS on Linux) doesn't read the trust the app's HTTP client has, so each engine also sets
+    // `tls-ca-file` to the roots that client trusts (`trustedRootsFile`); a line of the user's mpv.conf wins over either.
+    "tls-verify" to "yes",
 )

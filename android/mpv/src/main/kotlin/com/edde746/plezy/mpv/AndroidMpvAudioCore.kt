@@ -14,6 +14,7 @@ import com.edde746.plezy.music.engine.ContentFds
 import com.edde746.plezy.music.engine.MpvAudioCore
 import com.edde746.plezy.music.engine.MpvAudioCoreListener
 import com.edde746.plezy.music.engine.MpvAudioPlayer
+import com.edde746.plezy.net.trustedRootsFile
 import com.edde746.plezy.playback.mpv.MpvLog
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -71,6 +72,8 @@ internal class AndroidMpvAudioCore(context: Context) : MpvAudioCore {
             try {
                 val p = MpvPlayer.create(appContext, callbacks) {
                     setLogLevel("warn")
+                    // The roots the app's HTTP client trusts (COMMON_MPV_OPTIONS' tls-verify); the options may override.
+                    setOption("tls-ca-file", trustedRootsFile(appContext.cacheDir).path)
                     for ((name, value) in options) setOption(name, value)
                 }
                 for (name in observed) p.observeProperty(name, PropertyFormat.String)

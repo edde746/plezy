@@ -173,7 +173,8 @@ class MpvAudioPlayerTest {
         "X-Plex-Device-Name" to "Eddé's Mac, work\\",
         "X-Plex-Token" to "secret",
     )
-    private val plexItems = plexHeaders.map { (k, v) -> "$k: $v" }
+    // What mpv gets: never the token, which the stream URL carries (MpvLoad.mpvHeaders).
+    private val plexItems = plexHeaders.filterKeys { it != "X-Plex-Token" }.map { (k, v) -> "$k: $v" }
     private val plex1 = "https://media.example.test/plex/library/parts/1/file.flac"
     private val plex2 = "https://media.example.test/plex/library/parts/2/file.flac"
     private val plex3 = "https://media.example.test/plex/library/parts/3/file.flac"
@@ -232,6 +233,17 @@ class MpvAudioPlayerTest {
         openFirst(AudioMedia(plex3, plexHeaders))
         player.setNext(AudioMedia(plex2, plexHeaders))
         assertEquals("yes", core.lastPrefetchWrite().second)
+    }
+
+    /** FFmpeg resends an entry's headers to every host a redirect leads to: the server's token is never one of them. */
+    @Test
+    fun noEntryCarriesTheServerTokenAsAHeader() = run {
+        openFirst(AudioMedia(plex1, plexHeaders))
+        player.setNext(AudioMedia(plex2, plexHeaders))
+
+        val loads = core.commands("loadfile")
+        assertEquals(2, loads.size)
+        assertTrue(loads.none { load -> load.any { "secret" in it } }, loads.toString())
     }
 
     @Test

@@ -1,9 +1,11 @@
 package com.edde746.plezy.mpv.core
 
+import com.edde746.plezy.data.DatabaseFactory
 import com.edde746.plezy.mpv.MpvNatives
 import com.edde746.plezy.mpv.ffi.MpvFfi
 import com.edde746.plezy.mpv.os.Posix
 import com.edde746.plezy.mpv.os.utf8
+import com.edde746.plezy.net.trustedRootsFile
 import com.edde746.plezy.playback.COMMON_MPV_OPTIONS
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
@@ -89,7 +91,8 @@ internal class MpvCore private constructor(val handle: MemorySegment) {
 
     companion object {
         /**
-         * Creates, configures and initializes a core: the options every engine sets ([COMMON_MPV_OPTIONS]), then
+         * Creates, configures and initializes a core: the options every engine sets ([COMMON_MPV_OPTIONS]) and the
+         * roots the app's HTTP client trusts as `tls-ca-file` ([trustedRootsFile], in the app's cache folder), then
          * [options], which win over them; then [setUp] on the initialized core. Throws with mpv's reason when a step
          * fails ([IllegalStateException], or what [setUp] throws), and destroys the core.
          */
@@ -100,7 +103,8 @@ internal class MpvCore private constructor(val handle: MemorySegment) {
             check(handle.address() != 0L) { "mpv_create failed" }
             val core = MpvCore(handle)
             try {
-                for ((k, v) in COMMON_MPV_OPTIONS + options) {
+                val roots = trustedRootsFile(DatabaseFactory.defaultDirectory().resolve("cache").toFile())
+                for ((k, v) in COMMON_MPV_OPTIONS + ("tls-ca-file" to roots.path) + options) {
                     val rc = core.setOption(k, v)
                     check(rc >= 0) { "mpv option $k=$v: ${errorString(rc)}" }
                 }

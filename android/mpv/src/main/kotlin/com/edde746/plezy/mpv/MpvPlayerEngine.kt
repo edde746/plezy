@@ -26,6 +26,7 @@ import com.edde746.plezy.data.settings.DeviceSettings
 import com.edde746.plezy.data.settings.DolbyVisionConversion
 import com.edde746.plezy.log.Log.Level as AppLogLevel
 import com.edde746.plezy.log.Redactor
+import com.edde746.plezy.net.trustedRootsFile
 import com.edde746.plezy.playback.ANDROID_LOUDNESS_NORMALIZATION_FILTER
 import com.edde746.plezy.playback.AudioChannels
 import com.edde746.plezy.playback.AudioState
@@ -1263,6 +1264,7 @@ class MpvPlayerEngine(
             val p = MpvPlayer.create(appContext, callbacks) {
                 // The options every engine sets first; Android's own and a test run's after them win.
                 for ((name, value) in COMMON_MPV_OPTIONS) setOption(name, value)
+                setOption("tls-ca-file", trustedRootsFile(appContext.cacheDir).path)
                 setOption("vo", VIDEO_OUTPUT)
                 setOption("gpu-context", "android")
                 setOption("opengl-es", "yes")

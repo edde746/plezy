@@ -2,6 +2,7 @@ package com.edde746.plezy.music.engine
 
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.playback.COMMON_MPV_OPTIONS
+import com.edde746.plezy.playback.mpv.MpvLoad
 import kotlin.concurrent.Volatile
 import kotlin.math.roundToLong
 import kotlin.time.Duration
@@ -460,18 +461,19 @@ class MpvAudioPlayer internal constructor(
         val OBSERVED: List<String> = listOf("time-pos", "duration", "pause", "paused-for-cache", "eof-reached", "playlist-pos")
 
         /**
-         * One entry's `loadfile` options: its HTTP headers as one list value (the options are a key/value list whose
-         * repeated key replaces the earlier pair), and where it starts. mpv's list splitter drops a backslash right
-         * before a `,` and keeps every other, so a comma in a value (`X-Plex-Device: Mac17,9`) goes as `\,`, and an
-         * item ending in `\` gets a trailing space (whitespace HTTP strips) so it can't escape the separator after it.
-         * The fixed-length quote (`%N%`) shields the list from the outer split. No headers clears the list: a bare
-         * empty value would be one empty item, a blank header line.
+         * One entry's `loadfile` options: its HTTP headers but the credential ones ([MpvLoad.mpvHeaders]) as one list
+         * value (the options are a key/value list whose repeated key replaces the earlier pair), and where it starts.
+         * mpv's list splitter drops a backslash right before a `,` and keeps every other, so a comma in a value
+         * (`X-Plex-Device: Mac17,9`) goes as `\,`, and an item ending in `\` gets a trailing space (whitespace HTTP
+         * strips) so it can't escape the separator after it. The fixed-length quote (`%N%`) shields the list from the
+         * outer split. No headers clears the list: a bare empty value would be one empty item, a blank header line.
          */
         internal fun entryOptions(media: AudioMedia): String {
-            val headers = if (media.headers.isEmpty()) {
+            val sent = MpvLoad.mpvHeaders(media.headers)
+            val headers = if (sent.isEmpty()) {
                 "http-header-fields-clr="
             } else {
-                val items = media.headers.map { (name, value) ->
+                val items = sent.map { (name, value) ->
                     val item = "$name: $value".replace(",", "\\,")
                     if (item.endsWith("\\")) "$item " else item
                 }
