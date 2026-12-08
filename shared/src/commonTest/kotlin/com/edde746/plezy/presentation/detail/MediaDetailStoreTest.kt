@@ -81,7 +81,7 @@ class MediaDetailStoreTest {
     private var communityRatings: ((MediaItem, com.edde746.plezy.backend.MediaBackend) -> Flow<List<MediaRatingSource>>)? = null
     private var scoringTrackers = false
     private var downloads: DetailDownloads? = null
-    private var previewTracks: (suspend (MediaItem, com.edde746.plezy.backend.MediaBackend) -> TrackStatusUi?)? = null
+    private var previewTracks: (suspend (MediaItem, com.edde746.plezy.backend.MediaBackend, Boolean) -> TrackStatusUi?)? = null
     private var savedVersion: (suspend (MediaItem) -> Int?)? = null
     private var currentQuality: (suspend () -> TranscodeQualityPreset)? = null
     private var offlineSource: OfflineDetailSource? = null
@@ -659,8 +659,8 @@ class MediaDetailStoreTest {
     fun `track status is probed at once and for a focused episode once it rests`() = runTest {
         scriptShow(watched = 1)
         val probed = mutableListOf<String>()
-        previewTracks = { item, _ ->
-            probed += item.id
+        previewTracks = { item, _, fetched ->
+            probed += "${item.id} $fetched"
             TrackStatusUi(listOf("1080p"), item.id, null, "Off", null)
         }
         val store = store("show", tv = true)
@@ -677,7 +677,7 @@ class MediaDetailStoreTest {
         assertEquals("s1e3", store.state.value.tracks?.audio)
         store.focusEpisode(null)
         assertEquals("s1e2", store.state.value.tracks?.audio)
-        assertEquals(listOf("s1e2", "s1e3"), probed)
+        assertEquals(listOf("s1e2 false", "s1e3 false"), probed)
     }
 
     @Test
@@ -697,7 +697,7 @@ class MediaDetailStoreTest {
     fun `the track status keeps its room until the probe answers`() = runTest {
         backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE), null) }
         val answer = CompletableDeferred<TrackStatusUi?>()
-        previewTracks = { _, _ -> answer.await() }
+        previewTracks = { _, _, _ -> answer.await() }
         val store = store("m")
         runCurrent()
         assertNull(store.state.value.tracks)
@@ -711,7 +711,7 @@ class MediaDetailStoreTest {
     @Test
     fun `a probe that finds nothing gives the track status room back to the facts quality`() = runTest {
         backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE) { copy(mediaVersions = listOf(MediaVersion("a", videoResolution = "1080"))) }, null) }
-        previewTracks = { _, _ -> null }
+        previewTracks = { _, _, _ -> null }
         val store = store("m")
         runCurrent()
         assertNull(store.state.value.tracks)
@@ -727,8 +727,8 @@ class MediaDetailStoreTest {
             ItemWithOnDeck(item("m", MediaKind.MOVIE) { copy(title = "Fetched") }, null)
         }
         val probed = mutableListOf<String?>()
-        previewTracks = { item, _ ->
-            probed += item.title
+        previewTracks = { item, _, fetched ->
+            probed += "${item.title} $fetched"
             TrackStatusUi(emptyList(), "English", null, "Off", null)
         }
         val store = store("m", seed = item("m", MediaKind.MOVIE) { copy(title = "From the card") })
@@ -743,8 +743,47 @@ class MediaDetailStoreTest {
         runCurrent()
         assertEquals("Fetched", store.state.value.hero?.title)
         assertTrue(store.state.value.actionsReady)
-        assertEquals(listOf<String?>("Fetched"), probed)
+        assertEquals(listOf<String?>("Fetched true"), probed)
         assertEquals("English", store.state.value.tracks?.audio)
+    }
+
+    @Test
+    fun `an item shown as it lands is probed once its fetch settles without asking for it again`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val movie = item("m", MediaKind.MOVIE)
+        backend.detail = { _, ready ->
+            ready?.invoke(movie)
+            gate.await()
+            ItemWithOnDeck(movie, null)
+        }
+        val probed = mutableListOf<Boolean>()
+        previewTracks = { _, _, fetched ->
+            probed += fetched
+            TrackStatusUi(emptyList(), "English", null, "Off", null)
+        }
+        val store = store("m")
+        runCurrent()
+        assertEquals("m", store.state.value.hero?.title)
+        assertTrue(store.state.value.tracksLoading)
+        assertEquals(emptyList(), probed)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(true), probed)
+        assertEquals("English", store.state.value.tracks?.audio)
+    }
+
+    @Test
+    fun `a seed shown after a failed fetch is probed with a fetch of its own`() = runTest {
+        backend.detail = { _, _ -> error("gone") }
+        val probed = mutableListOf<Boolean>()
+        previewTracks = { _, _, fetched ->
+            probed += fetched
+            null
+        }
+        val store = store("m", seed = item("m", MediaKind.MOVIE))
+        runCurrent()
+        assertEquals("m", store.state.value.hero?.title)
+        assertEquals(listOf(false), probed)
     }
 
     @Test
@@ -965,7 +1004,7 @@ class MediaDetailStoreTest {
     fun `the facts leave the quality to the track status while it is probed and once it shows`() = runTest {
         backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE) { copy(mediaVersions = listOf(MediaVersion("a", videoResolution = "1080"))) }, null) }
         val gate = CompletableDeferred<Unit>()
-        previewTracks = { item, _ ->
+        previewTracks = { item, _, _ ->
             gate.await()
             TrackStatusUi(listOf("1080p"), item.id, null, "Off", null)
         }

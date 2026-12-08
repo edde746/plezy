@@ -104,8 +104,11 @@ class DetailDeps(
     val downloads: DetailDownloads? = null,
     /** Plays a show or season shuffled through the play-queue launcher. */
     val shuffle: ((MediaItem) -> PlayQueueLaunch)? = null,
-    /** What Play's tracks will be ([TrackStatusUi]); null when it can't be known. */
-    val previewTracks: (suspend (MediaItem, MediaBackend) -> TrackStatusUi?)? = null,
+    /**
+     * What Play's tracks will be ([TrackStatusUi]); null when it can't be known. Its flag: the item is the detail's own,
+     * just fetched (its cache row written), which needn't be asked for again.
+     */
+    val previewTracks: (suspend (MediaItem, MediaBackend, Boolean) -> TrackStatusUi?)? = null,
     /** The index of the item's version its saved version choice names, null without one: the version Play plays. */
     val savedVersion: (suspend (MediaItem) -> Int?)? = null,
     /** The quality Play plays at (the default, or the cellular one on a metered network). */
@@ -1425,6 +1428,9 @@ class MediaDetailStore(
      */
     private fun scheduleTrackProbe(target: MediaItem?) {
         if (showingSeed) return
+        // The item shown as it lands waits for its fetch to settle, which writes the cache row the probe reads.
+        val own = target != null && target.globalKey == item?.globalKey && offlineSource == null
+        if (own && !fullyLoaded) return
         val key = target?.globalKey
         if (key == trackKey) return
         trackKey = key
@@ -1442,9 +1448,11 @@ class MediaDetailStore(
         val preview = deps.previewTracks ?: return
         val client = client ?: return
         val rest = target.id == focusedEpisodeId
+        // The fetched item is the server's whole record; a seed shown after a failed fetch is not.
+        val fetched = own && loadError == null
         trackProbe = scope.launch {
             if (rest) delay(TRACK_PROBE_DELAY)
-            val status = bestEffort("tracks") { withContext(deps.requests) { preview(target, client) } }
+            val status = bestEffort("tracks") { withContext(deps.requests) { preview(target, client, fetched) } }
             if (gone) return@launch
             trackCache[key!!] = status
             render()

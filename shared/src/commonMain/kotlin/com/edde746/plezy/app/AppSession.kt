@@ -1825,7 +1825,7 @@ class AppSession(
         scoringTrackers = { scoringTrackerConnected.value },
         downloads = downloads?.let { ControllerDetailDownloads(it.controller, it.detail) },
         shuffle = playQueues::launchShuffledShow,
-        previewTracks = { item, client -> previewDetailTracks(item, client, versionPreferences) },
+        previewTracks = { item, client, fetched -> previewDetailTracks(item, client, versionPreferences, fetched) },
         savedVersion = { item -> versionPreferences.saved(item)?.resolveIndex(item.mediaVersions.orEmpty()) },
         currentQuality = { playbacks.defaultQuality() },
         trackInvalidations = graph.data.deviceSettings.observe(AppSettings.mediaVersionPreferences).drop(1),
