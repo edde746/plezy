@@ -467,7 +467,9 @@ private class DesktopApp(
     private var app: AppSession? = null
 
     private val mediaControls: DesktopMediaControls? = when {
-        isWindows -> WindowsMediaControls({ (window as ComposeWindow).windowHandle }) { command -> test?.event("mediaCommand", mapOf("command" to command.toString())) }
+        isWindows -> WindowsMediaControls(boot.graph.http, { (window as ComposeWindow).windowHandle }) { command ->
+            test?.event("mediaCommand", mapOf("command" to command.toString()))
+        }
         isLinux -> LinuxMediaControls(raise = { window.toFront(); window.requestFocus() }) { command ->
             test?.event("mediaCommand", mapOf("command" to command.toString()))
         }

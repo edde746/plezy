@@ -1,6 +1,8 @@
 package com.edde746.plezy.desktop.windows
 
 import com.edde746.plezy.desktop.DesktopMediaControls
+import com.edde746.plezy.desktop.bind
+import com.edde746.plezy.desktop.int
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.presentation.player.MediaCommand
 import com.edde746.plezy.presentation.player.MediaCommandHandler
@@ -8,7 +10,27 @@ import com.edde746.plezy.presentation.player.MediaControlsHost
 import com.edde746.plezy.presentation.player.NowPlaying
 import com.edde746.plezy.presentation.player.NowPlayingKind
 import com.edde746.plezy.presentation.player.NowPlayingStatus
+import io.ktor.client.HttpClient
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.isSuccess
+import io.ktor.utils.io.readRemaining
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.io.readByteArray
+import java.lang.foreign.Arena
+import java.lang.foreign.FunctionDescriptor
 import java.lang.foreign.MemorySegment
+import java.lang.foreign.SymbolLookup
+import java.lang.foreign.ValueLayout.ADDRESS
+import java.lang.foreign.ValueLayout.JAVA_BYTE
+import java.lang.foreign.ValueLayout.JAVA_INT
+import java.lang.invoke.MethodHandle
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -21,19 +43,25 @@ import javax.swing.SwingUtilities
  *
  * Through FFM into the Windows Runtime ([WinRt]): `ISystemMediaTransportControlsInterop::GetForWindow` on the window's
  * HWND, the display updater (a video with title and subtitle, or a music track with title, artist and album, and a
- * thumbnail the system loads from the artwork URL), the playback status, the play and pause buttons (on while this
+ * thumbnail), the playback status, the play and pause buttons (on while this
  * device may control playback), the previous and next buttons (on as [NowPlaying] offers them; music's previous
  * always), the timeline and rate, and
  * the ButtonPressed (play, pause, stop, previous, next) and PlaybackPositionChangeRequested (seek) events. Every call
  * runs on one thread of the multithreaded apartment; the events arrive on the runtime's threads and reach the
  * playback's [MediaCommandHandler] on the AWT event thread (the main thread). [onCommand] sees each command as it
  * arrives (the test report). [close] releases everything.
+ *
+ * The artwork URL is never handed to the system: it carries the server's token. Its bytes are fetched here through the
+ * app's own client [http] (its certificate trust) and given to the system as a stream, so the thumbnail appears once it
+ * has loaded.
  */
 internal class WindowsMediaControls(
+    private val http: HttpClient,
     private val window: () -> Long,
     private val onCommand: (MediaCommand) -> Unit = {},
 ) : DesktopMediaControls {
     private val thread: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "smtc").apply { isDaemon = true } }
+    private val fetches = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     // The smtc thread's state.
     private var controls: MemorySegment? = null
@@ -44,6 +72,7 @@ internal class WindowsMediaControls(
     private var buttonToken = 0L
     private var positionToken = 0L
     private var shown: NowPlaying? = null
+    private var artwork: Job? = null
 
     /** The playback's handler while the controls are up; read on the event thread. */
     @Volatile private var commands: MediaCommandHandler? = null
@@ -97,6 +126,7 @@ internal class WindowsMediaControls(
 
     override fun close() {
         if (thread.isShutdown) return
+        fetches.cancel()
         thread.execute {
             try {
                 if (!failed) detach()
@@ -151,7 +181,7 @@ internal class WindowsMediaControls(
             before.album != next.album || before.artworkUrl != next.artworkUrl
         ) {
             if (music) showTrack(updater, next) else showVideo(updater, next)
-            setThumbnail(updater, next.artworkUrl)
+            if (before?.artworkUrl != next.artworkUrl) loadThumbnail(updater, next.artworkUrl)
             WinRt.invoke("Update", updater, 17)
         }
         if (before == null || before.status != next.status) WinRt.invoke("put_PlaybackStatus", smtc, 7, statusCode(next.status))
@@ -199,6 +229,7 @@ internal class WindowsMediaControls(
     }
 
     private fun hide(smtc: MemorySegment) {
+        artwork?.cancel()
         WinRt.invoke("put_PlaybackStatus", smtc, 7, STATUS_CLOSED)
         updater?.let {
             WinRt.invoke("ClearAll", it, 16)
@@ -208,25 +239,56 @@ internal class WindowsMediaControls(
         shown = null
     }
 
-    /** The system loads the image from [url] itself (`RandomAccessStreamReference.CreateFromUri`); null clears it. */
-    private fun setThumbnail(updater: MemorySegment, url: String?) {
-        if (url == null) {
-            WinRt.invoke("put_Thumbnail", updater, 11, MemorySegment.NULL)
-            return
+    /**
+     * Clears the thumbnail, then fetches [url]'s image for it (off this thread) and shows it once it has loaded. A newer
+     * artwork, or the end of the playback, drops a fetch still under way.
+     */
+    private fun loadThumbnail(updater: MemorySegment, url: String?) {
+        artwork?.cancel()
+        WinRt.invoke("put_Thumbnail", updater, 11, MemorySegment.NULL)
+        if (url == null) return
+        artwork = fetches.launch {
+            val image = try {
+                fetchThumbnail(http, url)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG) { "artwork didn't load: ${e.javaClass.simpleName}" }
+                null
+            } ?: return@launch
+            post {
+                if (shown?.artworkUrl != url) return@post
+                val current = this@WindowsMediaControls.updater ?: return@post
+                setThumbnail(current, image)
+                WinRt.invoke("Update", current, 17)
+            }
         }
-        val uriFactory = WinRt.activationFactory(URI_CLASS, IID_URI_FACTORY)
+    }
+
+    /**
+     * [image] as the thumbnail: a memory stream holding a copy of it (`SHCreateMemStream`) as a Windows Runtime stream
+     * (`CreateRandomAccessStreamOverStream`), referenced by `RandomAccessStreamReference.CreateFromStream`.
+     */
+    private fun setThumbnail(updater: MemorySegment, image: ByteArray) {
         val streams = WinRt.activationFactory(STREAM_REFERENCE_CLASS, IID_STREAM_REFERENCE_STATICS)
-        var uri: MemorySegment? = null
+        var memory: MemorySegment? = null
+        var stream: MemorySegment? = null
         var reference: MemorySegment? = null
         try {
-            uri = WinRt.withHString(url) { WinRt.invokeForObject("Uri.CreateUri", uriFactory, 6, it) }
-            reference = WinRt.invokeForObject("RandomAccessStreamReference.CreateFromUri", streams, 7, uri)
+            memory = Arena.ofConfined().use { a -> Shell.shCreateMemStream.invokeWithArguments(a.allocateFrom(JAVA_BYTE, *image), image.size) as MemorySegment }
+            check(memory.address() != 0L) { "SHCreateMemStream failed" }
+            stream = Arena.ofConfined().use { a ->
+                val out = a.allocate(ADDRESS)
+                WinRt.check("CreateRandomAccessStreamOverStream", Shell.createRandomAccessStreamOverStream.int(memory, BSOS_DEFAULT, IID_RANDOM_ACCESS_STREAM, out))
+                out.get(ADDRESS, 0)
+            }
+            reference = WinRt.invokeForObject("RandomAccessStreamReference.CreateFromStream", streams, 8, stream)
             WinRt.invoke("put_Thumbnail", updater, 11, reference)
         } finally {
             WinRt.release(reference)
-            WinRt.release(uri)
+            WinRt.release(stream)
+            WinRt.release(memory)
             WinRt.release(streams)
-            WinRt.release(uriFactory)
         }
     }
 
@@ -273,15 +335,14 @@ internal class WindowsMediaControls(
 
         private const val SMTC_CLASS = "Windows.Media.SystemMediaTransportControls"
         private const val TIMELINE_CLASS = "Windows.Media.SystemMediaTransportControlsTimelineProperties"
-        private const val URI_CLASS = "Windows.Foundation.Uri"
         private const val STREAM_REFERENCE_CLASS = "Windows.Storage.Streams.RandomAccessStreamReference"
 
         private val IID_INTEROP = WinRt.guid("ddb0472d-c911-4a1f-86d9-dc3d71a95f5a")
         private val IID_SMTC = WinRt.guid("99fa3ff4-1742-42a6-902e-087d41f965ec")
         private val IID_SMTC2 = WinRt.guid("ea98d2f6-7f3c-4af2-a586-72889808efb1")
         private val IID_TIMELINE = WinRt.guid("5125316a-c3a2-475b-8507-93534dc88f15")
-        private val IID_URI_FACTORY = WinRt.guid("44a9796f-723e-4fdf-a218-033e75b0c084")
         private val IID_STREAM_REFERENCE_STATICS = WinRt.guid("857309dc-3fbf-4e7d-986f-ef3b1a07a964")
+        private val IID_RANDOM_ACCESS_STREAM = WinRt.guid("905a0fe1-bc53-11df-8c49-001e4fc686da")
         private val IID_MUSIC_PROPERTIES2 = WinRt.guid("00368462-97d3-44b9-b00f-008afcefaf18")
 
         /** TypedEventHandler<SystemMediaTransportControls, …>'s instances for the two events. */
@@ -315,6 +376,9 @@ internal class WindowsMediaControls(
 
         private fun ticks(seconds: Double): Long = (seconds * TICKS_PER_SECOND).toLong()
 
+        /** BSOS_OPTIONS: the stream as it is. */
+        private const val BSOS_DEFAULT = 0
+
         /** Buffering shows as playing: it plays once it has the data, and the play/pause key then pauses (NowPlaying.playing). */
         private fun statusCode(status: NowPlayingStatus): Int = when (status) {
             NowPlayingStatus.STOPPED -> 2
@@ -322,4 +386,31 @@ internal class WindowsMediaControls(
             NowPlayingStatus.PAUSED -> 4
         }
     }
+
+    /** The shell's stream functions, bound on first use. */
+    private object Shell {
+        private val shlwapi = SymbolLookup.libraryLookup("shlwapi", Arena.global())
+        private val shcore = SymbolLookup.libraryLookup("shcore", Arena.global())
+
+        val shCreateMemStream: MethodHandle = shlwapi.bind("SHCreateMemStream", FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT))
+        val createRandomAccessStreamOverStream: MethodHandle =
+            shcore.bind("CreateRandomAccessStreamOverStream", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, ADDRESS))
+    }
 }
+
+/**
+ * [url]'s body through [http], or null for an answer other than 2xx, an empty one or one over [maxBytes]. Only the
+ * exception's type is logged by callers: the URL carries the server's token.
+ */
+internal suspend fun fetchThumbnail(http: HttpClient, url: String, maxBytes: Int = ARTWORK_MAX_BYTES): ByteArray? =
+    http.prepareGet(url).execute { response ->
+        if (!response.status.isSuccess()) {
+            Log.w("smtc") { "artwork didn't load: HTTP ${response.status.value}" }
+            return@execute null
+        }
+        val body = response.bodyAsChannel().readRemaining(maxBytes + 1L).readByteArray()
+        if (body.size > maxBytes) Log.w("smtc") { "artwork over $maxBytes bytes: dropped" }
+        body.takeIf { it.isNotEmpty() && it.size <= maxBytes }
+    }
+
+private const val ARTWORK_MAX_BYTES = 8 shl 20
