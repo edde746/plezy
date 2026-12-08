@@ -189,6 +189,7 @@
     "supportDeveloper": "Plezy-ni qoʻllab-quvvatlash",
     "supportDeveloperDescription": "Dasturchini Liberapay orqali qoʻllab-quvvatlang",
     "language": "Til",
+    "systemLanguage": "Tizim",
     "theme": "Mavzu",
     "appearance": "Tashqi koʻrinish",
     "videoPlayback": "Video ijrosi",
@@ -892,6 +893,8 @@
     "playbackFailedDetail": "Ijroni boshlab boʻlmadi: ${error}",
     "audioOutputFailed": "Audio chiqishi javob bermay qoldi. Televizor yoki resiverning audio ulanishini tekshiring; boshqa ilovalarda ham ovoz boʻlmasa, qurilmani qayta ishga tushiring.",
     "mediaUnavailable": "Bu kontent endi mavjud emas.",
+    "detailLoadFailed": "Bu elementni yuklab boʻlmadi: ${error}",
+    "detailIncomplete": "Bu elementning barcha tafsilotlarini yuklab boʻlmadi: ${error}",
     "errorLoadingFileInfo": "Fayl maʼlumotlarini yuklashda xatolik: ${error}",
     "errorLoadingSeries": "Serialni yuklashda xatolik",
     "musicNotSupported": "Musiqa ijrosi hali qoʻllab-quvvatlanmaydi",
@@ -1038,6 +1041,7 @@
     "connectionAs": "${displayName} sifatida",
     "makeDefault": "Standart qilish",
     "removeConnection": "Oʻchirish",
+    "removeConnectionFailed": "${connectionLabel} ni oʻchirib boʻlmadi. Qaytadan urinib koʻring.",
     "profileRenamed": "Profil nomi oʻzgartirildi.",
     "borrowAddTo": "${displayName} profiliga qoʻshish",
     "borrowExplain": "Boshqa profilning ulanishidan foydalanish. PIN bilan himoyalangan profillar PIN talab qiladi.",
@@ -1147,6 +1151,7 @@
     "noContentAvailable": "Kontent mavjud emas",
     "addMediaToLibraries": "Kutubxonalaringizga media qoʻshing",
     "continueWatching": "Tomoshani davom ettirish",
+    "serversFailed": "Bosh sahifani ${servers} dan yuklab boʻlmadi.",
     "continueWatchingIn": "${library} ichida tomoshani davom ettirish",
     "selectVersion": "Versiyani tanlash",
     "nextUp": "Navbatda",
@@ -1186,18 +1191,27 @@
     "searchUnavailable": "Qidiruv hech bir media serverga ulana olmadi.",
     "connectionTimeout": "${context} yuklanish vaqti tugadi",
     "connectionFailed": "Media serveriga ulanib boʻlmadi",
+    "noNetwork": "Tarmoq ulanishi yoʻq",
     "unableToLoad": "${context} yuklab boʻlmadi.",
-    "noClientAvailable": "Mavjud mijoz yoʻq",
+    "unableToLoadSignInExpired": "${context} ni yuklab boʻlmadi. Bu serverga kirish muddatingiz tugagan. Davom etish uchun qaytadan kiring.",
+    "unableToLoadAccessRefused": "${context} ni yuklab boʻlmadi. Server bu hisobga kirishni rad etdi.",
+    "noClientAvailable": "Server ulanmagan",
     "failedToSwitchProfile": "${displayName} profiliga oʻtib boʻlmadi",
+    "failedToSwitchProfileSignIn": "${displayName} profiliga oʻtib boʻlmadi. Plex hisobga kirishni rad etdi; Plex ga qaytadan kiring.",
+    "failedToLogOut": "Chiqib boʻlmadi. Qaytadan urinib koʻring.",
     "failedToDeleteProfile": "${displayName} profilini oʻchirib boʻlmadi",
     "failedToRate": "Reytingni yangilab boʻlmadi",
     "reasonTimedOut": "ulanish vaqti tugadi",
     "reasonUnreachable": "serverga ulanib boʻlmadi",
     "reasonRefused": "server soʻrovni rad etdi",
+    "reasonSignInExpired": "serverga kirish muddatingiz tugagan",
     "reasonNotFound": "element endi serverda yoʻq",
     "reasonServerError": "server xatolik haqida xabar berdi",
     "reasonCancelled": "soʻrov bekor qilindi",
-    "reasonUnexpected": "kutilmagan xatolik yuz berdi"
+    "reasonUnexpected": "kutilmagan xatolik yuz berdi",
+    "reasonNotSaved": "server oʻzgarishni saqlamadi",
+    "reasonNotConnected": "elementning serveri ulanmagan",
+    "reasonOffline": "bu qurilma oflayn"
   },
   "libraries": {
     "title": "Kutubxonalar",
@@ -1235,6 +1249,7 @@
     "ascending": "Oʻsish tartibida",
     "descending": "Kamayish tartibida",
     "filters": "Filtrlar",
+    "filtersLoadFailed": "Filtrlarni yuklab boʻlmadi",
     "moveUp": "Yuqoriga siljitish",
     "moveUpNamed": "${name} ni yuqoriga siljitish",
     "moveDown": "Pastga siljitish",
@@ -1339,7 +1354,9 @@
     "openSourceLicenses": "Ochiq kodli litsenziyalar",
     "versionLabel": "Versiya ${version}",
     "appDescription": "Qulay Plex, Jellyfin va Emby mijozi",
-    "viewLicensesDescription": "Uchinchi tomon kutubxonalarining litsenziyalarini koʻrish"
+    "viewLicensesDescription": "Uchinchi tomon kutubxonalarining litsenziyalarini koʻrish",
+    "privacyPolicy": "Maxfiylik siyosati",
+    "secretsInFile": "Kalitlar halqasi (Secret Service) topilmadi, shuning uchun kirish maʼlumotlari ${path} ichida shifrlanmagan holda saqlanadi va sizning nomingizdan ishlayotgan istalgan dastur ularni oʻqiy oladi"
   },
   "serverSelection": {
     "noServersFoundForAccount": "${username} (${email}) uchun serverlar topilmadi",
@@ -1417,6 +1434,7 @@
     "removedFromWatchlist": "Tomosha roʻyxatidan olib tashlandi",
     "watchlistUpdateFailed": "Tomosha roʻyxatini yangilab boʻlmadi",
     "watchlistNoMatch": "Bu elementni tomosha roʻyxatiga moslab boʻlmadi",
+    "watchlistLookupFailed": "Tomosha roʻyxatlaringizni tekshirib boʻlmadi. Ulanishni tekshirib, qaytadan urinib koʻring.",
     "notInLibrary": "Kutubxonangizda yoʻq",
     "inTheseLibraries": "Ushbu kutubxonalarda bor",
     "checkingLibrary": "Kutubxona tekshirilmoqda…",
@@ -1683,7 +1701,9 @@
     "removedFromCollection": "Toʻplamdan oʻchirildi",
     "removeFromCollectionFailed": "Toʻplamdan oʻchirib boʻlmadi",
     "removeFromCollectionError": "Oʻchirish xatoligi: ${error}",
-    "searchCollections": "Toʻplamlardan qidirish…"
+    "searchCollections": "Toʻplamlardan qidirish…",
+    "adding": "Toʻplamga qoʻshilmoqda…",
+    "creating": "Toʻplam yaratilmoqda…"
   },
   "playlists": {
     "title": "Ijro roʻyxatlari",
@@ -1711,7 +1731,9 @@
     "errorLoading": "Roʻyxatlarni yuklab boʻlmadi",
     "errorAdding": "Roʻyxatga qoʻshib boʻlmadi",
     "errorReordering": "Qayta tartiblab boʻlmadi",
-    "errorRemoving": "Roʻyxatdan oʻchirib boʻlmadi"
+    "errorRemoving": "Roʻyxatdan oʻchirib boʻlmadi",
+    "adding": "Pleylistga qoʻshilmoqda…",
+    "creating": "Pleylist yaratilmoqda…"
   },
   "music": {
     "goToAlbum": "Albomga oʻtish",
@@ -1745,6 +1767,7 @@
     "instantMixFailed": "Tezkor miksni yuklab boʻlmadi",
     "instantMixEmpty": "Tezkor miks hech qanday taronani qaytarmadi",
     "noAudioUrl": "${track} uchun audio URL mavjud emas",
+    "trackFailed": "Bu trekni ijro etib boʻlmadi",
     "discography": {
       "singlesAndEps": "Singllar va EP",
       "live": "Jonli",
@@ -1920,6 +1943,7 @@
     "deleteDownload": "Yuklamani oʻchirish",
     "retryDownload": "Yuklashni qaytadan urinish",
     "downloadQueued": "Yuklash navbatga qoʻyildi",
+    "alreadyQueueing": "Allaqachon yuklamalarga qoʻshilmoqda",
     "downloadResumed": "Yuklash davom ettirildi",
     "serverErrorBitrate": "Server xatoligi: fayl tezlik cheklovidan oshgan boʻlishi mumkin",
     "storageFull": "Boʻsh xotirani saqlash uchun yuklashlar toʻxtatildi. Joy boʻshating yoki boshqa yuklash joyini tanlang, soʻng qayta urinib koʻring.",
@@ -1952,6 +1976,10 @@
     "resumeAll": "Barchasini davom ettirish",
     "retryAll": "Barchasini qaytadan yuklash",
     "retryFailed": "Muvaffaqiyatsiz yuklamalarni qaytadan yuklash",
+    "serverUnreachableCount": {
+      "one": "${n} yuklama boshlanmadi: serveriga ulanib boʻlmadi",
+      "other": "${n} yuklama boshlanmadi: serverlariga ulanib boʻlmadi"
+    },
     "deleteAll": "Barchasini oʻchirish",
     "selectVersion": "Versiyani tanlash",
     "allEpisodes": "Barcha qismlar",
@@ -1992,6 +2020,21 @@
     "syncRuleNotAvailableForProfile": "Joriy profil uchun mavjud emas",
     "syncRuleUnknownServer": "Nomaʼlum server",
     "syncRuleListCreated": "Sinxronlash qoidasi yaratildi",
+    "syncRuleFailed": "Oxirgi sinxronlash muvaffaqiyatsiz tugadi: ${reason}",
+    "unsyncedWatchChanges": {
+      "one": "${n} koʻrish oʻzgarishi serverga yetib bormadi",
+      "other": "${n} koʻrish oʻzgarishi serverga yetib bormadi"
+    },
+    "unsyncedWatchChangesDescription": {
+      "one": "Server uni bir necha marta rad etdi. Qaytadan urinib koʻring yoki undan voz kechib, serverdagi koʻrish holatini saqlang.",
+      "other": "Server ularni bir necha marta rad etdi. Qaytadan urinib koʻring yoki ulardan voz kechib, serverdagi koʻrish holatini saqlang."
+    },
+    "discardUnsyncedWatchChanges": "Voz kechish",
+    "discardUnsyncedWatchChangesTitle": "Koʻrish oʻzgarishlaridan voz kechilsinmi?",
+    "discardUnsyncedWatchChangesConfirm": "Bu yerda belgilagan yoki koʻrgan narsalaringiz serverga yetib bormaydi va bu elementlar yana serverdagi koʻrish holatini koʻrsatadi.",
+    "unsyncedWatchChangesSynced": "Koʻrish oʻzgarishlari sinxronlandi",
+    "unsyncedWatchChangesFailed": "Koʻrish oʻzgarishlarini sinxronlab boʻlmadi: ${reason}",
+    "unsyncedWatchChangesDiscarded": "Koʻrish oʻzgarishlaridan voz kechildi",
     "backgroundWarning": {
       "bannerBlocked": "Ilovadan chiqqaningizda yuklamalar toʻxtaydi",
       "bannerDegraded": "Fondagi yuklamalar cheklangan boʻlishi mumkin",
@@ -2091,6 +2134,7 @@
     "errors": {
       "receiverUnreachable": "${name} ga ulanib boʻlmadi.",
       "pairingRefused": "${name} uzatishga ruxsat bermadi.",
+      "incompatible": "${name} qurilmasida Plezyning boshqa versiyasi bor. Uzatish uchun Plezyni ikkala qurilmada ham yangilang.",
       "serverUnreachable": "${name} serverga ulana olmadi.",
       "playbackFailed": "${name} buni ijro eta olmadi.",
       "ended": "${name} da ijro tugadi."
@@ -2238,7 +2282,8 @@
   "serverTasks": {
     "title": "Server vazifalari",
     "failedToLoad": "Vazifalarni yuklab boʻlmadi",
-    "noTasks": "Bajarilayotgan vazifalar yoʻq"
+    "noTasks": "Bajarilayotgan vazifalar yoʻq",
+    "cancelFailed": "Vazifani bekor qilib boʻlmadi"
   },
   "trakt": {
     "title": "Trakt",
@@ -2428,6 +2473,7 @@
   "player": {
     "nowPlaying": "Hozir ijro etilmoqda",
     "buffering": "Buferlanmoqda…",
+    "connectionLost": "Server bilan aloqa uzildi. Qayta urinilmoqda…",
     "position": "${position} / ${duration}",
     "timeline": "Ijro pozitsiyasi",
     "play": "Ijro etish",

@@ -189,6 +189,7 @@
     "supportDeveloper": "Plezy támogatása",
     "supportDeveloperDescription": "A fejlesztés támogatása Liberapay-en keresztül",
     "language": "Nyelv",
+    "systemLanguage": "Rendszer",
     "theme": "Téma",
     "appearance": "Megjelenés",
     "videoPlayback": "Videólejátszás",
@@ -892,6 +893,8 @@
     "playbackFailedDetail": "Nem sikerült elindítani a lejátszást: ${error}",
     "audioOutputFailed": "A hangkimenet nem válaszol. Ellenőrizd a TV vagy az erősítő hangcsatlakozását; ha más alkalmazásokban sincs hang, indítsd újra az eszközt.",
     "mediaUnavailable": "Ez a tartalom már nem érhető el.",
+    "detailLoadFailed": "Nem sikerült betölteni ezt az elemet: ${error}",
+    "detailIncomplete": "Nem sikerült betölteni az elem összes részletét: ${error}",
     "errorLoadingFileInfo": "Hiba a fájlinformációk betöltésekor: ${error}",
     "errorLoadingSeries": "Hiba a sorozat betöltésekor",
     "musicNotSupported": "A zenelejátszás még nem támogatott",
@@ -1038,6 +1041,7 @@
     "connectionAs": "mint ${displayName}",
     "makeDefault": "Beállítás alapértelmezettként",
     "removeConnection": "Eltávolítás",
+    "removeConnectionFailed": "Nem sikerült eltávolítani: ${connectionLabel}. Próbáld újra.",
     "profileRenamed": "Profil átnevezve.",
     "borrowAddTo": "Hozzáadás a következőhöz: ${displayName}",
     "borrowExplain": "Használd egy másik profil kapcsolatát. A PIN-kóddal védett profilokhoz PIN-kód szükséges.",
@@ -1147,6 +1151,7 @@
     "noContentAvailable": "Nincs elérhető tartalom",
     "addMediaToLibraries": "Adj hozzá médiát a könyvtáraidhoz",
     "continueWatching": "Folytatás",
+    "serversFailed": "Nem sikerült betölteni a Kezdőlapot innen: ${servers}.",
     "continueWatchingIn": "Folytatás itt: ${library}",
     "selectVersion": "Verzió kiválasztása",
     "nextUp": "Következik",
@@ -1186,18 +1191,27 @@
     "searchUnavailable": "A keresés egyetlen médiaszervert sem tudott elérni.",
     "connectionTimeout": "Hálózati időtúllépés a következő betöltésekor: ${context}",
     "connectionFailed": "Nem sikerült csatlakozni a médiaszerverhez",
+    "noNetwork": "Nincs hálózati kapcsolat",
     "unableToLoad": "Nem sikerült betölteni a következőt: ${context}. Próbáld újra.",
-    "noClientAvailable": "Nincs elérhető kliens",
+    "unableToLoadSignInExpired": "Nem sikerült betölteni: ${context}. A szerverre való bejelentkezésed lejárt. A folytatáshoz jelentkezz be újra.",
+    "unableToLoadAccessRefused": "Nem sikerült betölteni: ${context}. A szerver megtagadta a hozzáférést ehhez a fiókhoz.",
+    "noClientAvailable": "A szerver nincs csatlakoztatva",
     "failedToSwitchProfile": "Nem sikerült átváltani a következő profilra: ${displayName}",
+    "failedToSwitchProfileSignIn": "Nem sikerült átváltani erre: ${displayName}. A Plex elutasította a fiók bejelentkezését; jelentkezz be újra a Plexbe.",
+    "failedToLogOut": "Nem sikerült kijelentkezni. Próbáld újra.",
     "failedToDeleteProfile": "Nem sikerült törölni a következőt: ${displayName}",
     "failedToRate": "Nem sikerült frissíteni az értékelést",
     "reasonTimedOut": "időtúllépés történt a kapcsolatban",
     "reasonUnreachable": "a médiaszerver nem érhető el",
     "reasonRefused": "a médiaszerver elutasította a kérést",
+    "reasonSignInExpired": "a szerverre való bejelentkezésed lejárt",
     "reasonNotFound": "az elem már nem található a médiaszerveren",
     "reasonServerError": "a médiaszerver hibát jelzett",
     "reasonCancelled": "a kérés meg lett szakítva",
-    "reasonUnexpected": "váratlan hiba történt"
+    "reasonUnexpected": "váratlan hiba történt",
+    "reasonNotSaved": "a szerver nem mentette el a módosítást",
+    "reasonNotConnected": "az elem szervere nincs csatlakoztatva",
+    "reasonOffline": "ez az eszköz offline"
   },
   "libraries": {
     "title": "Könyvtárak",
@@ -1235,6 +1249,7 @@
     "ascending": "Növekvő",
     "descending": "Csökkenő",
     "filters": "Szűrők",
+    "filtersLoadFailed": "Nem sikerült betölteni a szűrőket",
     "moveUp": "Feljebb mozgatás",
     "moveUpNamed": "${name} feljebb mozgatása",
     "moveDown": "Lejjebb mozgatás",
@@ -1339,7 +1354,9 @@
     "openSourceLicenses": "Nyílt forráskódú licencek",
     "versionLabel": "Verzió: ${version}",
     "appDescription": "Gyönyörű kliens a Plexhez, a Jellyfinhez és az Embyhez",
-    "viewLicensesDescription": "Külső fejlesztésű programkönyvtárak licenceinek megtekintése"
+    "viewLicensesDescription": "Külső fejlesztésű programkönyvtárak licenceinek megtekintése",
+    "privacyPolicy": "Adatvédelmi irányelvek",
+    "secretsInFile": "Nem található kulcstartó (Secret Service), ezért a bejelentkezések titkosítatlanul tárolódnak itt: ${path}, ahol a felhasználódként futó bármely program elolvashatja őket"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Nem találhatók szerverek ehhez a fiókhoz: ${username} (${email})",
@@ -1417,6 +1434,7 @@
     "removedFromWatchlist": "Eltávolítva a figyelőlistáról",
     "watchlistUpdateFailed": "Nem sikerült a Néznivalók frissítése",
     "watchlistNoMatch": "Nem sikerült ezt az elemet figyelőlistához társítani",
+    "watchlistLookupFailed": "Nem sikerült ellenőrizni a Néznivalók listáit. Ellenőrizd a kapcsolatot, és próbáld újra.",
     "notInLibrary": "Nincs a könyvtáradban",
     "inTheseLibraries": "Ezekben a könyvtárakban",
     "checkingLibrary": "Könyvtár ellenőrzése…",
@@ -1683,7 +1701,9 @@
     "removedFromCollection": "Eltávolítva a gyűjteményből",
     "removeFromCollectionFailed": "Nem sikerült az eltávolítás a gyűjteményből",
     "removeFromCollectionError": "Hiba a gyűjteményből való eltávolításkor: ${error}",
-    "searchCollections": "Gyűjtemények keresése…"
+    "searchCollections": "Gyűjtemények keresése…",
+    "adding": "Hozzáadás a gyűjteményhez…",
+    "creating": "Gyűjtemény létrehozása…"
   },
   "playlists": {
     "title": "Lejátszási listák",
@@ -1711,7 +1731,9 @@
     "errorLoading": "Nem sikerült a lejátszási listák betöltése",
     "errorAdding": "Nem sikerült a lejátszási listához adni",
     "errorReordering": "Nem sikerült átrendezni a lejátszási lista elemét",
-    "errorRemoving": "Nem sikerült az eltávolítás a lejátszási listáról"
+    "errorRemoving": "Nem sikerült az eltávolítás a lejátszási listáról",
+    "adding": "Hozzáadás a lejátszási listához…",
+    "creating": "Lejátszási lista létrehozása…"
   },
   "music": {
     "goToAlbum": "Ugrás az albumhoz",
@@ -1745,6 +1767,7 @@
     "instantMixFailed": "Nem sikerült betölteni az azonnali mixet",
     "instantMixEmpty": "Az azonnali mix nem adott vissza zeneszámokat",
     "noAudioUrl": "Nem érhető el hang-URL ehhez: ${track}",
+    "trackFailed": "Nem sikerült lejátszani ezt a számot",
     "discography": {
       "singlesAndEps": "Kislemezek és EP-k",
       "live": "Élő",
@@ -1920,6 +1943,7 @@
     "deleteDownload": "Letöltés törlése",
     "retryDownload": "Letöltés újrapróbálása",
     "downloadQueued": "Letöltés sorba állítva",
+    "alreadyQueueing": "Már hozzáadás alatt áll a letöltésekhez",
     "downloadResumed": "Letöltés folytatva",
     "serverErrorBitrate": "Szerverhiba: a fájl meghaladhatja a távoli bitrátakorlátot",
     "storageFull": "A letöltések leálltak a szabad tárhely védelme érdekében. Szabadíts fel helyet, vagy válassz másik letöltési helyet, majd próbáld újra.",
@@ -1952,6 +1976,10 @@
     "resumeAll": "Összes folytatása",
     "retryAll": "Összes újrapróbálása",
     "retryFailed": "Sikertelen letöltések újrapróbálása",
+    "serverUnreachableCount": {
+      "one": "${n} letöltés nem indult el: a szervere nem érhető el",
+      "other": "${n} letöltés nem indult el: a szervereik nem érhetők el"
+    },
     "deleteAll": "Összes törlése",
     "selectVersion": "Verzió kiválasztása",
     "allEpisodes": "Minden epizód",
@@ -1992,6 +2020,21 @@
     "syncRuleNotAvailableForProfile": "Nem érhető el a jelenlegi profilhoz",
     "syncRuleUnknownServer": "Ismeretlen szerver",
     "syncRuleListCreated": "Szinkronizálási szabály létrehozva",
+    "syncRuleFailed": "Az utolsó szinkronizálás sikertelen: ${reason}",
+    "unsyncedWatchChanges": {
+      "one": "${n} megtekintési módosítás nem jutott el a szerverhez",
+      "other": "${n} megtekintési módosítás nem jutott el a szerverhez"
+    },
+    "unsyncedWatchChangesDescription": {
+      "one": "A szerver többször elutasította. Próbáld újra, vagy vesd el, és tartsd meg a szerver megtekintési állapotát.",
+      "other": "A szerver többször elutasította őket. Próbáld újra, vagy vesd el őket, és tartsd meg a szerver megtekintési állapotát."
+    },
+    "discardUnsyncedWatchChanges": "Elvetés",
+    "discardUnsyncedWatchChangesTitle": "Elveted a megtekintési módosításokat?",
+    "discardUnsyncedWatchChangesConfirm": "Amit itt megjelöltél vagy megnéztél, nem jut el a szerverhez, és ezek az elemek újra a szerver megtekintési állapotát mutatják.",
+    "unsyncedWatchChangesSynced": "Megtekintési módosítások szinkronizálva",
+    "unsyncedWatchChangesFailed": "Nem sikerült szinkronizálni a megtekintési módosításokat: ${reason}",
+    "unsyncedWatchChangesDiscarded": "Megtekintési módosítások elvetve",
     "backgroundWarning": {
       "bannerBlocked": "A letöltések leállnak, ha kilépsz az alkalmazásból",
       "bannerDegraded": "A háttérbeli letöltések korlátozottak lehetnek",
@@ -2091,6 +2134,7 @@
     "errors": {
       "receiverUnreachable": "Nem sikerült elérni ezt: ${name}.",
       "pairingRefused": "${name} nem engedélyezte az átküldést.",
+      "incompatible": "A(z) ${name} eszközön a Plezy másik verziója van. Az átküldéshez frissítsd a Plezyt mindkét eszközön.",
       "serverUnreachable": "${name} nem érte el a szervert.",
       "playbackFailed": "${name} nem tudta lejátszani ezt.",
       "ended": "A lejátszás ezen véget ért: ${name}."
@@ -2238,7 +2282,8 @@
   "serverTasks": {
     "title": "Szerverfeladatok",
     "failedToLoad": "Nem sikerült a feladatok betöltése",
-    "noTasks": "Nincsenek futó feladatok"
+    "noTasks": "Nincsenek futó feladatok",
+    "cancelFailed": "Nem sikerült megszakítani a feladatot"
   },
   "trakt": {
     "title": "Trakt",
@@ -2428,6 +2473,7 @@
   "player": {
     "nowPlaying": "Most játszik",
     "buffering": "Pufferelés…",
+    "connectionLost": "Megszakadt a kapcsolat a szerverrel. Újrapróbálkozás…",
     "position": "${position} / ${duration}",
     "timeline": "Lejátszási pozíció",
     "play": "Lejátszás",

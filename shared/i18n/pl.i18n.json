@@ -189,6 +189,7 @@
     "supportDeveloper": "Wesprzyj Plezy",
     "supportDeveloperDescription": "Wspomóż rozwój darowizną na Liberapay",
     "language": "Język",
+    "systemLanguage": "Systemowy",
     "theme": "Motyw",
     "appearance": "Wygląd",
     "videoPlayback": "Odtwarzanie wideo",
@@ -900,6 +901,8 @@
     "playbackFailedDetail": "Nie udało się rozpocząć odtwarzania: ${error}",
     "audioOutputFailed": "Wyjście audio przestało odpowiadać. Sprawdź połączenie audio telewizora lub amplitunera; jeśli inne aplikacje też nie mają dźwięku, uruchom urządzenie ponownie.",
     "mediaUnavailable": "Ta treść nie jest już dostępna.",
+    "detailLoadFailed": "Nie udało się wczytać tego elementu: ${error}",
+    "detailIncomplete": "Nie udało się wczytać wszystkich szczegółów tego elementu: ${error}",
     "errorLoadingFileInfo": "Błąd ładowania informacji o pliku: ${error}",
     "errorLoadingSeries": "Błąd ładowania serialu",
     "musicNotSupported": "Odtwarzanie muzyki nie jest jeszcze obsługiwane",
@@ -1046,6 +1049,7 @@
     "connectionAs": "jako ${displayName}",
     "makeDefault": "Ustaw jako domyślne",
     "removeConnection": "Usuń",
+    "removeConnectionFailed": "Nie udało się usunąć: ${connectionLabel}. Spróbuj ponownie.",
     "profileRenamed": "Zmieniono nazwę profilu.",
     "borrowAddTo": "Dodaj do ${displayName}",
     "borrowExplain": "Skorzystaj z połączenia innego profilu. Profile chronione PIN-em wymagają podania PIN-u.",
@@ -1155,6 +1159,7 @@
     "noContentAvailable": "Brak dostępnych treści",
     "addMediaToLibraries": "Dodaj multimedia do swoich bibliotek",
     "continueWatching": "Kontynuuj oglądanie",
+    "serversFailed": "Nie udało się wczytać ekranu Start z: ${servers}.",
     "continueWatchingIn": "Kontynuuj oglądanie w ${library}",
     "selectVersion": "Wybierz wersję",
     "nextUp": "Następny odcinek",
@@ -1196,18 +1201,27 @@
     "searchUnavailable": "Wyszukiwanie nie mogło połączyć się z żadnym serwerem multimediów.",
     "connectionTimeout": "Limit czasu połączenia przy ładowaniu ${context}",
     "connectionFailed": "Nie można połączyć się z serwerem multimediów",
+    "noNetwork": "Brak połączenia z siecią",
     "unableToLoad": "Nie udało się załadować ${context}. Spróbuj ponownie.",
-    "noClientAvailable": "Brak dostępnego klienta",
+    "unableToLoadSignInExpired": "Nie udało się wczytać: ${context}. Twoje logowanie do tego serwera wygasło. Zaloguj się ponownie, aby kontynuować.",
+    "unableToLoadAccessRefused": "Nie udało się wczytać: ${context}. Serwer odmówił dostępu temu kontu.",
+    "noClientAvailable": "Serwer nie jest połączony",
     "failedToSwitchProfile": "Nie udało się przełączyć na ${displayName}",
+    "failedToSwitchProfileSignIn": "Nie udało się przełączyć na ${displayName}. Plex odrzucił logowanie konta; zaloguj się ponownie do Plex.",
+    "failedToLogOut": "Nie udało się wylogować. Spróbuj ponownie.",
     "failedToDeleteProfile": "Nie udało się usunąć ${displayName}",
     "failedToRate": "Nie udało się zaktualizować oceny",
     "reasonTimedOut": "upłynął limit czasu połączenia",
     "reasonUnreachable": "nie można połączyć się z serwerem",
     "reasonRefused": "serwer odrzucił żądanie",
+    "reasonSignInExpired": "twoje logowanie do serwera wygasło",
     "reasonNotFound": "elementu nie ma już na serwerze",
     "reasonServerError": "serwer zgłosił błąd",
     "reasonCancelled": "żądanie zostało anulowane",
-    "reasonUnexpected": "wystąpił nieoczekiwany błąd"
+    "reasonUnexpected": "wystąpił nieoczekiwany błąd",
+    "reasonNotSaved": "serwer nie zapisał zmiany",
+    "reasonNotConnected": "serwer elementu nie jest połączony",
+    "reasonOffline": "to urządzenie jest offline"
   },
   "libraries": {
     "title": "Biblioteki",
@@ -1245,6 +1259,7 @@
     "ascending": "Rosnąco",
     "descending": "Malejąco",
     "filters": "Filtry",
+    "filtersLoadFailed": "Nie udało się wczytać filtrów",
     "moveUp": "Przenieś w górę",
     "moveUpNamed": "Przenieś ${name} w górę",
     "moveDown": "Przenieś w dół",
@@ -1349,7 +1364,9 @@
     "openSourceLicenses": "Licencje oprogramowania open source",
     "versionLabel": "Wersja ${version}",
     "appDescription": "Piękny klient Plex, Jellyfin i Emby",
-    "viewLicensesDescription": "Wyświetl licencje bibliotek innych firm"
+    "viewLicensesDescription": "Wyświetl licencje bibliotek innych firm",
+    "privacyPolicy": "Polityka prywatności",
+    "secretsInFile": "Nie znaleziono pęku kluczy (Secret Service), więc dane logowania są przechowywane bez szyfrowania w ${path}, gdzie może je odczytać każdy program uruchomiony na Twoim koncie"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Nie znaleziono serwerów dla ${username} (${email})",
@@ -1429,6 +1446,7 @@
     "removedFromWatchlist": "Usunięto z listy do obejrzenia",
     "watchlistUpdateFailed": "Nie udało się zaktualizować listy do obejrzenia",
     "watchlistNoMatch": "Nie udało się dopasować tej pozycji do listy do obejrzenia",
+    "watchlistLookupFailed": "Nie udało się sprawdzić list do obejrzenia. Sprawdź połączenie i spróbuj ponownie.",
     "notInLibrary": "Nie ma tego w Twojej bibliotece",
     "inTheseLibraries": "W tych bibliotekach",
     "checkingLibrary": "Sprawdzanie Twojej biblioteki…",
@@ -1703,7 +1721,9 @@
     "removedFromCollection": "Usunięto z kolekcji",
     "removeFromCollectionFailed": "Nie udało się usunąć z kolekcji",
     "removeFromCollectionError": "Błąd usuwania z kolekcji: ${error}",
-    "searchCollections": "Szukaj kolekcji…"
+    "searchCollections": "Szukaj kolekcji…",
+    "adding": "Dodawanie do kolekcji…",
+    "creating": "Tworzenie kolekcji…"
   },
   "playlists": {
     "title": "Playlisty",
@@ -1731,7 +1751,9 @@
     "errorLoading": "Nie udało się załadować playlist",
     "errorAdding": "Nie udało się dodać do playlisty",
     "errorReordering": "Nie udało się zmienić kolejności elementu playlisty",
-    "errorRemoving": "Nie udało się usunąć z playlisty"
+    "errorRemoving": "Nie udało się usunąć z playlisty",
+    "adding": "Dodawanie do playlisty…",
+    "creating": "Tworzenie playlisty…"
   },
   "music": {
     "goToAlbum": "Przejdź do albumu",
@@ -1767,6 +1789,7 @@
     "instantMixFailed": "Nie udało się wczytać miksu błyskawicznego",
     "instantMixEmpty": "Miks błyskawiczny nie zwrócił żadnych utworów",
     "noAudioUrl": "Brak dostępnego adresu URL audio dla utworu ${track}",
+    "trackFailed": "Nie udało się odtworzyć tego utworu",
     "discography": {
       "singlesAndEps": "Single i EP",
       "live": "Na żywo",
@@ -1944,6 +1967,7 @@
     "deleteDownload": "Usuń pobranie",
     "retryDownload": "Ponów pobieranie",
     "downloadQueued": "Pobranie w kolejce",
+    "alreadyQueueing": "Już trwa dodawanie do pobrań",
     "downloadResumed": "Pobieranie wznowione",
     "serverErrorBitrate": "Błąd serwera: plik może przekraczać zdalny limit bitrate",
     "storageFull": "Pobieranie zostało zatrzymane, aby chronić wolne miejsce. Zwolnij miejsce lub wybierz inną lokalizację pobierania, a następnie spróbuj ponownie.",
@@ -1976,6 +2000,12 @@
     "resumeAll": "Wznów wszystko",
     "retryAll": "Ponów wszystkie",
     "retryFailed": "Ponów nieudane pobrania",
+    "serverUnreachableCount": {
+      "one": "${n} pobranie nie rozpoczęło się: nie udało się połączyć z jego serwerem",
+      "few": "${n} pobrania nie rozpoczęły się: nie udało się połączyć z ich serwerami",
+      "many": "${n} pobrań nie rozpoczęło się: nie udało się połączyć z ich serwerami",
+      "other": "${n} pobrania nie rozpoczęło się: nie udało się połączyć z ich serwerami"
+    },
     "deleteAll": "Usuń wszystko",
     "selectVersion": "Wybierz wersję",
     "allEpisodes": "Wszystkie odcinki",
@@ -2016,6 +2046,25 @@
     "syncRuleNotAvailableForProfile": "Niedostępne dla bieżącego profilu",
     "syncRuleUnknownServer": "Nieznany serwer",
     "syncRuleListCreated": "Utworzono regułę synchronizacji",
+    "syncRuleFailed": "Ostatnia synchronizacja nie powiodła się: ${reason}",
+    "unsyncedWatchChanges": {
+      "one": "${n} zmiana stanu obejrzenia nie dotarła do serwera",
+      "few": "${n} zmiany stanu obejrzenia nie dotarły do serwera",
+      "many": "${n} zmian stanu obejrzenia nie dotarło do serwera",
+      "other": "${n} zmiany stanu obejrzenia nie dotarło do serwera"
+    },
+    "unsyncedWatchChangesDescription": {
+      "one": "Serwer odrzucił ją kilka razy. Spróbuj ponownie lub odrzuć ją i zachowaj stan obejrzenia z serwera.",
+      "few": "Serwer odrzucił je kilka razy. Spróbuj ponownie lub odrzuć je i zachowaj stan obejrzenia z serwera.",
+      "many": "Serwer odrzucił je kilka razy. Spróbuj ponownie lub odrzuć je i zachowaj stan obejrzenia z serwera.",
+      "other": "Serwer odrzucił je kilka razy. Spróbuj ponownie lub odrzuć je i zachowaj stan obejrzenia z serwera."
+    },
+    "discardUnsyncedWatchChanges": "Odrzuć",
+    "discardUnsyncedWatchChangesTitle": "Odrzucić zmiany stanu obejrzenia?",
+    "discardUnsyncedWatchChangesConfirm": "To, co tutaj oznaczono lub obejrzano, nie dotrze do serwera, a te elementy znów będą pokazywać stan obejrzenia z serwera.",
+    "unsyncedWatchChangesSynced": "Zmiany stanu obejrzenia zsynchronizowane",
+    "unsyncedWatchChangesFailed": "Nie udało się zsynchronizować zmian stanu obejrzenia: ${reason}",
+    "unsyncedWatchChangesDiscarded": "Zmiany stanu obejrzenia odrzucone",
     "backgroundWarning": {
       "bannerBlocked": "Po opuszczeniu aplikacji pobieranie zostanie zatrzymane",
       "bannerDegraded": "Pobieranie w tle może być ograniczone",
@@ -2115,6 +2164,7 @@
     "errors": {
       "receiverUnreachable": "Nie udało się połączyć z ${name}.",
       "pairingRefused": "Na ${name} nie zezwolono na przesyłanie.",
+      "incompatible": "Urządzenie ${name} ma inną wersję Plezy. Zaktualizuj Plezy na obu urządzeniach, aby przesyłać.",
       "serverUnreachable": "Na urządzeniu ${name} nie udało się połączyć z serwerem.",
       "playbackFailed": "Na urządzeniu ${name} nie udało się tego odtworzyć.",
       "ended": "Odtwarzanie na ${name} zakończyło się."
@@ -2262,7 +2312,8 @@
   "serverTasks": {
     "title": "Zadania serwera",
     "failedToLoad": "Nie udało się załadować zadań",
-    "noTasks": "Brak uruchomionych zadań"
+    "noTasks": "Brak uruchomionych zadań",
+    "cancelFailed": "Nie udało się anulować zadania"
   },
   "trakt": {
     "title": "Trakt",
@@ -2452,6 +2503,7 @@
   "player": {
     "nowPlaying": "Teraz odtwarzane",
     "buffering": "Buforowanie…",
+    "connectionLost": "Utracono połączenie z serwerem. Ponawianie…",
     "position": "${position} / ${duration}",
     "timeline": "Pozycja odtwarzania",
     "play": "Odtwórz",

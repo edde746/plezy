@@ -189,6 +189,7 @@
     "supportDeveloper": "Steun Plezy",
     "supportDeveloperDescription": "Doneer via Liberapay om de ontwikkeling te steunen",
     "language": "Taal",
+    "systemLanguage": "Systeem",
     "theme": "Thema",
     "appearance": "Uiterlijk",
     "videoPlayback": "Video afspelen",
@@ -892,6 +893,8 @@
     "playbackFailedDetail": "Het afspelen kon niet worden gestart: ${error}",
     "audioOutputFailed": "De audio-uitvoer reageert niet meer. Controleer de audioverbinding van de tv of receiver; als andere apps ook geen geluid hebben, start het apparaat dan opnieuw op.",
     "mediaUnavailable": "Deze inhoud is niet langer beschikbaar.",
+    "detailLoadFailed": "Dit item kon niet worden geladen: ${error}",
+    "detailIncomplete": "Niet alle details van dit item konden worden geladen: ${error}",
     "errorLoadingFileInfo": "Fout bij laden van bestandsinformatie: ${error}",
     "errorLoadingSeries": "Fout bij laden van serie",
     "musicNotSupported": "Muziek afspelen wordt nog niet ondersteund",
@@ -1038,6 +1041,7 @@
     "connectionAs": "als ${displayName}",
     "makeDefault": "Als standaard instellen",
     "removeConnection": "Verwijderen",
+    "removeConnectionFailed": "${connectionLabel} verwijderen mislukt. Probeer het opnieuw.",
     "profileRenamed": "Profiel hernoemd.",
     "borrowAddTo": "Toevoegen aan ${displayName}",
     "borrowExplain": "Leen de verbinding van een ander profiel. Voor profielen met pincodebeveiliging is een pincode vereist.",
@@ -1147,6 +1151,7 @@
     "noContentAvailable": "Geen inhoud beschikbaar",
     "addMediaToLibraries": "Voeg wat media toe aan je bibliotheken",
     "continueWatching": "Verder kijken",
+    "serversFailed": "Home kon niet worden geladen van ${servers}.",
     "continueWatchingIn": "Verder kijken in ${library}",
     "selectVersion": "Versie selecteren",
     "nextUp": "Volgende",
@@ -1186,18 +1191,27 @@
     "searchUnavailable": "Zoeken kon geen enkele mediaserver bereiken.",
     "connectionTimeout": "Time-out van verbinding tijdens het laden van ${context}",
     "connectionFailed": "Kan geen verbinding maken met mediaserver",
+    "noNetwork": "Geen netwerkverbinding",
     "unableToLoad": "Kan ${context} niet laden. Probeer het opnieuw.",
-    "noClientAvailable": "Geen client beschikbaar",
+    "unableToLoadSignInExpired": "${context} kon niet worden geladen. Je aanmelding bij deze server is verlopen. Meld je opnieuw aan om door te gaan.",
+    "unableToLoadAccessRefused": "${context} kon niet worden geladen. De server heeft de toegang voor dit account geweigerd.",
+    "noClientAvailable": "De server is niet verbonden",
     "failedToSwitchProfile": "Kon niet wisselen naar ${displayName}",
+    "failedToSwitchProfileSignIn": "Wisselen naar ${displayName} mislukt. Plex heeft de aanmelding van het account geweigerd; meld je opnieuw aan bij Plex.",
+    "failedToLogOut": "Uitloggen mislukt. Probeer het opnieuw.",
     "failedToDeleteProfile": "Kon ${displayName} niet verwijderen",
     "failedToRate": "Beoordeling kon niet worden bijgewerkt",
     "reasonTimedOut": "de verbinding is verlopen",
     "reasonUnreachable": "de server kon niet worden bereikt",
     "reasonRefused": "de server heeft het verzoek geweigerd",
+    "reasonSignInExpired": "je aanmelding bij de server is verlopen",
     "reasonNotFound": "het item staat niet meer op de server",
     "reasonServerError": "de server heeft een fout gemeld",
     "reasonCancelled": "het verzoek is geannuleerd",
-    "reasonUnexpected": "er is een onverwachte fout opgetreden"
+    "reasonUnexpected": "er is een onverwachte fout opgetreden",
+    "reasonNotSaved": "de server heeft de wijziging niet opgeslagen",
+    "reasonNotConnected": "de server van het item is niet verbonden",
+    "reasonOffline": "dit apparaat is offline"
   },
   "libraries": {
     "title": "Bibliotheken",
@@ -1235,6 +1249,7 @@
     "ascending": "Oplopend",
     "descending": "Aflopend",
     "filters": "Filters",
+    "filtersLoadFailed": "Filters konden niet worden geladen",
     "moveUp": "Omhoog verplaatsen",
     "moveUpNamed": "${name} omhoog verplaatsen",
     "moveDown": "Omlaag verplaatsen",
@@ -1339,7 +1354,9 @@
     "openSourceLicenses": "Opensourcelicenties",
     "versionLabel": "Versie ${version}",
     "appDescription": "Een mooie Plex-, Jellyfin- en Emby-client",
-    "viewLicensesDescription": "Licenties van bibliotheken van derden bekijken"
+    "viewLicensesDescription": "Licenties van bibliotheken van derden bekijken",
+    "privacyPolicy": "Privacybeleid",
+    "secretsInFile": "Er is geen sleutelhanger (Secret Service) gevonden, dus aanmeldingen worden onversleuteld bewaard in ${path}, waar elk programma dat als jou draait ze kan lezen"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Geen servers gevonden voor ${username} (${email})",
@@ -1417,6 +1434,7 @@
     "removedFromWatchlist": "Uit kijklijst verwijderd",
     "watchlistUpdateFailed": "Kon kijklijst niet bijwerken",
     "watchlistNoMatch": "Kon dit item niet aan een kijklijst koppelen",
+    "watchlistLookupFailed": "Je kijklijsten konden niet worden gecontroleerd. Controleer je verbinding en probeer het opnieuw.",
     "notInLibrary": "Niet in je bibliotheek",
     "inTheseLibraries": "In deze bibliotheken",
     "checkingLibrary": "Je bibliotheek controleren…",
@@ -1683,7 +1701,9 @@
     "removedFromCollection": "Uit collectie verwijderd",
     "removeFromCollectionFailed": "Verwijderen uit collectie mislukt",
     "removeFromCollectionError": "Fout bij verwijderen uit collectie: ${error}",
-    "searchCollections": "Collecties zoeken…"
+    "searchCollections": "Collecties zoeken…",
+    "adding": "Toevoegen aan collectie…",
+    "creating": "Collectie maken…"
   },
   "playlists": {
     "title": "Afspeellijsten",
@@ -1711,7 +1731,9 @@
     "errorLoading": "Afspeellijsten laden mislukt",
     "errorAdding": "Toevoegen aan afspeellijst mislukt",
     "errorReordering": "Afspeellijstitem herschikken mislukt",
-    "errorRemoving": "Verwijderen uit afspeellijst mislukt"
+    "errorRemoving": "Verwijderen uit afspeellijst mislukt",
+    "adding": "Toevoegen aan afspeellijst…",
+    "creating": "Afspeellijst maken…"
   },
   "music": {
     "goToAlbum": "Ga naar album",
@@ -1745,6 +1767,7 @@
     "instantMixFailed": "De instantmix kon niet worden geladen",
     "instantMixEmpty": "De instantmix leverde geen nummers op",
     "noAudioUrl": "Er is geen audio-URL beschikbaar voor ${track}",
+    "trackFailed": "Dit nummer kon niet worden afgespeeld",
     "discography": {
       "singlesAndEps": "Singles en EP's",
       "live": "Live",
@@ -1920,6 +1943,7 @@
     "deleteDownload": "Download verwijderen",
     "retryDownload": "Download opnieuw proberen",
     "downloadQueued": "Download in wachtrij",
+    "alreadyQueueing": "Wordt al aan downloads toegevoegd",
     "downloadResumed": "Download hervat",
     "serverErrorBitrate": "Serverfout: bestand overschrijdt mogelijk de externe bitrate-limiet",
     "storageFull": "Downloads zijn gestopt om de beschikbare opslagruimte te beschermen. Maak ruimte vrij of kies een andere downloadlocatie en probeer het opnieuw.",
@@ -1952,6 +1976,10 @@
     "resumeAll": "Alles hervatten",
     "retryAll": "Alles opnieuw proberen",
     "retryFailed": "Mislukte downloads opnieuw proberen",
+    "serverUnreachableCount": {
+      "one": "${n} download is niet gestart: de server ervan was onbereikbaar",
+      "other": "${n} downloads zijn niet gestart: hun server was onbereikbaar"
+    },
     "deleteAll": "Alles verwijderen",
     "selectVersion": "Versie selecteren",
     "allEpisodes": "Alle afleveringen",
@@ -1992,6 +2020,21 @@
     "syncRuleNotAvailableForProfile": "Niet beschikbaar voor huidig profiel",
     "syncRuleUnknownServer": "Onbekende server",
     "syncRuleListCreated": "Synchronisatieregel aangemaakt",
+    "syncRuleFailed": "Laatste synchronisatie mislukt: ${reason}",
+    "unsyncedWatchChanges": {
+      "one": "${n} kijkwijziging heeft de server niet bereikt",
+      "other": "${n} kijkwijzigingen hebben de server niet bereikt"
+    },
+    "unsyncedWatchChangesDescription": {
+      "one": "De server heeft de wijziging meerdere keren geweigerd. Probeer het opnieuw of negeer de wijziging en behoud de kijkstatus van de server.",
+      "other": "De server heeft ze meerdere keren geweigerd. Probeer het opnieuw of negeer ze en behoud de kijkstatus van de server."
+    },
+    "discardUnsyncedWatchChanges": "Negeren",
+    "discardUnsyncedWatchChangesTitle": "Kijkwijzigingen negeren?",
+    "discardUnsyncedWatchChangesConfirm": "Wat je hier hebt gemarkeerd of bekeken, bereikt de server niet, en die items tonen weer de kijkstatus van de server.",
+    "unsyncedWatchChangesSynced": "Kijkwijzigingen gesynchroniseerd",
+    "unsyncedWatchChangesFailed": "Kijkwijzigingen synchroniseren mislukt: ${reason}",
+    "unsyncedWatchChangesDiscarded": "Kijkwijzigingen genegeerd",
     "backgroundWarning": {
       "bannerBlocked": "Downloads stoppen zodra je de app verlaat",
       "bannerDegraded": "Downloads op de achtergrond kunnen beperkt zijn",
@@ -2091,6 +2134,7 @@
     "errors": {
       "receiverUnreachable": "Kon ${name} niet bereiken.",
       "pairingRefused": "${name} stond casten niet toe.",
+      "incompatible": "${name} heeft een andere versie van Plezy. Update Plezy op beide apparaten om te casten.",
       "serverUnreachable": "${name} kon de server niet bereiken.",
       "playbackFailed": "${name} kon dit niet afspelen.",
       "ended": "Afspelen op ${name} is gestopt."
@@ -2238,7 +2282,8 @@
   "serverTasks": {
     "title": "Servertaken",
     "failedToLoad": "Taken konden niet worden geladen",
-    "noTasks": "Geen actieve taken"
+    "noTasks": "Geen actieve taken",
+    "cancelFailed": "Taak annuleren mislukt"
   },
   "trakt": {
     "title": "Trakt",
@@ -2428,6 +2473,7 @@
   "player": {
     "nowPlaying": "Wordt afgespeeld",
     "buffering": "Bufferen…",
+    "connectionLost": "Verbinding met de server verbroken. Opnieuw proberen…",
     "position": "${position} / ${duration}",
     "timeline": "Afspeelpositie",
     "play": "Afspelen",

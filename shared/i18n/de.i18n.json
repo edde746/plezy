@@ -189,6 +189,7 @@
     "supportDeveloper": "Plezy unterstützen",
     "supportDeveloperDescription": "Per Liberapay spenden, um die Entwicklung zu fördern",
     "language": "Sprache",
+    "systemLanguage": "System",
     "theme": "Design",
     "appearance": "Darstellung",
     "videoPlayback": "Videowiedergabe",
@@ -892,6 +893,8 @@
     "playbackFailedDetail": "Die Wiedergabe konnte nicht gestartet werden: ${error}",
     "audioOutputFailed": "Die Audioausgabe reagiert nicht mehr. Prüfe die Audioverbindung des Fernsehers oder Receivers; wenn auch andere Apps keinen Ton haben, starte das Gerät neu.",
     "mediaUnavailable": "Dieser Inhalt ist nicht mehr verfügbar.",
+    "detailLoadFailed": "Dieses Element konnte nicht geladen werden: ${error}",
+    "detailIncomplete": "Nicht alle Details dieses Elements konnten geladen werden: ${error}",
     "errorLoadingFileInfo": "Fehler beim Laden der Dateiinfo: ${error}",
     "errorLoadingSeries": "Fehler beim Laden der Serie",
     "musicNotSupported": "Musikwiedergabe wird noch nicht unterstützt",
@@ -1038,6 +1041,7 @@
     "connectionAs": "als ${displayName}",
     "makeDefault": "Als Standard festlegen",
     "removeConnection": "Entfernen",
+    "removeConnectionFailed": "${connectionLabel} konnte nicht entfernt werden. Versuche es erneut.",
     "profileRenamed": "Profil umbenannt.",
     "borrowAddTo": "Zu ${displayName} hinzufügen",
     "borrowExplain": "Verbindung eines anderen Profils übernehmen. PIN-geschützte Profile erfordern eine PIN.",
@@ -1147,6 +1151,7 @@
     "noContentAvailable": "Kein Inhalt verfügbar",
     "addMediaToLibraries": "Medien zur Mediathek hinzufügen",
     "continueWatching": "Weiterschauen",
+    "serversFailed": "Start konnte nicht von ${servers} geladen werden.",
     "continueWatchingIn": "Weiterschauen in ${library}",
     "selectVersion": "Version auswählen",
     "nextUp": "Als Nächstes",
@@ -1186,18 +1191,27 @@
     "searchUnavailable": "Die Suche konnte keinen Medienserver erreichen.",
     "connectionTimeout": "Zeitüberschreitung beim Laden von ${context}",
     "connectionFailed": "Keine Verbindung zum Medienserver möglich",
+    "noNetwork": "Keine Netzwerkverbindung",
     "unableToLoad": "${context} konnte nicht geladen werden. Bitte erneut versuchen.",
-    "noClientAvailable": "Kein Client verfügbar",
+    "unableToLoadSignInExpired": "${context} konnte nicht geladen werden. Deine Anmeldung bei diesem Server ist abgelaufen. Melde dich erneut an, um fortzufahren.",
+    "unableToLoadAccessRefused": "${context} konnte nicht geladen werden. Der Server hat den Zugriff für dieses Konto verweigert.",
+    "noClientAvailable": "Der Server ist nicht verbunden",
     "failedToSwitchProfile": "Profilwechsel zu ${displayName} fehlgeschlagen",
+    "failedToSwitchProfileSignIn": "Wechsel zu ${displayName} fehlgeschlagen. Plex hat die Anmeldung des Kontos abgelehnt; melde dich erneut bei Plex an.",
+    "failedToLogOut": "Abmelden fehlgeschlagen. Versuche es erneut.",
     "failedToDeleteProfile": "Löschen von ${displayName} fehlgeschlagen",
     "failedToRate": "Bewertung konnte nicht aktualisiert werden",
     "reasonTimedOut": "Zeitüberschreitung bei der Verbindung",
     "reasonUnreachable": "der Medienserver konnte nicht erreicht werden",
     "reasonRefused": "der Medienserver hat die Anfrage abgelehnt",
+    "reasonSignInExpired": "deine Anmeldung beim Server ist abgelaufen",
     "reasonNotFound": "das Element befindet sich nicht mehr auf dem Medienserver",
     "reasonServerError": "der Medienserver hat einen Fehler gemeldet",
     "reasonCancelled": "die Anfrage wurde abgebrochen",
-    "reasonUnexpected": "ein unerwarteter Fehler ist aufgetreten"
+    "reasonUnexpected": "ein unerwarteter Fehler ist aufgetreten",
+    "reasonNotSaved": "der Server hat die Änderung nicht gespeichert",
+    "reasonNotConnected": "der Server des Elements ist nicht verbunden",
+    "reasonOffline": "dieses Gerät ist offline"
   },
   "libraries": {
     "title": "Mediatheken",
@@ -1235,6 +1249,7 @@
     "ascending": "Aufsteigend",
     "descending": "Absteigend",
     "filters": "Filter",
+    "filtersLoadFailed": "Filter konnten nicht geladen werden",
     "moveUp": "Nach oben verschieben",
     "moveUpNamed": "${name} nach oben verschieben",
     "moveDown": "Nach unten verschieben",
@@ -1339,7 +1354,9 @@
     "openSourceLicenses": "Open-Source-Lizenzen",
     "versionLabel": "Version ${version}",
     "appDescription": "Ein schöner Plex-, Jellyfin- und Emby-Client",
-    "viewLicensesDescription": "Lizenzen von Drittanbieter-Bibliotheken anzeigen"
+    "viewLicensesDescription": "Lizenzen von Drittanbieter-Bibliotheken anzeigen",
+    "privacyPolicy": "Datenschutzerklärung",
+    "secretsInFile": "Es wurde kein Schlüsselbund (Secret Service) gefunden, daher werden Anmeldungen unverschlüsselt in ${path} gespeichert, wo jedes Programm, das unter deinem Benutzerkonto läuft, sie lesen kann"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Keine Server gefunden für ${username} (${email})",
@@ -1417,6 +1434,7 @@
     "removedFromWatchlist": "Von der Watchlist entfernt",
     "watchlistUpdateFailed": "Merkliste konnte nicht aktualisiert werden",
     "watchlistNoMatch": "Dieser Eintrag konnte keiner Watchlist zugeordnet werden",
+    "watchlistLookupFailed": "Deine Merklisten konnten nicht geprüft werden. Prüfe deine Verbindung und versuche es erneut.",
     "notInLibrary": "Nicht in deiner Mediathek",
     "inTheseLibraries": "In diesen Mediatheken",
     "checkingLibrary": "Deine Mediathek wird überprüft …",
@@ -1683,7 +1701,9 @@
     "removedFromCollection": "Aus Sammlung entfernt",
     "removeFromCollectionFailed": "Entfernen aus Sammlung fehlgeschlagen",
     "removeFromCollectionError": "Fehler beim Entfernen aus der Sammlung: ${error}",
-    "searchCollections": "Sammlungen durchsuchen…"
+    "searchCollections": "Sammlungen durchsuchen…",
+    "adding": "Wird zur Sammlung hinzugefügt …",
+    "creating": "Sammlung wird erstellt …"
   },
   "playlists": {
     "title": "Wiedergabelisten",
@@ -1711,7 +1731,9 @@
     "errorLoading": "Wiedergabelisten konnten nicht geladen werden",
     "errorAdding": "Konnte nicht zur Wiedergabeliste hinzugefügt werden",
     "errorReordering": "Element der Wiedergabeliste konnte nicht neu geordnet werden",
-    "errorRemoving": "Konnte nicht aus der Wiedergabeliste entfernt werden"
+    "errorRemoving": "Konnte nicht aus der Wiedergabeliste entfernt werden",
+    "adding": "Wird zur Wiedergabeliste hinzugefügt …",
+    "creating": "Wiedergabeliste wird erstellt …"
   },
   "music": {
     "goToAlbum": "Zum Album",
@@ -1745,6 +1767,7 @@
     "instantMixFailed": "Instant-Mix konnte nicht geladen werden",
     "instantMixEmpty": "Der Instant-Mix enthält keine Titel",
     "noAudioUrl": "Für ${track} ist keine Audio-URL verfügbar",
+    "trackFailed": "Dieser Titel konnte nicht abgespielt werden",
     "discography": {
       "singlesAndEps": "Singles & EPs",
       "live": "Live",
@@ -1920,6 +1943,7 @@
     "deleteDownload": "Download löschen",
     "retryDownload": "Download wiederholen",
     "downloadQueued": "Download in Warteschlange",
+    "alreadyQueueing": "Wird bereits zu den Downloads hinzugefügt",
     "downloadResumed": "Download fortgesetzt",
     "serverErrorBitrate": "Serverfehler: Datei überschreitet möglicherweise das Remote-Bitrate-Limit",
     "storageFull": "Die Downloads wurden angehalten, um den freien Speicherplatz zu schützen. Gib Speicherplatz frei oder wähle einen anderen Download-Speicherort und versuche es erneut.",
@@ -1952,6 +1976,10 @@
     "resumeAll": "Alle fortsetzen",
     "retryAll": "Alle wiederholen",
     "retryFailed": "Fehlgeschlagene Downloads wiederholen",
+    "serverUnreachableCount": {
+      "one": "${n} Download wurde nicht gestartet: Der zugehörige Server war nicht erreichbar",
+      "other": "${n} Downloads wurden nicht gestartet: Die zugehörigen Server waren nicht erreichbar"
+    },
     "deleteAll": "Alle löschen",
     "selectVersion": "Version auswählen",
     "allEpisodes": "Alle Episoden",
@@ -1992,6 +2020,21 @@
     "syncRuleNotAvailableForProfile": "Für das aktuelle Profil nicht verfügbar",
     "syncRuleUnknownServer": "Unbekannter Server",
     "syncRuleListCreated": "Synchronisierungsregel erstellt",
+    "syncRuleFailed": "Letzte Synchronisierung fehlgeschlagen: ${reason}",
+    "unsyncedWatchChanges": {
+      "one": "${n} Gesehen-Änderung hat den Server nicht erreicht",
+      "other": "${n} Gesehen-Änderungen haben den Server nicht erreicht"
+    },
+    "unsyncedWatchChangesDescription": {
+      "one": "Der Server hat sie mehrfach abgelehnt. Versuche es erneut oder verwirf sie und behalte den Gesehen-Status des Servers.",
+      "other": "Der Server hat sie mehrfach abgelehnt. Versuche es erneut oder verwirf sie und behalte den Gesehen-Status des Servers."
+    },
+    "discardUnsyncedWatchChanges": "Verwerfen",
+    "discardUnsyncedWatchChangesTitle": "Gesehen-Änderungen verwerfen?",
+    "discardUnsyncedWatchChangesConfirm": "Was du hier markiert oder angesehen hast, erreicht den Server nicht, und diese Elemente zeigen wieder den Gesehen-Status des Servers.",
+    "unsyncedWatchChangesSynced": "Gesehen-Änderungen synchronisiert",
+    "unsyncedWatchChangesFailed": "Gesehen-Änderungen konnten nicht synchronisiert werden: ${reason}",
+    "unsyncedWatchChangesDiscarded": "Gesehen-Änderungen verworfen",
     "backgroundWarning": {
       "bannerBlocked": "Downloads werden gestoppt, wenn du die App verlässt",
       "bannerDegraded": "Downloads im Hintergrund sind möglicherweise eingeschränkt",
@@ -2091,6 +2134,7 @@
     "errors": {
       "receiverUnreachable": "${name} konnte nicht erreicht werden.",
       "pairingRefused": "${name} hat die Übertragung nicht erlaubt.",
+      "incompatible": "${name} hat eine andere Version von Plezy. Aktualisiere Plezy auf beiden Geräten, um zu übertragen.",
       "serverUnreachable": "${name} konnte den Server nicht erreichen.",
       "playbackFailed": "${name} konnte dies nicht abspielen.",
       "ended": "Die Wiedergabe auf ${name} wurde beendet."
@@ -2238,7 +2282,8 @@
   "serverTasks": {
     "title": "Serveraufgaben",
     "failedToLoad": "Aufgaben konnten nicht geladen werden",
-    "noTasks": "Keine laufenden Aufgaben"
+    "noTasks": "Keine laufenden Aufgaben",
+    "cancelFailed": "Aufgabe konnte nicht abgebrochen werden"
   },
   "trakt": {
     "title": "Trakt",
@@ -2428,6 +2473,7 @@
   "player": {
     "nowPlaying": "Läuft gerade",
     "buffering": "Wird gepuffert …",
+    "connectionLost": "Verbindung zum Server verloren. Neuer Versuch …",
     "position": "${position} / ${duration}",
     "timeline": "Wiedergabeposition",
     "play": "Abspielen",

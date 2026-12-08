@@ -189,6 +189,7 @@
     "supportDeveloper": "Подкрепи Plezy",
     "supportDeveloperDescription": "Дарение чрез Liberapay за финансиране на разработката",
     "language": "Език",
+    "systemLanguage": "Системен",
     "theme": "Тема",
     "appearance": "Изглед",
     "videoPlayback": "Възпроизвеждане на видео",
@@ -892,6 +893,8 @@
     "playbackFailedDetail": "Възпроизвеждането не можа да бъде стартирано: ${error}",
     "audioOutputFailed": "Аудио изходът спря да отговаря. Проверете аудио връзката на телевизора или приемника; ако и други приложения нямат звук, рестартирайте устройството.",
     "mediaUnavailable": "Това съдържание вече не е налично.",
+    "detailLoadFailed": "Този елемент не можа да се зареди: ${error}",
+    "detailIncomplete": "Не всички подробности за този елемент можаха да се заредят: ${error}",
     "errorLoadingFileInfo": "Грешка при зареждане на информация за файла: ${error}",
     "errorLoadingSeries": "Грешка при зареждане на сериала",
     "musicNotSupported": "Възпроизвеждането на музика все още не се поддържа",
@@ -1038,6 +1041,7 @@
     "connectionAs": "като ${displayName}",
     "makeDefault": "Направи по подразбиране",
     "removeConnection": "Премахни",
+    "removeConnectionFailed": "Неуспешно премахване на ${connectionLabel}. Опитай отново.",
     "profileRenamed": "Профилът е преименуван.",
     "borrowAddTo": "Добави към ${displayName}",
     "borrowExplain": "Използвай връзка от друг профил. PIN-защитените профили изискват PIN.",
@@ -1147,6 +1151,7 @@
     "noContentAvailable": "Няма налично съдържание",
     "addMediaToLibraries": "Добавете медия към библиотеките си",
     "continueWatching": "Продължи гледането",
+    "serversFailed": "Неуспешно зареждане на Начало от ${servers}.",
     "continueWatchingIn": "Продължи гледането в ${library}",
     "selectVersion": "Избери версия",
     "nextUp": "Следва",
@@ -1186,18 +1191,27 @@
     "searchUnavailable": "Търсенето не можа да достигне до нито един медиен сървър.",
     "connectionTimeout": "Изтече времето за връзка при зареждане на ${context}",
     "connectionFailed": "Не може да се осъществи връзка с медиен сървър",
+    "noNetwork": "Няма мрежова връзка",
     "unableToLoad": "Не може да се зареди ${context}. Опитайте отново.",
-    "noClientAvailable": "Няма наличен клиент",
+    "unableToLoadSignInExpired": "Неуспешно зареждане на ${context}. Входът ти в този сървър е изтекъл. Влез отново, за да продължиш.",
+    "unableToLoadAccessRefused": "Неуспешно зареждане на ${context}. Сървърът отказа достъп за този акаунт.",
+    "noClientAvailable": "Сървърът не е свързан",
     "failedToSwitchProfile": "Неуспешна смяна към ${displayName}",
+    "failedToSwitchProfileSignIn": "Неуспешна смяна към ${displayName}. Plex отхвърли входа на акаунта; влез отново в Plex.",
+    "failedToLogOut": "Неуспешен изход. Опитай отново.",
     "failedToDeleteProfile": "Неуспешно изтриване на ${displayName}",
     "failedToRate": "Оценката не можа да бъде обновена",
     "reasonTimedOut": "времето за връзка изтече",
     "reasonUnreachable": "сървърът не може да бъде достигнат",
     "reasonRefused": "сървърът отхвърли заявката",
+    "reasonSignInExpired": "входът ти в сървъра е изтекъл",
     "reasonNotFound": "елементът вече не е на сървъра",
     "reasonServerError": "сървърът докладва грешка",
     "reasonCancelled": "заявката беше отменена",
-    "reasonUnexpected": "възникна неочаквана грешка"
+    "reasonUnexpected": "възникна неочаквана грешка",
+    "reasonNotSaved": "сървърът не запази промяната",
+    "reasonNotConnected": "сървърът на елемента не е свързан",
+    "reasonOffline": "това устройство е офлайн"
   },
   "libraries": {
     "title": "Библиотеки",
@@ -1235,6 +1249,7 @@
     "ascending": "Възходящ ред",
     "descending": "Низходящ ред",
     "filters": "Филтри",
+    "filtersLoadFailed": "Неуспешно зареждане на филтрите",
     "moveUp": "Премести нагоре",
     "moveUpNamed": "Премести ${name} нагоре",
     "moveDown": "Премести надолу",
@@ -1339,7 +1354,9 @@
     "openSourceLicenses": "Лицензи с отворен код",
     "versionLabel": "Версия ${version}",
     "appDescription": "Красив клиент за Plex, Jellyfin и Emby",
-    "viewLicensesDescription": "Виж лицензите на библиотеки на трети страни"
+    "viewLicensesDescription": "Виж лицензите на библиотеки на трети страни",
+    "privacyPolicy": "Политика за поверителност",
+    "secretsInFile": "Не е намерена връзка на ключове (Secret Service), затова входовете се съхраняват некриптирани в ${path}, откъдето всяка програма, стартирана от твое име, може да ги прочете"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Не са намерени сървъри за ${username} (${email})",
@@ -1417,6 +1434,7 @@
     "removedFromWatchlist": "Премахнато от списъка за гледане",
     "watchlistUpdateFailed": "Неуспешно обновяване на списъка за гледане",
     "watchlistNoMatch": "Този елемент не можа да бъде съпоставен със списък за гледане",
+    "watchlistLookupFailed": "Неуспешна проверка на списъците ти за гледане. Провери връзката си и опитай отново.",
     "notInLibrary": "Не е в твоята библиотека",
     "inTheseLibraries": "В тези библиотеки",
     "checkingLibrary": "Проверка на твоята библиотека…",
@@ -1683,7 +1701,9 @@
     "removedFromCollection": "Премахнато от колекция",
     "removeFromCollectionFailed": "Неуспешно премахване от колекция",
     "removeFromCollectionError": "Грешка при премахване от колекция: ${error}",
-    "searchCollections": "Търсене на колекции…"
+    "searchCollections": "Търсене на колекции…",
+    "adding": "Добавяне към колекция…",
+    "creating": "Създаване на колекция…"
   },
   "playlists": {
     "title": "Плейлисти",
@@ -1711,7 +1731,9 @@
     "errorLoading": "Неуспешно зареждане на плейлисти",
     "errorAdding": "Неуспешно добавяне към плейлист",
     "errorReordering": "Неуспешно пренареждане на елемент в плейлиста",
-    "errorRemoving": "Неуспешно премахване от плейлист"
+    "errorRemoving": "Неуспешно премахване от плейлист",
+    "adding": "Добавяне към плейлист…",
+    "creating": "Създаване на плейлист…"
   },
   "music": {
     "goToAlbum": "Към албума",
@@ -1745,6 +1767,7 @@
     "instantMixFailed": "Мигновеният микс не можа да бъде зареден",
     "instantMixEmpty": "Мигновеният микс не върна песни",
     "noAudioUrl": "Няма наличен URL за аудиото на ${track}",
+    "trackFailed": "Този трак не можа да се възпроизведе",
     "discography": {
       "singlesAndEps": "Сингли и EP",
       "live": "Концертни",
@@ -1920,6 +1943,7 @@
     "deleteDownload": "Изтрий изтегляне",
     "retryDownload": "Опитай изтеглянето отново",
     "downloadQueued": "Изтеглянето е добавено в опашката",
+    "alreadyQueueing": "Вече се добавя към изтеглянията",
     "downloadResumed": "Изтеглянето е възобновено",
     "serverErrorBitrate": "Грешка на сървъра: файлът може да надвишава лимита за отдалечен битрейт",
     "storageFull": "Изтеглянията бяха спрени, за да се запази свободното място. Освободете място или изберете друго място за изтегляне и опитайте отново.",
@@ -1952,6 +1976,10 @@
     "resumeAll": "Продължи всички",
     "retryAll": "Опитай всички отново",
     "retryFailed": "Опитай отново неуспешните изтегляния",
+    "serverUnreachableCount": {
+      "one": "${n} изтегляне не започна: сървърът му е недостъпен",
+      "other": "${n} изтегляния не започнаха: сървърите им са недостъпни"
+    },
     "deleteAll": "Изтрий всички",
     "selectVersion": "Избери версия",
     "allEpisodes": "Всички епизоди",
@@ -1992,6 +2020,21 @@
     "syncRuleNotAvailableForProfile": "Не е налично за текущия профил",
     "syncRuleUnknownServer": "Неизвестен сървър",
     "syncRuleListCreated": "Правилото за синхронизация е създадено",
+    "syncRuleFailed": "Последната синхронизация е неуспешна: ${reason}",
+    "unsyncedWatchChanges": {
+      "one": "${n} промяна в гледането не стигна до сървъра",
+      "other": "${n} промени в гледането не стигнаха до сървъра"
+    },
+    "unsyncedWatchChangesDescription": {
+      "one": "Сървърът я отхвърли няколко пъти. Опитай отново или я отхвърли и запази състоянието на гледане от сървъра.",
+      "other": "Сървърът ги отхвърли няколко пъти. Опитай отново или ги отхвърли и запази състоянието на гледане от сървъра."
+    },
+    "discardUnsyncedWatchChanges": "Отхвърли",
+    "discardUnsyncedWatchChangesTitle": "Да се отхвърлят ли промените в гледането?",
+    "discardUnsyncedWatchChangesConfirm": "Отбелязаното или гледаното тук няма да стигне до сървъра, а тези елементи отново ще показват състоянието на гледане от сървъра.",
+    "unsyncedWatchChangesSynced": "Промените в гледането са синхронизирани",
+    "unsyncedWatchChangesFailed": "Неуспешна синхронизация на промените в гледането: ${reason}",
+    "unsyncedWatchChangesDiscarded": "Промените в гледането са отхвърлени",
     "backgroundWarning": {
       "bannerBlocked": "Изтеглянията ще спрат, когато излезете от приложението",
       "bannerDegraded": "Изтеглянията във фонов режим може да бъдат ограничени",
@@ -2091,6 +2134,7 @@
     "errors": {
       "receiverUnreachable": "Не можа да се достигне ${name}.",
       "pairingRefused": "${name} не разреши предаването.",
+      "incompatible": "${name} има друга версия на Plezy. Актуализирай Plezy на двете устройства, за да предаваш.",
       "serverUnreachable": "${name} не можа да достигне сървъра.",
       "playbackFailed": "${name} не можа да възпроизведе това.",
       "ended": "Възпроизвеждането на ${name} приключи."
@@ -2238,7 +2282,8 @@
   "serverTasks": {
     "title": "Задачи на сървъра",
     "failedToLoad": "Неуспешно зареждане на задачи",
-    "noTasks": "Няма изпълняващи се задачи"
+    "noTasks": "Няма изпълняващи се задачи",
+    "cancelFailed": "Неуспешна отмяна на задачата"
   },
   "trakt": {
     "title": "Trakt",
@@ -2428,6 +2473,7 @@
   "player": {
     "nowPlaying": "Сега се възпроизвежда",
     "buffering": "Буфериране…",
+    "connectionLost": "Връзката със сървъра е прекъсната. Нов опит…",
     "position": "${position} / ${duration}",
     "timeline": "Позиция на възпроизвеждане",
     "play": "Пусни",

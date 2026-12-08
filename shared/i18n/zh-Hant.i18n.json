@@ -189,6 +189,7 @@
     "supportDeveloper": "贊助 Plezy",
     "supportDeveloperDescription": "透過 Liberapay 捐款支持開發者",
     "language": "語言",
+    "systemLanguage": "系統",
     "theme": "主題",
     "appearance": "外觀",
     "videoPlayback": "影片播放",
@@ -888,6 +889,8 @@
     "playbackFailedDetail": "無法開始播放：${error}",
     "audioOutputFailed": "音訊輸出停止回應。請檢查電視或擴大機的音訊連接；如果其他應用程式也沒有聲音，請重新啟動裝置。",
     "mediaUnavailable": "此內容已無法使用。",
+    "detailLoadFailed": "無法載入此項目：${error}",
+    "detailIncomplete": "無法載入此項目的完整詳細資料：${error}",
     "errorLoadingFileInfo": "載入檔案資訊時發生錯誤：${error}",
     "errorLoadingSeries": "載入影集時發生錯誤",
     "musicNotSupported": "目前不支援播放音樂",
@@ -1034,6 +1037,7 @@
     "connectionAs": "以 ${displayName} 身分",
     "makeDefault": "設為預設值",
     "removeConnection": "移除",
+    "removeConnectionFailed": "無法移除 ${connectionLabel}。請重試。",
     "profileRenamed": "使用者設定檔已重新命名。",
     "borrowAddTo": "新增至 ${displayName}",
     "borrowExplain": "共用另一個使用者設定檔的連線資訊。受 PIN 碼保護的設定檔需輸入 PIN 碼。",
@@ -1143,6 +1147,7 @@
     "noContentAvailable": "沒有可用內容",
     "addMediaToLibraries": "請向您的媒體庫新增一些媒體內容",
     "continueWatching": "繼續觀看",
+    "serversFailed": "無法從 ${servers} 載入首頁。",
     "continueWatchingIn": "繼續在 ${library} 觀看",
     "selectVersion": "選擇版本",
     "nextUp": "接下來播放",
@@ -1181,18 +1186,27 @@
     "searchUnavailable": "搜尋無法連線至任何媒體伺服器。",
     "connectionTimeout": "載入 ${context} 時連線逾時",
     "connectionFailed": "無法連線至媒體伺服器",
+    "noNetwork": "沒有網路連線",
     "unableToLoad": "無法載入 ${context}。請重試。",
-    "noClientAvailable": "沒有可用用戶端",
+    "unableToLoadSignInExpired": "無法載入${context}。你在此伺服器上的登入已過期。請重新登入以繼續。",
+    "unableToLoadAccessRefused": "無法載入${context}。伺服器拒絕了此帳號的存取。",
+    "noClientAvailable": "伺服器未連線",
     "failedToSwitchProfile": "無法切換至 ${displayName}",
+    "failedToSwitchProfileSignIn": "無法切換至 ${displayName}。Plex 拒絕了該帳號的登入；請重新登入 Plex。",
+    "failedToLogOut": "登出失敗。請重試。",
     "failedToDeleteProfile": "無法刪除 ${displayName}",
     "failedToRate": "無法更新評分",
     "reasonTimedOut": "連線逾時",
     "reasonUnreachable": "無法連線至媒體伺服器",
     "reasonRefused": "媒體伺服器拒絕了此要求",
+    "reasonSignInExpired": "你在伺服器上的登入已過期",
     "reasonNotFound": "該項目已不在媒體伺服器上",
     "reasonServerError": "媒體伺服器回報錯誤",
     "reasonCancelled": "要求已取消",
-    "reasonUnexpected": "發生未預期的錯誤"
+    "reasonUnexpected": "發生未預期的錯誤",
+    "reasonNotSaved": "伺服器未儲存此變更",
+    "reasonNotConnected": "該項目所在的伺服器未連線",
+    "reasonOffline": "此裝置處於離線狀態"
   },
   "libraries": {
     "title": "媒體庫",
@@ -1230,6 +1244,7 @@
     "ascending": "遞增",
     "descending": "遞減",
     "filters": "篩選器",
+    "filtersLoadFailed": "無法載入篩選器",
     "moveUp": "上移",
     "moveUpNamed": "將${name}上移",
     "moveDown": "下移",
@@ -1334,7 +1349,9 @@
     "openSourceLicenses": "開源授權條款",
     "versionLabel": "版本 ${version}",
     "appDescription": "一款精美的 Plex、Jellyfin 與 Emby 用戶端",
-    "viewLicensesDescription": "查看第三方套件的授權條款"
+    "viewLicensesDescription": "查看第三方套件的授權條款",
+    "privacyPolicy": "隱私權政策",
+    "secretsInFile": "找不到金鑰圈（Secret Service），因此登入資訊以未加密形式儲存在 ${path} 中，任何以你的身分執行的程式都可以讀取"
   },
   "serverSelection": {
     "noServersFoundForAccount": "找不到 ${username}（${email}） 的伺服器",
@@ -1411,6 +1428,7 @@
     "removedFromWatchlist": "已從待看清單移除",
     "watchlistUpdateFailed": "無法更新待看清單",
     "watchlistNoMatch": "無法將此項目與待看清單配對",
+    "watchlistLookupFailed": "無法檢查你的待看清單。請檢查網路連線後重試。",
     "notInLibrary": "不在您的媒體庫中",
     "inTheseLibraries": "在這些媒體庫中",
     "checkingLibrary": "正在檢查您的媒體庫…",
@@ -1673,7 +1691,9 @@
     "removedFromCollection": "已從收藏集移除",
     "removeFromCollectionFailed": "從收藏集移除失敗",
     "removeFromCollectionError": "從收藏集移除時發生錯誤：${error}",
-    "searchCollections": "搜尋收藏集…"
+    "searchCollections": "搜尋收藏集…",
+    "adding": "正在加入合集…",
+    "creating": "正在建立合集…"
   },
   "playlists": {
     "title": "播放清單",
@@ -1701,7 +1721,9 @@
     "errorLoading": "載入播放清單失敗",
     "errorAdding": "新增至播放清單失敗",
     "errorReordering": "重新排序播放清單項目失敗",
-    "errorRemoving": "從播放清單移除失敗"
+    "errorRemoving": "從播放清單移除失敗",
+    "adding": "正在加入播放清單…",
+    "creating": "正在建立播放清單…"
   },
   "music": {
     "goToAlbum": "前往專輯",
@@ -1734,6 +1756,7 @@
     "instantMixFailed": "無法載入即時混音",
     "instantMixEmpty": "即時混音沒有產生任何曲目",
     "noAudioUrl": "${track} 沒有可用的音訊 URL",
+    "trackFailed": "無法播放此曲目",
     "discography": {
       "singlesAndEps": "單曲與 EP",
       "live": "現場",
@@ -1908,6 +1931,7 @@
     "deleteDownload": "刪除下載內容",
     "retryDownload": "重試下載",
     "downloadQueued": "下載已排隊",
+    "alreadyQueueing": "已在加入下載中",
     "downloadResumed": "下載已繼續",
     "serverErrorBitrate": "伺服器錯誤：檔案位元率可能超過遠端位元率限制",
     "storageFull": "為保護剩餘儲存空間，下載已停止。請釋出空間或選擇其他下載位置，然後再試一次。",
@@ -1940,6 +1964,9 @@
     "resumeAll": "全部繼續",
     "retryAll": "全部重試",
     "retryFailed": "重試失敗的下載",
+    "serverUnreachableCount": {
+      "other": "有 ${n} 個下載未能開始：無法連線至其伺服器"
+    },
     "deleteAll": "全部刪除",
     "selectVersion": "選擇版本",
     "allEpisodes": "所有單集",
@@ -1980,6 +2007,19 @@
     "syncRuleNotAvailableForProfile": "目前使用者設定檔無法使用",
     "syncRuleUnknownServer": "未知伺服器",
     "syncRuleListCreated": "同步規則已建立",
+    "syncRuleFailed": "上次同步失敗：${reason}",
+    "unsyncedWatchChanges": {
+      "other": "有 ${n} 項觀看狀態變更未同步至伺服器"
+    },
+    "unsyncedWatchChangesDescription": {
+      "other": "伺服器多次拒絕了這些變更。請重試，或捨棄它們並保留伺服器上的觀看狀態。"
+    },
+    "discardUnsyncedWatchChanges": "捨棄",
+    "discardUnsyncedWatchChangesTitle": "捨棄觀看狀態變更？",
+    "discardUnsyncedWatchChangesConfirm": "你在此處標記或觀看的內容不會同步至伺服器，這些項目將重新顯示伺服器上的觀看狀態。",
+    "unsyncedWatchChangesSynced": "觀看狀態變更已同步",
+    "unsyncedWatchChangesFailed": "無法同步觀看狀態變更：${reason}",
+    "unsyncedWatchChangesDiscarded": "觀看狀態變更已捨棄",
     "backgroundWarning": {
       "bannerBlocked": "離開應用程式後，下載將會停止",
       "bannerDegraded": "背景下載可能受限",
@@ -2079,6 +2119,7 @@
     "errors": {
       "receiverUnreachable": "無法連線到 ${name}。",
       "pairingRefused": "${name} 未允許投放。",
+      "incompatible": "${name} 上的 Plezy 版本不同。請在兩台裝置上更新 Plezy 以投放。",
       "serverUnreachable": "${name} 無法連線到伺服器。",
       "playbackFailed": "${name} 無法播放此內容。",
       "ended": "${name} 上的播放已結束。"
@@ -2226,7 +2267,8 @@
   "serverTasks": {
     "title": "伺服器工作",
     "failedToLoad": "載入工作失敗",
-    "noTasks": "目前沒有執行中的工作"
+    "noTasks": "目前沒有執行中的工作",
+    "cancelFailed": "取消工作失敗"
   },
   "trakt": {
     "title": "Trakt",
@@ -2416,6 +2458,7 @@
   "player": {
     "nowPlaying": "正在播放",
     "buffering": "緩衝中…",
+    "connectionLost": "與伺服器的連線已中斷。正在重試…",
     "position": "${position} / ${duration}",
     "timeline": "播放位置",
     "play": "播放",

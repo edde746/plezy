@@ -189,6 +189,7 @@
     "supportDeveloper": "支持 Plezy",
     "supportDeveloperDescription": "通过 Liberapay 捐赠支持开发",
     "language": "语言",
+    "systemLanguage": "系统",
     "theme": "主题",
     "appearance": "外观",
     "videoPlayback": "视频播放",
@@ -888,6 +889,8 @@
     "playbackFailedDetail": "无法开始播放：${error}",
     "audioOutputFailed": "音频输出停止响应。请检查电视或功放的音频连接；如果其他应用也没有声音，请重启设备。",
     "mediaUnavailable": "此内容不再可用。",
+    "detailLoadFailed": "无法加载此项目：${error}",
+    "detailIncomplete": "无法加载此项目的全部详情：${error}",
     "errorLoadingFileInfo": "加载文件信息时出错：${error}",
     "errorLoadingSeries": "加载剧集时出错",
     "musicNotSupported": "尚不支持播放音乐",
@@ -1034,6 +1037,7 @@
     "connectionAs": "以 ${displayName} 身份",
     "makeDefault": "设为默认",
     "removeConnection": "移除",
+    "removeConnectionFailed": "无法移除 ${connectionLabel}。请重试。",
     "profileRenamed": "用户资料已重命名。",
     "borrowAddTo": "添加到 ${displayName}",
     "borrowExplain": "使用另一个用户资料的连接。受 PIN 保护的用户资料需要输入 PIN。",
@@ -1143,6 +1147,7 @@
     "noContentAvailable": "没有可用内容",
     "addMediaToLibraries": "请向你的媒体库添加一些媒体",
     "continueWatching": "继续观看",
+    "serversFailed": "无法从 ${servers} 加载首页。",
     "continueWatchingIn": "${library} 中继续观看",
     "selectVersion": "选择版本",
     "nextUp": "接下来",
@@ -1181,18 +1186,27 @@
     "searchUnavailable": "搜索无法连接任何媒体服务器。",
     "connectionTimeout": "加载 ${context} 时连接超时",
     "connectionFailed": "无法连接到媒体服务器",
+    "noNetwork": "无网络连接",
     "unableToLoad": "无法加载${context}。请重试。",
-    "noClientAvailable": "没有可用客户端",
+    "unableToLoadSignInExpired": "无法加载${context}。你在此服务器上的登录已过期。请重新登录以继续。",
+    "unableToLoadAccessRefused": "无法加载${context}。服务器拒绝了此账户的访问。",
+    "noClientAvailable": "服务器未连接",
     "failedToSwitchProfile": "无法切换到 ${displayName}",
+    "failedToSwitchProfileSignIn": "无法切换到 ${displayName}。Plex 拒绝了该账户的登录；请重新登录 Plex。",
+    "failedToLogOut": "退出登录失败。请重试。",
     "failedToDeleteProfile": "无法删除 ${displayName}",
     "failedToRate": "无法更新评分",
     "reasonTimedOut": "连接超时",
     "reasonUnreachable": "无法连接到服务器",
     "reasonRefused": "服务器拒绝了此请求",
+    "reasonSignInExpired": "你在服务器上的登录已过期",
     "reasonNotFound": "该项目已不在服务器上",
     "reasonServerError": "服务器报告了一个错误",
     "reasonCancelled": "请求已取消",
-    "reasonUnexpected": "发生了意外错误"
+    "reasonUnexpected": "发生了意外错误",
+    "reasonNotSaved": "服务器未保存此更改",
+    "reasonNotConnected": "该项目所在的服务器未连接",
+    "reasonOffline": "此设备处于离线状态"
   },
   "libraries": {
     "title": "媒体库",
@@ -1230,6 +1244,7 @@
     "ascending": "升序",
     "descending": "降序",
     "filters": "筛选",
+    "filtersLoadFailed": "无法加载筛选",
     "moveUp": "上移",
     "moveUpNamed": "上移 ${name}",
     "moveDown": "下移",
@@ -1334,7 +1349,9 @@
     "openSourceLicenses": "开源许可证",
     "versionLabel": "版本 ${version}",
     "appDescription": "一款精美的 Plex、Jellyfin 和 Emby 客户端",
-    "viewLicensesDescription": "查看第三方库的许可证"
+    "viewLicensesDescription": "查看第三方库的许可证",
+    "privacyPolicy": "隐私政策",
+    "secretsInFile": "未找到密钥环（Secret Service），因此登录信息以未加密形式保存在 ${path} 中，任何以你的身份运行的程序都可以读取"
   },
   "serverSelection": {
     "noServersFoundForAccount": "未找到 ${username}（${email}）的服务器",
@@ -1411,6 +1428,7 @@
     "removedFromWatchlist": "已从待看列表中移除",
     "watchlistUpdateFailed": "无法更新想看列表",
     "watchlistNoMatch": "无法将此项目与待看列表匹配",
+    "watchlistLookupFailed": "无法检查你的想看列表。请检查网络连接后重试。",
     "notInLibrary": "不在你的媒体库中",
     "inTheseLibraries": "在这些媒体库中",
     "checkingLibrary": "正在检查你的媒体库…",
@@ -1673,7 +1691,9 @@
     "removedFromCollection": "已从合集移除",
     "removeFromCollectionFailed": "从合集移除失败",
     "removeFromCollectionError": "从合集移除时出错：${error}",
-    "searchCollections": "搜索合集…"
+    "searchCollections": "搜索合集…",
+    "adding": "正在添加到合集…",
+    "creating": "正在创建合集…"
   },
   "playlists": {
     "title": "播放列表",
@@ -1701,7 +1721,9 @@
     "errorLoading": "加载播放列表失败",
     "errorAdding": "添加到播放列表失败",
     "errorReordering": "重新排序播放列表项目失败",
-    "errorRemoving": "从播放列表中移除失败"
+    "errorRemoving": "从播放列表中移除失败",
+    "adding": "正在添加到播放列表…",
+    "creating": "正在创建播放列表…"
   },
   "music": {
     "goToAlbum": "前往专辑",
@@ -1734,6 +1756,7 @@
     "instantMixFailed": "加载即时混合失败",
     "instantMixEmpty": "即时混合没有生成任何曲目",
     "noAudioUrl": "没有可供 ${track} 使用的音频 URL",
+    "trackFailed": "无法播放此曲目",
     "discography": {
       "singlesAndEps": "单曲和 EP",
       "live": "现场",
@@ -1908,6 +1931,7 @@
     "deleteDownload": "删除下载",
     "retryDownload": "重试下载",
     "downloadQueued": "下载已排队",
+    "alreadyQueueing": "已在添加到下载中",
     "downloadResumed": "下载已继续",
     "serverErrorBitrate": "服务器错误：文件可能超过远程比特率限制",
     "storageFull": "为保护剩余存储空间，下载已停止。请释放空间或选择其他下载位置，然后重试。",
@@ -1940,6 +1964,9 @@
     "resumeAll": "全部继续",
     "retryAll": "全部重试",
     "retryFailed": "重试失败的下载",
+    "serverUnreachableCount": {
+      "other": "有 ${n} 个下载未能开始：无法连接到其服务器"
+    },
     "deleteAll": "全部删除",
     "selectVersion": "选择版本",
     "allEpisodes": "所有剧集",
@@ -1980,6 +2007,19 @@
     "syncRuleNotAvailableForProfile": "当前用户资料不可用",
     "syncRuleUnknownServer": "未知服务器",
     "syncRuleListCreated": "同步规则已创建",
+    "syncRuleFailed": "上次同步失败：${reason}",
+    "unsyncedWatchChanges": {
+      "other": "有 ${n} 项观看状态更改未同步到服务器"
+    },
+    "unsyncedWatchChangesDescription": {
+      "other": "服务器多次拒绝了这些更改。请重试，或放弃它们并保留服务器上的观看状态。"
+    },
+    "discardUnsyncedWatchChanges": "放弃",
+    "discardUnsyncedWatchChangesTitle": "放弃观看状态更改？",
+    "discardUnsyncedWatchChangesConfirm": "你在此处标记或观看的内容不会同步到服务器，这些项目将重新显示服务器上的观看状态。",
+    "unsyncedWatchChangesSynced": "观看状态更改已同步",
+    "unsyncedWatchChangesFailed": "无法同步观看状态更改：${reason}",
+    "unsyncedWatchChangesDiscarded": "观看状态更改已放弃",
     "backgroundWarning": {
       "bannerBlocked": "离开应用后，下载将停止",
       "bannerDegraded": "后台下载可能受限",
@@ -2079,6 +2119,7 @@
     "errors": {
       "receiverUnreachable": "无法连接到 ${name}。",
       "pairingRefused": "${name} 未允许投屏。",
+      "incompatible": "${name} 上的 Plezy 版本不同。请在两台设备上更新 Plezy 以投屏。",
       "serverUnreachable": "${name} 无法连接到服务器。",
       "playbackFailed": "${name} 无法播放此内容。",
       "ended": "${name} 上的播放已结束。"
@@ -2226,7 +2267,8 @@
   "serverTasks": {
     "title": "服务器任务",
     "failedToLoad": "加载任务失败",
-    "noTasks": "没有正在运行的任务"
+    "noTasks": "没有正在运行的任务",
+    "cancelFailed": "取消任务失败"
   },
   "trakt": {
     "title": "Trakt",
@@ -2416,6 +2458,7 @@
   "player": {
     "nowPlaying": "正在播放",
     "buffering": "正在缓冲…",
+    "connectionLost": "与服务器的连接已断开。正在重试…",
     "position": "${position} / ${duration}",
     "timeline": "播放位置",
     "play": "播放",

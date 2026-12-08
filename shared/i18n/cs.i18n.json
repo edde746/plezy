@@ -189,6 +189,7 @@
     "supportDeveloper": "Podpořit Plezy",
     "supportDeveloperDescription": "Přispějte přes Liberapay na financování vývoje",
     "language": "Jazyk",
+    "systemLanguage": "Systémový",
     "theme": "Motiv",
     "appearance": "Vzhled",
     "videoPlayback": "Přehrávání videa",
@@ -900,6 +901,8 @@
     "playbackFailedDetail": "Přehrávání se nepodařilo spustit: ${error}",
     "audioOutputFailed": "Zvukový výstup přestal reagovat. Zkontrolujte zvukové připojení televizoru nebo přijímače; pokud nemají zvuk ani jiné aplikace, restartujte zařízení.",
     "mediaUnavailable": "Tento obsah již není dostupný.",
+    "detailLoadFailed": "Tuto položku se nepodařilo načíst: ${error}",
+    "detailIncomplete": "Nepodařilo se načíst všechny podrobnosti této položky: ${error}",
     "errorLoadingFileInfo": "Chyba při načítání informací o souboru: ${error}",
     "errorLoadingSeries": "Chyba při načítání seriálu",
     "musicNotSupported": "Přehrávání hudby zatím není podporováno",
@@ -1046,6 +1049,7 @@
     "connectionAs": "jako ${displayName}",
     "makeDefault": "Nastavit jako výchozí",
     "removeConnection": "Odebrat",
+    "removeConnectionFailed": "Odebrání ${connectionLabel} se nezdařilo. Zkuste to znovu.",
     "profileRenamed": "Profil byl přejmenován.",
     "borrowAddTo": "Přidat k profilu ${displayName}",
     "borrowExplain": "Půjčte si připojení z jiného profilu. Profily chráněné PINem vyžadují PIN.",
@@ -1155,6 +1159,7 @@
     "noContentAvailable": "Žádný obsah není k dispozici",
     "addMediaToLibraries": "Přidejte do svých knihoven nějaká média",
     "continueWatching": "Pokračovat ve sledování",
+    "serversFailed": "Domovskou obrazovku se nepodařilo načíst z: ${servers}.",
     "continueWatchingIn": "Pokračovat ve sledování: ${library}",
     "selectVersion": "Vybrat verzi",
     "nextUp": "Další na řadě",
@@ -1196,18 +1201,27 @@
     "searchUnavailable": "Hledání nemohlo kontaktovat žádný mediální server.",
     "connectionTimeout": "Vypršel časový limit připojení při načítání: ${context}",
     "connectionFailed": "Nepodařilo se připojit k mediálnímu serveru",
+    "noNetwork": "Žádné připojení k síti",
     "unableToLoad": "Nepodařilo se načíst: ${context}. Zkuste to prosím znovu.",
-    "noClientAvailable": "Není dostupný žádný klient",
+    "unableToLoadSignInExpired": "Nepodařilo se načíst: ${context}. Platnost vašeho přihlášení k tomuto serveru vypršela. Pro pokračování se přihlaste znovu.",
+    "unableToLoadAccessRefused": "Nepodařilo se načíst: ${context}. Server odmítl přístup pro tento účet.",
+    "noClientAvailable": "Server není připojen",
     "failedToSwitchProfile": "Nepodařilo se přepnout na profil ${displayName}",
+    "failedToSwitchProfileSignIn": "Přepnutí na profil ${displayName} se nezdařilo. Plex odmítl přihlášení účtu; přihlaste se k Plexu znovu.",
+    "failedToLogOut": "Odhlášení se nezdařilo. Zkuste to znovu.",
     "failedToDeleteProfile": "Nepodařilo se smazat profil ${displayName}",
     "failedToRate": "Hodnocení se nepodařilo aktualizovat",
     "reasonTimedOut": "vypršel časový limit připojení",
     "reasonUnreachable": "server se nepodařilo kontaktovat",
     "reasonRefused": "server požadavek odmítl",
+    "reasonSignInExpired": "platnost vašeho přihlášení k serveru vypršela",
     "reasonNotFound": "položka již na serveru není",
     "reasonServerError": "server nahlásil chybu",
     "reasonCancelled": "požadavek byl zrušen",
-    "reasonUnexpected": "došlo k neočekávané chybě"
+    "reasonUnexpected": "došlo k neočekávané chybě",
+    "reasonNotSaved": "server změnu neuložil",
+    "reasonNotConnected": "server položky není připojen",
+    "reasonOffline": "toto zařízení je offline"
   },
   "libraries": {
     "title": "Knihovny",
@@ -1245,6 +1259,7 @@
     "ascending": "Vzestupně",
     "descending": "Sestupně",
     "filters": "Filtry",
+    "filtersLoadFailed": "Filtry se nepodařilo načíst",
     "moveUp": "Přesunout nahoru",
     "moveUpNamed": "Přesunout ${name} nahoru",
     "moveDown": "Přesunout dolů",
@@ -1349,7 +1364,9 @@
     "openSourceLicenses": "Licence open source",
     "versionLabel": "Verze ${version}",
     "appDescription": "Moderní klient pro Plex, Jellyfin a Emby",
-    "viewLicensesDescription": "Zobrazit licence knihoven třetích stran"
+    "viewLicensesDescription": "Zobrazit licence knihoven třetích stran",
+    "privacyPolicy": "Zásady ochrany osobních údajů",
+    "secretsInFile": "Nebyla nalezena žádná klíčenka (Secret Service), proto jsou přihlášení uložena nešifrovaně v ${path}, kde je může přečíst jakýkoli program spuštěný pod vaším účtem"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Pro uživatele ${username} (${email}) nebyly nalezeny žádné servery",
@@ -1429,6 +1446,7 @@
     "removedFromWatchlist": "Odebráno ze seznamu k zhlédnutí",
     "watchlistUpdateFailed": "Seznam k zhlédnutí se nepodařilo aktualizovat",
     "watchlistNoMatch": "Tuto položku se nepodařilo přiřadit k seznamu k zhlédnutí",
+    "watchlistLookupFailed": "Seznamy k zhlédnutí se nepodařilo zkontrolovat. Zkontrolujte připojení a zkuste to znovu.",
     "notInLibrary": "Není ve vaší knihovně",
     "inTheseLibraries": "V těchto knihovnách",
     "checkingLibrary": "Kontrola vaší knihovny…",
@@ -1703,7 +1721,9 @@
     "removedFromCollection": "Odebráno z kolekce",
     "removeFromCollectionFailed": "Z kolekce se nepodařilo odebrat",
     "removeFromCollectionError": "Chyba při odebírání z kolekce: ${error}",
-    "searchCollections": "Hledat kolekce…"
+    "searchCollections": "Hledat kolekce…",
+    "adding": "Přidávání do kolekce…",
+    "creating": "Vytváření kolekce…"
   },
   "playlists": {
     "title": "Playlisty",
@@ -1731,7 +1751,9 @@
     "errorLoading": "Playlisty se nepodařilo načíst",
     "errorAdding": "Do playlistu se nepodařilo přidat",
     "errorReordering": "Položku playlistu se nepodařilo přeřadit",
-    "errorRemoving": "Z playlistu se nepodařilo odebrat"
+    "errorRemoving": "Z playlistu se nepodařilo odebrat",
+    "adding": "Přidávání do playlistu…",
+    "creating": "Vytváření playlistu…"
   },
   "music": {
     "goToAlbum": "Přejít na album",
@@ -1767,6 +1789,7 @@
     "instantMixFailed": "Okamžitý mix se nepodařilo načíst",
     "instantMixEmpty": "Okamžitý mix neobsahoval žádné skladby",
     "noAudioUrl": "Pro skladbu ${track} není dostupná žádná adresa URL zvuku",
+    "trackFailed": "Tuto skladbu se nepodařilo přehrát",
     "discography": {
       "singlesAndEps": "Singly a EP",
       "live": "Živá alba",
@@ -1944,6 +1967,7 @@
     "deleteDownload": "Smazat stažení",
     "retryDownload": "Zkusit stažení znovu",
     "downloadQueued": "Stažení bylo zařazeno do fronty",
+    "alreadyQueueing": "Již se přidává do stažených",
     "downloadResumed": "Stahování bylo obnoveno",
     "serverErrorBitrate": "Chyba serveru: soubor může překračovat limit datového toku pro vzdálený přístup",
     "storageFull": "Stahování bylo zastaveno na ochranu dostupného úložiště. Uvolněte místo nebo zvolte jiné umístění stahování a zkuste to znovu.",
@@ -1976,6 +2000,12 @@
     "resumeAll": "Obnovit vše",
     "retryAll": "Zkusit vše znovu",
     "retryFailed": "Zkusit neúspěšná stažení znovu",
+    "serverUnreachableCount": {
+      "one": "${n} stažení nezačalo: jeho server je nedostupný",
+      "few": "${n} stažení nezačala: jejich servery jsou nedostupné",
+      "many": "${n} stažení nezačala: jejich servery jsou nedostupné",
+      "other": "${n} stažení nezačalo: jejich servery jsou nedostupné"
+    },
     "deleteAll": "Smazat vše",
     "selectVersion": "Vybrat verzi",
     "allEpisodes": "Všechny epizody",
@@ -2016,6 +2046,25 @@
     "syncRuleNotAvailableForProfile": "Pro aktuální profil není dostupné",
     "syncRuleUnknownServer": "Neznámý server",
     "syncRuleListCreated": "Pravidlo synchronizace bylo vytvořeno",
+    "syncRuleFailed": "Poslední synchronizace se nezdařila: ${reason}",
+    "unsyncedWatchChanges": {
+      "one": "${n} změna stavu zhlédnutí nedorazila na server",
+      "few": "${n} změny stavu zhlédnutí nedorazily na server",
+      "many": "${n} změny stavu zhlédnutí nedorazily na server",
+      "other": "${n} změn stavu zhlédnutí nedorazilo na server"
+    },
+    "unsyncedWatchChangesDescription": {
+      "one": "Server ji několikrát odmítl. Zkuste to znovu, nebo ji zahoďte a ponechte stav zhlédnutí ze serveru.",
+      "few": "Server je několikrát odmítl. Zkuste to znovu, nebo je zahoďte a ponechte stav zhlédnutí ze serveru.",
+      "many": "Server je několikrát odmítl. Zkuste to znovu, nebo je zahoďte a ponechte stav zhlédnutí ze serveru.",
+      "other": "Server je několikrát odmítl. Zkuste to znovu, nebo je zahoďte a ponechte stav zhlédnutí ze serveru."
+    },
+    "discardUnsyncedWatchChanges": "Zahodit",
+    "discardUnsyncedWatchChangesTitle": "Zahodit změny stavu zhlédnutí?",
+    "discardUnsyncedWatchChangesConfirm": "To, co jste zde označili nebo zhlédli, se na server nedostane a tyto položky budou opět zobrazovat stav zhlédnutí ze serveru.",
+    "unsyncedWatchChangesSynced": "Změny stavu zhlédnutí byly synchronizovány",
+    "unsyncedWatchChangesFailed": "Změny stavu zhlédnutí se nepodařilo synchronizovat: ${reason}",
+    "unsyncedWatchChangesDiscarded": "Změny stavu zhlédnutí byly zahozeny",
     "backgroundWarning": {
       "bannerBlocked": "Stahování se zastaví, jakmile opustíte aplikaci",
       "bannerDegraded": "Stahování na pozadí může být omezeno",
@@ -2115,6 +2164,7 @@
     "errors": {
       "receiverUnreachable": "Nepodařilo se spojit se zařízením ${name}.",
       "pairingRefused": "Zařízení ${name} odesílání nepovolilo.",
+      "incompatible": "Zařízení ${name} má jinou verzi Plezy. Pro odesílání aktualizujte Plezy na obou zařízeních.",
       "serverUnreachable": "Zařízení ${name} se nepodařilo spojit se serverem.",
       "playbackFailed": "Zařízení ${name} to nemohlo přehrát.",
       "ended": "Přehrávání na zařízení ${name} skončilo."
@@ -2262,7 +2312,8 @@
   "serverTasks": {
     "title": "Úlohy serveru",
     "failedToLoad": "Úlohy se nepodařilo načíst",
-    "noTasks": "Neběží žádné úlohy"
+    "noTasks": "Neběží žádné úlohy",
+    "cancelFailed": "Úlohu se nepodařilo zrušit"
   },
   "trakt": {
     "title": "Trakt",
@@ -2452,6 +2503,7 @@
   "player": {
     "nowPlaying": "Právě se přehrává",
     "buffering": "Ukládání do vyrovnávací paměti…",
+    "connectionLost": "Spojení se serverem bylo ztraceno. Opakování pokusu…",
     "position": "${position} / ${duration}",
     "timeline": "Pozice přehrávání",
     "play": "Přehrát",

@@ -189,6 +189,7 @@
     "supportDeveloper": "Plezy-yə dəstək ol",
     "supportDeveloperDescription": "İnkişafı maliyyələşdirmək üçün Liberapay vasitəsilə iyanə edin",
     "language": "Dil",
+    "systemLanguage": "Sistem",
     "theme": "Mövzu",
     "appearance": "Görünüş",
     "videoPlayback": "Video oynatma",
@@ -892,6 +893,8 @@
     "playbackFailedDetail": "Oynatma başladıla bilmədi: ${error}",
     "audioOutputFailed": "Səs çıxışı cavab verməyi dayandırdı. TV və ya resiverin səs bağlantısını yoxlayın; başqa tətbiqlərdə də səs yoxdursa, cihazı yenidən başladın.",
     "mediaUnavailable": "Bu məzmun artıq əlçatan deyil.",
+    "detailLoadFailed": "Bu element yüklənə bilmədi: ${error}",
+    "detailIncomplete": "Bu elementin bütün təfərrüatları yüklənə bilmədi: ${error}",
     "errorLoadingFileInfo": "Fayl məlumatı yüklənərkən xəta: ${error}",
     "errorLoadingSeries": "Serial yüklənərkən xəta",
     "musicNotSupported": "Musiqi oynatması hələ dəstəklənmir",
@@ -1038,6 +1041,7 @@
     "connectionAs": "${displayName} olaraq",
     "makeDefault": "Defolt et",
     "removeConnection": "Sil",
+    "removeConnectionFailed": "${connectionLabel} silinə bilmədi. Yenidən cəhd edin.",
     "profileRenamed": "Profil adı dəyişdirildi.",
     "borrowAddTo": "${displayName} profilinə əlavə et",
     "borrowExplain": "Başqa profilin qoşulmasını istifadə edin. PIN ilə qorunan profillər PIN tələb edir.",
@@ -1147,6 +1151,7 @@
     "noContentAvailable": "Məzmun əlçatan deyil",
     "addMediaToLibraries": "Kitabxanalarınıza bir az media əlavə edin",
     "continueWatching": "İzləməyə davam et",
+    "serversFailed": "Ana səhifə bu serverlərdən yüklənə bilmədi: ${servers}.",
     "continueWatchingIn": "${library} daxilində İzləməyə davam et",
     "selectVersion": "Versiya seç",
     "nextUp": "Sırada",
@@ -1186,18 +1191,27 @@
     "searchUnavailable": "Axtarış heç bir media serverinə çata bilmədi.",
     "connectionTimeout": "${context} yüklənərkən vaxt bitdi",
     "connectionFailed": "Media serverinə qoşulmaq olmur",
+    "noNetwork": "Şəbəkə bağlantısı yoxdur",
     "unableToLoad": "${context} yüklənə bilmədi. Lütfən təzədən cəhd edin.",
-    "noClientAvailable": "Əlçatan klient yoxdur",
+    "unableToLoadSignInExpired": "${context} yüklənə bilmədi. Bu serverə daxil olma müddətiniz bitib. Davam etmək üçün yenidən daxil olun.",
+    "unableToLoadAccessRefused": "${context} yüklənə bilmədi. Server bu hesab üçün girişi rədd etdi.",
+    "noClientAvailable": "Server qoşulu deyil",
     "failedToSwitchProfile": "${displayName} profilinə keçilə bilmədi",
+    "failedToSwitchProfileSignIn": "${displayName} hesabına keçid alınmadı. Plex hesabın girişini rədd etdi; Plex-ə yenidən daxil olun.",
+    "failedToLogOut": "Çıxış alınmadı. Yenidən cəhd edin.",
     "failedToDeleteProfile": "${displayName} profili silinə bilmədi",
     "failedToRate": "Reytinq yenilənə bilmədi",
     "reasonTimedOut": "bağlantının vaxtı bitdi",
     "reasonUnreachable": "serverə çatmaq mümkün olmadı",
     "reasonRefused": "server sorğunu rədd etdi",
+    "reasonSignInExpired": "serverə daxil olma müddətiniz bitib",
     "reasonNotFound": "element artıq serverdə yoxdur",
     "reasonServerError": "server xəta bildirdi",
     "reasonCancelled": "sorğu ləğv edildi",
-    "reasonUnexpected": "gözlənilməz xəta baş verdi"
+    "reasonUnexpected": "gözlənilməz xəta baş verdi",
+    "reasonNotSaved": "server dəyişikliyi saxlamadı",
+    "reasonNotConnected": "elementin serveri qoşulu deyil",
+    "reasonOffline": "bu cihaz oflayndır"
   },
   "libraries": {
     "title": "Kitabxanalar",
@@ -1235,6 +1249,7 @@
     "ascending": "Artan",
     "descending": "Azalan",
     "filters": "Filtrlər",
+    "filtersLoadFailed": "Filtrlər yüklənə bilmədi",
     "moveUp": "Yuxarı köçür",
     "moveUpNamed": "${name} yuxarı köçür",
     "moveDown": "Aşağı köçür",
@@ -1339,7 +1354,9 @@
     "openSourceLicenses": "Açıq mənbə lisenziyaları",
     "versionLabel": "Versiya ${version}",
     "appDescription": "Gözəl bir Plex, Jellyfin və Emby klienti",
-    "viewLicensesDescription": "Üçüncü tərəf kitabxanalarının lisenziyalarına baxın"
+    "viewLicensesDescription": "Üçüncü tərəf kitabxanalarının lisenziyalarına baxın",
+    "privacyPolicy": "Məxfilik siyasəti",
+    "secretsInFile": "Açar toplusu (Secret Service) tapılmadı, ona görə girişlər şifrələnmədən ${path} yolunda saxlanılır və sizin adınızdan işləyən istənilən proqram onları oxuya bilər"
   },
   "serverSelection": {
     "noServersFoundForAccount": "${username} (${email}) üçün server tapılmadı",
@@ -1417,6 +1434,7 @@
     "removedFromWatchlist": "Baxış siyahısından silindi",
     "watchlistUpdateFailed": "İzləmə siyahısı yenilənə bilmədi",
     "watchlistNoMatch": "Bu elementi heç bir baxış siyahısı ilə uyğunlaşdırmaq olmadı",
+    "watchlistLookupFailed": "İzləmə siyahılarınız yoxlanıla bilmədi. Bağlantını yoxlayın və yenidən cəhd edin.",
     "notInLibrary": "Kitabxananızda yoxdur",
     "inTheseLibraries": "Bu kitabxanalarda var",
     "checkingLibrary": "Kitabxananız yoxlanılır…",
@@ -1683,7 +1701,9 @@
     "removedFromCollection": "Kolleksiyadan silindi",
     "removeFromCollectionFailed": "Kolleksiyadan silinə bilmədi",
     "removeFromCollectionError": "Kolleksiyadan silinərkən xəta: ${error}",
-    "searchCollections": "Kolleksiyalarda axtar…"
+    "searchCollections": "Kolleksiyalarda axtar…",
+    "adding": "Kolleksiyaya əlavə edilir…",
+    "creating": "Kolleksiya yaradılır…"
   },
   "playlists": {
     "title": "Oynatma siyahıları",
@@ -1711,7 +1731,9 @@
     "errorLoading": "Oynatma siyahıları yüklənə bilmədi",
     "errorAdding": "Oynatma siyahısına əlavə edilə bilmədi",
     "errorReordering": "Element yenidən sıralana bilmədi",
-    "errorRemoving": "Oynatma siyahısından silinə bilmədi"
+    "errorRemoving": "Oynatma siyahısından silinə bilmədi",
+    "adding": "Oynatma siyahısına əlavə edilir…",
+    "creating": "Oynatma siyahısı yaradılır…"
   },
   "music": {
     "goToAlbum": "Alboma keç",
@@ -1745,6 +1767,7 @@
     "instantMixFailed": "Anında qarışıq yüklənə bilmədi",
     "instantMixEmpty": "Anında qarışıq heç bir mahnı qaytarmadı",
     "noAudioUrl": "${track} üçün səs URL-i mövcud deyil",
+    "trackFailed": "Bu trek oynadıla bilmədi",
     "discography": {
       "singlesAndEps": "Single-lar və EP-lər",
       "live": "Canlı",
@@ -1920,6 +1943,7 @@
     "deleteDownload": "Yükləməni sil",
     "retryDownload": "Yükləməni təzədən cəhd et",
     "downloadQueued": "Yükləmə növbəyə alındı",
+    "alreadyQueueing": "Artıq yükləmələrə əlavə edilir",
     "downloadResumed": "Yükləmə davam etdirildi",
     "serverErrorBitrate": "Server xətası: fayl sürət limitini aşa bilər",
     "storageFull": "Boş yaddaşı qorumaq üçün yükləmələr dayandırıldı. Yer boşaldın və ya başqa yükləmə yeri seçin, sonra yenidən cəhd edin.",
@@ -1952,6 +1976,10 @@
     "resumeAll": "Hamısını davam etdir",
     "retryAll": "Hamısını təzədən cəhd et",
     "retryFailed": "Uğursuz yükləmələri təzədən cəhd et",
+    "serverUnreachableCount": {
+      "one": "${n} yükləmə başlamadı: serverinə çatmaq mümkün olmadı",
+      "other": "${n} yükləmə başlamadı: serverlərinə çatmaq mümkün olmadı"
+    },
     "deleteAll": "Hamısını sil",
     "selectVersion": "Versiya seç",
     "allEpisodes": "Bütün seriyalar",
@@ -1992,6 +2020,21 @@
     "syncRuleNotAvailableForProfile": "Cari profil üçün əlçatan deyil",
     "syncRuleUnknownServer": "Bilinməyən server",
     "syncRuleListCreated": "Eyniləşdirmə qaydası yaradıldı",
+    "syncRuleFailed": "Son eyniləşdirmə uğursuz oldu: ${reason}",
+    "unsyncedWatchChanges": {
+      "one": "${n} baxış dəyişikliyi serverə çatmadı",
+      "other": "${n} baxış dəyişikliyi serverə çatmadı"
+    },
+    "unsyncedWatchChangesDescription": {
+      "one": "Server onu bir neçə dəfə rədd etdi. Yenidən cəhd edin və ya ondan imtina edib serverin baxış vəziyyətini saxlayın.",
+      "other": "Server onları bir neçə dəfə rədd etdi. Yenidən cəhd edin və ya onlardan imtina edib serverin baxış vəziyyətini saxlayın."
+    },
+    "discardUnsyncedWatchChanges": "İmtina et",
+    "discardUnsyncedWatchChangesTitle": "Baxış dəyişikliklərindən imtina edilsin?",
+    "discardUnsyncedWatchChangesConfirm": "Burada işarələdiyiniz və ya izlədiyiniz serverə çatmayacaq və bu elementlər yenidən serverin baxış vəziyyətini göstərəcək.",
+    "unsyncedWatchChangesSynced": "Baxış dəyişiklikləri eyniləşdirildi",
+    "unsyncedWatchChangesFailed": "Baxış dəyişiklikləri eyniləşdirilə bilmədi: ${reason}",
+    "unsyncedWatchChangesDiscarded": "Baxış dəyişikliklərindən imtina edildi",
     "backgroundWarning": {
       "bannerBlocked": "Tətbiqdən çıxdıqda yükləmələr dayanacaq",
       "bannerDegraded": "Arxa fonda yükləmələr məhdudlaşdırıla bilər",
@@ -2091,6 +2134,7 @@
     "errors": {
       "receiverUnreachable": "${name} cihazına çatmaq olmadı.",
       "pairingRefused": "${name} ötürməyə icazə vermədi.",
+      "incompatible": "${name} cihazında Plezy-nin başqa versiyası var. Ötürmək üçün Plezy-ni hər iki cihazda yeniləyin.",
       "serverUnreachable": "${name} serverə çata bilmədi.",
       "playbackFailed": "${name} bunu oynada bilmədi.",
       "ended": "${name} cihazında oynatma bitdi."
@@ -2238,7 +2282,8 @@
   "serverTasks": {
     "title": "Server tapşırıqları",
     "failedToLoad": "Tapşırıqlar yüklənə bilmədi",
-    "noTasks": "İcra olunan tapşırıq yoxdur"
+    "noTasks": "İcra olunan tapşırıq yoxdur",
+    "cancelFailed": "Tapşırıq ləğv edilə bilmədi"
   },
   "trakt": {
     "title": "Trakt",
@@ -2428,6 +2473,7 @@
   "player": {
     "nowPlaying": "İndi oynadılır",
     "buffering": "Buferlənir…",
+    "connectionLost": "Serverlə bağlantı kəsildi. Yenidən cəhd edilir…",
     "position": "${position} / ${duration}",
     "timeline": "Oynatma mövqeyi",
     "play": "Oynat",

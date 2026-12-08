@@ -189,6 +189,7 @@
     "supportDeveloper": "Støtt Plezy",
     "supportDeveloperDescription": "Doner via Liberapay for å finansiere utviklingen",
     "language": "Språk",
+    "systemLanguage": "System",
     "theme": "Tema",
     "appearance": "Utseende",
     "videoPlayback": "Videoavspilling",
@@ -892,6 +893,8 @@
     "playbackFailedDetail": "Kunne ikke starte avspillingen: ${error}",
     "audioOutputFailed": "Lydutgangen svarer ikke lenger. Sjekk lydtilkoblingen til TV-en eller mottakeren; hvis andre apper heller ikke har lyd, må du starte enheten på nytt.",
     "mediaUnavailable": "Dette innholdet er ikke lenger tilgjengelig.",
+    "detailLoadFailed": "Kunne ikke laste dette elementet: ${error}",
+    "detailIncomplete": "Kunne ikke laste alle detaljene for dette elementet: ${error}",
     "errorLoadingFileInfo": "Feil ved lasting av filinformasjon: ${error}",
     "errorLoadingSeries": "Feil ved lasting av serie",
     "musicNotSupported": "Musikkavspilling støttes ikke ennå",
@@ -1038,6 +1041,7 @@
     "connectionAs": "som ${displayName}",
     "makeDefault": "Gjør til standard",
     "removeConnection": "Fjern",
+    "removeConnectionFailed": "Kunne ikke fjerne ${connectionLabel}. Prøv igjen.",
     "profileRenamed": "Profilen er omdøpt.",
     "borrowAddTo": "Legg til ${displayName}",
     "borrowExplain": "Lån en annen profils tilkobling. PIN-beskyttede profiler krever PIN.",
@@ -1147,6 +1151,7 @@
     "noContentAvailable": "Ikke noe innhold tilgjengelig",
     "addMediaToLibraries": "Legg til medier i bibliotekene dine",
     "continueWatching": "Fortsett å se",
+    "serversFailed": "Kunne ikke laste Hjem fra ${servers}.",
     "continueWatchingIn": "Fortsett å se i ${library}",
     "selectVersion": "Velg versjon",
     "nextUp": "Neste opp",
@@ -1186,18 +1191,27 @@
     "searchUnavailable": "Søket kunne ikke nå noen medieserver.",
     "connectionTimeout": "Tidsavbrudd ved lasting av ${context}",
     "connectionFailed": "Kan ikke koble til medieserver",
+    "noNetwork": "Ingen nettverkstilkobling",
     "unableToLoad": "Kunne ikke laste ${context}. Prøv igjen.",
-    "noClientAvailable": "Ingen klient tilgjengelig",
+    "unableToLoadSignInExpired": "Kunne ikke laste ${context}. Innloggingen din på denne serveren har utløpt. Logg inn igjen for å fortsette.",
+    "unableToLoadAccessRefused": "Kunne ikke laste ${context}. Serveren avviste tilgang for denne kontoen.",
+    "noClientAvailable": "Serveren er ikke tilkoblet",
     "failedToSwitchProfile": "Kunne ikke bytte til ${displayName}",
+    "failedToSwitchProfileSignIn": "Kunne ikke bytte til ${displayName}. Plex avviste kontoens innlogging; logg inn på Plex igjen.",
+    "failedToLogOut": "Kunne ikke logge ut. Prøv igjen.",
     "failedToDeleteProfile": "Kunne ikke slette ${displayName}",
     "failedToRate": "Kunne ikke oppdatere vurderingen",
     "reasonTimedOut": "tidsavbrudd på tilkoblingen",
     "reasonUnreachable": "medieserveren kunne ikke nås",
     "reasonRefused": "medieserveren avviste forespørselen",
+    "reasonSignInExpired": "innloggingen din på serveren har utløpt",
     "reasonNotFound": "elementet finnes ikke lenger på medieserveren",
     "reasonServerError": "medieserveren rapporterte en feil",
     "reasonCancelled": "forespørselen ble avbrutt",
-    "reasonUnexpected": "det oppsto en uventet feil"
+    "reasonUnexpected": "det oppsto en uventet feil",
+    "reasonNotSaved": "serveren lagret ikke endringen",
+    "reasonNotConnected": "elementets server er ikke tilkoblet",
+    "reasonOffline": "denne enheten er frakoblet"
   },
   "libraries": {
     "title": "Biblioteker",
@@ -1235,6 +1249,7 @@
     "ascending": "Stigende",
     "descending": "Synkende",
     "filters": "Filtre",
+    "filtersLoadFailed": "Kunne ikke laste filtre",
     "moveUp": "Flytt opp",
     "moveUpNamed": "Flytt ${name} opp",
     "moveDown": "Flytt ned",
@@ -1339,7 +1354,9 @@
     "openSourceLicenses": "Lisenser for åpen kildekode",
     "versionLabel": "Versjon ${version}",
     "appDescription": "En vakker Plex-, Jellyfin- og Emby-klient",
-    "viewLicensesDescription": "Vis lisenser for tredjepartsbiblioteker"
+    "viewLicensesDescription": "Vis lisenser for tredjepartsbiblioteker",
+    "privacyPolicy": "Personvernerklæring",
+    "secretsInFile": "Fant ingen nøkkelring (Secret Service), så innlogginger lagres ukryptert i ${path}, der alle programmer som kjører som deg kan lese dem"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Ingen servere funnet for ${username} (${email})",
@@ -1417,6 +1434,7 @@
     "removedFromWatchlist": "Fjernet fra overvåkningslisten",
     "watchlistUpdateFailed": "Kunne ikke oppdatere ønskelisten",
     "watchlistNoMatch": "Kunne ikke koble dette elementet til en overvåkningsliste",
+    "watchlistLookupFailed": "Kunne ikke sjekke ønskelistene dine. Sjekk tilkoblingen og prøv igjen.",
     "notInLibrary": "Ikke i biblioteket ditt",
     "inTheseLibraries": "I disse bibliotekene",
     "checkingLibrary": "Sjekker biblioteket ditt…",
@@ -1683,7 +1701,9 @@
     "removedFromCollection": "Fjernet fra samling",
     "removeFromCollectionFailed": "Kunne ikke fjerne fra samling",
     "removeFromCollectionError": "Feil ved fjerning fra samling: ${error}",
-    "searchCollections": "Søk i samlinger…"
+    "searchCollections": "Søk i samlinger…",
+    "adding": "Legger til i samling…",
+    "creating": "Oppretter samling…"
   },
   "playlists": {
     "title": "Spillelister",
@@ -1711,7 +1731,9 @@
     "errorLoading": "Kunne ikke laste spillelister",
     "errorAdding": "Kunne ikke legge til i spilleliste",
     "errorReordering": "Kunne ikke omorganisere spillelisteelement",
-    "errorRemoving": "Kunne ikke fjerne fra spilleliste"
+    "errorRemoving": "Kunne ikke fjerne fra spilleliste",
+    "adding": "Legger til i spilleliste…",
+    "creating": "Oppretter spilleliste…"
   },
   "music": {
     "goToAlbum": "Gå til album",
@@ -1745,6 +1767,7 @@
     "instantMixFailed": "Kunne ikke laste inn direktemiksen",
     "instantMixEmpty": "Direktemiksen ga ingen spor",
     "noAudioUrl": "Ingen lyd-URL er tilgjengelig for ${track}",
+    "trackFailed": "Kunne ikke spille av dette sporet",
     "discography": {
       "singlesAndEps": "Singler og EP-er",
       "live": "Live",
@@ -1920,6 +1943,7 @@
     "deleteDownload": "Slett nedlasting",
     "retryDownload": "Prøv nedlasting på nytt",
     "downloadQueued": "Nedlasting i kø",
+    "alreadyQueueing": "Legges allerede til i nedlastinger",
     "downloadResumed": "Nedlasting gjenopptatt",
     "serverErrorBitrate": "Serverfeil: filen kan overskride grensen for ekstern bitrate",
     "storageFull": "Nedlastingene ble stoppet for å beskytte ledig lagringsplass. Frigjør plass eller velg en annen nedlastingsplassering, og prøv igjen.",
@@ -1952,6 +1976,10 @@
     "resumeAll": "Gjenoppta alle",
     "retryAll": "Prøv alle på nytt",
     "retryFailed": "Prøv mislykkede nedlastinger på nytt",
+    "serverUnreachableCount": {
+      "one": "${n} nedlasting ble ikke startet: serveren kunne ikke nås",
+      "other": "${n} nedlastinger ble ikke startet: serverne kunne ikke nås"
+    },
     "deleteAll": "Slett alle",
     "selectVersion": "Velg versjon",
     "allEpisodes": "Alle episoder",
@@ -1992,6 +2020,21 @@
     "syncRuleNotAvailableForProfile": "Ikke tilgjengelig for gjeldende profil",
     "syncRuleUnknownServer": "Ukjent server",
     "syncRuleListCreated": "Synkroniseringsregel opprettet",
+    "syncRuleFailed": "Siste synkronisering mislyktes: ${reason}",
+    "unsyncedWatchChanges": {
+      "one": "${n} endring av sett-status nådde ikke serveren",
+      "other": "${n} endringer av sett-status nådde ikke serveren"
+    },
+    "unsyncedWatchChangesDescription": {
+      "one": "Serveren avviste den flere ganger. Prøv igjen, eller forkast den og behold serverens sett-status.",
+      "other": "Serveren avviste dem flere ganger. Prøv igjen, eller forkast dem og behold serverens sett-status."
+    },
+    "discardUnsyncedWatchChanges": "Forkast",
+    "discardUnsyncedWatchChangesTitle": "Forkaste endringer av sett-status?",
+    "discardUnsyncedWatchChangesConfirm": "Det du har markert eller sett her, når ikke serveren, og disse elementene viser serverens sett-status igjen.",
+    "unsyncedWatchChangesSynced": "Endringer av sett-status synkronisert",
+    "unsyncedWatchChangesFailed": "Kunne ikke synkronisere endringer av sett-status: ${reason}",
+    "unsyncedWatchChangesDiscarded": "Endringer av sett-status forkastet",
     "backgroundWarning": {
       "bannerBlocked": "Nedlastinger stopper når du forlater appen",
       "bannerDegraded": "Bakgrunnsnedlastinger kan være begrenset",
@@ -2091,6 +2134,7 @@
     "errors": {
       "receiverUnreachable": "Kunne ikke nå ${name}.",
       "pairingRefused": "${name} tillot ikke casting.",
+      "incompatible": "${name} har en annen versjon av Plezy. Oppdater Plezy på begge enhetene for å caste.",
       "serverUnreachable": "${name} kunne ikke nå serveren.",
       "playbackFailed": "${name} kunne ikke spille av dette.",
       "ended": "Avspillingen på ${name} ble avsluttet."
@@ -2238,7 +2282,8 @@
   "serverTasks": {
     "title": "Serveroppgaver",
     "failedToLoad": "Kunne ikke laste oppgaver",
-    "noTasks": "Ingen oppgaver kjører"
+    "noTasks": "Ingen oppgaver kjører",
+    "cancelFailed": "Kunne ikke avbryte oppgaven"
   },
   "trakt": {
     "title": "Trakt",
@@ -2428,6 +2473,7 @@
   "player": {
     "nowPlaying": "Spilles nå",
     "buffering": "Bufrer…",
+    "connectionLost": "Mistet tilkoblingen til serveren. Prøver igjen…",
     "position": "${position} / ${duration}",
     "timeline": "Avspillingsposisjon",
     "play": "Spill av",

@@ -189,6 +189,7 @@
     "supportDeveloper": "Apoie o Plezy",
     "supportDeveloperDescription": "Doe via Liberapay para financiar o desenvolvimento",
     "language": "Idioma",
+    "systemLanguage": "Sistema",
     "theme": "Tema",
     "appearance": "Aparência",
     "videoPlayback": "Reprodução de Vídeo",
@@ -892,6 +893,8 @@
     "playbackFailedDetail": "Não foi possível iniciar a reprodução: ${error}",
     "audioOutputFailed": "A saída de áudio parou de responder. Verifique a conexão de áudio da TV ou do receptor; se outros aplicativos também estiverem sem som, reinicie o dispositivo.",
     "mediaUnavailable": "Este conteúdo não está mais disponível.",
+    "detailLoadFailed": "Não foi possível carregar este item: ${error}",
+    "detailIncomplete": "Não foi possível carregar todos os detalhes deste item: ${error}",
     "errorLoadingFileInfo": "Erro ao carregar as informações do arquivo: ${error}",
     "errorLoadingSeries": "Erro ao carregar série",
     "musicNotSupported": "A reprodução de música ainda não é compatível",
@@ -1038,6 +1041,7 @@
     "connectionAs": "como ${displayName}",
     "makeDefault": "Definir como padrão",
     "removeConnection": "Remover",
+    "removeConnectionFailed": "Falha ao remover ${connectionLabel}. Tente novamente.",
     "profileRenamed": "Perfil renomeado.",
     "borrowAddTo": "Adicionar a ${displayName}",
     "borrowExplain": "Use a conexão de outro perfil. Perfis protegidos por PIN exigem PIN.",
@@ -1147,6 +1151,7 @@
     "noContentAvailable": "Nenhum conteúdo disponível",
     "addMediaToLibraries": "Adicione mídias às suas bibliotecas",
     "continueWatching": "Continuar Assistindo",
+    "serversFailed": "Não foi possível carregar o Início de ${servers}.",
     "continueWatchingIn": "Continuar assistindo em ${library}",
     "selectVersion": "Selecionar versão",
     "nextUp": "A seguir",
@@ -1186,18 +1191,27 @@
     "searchUnavailable": "A busca não conseguiu alcançar nenhum servidor de mídia.",
     "connectionTimeout": "Tempo de conexão esgotado ao carregar ${context}",
     "connectionFailed": "Não foi possível conectar ao servidor de mídia",
+    "noNetwork": "Sem conexão de rede",
     "unableToLoad": "Não foi possível carregar ${context}. Tente novamente.",
-    "noClientAvailable": "Nenhum cliente disponível",
+    "unableToLoadSignInExpired": "Não foi possível carregar ${context}. Sua sessão neste servidor expirou. Entre novamente para continuar.",
+    "unableToLoadAccessRefused": "Não foi possível carregar ${context}. O servidor recusou o acesso desta conta.",
+    "noClientAvailable": "O servidor não está conectado",
     "failedToSwitchProfile": "Falha ao trocar para ${displayName}",
+    "failedToSwitchProfileSignIn": "Falha ao trocar para ${displayName}. O Plex recusou a entrada da conta; entre no Plex novamente.",
+    "failedToLogOut": "Falha ao sair. Tente novamente.",
     "failedToDeleteProfile": "Falha ao excluir ${displayName}",
     "failedToRate": "Não foi possível atualizar a classificação",
     "reasonTimedOut": "o tempo de conexão se esgotou",
     "reasonUnreachable": "não foi possível alcançar o servidor",
     "reasonRefused": "o servidor recusou a solicitação",
+    "reasonSignInExpired": "sua sessão no servidor expirou",
     "reasonNotFound": "o item não está mais no servidor",
     "reasonServerError": "o servidor relatou um erro",
     "reasonCancelled": "a solicitação foi cancelada",
-    "reasonUnexpected": "ocorreu um erro inesperado"
+    "reasonUnexpected": "ocorreu um erro inesperado",
+    "reasonNotSaved": "o servidor não salvou a alteração",
+    "reasonNotConnected": "o servidor do item não está conectado",
+    "reasonOffline": "este dispositivo está offline"
   },
   "libraries": {
     "title": "Bibliotecas",
@@ -1235,6 +1249,7 @@
     "ascending": "Crescente",
     "descending": "Decrescente",
     "filters": "Filtros",
+    "filtersLoadFailed": "Não foi possível carregar os filtros",
     "moveUp": "Mover para cima",
     "moveUpNamed": "Mover ${name} para cima",
     "moveDown": "Mover para baixo",
@@ -1339,7 +1354,9 @@
     "openSourceLicenses": "Licenças de código aberto",
     "versionLabel": "Versão ${version}",
     "appDescription": "Um belo cliente de Plex, Jellyfin e Emby",
-    "viewLicensesDescription": "Ver as licenças de bibliotecas de terceiros"
+    "viewLicensesDescription": "Ver as licenças de bibliotecas de terceiros",
+    "privacyPolicy": "Política de Privacidade",
+    "secretsInFile": "Nenhum chaveiro (Secret Service) foi encontrado, então as entradas ficam salvas sem criptografia em ${path}, onde qualquer programa executado como você pode lê-las"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Nenhum servidor encontrado para ${username} (${email})",
@@ -1417,6 +1434,7 @@
     "removedFromWatchlist": "Removido da lista de interesses",
     "watchlistUpdateFailed": "Não foi possível atualizar a lista para assistir",
     "watchlistNoMatch": "Não foi possível associar este item a uma lista de interesses",
+    "watchlistLookupFailed": "Não foi possível verificar suas listas para assistir. Verifique sua conexão e tente novamente.",
     "notInLibrary": "Não está na sua biblioteca",
     "inTheseLibraries": "Nestas bibliotecas",
     "checkingLibrary": "Verificando sua biblioteca…",
@@ -1683,7 +1701,9 @@
     "removedFromCollection": "Removido da coleção",
     "removeFromCollectionFailed": "Falha ao remover da coleção",
     "removeFromCollectionError": "Erro ao remover da coleção: ${error}",
-    "searchCollections": "Pesquisar coleções…"
+    "searchCollections": "Pesquisar coleções…",
+    "adding": "Adicionando à coleção…",
+    "creating": "Criando coleção…"
   },
   "playlists": {
     "title": "Playlists",
@@ -1711,7 +1731,9 @@
     "errorLoading": "Falha ao carregar playlists",
     "errorAdding": "Falha ao adicionar à playlist",
     "errorReordering": "Falha ao reordenar item da playlist",
-    "errorRemoving": "Falha ao remover da playlist"
+    "errorRemoving": "Falha ao remover da playlist",
+    "adding": "Adicionando à playlist…",
+    "creating": "Criando playlist…"
   },
   "music": {
     "goToAlbum": "Ir para o álbum",
@@ -1745,6 +1767,7 @@
     "instantMixFailed": "Falha ao carregar o mix instantâneo",
     "instantMixEmpty": "O mix instantâneo não retornou nenhuma faixa",
     "noAudioUrl": "Nenhuma URL de áudio está disponível para ${track}",
+    "trackFailed": "Não foi possível reproduzir esta faixa",
     "discography": {
       "singlesAndEps": "Singles e EPs",
       "live": "Ao vivo",
@@ -1920,6 +1943,7 @@
     "deleteDownload": "Excluir download",
     "retryDownload": "Tentar download novamente",
     "downloadQueued": "Download na fila",
+    "alreadyQueueing": "Já está sendo adicionado aos downloads",
     "downloadResumed": "Download retomado",
     "serverErrorBitrate": "Erro do servidor: o arquivo pode exceder o limite remoto de taxa de bits",
     "storageFull": "Os downloads foram interrompidos para proteger o espaço disponível. Libere espaço ou escolha outro local de download e tente novamente.",
@@ -1952,6 +1976,10 @@
     "resumeAll": "Retomar todos",
     "retryAll": "Tentar todos novamente",
     "retryFailed": "Tentar novamente os downloads com falha",
+    "serverUnreachableCount": {
+      "one": "${n} download não foi iniciado: não foi possível alcançar o servidor dele",
+      "other": "${n} downloads não foram iniciados: não foi possível alcançar os servidores deles"
+    },
     "deleteAll": "Excluir todos",
     "selectVersion": "Selecionar versão",
     "allEpisodes": "Todos os episódios",
@@ -1992,6 +2020,21 @@
     "syncRuleNotAvailableForProfile": "Indisponível para o perfil atual",
     "syncRuleUnknownServer": "Servidor desconhecido",
     "syncRuleListCreated": "Regra de sincronização criada",
+    "syncRuleFailed": "Falha na última sincronização: ${reason}",
+    "unsyncedWatchChanges": {
+      "one": "${n} alteração de visualização não chegou ao servidor",
+      "other": "${n} alterações de visualização não chegaram ao servidor"
+    },
+    "unsyncedWatchChangesDescription": {
+      "one": "O servidor a recusou várias vezes. Tente novamente ou descarte-a e mantenha o estado de visualização do servidor.",
+      "other": "O servidor as recusou várias vezes. Tente novamente ou descarte-as e mantenha o estado de visualização do servidor."
+    },
+    "discardUnsyncedWatchChanges": "Descartar",
+    "discardUnsyncedWatchChangesTitle": "Descartar alterações de visualização?",
+    "discardUnsyncedWatchChangesConfirm": "O que você marcou ou assistiu aqui não chegará ao servidor, e esses itens voltarão a mostrar o estado de visualização do servidor.",
+    "unsyncedWatchChangesSynced": "Alterações de visualização sincronizadas",
+    "unsyncedWatchChangesFailed": "Não foi possível sincronizar as alterações de visualização: ${reason}",
+    "unsyncedWatchChangesDiscarded": "Alterações de visualização descartadas",
     "backgroundWarning": {
       "bannerBlocked": "Os downloads serão interrompidos ao sair do app",
       "bannerDegraded": "Os downloads em segundo plano podem ser limitados",
@@ -2091,6 +2134,7 @@
     "errors": {
       "receiverUnreachable": "Não foi possível alcançar ${name}.",
       "pairingRefused": "${name} não permitiu a transmissão.",
+      "incompatible": "${name} tem outra versão do Plezy. Atualize o Plezy nos dois dispositivos para transmitir.",
       "serverUnreachable": "${name} não conseguiu alcançar o servidor.",
       "playbackFailed": "${name} não conseguiu reproduzir isto.",
       "ended": "A reprodução em ${name} terminou."
@@ -2238,7 +2282,8 @@
   "serverTasks": {
     "title": "Tarefas do servidor",
     "failedToLoad": "Falha ao carregar tarefas",
-    "noTasks": "Nenhuma tarefa em execução"
+    "noTasks": "Nenhuma tarefa em execução",
+    "cancelFailed": "Falha ao cancelar a tarefa"
   },
   "trakt": {
     "title": "Trakt",
@@ -2428,6 +2473,7 @@
   "player": {
     "nowPlaying": "Reproduzindo agora",
     "buffering": "Carregando…",
+    "connectionLost": "Conexão com o servidor perdida. Tentando novamente…",
     "position": "${position} / ${duration}",
     "timeline": "Posição de reprodução",
     "play": "Reproduzir",

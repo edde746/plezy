@@ -189,6 +189,7 @@
     "supportDeveloper": "Plezyを支援",
     "supportDeveloperDescription": "Liberapayで寄付して開発を支援",
     "language": "言語",
+    "systemLanguage": "システム",
     "theme": "テーマ",
     "appearance": "外観",
     "videoPlayback": "動画再生",
@@ -888,6 +889,8 @@
     "playbackFailedDetail": "再生を開始できませんでした: ${error}",
     "audioOutputFailed": "オーディオ出力が応答しなくなりました。テレビやレシーバーの音声接続を確認してください。他のアプリでも音が出ない場合は、デバイスを再起動してください。",
     "mediaUnavailable": "このコンテンツは利用できなくなりました。",
+    "detailLoadFailed": "このアイテムを読み込めませんでした: ${error}",
+    "detailIncomplete": "このアイテムの詳細を一部読み込めませんでした: ${error}",
     "errorLoadingFileInfo": "ファイル情報の読み込みエラー: ${error}",
     "errorLoadingSeries": "シリーズの読み込みエラー",
     "musicNotSupported": "音楽の再生はまだサポートされていません",
@@ -1034,6 +1037,7 @@
     "connectionAs": "${displayName}として",
     "makeDefault": "デフォルトに設定",
     "removeConnection": "削除",
+    "removeConnectionFailed": "${connectionLabel}を削除できませんでした。もう一度お試しください。",
     "profileRenamed": "プロフィール名を変更しました。",
     "borrowAddTo": "${displayName}に追加",
     "borrowExplain": "別のプロフィールの接続を利用します。PINで保護されたプロフィールにはPINが必要です。",
@@ -1143,6 +1147,7 @@
     "noContentAvailable": "コンテンツがありません",
     "addMediaToLibraries": "ライブラリにメディアを追加してください",
     "continueWatching": "視聴を続ける",
+    "serversFailed": "${servers}からホームを読み込めませんでした。",
     "continueWatchingIn": "${library}の視聴を続ける",
     "selectVersion": "バージョンを選択",
     "nextUp": "次のエピソード",
@@ -1181,18 +1186,27 @@
     "searchUnavailable": "検索中にメディアサーバーへ接続できませんでした。",
     "connectionTimeout": "${context}の読み込み中に接続がタイムアウトしました",
     "connectionFailed": "メディアサーバーに接続できません",
+    "noNetwork": "ネットワークに接続されていません",
     "unableToLoad": "${context}を読み込めませんでした。もう一度お試しください。",
-    "noClientAvailable": "クライアントが利用できません",
+    "unableToLoadSignInExpired": "${context}を読み込めません。このサーバーへのサインインの有効期限が切れています。続けるには再度サインインしてください。",
+    "unableToLoadAccessRefused": "${context}を読み込めません。サーバーがこのアカウントへのアクセスを拒否しました。",
+    "noClientAvailable": "サーバーに接続されていません",
     "failedToSwitchProfile": "${displayName}への切替に失敗しました",
+    "failedToSwitchProfileSignIn": "${displayName}に切り替えられませんでした。Plexがアカウントのサインインを拒否しました。Plexに再度サインインしてください。",
+    "failedToLogOut": "ログアウトできませんでした。もう一度お試しください。",
     "failedToDeleteProfile": "${displayName}の削除に失敗しました",
     "failedToRate": "評価を更新できませんでした",
     "reasonTimedOut": "接続がタイムアウトしました",
     "reasonUnreachable": "メディアサーバーに接続できませんでした",
     "reasonRefused": "メディアサーバーがリクエストを拒否しました",
+    "reasonSignInExpired": "サーバーへのサインインの有効期限が切れています",
     "reasonNotFound": "この項目はメディアサーバー上に存在しません",
     "reasonServerError": "メディアサーバーでエラーが発生しました",
     "reasonCancelled": "リクエストがキャンセルされました",
-    "reasonUnexpected": "予期しないエラーが発生しました"
+    "reasonUnexpected": "予期しないエラーが発生しました",
+    "reasonNotSaved": "サーバーが変更を保存しませんでした",
+    "reasonNotConnected": "アイテムのサーバーに接続されていません",
+    "reasonOffline": "このデバイスはオフラインです"
   },
   "libraries": {
     "title": "ライブラリ",
@@ -1230,6 +1244,7 @@
     "ascending": "昇順",
     "descending": "降順",
     "filters": "フィルター",
+    "filtersLoadFailed": "フィルターを読み込めませんでした",
     "moveUp": "上へ移動",
     "moveUpNamed": "${name}を上へ移動",
     "moveDown": "下へ移動",
@@ -1334,7 +1349,9 @@
     "openSourceLicenses": "オープンソースライセンス",
     "versionLabel": "バージョン ${version}",
     "appDescription": "美しいPlex・Jellyfin・Embyクライアント",
-    "viewLicensesDescription": "サードパーティライブラリのライセンスを表示"
+    "viewLicensesDescription": "サードパーティライブラリのライセンスを表示",
+    "privacyPolicy": "プライバシーポリシー",
+    "secretsInFile": "キーリング（Secret Service）が見つからないため、サインイン情報は${path}に暗号化されずに保存されており、あなたとして実行されているあらゆるプログラムが読み取れます"
   },
   "serverSelection": {
     "noServersFoundForAccount": "${username} (${email})のサーバーが見つかりません",
@@ -1411,6 +1428,7 @@
     "removedFromWatchlist": "ウォッチリストから削除しました",
     "watchlistUpdateFailed": "ウォッチリストを更新できませんでした",
     "watchlistNoMatch": "このアイテムに一致するウォッチリスト項目が見つかりませんでした",
+    "watchlistLookupFailed": "ウォッチリストを確認できませんでした。接続を確認して、もう一度お試しください。",
     "notInLibrary": "ライブラリにありません",
     "inTheseLibraries": "これらのライブラリにあります",
     "checkingLibrary": "ライブラリを確認中…",
@@ -1673,7 +1691,9 @@
     "removedFromCollection": "コレクションから削除しました",
     "removeFromCollectionFailed": "コレクションからの削除に失敗しました",
     "removeFromCollectionError": "コレクションからの削除エラー: ${error}",
-    "searchCollections": "コレクションを検索…"
+    "searchCollections": "コレクションを検索…",
+    "adding": "コレクションに追加中…",
+    "creating": "コレクションを作成中…"
   },
   "playlists": {
     "title": "プレイリスト",
@@ -1701,7 +1721,9 @@
     "errorLoading": "プレイリストの読み込みに失敗しました",
     "errorAdding": "プレイリストへの追加に失敗しました",
     "errorReordering": "プレイリストアイテムの並べ替えに失敗しました",
-    "errorRemoving": "プレイリストからの削除に失敗しました"
+    "errorRemoving": "プレイリストからの削除に失敗しました",
+    "adding": "プレイリストに追加中…",
+    "creating": "プレイリストを作成中…"
   },
   "music": {
     "goToAlbum": "アルバムへ移動",
@@ -1734,6 +1756,7 @@
     "instantMixFailed": "インスタントミックスを読み込めませんでした",
     "instantMixEmpty": "インスタントミックスにトラックがありませんでした",
     "noAudioUrl": "${track}で利用可能な音声URLがありません",
+    "trackFailed": "このトラックを再生できませんでした",
     "discography": {
       "singlesAndEps": "シングル・EP",
       "live": "ライブ",
@@ -1908,6 +1931,7 @@
     "deleteDownload": "ダウンロードを削除",
     "retryDownload": "ダウンロードを再試行",
     "downloadQueued": "ダウンロードをキューに追加しました",
+    "alreadyQueueing": "すでにダウンロードに追加中です",
     "downloadResumed": "ダウンロードを再開しました",
     "serverErrorBitrate": "サーバーエラー: ファイルがリモートビットレート制限を超えている可能性があります",
     "storageFull": "空き容量を確保するため、ダウンロードを停止しました。空き容量を確保するか、別のダウンロード先を選んでから、もう一度お試しください。",
@@ -1940,6 +1964,9 @@
     "resumeAll": "すべて再開",
     "retryAll": "すべて再試行",
     "retryFailed": "失敗したダウンロードを再試行",
+    "serverUnreachableCount": {
+      "other": "${n}件のダウンロードを開始できませんでした: サーバーに接続できませんでした"
+    },
     "deleteAll": "すべて削除",
     "selectVersion": "バージョンを選択",
     "allEpisodes": "すべてのエピソード",
@@ -1980,6 +2007,19 @@
     "syncRuleNotAvailableForProfile": "現在のプロフィールでは利用できません",
     "syncRuleUnknownServer": "不明なサーバー",
     "syncRuleListCreated": "同期ルールを作成しました",
+    "syncRuleFailed": "前回の同期に失敗しました: ${reason}",
+    "unsyncedWatchChanges": {
+      "other": "視聴状態の変更${n}件がサーバーに反映されませんでした"
+    },
+    "unsyncedWatchChangesDescription": {
+      "other": "サーバーが複数回拒否しました。再試行するか、破棄してサーバーの視聴状態を維持してください。"
+    },
+    "discardUnsyncedWatchChanges": "破棄",
+    "discardUnsyncedWatchChangesTitle": "視聴状態の変更を破棄しますか？",
+    "discardUnsyncedWatchChangesConfirm": "ここでマークした項目や視聴した項目はサーバーに反映されず、それらのアイテムには再びサーバーの視聴状態が表示されます。",
+    "unsyncedWatchChangesSynced": "視聴状態の変更を同期しました",
+    "unsyncedWatchChangesFailed": "視聴状態の変更を同期できませんでした: ${reason}",
+    "unsyncedWatchChangesDiscarded": "視聴状態の変更を破棄しました",
     "backgroundWarning": {
       "bannerBlocked": "アプリの画面を離れると、ダウンロードが停止します",
       "bannerDegraded": "バックグラウンドダウンロードが制限される場合があります",
@@ -2079,6 +2119,7 @@
     "errors": {
       "receiverUnreachable": "${name}に接続できませんでした。",
       "pairingRefused": "${name}でキャストが許可されませんでした。",
+      "incompatible": "${name}にはPlezyの別のバージョンがあります。キャストするには、両方のデバイスでPlezyをアップデートしてください。",
       "serverUnreachable": "${name}がサーバーに接続できませんでした。",
       "playbackFailed": "${name}で再生できませんでした。",
       "ended": "${name}での再生が終了しました。"
@@ -2226,7 +2267,8 @@
   "serverTasks": {
     "title": "サーバータスク",
     "failedToLoad": "タスクの読み込みに失敗しました",
-    "noTasks": "実行中のタスクはありません"
+    "noTasks": "実行中のタスクはありません",
+    "cancelFailed": "タスクをキャンセルできませんでした"
   },
   "trakt": {
     "title": "Trakt",
@@ -2416,6 +2458,7 @@
   "player": {
     "nowPlaying": "再生中",
     "buffering": "バッファリング中…",
+    "connectionLost": "サーバーとの接続が切断されました。再試行しています…",
     "position": "${position} / ${duration}",
     "timeline": "再生位置",
     "play": "再生",

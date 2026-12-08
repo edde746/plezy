@@ -189,6 +189,7 @@
     "supportDeveloper": "Plezy жобасын қолдау",
     "supportDeveloperDescription": "Дамытуды қаржыландыру үшін Liberapay арқылы демеушілік жасаңыз",
     "language": "Тіл",
+    "systemLanguage": "Жүйелік",
     "theme": "Тақырып",
     "appearance": "Сыртқы келбеті",
     "videoPlayback": "Видеоны ойнату",
@@ -892,6 +893,8 @@
     "playbackFailedDetail": "Ойнатуды бастау мүмкін болмады: ${error}",
     "audioOutputFailed": "Аудио шығысы жауап бермей қойды. Теледидар немесе ресивердің дыбыс қосылымын тексеріңіз; басқа қолданбаларда да дыбыс болмаса, құрылғыны қайта іске қосыңыз.",
     "mediaUnavailable": "Бұл мазмұн енді қолжетімді емес.",
+    "detailLoadFailed": "Бұл элементті жүктеу мүмкін болмады: ${error}",
+    "detailIncomplete": "Бұл элементтің барлық мәліметін жүктеу мүмкін болмады: ${error}",
     "errorLoadingFileInfo": "Файл ақпаратын жүктеу қатесі: ${error}",
     "errorLoadingSeries": "Сериалды жүктеу қатесі",
     "musicNotSupported": "Музыка ойнату әлі қолдау таппайды",
@@ -1038,6 +1041,7 @@
     "connectionAs": "${displayName} ретінде",
     "makeDefault": "Әдепкі ету",
     "removeConnection": "Өшіру",
+    "removeConnectionFailed": "${connectionLabel} жою мүмкін болмады. Қайталап көріңіз.",
     "profileRenamed": "Профиль атауы өзгертілді.",
     "borrowAddTo": "${displayName} профиліне қосу",
     "borrowExplain": "Басқа профильдің қосылымын пайдалану. PIN кодпен қорғалған профильдер PIN кодты талап етеді.",
@@ -1147,6 +1151,7 @@
     "noContentAvailable": "Мазмұн қолжетімсіз",
     "addMediaToLibraries": "Кітапханаларыңызға медиа қосыңыз",
     "continueWatching": "Көруді жалғастыру",
+    "serversFailed": "Басты бетті мына серверлерден жүктеу мүмкін болмады: ${servers}.",
     "continueWatchingIn": "${library} ішінде көруді жалғастыру",
     "selectVersion": "Нұсқаны таңдау",
     "nextUp": "Келесіде",
@@ -1186,18 +1191,27 @@
     "searchUnavailable": "Іздеу ешбір медиа серверге қосыла алмады.",
     "connectionTimeout": "${context} жүктеу уақыты өтті",
     "connectionFailed": "Медиа серверіне қосылу мүмкін емес",
+    "noNetwork": "Желі байланысы жоқ",
     "unableToLoad": "${context} жүктеу мүмкін болмады.",
-    "noClientAvailable": "Қолжетімді клиент жоқ",
+    "unableToLoadSignInExpired": "${context} жүктеу мүмкін болмады. Осы серверге кіру мерзімі аяқталды. Жалғастыру үшін қайтадан кіріңіз.",
+    "unableToLoadAccessRefused": "${context} жүктеу мүмкін болмады. Сервер бұл аккаунтқа қолжетімділіктен бас тартты.",
+    "noClientAvailable": "Сервер қосылмаған",
     "failedToSwitchProfile": "${displayName} профиліне ауысу мүмкін болмады",
+    "failedToSwitchProfileSignIn": "${displayName} профиліне ауысу мүмкін болмады. Plex аккаунтқа кіруден бас тартты; Plex-ке қайтадан кіріңіз.",
+    "failedToLogOut": "Шығу мүмкін болмады. Қайталап көріңіз.",
     "failedToDeleteProfile": "${displayName} профилін өшіру мүмкін болмады",
     "failedToRate": "Рейтингті жаңарту мүмкін болмады",
     "reasonTimedOut": "қосылу уақыты өтті",
     "reasonUnreachable": "серверге қосылу мүмкін болмады",
     "reasonRefused": "сервер сұрауды қабылдамады",
+    "reasonSignInExpired": "серверге кіру мерзімі аяқталды",
     "reasonNotFound": "бұл нысан серверде қазір жоқ",
     "reasonServerError": "сервер қате хабарлады",
     "reasonCancelled": "сұрау бас тартылды",
-    "reasonUnexpected": "күтпеген қате орын алды"
+    "reasonUnexpected": "күтпеген қате орын алды",
+    "reasonNotSaved": "сервер өзгерісті сақтамады",
+    "reasonNotConnected": "элементтің сервері қосылмаған",
+    "reasonOffline": "бұл құрылғы желіден тыс"
   },
   "libraries": {
     "title": "Кітапханалар",
@@ -1235,6 +1249,7 @@
     "ascending": "Өсу ретімен",
     "descending": "Кему ретімен",
     "filters": "Фильтрлер",
+    "filtersLoadFailed": "Сүзгілерді жүктеу мүмкін болмады",
     "moveUp": "Жоғары жылжыту",
     "moveUpNamed": "${name} жоғары жылжыту",
     "moveDown": "Төмен жылжыту",
@@ -1339,7 +1354,9 @@
     "openSourceLicenses": "Ашық бастапқы код лицензиялары",
     "versionLabel": "Нұсқа ${version}",
     "appDescription": "Ыңғайлы Plex, Jellyfin және Emby клиенті",
-    "viewLicensesDescription": "Үшінші тарап кітапханаларының лицензияларын көру"
+    "viewLicensesDescription": "Үшінші тарап кітапханаларының лицензияларын көру",
+    "privacyPolicy": "Құпиялылық саясаты",
+    "secretsInFile": "Кілттер буындысы (Secret Service) табылмады, сондықтан кіру деректері ${path} ішінде шифрланбай сақталады, оларды сіздің атыңыздан іске қосылған кез келген бағдарлама оқи алады"
   },
   "serverSelection": {
     "noServersFoundForAccount": "${username} (${email}) үшін серверлер табылмады",
@@ -1417,6 +1434,7 @@
     "removedFromWatchlist": "Көру тізімінен алынды",
     "watchlistUpdateFailed": "Көру тізімін жаңарту мүмкін болмады",
     "watchlistNoMatch": "Бұл элементті көру тізімімен сәйкестендіру мүмкін болмады",
+    "watchlistLookupFailed": "Көру тізімдеріңізді тексеру мүмкін болмады. Байланысты тексеріп, қайталап көріңіз.",
     "notInLibrary": "Кітапханаңызда жоқ",
     "inTheseLibraries": "Осы кітапханаларда бар",
     "checkingLibrary": "Кітапхана тексерілуде…",
@@ -1683,7 +1701,9 @@
     "removedFromCollection": "Топтамадан өшірілді",
     "removeFromCollectionFailed": "Топтамадан өшіру мүмкін болмады",
     "removeFromCollectionError": "Өшіру қатесі: ${error}",
-    "searchCollections": "Топтамалардан іздеу…"
+    "searchCollections": "Топтамалардан іздеу…",
+    "adding": "Топтамаға қосылуда…",
+    "creating": "Топтама жасалуда…"
   },
   "playlists": {
     "title": "Ойнату тізімдері",
@@ -1711,7 +1731,9 @@
     "errorLoading": "Тізімдерді жүктеу мүмкін болмады",
     "errorAdding": "Тізімге қосу мүмкін болмады",
     "errorReordering": "Қайта реттеу мүмкін болмады",
-    "errorRemoving": "Тізімнен өшіру мүмкін болмады"
+    "errorRemoving": "Тізімнен өшіру мүмкін болмады",
+    "adding": "Ойнату тізіміне қосылуда…",
+    "creating": "Ойнату тізімі жасалуда…"
   },
   "music": {
     "goToAlbum": "Альбомға өту",
@@ -1745,6 +1767,7 @@
     "instantMixFailed": "Сәттік микс жүктелмеді",
     "instantMixEmpty": "Сәттік микс ешбір тректі қамтымады",
     "noAudioUrl": "${track} үшін аудио URL-і қолжетімді емес",
+    "trackFailed": "Бұл тректі ойнату мүмкін болмады",
     "discography": {
       "singlesAndEps": "Синглдер және EP",
       "live": "Жанды",
@@ -1920,6 +1943,7 @@
     "deleteDownload": "Жүктеуді өшіру",
     "retryDownload": "Жүктеуді қайталау",
     "downloadQueued": "Жүктеу кезекке қойылды",
+    "alreadyQueueing": "Жүктеулерге қосылып жатыр",
     "downloadResumed": "Жүктеу жалғастырылды",
     "serverErrorBitrate": "Сервер қатесі: файл жылдамдық шегінен асуы мүмкін",
     "storageFull": "Бос жадты сақтау үшін жүктеулер тоқтатылды. Орын босатыңыз немесе басқа жүктеу орнын таңдап, қайталап көріңіз.",
@@ -1952,6 +1976,10 @@
     "resumeAll": "Барлығын жалғастыру",
     "retryAll": "Барлығын қайталау",
     "retryFailed": "Сәтсіз жүктеулерді қайталау",
+    "serverUnreachableCount": {
+      "one": "${n} жүктеу басталмады: сервері қолжетімсіз",
+      "other": "${n} жүктеу басталмады: серверлері қолжетімсіз"
+    },
     "deleteAll": "Барлығын өшіру",
     "selectVersion": "Нұсқаны таңдау",
     "allEpisodes": "Барлық бөлімдер",
@@ -1992,6 +2020,21 @@
     "syncRuleNotAvailableForProfile": "Ағымдағы профиль үшін қолжетімсіз",
     "syncRuleUnknownServer": "Белгісіз сервер",
     "syncRuleListCreated": "Синхрондау ережесі жасалды",
+    "syncRuleFailed": "Соңғы синхрондау сәтсіз аяқталды: ${reason}",
+    "unsyncedWatchChanges": {
+      "one": "${n} көру өзгерісі серверге жетпеді",
+      "other": "${n} көру өзгерісі серверге жетпеді"
+    },
+    "unsyncedWatchChangesDescription": {
+      "one": "Сервер оны бірнеше рет қабылдамады. Қайталап көріңіз немесе оны тастап, серверлік көру күйін сақтаңыз.",
+      "other": "Сервер оларды бірнеше рет қабылдамады. Қайталап көріңіз немесе оларды тастап, серверлік көру күйін сақтаңыз."
+    },
+    "discardUnsyncedWatchChanges": "Тастау",
+    "discardUnsyncedWatchChangesTitle": "Көру өзгерістері тасталсын ба?",
+    "discardUnsyncedWatchChangesConfirm": "Мұнда белгілегеніңіз немесе көргеніңіз серверге жетпейді, ал бұл элементтер қайтадан сервердегі көру күйін көрсетеді.",
+    "unsyncedWatchChangesSynced": "Көру өзгерістері синхрондалды",
+    "unsyncedWatchChangesFailed": "Көру өзгерістерін синхрондау мүмкін болмады: ${reason}",
+    "unsyncedWatchChangesDiscarded": "Көру өзгерістері тасталды",
     "backgroundWarning": {
       "bannerBlocked": "Қолданбадан шыққанда жүктеулер тоқтайды",
       "bannerDegraded": "Фондық жүктеулер шектелуі мүмкін",
@@ -2091,6 +2134,7 @@
     "errors": {
       "receiverUnreachable": "${name} құрылғысына қосылу мүмкін болмады.",
       "pairingRefused": "${name} трансляцияға рұқсат бермеді.",
+      "incompatible": "${name} құрылғысында Plezy-дің басқа нұсқасы бар. Трансляциялау үшін Plezy-ді екі құрылғыда да жаңартыңыз.",
       "serverUnreachable": "${name} серверге қосыла алмады.",
       "playbackFailed": "${name} мұны ойната алмады.",
       "ended": "${name} құрылғысындағы ойнату аяқталды."
@@ -2238,7 +2282,8 @@
   "serverTasks": {
     "title": "Сервер тапсырмалары",
     "failedToLoad": "Тапсырмаларды жүктеу мүмкін болмады",
-    "noTasks": "Орындалып жатқан тапсырмалар жоқ"
+    "noTasks": "Орындалып жатқан тапсырмалар жоқ",
+    "cancelFailed": "Тапсырманы болдырмау мүмкін болмады"
   },
   "trakt": {
     "title": "Trakt",
@@ -2428,6 +2473,7 @@
   "player": {
     "nowPlaying": "Қазір ойнатылуда",
     "buffering": "Буферленуде…",
+    "connectionLost": "Сервермен байланыс үзілді. Қайта әрекеттенуде…",
     "position": "${position} / ${duration}",
     "timeline": "Ойнату орны",
     "play": "Ойнату",

@@ -189,6 +189,7 @@
     "supportDeveloper": "Plezy 후원하기",
     "supportDeveloperDescription": "Liberapay로 후원하여 개발 지원",
     "language": "언어",
+    "systemLanguage": "시스템",
     "theme": "테마",
     "appearance": "디자인",
     "videoPlayback": "비디오 재생",
@@ -888,6 +889,8 @@
     "playbackFailedDetail": "재생을 시작할 수 없습니다: ${error}",
     "audioOutputFailed": "오디오 출력이 응답하지 않습니다. TV 또는 리시버의 오디오 연결을 확인하세요. 다른 앱에서도 소리가 나지 않으면 기기를 재시작하세요.",
     "mediaUnavailable": "이 콘텐츠는 더 이상 사용할 수 없습니다.",
+    "detailLoadFailed": "이 항목을 불러올 수 없습니다: ${error}",
+    "detailIncomplete": "이 항목의 세부 정보를 모두 불러오지 못했습니다: ${error}",
     "errorLoadingFileInfo": "파일 정보 로딩 중 오류: ${error}",
     "errorLoadingSeries": "시리즈 로딩 중 오류",
     "musicNotSupported": "음악 재생 미지원",
@@ -1034,6 +1037,7 @@
     "connectionAs": "${displayName}(으)로",
     "makeDefault": "기본값으로 설정",
     "removeConnection": "제거",
+    "removeConnectionFailed": "${connectionLabel}을(를) 제거하지 못했습니다. 다시 시도하세요.",
     "profileRenamed": "프로필 이름이 변경되었습니다.",
     "borrowAddTo": "${displayName}에 추가",
     "borrowExplain": "다른 프로필의 연결을 빌립니다. PIN으로 보호된 프로필에는 PIN이 필요합니다.",
@@ -1143,6 +1147,7 @@
     "noContentAvailable": "사용 가능한 콘텐츠가 없습니다",
     "addMediaToLibraries": "미디어 라이브러리에 미디어를 추가해 주세요",
     "continueWatching": "계속 시청",
+    "serversFailed": "${servers}에서 홈을 불러올 수 없습니다.",
     "continueWatchingIn": "${library}에서 계속 시청",
     "selectVersion": "버전 선택",
     "nextUp": "다음 에피소드",
@@ -1181,18 +1186,27 @@
     "searchUnavailable": "검색이 어떤 미디어 서버에도 연결할 수 없습니다.",
     "connectionTimeout": "${context} 로드 중 연결 시간 초과",
     "connectionFailed": "미디어 서버에 연결할 수 없습니다",
+    "noNetwork": "네트워크에 연결되어 있지 않습니다",
     "unableToLoad": "${context}을(를) 불러올 수 없습니다. 다시 시도하세요.",
-    "noClientAvailable": "사용 가능한 클라이언트가 없습니다",
+    "unableToLoadSignInExpired": "${context}을(를) 불러올 수 없습니다. 이 서버에 대한 로그인이 만료되었습니다. 계속하려면 다시 로그인하세요.",
+    "unableToLoadAccessRefused": "${context}을(를) 불러올 수 없습니다. 서버가 이 계정의 접근을 거부했습니다.",
+    "noClientAvailable": "서버가 연결되어 있지 않습니다",
     "failedToSwitchProfile": "${displayName}으로 전환할 수 없습니다",
+    "failedToSwitchProfileSignIn": "${displayName}(으)로 전환하지 못했습니다. Plex가 계정 로그인을 거부했습니다. Plex에 다시 로그인하세요.",
+    "failedToLogOut": "로그아웃하지 못했습니다. 다시 시도하세요.",
     "failedToDeleteProfile": "${displayName}을(를) 삭제할 수 없습니다",
     "failedToRate": "평점을 업데이트하지 못했습니다",
     "reasonTimedOut": "연결 시간이 초과되었습니다",
     "reasonUnreachable": "서버에 연결할 수 없습니다",
     "reasonRefused": "서버가 요청을 거부했습니다",
+    "reasonSignInExpired": "서버에 대한 로그인이 만료되었습니다",
     "reasonNotFound": "항목이 더 이상 서버에 없습니다",
     "reasonServerError": "서버에서 오류가 보고되었습니다",
     "reasonCancelled": "요청이 취소되었습니다",
-    "reasonUnexpected": "예기치 않은 오류가 발생했습니다"
+    "reasonUnexpected": "예기치 않은 오류가 발생했습니다",
+    "reasonNotSaved": "서버가 변경 사항을 저장하지 않았습니다",
+    "reasonNotConnected": "항목의 서버가 연결되어 있지 않습니다",
+    "reasonOffline": "이 기기는 오프라인입니다"
   },
   "libraries": {
     "title": "미디어 라이브러리",
@@ -1230,6 +1244,7 @@
     "ascending": "오름차순",
     "descending": "내림차순",
     "filters": "필터",
+    "filtersLoadFailed": "필터를 불러올 수 없습니다",
     "moveUp": "위로 이동",
     "moveUpNamed": "${name}을(를) 위로 이동",
     "moveDown": "아래로 이동",
@@ -1334,7 +1349,9 @@
     "openSourceLicenses": "오픈소스 라이선스",
     "versionLabel": "버전 ${version}",
     "appDescription": "아름다운 Plex, Jellyfin 및 Emby 클라이언트",
-    "viewLicensesDescription": "타사 라이브러리 라이선스 보기"
+    "viewLicensesDescription": "타사 라이브러리 라이선스 보기",
+    "privacyPolicy": "개인정보 처리방침",
+    "secretsInFile": "키링(Secret Service)을 찾을 수 없어 로그인 정보가 ${path}에 암호화되지 않은 상태로 저장되며, 사용자 권한으로 실행되는 모든 프로그램이 읽을 수 있습니다"
   },
   "serverSelection": {
     "noServersFoundForAccount": "${username} (${email})의 서버를 찾을 수 없습니다.",
@@ -1411,6 +1428,7 @@
     "removedFromWatchlist": "관심 목록에서 삭제했습니다",
     "watchlistUpdateFailed": "관심 목록을 업데이트하지 못했습니다",
     "watchlistNoMatch": "이 항목을 관심 목록과 연결할 수 없습니다",
+    "watchlistLookupFailed": "관심 목록을 확인할 수 없습니다. 연결을 확인하고 다시 시도하세요.",
     "notInLibrary": "라이브러리에 없음",
     "inTheseLibraries": "이 라이브러리에 있음",
     "checkingLibrary": "라이브러리 확인 중…",
@@ -1673,7 +1691,9 @@
     "removedFromCollection": "컬렉션에서 제거됨",
     "removeFromCollectionFailed": "컬렉션에서 제거 실패",
     "removeFromCollectionError": "컬렉션에서 제거 중 오류 발생: ${error}",
-    "searchCollections": "컬렉션 검색…"
+    "searchCollections": "컬렉션 검색…",
+    "adding": "컬렉션에 추가하는 중…",
+    "creating": "컬렉션을 만드는 중…"
   },
   "playlists": {
     "title": "플레이리스트",
@@ -1701,7 +1721,9 @@
     "errorLoading": "재생 목록 로드 실패",
     "errorAdding": "재생 목록에 추가 실패",
     "errorReordering": "재생 목록 항목 재정렬 실패",
-    "errorRemoving": "재생 목록에서 제거 실패"
+    "errorRemoving": "재생 목록에서 제거 실패",
+    "adding": "재생 목록에 추가하는 중…",
+    "creating": "재생 목록을 만드는 중…"
   },
   "music": {
     "goToAlbum": "앨범으로 이동",
@@ -1734,6 +1756,7 @@
     "instantMixFailed": "인스턴트 믹스를 불러오지 못했습니다",
     "instantMixEmpty": "인스턴트 믹스에 트랙이 없습니다",
     "noAudioUrl": "${track}에 사용할 수 있는 오디오 URL이 없습니다",
+    "trackFailed": "이 트랙을 재생할 수 없습니다",
     "discography": {
       "singlesAndEps": "싱글 및 EP",
       "live": "라이브",
@@ -1908,6 +1931,7 @@
     "deleteDownload": "다운로드 삭제",
     "retryDownload": "다운로드 재시도",
     "downloadQueued": "다운로드 대기 중",
+    "alreadyQueueing": "이미 다운로드에 추가하는 중입니다",
     "downloadResumed": "다운로드를 재개했습니다",
     "serverErrorBitrate": "서버 오류: 파일이 원격 비트레이트 제한을 초과할 수 있습니다",
     "storageFull": "사용 가능한 저장 공간을 보호하기 위해 다운로드를 중지했습니다. 공간을 확보하거나 다른 다운로드 위치를 선택한 후 다시 시도하세요.",
@@ -1940,6 +1964,9 @@
     "resumeAll": "모두 재개",
     "retryAll": "모두 재시도",
     "retryFailed": "실패한 다운로드 재시도",
+    "serverUnreachableCount": {
+      "other": "다운로드 ${n}개가 시작되지 않았습니다: 서버에 연결할 수 없습니다"
+    },
     "deleteAll": "모두 삭제",
     "selectVersion": "버전 선택",
     "allEpisodes": "모든 에피소드",
@@ -1980,6 +2007,19 @@
     "syncRuleNotAvailableForProfile": "현재 프로필에서 사용할 수 없음",
     "syncRuleUnknownServer": "알 수 없는 서버",
     "syncRuleListCreated": "동기화 규칙이 생성되었습니다",
+    "syncRuleFailed": "마지막 동기화에 실패했습니다: ${reason}",
+    "unsyncedWatchChanges": {
+      "other": "시청 변경 사항 ${n}개가 서버에 반영되지 않았습니다"
+    },
+    "unsyncedWatchChangesDescription": {
+      "other": "서버가 여러 번 거부했습니다. 다시 시도하거나, 버리고 서버의 시청 상태를 유지하세요."
+    },
+    "discardUnsyncedWatchChanges": "버리기",
+    "discardUnsyncedWatchChangesTitle": "시청 변경 사항을 버리시겠습니까?",
+    "discardUnsyncedWatchChangesConfirm": "여기서 표시하거나 시청한 내용은 서버에 반영되지 않으며, 해당 항목에는 다시 서버의 시청 상태가 표시됩니다.",
+    "unsyncedWatchChangesSynced": "시청 변경 사항을 동기화했습니다",
+    "unsyncedWatchChangesFailed": "시청 변경 사항을 동기화할 수 없습니다: ${reason}",
+    "unsyncedWatchChangesDiscarded": "시청 변경 사항을 버렸습니다",
     "backgroundWarning": {
       "bannerBlocked": "앱에서 나가면 다운로드가 중지됩니다",
       "bannerDegraded": "백그라운드 다운로드가 제한될 수 있습니다",
@@ -2079,6 +2119,7 @@
     "errors": {
       "receiverUnreachable": "${name}에 연결할 수 없었습니다.",
       "pairingRefused": "${name}에서 캐스트를 허용하지 않았습니다.",
+      "incompatible": "${name}에 다른 버전의 Plezy가 있습니다. 캐스트하려면 두 기기에서 Plezy를 업데이트하세요.",
       "serverUnreachable": "${name}이(가) 서버에 연결할 수 없었습니다.",
       "playbackFailed": "${name}에서 재생할 수 없었습니다.",
       "ended": "${name}에서 재생이 종료되었습니다."
@@ -2226,7 +2267,8 @@
   "serverTasks": {
     "title": "서버 작업",
     "failedToLoad": "작업을 불러올 수 없습니다",
-    "noTasks": "실행 중인 작업 없음"
+    "noTasks": "실행 중인 작업 없음",
+    "cancelFailed": "작업을 취소하지 못했습니다"
   },
   "trakt": {
     "title": "Trakt",
@@ -2416,6 +2458,7 @@
   "player": {
     "nowPlaying": "재생 중",
     "buffering": "버퍼링 중…",
+    "connectionLost": "서버와의 연결이 끊어졌습니다. 다시 시도하는 중…",
     "position": "${position} / ${duration}",
     "timeline": "재생 위치",
     "play": "재생",

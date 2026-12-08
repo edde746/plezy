@@ -189,6 +189,7 @@
     "supportDeveloper": "Soutenir Plezy",
     "supportDeveloperDescription": "Faites un don via Liberapay pour financer le développement",
     "language": "Langue",
+    "systemLanguage": "Système",
     "theme": "Thème",
     "appearance": "Apparence",
     "videoPlayback": "Lecture vidéo",
@@ -892,6 +893,8 @@
     "playbackFailedDetail": "Impossible de démarrer la lecture : ${error}",
     "audioOutputFailed": "La sortie audio a cessé de répondre. Vérifiez la connexion audio du téléviseur ou de l’ampli ; si les autres applications n’ont pas de son non plus, redémarrez l’appareil.",
     "mediaUnavailable": "Ce contenu n’est plus disponible.",
+    "detailLoadFailed": "Impossible de charger cet élément : ${error}",
+    "detailIncomplete": "Impossible de charger tous les détails de cet élément : ${error}",
     "errorLoadingFileInfo": "Erreur lors du chargement des informations sur le fichier : ${error}",
     "errorLoadingSeries": "Erreur lors du chargement de la série",
     "musicNotSupported": "La lecture de musique n'est pas encore prise en charge",
@@ -1038,6 +1041,7 @@
     "connectionAs": "en tant que ${displayName}",
     "makeDefault": "Définir par défaut",
     "removeConnection": "Retirer",
+    "removeConnectionFailed": "Impossible de retirer ${connectionLabel}. Réessayez.",
     "profileRenamed": "Profil renommé.",
     "borrowAddTo": "Ajouter à ${displayName}",
     "borrowExplain": "Emprunter la connexion d'un autre profil. Les profils protégés par PIN exigent un PIN.",
@@ -1147,6 +1151,7 @@
     "noContentAvailable": "Aucun contenu disponible",
     "addMediaToLibraries": "Ajoutez des médias à vos bibliothèques",
     "continueWatching": "Continuer à regarder",
+    "serversFailed": "Impossible de charger l’accueil depuis ${servers}.",
     "continueWatchingIn": "Continuer à regarder dans ${library}",
     "selectVersion": "Choisir la version",
     "nextUp": "À suivre",
@@ -1186,18 +1191,27 @@
     "searchUnavailable": "La recherche n'a pu atteindre aucun serveur multimédia.",
     "connectionTimeout": "Délai d'attente de connexion dépassé pendant le chargement ${context}",
     "connectionFailed": "Impossible de se connecter au serveur multimédia",
+    "noNetwork": "Aucune connexion réseau",
     "unableToLoad": "Impossible de charger ${context}. Réessayez.",
-    "noClientAvailable": "Aucun client disponible",
+    "unableToLoadSignInExpired": "Impossible de charger ${context}. Votre connexion à ce serveur a expiré. Reconnectez-vous pour continuer.",
+    "unableToLoadAccessRefused": "Impossible de charger ${context}. Le serveur a refusé l’accès à ce compte.",
+    "noClientAvailable": "Le serveur n’est pas connecté",
     "failedToSwitchProfile": "Impossible de changer de profil vers ${displayName}",
+    "failedToSwitchProfileSignIn": "Impossible de passer à ${displayName}. Plex a refusé la connexion du compte ; reconnectez-vous à Plex.",
+    "failedToLogOut": "Échec de la déconnexion. Réessayez.",
     "failedToDeleteProfile": "Impossible de supprimer ${displayName}",
     "failedToRate": "Impossible de mettre à jour la note",
     "reasonTimedOut": "le délai d'attente de la connexion a été dépassé",
     "reasonUnreachable": "le serveur n'a pas pu être atteint",
     "reasonRefused": "le serveur a refusé la requête",
+    "reasonSignInExpired": "votre connexion au serveur a expiré",
     "reasonNotFound": "l'élément ne se trouve plus sur le serveur",
     "reasonServerError": "le serveur a signalé une erreur",
     "reasonCancelled": "la requête a été annulée",
-    "reasonUnexpected": "une erreur inattendue s'est produite"
+    "reasonUnexpected": "une erreur inattendue s'est produite",
+    "reasonNotSaved": "le serveur n’a pas enregistré la modification",
+    "reasonNotConnected": "le serveur de l’élément n’est pas connecté",
+    "reasonOffline": "cet appareil est hors ligne"
   },
   "libraries": {
     "title": "Bibliothèques",
@@ -1235,6 +1249,7 @@
     "ascending": "Croissant",
     "descending": "Décroissant",
     "filters": "Filtres",
+    "filtersLoadFailed": "Impossible de charger les filtres",
     "moveUp": "Monter",
     "moveUpNamed": "Monter ${name}",
     "moveDown": "Descendre",
@@ -1339,7 +1354,9 @@
     "openSourceLicenses": "Licences libres",
     "versionLabel": "Version ${version}",
     "appDescription": "Un magnifique client Plex, Jellyfin et Emby",
-    "viewLicensesDescription": "Afficher les licences des bibliothèques tierces"
+    "viewLicensesDescription": "Afficher les licences des bibliothèques tierces",
+    "privacyPolicy": "Politique de confidentialité",
+    "secretsInFile": "Aucun trousseau (Secret Service) n’a été trouvé : les connexions sont donc conservées non chiffrées dans ${path}, où n’importe quel programme exécuté sous votre compte peut les lire"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Aucun serveur trouvé pour ${username} (${email})",
@@ -1417,6 +1434,7 @@
     "removedFromWatchlist": "Retiré de la liste de suivi",
     "watchlistUpdateFailed": "Impossible de mettre à jour la liste de suivi",
     "watchlistNoMatch": "Impossible d’associer cet élément à une liste de suivi",
+    "watchlistLookupFailed": "Impossible de vérifier vos listes de suivi. Vérifiez votre connexion et réessayez.",
     "notInLibrary": "Absent de votre bibliothèque",
     "inTheseLibraries": "Dans ces bibliothèques",
     "checkingLibrary": "Vérification de votre bibliothèque…",
@@ -1683,7 +1701,9 @@
     "removedFromCollection": "Retiré de la collection",
     "removeFromCollectionFailed": "Impossible de supprimer de la collection",
     "removeFromCollectionError": "Erreur lors du retrait de la collection : ${error}",
-    "searchCollections": "Rechercher des collections…"
+    "searchCollections": "Rechercher des collections…",
+    "adding": "Ajout à la collection…",
+    "creating": "Création de la collection…"
   },
   "playlists": {
     "title": "Playlists",
@@ -1711,7 +1731,9 @@
     "errorLoading": "Échec du chargement des playlists",
     "errorAdding": "Échec de l’ajout à la playlist",
     "errorReordering": "Échec de la réorganisation de l’élément de la playlist",
-    "errorRemoving": "Échec du retrait de l’élément de la playlist"
+    "errorRemoving": "Échec du retrait de l’élément de la playlist",
+    "adding": "Ajout à la playlist…",
+    "creating": "Création de la playlist…"
   },
   "music": {
     "goToAlbum": "Aller à l'album",
@@ -1745,6 +1767,7 @@
     "instantMixFailed": "Impossible de charger le mix instantané",
     "instantMixEmpty": "Le mix instantané n'a renvoyé aucun titre",
     "noAudioUrl": "Aucune URL audio n’est disponible pour ${track}",
+    "trackFailed": "Impossible de lire ce titre",
     "discography": {
       "singlesAndEps": "Singles et EP",
       "live": "Live",
@@ -1920,6 +1943,7 @@
     "deleteDownload": "Supprimer le téléchargement",
     "retryDownload": "Réessayer le téléchargement",
     "downloadQueued": "Téléchargement en attente",
+    "alreadyQueueing": "Déjà en cours d’ajout aux téléchargements",
     "downloadResumed": "Téléchargement repris",
     "serverErrorBitrate": "Erreur du serveur : le fichier peut dépasser la limite de débit distant",
     "storageFull": "Les téléchargements ont été arrêtés pour préserver l’espace de stockage disponible. Libérez de l’espace ou choisissez un autre emplacement de téléchargement, puis réessayez.",
@@ -1952,6 +1976,10 @@
     "resumeAll": "Tout reprendre",
     "retryAll": "Tout réessayer",
     "retryFailed": "Réessayer les téléchargements en échec",
+    "serverUnreachableCount": {
+      "one": "${n} téléchargement n’a pas démarré : son serveur est injoignable",
+      "other": "${n} téléchargements n’ont pas démarré : leur serveur est injoignable"
+    },
     "deleteAll": "Tout supprimer",
     "selectVersion": "Sélectionner la version",
     "allEpisodes": "Tous les épisodes",
@@ -1992,6 +2020,21 @@
     "syncRuleNotAvailableForProfile": "Non disponible pour le profil actuel",
     "syncRuleUnknownServer": "Serveur inconnu",
     "syncRuleListCreated": "Règle de synchronisation créée",
+    "syncRuleFailed": "Dernière synchronisation échouée : ${reason}",
+    "unsyncedWatchChanges": {
+      "one": "${n} changement de visionnage n’a pas atteint le serveur",
+      "other": "${n} changements de visionnage n’ont pas atteint le serveur"
+    },
+    "unsyncedWatchChangesDescription": {
+      "one": "Le serveur l’a refusé plusieurs fois. Réessayez, ou abandonnez-le et conservez l’état de visionnage du serveur.",
+      "other": "Le serveur les a refusés plusieurs fois. Réessayez, ou abandonnez-les et conservez l’état de visionnage du serveur."
+    },
+    "discardUnsyncedWatchChanges": "Abandonner",
+    "discardUnsyncedWatchChangesTitle": "Abandonner les changements de visionnage ?",
+    "discardUnsyncedWatchChangesConfirm": "Ce que vous avez marqué ou regardé ici n’atteindra pas le serveur, et ces éléments afficheront de nouveau l’état de visionnage du serveur.",
+    "unsyncedWatchChangesSynced": "Changements de visionnage synchronisés",
+    "unsyncedWatchChangesFailed": "Impossible de synchroniser les changements de visionnage : ${reason}",
+    "unsyncedWatchChangesDiscarded": "Changements de visionnage abandonnés",
     "backgroundWarning": {
       "bannerBlocked": "Les téléchargements s’arrêteront lorsque vous quitterez l’application",
       "bannerDegraded": "Les téléchargements en arrière-plan peuvent être limités",
@@ -2091,6 +2134,7 @@
     "errors": {
       "receiverUnreachable": "Impossible de joindre ${name}.",
       "pairingRefused": "${name} n’a pas autorisé la diffusion.",
+      "incompatible": "${name} utilise une autre version de Plezy. Mettez à jour Plezy sur les deux appareils pour diffuser.",
       "serverUnreachable": "${name} n’a pas pu joindre le serveur.",
       "playbackFailed": "${name} n’a pas pu lire ceci.",
       "ended": "La lecture sur ${name} est terminée."
@@ -2238,7 +2282,8 @@
   "serverTasks": {
     "title": "Tâches du serveur",
     "failedToLoad": "Échec du chargement des tâches",
-    "noTasks": "Aucune tâche en cours"
+    "noTasks": "Aucune tâche en cours",
+    "cancelFailed": "Impossible d’annuler la tâche"
   },
   "trakt": {
     "title": "Trakt",
@@ -2428,6 +2473,7 @@
   "player": {
     "nowPlaying": "Lecture en cours",
     "buffering": "Mise en mémoire tampon…",
+    "connectionLost": "Connexion au serveur perdue. Nouvelle tentative…",
     "position": "${position} / ${duration}",
     "timeline": "Position de lecture",
     "play": "Lire",
