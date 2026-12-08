@@ -789,7 +789,7 @@ internal class JellyfinBrowse(
 
     /**
      * `/Items?ids=` rather than the single-item route, which ignores `Fields` and ships the whole DTO. An item the user
-     * cannot see comes back as no row: not deletable. A context menu waits on this, so the whole probe is capped at
+     * cannot see comes back as no row: not deletable. Delete's question waits on this, so the whole probe is capped at
      * [MediaServerTimeouts.DELETE_PERMISSION_PROBE] (the per-request timeout alone would allow connect and body
      * each that long) and never walks other endpoints; expiry throws as an HTTP timeout so callers fail closed.
      */

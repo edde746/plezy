@@ -55,9 +55,9 @@ private fun mutationSucceeded(response: MediaServerResponse): Boolean {
  * Whether the server's "Allow media deletion" switch (its Library settings) is on now: the root's `allowMediaDeletion`,
  * left out while the switch is off, so a missing one reads as off; null for a body without a container. The switch says
  * nothing of who may delete (only the owner may, which the menu checks). Read from the server every time, as the switch
- * changes with no event, and kept as [PlexClient.mediaDeletionAllowed]. A context menu waits on it, so the whole request
- * is capped at [MediaServerTimeouts.DELETE_PERMISSION_PROBE] and never walks other endpoints; expiry throws as an HTTP
- * timeout so callers fail closed.
+ * changes with no event, and kept as [PlexClient.mediaDeletionAllowed]. Delete's question waits on it, so the whole
+ * request is capped at [MediaServerTimeouts.DELETE_PERMISSION_PROBE] and never walks other endpoints; expiry throws as
+ * an HTTP timeout so callers fail closed.
  */
 internal suspend fun PlexClient.fetchMediaDeletionAllowed(): Boolean? {
     val timeout = MediaServerTimeouts.DELETE_PERMISSION_PROBE

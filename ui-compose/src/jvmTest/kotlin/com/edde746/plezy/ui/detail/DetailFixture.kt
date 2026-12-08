@@ -125,7 +125,7 @@ internal class DetailFixture(
                 method.name == "fetchExtras" -> extras
                 method.name == "fetchRelatedHubs" -> related
                 method.name == "fetchDeletePermission" -> true
-                method.name == "carriedDeletePermission" -> null
+                method.name == "carriedDeletePermission" -> true
                 method.name.startsWith("getServerId") -> SERVER
                 method.name == "getServerName" -> "Server"
                 method.name == "getBackend" -> BackendKind.JELLYFIN
