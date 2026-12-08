@@ -197,7 +197,8 @@ internal class JellyfinPlayback(
      * Always negotiates (`PlaybackInfo`) so the server resolves external audio and subtitle streams. A capped preset or
      * a forced transcode (direct play and direct stream refused) plays the returned `TranscodingUrl`; original
      * quality, a direct-play decision and a failed negotiation play the static stream of the source the negotiation
-     * settled on. An item stacked across files opens the part holding the start position ([stackedTimeline]).
+     * settled on, or the source's own URL when it is a remote stream ([remoteStreamUrl]). An item stacked across files
+     * opens the part holding the start position ([stackedTimeline]).
      */
     suspend fun getPlaybackInitialization(options: PlaybackInitializationOptions): PlaybackInitializationResult {
         val metadata = options.metadata
@@ -316,7 +317,7 @@ internal class JellyfinPlayback(
         // A blank MediaSourceId makes the stream endpoint pick its own first source, another file when the item has
         // versions: pin the one the negotiation settled on, as every official client does.
         val pinnedSourceId = effectiveSourceId?.trim()?.ifEmpty { null }
-        val url = videoUrl ?: directStreamUrl(playId, isTrack, effectiveContainer, pinnedSourceId)
+        val url = videoUrl ?: remoteStreamUrl(chosen ?: bundle.selectedSource) ?: directStreamUrl(playId, isTrack, effectiveContainer, pinnedSourceId)
 
         return PlaybackInitializationResult(
             availableVersions = primary.availableVersions,
@@ -371,18 +372,22 @@ internal class JellyfinPlayback(
 
     /**
      * An OS player gets `stream.{container}`: the extension is its only payload hint (ISO is unplayable without it).
-     * Direct play, so only real external subtitle files ride along. An item stacked across files hands over the part
-     * holding [position], with the timeline that places it on the item.
+     * Direct play, so only real external subtitle files ride along. A remote stream goes as its own URL
+     * ([remoteStreamUrl]). An item stacked across files hands over the part holding [position], with the timeline that
+     * places it on the item.
      */
     suspend fun resolveExternalPlayback(item: MediaItem, mediaIndex: Int = 0, mediaSourceId: String? = null, position: Duration? = null): ExternalPlaybackTarget? {
         val isTrack = item.kind == MediaKind.TRACK
         val primary = fetchPlaybackBundle(item.id, mediaIndex, mediaSourceId)
             ?: return ExternalPlaybackTarget(directStreamUrl(item.id, isTrack, containerExtension = true))
-        if (isTrack) return ExternalPlaybackTarget(directStreamUrl(item.id, true, primary.container, primary.pinnedSourceId, containerExtension = true))
+        if (isTrack) {
+            val url = remoteStreamUrl(primary.selectedSource) ?: directStreamUrl(item.id, true, primary.container, primary.pinnedSourceId, containerExtension = true)
+            return ExternalPlaybackTarget(url)
+        }
         val timeline = stackedTimeline(item.id, primary, position)
         val playId = timeline?.current?.partId ?: item.id
         val bundle = if (playId == item.id) primary else fetchPlaybackBundle(playId) ?: return null
-        val url = directStreamUrl(playId, false, bundle.container, bundle.pinnedSourceId, containerExtension = true)
+        val url = remoteStreamUrl(bundle.selectedSource) ?: directStreamUrl(playId, false, bundle.container, bundle.pinnedSourceId, containerExtension = true)
         val mediaInfo = JellyfinMediaInfo.mediaSourceInfo(bundle.selectedSource, mediaIndex = primary.selectedSourceIndex)
         return ExternalPlaybackTarget(url, buildSubtitleSidecars(playId, bundle.selectedSourceId, mediaInfo).map { it.track }, timeline)
     }
@@ -722,6 +727,18 @@ internal class JellyfinPlayback(
             mediaSourceId = mediaSourceId,
             containerExtension = containerExtension,
         )
+    }
+
+    /**
+     * The URL a remote HTTP source names (a `.strm` file's), played as-is as the official clients play it: the server's
+     * static stream only relays it, and fails where the server can't follow the URL's redirects (https to http).
+     * Null for anything else, and for a source that needs request headers (`RequiredHttpHeaders`), which the server's
+     * relay adds.
+     */
+    private fun remoteStreamUrl(source: JsonObject): String? {
+        if (source.bool("IsRemote") != true || !source.str("Protocol").equals("Http", ignoreCase = true)) return null
+        if ((source["RequiredHttpHeaders"] as? JsonObject)?.isNotEmpty() == true) return null
+        return source.str("Path")?.takeIf { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
     }
 
     private fun validAudioStreamId(explicit: Int?, mediaInfo: MediaSourceInfo): Int? =

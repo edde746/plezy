@@ -701,6 +701,44 @@ class JellyfinPlaybackTest {
         assertEquals("mp4", params(result.videoUrl!!)["Container"])
     }
 
+    @Test fun aRemoteStrmSourcePlaysItsOwnUrlNotTheServersRelay() = runTest {
+        // A .strm item's source, as Jellyfin 10.11 lists it: the URL in the file, Http and remote, nothing probed.
+        val f = PlaybackFixture()
+        f.movie(sources = """[{"Id":"item-1","Container":"strm","Protocol":"Http","IsRemote":true,"Path":"https://cdn.example/film.mkv?t=1","RequiredHttpHeaders":{},"MediaStreams":[]}]""") {
+            ok("""{"MediaSources":[{"Id":"item-1","Container":"strm","Protocol":"Http","IsRemote":true,"Path":"https://cdn.example/film.mkv?t=1","SupportsDirectPlay":true,"MediaStreams":[]}]}""")
+        }
+        val result = f.initialize()
+        assertEquals("https://cdn.example/film.mkv?t=1", result.videoUrl)
+        assertEquals("DirectPlay", result.playMethod)
+        assertFalse(result.isTranscoding)
+
+        // Without a negotiation the item's own source says the same.
+        f.movie(sources = """[{"Id":"item-1","Container":"strm","Protocol":"Http","IsRemote":true,"Path":"http://resolver.example/play/7","MediaStreams":[]}]""") { FakeResponse(500) }
+        assertEquals("http://resolver.example/play/7", f.initialize().videoUrl)
+        assertEquals("http://resolver.example/play/7", f.playback.resolveExternalPlayback(f.item())!!.url)
+    }
+
+    @Test fun localFilesAndRemoteSourcesNeedingHeadersPlayThroughTheServer() = runTest {
+        for (source in listOf(
+            """{"Id":"item-1","Container":"mkv","Protocol":"File","IsRemote":false,"Path":"/media/movies/film.mkv","MediaStreams":[]}""",
+            """{"Id":"item-1","Container":"strm","Protocol":"Http","IsRemote":true,"Path":"https://cdn.example/film.mkv","RequiredHttpHeaders":{"Referer":"https://cdn.example"},"MediaStreams":[]}""",
+        )) {
+            val f = PlaybackFixture()
+            f.movie(sources = "[$source]") { ok("""{"MediaSources":[$source]}""") }
+            assertEquals("/Videos/item-1/stream", path(f.initialize().videoUrl!!), source)
+            assertEquals("/Videos/item-1/stream.${if ("strm" in source) "strm" else "mkv"}", path(f.playback.resolveExternalPlayback(f.item())!!.url), source)
+        }
+    }
+
+    @Test fun aCappedRemoteSourceStillPlaysTheServersTranscode() = runTest {
+        val f = PlaybackFixture()
+        val source = """"Id":"item-1","Container":"strm","Protocol":"Http","IsRemote":true,"Path":"https://cdn.example/film.mkv","MediaStreams":[]"""
+        f.movie(sources = "[{$source}]") { ok("""{"MediaSources":[{$source,"TranscodingUrl":"/Videos/item-1/master.m3u8?MediaSourceId=item-1&PlaySessionId=s1"}]}""") }
+        val result = f.initialize(qualityPreset = capped)
+        assertEquals("/Videos/item-1/master.m3u8", path(result.videoUrl!!))
+        assertTrue(result.isTranscoding)
+    }
+
     @Test fun mismatchedNegotiatedSourceKeepsTheSelectedStaticStream() = runTest {
         val f = PlaybackFixture()
         f.movie(
