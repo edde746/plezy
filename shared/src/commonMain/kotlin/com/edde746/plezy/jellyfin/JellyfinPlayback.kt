@@ -4,6 +4,7 @@ import com.edde746.plezy.backend.AudioQualityPreset
 import com.edde746.plezy.backend.BifScrubPreviewSource
 import com.edde746.plezy.backend.DownloadArtworkSpec
 import com.edde746.plezy.backend.DownloadResolution
+import com.edde746.plezy.backend.DownloadScrubPreview
 import com.edde746.plezy.backend.DownloadSubtitleSpec
 import com.edde746.plezy.backend.DownloadTranscode
 import com.edde746.plezy.backend.ExternalPlaybackTarget
@@ -180,15 +181,34 @@ internal class JellyfinPlayback(
     private suspend fun partScrubPreviewSource(itemId: String, mediaSource: MediaSourceInfo): ScrubPreviewSource? {
         if (core.dialect == MediaBrowserDialect.EMBY) {
             return BifScrubPreviewSource.load(mediaSource.videoAspectRatio) { maxBytes ->
-                core.getBytes("/Videos/${JellyfinCore.segment(itemId)}/index.bif?Width=320", timeoutMillis = 30_000, maxBytes = maxBytes)
-                    .takeIf { it.isNotEmpty() }
+                core.getBytes(embyBifPath(itemId), timeoutMillis = 30_000, maxBytes = maxBytes).takeIf { it.isNotEmpty() }
             }
         }
         val manifest = mediaSource.trickplayByWidth?.takeIf { it.isNotEmpty() } ?: return null
+        return JellyfinTrickplay.create(manifest, warm = warmImage) { width, sheet -> trickplaySheetUrl(itemId, width, sheet, mediaSource.mediaSourceId) }
+    }
+
+    /**
+     * What a download of version [mediaIndex] saves to preview offline, as the player would show it online: Emby's BIF,
+     * or every sheet of the Jellyfin trickplay width the player picks. A download is one file, so one entry at most.
+     */
+    suspend fun resolveDownloadScrubPreviews(item: MediaItem, mediaIndex: Int, mediaSourceId: String?): List<DownloadScrubPreview?> {
+        if (!capabilities.scrubThumbnails) return emptyList()
+        if (core.dialect == MediaBrowserDialect.EMBY) return listOf(DownloadScrubPreview.Bif(core.withApiKey(embyBifPath(item.id))))
+        val bundle = fetchPlaybackBundle(item.id, mediaIndex, mediaSourceId) ?: return emptyList()
+        val source = JellyfinMediaInfo.mediaSourceInfo(bundle.selectedSource, trickplay = bundle.trickplay)
+        val info = source.trickplayByWidth?.let { JellyfinTrickplay.preferred(it) } ?: return emptyList()
+        val tilesPerSheet = info.tileWidth * info.tileHeight
+        if (tilesPerSheet <= 0 || info.thumbnailCount <= 0) return emptyList()
+        val sheets = (0..(info.thumbnailCount - 1) / tilesPerSheet).map { trickplaySheetUrl(item.id, info.width, it, source.mediaSourceId) }
+        return listOf(DownloadScrubPreview.Sheets(info, sheets))
+    }
+
+    private fun embyBifPath(itemId: String) = "/Videos/${JellyfinCore.segment(itemId)}/index.bif?Width=320"
+
+    private fun trickplaySheetUrl(itemId: String, width: Int, sheet: Int, mediaSourceId: String?): String {
         val c = connection
-        return JellyfinTrickplay.create(manifest, warm = warmImage) { width, sheet ->
-            JellyfinUrls.trickplayTile(c.baseUrl, c.accessToken, c.dialect.tokenQueryParam, c.deviceId, itemId, width, sheet, mediaSource.mediaSourceId)
-        }
+        return JellyfinUrls.trickplayTile(c.baseUrl, c.accessToken, c.dialect.tokenQueryParam, c.deviceId, itemId, width, sheet, mediaSourceId)
     }
 
     // Playback start.

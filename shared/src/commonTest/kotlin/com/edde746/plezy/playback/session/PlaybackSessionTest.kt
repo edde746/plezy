@@ -1117,6 +1117,35 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun aDownloadedCopyPreviewsFromWhatItsDownloadSavedWithoutAskingTheServer() = runTest {
+        with(rig()) {
+            downloads.add(FakeDownloads.Copy("srv", "m1", listOf("content://sdcard/m1.mkv")))
+            val saved = FakeScrubPreview()
+            downloads.scrubPreviews["srv:m1"] = saved
+            backend.scrubPreviews = { FakeScrubPreview() }
+            play(movie())
+            open(600.0)
+            idle()
+            assertSame(saved, session.info.value.scrubPreview)
+            assertEquals(0, backend.scrubPreviewRequests)
+        }
+    }
+
+    @Test
+    fun aDownloadedCopyOfflinePreviewsFromWhatItsDownloadSaved() = runTest {
+        with(rig()) {
+            servers.hidden += ServerId("srv")
+            downloads.add(FakeDownloads.Copy("srv", "m1", listOf("content://sdcard/m1.mkv")))
+            val saved = FakeScrubPreview()
+            downloads.scrubPreviews["srv:m1"] = saved
+            play(movie())
+            open(600.0)
+            idle()
+            assertSame(saved, session.info.value.scrubPreview)
+        }
+    }
+
+    @Test
     fun extrasFoundEmptyAreAskedForAgainPastTheCacheAtTheFirstFrameAndKeptAcrossASwitch() = runTest {
         with(rig()) {
             backend.refreshedExtras = PlaybackExtras(emptyList(), listOf(MediaMarker(1, MediaMarker.INTRO, 5_000, 85_000)))

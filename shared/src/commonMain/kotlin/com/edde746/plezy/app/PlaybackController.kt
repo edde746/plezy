@@ -1,5 +1,6 @@
 package com.edde746.plezy.app
 
+import com.edde746.plezy.backend.ScrubPreviewSource
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.crash.Breadcrumb
 import com.edde746.plezy.crash.CrashCapture
@@ -20,6 +21,7 @@ import com.edde746.plezy.music.automotivePlaybackAllowed
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.AmbientLightingController
 import com.edde746.plezy.playback.EngineState
@@ -702,6 +704,8 @@ internal object NoDownloadedVideos : DownloadedVideoSource {
     override suspend fun sidecarSubtitles(video: DownloadedVideo, metadata: MediaItem?): List<String> = emptyList()
 
     override suspend fun artworkUrl(serverId: ServerId, path: String): String? = null
+
+    override suspend fun scrubPreview(serverId: ServerId, itemId: String, mediaInfo: MediaSourceInfo?): ScrubPreviewSource? = null
 }
 
 private const val TAG = "playback"

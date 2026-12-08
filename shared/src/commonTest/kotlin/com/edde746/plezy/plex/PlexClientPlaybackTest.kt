@@ -2,6 +2,7 @@ package com.edde746.plezy.plex
 
 import com.edde746.plezy.backend.AudioQualityPreset
 import com.edde746.plezy.backend.AudioTrackPreference
+import com.edde746.plezy.backend.DownloadScrubPreview
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.PlaybackException
@@ -936,6 +937,25 @@ class PlexClientPlaybackTest {
 
         assertFailsWith<IllegalStateException> { client.resolveDownload(item(), 0, "999") }
         assertEquals("$TEST_BASE_URL/library/parts/10/file.mkv?X-Plex-Token=$TEST_TOKEN", client.resolveDownload(item(), 0, null).videoUrl)
+    }
+
+    @Test
+    fun `a download saves the BIF index of every file of a stacked version`() = runTest {
+        val media = """[{"id":7,"container":"mkv","Part":[{"id":10,"key":"/library/parts/10/file.mkv","duration":60000},
+            {"id":11,"key":"/library/parts/11/file.mkv","duration":60000}]}]"""
+        val client = testPlexClient({ jsonResponse(metadataBody(media)) })
+
+        val previews = client.resolveDownloadScrubPreviews(item(), 0, null)
+
+        // The downloader sends no auth header.
+        assertEquals(listOf(10, 11).map { DownloadScrubPreview.Bif("$TEST_BASE_URL/library/parts/$it/indexes/sd?X-Plex-Token=$TEST_TOKEN") }, previews)
+    }
+
+    @Test
+    fun `a download of a single file saves its BIF index`() = runTest {
+        val client = testPlexClient({ jsonResponse(playableBody) })
+
+        assertEquals(listOf(DownloadScrubPreview.Bif("$TEST_BASE_URL/library/parts/10/indexes/sd?X-Plex-Token=$TEST_TOKEN")), client.resolveDownloadScrubPreviews(item(), 0, null))
     }
 
     // Subtitle search.

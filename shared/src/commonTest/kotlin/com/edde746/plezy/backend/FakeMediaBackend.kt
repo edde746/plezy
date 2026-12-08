@@ -262,5 +262,7 @@ open class FakeMediaBackend(
     override suspend fun resolveDownload(item: MediaItem, mediaIndex: Int, mediaSourceId: String?): DownloadResolution = throw NotScripted("resolveDownload")
     override suspend fun stampLibrary(item: MediaItem): MediaItem = throw NotScripted("stampLibrary")
     override fun resolveDownloadArtwork(item: MediaItem): List<DownloadArtworkSpec> = throw NotScripted("resolveDownloadArtwork")
+    override suspend fun resolveDownloadScrubPreviews(item: MediaItem, mediaIndex: Int, mediaSourceId: String?): List<DownloadScrubPreview?> =
+        throw NotScripted("resolveDownloadScrubPreviews")
     override suspend fun getFileInfo(item: MediaItem): MediaFileInfo? = throw NotScripted("getFileInfo")
 }

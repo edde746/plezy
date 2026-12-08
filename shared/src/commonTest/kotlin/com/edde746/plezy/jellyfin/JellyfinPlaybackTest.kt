@@ -3,6 +3,7 @@ package com.edde746.plezy.jellyfin
 import com.edde746.plezy.backend.AudioQualityPreset
 import com.edde746.plezy.backend.AudioTrackPreference
 import com.edde746.plezy.backend.BifScrubPreviewSource
+import com.edde746.plezy.backend.DownloadScrubPreview
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.PlaybackException
 import com.edde746.plezy.backend.PlaybackFailureReason
@@ -13,6 +14,7 @@ import com.edde746.plezy.backend.SubtitlePreference
 import com.edde746.plezy.backend.TranscodeFallbackReason
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.backend.artworkStorageKey
+import com.edde746.plezy.backend.buildBif
 import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
@@ -1197,7 +1199,7 @@ class JellyfinPlaybackTest {
 
     @Test fun embyScrubPreviewFetchesAndParsesTheBif() = runTest {
         val f = PlaybackFixture(MediaBrowserDialect.EMBY)
-        f.server.handler = { FakeResponse(bytes = bif(listOf(0 to byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())))) }
+        f.server.handler = { FakeResponse(bytes = buildBif(listOf(0L to byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())))) }
         val source = f.playback.createScrubPreviewSource(f.item(), noTracks)
         assertIs<BifScrubPreviewSource>(source)
         assertTrue(source.isAvailable)
@@ -1213,7 +1215,7 @@ class JellyfinPlaybackTest {
     @Test fun headerOnlyBifLeavesEmbyPreviewsUnavailable() = runTest {
         // Emby's answer for an item whose extraction never ran: valid magic, zero frames.
         val f = PlaybackFixture(MediaBrowserDialect.EMBY)
-        f.server.handler = { FakeResponse(bytes = bif(emptyList())) }
+        f.server.handler = { FakeResponse(bytes = buildBif(emptyList())) }
         val source = f.playback.createScrubPreviewSource(f.item(), noTracks)
         assertIs<BifScrubPreviewSource>(source)
         assertFalse(source.isAvailable)
@@ -1228,24 +1230,30 @@ class JellyfinPlaybackTest {
         assertFalse(source.isAvailable)
     }
 
-    /** A Roku BIF: 64-byte header, (count + 1) index entries of (timestamp, offset), then the images. */
-    private fun bif(frames: List<Pair<Int, ByteArray>>): ByteArray {
-        val indexBytes = (frames.size + 1) * 8
-        val out = ByteArray(64 + indexBytes + frames.sumOf { it.second.size })
-        fun u32(at: Int, value: Long) { for (i in 0 until 4) out[at + i] = (value shr (8 * i)).toByte() }
-        byteArrayOf(0x89.toByte(), 0x42, 0x49, 0x46, 0x0D, 0x0A, 0x1A, 0x0A).copyInto(out)
-        u32(12, frames.size.toLong())
-        u32(16, 1000)
-        var offset = 64 + indexBytes
-        frames.forEachIndexed { i, (timestamp, image) ->
-            u32(64 + i * 8, timestamp.toLong())
-            u32(64 + i * 8 + 4, offset.toLong())
-            image.copyInto(out, offset)
-            offset += image.size
-        }
-        u32(64 + frames.size * 8, 0xFFFFFFFFL)
-        u32(64 + frames.size * 8 + 4, offset.toLong())
-        return out
+    @Test fun aDownloadSavesEverySheetOfTheTrickplayWidthThePlayerPicks() = runTest {
+        val f = PlaybackFixture()
+        f.routes(
+            "/Items/item-1" to {
+                ok(
+                    """{"Id":"item-1","Type":"Movie","MediaSources":[{"Id":"src-1","Container":"mkv","MediaStreams":[]}],
+                      "Trickplay":{"src-1":{"160":{"Width":160,"Height":90,"TileWidth":10,"TileHeight":10,"ThumbnailCount":250,"Interval":1000},
+                      "320":{"Width":320,"Height":180,"TileWidth":10,"TileHeight":10,"ThumbnailCount":250,"Interval":1000}}}}""",
+                )
+            },
+        )
+        val sheets = assertIs<DownloadScrubPreview.Sheets>(f.playback.resolveDownloadScrubPreviews(f.item(), 0, null).single())
+        assertEquals(160, sheets.info.width)
+        assertEquals(List(3) { "/Videos/item-1/Trickplay/160/$it.jpg" }, sheets.sheetUrls.map(::path))
+        assertEquals(mapOf("ApiKey" to "tok-abc", "DeviceId" to "dev-1", "MediaSourceId" to "src-1"), params(sheets.sheetUrls.first()))
+    }
+
+    @Test fun anEmbyDownloadSavesTheBifWithTheTokenInItsUrl() = runTest {
+        val f = PlaybackFixture(MediaBrowserDialect.EMBY)
+        val bif = assertIs<DownloadScrubPreview.Bif>(f.playback.resolveDownloadScrubPreviews(f.item(), 0, null).single())
+        assertEquals("/Videos/item-1/index.bif", path(bif.url))
+        // The downloader sends no auth header.
+        assertEquals(mapOf("Width" to "320", "api_key" to "tok-abc"), params(bif.url))
+        assertTrue(f.server.requests.isEmpty())
     }
 
     // Image URLs. Item images load without a token, so none rides in their URLs.

@@ -72,6 +72,12 @@ internal class DownloadFileDeleter(
                 else -> Log.w(TAG) { "Unknown type for deletion: ${item.kind}" }
             }
         }
+        // Scrub previews live in app storage by item, whatever the download's layout.
+        guarded("Error deleting scrub previews", warn = true) {
+            for (key in listOf(ratingKey) + children.orEmpty().map { it.rating_key }) {
+                if (files.deleteRecursively(storage.getScrubPreviewsDirectory(serverId, key))) Log.i(TAG) { "Deleted scrub previews of $key" }
+            }
+        }
     }
 
     /**

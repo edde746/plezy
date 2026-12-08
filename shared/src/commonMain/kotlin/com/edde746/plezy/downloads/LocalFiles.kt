@@ -9,6 +9,7 @@ import kotlinx.io.buffered
 import kotlinx.io.files.FileSystem
 import kotlinx.io.files.Path
 import kotlinx.io.readByteArray
+import kotlinx.io.writeString
 
 /** The download manager's file operations on local paths, run on [io]. Missing targets are no-ops. */
 internal class LocalFiles(private val fileSystem: FileSystem, private val io: CoroutineDispatcher) {
@@ -45,6 +46,13 @@ internal class LocalFiles(private val fileSystem: FileSystem, private val io: Co
 
     /** Renames file [from] to [to], replacing what is there; throws when it can't. */
     suspend fun move(from: String, to: String) = withContext(io) { fileSystem.atomicMove(Path(from), Path(to)) }
+
+    /** Writes [text] to [path] whole (a temporary file moved over it, so no reader sees part of it); throws when it can't. */
+    suspend fun writeText(path: String, text: String) = withContext(io) {
+        val temp = Path("$path.tmp")
+        fileSystem.sink(temp).buffered().use { it.writeString(text) }
+        fileSystem.atomicMove(temp, Path(path))
+    }
 
     /** Deletes the file (or empty directory) at [path]; true when it existed. Failures are logged, never thrown. */
     suspend fun deleteIfExists(path: String, description: String): Boolean = withContext(io) {

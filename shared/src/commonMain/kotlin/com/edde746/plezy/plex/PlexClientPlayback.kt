@@ -5,6 +5,7 @@ import com.edde746.plezy.backend.BifScrubPreviewSource
 import com.edde746.plezy.backend.DownloadArtworkSpec
 import com.edde746.plezy.backend.DownloadPartResolution
 import com.edde746.plezy.backend.DownloadResolution
+import com.edde746.plezy.backend.DownloadScrubPreview
 import com.edde746.plezy.backend.DownloadSubtitleSpec
 import com.edde746.plezy.backend.ExternalPlaybackTarget
 import com.edde746.plezy.backend.PLAYBACK_METADATA_CACHE_FRESHNESS
@@ -765,8 +766,18 @@ private suspend fun PlexClient.loadBifPreview(partId: Int?, aspectRatio: Double?
 
 /** The part's BIF index (`/library/parts/{id}/indexes/sd`), failing past [maxBytes]; null for an empty body. */
 suspend fun PlexClient.downloadBifFile(partId: Int, maxBytes: Long): ByteArray? = onRequests {
-    val bytes = http.getBytes("${http.baseUrl}/library/parts/$partId/indexes/sd", timeout = 30.seconds, maxBytes = maxBytes)
+    val bytes = http.getBytes("${http.baseUrl}${bifPath(partId)}", timeout = 30.seconds, maxBytes = maxBytes)
     bytes.takeIf { it.isNotEmpty() }
+}
+
+private fun bifPath(partId: Int) = "/library/parts/$partId/indexes/sd"
+
+/** The BIF index of each file of version [mediaIndex] for a download to save; empty without scrub thumbnails. */
+internal suspend fun PlexClient.resolveDownloadScrubPreviewsImpl(item: MediaItem, mediaIndex: Int, mediaSourceId: String?): List<DownloadScrubPreview?> {
+    if (!capabilities.scrubThumbnails) return emptyList()
+    val info = getVideoPlaybackData(item.id, mediaIndex = mediaIndex, selectedMediaSourceId = mediaSourceId).mediaInfo ?: return emptyList()
+    val partIds = info.partTimeline?.parts?.map { it.partId.toIntOrNull() } ?: listOf(info.partId)
+    return partIds.map { partId -> partId?.let { DownloadScrubPreview.Bif(absoluteUrl(bifPath(it))) } }
 }
 
 // External players and downloads.

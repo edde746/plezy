@@ -459,6 +459,12 @@ interface MediaBackend {
 
     fun resolveDownloadArtwork(item: MediaItem): List<DownloadArtworkSpec>
 
+    /**
+     * The scrub previews to save with a download of version [mediaIndex] ([mediaSourceId] when set), one entry per file
+     * of the version (null: that file has none); empty when the server offers none. Failures throw.
+     */
+    suspend fun resolveDownloadScrubPreviews(item: MediaItem, mediaIndex: Int = 0, mediaSourceId: String? = null): List<DownloadScrubPreview?>
+
     /** Null: nothing to show. */
     suspend fun getFileInfo(item: MediaItem): MediaFileInfo?
 }

@@ -3,6 +3,7 @@ package com.edde746.plezy.plex
 import com.edde746.plezy.backend.BackendCache
 import com.edde746.plezy.backend.DownloadArtworkSpec
 import com.edde746.plezy.backend.DownloadResolution
+import com.edde746.plezy.backend.DownloadScrubPreview
 import com.edde746.plezy.backend.ExternalPlaybackTarget
 import com.edde746.plezy.backend.HealthStatus
 import com.edde746.plezy.backend.HubFetchDiagnostics
@@ -724,6 +725,9 @@ class PlexClient internal constructor(
     override suspend fun stampLibrary(item: MediaItem): MediaItem = item
 
     override fun resolveDownloadArtwork(item: MediaItem): List<DownloadArtworkSpec> = resolveDownloadArtworkImpl(item)
+
+    override suspend fun resolveDownloadScrubPreviews(item: MediaItem, mediaIndex: Int, mediaSourceId: String?): List<DownloadScrubPreview?> =
+        onRequests { resolveDownloadScrubPreviewsImpl(item, mediaIndex, mediaSourceId) }
 
     override suspend fun getFileInfo(item: MediaItem): MediaFileInfo? = onRequests { getFileInfoImpl(item) }
 

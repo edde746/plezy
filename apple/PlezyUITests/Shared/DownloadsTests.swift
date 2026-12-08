@@ -13,6 +13,8 @@ import XCTest
 ///   its episodes, and in the Movies and TV Shows tabs (TV Shows also grouped by Episodes); then the device offline (the
 ///   session's `offline` switch: the network reported gone and every request of the app failing) with its downloads
 ///   still there, its episodes, and back online;
+/// - a codec sample downloaded, then played offline, its timeline previewed from the thumbnails saved with it (iPhone,
+///   iPad);
 /// - Settings' Downloads section: the Mac's location row and its dialog, no location row on iPhone and iPad.
 final class DownloadsTests: PlezyUITestCase {
     /// The dev Jellyfin server: the Mac reaches it on its own loopback (a tunnel), a simulator at its LAN address.
@@ -314,6 +316,41 @@ final class DownloadsTests: PlezyUITestCase {
         ))
         XCTAssertGreaterThan(share, 0.04, "the offline detail draws no downloaded poster above its title")
     }
+
+    #if os(iOS)
+    /// A download played offline previews its timeline from the thumbnails saved with it (the place at 40 %,
+    /// `-timelinePreview`: a touch screen has no pointer to rest on the bar), the server out of reach. Shot for the eye:
+    /// the sample's thumbnail over the controls.
+    func testOfflineDownloadPreviewsItsTimeline() {
+        let sample = "Codec H264 SDR"
+        launchDev(arguments: [
+            "--dev-open", "downloads",
+            "--dev-server", "jellyfin=maestro:maestro@\(server)",
+            "--dev-download", sample.replacingOccurrences(of: " ", with: "_"),
+            "-timelinePreview", "0.4",
+        ])
+        opened()
+        let sampleRow = row(sample)
+        if !sampleRow.exists(within: 180) { return fail("no Manage row of \(sample) after 180 s") }
+        if !waitUntil(300, every: 5, { offers(sampleRow, "delete") }) { return fail("\(sample) didn't complete within 300 s") }
+        goOffline()
+        reconnectFromProfileMenu()
+        show("Movies")
+        let card = require("downloads.items", "the Movies tab's titles")
+            .descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.'")).firstMatch
+        if !card.exists(within: 10) { return fail("the Movies tab lists no \(sample)") }
+        card.tap()
+        press(require("detail.play", timeout: 30, "\(sample)'s offline Play"))
+        // The player holds landscape on a phone: the device turned to match, so the shot comes out upright.
+        if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
+        let video = require("player.video", timeout: 30, "the player opening offline")
+        // The saved thumbnails load after the first frame; nothing signals them.
+        sleep(3)
+        if !element("player.bar.bottom").exists { video.tap() }
+        if !element("player.bar.bottom").exists(within: 3) { return fail("no controls to show the preview over") }
+        shot("offline timeline preview")
+    }
+    #endif
 
     /// The share (0–1) of strongly coloured pixels (the poster's colour bars; the page, its placeholder and its text
     /// are greys) in `band`, a rectangle of the app's screen (the Mac: its window) in points.

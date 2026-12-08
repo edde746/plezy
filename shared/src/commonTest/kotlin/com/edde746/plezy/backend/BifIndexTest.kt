@@ -13,32 +13,32 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+private val BIF_MAGIC = byteArrayOf(0x89.toByte(), 0x42, 0x49, 0x46, 0x0D, 0x0A, 0x1A, 0x0A)
+
+/** A minimal BIF: header, index table with sentinel, then the [frames]' bytes back to back. */
+internal fun buildBif(frames: List<Pair<Long, ByteArray>>, timestampMultiplier: Long = 1000): ByteArray {
+    val indexSize = (frames.size + 1) * 8
+    val out = ByteArray(64 + indexSize + frames.sumOf { it.second.size })
+    BIF_MAGIC.copyInto(out)
+    out.putUint32(12, frames.size.toLong())
+    out.putUint32(16, timestampMultiplier)
+    var data = 64 + indexSize
+    frames.forEachIndexed { i, (timestamp, bytes) ->
+        out.putUint32(64 + i * 8, timestamp)
+        out.putUint32(64 + i * 8 + 4, data.toLong())
+        bytes.copyInto(out, data)
+        data += bytes.size
+    }
+    out.putUint32(64 + frames.size * 8, 0xFFFFFFFFL)
+    out.putUint32(64 + frames.size * 8 + 4, data.toLong())
+    return out
+}
+
+private fun ByteArray.putUint32(at: Int, value: Long) {
+    for (i in 0 until 4) this[at + i] = (value shr (8 * i)).toByte()
+}
+
 class BifIndexTest {
-    private val magic = byteArrayOf(0x89.toByte(), 0x42, 0x49, 0x46, 0x0D, 0x0A, 0x1A, 0x0A)
-
-    /** A minimal BIF: header, index table with sentinel, then the [frames]' bytes back to back. */
-    private fun buildBif(frames: List<Pair<Long, ByteArray>>, timestampMultiplier: Long = 1000): ByteArray {
-        val indexSize = (frames.size + 1) * 8
-        val out = ByteArray(64 + indexSize + frames.sumOf { it.second.size })
-        magic.copyInto(out)
-        out.putUint32(12, frames.size.toLong())
-        out.putUint32(16, timestampMultiplier)
-        var data = 64 + indexSize
-        frames.forEachIndexed { i, (timestamp, bytes) ->
-            out.putUint32(64 + i * 8, timestamp)
-            out.putUint32(64 + i * 8 + 4, data.toLong())
-            bytes.copyInto(out, data)
-            data += bytes.size
-        }
-        out.putUint32(64 + frames.size * 8, 0xFFFFFFFFL)
-        out.putUint32(64 + frames.size * 8 + 4, data.toLong())
-        return out
-    }
-
-    private fun ByteArray.putUint32(at: Int, value: Long) {
-        for (i in 0 until 4) this[at + i] = (value shr (8 * i)).toByte()
-    }
-
     private fun ByteArray.uint32(at: Int): Long = (0 until 4).fold(0L) { acc, i -> acc or ((this[at + i].toLong() and 0xFF) shl (8 * i)) }
 
     private fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
@@ -73,7 +73,7 @@ class BifIndexTest {
         assertEquals(0, BifIndex.parse(ByteArray(50)).frameCount)
         assertEquals(0, BifIndex.parse(ByteArray(128)).frameCount)
         val cut = ByteArray(64)
-        magic.copyInto(cut)
+        BIF_MAGIC.copyInto(cut)
         cut.putUint32(12, 100)
         assertEquals(0, BifIndex.parse(cut).frameCount)
         assertNull(BifIndex.parse(cut).imageAt(Duration.ZERO))

@@ -3,6 +3,7 @@ package com.edde746.plezy.jellyfin
 import com.edde746.plezy.backend.BackendCache
 import com.edde746.plezy.backend.DownloadArtworkSpec
 import com.edde746.plezy.backend.DownloadResolution
+import com.edde746.plezy.backend.DownloadScrubPreview
 import com.edde746.plezy.backend.DownloadTranscoding
 import com.edde746.plezy.backend.ExternalPlaybackTarget
 import com.edde746.plezy.backend.HealthStatus
@@ -393,6 +394,8 @@ class JellyfinClient(
     override suspend fun stopDownloadTranscode(downloadUrl: String) = core.onRequests { playback.stopDownloadTranscode(downloadUrl) }
     override suspend fun stampLibrary(item: MediaItem): MediaItem = core.onRequests { browse.stampLibrary(item) }
     override fun resolveDownloadArtwork(item: MediaItem): List<DownloadArtworkSpec> = playback.resolveDownloadArtwork(item)
+    override suspend fun resolveDownloadScrubPreviews(item: MediaItem, mediaIndex: Int, mediaSourceId: String?): List<DownloadScrubPreview?> =
+        core.onRequests { playback.resolveDownloadScrubPreviews(item, mediaIndex, mediaSourceId) }
     override suspend fun getFileInfo(item: MediaItem): MediaFileInfo? = core.onRequests { playback.getFileInfo(item) }
 
     // Account preferences (read and written by the account preferences screen, not through MediaBackend).

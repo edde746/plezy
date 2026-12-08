@@ -4,6 +4,7 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaPartTimeline
 import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.model.MediaVersion
+import com.edde746.plezy.model.TrickplayInfo
 import com.edde746.plezy.strings.T
 import kotlinx.serialization.SerializationException
 import kotlin.time.Duration
@@ -242,6 +243,16 @@ data class DownloadSubtitleSpec(
 
 /** An artwork file to save with a download; [localKey] deduplicates blobs items share. */
 data class DownloadArtworkSpec(val localKey: String, val url: String)
+
+/**
+ * One file's scrub previews to save with its download: a BIF file at [Bif.url] (Plex, Emby), or Jellyfin's trickplay
+ * sheets laid out by [Sheets.info].
+ */
+sealed interface DownloadScrubPreview {
+    data class Bif(val url: String) : DownloadScrubPreview
+
+    data class Sheets(val info: TrickplayInfo, val sheetUrls: List<String>) : DownloadScrubPreview
+}
 
 /** A further file of a version stacked over several. */
 data class DownloadPartResolution(val url: String, val externalSubtitles: List<DownloadSubtitleSpec> = emptyList())

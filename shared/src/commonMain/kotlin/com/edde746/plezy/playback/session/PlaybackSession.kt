@@ -7,6 +7,7 @@ import com.edde746.plezy.backend.PlaybackException
 import com.edde746.plezy.backend.PlaybackFailureReason
 import com.edde746.plezy.backend.PlaybackInitializationOptions
 import com.edde746.plezy.backend.PlaybackInitializationResult
+import com.edde746.plezy.backend.ScrubPreviewSource
 import com.edde746.plezy.backend.SubtitlePreference
 import com.edde746.plezy.backend.SubtitleSidecar
 import com.edde746.plezy.backend.TranscodeQualityPreset
@@ -676,11 +677,17 @@ class PlaybackSession(
             env.sleepTimer?.bindPlayback(this) { output.setPaused(true) }
             env.sleepTimer?.restartIfNeeded()
         }
-        if (mutableInfo.value.scrubPreview == null && backend != null && !playing.context.usesLocalMedia) {
+        if (mutableInfo.value.scrubPreview == null) {
             val mediaInfo = playing.result.mediaInfo
-            if (mediaInfo != null) {
+            // A downloaded copy previews from what its download saved, offline too; a stream asks its server.
+            val load: (suspend () -> ScrubPreviewSource?)? = when {
+                playing.context.usesLocalMedia -> { { env.resolver.downloadedScrubPreview(item, mediaInfo) } }
+                backend != null && mediaInfo != null -> { { backend.createScrubPreviewSource(item, mediaInfo) } }
+                else -> null
+            }
+            if (load != null) {
                 scope.launch {
-                    val preview = loading("the scrub previews") { backend.createScrubPreviewSource(item, mediaInfo) }
+                    val preview = loading("the scrub previews") { load() }
                     if (current === playing && mutableInfo.value.scrubPreview == null) updateInfo { it.copy(scrubPreview = preview) } else preview?.dispose()
                 }
             }

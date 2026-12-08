@@ -195,6 +195,20 @@ class DownloadStorageService(
 
     fun artworkExists(serverId: ServerId, thumbPath: String): Boolean = fileSystem.exists(Path(getArtworkPathFromThumb(serverId, thumbPath)))
 
+    /**
+     * The scrub previews saved with [ratingKey]'s download on [serverId], whatever the download location:
+     * `<artwork>/previews/<md5 of "serverId:ratingKey">`, one `part<N>` folder per file. Not created here.
+     */
+    fun getScrubPreviewsDirectory(serverId: ServerId, ratingKey: String): String =
+        LocalPath.join(getArtworkDirectory(), PREVIEWS, md5Hex("$serverId:$ratingKey"))
+
+    /**
+     * File [partIndex]'s (0-based) folder in [getScrubPreviewsDirectory]: [SCRUB_PREVIEW_BIF], or the trickplay sheets
+     * `<sheet>.jpg` with their layout in [SCRUB_PREVIEW_SHEETS] (written last). Not created here.
+     */
+    fun getScrubPreviewDirectory(serverId: ServerId, ratingKey: String, partIndex: Int): String =
+        LocalPath.join(getScrubPreviewsDirectory(serverId, ratingKey), "part${partIndex + 1}")
+
     /** `<downloads>/<serverId>/<itemId>`, created; both ids as [sanitizeFileName] makes them. */
     fun getMediaDirectory(serverId: ServerId, ratingKey: String): String = downloadsSubdirectory(itemComponents(serverId.value, ratingKey))
 
@@ -438,6 +452,9 @@ class DownloadStorageService(
         internal const val ARTWORK = "artwork"
         const val PATH_TYPE_FILE = "file"
         const val PATH_TYPE_SAF = "saf"
+        const val SCRUB_PREVIEW_BIF = "index.bif"
+        const val SCRUB_PREVIEW_SHEETS = "trickplay.json"
+        private const val PREVIEWS = "previews"
         private val EXTENSION = Regex("""\.[^.]+$""")
         private val ILLEGAL = Regex("""[<>:"/\\|?*\u0000-\u001F\u007F]""")
         private val EDGE_DOTS = Regex("""^\.+|\.+$""")
