@@ -621,6 +621,47 @@ class DiscoverStoreTest {
         assertNull(f.state.error)
     }
 
+    /**
+     * A server failing beside one that answers is named with the rows that leave it out, never in a state before them;
+     * a pass or a merge that loads it whole drops it, and a pass failing everywhere shows the error alone.
+     */
+    @Test
+    fun aServerFailingBesideAnotherIsNamedWithTheRowsUntilItLoads() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { error("server down") }
+        f.server.hubs = { error("server down") }
+        val other = f.add("server_2")
+        other.onDeck = { listOf(item("b", "server_2")) }
+        other.hubs = { listOf(hub("hub-2", "server_2")) }
+        val states = mutableListOf<DiscoverState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { f.store.state.collect { states += it } }
+
+        f.store.load().await()
+        assertEquals(setOf(ServerId("server_1")), f.state.failedServerIds)
+        assertTrue(states.filter { it.failedServerIds.isNotEmpty() }.all { it.hubsLoad == DiscoverLoad.LOADED && it.hubs.map { hub -> hub.id } == listOf("hub-2") })
+
+        f.server.onDeck = { listOf(item("a")) }
+        f.server.hubs = { listOf(hub("hub-1")) }
+        f.store.load().await()
+        assertEquals(emptySet(), f.state.failedServerIds)
+        assertEquals(setOf("hub-1", "hub-2"), f.hubIds.toSet())
+
+        f.server.hubs = { error("server down") }
+        f.store.load().await()
+        assertEquals(setOf(ServerId("server_1")), f.state.failedServerIds)
+        f.server.hubs = { listOf(hub("hub-1")) }
+        f.store.syncToOnlineServers(setOf(ServerId("server_1"), ServerId("server_2")))
+        assertEquals(emptySet(), f.state.failedServerIds)
+        assertEquals(setOf("hub-1", "hub-2"), f.hubIds.toSet())
+
+        val alone = Fixture(this)
+        alone.server.onDeck = { error("server down") }
+        alone.server.hubs = { error("server down") }
+        alone.store.load().await()
+        assertEquals(DiscoverLoad.ERROR, alone.state.onDeckLoad)
+        assertEquals(emptySet(), alone.state.failedServerIds)
+    }
+
     @Test
     fun withoutAProfileNoServersKeepsLoadingUntilOneComesOnline() = runTest {
         val f = Fixture(this, profileId = null, withServer = false)
@@ -1221,6 +1262,55 @@ class HomeStoreTest {
         assertFalse(home.refreshing.value)
         assertEquals(T.errors.unableToLoad(T.discover.title), home.state.value.message)
         assertEquals(rows, home.state.value.rows)
+    }
+
+    /**
+     * A server failing beside one that answers shows as a notice naming it beside the rows; its Retry spins while the
+     * pass runs, the notice and the rows staying, and goes once the server's rows come in.
+     */
+    @Test
+    fun aServerFailingBesideAnotherIsANoticeWhoseRetrySpinsUntilItsRowsComeIn() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { error("server down") }
+        f.server.hubs = { error("server down") }
+        val other = f.add("server_2")
+        other.onDeck = { listOf(item("b", "server_2")) }
+        other.hubs = { listOf(hub("hub-2", "server_2")) }
+        f.store.load().await()
+        val home = home(f)
+        runCurrent()
+        val notice = T.discover.serversFailed("server_1")
+        assertEquals(notice, home.state.value.failedServers)
+        assertFalse(home.state.value.retrying)
+        val rows = home.state.value.rows
+
+        val gate = CompletableDeferred<Unit>()
+        f.server.onDeckGate = gate
+        f.server.onDeck = { listOf(item("a")) }
+        f.server.hubs = { listOf(hub("hub-1")) }
+        home.retry()
+        runCurrent()
+        assertTrue(home.state.value.retrying)
+        assertEquals(notice, home.state.value.failedServers)
+        assertEquals(rows, home.state.value.rows)
+
+        gate.complete(Unit)
+        runCurrent()
+        assertNull(home.state.value.failedServers)
+        assertFalse(home.state.value.retrying)
+        assertEquals(setOf("hub-1", "hub-2"), home.state.value.hubs.map { it.title }.toSet())
+    }
+
+    /** A first load that failed says why (an expired sign-in here), not only that it failed. */
+    @Test
+    fun aFailedFirstLoadSaysWhy() = runTest {
+        val f = Fixture(this)
+        f.globalHubs = { throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "unauthorized", statusCode = 401) }
+        f.store.load().await()
+        val home = home(f)
+        runCurrent()
+        assertEquals(LoadState.ERROR, home.state.value.load)
+        assertEquals(T.errors.unableToLoadSignInExpired(T.discover.title), home.state.value.error)
     }
 
     @Test

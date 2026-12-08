@@ -151,6 +151,41 @@ final class HomeLibrariesTests: PlezyUITestCase {
         shot("home after retry")
     }
 
+    /// Beside the server that answers (`PLEZY_DEV_SERVER`), a second (`PLEZY_SECOND_SERVER`) that answers its sign-in
+    /// but fails every Continue Watching and hub request is named above the hubs, coming with them, with Retry; once it
+    /// answers, Retry brings its rows and the notice goes.
+    func testAServerFailingBesideAnotherIsNamedAboveTheHubsWithRetry() throws {
+        guard let second = ProcessInfo.processInfo.environment["PLEZY_SECOND_SERVER"].flatMap({ $0.isEmpty ? nil : $0 }) else {
+            throw XCTSkip("PLEZY_SECOND_SERVER names no second server")
+        }
+        guard let upstream = ServerProxy.upstream(of: second), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(second)")
+        }
+        addTeardownBlock { proxy.stop() }
+        // Resume, Latest and the library rows all carry "Items" in their paths; sign-in and UserViews don't.
+        proxy.respondNotFound(pathContaining: "Items")
+        proxy.respondNotFound(pathContaining: "/Shows/NextUp")
+        launchDev(arguments: ["--dev-server", try server(), "--dev-server", proxy.server(for: second), "--dev-open", "home"])
+        require("home.screen", timeout: 60, "Home")
+        let notice = require("home.failedServers", timeout: 60, "the failed server's notice")
+        let firstHub = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.' AND NOT identifier BEGINSWITH 'hub.continue_watching' AND NOT identifier CONTAINS '.viewAll'")).firstMatch
+        XCTAssertTrue(firstHub.exists, "the hubs show with the notice")
+        XCTAssertLessThan(notice.frame.maxY, firstHub.frame.minY, "the notice above the hubs")
+        // Lets the shelves' artwork load before the shot; nothing signals it.
+        sleep(3)
+        shot("home with a failed server")
+        proxy.clearRules()
+        let retry = require("home.failedServers.retry", "the notice's Retry")
+        #if os(tvOS)
+        steps.tvFocus([(.down, 6)]) { retry.hasFocus }
+        XCUIRemote.shared.press(.select)
+        #else
+        hit(retry)
+        #endif
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 60), "the notice gone once the server answers")
+        shot("home after retry")
+    }
+
     /// A hub's View all shows its spinner alone until its items are in (the test's proxy holds them), then its
     /// grid.
     func testViewAllShowsASpinnerUntilItsItems() throws {

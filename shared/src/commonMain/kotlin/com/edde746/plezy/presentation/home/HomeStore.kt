@@ -41,9 +41,12 @@ import kotlinx.coroutines.launch
  * Home as the UIs draw it ([HomeStore]).
  *
  * @param load LOADING while Continue Watching is on its way and nothing shows (a spinner), ERROR when the first load
- *   failed (with [error] and Retry), EMPTY when both halves loaded nothing.
+ *   failed (with [error], the failure's own text, and Retry), EMPTY when both halves loaded nothing.
  * @param continueWatching Continue Watching's row (Home's first shelf), null while empty.
  * @param hubsLoading the hubs are on their way with none shown: loading shelves.
+ * @param failedServers the servers Home shows without, as a notice with Retry above the hubs ([DiscoverState.failedServerIds],
+ *   coming with the rows that leave them out); null when none failed or outside CONTENT.
+ * @param retrying a pass is under way while [failedServers] shows: its Retry's spinner.
  * @param message a one-off message to show (a failed Refresh), until [HomeStore.messageShown].
  * @param libraries the visible libraries' shortcuts, after Home's own in its chip row ([libraryShortcuts]).
  * @param loadingShape the shape Continue Watching's loading shelf takes: its cards' usual shape under the card
@@ -60,6 +63,8 @@ data class HomeUiState(
     val hubs: List<HubUi>,
     val hubsLoading: Boolean,
     val error: String?,
+    val failedServers: String? = null,
+    val retrying: Boolean = false,
     val message: String? = null,
     val libraries: List<LibraryShortcutUi> = emptyList(),
     val loadingShape: CardShape = CardShape.POSTER,
@@ -172,7 +177,7 @@ class HomeStore(
         selectLibrary(globalKey)
     }
 
-    /** Loads again after an error. */
+    /** Loads again after an error, or with the servers Home shows without ([HomeUiState.failedServers]). */
     fun retry() {
         discover.value.load()
     }
@@ -210,12 +215,17 @@ class HomeStore(
             !data.isLoading && !data.areHubsLoading && nothing -> LoadState.EMPTY
             else -> LoadState.CONTENT
         }
+        val failedServers = data.failedServerIds.takeIf { load == LoadState.CONTENT && it.isNotEmpty() }
+            ?.joinToString(", ") { id -> clients(id)?.serverName ?: id.value }
+            ?.let { T.discover.serversFailed(it) }
         return HomeUiState(
             load = load,
             continueWatching = continueWatching,
             hubs = hubs,
             hubsLoading = data.areHubsLoading && hubs.isEmpty(),
-            error = if (load == LoadState.ERROR) T.errors.unableToLoad(T.discover.title) else null,
+            error = if (load == LoadState.ERROR) data.error ?: T.errors.unableToLoad(T.discover.title) else null,
+            failedServers = failedServers,
+            retrying = failedServers != null && (data.isLoading || data.areHubsLoading),
             message = message,
             libraries = row.libraries,
             loadingShape = if (options.episodePosterMode == EpisodePosterMode.EPISODE_THUMBNAIL) CardShape.WIDE else CardShape.POSTER,

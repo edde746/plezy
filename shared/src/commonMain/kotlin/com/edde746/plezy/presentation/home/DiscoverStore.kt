@@ -80,6 +80,8 @@ enum class DiscoverRefreshOutcome {
  * [hasMoreContinueWatching] when the server had more) and the servers' recommendation hubs.
  *
  * @param error the failure of a first load; content that loaded once is never replaced by an error.
+ * @param failedServerIds the servers whose rows the last full pass couldn't load while it showed the others' (one server
+ *   failing among several): Home shows without them until a pass, or a merge of a server coming online, loads them.
  */
 data class DiscoverState(
     val onDeck: List<MediaItem> = emptyList(),
@@ -88,6 +90,7 @@ data class DiscoverState(
     val onDeckLoad: DiscoverLoad = DiscoverLoad.INITIAL,
     val hubsLoad: DiscoverLoad = DiscoverLoad.INITIAL,
     val error: String? = null,
+    val failedServerIds: Set<ServerId> = emptySet(),
 ) {
     /** Until the first Continue Watching answer (or error) of a pass lands. */
     val isLoading: Boolean get() = onDeckLoad == DiscoverLoad.INITIAL || onDeckLoad == DiscoverLoad.LOADING
@@ -162,6 +165,7 @@ class DiscoverStore(
     private var onDeckLoad = DiscoverLoad.INITIAL
     private var hubsLoad = DiscoverLoad.INITIAL
     private var error: String? = null
+    private var failedServerIds: Set<ServerId> = emptySet()
     private var contentRevision = 0
     private var commitRevision = 0
     private var lastOutcome = DiscoverRefreshOutcome.CANCELLED
@@ -381,6 +385,8 @@ class DiscoverStore(
         var onDeckFetched = false
         var hubsFetched = false
         var onDeckFailedEverywhere = false
+        // The servers whose rows this pass's commits leave out: they failed while the rows went in without them.
+        val missing = mutableSetOf<ServerId>()
 
         fun settle() {
             outcome = outcomeOf(succeeded, failed, cancelled, isProfileBinding())
@@ -392,6 +398,7 @@ class DiscoverStore(
             outcome = if (isProfileBinding()) DiscoverRefreshOutcome.CANCELLED else DiscoverRefreshOutcome.FAILED
             if (previousOnDeck.isEmpty() && previousHubs.isEmpty()) {
                 error = errorText
+                failedServerIds = emptySet()
                 onDeckLoad = DiscoverLoad.ERROR
                 hubsLoad = DiscoverLoad.ERROR
                 publish()
@@ -478,6 +485,7 @@ class DiscoverStore(
                 onDeckFailedEverywhere = true
             } else {
                 commitOnDeck(fetchedOnDeck.items, fetchedOnDeck.copies)
+                missing += fetchedOnDeck.failedServerIds
                 expectedCommit++
                 onDeckLoad = DiscoverLoad.LOADED
                 loadedOnDeckServerIds = fetchedOnDeck.authoritative()
@@ -515,6 +523,7 @@ class DiscoverStore(
             if (onDeckFailedEverywhere) {
                 // Continue Watching failed everywhere while the hubs came in: an empty row beside them.
                 commitOnDeck(emptyList(), emptyMap())
+                missing += fetchedOnDeck.failedServerIds
                 expectedCommit++
                 onDeckLoad = DiscoverLoad.LOADED
                 loadedOnDeckServerIds = fetchedOnDeck.authoritative()
@@ -525,6 +534,9 @@ class DiscoverStore(
             val sorted = withoutPlaybackHubs(fetchedHubs.hubs).toMutableList()
             sortMediaHubsByLibraryOrder(sorted, libraries.value)
             replaceHubs(sorted)
+            missing += fetchedHubs.failedServerIds
+            // Said with the rows that leave those servers out, so the notice never comes in under rows already drawn.
+            failedServerIds = missing
             expectedCommit++
             hubsLoad = DiscoverLoad.LOADED
             loadedHubServerIds = fetchedHubs.authoritative()
@@ -549,10 +561,10 @@ class DiscoverStore(
     }
 
     /**
-     * Fetches Continue Watching and hubs from [serverIds] alone (servers that came online after the last full pass) and
-     * merges them in: Continue Watching keeps the order it shows, the new server's rows after them ([keepingOrder]),
-     * until the next fetch orders the row anew. A failure keeps what shows and leaves those servers unloaded, so their
-     * next emission retries.
+     * Fetches Continue Watching and hubs from [serverIds] alone (servers that came online after the last full pass, or
+     * that failed in it) and merges them in: Continue Watching keeps the order it shows, the new server's rows after them
+     * ([keepingOrder]), until the next fetch orders the row anew. A failure keeps what shows and leaves those servers
+     * unloaded, so their next emission retries; a server it loads whole leaves [DiscoverState.failedServerIds].
      */
     private suspend fun loadDeltaOnce(serverIds: Set<ServerId>) {
         contentRevision++
@@ -601,6 +613,7 @@ class DiscoverStore(
                 replaceHubs(merged)
                 loadedHubServerIds = loadedHubServerIds + freshHubs.succeededServerIds - freshHubs.failedServerIds - freshHubs.cancelledServerIds
             }
+            failedServerIds = failedServerIds - fullyLoadedServerIds
             val rows = freshOnDeck?.observedItems.orEmpty() + freshHubs?.observedItems.orEmpty()
             val answeredServers = freshOnDeck?.succeededServerIds.orEmpty() + freshHubs?.succeededServerIds.orEmpty()
             recordObservations(observation, rows, answeredServers)
@@ -892,7 +905,7 @@ class DiscoverStore(
 
     private fun publish() {
         if (closed) return
-        mutableState.value = DiscoverState(onDeck, hasMore, hubs, onDeckLoad, hubsLoad, error)
+        mutableState.value = DiscoverState(onDeck, hasMore, hubs, onDeckLoad, hubsLoad, error, failedServerIds)
     }
 
     private fun syncShelf(items: List<MediaItem>) {
