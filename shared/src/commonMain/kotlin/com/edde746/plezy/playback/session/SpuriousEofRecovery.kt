@@ -6,7 +6,7 @@ import kotlinx.coroutines.launch
 
 /** How an in-place reload of the video ended. */
 enum class ReloadOutcome {
-    /** Refused before anything changed (live, closed, another transition running). */
+    /** Refused before anything changed (live, closed, nothing playing yet), or ended by the session closing. */
     REJECTED,
 
     /** A newer attempt took over; its outcome is what shows. */
