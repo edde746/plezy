@@ -8,7 +8,8 @@ import XCTest
 /// offline show's episode row has its menu, which marks that one episode watched, Continue Watching's episode
 /// (opened to its details) lands on its show with that episode's row in view (in the middle where the page is one
 /// column), on touch a hold on a row the screen's bottom edge cuts off opens its menu, and on the Mac, with the system's
-/// keyboard navigation on, Tab reaches an episode row and its ⋯. Each step is kept as a screenshot.
+/// keyboard navigation on, Tab reaches an episode row and its ⋯, and a season's own extras show in the Extras shelf
+/// while it is picked. Each step is kept as a screenshot.
 final class DetailEpisodesTests: PlezyUITestCase {
     private static var server: String {
         let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
@@ -68,6 +69,55 @@ final class DetailEpisodesTests: PlezyUITestCase {
         }
         scroll()
         shot("episode downloaded")
+    }
+
+    /// Maestro Show has no extras of its own; its Season 2 has the featurette Season Two Gag Reel. Picking Season 2 shows
+    /// it in the Extras shelf; picking Season 1 takes the shelf away again.
+    func testPickedSeasonShowsItsOwnExtras() {
+        openMaestroShow(as: Self.server)
+        let seasonTwo = require("detail.season.2", timeout: 30, "the show's season chips")
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'detail.episode.' AND NOT (identifier ENDSWITH '.menu')")).firstMatch
+        if !row.exists(within: 20) { fail("the show lists no episode") }
+        pick(seasonTwo)
+        let reel = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND label CONTAINS %@", "Season Two Gag Reel")).firstMatch
+        let window = app.windows.firstMatch
+        scroll(until: { reel.exists && reel.isHittable && window.frame.contains(reel.frame) })
+        if !reel.exists { fail("Season 2's Extras shelf lists no Season Two Gag Reel") }
+        shot("season two extras")
+
+        let seasonOne = element("detail.season.1")
+        scroll(up: true, until: { seasonOne.isHittable })
+        pick(seasonOne)
+        // The page's last section in view: a shelf it still had would be above it.
+        let info = element("detail.info")
+        scroll(until: { info.exists && info.isHittable })
+        if reel.exists { fail("Season 1 still shows Season 2's Season Two Gag Reel") }
+        shot("season one without season two extras")
+    }
+
+    /// Scrolls the page down (up: up) a step at a time, at most 8 steps, until [done].
+    private func scroll(up: Bool = false, until done: () -> Bool) {
+        for _ in 0..<8 where !done() {
+            #if os(macOS)
+            app.windows.firstMatch.scroll(byDeltaX: 0, deltaY: up ? 300 : -300)
+            #else
+            if up { app.swipeDown() } else { app.swipeUp() }
+            #endif
+            // Lets the scroll settle: nothing signals its end.
+            sleep(1)
+        }
+    }
+
+    private func pick(_ chip: XCUIElement) {
+        #if os(macOS)
+        // The chip's own frame, not its hittability: the right-click catcher over it hides its activation point.
+        chip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        #else
+        tap(chip)
+        #endif
+        if !waitUntil(5, { chip.isSelected }) { fail("\(chip.identifier) isn't picked") }
     }
 
     /// As an account of the test's own: Specials watched, Season 1 one episode of three (Maestro Episode 2 started, which
