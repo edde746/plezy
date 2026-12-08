@@ -131,14 +131,13 @@ class DiscordRulesTest {
     }
 
     @Test
-    fun `posters are the album art the series poster or the items own at Discords size`() {
+    fun `posters are the album art the series poster or the movies own at Discords size`() {
         val track = item(MediaKind.TRACK) { copy(thumbPath = "/album", grandparentThumbPath = "/artist") }
         assertEquals("/album", DiscordPosters.thumbPath(track))
         assertEquals(512 to 512, DiscordPosters.size(track))
         val episode = item(MediaKind.EPISODE) { copy(thumbPath = "/ep", grandparentThumbPath = "/show") }
         assertEquals("/show", DiscordPosters.thumbPath(episode))
         assertEquals(512 to 768, DiscordPosters.size(episode))
-        assertEquals(960 to 540, DiscordPosters.size(episode.copy(grandparentThumbPath = null)))
     }
 
     @Test
@@ -221,9 +220,9 @@ class DiscordRulesTest {
     }
 
     @Test
-    fun `an episode without a series poster uses its own thumb and other kinds their own poster`() {
-        val episode = item(MediaKind.EPISODE) { copy(thumbPath = "/ep") }
-        assertEquals("/ep", DiscordPosters.thumbPath(episode))
+    fun `video frames are never uploaded an episode without a series poster or a clip has no poster`() {
+        assertNull(DiscordPosters.thumbPath(item(MediaKind.EPISODE) { copy(thumbPath = "/ep") }))
+        assertNull(DiscordPosters.thumbPath(item(MediaKind.CLIP) { copy(thumbPath = "/frame") }))
         val movie = item(MediaKind.MOVIE) { copy(thumbPath = "/poster") }
         assertEquals("/poster", DiscordPosters.thumbPath(movie))
         assertEquals(512 to 768, DiscordPosters.size(movie))
@@ -279,7 +278,7 @@ class DiscordRulesTest {
         assertEquals("https://ice.plezy.app/posters/3.jpg", posters.posterFor(movie, backend), "evicted at its expiry")
 
         expiresIn = "0"
-        val episode = item(MediaKind.EPISODE) { copy(thumbPath = "https://server.example/ep") }
+        val episode = item(MediaKind.EPISODE) { copy(grandparentThumbPath = "https://server.example/show") }
         assertEquals("https://ice.plezy.app/posters/4.jpg", posters.posterFor(episode, backend))
         assertEquals("https://ice.plezy.app/posters/5.jpg", posters.posterFor(episode, backend), "not cached")
 
