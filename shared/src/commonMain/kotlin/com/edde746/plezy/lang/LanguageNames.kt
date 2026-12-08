@@ -22,3 +22,9 @@ internal object LanguageNames {
  * [displayLocale], from its CLDR data (JDK/ICU, `NSLocale`); null when the platform has no name for it.
  */
 internal expect fun localizedLanguageName(tag: String, displayLocale: String): String?
+
+/**
+ * The platform's name for ISO 3166-1 alpha-2 [region] (`GB`) in the language of [displayLocale], from its CLDR data;
+ * null when the platform has no name for it.
+ */
+internal expect fun localizedRegionName(region: String, displayLocale: String): String?
