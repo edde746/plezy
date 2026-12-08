@@ -45,6 +45,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.VerbatimTtsAnnotation
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -289,7 +291,11 @@ private fun QuickConnectPanel(code: String, error: String?, onCancel: () -> Unit
     Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(T.auth.quickConnectInstructions, style = MaterialTheme.typography.bodyLarge)
         Text(
-            code,
+            buildAnnotatedString {
+                pushTtsAnnotation(VerbatimTtsAnnotation(code))
+                append(code)
+                pop()
+            },
             Modifier.layoutProbe("addserver.qc.code"),
             style = MaterialTheme.typography.displaySmall.copy(fontFamily = FontFamily.Monospace, letterSpacing = 4.sp),
             maxLines = 1,

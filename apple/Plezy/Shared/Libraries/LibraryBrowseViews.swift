@@ -813,6 +813,7 @@ private struct FolderTreeList: View {
                                 .buttonStyle(SurfaceButtonStyle(fill: .clear, radius: Radius.medium))
                                 .itemMenu(entries: entries(row), probe: "libraries.folder.menu")
                                 .mediaMenuTrigger(row.folder ? nil : { store.menu(cardId: row.id) }, item: row)
+                                .accessibilityValue(row.folder || row.expandable ? (row.expanded ? T.shared.common.expanded : T.shared.common.collapsed) : "")
                                 .accessibilityIdentifier("libraries.folder.\(row.title)")
                                 .padding(.leading, CGFloat(row.depth) * 24)
                         }
@@ -856,7 +857,7 @@ private struct FolderRowLabel: View {
                     if row.loading {
                         ProgressView().controlSize(.small)
                     } else {
-                        Image(systemName: row.expanded ? "chevron.down" : "chevron.right")
+                        Image(systemName: row.expanded ? "chevron.down" : "chevron.right").accessibilityHidden(true)
                     }
                 }
                 .frame(width: 24)

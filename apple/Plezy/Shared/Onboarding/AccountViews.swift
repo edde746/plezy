@@ -115,6 +115,7 @@ struct CodeText: View {
 
     var body: some View {
         Text(code)
+            .speechSpellsOutCharacters()
             .font(.system(.largeTitle, design: .monospaced).weight(.semibold))
             .tracking(4)
             .lineLimit(1)

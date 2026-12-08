@@ -883,6 +883,22 @@ final class LibraryOptionsTests: PlezyUITestCase {
         XCTAssertTrue(element("libraries.folder.menu.play").waitForNonExistence(timeout: 10), "the menu closes")
     }
 
+    #if os(iOS)
+    /// A folder row reads as its title with "Collapsed" or "Expanded" as its value, never its chevron's symbol name.
+    func testFolderRowsSayWhetherTheyAreOpen() throws {
+        try launch()
+        steps.pickLibrary("Home Videos")
+        require("libraries.folders", timeout: 30, "the folder tree")
+        let row = require("libraries.folder.Holiday 2026", timeout: 20, "a folder row")
+        XCTAssertEqual(row.label, "Holiday 2026", "the closed folder's label")
+        XCTAssertEqual(row.value as? String, "Collapsed", "the closed folder's value")
+        steps.press(row)
+        require("libraries.folder.Beach Day", timeout: 20, "the folder's subfolder")
+        XCTAssertTrue(waitUntil(10) { row.value as? String == "Expanded" }, "the open folder's value: \(row.value ?? "")")
+        XCTAssertEqual(row.label, "Holiday 2026", "the open folder's label")
+    }
+    #endif
+
     #if !os(tvOS)
     /// A home video's row in the folder tree opens the item's menu (a long press, a right click), which offers Download;
     /// picked, the video downloads, and the menu offers Delete download.

@@ -32,6 +32,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -300,7 +304,12 @@ private fun Advanced(section: SeerrAdvancedSection, enabled: Boolean, intents: S
                 GroupRow(
                     tags.label,
                     onClick = intents.toggleTagsExpanded.takeIf { enabled },
-                    modifier = Modifier.layoutProbe("seerr.request.tags"),
+                    modifier = Modifier.layoutProbe("seerr.request.tags").semantics {
+                        stateDescription = if (tags.expanded) T.common.expanded else T.common.collapsed
+                        if (enabled) {
+                            if (tags.expanded) collapse { intents.toggleTagsExpanded(); true } else expand { intents.toggleTagsExpanded(); true }
+                        }
+                    },
                     shape = groupShape(at, count),
                     subtitle = tags.summary,
                     trailing = { Icon(PlezyIcons.ArrowDropDown, contentDescription = null, Modifier.rotate(if (tags.expanded) 180f else 0f)) },

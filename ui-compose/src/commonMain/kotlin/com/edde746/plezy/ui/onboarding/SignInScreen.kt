@@ -37,6 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.VerbatimTtsAnnotation
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -220,7 +222,11 @@ private fun LinkCode(code: String) {
         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
     )
     Text(
-        code,
+        buildAnnotatedString {
+            pushTtsAnnotation(VerbatimTtsAnnotation(code))
+            append(code)
+            pop()
+        },
         Modifier.layoutProbe("signin.code"),
         style = MaterialTheme.typography.displaySmall.copy(fontFamily = FontFamily.Monospace, letterSpacing = 4.sp),
         maxLines = 1,

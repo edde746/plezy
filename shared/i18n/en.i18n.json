@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "Plezy could not safely recover local sign-in and pending playback data. Please sign in again."
   },
   "common": {
+    "expanded": "Expanded",
+    "collapsed": "Collapsed",
     "cancel": "Cancel",
     "apply": "Apply",
     "save": "Save",
