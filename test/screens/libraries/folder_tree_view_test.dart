@@ -185,9 +185,7 @@ void main() {
             theme: monoTheme(MonoPalette.dark),
             home: Scaffold(
               body: CustomScrollView(
-                slivers: const [
-                  FolderTreeView(libraryKey: 'lib', serverId: 'srv', libraryKind: MediaKind.movie),
-                ],
+                slivers: const [FolderTreeView(libraryKey: 'lib', serverId: 'srv', libraryKind: MediaKind.movie)],
               ),
             ),
           ),
