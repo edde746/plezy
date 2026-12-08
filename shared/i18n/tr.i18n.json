@@ -2692,6 +2692,8 @@
   },
   "session": {
     "episode": "S${season}:B${episode}",
+    "season": "S${season}",
+    "episodeOnly": "B${episode}",
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
