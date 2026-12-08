@@ -185,6 +185,23 @@ class JellyfinBrowseTest {
     }
 
     @Test
+    fun embyPrefixesAreTheInitialsOfTheWholeQueryInTheirOwnScript() = runTest {
+        val (browse, _) = browse(MediaBrowserDialect.EMBY)
+        server.handler = { FakeResponse(200, """[{"Name":"Z"},{"Name":"А"},{"Name":"Б"},{"Name":""}]""") }
+
+        val prefixes = browse.fetchNamePrefixes("lib-1", LibraryQuery(offset = 40, limit = 20, search = "x"), libraryKind = MediaKind.MOVIE)
+
+        assertEquals(listOf("Z", "А", "Б"), prefixes)
+        val req = server.requests.single()
+        assertEquals("/Items/Prefixes", req.path)
+        assertEquals("lib-1", req.query["ParentId"])
+        assertEquals("Movie", req.query["IncludeItemTypes"])
+        assertEquals("x", req.query["SearchTerm"])
+        assertFalse("StartIndex" in req.query)
+        assertFalse("Limit" in req.query)
+    }
+
+    @Test
     fun embyBrowseRowsAskForTheWithheldMetadataWithoutDuplicates() = runTest {
         server.handler = { empty }
         browse(MediaBrowserDialect.EMBY).first.fetchLibraryPagedContent("lib-1", LibraryQuery(limit = 5))

@@ -66,6 +66,7 @@ import com.edde746.plezy.presentation.libraries.LibraryListEntry
 import com.edde746.plezy.presentation.libraries.RELATIVE_DATE_WINDOWS
 import com.edde746.plezy.presentation.libraries.booleanFilterState
 import com.edde746.plezy.presentation.libraries.filterFieldSummary
+import com.edde746.plezy.presentation.libraries.filterValueMatches
 import com.edde746.plezy.presentation.libraries.isFilterExcluded
 import com.edde746.plezy.presentation.libraries.nextBooleanFilterState
 import com.edde746.plezy.presentation.libraries.numberBound
@@ -353,7 +354,7 @@ private fun ColumnScope.ValuePage(browse: LibraryBrowseStore, field: MediaFilter
         else -> {
             if (loaded.size > 15) SearchField(query)
             val typed = query.text.toString()
-            val matching = remember(loaded, typed) { loaded.filter { typed.isEmpty() || it.first.title.contains(typed, ignoreCase = true) } }
+            val matching = remember(loaded, typed) { loaded.filter { filterValueMatches(it.first.title, typed) } }
             val shown = if (matching.size <= SHOWN_VALUES) matching else matching.take(SHOWN_VALUES) + matching.drop(SHOWN_VALUES).filter { it.second in selected }
             if (shown.isEmpty()) Text(T.libraries.advancedFilters.noValues, color = PlezyColors.TextMuted, modifier = Modifier.padding(16.dp))
             // The page opens at the first selected value.

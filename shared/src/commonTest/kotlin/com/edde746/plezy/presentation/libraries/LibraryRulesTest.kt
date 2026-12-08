@@ -134,7 +134,7 @@ class AlphaJumpTest {
 
     @Test
     fun aShortBarSpreadsLettersOfOneSizeEvenlyFromFirstToLast() {
-        val jump = AlphaJump(AlphaJump.MEDIA_BROWSER_ALPHABET)
+        val jump = AlphaJump(AlphaJump.JELLYFIN_ALPHABET)
         assertEquals(listOf("#", "B", "D", "F", "H", "J", "L", "N", "P", "R", "T", "V", "X", "Z"), jump.displayLetters(14))
         assertEquals(listOf("#", "M", "Z"), jump.displayLetters(3))
     }
@@ -142,7 +142,7 @@ class AlphaJumpTest {
     @Test
     fun aDragDownABarOfAnyHeightReachesEveryLetterInOrder() {
         val counted = AlphaJump((listOf("#") + ('A'..'Z').map { it.toString() }).mapIndexed { i, letter -> LibraryFirstCharacter(letter, letter, i % 5 + 1) })
-        for (jump in listOf(AlphaJump(AlphaJump.MEDIA_BROWSER_ALPHABET), counted)) {
+        for (jump in listOf(AlphaJump(AlphaJump.JELLYFIN_ALPHABET), counted)) {
             for (count in 1..30) {
                 val rows = jump.rows(count)
                 val at = "$count rows"
@@ -164,9 +164,9 @@ class AlphaJumpTest {
     }
 
     @Test
-    fun mediaBrowserAlphabetIsHashThenAToZ() {
-        assertEquals(27, AlphaJump.MEDIA_BROWSER_ALPHABET.size)
-        assertEquals(listOf("#", "A", "B"), AlphaJump(AlphaJump.MEDIA_BROWSER_ALPHABET).letters.take(3))
+    fun jellyfinAlphabetIsHashThenAToZ() {
+        assertEquals(27, AlphaJump.JELLYFIN_ALPHABET.size)
+        assertEquals(listOf("#", "A", "B"), AlphaJump(AlphaJump.JELLYFIN_ALPHABET).letters.take(3))
     }
 }
 

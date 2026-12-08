@@ -1,5 +1,6 @@
 package com.edde746.plezy.presentation.libraries
 
+import com.edde746.plezy.format.localeContains
 import com.edde746.plezy.model.FilterEditorKind
 import com.edde746.plezy.model.LibraryFilter
 import com.edde746.plezy.model.LibraryFilterOperator
@@ -46,6 +47,12 @@ fun selectedFilterValues(filters: List<LibraryFilter>, field: String): List<Stri
 
 /** Whether [field]'s clause excludes its values. */
 fun isFilterExcluded(filters: List<LibraryFilter>, field: String): Boolean = filters.clausesFor(field).firstOrNull()?.op?.isNegated == true
+
+/**
+ * Whether the filter value [title] shows for the value search's [typed] text: every value while it is empty, else
+ * those holding it as readers of the interface language search, case and accents aside ("pokemon" finds "Pokémon").
+ */
+fun filterValueMatches(title: String, typed: String): Boolean = typed.isEmpty() || localeContains(title, typed, T.locale)
 
 /**
  * [value] added to or removed from [field]'s values, the clause's include/exclude kept ([exclude] for a new clause);

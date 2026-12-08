@@ -92,13 +92,17 @@ internal class JellyfinBrowse(
             .mapNotNull { JellyfinMappers.library(it, core.serverId, core.connection.serverName, core.dialect) }
     }
 
-    /** [libraryKind] is the default type only when the query names none (explicit season/episode groupings win). */
-    suspend fun fetchLibraryPagedContent(libraryId: String, query: LibraryQuery, libraryKind: MediaKind? = null): LibraryPage<MediaItem> {
-        val effective = if (query.kind == null && query.includeKinds.isEmpty() && libraryKind != null && libraryKind != MediaKind.UNKNOWN) {
+    /** [query] with [libraryKind] as its type where it names none (explicit season/episode groupings win). */
+    private fun withLibraryKind(query: LibraryQuery, libraryKind: MediaKind?): LibraryQuery =
+        if (query.kind == null && query.includeKinds.isEmpty() && libraryKind != null && libraryKind != MediaKind.UNKNOWN) {
             query.copy(kind = libraryKind)
         } else {
             query
         }
+
+    /** [libraryKind] is the default type only when the query names none (explicit season/episode groupings win). */
+    suspend fun fetchLibraryPagedContent(libraryId: String, query: LibraryQuery, libraryKind: MediaKind? = null): LibraryPage<MediaItem> {
+        val effective = withLibraryKind(query, libraryKind)
         val fields = when (effective.kind) {
             MediaKind.ALBUM -> core.musicAlbumRowFields
             MediaKind.TRACK -> core.musicTrackRowFields
@@ -120,6 +124,19 @@ internal class JellyfinBrowse(
         val totalUnreliable = isArtistQuery && rawTotal == 0 && items.isNotEmpty()
         val total = if (rawTotal != null && !totalUnreliable) rawTotal else fallbackPageTotal(effective.offset, items.size, effective.limit)
         return LibraryPage(core.mapItems(items), total, effective.offset)
+    }
+
+    /**
+     * Emby's alphabet for [query] (its paging aside): the initials its titles start with, by their sort names, which
+     * Emby keeps in their own script (Cyrillic, kana) with accents folded ("Ölrausch" under O); each a `NameStartsWith`.
+     * Jellyfin has no `/Items/Prefixes`, and since 10.9 its sort names are Latin transliterations, so A–Z reaches them.
+     */
+    suspend fun fetchNamePrefixes(libraryId: String, query: LibraryQuery, libraryKind: MediaKind? = null): List<String> {
+        val params = JellyfinLibraryQueryTranslator(core.userId, libraryId, core.browseFields).toQueryParameters(withLibraryKind(query, libraryKind))
+        params.remove("StartIndex")
+        params.remove("Limit")
+        val response = core.get("/Items/Prefixes", params.toList()).throwIfError()
+        return core.itemsArray(response.data).mapNotNull { it.str("Name")?.ifEmpty { null } }
     }
 
     /**

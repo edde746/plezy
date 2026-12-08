@@ -1,6 +1,7 @@
 package com.edde746.plezy.presentation.home
 
 import com.edde746.plezy.backend.MediaBackend
+import com.edde746.plezy.format.localeOrder
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaHub
 import com.edde746.plezy.model.MediaItem
@@ -367,7 +368,7 @@ class HubDetailStore(
          * nothing the items carry (resolution, bitrate, random).
          */
         fun comparatorFor(key: String): Comparator<MediaItem>? = when (key) {
-            "titleSort", "title" -> compareBy { (it.titleSort ?: it.title ?: "").lowercase() }
+            "titleSort", "title" -> compareBy(localeOrder(T.locale)) { it.titleSort ?: it.title ?: "" }
             "addedAt" -> compareBy { it.addedAt ?: 0L }
             "year" -> compareBy { it.year ?: 0 }
             // ISO dates order as text; an undated item sorts by its year.

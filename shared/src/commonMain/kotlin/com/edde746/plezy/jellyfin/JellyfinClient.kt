@@ -225,6 +225,9 @@ class JellyfinClient(
     override suspend fun fetchLibraries(): List<MediaLibrary> = core.onRequests { browse.fetchLibraries() }
     override suspend fun fetchLibraryPagedContent(libraryId: String, query: LibraryQuery, libraryKind: MediaKind?): LibraryPage<MediaItem> =
         core.onRequests { browse.fetchLibraryPagedContent(libraryId, query, libraryKind) }
+    /** Emby's alphabet bar for [query]: the initials its titles start with ([JellyfinBrowse.fetchNamePrefixes]). */
+    suspend fun fetchNamePrefixes(libraryId: String, query: LibraryQuery, libraryKind: MediaKind?): List<String> =
+        core.onRequests { browse.fetchNamePrefixes(libraryId, query, libraryKind) }
     override suspend fun fetchLibraryFiltersWithValues(libraryId: String, libraryKind: MediaKind?): LibraryFilterResult =
         core.onRequests { browse.fetchLibraryFiltersWithValues(libraryId, libraryKind) }
     override suspend fun fetchSortOptions(libraryId: String, libraryType: String?): List<MediaSort> = browse.fetchSortOptions(libraryId, libraryType)

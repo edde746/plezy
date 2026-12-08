@@ -4,6 +4,7 @@ import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.localizedLoadErrorMessage
 import com.edde746.plezy.backend.localizedLoadErrorText
 import com.edde746.plezy.format.clockTime
+import com.edde746.plezy.format.localeContains
 import com.edde746.plezy.data.livetv.FavoriteChannel
 import com.edde746.plezy.livetv.FavoriteChannelPersistenceMode
 import com.edde746.plezy.livetv.LiveTvChannel
@@ -677,20 +678,18 @@ class LiveTvStore(
 
     private fun searchState(session: SearchSession): GuideSearchUiState {
         val query = session.query.trim()
-        val lower = query.lowercase()
-        val channels = if (lower.isEmpty()) {
+        fun matches(text: String?) = text != null && localeContains(text, query, T.locale)
+        val channels = if (query.isEmpty()) {
             session.channels
         } else {
-            session.channels.filter { channel ->
-                listOf(channel.title, channel.callSign, channel.number).any { it?.lowercase()?.contains(lower) == true }
-            }
+            session.channels.filter { channel -> matches(channel.title) || matches(channel.callSign) || matches(channel.number) }
         }
         val showsPrograms = query.length >= MIN_PROGRAM_QUERY
         val programs = if (!showsPrograms) {
             emptyList()
         } else {
             session.programs.asSequence()
-                .filter { it.program.title.lowercase().contains(lower) || it.program.grandparentTitle?.lowercase()?.contains(lower) == true }
+                .filter { matches(it.program.title) || matches(it.program.grandparentTitle) }
                 .take(MAX_PROGRAM_RESULTS)
                 .toList()
         }

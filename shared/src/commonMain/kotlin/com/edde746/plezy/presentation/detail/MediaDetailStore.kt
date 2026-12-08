@@ -1547,7 +1547,7 @@ class MediaDetailStore(
         val directors = shown.directors.orEmpty()
         return listOfNotNull(
             shown.studio?.takeIf { it.isNotBlank() }?.let { InfoRowUi(T.discover.studio, it) },
-            directors.takeIf { it.isNotEmpty() }?.let { InfoRowUi(if (it.size > 1) T.discover.directors else T.discover.director, it.joinToString(", ")) },
+            directors.takeIf { it.isNotEmpty() }?.let { InfoRowUi(if (it.size > 1) T.discover.directors else T.discover.director, it.joinToString(T.detail.listSeparator)) },
             formatContentRating(shown.contentRating).takeIf { it.isNotEmpty() }?.let { InfoRowUi(T.discover.rating, it) },
         )
     }

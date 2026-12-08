@@ -1,6 +1,7 @@
 package com.edde746.plezy.presentation.downloads
 
 import com.edde746.plezy.downloads.DownloadedLibrary
+import com.edde746.plezy.format.localeOrder
 import com.edde746.plezy.model.DOWNLOAD_FILTER_LIBRARY
 import com.edde746.plezy.model.DOWNLOAD_FILTER_UNWATCHED
 import com.edde746.plezy.model.LibraryFilter
@@ -112,7 +113,7 @@ data class DownloadsOptionsState(
             val count = clause.values.size
             return if (clause.op.isNegated) T.libraries.advancedFilters.valueCountExcluded(count) else T.libraries.advancedFilters.valueCount(count)
         }
-        val joined = names.joinToString(", ")
+        val joined = names.joinToString(T.detail.listSeparator)
         return if (clause.op.isNegated) T.libraries.advancedFilters.not(joined) else joined
     }
 }
@@ -290,5 +291,5 @@ fun bucketDownloadsByLibrary(items: List<MediaItem>, serverNameOf: (String) -> S
             subtitle = if (multiServer && libraryTitle != null) serverName else null,
             items = bucket,
         )
-    }.sortedWith(compareBy<DownloadsLibrarySection> { it.title.lowercase() }.thenBy { it.key })
+    }.sortedWith(compareBy(localeOrder(T.locale), DownloadsLibrarySection::title).thenBy { it.key })
 }

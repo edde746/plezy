@@ -110,7 +110,7 @@ data class TrackStatusUi(
         get() {
             fun joined(text: String?, detail: String?) = if (text == null || detail == null) text else "$text · $detail"
             val parts = video + listOfNotNull(joined(audio, audioDetail), joined(subtitle, subtitleDetail))
-            return "${T.videoControls.tracksButton}: ${parts.joinToString(", ")}"
+            return T.detail.labelValue(label = T.videoControls.tracksButton, value = parts.joinToString(T.detail.listSeparator))
         }
 }
 
@@ -236,7 +236,7 @@ data class EpisodeDownloadUi(
                 DownloadedMediaStatus.DOWNLOADING -> listOfNotNull(
                     T.downloads.downloadingTooltip,
                     progress?.let { T.downloads.notification.progress(percent = (it * 100).roundToInt().toString()) },
-                ).joinToString(", ")
+                ).joinToString(T.detail.listSeparator)
                 DownloadedMediaStatus.PAUSED -> T.downloads.notificationPaused
                 DownloadedMediaStatus.FAILED -> T.downloads.errorDownloadFailed
                 DownloadedMediaStatus.CANCELLED -> T.downloads.cancelledDownload

@@ -89,6 +89,17 @@ class RatingBadgesTest {
     }
 
     @Test
+    fun theStripsLabelSeparatesScoresAsTheInterfaceLanguageLists() {
+        val ratings = listOf(MediaRatingSource("", 6.5), MediaRatingSource("", 8.0))
+        try {
+            T.locale = "ja"
+            assertEquals(ratings.joinToString("、") { mediaRatingLabel(it) }, ratingsSemanticLabel(ratings))
+        } finally {
+            T.locale = "en"
+        }
+    }
+
+    @Test
     fun theRatingsSectionLabelsUnbrandedScoresAddsVotesAndDropsUnknownSources() {
         val chips = ratingChips(
             listOf(

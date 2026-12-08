@@ -569,7 +569,7 @@ class SeerrRequestStore internal constructor(
             val labels = options.filter { it.id in chosen }.map { it.label ?: "#${it.id}" }
             SeerrTagsPicker(
                 label = T.seerr.tags,
-                summary = if (labels.isEmpty()) T.seerr.noTags else labels.joinToString(", "),
+                summary = if (labels.isEmpty()) T.seerr.noTags else labels.joinToString(T.detail.listSeparator),
                 expanded = tagsExpanded,
                 options = options.map { SeerrPickerOption(it.id, it.label ?: "#${it.id}", it.id in chosen) },
             )

@@ -135,6 +135,17 @@ class DownloadsOptionsTest {
     }
 
     @Test
+    fun librarySectionsFollowTheInterfaceLanguagesCollation() {
+        val items = listOf(movie("m-1", "One", "lib-z", "Zeichentrick"), movie("m-2", "Two", "lib-o", "Ölfilme"), movie("m-3", "Three", "lib-a", "Abenteuer"))
+        try {
+            T.locale = "de"
+            assertEquals(listOf("Abenteuer", "Ölfilme", "Zeichentrick"), bucketDownloadsByLibrary(items) { null }.map { it.title })
+        } finally {
+            T.locale = "en"
+        }
+    }
+
+    @Test
     fun aPersistedLibraryFilterSurvivesAColdStartBeforeDownloadsLoad() = runTest {
         val prefs = prefs()
         prefs.setFilters(listOf(LibraryFilter("library", listOf("srv:lib-a"))), "downloads:movies")

@@ -430,7 +430,7 @@ private struct ValuesPage: View {
                     TextField(T.shared.libraries.advancedFilters.searchValues, text: $query)
                         .formFieldRow()
                 }
-                let matching = values.filter { query.isEmpty || $0.value.title.localizedCaseInsensitiveContains(query) }
+                let matching = values.filter { Edit.filterValueMatches(title: $0.value.title, typed: query) }
                 let shown = matching.count <= Self.shownMost ? matching
                     : Array(matching.prefix(Self.shownMost)) + matching.dropFirst(Self.shownMost).filter { selected.contains($0.id) }
                 if shown.isEmpty { Text(T.shared.libraries.advancedFilters.noValues).mutedForeground() }

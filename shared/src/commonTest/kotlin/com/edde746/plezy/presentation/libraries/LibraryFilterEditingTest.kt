@@ -8,6 +8,7 @@ import com.edde746.plezy.model.MediaFilterUnit
 import com.edde746.plezy.strings.T
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -152,5 +153,13 @@ class LibraryFilterEditingTest {
         FilterValueNames.rememberField("lru", "lru:lib", "newest", hashMapOf("1" to "New"))
         assertNull(FilterValueNames.lookup("lru", "lru:lib", "oldest", "1"))
         assertEquals("Kept", FilterValueNames.lookup("lru", "lru:lib", "field0", "1"))
+    }
+
+    @Test
+    fun theValueSearchIgnoresCaseAndAccents() {
+        assertTrue(filterValueMatches("Pokémon", ""))
+        assertTrue(filterValueMatches("Pokémon", "pokemon"))
+        assertTrue(filterValueMatches("Science Fiction", "FICTION"))
+        assertFalse(filterValueMatches("Pokémon", "digimon"))
     }
 }

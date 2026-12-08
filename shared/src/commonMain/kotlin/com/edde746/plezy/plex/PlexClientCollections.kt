@@ -5,6 +5,7 @@ import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.MediaServerTimeouts
 import com.edde746.plezy.backend.net.MediaServerResponse
 import com.edde746.plezy.backend.net.throwIfHttpError
+import com.edde746.plezy.format.localeOrder
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.CollectionMembership
 import com.edde746.plezy.model.LibraryPage
@@ -12,6 +13,7 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaPlaylist
 import com.edde746.plezy.model.drainPages
+import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
@@ -253,12 +255,13 @@ private suspend fun PlexClient.collectionOrderedMemberIds(collectionId: String, 
         }
         return children.filter { memberIds.remove(it.id) }.map { it.id }
     }
-    fun titleKey(row: JsonObject) = (row["titleSort"].scalarString() ?: row["title"].scalarString() ?: "").lowercase()
+    fun titleKey(row: JsonObject) = row["titleSort"].scalarString() ?: row["title"].scalarString() ?: ""
     fun dateKey(row: JsonObject) = row["originallyAvailableAt"].scalarString() ?: row["year"].scalarString() ?: ""
+    val byTitle = compareBy(localeOrder(T.locale), ::titleKey)
     val comparator = if (sort == COLLECTION_SORT_ALPHABETICAL) {
-        compareBy(::titleKey)
+        byTitle
     } else {
-        compareBy<JsonObject> { dateKey(it).isEmpty() }.thenBy(::dateKey).thenBy(::titleKey)
+        compareBy<JsonObject> { dateKey(it).isEmpty() }.thenBy(::dateKey).then(byTitle)
     }
     return members.sortedWith(comparator).mapNotNull { it["ratingKey"].scalarString() }
 }

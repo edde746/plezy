@@ -1,5 +1,8 @@
 package com.edde746.plezy.model
 
+import com.edde746.plezy.format.localeOrder
+import com.edde746.plezy.strings.T
+
 /** A collection holding downloaded titles: its display item and those titles' ids (movies or shows), in its own order. */
 data class DownloadedCollection(val collection: MediaItem, val memberIds: List<String>)
 
@@ -41,7 +44,7 @@ fun groupByDownloadedCollection(items: List<MediaItem>, collections: Iterable<Do
     }
 
     if (foldersAt.isEmpty()) return items
-    val byTitle = compareBy<MediaItem> { (it.titleSort ?: it.title ?: "").lowercase() }
+    val byTitle = compareBy(localeOrder(T.locale)) { it: MediaItem -> it.titleSort ?: it.title ?: "" }
     return buildList {
         for ((index, item) in items.withIndex()) {
             foldersAt[index]?.let { addAll(it.sortedWith(byTitle)) }

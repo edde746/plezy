@@ -1,6 +1,7 @@
 package com.edde746.plezy.presentation.libraries
 
 import com.edde746.plezy.backend.MediaBackend
+import com.edde746.plezy.jellyfin.JellyfinClient
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.EpisodePosterMode
@@ -385,11 +386,16 @@ class LibraryBrowseStore(
     private suspend fun loadFirstCharacters(load: Int) {
         val state = mutableState.value
         val chars: List<LibraryFirstCharacter> = when {
-            backend != BackendKind.PLEX -> AlphaJump.MEDIA_BROWSER_ALPHABET
+            backend == BackendKind.JELLYFIN -> AlphaJump.JELLYFIN_ALPHABET
             library.isShared -> emptyList()
             else -> try {
-                val params = plexFilterQueryParameters(state.selectedFilters).toMap() + ("includeCollections" to "1")
-                (requireClient() as PlexClient).fetchFirstCharacters(library.id, state.grouping.plexType, params)
+                if (backend == BackendKind.PLEX) {
+                    val params = plexFilterQueryParameters(state.selectedFilters).toMap() + ("includeCollections" to "1")
+                    (requireClient() as PlexClient).fetchFirstCharacters(library.id, state.grouping.plexType, params)
+                } else {
+                    val query = buildQuery(offset = 0, limit = 0).copy(nameStartsWith = null)
+                    (requireClient() as JellyfinClient).fetchNamePrefixes(library.id, query, library.kind).map { LibraryFirstCharacter(it, it, 1) }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

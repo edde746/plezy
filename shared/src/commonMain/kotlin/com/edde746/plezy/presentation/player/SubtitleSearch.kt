@@ -1,5 +1,6 @@
 package com.edde746.plezy.presentation.player
 
+import com.edde746.plezy.format.localeOrder
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.lang.LanguageNames
 import com.edde746.plezy.lang.LanguageTags

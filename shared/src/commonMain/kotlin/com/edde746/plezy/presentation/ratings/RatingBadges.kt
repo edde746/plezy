@@ -101,7 +101,7 @@ fun inlineRatingBadge(rating: MediaRatingSource): InlineRatingBadge = InlineRati
  * The whole strip as one announcement, each score read as `<source> <value>` (the value alone where the source is
  * unnamed), so a reader can tell which score is whose.
  */
-fun ratingsSemanticLabel(ratings: List<MediaRatingSource>): String = ratings.joinToString(", ") { rating ->
+fun ratingsSemanticLabel(ratings: List<MediaRatingSource>): String = ratings.joinToString(T.detail.listSeparator) { rating ->
     val label = ratingSourceLabel(rating.source)
     if (label != null) "$label ${mediaRatingLabel(rating)}" else mediaRatingLabel(rating)
 }
