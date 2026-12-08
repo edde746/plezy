@@ -87,7 +87,11 @@ struct ThemeColors {
     let surfaceContainer: Color
     let surfaceContainerHigh: Color
     let surfaceContainerHighest: Color
+    /// Errors: the system's red, a little deeper on a light theme and lighter on a dark one so error text reads at
+    /// least 4.5:1 on the background and the raised fills, with Increase Contrast a step further.
     let error: Color
+    /// Text on an `error` fill (an error toast): white on a light theme's dark red, black on a dark theme's light one.
+    let onError: Color
     /// Apple TV's primary button at rest: the accent as a solid tint over the background (40 % on a dark theme, 50 % on
     /// a light one), apart from a secondary's glass while only focus turns a control white.
     let primaryRest: Color
@@ -121,7 +125,8 @@ extension ThemeColors {
         surfaceContainer: Color(rgb: 0x1C1C1E, increased: 0x242426),
         surfaceContainerHigh: Color(rgb: 0x2C2C2E, increased: 0x363638),
         surfaceContainerHighest: Color(rgb: 0x3A3A3C, increased: 0x444446),
-        error: Color(rgb: 0xFF453A, increased: 0xFF6961),
+        error: Color(rgb: 0xFF5B52, increased: 0xFF726A),
+        onError: .black,
         primaryRest: Color(rgb: 0x666666)
     )
 
@@ -139,7 +144,8 @@ extension ThemeColors {
         surfaceContainer: .white,
         surfaceContainerHigh: Color(rgb: 0xE5E5EA, increased: 0xD8D8DC),
         surfaceContainerHighest: Color(rgb: 0xD1D1D6, increased: 0xC0C0C6),
-        error: Color(rgb: 0xFF3B30, increased: 0xD70015),
+        error: Color(rgb: 0xD10014, increased: 0xBF0013),
+        onError: .white,
         primaryRest: Color(rgb: 0x79797C)
     )
 
@@ -158,6 +164,7 @@ extension ThemeColors {
             surfaceContainerHigh: Color(light: light.surfaceContainerHigh, dark: dark.surfaceContainerHigh),
             surfaceContainerHighest: Color(light: light.surfaceContainerHighest, dark: dark.surfaceContainerHighest),
             error: Color(light: light.error, dark: dark.error),
+            onError: Color(light: light.onError, dark: dark.onError),
             primaryRest: Color(light: light.primaryRest, dark: dark.primaryRest)
         )
     }
@@ -169,6 +176,7 @@ extension ThemeColors {
             primary: Color(argb: palette.accent), onPrimary: Color(argb: palette.onAccent), outline: outline,
             surfaceContainerLow: surfaceContainerLow, surfaceContainer: surfaceContainer,
             surfaceContainerHigh: surfaceContainerHigh, surfaceContainerHighest: surfaceContainerHighest, error: error,
+            onError: onError,
             primaryRest: Color(argb: Self.mix(0xFFF2_F2F7, palette.accent, 0.5))
         )
     }
@@ -180,6 +188,7 @@ extension ThemeColors {
             primary: primary, onPrimary: onPrimary, outline: outline,
             surfaceContainerLow: surfaceContainerLow, surfaceContainer: surfaceContainer,
             surfaceContainerHigh: surfaceContainerHigh, surfaceContainerHighest: surfaceContainerHighest, error: error,
+            onError: onError,
             primaryRest: primaryRest
         )
     }
@@ -202,6 +211,7 @@ extension ThemeColors {
             surfaceContainerHigh: step(0.07),
             surfaceContainerHighest: step(0.13),
             error: palette.isDark ? ThemeColors.dark.error : ThemeColors.light.error,
+            onError: palette.isDark ? ThemeColors.dark.onError : ThemeColors.light.onError,
             primaryRest: Color(argb: Self.mix(palette.bg, palette.accent, palette.isDark ? 0.4 : 0.5))
         )
     }
@@ -258,8 +268,10 @@ enum Palette {
     @MainActor static var primaryRest: Color { colors.primaryRest }
     /// A tonal badge on a focused tvOS surface: a mid grey under the dark text.
     static let focusedTonalBadge = Color(white: 0.62)
-    /// Errors: the system's red for the appearance.
+    /// Errors: the theme's red (`ThemeColors.error`).
     @MainActor static var error: Color { colors.error }
+    /// Text on an `error` fill.
+    @MainActor static var onError: Color { colors.onError }
     /// The player's live dot, beside LIVE over the video: the one red of a live playback (Compose's `PlezyColors.Live`).
     static let live = Color(rgb: 0xE5251B)
     /// The keyboard focus ring (iOS, macOS): the accent. tvOS's focus never takes it: its styles lift and turn white.

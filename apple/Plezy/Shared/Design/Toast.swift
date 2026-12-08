@@ -14,7 +14,7 @@ struct Toast: View {
         Text(text)
             .font(.subheadline.weight(.semibold))
             .multilineTextAlignment(.center)
-            .foregroundStyle(isError ? Color.white : Palette.onBackground)
+            .foregroundStyle(isError ? Palette.onError : Palette.onBackground)
             .padding(.horizontal, 18)
             .padding(.vertical, 10)
             .background(isError ? Palette.error : Palette.surfaceContainerHighest, in: Capsule())
