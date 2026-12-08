@@ -226,7 +226,10 @@ struct ServerTasksButton: View {
                     store.toggle()
                 }
                 #if os(tvOS)
-                chip.appSheet(isPresented: open, id: "home.serverTasks.sheet", size: .panel, content: panel)
+                // The panel covers Home's toast (`HomeView`), so a refused cancel says so at the panel's foot.
+                chip.appSheet(isPresented: open, id: "home.serverTasks.sheet", size: .panel) {
+                    panel().toast(app.serverTasks.state.message, id: "home.serverTasks.message", isError: true) { store.messageShown() }
+                }
                 #else
                 chip.popover(isPresented: open, arrowEdge: .bottom, content: panel)
                 #endif
@@ -237,7 +240,9 @@ struct ServerTasksButton: View {
 
 /// The Server Tasks: the title over Loading…, Failed to load tasks, No tasks running, or each server's tasks under its
 /// name and their count: a task's title, subtitle and progress, and ✕ where it can be cancelled (a spinner while the cancel
-/// is under way; a refusal shows in Home's toast, `HomeView`). In a popover 320 wide, scrolling past 360 tall.
+/// is under way; a refusal shows in Home's toast, `HomeView`, on Apple TV at the panel's foot). In a popover 320 wide,
+/// scrolling past 360 tall; on Apple TV a full-height scroll view (`ViewThatFits` laid the rows out on SwiftUI's async
+/// renderer there, off the main actor, and crashed).
 /// Identifiers `home.serverTasks.panel`, `home.serverTasks.cancel.<uuid>`.
 private struct ServerTasksPanel: View {
     let state: ServerTasksUiState
@@ -254,11 +259,13 @@ private struct ServerTasksPanel: View {
                 .padding(.vertical, 10 * unit)
                 .accessibilityAddTraits(.isHeader)
             Divider()
+            #if os(tvOS)
+            ScrollView(.vertical) { content(unit) }
+            #else
             ViewThatFits(in: .vertical) {
                 content(unit)
                 ScrollView(.vertical) { content(unit) }
             }
-            #if !os(tvOS)
             .frame(maxHeight: 360 * unit)
             #endif
         }
