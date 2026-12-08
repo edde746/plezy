@@ -1545,7 +1545,8 @@ class PlayerStore(
 
     /**
      * A new language is kept and searched at once, as is a submitted title ([PlayerCommand.SearchSubtitles.now]); an
-     * edit of the title searches once it rests for [SEARCH_DEBOUNCE].
+     * edit of the title searches once it rests for [SEARCH_DEBOUNCE]. Where the server's search takes no title, the
+     * title narrows the rows found instead ([shownHits]), and a submit searches only when there are none and none runs.
      */
     private fun searchSubtitles(command: PlayerCommand.SearchSubtitles) = update {
         val language = SubtitleSearch.code(command.language) ?: return@update
@@ -1557,6 +1558,7 @@ class PlayerStore(
                 preferences.setSubtitleSearchLanguage(language)
                 runSearch()
             }
+            info.subtitleTitleFiltersByReleaseName && (searchHits.isNotEmpty() || searching || !command.now) -> {}
             command.now -> runSearch()
             else -> searchDebounce = scope.launch {
                 delay(SEARCH_DEBOUNCE)
@@ -1647,19 +1649,31 @@ class PlayerStore(
         }
     }
 
+    /**
+     * Where the server's search takes no title, the words typed narrow the rows found, each anywhere in the release name
+     * (letters and digits only); the video title's own words, which the field starts with, narrow nothing.
+     */
+    private fun shownHits(): List<SubtitleSearchHit> {
+        if (!info.subtitleTitleFiltersByReleaseName) return searchHits
+        fun words(text: String) = text.lowercase().map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").split(' ').filter(String::isNotEmpty)
+        val wanted = words(searchTitle.orEmpty()) - words(info.title).toSet()
+        return searchHits.filter { hit -> words(hit.label).joinToString("").let { name -> wanted.all { it in name } } }
+    }
+
     /** The search sheet's state, where the server has subtitle search. */
     private fun subtitleSearchState(locale: String): SubtitleSearchState? {
         if (!info.subtitleSearch || info.live) return null
         val code = searchLanguage ?: SubtitleSearch.language(storedSearchLanguage, locale)
+        val shown = shownHits()
         return SubtitleSearchState(
             language = SubtitleSearch.name(code, locale),
             languageCode = code,
             languages = searchLanguages(Triple(code, locale, searchTitle)),
             title = searchTitle ?: info.title,
             searching = searching,
-            results = searchHits.map { SubtitleResult(it.key, it.label, it.detail, PlayerCommand.DownloadSubtitle(it.key)) },
+            results = shown.map { SubtitleResult(it.key, it.label, it.detail, PlayerCommand.DownloadSubtitle(it.key)) },
             downloading = downloadingSubtitle,
-            message = searchMessage,
+            message = searchMessage ?: T.videoControls.noSubtitlesFound.takeIf { !searching && shown.isEmpty() && searchHits.isNotEmpty() },
         )
     }
 

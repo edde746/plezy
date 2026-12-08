@@ -58,15 +58,17 @@ import com.edde746.plezy.playback.source.QualityChoice as StartupQuality
 import com.edde746.plezy.playback.source.resolveOpenResumePosition
 import com.edde746.plezy.playback.source.transcodedCopyFileInfo
 import com.edde746.plezy.playback.tracks.CARRIED_AUDIO_TRACK_ID
+import com.edde746.plezy.playback.tracks.FoundSubtitle
 import com.edde746.plezy.playback.tracks.NativeAudioTrack
 import com.edde746.plezy.playback.tracks.NativeSubtitleTrack
 import com.edde746.plezy.playback.tracks.NativeTracks
 import com.edde746.plezy.playback.tracks.PlaybackSubtitleResolver
 import com.edde746.plezy.playback.tracks.PlayerSyncOffsets
-import com.edde746.plezy.playback.tracks.PlexSubtitleDownloader
 import com.edde746.plezy.playback.tracks.PreferredSubtitle
 import com.edde746.plezy.playback.tracks.SourceSwitchOutcome
 import com.edde746.plezy.playback.tracks.SourceSubtitleChoice
+import com.edde746.plezy.playback.tracks.SubtitleSearchBackend
+import com.edde746.plezy.playback.tracks.SubtitleSearchVideo
 import com.edde746.plezy.playback.tracks.SyncOffsetKind
 import com.edde746.plezy.playback.tracks.TrackManager
 import com.edde746.plezy.playback.tracks.TrackPlayer
@@ -78,9 +80,7 @@ import com.edde746.plezy.playback.tracks.toNativeAudioTrack
 import com.edde746.plezy.playback.tracks.toNativeSubtitleTrack
 import com.edde746.plezy.playback.withoutSecrets
 import com.edde746.plezy.plex.PlexClient
-import com.edde746.plezy.plex.PlexSubtitleSearchResult
 import com.edde746.plezy.plex.pingTranscodeSession
-import com.edde746.plezy.plex.searchSubtitles
 import com.edde746.plezy.plex.selectStreams
 import com.edde746.plezy.plex.selectedSubtitle
 import com.edde746.plezy.servers.childScope
@@ -529,7 +529,8 @@ class PlaybackSession(
                 transcoding = result.isTranscoding,
                 sourceAudio = sourceAudio(playing),
                 sourceSubtitles = sourceSubtitles(playing),
-                subtitleSearch = playing.backend?.capabilities?.externalSubtitleSearch == true && !context.usesLocalMedia,
+                subtitleSearch = subtitleSearchOf(playing)?.searchesSubtitlesFor(subtitleSearchVideo(playing)) == true && !context.usesLocalMedia,
+                subtitleTitleFiltersByReleaseName = subtitleSearchOf(playing)?.subtitleTitleFiltersByReleaseName == true,
                 // A transcoded download's file info is known without the server.
                 fileInfo = playing.backend != null || !result.downloadedQuality.isOriginal,
                 chapters = if (sameItem) it.chapters else null,
@@ -1207,33 +1208,51 @@ class PlaybackSession(
 
     override suspend fun searchSubtitles(language: String, title: String?): List<SubtitleSearchHit> {
         val playing = current ?: return emptyList()
-        val plex = playing.backend as? PlexClient ?: error("subtitle search is Plex's")
-        val results = plex.searchSubtitles(playing.item.id, language, title)
-        playing.searchResults = results.associateBy { it.key }
-        return results.map { r ->
-            SubtitleSearchHit(r.key, r.title ?: r.language ?: r.key, listOfNotNull(r.providerTitle, r.codec?.uppercase()).joinToString(" · ").ifEmpty { null })
-        }
+        val found = (subtitleSearchOf(playing) ?: error("no subtitle search")).findSubtitles(subtitleSearchVideo(playing), language, title)
+        playing.searchResults = found.associateBy { it.hit.key }
+        return found.map { it.hit }
     }
 
     override suspend fun downloadSubtitle(key: String): SubtitleDownloadOutcome {
         val playing = current ?: return SubtitleDownloadOutcome.NOT_APPLIED
-        val plex = playing.backend as? PlexClient ?: error("subtitle download is Plex's")
-        val result: PlexSubtitleSearchResult = playing.searchResults[key] ?: error("no search result $key")
-        return PlexSubtitleDownloader(plex).downloadAndApply(
-            ratingKey = playing.item.id,
-            result = result,
-            searchLanguage = result.languageCode ?: result.language ?: "en",
-            existingSourceIds = playing.result.mediaInfo?.subtitleTracks.orEmpty().map { it.id }.toSet(),
-            position = { currentItemSeconds().seconds },
-            isCurrent = { current?.item?.globalKey == playing.item.globalKey && !closed },
-            switchToSource = { id -> switchSubtitleSource(id) },
+        val found = playing.searchResults[key] ?: error("no search result $key")
+        val search = subtitleSearchOf(playing) ?: error("no subtitle search")
+        val keepsIds = search.subtitleDownloadKeepsStreamIds
+        return search.downloadFoundSubtitle(
+            subtitleSearchVideo(playing),
+            found,
+            isCurrent = { current?.item?.globalKey == playing.item.globalKey && !closed && (keepsIds || current?.let(::playingFile) == playingFile(playing)) },
+            switchToSource = { id -> switchSubtitleSource(id, keepsIds) },
         )
     }
 
-    private suspend fun switchSubtitleSource(id: Int): SourceSwitchOutcome {
+    /** The server's subtitle search, where it offers one. */
+    private fun subtitleSearchOf(playing: Playing): SubtitleSearchBackend? =
+        playing.backend?.takeIf { it.capabilities.externalSubtitleSearch } as? SubtitleSearchBackend
+
+    /** The file playing: its version and, for an item stacked across files, which of them. */
+    private fun playingFile(playing: Playing) = playing.result.selectedMediaSourceId to (playing.result.mediaInfo?.partTimeline?.currentIndex ?: 0)
+
+    private fun subtitleSearchVideo(playing: Playing) = SubtitleSearchVideo(
+        playing.item,
+        playing.result.selectedMediaSourceId,
+        playing.result.mediaInfo?.subtitleTracks.orEmpty().map { it.id }.toSet(),
+        position = { currentItemSeconds().seconds },
+        part = playingFile(playing).second,
+    )
+
+    /**
+     * [keepsIds] false: the server renumbered the file's streams, so a reload under way (or another file) can't take the
+     * new number, and the audio playing and a second subtitle go by what they are, as on another file.
+     */
+    private suspend fun switchSubtitleSource(id: Int, keepsIds: Boolean): SourceSwitchOutcome {
         val playing = current ?: return SourceSwitchOutcome.UNAVAILABLE
+        if (!keepsIds && reloading != null) return SourceSwitchOutcome.SUPERSEDED
         subtitlePreference = PreferredSubtitle.Native(NativeSubtitleTrack(id = sourceTrackId(id)))
-        return reloadForSubtitle(playing, "downloaded subtitle")
+        if (keepsIds) return reloadForSubtitle(playing, "downloaded subtitle")
+        audioPreference = audioPreference ?: playing.result.mediaInfo?.audioTracks?.firstOrNull { it.selected }?.let(PlaybackSubtitleResolver::audioTrackForSource)
+        secondarySubtitlePreference = PreferredSubtitle.demoteToIntent(secondarySubtitlePreference)
+        return reloadForSubtitle(playing, "downloaded subtitle", base = switchBase(playing).copy(audioStreamId = null))
     }
 
     /**
@@ -1393,8 +1412,8 @@ class PlaybackSession(
         return findSourceTrackForNativeSubtitle(selected, playing.result.mediaInfo?.subtitleTracks.orEmpty(), tracks.subtitle)?.id
     }
 
-    private suspend fun reloadForSubtitle(playing: Playing, reason: String, shows: (SessionInfo) -> SessionInfo = { it }): SourceSwitchOutcome =
-        when (reload(switchBase(playing), reason, shows = shows).await()) {
+    private suspend fun reloadForSubtitle(playing: Playing, reason: String, base: Target = switchBase(playing), shows: (SessionInfo) -> SessionInfo = { it }): SourceSwitchOutcome =
+        when (reload(base, reason, shows = shows).await()) {
             ReloadOutcome.OPENED -> SourceSwitchOutcome.APPLIED
             ReloadOutcome.REJECTED -> SourceSwitchOutcome.BUSY
             ReloadOutcome.SUPERSEDED -> SourceSwitchOutcome.SUPERSEDED
@@ -2038,7 +2057,7 @@ class PlaybackSession(
         /** The server subtitle stream shown (a sidecar or burned in); null for none. */
         var subtitleSourceId: Int? = null
         var subtitleOffIsDeliberate = true
-        var searchResults: Map<String, PlexSubtitleSearchResult> = emptyMap()
+        var searchResults: Map<String, FoundSubtitle> = emptyMap()
     }
 
     /** What [suspendInBackground] kept: the item ([key]), where it was and its tracks. */

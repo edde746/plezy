@@ -10,6 +10,9 @@ import com.edde746.plezy.model.AccountPreferencesPatch
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.playback.session.SubtitleSearchHit
+import com.edde746.plezy.playback.tracks.SourceSwitchOutcome
+import com.edde746.plezy.playback.tracks.SubtitleSearchVideo
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -195,6 +198,10 @@ class JellyfinClientCallsTest {
             call("downloadRemoteImage") { client.downloadRemoteImage("1", "Primary", "https://img.example/1.jpg") }
             call("uploadItemImage") { client.uploadItemImage("1", "Primary", ByteArray(1), "image/png") }
             call("fetchPlaybackBundle") { client.fetchPlaybackBundle("1") }
+            val video = SubtitleSearchVideo(film, "1", emptySet(), { null })
+            call("findSubtitles") { client.findSubtitles(video, "fr", null) }
+            val found = JellyfinFoundSubtitle(SubtitleSearchHit("1", "Film.fr.srt", ""), "1", "fr", "srt", false)
+            call("downloadFoundSubtitle") { client.downloadFoundSubtitle(video, found, { true }) { SourceSwitchOutcome.APPLIED } }
             callLiveTv(answering().liveTv(backgroundScope, requests = StandardTestDispatcher(testScheduler)))
             val tunes = answering("""{"MediaSources":[{"Id":"1","Container":"ts","LiveStreamId":"live-1","SupportsDirectPlay":true}]}""")
             callSession(tunes.liveTv(backgroundScope, requests = StandardTestDispatcher(testScheduler)).startPlayback("channel")!!)

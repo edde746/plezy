@@ -64,7 +64,7 @@ import kotlin.uuid.Uuid
  * chapters and markers ([refreshedExtras] past the cache; [extrasFail] fails the request, leaving [cachedExtras]),
  * [scrubPreviews] what each scrub preview request gets and [episodes] the series' episodes.
  */
-internal class SessionBackend(
+internal open class SessionBackend(
     serverId: String = "srv",
     backend: BackendKind = BackendKind.PLEX,
 ) : FakeMediaBackend(serverId, backend) {
