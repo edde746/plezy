@@ -108,9 +108,6 @@ enum HeaderMetrics {
     /// A glass capsule's padding above and below a line of `controlFont` (`roundGlassLabel`), at every text size (32 pt
     /// tall at the default size): an icon's glass circle takes it too, so it is as tall as the filters.
     static let controlInset: CGFloat = 7
-    /// How far past a row control's glass a press still reaches it: the 32 pt controls take presses over Apple's 44 pt
-    /// touch target (`headerHitTarget`), their glass the size it is.
-    static let hitSlop: CGFloat = 6
     /// The row's controls go on more lines where they don't fit side by side whole: the row grows with them.
     static let wraps = true
     #endif
@@ -121,18 +118,32 @@ enum HeaderMetrics {
     /// The Mac's row on the toolbar's band is as tall as the band: the widest control is cut short instead.
     static let wraps = false
     #endif
+    /// How far past a row control's glass a press still reaches it (`headerHitTarget`): on iPhone and iPad the 32 pt
+    /// controls take presses over Apple's 44 pt touch target, their glass the size it is; none for the Mac's pointer.
+    #if os(iOS)
+    static let hitSlop: CGFloat = 6
+    #else
+    static let hitSlop: CGFloat = 0
+    #endif
 }
 
 extension View {
-    /// A header row button's press area (iPhone, iPad): `HeaderMetrics.hitSlop` past its glass all round, so a 32 pt
-    /// button takes presses over a 44 pt square. A `Menu` takes presses in its own frame alone, which a label's shape
-    /// doesn't reach (iOS 27.0). The view as it is on the Mac, whose pointer needs none.
+    /// A header row control's label padded `HeaderMetrics.hitSlop` all round, so a 32 pt control takes presses over a
+    /// 44 pt square: the control's frame is its label's, and a `Menu` takes presses in its own frame alone, which a
+    /// label's shape doesn't reach (iOS 27.0). Its glass is drawn inset by as much (`glassCapsule(inset:)`), at the size
+    /// it is: a menu's glass, in its label or on it, is drawn at the menu's frame (iOS 26). The control is laid out back
+    /// at its glass's size (`headerHitTargetPlaced`). The view as it is on the Mac, whose pointer needs none.
     func headerHitTarget() -> some View {
         #if os(iOS)
-        contentShape(Rectangle().inset(by: -HeaderMetrics.hitSlop))
+        padding(HeaderMetrics.hitSlop).contentShape(Rectangle())
         #else
         self
         #endif
+    }
+
+    /// A control whose label takes `headerHitTarget` laid out at its glass's size, its press area reaching past it.
+    func headerHitTargetPlaced() -> some View {
+        padding(-HeaderMetrics.hitSlop)
     }
 }
 
@@ -760,11 +771,14 @@ private struct ActionGroup<Content: View>: View {
             .labelStyle(.titleAndIcon)
             .buttonStyle(TitledActionStyle())
         #else
-        // Each label draws its own glass.
-        FittingRow(spacing: HeaderMetrics.spacing, wraps: HeaderMetrics.wraps) { content }
+        // Each label draws its own glass inside a touch target (`headerHitTarget`): the row's gaps and its edges take
+        // the target's padding back, so each glass sits where it would without it.
+        let slop = HeaderMetrics.hitSlop
+        FittingRow(spacing: HeaderMetrics.spacing - 2 * slop, wraps: HeaderMetrics.wraps) { content }
             .labelStyle(ActionLabelStyle(titled: titled))
             .font(HeaderMetrics.controlFont)
             .buttonStyle(.plain)
+            .headerHitTargetPlaced()
         #endif
     }
 }
@@ -802,8 +816,8 @@ private struct ActionLabelStyle: LabelStyle {
         if titled {
             Label(configuration).labelStyle(.titleAndIcon).lineLimit(1)
                 .roundGlassLabel(.capsule)
-                .glassCapsule()
                 .headerHitTarget()
+                .glassCapsule(inset: HeaderMetrics.hitSlop)
         } else {
             // The circle is the line's height, `controlInset` above and below a line of the font, whatever the symbol's
             // own height (arrow.clockwise stands taller than the line).
@@ -812,9 +826,8 @@ private struct ActionLabelStyle: LabelStyle {
                     .padding(.vertical, HeaderMetrics.controlInset)
                     .overlay { configuration.icon }
             }
-            .contentShape(Circle())
-            .glassCircle()
             .headerHitTarget()
+            .glassCircle(inset: HeaderMetrics.hitSlop)
         }
     }
 }

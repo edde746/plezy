@@ -123,16 +123,23 @@ extension View {
     /// and macOS 26 and later (`ChipStyle`: Home's shortcuts, Live TV's chips), at the app's chip size: the glass lights
     /// up and swells under a finger or a click. `filled`, the glass tinted white and the label
     /// black as the primary fill's: Filters while a filter is set (`FilterButton`), and a Mac's menu in the primary fill,
-    /// which takes no button style (Detail's Play chevron).
-    func glassCapsule(filled: Bool = false) -> some View {
-        modifier(GlassShape(shape: Capsule(), filled: filled))
+    /// which takes no button style (Detail's Play chevron). `inset`, the glass drawn that far in from the control's
+    /// frame: a header row control's touch target (`headerHitTarget`).
+    func glassCapsule(filled: Bool = false, inset: CGFloat = 0) -> some View {
+        modifier(GlassShape(shape: Capsule().inset(by: inset), filled: filled))
     }
 
     /// `glassCapsule`'s glass in a circle: a round glass control on the Mac and a round menu on iOS (`roundGlassControl`),
     /// an icon alone among iPhone's header row actions (`screenHeader`), which pads itself as
     /// tall as the filters' capsules.
-    func glassCircle() -> some View {
-        modifier(GlassShape(shape: Circle()))
+    func glassCircle(inset: CGFloat = 0) -> some View {
+        modifier(GlassShape(shape: Circle().inset(by: inset)))
+    }
+
+    /// A header row's capsule button or menu, labelled by `FilterCapsule.glassLabel` (in a touch target,
+    /// `headerHitTarget`): its glass at the label's size, the control laid out at the glass's size.
+    func headerGlassCapsule(filled: Bool = false) -> some View {
+        glassCapsule(filled: filled, inset: HeaderMetrics.hitSlop).headerHitTargetPlaced()
     }
 }
 #endif

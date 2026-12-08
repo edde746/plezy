@@ -696,7 +696,7 @@ struct GuideHeaderTimeNavigation: View {
         Button { store.selectTimeNav(item: item) } label: {
             FilterCapsule(text: "", symbol: symbol, symbolOnly: true, compact: true).glassLabel()
         }
-        .glassCapsule()
+        .headerGlassCapsule()
         .fixedSize()
         .accessibilityIdentifier(id)
     }

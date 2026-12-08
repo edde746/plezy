@@ -127,7 +127,7 @@ struct HeaderMenu<Options: View>: View {
             #if os(tvOS)
             .roundGlassControl(.capsule, menu: true)
             #else
-            .glassCapsule(filled: filled)
+            .headerGlassCapsule(filled: filled)
             #endif
     }
 }
@@ -205,7 +205,7 @@ struct FilterCapsule: View {
     /// The capsule in its glass's padding (`roundGlassLabel`): where it is `round` a circle as tall as a capsule, so a
     /// row's round filters are as wide as they are tall, every one the size of the row's round actions, its symbol in
     /// its middle; else a capsule as wide as its content. On iPhone and iPad it takes presses a touch target's size
-    /// (`headerHitTarget`).
+    /// (`headerHitTarget`), its control's glass inset by as much (`headerGlassCapsule`).
     @ViewBuilder
     func glassLabel() -> some View {
         #if os(tvOS)
@@ -292,7 +292,7 @@ struct FilterButton: View {
             FilterCapsule(text: chip.text, symbol: symbol, compact: compact || rank.map { $0 <= symbolRank } == true, chevron: chevron)
                 .glassLabel()
         }
-        .glassCapsule(filled: fills && chip.narrowed)
+        .headerGlassCapsule(filled: fills && chip.narrowed)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityLabel(chip.spoken)
         .accessibilityAddTraits(chip.narrowed ? .isSelected : [])
