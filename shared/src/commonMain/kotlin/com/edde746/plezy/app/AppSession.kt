@@ -1414,7 +1414,7 @@ class AppSession(
     )
 
     /** The profile menu's Reconnect. */
-    val reconnect = ReconnectStore(servers.profiles, servers.manager, servers.store, scope)
+    val reconnect = ReconnectStore(servers.profiles, servers.manager, servers.store, servers.connectivity, scope)
 
     init {
         servers.profiles.pinPrompt = onboarding.pin::ask

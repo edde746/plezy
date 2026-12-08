@@ -2,6 +2,7 @@ package com.edde746.plezy.presentation.onboarding
 
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.profiles.ProfileServices
+import com.edde746.plezy.servers.ConnectivityProbe
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.MultiServerManager
 import com.edde746.plezy.servers.MultiServerStore
@@ -21,12 +22,13 @@ data class ReconnectUiState(val reconnecting: Boolean = false, val message: Stri
  * Reconnect, offered while the app is offline: starts the profiles' bind, checks every server's health (so a stale
  * "online" goes offline before the offline list is taken), reconnects the offline ones with a fresh endpoint race, and
  * binds the active profile again when it reaches no server though one could ([shouldRebindAfterReconnect]). No server
- * after all: "Unable to connect to media server". One at a time.
+ * after all: "No network connection" when the device has none, else "Unable to connect to media server". One at a time.
  */
 class ReconnectStore(
     private val profiles: ProfileServices,
     private val manager: MultiServerManager,
     private val servers: MultiServerStore,
+    private val connectivity: ConnectivityProbe,
     parentScope: CoroutineScope,
 ) {
     private val scope = parentScope.childScope()
@@ -59,7 +61,12 @@ class ReconnectStore(
             } catch (e: Exception) {
                 Log.w(TAG, e) { "Reconnecting failed" }
             }
-            mutableState.value = ReconnectUiState(message = if (connected) null else T.errors.connectionFailed)
+            val message = when {
+                connected -> null
+                !connectivity.check().hasNetwork -> T.errors.noNetwork
+                else -> T.errors.connectionFailed
+            }
+            mutableState.value = ReconnectUiState(message = message)
         }
     }
 

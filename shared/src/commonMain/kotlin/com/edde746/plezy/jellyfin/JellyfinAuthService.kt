@@ -28,6 +28,9 @@ import kotlinx.serialization.json.put
 /** `POST /QuickConnect/Initiate`: [code] is shown to the user to approve; [secret] is the polling/exchange handle. */
 data class JellyfinQuickConnectInitiation(val code: String, val secret: String)
 
+/** Consecutive Quick Connect polls the server must fail to answer before polling gives up as unreachable. */
+private const val QUICK_CONNECT_UNREACHABLE_POLLS = 3
+
 /**
  * Sign-in for a new Jellyfin/Emby connection: probe the URL, then exchange a password or an approved Quick Connect
  * secret for a token. Every request carries the device identity, never a token. [requestTimeout] bounds each request;
@@ -161,14 +164,17 @@ class JellyfinAuthService(
     ): Boolean {
         val deadline = timeSource.markNow() + timeout
         var backoff = 1.seconds
+        var unreachable = 0
         while (deadline.hasNotPassedNow()) {
             if (shouldCancel()) return false
             val status = try {
                 val response = send(HttpMethod.Get, baseUrl, "/QuickConnect/Connect", authorization, query = mapOf("secret" to secret))
+                unreachable = 0
                 if (response.statusCode in 200..299 && (response.data as? JsonObject)?.bool("Authenticated") == true) return true
                 response.statusCode
             } catch (e: MediaServerHttpException) {
-                // A network blip: the backoff retries and the deadline bounds a durably broken server.
+                // A network blip is retried; a server unreachable several polls in a row fails instead of waiting out the code.
+                if (e.isTransient && ++unreachable >= QUICK_CONNECT_UNREACHABLE_POLLS) throw e
                 e.statusCode
             }
             if (status == 404) return false

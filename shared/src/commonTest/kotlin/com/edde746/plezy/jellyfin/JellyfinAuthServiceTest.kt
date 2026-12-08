@@ -24,6 +24,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class JellyfinAuthServiceTest {
@@ -367,6 +368,20 @@ class JellyfinAuthServiceTest {
     fun quickConnectReturnsNullAtTheTimeout() = time.test {
         val svc = service { json("""{"Authenticated":false}""") }
         assertNull(svc.authenticateByQuickConnect("https://jf.example.com", "sec", serverInfo = serverInfo, timeout = 100.milliseconds))
+    }
+
+    @Test
+    fun quickConnectFailsOnceTheServerStopsAnswering() = time.test {
+        var polls = 0
+        val svc = service(timeoutMs = 50) {
+            polls++
+            awaitCancellation()
+        }
+        val error = assertFailsWith<MediaServerHttpException> {
+            svc.authenticateByQuickConnect("https://jf.example.com", "sec", serverInfo = serverInfo, timeout = 5.minutes)
+        }
+        assertEquals(MediaServerHttpErrorType.CONNECTION_TIMEOUT, error.type)
+        assertEquals(3, polls)
     }
 
     @Test
