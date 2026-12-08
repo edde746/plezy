@@ -31,14 +31,17 @@ import com.edde746.plezy.ui.app.SaveResult
 import io.ktor.client.HttpClient
 import java.io.File
 
-/** A desktop for an app session in a test: its downloads live in [directory] and download nothing; it plays nothing. */
-internal class TestDesktop(directory: String) : PlezyPlatform {
+/**
+ * A desktop for an app session in a test: its downloads live in [directory] and download nothing, folders come from
+ * [folderPicker] (none by default); it plays nothing.
+ */
+internal class TestDesktop(directory: String, folderPicker: FolderPicker = NoFolderPicker) : PlezyPlatform {
     override val formFactor = FormFactor.DESKTOP
     override val device = DeviceIdentity(platform = "Linux", platformVersion = "6.1", deviceModel = "Linux", deviceName = "test-box", isTv = false)
     override val artworkCacheDirectory = File(directory, "artwork")
     override val appleTv = false
     override val playerConfig = PlayerConfig.defaults(InputProfile.DESKTOP, doubleClickIntervalMillis = 500)
-    override val downloads: PlatformDownloads = Downloads(directory)
+    override val downloads: PlatformDownloads = Downloads(directory, folderPicker)
 
     override fun createPlayback(settings: DeviceSettings): PlatformPlayback = error("the test plays nothing")
 
@@ -63,15 +66,10 @@ internal class TestDesktop(directory: String) : PlezyPlatform {
 
     override fun openFile(opened: (name: String, text: String) -> Unit, failed: () -> Unit) = Unit
 
-    private class Downloads(private val directory: String) : PlatformDownloads {
+    private class Downloads(private val directory: String, override val folderPicker: FolderPicker) : PlatformDownloads {
         override val storage = DownloadStoragePlatform(BaseDirectory.APPLICATION_SUPPORT, { directory }, supportsSaf = false)
         override val safStorage: SafStorageOperations = UnsupportedSafStorage
         override val backgroundWork: BackgroundWorkProbe? = null
-        override val folderPicker = object : FolderPicker {
-            override val available = false
-
-            override suspend fun pick(title: String): PickedFolder? = null
-        }
 
         override fun install(http: HttpClient, create: (DownloadPlatform) -> TaskDownloader): TaskDownloader = create(
             object : DownloadPlatform {
@@ -91,4 +89,10 @@ internal class TestDesktop(directory: String) : PlezyPlatform {
 
         override fun uninstall(downloader: TaskDownloader) = Unit
     }
+}
+
+private object NoFolderPicker : FolderPicker {
+    override val available = false
+
+    override suspend fun pick(title: String): PickedFolder? = null
 }

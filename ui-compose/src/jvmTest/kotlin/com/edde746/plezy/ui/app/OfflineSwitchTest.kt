@@ -209,7 +209,7 @@ class OfflineSwitchTest {
 }
 
 /** Main as the desktop app has it: Swing's event thread, whose immediate form runs in place there. */
-private class EventThreadMain(private val inPlace: Boolean = false) : MainCoroutineDispatcher() {
+internal class EventThreadMain(private val inPlace: Boolean = false) : MainCoroutineDispatcher() {
     override val immediate: MainCoroutineDispatcher get() = if (inPlace) this else EventThreadMain(inPlace = true)
 
     override fun isDispatchNeeded(context: CoroutineContext) = !inPlace || !EventQueue.isDispatchThread()
