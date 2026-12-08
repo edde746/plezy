@@ -48,6 +48,8 @@ internal class WatchlistSource(override val id: CatalogSourceId, var members: Mu
     var fetches = 0
     /** Held until completed: the watchlist is still loading. */
     var loading: CompletableDeferred<Unit>? = null
+    /** Held until completed: a change has flipped the membership and waits for its answer. */
+    var holding: CompletableDeferred<Unit>? = null
 
     override val supportedRows: List<CatalogRowId> = emptyList()
     override val supportsWatchlist: Boolean = true
@@ -82,11 +84,12 @@ internal class WatchlistSource(override val id: CatalogSourceId, var members: Mu
 
     override suspend fun removeFromWatchlist(kind: MediaKind, ids: CatalogItemIds) = mutate("remove", ids)
 
-    private fun mutate(op: String, ids: CatalogItemIds) {
+    private suspend fun mutate(op: String, ids: CatalogItemIds) {
         failMutation?.let { throw it }
         mutations += "$op ${ids.imdb}"
         if (op == "add") members?.add(ids.imdb!!) else members?.remove(ids.imdb)
         changed()
+        holding?.await()
     }
 
     override fun dispose() = Unit

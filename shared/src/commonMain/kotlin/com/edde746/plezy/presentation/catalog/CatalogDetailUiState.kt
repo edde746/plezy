@@ -93,12 +93,12 @@ data class CatalogDetailUiState(
 }
 
 /**
- * The watchlist toggle. It stays focusable while [onWatchlist] is unknown (null): a press then loads the membership
- * instead of toggling.
+ * The watchlist toggle, pressable while [onWatchlist] is unknown (null): the press is applied once the membership has
+ * loaded, [busy] meanwhile (a spinner in the icon's place).
  *
  * @param label the tooltip: Add to or Remove from Watchlist.
  */
-data class CatalogWatchlistAction(val onWatchlist: Boolean?, val label: String)
+data class CatalogWatchlistAction(val onWatchlist: Boolean?, val label: String, val busy: Boolean = false)
 
 /**
  * What the Seerr request sheet opens for. [blocked] says why the title can't be requested ("Available", "Requested"):

@@ -422,9 +422,9 @@ private fun TitleArt(state: CatalogDetailUiState, centred: Boolean, height: Dp) 
  */
 @Composable
 private fun CatalogActions(state: CatalogDetailUiState, intents: CatalogDetailIntents, first: FocusRequester, centred: Boolean) {
-    class Pill(val action: RowAction, val enabled: Boolean = true, val widthOf: List<String> = emptyList())
+    class Pill(val action: RowAction, val enabled: Boolean = true, val widthOf: List<String> = emptyList(), val busy: Boolean = false)
     val pills = buildList {
-        state.watchlist?.let { add(Pill(RowAction(if (it.onWatchlist == true) PlezyIcons.Bookmark else PlezyIcons.BookmarkBorder, it.label, "catalogDetail.watchlist", onClick = intents.toggleWatchlist))) }
+        state.watchlist?.let { add(Pill(RowAction(if (it.onWatchlist == true) PlezyIcons.Bookmark else PlezyIcons.BookmarkBorder, it.label, "catalogDetail.watchlist", onClick = intents.toggleWatchlist), busy = it.busy)) }
         state.request?.let { add(Pill(RowAction(requestIcon(it.blocked), it.label, "catalogDetail.request", onClick = intents.request), it.enabled, it.states.map(CatalogRequestAction::label))) }
     }
     val firstPill = pills.indexOfFirst { it.enabled }
@@ -449,6 +449,7 @@ private fun CatalogActions(state: CatalogDetailUiState, intents: CatalogDetailIn
                         action.modifier.then(if (index == firstPill) Modifier.focusRequester(first) else Modifier).layoutProbe(action.probe),
                         style = style,
                         icon = action.icon,
+                        busy = pill.busy,
                     )
                 } else {
                     StatusLabel(action.label, action.icon, centred, Modifier.layoutProbe(action.probe, reportsFocus = false))

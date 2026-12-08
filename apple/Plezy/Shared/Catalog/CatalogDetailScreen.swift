@@ -256,7 +256,7 @@ private struct CatalogHeadline: View {
         if let watchlist = state.watchlist {
             actionButton(
                 "watchlist", title: watchlist.label, systemImage: watchlist.onWatchlist == true ? "bookmark.fill" : "bookmark",
-                labelled: labelled, action: store.toggleWatchlist
+                labelled: labelled, busy: watchlist.busy, action: store.toggleWatchlist
             )
         }
         if let request = state.request {
@@ -287,10 +287,11 @@ private struct CatalogHeadline: View {
     }
 
     /// An action of the row, `name` its focus key and its identifier's last part: a pill with its words where
-    /// `labelled` or it is the first, else a round button; a `status` always its words, as a label.
+    /// `labelled` or it is the first, else a round button; a `status` always its words, as a label. `busy`: a spinner
+    /// in the symbol's place, still pressable.
     @ViewBuilder
     private func actionButton(
-        _ name: String, title: String, systemImage: String, labelled: Bool, status: Bool = false,
+        _ name: String, title: String, systemImage: String, labelled: Bool, status: Bool = false, busy: Bool = false,
         widthOf: [(title: String, systemImage: String?)] = [], action: @escaping () -> Void
     ) -> some View {
         let first = name == firstAction
@@ -300,16 +301,25 @@ private struct CatalogHeadline: View {
                 widthOf: widthOf, action: action
             )
         } else if labelled || first {
+            // One button whether busy or not, so focus stays on it.
             ActionButton(
-                title: title, id: "catalogDetail.\(name)", prominence: first ? .primary : .secondary,
-                systemImage: systemImage, fullWidth: false, widthOf: widthOf, action: action
+                title: title, id: "catalogDetail.\(name)", prominence: first ? .primary : .secondary, fullWidth: false,
+                icon: Self.symbol(systemImage, busy: busy),
+                widthOf: widthOf.map { (title: $0.title, icon: $0.systemImage.map { Self.symbol($0, busy: false) }) }, action: action
             )
             .buttonBorderShape(.capsule)
             .focused($action, equals: name)
         } else {
-            IconButton(systemImage: systemImage, label: title, id: "catalogDetail.\(name)", action: action)
+            IconButton(systemImage: systemImage, label: title, id: "catalogDetail.\(name)", busy: busy, action: action)
                 .focused($action, equals: name)
         }
+    }
+
+    /// An action's symbol, or while `busy` a spinner in its place.
+    private static func symbol(_ systemImage: String, busy: Bool) -> some View {
+        Image(systemName: systemImage)
+            .opacity(busy ? 0 : 1)
+            .overlay { if busy { ProgressView().controlSize(.small) } }
     }
 }
 

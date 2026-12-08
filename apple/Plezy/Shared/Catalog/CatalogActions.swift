@@ -53,12 +53,14 @@ final class AppleCatalogHost: CatalogDetailHost, @unchecked Sendable {
 
 /// What a catalog card does on every catalog surface (Explore's shelves, its search, a View All grid, More like this):
 /// it opens the title's detail on the shown stack, and its menu is `CatalogItemMenu`'s (View details, Watch trailer,
-/// Open on <site>, Add to or Remove from Watchlist). A card's entries are read ahead (`prepare`), the watchlist's
-/// membership loaded first so its entry is there; a menu entry's failure shows as `message`.
+/// Open on <site>, Add to or Remove from Watchlist). A card's entries are read ahead (`prepare`) at once, then again
+/// once the watchlists' membership has loaded, the watchlist entry's words filling in in place; an entry's outcome
+/// shows as `message`.
 @MainActor
 @Observable
 final class CatalogActions {
-    /// A failed entry's message ("Couldn't update watchlist") until the screen has shown it.
+    /// A watchlist entry's outcome ("Added to watchlist", "Couldn't update watchlist") or an entry's failure, until the
+    /// screen has shown it.
     var message: String?
 
     @ObservationIgnored private let app: AppModel
@@ -90,24 +92,29 @@ final class CatalogActions {
         }
     }
 
-    /// Reads the entries of the catalog titles among `media` (catalog stand-ins), their watchlists' membership loaded
-    /// first. Run again when a screen shows (another screen may have changed a watchlist).
+    /// Reads the entries of the catalog titles among `media` (catalog stand-ins) at once, then again once their
+    /// watchlists' membership has loaded. Run again when a screen shows (another screen may have changed a watchlist).
     func prepare(_ media: [MediaItem]) async {
         let titles = media.compactMap { item in item.catalogItem.map { (item.id, $0) } }
         for (id, item) in titles { items[id] = item }
         let sources = app.session.catalogSources.value
         var loaded = Set<String>()
         do {
+            try await read(titles)
             for (_, item) in titles {
                 guard let source = sources.watchlistSourceFor(item: item), loaded.insert(source.id.id).inserted else { continue }
                 try await Self.loadWatchlist(UncheckedBox(source))
             }
-            for (id, item) in titles {
-                entries[id] = try await Self.entries(UncheckedBox(menu), UncheckedBox(item)).value
-            }
+            if !loaded.isEmpty { try await read(titles) }
         } catch {
             // Cancelled with the screen: what was read stays.
             return
+        }
+    }
+
+    private func read(_ titles: [(String, CatalogItem)]) async throws {
+        for (id, item) in titles {
+            entries[id] = try await Self.entries(UncheckedBox(menu), UncheckedBox(item)).value
         }
     }
 

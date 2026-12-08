@@ -27,7 +27,6 @@ import com.edde746.plezy.ui.components.groupShape
 import com.edde746.plezy.ui.icons.CatalogSourceLogo
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
-import com.edde746.plezy.ui.theme.LocalAppearance
 
 /**
  * The watchlists of one title, a [PlezySheet] titled Watchlist (on TV the side panel) while [options] is not null:
@@ -60,16 +59,15 @@ internal fun WatchlistSheet(options: List<WatchlistSourceOption>?, onPick: (Int)
 
 /**
  * The detail's watchlist button ([DetailWatchlistStore]): the bookmark, filled while the item is on any connected
- * source's watchlist, its label what a press does; with several sources a press opens [WatchlistSheet]. Off TV it
- * can't be pressed until a membership is known; on TV a press then loads the watchlists. While the store has no button
- * yet, its [placeholder][DetailWatchlistStore.placeholder], which nothing presses; nothing without either. Harness
- * names `detail.watchlist`, `detail.watchlist.option.<i>`.
+ * source's watchlist, its label what a press does; with several sources a press opens [WatchlistSheet]. A press before
+ * what it needs is known shows a spinner in the bookmark's place until it is applied. While the store has no button
+ * yet, its [placeholder][DetailWatchlistStore.placeholder]; nothing without either. Harness names `detail.watchlist`,
+ * `detail.watchlist.option.<i>`.
  */
 @Composable
 internal fun DetailWatchlistButton(store: DetailWatchlistStore, modifier: Modifier = Modifier) {
     val ui by store.state.collectAsState()
     val state = ui ?: store.placeholder ?: return
-    val tv = LocalAppearance.current.tv
     Box {
         PlezyIconButton(
             if (state.onWatchlist == true) PlezyIcons.Bookmark else PlezyIcons.BookmarkBorder,
@@ -77,7 +75,8 @@ internal fun DetailWatchlistButton(store: DetailWatchlistStore, modifier: Modifi
             store::press,
             modifier.layoutProbe("detail.watchlist"),
             style = IconButtonStyle.TONAL,
-            enabled = state.enabled || (tv && ui != null),
+            enabled = state.enabled,
+            busy = state.busy,
         )
         WatchlistSheet(state.chooser, onPick = store::choose, onDismiss = { store.choose(null) }, probe = "detail.watchlist.option")
     }

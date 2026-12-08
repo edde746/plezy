@@ -667,23 +667,28 @@ extension ActionButton where Icon == Image {
 /// A round button with an SF Symbol and a spoken `label` (move up, remove, copy), on the Mac its tooltip too: a glass
 /// (bordered) circle, as round menus are (`roundGlassControl`), so a row of round buttons and menus (Detail's actions)
 /// shares one look. In an action row (`ActionRow`) the circle is as tall as the row's pills, its symbol in the row's
-/// square (`roundGlassLabel`) so the row's circles are one size whatever each symbol's shape.
+/// square (`roundGlassLabel`) so the row's circles are one size whatever each symbol's shape. `busy`: its work is
+/// under way, a spinner in the symbol's place (the button keeps its size and stays pressable).
 struct IconButton: View {
     let systemImage: String
     let label: String
     let id: String
     var enabled = true
+    var busy = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.body.weight(.semibold))
+                .opacity(busy ? 0 : 1)
+                .overlay { if busy { ProgressView().controlSize(.small) } }
                 .roundGlassLabel()
         }
         .roundGlassControl()
         .disabled(!enabled)
         .accessibilityLabel(label)
+        .accessibilityValue(busy ? T.shared.common.loading : "")
         #if os(macOS)
         .tooltip(label)
         #endif

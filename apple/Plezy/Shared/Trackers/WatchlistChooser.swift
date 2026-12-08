@@ -3,11 +3,11 @@ import PlezyKit
 
 /// The detail's watchlist button: the bookmark, filled while the item is on any connected source's watchlist, its
 /// label what a press does; with several sources a press opens the watchlist sheet (`watchlistChooser`), on Apple TV
-/// the button is the system's menu of the sources once their watchlists are known (each its name, what picking it
-/// does, a check while the item is on it), which gives it focus back as it closes. Off Apple TV it can't be pressed
-/// until a membership is known; on Apple TV a press then loads the watchlists. While the store has no button yet, its
-/// `placeholder`, which nothing presses or focuses; nothing without either (the row shows this only where it keeps
-/// the button's place). Identifiers `detail.watchlist`, `detail.watchlist.option.<i>`.
+/// the button is the system's menu of the sources (each its name, what picking it does, a check while the item is on
+/// it), which gives it focus back as it closes. A press before what it needs is known shows a spinner in the
+/// bookmark's place until it is applied. While the store has no button yet, its `placeholder`; nothing without either
+/// (the row shows this only where it keeps the button's place). Identifiers `detail.watchlist`,
+/// `detail.watchlist.option.<i>`.
 struct DetailWatchlistButton: View {
     let model: StoreModel<DetailWatchlistStore, DetailWatchlistUi?>
     var focus: FocusState<String?>.Binding?
@@ -20,11 +20,11 @@ struct DetailWatchlistButton: View {
             if state.enabled, let sources = state.sources {
                 focusing(sourcesMenu(sources, symbol: symbol, label: state.label))
             } else {
-                focusing(IconButton(systemImage: symbol, label: state.label, id: "detail.watchlist", enabled: model.state.state != nil, action: store.press))
+                focusing(IconButton(systemImage: symbol, label: state.label, id: "detail.watchlist", enabled: state.enabled, busy: state.busy, action: store.press))
             }
             #else
             focusing(
-                IconButton(systemImage: symbol, label: state.label, id: "detail.watchlist", enabled: state.enabled, action: store.press)
+                IconButton(systemImage: symbol, label: state.label, id: "detail.watchlist", enabled: state.enabled, busy: state.busy, action: store.press)
                     .watchlistChooser(
                         state.chooser,
                         probe: "detail.watchlist.option",

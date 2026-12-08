@@ -34,10 +34,12 @@ data class CatalogMenuEntry(val label: String, val action: CatalogMenuAction)
  *
  * - View details; Watch trailer when this device can open the trailer (the web link, or without a browser the YouTube
  *   app's link once [CatalogDetailHost.youTubeAppInstalled]); "Open on <site>" for each http(s) link with a name
- *   (none without a browser); Add to or Remove from Watchlist only while the title's watchlist membership is known
- *   ([CatalogSourcesState.watchlistSourceFor]). Unknown membership loads in the background, for the next opening.
- * - A watchlist change reads the membership again (it may have changed while the menu was open); one change per title
- *   at a time.
+ *   (none without a browser); Add to or Remove from Watchlist where the title has a watchlist
+ *   ([CatalogSourcesState.watchlistSourceFor]): Remove when it is known to be on it, else Add. Unknown membership
+ *   loads in the background, so the entry reads right when the entries are read again.
+ * - A watchlist pick has the title end as it asks: one made while the membership is unknown waits for it to load
+ *   (still unknown: the change is sent as asked), one made while the title's change runs moves where that change
+ *   ends. It says what happened ("Added to watchlist") or that it failed.
  *
  * Call everything on the main thread.
  */
@@ -46,7 +48,8 @@ class CatalogItemMenu(
     private val host: CatalogDetailHost,
     private val scope: CoroutineScope,
 ) {
-    private val mutating = mutableSetOf<String>()
+    /** Where each title's watchlist membership ends (by source and title), while a pick's change runs or waits. */
+    private val wanted = mutableMapOf<String, Boolean>()
 
     /** [item]'s entries, in order. */
     suspend fun entries(item: CatalogItem): List<CatalogMenuEntry> {
@@ -61,16 +64,17 @@ class CatalogItemMenu(
                 if (link.label.isNotEmpty()) entries += CatalogMenuEntry(T.explore.detail.openOn(link.label), CatalogMenuAction.Link(url))
             }
         }
-        if (onWatchlist != null) {
-            val label = if (onWatchlist) T.explore.removeFromWatchlist else T.explore.addToWatchlist
-            entries += CatalogMenuEntry(label, CatalogMenuAction.Watchlist(add = !onWatchlist))
+        if (source != null) {
+            val label = if (onWatchlist == true) T.explore.removeFromWatchlist else T.explore.addToWatchlist
+            entries += CatalogMenuEntry(label, CatalogMenuAction.Watchlist(add = onWatchlist != true))
         }
         return entries
     }
 
     /**
-     * Does [action] for [item], except [CatalogMenuAction.ViewDetails], which is the UI's. Returns the message to show
-     * when it failed ("Couldn't update watchlist", "Couldn't open the trailer on this device"), else null.
+     * Does [action] for [item], except [CatalogMenuAction.ViewDetails], which is the UI's. Returns the message to show:
+     * a watchlist change's outcome ("Added to watchlist", "Couldn't update watchlist"; none for a pick a running change
+     * takes over), or why a link didn't open ("Couldn't open the trailer on this device"); else null.
      */
     suspend fun run(item: CatalogItem, action: CatalogMenuAction): String? = when (action) {
         CatalogMenuAction.ViewDetails -> null
@@ -82,18 +86,28 @@ class CatalogItemMenu(
     private suspend fun toggleWatchlist(item: CatalogItem, add: Boolean): String? {
         val source = sources.value.watchlistSourceFor(item) ?: return null
         val key = "${source.id.id}/${item.identityKey}"
-        if (!mutating.add(key)) return null
+        val running = key in wanted
+        wanted[key] = add
+        if (running) return null
         return try {
-            val onWatchlist = source.isOnWatchlist(item.kind, item.ids) ?: !add
-            if (onWatchlist) source.removeFromWatchlist(item.kind, item.ids) else source.addToWatchlist(item.kind, item.ids)
-            null
+            if (source.isOnWatchlist(item.kind, item.ids) == null) source.ensureWatchlistLoaded()
+            var applied: Boolean? = null
+            while (true) {
+                val target = wanted.getValue(key)
+                if (target == applied) break
+                if ((source.isOnWatchlist(item.kind, item.ids) ?: !target) != target) {
+                    if (target) source.addToWatchlist(item.kind, item.ids) else source.removeFromWatchlist(item.kind, item.ids)
+                }
+                applied = target
+            }
+            if (applied == true) T.explore.addedToWatchlist else T.explore.removedFromWatchlist
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, e) { "Catalog menu watchlist update failed for ${item.identityKey}" }
             T.explore.watchlistUpdateFailed
         } finally {
-            mutating.remove(key)
+            wanted.remove(key)
         }
     }
 

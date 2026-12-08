@@ -91,8 +91,9 @@ interface CatalogDetailHost {
  *   newest pass started; a failed lookup counts every expected server unchecked.
  * - Library copies are walked for their own trailer, which plays in the player before the provider's link opens in
  *   another app.
- * - The watchlist toggle binds to the item's own source ([CatalogSourcesState.watchlistSourceFor]). While membership
- *   is unknown a press loads it instead of toggling; one change at a time; a failed change says so ([message]).
+ * - The watchlist toggle binds to the item's own source ([CatalogSourcesState.watchlistSourceFor]). A press shows what
+ *   it asked for at once; one while membership is unknown is applied once it has loaded (busy meanwhile), one while a
+ *   change runs after it, so the title ends as the last press asked; a failed change says so ([message]).
  * - The Seerr Request action follows the connected Seerr source and its permission mask live. Seerr is asked where the
  *   title stands ([seerrRequestBlock]): one available, or already requested, shows that state, disabled, in its place.
  *   The detail [settles][CatalogDetailUiState.settled] once that answer is in too. A request sent from the sheet
@@ -148,7 +149,9 @@ class CatalogDetailStore internal constructor(
 
     private var watchlistSource: CatalogSource? = null
     private var watchlistJob: Job? = null
-    private var mutatingWatchlist = false
+
+    /** Where the title's watchlist membership ends, while a press's change runs or waits. */
+    private var wantedOnWatchlist: Boolean? = null
     private var seerrMask: Int? = null
     private var showSpoilerTags = false
     private var message: String? = null
@@ -211,30 +214,36 @@ class CatalogDetailStore internal constructor(
     }
 
     /**
-     * Adds the item to its watchlist or removes it. While membership is unknown the press loads it instead; a press
-     * during a change is ignored.
+     * Adds the item to its watchlist or removes it, as the button shows it now. While membership is unknown the change
+     * waits for it to load (still unknown: it is sent as asked); during a change it moves where the change ends.
      */
     fun toggleWatchlist() {
         val source = watchlistSource ?: return
-        if (mutatingWatchlist) return
         val current = item
-        val onWatchlist = source.isOnWatchlist(current.kind, current.ids)
-        if (onWatchlist == null) {
-            scope.launch { source.ensureWatchlistLoaded() }
-            return
-        }
-        mutatingWatchlist = true
+        val running = wantedOnWatchlist != null
+        wantedOnWatchlist = (wantedOnWatchlist ?: source.isOnWatchlist(current.kind, current.ids)) != true
+        publish()
+        if (running) return
         scope.launch {
             try {
-                if (onWatchlist) source.removeFromWatchlist(current.kind, current.ids) else source.addToWatchlist(current.kind, current.ids)
+                if (source.isOnWatchlist(current.kind, current.ids) == null) source.ensureWatchlistLoaded()
+                var applied: Boolean? = null
+                while (true) {
+                    val target = wantedOnWatchlist ?: break
+                    if (target == applied) break
+                    if ((source.isOnWatchlist(current.kind, current.ids) ?: !target) != target) {
+                        if (target) source.addToWatchlist(current.kind, current.ids) else source.removeFromWatchlist(current.kind, current.ids)
+                    }
+                    applied = target
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "Catalog watchlist update failed for ${current.identityKey}" }
                 message = T.explore.watchlistUpdateFailed
-                publish()
             } finally {
-                mutatingWatchlist = false
+                wantedOnWatchlist = null
+                publish()
             }
         }
     }
@@ -444,8 +453,13 @@ class CatalogDetailStore internal constructor(
     private fun build(): CatalogDetailUiState {
         val locale = T.locale
         val watchlist = watchlistSource?.let { source ->
-            val onWatchlist = source.isOnWatchlist(item.kind, item.ids)
-            CatalogWatchlistAction(onWatchlist, if (onWatchlist == true) T.explore.removeFromWatchlist else T.explore.addToWatchlist)
+            val member = source.isOnWatchlist(item.kind, item.ids)
+            val onWatchlist = wantedOnWatchlist ?: member
+            CatalogWatchlistAction(
+                onWatchlist,
+                if (onWatchlist == true) T.explore.removeFromWatchlist else T.explore.addToWatchlist,
+                busy = wantedOnWatchlist != null && member == null,
+            )
         }
         val tmdbId = item.ids.tmdb
         val request = if (tmdbId != null && requestApplies()) CatalogRequestAction(tmdbId, item.title, requestBlock) else null
