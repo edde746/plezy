@@ -221,6 +221,8 @@
     "viewMode": "Modo de Visualização",
     "gridView": "Grade",
     "listView": "Lista",
+    "folderGridView": "",
+    "folderGridViewDescription": "",
     "showHeroSection": "Mostrar Seção de Destaque",
     "continueWatchingAction": "Ação da seção Continuar assistindo",
     "continueWatchingPlay": "Reproduzir",

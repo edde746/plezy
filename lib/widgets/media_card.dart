@@ -174,12 +174,15 @@ String mediaCardSemanticLabel(Object item) {
       baseLabel = t.accessibility.mediaCardEpisode(title: item.displayTitle, episodeInfo: item.trackArtistTitle ?? '');
     case MediaKind.artist:
       baseLabel = item.displayTitle;
+    // A folder is a directory, not a title: announce it as one.
+    case MediaKind.folder:
+      baseLabel = t.accessibility.mediaCardEpisode(title: item.displayTitle, episodeInfo: t.common.mediaKind.folder);
     default:
       baseLabel = t.accessibility.mediaCardShow(title: item.displayTitle);
   }
 
-  // Play-state on an artist is noise — no watched suffix.
-  if (item.kind == MediaKind.artist) return baseLabel;
+  // Play-state on an artist or a folder is noise — no watched suffix.
+  if (item.kind == MediaKind.artist || item.kind == MediaKind.folder) return baseLabel;
 
   // Add watched status
   final hasActiveProgress =
@@ -1061,6 +1064,7 @@ IconData _mediaPosterFallbackIcon(MediaItem item) {
   if (item.kind == MediaKind.artist) return Symbols.artist_rounded;
   if (item.kind == MediaKind.album) return Symbols.album_rounded;
   if (item.kind == MediaKind.track) return Symbols.music_note_rounded;
+  if (item.kind == MediaKind.folder) return Symbols.folder_rounded;
   if (item.isShow || item.isSeason || item.isEpisode) return Symbols.tv_rounded;
   return Symbols.movie_rounded;
 }
@@ -1085,9 +1089,10 @@ double _posterFocusRadius(BuildContext context, Object item) =>
 
 /// Watched/progress overlays are suppressed for artists: a corner checkmark
 /// sits outside the circular artwork and play-state on an artist is noise.
-/// Albums/tracks keep the standard treatment (albums have no in-progress
+/// Folders (folder-grid cards) are directories with no play-state of their
+/// own. Albums/tracks keep the standard treatment (albums have no in-progress
 /// state to draw; tracks can show watched/resume state).
-bool _showsWatchedIndicator(MediaItem item) => item.kind != MediaKind.artist;
+bool _showsWatchedIndicator(MediaItem item) => item.kind != MediaKind.artist && item.kind != MediaKind.folder;
 
 Widget _buildPosterImage(
   BuildContext context,

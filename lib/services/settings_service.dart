@@ -650,6 +650,9 @@ class SettingsService extends BaseSharedPreferencesService {
     defaultValue: HdrToneMapping.compositor,
   );
   static const viewMode = EnumPref<ViewMode>('view_mode', values: ViewMode.values, defaultValue: ViewMode.grid);
+  // Folder grouping shows an expandable tree unless this opts into a
+  // drill-down grid of cards (#3151).
+  static const folderGridView = BoolPref('folder_grid_view');
   static const seekTimeSmall = IntPref('seek_time_small', defaultValue: 10);
   static const seekTimeLarge = IntPref('seek_time_large', defaultValue: 30);
   static const rewindOnResume = IntPref('rewind_on_resume');
@@ -1491,6 +1494,7 @@ class SettingsService extends BaseSharedPreferencesService {
     enableHDR,
     hdrToneMapping,
     viewMode,
+    folderGridView,
     seekTimeSmall,
     seekTimeLarge,
     showHeroSection,

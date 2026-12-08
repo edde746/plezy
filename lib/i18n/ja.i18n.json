@@ -221,6 +221,8 @@
     "viewMode": "表示モード",
     "gridView": "グリッド",
     "listView": "リスト",
+    "folderGridView": "",
+    "folderGridViewDescription": "",
     "showHeroSection": "注目コンテンツを表示",
     "continueWatchingAction": "視聴中の操作",
     "continueWatchingPlay": "再生",

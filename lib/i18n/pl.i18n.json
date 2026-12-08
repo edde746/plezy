@@ -221,6 +221,8 @@
     "viewMode": "Tryb widoku",
     "gridView": "Siatka",
     "listView": "Lista",
+    "folderGridView": "",
+    "folderGridViewDescription": "",
     "showHeroSection": "Pokaż sekcję wyróżnioną",
     "continueWatchingAction": "Działanie w sekcji „Kontynuuj oglądanie”",
     "continueWatchingPlay": "Odtwórz",

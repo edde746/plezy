@@ -221,6 +221,8 @@
     "viewMode": "Visningsläge",
     "gridView": "Rutnät",
     "listView": "Lista",
+    "folderGridView": "",
+    "folderGridViewDescription": "",
     "showHeroSection": "Visa utvalt innehåll",
     "continueWatchingAction": "Åtgärd för Fortsätt titta",
     "continueWatchingPlay": "Spela",

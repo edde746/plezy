@@ -221,6 +221,8 @@
     "viewMode": "檢視模式",
     "gridView": "網格檢視",
     "listView": "清單檢視",
+    "folderGridView": "",
+    "folderGridViewDescription": "",
     "showHeroSection": "顯示精選內容區",
     "continueWatchingAction": "繼續觀看操作",
     "continueWatchingPlay": "播放影片",

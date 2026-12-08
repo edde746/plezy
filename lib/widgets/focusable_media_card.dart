@@ -28,6 +28,10 @@ class FocusableMediaCard extends StatefulWidget {
   /// D-pad SELECT. Null keeps [MediaCard]'s standard navigation.
   final VoidCallback? onTap;
 
+  /// Replaces the standard media context menu for long-press, right-click
+  /// and D-pad long-press. Null keeps [MediaCard]'s standard menu.
+  final VoidCallback? onLongPress;
+
   /// Pins the inner [MediaCard] to grid or list layout; null follows the
   /// user's view-mode setting.
   final ViewMode? viewModeOverride;
@@ -95,6 +99,7 @@ class FocusableMediaCard extends StatefulWidget {
     this.onRemoveFromContinueWatching,
     this.onListRefresh,
     this.onTap,
+    this.onLongPress,
     this.viewModeOverride,
     this.isInContinueWatching = false,
     bool? usesContinueWatchingAction,
@@ -155,6 +160,7 @@ class _FocusableMediaCardState extends State<FocusableMediaCard> {
         onRemoveFromContinueWatching: widget.onRemoveFromContinueWatching,
         onListRefresh: widget.onListRefresh,
         onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
         viewModeOverride: widget.viewModeOverride,
         isInContinueWatching: widget.isInContinueWatching,
         usesContinueWatchingAction: widget.usesContinueWatchingAction,

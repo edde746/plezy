@@ -221,6 +221,8 @@
     "viewMode": "보기 모드",
     "gridView": "그리드 보기",
     "listView": "목록 보기",
+    "folderGridView": "",
+    "folderGridViewDescription": "",
     "showHeroSection": "주요 추천 영역 표시",
     "continueWatchingAction": "계속 보기 동작",
     "continueWatchingPlay": "재생",

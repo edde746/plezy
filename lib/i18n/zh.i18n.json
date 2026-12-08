@@ -221,6 +221,8 @@
     "viewMode": "视图模式",
     "gridView": "网格视图",
     "listView": "列表视图",
+    "folderGridView": "",
+    "folderGridViewDescription": "",
     "showHeroSection": "显示精选内容区",
     "continueWatchingAction": "继续观看操作",
     "continueWatchingPlay": "播放",

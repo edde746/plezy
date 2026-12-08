@@ -221,6 +221,8 @@
     "viewMode": "Görünüm Modu",
     "gridView": "Izgara",
     "listView": "Liste",
+    "folderGridView": "",
+    "folderGridViewDescription": "",
     "showHeroSection": "Öne Çıkan Bölümünü Göster",
     "continueWatchingAction": "İzlemeye Devam Et Eylemi",
     "continueWatchingPlay": "Oynat",

@@ -221,6 +221,8 @@
     "viewMode": "Koʻrish rejimi",
     "gridView": "Toʻrsimon",
     "listView": "Roʻyxat",
+    "folderGridView": "",
+    "folderGridViewDescription": "",
     "showHeroSection": "Asosiy boʻlimni koʻrsatish",
     "continueWatchingAction": "\"Tomoshani davom ettirish\" harakati",
     "continueWatchingPlay": "Ijro etish",

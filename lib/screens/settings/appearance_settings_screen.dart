@@ -53,6 +53,12 @@ class AppearanceSettingsScreen extends StatelessWidget {
           title: t.settings.libraryAndCards,
           children: [
             _viewModeSelector(),
+            SettingSwitchTile(
+              pref: SettingsService.folderGridView,
+              icon: Symbols.folder_rounded,
+              title: t.settings.folderGridView,
+              subtitle: t.settings.folderGridViewDescription,
+            ),
             _densitySelector(),
             _gridSpacingSelector(),
             _episodePosterModeSelector(),

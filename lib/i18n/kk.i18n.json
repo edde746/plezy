@@ -221,6 +221,8 @@
     "viewMode": "Көрініс режимі",
     "gridView": "Тор",
     "listView": "Тізім",
+    "folderGridView": "",
+    "folderGridViewDescription": "",
     "showHeroSection": "Басты бөлімді көрсету",
     "continueWatchingAction": "\"Көруді жалғастыру\" әрекеті",
     "continueWatchingPlay": "Ойнату",

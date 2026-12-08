@@ -221,6 +221,8 @@
     "viewMode": "Режим на изглед",
     "gridView": "Мрежа",
     "listView": "Списък",
+    "folderGridView": "",
+    "folderGridViewDescription": "",
     "showHeroSection": "Показвай водеща секция",
     "continueWatchingAction": "Действие за продължаване на гледането",
     "continueWatchingPlay": "Пусни",
