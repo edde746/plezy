@@ -133,7 +133,8 @@ private struct WatchlistChooserHost: ViewModifier {
 }
 
 /// The sheet's rows in one group: each source's mark and name, then what picking it does
-/// (Add, Remove) and a check while the item is on that watchlist. The first row takes focus.
+/// (Add, Remove) and a check while the item is on that watchlist. The first row takes focus. On iOS the group is a step
+/// off the sheet (`Palette.sheetGroup`), as the system's lists in a sheet are; on the Mac a card, as the rating sheet's.
 private struct WatchlistChooserList: View {
     let options: [WatchlistSourceOption]
     let probe: String
@@ -174,7 +175,11 @@ private struct WatchlistChooserList: View {
                 .accessibilityIdentifier("\(probe).\(index)")
             }
         }
+        #if os(iOS)
+        .background(Palette.sheetGroup, in: RoundedRectangle(cornerRadius: RatingMetrics.groupRadius, style: .continuous))
+        #else
         .background(Palette.surfaceContainer, in: RoundedRectangle(cornerRadius: RatingMetrics.groupRadius, style: .continuous))
+        #endif
         .task { focus = 0 }
     }
 }

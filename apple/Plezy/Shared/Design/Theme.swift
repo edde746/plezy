@@ -249,6 +249,11 @@ enum Palette {
     @MainActor static var surfaceContainer: Color { colors.surfaceContainer }
     @MainActor static var surfaceContainerHigh: Color { colors.surfaceContainerHigh }
     @MainActor static var surfaceContainerHighest: Color { colors.surfaceContainerHighest }
+    /// A group of rows or a card on a sheet's own background: the label colour, faint, a step off the sheet as the
+    /// system's lists in an iOS sheet are, the sheet's material (Liquid Glass while it is partway up) showing through.
+    /// Not the hierarchical fills (`.quinary`): in the player's glass those are vibrant, lightening with the video under
+    /// them, and white text over them vanished.
+    static let sheetGroup = Color.primary.opacity(0.08)
     /// Apple TV's primary button at rest (`ThemeColors.primaryRest`).
     @MainActor static var primaryRest: Color { colors.primaryRest }
     /// A tonal badge on a focused tvOS surface: a mid grey under the dark text.
