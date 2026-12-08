@@ -28,6 +28,28 @@ final class PlayerSheetsTests: PlezyUITestCase {
         #endif
     }
 
+    /// While the server transcodes (the lowest quality), the subtitle menu lists the server's subtitles, and a pick of
+    /// one reopens the video with it: the subtitle button then shows it. `PLEZY_PLAY` an item with a Spanish subtitle
+    /// among several (Codec Many Tracks).
+    func testTranscodeListsTheServersSubtitles() throws {
+        #if os(tvOS)
+        throw XCTSkip("the iPhone, iPad and Mac menus")
+        #else
+        try openPlayer(settings: ["default_quality_preset=p240_320"])
+        let listed = Int(state("sourceSubtitles")) ?? 0
+        if listed < 3 { fail("the transcode's subtitle menu lists \(listed) of the server's subtitles (Off counted): \(stateReading)") }
+        activate("player.subtitles")
+        shotOfMenu("transcode subtitles")
+        pick(entry("Spanish", "the transcode's subtitle menu lists the server's Spanish subtitle"))
+        let shown = { (self.element("player.subtitles").value as? String) ?? "" }
+        if !waitUntil(60, every: 2, { self.raiseControls(); return shown().hasPrefix("Spanish") }) {
+            fail("the subtitle button shows '\(shown())' after picking Spanish")
+        }
+        activate("player.subtitles")
+        shotOfMenu("transcode subtitles after the pick")
+        #endif
+    }
+
     /// The audio menu holds the audio settings after its tracks and sync (Normalize loudness, Audio channels, whose page
     /// offers the channel limits) and the options menu none of them. Apple TV: Menu on Audio channels' page goes back to
     /// its row in the audio card.
