@@ -1,7 +1,6 @@
 package com.edde746.plezy.ui.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -131,9 +130,12 @@ internal fun ServerTasksPanel(
                     Text(T.serverTasks.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                 }
                 HorizontalDivider(thickness = 1.dp, color = PlezyColors.Hairline)
-                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) { ServerTasksBody(state, onCancel) }
-                state.message?.let {
-                    TimedToast(it, "home.serverTasks.message", onMessageShown, Modifier.align(Alignment.CenterHorizontally).padding(8.dp), isError = true)
+                // A refused cancel's message lies over the list's foot, so the panel keeps its size.
+                Box {
+                    Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) { ServerTasksBody(state, onCancel) }
+                    state.message?.let {
+                        TimedToast(it, "home.serverTasks.message", onMessageShown, Modifier.align(Alignment.BottomCenter).padding(8.dp), isError = true)
+                    }
                 }
             }
         }
@@ -181,22 +183,15 @@ private fun ServerTasksBody(state: ServerTasksUiState, onCancel: (String, String
                         }
                         if (task.cancellable) {
                             val isFirst = firstCancellable == (group.serverId to task.uuid)
-                            val probe = Modifier.layoutProbe("home.serverTasks.cancel.${task.uuid}").then(if (isFirst) Modifier.focusRequester(first) else Modifier)
-                            if (task.uuid in state.cancelling) {
-                                // In the button's place and size, so nothing moves.
-                                Box(probe.size(32.dp).focusable().semantics { contentDescription = T.common.cancel }, contentAlignment = Alignment.Center) {
-                                    LoadingIndicator(Modifier.size(20.dp))
-                                }
-                            } else {
-                                PlezyIconButton(
-                                    PlezyIcons.Close,
-                                    T.common.cancel,
-                                    { onCancel(group.serverId, task.uuid) },
-                                    probe,
-                                    style = IconButtonStyle.PLAIN,
-                                    size = 32.dp,
-                                )
-                            }
+                            PlezyIconButton(
+                                PlezyIcons.Close,
+                                T.common.cancel,
+                                { onCancel(group.serverId, task.uuid) },
+                                Modifier.layoutProbe("home.serverTasks.cancel.${task.uuid}").then(if (isFirst) Modifier.focusRequester(first) else Modifier),
+                                style = IconButtonStyle.PLAIN,
+                                size = 32.dp,
+                                busy = task.uuid in state.cancelling,
+                            )
                         }
                     }
                 }

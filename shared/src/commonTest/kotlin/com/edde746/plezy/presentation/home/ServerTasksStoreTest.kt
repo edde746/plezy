@@ -107,7 +107,7 @@ class ServerTasksStoreTest {
     }
 
     @Test
-    fun `cancelling a task cancels it on its server then loads the panel again`() = runTest {
+    fun `cancelling a task cancels it on its server then loads the panel again keeping the tasks meanwhile`() = runTest {
         val servers = FakeTaskServers()
         servers.tasks[ServerId("alpha")] = mutableListOf(task("a"), task("b", cancellable = false))
         val store = store(servers)
@@ -117,7 +117,8 @@ class ServerTasksStoreTest {
         store.cancel("alpha", "a")
         advanceTimeBy(101)
         assertEquals(listOf("a"), servers.cancelled)
-        assertEquals(ServerTasksLoad.LOADING, store.state.value.load)
+        assertEquals(ServerTasksLoad.CONTENT, store.state.value.load)
+        assertEquals(listOf("a", "b"), store.state.value.groups.single().tasks.map { it.uuid })
         assertEquals(2, servers.fetches)
         advanceTimeBy(latency)
         assertEquals(listOf("b"), store.state.value.groups.single().tasks.map { it.uuid })

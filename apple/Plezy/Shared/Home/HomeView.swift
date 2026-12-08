@@ -63,6 +63,9 @@ struct HomeView: View {
                 }
                 #endif
                 .toast(state.message, id: "home.message", isError: true) { store.messageShown() }
+                // A refused Server Tasks cancel: at Home's foot, beside the panel (a popover, Apple TV's side panel),
+                // which keeps its size.
+                .toast(app.serverTasks.state.message, id: "home.serverTasks.message", isError: true) { app.session.serverTasks.messageShown() }
                 .copyPicker(app: app)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("home.screen")

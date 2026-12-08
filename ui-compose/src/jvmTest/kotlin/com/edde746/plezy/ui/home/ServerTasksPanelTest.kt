@@ -45,12 +45,15 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalTestApi::class)
 class ServerTasksPanelTest {
     private val bounds = HashMap<String, Rect>()
+    private var focused: String? = null
     private val probe = object : LayoutProbe {
         override fun place(name: String, bounds: Rect?) {
             if (bounds != null) this@ServerTasksPanelTest.bounds[name] = bounds else this@ServerTasksPanelTest.bounds.remove(name)
         }
 
-        override fun focus(name: String, focused: Boolean) = Unit
+        override fun focus(name: String, focused: Boolean) {
+            if (focused) this@ServerTasksPanelTest.focused = name else if (this@ServerTasksPanelTest.focused == name) this@ServerTasksPanelTest.focused = null
+        }
     }
 
     private var state by mutableStateOf(ServerTasksUiState(shown = true, open = true))
@@ -113,18 +116,19 @@ class ServerTasksPanelTest {
     }
 
     @Test
-    fun aTaskBeingCancelledShowsBusyInTheButtonsPlaceAndAFailureSaysSo() = panel {
+    fun aTaskBeingCancelledKeepsItsFocusedButtonBusyAndAFailureSaysSoWithoutResizingThePanel() = panel {
         state = tasks
         waitForIdle()
         val before = bounds.getValue("home.serverTasks.cancel.bif")
+        val panel = bounds.getValue("home.serverTasks.panel")
         state = tasks.copy(cancelling = setOf("bif"))
         waitForIdle()
         assertEquals(before, bounds.getValue("home.serverTasks.cancel.bif"))
-        onNodeWithContentDescription(T.common.cancel).performClick()
-        assertEquals(emptyList(), cancelled)
+        assertEquals("home.serverTasks.cancel.bif", focused)
         state = tasks.copy(message = T.serverTasks.cancelFailed)
         waitForIdle()
         onNodeWithText(T.serverTasks.cancelFailed).assertExists()
+        assertEquals(panel, bounds.getValue("home.serverTasks.panel"))
     }
 
     @Test

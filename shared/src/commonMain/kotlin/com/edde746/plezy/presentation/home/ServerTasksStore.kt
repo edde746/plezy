@@ -83,8 +83,8 @@ data class ServerTasksUiState(
  * Home's Server Tasks: opening the panel loads every server's tasks at once, then again [POLL_MILLIS] after each answer,
  * silently (a failed poll keeps what shows and polls on), while the panel stays open; one load at a time, a newer one
  * (a cancel's refresh) replacing the one under way. Closing stops it, the request in flight too. A failed first load
- * says so and stops. Cancelling a task loads the panel again once the server took it. [formFactor] hides the button
- * on phones and tablets (Force TV mode shows it).
+ * says so and stops. Cancelling a task loads the panel again once the server took it, silently, the tasks showing
+ * meanwhile. [formFactor] hides the button on phones and tablets (Force TV mode shows it).
  */
 class ServerTasksStore(
     private val source: ServerTaskServers,
@@ -142,7 +142,7 @@ class ServerTasksStore(
                 mutableState.update { it.copy(cancelling = it.cancelling - uuid) }
             }
             if (failed) mutableState.update { it.copy(message = T.serverTasks.cancelFailed) }
-            else if (mutableState.value.open) refresh()
+            else if (mutableState.value.open) refresh(silently = true)
         }
     }
 
@@ -159,13 +159,16 @@ class ServerTasksStore(
         refresh()
     }
 
-    /** Loads now (showing Loading…), then polls until the panel closes or a newer load replaces this one. */
-    private fun refresh() {
+    /**
+     * Loads now (showing Loading…, unless [silently]: then what shows stays until the answer, as a poll), then polls
+     * until the panel closes or a newer load replaces this one.
+     */
+    private fun refresh(silently: Boolean = false) {
         stopLoad()
         val mine = generation
-        mutableState.update { it.copy(load = ServerTasksLoad.LOADING, groups = emptyList()) }
+        if (!silently) mutableState.update { it.copy(load = ServerTasksLoad.LOADING, groups = emptyList()) }
         load = scope.launch {
-            var silent = false
+            var silent = silently
             while (true) {
                 val groups = try {
                     fetch()

@@ -218,7 +218,7 @@ struct ServerTasksButton: View {
         let store = app.session.serverTasks
         let open = Binding(get: { app.serverTasks.state.open }, set: { if !$0 { store.close() } })
         let panel = {
-            ServerTasksPanel(state: app.serverTasks.state, onCancel: { server, uuid in store.cancel(serverId: server, uuid: uuid) }, onMessageShown: store.messageShown)
+            ServerTasksPanel(state: app.serverTasks.state) { server, uuid in store.cancel(serverId: server, uuid: uuid) }
         }
         Group {
             if state.shown {
@@ -237,12 +237,11 @@ struct ServerTasksButton: View {
 
 /// The Server Tasks: the title over Loading…, Failed to load tasks, No tasks running, or each server's tasks under its
 /// name and their count: a task's title, subtitle and progress, and ✕ where it can be cancelled (a spinner while the cancel
-/// is under way); a failed cancel says so in a toast at its foot. In a popover 320 wide, scrolling past 360 tall.
-/// Identifiers `home.serverTasks.panel`, `home.serverTasks.cancel.<uuid>`, `home.serverTasks.message`.
+/// is under way; a refusal shows in Home's toast, `HomeView`). In a popover 320 wide, scrolling past 360 tall.
+/// Identifiers `home.serverTasks.panel`, `home.serverTasks.cancel.<uuid>`.
 private struct ServerTasksPanel: View {
     let state: ServerTasksUiState
     let onCancel: (String, String) -> Void
-    let onMessageShown: () -> Void
 
     @Environment(\.dimens) private var dimens
 
@@ -273,7 +272,6 @@ private struct ServerTasksPanel: View {
         #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.serverTasks.panel")
-        .toast(state.message, id: "home.serverTasks.message", isError: true, onShown: onMessageShown)
     }
 
     @ViewBuilder
@@ -359,7 +357,8 @@ private struct TaskRow: View {
                 Button(action: onCancel) {
                     Group {
                         if cancelling {
-                            ProgressView().controlSize(.small)
+                            // Gray: seen on the plain circle and on Apple TV's white focused one alike.
+                            ProgressView().controlSize(.small).tint(.gray)
                         } else {
                             Image(systemName: "xmark")
                                 .font(.system(size: 12 * unit, weight: .semibold))
@@ -373,6 +372,7 @@ private struct TaskRow: View {
                 // A round surface: on Apple TV white with a dark ✕ while focused.
                 .buttonStyle(SurfaceButtonStyle(fill: .clear, radius: 16 * unit))
                 .accessibilityLabel(T.shared.common.cancel)
+                .accessibilityValue(cancelling ? T.shared.common.loading : "")
                 .accessibilityIdentifier("home.serverTasks.cancel.\(task.uuid)")
             }
         }
