@@ -11,6 +11,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -33,6 +34,7 @@ class SyncRulesScreenTest {
     private val toggled = mutableListOf<Pair<String, Boolean>>()
     private val removed = mutableListOf<String>()
     private val edited = mutableListOf<String>()
+    private val unsyncedActions = mutableListOf<String>()
 
     private val showRule = SyncRuleRow("s:1", SyncRuleIcon.SHOW, "Maestro Show", "Keep 5 unwatched", "Maestro · Available", enabled = true, isListRule = false)
     private val listRule = SyncRuleRow("s:2", SyncRuleIcon.PLAYLIST, "Binge", "All items", "Maestro · Offline", enabled = false, isListRule = true)
@@ -79,11 +81,32 @@ class SyncRulesScreenTest {
         onNodeWithText(SyncRulesUiState().empty).assertExists()
     }
 
+    /** Watch changes the server kept refusing show even without rules, with Retry and Discard. */
+    @Test
+    fun showsUnsyncedWatchChangesWithRetryAndDiscard() = runComposeUiTest {
+        val state = SyncRulesUiState(unsyncedWatchChanges = 2)
+        screen(state)
+        onNodeWithText(state.empty).assertDoesNotExist()
+        onNodeWithText(state.unsyncedTitle).assertExists()
+        onNodeWithText(state.retryLabel).performClick()
+        onNodeWithText(state.discardLabel).performClick()
+        runOnIdle { assertEquals(listOf("retry", "discard"), unsyncedActions) }
+    }
+
     private fun ComposeUiTest.screen(state: SyncRulesUiState) = setContent {
         PlezyTheme {
             Box(Modifier.size(1200.dp, 744.dp).background(Color.Black)) {
                 AdaptiveLayout(FormFactor.DESKTOP, Modifier.arrowKeyFocus()) {
-                    SyncRulesContent(state, {}, { key, on -> toggled += key to on }, { edited += it }, { removed += it }, {})
+                    SyncRulesContent(
+                        state,
+                        {},
+                        { key, on -> toggled += key to on },
+                        { edited += it },
+                        { removed += it },
+                        {},
+                        { unsyncedActions += "retry" },
+                        { unsyncedActions += "discard" },
+                    )
                 }
             }
         }

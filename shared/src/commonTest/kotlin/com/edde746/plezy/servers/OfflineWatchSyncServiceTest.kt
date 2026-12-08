@@ -1,10 +1,13 @@
 package com.edde746.plezy.servers
 
 import com.edde746.plezy.backend.MediaBackend
+import com.edde746.plezy.backend.MediaServerHttpErrorType
+import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.strings.T
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -158,6 +161,101 @@ class OfflineWatchSyncServiceTest {
         assertEquals(OfflineWatchSyncService.MAX_SYNC_ATTEMPTS, retained.syncAttempts)
         assertEquals("server error", retained.lastError)
         assertTrue(client.watched.isEmpty())
+        assertEquals(1, svc.unsyncedCount.value, "the user sees it and can retry or discard it")
+    }
+
+    @Test
+    fun aTimeoutSpendsNoAttemptAndHoldsTheServersOtherActionsForTheNextPass() = runTest {
+        val svc = service()
+        svc.setActiveProfileId("p1")
+        val client = RecordingBackend("srv", BackendKind.PLEX)
+        var calls = 0
+        client.markWatchedHandler = {
+            calls++
+            throw MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_TIMEOUT, "timed out")
+        }
+        clients.register(client)
+        svc.queueMarkWatched(srv, "42")
+        svc.queueMarkWatched(srv, "43")
+
+        repeat(OfflineWatchSyncService.MAX_SYNC_ATTEMPTS + 1) { svc.syncPendingItems() }
+
+        assertEquals(0, queue.latest("srv:42")!!.syncAttempts)
+        assertEquals(0, queue.latest("srv:43")!!.syncAttempts)
+        assertEquals(OfflineWatchSyncService.MAX_SYNC_ATTEMPTS + 1, calls, "one request a pass while the server doesn't answer")
+        assertEquals(0, svc.unsyncedCount.value)
+    }
+
+    @Test
+    fun aWriteTheServerKeepsRefusingBecomesUnsyncedAfterItsAttempts() = runTest {
+        val svc = service()
+        svc.setActiveProfileId("p1")
+        val client = RecordingBackend("srv", BackendKind.PLEX)
+        client.markWatchedHandler = { throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "not found", statusCode = 404) }
+        clients.register(client)
+        svc.queueMarkWatched(srv, "42")
+
+        repeat(OfflineWatchSyncService.MAX_SYNC_ATTEMPTS - 1) { svc.syncPendingItems() }
+        assertEquals(0, svc.unsyncedCount.value)
+        svc.syncPendingItems()
+
+        assertEquals(1, svc.unsyncedCount.value)
+    }
+
+    @Test
+    fun retryReplaysUnsyncedActionsOnceAndSaysWhyOneStillFailed() = runTest {
+        val svc = service()
+        svc.setActiveProfileId("p1")
+        val client = RecordingBackend("srv", BackendKind.PLEX)
+        clients.register(client)
+        svc.queueMarkWatched(srv, "42")
+        useUpAttempts("srv:42")
+        client.markWatchedHandler = { throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "not found", statusCode = 404) }
+
+        assertEquals(T.errors.reasonNotFound, svc.retryUnsynced())
+        assertEquals(1, svc.unsyncedCount.value)
+
+        client.markWatchedHandler = { client.watched += it.id }
+        assertNull(svc.retryUnsynced())
+        assertEquals(listOf("42"), client.watched)
+        assertNull(queue.latest("srv:42"))
+        assertEquals(0, svc.unsyncedCount.value)
+    }
+
+    @Test
+    fun retryWhileTheServerIsAwaySaysItCouldNotBeReached() = runTest {
+        val svc = service()
+        svc.setActiveProfileId("p1")
+        svc.queueMarkWatched(srv, "42")
+        useUpAttempts("srv:42")
+
+        assertEquals(T.errors.reasonUnreachable, svc.retryUnsynced())
+        assertEquals(1, svc.unsyncedCount.value)
+    }
+
+    @Test
+    fun discardDropsOnlyUnsyncedActionsAndLetsTheServersStateShowAgain() = runTest {
+        val svc = service()
+        svc.setActiveProfileId("p1")
+        val promotions = mutableListOf<WatchPatchPromotion>()
+        backgroundScope.launch { notifier.promotions.collect { promotions += it } }
+        runCurrent()
+        val unsynced = svc.queueMarkWatched(srv, "42")
+        useUpAttempts("srv:42")
+        svc.queueMarkWatched(srv, "43")
+
+        svc.discardUnsynced()
+        runCurrent()
+
+        assertNull(queue.latest("srv:42"))
+        assertEquals(0, queue.latest("srv:43")!!.syncAttempts)
+        assertEquals(listOf(WatchPatchPromotion(WatchPatchId.offlineAction("p1", unsynced.rowId, unsynced.revision))), promotions)
+        assertEquals(0, svc.unsyncedCount.value)
+    }
+
+    private suspend fun useUpAttempts(globalKey: String) = repeat(OfflineWatchSyncService.MAX_SYNC_ATTEMPTS) {
+        val action = queue.latest(globalKey)!!
+        queue.recordFailedAttemptIfUnchanged(action.rowId, action.updatedAt, "refused")
     }
 
     @Test

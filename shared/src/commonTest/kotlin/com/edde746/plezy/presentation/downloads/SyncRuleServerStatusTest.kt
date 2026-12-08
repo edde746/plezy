@@ -1,5 +1,7 @@
 package com.edde746.plezy.presentation.downloads
 
+import com.edde746.plezy.backend.MediaServerHttpErrorType
+import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.servers.MultiServerState
 import com.edde746.plezy.servers.NamedServer
@@ -46,5 +48,13 @@ class SyncRuleServerStatusTest {
         )
         assertEquals(T.downloads.syncRuleSignInRequired, syncRuleServerStatus(srv, state, offline = true))
         assertEquals(T.downloads.syncRuleAccessDenied, syncRuleServerStatus(other, state, offline = false))
+    }
+
+    @Test
+    fun aRuleThatFailedOnItsOnlineServerSaysWhy() {
+        val gone = MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "not found", statusCode = 404)
+        val online = MultiServerState(serverIds = listOf(srv), onlineServerIds = listOf(srv))
+        assertEquals(T.downloads.syncRuleFailed(reason = T.errors.reasonNotFound), syncRuleServerStatus(srv, online, offline = false, gone))
+        assertEquals(T.downloads.syncRuleOffline, syncRuleServerStatus(srv, MultiServerState(serverIds = listOf(srv)), offline = false, gone))
     }
 }

@@ -1201,7 +1201,8 @@
     "reasonNotFound": "the item is no longer on the server",
     "reasonServerError": "the server reported an error",
     "reasonCancelled": "the request was cancelled",
-    "reasonUnexpected": "an unexpected error occurred"
+    "reasonUnexpected": "an unexpected error occurred",
+    "reasonNotSaved": "the server did not save the change"
   },
   "libraries": {
     "title": "Libraries",
@@ -2003,6 +2004,21 @@
     "syncRuleNotAvailableForProfile": "Not available for current profile",
     "syncRuleUnknownServer": "Unknown server",
     "syncRuleListCreated": "Sync rule created",
+    "syncRuleFailed": "Last sync failed: ${reason}",
+    "unsyncedWatchChanges": {
+      "one": "${n} watch change didn't reach the server",
+      "other": "${n} watch changes didn't reach the server"
+    },
+    "unsyncedWatchChangesDescription": {
+      "one": "The server refused it several times. Retry, or discard it and keep the server's watch state.",
+      "other": "The server refused them several times. Retry, or discard them and keep the server's watch state."
+    },
+    "discardUnsyncedWatchChanges": "Discard",
+    "discardUnsyncedWatchChangesTitle": "Discard watch changes?",
+    "discardUnsyncedWatchChangesConfirm": "What you marked or watched here won't reach the server, and those items show the server's watch state again.",
+    "unsyncedWatchChangesSynced": "Watch changes synced",
+    "unsyncedWatchChangesFailed": "Couldn't sync watch changes: ${reason}",
+    "unsyncedWatchChangesDiscarded": "Watch changes discarded",
     "backgroundWarning": {
       "bannerBlocked": "Downloads will stop when you leave the app",
       "bannerDegraded": "Background downloads may be limited",

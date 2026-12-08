@@ -19,6 +19,10 @@ import com.edde746.plezy.servers.Connectivity
 import com.edde746.plezy.servers.OfflineWatchActionType
 import com.edde746.plezy.servers.OfflineWatchQueue
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -66,6 +70,14 @@ class SyncRuleExecutor(
     /** Per profile: one profile's background pass must not use up another profile's cooldown after a switch. */
     private val lastFullRunAtByProfile = mutableMapOf<String, Long>()
 
+    private val _failures = MutableStateFlow<Map<String, Exception>>(emptyMap())
+
+    /**
+     * Why each rule's last run failed, by the rule's global key: a run that reached the rule's server and failed. The
+     * rule's next run that gets through clears it.
+     */
+    val failures: StateFlow<Map<String, Exception>> = _failures.asStateFlow()
+
     val isExecuting: Boolean get() = executing.isLocked
 
     /**
@@ -108,6 +120,7 @@ class SyncRuleExecutor(
                     throw e
                 } catch (e: Exception) {
                     Log.w(TAG, e) { "Failed to execute sync rule ${rule.globalKey}" }
+                    _failures.update { it + (rule.globalKey to e) }
                 }
             }
             lastFullRunAtByProfile[profileId] = clock()
@@ -139,6 +152,7 @@ class SyncRuleExecutor(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, e) { "Failed to execute single sync rule $globalKey" }
+            _failures.update { it + (globalKey to e) }
             null
         } finally {
             executing.unlock()
@@ -199,12 +213,14 @@ class SyncRuleExecutor(
             }
         }
         val scope = client.cacheServerId.takeUnless { it == serverId.value || it.isEmpty() }
-        return when (rule.target) {
+        val result = when (rule.target) {
             SyncRuleTarget.SHOW, SyncRuleTarget.SEASON ->
                 executeEpisodeRule(rule, client, scope, downloads, resolved, associateDownload, queueSingleDownload)
             SyncRuleTarget.COLLECTION, SyncRuleTarget.PLAYLIST ->
                 executeListRule(rule, client, scope, downloads, resolved, associateDownload, queueSingleDownload)
         }
+        _failures.update { it - rule.globalKey }
+        return result
     }
 
     /** Keeps the rule's episode count of unwatched episodes queued (0 = all). */
@@ -273,14 +289,7 @@ class SyncRuleExecutor(
         queueSingleDownload: QueueSyncRuleDownload,
     ): SyncRuleResult? {
         val serverId = ServerId(rule.serverId)
-        val membership = try {
-            resolveListRuleItems(rule, client, metadata)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, e) { "Sync rule ${rule.globalKey}: failed to fetch list items" }
-            return null
-        }
+        val membership = resolveListRuleItems(rule, client, metadata)
         for (item in membership) {
             val key = buildGlobalKey(serverId, item.id)
             if (isActiveDownload(downloads[key])) associateDownload(rule, key)

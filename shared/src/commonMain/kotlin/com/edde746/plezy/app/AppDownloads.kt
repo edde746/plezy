@@ -244,6 +244,8 @@ class AppDownloads internal constructor(
     fun syncRulesStore(parentScope: CoroutineScope): SyncRulesStore = SyncRulesStore(
         controller = controller,
         actions = actions,
+        dialogs = dialogs,
+        watchSync = servers.offlineWatchSync,
         servers = servers.store.state,
         offline = servers.offlineMode.isOffline,
         activeServerName = { servers.manager.client(it)?.serverName },

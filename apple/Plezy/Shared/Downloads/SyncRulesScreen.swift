@@ -4,15 +4,16 @@ import PlezyKit
 
 /// Sync rules, a settings page pushed from Downloads under its title and Back, over the session's `SyncRulesStore`: the
 /// profile's rules as one group of rows, each its symbol (a show or season, a collection, a playlist), title, what it
-/// keeps ("Keep 5 unwatched", "All items") and its server with that server's state, muted; beside it its enabled switch
-/// and Remove, a plain icon button. A press edits the rule (a show's or season's episode count, a list's filter). The
-/// same actions are in the row's context menu (a long press, a right click) and on iPhone and iPad its swipes: Pause or
-/// Resume from the leading edge, Remove from the trailing edge. Removing asks first. No rules: "No sync rules" under the
-/// sync symbol. Feedback shows as a toast.
+/// keeps ("Keep 5 unwatched", "All items") and its server with that server's state or the rule's last failure, muted;
+/// beside it its enabled switch and Remove, a plain icon button. A press edits the rule (a show's or season's episode
+/// count, a list's filter). The same actions are in the row's context menu (a long press, a right click) and on iPhone
+/// and iPad its swipes: Pause or Resume from the leading edge, Remove from the trailing edge. Removing asks first. Below
+/// the rules, while the server keeps refusing some watch changes, a group saying so with Retry and Discard (asking
+/// first). Neither: "No sync rules" under the sync symbol. Feedback shows as a toast.
 ///
 /// Accessibility identifiers: `syncRules.screen`, `syncRules.row.<key>`, `syncRules.row.<key>.enabled`,
 /// `syncRules.row.<key>.remove`, the menu's `syncRules.row.<key>.menu.<edit|enabled|remove>`, `syncRules.empty`,
-/// `syncRules.message`.
+/// `syncRules.unsynced`, `syncRules.unsynced.retry`, `syncRules.unsynced.discard`, `syncRules.message`.
 struct SyncRulesScreen: View {
     @State private var store: SyncRulesStore?
     @State private var observer: StoreObserver<SyncRulesUiState>?
@@ -27,16 +28,21 @@ struct SyncRulesScreen: View {
         if let store, let observer {
             let state = observer.state
             Group {
-                if state.rules.isEmpty {
+                if state.rules.isEmpty && state.unsyncedWatchChanges == 0 {
                     EmptyStateView(message: state.empty, systemImage: "arrow.triangle.2.circlepath")
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("syncRules.empty")
                 } else {
                     Form {
-                        Section {
-                            ForEach(state.rules, id: \.globalKey) { rule in
-                                SyncRuleRowView(rule: rule, removeLabel: state.removeLabel, store: store)
+                        if !state.rules.isEmpty {
+                            Section {
+                                ForEach(state.rules, id: \.globalKey) { rule in
+                                    SyncRuleRowView(rule: rule, removeLabel: state.removeLabel, store: store)
+                                }
                             }
+                        }
+                        if state.unsyncedWatchChanges > 0 {
+                            UnsyncedWatchChangesSection(state: state, store: store)
                         }
                     }
                     .settingsForm()
@@ -48,6 +54,34 @@ struct SyncRulesScreen: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("syncRules.screen")
             .task { await observer.observe() }
+        }
+    }
+}
+
+/// The watch changes the server kept refusing: what happened, then Retry and Discard.
+private struct UnsyncedWatchChangesSection: View {
+    let state: SyncRulesUiState
+    let store: SyncRulesStore
+
+    var body: some View {
+        Section {
+            HStack(spacing: 12) {
+                Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
+                    .foregroundStyle(Palette.error)
+                    .frame(width: 28)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(state.unsyncedTitle).foregroundStyle(Palette.onBackground)
+                    Text(state.unsyncedDescription).font(.footnote).mutedForeground()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("syncRules.unsynced")
+            Button { store.retryUnsynced() } label: { Label(state.retryLabel, systemImage: "arrow.clockwise") }
+                .accessibilityIdentifier("syncRules.unsynced.retry")
+            Button(role: .destructive) { store.discardUnsynced() } label: { Label(state.discardLabel, systemImage: "trash") }
+                .accessibilityIdentifier("syncRules.unsynced.discard")
         }
     }
 }

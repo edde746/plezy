@@ -1659,6 +1659,9 @@ class DownloadsController internal constructor(
 
     val syncRulesSupported: Boolean get() = manager.downloadsSupported
 
+    /** Why each rule's last run failed, by its global key ([SyncRuleExecutor.failures]). */
+    val syncRuleFailures: StateFlow<Map<String, Exception>> get() = syncRuleExecutor.failures
+
     /** The rule key of an item for [profileId] (default: the active one); unscoped without a profile. */
     fun syncRuleKeyFor(serverId: ServerId, ratingKey: String, profileId: String? = null): String =
         syncRuleKey(profileId ?: activeProfileId.orEmpty(), serverId, ratingKey)
