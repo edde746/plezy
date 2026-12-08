@@ -105,6 +105,28 @@ class SubtitleFontPageTest {
     }
 
     @Test
+    fun aSecondConfirmOrAPressOnTheDeletedFontDoesNothing() = runTest {
+        val (fixture, page) = fontPage(fonts())
+        page.store.imported(TestFonts.font("Inter"))
+        runCurrent()
+        page.store.remove(Font.IMPORTED + "Inter")
+        val ask = page.events.last() as SettingsEvent.Confirm
+        page.store.confirm(ask.id)
+        runCurrent()
+        val events = page.events.size
+
+        page.store.confirm(ask.id)
+        page.store.activate(Font.IMPORTED + "Inter")
+        page.store.remove(Font.IMPORTED + "Inter")
+        runCurrent()
+
+        assertEquals(events, page.events.size)
+        assertFalse(page.has(Font.IMPORTED + "Inter"))
+        assertNull(fixture.data.deviceSettings.value(AppSettings.subtitleFont))
+        fixture.checkFailures()
+    }
+
+    @Test
     fun deletingAnotherFontKeepsTheChoice() = runTest {
         val (fixture, page) = fontPage(fonts())
         page.store.imported(TestFonts.font("Inter"))

@@ -77,7 +77,8 @@ data class RatingSheetUiState(
  * the item keeps its row and says so. The trackers' scores load at once, in parallel, after the item's ids resolve.
  *
  * A change ([change], [step]) saves after [AUTO_SAVE_DELAY] without another; [submit] saves now. A score of 0 removes
- * the rating. Saves still pending when the sheet closes ([release]) go out in [appScope], their failures only logged.
+ * the rating. Saves still pending when the sheet closes ([release]) go out in [appScope]; one that fails says "Couldn't
+ * update rating" over the app ([notifyError]), and the item's screens keep the rating they had.
  * [onServerRatingChanged] (0–10, 0 for none) and [onServerFavoriteChanged] tell the item's screens to refresh it.
  * Main thread only.
  */
@@ -86,6 +87,7 @@ class RatingSheetStore internal constructor(
     private val item: MediaItem,
     private val backend: MediaBackend?,
     private val appScope: CoroutineScope,
+    private val notifyError: (String) -> Unit,
     private val onServerRatingChanged: (Double) -> Unit,
     private val onServerFavoriteChanged: (Boolean) -> Unit,
 ) {
@@ -138,7 +140,7 @@ class RatingSheetStore internal constructor(
         mutableState.value = mutableState.value.copy(message = null)
     }
 
-    /** The sheet closed: changes still waiting to save are saved anyway, without anyone watching. */
+    /** The sheet closed: changes still waiting to save are saved anyway; a failure is told over the app. */
     fun release() {
         val pending = autoSaves.keys.toList()
         autoSaves.values.forEach { it.cancel() }
@@ -158,8 +160,11 @@ class RatingSheetStore internal constructor(
                     }
                 } catch (e: CancellationException) {
                     throw e
+                } catch (e: TrackerException.Unsupported) {
+                    Log.d(TAG) { "rating not available after the sheet closed: ${e.message}" }
                 } catch (e: Exception) {
                     Log.w(TAG, e) { "rating not saved after the sheet closed" }
+                    notifyError(T.errors.failedToRate)
                 }
             }
         }
@@ -344,7 +349,7 @@ class RatingSheetStore internal constructor(
         /**
          * Opens the sheet for [item] of [backend] (`null`: its server is offline, so no server row and no tracker
          * ids), with the profile's connected trackers as they are now. [appScope] must outlive the sheet: pending
-         * saves go out there when it closes.
+         * saves go out there when it closes, and [notifyError] tells the app when one of them fails.
          */
         suspend fun open(
             userRatings: UserRatings,
@@ -352,6 +357,7 @@ class RatingSheetStore internal constructor(
             item: MediaItem,
             backend: MediaBackend?,
             appScope: CoroutineScope,
+            notifyError: (String) -> Unit,
             onServerRatingChanged: (Double) -> Unit = {},
             onServerFavoriteChanged: (Boolean) -> Unit = {},
         ): RatingSheetStore = RatingSheetStore(
@@ -359,6 +365,7 @@ class RatingSheetStore internal constructor(
             item = item,
             backend = backend,
             appScope = appScope,
+            notifyError = notifyError,
             onServerRatingChanged = onServerRatingChanged,
             onServerFavoriteChanged = onServerFavoriteChanged,
         )

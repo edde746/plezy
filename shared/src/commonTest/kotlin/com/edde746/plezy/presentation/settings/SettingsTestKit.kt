@@ -102,6 +102,13 @@ internal class FakeSettingsSession : SettingsSession {
         onLocationReset()
         locationResets++
     }
+
+    /** The errors shown over the app, oldest first. */
+    val notices = mutableListOf<String>()
+
+    override fun notifyError(text: String) {
+        notices += text
+    }
 }
 
 /** External players on [platform]; detection answers from [probe]; launches succeed. */

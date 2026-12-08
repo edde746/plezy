@@ -137,6 +137,18 @@ class MpvConfigPageTest {
     }
 
     @Test
+    fun anEditThatFailsToStoreAsThePageClosesSaysSoOverTheApp() = runTest {
+        val mpv = mpv()
+        mpv.fixture.failWrites(key)
+        mpv.store.edit("video-sync=display-resample")
+        mpv.store.release()
+        runCurrent()
+
+        assertEquals("", mpv.stored())
+        assertEquals(listOf(T.settings.saveFailed), mpv.fixture.session.notices)
+    }
+
+    @Test
     fun savingAPresetStoresTheTextOnlyOnceItIsWritten() = runTest {
         val mpv = mpv()
         assertFalse(mpv.state.canSavePreset)
@@ -231,6 +243,22 @@ class MpvConfigPageTest {
         debounce()
         assertEquals(listOf(""), mpv.state.lines)
         assertEquals("", mpv.stored())
+    }
+
+    @Test
+    fun aSecondPressOnARowOrPresetAlreadyGoneChangesNothing() = runTest {
+        val mpv = mpv(tv, initial = "a\nb", presets = listOf(MpvPreset("quality", "profile=gpu-hq", "t")))
+        mpv.store.removeLine(1)
+        mpv.store.removeLine(1)
+        mpv.store.editLine(1, "c")
+        assertEquals(listOf("a"), mpv.state.lines)
+
+        mpv.store.deletePreset("quality")
+        runCurrent()
+        mpv.store.loadPreset("quality")
+        debounce()
+        assertEquals(listOf("a"), mpv.state.lines)
+        assertEquals("a", mpv.stored())
     }
 
     @Test

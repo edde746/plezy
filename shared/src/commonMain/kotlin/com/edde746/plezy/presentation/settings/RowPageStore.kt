@@ -21,8 +21,8 @@ import kotlinx.coroutines.launch
 /**
  * A settings page of rows ([SettingsPageStore]) bound to device settings: it observes each setting it shows, so every
  * row follows a change made anywhere (the player, an import, a reset), and rebuilds its groups ([build]) on each. The
- * rows are made with the [Rows] helpers, which register what each row's intent does; an intent for an id the page
- * doesn't show is a programming error.
+ * rows are made with the [Rows] helpers, which register what each row's intent does; an intent for an id or option the
+ * page no longer shows, or a confirmation already taken, does nothing (the UI acted on what was just replaced).
  *
  * A subclass calls [start] last in its constructor, with the settings it reads, and [follow]s any other input.
  */
@@ -128,32 +128,50 @@ internal abstract class RowPageStore(
         false
     }
 
-    override fun toggle(id: String, checked: Boolean) = handler(handlers.toggles, id)(checked)
+    override fun toggle(id: String, checked: Boolean) {
+        handler(handlers.toggles, id)?.invoke(checked)
+    }
 
-    override fun choose(id: String, optionId: String) = handler(handlers.choices, id)(optionId)
+    override fun choose(id: String, optionId: String) {
+        handler(handlers.choices, id)?.invoke(optionId)
+    }
 
-    override fun setNumber(id: String, text: String): String? = handler(handlers.numbers, id)(text)
+    override fun setNumber(id: String, text: String): String? = handler(handlers.numbers, id)?.invoke(text)
 
-    override fun checkNumber(id: String, text: String): String? = handler(handlers.numberChecks, id)(text)
+    override fun checkNumber(id: String, text: String): String? = handler(handlers.numberChecks, id)?.invoke(text)
 
-    override fun setSlider(id: String, value: Double) = handler(handlers.sliders, id)(value)
+    override fun setSlider(id: String, value: Double) {
+        handler(handlers.sliders, id)?.invoke(value)
+    }
 
-    override fun setChecked(id: String, checkedIds: List<String>) = handler(handlers.checklists, id)(checkedIds)
+    override fun setChecked(id: String, checkedIds: List<String>) {
+        handler(handlers.checklists, id)?.invoke(checkedIds)
+    }
 
-    override fun submitText(id: String, text: String): String? = handler(handlers.texts, id)(text)
+    override fun submitText(id: String, text: String): String? = handler(handlers.texts, id)?.invoke(text)
 
-    override fun checkText(id: String, text: String): String? = handler(handlers.textChecks, id)(text)
+    override fun checkText(id: String, text: String): String? = handler(handlers.textChecks, id)?.invoke(text)
 
-    override fun resetText(id: String): String? = handler(handlers.textResets, id)()
+    override fun resetText(id: String): String? = handler(handlers.textResets, id)?.invoke()
 
-    override fun setColor(id: String, hex: String) = handler(handlers.colors, id)(hex)
+    override fun setColor(id: String, hex: String) {
+        handler(handlers.colors, id)?.invoke(hex)
+    }
 
-    override fun activate(id: String) = handler(handlers.links, id)()
+    override fun activate(id: String) {
+        handler(handlers.links, id)?.invoke()
+    }
 
-    override fun remove(id: String) = handler(handlers.removes, id)()
+    override fun remove(id: String) {
+        handler(handlers.removes, id)?.invoke()
+    }
 
     override fun confirm(id: String) {
-        val action = confirms.remove(id) ?: throw IllegalArgumentException("Nothing awaits confirming $id")
+        val action = confirms.remove(id)
+        if (action == null) {
+            Log.d(TAG) { "nothing awaits confirming $id" }
+            return
+        }
         action()
     }
 
@@ -166,8 +184,11 @@ internal abstract class RowPageStore(
         mutableEvents.close()
     }
 
-    private fun <H> handler(map: Map<String, H>, id: String): H =
-        map[id] ?: throw IllegalArgumentException("${this::class.simpleName} has no such row: $id")
+    private fun <H> handler(map: Map<String, H>, id: String): H? {
+        val handler = map[id]
+        if (handler == null) Log.d(TAG) { "${this::class.simpleName} no longer shows $id" }
+        return handler
+    }
 
     protected class Handlers {
         val toggles = HashMap<String, (Boolean) -> Unit>()
@@ -219,8 +240,8 @@ internal abstract class RowPageStore(
             onChoose: (V) -> Unit,
         ): SettingChoiceRow {
             handlers.choices[id] = { optionId ->
-                val picked = options.firstOrNull { it.id == optionId } ?: throw IllegalArgumentException("$id has no option $optionId")
-                onChoose(picked.value)
+                val picked = options.firstOrNull { it.id == optionId }
+                if (picked == null) Log.d(TAG) { "$id no longer offers $optionId" } else onChoose(picked.value)
             }
             return SettingChoiceRow(
                 id,

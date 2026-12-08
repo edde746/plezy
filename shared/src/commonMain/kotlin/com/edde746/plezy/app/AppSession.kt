@@ -1229,6 +1229,7 @@ class AppSession(
                 val profileId = profiles.active.value?.id ?: return@RateMenuEntries
                 val store = RatingSheetStore.open(
                     graph.trackers.userRatings, profileId, item, backend, graph.scope,
+                    notifyError = { notify(it, isError = true) },
                     // The item's screens show the server's rating: they read it again.
                     onServerRatingChanged = { itemUpdated(item) },
                     onServerFavoriteChanged = { itemUpdated(item) },
@@ -1906,6 +1907,8 @@ class AppSession(
         override val castSenders: Flow<List<CastPeerInfo>> get() = cast.senders.peers.map { peers -> peers.map { it.device } }
 
         override suspend fun forgetCastSender(id: String) = cast.senders.forget(id)
+
+        override fun notifyError(text: String) = notify(text, isError = true)
     }
 
     /**

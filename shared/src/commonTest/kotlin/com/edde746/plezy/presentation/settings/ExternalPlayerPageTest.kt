@@ -61,8 +61,10 @@ class ExternalPlayerPageTest {
         assertTrue(external.state.custom.single().selected)
         assertFalse(external.state.players.any { it.selected })
 
-        assertFailsWith<IllegalArgumentException> { external.store.delete("vlc") }
-        assertFailsWith<IllegalArgumentException> { external.store.delete(KnownPlayers.SYSTEM_DEFAULT_ID) }
+        external.store.delete("vlc")
+        external.store.delete(KnownPlayers.SYSTEM_DEFAULT_ID)
+        runCurrent()
+        assertEquals(listOf(custom), external.stored(AppSettings.customExternalPlayers))
 
         external.store.delete("custom_1")
         runCurrent()
@@ -70,6 +72,11 @@ class ExternalPlayerPageTest {
         assertEquals(ExternalPlayerChoice.SYSTEM_DEFAULT, external.stored(AppSettings.selectedExternalPlayer))
         assertEquals(emptyList(), external.state.custom)
         assertTrue(external.state.players.first().selected)
+
+        // A second press on the row just deleted.
+        external.store.delete("custom_1")
+        runCurrent()
+        assertEquals(emptyList(), external.fixture.session.notices)
     }
 
     @Test
@@ -97,12 +104,27 @@ class ExternalPlayerPageTest {
         external.store.select("vlc")
         runCurrent()
         assertEquals(vlc, external.stored(AppSettings.selectedExternalPlayer))
-        assertFailsWith<IllegalArgumentException> { external.store.select("custom_missing") }
+        external.store.select("custom_missing")
+        runCurrent()
+        assertEquals(vlc, external.stored(AppSettings.selectedExternalPlayer))
 
         external.store.setEnabled(false)
         runCurrent()
         assertFalse(external.state.enabled)
         assertEquals(vlc, external.stored(AppSettings.selectedExternalPlayer))
+    }
+
+    @Test
+    fun aPickThatFailsToStoreKeepsTheChoiceAndSaysSo() = runTest {
+        val external = external { data.deviceSettings.set(AppSettings.useExternalPlayer, true) }
+        external.fixture.failWrites(AppSettings.selectedExternalPlayer.key)
+
+        external.store.select("vlc")
+        runCurrent()
+
+        assertEquals(ExternalPlayerChoice.SYSTEM_DEFAULT, external.stored(AppSettings.selectedExternalPlayer))
+        assertTrue(external.state.players.first().selected)
+        assertEquals(listOf(T.settings.saveFailed), external.fixture.session.notices)
     }
 
     @Test

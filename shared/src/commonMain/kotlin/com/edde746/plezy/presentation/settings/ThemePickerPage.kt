@@ -24,14 +24,16 @@ import kotlinx.coroutines.launch
 /**
  * Appearance → Theme: the free built-ins, then, where the Supporter perks are offered, the presets and
  * Custom. The radio follows what paints ([AppTheme.resolve]); a stored perk that is locked says it is still saved. A
- * pick applies at once. A locked perk asks for the Supporter sheet first and applies only if it unlocked the perks.
- * Custom is one row: it selects the custom theme (once one is saved) and opens its editor, which stores the theme on
- * Save.
+ * pick applies at once; one that fails to store keeps the theme before it and says "Could not save changes. Try
+ * again." over the app ([notifyError]). A locked perk asks for the Supporter sheet first and applies only if it
+ * unlocked the perks. Custom is one row: it selects the custom theme (once one is saved) and opens its editor, which
+ * stores the theme on Save.
  */
 class ThemePickerPage internal constructor(
     private val settings: DeviceSettingsRepository,
     private val perks: StateFlow<ThemePerks>,
     private val facts: StateFlow<SettingsFacts>,
+    private val notifyError: (String) -> Unit,
     parentScope: CoroutineScope,
 ) {
     private val scope = parentScope.childScope()
@@ -91,6 +93,7 @@ class ThemePickerPage internal constructor(
                 throw e
             } catch (e: Exception) {
                 Log.e("settings", e) { "storing the theme failed" }
+                notifyError(T.settings.saveFailed)
             }
         }
     }

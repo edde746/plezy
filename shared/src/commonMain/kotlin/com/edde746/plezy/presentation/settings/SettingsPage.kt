@@ -127,7 +127,8 @@ enum class ExternalTarget { PROFILES, ADD_CONNECTION, SUPPORTER, DONATE, SERVICE
 
 /**
  * A row page's store. Call everything on the main thread; [release] ends it. Intents name the row by
- * [SettingRow.id]; an id the page doesn't have is a programming error.
+ * [SettingRow.id]; one for a row, option or confirmation the page no longer has (a press on what was just replaced, a
+ * second press) does nothing.
  */
 interface SettingsPageStore {
     val state: StateFlow<SettingsPageUiState>

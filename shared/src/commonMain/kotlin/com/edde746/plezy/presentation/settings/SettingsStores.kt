@@ -146,6 +146,9 @@ internal interface SettingsSession {
 
     /** Forgets the sender [id]: it asks again before it casts here. */
     suspend fun forgetCastSender(id: String) = Unit
+
+    /** Shows [text] over the app as an error ([com.edde746.plezy.app.AppSession.notify]): a page's write that failed. */
+    fun notifyError(text: String)
 }
 
 /**
@@ -194,17 +197,17 @@ class SettingsStores internal constructor(
         else -> throw IllegalArgumentException("$id isn't a row page")
     }
 
-    fun themePicker(): ThemePickerPage = ThemePickerPage(graph.data.deviceSettings, session.perks, factsFlow, scope)
+    fun themePicker(): ThemePickerPage = ThemePickerPage(graph.data.deviceSettings, session.perks, factsFlow, session::notifyError, scope)
 
     /** The editor of the Custom theme; [systemDark] picks System's palette when it is what the editor starts from. */
     fun customThemeEditor(systemDark: Boolean = true): CustomThemeEditorPage =
         CustomThemeEditorPage(graph.data.deviceSettings, session.perks, factsFlow, systemDark, scope)
 
-    fun mpvConfig(): MpvConfigStore = MpvConfigPage(graph.data.deviceSettings, factsFlow.value, graph.clock, scope)
+    fun mpvConfig(): MpvConfigStore = MpvConfigPage(graph.data.deviceSettings, factsFlow.value, graph.clock, session::notifyError, scope)
 
     fun externalPlayer(): ExternalPlayerPage {
         val players = checkNotNull(externalPlayers) { "External players aren't supported here" }
-        return ExternalPlayerPage(graph.data.deviceSettings, players.platform, players::players, factsFlow.value, graph.clock, scope)
+        return ExternalPlayerPage(graph.data.deviceSettings, players.platform, players::players, factsFlow.value, graph.clock, session::notifyError, scope)
     }
 
     fun keyboardShortcuts(): KeyboardShortcutsPage = KeyboardShortcutsPage(graph.data.deviceSettings, factsFlow.value.macos, scope)
