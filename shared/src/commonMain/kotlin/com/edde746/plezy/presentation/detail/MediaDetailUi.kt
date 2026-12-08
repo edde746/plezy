@@ -36,9 +36,15 @@ data class MediaDetailUiState(
     val info: List<InfoRowUi>,
     /**
      * Everything the TV layout waits for has landed (the item with its download button, its extras and related hubs, its
-     * episodes): it reveals its actions and sections and focuses its first control.
+     * episodes): it reveals its sections below the action row.
      */
     val ready: Boolean,
+    /**
+     * The action row's buttons are all known (the item with its download button, a movie's or show's extras for the
+     * trailer, Play's target or a show's episodes): the TV layouts show the row then, whole, ahead of [ready], and focus
+     * Play where focus starts there.
+     */
+    val actionsReady: Boolean = false,
     /**
      * The item (with its on-deck episode and its download button) is still to come: the hero is the card's it was
      * opened from. The phone, tablet and desktop pages show only its artwork and title meanwhile, and bring in the facts,
@@ -63,7 +69,10 @@ data class MediaDetailUiState(
     val tracksLoading: Boolean = false,
     /** The download button; null when it doesn't show (offline, no downloads on the device). */
     val download: DownloadButtonSpec? = null,
-    /** A shuffle is loading: its loading dialog's title, with Cancel ([MediaDetailStore.cancelLaunch]). */
+    /**
+     * A shuffle, or a show's Play with no episode at hand, is loading: its loading dialog's title, with Cancel
+     * ([MediaDetailStore.cancelLaunch]).
+     */
     val launching: String? = null,
     /** Each season tab shows the season's poster above it (the setting; never on TV). */
     val seasonPosters: Boolean = false,
@@ -158,8 +167,6 @@ data class DetailActionsUi(
     val watched: Boolean = false,
     /** The mark-watched toggle shows (not for an item without a server). */
     val canMarkWatched: Boolean = false,
-    /** Plays nothing yet: the item or its episodes are still loading. */
-    val playEnabled: Boolean = false,
     /** The ⋮ menu shows (online only). */
     val more: Boolean = false,
 )

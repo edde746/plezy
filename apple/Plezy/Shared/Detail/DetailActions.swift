@@ -86,7 +86,6 @@ struct DetailActionRow: View {
         .menuStyle(.button)
         #endif
         .splitSegmentStyle()
-        .disabled(!actions.playEnabled)
         .accessibilityLabel(T.shared.mediaMenu.playVersion)
         .accessibilityValue(
             [actions.versions.indices.contains(Int(actions.version)) ? actions.versions[Int(actions.version)] : nil,
@@ -185,7 +184,6 @@ struct DetailActionRow: View {
                     .buttonBorderShape(.capsule)
             }
         }
-        .disabled(!actions.playEnabled)
         .accessibilityLabel(actions.resume ? T.shared.common.resume : T.shared.common.play)
         .accessibilityValue(actions.playLabel ?? "")
         .accessibilityIdentifier("detail.play")

@@ -649,7 +649,7 @@ class MediaDetailStoreTest {
         runCurrent()
         assertEquals(SectionLoad.CONTENT, store.state.value.load)
         assertEquals("From the card", store.state.value.hero?.title)
-        assertFalse(store.state.value.actions.playEnabled)
+        assertFalse(store.state.value.actionsReady)
         assertFalse(store.state.value.ready)
         assertTrue(store.state.value.itemLoading)
         assertTrue(store.state.value.tracksLoading)
@@ -657,7 +657,7 @@ class MediaDetailStoreTest {
         gate.complete(Unit)
         runCurrent()
         assertEquals("Fetched", store.state.value.hero?.title)
-        assertTrue(store.state.value.actions.playEnabled)
+        assertTrue(store.state.value.actionsReady)
         assertFalse(store.state.value.itemLoading)
         assertEquals(listOf<String?>("Fetched"), probed)
         assertEquals("English", store.state.value.tracks?.audio)
@@ -675,7 +675,7 @@ class MediaDetailStoreTest {
         backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE), null) }
         val store = store("m", seed = item("m", MediaKind.MOVIE))
         runCurrent()
-        assertTrue(store.state.value.actions.playEnabled)
+        assertFalse(store.state.value.actionsReady)
         assertTrue(store.state.value.itemLoading)
         assertFalse(store.state.value.ready)
         specs.emit(DownloadButtonSpec(DownloadButtonIcon.entries.first(), "Download"))
@@ -683,6 +683,99 @@ class MediaDetailStoreTest {
         assertEquals("Download", store.state.value.download?.tooltip)
         assertFalse(store.state.value.itemLoading)
         assertTrue(store.state.value.ready)
+        assertTrue(store.state.value.actionsReady)
+    }
+
+    @Test
+    fun `a movies action row is ready with its extras while its related titles still load`() = runTest {
+        backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE), null) }
+        val trailer = item("trailer", MediaKind.CLIP) { copy(raw = kotlinx.serialization.json.JsonObject(mapOf("ExtraType" to kotlinx.serialization.json.JsonPrimitive("Trailer")))) }
+        backend.extrasOf = { listOf(trailer) }
+        val related = CompletableDeferred<List<MediaHub>>()
+        backend.relatedOf = { related.await() }
+        val store = store("m", tv = true)
+        runCurrent()
+        assertTrue(store.state.value.actionsReady)
+        assertTrue(store.state.value.actions.trailer)
+        assertFalse(store.state.value.ready)
+        related.complete(listOf(MediaHub("similar", "More Like This", "mixed", listOf(item("other", MediaKind.MOVIE)))))
+        runCurrent()
+        assertTrue(store.state.value.ready)
+        assertEquals(listOf("similar"), store.state.value.related.map { it.id })
+    }
+
+    @Test
+    fun `a shows action row waits for its extras and for what Play plays but not for its episodes when the server names it`() = runTest {
+        val held = CompletableDeferred<Unit>()
+        scriptShow(hold = mapOf("s1" to held))
+        val extras = CompletableDeferred<List<MediaItem>>()
+        backend.extrasOf = { extras.await() }
+        val store = store("show", tv = true)
+        runCurrent()
+        assertFalse(store.state.value.actionsReady)
+        extras.complete(emptyList())
+        runCurrent()
+        // No on-deck episode from the server: Play's target comes from the episodes.
+        assertFalse(store.state.value.actionsReady)
+        held.complete(Unit)
+        runCurrent()
+        assertTrue(store.state.value.actionsReady)
+        assertEquals("S1 E1", store.state.value.actions.playLabel)
+
+        val again = CompletableDeferred<Unit>()
+        scriptShow(hold = mapOf("s1" to again))
+        backend.detail = { _, _ -> ItemWithOnDeck(show, episodes(s1, 3)[1]) }
+        val onDeck = store("show", tv = true)
+        runCurrent()
+        assertTrue(onDeck.state.value.actionsReady)
+        assertFalse(onDeck.state.value.ready)
+        assertEquals("S1 E2", onDeck.state.value.actions.playLabel)
+        again.complete(Unit)
+    }
+
+    @Test
+    fun `show play with no episode at hand shows its loading dialog at once and plays the first episode once fetched`() = runTest {
+        scriptShow(watched = 3)
+        val store = store("show")
+        runCurrent()
+        assertTrue(store.state.value.actionsReady)
+        val held = CompletableDeferred<Unit>()
+        val pages = backend.childrenPage
+        backend.childrenPage = { id, start, size ->
+            held.await()
+            pages(id, start, size)
+        }
+        store.play()
+        assertEquals(T.common.play, store.state.value.launching)
+        store.play()
+        runCurrent()
+        assertEquals(emptyList(), plays)
+        held.complete(Unit)
+        runCurrent()
+        assertNull(store.state.value.launching)
+        assertEquals(listOf("s1e1"), plays.map { (it as PlayRequest.Item).itemId })
+    }
+
+    @Test
+    fun `show play that finds no episode says so and cancel plays nothing`() = runTest {
+        scriptShow(watched = 3)
+        val store = store("show")
+        runCurrent()
+        backend.childrenPage = { _, _, _ -> LibraryPage(emptyList(), 0, 0) }
+        store.play()
+        runCurrent()
+        assertNull(store.state.value.launching)
+        assertEquals(T.messages.noEpisodesFound, store.state.value.message)
+
+        val held = CompletableDeferred<LibraryPage<MediaItem>>()
+        backend.childrenPage = { _, _, _ -> held.await() }
+        store.play()
+        assertEquals(T.common.play, store.state.value.launching)
+        store.cancelLaunch()
+        held.complete(LibraryPage(episodes(s1, 1), 1, 0))
+        runCurrent()
+        assertNull(store.state.value.launching)
+        assertEquals(emptyList(), plays)
     }
 
     @Test

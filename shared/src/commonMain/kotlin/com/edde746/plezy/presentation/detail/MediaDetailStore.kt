@@ -31,6 +31,7 @@ import com.edde746.plezy.model.normalizeSeasonEpisodes
 import com.edde746.plezy.model.preferredSeasonIndex
 import com.edde746.plezy.model.primaryTrailer
 import com.edde746.plezy.playback.queue.PlayQueueLaunch
+import com.edde746.plezy.playback.queue.PlayQueueResult
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.plex.PlexClient
 import com.edde746.plezy.plex.getLibrarySectionPrefs
@@ -222,6 +223,8 @@ class MediaDetailStore(
 
     private var extras: List<MediaItem> = emptyList()
     private var relatedHubs: List<MediaHub> = emptyList()
+    /** The extras are in (or never coming): the trailer button is known ([MediaDetailUiState.actionsReady]). */
+    private var extrasLoaded = false
     private var supplementsLoaded = false
     /** A show's first episode list has come in ([MediaDetailUiState.episodesPending]). */
     private var episodesArrived = false
@@ -334,7 +337,7 @@ class MediaDetailStore(
         val supplements = route.seed?.takeIf { it.kind == MediaKind.MOVIE || it.kind == MediaKind.SHOW }?.let { requestSupplements(client) }
         supplements?.let { requested ->
             scope.launch {
-                val related = requested.await().second
+                val related = requested.related.await()
                 if (supplementsLoaded) return@launch
                 relatedHubs = related.filter { it.items.isNotEmpty() }
                 render()
@@ -373,19 +376,19 @@ class MediaDetailStore(
         fullyLoaded = true
         followRatings(client, loaded)
         followDownload(loaded)
+        if (loaded.kind != MediaKind.SHOW) seasonsLoad = SectionLoad.CONTENT
         render()
-        when (loaded.kind) {
-            MediaKind.SHOW -> loadSeasons(client, loaded)
-            else -> seasonsLoad = SectionLoad.CONTENT
-        }
+        // The extras and related hubs load beside a show's seasons and episodes: the action row waits for the extras.
         if (failed && fetched == null) {
             supplements?.cancel()
             relatedHubs = emptyList()
+            extrasLoaded = true
             supplementsLoaded = true
             render()
         } else {
-            loadSupplements(client, loaded, supplements)
+            scope.launch { loadSupplements(client, loaded, supplements) }
         }
+        if (loaded.kind == MediaKind.SHOW) loadSeasons(client, loaded)
     }
 
     /** The navigation learns the library [loaded] belongs to (Plex names it; Jellyfin and Emby by its ancestors). */
@@ -421,6 +424,7 @@ class MediaDetailStore(
         item = loaded
         placeInLibrary(loaded)
         fullyLoaded = true
+        extrasLoaded = true
         supplementsLoaded = true
         when (loaded.kind) {
             MediaKind.SHOW -> {
@@ -613,26 +617,37 @@ class MediaDetailStore(
         }
     }
 
-    /** Asks for the item's extras and related hubs at once, each empty when its request fails. */
-    private fun requestSupplements(client: MediaBackend): Deferred<Pair<List<MediaItem>, List<MediaHub>>> =
-        scope.async(start = CoroutineStart.UNDISPATCHED) {
-            val extrasLeg = async(start = CoroutineStart.UNDISPATCHED) { bestEffort("extras") { client.fetchExtras(itemId) } }
-            val relatedLeg = async(start = CoroutineStart.UNDISPATCHED) { bestEffort("related") { client.fetchRelatedHubs(itemId) } }
-            extrasLeg.await().orEmpty() to relatedLeg.await().orEmpty()
+    /** The extras and the related hubs of the screen's item, asked for at once and each empty when its request fails. */
+    private class Supplements(val extras: Deferred<List<MediaItem>>, val related: Deferred<List<MediaHub>>) {
+        fun cancel() {
+            extras.cancel()
+            related.cancel()
         }
+    }
 
-    /** Shows [loaded]'s extras and related hubs ([requested]: already asked for), a movie's or a show's only. */
-    private suspend fun loadSupplements(client: MediaBackend, loaded: MediaItem, requested: Deferred<Pair<List<MediaItem>, List<MediaHub>>>?) {
+    private fun requestSupplements(client: MediaBackend) = Supplements(
+        scope.async(start = CoroutineStart.UNDISPATCHED) { bestEffort("extras") { client.fetchExtras(itemId) }.orEmpty() },
+        scope.async(start = CoroutineStart.UNDISPATCHED) { bestEffort("related") { client.fetchRelatedHubs(itemId) }.orEmpty() },
+    )
+
+    /**
+     * Shows [loaded]'s extras, then its related hubs ([requested]: already asked for), a movie's or a show's only: the
+     * action row (its trailer button) waits for the extras alone.
+     */
+    private suspend fun loadSupplements(client: MediaBackend, loaded: MediaItem, requested: Supplements?) {
         if (loaded.kind != MediaKind.MOVIE && loaded.kind != MediaKind.SHOW) {
             requested?.cancel()
             relatedHubs = emptyList()
+            extrasLoaded = true
             supplementsLoaded = true
             render()
             return
         }
-        val (found, related) = (requested ?: requestSupplements(client)).await()
-        extras = found.map { it.stamped(client, loaded) }
-        relatedHubs = related.filter { it.items.isNotEmpty() }
+        val supplements = requested ?: requestSupplements(client)
+        extras = supplements.extras.await().map { it.stamped(client, loaded) }
+        extrasLoaded = true
+        render()
+        relatedHubs = supplements.related.await().filter { it.items.isNotEmpty() }
         supplementsLoaded = true
         render()
     }
@@ -742,7 +757,11 @@ class MediaDetailStore(
         if (offline) return emit(T.mediaMenu.shuffleNotAvailableOffline)
         val launcher = deps.shuffle ?: return
         if (launching != null) return
-        val launch = launcher(deps.watchState.apply(owner))
+        follow(launcher(deps.watchState.apply(owner)))
+    }
+
+    /** Shows [launch]'s loading dialog until it ends, then its message. */
+    private fun follow(launch: PlayQueueLaunch) {
         launching = launch
         render()
         scope.launch {
@@ -804,25 +823,25 @@ class MediaDetailStore(
             deps.play(request(direct, fromStart, showPlay))
             return
         }
-        if (owner.kind != MediaKind.SHOW) return
-        // No episode loaded yet: the default season's first episode.
-        scope.launch {
-            val episode = try {
-                val season = defaultPlaybackSeason(seasons)
-                if (season == null) {
-                    if (flattened) fetchPage(client, null, 0).items.firstOrNull() else null.also { emit(T.messages.noSeasonsFound) }
-                } else {
-                    fetchFirstEpisodeForSeason(client, season.id, season.parentId ?: owner.id)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                emit(T.messages.errorLoading(error = localizedErrorReason(e)))
-                return@launch
-            } ?: return@launch emit(T.messages.noEpisodesFound)
-            deps.play(request(episode.stamped(client, owner), fromStart, showPlay))
-        }
+        if (owner.kind != MediaKind.SHOW || launching != null) return
+        // No episode at hand: the default season's first episode, under the loading dialog while it is fetched.
+        follow(
+            PlayQueueLaunch(T.common.play, scope) {
+                val known = if (seasonsLoad == SectionLoad.LOADING) client.fetchChildren(owner.id).filter { it.kind == MediaKind.SEASON } else seasons
+                val season = defaultPlaybackSeason(known)
+                val episode = when {
+                    season != null -> fetchFirstEpisodeForSeason(client, season.id, season.parentId ?: owner.id)
+                    flattened -> fetchPage(client, null, 0).items.firstOrNull()
+                    else -> return@PlayQueueLaunch nothingToPlay(T.messages.noSeasonsFound)
+                } ?: return@PlayQueueLaunch nothingToPlay(T.messages.noEpisodesFound)
+                finishLoading()
+                deps.play(request(episode.stamped(client, owner), fromStart, showPlay))
+                PlayQueueResult.Success
+            },
+        )
     }
+
+    private fun nothingToPlay(message: String) = PlayQueueResult.Error(NoSuchElementException(message), message)
 
     /** The item Play plays, when it is known without a request: on TV the focused episode first. */
     private fun playTarget(): MediaItem? {
@@ -1187,7 +1206,6 @@ class MediaDetailStore(
                 shuffle = hasEpisodes && deps.shuffle != null,
                 watched = shown.isWatched,
                 canMarkWatched = shown.serverId != null,
-                playEnabled = fullyLoaded,
                 more = !offline,
             ),
             seasons = tabs,
@@ -1213,6 +1231,8 @@ class MediaDetailStore(
             related = related(),
             info = infoRows(shown),
             ready = fullyLoaded && !downloadPending && supplementsLoaded && episodesSettled,
+            // Play's target known: a show without an on-deck episode from the server takes one from its episodes.
+            actionsReady = fullyLoaded && !downloadPending && extrasLoaded && (target != null || episodesSettled),
             itemLoading = !fullyLoaded || downloadPending,
             episodesPending = hasEpisodes && !episodesArrived,
             tracks = tracks,

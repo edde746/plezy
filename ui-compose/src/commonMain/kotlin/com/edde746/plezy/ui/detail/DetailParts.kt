@@ -223,7 +223,7 @@ internal fun RatingsRow(hero: DetailHeroUi, centred: Boolean, tv: Boolean = fals
 
 /**
  * Play: the primary pill, the play symbol and the store's label ("S1E4"), else Play or Resume; a long press plays from
- * the start where it resumes. Not pressable until the item's episodes have loaded. [LocalPlezyDimens]' `controlHeight`
+ * the start where it resumes. [LocalPlezyDimens]' `controlHeight`
  * tall (an [ActionRow][com.edde746.plezy.ui.components.ActionRow]'s height in one), in [shape] (the start of a split
  * capsule beside its chevron). Harness name `detail.play`.
  */
@@ -239,7 +239,6 @@ internal fun PlayButton(actions: DetailActionsUi, store: MediaDetailStore, modif
         shape = shape,
         color = PlezyColors.Primary,
         contentColor = PlezyColors.OnPrimary,
-        enabled = actions.playEnabled,
         contentAlignment = Alignment.Center,
         hitTarget = true,
     ) {
@@ -311,7 +310,6 @@ internal fun VersionsButton(actions: DetailActionsUi, store: MediaDetailStore, m
             shape = SplitEnd,
             color = PlezyColors.Primary,
             contentColor = PlezyColors.OnPrimary,
-            enabled = actions.playEnabled,
             contentAlignment = Alignment.Center,
             hitTarget = true,
         ) {

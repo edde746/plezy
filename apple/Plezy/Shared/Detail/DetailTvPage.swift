@@ -6,10 +6,11 @@ import PlezyKit
 /// episode's own title, the metadata line with the scores, three lines of the summary; then the action row and, under
 /// it at its leading edge, the track status it plays with); under them the rail: the season chips and the selected
 /// season's episodes, the cast, the extras and the related hubs. The information block shows as soon as the item does
-/// (the card's while the server's loads); the actions (their room kept meanwhile) and the rail come in whole once the
-/// page is `ready`, Play focused. While an episode card has focus the hero, Play and the track status follow that
-/// episode (`MediaDetailStore.focusEpisode`); focus the user moves anywhere else gives them back to the item, focus
-/// something over the page takes (a held Select's menu, a sheet) leaves them as they are. Selecting the information
+/// (the card's while the server's loads); the actions (their room kept meanwhile) come in whole once their buttons are
+/// known (`actionsReady`), Play focused, and the rail under them once the page is `ready`. While an episode card has
+/// focus the hero, Play and the track status follow that episode (`MediaDetailStore.focusEpisode`); focus the user
+/// moves anywhere else gives them back to the item, focus something over the page takes (a held Select's menu, a sheet)
+/// leaves them as they are. Selecting the information
 /// block opens the details sheet (`DetailInfoSheet`).
 struct DetailTvPage: View {
     let state: MediaDetailUiState
@@ -78,7 +79,7 @@ struct DetailTvPage: View {
         }
         .ignoresSafeArea()
         // Play is the page's first focus, the system's as the page comes on top (its push done) where Play can take it
-        // then, else given as Play comes in (the page ready, Play enabled), unless the user has moved focus meanwhile;
+        // then, else given as Play comes in (the action row shown), unless the user has moved focus meanwhile;
         // focus coming back from an overlay goes to what had it. The system gives either as soon as it can: during the
         // push, as it ends, also where it left focus on the hidden tab bar, which no focus state reaches (`resetFocus`).
         .defaultFocus($focus, returning ?? DetailActionRow.playKey)
@@ -86,7 +87,7 @@ struct DetailTvPage: View {
         .focusScope(page)
         #endif
         .onAppear { moves = FocusRestore.userMoves }
-        .onChange(of: playShown) { _, shown in
+        .onChange(of: state.actionsReady) { _, shown in
             guard shown, focus == nil || focus == Self.infoKey, FocusRestore.userMoves == moves else { return }
             focus = DetailActionRow.playKey
             askSystemFocus()
@@ -156,7 +157,7 @@ struct DetailTvPage: View {
             .accessibilityLabel(infoLabel)
             .accessibilityHint(T.shared.mediaMenu.viewDetails)
             .accessibilityIdentifier("detail.info")
-            // The actions keep their room until the page is ready, so the block above doesn't move as they come in.
+            // The actions keep their room until their buttons are known, so the block above doesn't move as they come in.
             VStack(alignment: .leading, spacing: 0) {
                 DetailActionRow(actions: state.actions, kind: state.kind, store: store, menu: menu, download: state.download, focus: $focus)
                     .padding(.top, 10 * scale)
@@ -166,9 +167,9 @@ struct DetailTvPage: View {
                         .padding(.top, 12 * scale)
                 }
             }
-            .opacity(state.ready ? 1 : 0)
-            .disabled(!state.ready)
-            .accessibilityHidden(!state.ready)
+            .opacity(state.actionsReady ? 1 : 0)
+            .disabled(!state.actionsReady)
+            .accessibilityHidden(!state.actionsReady)
         }
     }
 
@@ -226,9 +227,6 @@ struct DetailTvPage: View {
         resetFocus(in: page)
         #endif
     }
-
-    /// Play shows and takes focus: the page is ready and Play enabled.
-    private var playShown: Bool { state.ready && state.actions.playEnabled }
 
     /// The episode id of an episode card's focus key; nil for any other key.
     private static func episodeId(_ key: String) -> String? {

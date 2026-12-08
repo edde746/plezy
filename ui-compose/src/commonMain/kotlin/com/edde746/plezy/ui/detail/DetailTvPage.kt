@@ -99,10 +99,11 @@ import com.edde746.plezy.ui.theme.contentDirection
  * the hero back to the item. The page moves a section at a time: on the title block while it or the action row has
  * focus; else the focused section (the seasons for the seasons and the episodes) rests at the top under the title's
  * name ([SmallTitle]), the title block fading out and the backdrop dimming. The title block shows as soon as the item
- * does (the card's while the server's loads); the actions and the sections below are composed as their data lands but
- * shown whole only once the page is [MediaDetailUiState.ready] ([Held]), and focus starts on [tvFocusStart]. The page
- * opens at the stop that focus starts in: a show's on its episodes from its first frame (its title block never shows
- * only to scroll away), its sections coming in there.
+ * does (the card's while the server's loads); the action row and the sections below are composed as their data lands,
+ * the row shown whole once its buttons are known ([MediaDetailUiState.actionsReady]), the sections once the page is
+ * [MediaDetailUiState.ready] ([Held]), in the room they were laid out in under it; focus starts on [tvFocusStart]. The
+ * page opens at the stop that focus starts in: a show's on its episodes from its first frame (its title block never
+ * shows only to scroll away), its sections coming in there.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -135,7 +136,7 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
     // Focus doesn't scroll the page itself (the stops do); the rows inside its sections scroll as the platform's do.
     val platformScroll = LocalBringIntoViewSpec.current
     val section: @Composable (@Composable () -> Unit) -> Unit = { content -> CompositionLocalProvider(LocalBringIntoViewSpec provides platformScroll, content = content) }
-    // The rest shows whole once it has all landed (no button or section moves in after it), laid out meanwhile from the
+    // The sections show whole once they have all landed (no section moves in after it), laid out meanwhile from the
     // page's second frame on: the first, the title block's, waits for none of it.
     val held: @Composable (@Composable () -> Unit) -> Unit = { content -> section { Held(state.ready, content) } }
     var laidOut by remember { mutableStateOf(false) }
@@ -197,22 +198,25 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
                 }
                 if (!state.ready && !laidOut) return@LazyColumn
                 item(key = "actions") {
-                    held {
-                        Column(
-                            Modifier
-                                .padding(horizontal = side)
-                                .padding(top = 20.dp)
-                                .graphicsLayer { alpha = 1f - dim }
-                                .stopAt(HERO_STOP)
-                                .heroBack(intents),
-                        ) {
-                            TvActionRow(state, focus, intents)
-                            if (state.tracks != null || state.tracksLoading) {
-                                TrackStatus(
-                                    state.tracks,
-                                    TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.1.sp, lineHeight = 1.2.em, color = PlezyColors.TextMuted),
-                                    Modifier.padding(top = 12.dp).widthIn(max = TextColumnWidth),
-                                )
+                    // Shown as its buttons are known, ahead of the sections: nothing in the row comes in later.
+                    section {
+                        Held(tvActionsShown(state)) {
+                            Column(
+                                Modifier
+                                    .padding(horizontal = side)
+                                    .padding(top = 20.dp)
+                                    .graphicsLayer { alpha = 1f - dim }
+                                    .stopAt(HERO_STOP)
+                                    .heroBack(intents),
+                            ) {
+                                TvActionRow(state, focus, intents)
+                                if (state.tracks != null || state.tracksLoading) {
+                                    TrackStatus(
+                                        state.tracks,
+                                        TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.1.sp, lineHeight = 1.2.em, color = PlezyColors.TextMuted),
+                                        Modifier.padding(top = 12.dp).widthIn(max = TextColumnWidth),
+                                    )
+                                }
                             }
                         }
                     }
@@ -432,6 +436,13 @@ private fun TvEpisodeCard(episode: EpisodeRowUi, index: Int, focus: FocusMemory,
         )
     }
 }
+
+/**
+ * The TV page's action row shows (and focus starts): a movie's or an episode's as soon as its buttons are known
+ * ([MediaDetailUiState.actionsReady]); a show's, whose page opens on its episodes with the row faded out above them,
+ * with its sections ([MediaDetailUiState.ready]), so focus never lands on the row before the episodes it starts in.
+ */
+internal fun tvActionsShown(state: MediaDetailUiState): Boolean = if (state.episodes == null) state.actionsReady else state.ready
 
 /**
  * The key of the element the TV detail focuses first ([RestoreFocus]'s fallback): Play on a movie; on a show or season
