@@ -439,8 +439,17 @@ struct DetailEpisodeRow: View {
             .accessibilityLabel(T.shared.common.options)
             .accessibilityIdentifier("detail.episode.\(row.id).menu")
             #else
-            // The system's menu, its entries read as it shows (`SystemItemMenu`).
-            dots.modifier(SystemItemMenu(open: { store.openEpisodeMenu(row.id, in: menu) }, item: row, kind: .menu))
+            // The system's menu, its entries read as it shows (`SystemItemMenu`). A menu takes presses in its own frame
+            // alone, which a shape doesn't reach past: its ⋯ is padded 6 pt each side to 44 pt wide, a finger's touch target
+            // beside the row's Play, and the menu padded back by as much, so the row's text stays where it was (iPhone, iPad).
+            #if os(iOS)
+            let slop: CGFloat = 6
+            #else
+            let slop: CGFloat = 0
+            #endif
+            dots.padding(.horizontal, slop)
+                .modifier(SystemItemMenu(open: { store.openEpisodeMenu(row.id, in: menu) }, item: row, kind: .menu))
+                .padding(.horizontal, -slop)
                 .menuIndicator(.hidden)
                 .buttonStyle(.borderless)
                 .foregroundStyle(Palette.onSurfaceVariant)
