@@ -53,6 +53,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import com.edde746.plezy.plex.jsonResponse
@@ -677,6 +678,19 @@ class MediaDetailStoreTest {
         store.focusEpisode(null)
         assertEquals("s1e2", store.state.value.tracks?.audio)
         assertEquals(listOf("s1e2", "s1e3"), probed)
+    }
+
+    @Test
+    fun `a focus move keeps the episode rows shown`() = runTest {
+        scriptShow()
+        val store = store("show", tv = true)
+        runCurrent()
+        val rows = store.state.value.episodes!!.rows
+        store.focusEpisode("s1e3")
+        assertEquals("s1e3", store.state.value.hero!!.episodeTitle)
+        assertSame(rows, store.state.value.episodes!!.rows)
+        store.focusEpisode(null)
+        assertSame(rows, store.state.value.episodes!!.rows)
     }
 
     @Test

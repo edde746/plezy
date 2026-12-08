@@ -885,7 +885,7 @@ class MediaDetailStore(
         val id = episodeId?.takeIf { id -> allEpisodes().any { it.id == id } }
         if (id == focusedEpisodeId) return
         focusedEpisodeId = id
-        render()
+        render(sameRows = true)
     }
 
     // Downloads.
@@ -1298,7 +1298,8 @@ class MediaDetailStore(
         return relatedHubs.map { it.toHubUi(client, options) }
     }
 
-    private fun render() {
+    /** [sameRows]: only the focused episode changed, so the episode rows shown stay as they are. */
+    private fun render(sameRows: Boolean = false) {
         val raw = item
         if (raw == null) {
             mutableState.value = initialState().copy(
@@ -1324,7 +1325,7 @@ class MediaDetailStore(
         // Play's target known: a show without an on-deck episode from the server takes one from its episodes.
         if (fullyLoaded && !downloadPending && extrasLoaded && (target != null || episodesSettled)) actionsArrived = true
         scheduleTrackProbe(target)
-        val rows = episodes.map { episodeRow(it, options, onDeck?.id) }
+        val rows = mutableState.value.episodes?.rows?.takeIf { sameRows } ?: episodes.map { episodeRow(it, options, onDeck?.id) }
         val tabs = if (shown.kind == MediaKind.SHOW && !flattened) seasons.map { seasonTab(deps.watchState.apply(it), options) } else emptyList()
         val playable = shown.kind == MediaKind.MOVIE || shown.kind == MediaKind.EPISODE
         val versions = shown.mediaVersions.orEmpty().takeIf { it.size > 1 && playable }.orEmpty()
