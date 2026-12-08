@@ -267,7 +267,7 @@ final class CastReceiverTests: CastTestCase {
         shot("casting from")
     }
 
-    /// The question with its 4-digit code, whole on screen (inset from its edges off Apple TV); on Apple TV Allow has
+    /// The question with its 6-digit code, whole on screen (inset from its edges off Apple TV); on Apple TV Allow has
     /// focus first.
     private func requirePrompt() {
         let code = require("cast.prompt.code", timeout: 45, "Demo Phone's pairing question")
@@ -392,10 +392,10 @@ class CastTestCase: PlezyUITestCase {
         if !target.exists { fail("\(what): no \(id) in the form") }
     }
 
-    /// A pairing code's text (a Mac's static text reports it as its value) is four digits.
+    /// A pairing code's text (a Mac's static text reports it as its value) is six digits.
     func requireCode(_ code: XCUIElement) {
         let text = code.label.isEmpty ? (code.value as? String ?? "") : code.label
-        XCTAssertNotNil(text.range(of: "^[0-9]{4}$", options: .regularExpression), "a 4-digit code, not \(text)")
+        XCTAssertNotNil(text.range(of: "^[0-9]{6}$", options: .regularExpression), "a 6-digit code, not \(text)")
     }
 
     /// Types `text` into Search's field (on Apple TV through the system's search keyboard).

@@ -155,9 +155,13 @@ class CastSender internal constructor(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "Couldn't link to ${device.name}" }
-                val refused = e is CastHandshakeException && e.reason == CastHandshakeException.Reason.REFUSED
+                val kind = when ((e as? CastHandshakeException)?.reason) {
+                    CastHandshakeException.Reason.REFUSED -> CastNoticeKind.PAIRING_REFUSED
+                    CastHandshakeException.Reason.INCOMPATIBLE -> CastNoticeKind.INCOMPATIBLE
+                    else -> CastNoticeKind.RECEIVER_UNREACHABLE
+                }
                 pairing = null
-                drop(if (refused) notice(CastNoticeKind.PAIRING_REFUSED, device.name) else notice(CastNoticeKind.RECEIVER_UNREACHABLE, device.name))
+                drop(notice(kind, device.name))
                 return@launch
             }
             pairing = null
@@ -364,6 +368,7 @@ class CastSender internal constructor(
         when (kind) {
             CastNoticeKind.RECEIVER_UNREACHABLE -> T.cast.errors.receiverUnreachable(name)
             CastNoticeKind.PAIRING_REFUSED -> T.cast.errors.pairingRefused(name)
+            CastNoticeKind.INCOMPATIBLE -> T.cast.errors.incompatible(name)
             CastNoticeKind.SERVER_UNREACHABLE -> T.cast.errors.serverUnreachable(name)
             CastNoticeKind.PLAYBACK_FAILED -> T.cast.errors.playbackFailed(name)
             CastNoticeKind.ENDED -> T.cast.errors.ended(name)

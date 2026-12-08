@@ -60,7 +60,7 @@ data class CastDeviceRow(
     val nowPlaying: String?,
 )
 
-/** The 4-digit code both devices show while [deviceName] asks its user to allow this device. */
+/** The 6-digit code both devices show while [deviceName] asks its user to allow this device. */
 data class CastPairingCode(val deviceName: String, val code: String, val title: String, val message: String)
 
 /** What the receiver plays, which the bar and the controls show. */
@@ -102,7 +102,7 @@ data class CastNowPlaying(
 )
 
 /** Why a [CastNotice] shows. Every kind but [ENDED] also dropped the target: Play plays on this device again. */
-enum class CastNoticeKind { RECEIVER_UNREACHABLE, PAIRING_REFUSED, SERVER_UNREACHABLE, PLAYBACK_FAILED, ENDED }
+enum class CastNoticeKind { RECEIVER_UNREACHABLE, PAIRING_REFUSED, INCOMPATIBLE, SERVER_UNREACHABLE, PLAYBACK_FAILED, ENDED }
 
 /** A message for the user (a snackbar or toast), [message] already in their language; dismiss it once shown. */
 data class CastNotice(val kind: CastNoticeKind, val message: String)

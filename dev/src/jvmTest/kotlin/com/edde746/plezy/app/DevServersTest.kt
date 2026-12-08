@@ -120,7 +120,7 @@ class DevServersTest {
                 .picker!!.devices.single { it.device.name == "Demo TV" }.device
             sender.choose(tv.id)
             val pairing = sender.state.first { it.picker?.pairing != null }.picker!!.pairing!!
-            assertTrue(pairing.code.length == 4 && pairing.code.all { it.isDigit() }, pairing.code)
+            assertTrue(pairing.code.length == 6 && pairing.code.all { it.isDigit() }, pairing.code)
             sender.state.first { it.status == CastLinkStatus.CONNECTED }
 
             app.play(PlayRequest.Item(ServerId("machine-1"), "item-1", mediaIndex = 1, mediaSourceId = "src-2", strictMediaSelection = true))

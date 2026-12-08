@@ -67,15 +67,19 @@ internal suspend fun receiverHandshake(
             }
             is Handshake.Pair -> {
                 val senderNonce = decodeNonce(message.nonce) ?: return Admission.Rejected(true)
-                val senderKey = decodeBase64(message.key) ?: return Admission.Rejected(true)
+                val commitment = decodeBase64(message.commit) ?: return Admission.Rejected(true)
                 val key = CastCrypto.pairingKey()
+                transport.send(text(Handshake.PairKey(Base64.encode(key.publicKey))))
+                // The sender's key comes only now, and must be the one it committed to before it saw this side's.
+                val senderKey = (transport.nextHandshake(limits) as? Handshake.PairReveal)?.key?.let(::decodeBase64)
+                    ?.takeIf { CastCrypto.commitment(senderNonce, it).contentEquals(commitment) }
+                    ?: return Admission.Rejected(true)
                 val shared = try {
                     key.agree(senderKey)
                 } catch (e: Exception) {
                     Log.w(TAG, e) { "A pairing key didn't decode" }
                     return Admission.Rejected(true)
                 }
-                transport.send(text(Handshake.PairKey(Base64.encode(key.publicKey))))
                 val pairing = CastCrypto.pairing(shared, nonce, senderNonce, senderKey, key.publicKey, me.id, message.device.id)
                 val approved = coroutineScope {
                     val answer = async { approve(message.device, pairing.code) }
@@ -121,6 +125,9 @@ internal class CastHandshakeException(val reason: Reason, message: String) : Exc
         /** The receiver doesn't know this device and the handshake mayn't pair. */
         NOT_PAIRED,
 
+        /** The receiver speaks another version of the protocol: one of the two devices needs an update. */
+        INCOMPATIBLE,
+
         /** Anything else: the wrong device answered, a timeout, a malformed message, the connection closing. */
         FAILED,
     }
@@ -148,7 +155,7 @@ internal suspend fun senderHandshake(
     try {
         val hello = transport.nextHandshake(limits) as? Handshake.Hello ?: fail(CastHandshakeException.Reason.FAILED, "no hello")
         val receiver = hello.device
-        if (hello.v != CAST_PROTOCOL_VERSION) fail(CastHandshakeException.Reason.FAILED, "protocol ${hello.v}")
+        if (hello.v != CAST_PROTOCOL_VERSION) fail(CastHandshakeException.Reason.INCOMPATIBLE, "protocol ${hello.v}")
         if (expectedId != null && receiver.id != expectedId) fail(CastHandshakeException.Reason.FAILED, "another device answered")
         val receiverNonce = decodeNonce(hello.nonce) ?: fail(CastHandshakeException.Reason.FAILED, "bad nonce")
         val nonce = CastCrypto.nonce()
@@ -177,7 +184,7 @@ internal suspend fun senderHandshake(
             fail(CastHandshakeException.Reason.NOT_PAIRED, "not paired")
         }
         val key = CastCrypto.pairingKey()
-        transport.send(text(Handshake.Pair(me, Base64.encode(nonce), Base64.encode(key.publicKey))))
+        transport.send(text(Handshake.Pair(me, Base64.encode(nonce), Base64.encode(CastCrypto.commitment(nonce, key.publicKey)))))
         val receiverKey = (transport.nextHandshake(limits) as? Handshake.PairKey)?.key?.let(::decodeBase64)
             ?: fail(CastHandshakeException.Reason.FAILED, "no pairing key")
         val pairing = try {
@@ -185,6 +192,8 @@ internal suspend fun senderHandshake(
         } catch (e: Exception) {
             fail(CastHandshakeException.Reason.FAILED, "bad pairing key: $e")
         }
+        // This side's key goes only now that the receiver's came, so the receiver's couldn't be picked to match it.
+        transport.send(text(Handshake.PairReveal(Base64.encode(key.publicKey))))
         onCode(receiver, pairing.code)
         val sessionKey = CastCrypto.sessionKey(pairing.secret, receiverNonce, nonce)
         when (val answer = transport.nextFrame(limits.approvalTimeoutMs)) {

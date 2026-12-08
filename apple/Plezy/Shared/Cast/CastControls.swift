@@ -31,11 +31,11 @@ extension View {
         #endif
     }
 
-    /// The sender's notice (`CastNotice`: the receiver unreachable, pairing refused, the server unreachable from the
-    /// receiver, playback failed, playback ended) as the app's toast while `shown` (`cast.notice`), on the error colour
-    /// but for an ending; dismissed once shown (`CastSender.dismissNotice`). The shell shows it while no cover is up (in
-    /// the shown screen's band, `relay`), the player's and Now Playing's covers while they are, in a band their views
-    /// stand above, uncut (nothing there scrolls under it).
+    /// The sender's notice (`CastNotice`: the receiver unreachable, pairing refused, another version of Plezy there, the
+    /// server unreachable from the receiver, playback failed, playback ended) as the app's toast while `shown`
+    /// (`cast.notice`), on the error colour but for an ending; dismissed once shown (`CastSender.dismissNotice`). The
+    /// shell shows it while no cover is up (in the shown screen's band, `relay`), the player's and Now Playing's covers
+    /// while they are, in a band their views stand above, uncut (nothing there scrolls under it).
     func castNotice(_ cast: CastModel, shown: Bool, in relay: ToastRelay? = nil) -> some View {
         let notice = shown ? cast.senderState.state.notice : nil
         return toast(notice?.message, id: "cast.notice", isError: notice.map { $0.kind != .ended } ?? false, in: relay, cutsContent: false) {

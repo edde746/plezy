@@ -19,7 +19,7 @@ extension View {
     }
 }
 
-/// "Allow <device> to cast?" with the 4-digit code the sender shows too, what to check, then Allow and Don't Allow; on
+/// "Allow <device> to cast?" with the 6-digit code the sender shows too, what to check, then Allow and Don't Allow; on
 /// Apple TV Allow has focus first. Back (the remote's Menu, Escape) is Don't Allow.
 ///
 /// Accessibility identifiers: `cast.prompt`, `cast.prompt.code`, `cast.prompt.allow`, `cast.prompt.deny`.

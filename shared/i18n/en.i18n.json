@@ -2097,6 +2097,7 @@
     "errors": {
       "receiverUnreachable": "Couldn't reach ${name}.",
       "pairingRefused": "${name} didn't allow casting.",
+      "incompatible": "${name} has another version of Plezy. Update Plezy on both devices to cast.",
       "serverUnreachable": "${name} couldn't reach the server.",
       "playbackFailed": "${name} couldn't play this.",
       "ended": "Playback on ${name} ended."
