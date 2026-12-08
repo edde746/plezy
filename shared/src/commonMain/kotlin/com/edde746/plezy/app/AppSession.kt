@@ -1024,8 +1024,16 @@ class AppSession(
             launch = ::launchLink,
             externalPlayerReturn = { url -> externalPlayers?.handleCallbackUrl(url) },
         )
-        // The interface language follows the setting at once: every screen redraws in it, Plex clients ask in it.
-        scope.launch { graph.data.deviceSettings.observe(AppSettings.appLocale).collect(::applyInterfaceLanguage) }
+        // The interface language follows the setting at once: every screen redraws in it, Plex clients ask in it. A
+        // language set in the system's settings instead ([InterfaceLocale.followSystemSetting]) is stored as the setting.
+        val settings = graph.data.deviceSettings
+        scope.launch { settings.observe(AppSettings.appLocale).collect(::applyInterfaceLanguage) }
+        scope.launch {
+            InterfaceLocale.chosen.drop(1).collect { tag ->
+                val locale = tag?.let(AppLocale::forTag)
+                if (AppLocale.fromStored(settings.value(AppSettings.appLocale)) != locale) settings.set(AppSettings.appLocale, locale?.storedName)
+            }
+        }
     }
 
     /**
@@ -1993,10 +2001,12 @@ class AppSession(
 
 /**
  * Shows the interface in the language [stored] in [AppSettings.appLocale]: none follows the device's languages
- * ([InterfaceLocale.setSystemLanguages]), a name this build doesn't know is English ([AppLocale.fromStored]).
+ * ([InterfaceLocale.setSystemLanguages]), a name this build doesn't know is English ([AppLocale.fromStored]). Where
+ * the system keeps the app's language ([InterfaceLocale.systemSetting]), a language set there wins: it was picked in
+ * the system's settings while the app wasn't running (every pick in the app is written there).
  */
 internal fun applyInterfaceLanguage(stored: String?) {
-    InterfaceLocale.setChosen(AppLocale.fromStored(stored)?.tag)
+    InterfaceLocale.setChosen(InterfaceLocale.systemSetting?.tag ?: AppLocale.fromStored(stored)?.tag)
 }
 
 /** A device without downloads (Apple TV): offline watch state finds nothing downloaded. */

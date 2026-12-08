@@ -16,6 +16,8 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Typeface
 import android.os.Build
+import android.os.LocaleList
+import androidx.annotation.RequiresApi
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.CaptioningManager
 import com.edde746.plezy.app.AppBootstrap
@@ -32,6 +34,7 @@ import com.edde746.plezy.playback.CaptionEdge
 import com.edde746.plezy.playback.SystemCaptionStyle
 import com.edde746.plezy.playback.SystemMediaAccessibility
 import com.edde746.plezy.strings.InterfaceLocale
+import com.edde746.plezy.strings.SystemLanguageSetting
 import com.edde746.plezy.ui.probe.LayoutProbe
 import com.edde746.plezy.ui.probe.PerfProbe
 
@@ -49,8 +52,11 @@ class PlezyApplication : Application() {
     /** Where this build is distributed: -Pplezy.flavor (android/app/build.gradle.kts). */
     internal val flavor: BuildFlavor = BuildFlavor.valueOf(BuildConfig.BUILD_FLAVOR)
 
-    // A debug launch may slow the product's start.
-    private val productApp = lazy { ProductApp(this, platform, version, flavor, network, testLaunch?.slowStartMillis ?: 0) }
+    // A debug launch may slow the product's start. The product keeps its language in the system's settings too.
+    private val productApp = lazy {
+        if (Build.VERSION.SDK_INT >= 33) keepLanguageInSystemSettings()
+        ProductApp(this, platform, version, flavor, network, testLaunch?.slowStartMillis ?: 0)
+    }
 
     internal val product: ProductApp by productApp
 
@@ -91,6 +97,7 @@ class PlezyApplication : Application() {
         super.onConfigurationChanged(newConfig)
         // The system's languages or region changed, or this app's language in the system settings (Android 13+).
         InterfaceLocale.setSystemLanguages(languages(newConfig))
+        InterfaceLocale.followSystemSetting()
         DeviceRegion.setSystemRegion(systemRegion())
     }
 
@@ -205,10 +212,35 @@ class PlezyApplication : Application() {
         )
     }
 
-    /** The languages the system asks this app for, most preferred first (the per-app language first, where set). */
+    /**
+     * The languages the system asks this app for, most preferred first: the per-app language first, where set, unless
+     * the product follows that setting as its chosen language ([keepLanguageInSystemSettings]); then the system's own.
+     */
     private fun languages(configuration: Configuration): List<String> {
-        val locales = configuration.locales
+        val locales = if (Build.VERSION.SDK_INT >= 33 && InterfaceLocale.systemSetting != null) {
+            getSystemService(LocaleManager::class.java).systemLocales
+        } else {
+            configuration.locales
+        }
         return List(locales.size()) { locales[it].toLanguageTag() }
+    }
+
+    /**
+     * Android 13+: the product's Language setting is this app's language in the system's settings as well
+     * ([InterfaceLocale.systemSetting]): a pick in the app shows there, and one made there (or System default) is the
+     * app's. Dev sessions leave that setting alone, so the languages they store never stay on the device.
+     */
+    @RequiresApi(33)
+    private fun keepLanguageInSystemSettings() {
+        val manager = getSystemService(LocaleManager::class.java)
+        InterfaceLocale.systemSetting = object : SystemLanguageSetting {
+            override var tag: String?
+                get() = manager.applicationLocales.takeUnless { it.isEmpty }?.get(0)?.toLanguageTag()
+                set(value) {
+                    manager.applicationLocales = if (value == null) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(value)
+                }
+        }
+        InterfaceLocale.setSystemLanguages(languages(resources.configuration))
     }
 
     /**

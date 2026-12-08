@@ -16,6 +16,7 @@ import com.edde746.plezy.settings.AppLocale
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ProfileSettings
 import com.edde746.plezy.strings.InterfaceLocale
+import com.edde746.plezy.strings.SystemLanguageSetting
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -95,12 +96,12 @@ class RootSessionTest {
         runCurrent()
 
         assertIs<RootScreen.Main>(root.screen.value)
-        assertEquals("de", InterfaceLocale.tag.value)
+        assertEquals("de-US", InterfaceLocale.tag.value, "German under the system's region")
         assertEquals("Abspielen", T.common.play)
 
         data.deviceSettings.set(AppSettings.appLocale, AppLocale.ZH_HANT.storedName)
         runCurrent()
-        assertEquals("zh-Hant", InterfaceLocale.tag.value)
+        assertEquals("zh-Hant-US", InterfaceLocale.tag.value)
         // Reset: the device's languages again.
         data.deviceSettings.reset(AppSettings.appLocale)
         runCurrent()
@@ -116,8 +117,38 @@ class RootSessionTest {
         val root = RootSession(testGraph(data), FakeAppPlatform(), Startup(backgroundScope, Duration.ZERO))
         runCurrent()
 
-        assertEquals("en", InterfaceLocale.tag.value)
+        assertEquals("en-FR", InterfaceLocale.tag.value)
         assertEquals("Play", T.common.play)
+        root.close()
+    }
+
+    /**
+     * Where the system keeps the app's language (Android 13+): one set there while the app was closed wins over the stored
+     * one; one set there while it runs, System default too, is stored; a pick in the app is written there.
+     */
+    @Test
+    fun aLanguageSetInTheSystemsSettingsWinsAndAPickInTheAppIsWrittenThere() = runTest {
+        InterfaceLocale.setSystemLanguages(listOf("en-US"))
+        val setting = object : SystemLanguageSetting {
+            override var tag: String? = "fr"
+        }
+        InterfaceLocale.systemSetting = setting
+        val data = testData()
+        data.deviceSettings.set(AppSettings.appLocale, AppLocale.DE.storedName)
+        val root = RootSession(testGraph(data), FakeAppPlatform(), Startup(backgroundScope, Duration.ZERO))
+        runCurrent()
+        assertEquals("fr-US", InterfaceLocale.tag.value)
+
+        setting.tag = null
+        InterfaceLocale.followSystemSetting()
+        runCurrent()
+        assertEquals("en-US", InterfaceLocale.tag.value)
+        assertNull(data.deviceSettings.value(AppSettings.appLocale), "System default in the system's settings clears the stored language")
+
+        data.deviceSettings.set(AppSettings.appLocale, AppLocale.JA.storedName)
+        runCurrent()
+        assertEquals("ja", setting.tag)
+        assertEquals("ja-US", InterfaceLocale.tag.value)
         root.close()
     }
 
@@ -225,6 +256,7 @@ class RootSessionTest {
 
     @AfterTest
     fun resetLanguage() {
+        InterfaceLocale.systemSetting = null
         InterfaceLocale.setChosen(null)
         InterfaceLocale.setSystemLanguages(listOf("en"))
     }

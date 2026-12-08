@@ -599,7 +599,10 @@ suspend fun PlexClient.selectStreams(partId: Int, audioStreamId: Int? = null, su
     response.statusCode == 200
 }
 
-/** Searches the server's subtitle providers for [ratingKey] in [language] (ISO 639-1). An HTTP error throws. */
+/**
+ * Searches the server's subtitle providers for [ratingKey] in [language]: an ISO 639-1 code, or a regional variant
+ * Plex tells apart (`pt-BR`, `pt-PT`, `zh-Hant`). An HTTP error throws.
+ */
 suspend fun PlexClient.searchSubtitles(
     ratingKey: String,
     language: String,

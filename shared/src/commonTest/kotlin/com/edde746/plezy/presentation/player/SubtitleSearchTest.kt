@@ -9,6 +9,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -16,11 +17,42 @@ class SubtitleSearchTest {
     @Test
     fun theLanguageIsTheOneKeptElseTheViewersElseEnglish() {
         assertEquals("fr", SubtitleSearch.language("fr", "nl"), "prefers the saved language")
-        assertEquals("pt", SubtitleSearch.language("pt_BR", "nl"), "normalizes a saved locale")
+        assertEquals("pt-BR", SubtitleSearch.language("pt_BR", "nl"), "normalizes a saved locale, its variant kept")
+        assertEquals("de", SubtitleSearch.language("de_CH", "nl"), "a region no provider tells apart goes")
         assertEquals("en", SubtitleSearch.language("eng", "nl"), "and a three-letter language")
         assertEquals("nl", SubtitleSearch.language("zz", "nl"), "an invalid saved language falls back to the system's")
         assertEquals("en", SubtitleSearch.language("zz", "xx"), "then to English")
         assertEquals("nl", SubtitleSearch.language(null, "nl"))
+    }
+
+    /** Brazilian and European Portuguese, Simplified and Traditional Chinese and Latin American Spanish stay apart. */
+    @Test
+    fun regionalVariantsStayApartAndTheViewersLanguageKeepsItsVariant() {
+        assertEquals("pt-BR", SubtitleSearch.language(null, "pt-BR"))
+        assertEquals("pt-BR", SubtitleSearch.language(null, "pt"), "the interface's plain Portuguese is Brazil's")
+        assertEquals("pt-PT", SubtitleSearch.language(null, "pt-PT"))
+        assertEquals("pt-PT", SubtitleSearch.language(null, "pt-AO"))
+        assertEquals("zh-Hant", SubtitleSearch.language(null, "zh-TW"))
+        assertEquals("zh-Hant", SubtitleSearch.language(null, "zh-Hant-HK"))
+        assertEquals("zh-Hans", SubtitleSearch.language(null, "zh"))
+        assertEquals("zh-Hans", SubtitleSearch.language(null, "zh-CN"))
+        assertEquals("es-419", SubtitleSearch.language("ea", "en"))
+        assertEquals("pt-BR", SubtitleSearch.language("pob", "en"))
+        assertEquals("pt", SubtitleSearch.language("pt", "pt-BR"), "a kept plain language stays plain")
+        val listed = SubtitleSearch.languages("pt-BR", "en") { PlayerCommand.SearchSubtitles(it, null) }
+        val codes = listed.map { (it.command as PlayerCommand.SearchSubtitles).language }
+        assertTrue(codes.containsAll(listOf("pt", "pt-BR", "pt-PT", "zh", "zh-Hans", "zh-Hant", "es", "es-419")), "$codes")
+        assertEquals(listOf("pt-BR"), listed.filter { it.selected }.map { (it.command as PlayerCommand.SearchSubtitles).language })
+    }
+
+    @Test
+    fun aRegionalVariantIsSearchedAsItIs() = playerTest {
+        searchable()
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH))
+        session.actions.clear()
+        dispatch(PlayerCommand.SearchSubtitles("pt-BR", null, now = true))
+        assertEquals(listOf("search pt-BR null"), session.actions)
+        assertEquals("pt-BR", preferences.choices.value.subtitleSearchLanguage)
     }
 
     private fun PlayerHarness.searchable() {

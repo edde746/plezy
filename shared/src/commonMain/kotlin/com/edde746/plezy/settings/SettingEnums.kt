@@ -1,5 +1,6 @@
 package com.edde746.plezy.settings
 
+import com.edde746.plezy.strings.Locales
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -192,5 +193,8 @@ enum class AppLocale(val tag: String) {
             if (stored.isNullOrEmpty()) return null
             return entries.firstOrNull { it.storedName == stored } ?: EN
         }
+
+        /** The language whose strings [tag] shows (`en-GB` → [EN], `pt-AO` → [PT_PT]), English for one without strings. */
+        fun forTag(tag: String): AppLocale = Locales.resolve(tag).let { shown -> entries.first { it.tag == shown } }
     }
 }

@@ -9,6 +9,7 @@ import kotlin.test.assertFalse
 class InterfaceLocaleTest {
     @AfterTest
     fun reset() {
+        InterfaceLocale.systemSetting = null
         InterfaceLocale.setChosen(null)
         InterfaceLocale.setSystemLanguages(listOf("en"))
     }
@@ -48,6 +49,59 @@ class InterfaceLocaleTest {
         assertEquals("ja", InterfaceLocale.tag.value)
         InterfaceLocale.setChosen(null)
         assertEquals("de", InterfaceLocale.tag.value)
+    }
+
+    /** A picked language formats under the system's region: English picked on a British system keeps British dates. */
+    @Test
+    fun aChosenLanguageTakesTheSystemsRegion() {
+        InterfaceLocale.setSystemLanguages(listOf("en-GB"))
+        InterfaceLocale.setChosen("en")
+        assertEquals("en-GB", T.locale)
+        InterfaceLocale.setSystemLanguages(listOf("de-CH", "fr-CH"))
+        InterfaceLocale.setChosen("de")
+        assertEquals("de-CH", InterfaceLocale.tag.value)
+        InterfaceLocale.setSystemLanguages(listOf("nl-NL", "en-US"))
+        InterfaceLocale.setChosen("en")
+        assertEquals("en-NL", InterfaceLocale.tag.value)
+        InterfaceLocale.setSystemLanguages(listOf("fr", "en-AU"))
+        InterfaceLocale.setChosen("zh-Hant")
+        assertEquals("zh-Hant-AU", InterfaceLocale.tag.value, "the first language that names a region")
+        InterfaceLocale.setChosen(null)
+        assertEquals("fr-AU", InterfaceLocale.tag.value, "the system's own first language too")
+    }
+
+    /** A region that would switch the strings stays out: Brazilian Portuguese in Portugal, Simplified Chinese in Taiwan. */
+    @Test
+    fun aRegionThatWouldChangeTheStringsIsLeftOut() {
+        InterfaceLocale.setSystemLanguages(listOf("pt-PT"))
+        InterfaceLocale.setChosen("pt")
+        assertEquals("pt", InterfaceLocale.tag.value)
+        assertEquals("Salvar", T.common.save)
+        InterfaceLocale.setSystemLanguages(listOf("zh-TW"))
+        InterfaceLocale.setChosen("zh")
+        assertEquals("zh", Locales.resolve(InterfaceLocale.tag.value))
+        InterfaceLocale.setChosen("pt-PT")
+        assertEquals("pt-PT", InterfaceLocale.tag.value, "a language with its own region keeps it")
+    }
+
+    /** Where the system keeps the app's language: a pick is written there, and one made there is the chosen one. */
+    @Test
+    fun aPickIsWrittenToTheSystemsSettingAndOneMadeThereIsFollowed() {
+        val setting = object : SystemLanguageSetting {
+            override var tag: String? = null
+        }
+        InterfaceLocale.systemSetting = setting
+        InterfaceLocale.setSystemLanguages(listOf("en"))
+        InterfaceLocale.setChosen("de")
+        assertEquals("de", setting.tag)
+        setting.tag = "fr"
+        InterfaceLocale.followSystemSetting()
+        assertEquals("fr", InterfaceLocale.chosen.value)
+        assertEquals("fr", Locales.resolve(InterfaceLocale.tag.value))
+        setting.tag = null
+        InterfaceLocale.followSystemSetting()
+        assertEquals(null, InterfaceLocale.chosen.value)
+        assertEquals("en", InterfaceLocale.tag.value)
     }
 
     @Test

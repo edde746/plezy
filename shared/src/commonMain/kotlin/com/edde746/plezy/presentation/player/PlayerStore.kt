@@ -1474,7 +1474,7 @@ class PlayerStore(
      * edit of the title searches once it rests for [SEARCH_DEBOUNCE].
      */
     private fun searchSubtitles(command: PlayerCommand.SearchSubtitles) = update {
-        val language = SubtitleSearch.iso6391(command.language) ?: return@update
+        val language = SubtitleSearch.code(command.language) ?: return@update
         searchDebounce?.cancel()
         searchTitle = command.title?.trim()?.takeIf { it.isNotEmpty() }
         when {
