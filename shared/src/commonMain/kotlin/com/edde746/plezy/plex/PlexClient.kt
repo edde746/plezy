@@ -337,28 +337,9 @@ class PlexClient internal constructor(
      * A failover candidate is used only when an unauthenticated `GET {candidate}/identity` answers 200 with this
      * server's machine identifier: the token never goes to an endpoint that turned out to be another server.
      */
-    private suspend fun validateFailoverCandidate(candidateBaseUrl: String): Boolean {
-        val probe = MediaServerHttpClient(
-            httpClient,
-            baseUrl = candidateBaseUrl,
-            connectTimeout = MediaServerTimeouts.CONNECTION_RACE,
-        )
-        return try {
-            val response = probe.get(
-                "/identity",
-                headers = mapOf("Accept" to "application/json"),
-                timeout = MediaServerTimeouts.CONNECTION_RACE,
-            )
-            response.statusCode == 200 && response.data.mediaContainer()?.get("machineIdentifier").scalarString() == serverId.value
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: MediaServerHttpException) {
-            if (e.isCancellation) throw e
-            false
-        } finally {
-            probe.close()
-        }
-    }
+    private suspend fun validateFailoverCandidate(candidateBaseUrl: String): Boolean =
+        probePlexIdentity(httpClient, candidateBaseUrl, serverId.value, MediaServerTimeouts.CONNECTION_RACE, MediaServerTimeouts.CONNECTION_RACE) is
+            PlexIdentityProbe.Match
 
     /** Replaces the failover list; with [switchToFirst], moves (and persists) to its first endpoint. */
     override suspend fun updateEndpointPreferences(endpoints: List<String>, switchToFirst: Boolean) = onRequests {
@@ -822,25 +803,6 @@ class PlexClient internal constructor(
             } finally {
                 client.close()
             }
-        }
-
-        /** [attempts] sequential probes; the first failure fails at once, else the integer mean latency. */
-        suspend fun testConnectionWithAverageLatency(
-            httpClient: HttpClient,
-            baseUrl: String,
-            token: String,
-            attempts: Int = 3,
-            connectTimeout: Duration = 5.seconds,
-            clientIdentifier: String? = null,
-            deviceName: String? = null,
-        ): ConnectionTestResult {
-            var total = 0L
-            repeat(attempts) {
-                val result = testConnectionWithLatency(httpClient, baseUrl, token, connectTimeout, clientIdentifier, deviceName)
-                if (!result.success) return ConnectionTestResult(false, result.latencyMs)
-                total += result.latencyMs
-            }
-            return ConnectionTestResult(true, total / attempts)
         }
 
         /** `transcoderVideo` as a boolean, `1`/`0` or `"true"`/`"1"`/`"false"`/`"0"` (trimmed, any case); else null. */

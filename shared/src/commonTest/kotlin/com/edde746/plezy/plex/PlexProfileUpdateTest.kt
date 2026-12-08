@@ -449,6 +449,7 @@ class PlexProfileUpdateTest {
                         respond("""<MediaContainer machineIdentifier="$TEST_SERVER_ID" transcoderVideo="0"/>""", HttpStatusCode.OK, headersOf("Content-Type", "text/xml"))
                     }
                 }
+                "/identity" -> jsonResponse(identity)
                 "/:/prefs" -> jsonResponse(prefs(90))
                 else -> jsonResponse("""{"MediaContainer":{"MediaProvider":[]}}""")
             }
