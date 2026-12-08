@@ -252,11 +252,10 @@ private struct MacBarTrack: View {
                         Text(track.title)
                             .font(.callout.weight(.semibold))
                             .foregroundStyle(Palette.onBackground)
-                        if let artist = track.artist {
-                            Text(artist)
-                                .font(.subheadline)
-                                .foregroundStyle(Palette.onSurfaceVariant)
-                        }
+                        // The artist line keeps its height when a track has none, so the title sits in one place.
+                        Text(track.artist ?? " ")
+                            .font(.subheadline)
+                            .foregroundStyle(Palette.onSurfaceVariant)
                     }
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -487,17 +486,18 @@ struct MacFullPlayer: View {
                         .foregroundStyle(Palette.onBackground)
                         .lineLimit(1)
                         .accessibilityIdentifier("music.np.title")
-                    if let artist = track.artist {
-                        Button { model.store.openArtist() } label: {
-                            Text(artist)
-                                .font(.body)
-                                .foregroundStyle(NowPlayingBackground.secondaryText)
-                                .lineLimit(1)
-                        }
-                        .buttonStyle(PressDimButtonStyle())
-                        .disabled(!track.artistLinked)
-                        .accessibilityIdentifier("music.np.artist")
+                    // The artist line keeps its height when a track has none, so the title and the controls sit in
+                    // one place.
+                    Button { model.store.openArtist() } label: {
+                        Text(track.artist ?? " ")
+                            .font(.body)
+                            .foregroundStyle(NowPlayingBackground.secondaryText)
+                            .lineLimit(1)
                     }
+                    .buttonStyle(PressDimButtonStyle())
+                    .disabled(!track.artistLinked)
+                    .accessibilityHidden(track.artist == nil)
+                    .accessibilityIdentifier("music.np.artist")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 glassButton("ellipsis", T.shared.common.options, "music.np.more") { openMenu(model) }

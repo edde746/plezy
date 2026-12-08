@@ -319,10 +319,9 @@ private fun TvLayout(p: Pieces, modifier: Modifier) {
             p.castingFrom?.let { CastingFromLine(it, "music.np.castingFrom", color = secondaryText()) }
             Spacer(Modifier.height(8.dp))
             Text(p.state.track?.title.orEmpty(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            p.state.track?.artist?.let {
-                Spacer(Modifier.height(4.dp))
-                Text(it, style = MaterialTheme.typography.bodyLarge, color = secondaryText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            // The artist line keeps its height when a track has none, so the title and the controls sit in one place.
+            Spacer(Modifier.height(4.dp))
+            Text(p.state.track?.artist.orEmpty(), style = MaterialTheme.typography.bodyLarge, color = secondaryText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(28.dp))
             SeekBar(p)
             Spacer(Modifier.height(8.dp))
@@ -413,16 +412,15 @@ private fun TrackInfo(p: Pieces, centered: Boolean, modifier: Modifier = Modifie
             textAlign = if (centered) TextAlign.Center else TextAlign.Start,
             modifier = Modifier.layoutProbe("music.np.title"),
         )
-        track.artist?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodyMedium,
-                color = secondaryText(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp).then(if (track.artistLinked) Modifier.clickable(onClick = p.store::openArtist) else Modifier),
-            )
-        }
+        // The artist line keeps its height when a track has none, so the title and the controls sit in one place.
+        Text(
+            track.artist.orEmpty(),
+            style = MaterialTheme.typography.bodyMedium,
+            color = secondaryText(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp).then(if (track.artistLinked) Modifier.clickable(onClick = p.store::openArtist) else Modifier),
+        )
     }
 }
 

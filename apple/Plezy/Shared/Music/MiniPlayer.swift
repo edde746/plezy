@@ -102,12 +102,11 @@ private struct MiniPlayerBar: View {
                         Text(track.title)
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
-                        if let artist = track.artist {
-                            Text(artist)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
+                        // The artist line keeps its height when a track has none, so the title sits in one place.
+                        Text(track.artist ?? " ")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }

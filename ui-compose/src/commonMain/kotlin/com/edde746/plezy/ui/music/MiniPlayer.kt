@@ -124,7 +124,8 @@ private fun MiniPlayerBar(store: MiniPlayerStore, menu: MediaMenu, desktop: Bool
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.layoutProbe("music.mini.title"),
                     )
-                    track.artist?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    // The artist line keeps its height when a track has none, so the title sits in one place.
+                    Text(track.artist.orEmpty(), style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (desktop) {
                     PlezyIconButton(
