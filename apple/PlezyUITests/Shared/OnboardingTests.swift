@@ -96,6 +96,55 @@ final class OnboardingTests: PlezyUITestCase {
         require("metadata.field.title", timeout: 30, "the episode's title in its editor")
         shot("plex episode editor")
     }
+
+    /// A real plex.tv account: Show QR Code's code goes to the run's exchange folder (`plex-link-code`) for the harness
+    /// to approve, the picker's Home user `PLEZY_PLEX_USER` takes the PIN in the file `PLEZY_PLEX_PIN_FILE`, Home shows
+    /// the account's servers, and `PLEZY_PLEX_PLAY` (a title on them, `_` for a space) plays. Skipped without those.
+    func testRealPlexAccountSignsInAndPlays() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let exchange = environment["PLEZY_EXCHANGE"].flatMap({ $0.isEmpty ? nil : $0 }),
+              let user = environment["PLEZY_PLEX_USER"], let pinFile = environment["PLEZY_PLEX_PIN_FILE"],
+              let title = environment["PLEZY_PLEX_PLAY"]?.replacingOccurrences(of: "_", with: " ") else {
+            throw XCTSkip("no exchange folder, PLEZY_PLEX_USER, PLEZY_PLEX_PIN_FILE or PLEZY_PLEX_PLAY")
+        }
+        guard let pin = try? String(contentsOfFile: pinFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) else {
+            return fail("the PIN file doesn't read")
+        }
+        launchDev(arguments: ["--dev-entry", "boot"])
+        let qr = require("signin.qr", timeout: 60, "the sign-in's Show QR Code")
+        if !waitUntil(20, { qr.isEnabled }) { fail("Show QR Code stays disabled") }
+        activate("signin.qr", "Show QR Code")
+        let code = text(require("signin.code", timeout: 30, "the code to enter at plex.tv/link"))
+        FileManager.default.createFile(atPath: exchange + "/plex-link-code", contents: Data(code.utf8))
+        let tile = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'picker.tile.' AND label CONTAINS %@", user)).firstMatch
+        if !tile.exists(within: 180) { fail("the picker never lists \(user): the code wasn't approved") }
+        shot("real plex picker")
+        tile.tap()
+        enterPin(pin, "\(user)'s PIN")
+        require("home.screen", timeout: 60, "Home after the Plex sign-in")
+        let hub = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.'")).firstMatch
+        if !hub.exists(within: 90) { fail("Home shows none of the account's hubs") }
+        shot("real plex home")
+        element("nav.search").tap()
+        let field = requireSearchField()
+        field.tap()
+        field.typeText(title)
+        let result = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", title)).firstMatch
+        if !result.exists(within: 30) { fail("typing \(title) lists no \(title)") }
+        _ = waitUntil(5) { result.isHittable }
+        result.tap()
+        require("detail.play", timeout: 30, "\(title)'s Play").tap()
+        let live = element("player.livePosition")
+        func position() -> Double {
+            guard let found = try? live.snapshot() else { return -1 }
+            let reading = (found.value as? String).flatMap { $0.isEmpty ? nil : $0 } ?? found.label
+            return Double(reading.dropFirst("position=".count)) ?? -1
+        }
+        let playing = waitUntil(60) { position() >= 3 }
+        shot("real plex playing")
+        if !playing { fail("\(title) never played 3 s: at \(position())") }
+    }
     #endif
 
     /// Add server's LAN search ending (with nothing found on the Mac, whose app has no Local Network access here; with
