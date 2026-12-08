@@ -102,6 +102,7 @@ internal object PlayerStates {
         position = airedAt((windowSeconds - preview).coerceAtLeast(0.0), nowMillis, use24HourClock),
         offset = PlayerText.offset(preview - origin),
         chapter = null,
+        offsetShown = PlayerText.offsetShown(preview - origin),
     )
 
     /** The local clock time ("21:43", "9:43 PM") [behindSeconds] before [nowMillis]: when that point went out live. */
@@ -119,6 +120,7 @@ internal object PlayerStates {
         position = formatTimecode(preview),
         offset = PlayerText.offset(preview - origin),
         chapter = chapter?.title?.takeIf { it.isNotBlank() },
+        offsetShown = PlayerText.offsetShown(preview - origin),
     )
 
     /** The custom speed's control at [speed], over the player's range ([PlayerConfig.MIN_SPEED] to [PlayerConfig.MAX_SPEED]). */

@@ -248,10 +248,11 @@ private struct TVTimeline: View {
         }
     }
 
-    /// Above the playhead while scrubbing: how far the preview is from the position, and its chapter.
+    /// Above the playhead while scrubbing: how far the preview is from the position, and its chapter. Within a second
+    /// of the scrub's start (`offsetShown`) the offset keeps its place unseen, so the marker keeps its size.
     private func marker(_ scrub: ScrubState) -> some View {
         VStack(spacing: 2) {
-            Text(scrub.offset).font(PlayerMetrics.timelineTimeFont)
+            Text(scrub.offset).font(PlayerMetrics.timelineTimeFont).opacity(scrub.offsetShown ? 1 : 0)
             if let chapter = scrub.chapter {
                 Text(chapter).font(.caption2).lineLimit(1)
             }

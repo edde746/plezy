@@ -1230,7 +1230,8 @@ extension View {
 
 /// The scrub preview (or the second the Mac's pointer rests over) centred over its place, kept inside the bar, 8 pt
 /// above the glass that holds the bar: the server's frame there (`ScrubThumbnail`), then its time, its offset and its
-/// chapter on the glass.
+/// chapter on the glass. Within a second of the scrub's start (`offsetShown`) the offset keeps its place unseen, so the
+/// bubble keeps its width.
 private struct ScrubBubble: View {
     let scrub: ScrubState
     /// The bar's band, in the coordinates of the view the bubble is drawn over.
@@ -1248,7 +1249,7 @@ private struct ScrubBubble: View {
             VStack(spacing: 2) {
                 HStack(spacing: 8) {
                     Text(scrub.position)
-                    if !scrub.offset.isEmpty { Text(scrub.offset) }
+                    if !scrub.offset.isEmpty { Text(scrub.offset).opacity(scrub.offsetShown ? 1 : 0) }
                 }
                 .font(PlayerMetrics.timeFont)
                 if let chapter = scrub.chapter {

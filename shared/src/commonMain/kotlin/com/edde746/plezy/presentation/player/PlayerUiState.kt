@@ -499,6 +499,7 @@ class PlayheadMotion internal constructor(val speed: Double, private val since: 
  *   for a hover, which starts none.
  * @param chapter the title of the chapter at the preview, when the video has named chapters.
  * @param frame the preview's thumbnail (the server's BIF or trickplay frames), or null without one.
+ * @param offsetShown false within a second of the scrub's start: [offset] (`+0:00`) keeps its place unseen.
  */
 data class ScrubState(
     val seconds: Double,
@@ -507,6 +508,7 @@ data class ScrubState(
     val offset: String,
     val chapter: String?,
     val frame: ScrubFrame? = null,
+    val offsetShown: Boolean = true,
 )
 
 /**

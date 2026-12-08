@@ -104,9 +104,12 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -1423,7 +1426,8 @@ private val ScrubThumbFocused = 20.dp
 
 /**
  * The scrub's bubble, centred over the preview and kept inside the bar, above it: the preview's frame where there is one
- * ([ScrubState.frame], [ScrubFrameWidth] wide, as tall as its shape makes it), then its time and offset, and the
+ * ([ScrubState.frame], [ScrubFrameWidth] wide, as tall as its shape makes it), then its time and offset (within a second
+ * of the scrub's start, [ScrubState.offsetShown], the offset keeps its place unseen, so the bubble keeps its width), and the
  * chapter's name where it has one. It takes its own height, not the bar's, so the frame keeps its shape. Harness names
  * `player.scrubTooltip`, its frame `player.scrubFrame`.
  */
@@ -1451,7 +1455,14 @@ private fun ScrubBubble(scrub: ScrubState, anchorX: Dp, maxWidth: Dp) {
                 ScrubFrameImage(frame)
                 Spacer(Modifier.height(4.dp))
             }
-            Text(if (scrub.offset.isEmpty()) scrub.position else "${scrub.position}  ${scrub.offset}", style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), maxLines = 1)
+            val time = buildAnnotatedString {
+                append(scrub.position)
+                if (scrub.offset.isNotEmpty()) {
+                    append("  ")
+                    if (scrub.offsetShown) append(scrub.offset) else withStyle(SpanStyle(color = Color.Transparent)) { append(scrub.offset) }
+                }
+            }
+            Text(time, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), maxLines = 1)
             scrub.chapter?.let { Text(it, style = MaterialTheme.typography.labelMedium.contentDirection(), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
