@@ -62,6 +62,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
@@ -717,6 +718,7 @@ internal fun CentreTransport(
     state: PlayerUiState,
     focus: PlayerFocus,
     onCommand: (PlayerCommand) -> Unit,
+    loading: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val video = state.mode == PlaybackMode.VIDEO
@@ -762,6 +764,7 @@ internal fun CentreTransport(
                 size = CentrePlayButton,
                 iconSize = CentrePlayIcon,
                 background = CentreCircle,
+                busy = loading,
             )
             if (video && state.showsSeekButtons) {
                 PlayerButton(
@@ -1523,6 +1526,7 @@ internal fun PlayerButton(
     size: Dp = Dp.Unspecified,
     iconSize: Dp = Dp.Unspecified,
     background: Color = Color.Transparent,
+    busy: Boolean = false,
 ) {
     if (tooltip != null && LocalWindowLayout.current.formFactor != FormFactor.TV) {
         TooltipBox(
@@ -1532,7 +1536,7 @@ internal fun PlayerButton(
             focusable = false,
             enableUserInput = tooltip.isNotEmpty(),
         ) {
-            PlayerButton(icon, label, onClick, modifier, probe, large, selected, filled, enabled, available, adjusted, checked, value, focusRequester, size = size, iconSize = iconSize, background = background)
+            PlayerButton(icon, label, onClick, modifier, probe, large, selected, filled, enabled, available, adjusted, checked, value, focusRequester, size = size, iconSize = iconSize, background = background, busy = busy)
         }
         return
     }
@@ -1561,12 +1565,14 @@ internal fun PlayerButton(
         hitTarget = true,
     ) {
         val content = LocalContentColor.current
+        val glyph = if (iconSize.isSpecified) iconSize else if (large) metrics.playIcon else metrics.icon
         Icon(
             icon,
             contentDescription = label,
-            Modifier.size(if (iconSize.isSpecified) iconSize else if (large) metrics.playIcon else metrics.icon),
+            Modifier.size(glyph).alpha(if (busy) 0f else 1f),
             tint = if (available) content else content.copy(alpha = UnavailableAlpha),
         )
+        if (busy) PlayerLoadingIndicator(glyph, Modifier.then(if (probe != null) Modifier.layoutProbe("$probe.busy", reportsFocus = false) else Modifier))
         if (adjusted) {
             Box(
                 Modifier
@@ -1585,12 +1591,12 @@ private const val UnavailableAlpha = 0.38f
 
 /**
  * The loading spinner with the store's text ("Preparing stream…", "Buffering…") on black, darker over an HDR picture
- * ([hdr], [ControlsScrim]).
+ * ([hdr], [ControlsScrim]). Without [spinner] (play/pause shows it) its room stays empty, so the text keeps its place.
  */
 @Composable
-internal fun LoadingOverlay(text: String?, hdr: Boolean, modifier: Modifier = Modifier) {
+internal fun LoadingOverlay(text: String?, hdr: Boolean, spinner: Boolean, modifier: Modifier = Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PlayerLoadingIndicator()
+        if (spinner) PlayerLoadingIndicator(modifier = Modifier.layoutProbe("player.loading", reportsFocus = false)) else Spacer(Modifier.size(PlayerLoadingSize))
         if (text != null) {
             Surface(shape = CircleShape, color = Color.Black.copy(alpha = ControlsScrim.alpha(0.6f, hdr)), contentColor = PlezyColors.OnVideo) {
                 Text(text, Modifier.padding(horizontal = 14.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)

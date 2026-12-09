@@ -653,8 +653,11 @@ private fun UnlockPillContent(label: String, color: Color, modifier: Modifier) {
     }
 }
 
+/** The player's loading spinner: the middle's at [PlayerLoadingSize], or in play/pause at its glyph's size. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun PlayerLoadingIndicator() {
-    LoadingIndicator(Modifier.size(72.dp), color = PlezyColors.OnVideo)
+internal fun PlayerLoadingIndicator(size: Dp = PlayerLoadingSize, modifier: Modifier = Modifier) {
+    LoadingIndicator(modifier.size(size), color = PlezyColors.OnVideo)
 }
+
+internal val PlayerLoadingSize = 72.dp

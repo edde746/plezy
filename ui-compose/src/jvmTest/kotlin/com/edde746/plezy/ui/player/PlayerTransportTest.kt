@@ -28,6 +28,7 @@ import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.playback.VideoFit
 import com.edde746.plezy.presentation.player.ChapterItem
 import com.edde746.plezy.presentation.player.EpisodeButtons
+import com.edde746.plezy.presentation.player.PlaybackStatus
 import com.edde746.plezy.presentation.player.TrackItem
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -233,6 +234,36 @@ class PlayerTransportTest {
         audioTracks = listOf(TrackItem(1, "English", null, selected = true), TrackItem(2, "Japanese", null, selected = false)),
         subtitleTracks = listOf(TrackItem(null, "Off", null, selected = false), TrackItem(3, "English", null, selected = true)),
     )
+
+    /**
+     * A phone stalls with the controls up: Play/Pause shows the spinner in place of its glyph, and the middle's own spinner
+     * isn't drawn over it. With the controls down the middle's spinner is back. Neither the button nor the buffering text
+     * moves or resizes between the two.
+     */
+    @Test
+    fun aStallWithTheControlsUpShowsOneSpinnerInPlayPause() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val probe = PlayerProbe()
+        var controls by mutableStateOf(true)
+        player(FormFactor.HANDHELD, probe = probe, size = DpSize(915.dp, 412.dp)) {
+            testPlayerState().copy(status = PlaybackStatus.BUFFERING, loadingText = "Buffering…", controlsVisible = controls)
+        }
+        mainClock.advanceTimeBy(1_000)
+        val button = probe.bounds.getValue("player.playPause")
+        val text = onNodeWithText("Buffering…").getBoundsInRoot()
+        assertTrue("player.playPause.busy" in probe.bounds, "Play/Pause shows the spinner")
+        assertTrue("player.loading" !in probe.bounds, "no second spinner over Play/Pause")
+
+        controls = false
+        mainClock.advanceTimeBy(1_000)
+        assertTrue("player.loading" in probe.bounds, "the middle's spinner with the controls down")
+        assertEquals(text, onNodeWithText("Buffering…").getBoundsInRoot(), "the text keeps its place")
+
+        controls = true
+        mainClock.advanceTimeBy(1_000)
+        assertEquals(button, probe.bounds.getValue("player.playPause"), "Play/Pause keeps its place and size")
+        assertTrue("player.loading" !in probe.bounds, "one spinner again")
+    }
 
     private fun assertOneLine(buttons: List<Rect>, what: String) {
         assertTrue(buttons.all { abs(it.center.y - buttons[0].center.y) <= 1f }, "$what on one line: $buttons")
