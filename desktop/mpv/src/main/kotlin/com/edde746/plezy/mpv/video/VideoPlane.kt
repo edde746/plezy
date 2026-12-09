@@ -732,7 +732,6 @@ internal class VideoPlane private constructor(
     // ---- HDR ------------------------------------------------------------------------------------------------------------
 
     private fun decide(source: HdrMetadata): HdrDecision {
-        val p = preferred
         return decideHdr(
             HdrInputs(
                 allowed = hdrAllowed,
@@ -740,8 +739,7 @@ internal class VideoPlane private constructor(
                 outputIsHdr = outputIsHdr,
                 sourceDescribable = sourceIsDescribable(source, CompositorColorSupport(bt2020 = bt2020, pq = pq, hlg = hlg)),
                 requested = toneMapping,
-                displayPeakNits = p.targetMax,
-                sdrReferenceNits = if (p.valid) p.reference else 0,
+                displayPeakNits = preferred.targetMax,
             ),
             source,
         )

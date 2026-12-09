@@ -41,11 +41,11 @@ class OutputColourTest {
         core.forget()
     }
 
-    /** Leaves the output state unknown: a forced-SDR reset refused on its first step, after one write landed. */
+    /** Leaves the output state unknown: a forced-SDR reset refused on its first step, after the HLG curve landed. */
     private fun makeTheStateUnknown() {
         applyPqBaseline()
-        core.refusals += listOf(2, 3, 4)
-        assertEquals(Result.UNKNOWN, output.apply(SourceTransfer.SDR, 203))
+        core.refusals += listOf(3, 4, 5)
+        assertEquals(Result.UNKNOWN, output.apply(SourceTransfer.HLG, 1000))
     }
 
     @Test
@@ -86,15 +86,16 @@ class OutputColourTest {
         assertEquals(listOf("auto", "auto", "auto", "auto"), output.applied)
     }
 
-    /** The SDR fallback maps to HDR reference white in sRGB with mobius, and only it uses mobius. */
+    /** SDR is mpv's own defaults: a peak handed in with it changes nothing. */
     @Test
-    fun anSdrRequestWithAReferenceWhiteNamesTheMeasuredTerms() {
+    fun anSdrRequestIgnoresAnyPeak() {
+        applyPqBaseline()
         assertEquals(Result.APPLIED, output.apply(SourceTransfer.SDR, 203))
         assertEquals(
-            listOf("target-trc" to "srgb", "target-prim" to "auto", "tone-mapping" to "mobius", "target-peak" to "203"),
+            listOf("target-trc" to "auto", "target-prim" to "auto", "tone-mapping" to "auto", "target-peak" to "auto"),
             core.writes,
         )
-        assertEquals(listOf("srgb", "auto", "mobius", "203"), output.applied)
+        assertEquals(listOf("auto", "auto", "auto", "auto"), output.applied)
     }
 
     /** A request for the state in force writes nothing, but one differing in a single value is never skipped. */
@@ -129,13 +130,15 @@ class OutputColourTest {
     @Test
     fun aRefusedStepUnwindsNewestFirstAndReportsRestored() {
         applyPqBaseline()
-        core.refusals += 2
-        assertEquals(Result.RESTORED, output.apply(SourceTransfer.SDR, 203))
+        core.refusals += 3
+        assertEquals(Result.RESTORED, output.apply(SourceTransfer.HLG, 1000))
         assertEquals(
             listOf(
-                "target-trc" to "srgb",
-                "target-prim" to "auto",
-                "tone-mapping" to "mobius",
+                "target-trc" to "hlg",
+                "target-prim" to "bt.2020",
+                "tone-mapping" to "auto",
+                "target-peak" to "1000",
+                "tone-mapping" to "auto",
                 "target-prim" to "bt.2020",
                 "target-trc" to "pq",
             ),
@@ -148,14 +151,15 @@ class OutputColourTest {
     @Test
     fun aRefusedRollbackForcesSdr() {
         applyPqBaseline()
-        core.refusals += listOf(2, 3)
-        assertEquals(Result.FORCED_SDR, output.apply(SourceTransfer.SDR, 203))
+        core.refusals += listOf(3, 4)
+        assertEquals(Result.FORCED_SDR, output.apply(SourceTransfer.HLG, 1000))
         assertEquals(
             listOf(
-                "target-trc" to "srgb",
-                "target-prim" to "auto",
-                "tone-mapping" to "mobius",
+                "target-trc" to "hlg",
                 "target-prim" to "bt.2020",
+                "tone-mapping" to "auto",
+                "target-peak" to "1000",
+                "tone-mapping" to "auto",
                 "target-trc" to "auto",
                 "target-prim" to "auto",
                 "tone-mapping" to "auto",
@@ -170,14 +174,15 @@ class OutputColourTest {
     @Test
     fun aRefusedForcedSdrReportsUnknown() {
         applyPqBaseline()
-        core.refusals += listOf(2, 3, 5)
-        assertEquals(Result.UNKNOWN, output.apply(SourceTransfer.SDR, 203))
+        core.refusals += listOf(3, 4, 6)
+        assertEquals(Result.UNKNOWN, output.apply(SourceTransfer.HLG, 1000))
         assertEquals(
             listOf(
-                "target-trc" to "srgb",
-                "target-prim" to "auto",
-                "tone-mapping" to "mobius",
+                "target-trc" to "hlg",
                 "target-prim" to "bt.2020",
+                "tone-mapping" to "auto",
+                "target-peak" to "1000",
+                "tone-mapping" to "auto",
                 "target-trc" to "auto",
                 "target-prim" to "auto",
             ),
@@ -187,7 +192,7 @@ class OutputColourTest {
     }
 
     /**
-     * After a reset refused before it recorded anything, the cache still names the baseline while mpv holds the sRGB
+     * After a reset refused before it recorded anything, the cache still names the baseline while mpv holds the HLG
      * curve that landed first. The baseline's own request must then write rather than be answered from the cache.
      */
     @Test
@@ -210,7 +215,7 @@ class OutputColourTest {
     @Test
     fun aRefusalAfterAnUnknownStateIsNotReportedAsRestored() {
         makeTheStateUnknown()
-        core.refusals += 5
+        core.refusals += 6
         val result = output.apply(SourceTransfer.PQ, 0)
         assertNotEquals(Result.RESTORED, result)
         assertEquals(Result.UNKNOWN, result)

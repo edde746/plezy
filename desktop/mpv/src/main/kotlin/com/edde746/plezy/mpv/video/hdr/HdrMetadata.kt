@@ -63,12 +63,6 @@ internal enum class HdrToneMapping { COMPOSITOR, PLAYER }
 internal const val PQ_MAX_LUMINANCE_NITS = 10000L
 internal const val HLG_MAX_LUMINANCE_NITS = 1000L
 
-/**
- * HDR reference (diffuse) white, BT.2408's 203 cd/m²: the protocol's default reference white for both PQ and HLG, and
- * what mpv resolves an SDR target's peak to on auto.
- */
-internal const val HDR_REFERENCE_WHITE_NITS = 203L
-
 /** The protocol carries the mastering minimum scaled by this, keeping four decimals of a fraction of a nit. */
 internal const val MIN_LUMINANCE_SCALE = 10000L
 
@@ -253,11 +247,6 @@ internal data class HdrInputs(
     val requested: HdrToneMapping = HdrToneMapping.COMPOSITOR,
     /** The output's peak while in HDR; 0 means unknown. */
     val displayPeakNits: Long = 0,
-    /**
-     * The output's diffuse-white luminance; distinct from [displayPeakNits], which only a described signal can reach.
-     * 0 means unknown. Only whether it is known bears on the undescribed fallback, never its value (see [decideHdr]).
-     */
-    val sdrReferenceNits: Long = 0,
 )
 
 /** What to do about it. */
@@ -281,29 +270,15 @@ internal fun usableTargetPeak(nits: Long, volumeMax: Long): Long {
 
 /**
  * The single gate. The setting, the compositor's capabilities, the output's state and the file must all allow it
- * before the plane is described as HDR; any one failing falls back to mpv's tone-mapped SDR output, which is always
- * safe.
- *
- * Undescribed, an HDR source is mapped to HDR reference white, not to the output's reported reference luminance: mpv
- * makes target-peak the source level that becomes SDR white, and the compositor anchors reference white to reference
- * white across descriptions, so a PQ or HLG source's 203 nits is what belongs at SDR white, wherever the compositor
- * puts it. That is also where the compositor puts a described source. The reported figure is not on that scale: GNOME
- * reports sRGB's nominal 80 for an SDR output, which made an 80-nit source level SDR white and crowded every highlight
- * into mobius's shoulder. A known reference white still gates the target: without one the output is unknown and mpv
- * keeps its own defaults. Claiming the HDR peak would ask for range the SDR encoding cannot express. An SDR source
- * keeps the peak on auto, so plain SDR playback is untouched. Described in player mode, mpv maps to the display's peak
- * clamped to the curve's volume, so the peak handed to mpv and the one declared are the same number.
+ * before the plane is described as HDR; any one failing leaves mpv on its own defaults for every output colour
+ * property, so an undescribed surface gets what plain mpv gives, and plain SDR playback is untouched. Described in
+ * player mode, mpv maps to the display's peak clamped to the curve's volume, so the peak handed to mpv and the one
+ * declared are the same number.
  */
 internal fun decideHdr(inputs: HdrInputs, source: HdrMetadata): HdrDecision {
     val describe = inputs.allowed && inputs.clientCanDescribe && inputs.outputIsHdr && inputs.sourceDescribable &&
         source.isHdr
-    if (!describe) {
-        if (!source.isHdr) return HdrDecision()
-        // Below the option's floor reads as unknown, as everywhere else here.
-        val known = usableTargetPeak(inputs.sdrReferenceNits, PQ_MAX_LUMINANCE_NITS) > 0
-        val peak = if (known) HDR_REFERENCE_WHITE_NITS else 0L
-        return HdrDecision(describe = false, toneMapInPlayer = known, targetPeakNits = peak)
-    }
+    if (!describe) return HdrDecision()
     if (inputs.requested == HdrToneMapping.PLAYER && inputs.displayPeakNits > 0) {
         val peak = usableTargetPeak(inputs.displayPeakNits, primaryVolumeMaxNits(source.transfer))
         if (peak > 0) return HdrDecision(describe = true, toneMapInPlayer = true, targetPeakNits = peak)

@@ -43,29 +43,23 @@ internal class OutputColour(
     val applied: List<String> get() = values.toList()
 
     /**
-     * Puts mpv's output on [transfer] with mpv mapping to [targetPeakNits] (0, or anything outside mpv's 10..10000,
-     * leaves the peak on auto).
-     *
-     * An HDR transfer names its curve over BT.2020. An SDR one with a named peak names sRGB, what an undescribed
-     * surface is, and mobius, the operator measured best for that fallback; elsewhere the operator stays mpv's own
-     * choice. Written in dependency order with the peak last, because the peak decides whether a tone-map pass runs.
-     * A request for the values already in force writes nothing: playback restarts on every seek ask for it again.
+     * Puts mpv's output on [transfer]. An HDR transfer names its curve over BT.2020 with mpv mapping to
+     * [targetPeakNits] (0, or anything outside mpv's 10..10000, leaves the peak on auto). SDR leaves all four on auto,
+     * mpv's own defaults, whatever the peak. Written in dependency order with the peak last, because the peak decides
+     * whether a tone-map pass runs. A request for the values already in force writes nothing: playback restarts on
+     * every seek ask for it again.
      */
     fun apply(transfer: SourceTransfer, targetPeakNits: Long): Result {
         if (!canCommand()) return if (known) Result.RESTORED else Result.UNKNOWN
-        val hdr = transfer != SourceTransfer.SDR
-        val peakNamed = targetPeakNits in 10..PQ_MAX_LUMINANCE_NITS
-        val curve = when (transfer) {
-            SourceTransfer.HLG -> "hlg"
-            SourceTransfer.PQ -> "pq"
-            SourceTransfer.SDR -> if (peakNamed) "srgb" else "auto"
+        val requested = when (transfer) {
+            SourceTransfer.SDR -> List(PROPERTIES.size) { "auto" }
+            SourceTransfer.HLG, SourceTransfer.PQ -> listOf(
+                if (transfer == SourceTransfer.HLG) "hlg" else "pq",
+                "bt.2020",
+                "auto",
+                if (targetPeakNits in 10..PQ_MAX_LUMINANCE_NITS) targetPeakNits.toString() else "auto",
+            )
         }
-        val requested = listOf(
-            curve,
-            if (hdr) "bt.2020" else "auto",
-            if (peakNamed && !hdr) "mobius" else "auto",
-            if (peakNamed) targetPeakNits.toString() else "auto",
-        )
         if (known && requested == values) return Result.APPLIED
         for (index in PROPERTIES.indices) {
             if (write(PROPERTIES[index], requested[index]) < 0) return unwind(index)

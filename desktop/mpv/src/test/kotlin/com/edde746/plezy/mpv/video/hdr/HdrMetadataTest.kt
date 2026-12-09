@@ -21,7 +21,7 @@ class HdrMetadataTest {
 
     private val hdrTransfers = listOf(SourceTransfer.PQ, SourceTransfer.HLG)
 
-    /** Every gate passing, in compositor mode with no peak or reference reported. */
+    /** Every gate passing, in compositor mode with no peak reported. */
     private val allGatesPass =
         HdrInputs(allowed = true, clientCanDescribe = true, outputIsHdr = true, sourceDescribable = true)
     private val playerMode = allGatesPass.copy(requested = HdrToneMapping.PLAYER)
@@ -311,67 +311,26 @@ class HdrMetadataTest {
         assertEquals(600L, decision.targetPeakNits)
     }
 
-    /** Undescribed, the buffer is an SDR signal, so mpv maps to HDR reference white, not to the HDR-mode peak. */
+    /** Undescribed, every veto leaves mpv on its own defaults, as plain mpv plays the file, in either mode. */
     @Test
-    fun anUndescribedHdrSourceTargetsHdrReferenceWhite() {
-        for (transfer in hdrTransfers) {
-            val source = metadata(1000, 400, 1000, 0.0001, transfer)
-            val inputs = allGatesPass.copy(outputIsHdr = false, displayPeakNits = 600, sdrReferenceNits = 200)
-            val decision = decideHdr(inputs, source)
-            assertFalse(decision.describe)
-            assertTrue(decision.toneMapInPlayer)
-            assertEquals(203L, decision.targetPeakNits)
-
-            val player = decideHdr(inputs.copy(requested = HdrToneMapping.PLAYER), source)
-            assertFalse(player.describe)
-            assertTrue(player.toneMapInPlayer)
-            assertEquals(203L, player.targetPeakNits)
-        }
-    }
-
-    /** GNOME reports 80 for an SDR output; whatever the compositor's number, 203 nits becomes SDR white. */
-    @Test
-    fun anUndescribedTargetIgnoresTheReportedReferenceValue() {
-        for (reference in listOf(10L, 80L, 161L, 200L, 203L, 300L, 99999L)) {
-            for (transfer in hdrTransfers) {
-                val inputs = allGatesPass.copy(outputIsHdr = false, sdrReferenceNits = reference)
-                val decision = decideHdr(inputs, metadata(1000, 400, 1000, 0.0001, transfer))
-                assertFalse(decision.describe)
-                assertTrue(decision.toneMapInPlayer)
-                assertEquals(203L, decision.targetPeakNits, "reference $reference $transfer")
+    fun anUndescribedSourceLeavesMpvOnItsDefaults() {
+        val vetoes = listOf(
+            allGatesPass.copy(allowed = false),
+            allGatesPass.copy(clientCanDescribe = false),
+            allGatesPass.copy(outputIsHdr = false),
+            allGatesPass.copy(sourceDescribable = false),
+        )
+        for (inputs in vetoes) {
+            for (transfer in hdrTransfers + SourceTransfer.SDR) {
+                for (requested in HdrToneMapping.entries) {
+                    val decision = decideHdr(
+                        inputs.copy(requested = requested, displayPeakNits = 600),
+                        metadata(1000, 400, 1000, 0.0001, transfer),
+                    )
+                    assertEquals(HdrDecision(), decision, "$inputs $transfer $requested")
+                }
             }
         }
-    }
-
-    @Test
-    fun anUndescribedSourceWithoutAnSdrReferenceStaysOnAuto() {
-        val source = metadata(1000, 400, 1000, 0.0001)
-        val inputs = allGatesPass.copy(outputIsHdr = false, displayPeakNits = 600)
-        assertEquals(0L, decideHdr(inputs, source).targetPeakNits)
-        assertFalse(decideHdr(inputs, source).toneMapInPlayer)
-        assertEquals(0L, decideHdr(inputs.copy(sdrReferenceNits = 9), source).targetPeakNits)
-        assertEquals(203L, decideHdr(inputs.copy(sdrReferenceNits = 10), source).targetPeakNits)
-    }
-
-    /** An ordinary BT.709 file has nothing to map down, so naming a peak would change plain SDR playback. */
-    @Test
-    fun anUndescribedSdrSourceKeepsThePeakOnAuto() {
-        val sdr = metadata(0, 0, 0, 0.0, SourceTransfer.SDR)
-        val inputs = allGatesPass.copy(outputIsHdr = false, displayPeakNits = 600, sdrReferenceNits = 200)
-        val decision = decideHdr(inputs, sdr)
-        assertFalse(decision.describe)
-        assertEquals(0L, decision.targetPeakNits)
-        val everyGate = playerMode.copy(displayPeakNits = 600, sdrReferenceNits = 200)
-        assertEquals(0L, decideHdr(everyGate, sdr).targetPeakNits)
-    }
-
-    @Test
-    fun describedPlayerModeIgnoresTheSdrReference() {
-        val inputs = allGatesPass.copy(requested = HdrToneMapping.PLAYER, displayPeakNits = 600, sdrReferenceNits = 200)
-        val decision = decideHdr(inputs, metadata(10000, 600, 10000, 0.0001))
-        assertTrue(decision.describe)
-        assertTrue(decision.toneMapInPlayer)
-        assertEquals(600L, decision.targetPeakNits)
     }
 
     /** Without a usable peak (mpv's option starts at 10) player mode degrades to passthrough. */
@@ -406,13 +365,6 @@ class HdrMetadataTest {
             decideHdr(clamped.copy(displayPeakNits = 1500), metadata(0, 0, 0, 0.0001, SourceTransfer.HLG))
                 .targetPeakNits,
         )
-
-        val fallback = decideHdr(
-            allGatesPass.copy(outputIsHdr = false, sdrReferenceNits = 99999),
-            metadata(0, 0, 0, 0.0001, SourceTransfer.PQ),
-        )
-        assertFalse(fallback.describe)
-        assertEquals(203L, fallback.targetPeakNits)
     }
 
     @Test
@@ -518,22 +470,6 @@ class HdrMetadataTest {
         assertEquals(5000L, plan.maxCll)
         assertTrue(plan.sendMaxFall)
         assertEquals(4000L, plan.maxFall)
-    }
-
-    /** The undescribed fallback belongs to any veto, not only an SDR output. */
-    @Test
-    fun everyVetoStillTargetsHdrReferenceWhite() {
-        val vetoes = listOf(
-            allGatesPass.copy(allowed = false),
-            allGatesPass.copy(clientCanDescribe = false),
-            allGatesPass.copy(sourceDescribable = false),
-        )
-        for (inputs in vetoes) {
-            val decision = decideHdr(inputs.copy(sdrReferenceNits = 80), metadata(1000, 400, 1000, 0.005))
-            assertFalse(decision.describe)
-            assertEquals(203L, decision.targetPeakNits)
-            assertTrue(decision.toneMapInPlayer)
-        }
     }
 
     /** The plane skips an equal snapshot, so a field left out of equality leaves a stale description attached. */
