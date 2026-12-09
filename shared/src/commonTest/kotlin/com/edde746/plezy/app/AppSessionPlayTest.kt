@@ -176,6 +176,32 @@ class AppSessionPlayTest {
     }
 
     @Test
+    fun goingOfflineWhileAStreamPlaysKeepsItPlayingAndClosedTheAppShowsOffline() = runTest {
+        val graph = testGraph()
+        val platform = FakeAppPlatform()
+        val app = AppSession(graph, platform)
+        app.play(FIRST)
+        runCurrent()
+        val active = assertNotNull(app.player.value)
+
+        graph.holdOffline(true)
+        runCurrent()
+        assertEquals(listOf(Route.Home, Route.Player), app.navigator.backStack.value)
+        assertSame(active, app.player.value)
+        assertFalse(platform.playbacks.single().scripted.released)
+
+        active.store.dispatch(PlayerCommand.Close)
+        runCurrent()
+        assertTrue(platform.playbacks.single().scripted.released)
+        val shell = app.shell.state.value
+        assertTrue(shell.offline)
+        // This device keeps no downloads: offline only Settings shows.
+        assertEquals(listOf(com.edde746.plezy.presentation.navigation.TopLevelDestination.SETTINGS), shell.destinations)
+        assertEquals(com.edde746.plezy.presentation.navigation.TopLevelDestination.SETTINGS, shell.selected)
+        app.close()
+    }
+
+    @Test
     fun aPlaybacksOpeningFirstFrameAndDisposalAreLeftInTheCrashReportsTrail() = runTest {
         val trail = mutableListOf<Breadcrumb>()
         // The trail earlier tests left waiting for a reporter goes to one that drops it.

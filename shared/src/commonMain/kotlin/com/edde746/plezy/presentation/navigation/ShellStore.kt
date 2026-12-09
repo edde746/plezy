@@ -8,7 +8,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
 
@@ -68,6 +67,8 @@ enum class ShellBack {
  *   from every server also forgets its stack ([PlezyNavigator.drop]).
  * - [select] ignores a destination that doesn't show.
  * - An [availability] not [ShellAvailability.decided] yet changes nothing: the chrome waits for it to be.
+ * - While the player is open the chrome holds what it shows: an [availability] change, going offline included, applies
+ *   once the player closes, so a stream plays on through it (and fails on its own when its server is really gone).
  * - [back]: pops the shown stack; at another destination's root shows the first; at the first's root arms the exit for
  *   3 s, and a second back in that window exits. On the Apple TV the system takes that back instead.
  */
@@ -112,8 +113,13 @@ class ShellStore(
         }
         mutableState = MutableStateFlow(build())
         state = mutableState.asStateFlow()
-        scope.launch { availability.filter { it.decided && it != applied }.collect(::changed) }
-        scope.launch { navigator.stacks.collect { publish() } }
+        scope.launch { availability.collect { follow() } }
+        scope.launch {
+            navigator.stacks.collect {
+                follow()
+                publish()
+            }
+        }
     }
 
     /** The user picked [destination] in the chrome; ignored unless it shows. */
@@ -192,6 +198,12 @@ class ShellStore(
 
     fun close() {
         scope.cancel()
+    }
+
+    /** Applies [availability] once it is decided and differs from what shows, unless the player is open: held until it closes. */
+    private fun follow() {
+        val next = availability.value
+        if (next.decided && next != applied && Route.Player !in navigator.stacks.value) changed(next)
     }
 
     private fun changed(next: ShellAvailability) {

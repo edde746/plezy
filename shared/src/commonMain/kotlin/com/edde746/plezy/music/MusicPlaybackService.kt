@@ -803,7 +803,7 @@ class MusicPlaybackService(
                 notifier = notifier,
                 isOffline = offline,
                 offlineQueue = offlineQueue,
-                queueOnOnlineFailure = source.reporting == PlaybackReportingMode.ONLINE_WITH_OFFLINE_FALLBACK,
+                queueOnOnlineFailure = { source.reporting == PlaybackReportingMode.ONLINE_WITH_OFFLINE_FALLBACK },
                 playMethod = source.playMethod,
                 playSessionId = source.playSessionId,
                 mediaInfo = source.mediaInfo,

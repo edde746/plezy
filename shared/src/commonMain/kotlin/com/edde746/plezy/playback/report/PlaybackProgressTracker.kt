@@ -63,8 +63,9 @@ object PlayMethod {
  *   [onPausedKeepalive] (one at a time). Nothing is reported while the duration is 0 (not ready) or, except stopped,
  *   while [canReportPlayback] says no; positions are clamped to the duration.
  * - Online reports go through one [PlaybackReportSession]. After a failed playing or paused report it skips
- *   `min(2^(n-1), 6)` ticks for n failures in a row; any success resets that. With [queueOnOnlineFailure] (a download
- *   played online) a failed report also queues the position offline. Offline ([isOffline]) every report is queued.
+ *   `min(2^(n-1), 6)` ticks for n failures in a row; any success resets that. While [queueOnOnlineFailure] says so (a
+ *   download played online; a stream whose server went offline) a failed report also queues the position offline.
+ *   Offline ([isOffline]) every report is queued.
  * - The first report its server counts as watched ([MediaBackend.watchedRule], read once; offline 90 %) marks the item
  *   watched locally, once. The server's mark is settled without counting the watch twice: a backend that marks on the
  *   stopped report ([MediaBackend.marksWatchedOnPlaybackStopped]) gets none; one that saw a delivered report its rule
@@ -87,7 +88,8 @@ class PlaybackProgressTracker(
     private val notifier: WatchStateNotifier,
     private val isOffline: Boolean = false,
     private val offlineQueue: OfflineProgressQueue? = null,
-    private val queueOnOnlineFailure: Boolean = false,
+    /** Read at each failed online report: its position goes to [offlineQueue] too. */
+    private val queueOnOnlineFailure: () -> Boolean = { false },
     /** [PlayMethod]; null when unknown. */
     playMethod: String? = null,
     /** The server's playback session id, echoed in every report (Jellyfin ties transcodes to it). */
@@ -428,7 +430,7 @@ class PlaybackProgressTracker(
     }
 
     private suspend fun queueOnlineFailureProgress(position: Duration, duration: Duration) {
-        if (!queueOnOnlineFailure || offlineQueue == null) return
+        if (offlineQueue == null || !queueOnOnlineFailure()) return
         if (duration.inWholeMilliseconds == 0L) return
         try {
             sendOfflineProgress(clampPosition(position, duration), duration)

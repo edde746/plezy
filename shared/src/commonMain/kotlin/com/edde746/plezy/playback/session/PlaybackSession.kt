@@ -263,6 +263,10 @@ class PlaybackSession(
 
     /** The `remember_track_selections` setting as it last changed: off, reports carry no track picks. */
     private var rememberTrackSelections = true
+
+    /** Each server's online state as [PlaybackEnvironment.serverStatus] last said it; one it doesn't name counts as online. */
+    private var serverStatus: Map<ServerId, Boolean> = emptyMap()
+
     private var transition: Job? = null
 
     /** The reload [transition] runs, when it is one: a newer reload replaces it while it resolves. */
@@ -565,7 +569,8 @@ class PlaybackSession(
             notifier = env.notifier,
             isOffline = backend == null,
             offlineQueue = env.offlineQueue,
-            queueOnOnlineFailure = context.shouldQueueOnReportFailure,
+            // A stream whose server went offline keeps its position for the offline sync, as a download played online does.
+            queueOnOnlineFailure = { context.shouldQueueOnReportFailure || backend != null && serverStatus[backend.serverId] == false },
             playMethod = PlayMethod.of(context.result.playMethod, context.result.isTranscoding),
             playSessionId = context.result.playSessionId,
             mediaInfo = context.result.mediaInfo,
@@ -1768,13 +1773,12 @@ class PlaybackSession(
         }
     }
 
-    /** A server back online while the video buffers reconnects the stream; a parked stream retries. */
+    /** Keeps [serverStatus]; a server back online while the video buffers reconnects the stream; a parked stream retries. */
     private suspend fun followServers() {
-        var known: Map<ServerId, Boolean> = emptyMap()
         env.serverStatus.collect { status ->
             val serverId = request?.serverId
-            val was = serverId?.let { known[it] }
-            known = status
+            val was = serverId?.let { serverStatus[it] }
+            serverStatus = status
             if (serverId == null || was != false || status[serverId] != true) return@collect
             val state = mutableEngineState.value
             when {

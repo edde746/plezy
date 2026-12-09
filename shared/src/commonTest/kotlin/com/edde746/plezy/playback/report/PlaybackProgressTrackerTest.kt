@@ -70,7 +70,7 @@ class PlaybackProgressTrackerTest {
         notifier = notifier,
         isOffline = isOffline,
         offlineQueue = offlineQueue,
-        queueOnOnlineFailure = queueOnOnlineFailure,
+        queueOnOnlineFailure = { queueOnOnlineFailure },
         playSessionId = playSessionId,
         mediaInfo = mediaInfo,
         rememberTrackSelections = rememberTrackSelections,

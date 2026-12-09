@@ -910,6 +910,25 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun aStreamWhoseServerWentOfflineQueuesTheReportsThatFailForTheOfflineSync() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(100.0)
+            backend.refuseReports = { MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_ERROR, "unreachable") }
+            val sent = backend.attempts.size
+            elapse(10.seconds)
+            assertTrue(backend.attempts.size > sent, "a report failed")
+            assertTrue(queued.isEmpty(), "a report that fails while its server is online is only retried")
+
+            serverStatus.emit(mapOf(backend.serverId to false))
+            at(150.0)
+            elapse(60.seconds)
+            assertEquals("m1 @150000", queued.last())
+        }
+    }
+
+    @Test
     fun aStreamWaitingOnAServerThatDoesntAnswerSaysSoUntilItPlaysAgain() = runTest {
         with(rig()) {
             play(movie())

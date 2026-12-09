@@ -237,6 +237,48 @@ class ShellStoreTest {
     }
 
     @Test
+    fun goingOfflineWhileThePlayerIsOpenKeepsItUntilItClosesThenSwitchesToDownloads() = runTest {
+        val shell = Shell(this, online, preferred = null)
+        val movie = Route.MediaDetail(com.edde746.plezy.model.ServerId("server_1"), "movie")
+        shell.navigator.navigate(movie)
+        shell.navigator.navigate(Route.Player)
+
+        shell.availability.value = online.copy(offline = true)
+        runCurrent()
+        assertEquals(listOf(Route.Home, movie, Route.Player), shell.stack)
+        assertEquals(HOME, shell.selected)
+        assertFalse(shell.store.state.value.offline, "the chrome under the player holds what it showed")
+
+        shell.navigator.pop(Route.Player)
+        runCurrent()
+        assertEquals(DOWNLOADS, shell.selected)
+        assertEquals(listOf(DOWNLOADS, SETTINGS), shell.store.state.value.destinations)
+        assertTrue(shell.store.state.value.offline)
+
+        // Back online: the title the player closed over, as going offline left it.
+        shell.availability.value = online
+        runCurrent()
+        assertEquals(listOf(Route.Home, movie), shell.stack)
+    }
+
+    @Test
+    fun backOnlineWhileADownloadPlaysOfflineKeepsThePlayerUntilItCloses() = runTest {
+        val shell = Shell(this, online, preferred = null)
+        shell.availability.value = online.copy(offline = true)
+        runCurrent()
+        shell.navigator.navigate(Route.Player)
+
+        shell.availability.value = online
+        runCurrent()
+        assertEquals(listOf(Route.Downloads, Route.Player), shell.stack)
+
+        shell.navigator.pop(Route.Player)
+        runCurrent()
+        assertEquals(HOME, shell.selected)
+        assertFalse(shell.store.state.value.offline)
+    }
+
+    @Test
     fun goingOfflineUnderTheRequiredPickerKeepsItShown() = runTest {
         val shell = Shell(this, online, preferred = null)
         shell.navigator.replaceStack(listOf(Route.ProfilePicker(required = true)))
