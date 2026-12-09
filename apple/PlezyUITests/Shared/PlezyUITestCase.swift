@@ -465,6 +465,94 @@ class PlezyUITestCase: XCTestCase {
     }
 
     #if os(iOS)
+    /// The open menu's button `label` (an entry with a second line counts by its first, after a comma), brought into
+    /// the menu's view: nil unless it comes within 5 s or the menu's list, scrolled through, holds it.
+    func scrolledMenuEntry(_ label: String) -> XCUIElement? {
+        // An iPhone's menu holds only the entries it shows, so one not in the tree yet is
+        // brought in by dragging the menu's list, the narrowest list on the screen (the screen's own span it), half its
+        // view at a time: up, as far as the list's foot (where a drag stops moving its entries), for one below, then
+        // down for one above (a menu opened again keeps its scroll, at the foot after a pick there). An iPad's menu
+        // holds them all. An entry in the tree but out of the menu's view (a submenu opened scrolled) is dragged to the
+        // view's middle. Slow drags held at their end: a swipe flings the list on a
+        // page or more, from one end past an entry in the middle (the options' HDR) to the other, or back and forth
+        // over it, never stopping with it in view.
+        let match = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", label, "\(label),")).firstMatch
+        let phone = UIDevice.current.userInterfaceIdiom == .phone
+        let found = match.exists(within: 5)
+        guard found || phone, let menu = app.collectionViews.allElementsBoundByIndex
+            .filter({ $0.exists && $0.frame.width < app.frame.width }).min(by: { $0.frame.width < $1.frame.width }) else {
+            return found ? match : nil
+        }
+        // A phone's menu in landscape shows less than its list's frame says: the list runs on below the menu's platter
+        // (a fifth of it on an iPhone 17, a fifteenth on the Duo), and a tap there lands beside the menu and closes it.
+        // What shows is the platter: the tallest plain element at the list's top and leading edge, as wide and shorter
+        // (over half as tall: not the menu's header). An iPad's menu shows its whole list.
+        let list = menu.frame
+        var platter = list
+        if let tree = try? app.snapshot() {
+            var nodes = [tree]
+            var tallest = list.height / 2
+            while let node = nodes.popLast() {
+                nodes += node.children
+                let frame = node.frame
+                let edge = abs(frame.minX - list.minX) < 0.5 && abs(frame.minY - list.minY) < 0.5 && abs(frame.width - list.width) < 0.5
+                if node.elementType == .other, edge, frame.height < list.height, frame.height > tallest {
+                    tallest = frame.height
+                    platter = frame
+                }
+            }
+        }
+        // A list whose entries all lie on the platter doesn't scroll, and a drag across it picks the entry it ends on
+        // (a menu takes a press dragged over its entries as a pick, closing it: the iPhone Duo's speed menu): its tree
+        // holds every entry, so one not found isn't in the menu.
+        var rows: [CGRect] = []
+        var nodes = (try? menu.snapshot()).map { [$0] } ?? []
+        while let node = nodes.popLast() {
+            nodes += node.children
+            if node.elementType == .button { rows.append(node.frame) }
+        }
+        if !rows.isEmpty, rows.allSatisfy({ $0.minY >= platter.minY - 0.5 && $0.maxY <= platter.maxY + 0.5 }) {
+            return found ? match : nil
+        }
+        let view = platter.insetBy(dx: 0, dy: 8)
+        // Moves the list's entries up by `distance` points (down for a negative one) from the view's middle.
+        func drag(_ distance: CGFloat) {
+            let distance = max(-view.height * 0.8, min(view.height * 0.8, distance))
+            let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: view.midX, dy: view.midY + distance / 2))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)), withVelocity: .slow, thenHoldForDuration: 0.3)
+            // The list's scroll settles before its entries are compared.
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        // Where the list's entries lie: the same after a drag its end stopped.
+        let entries = { (try? menu.snapshot().children.map(\.frame)) ?? [] }
+        var downTheList = true
+        for _ in 0..<16 {
+            guard match.exists else {
+                let before = entries()
+                drag(downTheList ? view.height / 2 : -view.height / 2)
+                if !match.exists, entries() == before {
+                    // The list's end: up the list from here; both ends met, the menu doesn't hold it.
+                    if !downTheList { return nil }
+                    downTheList = false
+                }
+                continue
+            }
+            // In view where it lies whole inside the menu's list (UIKit reports no hittability for an entry scrolled out
+            // of the list: asking throws). Read once it holds still: the menu opening moves it.
+            var frame = match.frame
+            for _ in 0..<10 {
+                Thread.sleep(forTimeInterval: 0.2)
+                guard match.exists, match.frame != frame else { break }
+                frame = match.frame
+            }
+            if frame.height > 0, frame.minY >= view.minY, frame.maxY <= view.maxY { return match }
+            drag(frame.midY - view.midY)
+        }
+        return match.exists ? match : nil
+    }
+    #endif
+
+    #if os(iOS)
     /// `image` as the device shows it: a portrait-shaped capture of a landscape screen turned a quarter.
     private static func upright(_ image: UIImage) -> UIImage {
         let orientation = XCUIDevice.shared.orientation

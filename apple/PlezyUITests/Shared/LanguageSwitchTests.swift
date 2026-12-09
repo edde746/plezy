@@ -69,8 +69,9 @@ final class LanguageSwitchTests: PlezyUITestCase {
             let language = require("settings.row.language", "the Language row")
             shot("general \(stored)")
             press(language)
-            let brazil = menuItem("Português (Brasil)"), portugal = menuItem("Português (Portugal)")
-            if !portugal.exists(within: 5) || !brazil.exists { fail("the Language menu lacks a Portuguese") }
+            guard let portugal = menuItem("Português (Portugal)"), let brazil = menuItem("Português (Brasil)") else {
+                return fail("the Language menu lacks a Portuguese")
+            }
             if portugal.frame.minY <= brazil.frame.minY { fail("Português (Portugal) comes before Português (Brasil)") }
             shot("language menu \(stored)")
             app.terminate()
@@ -86,7 +87,7 @@ final class LanguageSwitchTests: PlezyUITestCase {
         press(require("settings.row.language", "the Language row"))
         // A menu item on the Mac titled System; elsewhere a button whose label goes on with the language under it.
         #if os(macOS)
-        let system = menuItem("System")
+        let system = app.menuItems["System"].firstMatch
         #else
         let system = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "System")).firstMatch
         #endif
@@ -101,12 +102,15 @@ final class LanguageSwitchTests: PlezyUITestCase {
         shot("general system")
     }
 
-    /// The menu's item `label`: a menu item on the Mac, a button on iPhone and iPad.
-    private func menuItem(_ label: String) -> XCUIElement {
+    /// The open menu's item `label`, nil unless it shows: a menu item on the Mac; on iPhone and iPad a button, brought
+    /// into the menu's view where the menu holds more than it shows (`scrolledMenuEntry`: the Duo's Language menu shows the
+    /// Portuguese only scrolled down).
+    private func menuItem(_ label: String) -> XCUIElement? {
         #if os(macOS)
-        app.menuItems[label].firstMatch
+        let item = app.menuItems[label].firstMatch
+        return item.exists(within: 5) ? item : nil
         #else
-        app.buttons[label].firstMatch
+        return scrolledMenuEntry(label)
         #endif
     }
 
