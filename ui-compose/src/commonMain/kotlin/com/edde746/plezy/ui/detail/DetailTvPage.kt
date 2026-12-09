@@ -78,6 +78,7 @@ import com.edde746.plezy.ui.focus.focusRing
 import com.edde746.plezy.ui.focus.rememberFocus
 import com.edde746.plezy.ui.focus.tvRow
 import com.edde746.plezy.ui.navigation.NavigationBackdrop
+import com.edde746.plezy.ui.navigation.clipToNavigation
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
@@ -341,8 +342,9 @@ private fun TvActionRow(state: MediaDetailUiState, focus: FocusMemory, intents: 
 /**
  * The selected season's episodes: the focused episode's details (its title, metadata and three lines of summary; as tall
  * as three lines always, so the row holds still) over a row of 16:9 cards ([TvEpisodeCard]), paged as its end comes
- * into view. The row opens on the episode [tvFocusStart] names (the route's, else the on-deck one); a move into it lands
- * on the card that had focus last, else that one. While the episodes load or failed, their state.
+ * into view, its scrolled-away cards ending at the TV column's edge as a shelf's do. The row opens on the episode
+ * [tvFocusStart] names (the route's, else the on-deck one); a move into it lands on the card that had focus last, else
+ * that one. While the episodes load or failed, their state.
  */
 @Composable
 private fun TvEpisodes(state: MediaDetailUiState, focus: FocusMemory, intents: DetailIntents, modifier: Modifier) {
@@ -368,6 +370,7 @@ private fun TvEpisodes(state: MediaDetailUiState, focus: FocusMemory, intents: D
         ScrollRow(
             Modifier
                 .fillMaxWidth()
+                .clipToNavigation()
                 .tvRow { shownId?.let { focus.focus(episodeFocusKey(it)) } }
                 .layoutProbe("detail.episodes", reportsFocus = false),
             state = row,
