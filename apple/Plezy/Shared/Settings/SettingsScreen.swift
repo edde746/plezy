@@ -134,10 +134,9 @@ final class SettingsStoreModel<Store, State> {
     }
 }
 
-/// A settings page's frame: the hub's title as a settings page's large navigation title (the destination chrome shows
-/// Settings' bar with it on iPhone; on iPad the hub's form shows it at the top of its column, `settingsTitleInContent`;
-/// Apple TV's tab bar names the hub), a pushed page's in the navigation bar. `id` is the page's
-/// accessibility identifier.
+/// A settings page's frame: the hub's title as its navigation title, for Back's menu (the hub's form shows it at its
+/// top on iPhone and iPad, `settingsTitleInContent`, and on the Mac; before iOS 18 iPhone's bar shows it large; Apple
+/// TV's tab bar names the hub), a pushed page's in the navigation bar. `id` is the page's accessibility identifier.
 struct SettingsPageFrame<Content: View>: View {
     let title: String
     var hub = false
@@ -197,7 +196,8 @@ private struct SettingsRowsContent: View {
 
     @FocusState private var focused: String?
     #if os(iOS)
-    /// iPad: the hub names itself at the top of its column, its bar empty (`settingsTitleInContent`).
+    /// iPhone and iPad (iOS 18 and later): the hub names itself at the top of its form, its bar hidden or empty
+    /// (`settingsTitleInContent`).
     @Environment(\.settingsTitleInContent) private var titleInContent
     #elseif os(macOS)
     /// The Mac: the hub names itself at the top of its form, as iPad's does: the window's toolbar band over a
