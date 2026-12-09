@@ -504,12 +504,6 @@ internal class VideoPlane private constructor(
         outputColour = OutputColour(write = { name, value -> core.setString(name, value) }, canCommand = { this.core != null })
         outputs.values.firstOrNull { it.refreshMilliHz > 0 }?.takeIf { outputRefresh == 0 }?.let(::applyRefresh)
         log.log(System.Logger.Level.INFO, "video plane: mpv renders on {0}, {1}-bit plane", Gles.describe(), depthBits)
-        // A software renderer (Mesa's llvmpipe, a VM without GPU) draws mpv's default upscaler (the separated filter
-        // with its weights texture) black: every source smaller than the plane would show nothing. Bilinear draws.
-        if (SOFTWARE_RENDERERS.any { it in Gles.renderer() }) {
-            log.log(System.Logger.Level.WARNING, "video plane: software renderer, so mpv upscales bilinear")
-            core.setString("scale", "bilinear")
-        }
         applyHdr()
     }
 
@@ -853,8 +847,6 @@ internal class VideoPlane private constructor(
         private const val TF_PQ = 11L
         private const val TF_HLG = 13L
         private const val PRIMARIES_BT2020 = 6L
-        /** `GL_RENDERER` names of Mesa's software renderers. */
-        private val SOFTWARE_RENDERERS = listOf("llvmpipe", "softpipe", "swrast")
         private const val FRAME_ACK_TIMEOUT_MS = 500L
         private const val MAX_FRAME_ACK_MISSES = 5
         private const val STALLED_REPRESENT_MS = 1000L
