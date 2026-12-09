@@ -53,17 +53,19 @@ final class LanguageSwitchTests: PlezyUITestCase {
     }
 
     #if !os(tvOS)
-    /// The Language menu names both Portuguese, Brazil's first; the second run shows Settings' General page and its
-    /// menu in European Portuguese.
+    /// The Language menu names both Portuguese, Brazil's first; the second run shows Settings' hub, its General page and
+    /// its menu in European Portuguese. The hub names itself (the Mac's General page doesn't: its window and toolbar
+    /// read General, its Back no page).
     func testTheLanguageMenuNamesBothPortuguese() {
         // "Definições" is Portugal's word for Settings, Brazil's "Configurações".
         for (stored, title) in [("en", "Settings"), ("ptPt", "Definições")] {
             launchDev(settings: ["app_locale=\(stored)"], arguments: ["--dev-open", "settings"])
-            press(require("settings.row.general", timeout: 60, "the hub's General row"))
-            require("settings.page.general", "the General page")
+            let general = require("settings.row.general", timeout: 60, "the hub's General row")
             let titled = app.descendants(matching: .any)
                 .matching(NSPredicate(format: "label == %@ OR title == %@ OR value == %@", title, title, title)).firstMatch
             if !titled.exists(within: 10) { fail("nothing reads '\(title)'") }
+            press(general)
+            require("settings.page.general", "the General page")
             let language = require("settings.row.language", "the Language row")
             shot("general \(stored)")
             press(language)
