@@ -420,10 +420,10 @@ class PlexClient internal constructor(
         state = state.copy(providers = found)
     }
 
-    override suspend fun checkHealth(reportUnreachable: Boolean): HealthStatus = try {
+    override suspend fun checkHealth(): HealthStatus = try {
         onRequests {
             // A dead pooled socket after a device sleep times out silently: the in-place retry keeps a reachable server online.
-            val response = http.get("/", timeout = MediaServerTimeouts.PLEX_PROBE, retryTimeoutInPlace = true, reportExhaustion = reportUnreachable)
+            val response = http.get("/", timeout = MediaServerTimeouts.PLEX_PROBE, retryTimeoutInPlace = true)
             throwIfHttpError(response)
             if (response.statusCode == 200) HealthStatus.ONLINE else HealthStatus.OFFLINE
         }

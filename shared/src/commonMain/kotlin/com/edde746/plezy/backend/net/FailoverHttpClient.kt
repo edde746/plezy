@@ -29,9 +29,8 @@ import kotlin.time.Duration.Companion.seconds
  * The cascade validates the endpoints after the current one in order and moves to the first that answers
  * ([onEndpointSwitch] with `persist = false`), then resends; success persists the switch (`persist = true`). No
  * fallback left, no candidate answering or the resend failing: back to the first endpoint, [onAllEndpointsExhausted]
- * (not for a cancellation, nor for a GET with `reportExhaustion = false`), and the original failure stands. When
- * [resetEndpoints] replaces the list while the resend is pending, the resend's outcome goes to the caller and the newer
- * endpoint state is left untouched.
+ * (not for a cancellation), and the original failure stands. When [resetEndpoints] replaces the list while the resend is
+ * pending, the resend's outcome goes to the caller and the newer endpoint state is left untouched.
  *
  * Any request the server answers with a 401 or 403 (the token or the account refused) is reported to [onRequestRefused]
  * as it returns to its caller.
@@ -68,7 +67,6 @@ class FailoverHttpClient(
     override suspend fun get(path: String, query: Map<String, Any?>?, headers: Map<String, String>?, timeout: Duration?): MediaServerResponse =
         get(path, query, headers, timeout, allowEndpointFailover = true, retryTimeoutInPlace = false)
 
-    /** [reportExhaustion] false: a failure that exhausts the endpoints doesn't call [onAllEndpointsExhausted]. */
     suspend fun get(
         path: String,
         query: Map<String, Any?>? = null,
@@ -76,8 +74,7 @@ class FailoverHttpClient(
         timeout: Duration? = null,
         allowEndpointFailover: Boolean = true,
         retryTimeoutInPlace: Boolean = false,
-        reportExhaustion: Boolean = true,
-    ): MediaServerResponse = sendWithFailover("GET", allowEndpointFailover, retryTimeoutInPlace, reportExhaustion) { super.get(path, query, headers, timeout) }
+    ): MediaServerResponse = sendWithFailover("GET", allowEndpointFailover, retryTimeoutInPlace) { super.get(path, query, headers, timeout) }
 
     override suspend fun post(path: String, query: Map<String, Any?>?, headers: Map<String, String>?, body: Any?, timeout: Duration?): MediaServerResponse =
         post(path, query, headers, body, timeout, allowEndpointFailover = false)
@@ -89,22 +86,21 @@ class FailoverHttpClient(
         body: Any? = null,
         timeout: Duration? = null,
         allowEndpointFailover: Boolean = false,
-    ): MediaServerResponse = sendWithFailover("POST", allowEndpointFailover, false, true) { super.post(path, query, headers, body, timeout) }
+    ): MediaServerResponse = sendWithFailover("POST", allowEndpointFailover, false) { super.post(path, query, headers, body, timeout) }
 
     override suspend fun put(path: String, query: Map<String, Any?>?, headers: Map<String, String>?, body: Any?, timeout: Duration?): MediaServerResponse =
-        sendWithFailover("PUT", false, false, true) { super.put(path, query, headers, body, timeout) }
+        sendWithFailover("PUT", false, false) { super.put(path, query, headers, body, timeout) }
 
     override suspend fun delete(path: String, query: Map<String, Any?>?, headers: Map<String, String>?, timeout: Duration?): MediaServerResponse =
-        sendWithFailover("DELETE", false, false, true) { super.delete(path, query, headers, timeout) }
+        sendWithFailover("DELETE", false, false) { super.delete(path, query, headers, timeout) }
 
     private suspend fun sendWithFailover(
         verb: String,
         allowEndpointFailover: Boolean,
         retryTimeoutInPlace: Boolean,
-        reportExhaustion: Boolean,
         send: suspend () -> MediaServerResponse,
     ): MediaServerResponse {
-        val response = sendFailingOver(verb, allowEndpointFailover, retryTimeoutInPlace, reportExhaustion, send)
+        val response = sendFailingOver(verb, allowEndpointFailover, retryTimeoutInPlace, send)
         if (response.statusCode == 401 || response.statusCode == 403) onRequestRefused?.invoke()
         return response
     }
@@ -113,7 +109,6 @@ class FailoverHttpClient(
         verb: String,
         allowEndpointFailover: Boolean,
         retryTimeoutInPlace: Boolean,
-        reportExhaustion: Boolean,
         send: suspend () -> MediaServerResponse,
     ): MediaServerResponse {
         val generation = endpointManager?.generation
@@ -121,10 +116,10 @@ class FailoverHttpClient(
             send()
         } catch (e: MediaServerHttpException) {
             if (!allowEndpointFailover || !shouldAttemptFailover(e) || !canFailover(generation)) throw e
-            return failoverOnce(verb, send, e.type, retryTimeoutInPlace, reportExhaustion) ?: throw e
+            return failoverOnce(verb, send, e.type, retryTimeoutInPlace) ?: throw e
         }
         if (!allowEndpointFailover || !isFailoverStatus(response) || !canFailover(generation)) return response
-        return failoverOnce(verb, send, null, false, reportExhaustion) ?: response
+        return failoverOnce(verb, send, null, false) ?: response
     }
 
     private fun canFailover(requestGeneration: Int?): Boolean {
@@ -137,7 +132,6 @@ class FailoverHttpClient(
         send: suspend () -> MediaServerResponse,
         failure: MediaServerHttpErrorType?,
         retryTimeoutInPlace: Boolean,
-        reportExhaustion: Boolean,
     ): MediaServerResponse? {
         val manager = endpointManager!!
         if (!failover.tryLock()) return null
@@ -160,7 +154,7 @@ class FailoverHttpClient(
                 }
                 else -> Unit
             }
-            return cascade(manager, verb, reportExhaustion, send)
+            return cascade(manager, verb, send)
         } finally {
             failover.unlock()
         }
@@ -200,18 +194,10 @@ class FailoverHttpClient(
         }
     }
 
-    private suspend fun cascade(
-        manager: EndpointFailoverManager,
-        verb: String,
-        reportExhaustion: Boolean,
-        send: suspend () -> MediaServerResponse,
-    ): MediaServerResponse? {
-        fun exhausted() {
-            if (reportExhaustion) onAllEndpointsExhausted?.invoke()
-        }
+    private suspend fun cascade(manager: EndpointFailoverManager, verb: String, send: suspend () -> MediaServerResponse): MediaServerResponse? {
         if (!manager.hasFallback) {
             resetToPreferred(manager)
-            exhausted()
+            onAllEndpointsExhausted?.invoke()
             return null
         }
         val endpoints = manager.endpoints
@@ -230,7 +216,7 @@ class FailoverHttpClient(
             if (manager.generation != candidateGeneration || manager.current != endpoints[currentIndex]) return null
             if (selected == null) {
                 // Validation runs before the cursor moves, so the last accepted endpoint stays authoritative.
-                exhausted()
+                onAllEndpointsExhausted?.invoke()
                 return null
             }
             var moved: String?
@@ -250,13 +236,13 @@ class FailoverHttpClient(
                 return response
             }
             resetToPreferred(manager)
-            exhausted()
+            onAllEndpointsExhausted?.invoke()
             return response
         } catch (e: Throwable) {
             if (ownsState()) {
                 resetToPreferred(manager)
                 val cancelled = e is CancellationException || (e is MediaServerHttpException && e.isCancellation)
-                if (!cancelled) exhausted()
+                if (!cancelled) onAllEndpointsExhausted?.invoke()
             }
             throw e
         }

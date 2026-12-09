@@ -64,9 +64,6 @@ open class FakeMediaBackend(
         private set
 
     var health: suspend () -> HealthStatus = { HealthStatus.ONLINE }
-
-    /** Each health probe's `reportUnreachable`, in order. */
-    val healthReports = mutableListOf<Boolean>()
     var libraries: suspend () -> List<MediaLibrary> = { throw NotScripted("fetchLibraries") }
     var continueWatching: suspend (count: Int?, excluded: Set<String>) -> List<MediaItem> = { _, _ -> throw NotScripted("fetchContinueWatching") }
     var globalHubs: suspend (limit: Int, includePlayback: Boolean, diagnostics: HubFetchDiagnostics?) -> List<MediaHub> =
@@ -113,10 +110,7 @@ open class FakeMediaBackend(
 
     override fun createLibraryEventChannel(): LibraryEventChannel? = libraryEventChannel()
 
-    override suspend fun checkHealth(reportUnreachable: Boolean): HealthStatus = record("checkHealth") {
-        healthReports += reportUnreachable
-        health()
-    }
+    override suspend fun checkHealth(): HealthStatus = record("checkHealth") { health() }
 
     override suspend fun getMachineIdentifier(): String? = record("getMachineIdentifier") { machineIdentifier() }
 

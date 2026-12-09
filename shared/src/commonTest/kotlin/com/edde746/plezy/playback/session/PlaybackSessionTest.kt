@@ -984,7 +984,6 @@ class PlaybackSessionTest {
             engine.report { it.copy(buffering = true) }
             runCurrent()
             assertTrue(session.info.value.connectionLost)
-            assertEquals(listOf(false), backend.healthReports, "one probe, which leaves the app's server state alone")
 
             elapse(120.seconds)
             assertEquals(1, backend.calls.count { it == "checkHealth" }, "asked once per wait")

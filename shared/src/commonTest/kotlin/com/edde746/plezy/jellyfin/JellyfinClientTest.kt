@@ -126,7 +126,7 @@ class JellyfinClientTest {
         assertEquals(HealthStatus.OFFLINE, client(JellyfinTestServer { throw IOException("down") }).checkHealth())
     }
 
-    @Test fun aProbeThatDoesntReportLeavesTheServerOnlineAndAnOrdinaryProbeReportsTheOutage() = runTest {
+    @Test fun aProbeThatFindsTheServerDownReportsTheOutage() = runTest {
         val server = JellyfinTestServer { throw IOException("down") }
         var exhausted = 0
         val c = client(
@@ -134,10 +134,8 @@ class JellyfinClientTest {
             server.connection().copy(baseUrl = "https://primary.example.com", baseUrls = listOf("https://primary.example.com")),
             onExhausted = { exhausted++ },
         )
-        assertEquals(HealthStatus.OFFLINE, c.checkHealth(reportUnreachable = false))
-        assertEquals(0, exhausted, "the server state is left alone")
         assertEquals(HealthStatus.OFFLINE, c.checkHealth())
-        assertEquals(1, exhausted, "an ordinary probe still reports")
+        assertEquals(1, exhausted)
     }
 
     @Test fun healthRefreshesAdminStatusAndAvatarTagOnlyWhenChanged() = runTest {

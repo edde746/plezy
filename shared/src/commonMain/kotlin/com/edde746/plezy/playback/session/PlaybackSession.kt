@@ -1799,16 +1799,16 @@ class PlaybackSession(
     /**
      * A server stream that starts waiting for data ([EngineState.buffering]) while its file plays asks its server once
      * whether it still answers ([MediaBackend.checkHealth]): one that doesn't shows the wait as a lost connection
-     * ([SessionInfo.connectionLost]) until the stream plays again. The stream's own reconnects, or its server coming back
-     * online ([followServers]), bring it back ([com.edde746.plezy.playback.mpv.MpvLoad]); the app's servers are left as
-     * they are, so a blip never takes the app offline under the player.
+     * ([SessionInfo.connectionLost]) until the stream plays again. The probe's failure reaches the app's servers
+     * ([com.edde746.plezy.servers.MultiServerManager] confirms it), and the server back online there reloads the stream
+     * ([followServers]) unless its own reconnects ([com.edde746.plezy.playback.mpv.MpvLoad]) brought it back first.
      */
     private fun followStall(file: EngineFile, state: EngineState) {
         val backend = file.playing.backend?.takeUnless { file.playing.context.usesLocalMedia }
         if (!state.buffering || backend == null) return endStall()
         if (stallProbe != null) return
         stallProbe = scope.launch {
-            val lost = backend.checkHealth(reportUnreachable = false) == HealthStatus.OFFLINE
+            val lost = backend.checkHealth() == HealthStatus.OFFLINE
             ensureActive()
             if (lost) updateInfo { it.copy(connectionLost = true) }
         }
