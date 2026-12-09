@@ -401,6 +401,45 @@ class PlaybackSessionTest {
         }
     }
 
+    @Test
+    fun aTranscodeWhoseServerSessionIsGoneReopensAtThePositionInsteadOfEnding() = runTest {
+        with(rig()) {
+            play(movie(durationMs = 600_000)) { it.copy(qualityPreset = TranscodeQualityPreset.P720_2MBPS) }
+            open(600.0)
+            at(120.0)
+            session.engine.setPaused(true)
+            idle()
+            // Back from the background: every segment answers 404, the demuxer skips them all to the playlist's end.
+            engine.report { it.copy(httpErrorStatus = 404) }
+            engine.report { it.copy(positionSeconds = 600.0, eof = true) }
+            engine.fail("loading failed", httpStatus = 404, kind = EngineErrorKind.OPEN)
+            idle()
+            assertEquals(2, engine.loads.size)
+            assertEquals("https://srv/m1/transcode/P720_2MBPS", engine.loads.last().url)
+            assertEquals(120.0, engine.loads.last().startSeconds)
+            assertNull(session.info.value.failure)
+            assertFalse(session.info.value.ended)
+            assertTrue(backend.reports.none { it.state == "stopped" && it.positionMs == 600_000L }, "not played to its end")
+            open(600.0)
+            assertTrue(engine.state.paused, "it stays paused")
+            assertEquals(120.0, session.engineState.value.positionSeconds)
+        }
+    }
+
+    @Test
+    fun aDirectPlayThatAnswers404AfterItPlayedIsTheMediaUnreadable() = runTest {
+        with(rig()) {
+            play(movie(durationMs = 600_000))
+            open(600.0)
+            at(120.0)
+            engine.report { it.copy(httpErrorStatus = 404) }
+            engine.fail("loading failed", httpStatus = 404, kind = EngineErrorKind.OPEN)
+            idle()
+            assertEquals(1, engine.loads.size)
+            assertEquals(PlaybackFailureReason.NO_PLAYABLE_SOURCE, assertIs<PlaybackFailure.Server>(session.info.value.failure).reason)
+        }
+    }
+
     /** A movie stacked across two files, part 1 50 minutes and part 2 40: the server opens the part holding the start. */
     private fun SessionRig.stackParts() {
         val parts = listOf(MediaPart(id = "p1", durationMs = 3_000_000), MediaPart(id = "p2", durationMs = 2_400_000))

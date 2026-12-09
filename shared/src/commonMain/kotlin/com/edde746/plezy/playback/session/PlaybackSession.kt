@@ -138,7 +138,8 @@ import kotlin.time.Duration.Companion.seconds
  *   load the engine refuses (it plays on the old file), rolls back to the file playing. A next item that failed to
  *   open from the end on a server that didn't answer ([SessionInfo.nextFailures]) is offered again.
  * - The end of the file: an end short of the duration on a stream is the stream dying ([SpuriousEofRecovery]), which
- *   reloads at the position (twice) and then shows the failure; a stacked item's part opens the next part; the real
+ *   reloads at the position (twice) and then shows the failure, as does a transcode that played and then answers 404
+ *   (its server session is gone, [followLostTranscode]); a stacked item's part opens the next part; the real
  *   end reports stopped at the duration once ([CompletionLatch]) and tells the sleep timer. With nothing to play next
  *   (the queue's end, no queue) the video [SessionInfo.ended]; a queue that couldn't be read is read once more, and
  *   if it still can't be, the viewer is told and the player stays.
@@ -611,6 +612,9 @@ class PlaybackSession(
             if (lastLoadId == 0L && !closed) mutableEngineState.value = reported
             return
         }
+        // A transcode whose server session is gone plays nothing more of the video: its skips, end and errors aren't the
+        // video's, which stays where it was until it reopens.
+        if (file.transcodeLost) return
         if (!reported.eof) file.viewerPlaying = !reported.paused
         followOpen(file, reported)
         val error = reported.error
@@ -646,6 +650,7 @@ class PlaybackSession(
      */
     private fun followOpen(file: EngineFile, state: EngineState) {
         val status = state.httpErrorStatus
+        if (status == 404 && file.rendered) followLostTranscode(file)
         if (status != null && status in FATAL_PLAYBACK_HTTP_STATUSES) file.latchedStatuses += status
         if (state.playbackRestarts > file.restarts) {
             file.restarts = state.playbackRestarts
@@ -661,6 +666,20 @@ class PlaybackSession(
             file.outcome.onProgress()
         }
         if (state.error != null) file.outcome.onFailed()
+    }
+
+    /**
+     * A transcode that played and then answers 404 lost its session on the server: Plex ends a transcode nobody asked
+     * about for three minutes (a paused app the system suspended), and Jellyfin and Emby end idle ones too. FFmpeg's hls
+     * demuxer would skip each missing segment to the playlist's end, which then plays as the video's end. The video
+     * reopens at the position instead, a new transcode, as a dying stream does ([SpuriousEofRecovery.onStreamDied]).
+     */
+    private fun followLostTranscode(file: EngineFile) {
+        val playing = file.playing
+        if (file.transcodeLost || !playing.result.isTranscoding || playing.context.usesLocalMedia || transition != null) return
+        file.transcodeLost = true
+        Log.w(TAG) { "the transcode answered 404: its server session is gone" }
+        eofRecovery.onStreamDied(millis(currentItemSeconds()), serverStopped = tracker?.stoppedByServer == true)
     }
 
     private fun onFirstFrame(file: EngineFile, state: EngineState) {
@@ -2053,6 +2072,9 @@ class PlaybackSession(
         val latchedStatuses = mutableSetOf<Int>()
         var endJudged = false
         var endIntercepted = false
+
+        /** A transcode whose server session is gone ([followLostTranscode]). */
+        var transcodeLost = false
 
         /** What a reload replaced, kept until this file's first frame: the way back when the engine refuses its load. */
         var rollback: Rollback? = null
