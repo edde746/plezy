@@ -393,7 +393,7 @@ private struct PlaylistRowView: View {
             #elseif os(tvOS)
             if editing {
                 MoveModeHandle(
-                    title: row.card.title, id: "playlist.row.\(index).handle", moving: moving, moveMode: moveMode,
+                    title: row.name, id: "playlist.row.\(index).handle", moving: moving, moveMode: moveMode,
                     onSelect: { if moving { store.confirmMove() } else { store.startMove(index: Int32(index)) } },
                     onStep: { _ = store.step(delta: $0) }
                 )

@@ -94,6 +94,17 @@ class PlaylistFocusTest {
     }
 
     @Test
+    fun anEpisodesArrowsNameTheEpisodeNotItsShow() = runComposeUiTest {
+        val episodes = listOf("Pilot", "Finale").mapIndexed { index, title ->
+            MediaItem(id = "e$index", backend = BackendKind.JELLYFIN, kind = MediaKind.EPISODE, title = title, grandparentTitle = "Show", parentIndex = 1, index = index + 1, serverId = SERVER)
+        }
+        playlist(storeOver(playlistServer(episodes)))
+        onNode(down("Pilot")).assertExists()
+        onNode(hasContentDescription(T.libraries.moveUpNamed(isolate("Finale")))).assertExists()
+        onAllNodes(down("Show")).assertCountEquals(0)
+    }
+
+    @Test
     fun backLeavesEditModeBeforeThePage() = runComposeUiTest {
         var left = false
         page { left = true }
@@ -138,8 +149,11 @@ class PlaylistFocusTest {
     }
 
     /** A store over an editable video playlist of movies titled [titles]. */
-    private fun storeOf(vararg titles: String) = PlaylistDetailStore(
-        client = playlistServer(titles.map { movie(it.lowercase(), it) }),
+    private fun storeOf(vararg titles: String) = storeOver(playlistServer(titles.map { movie(it.lowercase(), it) }))
+
+    /** A store over [client]'s editable video playlist. */
+    private fun storeOver(client: MediaBackend) = PlaylistDetailStore(
+        client = client,
         playlistId = PLAYLIST,
         cardOptions = { CardOptions() },
         play = { _, _, _ -> },
@@ -150,8 +164,8 @@ class PlaylistFocusTest {
         parentScope = CoroutineScope(Dispatchers.Unconfined),
     )
 
-    /** The playlist's rows in Edit mode as its screen composes them, with the screen's focus placement. */
-    private fun ComposeUiTest.playlist() {
+    /** [store]'s rows in Edit mode as its screen composes them, with the screen's focus placement. */
+    private fun ComposeUiTest.playlist(store: PlaylistDetailStore = this@PlaylistFocusTest.store) {
         store.edit(true)
         setContent {
             TvFrame {

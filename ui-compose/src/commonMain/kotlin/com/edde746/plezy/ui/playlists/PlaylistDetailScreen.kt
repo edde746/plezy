@@ -342,7 +342,7 @@ private fun PlaylistRowItem(
                 handles.Register(index, handleFocus)
                 PlezyIconButton(
                     if (moving) PlezyIcons.SwapVert else PlezyIcons.DragIndicator,
-                    T.libraries.dragToReorderNamed(row.card.title),
+                    T.libraries.dragToReorderNamed(row.name),
                     {
                         if (moving) {
                             store.confirmMove()
@@ -393,7 +393,7 @@ private fun PlaylistRowItem(
     }
     if (!arrows) return entry(modifier)
     handles.Register(index, rowFocus)
-    val name = isolate(row.card.title)
+    val name = isolate(row.name)
     val actions = OrderedRowActions(
         moveUp = ItemMenuEntry(T.libraries.moveUp, "up", icon = PlezyIcons.ArrowUpward) { store.move(index, index - 1) },
         moveDown = ItemMenuEntry(T.libraries.moveDown, "down", icon = PlezyIcons.ArrowDownward) { store.move(index, index + 1) },

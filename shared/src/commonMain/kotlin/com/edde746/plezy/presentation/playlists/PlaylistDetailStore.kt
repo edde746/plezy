@@ -36,10 +36,10 @@ import kotlinx.coroutines.withContext
 
 /**
  * One row of a playlist: [key] tells repeated entries of the same item apart (the playlist entry's id), [card] its
- * artwork, title and watch state, [subtitle] "S1E2 - Title", "2019 · Director's Cut", "Artist · Album" or the kind,
- * [duration] its length, [square] a track's square artwork.
+ * artwork, title (an episode's show) and watch state, [name] the entry's own title (an episode's), [subtitle] "S1E2 -
+ * Title", "2019 · Director's Cut", "Artist · Album" or the kind, [duration] its length, [square] a track's square artwork.
  */
-data class PlaylistRow(val key: String, val card: MediaCardUi, val subtitle: String, val duration: String?, val square: Boolean)
+data class PlaylistRow(val key: String, val card: MediaCardUi, val name: String, val subtitle: String, val duration: String?, val square: Boolean)
 
 /**
  * A playlist's screen: [rows] once loaded ([loading] before, [error] when the first page failed), the rest loading on
@@ -327,6 +327,7 @@ class PlaylistDetailStore(
         return PlaylistRow(
             key = key,
             card = toCardUi(client, poster).copy(id = key, title = displayTitle),
+            name = displaySubtitle ?: displayTitle,
             subtitle = playlistSubtitle(this),
             duration = durationMs?.let(::formatDurationTextual),
             square = kind.isMusic,

@@ -38,6 +38,23 @@ final class PlaylistEditTests: PlezyUITestCase {
         try edit(audio: false, page: "playlist", edit: "playlist.edit", row: "playlist.row", more: "playlist.more", delete: "playlist.delete")
     }
 
+    #if os(tvOS)
+    /// An episode's row names the show and the episode, its handle the entry itself: the episode.
+    func testAnEpisodesHandleNamesTheEpisodeNotItsShow() throws {
+        let account = try PlaylistTestAccount.create(on: Self.server)
+        self.account = account
+        let playlist = try account.makeVideoPlaylist("Edit Test Episodes", of: ["Maestro Episode 1", "Maestro Episode 2"], type: "Episode")
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-server", account.spec, "--dev-playlist", "jellyfin:\(playlist)"])
+        require("playlist", timeout: 90, "the playlist's page")
+        require("playlist.row.0", timeout: 30, "the first row")
+        let edit = require("playlist.edit", "the playlist's Edit")
+        activate(edit, "Edit")
+        waitForLabel(edit, "Done", "Edit didn't turn into Done")
+        XCTAssertEqual(require("playlist.row.0.handle", "the first row's handle").label, "Reorder Maestro Episode 1")
+        XCTAssertEqual(require("playlist.row.1.handle", "the second row's handle").label, "Reorder Maestro Episode 2")
+    }
+    #endif
+
     // MARK: - The flow
 
     private func edit(audio: Bool, page: String, edit editId: String, row: String, more: String, delete: String) throws {
@@ -457,13 +474,14 @@ final class PlaylistTestAccount {
         return try makePlaylist(audio ? "Edit Test Tracks" : "Edit Test Videos", ids: ids, mediaType: audio ? "Audio" : "Video")
     }
 
-    /// A video playlist `name` of the account's own, of the server's movies titled `titles`, in that order; its Id.
-    func makeVideoPlaylist(_ name: String, of titles: [String]) throws -> String {
+    /// A video playlist `name` of the account's own, of the server's items of `type` (Movie, Episode) titled `titles`,
+    /// in that order; its Id.
+    func makeVideoPlaylist(_ name: String, of titles: [String], type: String = "Movie") throws -> String {
         let ids = try titles.map { title in
             let term = title.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? title
-            let found = try Self.call("GET", "\(base)/Users/\(user)/Items?Recursive=true&IncludeItemTypes=Movie&SearchTerm=\(term)", token: token, body: nil)
+            let found = try Self.call("GET", "\(base)/Users/\(user)/Items?Recursive=true&IncludeItemTypes=\(type)&SearchTerm=\(term)", token: token, body: nil)
             let match = ((found["Items"] as? [[String: Any]]) ?? []).first { $0["Name"] as? String == title }
-            guard let id = match?["Id"] as? String else { throw Failure(description: "the test server has no movie \(title)") }
+            guard let id = match?["Id"] as? String else { throw Failure(description: "the test server has no \(type.lowercased()) \(title)") }
             return id
         }
         return try makePlaylist(name, ids: ids, mediaType: "Video")
