@@ -1530,6 +1530,18 @@ final class PlayerSheetsTests: PlezyUITestCase {
                 }
             }
         }
+        // A list whose entries all lie on the platter doesn't scroll, and a drag across it picks the entry it ends on
+        // (a menu takes a press dragged over its entries as a pick, closing it: the iPhone Duo's speed menu): its tree
+        // holds every entry, so one not found isn't in the menu.
+        var rows: [CGRect] = []
+        var nodes = (try? menu.snapshot()).map { [$0] } ?? []
+        while let node = nodes.popLast() {
+            nodes += node.children
+            if node.elementType == .button { rows.append(node.frame) }
+        }
+        if !rows.isEmpty, rows.allSatisfy({ $0.minY >= platter.minY - 0.5 && $0.maxY <= platter.maxY + 0.5 }) {
+            return found ? match : nil
+        }
         let view = platter.insetBy(dx: 0, dy: 8)
         // Moves the list's entries up by `distance` points (down for a negative one) from the view's middle.
         func drag(_ distance: CGFloat) {
