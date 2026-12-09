@@ -952,6 +952,9 @@ class MultiServerManager(
             Log.d(TAG, e) { "Reconnecting ${server.name} failed" }
             // The endpoints tried come from the last bind; a restarted server may be on a new address or port.
             if (plexServers[serverId] === server) refreshPlexServerList(serverId)
+            // Checked again after the debounce, as a MediaBrowser server's failed reconnect probe is (its endpoints'
+            // exhaustion): an offline server with a client is re-checked until it answers.
+            onServerEndpointsExhausted(serverId)
         }
     }
 

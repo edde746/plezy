@@ -300,6 +300,32 @@ class MultiServerManagerTest {
         assertEquals(listOf(status("jf-machine" to false), status("jf-machine" to true)), emitted)
     }
 
+    @Test
+    fun aPlexServerConfirmedOfflineIsReCheckedUntilItAnswers() = runTest {
+        val h = ManagerHarness(this)
+        val id = ServerId("server-1")
+        val url = localEndpoint("server-1")
+        var back = false
+        val server = FakePlexServer("server-1", mapOf(url to EndpointNetworkClass.LOCAL), races = listOf(raceOf(url), { if (back) raceOf(url)() else emptyFlow() }))
+        h.plex.configure = { it.health = { if (back) HealthStatus.ONLINE else HealthStatus.OFFLINE } }
+        h.manager.refreshTokensForProfile(FakePlexAccount("account", listOf(server)), "profile-a")
+        val emitted = collected(h.manager.statusUpdates)
+
+        h.plex.calls.last().events.onAllEndpointsExhausted()
+        advanceTimeBy(5.seconds)
+        runCurrent()
+        assertFalse(h.manager.isServerOnline(id))
+        advanceTimeBy(30.seconds)
+        runCurrent()
+        assertFalse(h.manager.isServerOnline(id))
+
+        back = true
+        advanceTimeBy(6.seconds)
+        runCurrent()
+        assertTrue(h.manager.isServerOnline(id))
+        assertEquals(listOf(status("server-1" to false), status("server-1" to true)), emitted)
+    }
+
     // Profile binds.
 
     @Test
@@ -1062,6 +1088,7 @@ class MultiServerManagerTest {
         val id = ServerId("server-1")
         val url = localEndpoint("server-1")
         val server = FakePlexServer("server-1", mapOf(url to EndpointNetworkClass.LOCAL), races = listOf(raceOf(url), { emptyFlow() }))
+        h.plex.configure = { it.health = { HealthStatus.OFFLINE } }
         m.refreshTokensForProfile(FakePlexAccount("plex.account", listOf(server)), "profile-a")
         m.updateServerStatus(id, false)
 
@@ -1074,8 +1101,10 @@ class MultiServerManagerTest {
         assertNull(h.endpoints.saved[id], "a forced reconnect races from scratch")
         assertEquals(2, h.plex.serverListRefreshes.size)
 
-        advanceTimeBy(30.seconds)
-        m.reconnectOfflineServers()
+        // The offline server's re-checks reconnect every 5 s meanwhile, and refetch it once 30 s are up.
+        advanceTimeBy(25.seconds)
+        assertEquals(2, h.plex.serverListRefreshes.size)
+        advanceTimeBy(6.seconds)
         assertEquals(3, h.plex.serverListRefreshes.size)
         assertFalse(m.isServerOnline(id))
     }
