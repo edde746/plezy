@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:openwatchparty/openwatchparty.dart' as owp;
-import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../media/media_item.dart';
 import '../../media/media_server_client.dart';
@@ -12,6 +11,7 @@ import '../../media/title_copies.dart';
 import '../../services/data_aggregation_service.dart';
 import '../../services/settings_service.dart';
 import '../../utils/app_logger.dart';
+import '../../utils/app_version.dart';
 import '../../utils/media_server_http_client.dart';
 import '../models/watch_copy.dart';
 import '../models/watch_notice.dart';
@@ -35,13 +35,18 @@ typedef ChoiceOpener = Future<bool> Function(WatchCopy copy);
 
 /// What an open player screen gives the room.
 class WatchPlayerHooks {
-  const WatchPlayerHooks({required this.openInPlace, required this.exitPlayer});
+  const WatchPlayerHooks({required this.openInPlace, required this.exitPlayer, required this.mediaEnded});
 
   /// Switches the open player to [copy].
   final ChoiceOpener openInPlace;
 
   /// Closes the player: the room stopped its media.
   final VoidCallback exitPlayer;
+
+  /// The room's media reached its end while the room drives [adapter]'s
+  /// player: the item is over for everyone, wherever this user's own file
+  /// stands.
+  final void Function(PlezyPlayerAdapter adapter) mediaEnded;
 }
 
 /// Watch Together on Open Watch Party: one [owp.WatchParty] per room session,
@@ -127,10 +132,7 @@ class WatchTogetherProvider extends ChangeNotifier {
   /// Opens the room's file when no player is open; set by the main screen.
   ChoiceOpener? navigatorOpener;
 
-  static Future<String> _plezyClientName() async {
-    final info = await PackageInfo.fromPlatform();
-    return 'Plezy/${info.version}';
-  }
+  static Future<String> _plezyClientName() async => 'Plezy/${(await AppVersion.current()).versionOrUnknown}';
 
   static owp.WatchParty<WatchCopy> _defaultParty({
     required owp.Relays relays,
@@ -170,6 +172,19 @@ class WatchTogetherProvider extends ChangeNotifier {
   bool get isLocked => room?.locked ?? false;
   owp.Media? get media => isInSession ? _state.media : null;
   bool get hasMedia => media != null;
+
+  /// The room's media is at its end: it played there, or a controller sought
+  /// it there (SPEC.md §12.11). The room holds there until the host's app
+  /// shares what plays next.
+  bool get isAtMediaEnd => isInSession && _atMediaEnd(_state);
+
+  /// Paused at the end, or waiting there: a room that releases at its end
+  /// pauses there at once.
+  static bool _atMediaEnd(owp.PartyState<WatchCopy> state) {
+    final room = state.room;
+    final media = state.media;
+    return room != null && media != null && room.phase != owp.Phase.playing && room.positionMs >= media.durationMs;
+  }
 
   /// The room's file is open in this user's player and the room drives it.
   bool get isFollowing {
@@ -254,8 +269,7 @@ class WatchTogetherProvider extends ChangeNotifier {
   /// Creates a room and joins it as host; returns its code. Throws
   /// [owp.PartyException] with the SDK's code when it fails.
   Future<String> createRoom() async {
-    final party = await _newParty();
-    final code = await _logFailure('create', party.create());
+    final code = await _logFailure('create', () async => (await _newParty()).create());
     await _rememberRoom(code);
     _shareOpenPlayer();
     return code;
@@ -268,16 +282,20 @@ class WatchTogetherProvider extends ChangeNotifier {
   Future<void> joinRoom(String code, {bool create = false}) async {
     final normalized = normalizeRoomCode(code);
     if (normalized == null) throw const owp.PartyException(owp.ErrorCode.invalidCode, 'not a room code');
-    final party = await _newParty();
-    await _logFailure(create ? 'join or create' : 'join', party.join(normalized, create: create));
+    final party = await _logFailure(create ? 'join or create' : 'join', () async {
+      final party = await _newParty();
+      await party.join(normalized, create: create);
+      return party;
+    });
     await _rememberRoom(normalized);
     if (create && party.state.isHost && party.state.media == null) _shareOpenPlayer();
   }
 
-  /// Logs why a create or join failed: the user sees only the code's text.
-  Future<T> _logFailure<T>(String action, Future<T> attempt) async {
+  /// Logs why a create or join failed, from setting up the party to the
+  /// relay's answer: the user sees only the code's text.
+  Future<T> _logFailure<T>(String action, Future<T> Function() attempt) async {
     try {
-      return await attempt;
+      return await attempt();
     } on owp.PartyException catch (error) {
       if (error.code != owp.ErrorCode.cancelled) {
         final relays = _customRelayBaseUrl() == null ? 'the public relays' : 'the custom relay';
@@ -421,6 +439,21 @@ class WatchTogetherProvider extends ChangeNotifier {
     if (!_routes()) return false;
     if (_refuseWithoutControl()) return true;
     _guard(() => _party!.setRate(rate.clamp(minRoomRate, maxRoomRate)));
+    return true;
+  }
+
+  /// Ends the room's media for everyone: the room seeks to its end and pauses
+  /// there, and the host's app decides what plays next. Nothing happens once
+  /// the room is at its end or on its way there.
+  bool endMedia() {
+    if (!_routes()) return false;
+    if (_refuseWithoutControl()) return true;
+    final media = _state.media;
+    if (media == null || isAtMediaEnd) return true;
+    // The party takes this user's own position: the room's end, shifted by
+    // the offset.
+    final local = media.durationMs + _state.offsetMs;
+    _guard(() => _party!.seek(local < 0 ? 0 : local));
     return true;
   }
 
@@ -651,6 +684,12 @@ class WatchTogetherProvider extends ChangeNotifier {
         next.connection == owp.Connection.connected &&
         !next.isHost) {
       _playerHooks?.exitPlayer();
+    }
+    // The room's end, not this player's, ends the item: the user's own file
+    // can be longer, shifted, or held a second short of its end.
+    final adapter = _player?.adapter;
+    if (adapter != null && isFollowing && _atMediaEnd(next) && !(wasFollowing && _atMediaEnd(previous))) {
+      _playerHooks?.mediaEnded(adapter);
     }
     _openChoice();
     notifyListeners();
