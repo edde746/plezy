@@ -149,7 +149,7 @@ import kotlin.time.Duration.Companion.seconds
  *   first fatal one latches until the next open ([retry], a reload). A direct play the server refused (HTTP 500) or the
  *   player couldn't read or decode offers the item transcoded once ([offersTranscode], [forceTranscode]).
  * - A server stream that starts waiting for data while it plays asks its server once whether it answers, and tells a
- *   lost connection when it doesn't ([followStall]).
+ *   lost connection when it doesn't ([followStall]); its server back online reloads it at the position ([followServers]).
  *
  * [leave] leaves the player (pops its route, which closes the session): how a stop from outside the player leaves it
  * ([VideoSessions.stopVideoAndExit]).
@@ -1773,7 +1773,11 @@ class PlaybackSession(
         }
     }
 
-    /** Keeps [serverStatus]; a server back online while the video buffers reconnects the stream; a parked stream retries. */
+    /**
+     * Keeps [serverStatus]. The server back online while its stream waits for data reloads the stream at the position
+     * (as a dying stream's recovery does): the stream's own reconnects may be minutes apart by then. A parked stream
+     * retries.
+     */
     private suspend fun followServers() {
         env.serverStatus.collect { status ->
             val serverId = request?.serverId
@@ -1786,10 +1790,8 @@ class PlaybackSession(
                     updateInfo { it.copy(failure = null) }
                     eofRecovery.retry(currentItemSeconds())
                 }
-                state.buffering && file?.rendered == true -> {
-                    latch.rearmIfClear(promptVisible = false, countdownActive = false)
-                    output.seek(state.positionSeconds - (file?.partStart ?: 0.0), exact = true)
-                }
+                state.buffering && file?.rendered == true && file?.playing?.context?.usesLocalMedia == false && transition == null ->
+                    scope.launch { recover(currentItemSeconds()) }
             }
         }
     }
@@ -1797,9 +1799,9 @@ class PlaybackSession(
     /**
      * A server stream that starts waiting for data ([EngineState.buffering]) while its file plays asks its server once
      * whether it still answers ([MediaBackend.checkHealth]): one that doesn't shows the wait as a lost connection
-     * ([SessionInfo.connectionLost]) until the stream plays again. The stream's own reconnects bring it back
-     * ([com.edde746.plezy.playback.mpv.MpvLoad]); the app's servers are left as they are, so a blip never takes the app
-     * offline under the player.
+     * ([SessionInfo.connectionLost]) until the stream plays again. The stream's own reconnects, or its server coming back
+     * online ([followServers]), bring it back ([com.edde746.plezy.playback.mpv.MpvLoad]); the app's servers are left as
+     * they are, so a blip never takes the app offline under the player.
      */
     private fun followStall(file: EngineFile, state: EngineState) {
         val backend = file.playing.backend?.takeUnless { file.playing.context.usesLocalMedia }

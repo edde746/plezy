@@ -893,7 +893,51 @@ class PlaybackSessionTest {
     }
 
     @Test
-    fun aServerBackOnlineWhileBufferingReconnectsTheStream() = runTest {
+    fun aServerBackOnlineWhileItsStreamWaitsReloadsTheStreamOnceAtThePosition() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(100.0)
+            backend.health = { HealthStatus.OFFLINE }
+            serverStatus.emit(mapOf(backend.serverId to false))
+            idle()
+            engine.report { it.copy(buffering = true) }
+            idle()
+            assertTrue(session.info.value.connectionLost)
+            backend.health = { HealthStatus.ONLINE }
+            serverStatus.emit(mapOf(backend.serverId to true))
+            idle()
+            assertEquals(2, engine.loads.size)
+            assertEquals(100.0, engine.loads.last().startSeconds)
+
+            serverStatus.emit(mapOf(backend.serverId to true))
+            idle()
+            assertEquals(2, engine.loads.size, "one reload")
+            open(600.0)
+            assertNull(session.info.value.failure)
+            assertFalse(session.info.value.connectionLost)
+        }
+    }
+
+    @Test
+    fun aStreamWaitingOnAServerStillOfflineReloadsNothing() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(100.0)
+            serverStatus.emit(mapOf(backend.serverId to false))
+            idle()
+            engine.report { it.copy(buffering = true) }
+            idle()
+            serverStatus.emit(mapOf(backend.serverId to false, ServerId("other") to true))
+            elapse(300.seconds)
+            assertEquals(1, engine.loads.size)
+            assertNull(session.info.value.failure)
+        }
+    }
+
+    @Test
+    fun aStreamReloadedAsItsServerIsBackShowsTheErrorTheServerAnswers() = runTest {
         with(rig()) {
             play(movie())
             open(600.0)
@@ -904,8 +948,10 @@ class PlaybackSessionTest {
             idle()
             serverStatus.emit(mapOf(backend.serverId to true))
             idle()
-            assertEquals(100.0, engine.state.positionSeconds)
-            assertEquals(2, engine.state.playbackRestarts, "a seek in place")
+            engine.fail("loading failed", httpStatus = 404, kind = EngineErrorKind.OPEN)
+            idle()
+            val failure = assertIs<PlaybackFailure.Server>(session.info.value.failure)
+            assertEquals(PlaybackFailureReason.NO_PLAYABLE_SOURCE, failure.reason)
         }
     }
 

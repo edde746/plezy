@@ -104,8 +104,9 @@ object MpvLoad {
      * - FFmpeg reconnects a dropped stream (`stream-lavf-o`), on a 503 too, which a server answers while it restarts
      *   (without it the cut body plays as the file's end); its waits between attempts double up to about eight and a
      *   half minutes in all, which outlasts a restart, and the playback session tells a server that stopped answering
-     *   meanwhile ([com.edde746.plezy.playback.session.SessionInfo.connectionLost]). Any other HTTP error still fails at
-     *   once, so the server's error shows.
+     *   meanwhile ([com.edde746.plezy.playback.session.SessionInfo.connectionLost]) and reloads the stream as soon as the
+     *   app sees that server online again, without waiting out those waits. Any other HTTP error still fails at once,
+     *   so the server's error shows.
      * - A transcode's segments are read by lavf's hls demuxer, past mpv's stream layer and its reconnects: each stalled
      *   read gives up after 20 seconds (`network-timeout`) and the demuxer re-requests the segment (`demuxer-lavf-o`,
      *   in [fileProperties]). Any other file has mpv's 60.
