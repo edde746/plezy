@@ -38,10 +38,11 @@ class ShowScheduleStoreTest {
         override fun client(serverId: ServerId): MediaBackend? = client.takeIf { serverId == it.serverId }
     }
 
-    private fun TestScope.open(programs: List<LiveTvProgram>, channels: Flow<List<LiveTvChannel>> = flowOf(emptyList())): ShowScheduleStore {
+    private fun TestScope.open(programs: List<LiveTvProgram>, channels: Flow<List<LiveTvChannel>> = flowOf(emptyList()), failing: Boolean = false): ShowScheduleStore {
         liveTv.schedule = { from, to ->
             assertEquals(Instant.fromEpochSeconds(NOW - 3_600), from)
             assertEquals(Instant.fromEpochSeconds(NOW + 48 * 3_600), to)
+            if (failing) error("down")
             programs
         }
         val store = ShowScheduleStore(
@@ -112,6 +113,19 @@ class ShowScheduleStoreTest {
         val store = open(listOf(program(title = "Other", show = "Another Show")))
 
         assertEquals(T.liveTv.noPrograms, store.state.value.emptyText)
+    }
+
+    @Test
+    fun aFailedScheduleSaysSoAndRetryLoadsItAgain() = runTest {
+        val store = open(listOf(program(title = "Pilot")), failing = true)
+        assertEquals(T.errors.unableToLoad(context = "Example Show"), store.state.value.errorText)
+        assertNull(store.state.value.emptyText)
+
+        liveTv.schedule = { _, _ -> listOf(program(title = "Pilot")) }
+        store.retry()
+        runCurrent()
+        assertNull(store.state.value.errorText)
+        assertEquals(listOf("Pilot"), store.state.value.rows.map { it.title })
     }
 
     @Test

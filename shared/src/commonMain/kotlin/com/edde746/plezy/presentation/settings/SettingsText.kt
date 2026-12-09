@@ -2,6 +2,7 @@ package com.edde746.plezy.presentation.settings
 
 import com.edde746.plezy.backend.AudioQualityPreset
 import com.edde746.plezy.backend.TranscodeQualityPreset
+import com.edde746.plezy.presentation.player.localizedDecimal
 import com.edde746.plezy.settings.AppLocale
 import com.edde746.plezy.settings.PlayerSettingScope
 import com.edde746.plezy.settings.ThemeMode
@@ -23,20 +24,20 @@ internal fun themeLabel(mode: ThemeMode): String = when (mode) {
     ThemeMode.CUSTOM -> T.themeEditor.custom
 }
 
-/** "Original", or "{height}p {Mbps} Mbps" with one decimal under 10 Mbps where it isn't whole. */
+/**
+ * "Original", or "{height}p {Mbps} Mbps" with one decimal under 10 Mbps where it isn't whole, in the current language's
+ * notation.
+ */
 internal fun qualityLabel(preset: TranscodeQualityPreset): String {
     if (preset.isOriginal) return T.videoControls.qualityOriginal
     val kbps = checkNotNull(preset.videoBitrateKbps)
-    val bitrate = when {
-        kbps >= 10_000 || kbps % 1000 == 0 -> ((kbps + 500) / 1000).toString()
-        else -> "${(kbps + 50) / 1000}.${(kbps + 50) % 1000 / 100}"
-    }
+    val bitrate = localizedDecimal(kbps / 1000.0, 0, if (kbps >= 10_000) 0 else 1, T.locale)
     return T.videoControls.qualityPresetLabel(preset.resolutionHeight?.toString().orEmpty(), bitrate)
 }
 
 /** "Original", or "{kbps} kbps". */
 internal fun musicQualityLabel(preset: AudioQualityPreset): String =
-    if (preset.isOriginal) T.videoControls.qualityOriginal else "${preset.bitrateKbps} kbps"
+    if (preset.isOriginal) T.videoControls.qualityOriginal else T.player.info.kilobitsPerSecond(preset.bitrateKbps.toString())
 
 internal fun scopeLabel(scope: PlayerSettingScope): String = when (scope) {
     PlayerSettingScope.OFF -> T.settings.playerScopeOff

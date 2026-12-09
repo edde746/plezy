@@ -71,7 +71,7 @@ fun MediaItem.toCardUi(client: MediaBackend?, options: CardOptions = CardOptions
         unwatchedCount = if (options.showUnwatchedCount && !kind.isMusic) unwatchedCount ?: 0 else 0,
         minutesLeft = if (hasActiveProgress && offset != null && duration != null) ((duration - offset) / 60_000.0).roundToInt() else null,
         titleLink = if (titleImplied) null else titleLinkOf(this),
-        captionLink = if (titleImplied) null else seasonLink?.let { CardLink("S$parentIndex", it) },
+        captionLink = if (titleImplied) null else seasonLink?.let { CardLink(T.session.season(parentIndex.toString()), it) },
         listMetadata = listMetadataLine().takeIf { it.isNotEmpty() },
         listRating = if (kind == MediaKind.COLLECTION) null else (ratings?.firstOrNull() ?: rating?.let { MediaRatingSource("", it) })?.let(::inlineRatingBadge),
         listSubtitle = if (seasonLink != null) gridCaption(options.showEpisodeNumber) else listSubtitle(options.showEpisodeNumber),
@@ -84,7 +84,7 @@ fun MediaItem.toCardUi(client: MediaBackend?, options: CardOptions = CardOptions
  * list metadata "N items • 2h 10m • Smart Playlist".
  */
 fun MediaPlaylist.toCardUi(client: MediaBackend?, shape: CardShape): MediaCardUi {
-    val count = leafCount?.takeIf { it > 0 }?.let { T.playlists.itemCount(it.toString()) }
+    val count = leafCount?.takeIf { it > 0 }?.let(T.playlists::itemCount)
     return MediaCardUi(
         id = globalKey,
         title = title,
@@ -117,7 +117,7 @@ fun titleLinkOf(item: MediaItem): Route? = when (item.kind) {
 fun MediaItem.listMetadataLine(): String {
     if (kind == MediaKind.COLLECTION) {
         val count = childCount ?: leafCount
-        return if (count != null && count > 0) T.playlists.itemCount(count.toString()) else ""
+        return if (count != null && count > 0) T.playlists.itemCount(count) else ""
     }
     return listOfNotNull(
         contentRating?.takeIf { it.isNotEmpty() }?.let(::formatContentRating)?.takeIf { it.isNotEmpty() },
@@ -136,7 +136,7 @@ fun MediaItem.listMetadataLine(): String {
 fun MediaItem.listSubtitle(showEpisodeNumber: Boolean): String? {
     if (kind == MediaKind.ALBUM) return albumArtistTitle
     if (kind == MediaKind.TRACK) return trackArtistTitle
-    if (parentIndex != null && index != null) return if (showEpisodeNumber) formatEpisodeCode(parentIndex, index) else "S$parentIndex"
+    if (parentIndex != null && index != null) return if (showEpisodeNumber) formatEpisodeCode(parentIndex, index) else T.session.season(parentIndex.toString())
     return displaySubtitle ?: parentTitle
 }
 
@@ -174,7 +174,7 @@ fun hubKey(serverId: String?, hubId: String): String = serverId?.let { "$it:$hub
 fun MediaItem.gridCaption(showEpisodeNumber: Boolean, showTitleImplied: Boolean = false): String? {
     if (kind == MediaKind.COLLECTION) {
         val count = childCount ?: leafCount
-        if (count != null && count > 0) return T.playlists.itemCount(count.toString())
+        if (count != null && count > 0) return T.playlists.itemCount(count)
     }
     if (kind == MediaKind.ALBUM && albumArtistTitle != null) return albumArtistTitle
     if (kind == MediaKind.TRACK) {
@@ -182,7 +182,7 @@ fun MediaItem.gridCaption(showEpisodeNumber: Boolean, showTitleImplied: Boolean 
         if (parts.isNotEmpty()) return parts.joinToString(" • ")
     }
     if (kind == MediaKind.EPISODE && parentIndex != null) {
-        val number = (if (showEpisodeNumber) formatEpisodeCode(parentIndex, index) else null) ?: "S$parentIndex"
+        val number = (if (showEpisodeNumber) formatEpisodeCode(parentIndex, index) else null) ?: T.session.season(parentIndex.toString())
         if (showTitleImplied) return listOfNotNull(number, durationMs?.let(::formatDurationTextual)).joinToString(" · ")
         return "$number · ${displaySubtitle ?: displayTitle}"
     }

@@ -11,6 +11,10 @@ package com.edde746.plezy.log
  *   `https://server.example/…`. A URL runs to the next space,
  *   `"`, `<`, `>` or `\`: an apostrophe is part of it (file names in stream URLs carry them, `Night's.Journey.mkv`)
  *   unless it ends it, as in mpv's and FFmpeg's quoted `'<url>'`. A peer-to-peer link keeps only its scheme.
+ * - **Home directories name the OS account**, so each becomes `~`, as in crash reports: `/Users/<name>`,
+ *   `/home/<name>` and `/var/home/<name>`, and `C:\Users\<name>` on any drive (mpv's `C\:` echo too), with either
+ *   slash and in any case. A Windows account name may hold spaces, so it runs to the next slash, quote, colon or line
+ *   end. Jellyfin's and Emby's `/Users/<32-hex id>` and `/Users/Me` API paths and macOS's `/Users/Shared` aren't homes.
  * - **Key shapes in any text**: `key=value` pairs whose name marks a credential (`apikey`, `token`, `account_key`,
  *   …), a `name=value` pair whose value has an API key's shape (16 or more letters and digits, with both), bearer/basic
  *   authorization values, JWTs, UUIDs, 52-character capitals-and-digits API keys, long hex strings and other long
@@ -26,6 +30,10 @@ object Redactor {
 
     private val URL = Regex("""\b([A-Za-z][A-Za-z0-9+.\-]*)://([^\s"<>\\]*)""")
     private val PEER_TO_PEER_LINK = Regex("""\bmagnet:\?[^\s"'<>]*""", RegexOption.IGNORE_CASE)
+    private val HOME = Regex(
+        """(?i)\b[A-Z]\\?:[\\/]+Users[\\/]+[^\\/\r\n"<>|:*?]+|""" +
+            """(?<![\w.~/-])(?:/var)?/(?:Users|home)/(?!(?:Me|Shared|[0-9a-f]{32})(?:[/\s"'<>]|$))[^/\s"'<>\\]+""",
+    )
 
     private const val CREDENTIAL_NAMES =
         "api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|auth[_-]?token|token|secret|password|passwd|pass|" +
@@ -52,6 +60,7 @@ object Redactor {
         var out = LogRedaction.redactLiterals(text)
         out = URL.replace(out) { m -> redactUrl(m.groupValues[1], m.groupValues[2]) }
         out = PEER_TO_PEER_LINK.replace(out, "magnet:$MARK")
+        out = HOME.replace(out, "~")
         out = AUTHORIZATION.replace(out) { m -> m.groupValues[1] + " " + MARK }
         out = CREDENTIAL_PAIR.replace(out) { m -> m.groupValues[1] + MARK }
         out = KEYED_PAIR.replace(out) { m -> m.groupValues[1] + MARK }

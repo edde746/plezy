@@ -42,6 +42,20 @@ class SeerrHttpTest {
     }
 
     @Test
+    fun aWriteWithAStoredSessionPassesSeerrCsrfProtectionWithBothCookies() = runTest {
+        val server = MockServer(this, csrfProtected { json("""{"id":1}""") })
+        val http = SeerrHttp(BASE_URL, authService(server).http, "stored")
+        assertEquals(200, http.send(HttpMethod.Post, "/request").status)
+        assertEquals(200, http.send(HttpMethod.Delete, "/request/1").status)
+        assertEquals(
+            listOf("/api/v1/request", "/api/v1/settings/public", "/api/v1/request", "/api/v1/request/1"),
+            server.requests.map { it.path },
+            "the token is collected once and reused",
+        )
+        assertEquals("connect.sid=stored; _csrf=$CSRF_SECRET", server.requests.last().cookie)
+    }
+
+    @Test
     fun `a held cookie and a Plex token are masked alike in the log and in crash reports`() = runTest {
         SeerrHttp(BASE_URL, authService(MockServer(this) { json("{}") }).http, cookie = "s%3Aalike-cookie.sig")
         LogRedaction.registerToken("plexAlikeToken1")

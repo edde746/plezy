@@ -123,7 +123,20 @@ final class ApplePlayback: @preconcurrency PlatformPlayback {
             store?.onPictureInPictureFailed(text: PictureInPictureRules.shared.message(result: failure))
         }
         #endif
+        #if os(iOS)
+        surface.onPlacementChanged = { [weak self] in self?.followExternalScreen() }
+        followExternalScreen()
+        #endif
     }
+
+    #if os(iOS)
+    /// The store hears the video go to an external screen and back (`PlayerStore.onExternalScreenChanged`), and mpv
+    /// decodes the video in the background while the external screen shows it (`decodeVideoWhileSeen`).
+    private func followExternalScreen() {
+        attachedStore?.onExternalScreenChanged(shows: surface.videoOnExternalScreen)
+        decodeVideoWhileSeen()
+    }
+    #endif
 
     func release() {
         attachedStore = nil
@@ -265,11 +278,11 @@ final class ApplePlayback: @preconcurrency PlatformPlayback {
 
     #if os(iOS) || os(tvOS)
     /// Video nobody sees isn't decoded: in the background (on iOS without picture in picture showing it, or starting
-    /// to: it starts on its own as the app leaves), mpv plays the sound alone; back in the app, or with picture in
-    /// picture up, the video again.
+    /// to: it starts on its own as the app leaves, and without an external screen showing it), mpv plays the sound
+    /// alone; back in the app, or with picture in picture up, the video again.
     private func decodeVideoWhileSeen() {
         #if os(iOS)
-        mpv.setVideoSuspended(inBackground && !surface.pictureInPicture.showsVideo)
+        mpv.setVideoSuspended(inBackground && !surface.pictureInPicture.showsVideo && !surface.videoOnExternalScreen)
         #else
         mpv.setVideoSuspended(inBackground)
         #endif

@@ -12,20 +12,16 @@ import PlezyKit
 /// sidebar's foot). Live TV and Downloads are destinations of the tab bar or sidebar, not chips here. One line of chips
 /// (`ShortcutChip`) from the shelves' leading edge, scrolling sideways; on Apple TV a focus section that lands on its
 /// first chip (Watch Together), so Down from Continue Watching and Up from the shelf under it reach it. The row
-/// shows whole, once `settled` (`HomeUiState.shortcutsSettled`,
-/// at most `wait` after Home opens), its place kept meanwhile and nothing in it shown, focused or read: chips arriving
-/// one by one (the libraries) would push the row's chips along. Accessibility identifiers
+/// shows whole, once `shown` (`HomeUiState.shortcutsShown`), its place kept meanwhile and nothing in it shown, focused or
+/// read: chips arriving one by one (the libraries) would push the row's chips along. Accessibility identifiers
 /// `home.shortcuts` (the row), each chip's `home.<action>` and the libraries' `home.library.<i>`.
 struct HomeShortcuts: View {
     let app: AppModel
     let focus: FocusState<String?>.Binding
     let libraries: [LibraryShortcutUi]
-    let settled: Bool
+    let shown: Bool
     let onRefresh: () -> Void
     let onOpenLibrary: (String) -> Void
-
-    /// The row shows: settled, or `wait` gone by.
-    @State private var shown: Bool
 
     @Environment(\.formFactor) private var formFactor
     @Environment(\.screenSides) private var sides
@@ -35,16 +31,15 @@ struct HomeShortcuts: View {
     #endif
 
     init(
-        app: AppModel, focus: FocusState<String?>.Binding, libraries: [LibraryShortcutUi], settled: Bool,
+        app: AppModel, focus: FocusState<String?>.Binding, libraries: [LibraryShortcutUi], shown: Bool,
         onRefresh: @escaping () -> Void, onOpenLibrary: @escaping (String) -> Void
     ) {
         self.app = app
         self.focus = focus
         self.libraries = libraries
-        self.settled = settled
+        self.shown = shown
         self.onRefresh = onRefresh
         self.onOpenLibrary = onOpenLibrary
-        _shown = State(initialValue: settled)
     }
 
     var body: some View {
@@ -92,12 +87,6 @@ struct HomeShortcuts: View {
         #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home.shortcuts")
-        // Restarted as `settled` changes: shown at once once settled, else after `wait`.
-        .task(id: settled) {
-            guard !shown else { return }
-            if !settled { try? await Task.sleep(for: Self.wait) }
-            shown = true
-        }
     }
 
     /// The sidebar lists the libraries (`AppShell`): iPad's at regular width and the Mac's, while Libraries shows.
@@ -117,9 +106,6 @@ struct HomeShortcuts: View {
 
     private static let watchTogetherKey = "shortcut:watchTogether"
     private static func libraryKey(_ globalKey: String) -> String { "shortcut:library:\(globalKey)" }
-
-    /// The longest the row waits to show whole: a slow server's answer doesn't keep it empty.
-    private static let wait = Duration.seconds(3)
 }
 
 /// The running profile's menu on Home where nothing else shows it (a shortcut chip on Apple TV and in an iPad window of
@@ -226,7 +212,10 @@ struct ServerTasksButton: View {
                     store.toggle()
                 }
                 #if os(tvOS)
-                chip.appSheet(isPresented: open, id: "home.serverTasks.sheet", size: .panel, content: panel)
+                // The panel covers Home's toast (`HomeView`), so a refused cancel says so at the panel's foot.
+                chip.appSheet(isPresented: open, id: "home.serverTasks.sheet", size: .panel) {
+                    panel().toast(app.serverTasks.state.message, id: "home.serverTasks.message", isError: true) { store.messageShown() }
+                }
                 #else
                 chip.popover(isPresented: open, arrowEdge: .bottom, content: panel)
                 #endif
@@ -236,8 +225,11 @@ struct ServerTasksButton: View {
 }
 
 /// The Server Tasks: the title over Loading…, Failed to load tasks, No tasks running, or each server's tasks under its
-/// name and their count: a task's title, subtitle and progress, and ✕ where it can be cancelled. In a popover 320 wide,
-/// scrolling past 360 tall. Identifiers `home.serverTasks.panel`, `home.serverTasks.cancel.<uuid>`.
+/// name and their count: a task's title, subtitle and progress, and ✕ where it can be cancelled (a spinner while the cancel
+/// is under way; a refusal shows in Home's toast, `HomeView`, on Apple TV at the panel's foot). In a popover 320 wide,
+/// scrolling past 360 tall; on Apple TV a full-height scroll view (`ViewThatFits` laid the rows out on SwiftUI's async
+/// renderer there, off the main actor, and crashed).
+/// Identifiers `home.serverTasks.panel`, `home.serverTasks.cancel.<uuid>`.
 private struct ServerTasksPanel: View {
     let state: ServerTasksUiState
     let onCancel: (String, String) -> Void
@@ -253,11 +245,13 @@ private struct ServerTasksPanel: View {
                 .padding(.vertical, 10 * unit)
                 .accessibilityAddTraits(.isHeader)
             Divider()
+            #if os(tvOS)
+            ScrollView(.vertical) { content(unit) }
+            #else
             ViewThatFits(in: .vertical) {
                 content(unit)
                 ScrollView(.vertical) { content(unit) }
             }
-            #if !os(tvOS)
             .frame(maxHeight: 360 * unit)
             #endif
         }
@@ -312,7 +306,7 @@ private struct ServerTasksPanel: View {
                         }
                         .padding(EdgeInsets(top: 12 * unit, leading: 16 * unit, bottom: 4 * unit, trailing: 16 * unit))
                         ForEach(group.tasks, id: \.uuid) { task in
-                            TaskRow(task: task, unit: unit) { onCancel(group.serverId, task.uuid) }
+                            TaskRow(task: task, cancelling: state.cancelling.contains(task.uuid), unit: unit) { onCancel(group.serverId, task.uuid) }
                         }
                     }
                     Spacer().frame(height: 8 * unit)
@@ -325,11 +319,14 @@ private struct ServerTasksPanel: View {
     }
 }
 
-/// A task: its title (medium), its subtitle (60 %), its progress as a 4 tall bar, and ✕ where it can be cancelled.
+/// A task: its title (medium), its subtitle (60 %), its progress as a 4 tall bar, and ✕ where it can be cancelled, a
+/// spinner in its place while `cancelling`.
 private struct TaskRow: View {
     let task: PlexActivity
+    let cancelling: Bool
     let unit: CGFloat
     let onCancel: () -> Void
+    @Environment(\.locale) private var locale
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -346,22 +343,30 @@ private struct TaskRow: View {
                 }
                 .frame(height: 4 * unit)
                 .padding(.top, 4 * unit)
-                .accessibilityValue("\(task.progress) %")
+                .accessibilityValue((Double(task.progress) / 100).formatted(.percent.locale(locale)))
             }
             .foregroundStyle(Palette.onBackground)
             .frame(maxWidth: .infinity, alignment: .leading)
             if task.cancellable {
                 Button(action: onCancel) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 12 * unit, weight: .semibold))
-                        #if !os(tvOS)
-                        .foregroundStyle(Palette.onBackground)
-                        #endif
-                        .frame(width: 32 * unit, height: 32 * unit)
+                    Group {
+                        if cancelling {
+                            // Gray: seen on the plain circle and on Apple TV's white focused one alike.
+                            ProgressView().controlSize(.small).tint(.gray)
+                        } else {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 12 * unit, weight: .semibold))
+                                #if !os(tvOS)
+                                .foregroundStyle(Palette.onBackground)
+                                #endif
+                        }
+                    }
+                    .frame(width: 32 * unit, height: 32 * unit)
                 }
                 // A round surface: on Apple TV white with a dark ✕ while focused.
                 .buttonStyle(SurfaceButtonStyle(fill: .clear, radius: 16 * unit))
                 .accessibilityLabel(T.shared.common.cancel)
+                .accessibilityValue(cancelling ? T.shared.common.loading : "")
                 .accessibilityIdentifier("home.serverTasks.cancel.\(task.uuid)")
             }
         }

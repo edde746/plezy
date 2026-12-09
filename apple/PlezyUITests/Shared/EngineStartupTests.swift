@@ -86,6 +86,45 @@ final class EngineStartupTests: PlezyUITestCase {
         XCTAssertTrue(engine.contains("sub-font-size=70"), "sub-font-size=70 in \(engine)")
     }
 
+    /// The user's mpv.conf as mpv reads a config file: a flag, an inline comment, repeated shader lines, and profiles
+    /// whose options stay out of the global ones. On the Mac a profile applies while its `profile-cond` holds; iOS' and
+    /// tvOS' libmpv has no Lua to evaluate one, so there it never applies.
+    func testTheUsersMpvConfigIsReadAsMpvReadsIt() {
+        let conf = [
+            "deband=no",
+            "deband-iterations=4 # strong",
+            "no-sub-visibility",
+            "glsl-shader=\"/nonexistent/conf shader.hook\"",
+            "glsl-shader=/nonexistent/conf-shader.glsl",
+            "",
+            "[Video]",
+            "profile-cond=get(\"video-format\", \"\") ~= \"\"",
+            "profile-restore=copy",
+            "deband=yes",
+            "",
+            "[Never]",
+            "profile-cond=false",
+            "deband-grain=7",
+        ].joined(separator: "\\n") // The dev setting's line breaks: a launch argument loses real ones.
+        var engine = play(settings: ["mpv_config_text=\(conf)"])
+        #if os(macOS)
+        let probe = require("player.engine", "the player's engine probe")
+        let applied = waitUntil(20) {
+            engine = Self.reading(probe)
+            return engine.contains("deband=yes")
+        }
+        XCTAssertTrue(applied, "deband=yes, the Video profile's, in \(engine)")
+        #else
+        XCTAssertTrue(engine.contains("deband=no"), "deband=no in \(engine)")
+        #endif
+        for field in [
+            "deband-iterations=4", "sub-visibility=no", "deband-grain=32.000000",
+            "glsl-shaders=/nonexistent/conf shader.hook:/nonexistent/conf-shader.glsl",
+        ] {
+            XCTAssertTrue(engine.contains(field), "\(field) in \(engine)")
+        }
+    }
+
     /// Plays the video with `settings` and returns the engine probe's reading once mpv has opened it and reported the
     /// subtitle margins, the last of the values to arrive (the playback's subtitle style).
     private func play(settings: [String]) -> String {

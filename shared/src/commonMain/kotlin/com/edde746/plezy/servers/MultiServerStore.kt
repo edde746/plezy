@@ -42,7 +42,8 @@ data class NamedServer(val serverId: ServerId, val displayName: String)
  *   the profile named none.
  * @param authErrorServers servers that rejected the token (401): the "Sign in again" banner.
  * @param accessDeniedServers servers that refuse the account (403): no sign-in is offered.
- * @param liveTvChecked every visible online server has been asked whether it has Live TV ([liveTvServers] is whole).
+ * @param liveTvChecked every visible online server has been asked whether it has Live TV, through the client and
+ *   authentication session it answers with now ([liveTvServers] is whole and the active profile's).
  */
 data class MultiServerState(
     val serverIds: List<ServerId> = emptyList(),
@@ -135,7 +136,7 @@ class MultiServerStore(
             refusedServerIds = filtered(manager.refusedServerIds),
             hasOnlinePlexServers = online.any { manager.client(it) is PlexServerClient },
             liveTvServers = liveTvServers,
-            liveTvChecked = liveTvCheckedIds.containsAll(online),
+            liveTvChecked = online.all { it in liveTvCheckedIds && !isLiveTvProbeOutdated(it) },
         )
     }
 

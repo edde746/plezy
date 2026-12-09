@@ -7,8 +7,13 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.buildGlobalKey
 import com.edde746.plezy.net.UriComponent
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -18,27 +23,31 @@ import kotlinx.serialization.json.buildJsonObject
  * Jellyfin and Emby item metadata in the [ApiCacheStore], keyed `{machineId}/{userId}:/Users/{userId}/Items/{itemId}`
  * (legacy rows: bare `{machineId}:`). The compound scope keeps each user's `UserData` apart; mapped items still carry
  * the bare machine id as their server id. Reads absolutize image paths with the owning connection's current base URL,
- * so a URL change since the row was written doesn't break artwork.
+ * so a URL change since the row was written doesn't break artwork. Every member runs on [requests]: reading, mapping
+ * and patching rows stay off its caller's thread. In place by default.
  */
 class JellyfinApiCache(
     override val store: ApiCacheStore,
     private val resolver: JellyfinCacheResolver,
+    private val requests: CoroutineContext = EmptyCoroutineContext,
 ) : BackendCache {
-    override suspend fun deleteForItem(cacheServerId: String, itemId: String) {
+    private suspend fun <T> onRequests(block: suspend CoroutineScope.() -> T): T = withContext(requests, block)
+
+    override suspend fun deleteForItem(cacheServerId: String, itemId: String): Unit = onRequests {
         for (item in resolver.itemRows(cacheServerId, itemId)) store.delete(item.row.cacheServerId, item.row.endpoint)
         store.delete(cacheServerId, mediaSegmentsEndpoint(itemId))
     }
 
     /** Pins every user's item row the scope matches, plus the item's playback segments. */
-    override suspend fun pinForOffline(cacheServerId: String, itemId: String) {
+    override suspend fun pinForOffline(cacheServerId: String, itemId: String): Unit = onRequests {
         for (item in resolver.itemRows(cacheServerId, itemId)) store.pin(item.row.cacheServerId, item.row.endpoint)
         store.pin(cacheServerId, mediaSegmentsEndpoint(itemId))
     }
 
     /** Null when nothing is cached, the row is unreadable, or no connection with a base URL owns it. */
-    override suspend fun getMetadata(cacheServerId: String, itemId: String): MediaItem? {
-        val resolved = resolver.findResolvedItem(cacheServerId, itemId) ?: return null
-        return decode(resolved)
+    override suspend fun getMetadata(cacheServerId: String, itemId: String): MediaItem? = onRequests {
+        val resolved = resolver.findResolvedItem(cacheServerId, itemId) ?: return@onRequests null
+        decode(resolved)
     }
 
     /**
@@ -53,14 +62,14 @@ class JellyfinApiCache(
         viewOffsetMs: Long?,
         lastViewedAt: Long?,
         viewedLeafCount: Int?,
-    ) {
+    ): Unit = onRequests {
         val items = resolver.itemRows(cacheServerId, itemId)
-        if (items.isEmpty()) return
+        if (items.isEmpty()) return@onRequests
         if (JellyfinCacheResolver.splitScope(cacheServerId).userId == null) {
             val userCount = items.map { it.key.userId }.toSet().size
             if (userCount > 1) {
                 Log.w(TAG) { "Skipping ambiguous bare-scope watch-state write: $cacheServerId item $itemId spans $userCount users" }
-                return
+                return@onRequests
             }
         }
         val positionTicks = JellyfinTime.msToTicks(viewOffsetMs ?: 0)
@@ -81,16 +90,17 @@ class JellyfinApiCache(
     }
 
     /** Keyed by `{scopeId}:{itemId}`, so two users' copies of one item stay apart. */
-    override suspend fun getAllPinnedMetadata(cacheServerIds: Set<String>?): Map<String, MediaItem> {
+    override suspend fun getAllPinnedMetadata(cacheServerIds: Set<String>?): Map<String, MediaItem> = onRequests {
         val entries = resolver.findPinnedItems().filter {
             cacheServerIds == null || it.key.scopeId in cacheServerIds || "${it.key.machineId}/${it.key.userId}" in cacheServerIds
         }
         val result = LinkedHashMap<String, MediaItem>()
         for (entry in entries) {
+            ensureActive()
             val item = decode(entry) ?: continue
             result[buildGlobalKey(ServerId(entry.key.scopeId), entry.key.itemId)] = item
         }
-        return result
+        result
     }
 
     private fun decode(resolved: ResolvedJellyfinCacheItem): MediaItem? {

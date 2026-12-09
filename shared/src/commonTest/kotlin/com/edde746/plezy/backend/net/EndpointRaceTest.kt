@@ -44,6 +44,7 @@ class EndpointRaceTest {
         candidates: List<String>,
         preferred: String? = null,
         tierOf: ((String) -> Int)? = null,
+        fallbackOf: ((String) -> String?)? = null,
         measure: suspend (String) -> Probe = { Probe(it, false) },
         selectBest: (Map<String, Probe>) -> String? = { it.keys.first() },
         probe: suspend (String) -> Probe,
@@ -57,6 +58,7 @@ class EndpointRaceTest {
         selectBestCandidate = selectBest,
         preferredUrl = preferred,
         tierOf = tierOf,
+        fallbackOf = fallbackOf,
         preferredTimeout = 500.milliseconds,
         preferredHeadStart = headStart,
         raceTimeout = 500.milliseconds,
@@ -326,7 +328,105 @@ class EndpointRaceTest {
     }
 
     @Test
+    fun aHeldFallbackTierSuccessIsAcceptedOnceTheRaceTimeoutPassesWithThePreferredTierStillWaiting() = runTest {
+        val gates = Gates()
+        val selections = mutableListOf<EndpointRaceSelection<String, Probe>>()
+        val job = collect(race(listOf("direct", "relay"), tierOf = relayTier) { gates.probe(it) }, selections)
+        runCurrent()
+        gates.answer("relay", ok = true)
+
+        advanceTimeBy(499.milliseconds)
+        runCurrent()
+        assertEquals(emptyList(), selections)
+
+        advanceTimeBy(1.milliseconds)
+        runCurrent()
+        assertEquals("relay", selections.first().candidate)
+        job.cancel()
+    }
+
+    @Test
+    fun aFallbackTierAnsweringAfterTheRaceTimeoutWinsAtOnceWhileThePreferredTierStillWaits() = runTest {
+        val gates = Gates()
+        val selections = mutableListOf<EndpointRaceSelection<String, Probe>>()
+        val job = collect(race(listOf("direct", "relay"), tierOf = relayTier) { gates.probe(it) }, selections)
+        runCurrent()
+        advanceTimeBy(4_000.milliseconds)
+        runCurrent()
+        assertEquals(emptyList(), selections, "a candidate still answering is not given up on")
+
+        gates.answer("relay", ok = true)
+        runCurrent()
+        assertEquals("relay", selections.first().candidate)
+        job.cancel()
+    }
+
+    @Test
     fun emitsNothingWhenEveryTierFails() = runTest {
         assertEquals(emptyList(), race(listOf("direct", "relay"), tierOf = relayTier) { Probe(it, false) }.toList())
+    }
+
+    private val httpsFallback: (String) -> String? = { if (it == "https") "http" else null }
+
+    @Test
+    fun aFallbackIsProbedOnlyOnceItsCandidateFailedAndWinsInItsTier() = runTest {
+        val gates = Gates()
+        val measured = mutableListOf<String>()
+        val selections = mutableListOf<EndpointRaceSelection<String, Probe>>()
+        val race = race(
+            listOf("https", "relay"),
+            tierOf = relayTier,
+            fallbackOf = httpsFallback,
+            measure = { measured += it; Probe(it, false) },
+        ) { gates.probe(it) }
+        val job = collect(race, selections)
+        runCurrent()
+        assertEquals(mapOf("https" to 1, "relay" to 1), gates.counts)
+
+        gates.answer("relay", ok = true)
+        runCurrent()
+        assertFalse("http" in gates.counts, "the fallback waits for its own candidate, not for the race")
+
+        gates.answer("https", ok = false)
+        runCurrent()
+        assertEquals(1, gates.counts["http"])
+        assertEquals(emptyList(), selections, "the fallback holds the relay like the candidate it stands in for")
+
+        gates.answer("http", ok = true)
+        runCurrent()
+        assertEquals("http", selections.first().candidate)
+        assertEquals(listOf("https", "relay"), measured.sorted())
+        job.cancel()
+    }
+
+    @Test
+    fun aFallbackIsNeverProbedWhenItsCandidateAnswers() = runTest {
+        val gates = Gates()
+        val selections = mutableListOf<EndpointRaceSelection<String, Probe>>()
+        val job = collect(race(listOf("https"), fallbackOf = httpsFallback) { gates.probe(it) }, selections)
+        runCurrent()
+        gates.answer("https", ok = true)
+        runCurrent()
+
+        assertEquals("https", selections.first().candidate)
+        assertEquals(mapOf("https" to 1), gates.counts)
+        job.cancel()
+    }
+
+    @Test
+    fun aPreferredFallbackGetsNoHeadStart() = runTest {
+        val gates = Gates()
+        val selections = mutableListOf<EndpointRaceSelection<String, Probe>>()
+        val job = collect(race(listOf("https", "remote"), preferred = "http", fallbackOf = httpsFallback) { gates.probe(it) }, selections)
+        runCurrent()
+        assertEquals(mapOf("https" to 1, "remote" to 1), gates.counts)
+
+        gates.answer("https", ok = false)
+        runCurrent()
+        gates.answer("http", ok = true)
+        runCurrent()
+        assertEquals("http", selections.first().candidate)
+        assertFalse(selections.first().fromPreferred)
+        job.cancel()
     }
 }

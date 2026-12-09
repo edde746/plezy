@@ -27,6 +27,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -36,6 +38,18 @@ import kotlin.time.Duration
 
 /** Page size when walking every page of a paginated endpoint. */
 internal const val PLEX_FETCH_ALL_PAGE_SIZE = 200
+
+/**
+ * [id] (a rating key, a section id) as one request path segment: percent-encoded, so a `/`, `?` or `#` in it can't reach
+ * another path or the query. `.` and `..` would still step up a level, so they throw.
+ */
+internal fun plexPathSegment(id: String): String {
+    require(id.isNotEmpty() && id != "." && id != "..") { "Not a Plex id: \"$id\"" }
+    return UriComponent.encode(id)
+}
+
+/** `/library/metadata/{ratingKey}`, also the cache key of the item's metadata row. */
+internal fun plexMetadataPath(ratingKey: String): String = "/library/metadata/${plexPathSegment(ratingKey)}"
 
 /** PMS caps a collection's `/children` page at this size. */
 private const val COLLECTION_CHILDREN_MAX_PAGE_SIZE = 120
@@ -83,21 +97,30 @@ internal fun PlexClient.mediaItemFromJson(json: JsonObject, librarySectionId: In
     PlexMappers.mediaItem(json, serverId, serverName)
         .withPlexLibrary(plexLibrarySectionIdFromJson(json) ?: librarySectionId, plexLibrarySectionTitleFromJson(json) ?: librarySectionTitle)
 
-private fun PlexClient.metadataItemsOf(container: JsonObject?, librarySectionId: Int?, librarySectionTitle: String?): List<MediaItem> {
+/** A cancelled caller stops it between rows. */
+private suspend fun PlexClient.metadataItemsOf(container: JsonObject?, librarySectionId: Int?, librarySectionTitle: String?): List<MediaItem> {
     val sectionId = plexLibrarySectionIdFromJson(container) ?: librarySectionId
     val sectionTitle = plexLibrarySectionTitleFromJson(container) ?: librarySectionTitle
-    return container?.get("Metadata").objectList().map { mediaItemFromJson(it, sectionId, sectionTitle) }
+    val caller = currentCoroutineContext()
+    return container?.get("Metadata").objectList().map {
+        caller.ensureActive()
+        mediaItemFromJson(it, sectionId, sectionTitle)
+    }
 }
 
-/** The container's `Metadata` rows; a row without a library inherits the container's, else the given one. */
-internal fun PlexClient.metadataItems(
+/**
+ * The container's `Metadata` rows; a row without a library inherits the container's, else the given one. Mapped where
+ * it is called: a call that stores its answer once it maps stays on the client's context, so answers are stored in
+ * the order they came.
+ */
+internal suspend fun PlexClient.metadataItems(
     response: MediaServerResponse,
     librarySectionId: Int? = null,
     librarySectionTitle: String? = null,
 ): List<MediaItem> = metadataItemsOf(response.data.mediaContainer(), librarySectionId, librarySectionTitle)
 
 /** [metadataItems] of a cached response. */
-internal fun PlexClient.metadataItemsFromCache(cached: JsonObject): List<MediaItem> = metadataItemsOf(cached.mediaContainer(), null, null)
+internal suspend fun PlexClient.metadataItemsFromCache(cached: JsonObject): List<MediaItem> = metadataItemsOf(cached.mediaContainer(), null, null)
 
 /** One page of [path]: its items and [plexResponseTotalSize]. */
 internal suspend fun PlexClient.fetchPlexPage(
@@ -109,21 +132,22 @@ internal suspend fun PlexClient.fetchPlexPage(
     query: Map<String, Any?>? = null,
 ): LibraryPage<MediaItem> {
     val response = getWithFailover(path, query.orEmpty() + plexPaginationParams(start, size))
-    val items = metadataItems(response, librarySectionId, librarySectionTitle)
+    val items = onMapping { metadataItems(response, librarySectionId, librarySectionTitle) }
     return LibraryPage(items, plexResponseTotalSize(response, items.size, start, size), start ?: 0)
 }
 
 /**
- * Every page of [path] ([PLEX_FETCH_ALL_PAGE_SIZE] each) as one response: the first page's container fields, status
- * and headers, every page's `Metadata`, and `size`/`totalSize` set to the count. It caches as one row.
+ * Every page of [path] ([PLEX_FETCH_ALL_PAGE_SIZE] each), all asked under [headers], as one response: the first page's
+ * container fields, status and headers, every page's `Metadata`, and `size`/`totalSize` set to the count. It caches as
+ * one row.
  */
-internal suspend fun PlexClient.fetchAllPagesResponse(path: String, query: Map<String, Any?>? = null): MediaServerResponse {
+internal suspend fun PlexClient.fetchAllPagesResponse(path: String, headers: Map<String, String>, query: Map<String, Any?>? = null): MediaServerResponse {
     var first: MediaServerResponse? = null
     var firstContainer: JsonObject? = null
     val all = ArrayList<JsonElement>()
     var start = 0
     while (true) {
-        val response = getWithFailover(path, query.orEmpty() + plexPaginationParams(start, PLEX_FETCH_ALL_PAGE_SIZE))
+        val response = getWithFailover(path, query.orEmpty() + plexPaginationParams(start, PLEX_FETCH_ALL_PAGE_SIZE), headers)
         val container = response.data.mediaContainer()
         val page = container?.get("Metadata") as? JsonArray ?: JsonArray(emptyList())
         if (first == null) {
@@ -150,7 +174,7 @@ internal suspend fun PlexClient.fetchAllPagesResponse(path: String, query: Map<S
  * markers, files, streams) under [context], so the token sent and the cache scope written belong to one profile.
  */
 internal suspend fun PlexClient.fetchRawMetadataJsonCacheFirst(ratingKey: String, context: PlexClient.RequestContext = captureRequestContext()): JsonObject? {
-    val endpoint = "/library/metadata/$ratingKey"
+    val endpoint = plexMetadataPath(ratingKey)
     val data = fetchWithCacheFirst(
         cache = cache.store,
         cacheServerId = context.cacheServerId,
@@ -243,7 +267,7 @@ internal suspend fun PlexClient.fetchLibrariesImpl(): List<MediaLibrary> {
 /** One page of a section (`shared`: the individually shared items), collections included. */
 internal suspend fun PlexClient.fetchLibraryPagedContentImpl(libraryId: String, query: LibraryQuery, libraryKind: MediaKind?): LibraryPage<MediaItem> {
     val filters = plexLibraryQueryParameters(query).toMap() + ("includeCollections" to "1")
-    val path = if (libraryId == "shared") "/library/shared/all" else "/library/sections/$libraryId/all"
+    val path = if (libraryId == "shared") "/library/shared/all" else "/library/sections/${plexPathSegment(libraryId)}/all"
     return fetchPlexPage(path, query.offset, query.limit, plexLibrarySectionIdFromString(libraryId), query = filters)
 }
 
@@ -253,7 +277,7 @@ internal suspend fun PlexClient.fetchLibraryPagedContentImpl(libraryId: String, 
 private fun shouldFallbackItemLookup(error: Throwable) = error is MediaServerHttpException && error.isTransient
 
 private suspend fun PlexClient.fetchMetadataWithImages(ratingKey: String, includeOnDeck: Boolean): ItemWithOnDeck {
-    val endpoint = "/library/metadata/$ratingKey"
+    val endpoint = plexMetadataPath(ratingKey)
     val query = buildMap<String, Any?> {
         put("includeChapters", 1)
         put("includeMarkers", 1)
@@ -261,12 +285,13 @@ private suspend fun PlexClient.fetchMetadataWithImages(ratingKey: String, includ
         put("checkFiles", 1)
         put("includeStreams", 1)
     }
+    val context = captureRequestContext()
     return fetchWithCacheFallback(
         cache = cache.store,
-        cacheServerId = cacheServerId,
+        cacheServerId = context.cacheServerId,
         cacheKey = endpoint,
         offline = isOfflineMode,
-        networkCall = { http.get(endpoint, query) },
+        networkCall = { http.get(endpoint, query, context.headers) },
         parseCache = { cached -> ItemWithOnDeck(metadataItemsFromCache(cached).firstOrNull(), null) },
         parseResponse = { response ->
             val container = response.data.mediaContainer()
@@ -299,24 +324,25 @@ private suspend fun PlexClient.lookupItem(id: String, includeOnDeck: Boolean): I
 
 /** Every child (every page), cached as one row; the cache answers offline or after any failure. */
 internal suspend fun PlexClient.fetchChildrenImpl(parentId: String): List<MediaItem> {
-    val endpoint = "/library/metadata/$parentId/children"
+    val endpoint = "${plexMetadataPath(parentId)}/children"
+    val context = captureRequestContext()
     return fetchWithCacheFallback(
         cache = cache.store,
-        cacheServerId = cacheServerId,
+        cacheServerId = context.cacheServerId,
         cacheKey = endpoint,
         offline = isOfflineMode,
-        networkCall = { fetchAllPagesResponse(endpoint, mapOf("includeStreams" to 1)) },
+        networkCall = { fetchAllPagesResponse(endpoint, context.headers, mapOf("includeStreams" to 1)) },
         parseCache = { metadataItemsFromCache(it) },
         parseResponse = { metadataItems(it) },
     ).orEmpty()
 }
 
 internal suspend fun PlexClient.fetchChildrenPageImpl(parentId: String, start: Int?, size: Int?): LibraryPage<MediaItem> =
-    fetchPlexPage("/library/metadata/$parentId/children", start, size, query = mapOf("includeStreams" to 1))
+    fetchPlexPage("${plexMetadataPath(parentId)}/children", start, size, query = mapOf("includeStreams" to 1))
 
 /** The episodes under a show or season (`/grandchildren`: `/allLeaves` answers nothing for a season). */
 internal suspend fun PlexClient.fetchPlayableDescendantsPageImpl(parentId: String, start: Int?, size: Int?): LibraryPage<MediaItem> =
-    fetchPlexPage("/library/metadata/$parentId/grandchildren", start, size, query = mapOf("includeStreams" to 1))
+    fetchPlexPage("${plexMetadataPath(parentId)}/grandchildren", start, size, query = mapOf("includeStreams" to 1))
 
 /** An album's tracks are its children; an artist's tracks and a show's or season's episodes its grandchildren. */
 internal suspend fun PlexClient.fetchPlayableDescendantsImpl(parentId: String): List<MediaItem> {
@@ -335,13 +361,14 @@ private suspend fun PlexClient.fetchItemKind(ratingKey: String): MediaKind = try
 
 /** Trailers and other extras; the cache answers offline or after any failure. */
 internal suspend fun PlexClient.fetchExtrasImpl(id: String): List<MediaItem> {
-    val endpoint = "/library/metadata/$id/extras"
+    val endpoint = "${plexMetadataPath(id)}/extras"
+    val context = captureRequestContext()
     return fetchWithCacheFallback(
         cache = cache.store,
-        cacheServerId = cacheServerId,
+        cacheServerId = context.cacheServerId,
         cacheKey = endpoint,
         offline = isOfflineMode,
-        networkCall = { http.get(endpoint) },
+        networkCall = { http.get(endpoint, headers = context.headers) },
         parseCache = { metadataItemsFromCache(it) },
         parseResponse = { metadataItems(it) },
     ).orEmpty()
@@ -356,7 +383,7 @@ internal suspend fun PlexClient.getFileInfoImpl(item: MediaItem): MediaFileInfo?
     val context = captureRequestContext()
     var json = fetchRawMetadataJsonCacheFirst(item.id, context)
     if (!hasStreamDetail(json) && !isOfflineMode) {
-        val endpoint = "/library/metadata/${item.id}"
+        val endpoint = plexMetadataPath(item.id)
         val refetched = fetchWithCacheFallback(
             cache = cache.store,
             cacheServerId = context.cacheServerId,
@@ -384,17 +411,19 @@ private fun hasStreamDetail(metadata: JsonObject?): Boolean =
 
 // Hubs.
 
-private fun PlexClient.parseHubs(
+/** The response's hubs with their rows; a cancelled caller stops it between hubs and between a hub's rows. */
+private suspend fun PlexClient.parseHubs(
     response: MediaServerResponse,
     librarySectionId: Int?,
     librarySectionTitle: String?,
     filter: (MediaItem) -> Boolean,
-): List<MediaHub> {
-    val container = response.data.mediaContainer() ?: return emptyList()
+): List<MediaHub> = onMapping {
+    val container = response.data.mediaContainer() ?: return@onMapping emptyList()
     val containerId = plexLibrarySectionIdFromJson(container) ?: librarySectionId
     val containerTitle = plexLibrarySectionTitleFromJson(container) ?: librarySectionTitle
     val hubs = ArrayList<MediaHub>()
     for (json in container["Hub"].objectList()) {
+        ensureActive()
         try {
             val hubId = plexLibrarySectionIdFromJson(json) ?: containerId
             val hubTitle = plexLibrarySectionTitleFromJson(json) ?: containerTitle
@@ -405,7 +434,7 @@ private fun PlexClient.parseHubs(
             Log.w(TAG, e) { "Skipping a hub that does not parse" }
         }
     }
-    return hubs
+    hubs
 }
 
 /** A hub request within [deadline] (connection errors retried, no endpoint failover); a failure is recorded and no hubs. */
@@ -443,7 +472,7 @@ internal suspend fun PlexClient.fetchGlobalHubsImpl(limit: Int, diagnostics: Hub
 
 /** A section's hubs, stamped with the section; video and music rows. */
 internal suspend fun PlexClient.fetchLibraryHubsImpl(libraryId: String, limit: Int, diagnostics: HubFetchDiagnostics?): List<MediaHub> = fetchHubs(
-    path = "/hubs/sections/$libraryId",
+    path = "/hubs/sections/${plexPathSegment(libraryId)}",
     query = mapOf("count" to limit, "includeGuids" to 1),
     operation = "Plex library hubs",
     deadline = MediaServerTimeouts.LIBRARY_HUB_DEADLINE,
@@ -454,7 +483,7 @@ internal suspend fun PlexClient.fetchLibraryHubsImpl(libraryId: String, limit: I
 
 /** Collections, similar titles and "more from" rows of an item; video and collection rows. */
 internal suspend fun PlexClient.fetchRelatedHubsImpl(id: String, count: Int): List<MediaHub> = fetchHubs(
-    path = "/hubs/metadata/$id/related",
+    path = "/hubs/metadata/${plexPathSegment(id)}/related",
     query = mapOf("count" to count),
     operation = "Plex related hubs",
     deadline = MediaServerTimeouts.LIBRARY_HUB_DEADLINE,
@@ -552,7 +581,7 @@ private suspend fun PlexClient.backfillMissingLogos(items: MutableList<MediaItem
     }
     if (missingByOwner.isEmpty()) return items
     try {
-        val response = getWithFailover("/library/metadata/${missingByOwner.keys.joinToString(",")}", allowEndpointFailover = false)
+        val response = getWithFailover("/library/metadata/${missingByOwner.keys.joinToString(",", transform = ::plexPathSegment)}", allowEndpointFailover = false)
         val logos = HashMap<String, String>()
         for (json in response.data.mediaContainer()?.get("Metadata").objectList()) {
             val owner = PlexMappers.mediaItem(json)
@@ -683,7 +712,7 @@ internal suspend fun PlexClient.updateProgress(
 ) {
     val query = buildMap<String, Any?> {
         put("ratingKey", itemId)
-        put("key", "/library/metadata/$itemId")
+        put("key", plexMetadataPath(itemId))
         put("time", position.inWholeMilliseconds)
         put("state", state)
         put("duration", duration?.inWholeMilliseconds)

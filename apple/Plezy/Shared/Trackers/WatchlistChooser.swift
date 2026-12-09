@@ -3,27 +3,28 @@ import PlezyKit
 
 /// The detail's watchlist button: the bookmark, filled while the item is on any connected source's watchlist, its
 /// label what a press does; with several sources a press opens the watchlist sheet (`watchlistChooser`), on Apple TV
-/// the button is the system's menu of the sources once their watchlists are known (each its name, what picking it
-/// does, a check while the item is on it), which gives it focus back as it closes. Off Apple TV it can't be pressed
-/// until a membership is known; on Apple TV a press then loads the watchlists. Nothing while the store has no button.
-/// Identifiers `detail.watchlist`, `detail.watchlist.option.<i>`.
+/// the button is the system's menu of the sources (each its name, what picking it does, a check while the item is on
+/// it), which gives it focus back as it closes. A press before what it needs is known shows a spinner in the
+/// bookmark's place until it is applied. While the store has no button yet, its `placeholder`; nothing without either
+/// (the row shows this only where it keeps the button's place). Identifiers `detail.watchlist`,
+/// `detail.watchlist.option.<i>`.
 struct DetailWatchlistButton: View {
     let model: StoreModel<DetailWatchlistStore, DetailWatchlistUi?>
     var focus: FocusState<String?>.Binding?
 
     var body: some View {
-        if let state = model.state.state {
+        if let state = model.state.state ?? model.store.placeholder {
             let store = model.store
             let symbol = state.onWatchlist == true ? "bookmark.fill" : "bookmark"
             #if os(tvOS)
             if state.enabled, let sources = state.sources {
                 focusing(sourcesMenu(sources, symbol: symbol, label: state.label))
             } else {
-                focusing(IconButton(systemImage: symbol, label: state.label, id: "detail.watchlist", action: store.press))
+                focusing(IconButton(systemImage: symbol, label: state.label, id: "detail.watchlist", enabled: state.enabled, busy: state.busy, action: store.press))
             }
             #else
             focusing(
-                IconButton(systemImage: symbol, label: state.label, id: "detail.watchlist", enabled: state.enabled, action: store.press)
+                IconButton(systemImage: symbol, label: state.label, id: "detail.watchlist", enabled: state.enabled, busy: state.busy, action: store.press)
                     .watchlistChooser(
                         state.chooser,
                         probe: "detail.watchlist.option",
@@ -132,7 +133,8 @@ private struct WatchlistChooserHost: ViewModifier {
 }
 
 /// The sheet's rows in one group: each source's mark and name, then what picking it does
-/// (Add, Remove) and a check while the item is on that watchlist. The first row takes focus.
+/// (Add, Remove) and a check while the item is on that watchlist. The first row takes focus. On iOS the group is a step
+/// off the sheet (`Palette.sheetGroup`), as the system's lists in a sheet are; on the Mac a card, as the rating sheet's.
 private struct WatchlistChooserList: View {
     let options: [WatchlistSourceOption]
     let probe: String
@@ -173,7 +175,11 @@ private struct WatchlistChooserList: View {
                 .accessibilityIdentifier("\(probe).\(index)")
             }
         }
+        #if os(iOS)
+        .background(Palette.sheetGroup, in: RoundedRectangle(cornerRadius: RatingMetrics.groupRadius, style: .continuous))
+        #else
         .background(Palette.surfaceContainer, in: RoundedRectangle(cornerRadius: RatingMetrics.groupRadius, style: .continuous))
+        #endif
         .task { focus = 0 }
     }
 }

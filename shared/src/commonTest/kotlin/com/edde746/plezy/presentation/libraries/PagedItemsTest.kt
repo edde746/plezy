@@ -15,6 +15,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class PagedItemsTest {
@@ -125,28 +126,27 @@ class PagedItemsTest {
     }
 
     @Test
-    fun aFailedFetchRetriesWithBackoffAndTheRetrySucceeds() = runTest {
+    fun aFailedFetchIsReportedAndWaitsForRetry() = runTest {
         val source = Source(1000)
         val items = paged(source)
         items.loadInitial(100)
-        source.failures = 2
+        source.failures = 1
         items.ensureIndexLoaded(500, pageSize = 100)
         runCurrent()
         assertTrue(items.error != null)
-        assertEquals(2, source.requests.size)
-        advanceTimeBy(999.milliseconds)
-        assertEquals(2, source.requests.size, "the first retry waits 1 s")
-        advanceTimeBy(2.milliseconds)
-        assertEquals(3, source.requests.size)
-        advanceTimeBy(2001.milliseconds)
-        assertEquals(4, source.requests.size, "the second retry waits 2 s")
+        advanceTimeBy(10.minutes)
+        items.ensureIndexLoaded(500, pageSize = 100)
+        runCurrent()
+        assertEquals(2, source.requests.size, "nothing asks again by itself, nor a skeleton drawn again")
+        items.retry()
+        runCurrent()
+        assertEquals(500 to 100, source.requests.last())
         assertTrue(500 in items.items)
         assertNull(items.error)
-        assertEquals(listOf(1, 2, 4, 8, 8).map { it.seconds }, (1..5).map { PagedItems.retryDelay(it) })
     }
 
     @Test
-    fun aCancelledFetchDoesNotScheduleARetry() = runTest {
+    fun aCancelledFetchIsNotReported() = runTest {
         val source = Source(1000)
         val items = paged(source)
         items.loadInitial(100)
@@ -154,7 +154,9 @@ class PagedItemsTest {
         source.failure = MediaServerHttpException(MediaServerHttpErrorType.CANCELLED, "cancelled")
         items.ensureIndexLoaded(500, pageSize = 100)
         runCurrent()
-        advanceTimeBy(30.seconds)
+        assertNull(items.error)
+        items.retry()
+        runCurrent()
         assertEquals(2, source.requests.size)
     }
 
@@ -222,20 +224,22 @@ class PagedItemsTest {
     }
 
     @Test
-    fun `a failed range retries by itself and fills the placeholders without another scroll`() = runTest {
+    fun `a scroll over a failed range asks nothing and Retry asks for it again`() = runTest {
         val source = Source(300)
         val items = paged(source)
         items.loadInitial(50)
         source.failures = 1
         items.ensureRangeLoaded(100, 20, buffer = 0)
-        assertTrue(100 !in items.items)
-        val gate = CompletableDeferred<Unit>()
-        source.gate = gate
-        advanceTimeBy(PagedItems.retryDelay(1) + 1.milliseconds)
+        assertTrue(items.error != null)
+        items.ensureRangeLoaded(100, 20, buffer = 0)
+        items.prefetchAhead(80, 20, pageSize = 20)
+        items.ensureIndexLoaded(105, pageSize = 20)
         runCurrent()
-        assertEquals(3, source.requests.size, "the retry asked again")
-        gate.complete(Unit)
+        assertEquals(listOf(0 to 50, 100 to 20, 60 to 20), source.requests, "only the gap behind it")
+        assertTrue(items.error != null)
+        items.retry()
         runCurrent()
+        assertEquals(100 to 20, source.requests.last())
         assertTrue((100 until 120).all { it in items.items })
         assertNull(items.error)
     }

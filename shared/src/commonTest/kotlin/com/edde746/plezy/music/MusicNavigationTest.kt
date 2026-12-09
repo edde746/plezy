@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class MusicNavigationTest {
@@ -74,6 +75,23 @@ class MusicNavigationTest {
         assertEquals("boom", failed?.message)
         assertTrue(empty)
         assertTrue(music.played.isEmpty())
+    }
+
+    @Test
+    fun aTappedTrackShowsAsPendingWhileItsAlbumLoads() = runTest {
+        val music = StubMusicPlayback()
+        val tapped = track("t2", albumId = "album")
+        val album = CompletableDeferred<List<MediaItem>>()
+        val backend = object : FakeMediaBackend("srv") {
+            override suspend fun fetchAlbumTracks(albumId: String): List<MediaItem> = album.await()
+        }
+        val play = async { music.playTrackWithAlbumContext(tapped, backend) }
+        testScheduler.runCurrent()
+        assertEquals(MusicPendingPlay("Track t2", tapped), music.state.value.pending)
+
+        album.complete(listOf(track("t1", albumId = "album"), tapped))
+        assertTrue(play.await())
+        assertNull(music.state.value.pending)
     }
 
     @Test

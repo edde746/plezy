@@ -7,6 +7,7 @@ import com.edde746.plezy.backend.net.MediaServerResponse
 import com.edde746.plezy.backend.net.encodeQueryParameters
 import com.edde746.plezy.backend.net.throwIfHttpError
 import com.edde746.plezy.data.livetv.FavoriteChannel
+import com.edde746.plezy.livetv.ChannelMapping
 import com.edde746.plezy.livetv.FavoriteChannelPersistenceMode
 import com.edde746.plezy.livetv.LiveTvChannel
 import com.edde746.plezy.livetv.LiveTvDvr
@@ -24,10 +25,12 @@ import com.edde746.plezy.livetv.SubscriptionTemplate
 import com.edde746.plezy.livetv.favoriteChannelFromJson
 import com.edde746.plezy.livetv.toJson
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.model.parseFlexibleJsonList
 import com.edde746.plezy.strings.T
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -37,8 +40,9 @@ private const val TAG = "PlexLiveTv"
 private const val FAVORITE_CHANNELS_URL = "https://epg.provider.plex.tv/settings/favoriteChannels"
 private const val DEFAULT_EPG_PROVIDER = "tv.plex.provider.epg"
 
-/** Plex's cloud guides; their channels come from the server-wide `/lineups/plex/channels` first. */
-private const val CLOUD_EPG_PREFIX = "tv.plex.providers.epg"
+/** Plex's cloud guide; its channels come from the server-wide `/lineups/plex/channels` first. */
+private const val CLOUD_EPG_PREFIX = "tv.plex.providers.epg.cloud"
+private const val LINEUP_SCHEME = "lineup://"
 
 /**
  * Plex's Live TV: the EPG providers `/media/providers` advertised ([PlexClient.providers]), the DVRs under
@@ -63,11 +67,11 @@ internal class PlexLiveTvSupport(
     }
 
     /**
-     * The channels of each EPG provider matching [lineup] (every provider when none matches), from `Channel` or
-     * `Metadata` rows with a key. A cloud guide reads `/lineups/plex/channels` first and falls back to
+     * The channels of each EPG provider serving [lineup] (every provider when none does), from `Channel` or `Metadata`
+     * rows with a key. The cloud guide reads `/lineups/plex/channels` first and falls back to
      * `/{provider}/lineups/dvr/channels`; a provider that fails contributes nothing.
      */
-    override suspend fun fetchChannels(lineup: String?): List<LiveTvChannel> {
+    override suspend fun fetchChannels(lineup: String?): List<LiveTvChannel> = client.onRequests {
         val channels = mutableListOf<LiveTvChannel>()
         for (provider in providersForLineup(lineup)) {
             val legacyEndpoint = "/${provider.identifier}/lineups/dvr/channels"
@@ -93,7 +97,7 @@ internal class PlexLiveTvSupport(
                 Log.e(TAG, e) { "Failed to get EPG channels from ${provider.identifier} via $legacyEndpoint" }
             }
         }
-        return channels
+        channels
     }
 
     private suspend fun channelsFrom(path: String): List<LiveTvChannel> =
@@ -105,7 +109,7 @@ internal class PlexLiveTvSupport(
      * Every provider's airings from its grid endpoint (`endsAt>` [from], `beginsAt<` [to]): the `Metadata` rows and
      * those nested in `Hub` rows. A provider that fails contributes nothing.
      */
-    override suspend fun fetchSchedule(from: Instant?, to: Instant?): List<LiveTvProgram> {
+    override suspend fun fetchSchedule(from: Instant?, to: Instant?): List<LiveTvProgram> = client.onRequests {
         val query = buildMap<String, Any?> {
             if (from != null) put("endsAt>", from.epochSeconds)
             if (to != null) put("beginsAt<", to.epochSeconds)
@@ -122,14 +126,20 @@ internal class PlexLiveTvSupport(
                 Log.e(TAG, e) { "Failed to get EPG grid from ${provider.identifier}" }
             }
         }
-        return programs
+        programs
     }
 
-    /** One program per row; a row whose `Media` lists several back-to-back airings gives one program per airing. */
-    private fun parsePrograms(rows: JsonElement?, providerIdentifier: String): List<LiveTvProgram> = rows.objectList().flatMap { row ->
-        val airings = row["Media"].objectList()
-        val programs = if (airings.size > 1) airings.map { LiveTvProgram.fromJson(row, mediaOverride = it) } else listOf(LiveTvProgram.fromJson(row))
-        programs.map { it.copy(serverId = client.serverId.value, serverName = client.serverName, providerIdentifier = providerIdentifier) }
+    /**
+     * One program per row; a row whose `Media` lists several back-to-back airings gives one program per airing. A
+     * cancelled caller stops it between rows.
+     */
+    internal suspend fun parsePrograms(rows: JsonElement?, providerIdentifier: String): List<LiveTvProgram> = client.onMapping {
+        rows.objectList().flatMap { row ->
+            ensureActive()
+            val airings = row["Media"].objectList()
+            val programs = if (airings.size > 1) airings.map { LiveTvProgram.fromJson(row, mediaOverride = it) } else listOf(LiveTvProgram.fromJson(row))
+            programs.map { it.copy(serverId = client.serverId.value, serverName = client.serverName, providerIdentifier = providerIdentifier) }
+        }
     }
 
     /** Plex tunes through a DVR: without [dvrKey] there is nothing to tune. */
@@ -141,71 +151,75 @@ internal class PlexLiveTvSupport(
         return PlexLiveTvPlaybackSession.start(client, scope, dvrKey, channelKey, quality, directStream = true, directStreamAudio = true)
     }
 
-    /** `server://{machineId}/{provider}` for the first provider matching [lineup]. */
+    /** `server://{machineId}/{provider}` for the first provider serving [lineup]. */
     override suspend fun buildFavoriteChannelSource(lineup: String?): String {
         val provider = providersForLineup(lineup).firstOrNull()?.identifier ?: DEFAULT_EPG_PROVIDER
         return "server://${client.config.machineIdentifier ?: client.serverId.value}/$provider"
     }
 
-    /** The plex.tv account's list: the client identifier is shared by every account on the device. */
-    override val favoriteStoreKey: String get() = "plex:${client.plexAccountId ?: client.config.clientIdentifier}"
+    /** The plex.tv user's list (each Home user has their own): the client identifier is shared by every account on the device. */
+    override val favoriteStoreKey: String get() = "plex:${client.plexTvUser?.id ?: client.config.clientIdentifier}"
 
     override val favoritePersistenceMode: FavoriteChannelPersistenceMode get() = FavoriteChannelPersistenceMode.SHARED_FULL_LIST
 
     /**
-     * The account's plex.tv favourites. Never fails the media server over: plex.tv's health says nothing about the
+     * The plex.tv user's favourites. Never fails the media server over: plex.tv's health says nothing about the
      * server's endpoints. A missing container or a non-list `FavoriteChannel` throws; a missing list is empty.
      */
-    override suspend fun fetchFavoriteChannels(migrate: Boolean, checkCurrent: (() -> Unit)?): List<FavoriteChannel> {
+    override suspend fun fetchFavoriteChannels(migrate: Boolean, checkCurrent: (() -> Unit)?): List<FavoriteChannel> = client.onRequests {
         val response = client.http.get(FAVORITE_CHANNELS_URL, headers = plexTvHeaders(), allowEndpointFailover = false)
         throwIfHttpError(response)
         val container = response.data.mediaContainer() ?: error("Plex favorite-channel response is missing MediaContainer")
         val rows = container["FavoriteChannel"]
-        if (rows == null || rows is JsonNull) return emptyList()
+        if (rows == null || rows is JsonNull) return@onRequests emptyList()
         if (rows !is JsonArray) error("Plex FavoriteChannel must be a list")
-        return rows.map { favoriteChannelFromJson(it as? JsonObject ?: error("Plex FavoriteChannel rows must be objects")) }
+        rows.map { favoriteChannelFromJson(it as? JsonObject ?: error("Plex FavoriteChannel rows must be objects")) }
     }
 
-    /** Replaces the account's plex.tv list with [channels], sent as JSON. */
+    /** Replaces the plex.tv user's list with [channels], sent as JSON. */
     override suspend fun setFavoriteChannels(channels: List<FavoriteChannel>, checkCurrent: (() -> Unit)?) {
         checkCurrent?.invoke()
-        throwIfHttpError(client.http.put(FAVORITE_CHANNELS_URL, headers = plexTvHeaders(), body = JsonArray(channels.map { it.toJson() })))
-    }
-
-    /** plex.tv's provider API takes the account's token, never a Home user's server token, when the client has one. */
-    private fun plexTvHeaders(): Map<String, String> = buildMap {
-        put("X-Plex-Provider-Version", "5.1")
-        client.plexAccountToken?.let { put("X-Plex-Token", it) }
-    }
-
-    /** `GET /livetv/dvrs`: each `Dvr` inherits the root `ChannelMapping` when it has none of its own. */
-    override suspend fun fetchDvrs(): List<LiveTvDvr> {
-        val container = client.getWithFailover("/livetv/dvrs").data.mediaContainer() ?: return emptyList()
-        val rootMappings = container["ChannelMapping"]
-        return container["Dvr"].objectList().map { dvr ->
-            val ownMappings = dvr["ChannelMapping"]
-            LiveTvDvr.fromJson(if ((ownMappings == null || ownMappings is JsonNull) && rootMappings != null) JsonObject(dvr + ("ChannelMapping" to rootMappings)) else dvr)
+        client.onRequests {
+            throwIfHttpError(client.http.put(FAVORITE_CHANNELS_URL, headers = plexTvHeaders(), body = JsonArray(channels.map { it.toJson() })))
         }
     }
 
-    override suspend fun reloadGuide(dvrId: String) {
+    /** plex.tv's provider API takes the bound plex.tv user's token, when the client has one. */
+    private fun plexTvHeaders(): Map<String, String> = buildMap {
+        put("X-Plex-Provider-Version", "5.1")
+        client.plexTvUser?.let { put("X-Plex-Token", it.token) }
+    }
+
+    /** `GET /livetv/dvrs`: a `Dvr` that maps no channel, itself or through its devices, inherits the root `ChannelMapping`. */
+    override suspend fun fetchDvrs(): List<LiveTvDvr> = client.onRequests {
+        val container = client.getWithFailover("/livetv/dvrs").data.mediaContainer() ?: return@onRequests emptyList()
+        val rootMappings = parseFlexibleJsonList(container["ChannelMapping"], ChannelMapping::fromJson)
+        container["Dvr"].objectList().map { json ->
+            val dvr = LiveTvDvr.fromJson(json)
+            if (dvr.channelMappings.isEmpty()) dvr.copy(channelMappings = rootMappings) else dvr
+        }
+    }
+
+    override suspend fun reloadGuide(dvrId: String): Unit = client.onRequests {
         throwIfHttpError(client.http.post("/livetv/dvrs/$dvrId/reloadGuide", timeout = MediaServerTimeouts.RECEIVE, allowEndpointFailover = false))
     }
 
-    override suspend fun getSubscriptionTemplate(guid: String): List<SubscriptionTemplate> =
+    override suspend fun getSubscriptionTemplate(guid: String): List<SubscriptionTemplate> = client.onRequests {
         client.getWithFailover("/media/subscriptions/template", mapOf("guid" to guid)).containerRows("SubscriptionTemplate").map(SubscriptionTemplate::fromJson)
+    }
 
-    override suspend fun fetchRecordingRules(includeGrabs: Boolean, includeStorage: Boolean): List<MediaSubscription> =
+    override suspend fun fetchRecordingRules(includeGrabs: Boolean, includeStorage: Boolean): List<MediaSubscription> = client.onRequests {
         client.getWithFailover(
             "/media/subscriptions",
             mapOf("includeGrabs" to if (includeGrabs) 1 else 0, "includeStorage" to if (includeStorage) 1 else 0),
         ).containerRows("MediaSubscription").map(MediaSubscription::fromJson)
+    }
 
     /**
      * `POST /media/subscriptions` with everything in the query: the template's already-encoded parameters, then the
      * target section and location, the type and each pref as `prefs[{id}]`. A 409 is [RecordingConflictException].
      */
-    override suspend fun createRecordingRule(request: MediaSubscriptionCreateRequest): MediaSubscription? {
+    override suspend fun createRecordingRule(request: MediaSubscriptionCreateRequest): MediaSubscription? = client.onRequests {
         val flat = buildMap<String, Any?> {
             put("targetLibrarySectionID", request.targetLibrarySectionId)
             put("targetSectionLocationID", request.targetSectionLocationId)
@@ -218,32 +232,35 @@ internal class PlexLiveTvSupport(
         val response = client.http.post(path, allowEndpointFailover = false)
         if (response.statusCode == 409) throw RecordingConflictException("Recording already scheduled")
         throwIfHttpError(response)
-        return response.containerRows("MediaSubscription").firstOrNull()?.let(MediaSubscription::fromJson)
+        response.containerRows("MediaSubscription").firstOrNull()?.let(MediaSubscription::fromJson)
     }
 
     /** `PUT /media/subscriptions/{id}?prefs[{id}]=…`. */
     override suspend fun updateRecordingRule(subscriptionId: String, prefs: Map<String, Any?>, checkCurrent: (() -> Unit)?): MediaSubscription? {
         checkCurrent?.invoke()
-        val response = client.http.put("/media/subscriptions/$subscriptionId", prefs.mapKeys { (id, _) -> "prefs[$id]" })
-        throwIfHttpError(response)
-        return response.containerRows("MediaSubscription").firstOrNull()?.let(MediaSubscription::fromJson)
+        return client.onRequests {
+            val response = client.http.put("/media/subscriptions/$subscriptionId", prefs.mapKeys { (id, _) -> "prefs[$id]" })
+            throwIfHttpError(response)
+            response.containerRows("MediaSubscription").firstOrNull()?.let(MediaSubscription::fromJson)
+        }
     }
 
-    override suspend fun deleteRecordingRule(subscriptionId: String) {
+    override suspend fun deleteRecordingRule(subscriptionId: String): Unit = client.onRequests {
         throwIfHttpError(client.http.delete("/media/subscriptions/$subscriptionId"))
     }
 
     override val supportsRuleProcessing: Boolean get() = true
 
-    override suspend fun processRecordingRules() {
+    override suspend fun processRecordingRules(): Unit = client.onRequests {
         throwIfHttpError(client.http.post("/media/subscriptions/process", allowEndpointFailover = false))
     }
 
-    override suspend fun fetchScheduledRecordings(): List<MediaGrabOperation> =
+    override suspend fun fetchScheduledRecordings(): List<MediaGrabOperation> = client.onRequests {
         client.getWithFailover("/media/subscriptions/scheduled").containerRows("MediaGrabOperation").map(MediaGrabOperation::fromJson)
+    }
 
     /** Deletes a grab by id or by its `/media/grabbers/operations/…` key. */
-    override suspend fun cancelGrab(operationId: String) {
+    override suspend fun cancelGrab(operationId: String): Unit = client.onRequests {
         require(operationId.isNotEmpty()) { "operationId must not be empty" }
         val path = when {
             operationId.startsWith("/media/grabbers/operations/") -> operationId
@@ -257,17 +274,17 @@ internal class PlexLiveTvSupport(
      * The rules covering [ratingKeys]. The route is mounted under the provider's numeric id from `/media/providers` (the
      * identifier form answers 404); an unknown provider uses [providerId] as is.
      */
-    override suspend fun fetchSubscriptionMapping(providerId: String, ratingKeys: List<String>, includeStorage: Boolean): List<MediaSubscription> {
-        if (ratingKeys.isEmpty()) return emptyList()
+    override suspend fun fetchSubscriptionMapping(providerId: String, ratingKeys: List<String>, includeStorage: Boolean): List<MediaSubscription> = client.onRequests {
+        if (ratingKeys.isEmpty()) return@onRequests emptyList()
         val numericId = client.providers.epg.firstOrNull { it.identifier == providerId }?.id
-        return client.getWithFailover(
+        client.getWithFailover(
             "/media/providers/${numericId ?: providerId}/media/subscriptions/mapping/${ratingKeys.joinToString(",")}",
             mapOf("includeStorage" to if (includeStorage) 1 else 0),
         ).containerRows("MediaSubscription").map(MediaSubscription::fromJson)
     }
 
     /** Every provider's `/{provider}/hubs/discover` hubs with at least one item. A provider that fails contributes nothing. */
-    override suspend fun fetchHubs(count: Int): List<LiveTvHub> {
+    override suspend fun fetchHubs(count: Int): List<LiveTvHub> = client.onRequests {
         val hubs = mutableListOf<LiveTvHub>()
         for (provider in client.providers.epg) {
             try {
@@ -282,7 +299,7 @@ internal class PlexLiveTvSupport(
                 Log.e(TAG, e) { "Failed to get live TV hubs from ${provider.identifier}" }
             }
         }
-        return hubs
+        hubs
     }
 
     private fun parseHub(hub: JsonObject, providerIdentifier: String): LiveTvHub? {
@@ -298,10 +315,15 @@ internal class PlexLiveTvSupport(
         return LiveTvHub(title = hub["title"].stringOrNull() ?: T.liveTv.unknownHub, hubKey = hub["key"].stringOrNull() ?: "", entries = entries)
     }
 
+    /**
+     * The providers serving [lineup], every provider when none does. A DVR's lineup is `lineup://{source}/{id}`, served
+     * by the provider `{source}:{n}`; a lineup may also name a provider itself.
+     */
     private fun providersForLineup(lineup: String?): List<PlexEpgProvider> {
         val epg = client.providers.epg
         if (lineup.isNullOrEmpty()) return epg
-        return epg.filter { it.identifier == lineup || lineup in it.gridEndpoint }.ifEmpty { epg }
+        val source = lineup.removePrefix(LINEUP_SCHEME).substringBefore('/')
+        return epg.filter { it.identifier == lineup || lineup in it.gridEndpoint || it.identifier.substringBefore(':') == source }.ifEmpty { epg }
     }
 }
 

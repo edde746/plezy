@@ -157,6 +157,24 @@ class ShellStoreTest {
     }
 
     @Test
+    fun anUndecidedAvailabilityChangesNothingUntilItIsDecided() = runTest {
+        val shell = Shell(this, online.copy(hasLiveTv = true), preferred = LIVE_TV)
+        val schedule = Route.LiveTvShowSchedule("News", "server_1")
+        shell.navigator.navigate(schedule)
+
+        // A profile whose servers haven't answered yet: Live TV stays where it is, with its screens.
+        shell.availability.value = online.copy(decided = false)
+        runCurrent()
+        assertTrue(LIVE_TV in shell.store.state.value.destinations)
+        assertEquals(listOf(Route.LiveTv, schedule), shell.stack)
+
+        shell.availability.value = online
+        runCurrent()
+        assertFalse(LIVE_TV in shell.store.state.value.destinations)
+        assertEquals(HOME, shell.selected)
+    }
+
+    @Test
     fun liveTvGoingAwayShowsTheFirstDestinationAndForgetsLiveTvsScreens() = runTest {
         val shell = Shell(this, online.copy(hasLiveTv = true), preferred = LIVE_TV)
         val schedule = Route.LiveTvShowSchedule("News", "server_1")
@@ -216,6 +234,48 @@ class ShellStoreTest {
         shell.availability.value = online
         runCurrent()
         assertEquals(SEARCH, shell.selected)
+    }
+
+    @Test
+    fun goingOfflineWhileThePlayerIsOpenKeepsItUntilItClosesThenSwitchesToDownloads() = runTest {
+        val shell = Shell(this, online, preferred = null)
+        val movie = Route.MediaDetail(com.edde746.plezy.model.ServerId("server_1"), "movie")
+        shell.navigator.navigate(movie)
+        shell.navigator.navigate(Route.Player)
+
+        shell.availability.value = online.copy(offline = true)
+        runCurrent()
+        assertEquals(listOf(Route.Home, movie, Route.Player), shell.stack)
+        assertEquals(HOME, shell.selected)
+        assertFalse(shell.store.state.value.offline, "the chrome under the player holds what it showed")
+
+        shell.navigator.pop(Route.Player)
+        runCurrent()
+        assertEquals(DOWNLOADS, shell.selected)
+        assertEquals(listOf(DOWNLOADS, SETTINGS), shell.store.state.value.destinations)
+        assertTrue(shell.store.state.value.offline)
+
+        // Back online: the title the player closed over, as going offline left it.
+        shell.availability.value = online
+        runCurrent()
+        assertEquals(listOf(Route.Home, movie), shell.stack)
+    }
+
+    @Test
+    fun backOnlineWhileADownloadPlaysOfflineKeepsThePlayerUntilItCloses() = runTest {
+        val shell = Shell(this, online, preferred = null)
+        shell.availability.value = online.copy(offline = true)
+        runCurrent()
+        shell.navigator.navigate(Route.Player)
+
+        shell.availability.value = online
+        runCurrent()
+        assertEquals(listOf(Route.Downloads, Route.Player), shell.stack)
+
+        shell.navigator.pop(Route.Player)
+        runCurrent()
+        assertEquals(HOME, shell.selected)
+        assertFalse(shell.store.state.value.offline)
     }
 
     @Test

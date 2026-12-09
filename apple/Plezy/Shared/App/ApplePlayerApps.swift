@@ -40,6 +40,9 @@ final class ApplePlayerApps: @preconcurrency ExternalPlayerLauncher {
         await start(UncheckedBox(launch.attempts)).value
     }
 
+    /// An x-callback player's result comes as a link, so no result is ever unclaimed here.
+    func onUnclaimedResult(handler: @escaping (ExternalPlaybackResult) -> Void) {}
+
     private func start(_ attempts: UncheckedBox<[ExternalPlayerAttempt]>) async -> UncheckedBox<ExternalLaunchStatus> {
         for attempt in attempts.value where await run(attempt) {
             return UncheckedBox(.launched)

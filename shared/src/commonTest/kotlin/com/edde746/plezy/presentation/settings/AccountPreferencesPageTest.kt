@@ -138,15 +138,24 @@ class AccountPreferencesPageTest {
         var gate: CompletableDeferred<Unit>? = null
         var refuse = false
         val writes = mutableListOf<AccountPreferencesPatch>()
+        var failReads = false
+        var reads = 0
 
-        override suspend fun read() = values
+        override suspend fun read(): AccountPreferences {
+            reads++
+            if (failReads) error("unreachable")
+            return values
+        }
 
         override suspend fun write(patch: AccountPreferencesPatch, checkCurrent: (() -> Unit)?): AccountPreferences {
             writes += patch
             gate?.await()
             checkCurrent?.invoke()
             if (refuse) error("refused")
-            values = values.copy(hidePlayedInLatest = patch.boolAt(AccountPreferenceKey.HIDE_PLAYED_IN_LATEST) ?: values.hidePlayedInLatest)
+            values = values.copy(
+                hidePlayedInLatest = patch.boolAt(AccountPreferenceKey.HIDE_PLAYED_IN_LATEST) ?: values.hidePlayedInLatest,
+                displayMissingEpisodes = patch.boolAt(AccountPreferenceKey.DISPLAY_MISSING_EPISODES) ?: values.displayMissingEpisodes,
+            )
             return values
         }
     }
@@ -220,6 +229,21 @@ class AccountPreferencesPageTest {
     }
 
     @Test
+    fun aSecondRetryPressWhileTheFirstReadsAgainDoesNothing() = runTest {
+        val source = FakeSource(values = AccountPreferences(hidePlayedInLatest = true)).apply { failReads = true }
+        val page = page(account("jf/u", "Jellyfin", source))
+        assertEquals(T.accountPreferences.loadFailed, page.state.empty?.title)
+
+        source.failReads = false
+        page.store.activate(SettingsEmptyState.RETRY_ID)
+        page.store.activate(SettingsEmptyState.RETRY_ID)
+        runCurrent()
+
+        assertEquals(2, source.reads, "the first read and one retry")
+        assertTrue(page.rowOf<SettingToggleRow>(hidePlayed).checked)
+    }
+
+    @Test
     fun aRefusedWriteShowsTheNewValueThenRevertsAndSaysSo() = runTest {
         val source = FakeSource(values = AccountPreferences(hidePlayedInLatest = false)).apply {
             gate = CompletableDeferred()
@@ -229,16 +253,37 @@ class AccountPreferencesPageTest {
         page.store.toggle(hidePlayed, true)
         runCurrent()
         assertTrue(page.rowOf<SettingToggleRow>(hidePlayed).checked, "shown at once")
-
-        // A second change while the first is written is ignored.
-        page.store.toggle(hidePlayed, false)
-        runCurrent()
-        assertEquals(1, source.writes.size)
-
         source.gate!!.complete(Unit)
         runCurrent()
         assertFalse(page.rowOf<SettingToggleRow>(hidePlayed).checked)
         assertEquals(listOf(SettingsEvent.Message(T.settings.saveFailed, error = true)), page.messages)
+    }
+
+    @Test
+    fun changesMadeWhileAWriteRunsAreShownAtOnceAndWrittenInOrder() = runTest {
+        val source = FakeSource(values = AccountPreferences(hidePlayedInLatest = false, displayMissingEpisodes = false)).apply { gate = CompletableDeferred() }
+        val page = page(account("jf/u", "Jellyfin", source))
+        val missing = AccountPreferenceKey.DISPLAY_MISSING_EPISODES.name
+        page.store.toggle(hidePlayed, true)
+        runCurrent()
+        page.store.toggle(missing, true)
+        page.store.toggle(hidePlayed, false)
+        runCurrent()
+        assertFalse(page.rowOf<SettingToggleRow>(hidePlayed).checked, "the latest choice shows at once")
+        assertTrue(page.rowOf<SettingToggleRow>(missing).checked, "shown at once")
+        assertEquals(1, source.writes.size)
+
+        source.gate!!.complete(Unit)
+        runCurrent()
+        assertEquals(
+            listOf(true, null, false),
+            source.writes.map { it.boolAt(AccountPreferenceKey.HIDE_PLAYED_IN_LATEST) },
+        )
+        assertEquals(false, source.values.hidePlayedInLatest)
+        assertEquals(true, source.values.displayMissingEpisodes)
+        assertFalse(page.rowOf<SettingToggleRow>(hidePlayed).checked)
+        assertTrue(page.rowOf<SettingToggleRow>(missing).checked)
+        assertEquals(emptyList(), page.messages)
     }
 
     @Test

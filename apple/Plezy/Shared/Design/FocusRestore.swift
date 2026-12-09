@@ -44,6 +44,17 @@ enum FocusRestore {
         }
         return false
     }
+
+    /// `item` is in a system menu: a context menu (a held Select's), open or closing after a pick, which holds focus
+    /// until it has gone.
+    static func inSystemMenu(_ item: (any UIFocusItem)?) -> Bool {
+        var node: (any UIFocusEnvironment)? = item
+        while let current = node {
+            if String(describing: type(of: current)).hasPrefix("_UIContextMenu") { return true }
+            node = current.parentFocusEnvironment
+        }
+        return false
+    }
     #endif
 
     /// Whether a cover (the profile picker over the session's screens) is up: a restore asked for `afterCover` waits
@@ -90,3 +101,50 @@ enum FocusRestore {
         }
     }
 }
+
+#if os(tvOS)
+extension View {
+    /// A screen's or a sheet's first focus on `target`, decided as it first draws: the system's default focus
+    /// (`defaultFocus`), which the system gives as the screen comes on top (its push or presentation done), and asked of
+    /// it once more (`resetFocus`) where `target` comes after the screen (its content loading) or focus stayed elsewhere
+    /// (the hidden tab bar under a pushed screen, which no focus state reaches). Given once, until the user moves focus: then
+    /// no longer the default, so a list's first row doesn't pull focus as rows move.
+    func firstFocus<Value: Hashable>(_ focus: FocusState<Value?>.Binding, to target: Value?) -> some View {
+        modifier(FirstFocus(focus: focus, target: target))
+    }
+}
+
+private struct FirstFocus<Value: Hashable>: ViewModifier {
+    let focus: FocusState<Value?>.Binding
+    let target: Value?
+
+    @Namespace private var scope
+    @Environment(\.resetFocus) private var resetFocus
+
+    /// The first focus has been given, or the user moved focus first.
+    @State private var done = false
+    /// The user's moves (`FocusRestore.userMoves`) as the view appeared.
+    @State private var moves = 0
+
+    func body(content: Content) -> some View {
+        content
+            .defaultFocus(focus, done ? nil : target)
+            .onAppear {
+                moves = FocusRestore.userMoves
+                give()
+            }
+            .onChange(of: target) { give() }
+            .onChange(of: focus.wrappedValue) { _, now in
+                if now != nil, now == target || FocusRestore.userMoves != moves { done = true }
+            }
+            .focusScope(scope)
+    }
+
+    private func give() {
+        guard !done, let target, focus.wrappedValue != target else { return }
+        guard FocusRestore.userMoves == moves else { return done = true }
+        focus.wrappedValue = target
+        resetFocus(in: scope)
+    }
+}
+#endif

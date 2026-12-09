@@ -8,12 +8,15 @@ import com.edde746.plezy.servers.MediaBrowserClientEvents
 import com.edde746.plezy.servers.MediaBrowserConnection
 import com.edde746.plezy.servers.MediaBrowserConnector
 import io.ktor.client.HttpClient
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 
 /**
  * Builds Jellyfin and Emby clients for the server manager. [persist] stores a connection row (token encryption is the
- * store's).
+ * store's). Each client runs its calls on a context of its own ([requests] makes one; in place by default) and maps
+ * rows on [mapping].
  */
 class JellyfinConnector(
     private val http: HttpClient,
@@ -25,6 +28,8 @@ class JellyfinConnector(
     private val codecs: () -> VideoCodecSupport = { VideoCodecSupport() },
     private val specialsOrdering: () -> SpecialsOrdering = { SpecialsOrdering.RESPECT_SERVER },
     private val warmImage: ((String) -> Unit)? = null,
+    private val requests: () -> CoroutineContext = { EmptyCoroutineContext },
+    private val mapping: CoroutineContext = EmptyCoroutineContext,
 ) : MediaBrowserConnector {
     /**
      * A client is rebuilt only when something baked into it changed: the dialect (routes), the token or device id (auth
@@ -82,6 +87,9 @@ class JellyfinConnector(
             // updates.
             onConnectionUpdated = { updated -> events.onConnectionUpdated(if (raceValidated) updated else updated.copy(baseUrls = stored.baseUrls)) },
             onAllEndpointsExhausted = events::onAllEndpointsExhausted,
+            onRequestRefused = events::onRequestRefused,
+            requests = requests(),
+            mapping = mapping,
         )
         if (raceValidated && (resolved.baseUrl != stored.baseUrl || resolved.baseUrls != stored.baseUrls)) {
             try {

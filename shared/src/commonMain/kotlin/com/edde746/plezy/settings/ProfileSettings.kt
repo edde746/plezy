@@ -9,6 +9,8 @@ import com.edde746.plezy.profiles.profileUserScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonArray
@@ -49,6 +51,15 @@ object ProfileSettings {
     /** The Explore tab's source (`plex`, `trakt`, `mal`, `anilist`, `simkl`, `seerr`, `mdblist`); null for the first connected. */
     val catalogActiveSource = ProfileSetting<String?>("catalog_active_source", null, String.serializer().nullable)
 
+    /** Whether the profile's servers offered Live TV the last time they answered: the chrome's start until they answer again. */
+    val liveTvOffered = ProfileSetting<Boolean?>("live_tv_offered", null, Boolean.serializer().nullable)
+
+    /**
+     * Home's library chips as the profile's servers last answered, in their order: the chip row's and its loading
+     * shelves' start until they answer again.
+     */
+    val homeLibraryRow = ProfileSetting<List<RememberedLibrary>?>("home_library_row", null, ListSerializer(RememberedLibrary.serializer()).nullable)
+
     /** Watch-together rooms joined or created: `{code, relayScope, name?, lastUsed}`, at most 20. */
     val watchTogetherRecentRooms = ProfileSetting<JsonArray?>("watch_together_recent_rooms", null, JsonArray.serializer().nullable)
 
@@ -62,6 +73,13 @@ object ProfileSettings {
     /** Trakt's queue of Plezy's earlier releases. */
     val traktSyncQueue = ProfileSetting<JsonElement?>("trakt_sync_queue", null, JsonElement.serializer().nullable)
 }
+
+/**
+ * A library as Home's chip row shows it, kept across launches ([ProfileSettings.homeLibraryRow]): its global key, title,
+ * the server's name where the chip shows it, its kind's and its backend's ids.
+ */
+@Serializable
+data class RememberedLibrary(val key: String, val title: String, val server: String? = null, val kind: String, val backend: String)
 
 /** Each profile's own settings ([ProfileSetting]), by profile scope ([profileUserScope]). */
 class ProfileSettingsRepository internal constructor(private val db: Db) {

@@ -12,7 +12,7 @@ import kotlinx.serialization.json.jsonPrimitive
 /** The playback bundle: one item detail fetch → chosen source, versions, chapters, trickplay. */
 class JellyfinPlaybackBundleTest {
     private fun fixture(body: String, dialect: MediaBrowserDialect = MediaBrowserDialect.JELLYFIN) = PlaybackFixture(dialect).apply {
-        server.handler = { req -> if (req.path.startsWith("/Users/user-1/Items/")) ok(body) else FakeResponse(404) }
+        server.handler = { req -> if (req.path.startsWith("/Items/")) ok(body) else FakeResponse(404) }
     }
 
     private val twoSources =

@@ -262,8 +262,8 @@ sealed interface PlayerCommand {
     data object ToggleAmbientLighting : PlayerCommand
 
     /**
-     * Import the shader the system's open dialog picked: its file's [fileName] (a `.glsl` file's, named after it in the
-     * menu) and [source]. It runs at once, and this device keeps it.
+     * Import the shader the system's open dialog picked: its file's [fileName] (a `.glsl` or `.hook` file's, named
+     * after it in the menu) and [source]. It runs at once, and this device keeps it.
      */
     data class ImportShader(val fileName: String, val source: String) : PlayerCommand
 

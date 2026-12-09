@@ -74,7 +74,7 @@ struct CatalogDetailScreen: View {
                     }
                 }
                 #if os(iOS)
-                // As Detail's: once the title has scrolled under the status bar and Back, a bar naming the page.
+                // As Detail's: the bar names the page once the title has scrolled under it.
                 .titleBand(state.title, top: proxy.safeAreaInsets.top)
                 #endif
             }
@@ -82,7 +82,9 @@ struct CatalogDetailScreen: View {
             // Pushed with no title on Apple TV, as Detail is: the hero names the screen.
             .navigationTitle(state.title)
             .inlineNavigationTitle()
+            #if os(macOS)
             .titleInContent()
+            #endif
             #endif
             .toast(state.message, id: "catalogDetail.message", onShown: model.store.messageShown)
             .toast(actions.message, id: "catalog.message") { actions.message = nil }
@@ -141,11 +143,6 @@ private struct CatalogHeadline: View {
     @Environment(\.formFactor) private var formFactor
     /// The focused action, by name.
     @FocusState private var action: String?
-    #if os(tvOS)
-    /// The first action has had its first focus: coming back to the screen (from a library copy's detail) leaves focus
-    /// where the focus engine returns it.
-    @State private var focusedFirst = false
-    #endif
 
     var body: some View {
         let alignment: HorizontalAlignment = centred ? .center : .leading
@@ -178,11 +175,8 @@ private struct CatalogHeadline: View {
         .multilineTextAlignment(centred ? .center : .leading)
         .frame(maxWidth: centred ? .infinity : (tv ? 1000 : 640), alignment: centred ? .center : .leading)
         #if os(tvOS)
-        .task(id: firstAction) {
-            guard !focusedFirst, firstAction != nil else { return }
-            focusedFirst = true
-            await FocusRestore.restore($action, to: firstAction, hold: 1.5)
-        }
+        // Once: coming back to the screen (from a library copy's detail) leaves focus where the focus engine returns it.
+        .firstFocus($action, to: firstAction)
         // Request turning into Requested under the focus (a request sent from the sheet) hands focus to the first action
         // that takes a press: never left on a status label.
         .onChange(of: state.request?.enabled) { _, enabled in
@@ -262,7 +256,7 @@ private struct CatalogHeadline: View {
         if let watchlist = state.watchlist {
             actionButton(
                 "watchlist", title: watchlist.label, systemImage: watchlist.onWatchlist == true ? "bookmark.fill" : "bookmark",
-                labelled: labelled, action: store.toggleWatchlist
+                labelled: labelled, busy: watchlist.busy, action: store.toggleWatchlist
             )
         }
         if let request = state.request {
@@ -293,10 +287,11 @@ private struct CatalogHeadline: View {
     }
 
     /// An action of the row, `name` its focus key and its identifier's last part: a pill with its words where
-    /// `labelled` or it is the first, else a round button; a `status` always its words, as a label.
+    /// `labelled` or it is the first, else a round button; a `status` always its words, as a label. `busy`: a spinner
+    /// in the symbol's place, still pressable.
     @ViewBuilder
     private func actionButton(
-        _ name: String, title: String, systemImage: String, labelled: Bool, status: Bool = false,
+        _ name: String, title: String, systemImage: String, labelled: Bool, status: Bool = false, busy: Bool = false,
         widthOf: [(title: String, systemImage: String?)] = [], action: @escaping () -> Void
     ) -> some View {
         let first = name == firstAction
@@ -306,16 +301,25 @@ private struct CatalogHeadline: View {
                 widthOf: widthOf, action: action
             )
         } else if labelled || first {
+            // One button whether busy or not, so focus stays on it.
             ActionButton(
-                title: title, id: "catalogDetail.\(name)", prominence: first ? .primary : .secondary,
-                systemImage: systemImage, fullWidth: false, widthOf: widthOf, action: action
+                title: title, id: "catalogDetail.\(name)", prominence: first ? .primary : .secondary, fullWidth: false,
+                icon: Self.symbol(systemImage, busy: busy),
+                widthOf: widthOf.map { (title: $0.title, icon: $0.systemImage.map { Self.symbol($0, busy: false) }) }, action: action
             )
             .buttonBorderShape(.capsule)
             .focused($action, equals: name)
         } else {
-            IconButton(systemImage: systemImage, label: title, id: "catalogDetail.\(name)", action: action)
+            IconButton(systemImage: systemImage, label: title, id: "catalogDetail.\(name)", busy: busy, action: action)
                 .focused($action, equals: name)
         }
+    }
+
+    /// An action's symbol, or while `busy` a spinner in its place.
+    private static func symbol(_ systemImage: String, busy: Bool) -> some View {
+        Image(systemName: systemImage)
+            .opacity(busy ? 0 : 1)
+            .overlay { if busy { ProgressView().controlSize(.small) } }
     }
 }
 

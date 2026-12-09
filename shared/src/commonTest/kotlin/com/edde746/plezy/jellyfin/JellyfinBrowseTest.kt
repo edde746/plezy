@@ -64,12 +64,12 @@ class JellyfinBrowseTest {
         gate.complete(Unit)
         val results = calls.awaitAll()
 
-        assertEquals(1, server.requests.count { it.path == "/Users/user-1/Views" })
+        assertEquals(1, server.requests.count { it.path == "/UserViews" })
         assertEquals(listOf("lib-1", "lib-1"), results.map { it.single().id })
 
         // Single-flight, not a cache: a later call sees server-side changes.
         browse.fetchLibraries()
-        assertEquals(2, server.requests.count { it.path == "/Users/user-1/Views" })
+        assertEquals(2, server.requests.count { it.path == "/UserViews" })
     }
 
     @Test
@@ -182,6 +182,23 @@ class JellyfinBrowseTest {
         assertFalse("Recursive" in req.query)
         assertEquals("B", req.query["NameStartsWith"])
         assertEquals(21, result.totalCount)
+    }
+
+    @Test
+    fun embyPrefixesAreTheInitialsOfTheWholeQueryInTheirOwnScript() = runTest {
+        val (browse, _) = browse(MediaBrowserDialect.EMBY)
+        server.handler = { FakeResponse(200, """[{"Name":"Z"},{"Name":"А"},{"Name":"Б"},{"Name":""}]""") }
+
+        val prefixes = browse.fetchNamePrefixes("lib-1", LibraryQuery(offset = 40, limit = 20, search = "x"), libraryKind = MediaKind.MOVIE)
+
+        assertEquals(listOf("Z", "А", "Б"), prefixes)
+        val req = server.requests.single()
+        assertEquals("/Items/Prefixes", req.path)
+        assertEquals("lib-1", req.query["ParentId"])
+        assertEquals("Movie", req.query["IncludeItemTypes"])
+        assertEquals("x", req.query["SearchTerm"])
+        assertFalse("StartIndex" in req.query)
+        assertFalse("Limit" in req.query)
     }
 
     @Test
@@ -543,7 +560,7 @@ class JellyfinBrowseTest {
 
         browse.fetchItem("item-2")
         browse.fetchItem("item-1")
-        assertEquals(2, server.requests.count { it.path == "/Users/user-1/Items/item-1" })
+        assertEquals(2, server.requests.count { it.path == "/Items/item-1" })
     }
 
     @Test
@@ -555,9 +572,34 @@ class JellyfinBrowseTest {
 
         assertEquals("item/1", result?.id)
         val req = server.requests.single()
-        assertEquals("/Users/user-1/Items/item%2F1", req.path)
+        assertEquals("/Items/item%2F1", req.path)
         assertEquals(mapOf("Fields" to JellyfinCore.DETAIL_FIELDS), req.query)
         assertNotNull(server.store.get(core.cacheServerId, "/Users/user-1/Items/item%2F1"))
+    }
+
+    @Test
+    fun twoPartMovieStoppedInTheSecondPartResumesThereOnTheWholeMovie() = runTest {
+        val (browse, _) = browse()
+        server.handler = { req ->
+            when (req.path) {
+                // The first part was played to its end: the server marked the movie played.
+                "/Items/item-1" -> FakeResponse(
+                    200,
+                    """{"Id":"item-1","Name":"Movie","Type":"Movie","PartCount":2,"RunTimeTicks":6000000000,"UserData":{"Played":true,"PlaybackPositionTicks":0}}""",
+                )
+                "/Videos/item-1/AdditionalParts" -> FakeResponse(
+                    200,
+                    """{"Items":[{"Id":"part-2","Type":"Movie","RunTimeTicks":3000000000,"UserData":{"Played":false,"PlaybackPositionTicks":1200000000}}]}""",
+                )
+                else -> notFound
+            }
+        }
+
+        val movie = assertNotNull(browse.fetchItem("item-1"))
+
+        assertEquals(15 * 60_000L, movie.durationMs)
+        assertEquals(12 * 60_000L, movie.viewOffsetMs)
+        assertFalse(movie.isWatched)
     }
 
     @Test
@@ -623,7 +665,7 @@ class JellyfinBrowseTest {
         assertEquals("item-1", browse.fetchItemFreshCacheFirst("item-1")?.id)
         assertEquals(2, server.requests.size)
         browse.fetchItemFreshCacheFirst("uncached")
-        assertEquals("/Users/user-1/Items/uncached", server.requests.last().path)
+        assertEquals("/Items/uncached", server.requests.last().path)
     }
 
     // Item with on-deck.
@@ -637,7 +679,7 @@ class JellyfinBrowseTest {
         server.handler = { req ->
             when {
                 req.path.endsWith("/Resume") -> resume ?: empty
-                req.path.startsWith("/Users/user-1/Items/") -> FakeResponse(200, item)
+                req.path.matches(Regex("(/Users/user-1)?/Items/[^/]+")) -> FakeResponse(200, item)
                 req.path.endsWith("/Ancestors") -> ancestors ?: notFound
                 req.path == "/Shows/NextUp" -> nextUp ?: notFound
                 else -> notFound
@@ -659,7 +701,7 @@ class JellyfinBrowseTest {
         val result = browse.fetchItemWithOnDeck("show-1")
 
         assertEquals(
-            listOf("/Users/user-1/Items/show-1", "/Items/show-1/Ancestors", "/UserItems/Resume", "/Shows/NextUp"),
+            listOf("/Items/show-1", "/Items/show-1/Ancestors", "/UserItems/Resume", "/Shows/NextUp"),
             server.requests.map { it.path },
         )
         assertEquals(mapOf("userId" to "user-1"), server.requests[1].query)
@@ -780,7 +822,7 @@ class JellyfinBrowseTest {
 
         val call = async { browse.fetchItemWithOnDeck("movie-1", onItemReady = { early = it }) }
         runCurrent()
-        assertEquals(setOf("/Users/user-1/Items/movie-1", "/Items/movie-1/Ancestors"), server.requests.map { it.path }.toSet())
+        assertEquals(setOf("/Items/movie-1", "/Items/movie-1/Ancestors"), server.requests.map { it.path }.toSet())
         itemGate.complete(Unit)
         runCurrent()
 
@@ -1098,7 +1140,7 @@ class JellyfinBrowseTest {
 
         val items = browse.fetchPlayableFolderDescendants("folder-1")
 
-        assertEquals(MediaKind.CLIP, items.single().kind)
+        assertEquals(MediaKind.MOVIE, items.single().kind)
         val query = server.requests.single().query
         assertEquals("folder-1", query["ParentId"])
         assertEquals("true", query["Recursive"])
@@ -1325,7 +1367,7 @@ class JellyfinBrowseTest {
         val details = browse.fetchPersonDetails("person-1")
 
         val req = server.requests.single()
-        assertEquals("/Users/user-1/Items/person-1", req.path)
+        assertEquals("/Items/person-1", req.path)
         assertEquals(mapOf("Fields" to "Overview,ProductionLocations"), req.query)
         assertEquals("Jeanette Nolan was an American actress.", details.biography)
         assertEquals(CalendarDate(1911, 12, 30), details.birthDate)

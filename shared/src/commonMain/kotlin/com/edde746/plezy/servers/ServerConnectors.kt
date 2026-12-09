@@ -53,6 +53,9 @@ interface PlexAccountServers {
     val servers: List<PlexServerEntry>
 }
 
+/** A plex.tv identity: [id] is `plex.<uuid>`, as an account's connection id, and [token] its plex.tv token. */
+data class PlexTvUser(val id: String, val token: String)
+
 /**
  * A Plex client as the manager drives it. Its [MediaBackend.cacheServerId] is its [PlexProfileScopeId].
  */
@@ -74,17 +77,20 @@ interface PlexServerClient : MediaBackend {
      */
     suspend fun applyProfileUpdate(token: String, profileScopeId: PlexProfileScopeId): Boolean
 
-    /** The language metadata is requested in from now on. */
-    fun applyLanguage(languageCode: String)
+    /** The language metadata is requested in once this returns. */
+    suspend fun applyLanguage(languageCode: String)
 
-    /** The plex.tv account this client acts for (Live TV favorites are keyed by it). */
-    fun bindAccount(accountId: String, accountToken: String)
+    /** The plex.tv identity this client's cloud calls run as (Live TV favorites are keyed by it). */
+    fun bindPlexTvUser(user: PlexTvUser)
 }
 
 /** What a Plex client reports back to the manager. */
 interface PlexClientEvents {
     /** One request failed on every endpoint. */
     fun onAllEndpointsExhausted()
+
+    /** The server answered a request with a 401 or 403: the token or the account may have been revoked. */
+    fun onRequestRefused()
 
     /** Failover moved the client to [newUrl]. */
     suspend fun onEndpointChanged(newUrl: String)
@@ -145,6 +151,9 @@ interface MediaBrowserServerClient : MediaBackend {
 interface MediaBrowserClientEvents {
     /** One request failed on every endpoint. */
     fun onAllEndpointsExhausted()
+
+    /** The server answered a request with a 401 or 403: the token or the account may have been revoked. */
+    fun onRequestRefused()
 
     /**
      * The client learned a changed connection (admin flag, avatar tag, endpoints), as it is to be stored. Returns once

@@ -1,5 +1,8 @@
 package com.edde746.plezy.downloads
 
+import com.edde746.plezy.backend.BifScrubPreviewSource
+import com.edde746.plezy.backend.ScrubPreviewSource
+import com.edde746.plezy.backend.StackedScrubPreviewSource
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.backend.artworkStorageKey
 import com.edde746.plezy.data.db.Downloaded_media
@@ -9,17 +12,25 @@ import com.edde746.plezy.data.downloads.downloadStatus
 import com.edde746.plezy.data.downloads.partCount
 import com.edde746.plezy.data.downloads.storedPartPath
 import com.edde746.plezy.data.downloads.transcodeQuality
+import com.edde746.plezy.jellyfin.JellyfinTrickplay
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.TrickplayInfo
 import com.edde746.plezy.model.buildGlobalKey
 import com.edde746.plezy.playback.source.fileUrl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
+import kotlinx.io.IOException
+import kotlinx.io.buffered
 import kotlinx.io.files.FileSystem
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
+import kotlinx.io.readByteArray
+import kotlinx.io.readString
+import kotlinx.serialization.json.Json
 import kotlin.coroutines.CoroutineContext
 
 /**
@@ -75,6 +86,12 @@ interface DownloadedVideoSource {
 
     /** The saved artwork of [path] (an image path or URL of [serverId]'s) as a `file://` URL; null when it isn't saved. */
     suspend fun artworkUrl(serverId: ServerId, path: String): String?
+
+    /**
+     * The scrub previews saved with [itemId]'s download on [serverId], one per file of [mediaInfo] (a stacked version
+     * previews along its timeline); null when none were saved.
+     */
+    suspend fun scrubPreview(serverId: ServerId, itemId: String, mediaInfo: MediaSourceInfo?): ScrubPreviewSource?
 }
 
 /**
@@ -154,6 +171,29 @@ class LibraryDownloadedVideoSource internal constructor(
 
     override suspend fun artworkUrl(serverId: ServerId, path: String): String? = withContext(io) {
         storage.getArtworkPathFromThumb(serverId, artworkStorageKey(path)).takeIf { fileSystem.exists(Path(it)) }?.let(::fileUrl)
+    }
+
+    override suspend fun scrubPreview(serverId: ServerId, itemId: String, mediaInfo: MediaSourceInfo?): ScrubPreviewSource? = withContext(io) {
+        suspend fun part(index: Int) = savedScrubPreview(storage.getScrubPreviewDirectory(serverId, itemId, index), mediaInfo?.videoAspectRatio)
+        val timeline = mediaInfo?.partTimeline ?: return@withContext part(0)
+        val parts = timeline.parts.indices.map { part(it) }
+        if (parts.all { it == null }) null else StackedScrubPreviewSource(timeline, parts)
+    }
+
+    /** The previews in [directory] (see [DownloadStorageService.getScrubPreviewDirectory]); null when it holds none. */
+    private suspend fun savedScrubPreview(directory: String, aspectRatio: Double?): ScrubPreviewSource? {
+        val bif = Path(directory, DownloadStorageService.SCRUB_PREVIEW_BIF)
+        if (fileSystem.exists(bif)) {
+            return BifScrubPreviewSource.load(aspectRatio) { maxBytes ->
+                val size = fileSystem.metadataOrNull(bif)?.size ?: 0
+                if (size > maxBytes) throw IOException("$bif holds $size bytes, over $maxBytes")
+                fileSystem.source(bif).buffered().use { it.readByteArray() }
+            }.takeIf { it.isAvailable }
+        }
+        val layout = Path(directory, DownloadStorageService.SCRUB_PREVIEW_SHEETS)
+        if (!fileSystem.exists(layout)) return null
+        val info = Json.decodeFromString(TrickplayInfo.serializer(), fileSystem.source(layout).buffered().use { it.readString() })
+        return JellyfinTrickplay.create(mapOf(info.width to info)) { _, sheet -> fileUrl(LocalPath.join(directory, "$sheet.jpg")) }
     }
 
     override suspend fun sidecarSubtitles(video: DownloadedVideo, metadata: MediaItem?): List<String> = withContext(io) {

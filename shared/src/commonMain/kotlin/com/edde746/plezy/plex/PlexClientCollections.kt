@@ -5,6 +5,7 @@ import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.MediaServerTimeouts
 import com.edde746.plezy.backend.net.MediaServerResponse
 import com.edde746.plezy.backend.net.throwIfHttpError
+import com.edde746.plezy.format.localeOrder
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.CollectionMembership
 import com.edde746.plezy.model.LibraryPage
@@ -12,6 +13,7 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaPlaylist
 import com.edde746.plezy.model.drainPages
+import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
@@ -33,12 +35,14 @@ private const val COLLECTION_SORT_ALPHABETICAL = "1"
 private const val COLLECTION_SORT_CUSTOM = "2"
 
 /** `server://{machineId}/com.plexapp.plugins.library/library/metadata/{ratingKey}`; throws when the machine id is unknown. */
-suspend fun PlexClient.buildMetadataUri(ratingKey: String): String =
+suspend fun PlexClient.buildMetadataUri(ratingKey: String): String = onRequests {
     "server://${requireMachineIdentifier()}/com.plexapp.plugins.library/library/metadata/$ratingKey"
+}
 
 /** A play-queue URI for a library path: a folder key or a section's `/library/sections/{id}/all`. */
-suspend fun PlexClient.buildFolderUri(folderKey: String): String =
+suspend fun PlexClient.buildFolderUri(folderKey: String): String = onRequests {
     "server://${requireMachineIdentifier()}/com.plexapp.plugins.library$folderKey"
+}
 
 private suspend fun PlexClient.requireMachineIdentifier(): String =
     config.machineIdentifier ?: getMachineIdentifier() ?: throw IllegalStateException("Could not get server machine identifier")
@@ -53,9 +57,9 @@ private fun mutationSucceeded(response: MediaServerResponse): Boolean {
  * Whether the server's "Allow media deletion" switch (its Library settings) is on now: the root's `allowMediaDeletion`,
  * left out while the switch is off, so a missing one reads as off; null for a body without a container. The switch says
  * nothing of who may delete (only the owner may, which the menu checks). Read from the server every time, as the switch
- * changes with no event, and kept as [PlexClient.mediaDeletionAllowed]. A context menu waits on it, so the whole request
- * is capped at [MediaServerTimeouts.DELETE_PERMISSION_PROBE] and never walks other endpoints; expiry throws as an HTTP
- * timeout so callers fail closed.
+ * changes with no event, and kept as [PlexClient.mediaDeletionAllowed]. Delete's question waits on it, so the whole
+ * request is capped at [MediaServerTimeouts.DELETE_PERMISSION_PROBE] and never walks other endpoints; expiry throws as
+ * an HTTP timeout so callers fail closed.
  */
 internal suspend fun PlexClient.fetchMediaDeletionAllowed(): Boolean? {
     val timeout = MediaServerTimeouts.DELETE_PERMISSION_PROBE
@@ -115,7 +119,7 @@ internal suspend fun PlexClient.createPlaylistImpl(title: String, items: List<Me
 }
 
 /** `POST /playlists`; null when the server answers without a playlist row. */
-suspend fun PlexClient.createPlaylistFromUri(title: String, uri: String? = null, playQueueId: Int? = null, type: String = "video"): MediaPlaylist? {
+suspend fun PlexClient.createPlaylistFromUri(title: String, uri: String? = null, playQueueId: Int? = null, type: String = "video"): MediaPlaylist? = onRequests {
     val query = buildMap<String, Any?> {
         put("type", type)
         put("title", title)
@@ -125,7 +129,7 @@ suspend fun PlexClient.createPlaylistFromUri(title: String, uri: String? = null,
     }
     val response = http.post("/playlists", query, allowEndpointFailover = false)
     throwIfHttpError(response)
-    return response.data.mediaContainer()?.get("Metadata").firstObject()?.let { PlexMappers.mediaPlaylist(it, serverId, serverName) }
+    response.data.mediaContainer()?.get("Metadata").firstObject()?.let { PlexMappers.mediaPlaylist(it, serverId, serverName) }
 }
 
 internal suspend fun PlexClient.deletePlaylistImpl(playlist: MediaPlaylist): Boolean = mutationSucceeded(http.delete("/playlists/${playlist.id}"))
@@ -136,8 +140,9 @@ internal suspend fun PlexClient.addToPlaylistImpl(playlistId: String, items: Lis
 }
 
 /** `PUT /playlists/{id}/items?uri=`. */
-suspend fun PlexClient.addItemsToPlaylistByUri(playlistId: String, uri: String): Boolean =
+suspend fun PlexClient.addItemsToPlaylistByUri(playlistId: String, uri: String): Boolean = onRequests {
     mutationSucceeded(http.put("/playlists/$playlistId/items", mapOf("uri" to uri)))
+}
 
 internal suspend fun PlexClient.removeFromPlaylistImpl(playlistId: String, item: MediaItem): Boolean {
     val entryId = item.playlistItemId ?: return false
@@ -250,12 +255,13 @@ private suspend fun PlexClient.collectionOrderedMemberIds(collectionId: String, 
         }
         return children.filter { memberIds.remove(it.id) }.map { it.id }
     }
-    fun titleKey(row: JsonObject) = (row["titleSort"].scalarString() ?: row["title"].scalarString() ?: "").lowercase()
+    fun titleKey(row: JsonObject) = row["titleSort"].scalarString() ?: row["title"].scalarString() ?: ""
     fun dateKey(row: JsonObject) = row["originallyAvailableAt"].scalarString() ?: row["year"].scalarString() ?: ""
+    val byTitle = compareBy(localeOrder(T.locale), ::titleKey)
     val comparator = if (sort == COLLECTION_SORT_ALPHABETICAL) {
-        compareBy(::titleKey)
+        byTitle
     } else {
-        compareBy<JsonObject> { dateKey(it).isEmpty() }.thenBy(::dateKey).thenBy(::titleKey)
+        compareBy<JsonObject> { dateKey(it).isEmpty() }.thenBy(::dateKey).then(byTitle)
     }
     return members.sortedWith(comparator).mapNotNull { it["ratingKey"].scalarString() }
 }
@@ -271,7 +277,7 @@ internal suspend fun PlexClient.createCollectionImpl(libraryId: String, title: S
 }
 
 /** `POST /library/collections`; the new collection's rating key, null when the answer carries none. */
-suspend fun PlexClient.createCollectionFromUri(sectionId: String, title: String, uri: String, type: Int? = null): String? {
+suspend fun PlexClient.createCollectionFromUri(sectionId: String, title: String, uri: String, type: Int? = null): String? = onRequests {
     val query = buildMap<String, Any?> {
         if (type != null) put("type", type)
         put("title", title)
@@ -281,7 +287,7 @@ suspend fun PlexClient.createCollectionFromUri(sectionId: String, title: String,
     }
     val response = http.post("/library/collections", query, allowEndpointFailover = false)
     throwIfHttpError(response)
-    return response.data.mediaContainer()?.get("Metadata").firstObject()?.get("ratingKey").scalarString()?.trim()?.takeIf { it.isNotEmpty() }
+    response.data.mediaContainer()?.get("Metadata").firstObject()?.get("ratingKey").scalarString()?.trim()?.takeIf { it.isNotEmpty() }
 }
 
 internal suspend fun PlexClient.addToCollectionImpl(collectionId: String, items: List<MediaItem>): Boolean {
@@ -290,8 +296,9 @@ internal suspend fun PlexClient.addToCollectionImpl(collectionId: String, items:
 }
 
 /** `PUT /library/collections/{id}/items?uri=`. */
-suspend fun PlexClient.addItemsToCollectionByUri(collectionId: String, uri: String): Boolean =
+suspend fun PlexClient.addItemsToCollectionByUri(collectionId: String, uri: String): Boolean = onRequests {
     mutationSucceeded(http.put("/library/collections/$collectionId/items", mapOf("uri" to uri)))
+}
 
 internal suspend fun PlexClient.removeFromCollectionImpl(collectionId: String, item: MediaItem): Boolean =
     mutationSucceeded(http.delete("/library/collections/$collectionId/items/${item.id}"))

@@ -426,6 +426,7 @@ class ActionRowTest {
                 when (name) {
                     "getState" -> MutableStateFlow(MusicState())
                     "getPosition" -> MutableStateFlow(Duration.ZERO)
+                    "getErrors" -> emptyFlow<Throwable>()
                     else -> null
                 }
             }

@@ -64,6 +64,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -73,6 +74,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -85,6 +87,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
@@ -123,6 +126,7 @@ import com.edde746.plezy.presentation.livetv.guide.guideScrollToNowOffset
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.WidthClass
+import com.edde746.plezy.ui.components.ErrorState
 import com.edde746.plezy.ui.components.LoadingState
 import com.edde746.plezy.ui.components.LocalBackPress
 import com.edde746.plezy.ui.components.PlezyChip
@@ -161,13 +165,15 @@ private enum class GuideForm(val channelWidth: Dp) {
 /**
  * The Guide tab: the time choices (◀, the day chip with the window's start time, ▶) unless the screen's header row holds
  * them ([timeChoicesBeside]), on TV the focused airing's details, then the time ruler over the channels, each a row of
- * its airings laid out on the window's time, the one on air a step lighter, a line at now. The guide is one focus target:
+ * its airings laid out on the window's time, the one on air a step lighter. A line at now runs through the ruler, behind
+ * its times, and over the rows' airings, unbroken from row to row. The guide is one focus target:
  * its D-pad focus lives in [GuideStore], which takes the keys (Select held, the context-menu key and Back included) and
  * says what is drawn focused (the focus fill); taps, long presses and secondary clicks go to its pointer methods. The
  * airings scroll sideways under the ruler (a drag, Shift with the wheel, a trackpad's sideways swipe), the rows up and
  * down beside their channels. Only the airings near the view are composed ([guideBlockVisible]), and the D-pad's target.
  * Harness names `guide`, `guide.earlier`, `guide.day`, `guide.later`, `guide.dayMenu.<i>`, `guide.slotMenu.<i>`,
- * `guide.details`, `guide.grid`, `guide.row.<i>`, `guide.channel.<i>`.
+ * `guide.details`, `guide.grid`, `guide.row.<i>`, `guide.channel.<i>`, `guide.error` (the airings couldn't load: the
+ * message with Retry in the guide's place).
  *
  * @param logo a channel's logo; null without one (its name shows).
  * @param thumb an airing's picture for the details; null without one (its channel's logo shows).
@@ -192,6 +198,17 @@ internal fun GuideTab(
     val showsFullSpinner by remember(state) { derivedStateOf { state.value.showsFullSpinner } }
     if (showsFullSpinner) {
         LoadingState(modifier)
+        return
+    }
+    val errorText by remember(state) { derivedStateOf { state.value.errorText } }
+    errorText?.let {
+        // The time choices stay, so another window can be picked from the error.
+        Column(modifier.fillMaxSize()) {
+            if (timeChoicesBeside == null) {
+                TimeChoices(state, guide, Modifier.fillMaxWidth().padding(start = LocalPlezyDimens.current.screenPadding, end = LocalPlezyDimens.current.screenPadding, bottom = 8.dp))
+            }
+            ErrorState(it, Modifier.weight(1f).focusRequester(focusRequester).layoutProbe("guide.error"), onRetry = guide::retry)
+        }
         return
     }
     val layout = LocalWindowLayout.current
@@ -444,6 +461,7 @@ private fun GuideGrid(state: State<GuideUiState>, guide: GuideStore, form: Guide
     scroll.pxPerPoint = with(density) { 1.dp.toPx() }
     val rows by remember(state) { derivedStateOf { state.value.rows } }
     val marks by remember(state) { derivedStateOf { state.value.timeMarks } }
+    val nowOffset by remember(state) { derivedStateOf { state.value.nowOffset } }
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
@@ -463,7 +481,7 @@ private fun GuideGrid(state: State<GuideUiState>, guide: GuideStore, form: Guide
             snapshotFlow { scroll.offset to scroll.viewport }.collect { (start, width) -> if (width > 0f) guide.setView(start.toDouble(), width.toDouble()) }
         }
         Column(Modifier.fillMaxSize()) {
-            Ruler(marks, form, scroll)
+            Ruler(marks, nowOffset, form, scroll)
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = dimens.sectionSpacing)) {
                 itemsIndexed(rows, key = { index, row -> rowKey(index, row) }) { _, row ->
                     when (row) {
@@ -507,11 +525,12 @@ private fun PerformScroll(state: State<GuideUiState>, scroll: GuideScrollState, 
 }
 
 /**
- * The half hours' times over the airings, moving with them. A time whose mark has scrolled past the start stays whole at
- * the start until the next time comes too close, then gives the start up to it: no time is ever drawn cut.
+ * The half hours' times over the airings, moving with them, the line at now behind them. A time whose mark has scrolled
+ * past the start stays whole at the start until the next time comes too close, then gives the start up to it: no time is
+ * ever drawn cut.
  */
 @Composable
-private fun Ruler(marks: List<GuideTimeMark>, form: GuideForm, scroll: GuideScrollState) {
+private fun Ruler(marks: List<GuideTimeMark>, nowOffset: Double?, form: GuideForm, scroll: GuideScrollState) {
     Row(Modifier.fillMaxWidth().height(RULER_HEIGHT)) {
         Spacer(Modifier.width(form.channelWidth))
         Layout(
@@ -520,7 +539,7 @@ private fun Ruler(marks: List<GuideTimeMark>, form: GuideForm, scroll: GuideScro
                     Text(mark.label, style = MaterialTheme.typography.labelMedium, color = PlezyColors.TextMuted, maxLines = 1)
                 }
             },
-            modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds(),
+            modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds().drawBehind { drawNowLine(nowOffset, scroll, 0f) },
         ) { measurables, constraints ->
             val placeables = measurables.map { it.measure(Constraints()) }
             val gap = RULER_GAP.roundToPx()
@@ -560,8 +579,9 @@ private data class RowState(val channelFocused: Boolean, val menuOpen: Boolean, 
 
 /**
  * A channel: its cell (logo and name, on a phone its logo alone, its name while the logo is missing; a star for a
- * favourite), then its airings near the view placed on the time shown, or one cell saying there are none. A tap on the
- * channel tunes it, a long press (a secondary click) opens its menu ([ChannelCell]).
+ * favourite), then its airings near the view placed on the time shown, or one cell saying there are none, under the line
+ * at now (drawn through the row's gap too, so it runs on unbroken). A tap on the channel tunes it, a long press (a
+ * secondary click) opens its menu ([ChannelCell]).
  */
 @Composable
 private fun ChannelRow(state: State<GuideUiState>, row: GuideRow.Channel, guide: GuideStore, form: GuideForm, scroll: GuideScrollState, logo: (LiveTvChannel) -> Artwork?) {
@@ -573,8 +593,17 @@ private fun ChannelRow(state: State<GuideUiState>, row: GuideRow.Channel, guide:
             RowState(s.isFocused(row), s.channelMenu == index, s.focus.program.takeIf { programFocused }, s.nowOffset)
         }
     }
+    val nowOffset = shows.nowOffset
     Row(
-        Modifier.fillMaxWidth().height(GuideLayout.ROW_HEIGHT.dp).padding(vertical = CELL_GAP / 2).layoutProbe("guide.row.$index", reportsFocus = false),
+        Modifier
+            .fillMaxWidth()
+            .height(GuideLayout.ROW_HEIGHT.dp)
+            .drawWithContent {
+                drawContent()
+                drawNowLine(nowOffset, scroll, form.channelWidth.toPx())
+            }
+            .padding(vertical = CELL_GAP / 2)
+            .layoutProbe("guide.row.$index", reportsFocus = false),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ChannelCell(row, shows.channelFocused, shows.menuOpen, logo(row.channel), form, guide)
@@ -602,20 +631,21 @@ private fun ChannelRow(state: State<GuideUiState>, row: GuideRow.Channel, guide:
                 )
             }
         }
-        val nowOffset = shows.nowOffset
-        val primary = MaterialTheme.colorScheme.primary
-        // Read at layout time, so a recomposition that changes no airing measures nothing again.
-        val placeCells = remember(shown, scroll) {
+        // Each cell carries its airing ([ProgramCell]'s layout id), so the layout measures and places the cells composed,
+        // whatever was scrolled or resized since; it reads the offset only while placing, so a scroll that changes no
+        // airing only places the cells again.
+        val placeCells = remember(scroll) {
             MeasurePolicy { measurables, constraints ->
-                val cells = shown.value
                 val gap = CELL_GAP.roundToPx()
-                val placeables = measurables.mapIndexed { n, measurable ->
-                    val width = (cells[n].second.width * scroll.pxPerPoint).roundToInt() - gap
+                val placeables = measurables.map { measurable ->
+                    val width = ((measurable.layoutId as GuideProgramCell).width * scroll.pxPerPoint).roundToInt() - gap
                     measurable.measure(Constraints.fixed(width.coerceAtLeast(gap), constraints.maxHeight))
                 }
                 layout(constraints.maxWidth, constraints.maxHeight) {
                     val start = scroll.offset
-                    placeables.forEachIndexed { n, placeable -> placeable.place(((cells[n].second.left - start) * scroll.pxPerPoint).roundToInt(), 0) }
+                    placeables.forEachIndexed { n, placeable ->
+                        placeable.place((((measurables[n].layoutId as GuideProgramCell).left - start) * scroll.pxPerPoint).roundToInt(), 0)
+                    }
                 }
             }
         }
@@ -625,15 +655,19 @@ private fun ChannelRow(state: State<GuideUiState>, row: GuideRow.Channel, guide:
                     key(slot) { ProgramCell(row, cell, if (cell.program == focusedProgram) GuideCellTone.FOCUSED else cell.timing.tone, guide, form, scroll, nowOffset) }
                 }
             },
-            modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds().drawBehind {
-                // A line at now behind the airings: it shows between them; the one on air draws its own part.
-                val now = nowOffset ?: return@drawBehind
-                val x = ((now - scroll.offset) * scroll.pxPerPoint).toFloat()
-                if (x in 0f..size.width) drawLine(primary, Offset(x, 0f), Offset(x, size.height), strokeWidth = NOW_LINE.toPx())
-            },
+            modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds(),
             measurePolicy = placeCells,
         )
     }
+}
+
+/**
+ * The line at now in the live red across the whole height, [start] px from the left where the airings' view begins;
+ * none while now is out of view, so it never crosses the channel column.
+ */
+private fun DrawScope.drawNowLine(nowOffset: Double?, scroll: GuideScrollState, start: Float) {
+    val x = ((nowOffset ?: return) - scroll.offset).toFloat() * scroll.pxPerPoint
+    if (x in 0f..scroll.viewport * scroll.pxPerPoint) drawLine(PlezyColors.Live, Offset(start + x, 0f), Offset(start + x, size.height), strokeWidth = NOW_LINE.toPx())
 }
 
 /**
@@ -728,8 +762,8 @@ private fun ChannelCell(row: GuideRow.Channel, focused: Boolean, menuOpen: Boole
  * its title stays in view; an airing with too little room left for its text shows none, not a cut word
  * ([guideBlockTextInset]). Its times are "{start} · {length}", or the start alone where the room can't hold them whole.
  * The airing on air marks how far it has run with a bar near its foot, in its text's colour, inside its fill (so on a
- * focused airing's light fill it reads against the fill, not as a notch into the dark under it), over the line at now,
- * which never crosses its text. A red dot marks a scheduled recording, a
+ * focused airing's light fill it reads against the fill, not as a notch into the dark under it), under the line at now.
+ * A red dot marks a scheduled recording, a
  * NEW pill a premiere. A tap tunes an airing on now on TV and opens the details elsewhere; a long press (a secondary
  * click) opens the details. Harness name `guide.onNow.<channel index>` on the airing on now.
  */
@@ -794,7 +828,9 @@ private fun ProgramCell(
     val mutedColor = { colors.muted(contentColor()) }
     val shape = MaterialTheme.shapes.small
     Box(
+        // The row lays the cell out by its airing (ChannelRow).
         Modifier
+            .layoutId(cell)
             .focusProperties { canFocus = false }
             .menuGestures(onMenu)
             .semantics {

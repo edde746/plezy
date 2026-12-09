@@ -1,13 +1,19 @@
 package com.edde746.plezy.playback
 
+import com.edde746.plezy.data.settings.DeviceSettings
 import com.edde746.plezy.data.settings.SubtitleAppearance
 import com.edde746.plezy.format.isImageSubtitleCodec
 import com.edde746.plezy.settings.AppSettings
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlin.math.roundToInt
 
 /**
  * How the player draws subtitles, as mpv's `sub-*` values, decided here for every platform from this device's
- * subtitle styling settings ([of]). The playback session hands it to the engine as it starts and again whenever a
- * setting changes ([PlayerEngine.setSubtitleStyle]), so a change shows at once, on the file playing too.
+ * subtitle styling settings and the system's caption style ([of]). The playback session hands it to the engine as it
+ * starts and again whenever either changes ([follow], [PlayerEngine.setSubtitleStyle]), so a change shows at once, on
+ * the file playing too.
  *
  * Sizes are mpv's scaled pixels (a 720-line picture's pixels, scaled with the picture).
  *
@@ -16,8 +22,9 @@ import com.edde746.plezy.settings.AppSettings
  * @param color `sub-color`, `#RRGGBB` or `#AARRGGBB`.
  * @param outlineSize `sub-outline-size`; 0 draws none.
  * @param outlineColor `sub-outline-color`.
- * @param backColor `sub-back-color`, `#AARRGGBB`: the box's colour at the background opacity.
+ * @param backColor `sub-back-color`, `#AARRGGBB`: the box's colour at the background opacity, or the shadow's.
  * @param box a box goes behind the text (`sub-border-style=background-box`): the background opacity isn't 0.
+ * @param shadowOffset `sub-shadow-offset`: how far the shadow falls; 0 draws none (and keeps a box tight).
  * @param bold / [italic] `sub-bold`, `sub-italic`.
  * @param assOverride the setting's `sub-ass-override` (`no`, `yes`, `scale`, `force`, `strip`); [properties] sends
  *   `no` as `yes`.
@@ -36,6 +43,7 @@ data class SubtitleStyle(
     val outlineColor: String,
     val backColor: String,
     val box: Boolean,
+    val shadowOffset: Int,
     val bold: Boolean,
     val italic: Boolean,
     val assOverride: String,
@@ -64,6 +72,7 @@ data class SubtitleStyle(
         "sub-italic" to yesNo(italic),
         "sub-back-color" to backColor,
         "sub-border-style" to if (box) BACKGROUND_BOX else OUTLINE,
+        "sub-shadow-offset" to shadowOffset.toString(),
         "sub-ass-override" to if (assOverride == NO_OVERRIDE) "yes" else assOverride,
         "sub-ass-video-aspect-override" to "1",
     )
@@ -87,18 +96,23 @@ data class SubtitleStyle(
         const val OUTLINE = "outline-and-shadow"
         const val BACKGROUND_BOX = "background-box"
 
-        /** [appearance] as mpv values; a stored colour that isn't hex reads as its setting's default. */
-        fun of(appearance: SubtitleAppearance): SubtitleStyle {
+        /**
+         * [appearance] as mpv values; a stored colour that isn't hex reads as its setting's default. While the
+         * settings keep their default look ([SubtitleAppearance.defaultLook]), each part [system] sets takes its
+         * place: the size, scaled from the default, the text and background colours, the edge and the font.
+         */
+        fun of(appearance: SubtitleAppearance, system: SystemCaptionStyle? = null): SubtitleStyle {
             val opacity = appearance.backgroundOpacity.coerceIn(0, 100)
             val alpha = (opacity * 255 / 100).toString(16).uppercase().padStart(2, '0')
             val background = color(appearance.backgroundColor, AppSettings.subtitleBackgroundColor.default)
-            return SubtitleStyle(
+            val own = SubtitleStyle(
                 fontSize = appearance.fontSize,
                 color = color(appearance.textColor, AppSettings.subtitleTextColor.default),
                 outlineSize = appearance.borderSize,
                 outlineColor = color(appearance.borderColor, AppSettings.subtitleBorderColor.default),
                 backColor = "#$alpha${background.takeLast(6)}",
                 box = opacity > 0,
+                shadowOffset = 0,
                 bold = appearance.bold,
                 italic = appearance.italic,
                 assOverride = appearance.assOverride.name.lowercase(),
@@ -106,7 +120,46 @@ data class SubtitleStyle(
                 useMargins = appearance.useMargins,
                 font = appearance.font ?: BUNDLED_SUBTITLE_FONT,
             )
+            return if (system != null && appearance.defaultLook) own.drawnAs(system) else own
         }
+
+        /**
+         * The style of [settings] ([of]), again whenever they or the system's captions or caption style change
+         * ([SystemMediaAccessibility]): the system's style applies while its captions are on, the switch Android
+         * and Apple's own players follow it by.
+         */
+        fun follow(settings: Flow<DeviceSettings>): Flow<SubtitleStyle> =
+            combine(settings, SystemMediaAccessibility.preferences, SystemMediaAccessibility.captionStyle) { device, media, system ->
+                of(device.subtitles, system.takeIf { media.captions })
+            }.distinctUntilChanged()
+
+        /**
+         * This style with [system]'s parts. A background of alpha 0 draws none. An outline keeps this style's size; a
+         * shadow falls [SHADOW_OFFSET] in the edge colour, without an outline, and only without a box, whose colour
+         * mpv's one back colour then is.
+         */
+        private fun SubtitleStyle.drawnAs(system: SystemCaptionStyle): SubtitleStyle {
+            val background = system.backgroundColor
+            val box = if (background == null) box else background ushr 24 != 0
+            val backColor = if (background == null) backColor else argb(background)
+            val edgeColor = system.edgeColor?.let(::argb) ?: outlineColor
+            val shadow = system.edge == CaptionEdge.SHADOW && !box
+            return copy(
+                fontSize = (fontSize * system.textScale).roundToInt().coerceAtLeast(1),
+                color = system.textColor?.let(::argb) ?: color,
+                outlineSize = if (system.edge == null || system.edge == CaptionEdge.OUTLINE) outlineSize else 0,
+                outlineColor = edgeColor,
+                backColor = if (shadow) edgeColor else backColor,
+                box = box,
+                shadowOffset = if (shadow) SHADOW_OFFSET else 0,
+                font = system.font ?: font,
+            )
+        }
+
+        /** An ARGB colour as mpv's `#AARRGGBB`. */
+        private fun argb(value: Int) = "#" + value.toUInt().toString(16).uppercase().padStart(8, '0')
+
+        private const val SHADOW_OFFSET = 2
 
         /** The subtitle styling settings' defaults. */
         val DEFAULT: SubtitleStyle get() = of(SubtitleAppearance.DEFAULT)

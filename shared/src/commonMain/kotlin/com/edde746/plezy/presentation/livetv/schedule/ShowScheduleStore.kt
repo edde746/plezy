@@ -7,7 +7,7 @@ import com.edde746.plezy.livetv.LiveTvProgram
 import com.edde746.plezy.livetv.liveTvDvr
 import com.edde746.plezy.livetv.liveTvLaunch
 import com.edde746.plezy.livetv.liveTvProgramMatchesChannel
-import com.edde746.plezy.log.Log
+import com.edde746.plezy.backend.localizedLoadErrorMessage
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.formatEpisodeLabel
 import com.edde746.plezy.presentation.livetv.LiveTvMessage
@@ -38,13 +38,15 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
 /**
- * A show's upcoming airings, titled [title]: a spinner while [loading], else [emptyText] or the [rows]. The app bar
+ * A show's upcoming airings, titled [title]: a spinner while [loading], else [errorText] with Retry when they couldn't
+ * load, [emptyText] when there are none, or the [rows]. The app bar
  * carries the "Record show" action when [recordShowLabel] is set. Over it: the program [details] sheet, the Record
  * Options sheet ([recordOptions]) and a snackbar ([message]).
  */
 data class ShowScheduleUiState(
     val title: String,
     val loading: Boolean = true,
+    val errorText: String? = null,
     val emptyText: String? = null,
     val rows: List<ScheduleRow> = emptyList(),
     val recordShowLabel: String? = null,
@@ -131,10 +133,17 @@ class ShowScheduleStore(
 
     fun messageShown() = update { it.copy(message = null) }
 
+    /** Loads the airings again after [ShowScheduleUiState.errorText]. */
+    fun retry() {
+        if (state.value.loading) return
+        update { it.copy(loading = true, errorText = null) }
+        scope.launch { load() }
+    }
+
     fun setUse24HourClock(value: Boolean) {
         if (use24HourClock == value) return
         use24HourClock = value
-        publish()
+        if (loaded) publish()
     }
 
     fun release() {
@@ -178,18 +187,20 @@ class ShowScheduleStore(
 
     private suspend fun load() {
         val client = servers.client(serverId)
-        if (client != null) {
-            val at = now()
-            programs = try {
-                client.liveTv.fetchSchedule(at - 1.hours, at + 48.hours)
-                    .filter { it.grandparentTitle == showTitle || (it.grandparentTitle == null && it.title == showTitle) }
-                    .sortedBy { it.beginsAt ?: 0 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, e) { "Show schedule failed for $serverId" }
-                emptyList()
-            }
+        if (client == null) {
+            update { it.copy(loading = false, errorText = T.liveTv.serverNotConnected) }
+            return
+        }
+        val at = now()
+        programs = try {
+            client.liveTv.fetchSchedule(at - 1.hours, at + 48.hours)
+                .filter { it.grandparentTitle == showTitle || (it.grandparentTitle == null && it.title == showTitle) }
+                .sortedBy { it.beginsAt ?: 0 }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            update { it.copy(loading = false, errorText = localizedLoadErrorMessage(e, showTitle)) }
+            return
         }
         loaded = true
         publish()
@@ -240,7 +251,6 @@ class ShowScheduleStore(
     }
 
     private companion object {
-        const val TAG = "ShowScheduleStore"
         const val STARTING_SOON_MINUTES = 90L
     }
 }

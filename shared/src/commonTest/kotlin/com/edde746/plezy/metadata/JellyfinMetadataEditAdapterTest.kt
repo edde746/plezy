@@ -39,7 +39,7 @@ internal const val MB_DTO = """{"Id":"item-1","Name":"Old Name","Type":"Movie","
 /** A Jellyfin (or Emby) server over fake HTTP answering the editor's routes. */
 internal fun mbServer(dto: String = MB_DTO, itemStatus: Int = 200) = JellyfinTestServer { req ->
     when {
-        req.method == "GET" && req.path == "/Users/user-1/Items/item-1" -> FakeResponse(itemStatus, if (itemStatus == 200) dto else "")
+        req.method == "GET" && req.path.matches(Regex("(/Users/user-1)?/Items/item-1")) -> FakeResponse(itemStatus, if (itemStatus == 200) dto else "")
         req.path == "/Items/Filters" -> FakeResponse(body = """{"Tags":["kids","horror"],"Genres":["Drama"]}""")
         req.path == "/Tags" -> FakeResponse(body = """{"Items":[{"Name":"kids"},{"Name":"horror"}]}""")
         req.path == "/Items/item-1/RemoteImages" -> FakeResponse(
@@ -168,7 +168,7 @@ class JellyfinMetadataEditAdapterTest {
     fun `genres changed on the server while editing survive a summary save`() = runTest {
         var dto = MB_DTO
         val base = mbServer()
-        val server = JellyfinTestServer { req -> if (req.method == "GET" && req.path == "/Users/user-1/Items/item-1") FakeResponse(body = dto) else base.handler(req) }
+        val server = JellyfinTestServer { req -> if (req.method == "GET" && req.path.matches(Regex("(/Users/user-1)?/Items/item-1"))) FakeResponse(body = dto) else base.handler(req) }
         val adapter = JellyfinMetadataEditAdapter(mbClient(server, data))
         val draft = adapter.load(mbItem()).with("summary", "New summary")
         dto = MB_DTO.replace("\"Genres\":[\"Drama\"]", "\"Genres\":[\"Drama\",\"Comedy\"]")

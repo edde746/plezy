@@ -5,6 +5,7 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaVersion
+import com.edde746.plezy.model.isWellFormedItemId
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
@@ -129,12 +130,15 @@ internal object MediaDescriptor {
         return out.toString().ifEmpty { null }
     }
 
-    /** The `app.plezy` member of a received descriptor, when it is Plezy's shape. Untrusted: only ever looked up on this user's own servers. */
+    /**
+     * The `app.plezy` member of a received descriptor, when it is Plezy's shape and its item is [isWellFormedItemId].
+     * Untrusted: only ever looked up on this user's own servers.
+     */
     fun plezyRef(media: Media): PlezyRef? {
         val member = media.ext?.get(EXT_NAME) as? JsonObject ?: return null
         fun string(key: String) = (member[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotEmpty() }
         val server = string("server") ?: return null
-        val item = string("item") ?: return null
+        val item = string("item")?.takeIf(::isWellFormedItemId) ?: return null
         return PlezyRef(server, item, string("version"))
     }
 

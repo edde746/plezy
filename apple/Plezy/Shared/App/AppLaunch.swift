@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreText
 import MediaAccessibility
 import Network
 import Observation
@@ -59,7 +60,8 @@ final class AppLaunch {
         // The system's settings the shared code follows, before anything reads them (`SystemInputs`): the user's
         // preferred languages, the interface's (the app's own first where the system's
         // per-app language setting is used); the Region setting, which streams' country lists are checked against and
-        // a per-app language leaves as it is; the caption and audio-description settings, for the track choice.
+        // a per-app language leaves as it is; the caption and audio-description settings, for the track choice; the
+        // caption style, for the subtitles' look.
         let media = Self.mediaAccessibility()
         SystemInputs.shared.report(
             languages: Locale.preferredLanguages,
@@ -67,17 +69,19 @@ final class AppLaunch {
             captions: media.captions,
             audioDescriptions: media.audioDescriptions
         )
+        SystemMediaAccessibility.shared.reportCaptionStyle(style: Self.captionStyle())
         followMediaAccessibility()
         Task { await start() }
     }
 
-    /// The caption and audio-description settings again whenever MediaAccessibility says either changed.
+    /// The caption, audio-description and caption style settings again whenever MediaAccessibility says one changed.
     private func followMediaAccessibility() {
         for name in [kMACaptionAppearanceSettingsChangedNotification, kMAAudibleMediaSettingsChangedNotification] {
             _ = NotificationCenter.default.addObserver(forName: Notification.Name(name as String), object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated {
                     let media = Self.mediaAccessibility()
                     SystemMediaAccessibility.shared.report(captions: media.captions, audioDescriptions: media.audioDescriptions)
+                    SystemMediaAccessibility.shared.reportCaptionStyle(style: Self.captionStyle())
                 }
             }
         }
@@ -91,6 +95,44 @@ final class AppLaunch {
             MACaptionAppearanceGetDisplayType(.user) == .alwaysOn,
             audible.contains(AVMediaCharacteristic.describesVideoForAccessibility.rawValue)
         )
+    }
+
+    /// The Subtitles & Captioning style: its text size, text and background colours at their opacities, edge and font
+    /// (a hidden system family, which libass can't find, stays the app's). Raised, depressed and drop shadow edges draw
+    /// as a shadow; the style has no edge colour.
+    private static func captionStyle() -> SystemCaptionStyle {
+        let edge: CaptionEdge? = switch MACaptionAppearanceGetTextEdgeStyle(.user, nil) {
+        case .none: CaptionEdge.none
+        case .uniform: CaptionEdge.outline
+        case .raised, .depressed, .dropShadow: CaptionEdge.shadow
+        default: nil
+        }
+        let descriptor = MACaptionAppearanceCopyFontDescriptorForStyle(.user, nil, .default).takeRetainedValue()
+        let family = CTFontDescriptorCopyAttribute(descriptor, kCTFontFamilyNameAttribute) as? String
+        return SystemCaptionStyle(
+            textScale: Double(MACaptionAppearanceGetRelativeCharacterSize(.user, nil)),
+            textColor: argb(
+                MACaptionAppearanceCopyForegroundColor(.user, nil).takeRetainedValue(),
+                opacity: MACaptionAppearanceGetForegroundOpacity(.user, nil)
+            ),
+            backgroundColor: argb(
+                MACaptionAppearanceCopyBackgroundColor(.user, nil).takeRetainedValue(),
+                opacity: MACaptionAppearanceGetBackgroundOpacity(.user, nil)
+            ),
+            edge: edge,
+            edgeColor: nil,
+            font: family.flatMap { $0.hasPrefix(".") ? nil : $0 }
+        )
+    }
+
+    /// `color` in sRGB at `opacity` as ARGB, alpha in the top byte; nil for a colour sRGB can't hold.
+    private static func argb(_ color: CGColor, opacity: CGFloat) -> KotlinInt? {
+        guard let sRGB = CGColorSpace(name: CGColorSpace.sRGB),
+              let converted = color.converted(to: sRGB, intent: .defaultIntent, options: nil),
+              let parts = converted.components, parts.count >= 3 else { return nil }
+        func byte(_ value: CGFloat) -> UInt32 { UInt32((min(max(value, 0), 1) * 255).rounded()) }
+        let value = byte(opacity * converted.alpha) << 24 | byte(parts[0]) << 16 | byte(parts[1]) << 8 | byte(parts[2])
+        return KotlinInt(int: Int32(bitPattern: value))
     }
 
     /// The app came to the foreground (`AppBootstrap.onForeground`).

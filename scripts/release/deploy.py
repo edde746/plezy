@@ -18,7 +18,7 @@ One command releases to every channel:
 Phases (in order):
     preflight   validate tools, credentials, git state
     changelog   generate per-channel release notes via the claude CLI
-    bump        set version.xcconfig (MARKETING_VERSION, CURRENT_PROJECT_VERSION) and the Flatpak metainfo's
+    bump        set version.xcconfig (MARKETING_VERSION, CURRENT_PROJECT_VERSION) and the Linux metainfo's
                 first <release>, commit those two files, push main
     farm_start  trigger .github/workflows/build.yml for a tagged draft release
     play        build the Play bundle (Gradle, -Pplezy.flavor=store), upload its native symbols, publish it to
@@ -329,8 +329,8 @@ def release_description(notes: str) -> str:
 
 
 def metainfo_with_release(text: str, version: str, date: str, notes: str) -> str:
-    """The Flatpak metainfo with <release version date> and its notes first in <releases> (build-flatpak.py requires
-    the first release to be version.xcconfig's MARKETING_VERSION). Unchanged when that release is already first."""
+    """The Linux metainfo with <release version date> and its notes first in <releases>, newest first as AppStream
+    software centres read it. Unchanged when that release is already first."""
     root = ET.fromstring(text)
     releases = root.find("releases")
     first = releases.find("release") if releases is not None else None

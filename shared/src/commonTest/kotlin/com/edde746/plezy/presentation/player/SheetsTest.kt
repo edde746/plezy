@@ -102,6 +102,27 @@ class SheetsTest {
     }
 
     @Test
+    fun theServersSubtitlesAreTheSubtitleMenuWhileItOffersAny() = playerTest {
+        playing()
+        assertEquals(emptyList(), state.sourceSubtitleTracks, "none offered: the player's own tracks")
+        sessionInfo { it.copy(sourceSubtitles = listOf(SourceTrack(11, "English", "PGS · Forced", selected = true), SourceTrack(12, "Spanish", "ASS"))) }
+        assertEquals(
+            listOf(
+                TrackItem(null, "Off", null, selected = false),
+                TrackItem(11, "English", "PGS · Forced", selected = true),
+                TrackItem(12, "Spanish", "ASS", selected = false),
+            ),
+            state.sourceSubtitleTracks,
+        )
+        assertTrue(state.showsSubtitleMenu)
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLES))
+        assertEquals(1, state.selectedEntry, "the menu opens on the subtitle shown")
+        dispatch(PlayerCommand.SelectSourceTrack(TrackKind.SUBTITLE, 12))
+        assertEquals("source SUBTITLE 12", session.actions.last())
+        assertNull(state.menu, "the pick closes the subtitle menu")
+    }
+
+    @Test
     fun fileInfoLoadsAsItsPageOpensOrSaysWhyNot() = playerTest {
         playing()
         dispatch(PlayerCommand.OpenMenu(PlayerMenu.FILE_INFO))
@@ -167,11 +188,11 @@ class SheetsTest {
         playing()
         assertNull(state.sleepTimer)
         dispatch(PlayerCommand.SetSleepTimer(15))
-        assertEquals(SleepTimerBanner("Playback will pause in 15m", "+15 min"), state.sleepTimer)
+        assertEquals(SleepTimerBanner("Playback will pause in 15 min", "+15 min"), state.sleepTimer)
         advance(30.seconds)
-        assertEquals("Playback will pause in 14m 30s", state.sleepTimer?.text)
+        assertEquals("Playback will pause in 15 min", state.sleepTimer?.text)
         dispatch(PlayerCommand.ExtendSleepTimer)
-        assertEquals("Playback will pause in 29m 30s", state.sleepTimer?.text)
+        assertEquals("Playback will pause in 30 min", state.sleepTimer?.text)
         advance(29.minutes + 30.seconds)
         assertNotNull(state.stillWatching, "the extended timer runs out")
         assertNull(state.sleepTimer, "no banner while it asks")

@@ -86,7 +86,6 @@ struct DetailActionRow: View {
         .menuStyle(.button)
         #endif
         .splitSegmentStyle()
-        .disabled(!actions.playEnabled)
         .accessibilityLabel(T.shared.mediaMenu.playVersion)
         .accessibilityValue(
             [actions.versions.indices.contains(Int(actions.version)) ? actions.versions[Int(actions.version)] : nil,
@@ -122,7 +121,7 @@ struct DetailActionRow: View {
                     action: store.toggleWatched
                 )
             }
-            if level == .full, let watchlist {
+            if level == .full, let watchlist = shownWatchlist {
                 DetailWatchlistButton(model: watchlist, focus: focus)
             }
             if actions.more {
@@ -185,7 +184,6 @@ struct DetailActionRow: View {
                     .buttonBorderShape(.capsule)
             }
         }
-        .disabled(!actions.playEnabled)
         .accessibilityLabel(actions.resume ? T.shared.common.resume : T.shared.common.play)
         .accessibilityValue(actions.playLabel ?? "")
         .accessibilityIdentifier("detail.play")
@@ -206,8 +204,16 @@ struct DetailActionRow: View {
         if level <= .medium, download != nil { shown.insert(.download) }
         #endif
         if level <= .narrow, actions.canMarkWatched { shown.insert(.watched) }
-        if level == .full, watchlist != nil { shown.insert(.watchlist) }
+        if level == .full, shownWatchlist != nil { shown.insert(.watchlist) }
         return shown
+    }
+
+    /// The watchlist button's model where the row has the button: once the store has one, and for a movie or show from
+    /// the page's first frame where the store keeps its place (`placeholder`).
+    private var shownWatchlist: StoreModel<DetailWatchlistStore, DetailWatchlistUi?>? {
+        guard let watchlist else { return nil }
+        let kept = watchlist.store.placeholder != nil && (kind == .movie || kind == .show)
+        return watchlist.state.state != nil || kept ? watchlist : nil
     }
 
     /// Opens the item's shared menu, with Play trailer and the row's extra (first in the menu), without what the row
@@ -270,5 +276,23 @@ extension MediaDetailStore {
     func openSeasonMenu(_ seasonId: String, in menu: MediaMenu) {
         guard let item = seasonItem(seasonId: seasonId) else { return }
         menu.open(item: item, place: menuPlace, extras: [], playTrailer: nil, onRow: [])
+    }
+}
+
+/// The item's full details failed to load while the card's item shows in their place: why (`loadError`) and Retry
+/// (`MediaDetailStore.retry`), under the action row, its track status and summary.
+struct DetailLoadError: View {
+    let message: String
+    let store: MediaDetailStore
+    let alignment: HorizontalAlignment
+
+    var body: some View {
+        VStack(alignment: alignment, spacing: 12) {
+            ErrorLine(text: message)
+                .multilineTextAlignment(alignment == .center ? .center : .leading)
+            ActionButton(title: T.shared.common.retry, id: "detail.loadError.retry", fullWidth: false, action: { store.retry() })
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("detail.loadError")
     }
 }

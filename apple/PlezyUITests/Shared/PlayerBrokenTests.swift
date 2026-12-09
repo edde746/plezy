@@ -279,7 +279,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
         for (orientation, name) in landscape + portrait {
             if orientation == .portrait {
                 tapControl("player.more")
-                if let unlock = menuEntry("Unlock Rotation") { unlock.tap() } else { fail("no Unlock Rotation in the options menu: \(stateReading)") }
+                if let unlock = scrolledMenuEntry("Unlock Rotation") { unlock.tap() } else { fail("no Unlock Rotation in the options menu: \(stateReading)") }
             }
             turn(to: orientation)
             if !waitUntil(10, { (self.screenFrame.width > self.screenFrame.height) == orientation.isLandscape }) {
@@ -462,7 +462,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
         guard waitForFirstFrame() else { return }
         _ = waitUntil(10) { self.position() >= 2 }
         guard openMenu("player.more") else { return }
-        guard let lock = menuEntry("Lock Screen") else { return fail("the options menu has no Lock Screen") }
+        guard let lock = scrolledMenuEntry("Lock Screen") else { return fail("the options menu has no Lock Screen") }
         lock.tap()
         let shield = element("player.lockShield")
         guard shield.exists(within: 5) else { return fail("Lock screen locks nothing: \(stateReading)") }
@@ -877,9 +877,9 @@ final class PlayerBrokenTests: PlezyUITestCase {
     /// The options menu's Sleep Timer (title-cased, as Apple menus show English), then its `choice`.
     private func pickSleepTimer(_ choice: String) {
         guard openMenu("player.more") else { return }
-        guard let page = menuEntry("Sleep Timer") else { return fail("the options menu has no Sleep Timer") }
+        guard let page = scrolledMenuEntry("Sleep Timer") else { return fail("the options menu has no Sleep Timer") }
         page.tap()
-        guard let entry = menuEntry(choice) else { return fail("the sleep timer menu has no \(choice)") }
+        guard let entry = scrolledMenuEntry(choice) else { return fail("the sleep timer menu has no \(choice)") }
         entry.tap()
     }
 
@@ -896,50 +896,6 @@ final class PlayerBrokenTests: PlezyUITestCase {
         }
         fail("\(id) opens no menu: \(stateReading)")
         return false
-    }
-
-    /// The open menu's entry `label` (an entry with a second line counts by its first), dragged into the menu's view
-    /// where an iPhone's menu holds it out of view (PlayerSheetsTests' `optionalEntry`).
-    private func menuEntry(_ label: String) -> XCUIElement? {
-        let match = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", label, "\(label),")).firstMatch
-        let phone = UIDevice.current.userInterfaceIdiom == .phone
-        let found = match.exists(within: 5)
-        guard found || phone, let menu = app.collectionViews.allElementsBoundByIndex
-            .filter({ $0.exists && $0.frame.width < app.frame.width }).min(by: { $0.frame.width < $1.frame.width }) else {
-            return found ? match : nil
-        }
-        let list = menu.frame.insetBy(dx: 0, dy: 8)
-        let view = CGRect(x: list.minX, y: list.minY, width: list.width, height: list.height * (phone ? 0.75 : 1))
-        func drag(_ distance: CGFloat) {
-            let distance = max(-view.height * 0.8, min(view.height * 0.8, distance))
-            let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: view.midX, dy: view.midY + distance / 2))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)), withVelocity: .slow, thenHoldForDuration: 0.3)
-            // The list's scroll settles before its entries are compared.
-            Thread.sleep(forTimeInterval: 0.5)
-        }
-        let entries = { (try? menu.snapshot().children.map(\.frame)) ?? [] }
-        var downTheList = true
-        for _ in 0..<16 {
-            guard match.exists else {
-                let before = entries()
-                drag(downTheList ? view.height / 2 : -view.height / 2)
-                if !match.exists, entries() == before {
-                    if !downTheList { return nil }
-                    downTheList = false
-                }
-                continue
-            }
-            var frame = match.frame
-            for _ in 0..<10 {
-                // The entry's frame is read until it stops moving.
-                Thread.sleep(forTimeInterval: 0.2)
-                guard match.exists, match.frame != frame else { break }
-                frame = match.frame
-            }
-            if frame.height > 0, frame.minY >= view.minY, frame.maxY <= view.maxY { return match }
-            drag(frame.midY - view.midY)
-        }
-        return match.exists ? match : nil
     }
 
     /// The median grey (0–255) of a capsule's inside, `area` in window points, clear of its round ends.

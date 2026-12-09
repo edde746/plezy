@@ -459,7 +459,7 @@ class LibrariesControlsTest {
         val ALPHABET = listOf("#") + ABC
         val LETTERS = (0 until 40).map { "L$it" }
         val LONG = AlphaJump(LETTERS.map { LibraryFirstCharacter(it, it, 1) })
-        val MEDIA_BROWSER = AlphaJump(AlphaJump.MEDIA_BROWSER_ALPHABET)
+        val MEDIA_BROWSER = AlphaJump(AlphaJump.JELLYFIN_ALPHABET)
     }
 }
 

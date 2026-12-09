@@ -120,10 +120,11 @@ internal fun DetailContent(state: MediaDetailUiState, intents: DetailIntents, mo
     ) {
         when {
             state.load == SectionLoad.ERROR -> {
+                val message = state.loadError ?: T.messages.mediaUnavailable
                 if (state.canRetry) {
-                    ErrorState(T.messages.mediaUnavailable, onRetry = intents.store::retry)
+                    ErrorState(message, onRetry = intents.store::retry)
                 } else {
-                    EmptyState(T.messages.mediaUnavailable, icon = PlezyIcons.Block)
+                    EmptyState(message, icon = PlezyIcons.Block)
                 }
                 if (!tv) BackButton(intents.back, Modifier.padding(LocalPlezyDimens.current.screenPadding / 2))
             }
@@ -144,12 +145,13 @@ internal fun DetailContent(state: MediaDetailUiState, intents: DetailIntents, mo
         }
         overlay()
     }
-    // The sections show whole once the page is ready (TV) or its item is in (elsewhere). The TV page composes them
-    // hidden meanwhile, so its cards ask for their posters themselves.
-    val sectionsShown = if (tv) state.ready else hero != null && !state.itemLoading
+    // Off a TV the sections show whole once the action row's buttons and a show's first episodes are in. The TV page
+    // composes its sections hidden until it is ready, so its cards ask for their posters themselves; its focus starts
+    // as its action row shows ([tvActionsShown]).
+    val sectionsShown = hero != null && state.actionsReady && !state.episodesPending
     if (!tv && !sectionsShown) PrefetchRelated(state.related)
     state.launching?.let { BusyOverlay(it, intents.store::cancelLaunch, "detail.launching") }
-    RestoreFocus(memory, ready = sectionsShown, fallback = if (tv) tvFocusStart(state) else PLAY_KEY)
+    RestoreFocus(memory, ready = if (tv) tvActionsShown(state) else sectionsShown, fallback = if (tv) tvFocusStart(state) else PLAY_KEY)
 }
 
 /** What the detail's pages ask of the app: the store's actions, the menus and navigation. */

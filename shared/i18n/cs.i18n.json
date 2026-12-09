@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "Plezy se nepodařilo bezpečně obnovit místní přihlašovací údaje a čekající data o přehrávání. Přihlaste se prosím znovu."
   },
   "common": {
+    "expanded": "Rozbaleno",
+    "collapsed": "Sbaleno",
     "cancel": "Zrušit",
     "apply": "Použít",
     "save": "Uložit",
@@ -189,6 +191,7 @@
     "supportDeveloper": "Podpořit Plezy",
     "supportDeveloperDescription": "Přispějte přes Liberapay na financování vývoje",
     "language": "Jazyk",
+    "systemLanguage": "Systémový",
     "theme": "Motiv",
     "appearance": "Vzhled",
     "videoPlayback": "Přehrávání videa",
@@ -198,11 +201,9 @@
     "seriesPoster": "Plakát seriálu",
     "seasonPoster": "Plakát sezóny",
     "episodeThumbnail": "Náhled",
-    "secondsLabel": "Sekundy",
-    "minutesLabel": "Minuty",
     "secondsShort": "s",
     "minutesShort": "min",
-    "durationHint": "Zadejte délku (${min}–${max})",
+    "numberHint": "Zadejte číslo od ${min} do ${max}",
     "systemTheme": "Systémový",
     "lightTheme": "Světlý",
     "darkTheme": "Tmavý",
@@ -270,9 +271,13 @@
     "smallSkipDuration": "Délka malého přeskoku",
     "largeSkipDuration": "Délka velkého přeskoku",
     "rewindOnResume": "Přetočit zpět při obnovení přehrávání",
-    "secondsUnit": "${seconds} s",
+    "secondsUnit": {
+      "other": "${n} s"
+    },
     "defaultSleepTimer": "Výchozí časovač vypnutí",
-    "minutesUnit": "${minutes} min",
+    "minutesUnit": {
+      "other": "${n} min"
+    },
     "rememberTrackSelections": "Pamatovat si výběr stop pro každý seriál/film",
     "rememberTrackSelectionsDescription": "Pamatuje si zvuk a titulky pro každý titul",
     "rememberTrackSelectionsBackendRule": "Uloženo na serveru; ne pro Emby",
@@ -298,7 +303,7 @@
     "watchTogetherRelayHint": "https://muj-relay.example.com",
     "watchTogetherRelayInvalid": "Zadejte platnou základní URL relay s protokolem HTTP nebo HTTPS.",
     "crashReporting": "Hlášení pádů",
-    "crashReportingDescription": "Odesílat zprávy o pádech, které pomáhají zlepšovat aplikaci",
+    "crashReportingDescription": "Odesílá pády a chyby do Plezy spolu s verzí aplikace, modelem zařízení a operačním systémem. Cesty k souborům, adresy a tokeny se odstraní.",
     "debugLogging": "Ladicí protokolování",
     "debugLoggingDescription": "Zapne podrobné protokolování pro řešení potíží",
     "viewLogs": "Zobrazit protokoly",
@@ -329,7 +334,7 @@
     "autoCheckUpdatesOnStartup": "Automaticky kontrolovat aktualizace při spuštění",
     "autoCheckUpdatesOnStartupDescription": "Upozorní, když je při spuštění dostupná aktualizace",
     "validationErrorEnterNumber": "Zadejte prosím platné číslo",
-    "validationErrorDuration": "Hodnota musí být mezi ${min} a ${max} (${unit})",
+    "validationErrorRange": "Musí být mezi ${min} a ${max}",
     "shortcutAlreadyAssigned": "Zkratka je již přiřazena k akci ${action}",
     "shortcutUpdated": "Zkratka pro akci ${action} byla aktualizována",
     "saveFailed": "Změny se nepodařilo uložit. Zkuste to znovu.",
@@ -380,7 +385,7 @@
     "maxVolumeDescription": "Umožní zesílení hlasitosti nad 100 % u tichých médií",
     "maxVolumePercent": "${percent} %",
     "discordRichPresence": "Discord Rich Presence",
-    "discordRichPresenceDescription": "Zobrazí na Discordu, co sledujete",
+    "discordRichPresenceDescription": "Zobrazte na Discordu, co sledujete. Jeho plakát se nahraje na server Plezy a je veřejný až 3 hodiny.",
     "services": "Služby",
     "servicesDescription": "Připojení Trakt, MyAnimeList, Seerr a dalších",
     "manageLibrariesDescription": "Změna pořadí a skrytí knihoven",
@@ -409,7 +414,6 @@
     "audioChannelLimitStereoDescription": "Vypne průchozí zvuk",
     "downmixCenterBoost": "Zesílení středového kanálu",
     "downmixCenterBoostValue": "${db} dB",
-    "downmixCenterBoostLabel": "Zesílení (dB)",
     "downmixCenterBoostShort": "dB",
     "audioDownmixNormalize": "Normalizovat hlasitost při downmixu",
     "audioDownmixNormalizeDescription": "Sníží úroveň mixu, aby se v hlasitých scénách nepřebuzovalo",
@@ -726,6 +730,7 @@
     "deleteShowConfirm": "Smazat seriál",
     "deleteMovieConfirm": "Smazat film",
     "deleteAnyway": "Přesto smazat",
+    "stillWorking": "Poslední akce stále probíhá. Zkuste to za chvíli znovu.",
     "confirmDeleteTarget": "Trvale smazat ${title} z vašeho serveru?",
     "deleteMultipleWarning": "Zahrnuje všechny epizody a jejich soubory.",
     "deleteEpisodeCountWarning": {
@@ -899,6 +904,8 @@
     "playbackFailedDetail": "Přehrávání se nepodařilo spustit: ${error}",
     "audioOutputFailed": "Zvukový výstup přestal reagovat. Zkontrolujte zvukové připojení televizoru nebo přijímače; pokud nemají zvuk ani jiné aplikace, restartujte zařízení.",
     "mediaUnavailable": "Tento obsah již není dostupný.",
+    "detailLoadFailed": "Tuto položku se nepodařilo načíst: ${error}",
+    "detailIncomplete": "Nepodařilo se načíst všechny podrobnosti této položky: ${error}",
     "errorLoadingFileInfo": "Chyba při načítání informací o souboru: ${error}",
     "errorLoadingSeries": "Chyba při načítání seriálu",
     "musicNotSupported": "Přehrávání hudby zatím není podporováno",
@@ -1017,8 +1024,12 @@
     "signOutFailed": "Odhlášení se nezdařilo.",
     "sectionTitle": "Profily",
     "summarySingle": "Přidejte profily a kombinujte spravované uživatele a místní identity",
-    "summaryMultipleWithActive": "Počet profilů: ${count} · aktivní: ${activeName}",
-    "summaryMultiple": "Počet profilů: ${count}",
+    "summaryMultipleWithActive": {
+      "other": "Počet profilů: ${n} · aktivní: ${activeName}"
+    },
+    "summaryMultiple": {
+      "other": "Počet profilů: ${n}"
+    },
     "removeConnectionTitle": "Odebrat připojení?",
     "removeConnectionMessage": "Odebere profilu ${displayName} přístup k ${connectionLabel}. Ostatní profily jej zachovají.",
     "deleteProfileTitle": "Smazat profil?",
@@ -1045,6 +1056,7 @@
     "connectionAs": "jako ${displayName}",
     "makeDefault": "Nastavit jako výchozí",
     "removeConnection": "Odebrat",
+    "removeConnectionFailed": "Odebrání ${connectionLabel} se nezdařilo. Zkuste to znovu.",
     "profileRenamed": "Profil byl přejmenován.",
     "borrowAddTo": "Přidat k profilu ${displayName}",
     "borrowExplain": "Půjčte si připojení z jiného profilu. Profily chráněné PINem vyžadují PIN.",
@@ -1071,9 +1083,13 @@
     "addConnectionSubtitleNoProfile": "Přihlaste se přes Plex nebo připojte server Jellyfin či Emby",
     "addConnectionSubtitleScoped": "Přidat k profilu ${displayName}: Plex, Jellyfin, Emby nebo připojení jiného profilu",
     "sessionExpiredOne": "Platnost přihlášení k serveru ${name} vypršela",
-    "sessionExpiredMany": "Platnost přihlášení vypršela u serverů: ${count}",
+    "sessionExpiredMany": {
+      "other": "Platnost přihlášení vypršela u serverů: ${n}"
+    },
     "accessDeniedOne": "Server ${name} odepřel přístup pro tento účet",
-    "accessDeniedMany": "Servery, které odepřely přístup pro tento účet: ${count}",
+    "accessDeniedMany": {
+      "other": "Servery, které odepřely přístup pro tento účet: ${n}"
+    },
     "signInAgain": "Přihlásit se znovu",
     "editMediaBrowserTitle": "Upravit připojení ${product}",
     "editMediaBrowserIntro": "Přidejte nebo odeberte adresy URL serveru ${serverName}. Plezy použije dostupnou adresu s nejnižší latencí."
@@ -1081,7 +1097,9 @@
   "accountPreferences": {
     "sectionTitle": "Předvolby účtu",
     "hubSubtitleSingle": "Možnosti zvuku, titulků a knihovny uložené v účtu ${account}",
-    "hubSubtitleMultiple": "Možnosti zvuku, titulků a knihovny uložené v účtech: ${count}",
+    "hubSubtitleMultiple": {
+      "other": "Možnosti zvuku, titulků a knihovny uložené v účtech: ${n}"
+    },
     "pickAccount": "Každý účet ukládá vlastní předvolby. Vyberte ten, který chcete upravit.",
     "storedOnAccount": "Tyto možnosti jsou uloženy přímo v účtu, takže je používá každá aplikace přihlášená k tomuto účtu — včetně Plezy na vašich ostatních zařízeních.",
     "noAccounts": "Žádné účty k nastavení",
@@ -1154,6 +1172,7 @@
     "noContentAvailable": "Žádný obsah není k dispozici",
     "addMediaToLibraries": "Přidejte do svých knihoven nějaká média",
     "continueWatching": "Pokračovat ve sledování",
+    "serversFailed": "Domovskou obrazovku se nepodařilo načíst z: ${servers}.",
     "continueWatchingIn": "Pokračovat ve sledování: ${library}",
     "selectVersion": "Vybrat verzi",
     "nextUp": "Další na řadě",
@@ -1177,10 +1196,10 @@
     "minutesLeft": "Zbývá ${minutes} min",
     "moreLikeThis": "Podobné tituly",
     "titleCount": {
-      "one": "${n} titul",
-      "few": "${n} tituly",
-      "many": "${n} titulu",
-      "other": "${n} titulů"
+      "one": "${count} titul",
+      "few": "${count} tituly",
+      "many": "${count} titulu",
+      "other": "${count} titulů"
     },
     "person": {
       "born": "Narození",
@@ -1195,18 +1214,27 @@
     "searchUnavailable": "Hledání nemohlo kontaktovat žádný mediální server.",
     "connectionTimeout": "Vypršel časový limit připojení při načítání: ${context}",
     "connectionFailed": "Nepodařilo se připojit k mediálnímu serveru",
+    "noNetwork": "Žádné připojení k síti",
     "unableToLoad": "Nepodařilo se načíst: ${context}. Zkuste to prosím znovu.",
-    "noClientAvailable": "Není dostupný žádný klient",
+    "unableToLoadSignInExpired": "Nepodařilo se načíst: ${context}. Platnost vašeho přihlášení k tomuto serveru vypršela. Pro pokračování se přihlaste znovu.",
+    "unableToLoadAccessRefused": "Nepodařilo se načíst: ${context}. Server odmítl přístup pro tento účet.",
+    "noClientAvailable": "Server není připojen",
     "failedToSwitchProfile": "Nepodařilo se přepnout na profil ${displayName}",
+    "failedToSwitchProfileSignIn": "Přepnutí na profil ${displayName} se nezdařilo. Plex odmítl přihlášení účtu; přihlaste se k Plexu znovu.",
+    "failedToLogOut": "Odhlášení se nezdařilo. Zkuste to znovu.",
     "failedToDeleteProfile": "Nepodařilo se smazat profil ${displayName}",
     "failedToRate": "Hodnocení se nepodařilo aktualizovat",
     "reasonTimedOut": "vypršel časový limit připojení",
     "reasonUnreachable": "server se nepodařilo kontaktovat",
     "reasonRefused": "server požadavek odmítl",
+    "reasonSignInExpired": "platnost vašeho přihlášení k serveru vypršela",
     "reasonNotFound": "položka již na serveru není",
     "reasonServerError": "server nahlásil chybu",
     "reasonCancelled": "požadavek byl zrušen",
-    "reasonUnexpected": "došlo k neočekávané chybě"
+    "reasonUnexpected": "došlo k neočekávané chybě",
+    "reasonNotSaved": "server změnu neuložil",
+    "reasonNotConnected": "server položky není připojen",
+    "reasonOffline": "toto zařízení je offline"
   },
   "libraries": {
     "title": "Knihovny",
@@ -1244,6 +1272,7 @@
     "ascending": "Vzestupně",
     "descending": "Sestupně",
     "filters": "Filtry",
+    "filtersLoadFailed": "Filtry se nepodařilo načíst",
     "moveUp": "Přesunout nahoru",
     "moveUpNamed": "Přesunout ${name} nahoru",
     "moveDown": "Přesunout dolů",
@@ -1320,11 +1349,17 @@
       "yes": "Ano",
       "no": "Ne",
       "not": "Ne ${value}",
-      "valueCount": "Vybráno: ${count}",
-      "valueCountExcluded": "Vyloučeno: ${count}",
+      "valueCount": {
+        "other": "Vybráno: ${n}"
+      },
+      "valueCountExcluded": {
+        "other": "Vyloučeno: ${n}"
+      },
       "searchValues": "Hledat hodnoty",
       "noValues": "Žádné hodnoty",
-      "moreValues": "Dalších: ${count}, najdete je vyhledáváním",
+      "moreValues": {
+        "other": "Dalších: ${n}, najdete je vyhledáváním"
+      },
       "matchContains": "Obsahuje",
       "matchNotContains": "Neobsahuje",
       "matchIs": "Je",
@@ -1337,9 +1372,19 @@
       "range": "${from} až ${to}",
       "atLeast": "${value} a více",
       "atMost": "Až ${value}",
-      "dateLastDays": "Posledních ${count} dní",
+      "dateLastDays": {
+        "one": "Poslední ${n} den",
+        "few": "Poslední ${n} dny",
+        "many": "Poslední ${n} dny",
+        "other": "Posledních ${n} dní"
+      },
       "dateLastYear": "Poslední rok",
-      "dateOlderThanDays": "Starší než ${count} dní",
+      "dateOlderThanDays": {
+        "one": "Starší než ${n} den",
+        "few": "Starší než ${n} dny",
+        "many": "Starší než ${n} dny",
+        "other": "Starší než ${n} dní"
+      },
       "dateOlderThanYear": "Starší než rok"
     }
   },
@@ -1348,7 +1393,9 @@
     "openSourceLicenses": "Licence open source",
     "versionLabel": "Verze ${version}",
     "appDescription": "Moderní klient pro Plex, Jellyfin a Emby",
-    "viewLicensesDescription": "Zobrazit licence knihoven třetích stran"
+    "viewLicensesDescription": "Zobrazit licence knihoven třetích stran",
+    "privacyPolicy": "Zásady ochrany osobních údajů",
+    "secretsInFile": "Nebyla nalezena žádná klíčenka (Secret Service), proto jsou přihlášení uložena nešifrovaně v ${path}, kde je může přečíst jakýkoli program spuštěný pod vaším účtem"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Pro uživatele ${username} (${email}) nebyly nalezeny žádné servery",
@@ -1428,6 +1475,7 @@
     "removedFromWatchlist": "Odebráno ze seznamu k zhlédnutí",
     "watchlistUpdateFailed": "Seznam k zhlédnutí se nepodařilo aktualizovat",
     "watchlistNoMatch": "Tuto položku se nepodařilo přiřadit k seznamu k zhlédnutí",
+    "watchlistLookupFailed": "Seznamy k zhlédnutí se nepodařilo zkontrolovat. Zkontrolujte připojení a zkuste to znovu.",
     "notInLibrary": "Není ve vaší knihovně",
     "inTheseLibraries": "V těchto knihovnách",
     "checkingLibrary": "Kontrola vaší knihovny…",
@@ -1449,7 +1497,9 @@
       "rankRated": "${n}. nejlépe hodnocené",
       "rankTrending": "${n}. v trendech",
       "rankSeasonal": "${n}. v období ${season}",
-      "watchingNow": "Sleduje: ${n}",
+      "watchingNow": {
+        "other": "Sleduje: ${count}"
+      },
       "available": "Dostupné",
       "partiallyAvailable": "Částečně dostupné",
       "availableIn4k": "Dostupné ve 4K",
@@ -1462,31 +1512,59 @@
       "seasonsAvailable": "${available}/${total} sezón",
       "nextEpisodeIn": "Ep. ${episode} za ${duration}",
       "nextAiringIn": "Další za ${duration}",
-      "episodesShort": "${n} ep.",
+      "episodesShort": {
+        "other": "${n} ep."
+      },
       "minutesPerEpisode": "${n} min/ep.",
       "adult": "18+"
     },
     "stats": {
-      "listed": "V seznamech: ${n}",
-      "viewersDay": "Dnes zhlédlo: ${n}",
-      "viewersWeek": "Tento týden zhlédlo: ${n}",
-      "viewersMonth": "Tento měsíc zhlédlo: ${n}",
-      "viewersYear": "Letos zhlédlo: ${n}",
-      "viewersAllTime": "Diváků: ${n}",
-      "planning": "Plánuje zhlédnout: ${n}",
-      "favorited": "V oblíbených: ${n}",
+      "listed": {
+        "other": "V seznamech: ${count}"
+      },
+      "viewersDay": {
+        "other": "Dnes zhlédlo: ${count}"
+      },
+      "viewersWeek": {
+        "other": "Tento týden zhlédlo: ${count}"
+      },
+      "viewersMonth": {
+        "other": "Tento měsíc zhlédlo: ${count}"
+      },
+      "viewersYear": {
+        "other": "Letos zhlédlo: ${count}"
+      },
+      "viewersAllTime": {
+        "other": "Diváků: ${count}"
+      },
+      "planning": {
+        "other": "Plánuje zhlédnout: ${count}"
+      },
+      "favorited": {
+        "other": "V oblíbených: ${count}"
+      },
       "dropRate": "Přestalo sledovat: ${percent}",
       "comments": {
-        "one": "${n} komentář",
-        "few": "${n} komentáře",
-        "many": "${n} komentáře",
-        "other": "${n} komentářů"
+        "one": "${count} komentář",
+        "few": "${count} komentáře",
+        "many": "${count} komentáře",
+        "other": "${count} komentářů"
       },
-      "votes": "Hlasů: ${n}",
-      "watching": "Právě sleduje: ${n}",
-      "completed": "Dokončilo: ${n}",
-      "onHold": "Pozastaveno: ${n}",
-      "dropped": "Přestalo sledovat: ${n}"
+      "votes": {
+        "other": "Hlasů: ${count}"
+      },
+      "watching": {
+        "other": "Právě sleduje: ${count}"
+      },
+      "completed": {
+        "other": "Dokončilo: ${count}"
+      },
+      "onHold": {
+        "other": "Pozastaveno: ${count}"
+      },
+      "dropped": {
+        "other": "Přestalo sledovat: ${count}"
+      }
     },
     "season": {
       "winter": "Zima",
@@ -1570,16 +1648,18 @@
       },
       "recommendedBy": "Doporučuje: ${who}",
       "favoritedBy": "V oblíbených u: ${who}",
-      "unairedEpisodes": "Dosud nevysíláno: ${n}",
+      "unairedEpisodes": {
+        "other": "Dosud nevysíláno: ${n}"
+      },
       "recommendedByPercent": "Doporučuje ${percent} diváků",
       "relatedTitles": "Související tituly",
       "background": "Pozadí"
     },
     "totalResults": {
-      "one": "${n} výsledek",
-      "few": "${n} výsledky",
-      "many": "${n} výsledku",
-      "other": "${n} výsledků"
+      "one": "${count} výsledek",
+      "few": "${count} výsledky",
+      "many": "${count} výsledku",
+      "other": "${count} výsledků"
     }
   },
   "liveTv": {
@@ -1655,7 +1735,9 @@
     "recordingRuleDeleted": "Pravidlo nahrávání bylo smazáno",
     "processRecordingRules": "Znovu vyhodnotit pravidla",
     "recordingInProgress": "Právě se nahrává",
-    "recordingsCount": "Naplánováno: ${count}",
+    "recordingsCount": {
+      "other": "Naplánováno: ${n}"
+    },
     "editRule": "Upravit pravidlo",
     "editRuleAction": "Upravit",
     "recordingRuleUpdated": "Pravidlo nahrávání bylo aktualizováno",
@@ -1702,7 +1784,9 @@
     "removedFromCollection": "Odebráno z kolekce",
     "removeFromCollectionFailed": "Z kolekce se nepodařilo odebrat",
     "removeFromCollectionError": "Chyba při odebírání z kolekce: ${error}",
-    "searchCollections": "Hledat kolekce…"
+    "searchCollections": "Hledat kolekce…",
+    "adding": "Přidávání do kolekce…",
+    "creating": "Vytváření kolekce…"
   },
   "playlists": {
     "title": "Playlisty",
@@ -1714,8 +1798,12 @@
     "delete": "Smazat playlist",
     "removeItem": "Odebrat z playlistu",
     "smartPlaylist": "Chytrý playlist",
-    "itemCount": "Položek: ${count}",
-    "oneItem": "1 položka",
+    "itemCount": {
+      "one": "${n} položka",
+      "few": "${n} položky",
+      "many": "${n} položky",
+      "other": "${n} položek"
+    },
     "emptyPlaylist": "Tento playlist je prázdný",
     "deleteConfirm": "Smazat playlist?",
     "deleteMessage": "Opravdu chcete smazat „${name}“?",
@@ -1730,7 +1818,9 @@
     "errorLoading": "Playlisty se nepodařilo načíst",
     "errorAdding": "Do playlistu se nepodařilo přidat",
     "errorReordering": "Položku playlistu se nepodařilo přeřadit",
-    "errorRemoving": "Z playlistu se nepodařilo odebrat"
+    "errorRemoving": "Z playlistu se nepodařilo odebrat",
+    "adding": "Přidávání do playlistu…",
+    "creating": "Vytváření playlistu…"
   },
   "music": {
     "goToAlbum": "Přejít na album",
@@ -1754,7 +1844,9 @@
     "noLyrics": "Text písně není k dispozici",
     "sleepTimer": "Časovač vypnutí",
     "sleepTimerEndOfTrack": "Konec skladby",
-    "sleepTimerMinutes": "${n} min",
+    "sleepTimerMinutes": {
+      "other": "${n} min"
+    },
     "stopPlayback": "Zastavit přehrávání",
     "previousTrack": "Předchozí skladba",
     "nextTrack": "Další skladba",
@@ -1766,6 +1858,7 @@
     "instantMixFailed": "Okamžitý mix se nepodařilo načíst",
     "instantMixEmpty": "Okamžitý mix neobsahoval žádné skladby",
     "noAudioUrl": "Pro skladbu ${track} není dostupná žádná adresa URL zvuku",
+    "trackFailed": "Tuto skladbu se nepodařilo přehrát",
     "discography": {
       "singlesAndEps": "Singly a EP",
       "live": "Živá alba",
@@ -1936,20 +2029,29 @@
     "tvShows": "Seriály",
     "movies": "Filmy",
     "music": "Hudba",
-    "tracksQueued": "Skladeb ve frontě ke stažení: ${count}",
+    "tracksQueued": {
+      "other": "Skladeb ve frontě ke stažení: ${n}"
+    },
     "noDownloads": "Zatím žádná stažení",
     "noDownloadsDescription": "Stažený obsah se zde zobrazí pro sledování offline",
     "downloadNow": "Stáhnout",
     "deleteDownload": "Smazat stažení",
     "retryDownload": "Zkusit stažení znovu",
     "downloadQueued": "Stažení bylo zařazeno do fronty",
+    "alreadyQueueing": "Již se přidává do stažených",
     "downloadResumed": "Stahování bylo obnoveno",
     "serverErrorBitrate": "Chyba serveru: soubor může překračovat limit datového toku pro vzdálený přístup",
     "storageFull": "Stahování bylo zastaveno na ochranu dostupného úložiště. Uvolněte místo nebo zvolte jiné umístění stahování a zkuste to znovu.",
     "storageUnavailable": "Stahování bylo zastaveno, protože se nepodařilo zkontrolovat dostupné úložiště. Zkontrolujte umístění stahování a zkuste to znovu.",
-    "episodesQueued": "Epizod ve frontě ke stažení: ${count}",
-    "moviesQueued": "Filmů ve frontě ke stažení: ${count}",
-    "itemsQueued": "Položek ve frontě ke stažení: ${count}",
+    "episodesQueued": {
+      "other": "Epizod ve frontě ke stažení: ${n}"
+    },
+    "moviesQueued": {
+      "other": "Filmů ve frontě ke stažení: ${n}"
+    },
+    "itemsQueued": {
+      "other": "Položek ve frontě ke stažení: ${n}"
+    },
     "downloadDeleted": "Stažení bylo smazáno",
     "deleteConfirm": "Smazat „${title}“ z tohoto zařízení?",
     "deleteCollectionDownloads": "Smazat stažené položky",
@@ -1975,6 +2077,12 @@
     "resumeAll": "Obnovit vše",
     "retryAll": "Zkusit vše znovu",
     "retryFailed": "Zkusit neúspěšná stažení znovu",
+    "serverUnreachableCount": {
+      "one": "${n} stažení nezačalo: jeho server je nedostupný",
+      "few": "${n} stažení nezačala: jejich servery jsou nedostupné",
+      "many": "${n} stažení nezačala: jejich servery jsou nedostupné",
+      "other": "${n} stažení nezačalo: jejich servery jsou nedostupné"
+    },
     "deleteAll": "Smazat vše",
     "selectVersion": "Vybrat verzi",
     "allEpisodes": "Všechny epizody",
@@ -1986,20 +2094,32 @@
     "invalidEpisodeCount": "Zadejte platný počet epizod.",
     "keepSynced": "Udržovat synchronizované",
     "downloadOnce": "Stáhnout jednou",
-    "keepNUnwatched": "Ponechat nezhlédnutých: ${count}",
+    "keepNUnwatched": {
+      "other": "Ponechat nezhlédnutých: ${n}"
+    },
     "editSyncRule": "Upravit pravidlo synchronizace",
     "removeSyncRule": "Odebrat pravidlo synchronizace",
     "removeSyncRuleConfirm": "Přestat synchronizovat „${title}“? Stažené epizody zůstanou zachovány.",
     "removeListSyncRuleConfirm": "Přestat synchronizovat „${title}“?",
     "deleteSyncRuleDownloads": "Smazat také související stažené položky",
     "deleteSyncRuleDownloadsDescription": "Stažené položky používané jiným pravidlem synchronizace nebo profilem zůstanou zachovány.",
-    "syncRuleCreated": "Pravidlo synchronizace bylo vytvořeno — zachová se nezhlédnutých epizod: ${count}",
+    "syncRuleCreated": {
+      "other": "Pravidlo synchronizace bylo vytvořeno — zachová se nezhlédnutých epizod: ${n}"
+    },
     "syncRuleUpdated": "Pravidlo synchronizace bylo aktualizováno",
     "syncRuleRemoved": "Pravidlo synchronizace bylo odebráno",
     "syncRuleAndDownloadsRemoved": "Pravidlo synchronizace a související stažené položky byly odebrány",
     "syncRuleCleanupBusy": "Pravidla synchronizace se právě aktualizují. Zkuste to za chvíli znovu.",
     "syncRuleCleanupUnavailable": "Související stažené položky se nepodařilo bezpečně určit. Znovu připojte server a zkuste to znovu, nebo odeberte pravidlo bez mazání stažených položek.",
-    "syncedNewEpisodes": "Synchronizováno nových epizod: ${count} (${title})",
+    "syncedNewEpisodes": {
+      "other": "Synchronizováno nových epizod: ${n} (${title})"
+    },
+    "syncedNewEpisodesShows": {
+      "one": "Synchronizovány nové epizody pro ${n} seriál",
+      "few": "Synchronizovány nové epizody pro ${n} seriály",
+      "many": "Synchronizovány nové epizody pro ${n} seriály",
+      "other": "Synchronizovány nové epizody pro ${n} seriálů"
+    },
     "activeSyncRules": "Pravidla synchronizace",
     "noSyncRules": "Žádná pravidla synchronizace",
     "manageSyncRule": "Spravovat synchronizaci",
@@ -2015,6 +2135,25 @@
     "syncRuleNotAvailableForProfile": "Pro aktuální profil není dostupné",
     "syncRuleUnknownServer": "Neznámý server",
     "syncRuleListCreated": "Pravidlo synchronizace bylo vytvořeno",
+    "syncRuleFailed": "Poslední synchronizace se nezdařila: ${reason}",
+    "unsyncedWatchChanges": {
+      "one": "${n} změna stavu zhlédnutí nedorazila na server",
+      "few": "${n} změny stavu zhlédnutí nedorazily na server",
+      "many": "${n} změny stavu zhlédnutí nedorazily na server",
+      "other": "${n} změn stavu zhlédnutí nedorazilo na server"
+    },
+    "unsyncedWatchChangesDescription": {
+      "one": "Server ji několikrát odmítl. Zkuste to znovu, nebo ji zahoďte a ponechte stav zhlédnutí ze serveru.",
+      "few": "Server je několikrát odmítl. Zkuste to znovu, nebo je zahoďte a ponechte stav zhlédnutí ze serveru.",
+      "many": "Server je několikrát odmítl. Zkuste to znovu, nebo je zahoďte a ponechte stav zhlédnutí ze serveru.",
+      "other": "Server je několikrát odmítl. Zkuste to znovu, nebo je zahoďte a ponechte stav zhlédnutí ze serveru."
+    },
+    "discardUnsyncedWatchChanges": "Zahodit",
+    "discardUnsyncedWatchChangesTitle": "Zahodit změny stavu zhlédnutí?",
+    "discardUnsyncedWatchChangesConfirm": "To, co jste zde označili nebo zhlédli, se na server nedostane a tyto položky budou opět zobrazovat stav zhlédnutí ze serveru.",
+    "unsyncedWatchChangesSynced": "Změny stavu zhlédnutí byly synchronizovány",
+    "unsyncedWatchChangesFailed": "Změny stavu zhlédnutí se nepodařilo synchronizovat: ${reason}",
+    "unsyncedWatchChangesDiscarded": "Změny stavu zhlédnutí byly zahozeny",
     "backgroundWarning": {
       "bannerBlocked": "Stahování se zastaví, jakmile opustíte aplikaci",
       "bannerDegraded": "Stahování na pozadí může být omezeno",
@@ -2114,6 +2253,7 @@
     "errors": {
       "receiverUnreachable": "Nepodařilo se spojit se zařízením ${name}.",
       "pairingRefused": "Zařízení ${name} odesílání nepovolilo.",
+      "incompatible": "Zařízení ${name} má jinou verzi Plezy. Pro odesílání aktualizujte Plezy na obou zařízeních.",
       "serverUnreachable": "Zařízení ${name} se nepodařilo spojit se serverem.",
       "playbackFailed": "Zařízení ${name} to nemohlo přehrát.",
       "ended": "Přehrávání na zařízení ${name} skončilo."
@@ -2209,9 +2349,16 @@
     "newestFirst": "Od nejnovějších",
     "keep": "Ponechat",
     "allEpisodes": "Všechny epizody",
-    "latestEpisodes": "Nejnovějších epizod: ${count}",
+    "latestEpisodes": {
+      "other": "Nejnovějších epizod: ${n}"
+    },
     "latestEpisode": "Nejnovější epizoda",
-    "episodesAddedPastDays": "Epizody přidané za posledních ${count} dní",
+    "episodesAddedPastDays": {
+      "one": "Epizody přidané za poslední ${n} den",
+      "few": "Epizody přidané za poslední ${n} dny",
+      "many": "Epizody přidané za poslední ${n} dny",
+      "other": "Epizody přidané za posledních ${n} dní"
+    },
     "deleteAfterPlaying": "Mazat epizody po přehrání",
     "never": "Nikdy",
     "afterADay": "Po jednom dni",
@@ -2261,7 +2408,8 @@
   "serverTasks": {
     "title": "Úlohy serveru",
     "failedToLoad": "Úlohy se nepodařilo načíst",
-    "noTasks": "Neběží žádné úlohy"
+    "noTasks": "Neběží žádné úlohy",
+    "cancelFailed": "Úlohu se nepodařilo zrušit"
   },
   "trakt": {
     "title": "Trakt",
@@ -2367,8 +2515,12 @@
       "title": "Filtr knihoven",
       "subtitleAllSyncing": "Synchronizují se všechny knihovny",
       "subtitleNoneSyncing": "Nic se nesynchronizuje",
-      "subtitleBlocked": "Blokováno: ${count}",
-      "subtitleAllowed": "Povoleno: ${count}",
+      "subtitleBlocked": {
+        "other": "Blokováno: ${n}"
+      },
+      "subtitleAllowed": {
+        "other": "Povoleno: ${n}"
+      },
       "mode": "Režim filtru",
       "modeBlacklist": "Seznam blokovaných",
       "modeWhitelist": "Seznam povolených",
@@ -2418,6 +2570,7 @@
     "responseNotJson": "Odpověď serveru nebyla platný JSON",
     "responseMissingIdentity": "V odpovědi chybí ID nebo název serveru — je to server ${product}?",
     "probeFailed": "Server se nepodařilo kontaktovat: ${error}",
+    "serverTooOld": "${product} ${version} je příliš starý. Plezy vyžaduje ${product} ${minimum} nebo novější.",
     "enterAtLeastOneUrl": "Zadejte alespoň jednu adresu serveru ${product}",
     "noReachableServer": "Server ${product} neodpověděl. Zkontrolujte adresu a port a zda server běží.",
     "alreadyAdded": "Přidáno",
@@ -2450,6 +2603,7 @@
   "player": {
     "nowPlaying": "Právě se přehrává",
     "buffering": "Ukládání do vyrovnávací paměti…",
+    "connectionLost": "Spojení se serverem bylo ztraceno. Opakování pokusu…",
     "position": "${position} / ${duration}",
     "timeline": "Pozice přehrávání",
     "play": "Přehrát",
@@ -2719,10 +2873,13 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": ", "
+    "listSeparator": ", ",
+    "labelValue": "${label}: ${value}"
   },
   "session": {
     "episode": "S${season}E${episode}",
+    "season": "S${season}",
+    "episodeOnly": "E${episode}",
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {

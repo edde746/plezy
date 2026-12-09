@@ -6,6 +6,7 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.isWellFormedItemId
 import com.edde746.plezy.profiles.PlexHomeProfile
 import com.edde746.plezy.profiles.Profile
 
@@ -137,8 +138,9 @@ sealed interface DeepLink {
             val server = param("server")
             val id = param("id")
             if (server != null || id != null) {
-                // Item ids are per server, so an id means nothing without its server.
-                if (server == null || id == null) return null
+                // Item ids are per server, so an id means nothing without its server. Its shape is checked here, as it
+                // goes into the server's request paths.
+                if (server == null || id == null || !isWellFormedItemId(id)) return null
                 return PlayTarget.Item(ServerId(server), id)
             }
             val kind = when (param("type")?.lowercase()) {
@@ -237,7 +239,7 @@ object ShelfContentId {
 
     /**
      * [contentId]'s server and item, split at the first `_` after the prefix: the item id is the rest and may hold
-     * `_`. Null without the prefix, a server or an item id.
+     * `_`. Null without the prefix or a server, or when the item id isn't [isWellFormedItemId].
      */
     fun parse(contentId: String): Pair<ServerId, String>? {
         if (!contentId.startsWith(PREFIX)) return null
@@ -245,7 +247,7 @@ object ShelfContentId {
         val split = rest.indexOf('_')
         if (split < 0) return null
         val serverId = ServerId.tryParse(rest.substring(0, split)) ?: return null
-        val itemId = rest.substring(split + 1).takeIf { it.isNotEmpty() } ?: return null
+        val itemId = rest.substring(split + 1).takeIf(::isWellFormedItemId) ?: return null
         return serverId to itemId
     }
 }

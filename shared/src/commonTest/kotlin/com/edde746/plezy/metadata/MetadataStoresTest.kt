@@ -299,6 +299,19 @@ class TagEditStoreTest {
     }
 
     @Test
+    fun `the chips come with the end of loading`() = runTest {
+        val suggestions = CompletableDeferred<List<String>>()
+        val store = TagEditStore("Label", listOf("Kids"), { suggestions.await() }, storeScope())
+        advanceUntilIdle()
+        assertTrue(store.state.value.loading)
+        assertEquals(listOf("Kids"), store.tags)
+        suggestions.complete(listOf("horror", "drama"))
+        advanceUntilIdle()
+        assertFalse(store.state.value.loading)
+        assertEquals(listOf("horror", "drama"), store.state.value.suggestions)
+    }
+
+    @Test
     fun `suggestions cap at twelve`() = runTest {
         val store = TagEditStore("Label", emptyList(), { (1..20).map { "t$it" } }, storeScope())
         advanceUntilIdle()
@@ -462,8 +475,16 @@ class MetadataMenuEntriesTest {
         val metadata = editing(server, RecordingDeps(server.client))
         MetadataMenuEntries { metadata }.perform(target, place, "quick_tag")
         val store = assertNotNull(metadata.quickTag.value)
+        // The Label dialog is there at once, loading; Save does nothing until the labels are in.
+        val tags = store.state.value.tags
+        assertEquals("Label", tags.state.value.title)
+        assertTrue(tags.state.value.loading)
+        assertFalse(tags.add("early"))
+        store.save()
+        assertFalse(store.state.value.done)
         advanceUntilIdle()
-        assertNotNull(store.state.value.tags)
+        assertFalse(tags.state.value.loading)
+        assertEquals(listOf("kids", "Action, Adventure"), tags.tags)
         store.cancel()
         assertTrue(store.state.value.done)
         assertTrue(server.puts.isEmpty())

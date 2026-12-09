@@ -14,7 +14,9 @@ import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.settings.AppLocale
 import com.edde746.plezy.settings.AppSettings
+import com.edde746.plezy.settings.ProfileSettings
 import com.edde746.plezy.strings.InterfaceLocale
+import com.edde746.plezy.strings.SystemLanguageSetting
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
@@ -94,12 +96,12 @@ class RootSessionTest {
         runCurrent()
 
         assertIs<RootScreen.Main>(root.screen.value)
-        assertEquals("de", InterfaceLocale.tag.value)
+        assertEquals("de-US", InterfaceLocale.tag.value, "German under the system's region")
         assertEquals("Abspielen", T.common.play)
 
         data.deviceSettings.set(AppSettings.appLocale, AppLocale.ZH_HANT.storedName)
         runCurrent()
-        assertEquals("zh-Hant", InterfaceLocale.tag.value)
+        assertEquals("zh-Hant-US", InterfaceLocale.tag.value)
         // Reset: the device's languages again.
         data.deviceSettings.reset(AppSettings.appLocale)
         runCurrent()
@@ -115,8 +117,38 @@ class RootSessionTest {
         val root = RootSession(testGraph(data), FakeAppPlatform(), Startup(backgroundScope, Duration.ZERO))
         runCurrent()
 
-        assertEquals("en", InterfaceLocale.tag.value)
+        assertEquals("en-FR", InterfaceLocale.tag.value)
         assertEquals("Play", T.common.play)
+        root.close()
+    }
+
+    /**
+     * Where the system keeps the app's language (Android 13+): one set there while the app was closed wins over the stored
+     * one; one set there while it runs, System default too, is stored; a pick in the app is written there.
+     */
+    @Test
+    fun aLanguageSetInTheSystemsSettingsWinsAndAPickInTheAppIsWrittenThere() = runTest {
+        InterfaceLocale.setSystemLanguages(listOf("en-US"))
+        val setting = object : SystemLanguageSetting {
+            override var tag: String? = "fr"
+        }
+        InterfaceLocale.systemSetting = setting
+        val data = testData()
+        data.deviceSettings.set(AppSettings.appLocale, AppLocale.DE.storedName)
+        val root = RootSession(testGraph(data), FakeAppPlatform(), Startup(backgroundScope, Duration.ZERO))
+        runCurrent()
+        assertEquals("fr-US", InterfaceLocale.tag.value)
+
+        setting.tag = null
+        InterfaceLocale.followSystemSetting()
+        runCurrent()
+        assertEquals("en-US", InterfaceLocale.tag.value)
+        assertNull(data.deviceSettings.value(AppSettings.appLocale), "System default in the system's settings clears the stored language")
+
+        data.deviceSettings.set(AppSettings.appLocale, AppLocale.JA.storedName)
+        runCurrent()
+        assertEquals("ja", setting.tag)
+        assertEquals("ja-US", InterfaceLocale.tag.value)
         root.close()
     }
 
@@ -136,6 +168,24 @@ class RootSessionTest {
 
         answering.complete(Unit)
         main.app.profiles.bindState.first { !it.binding }
+        root.close()
+    }
+
+    @Test
+    fun withANetworkAFirstStartKeepsTheSplashUntilTheServersAnswerForLiveTv() = runTest {
+        val answering = CompletableDeferred<Unit>()
+        val server = JellyfinTestServer(handler = {
+            answering.await()
+            FakeResponse(503)
+        })
+        val root = RootSession(signedInGraph(server, liveTvKept = false), FakeAppPlatform(), Startup(backgroundScope, Duration.ZERO))
+        runCurrent()
+        assertEquals(RootScreen.Starting, root.screen.value)
+
+        // The server can't be reached: no Live TV shows, and the app starts.
+        answering.complete(Unit)
+        val main = assertIs<RootScreen.Main>(root.screen.first { it is RootScreen.Main })
+        assertEquals(BootRoute.MAIN, main.entry)
         root.close()
     }
 
@@ -163,9 +213,9 @@ class RootSessionTest {
                 when {
                     request.path == "/Users/user-1" || request.path == "/Users/Me" ->
                         FakeResponse(200, """{"Id":"user-1","Name":"edde","Policy":{"IsAdministrator":false}}""")
-                    request.path == "/Users/user-1/Views" ->
+                    request.path == "/UserViews" ->
                         FakeResponse(200, """{"Items":[{"Id":"lib-movies","Name":"Movies","CollectionType":"movies","Type":"CollectionFolder"}]}""")
-                    request.path == "/Users/user-1/Items/movie-1" -> FakeResponse(200, """{"Id":"movie-1","Type":"Movie","Name":"Heat","MediaSources":$SOURCES}""")
+                    request.path == "/Items/movie-1" -> FakeResponse(200, """{"Id":"movie-1","Type":"Movie","Name":"Heat","MediaSources":$SOURCES}""")
                     request.path == "/Items/movie-1/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
                     else -> FakeResponse(404)
                 }
@@ -185,8 +235,11 @@ class RootSessionTest {
         }
     }
 
-    /** A graph whose active profile is bound to one Jellyfin user of [server]. */
-    private suspend fun TestScope.signedInGraph(server: JellyfinTestServer): AppGraph {
+    /**
+     * A graph whose active profile is bound to one Jellyfin user of [server]; with [liveTvKept], its servers' Live TV
+     * answer from an earlier start is kept.
+     */
+    private suspend fun TestScope.signedInGraph(server: JellyfinTestServer, liveTvKept: Boolean = true): AppGraph {
         val data = testData()
         val secrets = MemorySecretStore()
         val connection = server.connection()
@@ -197,11 +250,13 @@ class RootSessionTest {
             makeDefault = true,
         )
         ProfileIdentity(data).setActiveProfileId("profile-1")
+        if (liveTvKept) data.profileSettings.set("profile-1", ProfileSettings.liveTvOffered, false)
         return testGraph(data, http = server.http, secrets = secrets)
     }
 
     @AfterTest
     fun resetLanguage() {
+        InterfaceLocale.systemSetting = null
         InterfaceLocale.setChosen(null)
         InterfaceLocale.setSystemLanguages(listOf("en"))
     }

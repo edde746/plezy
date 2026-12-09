@@ -22,8 +22,8 @@ import com.edde746.plezy.servers.OfflineWatchRevision
 class OfflineWatchRepository internal constructor(private val db: Db) : OfflineWatchQueue {
     /**
      * Queues playback progress of the item, merged into the progress action already queued for it in the same profile
-     * and client scope. [shouldMarkWatched]: the caller's decision that [viewOffsetMs] crossed the server's watched
-     * threshold ([com.edde746.plezy.model.isWatchedProgress]).
+     * and client scope. [shouldMarkWatched]: the caller's decision that the server counts [viewOffsetMs] as watched
+     * ([com.edde746.plezy.model.WatchedRule]).
      *
      * A merge keeps the row and moves its revision past the previous one even within one clock millisecond; its retry
      * history goes, being the failed revision's.

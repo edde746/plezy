@@ -15,7 +15,7 @@ import kotlin.time.Instant
 /** Where an endpoint sits for failover purposes. */
 enum class PlexNetworkClass { LOCAL, REMOTE, RELAY, UNKNOWN }
 
-/** One way to reach a server, as plex.tv's resources publish it (or its synthetic LAN cleartext twin). */
+/** One way to reach a server, as plex.tv's resources publish it. */
 data class PlexConnection(
     val protocol: String,
     val address: String,
@@ -100,9 +100,16 @@ data class PlexConnectionCandidate(
     val url: String,
     val isPlexDirectUri: Boolean,
     val isHttps: Boolean,
-)
+) {
+    /** The cleartext twin of an https LAN connection: tried only once that connection failed. */
+    val isInsecureFallback: Boolean get() = !isHttps && connection.protocol == "https"
+}
 
-/** A Plex Media Server as plex.tv's resources list it. [connections] holds the expanded list (LAN cleartext twins). */
+/**
+ * A Plex Media Server as plex.tv's resources list it. [connections] holds the published connections. [httpsRequired]
+ * is the server's Secure connections: Required; [publicAddressMatches] says plex.tv saw this device behind the server's
+ * public address when it listed the servers (on the server's network then). Both read as the cautious side when absent.
+ */
 data class PlexServer(
     override val name: String,
     val clientIdentifier: String,
@@ -112,10 +119,21 @@ data class PlexServer(
     val product: String? = null,
     val platform: String? = null,
     val lastSeenAt: Instant? = null,
+    val httpsRequired: Boolean = true,
+    val publicAddressMatches: Boolean = false,
 ) : PlexServerEntry {
     override val serverId: ServerId get() = ServerId(clientIdentifier)
 
     override val publishesLocalDirectConnection: Boolean get() = connections.any { it.local && !it.relay }
+
+    /**
+     * A LAN https connection gains a cleartext twin, as Plex's own apps fall back on the server's network: only when the
+     * server accepts cleartext and plex.tv put this device on the server's network.
+     */
+    private val allowsInsecureFallback: Boolean get() = !httpsRequired && publicAddressMatches
+
+    /** A shared server's LAN addresses are its owner's network: anywhere else they reach whatever sits at them. */
+    private val reachesLocalConnections: Boolean get() = owned || publicAddressMatches
 
     /**
      * [plexNetworkClass] for the manager, which only tells remote and relay endpoints apart from the rest: an
@@ -136,13 +154,17 @@ data class PlexServer(
         put("product", product)
         put("platform", platform)
         put("lastSeenAt", lastSeenAt?.toString())
+        put("httpsRequired", httpsRequired)
+        put("publicAddressMatches", publicAddressMatches)
     }
 
     /**
      * The URL candidates in failover order: buckets https local, https remote, https relay, http local, http remote,
      * http relay, IPv4 before IPv6 inside each; unreachable addresses (`::`, link-local) skipped; URLs deduplicated.
-     * With [restrictTo] remote or relay, LAN candidates are dropped when anything else remains (an off-LAN session
-     * can't reach them).
+     * A LAN https connection's cleartext twin ([PlexConnectionCandidate.isInsecureFallback]) is in the http local
+     * bucket where [allowsInsecureFallback]; local connections are left out unless [reachesLocalConnections]. With
+     * [restrictTo] remote or relay, LAN candidates are dropped when anything else remains (an off-LAN session can't
+     * reach them).
      */
     fun prioritizedCandidates(
         excludeUrls: Set<String> = emptySet(),
@@ -160,9 +182,9 @@ data class PlexServer(
             buckets[bucket(c, https)] += PlexConnectionCandidate(c, url, plexDirect, https)
         }
         for (c in connections) {
-            if (isUnreachableAddress(c.address)) continue
+            if (isUnreachableAddress(c.address) || (c.local && !reachesLocalConnections)) continue
             add(c, c.uri, isPlexDirectUri(c.uri), c.protocol == "https")
-            if (allowsHttpFallback(c)) add(c, httpFallbackUrl(c), plexDirect = false, https = false)
+            if (allowsInsecureFallback && allowsHttpFallback(c)) add(c, httpFallbackUrl(c), plexDirect = false, https = false)
         }
         val all = buckets.flatMap { b -> b.filter { !it.connection.isIPv6 } + b.filter { it.connection.isIPv6 } }
         if (restrictTo == PlexNetworkClass.REMOTE || restrictTo == PlexNetworkClass.RELAY) {
@@ -197,14 +219,16 @@ data class PlexServer(
     fun plexNetworkClass(url: String): PlexNetworkClass =
         candidateForUrl(url)?.connection?.networkClass ?: classifyCustomUrl(url)
 
-    /** The candidate [url] names: a published URI or a LAN cleartext twin. A stale cleartext URL maps to none. */
+    /** The candidate [url] names: a published URI or an allowed LAN cleartext twin. A stale cleartext URL maps to none. */
     fun candidateForUrl(url: String): PlexConnectionCandidate? {
         for (c in connections) {
             if (c.uri == url) {
                 val host = SimpleUri.parse(url)?.host?.lowercase().orEmpty()
                 return PlexConnectionCandidate(c, url, "plex.direct" in host, url.startsWith("https://"))
             }
-            if (allowsHttpFallback(c) && httpFallbackUrl(c) == url) return PlexConnectionCandidate(c, url, false, false)
+            if (allowsInsecureFallback && allowsHttpFallback(c) && httpFallbackUrl(c) == url) {
+                return PlexConnectionCandidate(c, url, isPlexDirectUri = false, isHttps = false)
+            }
         }
         return null
     }
@@ -226,9 +250,9 @@ data class PlexServer(
     companion object {
         /**
          * Parses a resources (or persisted) server: non-empty `name`, `clientIdentifier`, `accessToken` and
-         * `connections` are required ([IllegalArgumentException] otherwise); invalid connections are skipped; LAN
-         * https connections gain their cleartext twin, and twins older builds persisted for non-LAN endpoints are
-         * dropped; equal endpoints are kept once, so persisting and re-parsing is idempotent.
+         * `connections` are required ([IllegalArgumentException] otherwise); invalid connections are skipped, and so
+         * are the cleartext twins older builds persisted; equal endpoints are kept once, so persisting and re-parsing
+         * is idempotent. `httpsRequired` absent reads as required, `publicAddressMatches` absent as not matching.
          */
         fun fromJson(json: JsonObject): PlexServer {
             val name = json["name"].stringOrNull()
@@ -243,20 +267,11 @@ data class PlexServer(
             val parsed = rawConnections.mapNotNull { element ->
                 (element as? JsonObject)?.let { runCatching { PlexConnection.fromJson(it) }.getOrNull() }
             }
-            // plex.tv never publishes an http twin of an https endpoint, so an exact twin of a non-LAN sibling is a
-            // synthetic fallback an older build persisted: it would send the token in cleartext across the internet.
-            val stale = parsed.filter { it.protocol == "https" && !isLanConnection(it) }
-                .mapTo(HashSet()) { it.toHttpFallback().endpointIdentity }
+            // plex.tv never publishes an http twin of an https endpoint, so an exact twin of a sibling is a synthetic
+            // fallback an older build persisted: twins are derived where the network allows ([prioritizedCandidates]).
+            val stale = parsed.filter { it.protocol == "https" }.mapTo(HashSet()) { it.toHttpFallback().endpointIdentity }
             val seen = HashSet<String>()
-            val connections = mutableListOf<PlexConnection>()
-            fun add(c: PlexConnection) {
-                if (seen.add(c.endpointIdentity)) connections += c
-            }
-            for (c in parsed) {
-                if (c.endpointIdentity in stale) continue
-                add(c)
-                if (allowsHttpFallback(c)) add(c.toHttpFallback())
-            }
+            val connections = parsed.filter { it.endpointIdentity !in stale && seen.add(it.endpointIdentity) }
             require(connections.isNotEmpty()) { "Server has no valid connections" }
 
             return PlexServer(
@@ -268,6 +283,8 @@ data class PlexServer(
                 product = optionalScalarString(json["product"]),
                 platform = optionalScalarString(json["platform"]),
                 lastSeenAt = json["lastSeenAt"].scalarString()?.let { runCatching { Instant.parse(it) }.getOrNull() },
+                httpsRequired = json["httpsRequired"].flexBoolOrNull() ?: true,
+                publicAddressMatches = json["publicAddressMatches"].flexBool(),
             )
         }
 
@@ -282,9 +299,9 @@ data class PlexServer(
             c.local && !c.relay && isLocalOrPrivateHost(normalizedHost(c.address))
 
         /**
-         * Every request carries `X-Plex-Token`, so a cleartext twin exists only where the path stays on the LAN: an
-         * https, local, non-relay connection on a private address, reachable as a plex.direct name, an IP literal or
-         * a native hostname on :32400.
+         * Every request carries `X-Plex-Token`, so a cleartext twin can exist only where the path stays on the LAN:
+         * an https, local, non-relay connection on a private address, reachable as a plex.direct name, an IP literal
+         * or a native hostname on :32400.
          */
         internal fun allowsHttpFallback(c: PlexConnection): Boolean {
             if (c.protocol != "https" || !isLanConnection(c)) return false

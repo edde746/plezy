@@ -25,14 +25,17 @@ import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.presentation.detail.mediaSizeLabel
 import com.edde746.plezy.presentation.player.PlayerStates
 import com.edde746.plezy.strings.T
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -64,7 +67,7 @@ class DownloadActionsTest {
     }
 
     private suspend fun TestScope.listDownload(actions: DownloadActions, filter: String, sync: String): DownloadResult? {
-        val result = async { actions.showListDownloadOptionsAndQueue(collection, SyncRuleTarget.COLLECTION, emptyList(), FakeMediaBackend("srv")) }
+        val result = async { actions.showListDownloadOptionsAndQueue(collection, SyncRuleTarget.COLLECTION, FakeMediaBackend("srv")) { emptyList() } }
         pick(filter)
         pick(sync)
         return result.await()
@@ -98,24 +101,36 @@ class DownloadActionsTest {
     }
 
     @Test
-    fun aCollectionsMenuDownloadFetchesItsItemsAndAsksHowToKeepThem() = runTest {
+    fun aCollectionsMenuDownloadAsksHowToKeepItThenFetchesItsItemsWhileItQueues() = runTest {
         val actions = actions()
         val c = harness!!.controller
         val detail = DetailDownload(c, actions, dialogs, warning!!, SmartDeletion(c))
         assertEquals(listOf(DownloadMenuEntry.DOWNLOAD_COLLECTION), listDownloadMenuEntries(c, collection, playlist = false))
-        var fetched = 0
+        var answered = 0
+        var answeredAtFetch: Int? = null
+        val server = CompletableDeferred<List<MediaItem>>()
 
         val feedback = async {
             detail.perform(collection, DownloadMenuEntry.DOWNLOAD_COLLECTION, FakeMediaBackend("srv")) {
-                fetched++
-                emptyList()
+                answeredAtFetch = answered
+                if (answered < 2) emptyList() else server.await()
             }
         }
         pick(T.downloads.allEpisodes)
+        answered++
         pick(T.downloads.keepSynced)
+        answered++
+        runCurrent()
+
+        assertEquals(2, answeredAtFetch, "the questions open at the press, the items are fetched after them")
+        assertTrue(c.isQueueing(collection.globalKey), "the list is queueing while its items are fetched")
+        // A second download of the list meanwhile asks nothing and says why.
+        val second = detail.perform(collection, DownloadMenuEntry.DOWNLOAD_COLLECTION, FakeMediaBackend("srv")) { emptyList() }
+        assertEquals(T.downloads.alreadyQueueing, second?.message)
+        server.complete(emptyList())
         feedback.await()
 
-        assertEquals(1, fetched)
+        assertFalse(c.isQueueing(collection.globalKey))
         assertEquals(SyncRuleTarget.COLLECTION, c.getSyncRule(c.syncRuleKeyFor(srv, "c1"))!!.target)
         assertEquals(listOf(DownloadMenuEntry.MANAGE_SYNC, DownloadMenuEntry.REMOVE_SYNC), listDownloadMenuEntries(c, collection, playlist = false))
     }
@@ -245,7 +260,7 @@ class DownloadActionsTest {
             override suspend fun fetchCollectionMemberships(itemIds: Set<String>) = emptyList<CollectionMembership>()
         }
 
-        val result = async { actions.showListDownloadOptionsAndQueue(playlist, SyncRuleTarget.PLAYLIST, listOf(track, movie, sequel), backend) }
+        val result = async { actions.showListDownloadOptionsAndQueue(playlist, SyncRuleTarget.PLAYLIST, backend) { listOf(track, movie, sequel) } }
         pick(T.downloads.allEpisodes)
         pick(T.downloads.keepSynced)
         val versionPick = dialogs.dialog.first { it is DownloadDialog.Options && it.title == T.downloads.selectVersion } as DownloadDialog.Options

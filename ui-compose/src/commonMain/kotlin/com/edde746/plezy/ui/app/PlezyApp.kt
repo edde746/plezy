@@ -269,9 +269,10 @@ internal fun scaledDensity(density: Density, scale: Double): Density =
  * The running app. While the sign-in or the required profile picker holds the shown stack ([accountGate]) it is that
  * alone, the account shell ([AccountShell]), outside the navigation chrome and without a cross-fade. Otherwise the
  * navigation frame over the shell's destinations ([AppSession.shell]) with the running profile's avatar at the foot of
- * the rail and the TV column ([ProfileButton]), and the shown destination's back stack of [app] in the navigation
- * container, each screen drawn by its route ([RouteContent]); over the screen a line while the device is offline or a
- * server refuses the account ([OfflineLine], [AuthLine]).
+ * the rail and the TV column ([ProfileButton]) or at the end of a phone's bar, which carries the offline mark and
+ * offers Reconnect while the device is offline, and the shown destination's back stack of [app] in the navigation
+ * container, each screen drawn by its route ([RouteContent]); over the screen a line while a server refuses the
+ * account ([AuthLine]).
  *
  * Every screen but the player paints the theme background; the player stays transparent, so the platform's video
  * surface under the window content shows through. Back pops the stack; at a destination's root it goes through the
@@ -348,6 +349,8 @@ private fun ChromeContent(app: AppSession) {
         afterFirstFrame(app.graph, platform)
     }
     val menuAnchor = remember { MenuAnchor() }
+    // Every screen's saved state, held here, above the navigation display.
+    val screenStates = rememberScreenStates(navigator)
     // A card's title and season links open their detail through the navigator; artwork timers run only while visible.
     val openRoute = remember(navigator) { { route: Route -> navigator.navigate(route) } }
     val visible by app.graph.visible.collectAsState(true)
@@ -383,23 +386,21 @@ private fun ChromeContent(app: AppSession) {
                 }
             },
             atRoot = backStack.size == 1,
-            footer = { expanded, selected -> ProfileButton(app, shell.offline, expanded, selected) },
+            footer = { expanded, selected -> ProfileButton(app, expanded, selected) },
             barProfile = BarProfile(
                 name = profile?.name ?: T.profiles.sectionTitle,
                 avatar = { size ->
                     if (profile != null) ProfileAvatar(profile.name, profile.avatarUrl, size, locked = false) else Icon(PlezyIcons.AccountCircle, contentDescription = null, Modifier.size(size))
                 },
+                offline = shell.offline,
                 menu = { held, open, onDismiss -> ProfileMenu(app, open, onDismiss, held, app.shell::select) },
             ),
         ) {
-            val lined = screen != Route.Player && screen != Route.NowPlaying
-            val offlineLine = lined && shell.offline
-            val authLine = banner?.takeIf { lined && !shell.offline }
+            val authLine = banner?.takeIf { screen != Route.Player && screen != Route.NowPlaying && !shell.offline }
             Column(Modifier.fillMaxSize()) {
-                if (offlineLine) OfflineLine(reconnect.reconnecting, app.reconnect::reconnect, Modifier.padding(top = statusBarOverlap))
                 authLine?.let { AuthLine(it, app::signInAgain, Modifier.padding(top = statusBarOverlap)) }
-                // Under a line the screen starts below the status bar.
-                CompositionLocalProvider(LocalStatusBarOverlap provides if (offlineLine || authLine != null) null else LocalStatusBarOverlap.current) {
+                // Under the line the screen starts below the status bar.
+                CompositionLocalProvider(LocalStatusBarOverlap provides if (authLine != null) null else LocalStatusBarOverlap.current) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 // A pushed screen is drawn over the one under it, a popped one over the one it returns to. TV boxes animate
                 // that one layer (the pushed screen fades in, the popped one fades out); elsewhere the two cross-fade. The
@@ -413,7 +414,7 @@ private fun ChromeContent(app: AppSession) {
                     backStack = layout.screens,
                     modifier = Modifier.fillMaxSize(),
                     onBack = { navigator.back() },
-                    entryDecorators = listOf(rememberScreenStates(navigator)),
+                    entryDecorators = listOf(screenStates),
                     transitionSpec = {
                         when {
                             atOnce() -> EnterTransition.None togetherWith ExitTransition.None
@@ -480,6 +481,8 @@ private fun ChromeContent(app: AppSession) {
             TimedToast(message, "app.linkMessage", { app.links.dismissMessage(message) }, Modifier.align(Alignment.BottomCenter))
         }
         val notice by app.notice.collectAsState()
+        // The music screens' snackbars, a playback failure's among them, show as the app's notice over any screen.
+        LaunchedEffect(app) { app.musicScreens.messages.collect { app.notify(it.text, it.error) } }
         notice?.let { TimedToast(it.text, "app.notice", app::noticeShown, Modifier.align(Alignment.BottomCenter).padding(16.dp).padding(bottom = 72.dp), isError = it.isError) }
         MediaMenuHost(app.mediaActions.menu, menuAnchor, Modifier.fillMaxSize())
         // The rating sheet an item menu's Rate opened.

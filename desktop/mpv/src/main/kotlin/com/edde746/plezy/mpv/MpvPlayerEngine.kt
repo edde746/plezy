@@ -35,6 +35,7 @@ import com.edde746.plezy.playback.mpv.MpvAmbientLighting
 import com.edde746.plezy.playback.mpv.MpvLifecycle
 import com.edde746.plezy.playback.mpv.MpvLoad
 import com.edde746.plezy.playback.mpv.MpvLog
+import com.edde746.plezy.playback.mpv.MpvShaderList
 import com.edde746.plezy.playback.mpv.MpvState
 import com.edde746.plezy.playback.mpv.MpvStartup
 import com.edde746.plezy.playback.mpv.MpvUserConfig
@@ -50,6 +51,9 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration
 
+/** Every format mpv wraps for a receiver, by its `audio-spdif` names. */
+val PASSTHROUGH_CODECS = listOf("ac3", "eac3", "dts", "dts-hd", "truehd")
+
 /**
  * @param logFile mpv's debug log, redacted, for diagnostics and the remote harness ([MpvLogFile]); each engine starts
  *   it anew.
@@ -63,6 +67,11 @@ import kotlin.time.Duration
  *   off for a session that plays with no audio output at all (`ao=null`).
  * @param importedFonts the folder of the subtitle fonts the viewer imported, which mpv gets beside the app's own
  *   ([SubtitleFonts]); null for none.
+ * @param passthroughCodecs the formats an audio output takes undecoded, by `audio-spdif`'s names, for the output's
+ *   `audio-device` name ("auto": the system's default): what passthrough offers while it plays there. Asked on the
+ *   engine's thread as passthrough comes on and when the output changes. Every format mpv wraps for a receiver by
+ *   default ([PASSTHROUGH_CODECS]), for outputs that refuse a format at their open, where mpv then
+ *   decodes it (WASAPI, PulseAudio, ALSA).
  */
 data class MpvEngineOptions(
     val logFile: Path? = null,
@@ -71,6 +80,7 @@ data class MpvEngineOptions(
     val settings: DeviceSettings = DeviceSettings.DEFAULT,
     val audioRecovery: Boolean = true,
     val importedFonts: Path? = null,
+    val passthroughCodecs: (audioDevice: String) -> List<String> = { PASSTHROUGH_CODECS },
 )
 
 /**
@@ -128,7 +138,7 @@ class MpvPlayerEngine internal constructor(
      */
     private val startupSettings = linkedMapOf("volume" to num(MpvStartup.volume(options.settings)))
 
-    /** The user's mpv.conf ([MpvUserConfig]): set after the engine's own options; a line wins over its later writes. */
+    /** The user's mpv.conf ([MpvUserConfig]): mpv reads it after the engine's own options; it wins over the app's later writes. */
     private val userConfig = MpvUserConfig.of(options.settings.mpvConfigText, linuxPlane = host is WaylandVideoHost)
 
     /** The top of the volume ([MpvStartup.volumeMax], or a mpv.conf line's): mpv's `volume-max`, which [setVolume] stays within. */
@@ -155,13 +165,11 @@ class MpvPlayerEngine internal constructor(
     /**
      * The audio options, the Passthrough setting and the speed, applied in an order that never hands a bitstream to
      * the filter, a fold or another speed (mpv thread); recorded before the core exists and applied as it starts.
-     * Passthrough offers every format mpv wraps for a receiver ([PASSTHROUGH_CODECS]) and claims the device
-     * (`audio-exclusive`: WASAPI's exclusive mode, a PipeWire stream no other shares); a refused claim only warns.
+     * Passthrough offers what the output mpv plays to takes undecoded ([MpvEngineOptions.passthroughCodecs]).
      */
     private val audio = AudioStateReconciler(
         normalizationFilter = LOUDNESS_NORMALIZATION_FILTER,
-        exclusiveHint = true,
-        codecs = { PASSTHROUGH_CODECS.joinToString(",") },
+        codecs = { options.passthroughCodecs(audioDevice ?: core?.getString("audio-device") ?: "auto").joinToString(",") },
         warn = { message, e -> log.log(System.Logger.Level.WARNING, "mpv $message", e) },
     ) { name, value ->
         val rc = checkNotNull(core).setString(name, value)
@@ -175,8 +183,15 @@ class MpvPlayerEngine internal constructor(
     /** Ambient lighting on the core, once there is one ([setAmbientLighting]; mpv thread). */
     private val ambientLighting = MpvAmbientLighting(
         set = { name, value -> core?.setString(name, value)?.also { logIfFailed(name, it) }?.let { it >= 0 } ?: false },
-        command = { args -> core?.command(*args.toTypedArray())?.also { logIfFailed(args.joinToString(" "), it) }?.let { it >= 0 } ?: false },
+        command = ::coreCommand,
     )
+    /** [shaders] in `glsl-shaders` on the core, after mpv.conf's (mpv thread). */
+    private val shaderList = MpvShaderList(::coreCommand)
+
+    /** [args] as a command on the core; false when there is none or mpv refuses it (logged). */
+    private fun coreCommand(args: List<String>): Boolean =
+        core?.command(*args.toTypedArray())?.also { logIfFailed(args.joinToString(" "), it) }?.let { it >= 0 } ?: false
+
     /** Each file's lifecycle and the state mpv's properties make; its hold is the display switch's ([holdForDisplay]). */
     private val lifecycle = MpvLifecycle()
     /** While true, a change keeps the state for the next publish ([takePendingBehindEndFile]). */
@@ -347,17 +362,13 @@ class MpvPlayerEngine internal constructor(
     override fun setShaders(paths: List<String>) {
         post {
             shaders = paths
-            core?.let(::applyShaders)
+            if (core != null) applyShaders()
         }
     }
 
-    /**
-     * `glsl-shaders` as [shaders]: cleared, then each path appended, so no path needs the list's separator (`;` on
-     * Windows, `:` elsewhere) escaped, and ambient lighting's shader last (mpv thread).
-     */
-    private fun applyShaders(c: MpvCore) {
-        logIfFailed("glsl-shaders", c.command("change-list", "glsl-shaders", "clr", ""))
-        for (path in shaders) logIfFailed("glsl-shaders", c.command("change-list", "glsl-shaders", "append", path))
+    /** `glsl-shaders` with [shaders] ([MpvShaderList]) and ambient lighting's shader last (mpv thread). */
+    private fun applyShaders() {
+        shaderList.set(shaders)
         ambientLighting.afterShadersRebuilt()
     }
 
@@ -369,19 +380,21 @@ class MpvPlayerEngine internal constructor(
         post { reconcileAudio(audio.requestChannels(channels, downmix)) }
     }
 
+    /** The output's passthrough formats follow it ([MpvEngineOptions.passthroughCodecs]), set before mpv opens it. */
     override fun setAudioDevice(name: String) {
         post {
             audioDevice = name
-            core?.let { logIfFailed("audio-device", it.setString("audio-device", name)) }
+            val c = core ?: return@post
+            if (audio.requested.passthrough) reconcileAudio(audio.requestPassthrough(true))
+            logIfFailed("audio-device", c.setString("audio-device", name))
         }
     }
 
     /**
-     * The Passthrough setting (OutputPlan.audioPassthrough). Nothing tells the desktop which formats its output takes
-     * undecoded, so mpv offers every one it can wrap for a receiver ([PASSTHROUGH_CODECS]) and decodes the audio when
-     * the output doesn't open with the bitstream. In effect only while the audio is neither normalized, mixed down to
-     * stereo nor played at another speed than 1 ([AudioState.passesThrough]). Whether the playing audio goes out
-     * undecoded is [EngineState.audioPassthrough].
+     * The Passthrough setting (OutputPlan.audioPassthrough): mpv offers the formats the output takes undecoded
+     * ([MpvEngineOptions.passthroughCodecs]) and decodes the rest, and the audio an output refuses at its open. In
+     * effect only while the audio is neither normalized, mixed down to stereo nor played at another speed than 1
+     * ([AudioState.passesThrough]). Whether the playing audio goes out undecoded is [EngineState.audioPassthrough].
      */
     fun setAudioPassthrough(enabled: Boolean) {
         post { reconcileAudio(audio.requestPassthrough(enabled)) }
@@ -644,10 +657,10 @@ class MpvPlayerEngine internal constructor(
         for ((kind, id) in pendingTracks) applyTrack(c, kind, id)
         pendingTracks.clear()
         applyVideoLayout(c)
-        if (shaders.isNotEmpty()) applyShaders(c)
+        if (shaders.isNotEmpty()) applyShaders()
         reconcileAudio(audio.requestAll())
         audioDevice?.let { logIfFailed("audio-device", c.setString("audio-device", it)) }
-        // The user's mpv.conf follows here; the app's volume top after it.
+        // The app's volume top after the user's mpv.conf, which setUp gave mpv.
         logIfFailed("volume-max", c.setDouble("volume-max", volumeMax))
         host.bind(c) { error -> post { onVideoReady(error) } }
     }
@@ -662,8 +675,9 @@ class MpvPlayerEngine internal constructor(
         // The device's settings first; the stored output where mpv lists it, unless the player already chose one.
         for ((name, value) in MpvStartup.properties(options.settings, desktop = true)) logIfFailed(name, c.setString(name, value))
         if (audioDevice == null) MpvStartup.preferredAudioDevice(options.settings, c.getString("audio-device-list"))?.let { audioDevice = it }
-        // The user's mpv.conf after the engine's own options; every later app write yields to it (setAppProperty).
-        for ((name, value) in userConfig.options) logIfFailed("mpv.conf line $name=$value", c.setString(name, value))
+        // The user's mpv.conf after the engine's own options, read by mpv's own config parser; every later app write
+        // yields to it (setAppProperty). Here, not before mpv_initialize, so its messages reach the log.
+        for ((name, value) in userConfig.options) logIfFailed("mpv.conf $name", c.setOption(name, value))
         // The volume's top before the volume, which mpv keeps within it.
         if (userConfig.appWrites("volume-max")) logIfFailed("volume-max", c.setDouble("volume-max", volumeMax))
         // As properties, so a value mpv rejects is logged like a live call instead of failing the core. Test and
@@ -944,8 +958,5 @@ class MpvPlayerEngine internal constructor(
 
         fun num(v: Double) = String.format(Locale.ROOT, "%.3f", v)
         fun yesNo(v: Boolean) = if (v) "yes" else "no"
-
-        /** Every format mpv wraps for a receiver, by its `audio-spdif` names: what passthrough offers here. */
-        val PASSTHROUGH_CODECS = listOf("ac3", "eac3", "dts", "dts-hd", "truehd")
     }
 }

@@ -63,6 +63,20 @@ class ScrubPreviewTest {
         assertEquals(centre, centre.filter { it in probe.bounds }, "the transport after the scrub")
     }
 
+    /** Without a frame the bubble keeps its width as the offset shows, a second into the scrub: its place was kept. */
+    @Test
+    fun withoutAFrameTheBubbleKeepsItsWidthAsTheOffsetShows() = runComposeUiTest {
+        val probe = PlayerProbe()
+        val timeline = MutableStateFlow(testTimeline)
+        player(FormFactor.HANDHELD, probe = probe, timeline = timeline) { testPlayerState(episodes = null) }
+        timeline.value = testTimeline.copy(scrub = ScrubState(9.0, 0.45f, "0:09", "+0:00", chapter = null, offsetShown = false))
+        waitForIdle()
+        val unseen = probe.bounds.getValue("player.scrubTooltip")
+        timeline.value = testTimeline.copy(scrub = ScrubState(10.0, 0.5f, "0:10", "+0:01", chapter = null))
+        waitForIdle()
+        assertEquals(unseen.width, probe.bounds.getValue("player.scrubTooltip").width, "the bubble's width as the offset shows")
+    }
+
     private fun ComposeUiTest.keepsShape(formFactor: FormFactor, hover: Boolean) {
         val probe = PlayerProbe()
         val timeline = MutableStateFlow(testTimeline)

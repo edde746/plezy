@@ -7,6 +7,7 @@ import com.edde746.plezy.strings.T
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.serialization.Serializable
 
 /**
  * What playback of one item opens: the stream URL, its tracks and chapters, and the selected version's identity.
@@ -45,6 +46,7 @@ data class MediaSourceInfo(
 )
 
 /** Per-resolution Jellyfin trickplay manifest, as Jellyfin's `TrickplayInfoDto`. */
+@Serializable
 data class TrickplayInfo(
     val width: Int,
     val height: Int,

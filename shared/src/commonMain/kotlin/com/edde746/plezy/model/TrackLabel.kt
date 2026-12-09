@@ -174,6 +174,9 @@ internal fun cleanSubtitleTitle(title: String?, codec: String?): String? {
  */
 internal fun titleSaysForced(value: String?): Boolean = "FORCED" in metadataToken(value ?: "").split('_')
 
+/** Whether a track title declares captions for the deaf and hard of hearing ("English SDH", "English (CC)"). */
+internal fun titleSaysSdh(value: String?): Boolean = metadataToken(value ?: "").split('_').any { it == "SDH" || it == "CC" }
+
 private val DASH_SEPARATOR = Regex("\\s+-\\s+")
 private val NON_TOKEN = Regex("[^A-Z0-9]+")
 

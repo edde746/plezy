@@ -17,6 +17,8 @@ import com.edde746.plezy.livetv.LiveTvProgram
  * @param nowOffset where the now line falls across the grid; null when now is outside the window.
  * @param isLoading a window is loading. Before the first load ends the guide shows a spinner alone
  *   ([showsFullSpinner]); later the grid stays, D-pad focus with it, under a light overlay ([showsReloadOverlay]).
+ * @param errorText why the window's airings couldn't load from any server; the guide shows it with Retry
+ *   ([GuideStore.retry]) in the grid's place.
  * @param focus the D-pad focus; drawn only while the guide holds the platform's focus ([hasFocus]).
  * @param menu the day picker's open menu.
  * @param channelMenu the channel (its [GuideRow.Channel.channelIndex]) whose menu is open: Watch Channel, Favorite and
@@ -35,6 +37,7 @@ data class GuideUiState(
     val nowOffset: Double? = null,
     val isLoading: Boolean = true,
     val hasLoadedOnce: Boolean = false,
+    val errorText: String? = null,
     val focus: GuideFocus = GuideFocus(),
     val hasFocus: Boolean = false,
     val menu: GuideMenu? = null,

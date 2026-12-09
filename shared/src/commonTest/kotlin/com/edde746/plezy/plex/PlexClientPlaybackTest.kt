@@ -2,6 +2,7 @@ package com.edde746.plezy.plex
 
 import com.edde746.plezy.backend.AudioQualityPreset
 import com.edde746.plezy.backend.AudioTrackPreference
+import com.edde746.plezy.backend.DownloadScrubPreview
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.PlaybackException
@@ -104,7 +105,7 @@ class PlexClientPlaybackTest {
         assertTrue(requests.isEmpty())
     }
 
-    private val embeddedAss = MediaSubtitleTrack(id = 401, index = 3, codec = "ass", selected = true, forced = false)
+    private val embeddedAss = MediaSubtitleTrack(id = 401, index = 3, codec = "ass", selected = false, forced = false)
 
     @Test
     fun `a burn aims at the caller track by selecting it on the part first`() = runTest {
@@ -116,6 +117,16 @@ class PlexClientPlaybackTest {
         val put = requests.single { it.method == HttpMethod.Put }
         assertEquals("/library/parts/99", put.path)
         assertEquals("401", put.query("subtitleStreamID"))
+    }
+
+    @Test
+    fun `a burn of the stream the server selects stores no pick`() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({ requests += it; jsonResponse("", 200) })
+
+        client.selectSubtitleStreamForBurn(partId = 99, track = embeddedAss.copy(selected = true))
+
+        assertTrue(requests.isEmpty(), "a stored pick would stop the server re-picking it for another audio")
     }
 
     @Test
@@ -201,6 +212,26 @@ class PlexClientPlaybackTest {
         assertTrue("container=mp4&videoCodec=av1%2Chevc%2Ch264" in startPathProfile(result.startPath!!))
         assertTrue(result.startPath!!.startsWith("/video/:/transcode/universal/start.m3u8?"))
         assertFalse("X-Plex-Token" in result.startPath!!)
+    }
+
+    @Test
+    fun `the decision and start carry wan on a remote or relay endpoint and lan on a local one`() = runTest {
+        for ((networkClass, location) in listOf(
+            PlexNetworkClass.RELAY to "wan",
+            PlexNetworkClass.REMOTE to "wan",
+            PlexNetworkClass.LOCAL to "lan",
+        )) {
+            val decisions = mutableListOf<HttpRequestData>()
+            val client = testPlexClient(
+                { decisions += it; jsonResponse(decisionBody(generalCode = null)) },
+                networkClassOf = { url -> if (url == TEST_BASE_URL) networkClass else PlexNetworkClass.UNKNOWN },
+            )
+            val result = client.buildTranscodeStartPath(
+                ratingKey = "42", mediaIndex = 0, preset = TranscodeQualityPreset.P720_3MBPS, sessionIdentifier = "s", transcodeSessionId = "t",
+            )
+            assertEquals(location, decisions.single().query("location"), networkClass.name)
+            assertEquals(location, Url("https://plex.test${result.startPath!!}").parameters["location"], networkClass.name)
+        }
     }
 
     @Test
@@ -372,9 +403,7 @@ class PlexClientPlaybackTest {
         assertNull(decision.query("offset"))
         assertNull(decision.query("subtitleStreamID"))
         assertEquals("1", decision.query("X-Plex-Incomplete-Segments"))
-        val selection = requests.single { it.method == HttpMethod.Put }
-        assertEquals("401", selection.query("subtitleStreamID"))
-        assertNull(selection.query("audioStreamID"))
+        assertTrue(requests.none { it.method == HttpMethod.Put }, "the server already selects the burned stream")
         assertTrue(result.isTranscoding)
         assertEquals("Transcode", result.playMethod)
         assertEquals("session-id", result.playSessionId)
@@ -936,6 +965,25 @@ class PlexClientPlaybackTest {
 
         assertFailsWith<IllegalStateException> { client.resolveDownload(item(), 0, "999") }
         assertEquals("$TEST_BASE_URL/library/parts/10/file.mkv?X-Plex-Token=$TEST_TOKEN", client.resolveDownload(item(), 0, null).videoUrl)
+    }
+
+    @Test
+    fun `a download saves the BIF index of every file of a stacked version`() = runTest {
+        val media = """[{"id":7,"container":"mkv","Part":[{"id":10,"key":"/library/parts/10/file.mkv","duration":60000},
+            {"id":11,"key":"/library/parts/11/file.mkv","duration":60000}]}]"""
+        val client = testPlexClient({ jsonResponse(metadataBody(media)) })
+
+        val previews = client.resolveDownloadScrubPreviews(item(), 0, null)
+
+        // The downloader sends no auth header.
+        assertEquals(listOf(10, 11).map { DownloadScrubPreview.Bif("$TEST_BASE_URL/library/parts/$it/indexes/sd?X-Plex-Token=$TEST_TOKEN") }, previews)
+    }
+
+    @Test
+    fun `a download of a single file saves its BIF index`() = runTest {
+        val client = testPlexClient({ jsonResponse(playableBody) })
+
+        assertEquals(listOf(DownloadScrubPreview.Bif("$TEST_BASE_URL/library/parts/10/indexes/sd?X-Plex-Token=$TEST_TOKEN")), client.resolveDownloadScrubPreviews(item(), 0, null))
     }
 
     // Subtitle search.

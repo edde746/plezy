@@ -70,8 +70,8 @@ internal fun listThumbnailWidth(): Dp = if (LocalWindowLayout.current.widthClass
 
 /**
  * An episode (or a playlist's item) as a free-flowing row: [artwork] (its 16:9 [EpisodeThumbnail]), [title] in
- * semibold, [infoLine] muted on [infoLines] lines, [badge] (its download), [overview] muted on two lines, [RowInset]
- * around and between them, then [trailing] (its ⋮). No card: hover and press lay a tint behind the whole row; focus
+ * semibold, [infoLine] muted on [infoLines] lines, [badge] (its download), [overview] muted on [overviewLines] lines,
+ * [RowInset] around and between them, then [trailing] (its ⋮). No card: hover and press lay a tint behind the whole row; focus
  * (keyboard, D-pad) the primary fill with dark text, the row keeping its size. [highlighted] (the track that plays) keeps a faint
  * tint at rest. A click takes focus too (a mouse click doesn't), so focus is on the row once what it opened closes,
  * then does [onClick]; a long press does [onLongClick]. At a large font scale the texts show whole, under the artwork
@@ -85,6 +85,7 @@ internal fun EpisodeListRow(
     infoLine: String?,
     infoLines: Int = 1,
     overview: String?,
+    overviewLines: Int = 2,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
@@ -165,7 +166,7 @@ internal fun EpisodeListRow(
                     Modifier.padding(top = 2.dp),
                     style = MaterialTheme.typography.bodySmall.contentDirection(),
                     overflow = TextOverflow.Ellipsis,
-                    maxLines = if (largeText) Int.MAX_VALUE else 2,
+                    maxLines = if (largeText) Int.MAX_VALUE else overviewLines,
                     color = muted,
                 )
             }

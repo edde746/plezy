@@ -125,11 +125,22 @@ class DatabaseMigrationTest {
         SystemInputs.report(listOf("en"), region = null, captions = false, audioDescriptions = false)
         val directory = Path(SystemTemporaryDirectory, "plezy-start-${Random.nextLong().toULong()}").toString()
 
+        // Opened as the start opens it, where the refusal comes: as it's created on desktop and Apple platforms, at
+        // its first statement on Android.
         val failure = assertFailsWith<StartupFailedException> {
             AppBootstrap.product(
                 directory, MemorySecretStore(), BuildFlavor.SIDELOADED, "test", development = false,
                 earlierRelease = null, downloadTempDirectory = null,
-            ) { LocalData(newer.factory) }
+            ) {
+                LocalData(newer.factory).apply {
+                    try {
+                        open()
+                    } catch (e: Exception) {
+                        close()
+                        throw e
+                    }
+                }
+            }
         }
         assertEquals(StartupPhase.DATABASE, failure.record.phase)
         assertIs<DatabaseNewerThanAppException>(failure.cause)

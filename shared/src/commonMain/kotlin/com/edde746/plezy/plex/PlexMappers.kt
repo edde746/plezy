@@ -4,6 +4,7 @@ import com.edde746.plezy.crash.CrashCapture
 import com.edde746.plezy.crash.CrashReport
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.CreditsMarker
 import com.edde746.plezy.model.DiscographyGroupKind
 import com.edde746.plezy.model.MediaChapter
 import com.edde746.plezy.model.MediaDisplayCriteria
@@ -30,6 +31,8 @@ import com.edde746.plezy.model.classifyMediaDisplayColor
 import com.edde746.plezy.playback.ChapterMarkerClassifier
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -429,12 +432,15 @@ object PlexMappers {
 
     /**
      * A hub: `Metadata` then `Directory` rows, a typeless `Directory` read as a show when it counts children and a
-     * folder otherwise. A row that does not map is left out. `size` defaults to the item count.
+     * folder otherwise. A row that does not map is left out. `size` defaults to the item count. A cancelled caller
+     * stops it between rows.
      */
-    fun mediaHub(json: JsonObject, serverId: ServerId? = null, serverName: String? = null): MediaHub {
+    suspend fun mediaHub(json: JsonObject, serverId: ServerId? = null, serverName: String? = null): MediaHub {
+        val caller = currentCoroutineContext()
         val items = ArrayList<MediaItem>()
         fun append(rows: JsonElement?, isDirectory: Boolean) {
             for (row in (rows as? JsonArray).orEmpty()) {
+                caller.ensureActive()
                 if (row !is JsonObject) continue
                 val entry = if (isDirectory && "type" !in row) {
                     val type = if ("leafCount" in row || "childCount" in row) "show" else "folder"
@@ -694,5 +700,14 @@ fun plexMarkersFromCacheJson(metadataJson: JsonObject?): List<MediaMarker> {
             startTimeOffset = marker["startTimeOffset"].flexLong() ?: return@mapNotNull null,
             endTimeOffset = marker["endTimeOffset"].flexLong() ?: return@mapNotNull null,
         )
+    }
+}
+
+/** The credits rows of `Marker[]` with Plex's `final` flag: what the server's played-at behaviour reads. */
+fun plexCreditsMarkers(metadataJson: JsonObject?): List<CreditsMarker> {
+    val markers = metadataJson?.get("Marker") as? JsonArray ?: return emptyList()
+    return markers.filterIsInstance<JsonObject>().mapNotNull { marker ->
+        if (marker["type"].scalarString() != MediaMarker.CREDITS) return@mapNotNull null
+        CreditsMarker(startMs = marker["startTimeOffset"].flexLong() ?: return@mapNotNull null, isFinal = marker["final"].flexBool())
     }
 }

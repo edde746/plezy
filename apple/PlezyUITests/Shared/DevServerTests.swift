@@ -12,7 +12,8 @@ final class DevServerTests: PlezyUITestCase {
         )
         launchDev(arguments: ["--dev-server", server])
         require("home.screen", timeout: 60, "after the launch")
-        // The sign-in and the bind run after the shell shows: give them time, then check the app still runs.
+        // The shell shows once signed in, the bind and the libraries' read after it: give them time, then check the app
+        // still runs.
         sleep(15)
         XCTAssertEqual(app.state, .runningForeground, "the app ended: the sign-in failed")
         shot("signed-in")

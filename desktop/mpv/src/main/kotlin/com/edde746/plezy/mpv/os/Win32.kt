@@ -13,7 +13,7 @@ internal data class WinRect(val left: Int, val top: Int, val right: Int, val bot
     fun toList() = listOf(left, top, width, height)
 }
 
-/** The user32/kernel32 calls the Windows video host and borderless fullscreen need. HWNDs travel as Longs. */
+/** The Win32 calls the Windows video host, borderless fullscreen and mpv's cores need. HWNDs travel as Longs. */
 internal object Win32 {
     const val WS_CHILD = 0x40000000
     const val WS_VISIBLE = 0x10000000
@@ -50,6 +50,7 @@ internal object Win32 {
     private val kernel32 = SymbolLookup.libraryLookup("kernel32", Arena.global())
     private val gdi32 = SymbolLookup.libraryLookup("gdi32", Arena.global())
     private val dwmapi = SymbolLookup.libraryLookup("dwmapi", Arena.global())
+    private val ole32 = SymbolLookup.libraryLookup("ole32", Arena.global())
 
     private val registerClassExW = user32.fn("RegisterClassExW", ValueLayout.JAVA_SHORT, PTR)
     private val defWindowProcW = user32.find("DefWindowProcW").orElseThrow { UnsatisfiedLinkError("DefWindowProcW") }
@@ -83,8 +84,26 @@ internal object Win32 {
     private val setProcessInformation = kernel32.fn("SetProcessInformation", I32, PTR, I32, PTR, I32)
     private val dwmSetWindowAttribute = dwmapi.fn("DwmSetWindowAttribute", I32, PTR, I32, PTR, I32)
     private val dwmGetWindowAttribute = dwmapi.fn("DwmGetWindowAttribute", I32, PTR, I32, PTR, I32)
+    private val coIncrementMTAUsage = ole32.fn("CoIncrementMTAUsage", I32, PTR)
+    private val coDecrementMTAUsage = ole32.fn("CoDecrementMTAUsage", I32, PTR)
 
     fun currentThreadId(): Int = getCurrentThreadId.call() as Int
+
+    /**
+     * Keeps COM's multithreaded apartment open (CoIncrementMTAUsage), whichever threads join and leave it, until
+     * [releaseMta] gets the returned cookie.
+     */
+    fun holdMta(): MemorySegment = Arena.ofConfined().use { a ->
+        val out = a.allocate(PTR)
+        val hr = coIncrementMTAUsage.call(out) as Int
+        check(hr >= 0) { "CoIncrementMTAUsage failed: 0x%08x".format(hr) }
+        out.get(PTR, 0)
+    }
+
+    fun releaseMta(cookie: MemorySegment) {
+        val hr = coDecrementMTAUsage.call(cookie) as Int
+        check(hr >= 0) { "CoDecrementMTAUsage failed: 0x%08x".format(hr) }
+    }
 
     /**
      * Registers the window class [name] for this process: plain windows (the default window procedure, the arrow

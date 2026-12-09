@@ -17,11 +17,14 @@ import com.edde746.plezy.livetv.LiveTvWhatsOn
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.net.UriComponent
 import com.edde746.plezy.servers.OperationTimeoutException
+import com.edde746.plezy.servers.calledOn
+import com.edde746.plezy.servers.callerContext
 import com.edde746.plezy.servers.timeoutReleasingLate
 import com.edde746.plezy.strings.T
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -45,7 +48,7 @@ internal data class LiveStreamResolution(
  * late tune's release and stream closes nobody waits for.
  */
 internal class JellyfinLiveTvSupport(
-    private val core: JellyfinCore,
+    internal val core: JellyfinCore,
     private val playback: JellyfinPlayback,
     private val setItemFavorite: suspend (itemId: String, isFavorite: Boolean) -> Unit,
     private val readFavorites: suspend (connectionId: String) -> List<FavoriteChannel>,
@@ -59,14 +62,16 @@ internal class JellyfinLiveTvSupport(
 
     /** An int `TotalRecordCount` above 0, else a non-empty `Items`; anything else, failures included, is false. */
     override suspend fun isAvailable(): Boolean = try {
-        val route = JellyfinLiveTvRoutes.availability(core.userId)
-        val response = core.get(route.path, route.query)
-        val data = response.obj
-        val total = data?.int("TotalRecordCount")
-        when {
-            response.status != 200 || data == null -> false
-            total != null -> total > 0
-            else -> data.array("Items")?.isNotEmpty() ?: false
+        core.onRequests {
+            val route = JellyfinLiveTvRoutes.availability(core.userId)
+            val response = core.get(route.path, route.query)
+            val data = response.obj
+            val total = data?.int("TotalRecordCount")
+            when {
+                response.status != 200 || data == null -> false
+                total != null -> total > 0
+                else -> data.array("Items")?.isNotEmpty() ?: false
+            }
         }
     } catch (e: CancellationException) {
         throw e
@@ -76,24 +81,41 @@ internal class JellyfinLiveTvSupport(
     }
 
     /** One flat list; [lineup] is Plex's. */
-    override suspend fun fetchChannels(lineup: String?): List<LiveTvChannel> {
+    override suspend fun fetchChannels(lineup: String?): List<LiveTvChannel> = core.onRequests {
         val route = JellyfinLiveTvRoutes.channels(core.userId)
-        return core.itemsArray(core.get(route.path, route.query).throwIfError().data).map(::channelFromJson)
+        core.itemsArray(core.get(route.path, route.query).throwIfError().data).map(::channelFromJson)
     }
 
     /**
      * The window goes out as `minEndDate`/`maxStartDate`, the overlap filter: `minStartDate` would drop the program
      * airing at the window's start. `fields=Overview` because neither dialect sends descriptions unasked.
      */
-    override suspend fun fetchSchedule(from: Instant?, to: Instant?): List<LiveTvProgram> {
+    override suspend fun fetchSchedule(from: Instant?, to: Instant?): List<LiveTvProgram> = core.onRequests {
         val route = JellyfinLiveTvRoutes.programs(core.userId, minEndDate = from?.let(::isoUtc), maxStartDate = to?.let(::isoUtc))
-        return core.itemsArray(core.get(route.path, route.query).throwIfError().data).map(::programFromJson)
+        programsFromJson(core.itemsArray(core.get(route.path, route.query).throwIfError().data))
     }
 
-    override suspend fun startPlayback(channelKey: String, dvrKey: String?, quality: TranscodeQualityPreset): LiveTvPlaybackSession? {
-        val resolution = resolveStream(channelKey, quality, forceTranscode = false) ?: return null
-        return JellyfinLiveTvPlaybackSession(this, playback, channelKey, quality, resolution)
+    /** One program per row, against the connection as it is now; a cancelled caller stops it between rows. */
+    internal suspend fun programsFromJson(rows: List<JsonObject>): List<LiveTvProgram> {
+        val connection = core.connection
+        return core.onMapping {
+            rows.map {
+                ensureActive()
+                programFromJson(it, connection)
+            }
+        }
     }
+
+    /** A session its cancelled caller never takes is released rather than left holding a tuner. */
+    override suspend fun startPlayback(channelKey: String, dvrKey: String?, quality: TranscodeQualityPreset): LiveTvPlaybackSession? =
+        onRequestsReleasingUntaken {
+            val resolution = resolveStream(channelKey, quality, forceTranscode = false) ?: return@onRequestsReleasingUntaken null
+            JellyfinLiveTvPlaybackSession(this@JellyfinLiveTvSupport, playback, channelKey, quality, resolution)
+        }
+
+    /** [JellyfinCore.onRequests] for a tuned session: one its caller never takes is discarded. */
+    internal suspend fun onRequestsReleasingUntaken(block: suspend CoroutineScope.() -> LiveTvPlaybackSession?): LiveTvPlaybackSession? =
+        core.onRequestsReleasingUntaken(scope, release = { it?.discard() }, block)
 
     override suspend fun buildFavoriteChannelSource(lineup: String?): String = "server://${core.serverId}/jellyfin"
 
@@ -103,9 +125,12 @@ internal class JellyfinLiveTvSupport(
 
     /** The local list; the first-launch import already moved an earlier release's favourites into it, so [migrate] has nothing to do. */
     override suspend fun fetchFavoriteChannels(migrate: Boolean, checkCurrent: (() -> Unit)?): List<FavoriteChannel> {
-        val favorites = readFavorites(core.connection.id)
-        checkCurrent?.invoke()
-        return favorites
+        val check = checkCurrent?.calledOn(callerContext())
+        return core.onRequests {
+            val favorites = readFavorites(core.connection.id)
+            check?.invoke()
+            favorites
+        }
     }
 
     /**
@@ -114,6 +139,11 @@ internal class JellyfinLiveTvSupport(
      * server failure is rethrown after that store; a failed baseline read stops before any request.
      */
     override suspend fun setFavoriteChannels(channels: List<FavoriteChannel>, checkCurrent: (() -> Unit)?) {
+        val check = checkCurrent?.calledOn(callerContext())
+        core.onRequests { storeFavoriteChannels(channels, check) }
+    }
+
+    private suspend fun storeFavoriteChannels(channels: List<FavoriteChannel>, checkCurrent: (suspend () -> Unit)?) {
         checkCurrent?.invoke()
         val connectionId = core.connection.id
         val previous = readFavorites(connectionId)
@@ -259,7 +289,7 @@ internal class JellyfinLiveTvSupport(
             identifier = id,
             callSign = json.str("CallSign"),
             title = json.str("Name"),
-            thumb = json.obj("ImageTags")?.str("Primary")?.let { primaryImage(id, it) },
+            thumb = json.obj("ImageTags")?.str("Primary")?.let { primaryImage(core.connection, id, it) },
             number = json.str("Number") ?: json.str("ChannelNumber"),
             serverId = core.serverId,
             serverName = core.connection.serverName,
@@ -271,7 +301,7 @@ internal class JellyfinLiveTvSupport(
      * present only while the airing records; a `SeriesTimerId` alone means a series rule skips it, so the series key is
      * stamped only next to a timer.
      */
-    private fun programFromJson(json: JsonObject): LiveTvProgram {
+    private fun programFromJson(json: JsonObject, connection: JellyfinConnection): LiveTvProgram {
         val id = json.str("Id")
         val timerId = json.str("TimerId")?.takeIf { it.isNotEmpty() }
         val seriesTimerId = json.str("SeriesTimerId")?.takeIf { it.isNotEmpty() }
@@ -289,24 +319,23 @@ internal class JellyfinLiveTvSupport(
             parentTitle = json.str("SeasonName"),
             index = json.int("IndexNumber"),
             parentIndex = json.int("ParentIndexNumber"),
-            thumb = id?.let { itemId -> json.obj("ImageTags")?.str("Primary")?.let { primaryImage(itemId, it) } },
+            thumb = id?.let { itemId -> json.obj("ImageTags")?.str("Primary")?.let { primaryImage(connection, itemId, it) } },
             channelIdentifier = json.str("ChannelId"),
             channelCallSign = json.str("ChannelCallSign") ?: json.str("ChannelName"),
             live = json.bool("IsLive"),
             premiere = json.bool("IsPremiere"),
             subscriptionId = timerId?.let { TIMER_RULE_PREFIX + it },
             grandparentSubscriptionId = if (timerId != null && seriesTimerId != null) SERIES_RULE_PREFIX + seriesTimerId else null,
-            serverId = core.serverId,
-            serverName = core.connection.serverName,
+            serverId = connection.serverMachineId,
+            serverName = connection.serverName,
         )
     }
 
-    private fun primaryImage(itemId: String, tag: String): String? =
-        core.absolutizer.absolutize("/Items/${JellyfinCore.segment(itemId)}/Images/Primary?tag=${UriComponent.encode(tag)}")
+    private fun primaryImage(connection: JellyfinConnection, itemId: String, tag: String): String? =
+        JellyfinImageAbsolutizer(connection.baseUrl).absolutize("/Items/${JellyfinCore.segment(itemId)}/Images/Primary?tag=${UriComponent.encode(tag)}")
 
     companion object {
         private const val TAG = "JellyfinLiveTv"
-        private const val ORIGINAL_BITRATE = 100_000_000L
         const val DIRECT_PLAY = "DirectPlay"
         const val DIRECT_STREAM = "DirectStream"
         const val TRANSCODE = "Transcode"

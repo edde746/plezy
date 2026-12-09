@@ -1,10 +1,14 @@
 package com.edde746.plezy.servers
 
 import com.edde746.plezy.backend.MediaBackend
+import com.edde746.plezy.backend.MediaServerHttpErrorType
+import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.WatchedRule
+import com.edde746.plezy.strings.T
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -12,6 +16,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -74,33 +79,35 @@ class OfflineWatchSyncServiceTest {
     }
 
     @Test
-    fun isWatchedByProgressIsPureMath() = runTest {
-        val svc = service()
-
-        assertFalse(svc.isWatchedByProgress(0, 0))
-        assertFalse(svc.isWatchedByProgress(1000, 0))
-        assertFalse(svc.isWatchedByProgress(89, 100))
-        assertTrue(svc.isWatchedByProgress(90, 100))
-        assertTrue(svc.isWatchedByProgress(95, 100))
-        assertTrue(svc.isWatchedByProgress(100, 100))
+    fun theWatchedRuleFallsBackToNinetyPercentWithoutAClientOrAStoredSetting() = runTest {
+        assertEquals(WatchedRule.Plex(thresholdPercent = 90), service().watchedRule(ServerId("unknown-server"), "42"))
     }
 
     @Test
-    fun getWatchedThresholdFallsBackToDefaultWhenNoClientAndNoSettings() = runTest {
-        assertEquals(0.9, service().getWatchedThreshold(ServerId("unknown-server")))
-    }
-
-    @Test
-    fun getWatchedThresholdUsesTheMediaBrowserClientElseTheStoredPlexSetting() = runTest {
+    fun theWatchedRuleIsTheMediaBrowserClientsElseTheStoredPlexThreshold() = runTest {
         val svc = service()
         cachedThresholdPercent = 80
-        assertEquals(0.8, svc.getWatchedThreshold(plex), "no client: the stored setting")
+        assertEquals(WatchedRule.Plex(thresholdPercent = 80), svc.watchedRule(plex, "42"), "no client: the stored setting")
 
-        clients.register(plexProfileClient("p1").apply { watchedThreshold = 0.5 })
-        assertEquals(0.8, svc.getWatchedThreshold(plex), "prefs not loaded: the stored setting still")
+        clients.register(plexProfileClient("p1").apply { rule = WatchedRule.Plex(thresholdPercent = 50) })
+        assertEquals(WatchedRule.Plex(thresholdPercent = 80), svc.watchedRule(plex, "42"), "prefs not loaded: the stored setting still")
 
-        clients.register(jellyfinUser("user-a").apply { watchedThreshold = 0.9 })
-        assertEquals(0.9, svc.getWatchedThreshold(jf))
+        val emby = WatchedRule.MediaBrowser(minResumePct = 2, maxResumePct = 95, minResumeDurationSeconds = 120)
+        clients.register(jellyfinUser("user-a").apply { rule = emby })
+        assertEquals(emby, svc.watchedRule(jf, "42"))
+    }
+
+    @Test
+    fun aShortMediaBrowserItemPastMinResumePctQueuesAsWatched() = runTest {
+        val svc = service()
+        svc.setActiveProfileId("p1")
+        clients.register(jellyfinUser("user-a"))
+
+        svc.queueProgressUpdate(jf, "short", viewOffsetMs = 45_000, durationMs = 90_000)
+        svc.queueProgressUpdate(jf, "long", viewOffsetMs = 450_000, durationMs = 900_000)
+
+        assertTrue(queue.latest("jf-machine:short")!!.shouldMarkWatched, "under five minutes the server marks it played")
+        assertFalse(queue.latest("jf-machine:long")!!.shouldMarkWatched)
     }
 
     // Queueing marks.
@@ -158,6 +165,101 @@ class OfflineWatchSyncServiceTest {
         assertEquals(OfflineWatchSyncService.MAX_SYNC_ATTEMPTS, retained.syncAttempts)
         assertEquals("server error", retained.lastError)
         assertTrue(client.watched.isEmpty())
+        assertEquals(1, svc.unsyncedCount.value, "the user sees it and can retry or discard it")
+    }
+
+    @Test
+    fun aTimeoutSpendsNoAttemptAndHoldsTheServersOtherActionsForTheNextPass() = runTest {
+        val svc = service()
+        svc.setActiveProfileId("p1")
+        val client = RecordingBackend("srv", BackendKind.PLEX)
+        var calls = 0
+        client.markWatchedHandler = {
+            calls++
+            throw MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_TIMEOUT, "timed out")
+        }
+        clients.register(client)
+        svc.queueMarkWatched(srv, "42")
+        svc.queueMarkWatched(srv, "43")
+
+        repeat(OfflineWatchSyncService.MAX_SYNC_ATTEMPTS + 1) { svc.syncPendingItems() }
+
+        assertEquals(0, queue.latest("srv:42")!!.syncAttempts)
+        assertEquals(0, queue.latest("srv:43")!!.syncAttempts)
+        assertEquals(OfflineWatchSyncService.MAX_SYNC_ATTEMPTS + 1, calls, "one request a pass while the server doesn't answer")
+        assertEquals(0, svc.unsyncedCount.value)
+    }
+
+    @Test
+    fun aWriteTheServerKeepsRefusingBecomesUnsyncedAfterItsAttempts() = runTest {
+        val svc = service()
+        svc.setActiveProfileId("p1")
+        val client = RecordingBackend("srv", BackendKind.PLEX)
+        client.markWatchedHandler = { throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "not found", statusCode = 404) }
+        clients.register(client)
+        svc.queueMarkWatched(srv, "42")
+
+        repeat(OfflineWatchSyncService.MAX_SYNC_ATTEMPTS - 1) { svc.syncPendingItems() }
+        assertEquals(0, svc.unsyncedCount.value)
+        svc.syncPendingItems()
+
+        assertEquals(1, svc.unsyncedCount.value)
+    }
+
+    @Test
+    fun retryReplaysUnsyncedActionsOnceAndSaysWhyOneStillFailed() = runTest {
+        val svc = service()
+        svc.setActiveProfileId("p1")
+        val client = RecordingBackend("srv", BackendKind.PLEX)
+        clients.register(client)
+        svc.queueMarkWatched(srv, "42")
+        useUpAttempts("srv:42")
+        client.markWatchedHandler = { throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "not found", statusCode = 404) }
+
+        assertEquals(T.errors.reasonNotFound, svc.retryUnsynced())
+        assertEquals(1, svc.unsyncedCount.value)
+
+        client.markWatchedHandler = { client.watched += it.id }
+        assertNull(svc.retryUnsynced())
+        assertEquals(listOf("42"), client.watched)
+        assertNull(queue.latest("srv:42"))
+        assertEquals(0, svc.unsyncedCount.value)
+    }
+
+    @Test
+    fun retryWhileTheServerIsAwaySaysItCouldNotBeReached() = runTest {
+        val svc = service()
+        svc.setActiveProfileId("p1")
+        svc.queueMarkWatched(srv, "42")
+        useUpAttempts("srv:42")
+
+        assertEquals(T.errors.reasonUnreachable, svc.retryUnsynced())
+        assertEquals(1, svc.unsyncedCount.value)
+    }
+
+    @Test
+    fun discardDropsOnlyUnsyncedActionsAndLetsTheServersStateShowAgain() = runTest {
+        val svc = service()
+        svc.setActiveProfileId("p1")
+        val promotions = mutableListOf<WatchPatchPromotion>()
+        backgroundScope.launch { notifier.promotions.collect { promotions += it } }
+        runCurrent()
+        val unsynced = svc.queueMarkWatched(srv, "42")
+        useUpAttempts("srv:42")
+        svc.queueMarkWatched(srv, "43")
+
+        svc.discardUnsynced()
+        runCurrent()
+
+        assertNull(queue.latest("srv:42"))
+        assertEquals(0, queue.latest("srv:43")!!.syncAttempts)
+        assertEquals(listOf(WatchPatchPromotion(WatchPatchId.offlineAction("p1", unsynced.rowId, unsynced.revision))), promotions)
+        assertEquals(0, svc.unsyncedCount.value)
+    }
+
+    private suspend fun useUpAttempts(globalKey: String) = repeat(OfflineWatchSyncService.MAX_SYNC_ATTEMPTS) {
+        val action = queue.latest(globalKey)!!
+        queue.recordFailedAttemptIfUnchanged(action.rowId, action.updatedAt, "refused")
     }
 
     @Test
@@ -221,34 +323,65 @@ class OfflineWatchSyncServiceTest {
     }
 
     @Test
-    fun completedJellyfinOfflineProgressMarksWatchedViaTheStopReportNotMarkWatched() = runTest {
+    fun completedMediaBrowserOfflineProgressWritesItPlayedAtItsRecordingTimeWithoutASession() = runTest {
         val svc = service()
         svc.setActiveProfileId("p1")
         val client = RecordingBackend("srv", BackendKind.JELLYFIN)
         clients.register(client)
-        svc.queueProgressUpdate(srv, "42", viewOffsetMs = 95_000, durationMs = 100_000)
+        svc.queueProgressUpdate(srv, "42", viewOffsetMs = 950_000, durationMs = 1_000_000)
+        val queued = queue.latest("srv:42")!!
 
         svc.syncPendingItems()
 
-        assertEquals(100_000L, client.stopped.single().positionMs)
+        assertTrue(client.started.isEmpty() && client.stopped.isEmpty(), "a session counts a play and stamps it now")
+        assertEquals(listOf(RecordingBackend.PlayState("42", 0, played = true, Instant.fromEpochMilliseconds(queued.updatedAt))), client.playStates)
         assertTrue(client.watched.isEmpty(), "a second mark would double-scrobble through the Jellyfin Trakt plugin")
+        assertEquals(listOf("42" to true), trackers.marks)
         assertEquals(0, svc.getPendingSyncCount())
     }
 
     @Test
-    fun aMediaBrowserReplayWhoseStartedReportFailsStaysQueuedWithAnAttempt() = runTest {
+    fun partialMediaBrowserOfflineProgressWritesTheResumePointTheServerKeeps() = runTest {
+        val svc = service()
+        svc.setActiveProfileId("p1")
+        val client = RecordingBackend("srv", BackendKind.EMBY)
+        client.rule = WatchedRule.MediaBrowser.EMBY
+        client.items = { id -> MediaItem(id = id, backend = BackendKind.EMBY, kind = MediaKind.MOVIE, serverId = "srv", viewCount = if (id == "seen") 1 else 0) }
+        clients.register(client)
+        svc.queueProgressUpdate(srv, "half", viewOffsetMs = 500_000, durationMs = 1_000_000)
+        svc.queueProgressUpdate(srv, "start", viewOffsetMs = 10_000, durationMs = 1_000_000)
+        svc.queueProgressUpdate(srv, "seen", viewOffsetMs = 500_000, durationMs = 1_000_000)
+        val at = listOf("half", "start", "seen").associateWith { Instant.fromEpochMilliseconds(queue.latest("srv:$it")!!.updatedAt) }
+
+        svc.syncPendingItems()
+
+        assertTrue(client.started.isEmpty() && client.stopped.isEmpty())
+        assertEquals(
+            setOf(
+                RecordingBackend.PlayState("half", 500_000, played = false, at.getValue("half")),
+                RecordingBackend.PlayState("start", 0, played = false, at.getValue("start")),
+                RecordingBackend.PlayState("seen", 500_000, played = true, at.getValue("seen")),
+            ),
+            client.playStates.toSet(),
+            "under MinResumePct no resume point; an item already played stays played",
+        )
+        assertTrue(trackers.marks.isEmpty())
+    }
+
+    @Test
+    fun aMediaBrowserReplayWhoseWriteFailsStaysQueuedWithAnAttempt() = runTest {
         val svc = service()
         svc.setActiveProfileId("p1")
         val client = RecordingBackend("srv", BackendKind.JELLYFIN)
-        client.playbackStartedHandler = { _, _, _ -> throw IllegalStateException("no session") }
+        client.writePlayStateHandler = { _, _, _, _ -> throw IllegalStateException("refused") }
         clients.register(client)
-        svc.queueProgressUpdate(srv, "42", viewOffsetMs = 50_000, durationMs = 100_000)
+        svc.queueProgressUpdate(srv, "42", viewOffsetMs = 500_000, durationMs = 1_000_000)
 
         svc.syncPendingItems()
 
         val action = queue.latest("srv:42")!!
         assertEquals(1, action.syncAttempts)
-        assertEquals("write did not persist", action.lastError)
+        assertTrue(action.lastError!!.contains("refused"))
     }
 
     @Test
@@ -854,7 +987,7 @@ class OfflineWatchSyncServiceTest {
         val embyClient = embyUser("user-a")
         val jellyfinClient = jellyfinUser("user-a")
         clients.register(jellyfinClient, online = false)
-        svc.queueProgressUpdate(jf, "resume-movie", viewOffsetMs = 113_000, durationMs = 3_600_000)
+        svc.queueProgressUpdate(jf, "resume-movie", viewOffsetMs = 1_130_000, durationMs = 3_600_000)
 
         clients.register(embyClient)
         svc.onServersConnected()
@@ -864,7 +997,7 @@ class OfflineWatchSyncServiceTest {
         clients.register(jellyfinClient)
         svc.onServersConnected()
         runCurrent()
-        assertEquals(listOf(113_000L), jellyfinClient.stopped.map { it.positionMs })
+        assertEquals(listOf(1_130_000L), jellyfinClient.playStates.map { it.positionMs })
         assertEquals(0, svc.getPendingSyncCount())
     }
 
@@ -883,7 +1016,7 @@ class OfflineWatchSyncServiceTest {
         downloads.own("profile-a", DownloadedWatchItem(emby, "emby-movie", MediaKind.MOVIE, parentId = null))
         val jellyfinClient = jellyfinUser("user-a")
         clients.register(jellyfinClient, online = false)
-        svc.queueProgressUpdate(jf, "resume-movie", viewOffsetMs = 113_000, durationMs = 3_600_000)
+        svc.queueProgressUpdate(jf, "resume-movie", viewOffsetMs = 1_130_000, durationMs = 3_600_000)
 
         clients.register(embyClient)
         svc.onServersConnected()
@@ -894,7 +1027,7 @@ class OfflineWatchSyncServiceTest {
 
         release.complete(Unit)
         runCurrent()
-        assertEquals(listOf(113_000L), jellyfinClient.stopped.map { it.positionMs })
+        assertEquals(listOf(1_130_000L), jellyfinClient.playStates.map { it.positionMs })
         assertEquals(0, svc.getPendingSyncCount())
     }
 
@@ -914,7 +1047,7 @@ class OfflineWatchSyncServiceTest {
         clients.register(jellyfinClient, online = false)
         svc.onServersConnected()
         runCurrent()
-        svc.queueProgressUpdate(jf, "resume-movie", viewOffsetMs = 113_000, durationMs = 3_600_000)
+        svc.queueProgressUpdate(jf, "resume-movie", viewOffsetMs = 1_130_000, durationMs = 3_600_000)
 
         clients.register(embyClient)
         offlineMode.isOffline.value = false
@@ -925,7 +1058,7 @@ class OfflineWatchSyncServiceTest {
         clients.register(jellyfinClient)
         svc.onServersConnected()
         runCurrent()
-        assertEquals(listOf(113_000L), jellyfinClient.stopped.map { it.positionMs })
+        assertEquals(listOf(1_130_000L), jellyfinClient.playStates.map { it.positionMs })
         assertEquals(0, svc.getPendingSyncCount())
     }
 

@@ -134,10 +134,9 @@ final class SettingsStoreModel<Store, State> {
     }
 }
 
-/// A settings page's frame: the hub's title as a settings page's large navigation title (the destination chrome shows
-/// Settings' bar with it on iPhone; on iPad the hub's form shows it at the top of its column, `settingsTitleInContent`;
-/// Apple TV's tab bar names the hub), a pushed page's in the navigation bar. `id` is the page's
-/// accessibility identifier.
+/// A settings page's frame: the hub's title as its navigation title, for Back's menu (the hub's form shows it at its
+/// top on iPhone and iPad, `settingsTitleInContent`, and on the Mac; before iOS 18 iPhone's bar shows it large; Apple
+/// TV's tab bar names the hub), a pushed page's in the navigation bar. `id` is the page's accessibility identifier.
 struct SettingsPageFrame<Content: View>: View {
     let title: String
     var hub = false
@@ -197,7 +196,8 @@ private struct SettingsRowsContent: View {
 
     @FocusState private var focused: String?
     #if os(iOS)
-    /// iPad: the hub names itself at the top of its column, its bar empty (`settingsTitleInContent`).
+    /// iPhone and iPad (iOS 18 and later): the hub names itself at the top of its form, its bar hidden or empty
+    /// (`settingsTitleInContent`).
     @Environment(\.settingsTitleInContent) private var titleInContent
     #elseif os(macOS)
     /// The Mac: the hub names itself at the top of its form, as iPad's does: the window's toolbar band over a
@@ -318,11 +318,15 @@ struct SettingsNote: View {
 
 /// The hub's first section, the running profile in one row (as iOS Settings' account card): its avatar, its name with a
 /// lock where a PIN guards it, Switch Profile under it and a chevron; the row opens the profile picker (the hub's Manage
-/// profiles row opens it too, to manage them); off while a switch runs. Identifier `settings.profile.switch`.
+/// profiles row opens it too, to manage them); off while a switch runs. Offline the avatar carries the offline mark and
+/// the row asks first, under Offline (`entriesDialog`): Reconnect (saying Reconnecting while it runs; identifier
+/// `offline.reconnect`) or Switch Profile. It is the running profile's item where the chrome has none (Apple TV, iPad's
+/// bar without its sidebar). Identifier `settings.profile.switch`.
 private struct SettingsProfileSection: View {
     let app: AppModel
 
     @Environment(\.formFactor) private var formFactor
+    @State private var offlineChoice = false
 
     init(app: AppModel) {
         self.app = app
@@ -332,10 +336,11 @@ private struct SettingsProfileSection: View {
         let state = app.userMenu.state
         let name = state.active?.name ?? T.shared.profiles.sectionTitle
         let avatarSize: CGFloat = formFactor == .tv ? 72 : 44
+        let offline = app.shell.state.offline
         Section {
-            Button { app.navigator.navigate(route: RouteProfilePicker(required: false, manage: false)) } label: {
+            Button { if offline { offlineChoice = true } else { openPicker() } } label: {
                 HStack(spacing: 16) {
-                    ProfileAvatar(name: name, url: state.active?.avatarUrl, size: avatarSize)
+                    ProfileAvatar(name: name, url: state.active?.avatarUrl, size: avatarSize).offlineMark(offline, side: avatarSize)
                     VStack(alignment: .leading, spacing: 2) {
                         title(name, locked: state.active?.locked == true)
                         Text(T.shared.screens.switchProfile).font(.footnote).mutedForeground()
@@ -352,8 +357,35 @@ private struct SettingsProfileSection: View {
             }
             .formRowButtonStyle()
             .disabled(state.switching)
+            .accessibilityValue(offline ? T.shared.downloads.syncRuleOffline : "")
             .accessibilityIdentifier("settings.profile.switch")
+            .entriesDialog(
+                T.shared.downloads.syncRuleOffline, isPresented: offlineChoice && offline, entries: offlineEntries,
+                probe: "settings.profile.offline"
+            ) { offlineChoice = false }
         }
+    }
+
+    /// The offline row's choices; a pick closes the dialog first.
+    private var offlineEntries: [ItemMenuEntry] {
+        let reconnecting = app.reconnect.state.reconnecting
+        return [
+            ItemMenuEntry(
+                label: reconnecting ? T.shared.watchTogether.reconnecting : T.shared.common.reconnect, systemImage: "arrow.clockwise",
+                id: "offline.reconnect"
+            ) {
+                offlineChoice = false
+                app.session.reconnect.reconnect()
+            },
+            ItemMenuEntry(label: T.shared.screens.switchProfile, systemImage: "person.crop.circle") {
+                offlineChoice = false
+                openPicker()
+            },
+        ]
+    }
+
+    private func openPicker() {
+        app.navigator.navigate(route: RouteProfilePicker(required: false, manage: false))
     }
 
     private func title(_ name: String, locked: Bool) -> some View {

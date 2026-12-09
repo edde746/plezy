@@ -169,6 +169,9 @@ class RootSession(
                         }
                     }
                     if (settle.isCompleted) decideOffline() else scope.launch { decideOffline() }
+                    // The chrome shows its destinations whole from its first frame: as the servers answered the last
+                    // time (read at once), else, the first time, once they answer.
+                    session.awaitShellDecided()
                 }
                 session.onboarding.enter(entry, recoveryRequired)
                 session.primed = true

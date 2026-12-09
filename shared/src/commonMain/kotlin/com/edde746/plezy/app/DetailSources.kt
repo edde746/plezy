@@ -70,12 +70,13 @@ internal class DownloadsOfflineDetail(
 }
 
 /**
- * The tracks Play will start [item] on, as its track status shows them: the item's full record, the saved version
- * choice, that version's cached source and the player's own ladder over it. Never starts a playback session or a
- * transcode. Null when neither picture labels nor tracks are known.
+ * The tracks Play will start [item] on, as its track status shows them: the item's full record (fetched unless
+ * [fetched]: [item] is the server's record, just fetched), the saved version choice, that version's cached source and
+ * the player's own ladder over it. Never starts a playback session or a transcode. Null when neither picture labels nor
+ * tracks are known.
  */
-internal suspend fun previewDetailTracks(item: MediaItem, client: MediaBackend, preferences: MediaVersionPreferences): TrackStatusUi? {
-    val full = client.fetchItem(item.id) ?: item
+internal suspend fun previewDetailTracks(item: MediaItem, client: MediaBackend, preferences: MediaVersionPreferences, fetched: Boolean): TrackStatusUi? {
+    val full = if (fetched) item else client.fetchItem(item.id) ?: item
     val versions = full.mediaVersions.orEmpty()
     val preference = preferences.saved(full)
     val index = preference?.resolveIndex(versions) ?: 0

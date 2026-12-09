@@ -43,7 +43,7 @@ suspend fun PlexClient.createPlayQueue(
     continuous: Int = 0,
     librarySectionId: String? = null,
     librarySectionTitle: String? = null,
-): ServerPlayQueue {
+): ServerPlayQueue = onRequests {
     val query = buildMap<String, Any?> {
         put("type", type)
         put("shuffle", shuffle)
@@ -53,7 +53,7 @@ suspend fun PlexClient.createPlayQueue(
         if (playlistId != null) put("playlistID", playlistId)
         if (key != null) put("key", key)
     }
-    return parsePlayQueue(postWithFailover("/playQueues", query).data, librarySectionId, librarySectionTitle)
+    parsePlayQueue(postWithFailover("/playQueues", query).data, librarySectionId, librarySectionTitle)
 }
 
 /** A window of queue [playQueueId] around entry [center]; null on any failure. */
@@ -66,13 +66,15 @@ suspend fun PlexClient.getPlayQueue(
     librarySectionId: String? = null,
     librarySectionTitle: String? = null,
 ): ServerPlayQueue? = try {
-    val query = buildMap<String, Any?> {
-        put("window", window)
-        put("includeBefore", includeBefore)
-        put("includeAfter", includeAfter)
-        if (center != null) put("center", center)
+    onRequests {
+        val query = buildMap<String, Any?> {
+            put("window", window)
+            put("includeBefore", includeBefore)
+            put("includeAfter", includeAfter)
+            if (center != null) put("center", center)
+        }
+        parsePlayQueue(getWithFailover("/playQueues/$playQueueId", query).data, librarySectionId, librarySectionTitle)
     }
-    parsePlayQueue(getWithFailover("/playQueues/$playQueueId", query).data, librarySectionId, librarySectionTitle)
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
@@ -94,24 +96,26 @@ suspend fun PlexClient.createShowPlayQueue(
     librarySectionId: String? = null,
     librarySectionTitle: String? = null,
 ): ServerPlayQueue? = try {
-    if (shuffle != 0 || environment.specialsOrdering() == SpecialsOrdering.AIR_DATE) {
-        createPlayQueue(
-            uri = "${buildMetadataUri(showRatingKey)}/allLeaves",
-            type = "video",
-            key = startingEpisodeKey?.let { "/library/metadata/$it" },
-            shuffle = shuffle,
-            librarySectionId = librarySectionId,
-            librarySectionTitle = librarySectionTitle,
-        )
-    } else {
-        val episodeKey = startingEpisodeKey ?: throw IllegalArgumentException("Show $showRatingKey: a queue in Plex's order starts at an episode")
-        createPlayQueue(
-            uri = buildMetadataUri(episodeKey),
-            type = "video",
-            continuous = 1,
-            librarySectionId = librarySectionId,
-            librarySectionTitle = librarySectionTitle,
-        )
+    onRequests {
+        if (shuffle != 0 || environment.specialsOrdering() == SpecialsOrdering.AIR_DATE) {
+            createPlayQueue(
+                uri = "${buildMetadataUri(showRatingKey)}/allLeaves",
+                type = "video",
+                key = startingEpisodeKey?.let { "/library/metadata/$it" },
+                shuffle = shuffle,
+                librarySectionId = librarySectionId,
+                librarySectionTitle = librarySectionTitle,
+            )
+        } else {
+            val episodeKey = startingEpisodeKey ?: throw IllegalArgumentException("Show $showRatingKey: a queue in Plex's order starts at an episode")
+            createPlayQueue(
+                uri = buildMetadataUri(episodeKey),
+                type = "video",
+                continuous = 1,
+                librarySectionId = librarySectionId,
+                librarySectionTitle = librarySectionTitle,
+            )
+        }
     }
 } catch (e: CancellationException) {
     throw e

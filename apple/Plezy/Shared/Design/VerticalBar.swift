@@ -17,8 +17,8 @@ extension View {
     /// Duo's screens and adds the column's width to that side's safe area alone: under a sheet's navigation bar too, and
     /// in a cover that hides the status bar, which left their content off-centre beside an empty strip. Without the bar
     /// the sides' safe areas are the same and the status bar runs along the top, as on an iPhone. For the player's
-    /// cover, sheets (`sheetFrame`) and the screen before the app's shell (the splash), whose
-    /// column holds the status bar alone.
+    /// cover and sheets (`sheetFrame`). The splash keeps the bar, its column holding the status bar alone as the launch
+    /// screen's does, so the status bar stays in the column from the launch on rather than move to the top and back.
     @ViewBuilder
     func verticalBarDisabled(_ disabled: Bool = true) -> some View {
         #if os(iOS)
@@ -34,7 +34,8 @@ extension View {
     }
 
     /// Sets `verticalBarEdge` for everything below from the window's traits (`UITraitCollection.verticalBarEdge`: set
-    /// where the system places the bar, whether or not a presentation turns it off), kept as they change (a fold).
+    /// where the system places the bar), kept as they change (a fold). The window's own, which a presentation turning the
+    /// bar off (a cover, a sheet) leaves alone, where a view's trait goes unset for a few frames after the bar returns.
     @ViewBuilder
     func verticalBarEnvironment() -> some View {
         #if os(iOS)
@@ -100,7 +101,8 @@ private struct VerticalBarEnvironment: ViewModifier {
     }
 }
 
-/// Reports the side the system places the vertical bar at in the window it is in, nil where it places none.
+/// Reports the side the system places the vertical bar at in the window it is in, nil where it places none: the window's
+/// trait, not the view's, which is unset under a root that turns the bar off.
 @available(iOS 27.1, *)
 private struct VerticalBarEdge: UIViewRepresentable {
     @Binding var edge: HorizontalEdge?
@@ -115,26 +117,35 @@ private struct VerticalBarEdge: UIViewRepresentable {
     final class EdgeView: UIView {
         var report: ((HorizontalEdge?) -> Void)?
         private var reported: HorizontalEdge??
+        /// The window watched for its traits' changes.
+        private var watched: (window: UIWindow, registration: any UITraitChangeRegistration)?
 
         override init(frame: CGRect) {
             super.init(frame: frame)
             isUserInteractionEnabled = false
-            registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) { (view: EdgeView, _: UITraitCollection) in
-                view.update()
-            }
         }
 
         required init?(coder: NSCoder) { nil }
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            if let watched, watched.window !== window {
+                watched.window.unregisterForTraitChanges(watched.registration)
+                self.watched = nil
+            }
+            if let window, watched == nil {
+                let registration = window.registerForTraitChanges(UITraitCollection.systemTraitsAffectingVerticalBarEdge) {
+                    [weak self] (_: UIWindow, _: UITraitCollection) in self?.update()
+                }
+                watched = (window, registration)
+            }
             update()
         }
 
         func update() {
-            guard window != nil else { return }
+            guard let window else { return }
             // The trait's sides are the layout direction's, as SwiftUI's are.
-            let edge: HorizontalEdge? = switch traitCollection.verticalBarEdge {
+            let edge: HorizontalEdge? = switch window.traitCollection.verticalBarEdge {
             case .leading: .leading
             case .trailing: .trailing
             default: nil

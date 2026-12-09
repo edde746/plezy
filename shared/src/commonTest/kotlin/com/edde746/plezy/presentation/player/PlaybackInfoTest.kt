@@ -90,7 +90,7 @@ class PlaybackInfoTest {
                         InfoRow("File", "Movie.2160p.UHD.BluRay.REMUX.HDR.HEVC.TrueHD.7.1.Atmos.mkv", freeText = true),
                         InfoRow("Container", "MKV"),
                         InfoRow("Size", "58.3 GB"),
-                        InfoRow("Bitrate", "62.6 Mb/s"),
+                        InfoRow("Bitrate", "62.6 Mbps"),
                     ),
                 ),
                 InfoSection(
@@ -100,7 +100,7 @@ class PlaybackInfoTest {
                         InfoRow("Codec", "HEVC Main 10"),
                         InfoRow("Resolution", "3840×2160 · 23.976 fps"),
                         InfoRow("Dynamic range", "HDR10"),
-                        InfoRow("Bitrate", "48.5 Mb/s"),
+                        InfoRow("Bitrate", "48.5 Mbps"),
                         InfoRow("Decoder", "Hardware (VideoToolbox)"),
                         InfoRow("Aspect", "16:9"),
                         InfoRow("Output", "3840×2160 · 60 Hz · HDR10"),
@@ -128,7 +128,7 @@ class PlaybackInfoTest {
                         InfoRow("Codec", "TrueHD Atmos"),
                         InfoRow("Channels", "7.1"),
                         InfoRow("Sample rate", "48 kHz"),
-                        InfoRow("Bitrate", "4.2 Mb/s"),
+                        InfoRow("Bitrate", "4.2 Mbps"),
                         InfoRow("Track", "English · \u2068TrueHD Atmos 7.1\u2069", freeText = true),
                         InfoRow("Output", "Core Audio", freeText = true),
                     ),
@@ -223,7 +223,7 @@ class PlaybackInfoTest {
                 InfoRow("File", "Show.S01E01.2160p.WEB-DL.DV.mkv", freeText = true),
                 InfoRow("Container", "MKV"),
                 InfoRow("Size", "4.5 GB"),
-                InfoRow("Bitrate", "12.9 Mb/s"),
+                InfoRow("Bitrate", "12.9 Mbps"),
             ),
             sections[0].rows,
         )
@@ -232,7 +232,7 @@ class PlaybackInfoTest {
                 InfoRow("Codec", "HEVC Main 10"),
                 InfoRow("Resolution", "3840×2160 · 23.976 fps"),
                 InfoRow("Dynamic range", "Dolby Vision profile 8"),
-                InfoRow("Bitrate", "15.1 Mb/s"),
+                InfoRow("Bitrate", "15.1 Mbps"),
                 InfoRow("Decoder", "Hardware (MediaCodec)"),
                 InfoRow("Dolby Vision path", "Dolby Vision decoder"),
                 InfoRow("Output", "2400×1080 · 90 Hz · HDR10"),
@@ -246,7 +246,7 @@ class PlaybackInfoTest {
                 InfoRow("Codec", "E-AC3 Atmos"),
                 InfoRow("Channels", "5.1"),
                 InfoRow("Sample rate", "48 kHz"),
-                InfoRow("Bitrate", "768 kb/s"),
+                InfoRow("Bitrate", "768 kbps"),
                 InfoRow("Track", "English", freeText = true),
                 InfoRow("Output", "AudioTrack · Passthrough (E-AC3)", freeText = true),
             ),
@@ -326,7 +326,7 @@ class PlaybackInfoTest {
             ),
             sections.single { it.id == InfoSectionId.AUDIO }.rows,
         )
-        assertEquals(InfoRow("Bitrate", "4.3 Mb/s"), sections.single { it.id == InfoSectionId.STREAM }.rows.last())
+        assertEquals(InfoRow("Bitrate", "4.3 Mbps"), sections.single { it.id == InfoSectionId.STREAM }.rows.last())
         assertEquals("DTS-HD MA + DTS:X", CodecNames.audio("dts", "DTS-HD MA + DTS:X"))
         assertEquals("DTS", CodecNames.audio("dts", null))
     }
@@ -406,7 +406,7 @@ class PlaybackInfoTest {
                 InfoRow("Codec", "AAC LC"),
                 InfoRow("Channels", "Stereo"),
                 InfoRow("Sample rate", "44.1 kHz"),
-                InfoRow("Bitrate", "128 kb/s"),
+                InfoRow("Bitrate", "128 kbps"),
                 InfoRow("Track", "Track 1", freeText = true),
                 InfoRow("Output", "PipeWire", freeText = true),
             ),
@@ -534,10 +534,10 @@ class PlaybackInfoTest {
 
     @Test
     fun bitratesAndSpeedsKeepTheirShape() {
-        assertEquals("640 kb/s", PlaybackInfo.bitrate(640_000.0))
-        assertEquals("999 kb/s", PlaybackInfo.bitrate(999_400.0))
-        assertEquals("1.0 Mb/s", PlaybackInfo.bitrate(999_960.0))
-        assertEquals("120.0 Mb/s", PlaybackInfo.bitrate(120_000_000.0))
+        assertEquals("640 kbps", PlaybackInfo.bitrate(640_000.0))
+        assertEquals("999 kbps", PlaybackInfo.bitrate(999_400.0))
+        assertEquals("1.0 Mbps", PlaybackInfo.bitrate(999_960.0))
+        assertEquals("120.0 Mbps", PlaybackInfo.bitrate(120_000_000.0))
         assertEquals("512 B/s", PlaybackInfo.speed(512))
         assertEquals("2.0 MB/s", PlaybackInfo.speed(2 * 1024 * 1024))
         assertEquals("150 MB/s", PlaybackInfo.speed(150L * 1024 * 1024))
@@ -654,6 +654,26 @@ class PlaybackInfoTest {
     }
 
     @Test
+    fun theCardWaitsForTheEnginesStatsThenShowsEverySectionAtOnce() = playerTest(preferences = PlayerChoices(showPlaybackInfo = true)) {
+        playing()
+        engineState {
+            it.copy(
+                tracks = listOf(Track(1, TrackKind.VIDEO, null, null, "hevc", selected = true, external = false)),
+                video = VideoInfo(3840, 2160, "hevc", 23.976, DynamicRange.HDR10),
+                cacheEndSeconds = 110.0,
+            )
+        }
+        advance((PlaybackInfoReader.POLL_INTERVAL_MS * 4).milliseconds)
+        // Without the stats the card would show the codec and the cache, then grow its Color and Performance sections.
+        assertEquals(emptyList<InfoSection>(), store.playbackInfo.sections.value, "no reading before the engine's stats")
+        engineState { it.copy(stats = PlaybackStats(primaries = "bt.2020", transfer = "pq", droppedFrames = 0, decoderDroppedFrames = 0, delayedFrames = 0)) }
+        val first = store.playbackInfo.sections.value.map { it.id }
+        assertTrue(first.containsAll(listOf(InfoSectionId.VIDEO, InfoSectionId.COLOR, InfoSectionId.PERFORMANCE, InfoSectionId.BUFFER)), "read as the stats come, not at the next tick: $first")
+        advance(PlaybackInfoReader.POLL_INTERVAL_MS.milliseconds)
+        assertEquals(first, store.playbackInfo.sections.value.map { it.id }, "the next reading adds no section")
+    }
+
+    @Test
     fun liveValuesUpdateInTheirRowsAboutTwiceASecond() = playerTest(preferences = PlayerChoices(showPlaybackInfo = true)) {
         playing()
         engineState {
@@ -680,19 +700,22 @@ class PlaybackInfoTest {
             )
         }
         val second = read()
-        assertEquals("38.6 Mb/s", second.row(InfoSectionId.VIDEO, "Bitrate"))
+        assertEquals("38.6 Mbps", second.row(InfoSectionId.VIDEO, "Bitrate"))
         assertEquals("2 (decoder 0)", second.row(InfoSectionId.PERFORMANCE, "Dropped frames"))
         assertEquals("11 s · 2.0 MB", second.row(InfoSectionId.BUFFER, "Cache"))
         assertEquals("1.0 MB/s", second.row(InfoSectionId.BUFFER, "Download speed"))
         assertEquals(first.map { s -> s.id to s.rows.map { it.label } }, second.map { s -> s.id to s.rows.map { it.label } }, "live values change no row")
-        // Another file: the last one's stats go until the engine reads the new one's.
+        // Another file: the last one's reading stays until the engine reads the new one's, which comes at once.
         engineState { it.copy(stats = null) }
-        assertEquals(null, read().rowOrNull(InfoSectionId.VIDEO, "Bitrate"))
+        assertEquals("38.6 Mbps", read().row(InfoSectionId.VIDEO, "Bitrate"))
+        engineState { it.copy(stats = PlaybackStats(videoBitrate = 12_300_000.0)) }
+        assertEquals("12.3 Mbps", store.playbackInfo.sections.value.row(InfoSectionId.VIDEO, "Bitrate"))
     }
 
     @Test
     fun liveAndDownloadedPlaybackHaveNoPlayMethod() = playerTest(preferences = PlayerChoices(showPlaybackInfo = true)) {
         playing()
+        engineState { it.copy(stats = PlaybackStats()) }
         fun playMethod(): String? {
             advance(PlaybackInfoReader.POLL_INTERVAL_MS.milliseconds)
             return store.playbackInfo.sections.value.rowOrNull(InfoSectionId.APP, "Play method")

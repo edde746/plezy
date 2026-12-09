@@ -12,10 +12,13 @@ import dev.whyoleg.cryptography.random.CryptographyRandom
 /**
  * Casting's cryptography. Nothing here is stored but the pairing secret, which [CastPeers] keeps in the secret store.
  *
- * - Pairing: an ECDH P-256 exchange. The transcript is both nonces, both public keys and both ids; the pairing secret
- *   is HKDF(shared secret, salt SHA-256(transcript), `plezy-cast-secret`) and the 4-digit code both devices show is the
- *   first four bytes of HKDF(shared secret, salt SHA-256(transcript), `plezy-cast-code`) mod 10 000. A device in the
- *   middle makes the two codes differ.
+ * - Pairing: an ECDH P-256 exchange. The sender first commits to its key, SHA-256(`plezy-cast-commit|` sender nonce ‖
+ *   key), and reveals the key only once the receiver's came; the receiver checks it against the commitment. The
+ *   transcript is both nonces, both public keys and both ids; the pairing secret is HKDF(shared secret, salt
+ *   SHA-256(transcript), `plezy-cast-secret`) and the 6-digit code both devices show is the first four bytes of
+ *   HKDF(shared secret, salt SHA-256(transcript), `plezy-cast-code`) mod 1 000 000. Neither side can pick its key after
+ *   seeing the other's, so a device in the middle can't steer either code: the two codes it causes match only by
+ *   chance, one in a million.
  * - A remembered sender proves the secret with HMAC(secret, `plezy-cast-auth|` receiver nonce, sender nonce,
  *   length-prefixed receiver id and sender id).
  * - Session key: HKDF(HKDF(secret, salt receiver nonce ‖ sender nonce, `plezy-cast-session`), no salt, `encryption`).
@@ -47,6 +50,9 @@ internal object CastCrypto {
 
     fun pairingKey(): PairingKey = PairingKey(ecdh.keyPairGenerator(EC.Curve.P256).generateKeyBlocking())
 
+    /** What the sender sends before its pairing key: binds it to [key] without revealing it. */
+    fun commitment(senderNonce: ByteArray, key: ByteArray): ByteArray = sha256("plezy-cast-commit|".encodeToByteArray() + senderNonce + key)
+
     /** What pairing agreed on: the [secret] both remember and the [code] both show. */
     class Pairing(val secret: ByteArray, val code: String)
 
@@ -62,8 +68,8 @@ internal object CastCrypto {
         val transcript = "plezy-cast-pair|".encodeToByteArray() + receiverNonce + senderNonce + lengthPrefixed(senderKey, receiverKey) +
             lengthPrefixed(receiverId.encodeToByteArray(), senderId.encodeToByteArray())
         val salt = sha256(transcript)
-        val code = hkdf(shared, salt, "plezy-cast-code").take(4).fold(0L) { acc, byte -> (acc shl 8) or (byte.toLong() and 0xFFL) } % 10_000
-        return Pairing(hkdf(shared, salt, "plezy-cast-secret"), code.toString().padStart(4, '0'))
+        val code = hkdf(shared, salt, "plezy-cast-code").take(4).fold(0L) { acc, byte -> (acc shl 8) or (byte.toLong() and 0xFFL) } % 1_000_000
+        return Pairing(hkdf(shared, salt, "plezy-cast-secret"), code.toString().padStart(6, '0'))
     }
 
     fun authTag(secret: ByteArray, receiverNonce: ByteArray, senderNonce: ByteArray, receiverId: String, senderId: String): String =

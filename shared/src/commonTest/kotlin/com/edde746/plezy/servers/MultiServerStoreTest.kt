@@ -205,6 +205,18 @@ class MultiServerStoreTest {
         assertTrue(store.state.value.liveTvChecked)
     }
 
+    /** An in-place profile switch: the server answers as another user, whose Live TV isn't known until asked. */
+    @Test
+    fun liveTvIsUncheckedForASessionNotAskedYet() = runTest {
+        val (store, client) = storeWithFoundDvr(ManagerHarness(this), LiveTvScript())
+        assertTrue(store.snapshot().liveTvChecked)
+
+        client.authenticationSessionId = Any()
+        assertFalse(store.snapshot().liveTvChecked)
+        store.checkLiveTvAvailability()
+        assertTrue(store.state.value.liveTvChecked)
+    }
+
     @Test
     fun expectedServersBecomeVisibleWhenTheyReconnect() = runTest {
         val h = ManagerHarness(this)

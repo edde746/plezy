@@ -137,7 +137,7 @@ enum class Anime4kMode(val label: String, internal val slug: String) {
     CA("C+A", "modeCA"),
 }
 
-/** A shader the viewer imported: its [name] (the file's, without `.glsl`) and its copy's [fileName] in [ShaderFiles]. */
+/** A shader the viewer imported: its [name] (the file's, without its extension) and its copy's [fileName] in [ShaderFiles]. */
 @Serializable
 data class CustomShader(val id: String, val name: String, val fileName: String)
 

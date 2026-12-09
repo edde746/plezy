@@ -52,6 +52,8 @@ fun PlayerRoute(app: AppSession) {
         LaunchedEffect(platform.windowVisible) { store.onVisibleChanged(platform.windowVisible) }
         // An assistive technology walking the controls one at a time: they stay up.
         LaunchedEffect(platform.assistiveTechnology) { store.onAssistiveTechnologyChanged(platform.assistiveTechnology) }
+        // The user's time to act on controls that hide by themselves: they stay at least that long.
+        LaunchedEffect(platform.controlsTimeout) { store.onControlsTimeoutChanged(platform.controlsTimeout) }
         // The end time and a live window's clock times on the platform's 12/24-hour clock.
         val clock24 = use24HourClock()
         LaunchedEffect(clock24) { store.setUse24HourClock(clock24) }

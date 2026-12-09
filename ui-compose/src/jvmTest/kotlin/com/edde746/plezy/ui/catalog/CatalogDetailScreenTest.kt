@@ -26,6 +26,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -162,6 +163,24 @@ class CatalogDetailScreenTest {
         onNode(hasContentDescription(T.explore.detail.watchTrailer)).performClick()
         onNodeWithText(T.explore.addToWatchlist).performClick()
         runOnIdle { assertEquals(listOf("request", "trailer", "watchlist"), calls) }
+    }
+
+    /**
+     * Until the detail has settled the page shows its title alone, nothing that the detail's lines, actions or sections
+     * would push along; then they come in together, under the title where it was, focus on the first action.
+     */
+    @Test
+    fun thePageComesInWholeOnceTheDetailHasSettled() = runComposeUiTest {
+        detail(FormFactor.TV, state().copy(settled = false, facts = listOf(CatalogDetailFact("Studios", "FilmNation"))))
+        val title = onNodeWithText("Arrival").getBoundsInRoot()
+        for (line in listOf("2016 • 1h 56m", T.explore.addToWatchlist, "Linguist Louise Banks leads an elite team.", "FilmNation")) {
+            onAllNodesWithText(line).assertCountEquals(0)
+        }
+        runOnIdle { shown = checkNotNull(shown).copy(settled = true) }
+        waitForIdle()
+        onNodeWithText(T.explore.addToWatchlist).assertIsFocused()
+        onNodeWithText("FilmNation").assertExists()
+        assertEquals(title, onNodeWithText("Arrival").getBoundsInRoot())
     }
 
     /**

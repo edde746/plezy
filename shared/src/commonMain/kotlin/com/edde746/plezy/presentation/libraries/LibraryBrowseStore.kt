@@ -1,11 +1,11 @@
 package com.edde746.plezy.presentation.libraries
 
 import com.edde746.plezy.backend.MediaBackend
+import com.edde746.plezy.jellyfin.JellyfinClient
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.EpisodePosterMode
 import com.edde746.plezy.model.LibraryFilter
-import com.edde746.plezy.model.LibraryFilterResult
 import com.edde746.plezy.model.LibraryFirstCharacter
 import com.edde746.plezy.model.LibraryPage
 import com.edde746.plezy.model.LibraryQuery
@@ -23,9 +23,11 @@ import com.edde746.plezy.plex.fetchFirstCharacters
 import com.edde746.plezy.plex.plexFilterQueryParameters
 import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.browse.MediaCardUi
+import com.edde746.plezy.presentation.browse.PagedCards
 import com.edde746.plezy.presentation.browse.SortMenu
 import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.layout.CardShape
+import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.settings.LibraryPrefs
 import com.edde746.plezy.strings.T
@@ -34,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,10 +74,23 @@ data class BrowseUiState(
     /** The name prefix filtering the list (Jellyfin, Emby), shown over the grid with a way to clear it. */
     val filterLetter: String? = null,
     val folders: FolderTreeUiState? = null,
+    /**
+     * The options are in (the grouping, the sorts, the saved filters and sort): Browse's option chips show from then
+     * on, all at once and as they will stay; a reload keeps them until its own come.
+     */
+    val optionsLoaded: Boolean = false,
+    /** Jellyfin's and Emby's filter fields, which load beside the items, are still on their way. */
+    val filtersPending: Boolean = false,
+    /** Jellyfin's and Emby's filter fields failed to load: the Filters sheet says so, with Retry. */
+    val filtersFailed: Boolean = false,
+    /** A page after the first failed and its slots are still missing: why, with Retry ([LibraryBrowseStore.retryPage]). */
+    val pageError: String? = null,
+    /** That page is being asked for again. */
+    val pageRetrying: Boolean = false,
 ) {
     val filterCount: Int get() = activeFilterFieldCount(selectedFilters)
     val filtersActive: Boolean get() = selectedFilters.isNotEmpty()
-    val showsFilters: Boolean get() = grouping != BrowseGrouping.FOLDERS && (filters.isNotEmpty() || selectedFilters.isNotEmpty())
+    val showsFilters: Boolean get() = grouping != BrowseGrouping.FOLDERS && (filters.isNotEmpty() || selectedFilters.isNotEmpty() || filtersPending || filtersFailed)
     val showsSort: Boolean get() = grouping != BrowseGrouping.FOLDERS && sorts.isNotEmpty()
 
     /**
@@ -113,8 +129,9 @@ data class BrowseUiState(
 
 /**
  * Browse of one library. A load fetches the sorts (and on Plex the filters) before the first page, so the saved sort
- * rides on it; Jellyfin's and Emby's filters load meanwhile. Grouping, filters and sort persist per library
- * ([LibraryPrefs]) and reload the items. Items load page by page around what is visible ([visibleRange]).
+ * rides on it; Jellyfin's and Emby's filters load meanwhile, their Filters chip showing from the start. Grouping,
+ * filters and sort persist per library ([LibraryPrefs]) and reload the items. Items load page by page around what is
+ * visible ([visibleRange]).
  */
 class LibraryBrowseStore(
     context: LibraryTabContext,
@@ -132,7 +149,7 @@ class LibraryBrowseStore(
 
     private val backend = context.library.backend
     private val pages = PagedItems(scope, { start, size -> fetchPage(start, size) }, ::publish)
-    private val madeCards = PagedCards<MediaItem>()
+    private val madeCards = PagedCards<MediaItem, MediaCardUi>()
     private var loading: Job? = null
     private var cachedValues: Map<String, List<MediaFilterValue>> = emptyMap()
     private var alpha = AlphaJump(emptyList())
@@ -164,6 +181,11 @@ class LibraryBrowseStore(
                 if (event.isDownloadOnly || event.serverId.value != library.serverId) return@collect
                 onDeleted(event.itemId, event.parentChain, event.leafCount)
             }
+        }
+        followRemovals { event ->
+            if (event.from != RemovedFrom.Server || pages.items.values.none { it.id == event.itemId || it.id in event.parentChain }) return@followRemovals false
+            onDeleted(event.itemId, event.parentChain, event.leafCount)
+            true
         }
         scope.launch {
             context.watchStates.collect { event ->
@@ -213,10 +235,27 @@ class LibraryBrowseStore(
         alphaLoaded = 0
         alphaPrefix = null
         cachedValues = emptyMap()
-        mutableState.value = BrowseUiState(
+        val shown = mutableState.value
+        val fresh = BrowseUiState(
             grouping = defaultBrowseGrouping(library, canGroupByFolders),
             groupings = browseGroupingOptions(library, canGroupByFolders),
         )
+        // Options shown before stay until this load's come: the chips neither leave nor come back.
+        mutableState.value = if (!shown.optionsLoaded) {
+            fresh
+        } else {
+            fresh.copy(
+                grouping = shown.grouping,
+                filters = shown.filters,
+                selectedFilters = shown.selectedFilters,
+                sorts = shown.sorts,
+                sort = shown.sort,
+                sortDescending = shown.sortDescending,
+                optionsLoaded = true,
+                filtersPending = shown.filtersPending,
+                filtersFailed = shown.filtersFailed,
+            )
+        }
         loading = scope.launch {
             try {
                 val client = requireClient()
@@ -233,11 +272,14 @@ class LibraryBrowseStore(
                 cachedValues = filterResult?.cachedValues.orEmpty()
                 mutableState.value = mutableState.value.copy(
                     grouping = grouping,
-                    filters = filterResult?.filters?.let(::booleansFirst).orEmpty(),
+                    filters = filterResult?.filters?.let(::booleansFirst) ?: mutableState.value.filters,
                     selectedFilters = savedFilters,
                     sorts = sorts,
                     sort = sort,
                     sortDescending = sort != null && savedSort.direction == LibrarySortDirection.DESCENDING,
+                    optionsLoaded = true,
+                    filtersPending = filterResult == null,
+                    filtersFailed = false,
                 )
                 if (filterResult == null) loadFiltersInBackground(client, contentLoad)
                 if (grouping == BrowseGrouping.FOLDERS) {
@@ -253,7 +295,8 @@ class LibraryBrowseStore(
                 if (!isCurrent(load)) return@launch
                 releaseEpoch()
                 Log.w(TAG, e) { "Loading ${library.globalKey} failed" }
-                mutableState.value = mutableState.value.copy(load = LoadState.ERROR, error = errorText(e))
+                // The options that are in show (the grouping at least): the header doesn't wait on a load that failed.
+                mutableState.value = mutableState.value.copy(load = LoadState.ERROR, error = errorText(e), optionsLoaded = true)
             }
         }
     }
@@ -263,13 +306,19 @@ class LibraryBrowseStore(
         mutableState.value = mutableState.value.copy(load = LoadState.LOADING, error = null, total = 0, cards = emptyMap())
         pages.reset()
         try {
-            val alphaJob = scope.async { loadFirstCharacters(load) }
-            pages.loadInitial(initialBrowseFetchSize(backend, visibleRows, columns)) ?: return
+            // The bar's letters come alongside the first page and show with it; until both have, the letters shown
+            // before (a filter's previous ones) stay.
+            coroutineScope {
+                val letters = async { alphabet() }
+                pages.loadInitial(initialBrowseFetchSize(backend, visibleRows, columns)) {
+                    val chars = letters.await()
+                    if (isCurrent(load)) showAlphabet(chars)
+                }.also { letters.cancel() }
+            } ?: return
             if (!isCurrent(load)) return
             recordEpoch(epoch)
             mutableState.value = mutableState.value.copy(load = if (pages.total == 0) LoadState.EMPTY else LoadState.CONTENT)
             publish()
-            alphaJob.await()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -295,13 +344,25 @@ class LibraryBrowseStore(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "Library filters failed; browse content remains available" }
-                LibraryFilterResult.EMPTY
+                if (load == contentLoad) mutableState.value = mutableState.value.copy(filters = emptyList(), filtersPending = false, filtersFailed = true)
+                return@launch
             }
             if (load != contentLoad) return@launch
             cachedValues = result.cachedValues
-            mutableState.value = mutableState.value.copy(filters = booleansFirst(result.filters))
+            mutableState.value = mutableState.value.copy(filters = booleansFirst(result.filters), filtersPending = false, filtersFailed = false)
         }
     }
+
+    /** The Filters sheet's Retry after the filter fields failed to load. */
+    fun retryFilters() {
+        if (!mutableState.value.filtersFailed) return
+        val client = context.client ?: return
+        mutableState.value = mutableState.value.copy(filtersPending = true, filtersFailed = false)
+        loadFiltersInBackground(client, contentLoad)
+    }
+
+    /** The grid's Retry after a page failed: the failed pages again. */
+    fun retryPage() = pages.retry()
 
     private suspend fun fetchPage(start: Int, size: Int): LibraryPage<MediaItem> =
         requireClient().fetchLibraryPagedContent(library.id, buildQuery(start, size), library.kind)
@@ -329,14 +390,20 @@ class LibraryBrowseStore(
         return if (rootKinds) query.copy(includeKinds = library.defaultBrowseKinds) else query
     }
 
-    private suspend fun loadFirstCharacters(load: Int) {
+    /** The alphabet bar's letters for the current grouping and filters: Jellyfin's fixed ones, else the server's. */
+    private suspend fun alphabet(): List<LibraryFirstCharacter> {
         val state = mutableState.value
-        val chars: List<LibraryFirstCharacter> = when {
-            backend != BackendKind.PLEX -> AlphaJump.MEDIA_BROWSER_ALPHABET
+        return when {
+            backend == BackendKind.JELLYFIN -> AlphaJump.JELLYFIN_ALPHABET
             library.isShared -> emptyList()
             else -> try {
-                val params = plexFilterQueryParameters(state.selectedFilters).toMap() + ("includeCollections" to "1")
-                (requireClient() as PlexClient).fetchFirstCharacters(library.id, state.grouping.plexType, params)
+                if (backend == BackendKind.PLEX) {
+                    val params = plexFilterQueryParameters(state.selectedFilters).toMap() + ("includeCollections" to "1")
+                    (requireClient() as PlexClient).fetchFirstCharacters(library.id, state.grouping.plexType, params)
+                } else {
+                    val query = buildQuery(offset = 0, limit = 0).copy(nameStartsWith = null)
+                    (requireClient() as JellyfinClient).fetchNamePrefixes(library.id, query, library.kind).map { LibraryFirstCharacter(it, it, 1) }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -344,10 +411,13 @@ class LibraryBrowseStore(
                 emptyList()
             }
         }
-        if (!isCurrent(load)) return
+    }
+
+    /** [chars] as the bar's letters from the next publish on, the items they come with. */
+    private fun showAlphabet(chars: List<LibraryFirstCharacter>) {
+        val state = mutableState.value
         alphaLoaded = chars.size
         alpha = AlphaJump(chars, isTitleSortDescending(state.sort?.key, state.sortDescending))
-        publish()
     }
 
     /**
@@ -419,7 +489,11 @@ class LibraryBrowseStore(
         if (grouping == previous) return
         scope.launch {
             prefs.setGrouping(library.globalKey, grouping.key)
-            if (grouping == BrowseGrouping.FOLDERS || previous == BrowseGrouping.FOLDERS) return@launch reload()
+            if (grouping == BrowseGrouping.FOLDERS || previous == BrowseGrouping.FOLDERS) {
+                // The grouping chip names the pick at once; the rest of the options stay until the reload's come.
+                mutableState.value = mutableState.value.copy(grouping = grouping)
+                return@launch reload()
+            }
             mutableState.value = mutableState.value.copy(grouping = grouping)
             if (sortLibraryType(grouping) != sortLibraryType(previous)) {
                 val sorts = try {
@@ -476,7 +550,11 @@ class LibraryBrowseStore(
         if (backend != BackendKind.PLEX) return@withContext cachedValues[filter.filter].orEmpty()
         val values = (requireClient() as PlexClient).fetchFilterValues(filter.key)
         val serverId = library.serverId
-        if (serverId != null) values.forEach { FilterValueNames.remember(serverId, library.globalKey, filter.filter, valueId(filter, it), it.title) }
+        if (serverId != null) {
+            val titles = HashMap<String, String>(values.size * 2)
+            for (value in values) titles[valueId(filter, value)] = value.title
+            FilterValueNames.rememberField(serverId, library.globalKey, filter.filter, titles)
+        }
         values
     }
 
@@ -500,14 +578,21 @@ class LibraryBrowseStore(
         val epoch = snapshotEpoch()
         val starts = scrollStarts
         val anchorId = pages.items[firstVisible]?.globalKey
-        val anchor = pages.repopulate({ it.globalKey }, anchorId, maxSpan = LIVE_SPAN, windowCenter = firstVisible)
+        val load = generation
+        // The letters come alongside the span and show with it, as on a load.
+        val anchor = coroutineScope {
+            val letters = async { alphabet() }
+            pages.repopulate({ it.globalKey }, anchorId, maxSpan = LIVE_SPAN, windowCenter = firstVisible) {
+                val chars = letters.await()
+                if (isCurrent(load)) showAlphabet(chars)
+            }.also { letters.cancel() }
+        }
         if (anchor == null) return releaseEpoch()
         recordEpoch(epoch)
         mutableState.value = mutableState.value.copy(load = if (pages.total == 0) LoadState.EMPTY else LoadState.CONTENT)
         val old = anchor.oldIndex
         val new = anchor.newIndex
         if (old != null && new != null && old != new && !scrolling && scrollStarts == starts) mutableJumps.tryEmit(new)
-        loadFirstCharacters(generation)
     }
 
     private fun onDeleted(itemId: String, parentChain: List<String>, leafCount: Int) {
@@ -533,6 +618,8 @@ class LibraryBrowseStore(
             shape = shape,
             captionsAlways = state.grouping.isMusic,
             folders = folderTree?.state,
+            pageError = pages.error?.let(::errorText),
+            pageRetrying = pages.error != null && pages.isLoading,
             load = when {
                 state.load == LoadState.ERROR -> LoadState.ERROR
                 state.grouping == BrowseGrouping.FOLDERS -> folderTree?.state?.load ?: LoadState.LOADING

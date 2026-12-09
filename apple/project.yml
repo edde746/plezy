@@ -54,7 +54,7 @@ packages:
   # (MPVKit__MPVKit.bundle, which the apps embed) the licence texts of every component it links.
   MPVKit:
     url: https://github.com/edde746/mpv-build
-    revision: 101582ab6a0d162e57e8eac29dd00eadf42a18c3 # mpv-build pin
+    revision: 61272b9b325b530b179dbe7e7ec6a48a5d7ca4f3 # mpv-build pin
   # Image loading and caching for posters and backgrounds: image loading is native, not in the shared core.
   Nuke:
     url: https://github.com/kean/Nuke
@@ -177,6 +177,9 @@ targets:
     templates: [PlezyApp]
     platform: iOS
     sources:
+      # With Plezy/Shared/Mpv/cacert.pem among its resources: curl's extract of Mozilla's root certificates, the
+      # player's trusted roots (TrustedRoots.kt). Before each release it is replaced with https://curl.se/ca/cacert.pem
+      # and licenses/sources.json's apple/mozilla-ca-certificates version names the new date.
       - Plezy/Shared
       - Plezy/UIKit
       # Debug builds only: the UI tests' probes and the `--dev` start (the template's Release excludes it).

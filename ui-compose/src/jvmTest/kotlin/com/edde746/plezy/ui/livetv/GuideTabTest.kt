@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -122,7 +123,7 @@ class GuideTabTest {
         schedule: Deferred<Unit>? = null,
         focus: FocusRequester = FocusRequester(),
         events: MutableList<GuideEvent> = mutableListOf(),
-        width: Dp? = null,
+        width: State<Dp>? = null,
     ): GuideStore {
         lateinit var guide: GuideStore
         val dispatcher = NavigationEventDispatcher()
@@ -137,7 +138,7 @@ class GuideTabTest {
             LaunchedEffect(guide) { guide.events.collect { events += it } }
             CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
                 PlezyTheme {
-                    AdaptiveLayout(formFactor, if (width != null) Modifier.width(width) else Modifier) {
+                    AdaptiveLayout(formFactor, if (width != null) Modifier.width(width.value) else Modifier) {
                         OverlayHostBox(Modifier.fillMaxSize()) {
                             GuideTab(guide, logo = { null }, thumb = { null }, focusRequester = focus)
                         }
@@ -240,7 +241,7 @@ class GuideTabTest {
                 serverId = SERVER,
             )
         }
-        val guide = showGuide(slots, FormFactor.TV, shown = listOf(channel), focus = focus, width = 960.dp)
+        val guide = showGuide(slots, FormFactor.TV, shown = listOf(channel), focus = focus, width = mutableStateOf(960.dp))
         waitUntil { !guide.state.value.isLoading }
         waitForIdle()
         onNodeWithText("Now").assertExists()
@@ -443,6 +444,35 @@ class GuideTabTest {
         block("Slot 0").assertDoesNotExist()
     }
 
+    /**
+     * A phone's window made narrower (a rotation, a split screen): the rows lay out the airings they hold, then hold only
+     * those still near the view. From a quarter hour into the half hour the view starts at the half hour before it.
+     */
+    @Test
+    fun onAPhoneANarrowerWindowLaysOutTheAiringsStillInView() = runComposeUiTest {
+        val channel = channels.first()
+        val slots = (-2..9).map { slot ->
+            LiveTvProgram(
+                ratingKey = "slot$slot",
+                title = "Slot $slot",
+                beginsAt = halfHour + slot * 1800L,
+                endsAt = halfHour + (slot + 1) * 1800L,
+                channelIdentifier = channel.key,
+                serverId = SERVER,
+            )
+        }
+        val width = mutableStateOf(560.dp)
+        val guide = showGuide(slots, FormFactor.HANDHELD, shown = listOf(channel), width = width)
+        waitUntil { !guide.state.value.isLoading }
+        waitForIdle()
+        block("Slot 2").assertExists()
+
+        width.value = 360.dp
+        waitForIdle()
+        block("Slot 1").assertExists()
+        block("Slot 2").assertDoesNotExist()
+    }
+
     @Test
     fun onAPhoneAHalfHourAiringShowsItsTitleAndTimesWholeAndAShortOneItsStartAlone() = runComposeUiTest {
         val channel = channels.first()
@@ -454,7 +484,7 @@ class GuideTabTest {
             airing("news", "Morning News", halfHour + 1800, 30),
             airing("short", "Short", halfHour + 3600 + 120, 12),
         )
-        val guide = showGuide(airings, FormFactor.HANDHELD, shown = listOf(channel), width = 400.dp)
+        val guide = showGuide(airings, FormFactor.HANDHELD, shown = listOf(channel), width = mutableStateOf(400.dp))
         waitUntil { !guide.state.value.isLoading }
         waitForIdle()
         val cells = (guide.state.value.rows.single() as GuideRow.Channel).programs

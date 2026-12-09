@@ -10,17 +10,19 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /*
- * Casting's protocol, version 2. A receiver serves a WebSocket on `/cast` (TCP 48640, else a free port) and announces
+ * Casting's protocol, version 3. A receiver serves a WebSocket on `/cast` (TCP 48640, else a free port) and announces
  * itself over DNS-SD. The handshake is plain JSON text frames ([Handshake]); after it every message is a [CastMessage]
  * as JSON in an AES-256-GCM binary frame ([CastCrypto]).
  *
- * Handshake: the receiver says [Handshake.Hello]. A sender it paired with answers [Handshake.Auth]; one it doesn't know
- * gets [Handshake.Unknown] and may then pair: [Handshake.Pair] with its ECDH key, [Handshake.PairKey] with the
- * receiver's, both show the code, and the receiver's user decides. A wrong tag or a refusal gets [Handshake.Refused]
- * and the connection closes; acceptance is the first encrypted message, [CastMessage.Welcome].
+ * Handshake: the receiver says [Handshake.Hello] with its version; a sender of another version stops there. A sender it
+ * paired with answers [Handshake.Auth]; one it doesn't know gets [Handshake.Unknown] and may then pair:
+ * [Handshake.Pair] with the commitment to its ECDH key, [Handshake.PairKey] with the receiver's, [Handshake.PairReveal]
+ * with the sender's key, both show the code, and the receiver's user decides. A wrong tag or a refusal gets
+ * [Handshake.Refused] and the connection closes; acceptance is the first encrypted message, [CastMessage.Welcome].
+ * Version 3 added the commitment.
  */
 
-internal const val CAST_PROTOCOL_VERSION: Int = 2
+internal const val CAST_PROTOCOL_VERSION: Int = 3
 
 internal const val CAST_PATH: String = "/cast"
 
@@ -49,11 +51,15 @@ internal sealed interface Handshake {
 
     @Serializable
     @SerialName("pair")
-    data class Pair(val device: CastPeerInfo, val nonce: String, val key: String) : Handshake
+    data class Pair(val device: CastPeerInfo, val nonce: String, val commit: String) : Handshake
 
     @Serializable
     @SerialName("pairKey")
     data class PairKey(val key: String) : Handshake
+
+    @Serializable
+    @SerialName("pairReveal")
+    data class PairReveal(val key: String) : Handshake
 
     @Serializable
     @SerialName("refused")

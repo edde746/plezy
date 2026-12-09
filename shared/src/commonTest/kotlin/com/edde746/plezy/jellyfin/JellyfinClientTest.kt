@@ -20,7 +20,11 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 class JellyfinClientTest {
@@ -70,7 +74,6 @@ class JellyfinClientTest {
         assertEquals(BackendKind.JELLYFIN, jellyfin.backend)
         assertEquals(ServerCapabilities.JELLYFIN, jellyfin.capabilities)
         assertFalse(jellyfin.capabilities.continueWatchingRemoval)
-        assertEquals(0.9, jellyfin.watchedThreshold)
         assertTrue(jellyfin.marksWatchedOnPlaybackStopped)
         assertTrue(jellyfin.streamHeaders.isEmpty())
         val emby = client(server, server.connection(MediaBrowserDialect.EMBY))
@@ -123,6 +126,18 @@ class JellyfinClientTest {
         assertEquals(HealthStatus.OFFLINE, client(JellyfinTestServer { throw IOException("down") }).checkHealth())
     }
 
+    @Test fun aProbeThatFindsTheServerDownReportsTheOutage() = runTest {
+        val server = JellyfinTestServer { throw IOException("down") }
+        var exhausted = 0
+        val c = client(
+            server,
+            server.connection().copy(baseUrl = "https://primary.example.com", baseUrls = listOf("https://primary.example.com")),
+            onExhausted = { exhausted++ },
+        )
+        assertEquals(HealthStatus.OFFLINE, c.checkHealth())
+        assertEquals(1, exhausted)
+    }
+
     @Test fun healthRefreshesAdminStatusAndAvatarTagOnlyWhenChanged() = runTest {
         val server = JellyfinTestServer { FakeResponse(body = """{"Policy":{"IsAdministrator":true},"PrimaryImageTag":" tag-2 "}""") }
         val updates = mutableListOf<JellyfinConnection>()
@@ -145,6 +160,30 @@ class JellyfinClientTest {
     }
 
     // Fallback endpoints.
+    @Test fun `a request cancelled on a fallback leaves the client on its preferred endpoint`() = runTest {
+        val primary = "https://primary.example.com"
+        var primaryUp = false
+        val server = JellyfinTestServer { req ->
+            when {
+                req.url.host == "primary.example.com" && !primaryUp -> throw IOException("primary down")
+                req.path == "/System/Info/Public" -> publicInfo()
+                req.url.host == "primary.example.com" -> FakeResponse(body = """{"Items":[]}""")
+                else -> awaitCancellation()
+            }
+        }
+        val c = client(server, server.connection().copy(baseUrl = primary, baseUrls = listOf(primary, "https://fallback.example.com")))
+        val onFallback = launch { c.fetchLibraries() }
+        runCurrent()
+        assertEquals("fallback.example.com", server.requests.last().url.host)
+
+        onFallback.cancelAndJoin()
+        primaryUp = true
+
+        assertEquals(primary, c.connection.baseUrl)
+        c.fetchLibraries()
+        assertEquals("primary.example.com", server.requests.last().url.host)
+    }
+
     @Test fun failsOverToAFallbackOfTheSameServerAndPersistsIt() = runTest {
         val primary = "https://primary.example.com"
         val fallback = "https://fallback.example.com"
@@ -252,10 +291,24 @@ class JellyfinConnectorTest {
 
     private class Events : MediaBrowserClientEvents {
         val updates = mutableListOf<MediaBrowserConnection>()
+        var refused = 0
         override fun onAllEndpointsExhausted() = Unit
+        override fun onRequestRefused() {
+            refused++
+        }
         override suspend fun onConnectionUpdated(updated: MediaBrowserConnection) {
             updates += updated
         }
+    }
+
+    @Test fun aLoadTheServerAnswersWith401IsReportedAsARefusal() = runTest {
+        val server = JellyfinTestServer { FakeResponse(status = 401, body = "") }
+        val events = Events()
+        val client = connector(server, this).createClient(server.connection(), events)
+
+        runCatching { client.fetchContinueWatching(5, emptySet()) }
+
+        assertTrue(events.refused > 0)
     }
 
     @Test fun reusesALiveClientOnlyWhileItsBakedInFieldsMatch() = runTest {
@@ -301,6 +354,7 @@ class JellyfinConnectorTest {
         }
         val failing = object : MediaBrowserClientEvents {
             override fun onAllEndpointsExhausted() = Unit
+            override fun onRequestRefused() = Unit
             override suspend fun onConnectionUpdated(updated: MediaBrowserConnection) = throw IllegalStateException("disk full")
         }
         val client = connector(server, this).createClient(base, failing)

@@ -8,8 +8,9 @@ import PlezyKit
 /// logos keep their colours; tracker marks, the generic icons and the values draw in the foreground style. Sizes are in
 /// the shared layouts' units, following Dynamic Type. One element for VoiceOver, read "<source> <value>, …"
 /// (`ratingsSemanticLabel`); each badge's tooltip (pointer hover) reads its own score the same way (the thumbs-up's:
-/// "Audience 8"). Nothing without scores. Harness names: `ratings.strip`, each badge `ratings.badge.<source>` (`rating`
-/// for an unattributed score).
+/// "Audience 8"). Nothing without scores, or with `line` (scores still to come) an empty line a badge tall, which the
+/// scores land in. Harness names: `ratings.strip`, each badge `ratings.badge.<source>` (`rating` for an unattributed
+/// score).
 struct RatingsStrip: View {
     let ratings: [MediaRatingSource]
     var textSize: CGFloat = 13
@@ -19,6 +20,7 @@ struct RatingsStrip: View {
     var entryGap: CGFloat = 10
     var oneLine = false
     var alignment: HorizontalAlignment = .leading
+    var line = false
 
     @ScaledMetric(relativeTo: .footnote) private var scale: CGFloat = 1
     @Environment(\.dimens) private var dimens
@@ -46,6 +48,11 @@ struct RatingsStrip: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(RatingBadgesKt.ratingsSemanticLabel(ratings: ratings))
             .accessibilityIdentifier("ratings.strip")
+        } else if line {
+            Text(verbatim: " ")
+                .font(.system(size: textSize * size, weight: weight))
+                .frame(minHeight: iconSize * size)
+                .hidden()
         }
     }
 

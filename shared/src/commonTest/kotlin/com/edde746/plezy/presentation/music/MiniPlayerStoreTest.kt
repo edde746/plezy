@@ -1,7 +1,12 @@
 package com.edde746.plezy.presentation.music
 
+import com.edde746.plezy.backend.PlaybackException
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.music.MusicPendingPlay
+import com.edde746.plezy.music.MusicPlaybackStatus
+import com.edde746.plezy.music.engine.AudioPlayerInitializationException
 import com.edde746.plezy.presentation.navigation.Route
+import com.edde746.plezy.strings.T
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -39,6 +44,60 @@ class MiniPlayerStoreTest {
         assertEquals("Dawn", state.track?.title)
         assertEquals("Test Artist", state.track?.artist)
         assertTrue(state.isPlaying)
+    }
+
+    @Test
+    fun aPlaybackFailureIsNamedWithNowPlayingClosed() = test { h, _ ->
+        h.playback.playing(dawn)
+        h.playback.errors.emit(AudioPlayerInitializationException("mpv_create failed"))
+        h.playback.errors.emit(PlaybackException("No audio URL"))
+        assertEquals(
+            listOf(MusicMessage(T.messages.playbackFailed, error = true), MusicMessage(T.messages.errorLoading("No audio URL"), error = true)),
+            h.messages,
+        )
+    }
+
+    @Test
+    fun aSessionParkedByAFailureStaysOnTheCardSayingTheTrackFailed() = test { h, store ->
+        h.playback.playing(dawn)
+        h.playback.state.value = h.playback.state.value.copy(status = MusicPlaybackStatus.ERROR)
+        val state = store.state.value
+        assertTrue(state.visible)
+        assertTrue(state.failed)
+        assertFalse(state.isPlaying)
+        assertFalse(state.loading)
+        assertEquals("Dawn", state.track?.title)
+        assertEquals(T.music.trackFailed, state.track?.artist)
+
+        h.playback.playing(dawn)
+        assertFalse(store.state.value.failed)
+        assertEquals("Test Artist", store.state.value.track?.artist)
+    }
+
+    @Test
+    fun aPendingPlayShowsAtOnceAsLoadingAndADismissDropsIt() = test { h, store ->
+        h.playback.beginPlayIntent(MusicPendingPlay("Test Artist"))
+        val state = store.state.value
+        assertTrue(state.visible)
+        assertTrue(state.loading)
+        assertEquals("Test Artist", state.track?.title)
+        assertEquals(T.common.loading, state.track?.artist)
+
+        store.dismiss()
+        assertFalse(store.state.value.visible)
+        assertEquals(listOf("stop"), h.playback.calls)
+    }
+
+    @Test
+    fun aPendingPlayOverASessionKeepsItsTrackAndSpins() = test { h, store ->
+        h.playback.playing(dawn)
+        val intent = h.playback.beginPlayIntent(MusicPendingPlay("Mix"))
+        assertEquals("Dawn", store.state.value.track?.title)
+        assertTrue(store.state.value.loading)
+
+        h.playback.endPlayIntent(intent)
+        assertFalse(store.state.value.loading)
+        assertTrue(store.state.value.visible)
     }
 
     @Test

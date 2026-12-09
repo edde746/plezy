@@ -10,9 +10,12 @@ PLEZY_MACOS, so each platform's own keys sit under its `#if`, and those of iPhon
 
 App Transport Security: NSAllowsArbitraryLoads lets the shared core's HTTP client (the Ktor Darwin engine,
 URLSession) and the Top Shelf's artwork reach media servers over plain HTTP, at home and on the internet alike, as
-users enter them. It is the only ATS key: any of NSAllowsLocalNetworking, NSAllowsArbitraryLoadsForMedia or
-NSAllowsArbitraryLoadsInWebContent beside it makes the system ignore it. mpv opens streams with FFmpeg's own HTTP
-stack over BSD sockets, which ATS does not govern.
+users enter them. None of NSAllowsLocalNetworking, NSAllowsArbitraryLoadsForMedia or NSAllowsArbitraryLoadsInWebContent
+stands beside it: any of them makes the system ignore it. NSExceptionDomains gives the fixed endpoints, which carry
+account tokens, OAuth codes, crash reports and updates, ATS's defaults back (HTTPS only, TLS 1.2 or later, a redirect
+to http:// fails): the same hosts as Android's network_security_config.xml. *.plex.direct (a user's server) is not
+plex.tv and stays a user server. mpv opens streams with FFmpeg's own HTTP stack over BSD sockets, which ATS does not
+govern.
 
 Files on iPhone and iPad (PLEZY_IOS): UIFileSharingEnabled and LSSupportsOpeningDocumentsInPlace show the app's
 Documents folder in the Files app.
@@ -100,6 +103,33 @@ when to check.
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>plex.tv</key>
+			<dict><key>NSIncludesSubdomains</key><true/></dict>
+			<key>plezy.app</key>
+			<dict><key>NSIncludesSubdomains</key><true/></dict>
+			<key>trakt.tv</key>
+			<dict><key>NSIncludesSubdomains</key><true/></dict>
+			<key>myanimelist.net</key>
+			<dict><key>NSIncludesSubdomains</key><true/></dict>
+			<key>anilist.co</key>
+			<dict><key>NSIncludesSubdomains</key><true/></dict>
+			<key>simkl.com</key>
+			<dict><key>NSIncludesSubdomains</key><true/></dict>
+			<key>mdblist.com</key>
+			<dict><key>NSIncludesSubdomains</key><true/></dict>
+			<key>simkl.in</key>
+			<dict><key>NSIncludesSubdomains</key><true/></dict>
+			<key>jsdelivr.net</key>
+			<dict><key>NSIncludesSubdomains</key><true/></dict>
+			<key>github.com</key>
+			<dict><key>NSIncludesSubdomains</key><true/></dict>
+			<key>githubusercontent.com</key>
+			<dict><key>NSIncludesSubdomains</key><true/></dict>
+			<key>image.tmdb.org</key>
+			<dict><key>NSIncludesSubdomains</key><true/></dict>
+		</dict>
 	</dict>
 	<!-- Links: see above. -->
 	<key>CFBundleURLTypes</key>

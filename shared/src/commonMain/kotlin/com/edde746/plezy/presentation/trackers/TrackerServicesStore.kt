@@ -359,8 +359,8 @@ class TrackerServicesStore internal constructor(
             return when {
                 count == 0 && mode == TrackerLibraryFilterMode.BLACKLIST -> T.services.libraryFilter.subtitleAllSyncing
                 count == 0 -> T.services.libraryFilter.subtitleNoneSyncing
-                mode == TrackerLibraryFilterMode.BLACKLIST -> T.services.libraryFilter.subtitleBlocked(count.toString())
-                else -> T.services.libraryFilter.subtitleAllowed(count.toString())
+                mode == TrackerLibraryFilterMode.BLACKLIST -> T.services.libraryFilter.subtitleBlocked(count)
+                else -> T.services.libraryFilter.subtitleAllowed(count)
             }
         }
     }

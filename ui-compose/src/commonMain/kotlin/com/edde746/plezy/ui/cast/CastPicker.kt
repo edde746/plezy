@@ -133,7 +133,7 @@ private fun DeviceList(picker: CastPickerUiState, intents: CastIntents, initial:
 }
 
 /**
- * The pairing step of the picker: "Confirm on <device>", the 4-digit code the receiver shows too, what to check, and
+ * The pairing step of the picker: "Confirm on <device>", the 6-digit code the receiver shows too, what to check, and
  * Cancel ([onCancel]: the picker's close, which cancels the pairing), focused. Harness names `cast.pairing`,
  * `cast.pairing.code`, `cast.pairing.cancel`.
  */

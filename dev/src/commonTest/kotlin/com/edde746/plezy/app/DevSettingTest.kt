@@ -31,6 +31,7 @@ class DevSettingTest {
     fun switchesTakeTrueOrFalseAndTheCacheASizeInItsRangeOrAuto() {
         assertEquals(DevSetting.Switch(AppSettings.enableHardwareDecoding, false), DevSetting.parse("enable_hardware_decoding=false"))
         assertEquals(DevSetting.Switch(AppSettings.matchContentFrameRate, true), DevSetting.parse("match_content_frame_rate=true"))
+        assertEquals(DevSetting.Switch(AppSettings.matchContentResolution, true), DevSetting.parse("match_content_resolution=true"))
         assertEquals(DevSetting.Switch(AppSettings.audioNormalization, true), DevSetting.parse("audio_normalization=true"))
         assertEquals(DevSetting.Switch(AppSettings.enableDiscordRpc, true), DevSetting.parse("enable_discord_rpc=true"))
         assertEquals(DevSetting.CacheSize(512), DevSetting.parse("playback.cacheSizeMegabytes=512"))

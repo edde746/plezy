@@ -66,6 +66,7 @@ import com.edde746.plezy.presentation.libraries.LibraryListEntry
 import com.edde746.plezy.presentation.libraries.RELATIVE_DATE_WINDOWS
 import com.edde746.plezy.presentation.libraries.booleanFilterState
 import com.edde746.plezy.presentation.libraries.filterFieldSummary
+import com.edde746.plezy.presentation.libraries.filterValueMatches
 import com.edde746.plezy.presentation.libraries.isFilterExcluded
 import com.edde746.plezy.presentation.libraries.nextBooleanFilterState
 import com.edde746.plezy.presentation.libraries.numberBound
@@ -85,6 +86,7 @@ import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.focus.OnTextChange
 import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
 import com.edde746.plezy.ui.focus.remoteLeavesField
+import com.edde746.plezy.ui.components.MoreFooter
 import com.edde746.plezy.ui.components.BooleanFilterRow
 import com.edde746.plezy.ui.components.ButtonStyle
 import com.edde746.plezy.ui.components.FilterFieldRow
@@ -279,6 +281,9 @@ private fun ColumnScope.FiltersEditor(
     val serverId = browse.serverId
     if (field == null) {
         if (staged.isNotEmpty()) SheetOption(T.libraries.clearAll, onClick = { onStaged(emptyList()) }, icon = PlezyIcons.ClearAll, choice = false, modifier = Modifier.layoutProbe("libraries.filters.clear"))
+        // Jellyfin's and Emby's fields still on their way (the chip shows from the start).
+        if (state.filtersPending && state.filters.isEmpty()) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        if (state.filtersFailed) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { MoreFooter(T.libraries.filtersLoadFailed, browse::retryFilters) }
         for (filter in state.filters) {
             if (filter.isBoolean) {
                 BooleanFilterRow(
@@ -319,16 +324,22 @@ internal fun IncludeExcludeRow(excluded: Boolean, onChange: (Boolean) -> Unit, m
     )
 }
 
-/** A value list: All, then Include/Exclude where the field can be negated, then the values (a search past 15). */
+/**
+ * A value list: All, then Include/Exclude where the field can be negated, then the values (a search past 15). A list
+ * can run to tens of thousands of values (a large library's actors), which the page can't lay out in time, so at most
+ * [SHOWN_VALUES] of the values the search matches show, the picked ones always, and a line under them says how many
+ * more the search finds.
+ */
 @Composable
 private fun ColumnScope.ValuePage(browse: LibraryBrowseStore, field: MediaFilter, staged: List<LibraryFilter>, onStaged: (List<LibraryFilter>) -> Unit) {
-    var values by remember(field) { mutableStateOf<List<MediaFilterValue>?>(null) }
+    // Each value with the id it is picked by.
+    var values by remember(field) { mutableStateOf<List<Pair<MediaFilterValue, String>>?>(null) }
     var failed by remember(field) { mutableStateOf(false) }
     var attempt by remember(field) { mutableIntStateOf(0) }
     val query = remember(field) { TextFieldState() }
     LaunchedEffect(field, attempt) {
         failed = false
-        values = runCatching { browse.filterValues(field) }.onFailure { failed = true }.getOrNull()
+        values = runCatching { browse.filterValues(field).map { it to browse.valueId(field, it) } }.onFailure { failed = true }.getOrNull()
     }
     val selected = selectedFilterValues(staged, field.filter)
     val excluded = isFilterExcluded(staged, field.filter)
@@ -343,27 +354,38 @@ private fun ColumnScope.ValuePage(browse: LibraryBrowseStore, field: MediaFilter
         else -> {
             if (loaded.size > 15) SearchField(query)
             val typed = query.text.toString()
-            val shown = loaded.filter { typed.isEmpty() || it.title.contains(typed, ignoreCase = true) }
+            val matching = remember(loaded, typed) { loaded.filter { filterValueMatches(it.first.title, typed) } }
+            val shown = if (matching.size <= SHOWN_VALUES) matching else matching.take(SHOWN_VALUES) + matching.drop(SHOWN_VALUES).filter { it.second in selected }
             if (shown.isEmpty()) Text(T.libraries.advancedFilters.noValues, color = PlezyColors.TextMuted, modifier = Modifier.padding(16.dp))
             // The page opens at the first selected value.
-            val firstSelected = shown.firstOrNull { browse.valueId(field, it) in selected }
+            val firstSelected = shown.firstOrNull { it.second in selected }
             val bring = remember(field) { BringIntoViewRequester() }
             if (firstSelected != null) LaunchedEffect(field) { bring.bringIntoView() }
-            for (value in shown) {
-                val id = browse.valueId(field, value)
+            for (entry in shown) {
+                val (value, id) = entry
                 SheetOption(
                     value.title,
                     onClick = { onStaged(toggleFilterValue(staged, field.filter, id, exclude = excluded)) },
                     selected = id in selected,
                     contentLabel = true,
                     modifier = Modifier
-                        .then(if (value == firstSelected) Modifier.bringIntoViewRequester(bring) else Modifier)
+                        .then(if (entry == firstSelected) Modifier.bringIntoViewRequester(bring) else Modifier)
                         .layoutProbe("libraries.value.${value.title}"),
+                )
+            }
+            if (matching.size > shown.size) {
+                Text(
+                    T.libraries.advancedFilters.moreValues(matching.size - shown.size),
+                    color = PlezyColors.TextMuted,
+                    modifier = Modifier.padding(16.dp).layoutProbe("libraries.values.more"),
                 )
             }
         }
     }
 }
+
+/** The most of a value list's matching values its page shows. */
+private const val SHOWN_VALUES = 200
 
 @Composable
 private fun SearchField(query: TextFieldState) {

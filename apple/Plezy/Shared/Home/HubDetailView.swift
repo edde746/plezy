@@ -9,7 +9,7 @@ import PlezyKit
 /// shows none either. A failed first load shows the error with Retry, a
 /// failed later page Retry under the grid. Continue Watching's cards play directly. tvOS: the first card takes focus
 /// once there is one, unless the user moved first; the title row is a focus section, so Up from the grid's top row
-/// reaches the Sort; Menu goes back to the hub's shelf.
+/// reaches the Sort; Menu goes back to the hub's shelf. iPhone and iPad: the page is a collection view's (`CardPage`).
 struct HubDetailView: View {
     let app: AppModel
     let route: RouteHubDetail
@@ -100,6 +100,13 @@ struct HubDetailView: View {
                 )
             }
         }
+        #if os(iOS)
+        return CardPage(
+            app: app, cards: state.cards, cardsToken: state, shape: shape, identifier: "hubDetail.grid",
+            header: AnyView(titleRow(state: state, store: store).padding(.top, dimens.sectionSpacing)),
+            footer: AnyView(VStack(spacing: 0) { pageEnd(state: state, store: store) }), onOpen: open, onMenu: menu
+        )
+        #else
         return GeometryReader { proxy in
             let cells = dimens.grid(width: proxy.size.width - sides.leading - sides.trailing, shape: shape, appearance: appearance)
             ScrollView(.vertical) {
@@ -124,25 +131,32 @@ struct HubDetailView: View {
                     .padding(sides.insets)
                     // Room for the focused card to lift (tvOS) or its focus ring.
                     .padding(.vertical, dimens.focusRoom + 4)
-                    // The grid's end coming into view asks for the next page, where the hub pages lazily.
-                    Color.clear.frame(height: 1).onAppear { store.nearEnd() }
-                    if state.pageLoading {
-                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 16)
-                    } else if state.pageFailed {
-                        ActionButton(
-                            title: T.shared.common.retry, id: "hubDetail.retry", systemImage: "arrow.clockwise", fullWidth: false,
-                            action: store.retryPage
-                        )
-                        .frame(maxWidth: .infinity)
-                        #if os(tvOS)
-                        // As wide as the grid: Down from a card in any column reaches Retry.
-                        .focusSection()
-                        #endif
-                        .padding(.vertical, 16)
-                    }
+                    pageEnd(state: state, store: store)
                 }
             }
             .scrollIndicators(.hidden)
+        }
+        #endif
+    }
+
+    /// Under the items: the grid's end coming into view asks for the next page, where the hub pages lazily; its spinner
+    /// while it loads, Retry where it failed.
+    @ViewBuilder
+    private func pageEnd(state: HubDetailState, store: HubDetailStore) -> some View {
+        Color.clear.frame(height: 1).onAppear { store.nearEnd() }
+        if state.pageLoading {
+            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 16)
+        } else if state.pageFailed {
+            ActionButton(
+                title: T.shared.common.retry, id: "hubDetail.retry", systemImage: "arrow.clockwise", fullWidth: false,
+                action: store.retryPage
+            )
+            .frame(maxWidth: .infinity)
+            #if os(tvOS)
+            // As wide as the grid: Down from a card in any column reaches Retry.
+            .focusSection()
+            #endif
+            .padding(.vertical, 16)
         }
     }
 }

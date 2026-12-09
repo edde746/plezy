@@ -2,6 +2,7 @@ package com.edde746.plezy.playback.tracks
 
 import com.edde746.plezy.model.AccountPreferences
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.model.SubtitlePlaybackMode
 import com.edde746.plezy.playback.tracks.TrackSelectionPriority.DEFAULT_TRACK
 import com.edde746.plezy.playback.tracks.TrackSelectionPriority.NAVIGATION
@@ -252,5 +253,56 @@ class TrackSelectorSubtitleTest {
         val info = sourceInfo(subs = listOf(sourceSub(10, language = "eng", selected = true, external = true, key = "/library/streams/10")))
         val early = sub("20", lang = "eng", isExternal = true, isContainer = true)
         assertNull(selector(info = info).selectSubtitleTrack(listOf(early), null, null))
+    }
+
+    // The system's captions switch turns on full subtitles where they would otherwise stay off or forced only.
+
+    private val captioned = listOf(
+        sub("1", lang = "eng", title = "English (Forced)", isForced = true),
+        sub("2", lang = "eng", title = "English", isDefault = true),
+        sub("3", lang = "eng", title = "English SDH"),
+        sub("4", lang = "fre", title = "French"),
+        sub("5", lang = "fre", title = "French CC"),
+    )
+
+    private val serverOff = sourceInfo(defaultSubtitleStreamIndex = -1, subs = listOf(sourceSub(10, index = 10, language = "eng")))
+
+    private fun captions(backend: BackendKind = jellyfin, info: MediaSourceInfo? = serverOff, profile: AccountPreferences? = null) =
+        TrackSelector(backend, info, profile, captions = true)
+
+    @Test
+    fun `captions on pick the SDH subtitle in the audio language where subtitles would be off or forced`() {
+        val english = audio("a", lang = "eng")
+        assertEquals("no", selector(jellyfin, serverOff).selectSubtitleTrack(captioned, null, english)!!.track.id)
+        val result = captions().selectSubtitleTrack(captioned, null, english)!!
+        assertEquals(PROFILE, result.priority)
+        assertEquals("3", result.track.id)
+        assertEquals("1", selector(jellyfin, null).selectSubtitleTrack(listOf(captioned[0].copy(isDefault = true)) + captioned.drop(2), null, english)!!.track.id)
+        assertEquals("3", captions(info = null).selectSubtitleTrack(listOf(captioned[0].copy(isDefault = true)) + captioned.drop(2), null, english)!!.track.id, "not the default forced track")
+        assertEquals("3", captions(BackendKind.PLEX, sourceInfo(subs = listOf(sourceSub(10, language = "eng")))).selectSubtitleTrack(captioned, null, english)!!.track.id)
+    }
+
+    @Test
+    fun `captions on prefer the profile subtitle language and a plain track when no SDH is there`() {
+        val french = profile(defaultSubtitleLanguage = "fre", subtitleMode = SubtitlePlaybackMode.NONE)
+        assertEquals("5", captions(profile = french).selectSubtitleTrack(captioned, null, audio("a", lang = "eng"))!!.track.id)
+        val plain = captioned.filterNot { it.id == "3" }
+        assertEquals("2", captions().selectSubtitleTrack(plain, null, audio("a", lang = "eng"))!!.track.id)
+    }
+
+    @Test
+    fun `captions on keep subtitles off when no track is in a wanted language or the viewer turned them off`() {
+        assertEquals("no", captions().selectSubtitleTrack(captioned, null, audio("a", lang = "jpn"))!!.track.id)
+        assertEquals("no", captions().selectSubtitleTrack(captioned.take(1), null, audio("a", lang = "eng"))!!.track.id, "forced only")
+        val off = captions().selectSubtitleTrack(captioned, PreferredSubtitle.Off, audio("a", lang = "eng"))!!
+        assertEquals(NAVIGATION, off.priority)
+        assertEquals("no", off.track.id)
+    }
+
+    @Test
+    fun `captions on keep the subtitle the server selected`() {
+        val info = sourceInfo(defaultSubtitleStreamIndex = 11, subs = listOf(sourceSub(10, index = 10, language = "eng"), sourceSub(11, index = 11, language = "fre")))
+        val tracks = listOf(sub("1", lang = "eng", title = "English SDH"), sub("2", lang = "fre"))
+        assertEquals("2", captions(info = info).selectSubtitleTrack(tracks, null, audio("a", lang = "eng"))!!.track.id)
     }
 }

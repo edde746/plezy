@@ -10,6 +10,7 @@ import com.edde746.plezy.downloads.TaskDownloader
 import com.edde746.plezy.downloads.UnsupportedSafStorage
 import com.edde746.plezy.presentation.downloads.FolderPicker
 import com.edde746.plezy.presentation.downloads.PickedFolder
+import com.edde746.plezy.presentation.downloads.StorageVolumeChoice
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.awt.Window
@@ -34,6 +35,8 @@ internal class DesktopPlatformDownloads(private val window: Window) : PlatformDo
         override suspend fun pick(title: String): PickedFolder? = suspendCancellableCoroutine { picked ->
             chooseDirectory(window, title, initial = null) { path -> picked.resume(path?.let { PickedFolder(it, PickedFolder.FILE) }) }
         }
+
+        override fun volumes(): List<StorageVolumeChoice> = emptyList()
     }
 
     override val backgroundWork: BackgroundWorkProbe? = null

@@ -37,19 +37,19 @@ final class ShellScreens: PlezyUITestCase {
     }
 
     /// A sign-in shows no offline status while its server is still being connected: from the launch, which signs the
-    /// run's server in, until Home has shown for a few seconds, the offline line never shows. Shot as Home appears.
+    /// run's server in, until Home has shown for a few seconds, the running profile never reads as offline and the
+    /// shell never leaves Home for the offline destinations. Shot as Home appears.
     func testSignInShowsNoOffline() throws {
         let server = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
         if server.isEmpty { throw XCTSkip("needs the run's server (PLEZY_DEV_SERVER)") }
         launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "home", "--dev-server", server])
-        let offline = element("shell.offline")
         let home = element("home.screen")
         let deadline = Date().addingTimeInterval(60)
         var homeAt: Date?
         while Date() < deadline {
-            if offline.exists {
+            if profileReadsOffline || element("downloads.screen").exists || element("settings.screen").exists {
                 shot("sign in offline")
-                return XCTFail("the offline line showed while the sign-in connected")
+                return XCTFail("the shell went offline while the sign-in connected")
             }
             if homeAt == nil, home.exists {
                 homeAt = Date()
@@ -112,9 +112,8 @@ final class ShellScreens: PlezyUITestCase {
     /// keep, and its launch ends.
     func testOffline() {
         open("home", screen: "home.screen", settings: ["theme_mode=dark"])
-        changeDevSetting("offline=true")
+        goOffline()
         require("downloads.screen", timeout: 30, "the offline shell's Downloads")
-        require("offline.reconnect", "the offline status's Reconnect")
         shot("\(device) offline downloads dark")
     }
 

@@ -741,8 +741,8 @@ class WatchTogetherStoreTest {
         assertEquals(text.yourCopy, room(match = Match(MatchState.MATCHED, 0)).media.summary, "a match without a known copy")
 
         val accepted = room(match = Match(MatchState.MISMATCHED, 300_000), choice = candidate(longer)).media
-        assertEquals("Playing your copy, 5m longer", assertIs<WatchMatchUi.Playing>(accepted.match).label)
-        assertEquals("Playing your copy, 5m longer", accepted.summary)
+        assertEquals("Playing your copy, 5 min longer", assertIs<WatchMatchUi.Playing>(accepted.match).label)
+        assertEquals("Playing your copy, 5 min longer", accepted.summary)
     }
 
     @Test
@@ -753,7 +753,7 @@ class WatchTogetherStoreTest {
                 WatchMismatchUi(
                     key = "3|g-5",
                     title = "Your Copy Is a Different Length",
-                    description = "Your closest copy is 5m longer than the room's video. It may be another cut or version.",
+                    description = "Your closest copy is 5 min longer than the room's video. It may be another cut or version.",
                     copy = copyUi(longer),
                     playAnyway = "Play Anyway",
                     chooseAnother = "Choose Another Copy",
@@ -803,6 +803,6 @@ class WatchTogetherStoreTest {
         ).media.copies.rows
         assertEquals(listOf("g-5", "g-10"), rows.map { it.id })
         assertEquals(listOf(false, true), rows.map { it.current })
-        assertEquals("${WatchLabels.copyDetails(copyOf(longer))} · 5m longer", rows[0].subtitle)
+        assertEquals("${WatchLabels.copyDetails(copyOf(longer))} · 5 min longer", rows[0].subtitle)
     }
 }

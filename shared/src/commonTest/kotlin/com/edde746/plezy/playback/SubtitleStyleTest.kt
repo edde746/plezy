@@ -24,6 +24,7 @@ class SubtitleStyleTest {
                 "sub-italic" to "no",
                 "sub-back-color" to "#00000000",
                 "sub-border-style" to "outline-and-shadow",
+                "sub-shadow-offset" to "0",
                 "sub-ass-override" to "yes",
                 "sub-ass-video-aspect-override" to "1",
             ),

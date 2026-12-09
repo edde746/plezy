@@ -104,6 +104,9 @@ final class VideoSurface: UIView {
     /// The video is on the external screen (`placeVideo`).
     var videoOnExternalScreen: Bool { content.superview != nil && content.superview !== self }
 
+    /// Called after the video moved to the external screen or back (`videoOnExternalScreen`).
+    var onPlacementChanged: (() -> Void)?
+
     /// The video goes to the external screen while one is connected, the surface is in the app's window (the player is
     /// up) and picture in picture doesn't show it, which takes the layer from the app's own window; back into the
     /// surface otherwise.
@@ -120,6 +123,7 @@ final class VideoSurface: UIView {
         CATransaction.commit()
         Logger(subsystem: "com.edde746.plezy", category: "display")
             .notice("video \(host === self ? "on the device" : "on the external screen", privacy: .public)")
+        onPlacementChanged?()
     }
     #endif
 

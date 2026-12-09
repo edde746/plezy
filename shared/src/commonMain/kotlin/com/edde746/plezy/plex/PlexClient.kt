@@ -3,6 +3,7 @@ package com.edde746.plezy.plex
 import com.edde746.plezy.backend.BackendCache
 import com.edde746.plezy.backend.DownloadArtworkSpec
 import com.edde746.plezy.backend.DownloadResolution
+import com.edde746.plezy.backend.DownloadScrubPreview
 import com.edde746.plezy.backend.ExternalPlaybackTarget
 import com.edde746.plezy.backend.HealthStatus
 import com.edde746.plezy.backend.HubFetchDiagnostics
@@ -48,25 +49,33 @@ import com.edde746.plezy.model.PlaybackExtras
 import com.edde746.plezy.model.ServerCapabilities
 import com.edde746.plezy.model.SpecialsOrdering
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.servers.childScope
+import com.edde746.plezy.servers.withContextReleasingUntaken
 import io.ktor.client.HttpClient
 import com.edde746.plezy.servers.PlexProfileScopeId
 import com.edde746.plezy.backend.MediaServerUrlException
 import com.edde746.plezy.servers.PlexClientEvents
 import com.edde746.plezy.servers.PlexServerClient
+import com.edde746.plezy.servers.PlexTvUser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlin.concurrent.Volatile
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlin.time.TimeSource
 
 /**
@@ -110,11 +119,29 @@ internal data class PlexMediaProviders(
 )
 
 /**
+ * What a [PlexClient] acts as: its request configuration (endpoint, token and language, so its headers), its cache
+ * scope, the providers read under that token and its authentication session.
+ */
+internal data class PlexClientState(
+    val config: PlexConfig,
+    val profileScopeId: PlexProfileScopeId,
+    val providers: PlexMediaProviders,
+    val authSession: Any,
+)
+
+/**
  * One Plex Media Server for one Plezy profile. Requests go through [http], a [FailoverHttpClient] over the server's
  * prioritized endpoints: a failover candidate is validated unauthenticated against `/identity` (its machine identifier
  * must be [serverId]) before the token reaches it. The [MediaBackend] members live in this package's `PlexClient*.kt`
- * files, grouped by area. Background work (the library-event socket, the capability and preference reads) runs in a
- * child of [appScope], on its thread (the app's main thread); [close] ends it.
+ * files, grouped by area.
+ *
+ * Every suspend member runs on [requests], which runs one of them at a time and takes up another while one waits for
+ * its server: the client's requests and its own state stay off its caller's thread. The caller resumes with the
+ * result, and before that for each callback the member takes. A member maps an answer's rows on [mapping], off
+ * [requests], so one member's long answer doesn't keep the others waiting: a mapping reads nothing of the client that
+ * changes. Both in place by default. What the client acts as is one [PlexClientState], replaced whole on [requests]: a
+ * reader on any thread sees one of them, never parts of two. Background work (the library-event socket, the
+ * preference read) runs in a child of [appScope], on its thread (the app's main thread); [close] ends it.
  */
 class PlexClient internal constructor(
     config: PlexConfig,
@@ -127,39 +154,61 @@ class PlexClient internal constructor(
     prioritizedEndpoints: List<String> = emptyList(),
     private val events: PlexClientEvents? = null,
     appScope: CoroutineScope,
+    private val requests: CoroutineContext = EmptyCoroutineContext,
+    private val mapping: CoroutineContext = EmptyCoroutineContext,
+    providers: PlexMediaProviders = PlexMediaProviders(),
+    private val networkClassOf: (url: String) -> PlexNetworkClass = { PlexNetworkClass.UNKNOWN },
 ) : PlexServerClient, MediaDeletionPermission {
     @Volatile
-    var config: PlexConfig = config
-        private set
+    private var state = PlexClientState(config, profileScopeId, providers, Any())
 
-    var profileScopeId: PlexProfileScopeId = profileScopeId
-        private set
+    val config: PlexConfig get() = state.config
+
+    val profileScopeId: PlexProfileScopeId get() = state.profileScopeId
+
+    internal val providers: PlexMediaProviders get() = state.providers
 
     override val token: String? get() = config.token
 
-    /** The plex.tv account this client is bound under (scopes account-level stores such as live TV favorites). */
-    var plexAccountId: String? = null
+    /**
+     * The plex.tv identity this client's cloud calls (Live TV favorites, Discover) run as: the active Home user's, whose
+     * token is a plex.tv token as well as this server's. Null until bound.
+     */
+    @Volatile
+    var plexTvUser: PlexTvUser? = null
         private set
 
-    /** That account's plex.tv token: Plex's cloud services take only account credentials, never a Home user's server token. */
-    var plexAccountToken: String? = null
-        private set
-
-    override fun bindAccount(accountId: String, accountToken: String) {
-        plexAccountId = accountId
-        plexAccountToken = accountToken
+    override fun bindPlexTvUser(user: PlexTvUser) {
+        plexTvUser = user
     }
 
     override val baseUrl: String get() = http.baseUrl
 
+    /** The transcoder's `location` for the endpoint in use: `wan` on a remote or relay endpoint, else `lan`. */
+    internal val transcodeLocation: String
+        get() = when (networkClassOf(baseUrl)) {
+            PlexNetworkClass.REMOTE, PlexNetworkClass.RELAY -> "wan"
+            PlexNetworkClass.LOCAL, PlexNetworkClass.UNKNOWN -> "lan"
+        }
+
     override val backend: BackendKind get() = BackendKind.PLEX
 
-    private var authSession: Any = Any()
-    override val authenticationSessionId: Any get() = authSession
+    override val authenticationSessionId: Any get() = state.authSession
 
     override val cacheServerId: String get() = profileScopeId.value
 
+    @Volatile
     override var isOfflineMode: Boolean = false
+
+    /** Runs a member on [requests]: its caller resumes with the result. */
+    internal suspend fun <T> onRequests(block: suspend CoroutineScope.() -> T): T = withContext(requests, block)
+
+    /** Maps an answer's rows on [mapping]: [block] reads nothing of the client that changes. */
+    internal suspend fun <T> onMapping(block: suspend CoroutineScope.() -> T): T = withContext(mapping, block)
+
+    /** [onRequests] for a result that owns something on the server: one its caller never takes goes to [release]. */
+    internal suspend fun <T> onRequestsReleasingUntaken(release: suspend (T) -> Unit, block: suspend CoroutineScope.() -> T): T =
+        withContextReleasingUntaken(requests, scope, release, block)
 
     internal val scope = appScope.childScope()
 
@@ -177,32 +226,41 @@ class PlexClient internal constructor(
         prioritizedEndpoints = prioritizedEndpoints,
         onEndpointSwitch = { url, persist -> handleEndpointSwitch(url, persist) },
         onAllEndpointsExhausted = events?.let { it::onAllEndpointsExhausted },
+        onRequestRefused = events?.let { it::onRequestRefused },
         validateCandidate = { validateFailoverCandidate(it) },
     )
 
-    internal var providers: PlexMediaProviders = PlexMediaProviders()
-
     // Transcoder capability: null until probed. Concurrent callers share one probe.
+    @Volatile
     private var transcoderVideo: Boolean? = null
     private var transcoderProbe: Deferred<Boolean>? = null
 
     /** Server preferences from `/:/prefs` (empty until fetched). */
+    @Volatile
     var serverPrefs: Map<String, JsonElement> = emptyMap()
         internal set
 
-    /** True once `/:/prefs` answered: [watchedThreshold] then reflects the server's setting. */
+    /** True once `/:/prefs` answered: [watchedRule] then reflects the server's settings. */
     val hasServerPrefs: Boolean get() = serverPrefs.isNotEmpty()
 
     /** The server's Allow media deletion switch as last read (the connection race, [fetchMediaDeletionAllowed]); null before an answer. */
+    @Volatile
     internal var mediaDeletionAllowed: Boolean? = null
 
     /** `LibraryVideoPlayedThreshold` (number or numeric string), else 90. */
     val watchedThresholdPercent: Int get() = serverPrefs["LibraryVideoPlayedThreshold"].flexInt() ?: 90
 
-    override val watchedThreshold: Double get() = watchedThresholdPercent / 100.0
+    /** `LibraryVideoPlayedAtBehaviour`, else the server's default (the earlier of the threshold and the first credits). */
+    val watchedPlayedAt: WatchedRule.Plex.PlayedAt get() = WatchedRule.Plex.PlayedAt.of(serverPrefs["LibraryVideoPlayedAtBehaviour"].flexInt())
 
-    /** The stop report never marks played on Plex: the caller scrobbles past the threshold itself. */
+    override suspend fun watchedRule(itemId: String): WatchedRule = onRequests { watchedRuleImpl(itemId) }
+
+    /** The stop report never marks played on Plex: the caller scrobbles past the server's rule itself. */
     override val marksWatchedOnPlaybackStopped: Boolean get() = false
+
+    /** Offline progress replays as a timeline report ([PlaybackReportMetadata.offlineReplay]). */
+    override suspend fun writePlayState(item: MediaItem, position: Duration, played: Boolean, lastPlayedAt: Instant) =
+        throw UnsupportedOperationException("Plex replays offline progress as a timeline report.")
 
     override val capabilities: ServerCapabilities
         get() = ServerCapabilities.PLEX.copy(videoTranscoding = transcoderVideo ?: true)
@@ -254,20 +312,30 @@ class PlexClient internal constructor(
         return response
     }
 
-    /** Request config and cache scope captured together, so a profile switch mid-request can't mix them. */
-    internal data class RequestContext(val cacheServerId: String, val headers: Map<String, String>)
+    /**
+     * The headers a call's requests go out under, the token the URLs it hands out carry and the cache scope its
+     * answers are stored in, read from one [state]: a profile switch while the call runs can't pair one profile's
+     * answer with the other's scope or token.
+     */
+    internal data class RequestContext(val cacheServerId: String, val headers: Map<String, String>, val token: String?)
 
-    internal fun captureRequestContext(): RequestContext = RequestContext(cacheServerId, config.headers)
+    internal fun captureRequestContext(): RequestContext = state.let { RequestContext(it.profileScopeId.value, it.config.headers, it.config.token) }
 
     /** The absolute URL of a server [path] on the current endpoint, token appended. */
     internal fun absoluteUrl(path: String): String = withPlexToken(http.baseUrl.trimEnd('/') + path, config.token)
 
     // Endpoints.
 
+    /**
+     * Requests fail over on any thread; the endpoint is committed on [requests], like every change of [state], and a
+     * cancelled request commits it all the same: the one that puts a failed-over client back on its preferred endpoint.
+     */
     private suspend fun handleEndpointSwitch(newBaseUrl: String, persist: Boolean) {
-        if (config.baseUrl != newBaseUrl) {
-            config = config.copy(baseUrl = newBaseUrl)
-            http.baseUrl = newBaseUrl
+        withContext(requests + NonCancellable) {
+            if (config.baseUrl != newBaseUrl) {
+                state = state.copy(config = config.copy(baseUrl = newBaseUrl))
+                http.baseUrl = newBaseUrl
+            }
         }
         if (persist) events?.onEndpointChanged(newBaseUrl)
     }
@@ -276,41 +344,22 @@ class PlexClient internal constructor(
      * A failover candidate is used only when an unauthenticated `GET {candidate}/identity` answers 200 with this
      * server's machine identifier: the token never goes to an endpoint that turned out to be another server.
      */
-    private suspend fun validateFailoverCandidate(candidateBaseUrl: String): Boolean {
-        val probe = MediaServerHttpClient(
-            httpClient,
-            baseUrl = candidateBaseUrl,
-            connectTimeout = MediaServerTimeouts.CONNECTION_RACE,
-        )
-        return try {
-            val response = probe.get(
-                "/identity",
-                headers = mapOf("Accept" to "application/json"),
-                timeout = MediaServerTimeouts.CONNECTION_RACE,
-            )
-            response.statusCode == 200 && response.data.mediaContainer()?.get("machineIdentifier").scalarString() == serverId.value
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: MediaServerHttpException) {
-            if (e.isCancellation) throw e
-            false
-        } finally {
-            probe.close()
-        }
-    }
+    private suspend fun validateFailoverCandidate(candidateBaseUrl: String): Boolean =
+        probePlexIdentity(httpClient, candidateBaseUrl, serverId.value, MediaServerTimeouts.CONNECTION_RACE, MediaServerTimeouts.CONNECTION_RACE) is
+            PlexIdentityProbe.Match
 
     /** Replaces the failover list; with [switchToFirst], moves (and persists) to its first endpoint. */
-    override suspend fun updateEndpointPreferences(endpoints: List<String>, switchToFirst: Boolean) {
-        if (http.endpoints.isEmpty() || endpoints.isEmpty()) return
+    override suspend fun updateEndpointPreferences(endpoints: List<String>, switchToFirst: Boolean) = onRequests {
+        if (http.endpoints.isEmpty() || endpoints.isEmpty()) return@onRequests
         val target = if (switchToFirst) endpoints.first() else config.baseUrl
         http.resetEndpoints(endpoints, currentBaseUrl = target)
         if (switchToFirst && target != config.baseUrl) handleEndpointSwitch(target, persist = true)
     }
 
     /** The app language changed: hub titles and generic names come back localized. No-op when unchanged. */
-    override fun applyLanguage(languageCode: String) {
-        if (config.languageCode == languageCode) return
-        config = config.copy(languageCode = languageCode)
+    override suspend fun applyLanguage(languageCode: String) = onRequests {
+        if (config.languageCode == languageCode) return@onRequests
+        state = state.copy(config = config.copy(languageCode = languageCode))
         http.defaultHeaders = config.headers
     }
 
@@ -323,7 +372,10 @@ class PlexClient internal constructor(
      * anything. A change of token or scope installs a new [authenticationSessionId]; re-applying the current pair keeps
      * it.
      */
-    override suspend fun applyProfileUpdate(token: String, profileScopeId: PlexProfileScopeId): Boolean {
+    override suspend fun applyProfileUpdate(token: String, profileScopeId: PlexProfileScopeId): Boolean =
+        onRequests { profileUpdate(token, profileScopeId) }
+
+    private suspend fun profileUpdate(token: String, profileScopeId: PlexProfileScopeId): Boolean {
         val generation = ++profileUpdateGeneration
         val candidateHeaders = config.copy(token = token).headers
         try {
@@ -342,11 +394,8 @@ class PlexClient internal constructor(
             }
             if (generation != profileUpdateGeneration) return false
             val changed = config.token != token || this.profileScopeId != profileScopeId
-            config = config.copy(token = token)
-            this.profileScopeId = profileScopeId
+            state = PlexClientState(config.copy(token = token), profileScopeId, newProviders, if (changed) Any() else state.authSession)
             http.defaultHeaders = config.headers
-            providers = newProviders
-            if (changed) authSession = Any()
             return true
         } catch (e: CancellationException) {
             throw e
@@ -359,8 +408,8 @@ class PlexClient internal constructor(
     // Server state.
 
     /** Discovers libraries, hub keys and EPG providers; a failure leaves the `/library/sections` fallback. */
-    internal suspend fun initMediaProviders() {
-        providers = try {
+    internal suspend fun initMediaProviders() = onRequests {
+        val found = try {
             fetchMediaProviders()
         } catch (e: CancellationException) {
             throw e
@@ -368,13 +417,16 @@ class PlexClient internal constructor(
             Log.w(TAG, e) { "Failed to fetch /media/providers, falling back to /library/sections" }
             PlexMediaProviders()
         }
+        state = state.copy(providers = found)
     }
 
     override suspend fun checkHealth(): HealthStatus = try {
-        // A dead pooled socket after a device sleep times out silently: the in-place retry keeps a reachable server online.
-        val response = http.get("/", timeout = MediaServerTimeouts.PLEX_PROBE, retryTimeoutInPlace = true)
-        throwIfHttpError(response)
-        if (response.statusCode == 200) HealthStatus.ONLINE else HealthStatus.OFFLINE
+        onRequests {
+            // A dead pooled socket after a device sleep times out silently: the in-place retry keeps a reachable server online.
+            val response = http.get("/", timeout = MediaServerTimeouts.PLEX_PROBE, retryTimeoutInPlace = true)
+            throwIfHttpError(response)
+            if (response.statusCode == 200) HealthStatus.ONLINE else HealthStatus.OFFLINE
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (e: MediaServerHttpException) {
@@ -388,7 +440,7 @@ class PlexClient internal constructor(
     }
 
     override suspend fun getMachineIdentifier(): String? = try {
-        getWithFailover("/").data.mediaContainer()?.get("machineIdentifier").scalarString()
+        onRequests { getWithFailover("/").data.mediaContainer()?.get("machineIdentifier").scalarString() }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -400,7 +452,9 @@ class PlexClient internal constructor(
      * Whether the server transcodes video: the root container's `transcoderVideo`, probed once (5 s) and cached for the
      * client's life. Unknown values and failures read as true (fail open).
      */
-    suspend fun serverSupportsVideoTranscoding(): Boolean {
+    suspend fun serverSupportsVideoTranscoding(): Boolean = transcoderVideo ?: onRequests { probeVideoTranscoding() }
+
+    private suspend fun probeVideoTranscoding(): Boolean {
         transcoderVideo?.let { return it }
         val pending = transcoderProbe ?: CompletableDeferred<Boolean>().also { deferred ->
             transcoderProbe = deferred
@@ -426,46 +480,46 @@ class PlexClient internal constructor(
 
     override fun createLibraryEventChannel(): LibraryEventChannel? = createLibraryEventChannelImpl()
 
-    override suspend fun fetchLibraries(): List<MediaLibrary> = fetchLibrariesImpl()
+    override suspend fun fetchLibraries(): List<MediaLibrary> = onRequests { fetchLibrariesImpl() }
 
     override suspend fun fetchLibraryPagedContent(libraryId: String, query: LibraryQuery, libraryKind: MediaKind?): LibraryPage<MediaItem> =
-        fetchLibraryPagedContentImpl(libraryId, query, libraryKind)
+        onRequests { fetchLibraryPagedContentImpl(libraryId, query, libraryKind) }
 
     override suspend fun fetchLibraryFiltersWithValues(libraryId: String, libraryKind: MediaKind?): LibraryFilterResult =
-        fetchLibraryFiltersWithValuesImpl(libraryId, libraryKind)
+        onRequests { fetchLibraryFiltersWithValuesImpl(libraryId, libraryKind) }
 
-    override suspend fun fetchSortOptions(libraryId: String, libraryType: String?): List<MediaSort> = fetchSortOptionsImpl(libraryId, libraryType)
+    override suspend fun fetchSortOptions(libraryId: String, libraryType: String?): List<MediaSort> = onRequests { fetchSortOptionsImpl(libraryId, libraryType) }
 
-    override suspend fun fetchLibraryGenres(libraryId: String, libraryKind: MediaKind): List<LibraryGenre> = fetchLibraryGenresImpl(libraryId, libraryKind)
+    override suspend fun fetchLibraryGenres(libraryId: String, libraryKind: MediaKind): List<LibraryGenre> = onRequests { fetchLibraryGenresImpl(libraryId, libraryKind) }
 
-    override suspend fun refreshLibraryMetadata(libraryId: String) = refreshLibraryMetadataImpl(libraryId)
+    override suspend fun refreshLibraryMetadata(libraryId: String) = onRequests { refreshLibraryMetadataImpl(libraryId) }
 
-    override suspend fun scanLibrary(libraryId: String) = scanLibraryImpl(libraryId)
+    override suspend fun scanLibrary(libraryId: String) = onRequests { scanLibraryImpl(libraryId) }
 
     override suspend fun fetchLibraryFolders(libraryId: String, onPage: ((List<MediaItem>) -> Unit)?): List<MediaItem> =
-        fetchLibraryFoldersImpl(libraryId)
+        onRequests { fetchLibraryFoldersImpl(libraryId) }
 
     override suspend fun fetchFolderChildren(
         folder: MediaItem,
         libraryId: String?,
         libraryTitle: String?,
         onPage: ((List<MediaItem>) -> Unit)?,
-    ): List<MediaItem> = fetchFolderChildrenImpl(folder, libraryId, libraryTitle)
+    ): List<MediaItem> = onRequests { fetchFolderChildrenImpl(folder, libraryId, libraryTitle) }
 
-    override suspend fun fetchItem(id: String): MediaItem? = fetchItemImpl(id)
+    override suspend fun fetchItem(id: String): MediaItem? = onRequests { fetchItemImpl(id) }
 
-    override suspend fun fetchItemWithOnDeck(id: String, onItemReady: ((MediaItem) -> Unit)?): ItemWithOnDeck = fetchItemWithOnDeckImpl(id)
+    override suspend fun fetchItemWithOnDeck(id: String, onItemReady: ((MediaItem) -> Unit)?): ItemWithOnDeck = onRequests { fetchItemWithOnDeckImpl(id) }
 
-    override suspend fun fetchExtras(id: String): List<MediaItem> = fetchExtrasImpl(id)
+    override suspend fun fetchExtras(id: String): List<MediaItem> = onRequests { fetchExtrasImpl(id) }
 
-    override suspend fun fetchRelatedHubs(id: String, count: Int): List<MediaHub> = fetchRelatedHubsImpl(id, count)
+    override suspend fun fetchRelatedHubs(id: String, count: Int): List<MediaHub> = onRequests { fetchRelatedHubsImpl(id, count) }
 
     override suspend fun fetchPersonMediaPage(personId: String, start: Int?, size: Int?): LibraryPage<MediaItem> =
-        fetchPersonMediaPageImpl(personId, start, size)
+        onRequests { fetchPersonMediaPageImpl(personId, start, size) }
 
-    override suspend fun fetchPersonDetails(personId: String): MediaPersonDetails = fetchPersonDetailsImpl(personId)
+    override suspend fun fetchPersonDetails(personId: String): MediaPersonDetails = onRequests { fetchPersonDetailsImpl(personId) }
 
-    override suspend fun fetchExternalIds(itemId: String): ExternalIds = fetchExternalIdsImpl(itemId)
+    override suspend fun fetchExternalIds(itemId: String): ExternalIds = onRequests { fetchExternalIdsImpl(itemId) }
 
     override suspend fun findByExternalIds(
         ids: ExternalIds,
@@ -474,27 +528,27 @@ class PlexClient internal constructor(
         year: Int?,
         plexGuid: String?,
         season: ExternalSeasonRef?,
-    ): List<MediaItem>? = findByExternalIdsImpl(ids, kind, titles, year, plexGuid, season)
+    ): List<MediaItem>? = onRequests { findByExternalIdsImpl(ids, kind, titles, year, plexGuid, season) }
 
     override fun thumbnailUrl(path: String?, width: Int?, height: Int?, cover: Boolean): String = thumbnailUrlImpl(path, width, height, cover)
 
     override fun externalImageUrl(url: String, width: Int?, height: Int?, cover: Boolean): String = externalImageUrlImpl(url, width, height, cover)
 
-    override suspend fun fetchChildren(parentId: String): List<MediaItem> = fetchChildrenImpl(parentId)
+    override suspend fun fetchChildren(parentId: String): List<MediaItem> = onRequests { fetchChildrenImpl(parentId) }
 
-    override suspend fun fetchChildrenPage(parentId: String, start: Int?, size: Int?): LibraryPage<MediaItem> = fetchChildrenPageImpl(parentId, start, size)
+    override suspend fun fetchChildrenPage(parentId: String, start: Int?, size: Int?): LibraryPage<MediaItem> = onRequests { fetchChildrenPageImpl(parentId, start, size) }
 
     override suspend fun fetchPlayableDescendantsPage(parentId: String, start: Int?, size: Int?): LibraryPage<MediaItem> =
-        fetchPlayableDescendantsPageImpl(parentId, start, size)
+        onRequests { fetchPlayableDescendantsPageImpl(parentId, start, size) }
 
-    override suspend fun fetchPlayableDescendants(parentId: String): List<MediaItem> = fetchPlayableDescendantsImpl(parentId)
+    override suspend fun fetchPlayableDescendants(parentId: String): List<MediaItem> = onRequests { fetchPlayableDescendantsImpl(parentId) }
 
-    override suspend fun fetchClientSideEpisodeQueue(seriesId: String): List<MediaItem>? = fetchClientSideEpisodeQueueImpl(seriesId)
+    override suspend fun fetchClientSideEpisodeQueue(seriesId: String): List<MediaItem>? = onRequests { fetchClientSideEpisodeQueueImpl(seriesId) }
 
-    override suspend fun fetchContinueWatching(count: Int?, excludedLibraryIds: Set<String>): List<MediaItem> = fetchContinueWatchingImpl(count)
+    override suspend fun fetchContinueWatching(count: Int?, excludedLibraryIds: Set<String>): List<MediaItem> = onRequests { fetchContinueWatchingImpl(count) }
 
     override suspend fun fetchGlobalHubs(limit: Int, includePlaybackHubs: Boolean, diagnostics: HubFetchDiagnostics?): List<MediaHub> =
-        fetchGlobalHubsImpl(limit, diagnostics)
+        onRequests { fetchGlobalHubsImpl(limit, diagnostics) }
 
     override suspend fun fetchLibraryHubs(
         libraryId: String,
@@ -503,31 +557,31 @@ class PlexClient internal constructor(
         includePlaybackHubs: Boolean,
         libraryKind: MediaKind?,
         diagnostics: HubFetchDiagnostics?,
-    ): List<MediaHub> = fetchLibraryHubsImpl(libraryId, limit, diagnostics)
+    ): List<MediaHub> = onRequests { fetchLibraryHubsImpl(libraryId, limit, diagnostics) }
 
-    override suspend fun fetchMoreHubItems(hubId: String, limit: Int?): List<MediaItem> = fetchMoreHubItemsImpl(hubId)
+    override suspend fun fetchMoreHubItems(hubId: String, limit: Int?): List<MediaItem> = onRequests { fetchMoreHubItemsImpl(hubId) }
 
     override suspend fun fetchMoreHubItemsPage(hubId: String, start: Int?, size: Int?): LibraryPage<MediaItem> =
-        fetchMoreHubItemsPageImpl(hubId, start, size)
+        onRequests { fetchMoreHubItemsPageImpl(hubId, start, size) }
 
-    override suspend fun searchItems(query: String, limit: Int, excludedLibraryIds: Set<String>): List<MediaItem> = searchItemsImpl(query, limit)
+    override suspend fun searchItems(query: String, limit: Int, excludedLibraryIds: Set<String>): List<MediaItem> = onRequests { searchItemsImpl(query, limit) }
 
     override suspend fun searchPeople(query: String, limit: Int, excludedLibraryIds: Set<String>): List<MediaPerson> =
-        searchPeopleImpl(query, limit, excludedLibraryIds)
+        onRequests { searchPeopleImpl(query, limit, excludedLibraryIds) }
 
-    override suspend fun markWatched(item: MediaItem) = markWatchedImpl(item)
+    override suspend fun markWatched(item: MediaItem) = onRequests { markWatchedImpl(item) }
 
-    override suspend fun markUnwatched(item: MediaItem) = markUnwatchedImpl(item)
+    override suspend fun markUnwatched(item: MediaItem) = onRequests { markUnwatchedImpl(item) }
 
-    override suspend fun removeFromContinueWatching(item: MediaItem) = removeFromContinueWatchingImpl(item)
+    override suspend fun removeFromContinueWatching(item: MediaItem) = onRequests { removeFromContinueWatchingImpl(item) }
 
-    override suspend fun rate(item: MediaItem, rating: Double) = rateImpl(item, rating)
+    override suspend fun rate(item: MediaItem, rating: Double) = onRequests { rateImpl(item, rating) }
 
     override suspend fun setFavorite(item: MediaItem, isFavorite: Boolean): Unit =
         throw UnsupportedOperationException("Plex has no per-user favorites")
 
     override suspend fun getPlaybackInitialization(options: PlaybackInitializationOptions): PlaybackInitializationResult =
-        getPlaybackInitializationImpl(options)
+        onRequests { getPlaybackInitializationImpl(options) }
 
     override suspend fun reportPlaybackStarted(
         itemId: String,
@@ -539,7 +593,7 @@ class PlexClient internal constructor(
         mediaSourceId: String?,
         audioStreamIndex: Int?,
         subtitleStreamIndex: Int?,
-    ) = updateProgress(itemId, position, "playing", duration, playSessionId)
+    ) = onRequests { updateProgress(itemId, position, "playing", duration, playSessionId) }
 
     override suspend fun reportPlaybackProgress(
         itemId: String,
@@ -552,7 +606,7 @@ class PlexClient internal constructor(
         mediaSourceId: String?,
         audioStreamIndex: Int?,
         subtitleStreamIndex: Int?,
-    ) = updateProgress(itemId, position, if (isPaused) "paused" else "playing", duration, playSessionId)
+    ) = onRequests { updateProgress(itemId, position, if (isPaused) "paused" else "playing", duration, playSessionId) }
 
     override suspend fun reportPlaybackStopped(
         itemId: String,
@@ -564,7 +618,7 @@ class PlexClient internal constructor(
         audioStreamIndex: Int?,
         subtitleStreamIndex: Int?,
         report: PlaybackReportMetadata,
-    ) = updateProgress(itemId, position, "stopped", duration, playSessionId, report)
+    ) = onRequests { updateProgress(itemId, position, "stopped", duration, playSessionId, report) }
 
     override suspend fun fetchPlaybackExtras(
         itemId: String,
@@ -572,58 +626,58 @@ class PlexClient internal constructor(
         creditsPattern: String?,
         forceChapterFallback: Boolean,
         forceRefresh: Boolean,
-    ): PlaybackExtras = fetchPlaybackExtrasImpl(itemId, introPattern, creditsPattern, forceChapterFallback, forceRefresh)
+    ): PlaybackExtras = onRequests { fetchPlaybackExtrasImpl(itemId, introPattern, creditsPattern, forceChapterFallback, forceRefresh) }
 
     override suspend fun fetchPlaybackExtrasFromCacheOnly(
         itemId: String,
         introPattern: String?,
         creditsPattern: String?,
         forceChapterFallback: Boolean,
-    ): PlaybackExtras? = fetchPlaybackExtrasFromCacheOnlyImpl(itemId, introPattern, creditsPattern, forceChapterFallback)
+    ): PlaybackExtras? = onRequests { fetchPlaybackExtrasFromCacheOnlyImpl(itemId, introPattern, creditsPattern, forceChapterFallback) }
 
     override suspend fun fetchCachedMediaSourceInfo(
         itemId: String,
         mediaIndex: Int,
         mediaSourceId: String?,
         preferredVersionSignature: String?,
-    ): MediaSourceInfo? = fetchCachedMediaSourceInfoImpl(itemId, mediaIndex, mediaSourceId, preferredVersionSignature)
+    ): MediaSourceInfo? = onRequests { fetchCachedMediaSourceInfoImpl(itemId, mediaIndex, mediaSourceId, preferredVersionSignature) }
 
     override suspend fun createScrubPreviewSource(item: MediaItem, mediaSource: MediaSourceInfo): ScrubPreviewSource? =
-        createScrubPreviewSourceImpl(item, mediaSource)
+        onRequests { createScrubPreviewSourceImpl(item, mediaSource) }
 
     override suspend fun resolveExternalPlayback(item: MediaItem, mediaIndex: Int, mediaSourceId: String?, position: Duration?): ExternalPlaybackTarget? =
-        resolveExternalPlaybackImpl(item, mediaIndex, mediaSourceId, position)
+        onRequests { resolveExternalPlaybackImpl(item, mediaIndex, mediaSourceId, position) }
 
-    override suspend fun fetchArtistAlbums(artist: MediaItem): List<MediaItem> = fetchArtistAlbumsImpl(artist)
+    override suspend fun fetchArtistAlbums(artist: MediaItem): List<MediaItem> = onRequests { fetchArtistAlbumsImpl(artist) }
 
-    override suspend fun fetchArtistDiscography(artist: MediaItem): List<ArtistDiscographyGroup> = fetchArtistDiscographyImpl(artist)
+    override suspend fun fetchArtistDiscography(artist: MediaItem): List<ArtistDiscographyGroup> = onRequests { fetchArtistDiscographyImpl(artist) }
 
-    override suspend fun fetchAlbumTracks(albumId: String): List<MediaItem> = fetchChildrenImpl(albumId)
+    override suspend fun fetchAlbumTracks(albumId: String): List<MediaItem> = onRequests { fetchChildrenImpl(albumId) }
 
-    override suspend fun fetchInstantMix(itemId: String, limit: Int): List<MediaItem> = fetchInstantMixImpl(itemId, limit)
+    override suspend fun fetchInstantMix(itemId: String, limit: Int): List<MediaItem> = onRequests { fetchInstantMixImpl(itemId, limit) }
 
-    override suspend fun fetchLyrics(track: MediaItem): Lyrics? = fetchLyricsImpl(track)
+    override suspend fun fetchLyrics(track: MediaItem): Lyrics? = onRequests { fetchLyricsImpl(track) }
 
     override suspend fun fetchPlaylistsPage(playlistType: String, smart: Boolean?, start: Int?, size: Int?): LibraryPage<MediaPlaylist> =
-        fetchPlaylistsPageImpl(playlistType, smart, start, size)
+        onRequests { fetchPlaylistsPageImpl(playlistType, smart, start, size) }
 
-    override suspend fun fetchPlaylistMetadata(id: String): MediaPlaylist? = fetchPlaylistMetadataImpl(id)
+    override suspend fun fetchPlaylistMetadata(id: String): MediaPlaylist? = onRequests { fetchPlaylistMetadataImpl(id) }
 
-    override suspend fun fetchPlaylistPage(id: String, start: Int?, size: Int?): LibraryPage<MediaItem> = fetchPlaylistPageImpl(id, start, size)
+    override suspend fun fetchPlaylistPage(id: String, start: Int?, size: Int?): LibraryPage<MediaItem> = onRequests { fetchPlaylistPageImpl(id, start, size) }
 
-    override suspend fun createPlaylist(title: String, items: List<MediaItem>): MediaPlaylist? = createPlaylistImpl(title, items)
+    override suspend fun createPlaylist(title: String, items: List<MediaItem>): MediaPlaylist? = onRequests { createPlaylistImpl(title, items) }
 
-    override suspend fun addToPlaylist(playlistId: String, items: List<MediaItem>): Boolean = addToPlaylistImpl(playlistId, items)
+    override suspend fun addToPlaylist(playlistId: String, items: List<MediaItem>): Boolean = onRequests { addToPlaylistImpl(playlistId, items) }
 
-    override suspend fun deletePlaylist(playlist: MediaPlaylist): Boolean = deletePlaylistImpl(playlist)
+    override suspend fun deletePlaylist(playlist: MediaPlaylist): Boolean = onRequests { deletePlaylistImpl(playlist) }
 
     override suspend fun movePlaylistItem(playlistId: String, item: MediaItem, newIndex: Int, afterItem: MediaItem?): Boolean =
-        movePlaylistItemImpl(playlistId, item, newIndex, afterItem)
+        onRequests { movePlaylistItemImpl(playlistId, item, newIndex, afterItem) }
 
-    override suspend fun removeFromPlaylist(playlistId: String, item: MediaItem): Boolean = removeFromPlaylistImpl(playlistId, item)
+    override suspend fun removeFromPlaylist(playlistId: String, item: MediaItem): Boolean = onRequests { removeFromPlaylistImpl(playlistId, item) }
 
     override suspend fun fetchCollectionsPage(libraryId: String, start: Int?, size: Int?): LibraryPage<MediaItem> =
-        fetchCollectionsPageImpl(libraryId, start, size)
+        onRequests { fetchCollectionsPageImpl(libraryId, start, size) }
 
     override suspend fun fetchCollectionPage(
         collectionId: String,
@@ -631,46 +685,50 @@ class PlexClient internal constructor(
         size: Int?,
         libraryId: String?,
         libraryTitle: String?,
-    ): LibraryPage<MediaItem> = fetchCollectionPageImpl(collectionId, start, size, libraryId, libraryTitle)
+    ): LibraryPage<MediaItem> = onRequests { fetchCollectionPageImpl(collectionId, start, size, libraryId, libraryTitle) }
 
-    override suspend fun fetchCollectionMemberships(itemIds: Set<String>): List<CollectionMembership> = fetchCollectionMembershipsImpl(itemIds)
+    override suspend fun fetchCollectionMemberships(itemIds: Set<String>): List<CollectionMembership> = onRequests { fetchCollectionMembershipsImpl(itemIds) }
 
     override suspend fun createCollection(libraryId: String, title: String, items: List<MediaItem>, itemKind: MediaKind?): String? =
-        createCollectionImpl(libraryId, title, items, itemKind)
+        onRequests { createCollectionImpl(libraryId, title, items, itemKind) }
 
-    override suspend fun addToCollection(collectionId: String, items: List<MediaItem>): Boolean = addToCollectionImpl(collectionId, items)
+    override suspend fun addToCollection(collectionId: String, items: List<MediaItem>): Boolean = onRequests { addToCollectionImpl(collectionId, items) }
 
-    override suspend fun removeFromCollection(collectionId: String, item: MediaItem): Boolean = removeFromCollectionImpl(collectionId, item)
+    override suspend fun removeFromCollection(collectionId: String, item: MediaItem): Boolean = onRequests { removeFromCollectionImpl(collectionId, item) }
 
-    override suspend fun deleteCollection(collection: MediaItem): Boolean = deleteCollectionImpl(collection)
+    override suspend fun deleteCollection(collection: MediaItem): Boolean = onRequests { deleteCollectionImpl(collection) }
 
-    override suspend fun deleteMediaItem(item: MediaItem): Boolean = deleteMediaItemImpl(item)
+    override suspend fun deleteMediaItem(item: MediaItem): Boolean = onRequests { deleteMediaItemImpl(item) }
 
     /** The server's Allow media deletion switch, read now ([fetchMediaDeletionAllowed]): Plex has no per-item answer. */
-    override suspend fun fetchDeletePermission(item: MediaItem): Boolean? = fetchMediaDeletionAllowed()
+    override suspend fun fetchDeletePermission(item: MediaItem): Boolean? = onRequests { fetchMediaDeletionAllowed() }
 
     /** The switch as last read ([mediaDeletionAllowed]): a menu offers Delete on it at once, and the delete reads it again. */
     override fun carriedDeletePermission(item: MediaItem): Boolean? = mediaDeletionAllowed
 
     override suspend fun resolveDownload(item: MediaItem, mediaIndex: Int, mediaSourceId: String?): DownloadResolution =
-        resolveDownloadImpl(item, mediaIndex, mediaSourceId)
+        onRequests { resolveDownloadImpl(item, mediaIndex, mediaSourceId) }
 
     /** Plex rows already carry their library. */
     override suspend fun stampLibrary(item: MediaItem): MediaItem = item
 
     override fun resolveDownloadArtwork(item: MediaItem): List<DownloadArtworkSpec> = resolveDownloadArtworkImpl(item)
 
-    override suspend fun getFileInfo(item: MediaItem): MediaFileInfo? = getFileInfoImpl(item)
+    override suspend fun resolveDownloadScrubPreviews(item: MediaItem, mediaIndex: Int, mediaSourceId: String?): List<DownloadScrubPreview?> =
+        onRequests { resolveDownloadScrubPreviewsImpl(item, mediaIndex, mediaSourceId) }
+
+    override suspend fun getFileInfo(item: MediaItem): MediaFileInfo? = onRequests { getFileInfoImpl(item) }
 
     companion object {
         internal const val TAG = "PlexClient"
 
         /**
          * A client for [config] that has discovered its libraries (a `/media/providers` failure falls back to
-         * `/library/sections`), running its background work in [appScope]. [seedTranscoderVideo] and
-         * [seedAllowMediaDeletion], the connection race's reading, save the capability probe and give menus that show at
-         * once the Allow media deletion switch; without the first the probe warms in the background. The server's
-         * preferences (its watched threshold) load in the background too.
+         * `/library/sections`), running its calls on [requests], its row mappings on [mapping] and its background work
+         * in [appScope]. [seedTranscoderVideo] and [seedAllowMediaDeletion], the connection race's reading, save the
+         * capability probe and give menus that show at once the Allow media deletion switch; without the first the probe
+         * warms in the background. The server's preferences (its watched threshold) load in the background too.
+         * [networkClassOf] classifies the endpoint in use for the transcoder's `location`.
          */
         suspend fun create(
             config: PlexConfig,
@@ -685,8 +743,14 @@ class PlexClient internal constructor(
             events: PlexClientEvents? = null,
             seedTranscoderVideo: Boolean? = null,
             seedAllowMediaDeletion: Boolean? = null,
+            requests: CoroutineContext = EmptyCoroutineContext,
+            mapping: CoroutineContext = EmptyCoroutineContext,
+            networkClassOf: (url: String) -> PlexNetworkClass = { PlexNetworkClass.UNKNOWN },
         ): PlexClient {
-            val client = PlexClient(config, serverId, profileScopeId, serverName, httpClient, cache, environment, prioritizedEndpoints, events, appScope)
+            val client = PlexClient(
+                config, serverId, profileScopeId, serverName, httpClient, cache, environment, prioritizedEndpoints, events, appScope, requests,
+                mapping, networkClassOf = networkClassOf,
+            )
             seedTranscoderVideo?.let(client::seedTranscoderVideo)
             client.mediaDeletionAllowed = seedAllowMediaDeletion
             client.initMediaProviders()
@@ -698,18 +762,19 @@ class PlexClient internal constructor(
         /**
          * `GET {baseUrl}/` with [token], timed, asking for JSON. With [clientIdentifier] the probe also names the product
          * and device, so Plex doesn't announce a "new device" for every probe. Success is HTTP 200; the root's
-         * `transcoderVideo` (absent stays null) and `allowMediaDeletion` (absent is off) are captured.
+         * `transcoderVideo` (absent stays null) and `allowMediaDeletion` (absent is off) are captured. [connectTimeout]
+         * bounds reaching the server; a server that was reached is waited for as any request is, however slow it answers.
          */
         suspend fun testConnectionWithLatency(
             httpClient: HttpClient,
             baseUrl: String,
             token: String,
-            timeout: Duration = 5.seconds,
+            connectTimeout: Duration = 5.seconds,
             clientIdentifier: String? = null,
             deviceName: String? = null,
         ): ConnectionTestResult {
             val started = TimeSource.Monotonic.markNow()
-            val client = MediaServerHttpClient(httpClient, baseUrl = baseUrl, connectTimeout = timeout)
+            val client = MediaServerHttpClient(httpClient, baseUrl = baseUrl, connectTimeout = connectTimeout)
             return try {
                 val headers = buildMap {
                     put("X-Plex-Token", token)
@@ -720,7 +785,7 @@ class PlexClient internal constructor(
                         put("X-Plex-Device-Name", sanitizeHeaderValue(deviceName) ?: PLEX_PRODUCT)
                     }
                 }
-                val response = client.get("/", headers = headers, timeout = timeout)
+                val response = client.get("/", headers = headers)
                 val latency = started.elapsedNow().inWholeMilliseconds
                 val success = response.statusCode == 200
                 val root = if (success) response.data.mediaContainer() else null
@@ -749,25 +814,6 @@ class PlexClient internal constructor(
             } finally {
                 client.close()
             }
-        }
-
-        /** [attempts] sequential probes; the first failure fails at once, else the integer mean latency. */
-        suspend fun testConnectionWithAverageLatency(
-            httpClient: HttpClient,
-            baseUrl: String,
-            token: String,
-            attempts: Int = 3,
-            timeout: Duration = 5.seconds,
-            clientIdentifier: String? = null,
-            deviceName: String? = null,
-        ): ConnectionTestResult {
-            var total = 0L
-            repeat(attempts) {
-                val result = testConnectionWithLatency(httpClient, baseUrl, token, timeout, clientIdentifier, deviceName)
-                if (!result.success) return ConnectionTestResult(false, result.latencyMs)
-                total += result.latencyMs
-            }
-            return ConnectionTestResult(true, total / attempts)
         }
 
         /** `transcoderVideo` as a boolean, `1`/`0` or `"true"`/`"1"`/`"false"`/`"0"` (trimmed, any case); else null. */

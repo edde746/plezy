@@ -94,9 +94,25 @@ class DevServersTest {
     }
 
     @Test
+    fun aLaunchShowsItsScreensOnceItsUserIsSignedInAndItsProfileActiveTheBindGoingOnUnderThem() {
+        val launch = DevLaunch.parse(listOf("--dev", "--dev-server", "jellyfin=maestro:secret@http://media.test:8096"))
+        lateinit var dev: DevApp
+        session(DatabaseFactory.inMemory(), Secrets(), app = { graph -> graph.devAppSession(launch, Platform) { why -> error(why) }.also { dev = it }.app }) { app ->
+            dev.signedIn()
+            val profile = app.profiles.active.value
+            assertTrue(profile is LocalProfile && profile.displayName == "maestro", "$profile")
+            assertEquals(listOf("machine-1/user-1"), app.servers.connections.list().map { it.id })
+            // The screens are the profile's already: no switch from no profile restarts them once they show.
+            val screens = app.profileSession.value
+            app.profiles.bindState.first { !it.unsettled }
+            assertEquals(screens, app.profileSession.value)
+        }
+    }
+
+    @Test
     fun `the demo tv pairs with a code and plays the version this app plays while casting to it`() {
         val launch = DevLaunch.parse(listOf("--dev", "--dev-setting", "cast.demo=receiver"))
-        session(DatabaseFactory.inMemory(), Secrets(), app = { it.devAppSession(launch, Platform) { why -> error(why) } }) { app ->
+        session(DatabaseFactory.inMemory(), Secrets(), app = { it.devAppSession(launch, Platform) { why -> error(why) }.app }) { app ->
             app.signInDevServers(listOf(server), DevEntry.MAIN)
             val sender = app.castSender
             sender.openPicker(fromPlayer = true)
@@ -104,7 +120,7 @@ class DevServersTest {
                 .picker!!.devices.single { it.device.name == "Demo TV" }.device
             sender.choose(tv.id)
             val pairing = sender.state.first { it.picker?.pairing != null }.picker!!.pairing!!
-            assertTrue(pairing.code.length == 4 && pairing.code.all { it.isDigit() }, pairing.code)
+            assertTrue(pairing.code.length == 6 && pairing.code.all { it.isDigit() }, pairing.code)
             sender.state.first { it.status == CastLinkStatus.CONNECTED }
 
             app.play(PlayRequest.Item(ServerId("machine-1"), "item-1", mediaIndex = 1, mediaSourceId = "src-2", strictMediaSelection = true))
@@ -119,7 +135,7 @@ class DevServersTest {
     @Test
     fun `the demo phone asks this app to let it cast`() {
         val launch = DevLaunch.parse(listOf("--dev", "--dev-setting", "cast.demo=sender"))
-        session(DatabaseFactory.inMemory(), Secrets(), app = { it.devAppSession(launch, Platform) { why -> error(why) } }) { app ->
+        session(DatabaseFactory.inMemory(), Secrets(), app = { it.devAppSession(launch, Platform) { why -> error(why) }.app }) { app ->
             val prompt = app.castReceiver.state.first { it.prompt != null }.prompt!!
             assertEquals("Demo Phone", prompt.senderName)
             app.castReceiver.approve()
@@ -177,7 +193,7 @@ class DevServersTest {
         offline = true
         session(DatabaseFactory.inMemory(), Secrets(), app = { graph ->
             graph.holdOffline(true)
-            graph.devAppSession(launch, Platform) { failed.complete(it) }
+            graph.devAppSession(launch, Platform) { failed.complete(it) }.app
         }) {
             val reason = failed.await()
             assertTrue("no connection of its user is stored" in reason, reason)
@@ -309,7 +325,7 @@ class DevServersTest {
                     if ("\"Pw\":\"secret\"" in body) json("""{"AccessToken":"token-1","User":$user}""") else respond("", HttpStatusCode.Unauthorized)
                 }
                 "/Users/user-1", "/Users/Me" -> json(user)
-                "/Users/user-1/Views" -> json(
+                "/UserViews" -> json(
                     """{"Items":[{"Id":"lib-movies","Name":"Movies","CollectionType":"movies","Type":"CollectionFolder"},""" +
                         """{"Id":"lib-shows","Name":"Shows","CollectionType":"tvshows","Type":"CollectionFolder"}]}""",
                 )

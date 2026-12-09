@@ -372,6 +372,7 @@ internal class AppCast(
         private fun videoState(active: ActivePlayback, ui: PlayerUiState, timeline: TimelineState, senderName: String): CastState {
             val item = (active.session as? PlaybackSession)?.opened?.value?.item ?: (active.request as? PlayRequest.Live)?.launch?.item
             val sourceAudio = ui.sourceAudioTracks.isNotEmpty()
+            val sourceSubtitles = ui.sourceSubtitleTracks.isNotEmpty()
             return CastState(
                 kind = if (ui.mode == PlaybackMode.VIDEO) CastMediaKind.VIDEO else CastMediaKind.LIVE,
                 title = ui.title,
@@ -386,7 +387,9 @@ internal class AppCast(
                 audio = (if (sourceAudio) ui.sourceAudioTracks else ui.audioTracks).map { track ->
                     CastOption("${if (sourceAudio) SOURCE else TRACK}${track.id}", track.label, track.detail, track.selected)
                 },
-                subtitles = ui.subtitleTracks.map { CastOption("$TRACK${it.id ?: OFF}", it.label, it.detail, it.selected) },
+                subtitles = (if (sourceSubtitles) ui.sourceSubtitleTracks else ui.subtitleTracks).map { track ->
+                    CastOption("${if (sourceSubtitles) SOURCE else TRACK}${track.id ?: OFF}", track.label, track.detail, track.selected)
+                },
                 qualities = ui.versions?.qualities.orEmpty().mapIndexed { index, choice -> CastOption("$index", choice.label, choice.detail, choice.selected) },
                 hasPrevious = ui.episodes?.previous == true,
                 hasNext = ui.episodes?.next == true,
@@ -470,7 +473,10 @@ internal class AppCast(
                     command.key.startsWith(SOURCE) -> PlayerCommand.SelectSourceTrack(TrackKind.AUDIO, command.key.removePrefix(SOURCE).toIntOrNull())
                     else -> PlayerCommand.SelectTrack(TrackKind.AUDIO, command.key.removePrefix(TRACK).toLongOrNull())
                 }
-                is CastCommand.Subtitle -> PlayerCommand.SelectTrack(TrackKind.SUBTITLE, command.key.removePrefix(TRACK).toLongOrNull())
+                is CastCommand.Subtitle -> when {
+                    command.key.startsWith(SOURCE) -> PlayerCommand.SelectSourceTrack(TrackKind.SUBTITLE, command.key.removePrefix(SOURCE).toIntOrNull())
+                    else -> PlayerCommand.SelectTrack(TrackKind.SUBTITLE, command.key.removePrefix(TRACK).toLongOrNull())
+                }
                 is CastCommand.Quality -> command.key.toIntOrNull()?.let { ui.versions?.qualities?.getOrNull(it)?.command }
                 CastCommand.Next -> PlayerCommand.NextEpisode
                 CastCommand.Previous -> PlayerCommand.PreviousEpisode

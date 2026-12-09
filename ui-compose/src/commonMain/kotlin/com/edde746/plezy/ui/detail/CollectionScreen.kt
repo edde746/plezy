@@ -246,7 +246,7 @@ private fun CollectionHeader(state: CollectionUiState, shape: CardShape, memory:
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 state.metaLine?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = PlezyColors.TextMuted) }
-                state.summary?.let { Overview(it, memory, up = null, Modifier.widthIn(max = 720.dp)) }
+                state.summary?.let { Overview(it, state.title, memory, up = null, Modifier.widthIn(max = 720.dp)) }
             }
         }
         if (state.canPlay || state.offline != null) actions()

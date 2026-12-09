@@ -26,6 +26,7 @@ import com.edde746.plezy.data.settings.DeviceSettings
 import com.edde746.plezy.data.settings.DolbyVisionConversion
 import com.edde746.plezy.log.Log.Level as AppLogLevel
 import com.edde746.plezy.log.Redactor
+import com.edde746.plezy.net.trustedRootsFile
 import com.edde746.plezy.playback.ANDROID_LOUDNESS_NORMALIZATION_FILTER
 import com.edde746.plezy.playback.AudioChannels
 import com.edde746.plezy.playback.AudioState
@@ -55,6 +56,7 @@ import com.edde746.plezy.playback.mpv.MpvAmbientLighting
 import com.edde746.plezy.playback.mpv.MpvLifecycle
 import com.edde746.plezy.playback.mpv.MpvLoad
 import com.edde746.plezy.playback.mpv.MpvLog
+import com.edde746.plezy.playback.mpv.MpvShaderList
 import com.edde746.plezy.playback.mpv.MpvStartup
 import com.edde746.plezy.playback.mpv.MpvState
 import com.edde746.plezy.playback.mpv.MpvUserConfig
@@ -253,7 +255,7 @@ class MpvPlayerEngine(
     private val dolbyVisionOutput = !settings.disableDolbyVision
     private val hdrSdrConversion = settings.hdrSdrConversion.wire
 
-    /** The user's mpv.conf ([MpvUserConfig]): set after the engine's own options; a line wins over its later writes. */
+    /** The user's mpv.conf ([MpvUserConfig]): mpv reads it after the engine's own options; it wins over the app's later writes. */
     private val userConfig = MpvUserConfig.of(settings.mpvConfigText, linuxPlane = false)
 
     /** mpv's `volume-max`: the most [setVolume] asks for; a mpv.conf line's where it sets one. */
@@ -326,8 +328,17 @@ class MpvPlayerEngine(
     /** Ambient lighting on [player] (executor). */
     private val ambientLighting = MpvAmbientLighting(
         set = { name, value -> mpvCall(name) { it.setProperty(name, value) } },
-        command = { args -> mpvCall(args.joinToString(" ")) { it.command(*args.toTypedArray()) } },
+        command = ::mpvCommand,
     )
+
+    /** The app's shaders on [player], after mpv.conf's (executor; [setShaders]). */
+    private val shaderList = MpvShaderList(::mpvCommand)
+
+    /** mpv.conf lists shaders of its own: the session stays on the GL vo for them ([GpuVoPolicy.REASON_SHADERS]). */
+    private var confShaders = false
+
+    /** [args] as a command on [player], false when there's none or mpv refuses it (logged). */
+    private fun mpvCommand(args: List<String>): Boolean = mpvCall(args.joinToString(" ")) { it.command(*args.toTypedArray()) }
 
     /** [call] on [player], false when there's none or mpv refuses it (logged). */
     private inline fun mpvCall(what: String, call: (MpvPlayer) -> Unit): Boolean {
@@ -367,12 +378,10 @@ class MpvPlayerEngine(
 
     /**
      * The audio options and the speed, applied in an order that never hands a bitstream to the filter, a fold or
-     * another speed (executor). Android never claims the device: the audiotrack output ignores `audio-exclusive`, and
-     * each write of it reopens the audio output.
+     * another speed (executor).
      */
     private val audio = AudioStateReconciler(
         normalizationFilter = ANDROID_LOUDNESS_NORMALIZATION_FILTER,
-        exclusiveHint = false,
         codecs = { passthroughCodecs.joinToString(",") },
         warn = { message, e -> Log.w(TAG, "mpv $message", e) },
     ) { name, value ->
@@ -834,18 +843,17 @@ class MpvPlayerEngine(
     }
 
     /**
-     * mpv's `glsl-shaders`, a session option that stays for the files after this one. The video plane renders no user
-     * shaders, so a non-empty list holds the session on the GL vo ([GpuVoPolicy.REASON_SHADERS]), which no file change
-     * clears; an empty one lets it back onto the plane.
+     * mpv's `glsl-shaders`, a session option that stays for the files after this one: the app's shaders after the ones
+     * mpv.conf lists ([MpvShaderList]). The video plane renders no user shaders, so a non-empty list holds the session
+     * on the GL vo ([GpuVoPolicy.REASON_SHADERS]), which no file change clears; an empty one lets it back onto the plane.
      */
     override fun setShaders(paths: List<String>) {
         submit("shaders") {
-            val p = player ?: return@submit
-            p.command("change-list", "glsl-shaders", "clr", "")
-            for (path in paths) p.command("change-list", "glsl-shaders", "append", path)
+            if (player == null) return@submit
+            shaderList.set(paths)
             ambientLighting.afterShadersRebuilt()
             Log.i(TAG, "glsl-shaders: ${paths.size} file(s)")
-            setGpuVoRequirement(GpuVoPolicy.REASON_SHADERS, paths.isNotEmpty())
+            setGpuVoRequirement(GpuVoPolicy.REASON_SHADERS, paths.isNotEmpty() || confShaders)
         }
     }
 
@@ -1256,10 +1264,10 @@ class MpvPlayerEngine(
             val p = MpvPlayer.create(appContext, callbacks) {
                 // The options every engine sets first; Android's own and a test run's after them win.
                 for ((name, value) in COMMON_MPV_OPTIONS) setOption(name, value)
+                setOption("tls-ca-file", trustedRootsFile(appContext.cacheDir).path)
                 setOption("vo", VIDEO_OUTPUT)
                 setOption("gpu-context", "android")
                 setOption("opengl-es", "yes")
-                setOption(MpvUserConfig.DECODER_OPTIONS, userConfig.decoderOptions(decoderOptions(Build.VERSION.SDK_INT)))
                 setOption("hwdec-codecs", HWDEC_CODECS)
                 val soc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MANUFACTURER else null
                 for ((name, value) in OsdPlanePolicy.socOptions(soc, Build.MANUFACTURER, tv)) setOption(name, value)
@@ -1285,22 +1293,16 @@ class MpvPlayerEngine(
                 setOption("sub-use-margins", yesNo(subtitleStyle.useMargins))
                 for ((name, value) in MpvStartup.properties(settings, desktop = false)) setOption(name, value)
                 setLogLevel(MpvStartup.logLevel(settings.debugLogging))
+                // The user's mpv.conf after the engine's own options, read by mpv's own config parser; every later app
+                // write yields to it (setAppProperty). The decoder options after it: the engine's with its own.
+                for ((name, value) in userConfig.options) setOption(name, value)
+                setOption(MpvUserConfig.DECODER_OPTIONS, userConfig.decoderOptions(decoderOptions(Build.VERSION.SDK_INT)))
                 for ((name, value) in extraOptions) setOption(name, value)
             }
             player = p
             live.add(this)
             MpvNativeLibraries.loaded()
             appliedDisplayFps = displayFps
-            // The user's mpv.conf after the engine's own options; every later app write yields to it (setAppProperty).
-            for ((name, value) in userConfig.options) {
-                // A decoder options line went in with the engine's own above, after them (MpvUserConfig.decoderOptions).
-                if (name == MpvUserConfig.DECODER_OPTIONS) continue
-                try {
-                    p.setProperty(name, value)
-                } catch (e: Exception) {
-                    Log.w(TAG, "mpv.conf line $name=$value not applied: ${e.message}")
-                }
-            }
             p.setAppProperty("volume-max", volumeMax.toString())
             p.setProperty("volume", MpvStartup.volume(settings).coerceAtMost(volumeMax))
             Log.i(
@@ -1314,6 +1316,10 @@ class MpvPlayerEngine(
             for ((name, format) in OBSERVED) p.observeProperty(name, format)
             // mpv always holds a valid Surface: the placeholder until the host's first surfaceCreated.
             syncSurfaces()
+            // Shaders mpv.conf lists run on the GL vo alone, as the app's own do (setShaders): moved there once mpv
+            // holds a Surface.
+            confShaders = !p.getString("glsl-shaders").isNullOrEmpty()
+            if (confShaders) setGpuVoRequirement(GpuVoPolicy.REASON_SHADERS, true)
         } catch (e: Throwable) {
             // A native library that doesn't load (an ABI the AAR lacks) is a LinkageError: the same failure here.
             if (e !is Exception && e !is LinkageError) throw e

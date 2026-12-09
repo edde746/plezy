@@ -292,12 +292,53 @@ class DetailTvFocusTest {
     }
 
     /**
-     * Until the page is ready its actions and sections are laid out unseen: nothing of them is shown, read out or
-     * reachable by the remote. Ready, they show whole.
+     * A movie's action row is laid out unseen until its buttons are known, its sections until the page is ready: nothing
+     * of them is shown, read out or reachable by the remote. The row then shows whole with Play focused, ahead of the
+     * sections, which come in under it without moving it.
      */
     @Test
-    fun theActionsAndSectionsStayUnseenAndOutOfReachUntilThePageIsReady() = runComposeUiTest {
+    fun aMoviesActionsShowWithPlayFocusedAheadOfItsSectionsWhichComeInWithoutMovingThem() = runComposeUiTest {
         val fixture = DetailFixture.movie(tv = true)
+        val actionsReady = mutableStateOf(false)
+        val ready = mutableStateOf(false)
+        setContent {
+            CompositionLocalProvider(LocalLayoutProbe provides probe) {
+                TvFrame {
+                    val state by fixture.store.state.collectAsState()
+                    val shown = state.copy(actionsReady = state.actionsReady && actionsReady.value, ready = state.ready && ready.value)
+                    DetailContent(shown, fixture.intents)
+                }
+            }
+        }
+        waitForIdle()
+        onAllNodesWithText(T.discover.extras).assertCountEquals(0)
+        val trailerButton = hasContentDescription(T.tooltips.playTrailer) and hasClickAction()
+        onAllNodes(trailerButton).assertCountEquals(0)
+        repeat(3) { press(Key.DirectionDown) }
+        assertTrue(probe.focused == null || probe.focused == "detail.overviewMore", "focus reached ${probe.focused} before the actions showed")
+
+        actionsReady.value = true
+        waitForIdle()
+        // Focus left on the overview's More by the presses above stays there; Down from it reaches Play.
+        if (probe.focused == "detail.overviewMore") press(Key.DirectionDown)
+        assertEquals("detail.play", probe.focused)
+        val trailer = onNode(trailerButton).getBoundsInRoot()
+        onAllNodesWithText(T.discover.extras).assertCountEquals(0)
+
+        ready.value = true
+        waitForIdle()
+        onNodeWithText(T.discover.extras).assertExists()
+        assertEquals(trailer, onNode(trailerButton).getBoundsInRoot())
+        assertEquals("detail.play", probe.focused)
+    }
+
+    /**
+     * A show's focus starts on its episodes, so its page opens resting there: once ready, its season chips come in at
+     * their resting place under the title's line, its first episode focused, and the page doesn't move after.
+     */
+    @Test
+    fun aShowsSeasonsComeInAtTheirRestingPlaceAndThePageHoldsStill() = runComposeUiTest {
+        val fixture = DetailFixture.show(tv = true)
         val ready = mutableStateOf(false)
         setContent {
             CompositionLocalProvider(LocalLayoutProbe provides probe) {
@@ -308,15 +349,17 @@ class DetailTvFocusTest {
             }
         }
         waitForIdle()
-        onAllNodesWithText(T.discover.extras).assertCountEquals(0)
-        onAllNodes(hasContentDescription("Trailer") and hasClickAction()).assertCountEquals(0)
-        repeat(3) { press(Key.DirectionDown) }
-        assertTrue(probe.focused == null || probe.focused == "detail.overviewMore", "focus reached ${probe.focused} before the page was ready")
+        onAllNodesWithText("Season 1").assertCountEquals(0)
 
+        mainClock.autoAdvance = false
         ready.value = true
-        waitForIdle()
-        onNodeWithText(T.discover.extras).assertExists()
-        onNode(hasContentDescription("Trailer") and hasClickAction()).assertExists()
+        mainClock.advanceTimeByFrame()
+        val first = onNode(hasText("Season 1") and hasClickAction()).getBoundsInRoot().top
+        mainClock.advanceTimeBy(1_000)
+        val settled = onNode(hasText("Season 1") and hasClickAction()).getBoundsInRoot().top
+        assertEquals(settled, first, "the season chips came in at $first and moved to $settled")
+        assertTrue(settled >= TitleBand && settled <= TitleBand * 2, "the season chips rest at $settled, not under the title's line ($TitleBand)")
+        onNode(episode("1. Episode 1")).assertIsFocused()
     }
 
     /** What [matcher] finds, a section above the one focused, shows no further down than the title's line. */

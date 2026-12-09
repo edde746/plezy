@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "Plezy не удалось безопасно восстановить данные локального входа и несинхронизированные данные о воспроизведении. Войдите снова."
   },
   "common": {
+    "expanded": "Развёрнуто",
+    "collapsed": "Свёрнуто",
     "cancel": "Отмена",
     "apply": "Применить",
     "save": "Сохранить",
@@ -189,6 +191,7 @@
     "supportDeveloper": "Поддержать Plezy",
     "supportDeveloperDescription": "Пожертвуйте через Liberapay на развитие",
     "language": "Язык",
+    "systemLanguage": "Системный",
     "theme": "Тема",
     "appearance": "Внешний вид",
     "videoPlayback": "Воспроизведение видео",
@@ -198,11 +201,9 @@
     "seriesPoster": "Постер сериала",
     "seasonPoster": "Постер сезона",
     "episodeThumbnail": "Миниатюра",
-    "secondsLabel": "Секунды",
-    "minutesLabel": "Минуты",
     "secondsShort": "с",
     "minutesShort": "м",
-    "durationHint": "Введите длительность (${min}-${max})",
+    "numberHint": "Введите число от ${min} до ${max}",
     "systemTheme": "Системная",
     "lightTheme": "Светлая",
     "darkTheme": "Тёмная",
@@ -270,9 +271,13 @@
     "smallSkipDuration": "Малая перемотка",
     "largeSkipDuration": "Большая перемотка",
     "rewindOnResume": "Перемотка при возобновлении",
-    "secondsUnit": "${seconds} с",
+    "secondsUnit": {
+      "other": "${n} с"
+    },
     "defaultSleepTimer": "Таймер сна по умолчанию",
-    "minutesUnit": "${minutes} мин",
+    "minutesUnit": {
+      "other": "${n} мин"
+    },
     "rememberTrackSelections": "Запоминать выбор дорожек для каждого сериала/фильма",
     "rememberTrackSelectionsDescription": "Запоминать аудио и субтитры для каждого материала",
     "rememberTrackSelectionsBackendRule": "Сохраняется на сервере; Emby не поддерживается",
@@ -298,7 +303,7 @@
     "watchTogetherRelayHint": "https://my-relay.example.com",
     "watchTogetherRelayInvalid": "Введите допустимый базовый HTTP- или HTTPS-адрес сервера ретрансляции.",
     "crashReporting": "Отчёты об ошибках",
-    "crashReportingDescription": "Отправлять отчёты об ошибках для улучшения приложения",
+    "crashReportingDescription": "Отправляет сбои и ошибки в Plezy вместе с версией приложения, моделью устройства и ОС. Пути к файлам, адреса и токены удаляются.",
     "debugLogging": "Журнал отладки",
     "debugLoggingDescription": "Включить подробное журналирование для устранения неполадок",
     "viewLogs": "Просмотр логов",
@@ -329,7 +334,7 @@
     "autoCheckUpdatesOnStartup": "Автоматически проверять обновления при запуске",
     "autoCheckUpdatesOnStartupDescription": "Уведомлять о доступном обновлении при запуске",
     "validationErrorEnterNumber": "Введите корректное число",
-    "validationErrorDuration": "Длительность должна быть от ${min} до ${max} ${unit}",
+    "validationErrorRange": "Значение должно быть от ${min} до ${max}",
     "shortcutAlreadyAssigned": "Сочетание клавиш уже назначено действию «${action}»",
     "shortcutUpdated": "Сочетание клавиш для действия «${action}» обновлено",
     "saveFailed": "Не удалось сохранить изменения. Попробуйте снова.",
@@ -380,7 +385,7 @@
     "maxVolumeDescription": "Разрешить усиление громкости выше 100% для тихих медиа",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
-    "discordRichPresenceDescription": "Показывать, что вы смотрите, в Discord",
+    "discordRichPresenceDescription": "Показывайте в Discord, что вы смотрите. Постер загружается на сервер Plezy и остаётся общедоступным до 3 часов.",
     "services": "Сервисы",
     "servicesDescription": "Подключите Trakt, MyAnimeList, Seerr и другие",
     "manageLibrariesDescription": "Изменять порядок и скрывать библиотеки",
@@ -409,7 +414,6 @@
     "audioChannelLimitStereoDescription": "Отключает сквозной вывод",
     "downmixCenterBoost": "Усиление центрального канала",
     "downmixCenterBoostValue": "${db} дБ",
-    "downmixCenterBoostLabel": "Усиление (дБ)",
     "downmixCenterBoostShort": "дБ",
     "audioDownmixNormalize": "Нормализация громкости при микшировании",
     "audioDownmixNormalizeDescription": "Снижать уровень микса во избежание клиппинга в громких сценах",
@@ -726,6 +730,7 @@
     "deleteShowConfirm": "Удалить сериал",
     "deleteMovieConfirm": "Удалить фильм",
     "deleteAnyway": "Всё равно удалить",
+    "stillWorking": "Последнее действие ещё выполняется. Повторите попытку через мгновение.",
     "confirmDeleteTarget": "Навсегда удалить ${title} с вашего сервера?",
     "deleteMultipleWarning": "Это включает все эпизоды и их файлы.",
     "deleteEpisodeCountWarning": {
@@ -899,6 +904,8 @@
     "playbackFailedDetail": "Не удалось начать воспроизведение: ${error}",
     "audioOutputFailed": "Аудиовыход перестал отвечать. Проверьте аудиоподключение телевизора или ресивера; если в других приложениях тоже нет звука, перезагрузите устройство.",
     "mediaUnavailable": "Этот контент больше недоступен.",
+    "detailLoadFailed": "Не удалось загрузить этот элемент: ${error}",
+    "detailIncomplete": "Не удалось загрузить все сведения об этом элементе: ${error}",
     "errorLoadingFileInfo": "Ошибка загрузки информации о файле: ${error}",
     "errorLoadingSeries": "Ошибка загрузки сериала",
     "musicNotSupported": "Воспроизведение музыки пока не поддерживается",
@@ -1017,8 +1024,18 @@
     "signOutFailed": "Не удалось выйти.",
     "sectionTitle": "Профили",
     "summarySingle": "Добавляйте профили, чтобы сочетать управляемых пользователей и локальные профили",
-    "summaryMultipleWithActive": "${count} профилей · активный: ${activeName}",
-    "summaryMultiple": "${count} профилей",
+    "summaryMultipleWithActive": {
+      "one": "${n} профиль · активный: ${activeName}",
+      "few": "${n} профиля · активный: ${activeName}",
+      "many": "${n} профилей · активный: ${activeName}",
+      "other": "${n} профиля · активный: ${activeName}"
+    },
+    "summaryMultiple": {
+      "one": "${n} профиль",
+      "few": "${n} профиля",
+      "many": "${n} профилей",
+      "other": "${n} профиля"
+    },
     "removeConnectionTitle": "Удалить соединение?",
     "removeConnectionMessage": "Удалить доступ ${displayName} к ${connectionLabel}. У других профилей он останется.",
     "deleteProfileTitle": "Удалить профиль?",
@@ -1045,6 +1062,7 @@
     "connectionAs": "как ${displayName}",
     "makeDefault": "Сделать по умолчанию",
     "removeConnection": "Удалить",
+    "removeConnectionFailed": "Не удалось удалить ${connectionLabel}. Повторите попытку.",
     "profileRenamed": "Профиль переименован.",
     "borrowAddTo": "Добавить в ${displayName}",
     "borrowExplain": "Используйте подключение другого профиля. Для защищённых профилей потребуется PIN.",
@@ -1071,9 +1089,19 @@
     "addConnectionSubtitleNoProfile": "Войдите через Plex или подключите сервер Jellyfin или Emby",
     "addConnectionSubtitleScoped": "Добавить к ${displayName}: Plex, Jellyfin, Emby или подключение другого профиля",
     "sessionExpiredOne": "Сессия истекла для ${name}",
-    "sessionExpiredMany": "Сессия истекла для ${count} серверов",
+    "sessionExpiredMany": {
+      "one": "Сессия истекла для ${n} сервера",
+      "few": "Сессия истекла для ${n} серверов",
+      "many": "Сессия истекла для ${n} серверов",
+      "other": "Сессия истекла для ${n} серверов"
+    },
     "accessDeniedOne": "${name} отказал в доступе этой учётной записи",
-    "accessDeniedMany": "Доступ для этой учётной записи запрещён на ${count} серверах",
+    "accessDeniedMany": {
+      "one": "Доступ для этой учётной записи запрещён на ${n} сервере",
+      "few": "Доступ для этой учётной записи запрещён на ${n} серверах",
+      "many": "Доступ для этой учётной записи запрещён на ${n} серверах",
+      "other": "Доступ для этой учётной записи запрещён на ${n} серверах"
+    },
     "signInAgain": "Войти снова",
     "editMediaBrowserTitle": "Изменить подключение ${product}",
     "editMediaBrowserIntro": "Добавьте или удалите URL-адреса для ${serverName}. Plezy будет использовать доступный URL с наименьшей задержкой."
@@ -1081,7 +1109,12 @@
   "accountPreferences": {
     "sectionTitle": "Настройки аккаунта",
     "hubSubtitleSingle": "Параметры аудио, субтитров и библиотеки сохранены на аккаунте ${account}",
-    "hubSubtitleMultiple": "Параметры аудио, субтитров и библиотеки сохранены на ${count} аккаунтах",
+    "hubSubtitleMultiple": {
+      "one": "Параметры аудио, субтитров и библиотеки сохранены на ${n} аккаунте",
+      "few": "Параметры аудио, субтитров и библиотеки сохранены на ${n} аккаунтах",
+      "many": "Параметры аудио, субтитров и библиотеки сохранены на ${n} аккаунтах",
+      "other": "Параметры аудио, субтитров и библиотеки сохранены на ${n} аккаунтах"
+    },
     "pickAccount": "Каждый аккаунт хранит собственные настройки. Выберите, какой редактировать.",
     "storedOnAccount": "Эти параметры сохраняются на самом аккаунте, поэтому их используют все приложения, вошедшие в него, — включая Plezy на ваших других устройствах.",
     "noAccounts": "Нет аккаунтов для настройки",
@@ -1154,6 +1187,7 @@
     "noContentAvailable": "Контент недоступен",
     "addMediaToLibraries": "Добавьте медиафайлы в ваши библиотеки",
     "continueWatching": "Продолжить просмотр",
+    "serversFailed": "Не удалось загрузить «Главная» с ${servers}.",
     "continueWatchingIn": "Продолжить просмотр в ${library}",
     "selectVersion": "Выбрать версию",
     "nextUp": "Далее",
@@ -1177,10 +1211,10 @@
     "minutesLeft": "Осталось ${minutes} мин",
     "moreLikeThis": "Похожее",
     "titleCount": {
-      "one": "${n} название",
-      "few": "${n} названия",
-      "many": "${n} названий",
-      "other": "${n} названия"
+      "one": "${count} название",
+      "few": "${count} названия",
+      "many": "${count} названий",
+      "other": "${count} названия"
     },
     "person": {
       "born": "Дата рождения",
@@ -1195,18 +1229,27 @@
     "searchUnavailable": "Поиску не удалось связаться ни с одним медиасервером.",
     "connectionTimeout": "Таймаут подключения при загрузке ${context}",
     "connectionFailed": "Не удалось подключиться к медиасерверу",
+    "noNetwork": "Нет подключения к сети",
     "unableToLoad": "Не удалось загрузить ${context}. Повторите попытку.",
-    "noClientAvailable": "Клиент недоступен",
+    "unableToLoadSignInExpired": "Не удалось загрузить: ${context}. Срок действия вашего входа на этот сервер истёк. Войдите снова, чтобы продолжить.",
+    "unableToLoadAccessRefused": "Не удалось загрузить: ${context}. Сервер отказал в доступе для этой учётной записи.",
+    "noClientAvailable": "Сервер не подключён",
     "failedToSwitchProfile": "Не удалось переключиться на ${displayName}",
+    "failedToSwitchProfileSignIn": "Не удалось переключиться на ${displayName}. Plex отклонил вход в учётную запись; войдите в Plex снова.",
+    "failedToLogOut": "Не удалось выйти. Повторите попытку.",
     "failedToDeleteProfile": "Не удалось удалить ${displayName}",
     "failedToRate": "Не удалось обновить оценку",
     "reasonTimedOut": "истекло время ожидания подключения",
     "reasonUnreachable": "не удалось связаться с сервером",
     "reasonRefused": "сервер отклонил запрос",
+    "reasonSignInExpired": "срок действия вашего входа на сервер истёк",
     "reasonNotFound": "элемента больше нет на сервере",
     "reasonServerError": "сервер сообщил об ошибке",
     "reasonCancelled": "запрос был отменён",
-    "reasonUnexpected": "произошла непредвиденная ошибка"
+    "reasonUnexpected": "произошла непредвиденная ошибка",
+    "reasonNotSaved": "сервер не сохранил изменение",
+    "reasonNotConnected": "сервер этого элемента не подключён",
+    "reasonOffline": "это устройство не в сети"
   },
   "libraries": {
     "title": "Библиотеки",
@@ -1244,6 +1287,7 @@
     "ascending": "По возрастанию",
     "descending": "По убыванию",
     "filters": "Фильтры",
+    "filtersLoadFailed": "Не удалось загрузить фильтры",
     "moveUp": "Переместить вверх",
     "moveUpNamed": "Переместить ${name} вверх",
     "moveDown": "Переместить вниз",
@@ -1320,11 +1364,17 @@
       "yes": "Да",
       "no": "Нет",
       "not": "Не ${value}",
-      "valueCount": "Выбрано: ${count}",
-      "valueCountExcluded": "Исключено: ${count}",
+      "valueCount": {
+        "other": "Выбрано: ${n}"
+      },
+      "valueCountExcluded": {
+        "other": "Исключено: ${n}"
+      },
       "searchValues": "Поиск значений",
       "noValues": "Нет значений",
-      "moreValues": "Ещё ${count}: найдите их через поиск",
+      "moreValues": {
+        "other": "Ещё ${n}: найдите их через поиск"
+      },
       "matchContains": "Содержит",
       "matchNotContains": "Не содержит",
       "matchIs": "Равно",
@@ -1337,9 +1387,19 @@
       "range": "${from} – ${to}",
       "atLeast": "От ${value}",
       "atMost": "До ${value}",
-      "dateLastDays": "Последние ${count} дн.",
+      "dateLastDays": {
+        "one": "Последний ${n} день",
+        "few": "Последние ${n} дня",
+        "many": "Последние ${n} дней",
+        "other": "Последние ${n} дня"
+      },
       "dateLastYear": "Последний год",
-      "dateOlderThanDays": "Старше ${count} дн.",
+      "dateOlderThanDays": {
+        "one": "Старше ${n} дня",
+        "few": "Старше ${n} дней",
+        "many": "Старше ${n} дней",
+        "other": "Старше ${n} дней"
+      },
       "dateOlderThanYear": "Старше года"
     }
   },
@@ -1348,7 +1408,9 @@
     "openSourceLicenses": "Лицензии открытого ПО",
     "versionLabel": "Версия ${version}",
     "appDescription": "Красивый клиент Plex, Jellyfin и Emby",
-    "viewLicensesDescription": "Просмотр лицензий сторонних библиотек"
+    "viewLicensesDescription": "Просмотр лицензий сторонних библиотек",
+    "privacyPolicy": "Политика конфиденциальности",
+    "secretsInFile": "Связка ключей (Secret Service) не найдена, поэтому данные входа хранятся в незашифрованном виде в ${path}, где их может прочитать любая программа, запущенная от вашего имени"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Серверы не найдены для ${username} (${email})",
@@ -1428,6 +1490,7 @@
     "removedFromWatchlist": "Удалено из списка просмотра",
     "watchlistUpdateFailed": "Не удалось обновить список для просмотра",
     "watchlistNoMatch": "Не удалось сопоставить этот элемент со списком просмотра",
+    "watchlistLookupFailed": "Не удалось проверить ваши списки для просмотра. Проверьте подключение и повторите попытку.",
     "notInLibrary": "Нет в вашей библиотеке",
     "inTheseLibraries": "В этих библиотеках",
     "checkingLibrary": "Проверка вашей библиотеки…",
@@ -1449,7 +1512,9 @@
       "rankRated": "#${n} по оценкам",
       "rankTrending": "#${n} в тренде",
       "rankSeasonal": "#${n} в сезоне ${season}",
-      "watchingNow": "${n} смотрят",
+      "watchingNow": {
+        "other": "Смотрят: ${count}"
+      },
       "available": "Доступно",
       "partiallyAvailable": "Доступно частично",
       "availableIn4k": "Доступно в 4K",
@@ -1462,31 +1527,59 @@
       "seasonsAvailable": "${available}/${total} сезонов",
       "nextEpisodeIn": "Серия ${episode} через ${duration}",
       "nextAiringIn": "Далее через ${duration}",
-      "episodesShort": "${n} эп.",
+      "episodesShort": {
+        "other": "${n} эп."
+      },
       "minutesPerEpisode": "${n} мин/эп.",
       "adult": "18+"
     },
     "stats": {
-      "listed": "${n} в списках",
-      "viewersDay": "${n} посмотрели сегодня",
-      "viewersWeek": "${n} посмотрели на этой неделе",
-      "viewersMonth": "${n} посмотрели в этом месяце",
-      "viewersYear": "${n} посмотрели в этом году",
-      "viewersAllTime": "${n} зрителей",
-      "planning": "${n} планируют посмотреть",
-      "favorited": "${n} в избранном",
+      "listed": {
+        "other": "В списках: ${count}"
+      },
+      "viewersDay": {
+        "other": "Посмотрели сегодня: ${count}"
+      },
+      "viewersWeek": {
+        "other": "Посмотрели на этой неделе: ${count}"
+      },
+      "viewersMonth": {
+        "other": "Посмотрели в этом месяце: ${count}"
+      },
+      "viewersYear": {
+        "other": "Посмотрели в этом году: ${count}"
+      },
+      "viewersAllTime": {
+        "other": "Зрителей: ${count}"
+      },
+      "planning": {
+        "other": "Планируют посмотреть: ${count}"
+      },
+      "favorited": {
+        "other": "В избранном: ${count}"
+      },
       "dropRate": "${percent} бросили",
       "comments": {
-        "one": "${n} комментарий",
-        "few": "${n} комментария",
-        "many": "${n} комментариев",
-        "other": "${n} комментариев"
+        "one": "${count} комментарий",
+        "few": "${count} комментария",
+        "many": "${count} комментариев",
+        "other": "${count} комментариев"
       },
-      "votes": "${n} голосов",
-      "watching": "${n} смотрят",
-      "completed": "${n} завершили",
-      "onHold": "${n} отложили",
-      "dropped": "${n} бросили"
+      "votes": {
+        "other": "Голосов: ${count}"
+      },
+      "watching": {
+        "other": "Смотрят: ${count}"
+      },
+      "completed": {
+        "other": "Досмотрели: ${count}"
+      },
+      "onHold": {
+        "other": "Отложили: ${count}"
+      },
+      "dropped": {
+        "other": "Бросили: ${count}"
+      }
     },
     "season": {
       "winter": "Зима",
@@ -1570,16 +1663,18 @@
       },
       "recommendedBy": "Рекомендовано: ${who}",
       "favoritedBy": "В избранном у ${who}",
-      "unairedEpisodes": "${n} ещё не вышли",
+      "unairedEpisodes": {
+        "other": "Ещё не вышло: ${n}"
+      },
       "recommendedByPercent": "Рекомендуют ${percent} зрителей",
       "relatedTitles": "Связанные названия",
       "background": "Фон"
     },
     "totalResults": {
-      "one": "${n} результат",
-      "few": "${n} результата",
-      "many": "${n} результатов",
-      "other": "${n} результатов"
+      "one": "${count} результат",
+      "few": "${count} результата",
+      "many": "${count} результатов",
+      "other": "${count} результатов"
     }
   },
   "liveTv": {
@@ -1655,7 +1750,9 @@
     "recordingRuleDeleted": "Правило записи удалено",
     "processRecordingRules": "Пересчитать правила",
     "recordingInProgress": "Идёт запись",
-    "recordingsCount": "Запланировано: ${count}",
+    "recordingsCount": {
+      "other": "Запланировано: ${n}"
+    },
     "editRule": "Изменить правило",
     "editRuleAction": "Изменить",
     "recordingRuleUpdated": "Правило записи обновлено",
@@ -1702,7 +1799,9 @@
     "removedFromCollection": "Удалено из коллекции",
     "removeFromCollectionFailed": "Не удалось удалить из коллекции",
     "removeFromCollectionError": "Ошибка удаления из коллекции: ${error}",
-    "searchCollections": "Поиск коллекций…"
+    "searchCollections": "Поиск коллекций…",
+    "adding": "Добавление в коллекцию…",
+    "creating": "Создание коллекции…"
   },
   "playlists": {
     "title": "Плейлисты",
@@ -1714,8 +1813,12 @@
     "delete": "Удалить плейлист",
     "removeItem": "Удалить из плейлиста",
     "smartPlaylist": "Умный плейлист",
-    "itemCount": "${count} элементов",
-    "oneItem": "1 элемент",
+    "itemCount": {
+      "one": "${n} элемент",
+      "few": "${n} элемента",
+      "many": "${n} элементов",
+      "other": "${n} элемента"
+    },
     "emptyPlaylist": "Этот плейлист пуст",
     "deleteConfirm": "Удалить плейлист?",
     "deleteMessage": "Вы уверены, что хотите удалить \"${name}\"?",
@@ -1730,7 +1833,9 @@
     "errorLoading": "Не удалось загрузить плейлисты",
     "errorAdding": "Не удалось добавить в плейлист",
     "errorReordering": "Не удалось переупорядочить элемент плейлиста",
-    "errorRemoving": "Не удалось удалить из плейлиста"
+    "errorRemoving": "Не удалось удалить из плейлиста",
+    "adding": "Добавление в плейлист…",
+    "creating": "Создание плейлиста…"
   },
   "music": {
     "goToAlbum": "Перейти к альбому",
@@ -1754,7 +1859,12 @@
     "noLyrics": "Текст песни недоступен",
     "sleepTimer": "Таймер сна",
     "sleepTimerEndOfTrack": "Конец трека",
-    "sleepTimerMinutes": "${n} минут",
+    "sleepTimerMinutes": {
+      "one": "${n} минута",
+      "few": "${n} минуты",
+      "many": "${n} минут",
+      "other": "${n} минуты"
+    },
     "stopPlayback": "Остановить воспроизведение",
     "previousTrack": "Предыдущий трек",
     "nextTrack": "Следующий трек",
@@ -1766,6 +1876,7 @@
     "instantMixFailed": "Не удалось загрузить быстрый микс",
     "instantMixEmpty": "Быстрый микс не нашёл ни одного трека",
     "noAudioUrl": "Для трека ${track} нет доступного URL аудио",
+    "trackFailed": "Не удалось воспроизвести этот трек",
     "discography": {
       "singlesAndEps": "Синглы и EP",
       "live": "Концертные",
@@ -1936,20 +2047,41 @@
     "tvShows": "Сериалы",
     "movies": "Фильмы",
     "music": "Музыка",
-    "tracksQueued": "${count} треков в очереди на загрузку",
+    "tracksQueued": {
+      "one": "${n} трек в очереди на загрузку",
+      "few": "${n} трека в очереди на загрузку",
+      "many": "${n} треков в очереди на загрузку",
+      "other": "${n} трека в очереди на загрузку"
+    },
     "noDownloads": "Загрузок пока нет",
     "noDownloadsDescription": "Загруженный контент появится здесь для просмотра офлайн",
     "downloadNow": "Загрузить",
     "deleteDownload": "Удалить загрузку",
     "retryDownload": "Повторить загрузку",
     "downloadQueued": "Загрузка поставлена в очередь",
+    "alreadyQueueing": "Уже добавляется в загрузки",
     "downloadResumed": "Загрузка возобновлена",
     "serverErrorBitrate": "Ошибка сервера: файл может превышать установленное на сервере ограничение битрейта",
     "storageFull": "Загрузки остановлены, чтобы сохранить свободное место. Освободите место или выберите другое расположение для загрузок и повторите попытку.",
     "storageUnavailable": "Загрузки остановлены, так как не удалось проверить доступное место. Проверьте место загрузки и повторите попытку.",
-    "episodesQueued": "${count} эпизодов поставлено в очередь загрузки",
-    "moviesQueued": "${count} фильмов поставлено в очередь загрузки",
-    "itemsQueued": "${count} элементов поставлено в очередь загрузки",
+    "episodesQueued": {
+      "one": "${n} эпизод поставлен в очередь загрузки",
+      "few": "${n} эпизода поставлено в очередь загрузки",
+      "many": "${n} эпизодов поставлено в очередь загрузки",
+      "other": "${n} эпизода поставлено в очередь загрузки"
+    },
+    "moviesQueued": {
+      "one": "${n} фильм поставлен в очередь загрузки",
+      "few": "${n} фильма поставлено в очередь загрузки",
+      "many": "${n} фильмов поставлено в очередь загрузки",
+      "other": "${n} фильма поставлено в очередь загрузки"
+    },
+    "itemsQueued": {
+      "one": "${n} элемент поставлен в очередь загрузки",
+      "few": "${n} элемента поставлено в очередь загрузки",
+      "many": "${n} элементов поставлено в очередь загрузки",
+      "other": "${n} элемента поставлено в очередь загрузки"
+    },
     "downloadDeleted": "Загрузка удалена",
     "deleteConfirm": "Удалить \"${title}\" с этого устройства?",
     "deleteCollectionDownloads": "Удалить загрузки",
@@ -1975,6 +2107,12 @@
     "resumeAll": "Возобновить все",
     "retryAll": "Повторить все",
     "retryFailed": "Повторить неудачные загрузки",
+    "serverUnreachableCount": {
+      "one": "${n} загрузка не началась: её сервер недоступен",
+      "few": "${n} загрузки не начались: их серверы недоступны",
+      "many": "${n} загрузок не началось: их серверы недоступны",
+      "other": "${n} загрузки не началось: их серверы недоступны"
+    },
     "deleteAll": "Удалить все",
     "selectVersion": "Выбрать версию",
     "allEpisodes": "Все эпизоды",
@@ -1986,20 +2124,38 @@
     "invalidEpisodeCount": "Введите допустимое количество эпизодов.",
     "keepSynced": "Синхронизировать",
     "downloadOnce": "Скачать один раз",
-    "keepNUnwatched": "Хранить ${count} непросмотренных",
+    "keepNUnwatched": {
+      "other": "Хранить непросмотренных: ${n}"
+    },
     "editSyncRule": "Редактировать правило синхронизации",
     "removeSyncRule": "Удалить правило синхронизации",
     "removeSyncRuleConfirm": "Прекратить синхронизацию «${title}»? Скачанные эпизоды будут сохранены.",
     "removeListSyncRuleConfirm": "Прекратить синхронизацию \"${title}\"?",
     "deleteSyncRuleDownloads": "Также удалить связанные загрузки",
     "deleteSyncRuleDownloadsDescription": "Загрузки, используемые другим правилом синхронизации или профилем, будут сохранены.",
-    "syncRuleCreated": "Правило синхронизации создано — хранится ${count} непросмотренных эпизодов",
+    "syncRuleCreated": {
+      "one": "Правило синхронизации создано — хранится ${n} непросмотренный эпизод",
+      "few": "Правило синхронизации создано — хранятся ${n} непросмотренных эпизода",
+      "many": "Правило синхронизации создано — хранится ${n} непросмотренных эпизодов",
+      "other": "Правило синхронизации создано — хранятся ${n} непросмотренных эпизода"
+    },
     "syncRuleUpdated": "Правило синхронизации обновлено",
     "syncRuleRemoved": "Правило синхронизации удалено",
     "syncRuleAndDownloadsRemoved": "Правило синхронизации и связанные загрузки удалены",
     "syncRuleCleanupBusy": "Правила синхронизации сейчас обновляются. Попробуйте снова чуть позже.",
     "syncRuleCleanupUnavailable": "Не удалось надёжно определить связанные загрузки. Переподключите сервер и повторите попытку либо удалите правило без удаления загрузок.",
-    "syncedNewEpisodes": "Синхронизировано ${count} новых эпизодов для ${title}",
+    "syncedNewEpisodes": {
+      "one": "Синхронизирован ${n} новый эпизод для ${title}",
+      "few": "Синхронизировано ${n} новых эпизода для ${title}",
+      "many": "Синхронизировано ${n} новых эпизодов для ${title}",
+      "other": "Синхронизировано ${n} новых эпизода для ${title}"
+    },
+    "syncedNewEpisodesShows": {
+      "one": "Синхронизированы новые эпизоды для ${n} сериала",
+      "few": "Синхронизированы новые эпизоды для ${n} сериалов",
+      "many": "Синхронизированы новые эпизоды для ${n} сериалов",
+      "other": "Синхронизированы новые эпизоды для ${n} сериалов"
+    },
     "activeSyncRules": "Правила синхронизации",
     "noSyncRules": "Нет правил синхронизации",
     "manageSyncRule": "Управление синхронизацией",
@@ -2015,6 +2171,25 @@
     "syncRuleNotAvailableForProfile": "Недоступно для текущего профиля",
     "syncRuleUnknownServer": "Неизвестный сервер",
     "syncRuleListCreated": "Правило синхронизации создано",
+    "syncRuleFailed": "Последняя синхронизация не удалась: ${reason}",
+    "unsyncedWatchChanges": {
+      "one": "${n} изменение статуса просмотра не дошло до сервера",
+      "few": "${n} изменения статуса просмотра не дошли до сервера",
+      "many": "${n} изменений статуса просмотра не дошло до сервера",
+      "other": "${n} изменения статуса просмотра не дошло до сервера"
+    },
+    "unsyncedWatchChangesDescription": {
+      "one": "Сервер отклонил его несколько раз. Повторите попытку или отбросьте его и сохраните статус просмотра с сервера.",
+      "few": "Сервер отклонил их несколько раз. Повторите попытку или отбросьте их и сохраните статус просмотра с сервера.",
+      "many": "Сервер отклонил их несколько раз. Повторите попытку или отбросьте их и сохраните статус просмотра с сервера.",
+      "other": "Сервер отклонил их несколько раз. Повторите попытку или отбросьте их и сохраните статус просмотра с сервера."
+    },
+    "discardUnsyncedWatchChanges": "Отбросить",
+    "discardUnsyncedWatchChangesTitle": "Отбросить изменения статуса просмотра?",
+    "discardUnsyncedWatchChangesConfirm": "То, что вы отметили или просмотрели здесь, не дойдёт до сервера, а эти элементы снова будут показывать статус просмотра с сервера.",
+    "unsyncedWatchChangesSynced": "Изменения статуса просмотра синхронизированы",
+    "unsyncedWatchChangesFailed": "Не удалось синхронизировать изменения статуса просмотра: ${reason}",
+    "unsyncedWatchChangesDiscarded": "Изменения статуса просмотра отброшены",
     "backgroundWarning": {
       "bannerBlocked": "Загрузки остановятся, когда вы выйдете из приложения",
       "bannerDegraded": "Фоновые загрузки могут быть ограничены",
@@ -2114,6 +2289,7 @@
     "errors": {
       "receiverUnreachable": "Не удалось связаться с ${name}.",
       "pairingRefused": "На ${name} трансляцию не разрешили.",
+      "incompatible": "На устройстве ${name} другая версия Plezy. Обновите Plezy на обоих устройствах, чтобы транслировать.",
       "serverUnreachable": "Устройству ${name} не удалось связаться с сервером.",
       "playbackFailed": "На ${name} не удалось воспроизвести это.",
       "ended": "Воспроизведение на ${name} закончилось."
@@ -2209,9 +2385,19 @@
     "newestFirst": "Сначала новые",
     "keep": "Сохранять",
     "allEpisodes": "Все эпизоды",
-    "latestEpisodes": "${count} последних эпизодов",
+    "latestEpisodes": {
+      "one": "${n} последний эпизод",
+      "few": "${n} последних эпизода",
+      "many": "${n} последних эпизодов",
+      "other": "${n} последних эпизода"
+    },
     "latestEpisode": "Последний эпизод",
-    "episodesAddedPastDays": "Эпизоды, добавленные за последние ${count} дней",
+    "episodesAddedPastDays": {
+      "one": "Эпизоды, добавленные за последний ${n} день",
+      "few": "Эпизоды, добавленные за последние ${n} дня",
+      "many": "Эпизоды, добавленные за последние ${n} дней",
+      "other": "Эпизоды, добавленные за последние ${n} дня"
+    },
     "deleteAfterPlaying": "Удалять эпизоды после просмотра",
     "never": "Никогда",
     "afterADay": "Через день",
@@ -2261,7 +2447,8 @@
   "serverTasks": {
     "title": "Задачи сервера",
     "failedToLoad": "Не удалось загрузить задачи",
-    "noTasks": "Нет выполняемых задач"
+    "noTasks": "Нет выполняемых задач",
+    "cancelFailed": "Не удалось отменить задачу"
   },
   "trakt": {
     "title": "Trakt",
@@ -2367,8 +2554,12 @@
       "title": "Фильтр библиотек",
       "subtitleAllSyncing": "Синхронизация всех библиотек",
       "subtitleNoneSyncing": "Ничего не синхронизируется",
-      "subtitleBlocked": "${count} заблокировано",
-      "subtitleAllowed": "${count} разрешено",
+      "subtitleBlocked": {
+        "other": "${n} заблокировано"
+      },
+      "subtitleAllowed": {
+        "other": "${n} разрешено"
+      },
       "mode": "Режим фильтра",
       "modeBlacklist": "Чёрный список",
       "modeWhitelist": "Белый список",
@@ -2418,6 +2609,7 @@
     "responseNotJson": "Ответ сервера не является допустимым JSON",
     "responseMissingIdentity": "В ответе отсутствует идентификатор или имя сервера. Это точно сервер ${product}?",
     "probeFailed": "Не удалось связаться с сервером: ${error}",
+    "serverTooOld": "${product} ${version} слишком старый. Plezy требуется ${product} ${minimum} или новее.",
     "enterAtLeastOneUrl": "Введите хотя бы один URL сервера ${product}",
     "noReachableServer": "Ни один сервер ${product} не ответил. Проверьте адрес и порт, а также что сервер запущен.",
     "alreadyAdded": "Добавлено",
@@ -2450,6 +2642,7 @@
   "player": {
     "nowPlaying": "Сейчас воспроизводится",
     "buffering": "Буферизация…",
+    "connectionLost": "Соединение с сервером потеряно. Повторная попытка…",
     "position": "${position} / ${duration}",
     "timeline": "Позиция воспроизведения",
     "play": "Воспроизвести",
@@ -2719,10 +2912,13 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": ", "
+    "listSeparator": ", ",
+    "labelValue": "${label}: ${value}"
   },
   "session": {
     "episode": "S${season}E${episode}",
+    "season": "S${season}",
+    "episodeOnly": "E${episode}",
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {

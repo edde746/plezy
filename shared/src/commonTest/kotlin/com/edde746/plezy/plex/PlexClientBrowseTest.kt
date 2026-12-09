@@ -2,12 +2,16 @@ package com.edde746.plezy.plex
 
 import com.edde746.plezy.backend.HubFetchDiagnostics
 import com.edde746.plezy.backend.MediaServerHttpException
+import com.edde746.plezy.backend.rowsReadByACancelledMapping
 import com.edde746.plezy.model.LibraryQuery
 import com.edde746.plezy.model.ServerId
 import io.ktor.client.request.HttpRequestData
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -354,8 +358,8 @@ class PlexClientBrowseTest {
             },
             baseUrl = primary,
             prioritizedEndpoints = listOf(primary, "https://plex-fallback.example.com"),
+            providers = PlexMediaProviders(continueWatchingHubKey = "/hubs/continueWatching"),
         )
-        client.providers = PlexMediaProviders(continueWatchingHubKey = "/hubs/continueWatching")
 
         val items = client.fetchContinueWatching(count = 21)
 
@@ -441,7 +445,6 @@ class PlexClientBrowseTest {
         client.fetchServerPrefs()
 
         assertEquals(95, client.watchedThresholdPercent)
-        assertEquals(0.95, client.watchedThreshold)
         assertEquals(listOf(ServerId(TEST_SERVER_ID) to 80, ServerId(TEST_SERVER_ID) to 95), mirrored)
         client.close()
     }
@@ -453,7 +456,6 @@ class PlexClientBrowseTest {
         client.fetchServerPrefs()
 
         assertEquals(90, client.watchedThresholdPercent)
-        assertEquals(0.9, client.watchedThreshold)
         assertFalse(client.hasServerPrefs)
         client.close()
     }
@@ -514,6 +516,27 @@ class PlexClientBrowseTest {
         assertEquals(listOf("cached"), client.fetchExtras("42").map { it.id })
         assertEquals(emptyList(), client.fetchExtras("7"))
         assertEquals(0, requests)
+        client.close()
+    }
+
+    @Test
+    fun `a cancelled caller stops a long row mapping at the next row`() = runTest {
+        val client = testPlexClient({ jsonResponse("{}") })
+        fun movie(number: Int) = mapOf("ratingKey" to JsonPrimitive("$number"), "type" to JsonPrimitive("movie"), "title" to JsonPrimitive("Movie $number"))
+
+        val ofAPage = rowsReadByACancelledMapping(::movie) { rows ->
+            client.metadataItemsFromCache(JsonObject(mapOf("MediaContainer" to JsonObject(mapOf("Metadata" to JsonArray(rows))))))
+        }
+        val ofAHub = rowsReadByACancelledMapping(::movie) { rows ->
+            PlexMappers.mediaHub(JsonObject(mapOf("key" to JsonPrimitive("/hubs/x"), "Metadata" to JsonArray(rows))))
+        }
+        val ofASchedule = rowsReadByACancelledMapping({ mapOf("ratingKey" to JsonPrimitive("$it"), "title" to JsonPrimitive("Program $it")) }) { rows ->
+            (client.liveTv as PlexLiveTvSupport).parsePrograms(JsonArray(rows), "provider-a")
+        }
+
+        assertEquals(setOf(0, 1, 2), ofAPage)
+        assertEquals(setOf(0, 1, 2), ofAHub)
+        assertEquals(setOf(0, 1, 2), ofASchedule)
         client.close()
     }
 }

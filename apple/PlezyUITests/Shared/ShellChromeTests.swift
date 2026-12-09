@@ -220,21 +220,72 @@ final class ShellChromeTests: PlezyUITestCase {
         try launch()
         require("home.screen", timeout: 60, "Home")
         requireTabs("at launch")
-        changeDevSetting("offline=true")
-        require("offline.reconnect", timeout: 30, "the offline line")
+        goOffline()
         let settings = require(settingsTab.id, timeout: 20, "Settings' tab while offline")
         XCTAssertEqual(name(of: settings), settingsTab.name, "Settings' tab keeps its name while offline")
         let downloads = require("nav.downloads", timeout: 20, "Downloads' tab while offline")
         XCTAssertEqual(name(of: downloads), "Downloads", "Downloads' tab reads as Downloads while offline")
         XCTAssertFalse(element("nav.libraries").exists, "no Libraries tab while offline")
-        changeDevSetting("offline=false")
-        if !element("offline.reconnect").waitForNonExistence(timeout: 30) { fail("the shell doesn't come back online") }
+        goOnline()
         requireTabs("back online")
         for (id, screen) in [("nav.search", "search.screen"), ("nav.settings", "settings.screen"), ("nav.home", "home.screen")] {
             pick(id)
             require(screen, "\(id) shows \(screen)")
         }
         shot("tabs back online")
+    }
+
+    /// Downloads, shown on and off the network, stays put: going offline and back online moves nothing on it (its
+    /// controls' frames as they were online). Offline the running profile's item carries the offline mark (it reads as
+    /// offline) and its menu starts with Reconnect; back online the mark goes.
+    func testDownloadsStaysPutThroughOffline() throws {
+        try launch("downloads")
+        require("downloads.screen", timeout: 60, "Downloads")
+        #if os(macOS)
+        app.activate()
+        #endif
+        // Lets the screen settle before its frames are read.
+        sleep(3)
+        let online = downloadsFrames()
+        shot("downloads online")
+        goOffline()
+        // Lets the chrome settle before the frames are read.
+        sleep(1)
+        shot("downloads offline")
+        requireSameFrames(online, "offline")
+        let sidebar = openProfileMenu()
+        #if os(macOS)
+        shotOfMenu("profile menu offline")
+        app.typeKey(.escape, modifierFlags: [])
+        #else
+        let reconnect = require("offline.reconnect", timeout: 5, "the profile menu's Reconnect")
+        XCTAssertTrue(reconnect.isEnabled, "Reconnect can be picked")
+        shotOfMenu("profile menu offline")
+        // Off the system's menu, which opens by the profile at the bar's end or the sidebar's foot.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.3)).tap()
+        if !reconnect.waitForNonExistence(timeout: 5) { fail("the profile menu didn't close") }
+        #endif
+        closeProfileSidebar(sidebar)
+        goOnline()
+        sleep(1)
+        shot("downloads online again")
+        requireSameFrames(online, "back online")
+    }
+
+    /// The frames of Downloads' screen and of its controls (`downloads.` identifiers).
+    private func downloadsFrames() -> [String: CGRect] {
+        let controls = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'downloads.'")).allElementsBoundByIndex
+        return Dictionary(controls.map { ($0.identifier, $0.frame) }) { first, _ in first }
+    }
+
+    /// Downloads' screen and every control of `before` still shown are where they were.
+    private func requireSameFrames(_ before: [String: CGRect], _ when: String) {
+        let now = downloadsFrames()
+        XCTAssertNotNil(now["downloads.screen"], "Downloads shows \(when)")
+        for (id, frame) in before {
+            guard let moved = now[id] else { continue }
+            XCTAssertEqual(moved, frame, "\(id) stays put \(when)")
+        }
     }
 
     #if os(macOS)
@@ -545,20 +596,119 @@ final class ShellChromeTests: PlezyUITestCase {
         element(id).isSelected
     }
 
-    /// A tab's name as VoiceOver reads it: the bar button's label, or on the Mac the sidebar row's text (its value), the
-    /// profile's menu button's title.
+    /// A tab's name as VoiceOver reads it: the bar button's label, or on the Mac the profile's menu button's title or
+    /// the sidebar row's text (its value); the profile's value says whether it is offline.
     private func name(of tab: XCUIElement) -> String {
         #if os(macOS)
         if !tab.label.isEmpty { return tab.label }
-        if let value = tab.value as? String, !value.isEmpty { return value }
-        return tab.title
+        if !tab.title.isEmpty { return tab.title }
+        return tab.value as? String ?? ""
         #else
         tab.label
         #endif
     }
     #endif
 
+    /// Settings' profile row, the running profile's item where the chrome has none (Apple TV, iPad's bar without its
+    /// sidebar): offline it carries the offline mark (it reads as offline) and asks, under Offline, Reconnect (which tries
+    /// and says how that went) or Switch Profile; back online the mark goes.
+    func testSettingsProfileRowReconnectsOffline() throws {
+        try launch("settings")
+        let row = require("settings.profile.switch", timeout: 60, "Settings' profile row")
+        let announcements = require("app.announcements", "the announcements probe")
+        goOffline()
+        if !waitUntil(10, { row.value as? String == "Offline" }) { fail("Settings' profile row doesn't read as offline") }
+        shot("settings offline")
+        #if os(tvOS)
+        // The focus starts on the rows under it, and takes the form's row around the button.
+        let rowFocused = {
+            let focused = self.app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+            guard let here = try? focused.snapshot(), let target = try? row.snapshot() else { return false }
+            return here.frame.insetBy(dx: -4, dy: -4).contains(target.frame)
+        }
+        for _ in 0..<4 where !rowFocused() {
+            XCUIRemote.shared.press(.up)
+            // Paces the presses so the focus engine takes each one.
+            sleep(1)
+        }
+        XCTAssertTrue(rowFocused(), "the profile row takes the focus")
+        XCUIRemote.shared.press(.select)
+        let reconnect = require("offline.reconnect", timeout: 10, "the row's Reconnect")
+        _ = waitUntil(5) { reconnect.hasFocus }
+        shot("settings profile menu offline")
+        #elseif os(macOS)
+        row.click()
+        // Lets the menu open.
+        sleep(1)
+        shotOfMenu("settings profile menu offline")
+        #else
+        row.tap()
+        require("offline.reconnect", timeout: 10, "the row's Reconnect")
+        shotOfMenu("settings profile menu offline")
+        #endif
+        let before = announcements.label
+        #if os(tvOS)
+        XCUIRemote.shared.press(.select)
+        #elseif os(macOS)
+        app.typeText("Reconnect")
+        app.typeKey(.return, modifierFlags: [])
+        #else
+        element("offline.reconnect").tap()
+        #endif
+        if !waitUntil(60, { announcements.label != before }) { fail("Reconnect says nothing of how it went") }
+        goOnline()
+        if !waitUntil(10, { row.value as? String != "Offline" }) { fail("Settings' profile row still reads as offline back online") }
+        shot("settings online again")
+    }
+
     #if os(tvOS)
+    /// The tab bar holds the shell's tabs alone, its selection on the tab shown, through offline and back: on Settings,
+    /// offline the bar holds Settings alone (Apple TV has no Downloads), selected, and nothing else; back online every
+    /// tab is back and Settings, still shown, is the selected one.
+    func testTabBarFollowsTheShownTabThroughOffline() throws {
+        try launch("settings")
+        require("settings.screen", timeout: 60, "Settings")
+        _ = waitUntil(20) { self.tabBar().selected == ["nav.settings"] }
+        let online = tabBar()
+        XCTAssertTrue(online.tabs.contains("nav.home"), "Home's tab online, in \(online.tabs)")
+        XCTAssertEqual(online.selected, ["nav.settings"], "Settings' tab selected online")
+        goOffline()
+        requireTabBar(tabs: ["nav.settings"], "offline")
+        shot("tab bar offline")
+        goOnline()
+        requireTabBar(tabs: online.tabs, "back online")
+        shot("tab bar online again")
+    }
+
+    /// The tab bar's tabs (its buttons' identifiers, leading to trailing; a button without a name as "unnamed") and the
+    /// tab each selection pill in it sits behind ("none" for a pill behind no tab).
+    private func tabBar() -> (tabs: [String], selected: [String]) {
+        guard let bar = try? app.tabBars.firstMatch.snapshot() else { return ([], []) }
+        var buttons: [XCUIElementSnapshot] = [], pills: [CGRect] = []
+        func walk(_ element: XCUIElementSnapshot) {
+            if element.elementType == .button {
+                buttons.append(element)
+            } else if element.elementType == .other, element.frame.height < bar.frame.height - 4 {
+                pills.append(element.frame)
+            }
+            element.children.forEach(walk)
+        }
+        walk(bar)
+        let tabs = buttons.map { $0.label.isEmpty ? "unnamed" : $0.identifier }
+        let selected = pills.map { pill in
+            buttons.first { pill.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }?.identifier ?? "none"
+        }
+        return (tabs, selected)
+    }
+
+    /// The tab bar holds `tabs` and one selection pill, behind Settings' tab (`tabBar`).
+    private func requireTabBar(tabs: [String], _ when: String) {
+        _ = waitUntil(10) { let bar = self.tabBar(); return bar.tabs == tabs && bar.selected == ["nav.settings"] }
+        let bar = tabBar()
+        XCTAssertEqual(bar.tabs, tabs, "the tab bar's tabs \(when)")
+        XCTAssertEqual(bar.selected, ["nav.settings"], "the tab bar's selection, behind Settings' tab alone, \(when)")
+    }
+
     /// Over a screen on Home, Menu pops the screen and stays in the app; at Home's root it leaves.
     func testMenuOverAScreenPopsIt() throws {
         try launch()

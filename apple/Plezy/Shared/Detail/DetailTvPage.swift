@@ -6,10 +6,12 @@ import PlezyKit
 /// episode's own title, the metadata line with the scores, three lines of the summary; then the action row and, under
 /// it at its leading edge, the track status it plays with); under them the rail: the season chips and the selected
 /// season's episodes, the cast, the extras and the related hubs. The information block shows as soon as the item does
-/// (the card's while the server's loads); the actions (their room kept meanwhile) and the rail come in whole once the
-/// page is `ready`, Play focused. While an episode card has focus the hero, Play and the track status follow that
-/// episode (`MediaDetailStore.focusEpisode`); focus anywhere else gives them back to the item. Selecting the
-/// information block opens the details sheet (`DetailInfoSheet`).
+/// (the card's while the server's loads); the actions (their room kept meanwhile) come in whole once their buttons are
+/// known (`actionsReady`), Play focused, and the rail under them once the page is `ready`. While an episode card has
+/// focus the hero, Play and the track status follow that episode (`MediaDetailStore.focusEpisode`); focus the user
+/// moves anywhere else gives them back to the item, focus something over the page takes (a held Select's menu, a sheet)
+/// leaves them as they are. Selecting the information
+/// block opens the details sheet (`DetailInfoSheet`).
 struct DetailTvPage: View {
     let state: MediaDetailUiState
     let hero: DetailHeroUi
@@ -25,10 +27,23 @@ struct DetailTvPage: View {
     private static let episodePrefix = "detail.episode."
 
     @FocusState private var focus: String?
-    /// What had focus as an overlay came up: it gets focus back once the overlay goes (the panel or menu leaves focus
-    /// to the screen's first view as it closes).
-    @State private var focusBeforeOverlay: String?
+    /// What on the page last had focus: an overlay (the menu, a sheet) takes focus off the page, and once it goes
+    /// focus comes back there.
+    @State private var lastFocus: String?
+    /// Where focus is coming back to as an overlay closed, until it is there or the user moves it: the hero keeps the
+    /// item it showed meanwhile, wherever the system puts focus on the way.
+    @State private var returning: String?
     @State private var showingDetails = false
+    /// The user's moves of focus (`FocusRestore.userMoves`) as the page appeared or an overlay closed: the first focus
+    /// and focus coming back are given until the user moves.
+    @State private var moves = 0
+    /// The user's moves of focus (`FocusRestore.userMoves`) as focus last came onto one of the page's keyed controls:
+    /// focus that leaves them with no move of the user's since was taken by something over the page.
+    @State private var movesOnPage = 0
+    #if os(tvOS)
+    @Namespace private var page
+    @Environment(\.resetFocus) private var resetFocus
+    #endif
     @Environment(\.dimens) private var dimens
 
     var body: some View {
@@ -51,6 +66,13 @@ struct DetailTvPage: View {
                             // title-safe area's top (60 pt) rather than up past it.
                             .padding(.top, 60)
                             .frame(minHeight: proxy.size.height * 0.6, alignment: .bottomLeading)
+                        // Under the hero's block, not in it: the block grows up from the 60 % line, so the notice would
+                        // lift the title it comes under.
+                        if state.actionsReady, let loadError = state.loadError {
+                            DetailLoadError(message: loadError, store: store, alignment: .leading)
+                                .padding(.horizontal, sides)
+                                .padding(.top, 16 * scale)
+                        }
                         if state.ready {
                             rails(sides: sides)
                                 .padding(.top, 16 * scale)
@@ -63,23 +85,44 @@ struct DetailTvPage: View {
             }
         }
         .ignoresSafeArea()
-        .defaultFocus($focus, DetailActionRow.playKey)
-        .task(id: state.ready) {
-            guard state.ready else { return }
-            await FocusRestore.restore($focus, to: DetailActionRow.playKey, hold: 1)
+        // Play is the page's first focus, the system's as the page comes on top (its push done) where Play can take it
+        // then, else given as Play comes in (the action row shown), unless the user has moved focus meanwhile;
+        // focus coming back from an overlay goes to what had it. The system gives either as soon as it can: during the
+        // push, as it ends, also where it left focus on the hidden tab bar, which no focus state reaches (`resetFocus`).
+        .defaultFocus($focus, returning ?? DetailActionRow.playKey)
+        #if os(tvOS)
+        .focusScope(page)
+        #endif
+        .onAppear { moves = FocusRestore.userMoves }
+        .onChange(of: state.actionsReady) { _, shown in
+            guard shown, focus == nil || focus == Self.infoKey, FocusRestore.userMoves == moves else { return }
+            focus = DetailActionRow.playKey
+            askSystemFocus()
         }
         .onChange(of: focus) { _, key in
-            // An overlay takes focus away; the hero keeps the episode under it.
+            if let key {
+                lastFocus = key
+                movesOnPage = FocusRestore.userMoves
+            }
+            // An overlay takes focus away; the hero keeps the episode under it, and as focus comes back.
             guard !overlayShown else { return }
+            #if os(tvOS)
+            // Focus taken off the page with no move of the user's: the system's context menu a held Select opens over
+            // it, which the page isn't told of. The hero keeps the episode under it too.
+            if key == nil, FocusRestore.userMoves == movesOnPage { return }
+            #endif
+            if let back = returning {
+                guard key == back || FocusRestore.userMoves != moves else { return }
+                returning = nil
+            }
             store.focusEpisode(episodeId: key.flatMap(Self.episodeId))
         }
         .onChange(of: overlayShown) { _, shown in
-            if shown {
-                focusBeforeOverlay = focus
-            } else if let key = focusBeforeOverlay {
-                focusBeforeOverlay = nil
-                Task { await FocusRestore.restore($focus, to: key, replacing: true) }
-            }
+            guard !shown, let key = lastFocus, focus != key else { return }
+            returning = key
+            moves = FocusRestore.userMoves
+            focus = key
+            askSystemFocus()
         }
         .appSheet(isPresented: $showingDetails, id: "detail.infoPanel", size: .panel) {
             DetailInfoSheet(hero: hero) { showingDetails = false }
@@ -115,13 +158,15 @@ struct DetailTvPage: View {
             Button { showingDetails = true } label: {
                 info(scale: scale, tvScale: tvScale)
             }
-            .buttonStyle(DetailInfoBlockStyle(radius: 8 * scale))
+            // Unlit until the row shows: as the page loads the block holds focus only so Menu goes back (as
+            // `holdsBackFocus`), and focus goes on to Play as the row comes in with nothing lit on the way.
+            .buttonStyle(DetailInfoBlockStyle(radius: 8 * scale, lit: state.actionsReady))
             .focused($focus, equals: Self.infoKey)
             .focusEffectDisabled()
             .accessibilityLabel(infoLabel)
             .accessibilityHint(T.shared.mediaMenu.viewDetails)
             .accessibilityIdentifier("detail.info")
-            // The actions keep their room until the page is ready, so the block above doesn't move as they come in.
+            // The actions keep their room until their buttons are known, so the block above doesn't move as they come in.
             VStack(alignment: .leading, spacing: 0) {
                 DetailActionRow(actions: state.actions, kind: state.kind, store: store, menu: menu, download: state.download, focus: $focus)
                     .padding(.top, 10 * scale)
@@ -131,9 +176,9 @@ struct DetailTvPage: View {
                         .padding(.top, 12 * scale)
                 }
             }
-            .opacity(state.ready ? 1 : 0)
-            .disabled(!state.ready)
-            .accessibilityHidden(!state.ready)
+            .opacity(state.actionsReady ? 1 : 0)
+            .disabled(!state.actionsReady)
+            .accessibilityHidden(!state.actionsReady)
         }
     }
 
@@ -149,13 +194,13 @@ struct DetailTvPage: View {
                     .lineLimit(1)
                     .padding(.top, 4 * scale)
             }
-            if !hero.metadata.isEmpty || !hero.ratings.isEmpty {
+            if !hero.metadata.isEmpty || !hero.ratings.isEmpty || hero.ratingsLine {
                 HStack(spacing: 0) {
                     Text(hero.metadata.joined(separator: "  •  ") + (hero.metadata.isEmpty || hero.ratings.isEmpty ? "" : "  •  "))
                         .layoutPriority(1)
                     RatingsStrip(
                         ratings: hero.ratings, textSize: 18 * tvScale, weight: .semibold, iconSize: 18 * tvScale,
-                        iconGap: 4 * tvScale, entryGap: 12 * tvScale, oneLine: true
+                        iconGap: 4 * tvScale, entryGap: 12 * tvScale, oneLine: true, line: hero.ratingsLine
                     )
                 }
                 .font(.headline)
@@ -183,6 +228,14 @@ struct DetailTvPage: View {
 
     /// An overlay over the app takes focus from the page: the shared menu, its question, the details sheet.
     private var overlayShown: Bool { menuShown || showingDetails }
+
+    /// Asks the system for the page's default focus (Apple TV): given as soon as it can, as a push or an overlay's
+    /// dismissal ends, also where focus stayed on the hidden tab bar.
+    private func askSystemFocus() {
+        #if os(tvOS)
+        resetFocus(in: page)
+        #endif
+    }
 
     /// The episode id of an episode card's focus key; nil for any other key.
     private static func episodeId(_ key: String) -> String? {
@@ -368,27 +421,32 @@ private extension String {
 }
 
 /// The TV hero's information block as one button: no look of its own; focused, a light fill (the text colour at the
-/// focus fill's alpha) with `radius` corners around it, without growing.
+/// focus fill's alpha) with `radius` corners around it, without growing. Only focus that comes to it while `lit` lights
+/// it: focus it held before stays unlit as `lit` turns on (it moves on to Play then).
 private struct DetailInfoBlockStyle: ButtonStyle {
     let radius: CGFloat
+    let lit: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        Block(configuration: configuration, radius: radius)
+        Block(configuration: configuration, radius: radius, lit: lit)
     }
 
     private struct Block: View {
         let configuration: Configuration
         let radius: CGFloat
+        let lit: Bool
         @Environment(\.isFocused) private var focused
+        @State private var fill = false
 
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
             configuration.label
                 .padding(radius)
-                .background(Palette.onBackground.opacity(focused ? 0.12 : 0), in: shape)
+                .background(Palette.onBackground.opacity(fill ? 0.12 : 0), in: shape)
                 .contentShape(shape)
                 .padding(-radius)
-                .effectsAnimation(.easeOut(duration: 0.15), value: focused)
+                .effectsAnimation(.easeOut(duration: 0.15), value: fill)
+                .onChange(of: focused, initial: true) { _, now in fill = now && lit }
                 #if os(tvOS)
                 .tvPressed(configuration.isPressed)
                 #else
@@ -406,47 +464,12 @@ struct DetailInfoSheet: View {
     let hero: DetailHeroUi
     let onClose: () -> Void
 
-    @State private var viewport: CGFloat = 0
-    @State private var content: CGFloat = 0
-    @State private var page = 0
-    @FocusState private var focused: Bool
     @Environment(\.dimens) private var dimens
 
     var body: some View {
-        let unit = dimens.unit
-        let step = max(viewport / 2, 1)
-        let lastPage = content > viewport ? Int(((content - viewport) / step).rounded(.up)) : 0
         SheetPage(id: "detail.infoSheet", title: hero.title, close: SheetAction(title: T.shared.common.close, id: "detail.infoSheet.close", action: onClose)) {
-            ScrollViewReader { reader in
-                ScrollView(.vertical) {
-                    ZStack(alignment: .topLeading) {
-                        // A mark every half page, for Up and Down to scroll to.
-                        ForEach(0...lastPage, id: \.self) { mark in
-                            Color.clear.frame(width: 1, height: 1).id(mark).padding(.top, CGFloat(mark) * step)
-                        }
-                        details(unit: unit)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { content = $0 }
-                    }
-                }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
-                #if !os(iOS)
-                .focusable()
-                .focused($focused)
-                .focusEffectDisabled()
-                .onMoveCommand { direction in
-                    let next = switch direction {
-                    case .up: max(page - 1, 0)
-                    case .down: min(page + 1, lastPage)
-                    default: page
-                    }
-                    guard next != page else { return }
-                    page = next
-                    withAnimation(.easeOut(duration: 0.15)) { reader.scrollTo(next, anchor: .top) }
-                }
-                #endif
-            }
+            PagedScroll { details(unit: dimens.unit) }
         }
-        .task { focused = true }
     }
 
     private func details(unit: CGFloat) -> some View {
@@ -462,8 +485,8 @@ struct DetailInfoSheet: View {
                     .font(.subheadline.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if !hero.ratings.isEmpty {
-                RatingsStrip(ratings: hero.ratings, textSize: 14, weight: .semibold, iconSize: 14)
+            if !hero.ratings.isEmpty || hero.ratingsLine {
+                RatingsStrip(ratings: hero.ratings, textSize: 14, weight: .semibold, iconSize: 14, line: hero.ratingsLine)
                     .padding(.top, labels.isEmpty ? 0 : 6 * unit)
             }
             if !hero.genres.isEmpty {

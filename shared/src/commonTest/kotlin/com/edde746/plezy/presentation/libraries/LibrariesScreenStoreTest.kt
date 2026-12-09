@@ -4,11 +4,18 @@ import com.edde746.plezy.app.testData
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
+import com.edde746.plezy.jellyfin.FakeResponse
+import com.edde746.plezy.jellyfin.JellyfinApiCache
+import com.edde746.plezy.jellyfin.JellyfinCacheResolver
+import com.edde746.plezy.jellyfin.JellyfinClient
+import com.edde746.plezy.jellyfin.JellyfinDeviceIdentity
+import com.edde746.plezy.jellyfin.JellyfinTestServer
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.LibraryChangeEvent
 import com.edde746.plezy.model.LibraryFilter
 import com.edde746.plezy.model.LibraryFilterResult
 import com.edde746.plezy.model.LibrarySortDirection
+import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.model.MediaFilter
 import com.edde746.plezy.model.MediaHub
 import com.edde746.plezy.model.MediaItem
@@ -17,6 +24,8 @@ import com.edde746.plezy.model.MediaLibrary
 import com.edde746.plezy.model.MediaPlaylist
 import com.edde746.plezy.model.MediaSort
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.playback.queue.PlayQueueLaunch
+import com.edde746.plezy.playback.queue.PlayQueueResult
 import com.edde746.plezy.plex.jsonResponse
 import com.edde746.plezy.plex.testPlexClient
 import com.edde746.plezy.presentation.browse.ItemActivation
@@ -24,6 +33,7 @@ import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.browse.SortMenu
 import com.edde746.plezy.presentation.browse.activationOf
+import com.edde746.plezy.presentation.MainProbe
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.DeletionOrigin
@@ -36,11 +46,10 @@ import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ContinueWatchingAction
 import com.edde746.plezy.settings.EpisodeAction
 import com.edde746.plezy.strings.T
+import com.edde746.plezy.testmain.MainSwitch
 import io.ktor.client.request.HttpRequestData
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -48,12 +57,9 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -99,6 +105,7 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
         libraryEvents = events,
         watchStates = MutableSharedFlow(),
         deletions = MutableSharedFlow(),
+        removals = MutableSharedFlow(),
         refreshes = MutableSharedFlow(),
         visible = visible,
         navigate = { routes += it },
@@ -344,7 +351,7 @@ class LibrariesScreenStoreTest {
         val h = Harness(this, listOf(movies)).start()
         assertFalse(h.screen().also { settle() }.state.value.canShuffle)
         val played = mutableListOf<LibraryPlayRequest>()
-        val screen = h.screen { played += it }
+        val screen = h.screen { played += it; null }
         settle()
         assertTrue(screen.state.value.canShuffle)
         screen.shuffle()
@@ -353,11 +360,40 @@ class LibrariesScreenStoreTest {
     }
 
     @Test
+    fun shuffleHoldsTheLaunchWithCancelAndShowsItsFailure() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        var gate = CompletableDeferred<PlayQueueResult>()
+        val launches = mutableListOf<PlayQueueLaunch>()
+        val screen = h.screen {
+            val answer = gate
+            PlayQueueLaunch("Shuffle", backgroundScope) { answer.await() }.also { launches += it }
+        }
+        settle()
+        screen.shuffle()
+        settle()
+        assertEquals("Shuffle", screen.state.value.launching)
+        screen.shuffle()
+        assertEquals(1, launches.size)
+        gate.complete(PlayQueueResult.Empty)
+        settle()
+        assertNull(screen.state.value.launching)
+        assertEquals(listOf(PlayQueueResult.Empty.message to true), h.notices)
+
+        gate = CompletableDeferred()
+        screen.shuffle()
+        settle()
+        screen.cancelLaunch()
+        settle()
+        assertNull(screen.state.value.launching)
+        assertEquals(1, h.notices.size)
+    }
+
+    @Test
     fun aMusicLibraryOffersShuffleAndPlaysItself() = runTest {
         val music = lib("music", MediaKind.ARTIST)
         val h = Harness(this, listOf(music)).start()
         val played = mutableListOf<LibraryPlayRequest>()
-        val screen = h.screen { played += it }
+        val screen = h.screen { played += it; null }
         settle()
         assertTrue(screen.state.value.canShuffle)
         screen.shuffle()
@@ -425,7 +461,7 @@ class LibrariesScreenStoreTest {
         val track = mediaItem("t", MediaKind.TRACK)
         h.backend.pageItems = listOf(artist, track)
         val played = mutableListOf<LibraryPlayRequest>()
-        val screen = h.screen { played += it }
+        val screen = h.screen { played += it; null }
         settle()
         screen.selectTab(LibraryTab.BROWSE)
         settle()
@@ -1240,6 +1276,60 @@ class LibraryBrowseStoreTest {
         assertNull(h.backend.queries.last().nameStartsWith)
     }
 
+    /** Emby's letters come from the server: the grid's first page shows with them, and a filter keeps the old ones until its own come. */
+    @Test
+    fun embyLettersShowWithTheirPageAndAFilterKeepsTheOldOnesUntilTheNewCome() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        var gate = CompletableDeferred<Unit>()
+        var prefixes = """[{"Name":"Z"},{"Name":"А"},{"Name":"Б"}]"""
+        val rows = (1..100).joinToString(",") { """{"Id":"m$it","Type":"Movie","Name":"Movie $it"}""" }
+        val server = JellyfinTestServer(handler = { request ->
+            when {
+                request.path == "/Items/Prefixes" -> {
+                    gate.await()
+                    FakeResponse(body = prefixes)
+                }
+                request.path == "/Items" && "StartIndex" in request.query -> FakeResponse(body = """{"Items":[$rows],"TotalRecordCount":100}""")
+                else -> FakeResponse()
+            }
+        })
+        val emby = JellyfinClient(
+            connection = server.connection(MediaBrowserDialect.EMBY),
+            http = server.http,
+            identity = JellyfinDeviceIdentity("Plezy", "Test", "1", "dev-1"),
+            cache = JellyfinApiCache(server.store, JellyfinCacheResolver(server.store, { emptyList() }, { emptyList() })),
+            scope = backgroundScope,
+            favorites = h.data.liveTvFavorites,
+        )
+        val store = LibraryBrowseStore(h.context(lib("movies", backend = BackendKind.EMBY, server = "machine-1"), emby), backgroundScope, h.prefs, canGroupByFolders = true)
+        val seen = mutableListOf<Pair<Int, List<String>>>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { store.state.collect { seen += it.cards.size to it.alphaLetters } }
+        store.setLayout(columns = 5, visibleRows = 4)
+        store.reload()
+        // Time stands still while the letters are held: a moved clock would time their request out.
+        runCurrent()
+        assertEquals(1, server.requests.count { it.path == "/Items" && "StartIndex" in it.query }, "the first page came")
+        assertTrue(store.state.value.load == LoadState.LOADING && seen.all { (cards, _) -> cards == 0 }, "the first page waits for its letters: $seen")
+        gate.complete(Unit)
+        settle()
+        assertEquals(listOf("Z", "А", "Б"), store.state.value.alphaLetters)
+        assertTrue(seen.none { (cards, letters) -> cards > 0 && letters.isEmpty() }, "no page without its letters: $seen")
+
+        gate = CompletableDeferred()
+        prefixes = """[{"Name":"Б"}]"""
+        seen.clear()
+        store.applyFilters(listOf(LibraryFilter("genre", listOf("Drama"))))
+        runCurrent()
+        assertEquals(2, server.requests.count { it.path == "/Items" && "StartIndex" in it.query }, "the filtered page came")
+        assertTrue(seen.all { (_, letters) -> letters == listOf("Z", "А", "Б") }, "the old letters stay meanwhile: $seen")
+        gate.complete(Unit)
+        settle()
+        assertEquals(listOf("Б"), store.state.value.alphaLetters)
+        // The old grid shows on with its letters until the reload clears it; every page after has the new ones.
+        val reloaded = seen.dropWhile { (cards, _) -> cards > 0 }.filter { (cards, _) -> cards > 0 }
+        assertTrue(reloaded.isNotEmpty() && reloaded.all { (_, letters) -> letters == listOf("Б") }, "the new page with the new letters: $seen")
+    }
+
     /** Episodes and seasons show their show's name while a letter would match their own: no bar for them. */
     @Test
     fun episodesAndSeasonsHaveNoAlphabetBar() = runTest {
@@ -1387,8 +1477,12 @@ class LibraryBrowseStoreTest {
         assertEquals("DateCreated", h.backend.queries.single().sort?.field)
     }
 
+    /**
+     * Jellyfin's filter fields load beside the items: the options show whole (the Filters chip with them) before the
+     * fields land, a reload keeps showing them, and a failure keeps the Filters chip, whose sheet says so with Retry.
+     */
     @Test
-    fun aJellyfinLibrarysFirstPageSkipsTheFiltersWhoseFailureOnlyLogs() = runTest {
+    fun aJellyfinLibrarysFirstPageSkipsTheFiltersWhoseFailureOffersRetry() = runTest {
         val h = Harness(this, listOf(movies)).start()
         val genre = MediaFilter("genre", "Genre")
         h.backend.pageItems = listOf(mediaItem("m1"))
@@ -1401,6 +1495,7 @@ class LibraryBrowseStoreTest {
         assertEquals(1, h.backend.queries.size)
         assertEquals(LoadState.CONTENT, store.state.value.load)
         assertTrue(store.state.value.filters.isEmpty())
+        assertTrue(store.state.value.optionsLoaded && store.state.value.showsFilters, "the options show whole while the fields load")
         gate.complete(Unit)
         settle()
         assertEquals(listOf(genre), store.state.value.filters)
@@ -1408,10 +1503,78 @@ class LibraryBrowseStoreTest {
         h.backend.filtersGate = null
         h.backend.filtersFailure = IllegalStateException("down")
         store.reload()
+        assertTrue(store.state.value.optionsLoaded && store.state.value.showsFilters, "a reload hid the options")
         settle()
+        assertTrue(store.state.value.filtersFailed && store.state.value.showsFilters, "the sheet says the fields failed")
+        assertTrue(store.state.value.filters.isEmpty())
         assertEquals(LoadState.CONTENT, store.state.value.load)
         assertNull(store.state.value.error)
         assertTrue(h.errors.isEmpty())
+
+        h.backend.filtersFailure = null
+        store.retryFilters()
+        assertTrue(store.state.value.filtersPending && !store.state.value.filtersFailed, "Retry shows the fields loading at once")
+        settle()
+        assertEquals(listOf(genre), store.state.value.filters)
+        assertFalse(store.state.value.filtersFailed)
+    }
+
+    @Test
+    fun aBrowsePageFailingAfterTheFirstShowsItsErrorWaitsForRetryAndFillsOnRetry() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        h.backend.pageItems = (0 until 3000).map { mediaItem("m$it") }
+        val store = LibraryBrowseStore(h.context(movies), backgroundScope, h.prefs, canGroupByFolders = false)
+        store.reload()
+        settle()
+        assertEquals(LoadState.CONTENT, store.state.value.load)
+        assertNull(store.state.value.pageError)
+
+        h.backend.pageFailure = IllegalStateException("down")
+        store.ensureIndexLoaded(2500)
+        settle()
+        val asked = h.backend.queries.size
+        assertNotNull(store.state.value.pageError)
+        assertNull(store.state.value.card(2500))
+        settle()
+        assertEquals(asked, h.backend.queries.size, "a failed page waits for Retry")
+
+        h.backend.pageFailure = null
+        val gate = CompletableDeferred<Unit>()
+        h.backend.gate = gate
+        store.retryPage()
+        runCurrent()
+        assertTrue(store.state.value.pageRetrying, "Retry shows at once")
+        assertNotNull(store.state.value.pageError, "the notice stays while asked again")
+        gate.complete(Unit)
+        settle()
+        assertNull(store.state.value.pageError)
+        assertFalse(store.state.value.pageRetrying)
+        assertNotNull(store.state.value.card(2500))
+    }
+
+    @Test
+    fun aCollectionsPageFailingAfterTheFirstShowsItsErrorAndRetryFillsIt() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        h.backend.collections = (0 until 100).map { mediaItem("c$it", MediaKind.COLLECTION) }
+        val store = LibraryCollectionsStore(h.context(movies), backgroundScope)
+        store.reload()
+        settle()
+        assertEquals(100, store.state.value.total)
+
+        h.backend.collectionsFailure = IllegalStateException("down")
+        store.ensureIndexLoaded(80)
+        settle()
+        val asked = h.backend.collectionRequests.size
+        assertEquals(LoadState.CONTENT, store.state.value.load)
+        assertNotNull(store.state.value.pageError)
+        settle()
+        assertEquals(asked, h.backend.collectionRequests.size, "a failed page waits for Retry")
+
+        h.backend.collectionsFailure = null
+        store.retryPage()
+        settle()
+        assertNull(store.state.value.pageError)
+        assertNotNull(store.state.value.card(80))
     }
 
     @Test
@@ -1612,7 +1775,7 @@ class PlexAlphaBarTest {
     @Test
     fun plexFilterValuesAskedOffTheMainThreadAreFetchedAndNamedOnIt() = runTest {
         val main = MainProbe(StandardTestDispatcher(testScheduler))
-        Dispatchers.setMain(main)
+        MainSwitch.use(main)
         try {
             val h = Harness(this, listOf(movies)).start()
             var fetchedOnMain: Boolean? = null
@@ -1634,25 +1797,7 @@ class PlexAlphaBarTest {
             assertEquals(true, fetchedOnMain, "the fetch runs on the main thread")
             assertEquals("Drama", FilterValueNames.lookup("s1", section.globalKey, "genre", store.valueId(genre, values.single())))
         } finally {
-            Dispatchers.resetMain()
-        }
-    }
-
-    /** A main dispatcher over [inner] that tells whether it is running a task now. */
-    private class MainProbe(private val inner: CoroutineDispatcher) : CoroutineDispatcher() {
-        var running = false
-
-        override fun isDispatchNeeded(context: CoroutineContext): Boolean = !running
-
-        override fun dispatch(context: CoroutineContext, block: Runnable) {
-            inner.dispatch(context, Runnable {
-                running = true
-                try {
-                    block.run()
-                } finally {
-                    running = false
-                }
-            })
+            MainSwitch.reset()
         }
     }
 }

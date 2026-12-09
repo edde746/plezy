@@ -9,18 +9,23 @@ import com.edde746.plezy.strings.T
  * URL: the session builds [Engine] errors with [withoutSecrets].
  */
 sealed interface PlaybackFailure {
-    /** The engine couldn't open or keep playing the video; [EngineError.httpStatus] when an HTTP answer said why. */
-    data class Engine(val error: EngineError) : PlaybackFailure
+    /**
+     * The error offers to play the item transcoded ([PlayerSession.forceTranscode]) instead of retrying it as it was:
+     * a direct play on a server that transcodes on request, once per item.
+     */
+    val transcodeOffered: Boolean get() = false
+
+    /**
+     * The engine couldn't open or keep playing the video; [EngineError.httpStatus] when an HTTP answer said why.
+     * [transcodeOffered] when it couldn't read or decode a direct play before its first frame.
+     */
+    data class Engine(val error: EngineError, override val transcodeOffered: Boolean = false) : PlaybackFailure
 
     /** The media server wouldn't start the playback ([PlaybackFailureReason]); [message] is the text the player shows. */
     data class Server(val reason: PlaybackFailureReason, val message: String) : PlaybackFailure
 
-    /**
-     * The server answered HTTP 500 for the file (Plex: a bandwidth or transcode limit likely refused the session);
-     * [transcodeOffered] the error offers to play it transcoded ([PlayerSession.forceTranscode]): a Plex server that
-     * can transcode, not live, not transcoding at a capped preset already.
-     */
-    data class ServerLimit(val transcodeOffered: Boolean) : PlaybackFailure
+    /** The server answered HTTP 500 for the file (Plex: a bandwidth or transcode limit likely refused the session). */
+    data class ServerLimit(override val transcodeOffered: Boolean) : PlaybackFailure
 }
 
 /** The failure as the player words it (its error card's message). */

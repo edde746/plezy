@@ -24,30 +24,30 @@ import kotlinx.io.buffered
 import kotlinx.io.files.FileSystem
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
-import kotlinx.io.files.SystemTemporaryDirectory
 import kotlinx.io.readByteArray
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
 
 /**
  * Has a sidecar subtitle's file on this device for the engine: a remote one is fetched with the app's [http] client
- * into [directory] (within [TIMEOUT], at most [MAX_BYTES]), a local one (a download's) is used where it is. The
- * engine's `sub-add` only ever opens a local file, so a subtitle server that stalls holds up neither the engine nor the
- * playback. [directory] holds this process's fetches: the first fetch empties what an earlier run left there.
+ * into the [directory] it gives at the first fetch (within [TIMEOUT], at most [MAX_BYTES]), a local one (a download's)
+ * is used where it is. The engine's `sub-add` only ever opens a local file, so a subtitle server that stalls holds up
+ * neither the engine nor the playback. The directory holds this fetcher's files: the first fetch empties what an
+ * earlier one left there, and a directory that can't be had fails that fetch like any other failure.
  *
  * Redirects are followed here under [StreamResolver]'s rule, so the stream's credentials stay on the stream's server.
  */
 class SidecarFetcher internal constructor(
     private val http: HttpClient,
-    private val directory: Path,
+    private val directory: () -> Path,
     private val fileSystem: FileSystem,
     private val io: CoroutineDispatcher,
 ) {
-    /** Fetches into the system's temporary directory (the app's cache directory on Android). */
-    constructor(http: HttpClient) : this(http, Path(SystemTemporaryDirectory, "plezy-subtitles"), SystemFileSystem, Dispatchers.IO)
+    /** Fetches into [sidecarDirectory]. */
+    constructor(http: HttpClient) : this(http, ::sidecarDirectory, SystemFileSystem, Dispatchers.IO)
 
     private val preparing = Mutex()
-    private var prepared = false
+    private var prepared: Path? = null
 
     /** [http] leaving redirects to [download]. */
     private val unredirected: HttpClient by lazy { http.config { followRedirects = false } }
@@ -115,11 +115,11 @@ class SidecarFetcher internal constructor(
     }
 
     private suspend fun save(url: String, body: ByteArray): String {
-        preparing.withLock {
-            if (!prepared) {
+        val directory = preparing.withLock {
+            prepared ?: directory().also { directory ->
                 if (fileSystem.exists(directory)) fileSystem.list(directory).forEach { fileSystem.delete(it, mustExist = false) }
                 fileSystem.createDirectories(directory)
-                prepared = true
+                prepared = directory
             }
         }
         val file = Path(directory, Uuid.random().toString() + extension(url))
@@ -142,3 +142,9 @@ class SidecarFetcher internal constructor(
         fun extension(url: String): String = EXTENSION.find(Url(url).encodedPath)?.value.orEmpty()
     }
 }
+
+/**
+ * Where this user's fetched subtitles go: on desktop the app's cache directory, which only this user may open (Linux's
+ * temporary directory is every user's), elsewhere the system's temporary directory, the app's own there.
+ */
+internal expect fun sidecarDirectory(): Path

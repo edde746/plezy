@@ -119,8 +119,8 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     /// mpv's `volume-max`, the `max_volume` setting the playback started with (`MpvStartup.volumeMax`): mpv refuses a
     /// volume above it (`setVolume`).
     private let volumeMax: Double
-    /// The user's mpv.conf (`MpvUserConfig`): set after the engine's own options; a line wins over its later writes
-    /// (`setAppProperty`).
+    /// The user's mpv.conf (`MpvUserConfig`): mpv reads it after the engine's own options; it wins over the app's later
+    /// writes (`setAppProperty`).
     private let userConfig: MpvUserConfig
     #if os(iOS)
     /// mpv's `time-pos` as last reported, read on any thread (`positionSeconds`).
@@ -145,7 +145,6 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     /// refusal), so none is rolled back here.
     private lazy var audio = AudioStateReconciler(
         normalizationFilter: AudioOptionsKt.LOUDNESS_NORMALIZATION_FILTER,
-        exclusiveHint: false,
         codecs: { Self.passthroughCodecs.joined(separator: ",") },
         warn: { [log] message, _ in log.error("mpv \(message)") },
         writer: AudioPropertyWriter { [unowned self] name, value in
@@ -165,6 +164,11 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
             return KotlinBoolean(value: mpv != nil)
         }
     )
+    /// The app's shaders in `glsl-shaders`, after the ones mpv.conf lists (`setShaders`, on `queue`).
+    private lazy var shaderList = MpvShaderList(command: { [unowned self] args in
+        command(args)
+        return KotlinBoolean(value: mpv != nil)
+    })
     /// mpv's `current-ao` as last reported (`setSpeed`).
     private var audioOutputDriver = ""
     /// Where the last absolute seek asked for goes, until mpv shows a frame after a seek (its `playback-restart`).
@@ -391,14 +395,13 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         queue.async { [self] in setProperty("audio-delay", seconds) }
     }
 
-    /// The user's GLSL shaders, in order, for this file and the later ones: mpv's `glsl-shaders` list, cleared and filled
-    /// one path per `change-list` so a path with spaces or the list separator stays whole, ambient lighting's shader
-    /// back at its end. libplacebo renders them on vo_avfoundation; it skips them for Dolby Vision frames, a Core Image
-    /// zoom, picture in picture with composited subtitles and while the app is inactive.
+    /// The user's GLSL shaders, in order, for this file and the later ones: the app's entries in mpv's `glsl-shaders`
+    /// list, after the ones mpv.conf lists (`MpvShaderList`), ambient lighting's shader back at its end. libplacebo
+    /// renders them on vo_avfoundation; it skips them for Dolby Vision frames, a Core Image zoom, picture in picture
+    /// with composited subtitles and while the app is inactive.
     func setShaders(paths: [String]) {
         queue.async { [self] in
-            command(["change-list", "glsl-shaders", "clr", ""])
-            for path in paths { command(["change-list", "glsl-shaders", "append", path]) }
+            shaderList.set(paths: paths)
             ambientLighting.afterShadersRebuilt()
         }
     }
@@ -758,6 +761,8 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
             #endif
             check(status, name)
         }
+        // Mozilla's roots and those of the servers the app reached, for COMMON_MPV_OPTIONS' tls-verify (`trustedRootsFile`).
+        check(mpv_set_option_string(handle, "tls-ca-file", TrustedRootsKt.trustedRootsFile()), "tls-ca-file")
         for (name, value) in Self.options + startup.options {
             check(mpv_set_option_string(handle, name, value), name)
         }
@@ -807,10 +812,16 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
             }
         }
         #endif
-        // The user's mpv.conf after the engine's own values; every later app write yields to it (`setAppProperty`).
+        // The user's mpv.conf after the engine's own values, read by mpv's own config parser; every later app write
+        // yields to it (`setAppProperty`). iOS' and tvOS' libmpv has no Lua, so no conditional profiles: mpv refuses
+        // `load-auto-profiles` there, and a profile with a `profile-cond` never applies.
+        if !userConfig.options.isEmpty {
+            log.notice("mpv.conf: \(userConfig.keys.count) options in its default section, read by mpv")
+        }
         for option in userConfig.options {
             guard let name = option.first as? String, let value = option.second as? String else { continue }
-            setProperty(name, value)
+            let status = mpv_set_option_string(handle, name, value)
+            if status < 0 { log.error("mpv.conf \(name): \(String(cString: mpv_error_string(status)))") }
         }
         // The volume's top and the opening volume come last, after every other startup value (`MpvStartup`'s order).
         setAppProperty("volume-max", String(volumeMax))

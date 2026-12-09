@@ -1,5 +1,6 @@
 package com.edde746.plezy
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.ActivityManager
@@ -21,6 +22,7 @@ import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -84,6 +86,8 @@ import com.edde746.plezy.updates.Installation
 import com.edde746.plezy.watchnext.WatchNext
 import java.io.File
 import kotlin.concurrent.thread
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The Compose app's platform on Android phones, tablets, Android TV and Fire TV, one per process
@@ -190,10 +194,18 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
     private var keepScreenOn by mutableStateOf(false)
 
     /**
-     * Touch exploration is on (TalkBack turns it on): the player keeps its controls up meanwhile. Compose state,
-     * following the system's switch.
+     * An assistive technology that moves through the controls one at a time runs ([assistsThroughControls]): TalkBack's
+     * touch exploration, or an accessibility tool such as Switch Access or Voice Access. The player keeps its controls up
+     * meanwhile. Compose state, following the system's services.
      */
     override var assistiveTechnology: Boolean by mutableStateOf(false)
+        private set
+
+    /**
+     * The user's Time to take action for controls, or what an enabled service asks for, zero when neither does: the
+     * player's controls stay at least that long. Compose state, following the system's services.
+     */
+    override var controlsTimeout: Duration by mutableStateOf(Duration.ZERO)
         private set
 
     /**
@@ -205,8 +217,29 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
 
     init {
         val accessibility = this.context.getSystemService(AccessibilityManager::class.java)
-        assistiveTechnology = accessibility.isTouchExplorationEnabled
-        accessibility.addTouchExplorationStateChangeListener { assistiveTechnology = it }
+        fun readAccessibility() {
+            assistiveTechnology = assistsThroughControls(
+                accessibility.isTouchExplorationEnabled,
+                accessibility.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK).map {
+                    AssistiveService(
+                        tool = Build.VERSION.SDK_INT < 31 || it.isAccessibilityTool,
+                        speaks = it.feedbackType and SPOKEN_FEEDBACK != 0,
+                        followsContent = it.eventTypes and CONTENT_EVENTS != 0,
+                    )
+                },
+            )
+            controlsTimeout = if (Build.VERSION.SDK_INT >= 29) {
+                accessibility.getRecommendedTimeoutMillis(0, AccessibilityManager.FLAG_CONTENT_CONTROLS).milliseconds
+            } else {
+                Duration.ZERO
+            }
+        }
+        readAccessibility()
+        accessibility.addAccessibilityStateChangeListener { readAccessibility() }
+        accessibility.addTouchExplorationStateChangeListener { readAccessibility() }
+        // The enabled services and the time to take action change together here; before Android 13 only the switches
+        // above tell.
+        if (Build.VERSION.SDK_INT >= 33) accessibility.addAccessibilityServicesStateChangeListener { readAccessibility() }
         val resolver = this.context.contentResolver
         val scale = android.provider.Settings.Global.TRANSITION_ANIMATION_SCALE
         fun readScale() {
@@ -275,8 +308,8 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
 
     init {
         // Android reads the codec list once per process (MediaCodecList's own cache), in tens of milliseconds of calls to
-        // the media server: read here on a thread of its own, so the first server's client, made on the main thread as
-        // the app starts ([videoCapabilities]), finds it read.
+        // the media server: read here on a thread of its own, so the session's servers, made on the main thread as the
+        // app starts, find it read when they read [videoCapabilities].
         thread(name = "codec list") { MediaCodecList(MediaCodecList.REGULAR_CODECS) }
     }
 
@@ -582,3 +615,22 @@ private val BROWSER_PROBE: Intent by lazy { Intent(Intent.ACTION_VIEW, Uri.parse
  * `com.android.tv.frameworkpackagestubs`, or the `com.google.android.tv.` one some Google builds of Android TV ship.
  */
 internal fun isTvStub(packageName: String): Boolean = packageName.endsWith(".frameworkpackagestubs")
+
+/**
+ * An enabled accessibility service as [assistsThroughControls] weighs it: an accessibility tool ([tool]; before Android
+ * 12, which has no such mark, every service counts as one), whether it speaks or gives braille ([speaks]), whether it
+ * follows the screen's content as it scrolls or changes ([followsContent]).
+ */
+internal class AssistiveService(val tool: Boolean, val speaks: Boolean, val followsContent: Boolean)
+
+/**
+ * Whether someone moves through the controls one at a time, at their own pace: touch exploration is on (TalkBack), or
+ * an accessibility tool speaks the screen or follows its content (Switch Access, Voice Access scan or label what is on
+ * screen). A password manager or launcher that watches the screen is no accessibility tool.
+ */
+internal fun assistsThroughControls(touchExploration: Boolean, services: List<AssistiveService>): Boolean =
+    touchExploration || services.any { it.tool && (it.speaks || it.followsContent) }
+
+private const val SPOKEN_FEEDBACK = AccessibilityServiceInfo.FEEDBACK_SPOKEN or AccessibilityServiceInfo.FEEDBACK_BRAILLE
+
+private const val CONTENT_EVENTS = AccessibilityEvent.TYPE_VIEW_SCROLLED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED

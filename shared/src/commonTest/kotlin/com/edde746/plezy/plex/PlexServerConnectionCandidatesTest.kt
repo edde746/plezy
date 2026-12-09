@@ -10,12 +10,20 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class PlexServerConnectionCandidatesTest {
-    private fun server(vararg connections: JsonObject): PlexServer = PlexServer.fromJson(
+    /** A server on this device's network that accepts cleartext unless told otherwise; null leaves a flag out. */
+    private fun server(
+        vararg connections: JsonObject,
+        owned: Boolean = true,
+        httpsRequired: Boolean? = false,
+        publicAddressMatches: Boolean? = true,
+    ): PlexServer = PlexServer.fromJson(
         buildJsonObject {
             put("name", "Home Server")
             put("clientIdentifier", "srv-1")
             put("accessToken", "token-1")
-            put("owned", true)
+            put("owned", owned)
+            if (httpsRequired != null) put("httpsRequired", httpsRequired)
+            if (publicAddressMatches != null) put("publicAddressMatches", publicAddressMatches)
             put("connections", JsonArray(connections.toList()))
         },
     )
@@ -68,16 +76,11 @@ class PlexServerConnectionCandidatesTest {
             conn("https", "198.51.100.20", 32400, publicLocal, local = true),
         )
         assertEquals(
-            listOf(
-                localPlexDirect, publicLocal, remotePlexDirect, relayPlexDirect,
-                "http://192.168.1.50:32400", "http://192-168-1-50.abc.plex.direct:32400",
-            ),
+            listOf(localPlexDirect, publicLocal, remotePlexDirect, relayPlexDirect, "http://192.168.1.50:32400"),
             s.prioritizedEndpointUrls(),
         )
-        assertEquals(
-            listOf("http://192-168-1-50.abc.plex.direct:32400"),
-            s.connections.filter { it.protocol == "http" }.map { it.uri },
-        )
+        assertEquals(listOf("http://192.168.1.50:32400"), s.prioritizedCandidates().filter { it.isInsecureFallback }.map { it.url })
+        assertEquals(emptyList(), s.connections.filter { it.protocol == "http" })
         for (url in listOf(
             "http://203.0.113.10:32400", "http://198.51.100.7:8443", "http://198.51.100.20:32400",
             "http://203-0-113-10.abc.plex.direct:32400",
@@ -88,18 +91,21 @@ class PlexServerConnectionCandidatesTest {
     }
 
     @Test
-    fun `drops cleartext remote and relay fallbacks persisted by older builds`() {
+    fun `drops cleartext twins persisted by older builds`() {
         val s = server(
+            conn("https", "192.168.1.50", 32400, localPlexDirect, local = true),
+            conn("http", "192.168.1.50", 32400, "http://192-168-1-50.abc.plex.direct:32400", local = true),
             conn("https", "203.0.113.10", 32400, remotePlexDirect),
             conn("http", "203.0.113.10", 32400, "http://203-0-113-10.abc.plex.direct:32400"),
             conn("https", "198.51.100.7", 8443, relayPlexDirect, relay = true),
             conn("http", "198.51.100.7", 8443, "http://198-51-100-7.abc.plex.direct:8443", relay = true),
             conn("https", "whereyaat.duckdns.org", 32400, duck),
             conn("http", "whereyaat.duckdns.org", 32400, "http://whereyaat.duckdns.org:32400"),
+            httpsRequired = true,
         )
-        val expected = listOf(remotePlexDirect, relayPlexDirect, duck)
+        val expected = listOf(localPlexDirect, remotePlexDirect, relayPlexDirect, duck)
         assertEquals(expected, s.connections.map { it.uri })
-        assertEquals(listOf(remotePlexDirect, duck, relayPlexDirect), s.prioritizedEndpointUrls())
+        assertEquals(listOf(localPlexDirect, remotePlexDirect, duck, relayPlexDirect), s.prioritizedEndpointUrls())
         assertEquals(expected, PlexServer.fromJson(s.toJson()).connections.map { it.uri })
     }
 
@@ -174,30 +180,66 @@ class PlexServerConnectionCandidatesTest {
             conn("https", "192.168.1.50", 32400, ipv4, local = true),
         )
         assertEquals(
-            listOf(
-                ipv4, flagged, unflagged,
-                "http://192.168.1.50:32400", "http://192-168-1-50.abc.plex.direct:32400",
-                "http://[fd21::1]:32400", "http://fd21-0-0-0-0-0-0-1.abc.plex.direct:32400",
-                "http://[fd21::2]:32400", "http://fd21-0-0-0-0-0-0-2.abc.plex.direct:32400",
-            ),
+            listOf(ipv4, flagged, unflagged, "http://192.168.1.50:32400", "http://[fd21::1]:32400", "http://[fd21::2]:32400"),
             s.prioritizedEndpointUrls(),
         )
     }
 
     @Test
-    fun `persisting and re parsing a server does not grow its expanded connection list`() {
+    fun `persisting and re parsing a server keeps its published connections and flags`() {
         val parsed = server(
             conn("https", "192.168.1.50", 32400, localPlexDirect, local = true),
             conn("http", "192.168.1.50", 32400, "http://192.168.1.50:32400", local = true),
         )
-        val expanded = listOf(localPlexDirect, "http://192-168-1-50.abc.plex.direct:32400", "http://192.168.1.50:32400")
         val reparsed = PlexServer.fromJson(parsed.toJson())
-        val rereparsed = PlexServer.fromJson(reparsed.toJson())
-        assertEquals(expanded, parsed.connections.map { it.uri })
-        assertEquals(expanded, reparsed.connections.map { it.uri })
-        assertEquals(expanded, rereparsed.connections.map { it.uri })
-        assertEquals(listOf(true, true, true), reparsed.connections.map { it.local })
+        assertEquals(listOf(localPlexDirect, "http://192.168.1.50:32400"), parsed.connections.map { it.uri })
+        assertEquals(parsed, reparsed)
+        assertEquals(reparsed, PlexServer.fromJson(reparsed.toJson()))
         assertEquals(parsed.prioritizedEndpointUrls(), reparsed.prioritizedEndpointUrls())
+    }
+
+    @Test
+    fun `a LAN connection has no cleartext twin where the server requires secure connections or this device is elsewhere`() {
+        val twin = "http://192.168.1.50:32400"
+        for ((httpsRequired, publicAddressMatches) in listOf(true to true, false to false, true to false)) {
+            val s = server(
+                conn("https", "192.168.1.50", 32400, localPlexDirect, local = true),
+                conn("https", "203.0.113.10", 32400, remotePlexDirect),
+                httpsRequired = httpsRequired,
+                publicAddressMatches = publicAddressMatches,
+            )
+            val label = "httpsRequired=$httpsRequired publicAddressMatches=$publicAddressMatches"
+            assertEquals(listOf(localPlexDirect, remotePlexDirect), s.prioritizedEndpointUrls(), label)
+            assertEquals(null, s.candidateForUrl(twin), label)
+            assertFalse(twin in s.prioritizedEndpointUrls(preferredFirst = remotePlexDirect), label)
+        }
+    }
+
+    @Test
+    fun `a server listed without its flags reads as requiring secure connections on another network`() {
+        val s = server(conn("https", "192.168.1.50", 32400, localPlexDirect, local = true), httpsRequired = null, publicAddressMatches = null)
+        assertTrue(s.httpsRequired)
+        assertFalse(s.publicAddressMatches)
+        assertEquals(listOf(localPlexDirect), s.prioritizedEndpointUrls())
+    }
+
+    @Test
+    fun `a shared server offers its LAN connections only to a device behind its public address`() {
+        val connections = arrayOf(
+            conn("https", "192.168.1.50", 32400, localPlexDirect, local = true),
+            conn("https", "203.0.113.10", 32400, remotePlexDirect),
+            conn("https", "198.51.100.7", 8443, relayPlexDirect, relay = true),
+        )
+        val elsewhere = server(*connections, owned = false, publicAddressMatches = false)
+        assertEquals(listOf(remotePlexDirect, relayPlexDirect), elsewhere.prioritizedEndpointUrls())
+        assertEquals(
+            listOf(localPlexDirect, remotePlexDirect, relayPlexDirect, "http://192.168.1.50:32400"),
+            server(*connections, owned = false).prioritizedEndpointUrls(),
+        )
+        assertEquals(
+            listOf(localPlexDirect, remotePlexDirect, relayPlexDirect),
+            server(*connections, publicAddressMatches = false).prioritizedEndpointUrls(),
+        )
     }
 
     @Test

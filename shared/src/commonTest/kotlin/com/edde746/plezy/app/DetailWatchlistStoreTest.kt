@@ -12,6 +12,7 @@ import com.edde746.plezy.presentation.trackers.DetailWatchlistStore
 import com.edde746.plezy.presentation.trackers.DetailWatchlistUi
 import com.edde746.plezy.presentation.trackers.WatchlistSourceOption
 import com.edde746.plezy.strings.T
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -25,20 +26,54 @@ class DetailWatchlistStoreTest {
     private val trakt = WatchlistSource(CatalogSourceId.TRAKT)
     private var sources: List<CatalogSource> = listOf(trakt)
 
-    private fun TestScope.store(item: MediaItem = movie): DetailWatchlistStore =
-        DetailWatchlistStore({ item }, LibraryWatchlistCandidates { sources }, server, backgroundScope).also { runCurrent() }
+    private fun TestScope.store(item: MediaItem = movie): DetailWatchlistStore = pending { item }.also { runCurrent() }
+
+    private fun TestScope.pending(item: suspend () -> MediaItem?): DetailWatchlistStore =
+        DetailWatchlistStore(item, LibraryWatchlistCandidates { sources }, server, backgroundScope, reserved = true)
+
+    /** The kept place of an item no source can hold. */
+    private val none = DetailWatchlistUi(onWatchlist = null, label = T.explore.addToWatchlist, enabled = false)
 
     @Test
-    fun noButtonForOtherKindsOrAnItemNoSourceCanHold() = runTest {
+    fun noButtonForOtherKindsAndADisabledOneForAnItemNoSourceCanHold() = runTest {
         assertNull(store(mediaItem("e", MediaKind.EPISODE)).state.value)
         assertNull(store(mediaItem("a", MediaKind.ALBUM)).state.value)
         server.externalIds = { ExternalIds() }
-        assertNull(store().state.value)
-        server.externalIds = { error("down") }
-        assertNull(store().state.value)
+        assertEquals(none, store().state.value)
         sources = emptyList()
         server.externalIds = { ExternalIds(imdb = "tt1") }
-        assertNull(store().state.value)
+        assertEquals(none, store().state.value)
+    }
+
+    @Test
+    fun aFailedLookupKeepsTheButtonAndAPressLooksTheItemUpAgain() = runTest {
+        server.externalIds = { error("down") }
+        val store = store()
+        assertEquals(none.copy(enabled = true), store.state.value)
+        server.externalIds = { ExternalIds(imdb = "tt1") }
+        store.press()
+        runCurrent()
+        assertEquals(listOf("add tt1"), trakt.mutations)
+    }
+
+    @Test
+    fun everySourceFailingToMatchTheItemKeepsTheButtonForARetry() = runTest {
+        trakt.failResolve = IllegalStateException("down")
+        val store = store()
+        assertEquals(none.copy(enabled = true), store.state.value)
+        trakt.failResolve = null
+        store.press()
+        runCurrent()
+        assertEquals(listOf("add tt1"), trakt.mutations)
+    }
+
+    @Test
+    fun aPressWhoseLookupFailsAgainSaysTheLookupFailed() = runTest {
+        server.externalIds = { error("down") }
+        val store = store()
+        store.press()
+        runCurrent()
+        assertEquals(none.copy(enabled = true, message = T.explore.watchlistLookupFailed), store.state.value)
     }
 
     @Test
@@ -46,15 +81,94 @@ class DetailWatchlistStoreTest {
         trakt.members = null
         val store = store(mediaItem("s", MediaKind.SHOW))
         assertEquals(1, trakt.loads)
-        assertEquals(DetailWatchlistUi(onWatchlist = null, label = T.explore.addToWatchlist, enabled = false), store.state.value)
-        store.press()
-        runCurrent()
-        assertEquals(2, trakt.loads, "a press while nothing is known loads again")
-        assertEquals(emptyList(), trakt.mutations)
+        assertEquals(DetailWatchlistUi(onWatchlist = null, label = T.explore.addToWatchlist, enabled = true), store.state.value)
         trakt.members = mutableSetOf("tt1")
         trakt.changed()
         runCurrent()
         assertEquals(DetailWatchlistUi(onWatchlist = true, label = T.explore.removeFromWatchlist, enabled = true), store.state.value)
+    }
+
+    @Test
+    fun aPressWhileTheWatchlistsLoadIsAppliedOnceTheyHave() = runTest {
+        trakt.members = null
+        val loading = CompletableDeferred<Unit>()
+        trakt.loading = loading
+        trakt.onLoad = mutableSetOf()
+        val store = store()
+        store.press()
+        assertEquals(
+            DetailWatchlistUi(onWatchlist = true, label = T.explore.removeFromWatchlist, enabled = true, busy = true),
+            store.state.value,
+            "the press shows at once",
+        )
+        runCurrent()
+        assertEquals(emptyList(), trakt.mutations)
+        loading.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("add tt1"), trakt.mutations)
+        assertEquals(DetailWatchlistUi(onWatchlist = true, label = T.explore.removeFromWatchlist, enabled = true), store.state.value)
+    }
+
+    @Test
+    fun aPressJustBeforeLeavingTheScreenStillReachesTheWatchlist() = runTest {
+        trakt.members = null
+        val loading = CompletableDeferred<Unit>()
+        trakt.loading = loading
+        trakt.onLoad = mutableSetOf()
+        val store = store()
+        store.press()
+        runCurrent()
+        store.release()
+        loading.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("add tt1"), trakt.mutations)
+    }
+
+    @Test
+    fun pressesDuringAChangeEndWhereTheLastOneAsked() = runTest {
+        val store = store()
+        val held = CompletableDeferred<Unit>()
+        trakt.holding = held
+        store.press()
+        runCurrent()
+        assertEquals(listOf("add tt1"), trakt.mutations)
+        store.press()
+        assertEquals(false, store.state.value?.onWatchlist, "the undo shows at once")
+        store.press()
+        store.press()
+        runCurrent()
+        assertEquals(listOf("add tt1"), trakt.mutations, "nothing more while the change runs")
+        trakt.holding = null
+        held.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("add tt1", "remove tt1"), trakt.mutations)
+        assertEquals(DetailWatchlistUi(onWatchlist = false, label = T.explore.addToWatchlist, enabled = true), store.state.value)
+    }
+
+    @Test
+    fun aPressBeforeTheItemIsKnownIsAppliedOnceItIs() = runTest {
+        val item = CompletableDeferred<MediaItem?>()
+        val store = pending { item.await() }
+        runCurrent()
+        assertNull(store.state.value)
+        store.press()
+        assertEquals(DetailWatchlistUi(onWatchlist = null, label = T.explore.addToWatchlist, enabled = true, busy = true), store.state.value)
+        item.complete(movie)
+        runCurrent()
+        assertEquals(listOf("add tt1"), trakt.mutations)
+        assertEquals(DetailWatchlistUi(onWatchlist = true, label = T.explore.removeFromWatchlist, enabled = true), store.state.value)
+    }
+
+    @Test
+    fun aPressBeforeTheItemIsKnownSaysSoWhenNoWatchlistCanHoldIt() = runTest {
+        server.externalIds = { ExternalIds() }
+        val item = CompletableDeferred<MediaItem?>()
+        val store = pending { item.await() }
+        runCurrent()
+        store.press()
+        item.complete(movie)
+        runCurrent()
+        assertEquals(none.copy(message = T.explore.watchlistNoMatch), store.state.value)
     }
 
     @Test

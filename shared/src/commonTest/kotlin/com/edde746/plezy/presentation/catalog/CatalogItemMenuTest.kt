@@ -8,40 +8,60 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.presentation.explore.CatalogSourcesState
 import com.edde746.plezy.presentation.explore.FakeCatalogSource
 import com.edde746.plezy.strings.T
+import com.edde746.plezy.presentation.MainProbe
+import com.edde746.plezy.testmain.MainSwitch
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class CatalogItemMenuTest {
-    /** A source whose membership is [membership], recording its watchlist calls; [gate] holds a change open. */
+    /**
+     * A source whose membership is [membership] until a change flips a title's, as a real one does before its request
+     * answers (and back when it fails), recording its watchlist calls; [gate] holds a change open.
+     */
     private class WatchlistSource : FakeCatalogSource(CatalogSourceId.TRAKT) {
         var membership: Boolean? = null
+        private val changed = mutableMapOf<Int?, Boolean>()
         var loads = 0
         val changes = mutableListOf<String>()
         var gate: CompletableDeferred<Unit>? = null
         var fails = false
+        var main: MainProbe? = null
+        val changesOnMain = mutableListOf<Boolean>()
 
         override suspend fun ensureWatchlistLoaded() {
             loads++
         }
 
-        override fun isOnWatchlist(kind: MediaKind, ids: CatalogItemIds): Boolean? = membership
+        override fun isOnWatchlist(kind: MediaKind, ids: CatalogItemIds): Boolean? = changed[ids.tmdb] ?: membership
 
-        override suspend fun addToWatchlist(kind: MediaKind, ids: CatalogItemIds) = change("add:${ids.tmdb}")
+        override suspend fun addToWatchlist(kind: MediaKind, ids: CatalogItemIds) = change("add:${ids.tmdb}", ids, true)
 
-        override suspend fun removeFromWatchlist(kind: MediaKind, ids: CatalogItemIds) = change("remove:${ids.tmdb}")
+        override suspend fun removeFromWatchlist(kind: MediaKind, ids: CatalogItemIds) = change("remove:${ids.tmdb}", ids, false)
 
-        private suspend fun change(call: String) {
+        private suspend fun change(call: String, ids: CatalogItemIds, on: Boolean) {
             changes += call
+            main?.let { changesOnMain += it.running }
+            val before = changed[ids.tmdb]
+            changed[ids.tmdb] = on
             gate?.await()
-            if (fails) throw IllegalStateException("refused")
+            if (fails) {
+                if (before == null) changed.remove(ids.tmdb) else changed[ids.tmdb] = before
+                throw IllegalStateException("refused")
+            }
         }
     }
 
@@ -58,20 +78,27 @@ class CatalogItemMenuTest {
 
     private val source = WatchlistSource()
 
-    private fun TestScope.menu() = CatalogItemMenu(MutableStateFlow(CatalogSourcesState(connected = listOf(source))), Host, backgroundScope)
+    private fun TestScope.menu(host: CatalogDetailHost = Host) =
+        CatalogItemMenu(MutableStateFlow(CatalogSourcesState(connected = listOf(source))), host, backgroundScope)
+
+    /** The test's scheduler (`runTest(scheduler)`) and its main dispatcher's: the test's clock runs both. */
+    private val scheduler = TestCoroutineScheduler()
+
+    // The menu runs its work on the main dispatcher: a test one that runs it at once, unless a test sets its own.
+    @BeforeTest
+    fun setUp() = MainSwitch.use(UnconfinedTestDispatcher(scheduler))
+
+    @AfterTest
+    fun tearDown() = MainSwitch.reset()
 
     @Test
-    fun anUnknownMembershipLoadsTheWatchlistInTheBackgroundAndTheEntryAppearsNextTime() = runTest {
+    fun anUnknownMembershipOffersAddAtOnceAndLoadsTheWatchlistInTheBackground() = runTest(scheduler) {
         val menu = menu()
         val item = source.item("Matrix")
-        val first = menu.entries(item)
-        assertTrue(first.none { it.action is CatalogMenuAction.Watchlist })
+        assertEquals(CatalogMenuEntry(T.explore.addToWatchlist, CatalogMenuAction.Watchlist(add = true)), menu.entries(item).last())
         runCurrent()
         assertEquals(1, source.loads)
 
-        source.membership = false
-        val next = menu.entries(item)
-        assertEquals(CatalogMenuEntry(T.explore.addToWatchlist, CatalogMenuAction.Watchlist(add = true)), next.last())
         source.membership = true
         assertEquals(CatalogMenuEntry(T.explore.removeFromWatchlist, CatalogMenuAction.Watchlist(add = false)), menu.entries(item).last())
         runCurrent()
@@ -79,21 +106,20 @@ class CatalogItemMenuTest {
     }
 
     @Test
-    fun theMembershipIsReadAgainWhenTheEntryIsChosen() = runTest {
+    fun aPickEndsAsItAsksWhateverTheMembershipBecame() = runTest(scheduler) {
         val menu = menu()
         val item = source.item("Matrix")
         source.membership = true
-        assertNull(menu.run(item, CatalogMenuAction.Watchlist(add = true)))
-        source.membership = false
-        assertNull(menu.run(item, CatalogMenuAction.Watchlist(add = false)))
+        assertEquals(T.explore.addedToWatchlist, menu.run(item, CatalogMenuAction.Watchlist(add = true)))
+        assertEquals(emptyList(), source.changes, "already on it")
         source.membership = null
-        assertNull(menu.run(item, CatalogMenuAction.Watchlist(add = true)))
-        val id = item.ids.tmdb
-        assertEquals(listOf("remove:$id", "add:$id", "add:$id"), source.changes)
+        assertEquals(T.explore.addedToWatchlist, menu.run(item, CatalogMenuAction.Watchlist(add = true)))
+        assertEquals(1, source.loads, "an unknown membership loads first")
+        assertEquals(listOf("add:${item.ids.tmdb}"), source.changes, "still unknown: sent as asked")
     }
 
     @Test
-    fun oneChangePerTitleRunsAtATimeAndAFailureSaysSo() = runTest {
+    fun aPickDuringTheTitlesChangeMovesWhereItEndsAndAFailureSaysSo() = runTest(scheduler) {
         val menu = menu()
         val matrix = source.item("Matrix")
         val other = source.item("Other")
@@ -102,18 +128,50 @@ class CatalogItemMenuTest {
         source.gate = gate
         val first = backgroundScope.async { menu.run(matrix, CatalogMenuAction.Watchlist(add = true)) }
         runCurrent()
-        assertNull(menu.run(matrix, CatalogMenuAction.Watchlist(add = true)), "the double tap is dropped")
+        assertNull(menu.run(matrix, CatalogMenuAction.Watchlist(add = false)), "the running change takes the undo over")
         val second = backgroundScope.async { menu.run(other, CatalogMenuAction.Watchlist(add = true)) }
         runCurrent()
-        assertEquals(listOf("add:${matrix.ids.tmdb}", "add:${other.ids.tmdb}"), source.changes)
-        gate.complete(Unit)
-        assertNull(first.await())
-        assertNull(second.await())
-
+        assertEquals(listOf("add:${matrix.ids.tmdb}", "add:${other.ids.tmdb}"), source.changes, "other titles don't wait")
         source.gate = null
+        gate.complete(Unit)
+        assertEquals(T.explore.removedFromWatchlist, first.await())
+        assertEquals(T.explore.addedToWatchlist, second.await())
+        assertEquals(listOf("add:${matrix.ids.tmdb}", "add:${other.ids.tmdb}", "remove:${matrix.ids.tmdb}"), source.changes)
+
         source.fails = true
         assertEquals(T.explore.watchlistUpdateFailed, menu.run(matrix, CatalogMenuAction.Watchlist(add = true)))
-        assertEquals(3, source.changes.size, "the title is free again once its change ended")
+        assertEquals(4, source.changes.size, "the title is free again once its change ended")
+    }
+
+    /** A host that records whether each read of [hasBrowser] ran on [main]. */
+    private class MainHost(private val main: MainProbe) : CatalogDetailHost {
+        val browserReadsOnMain = mutableListOf<Boolean>()
+        override val hasBrowser get() = true.also { browserReadsOnMain += main.running }
+        override val use24HourClock = true
+
+        override suspend fun youTubeAppInstalled() = true
+
+        override fun openUrl(url: String) = true
+
+        override fun playTrailer(trailer: MediaItem) = true
+    }
+
+    @Test
+    fun entriesAndAPickAskedOffTheMainThreadRunOnIt() = runTest(scheduler) {
+        val main = MainProbe(StandardTestDispatcher(testScheduler))
+        MainSwitch.use(main)
+        val host = MainHost(main)
+        val menu = menu(host)
+        val item = source.item("Matrix")
+        source.membership = false
+        source.main = main
+
+        val entries = withContext(Dispatchers.Default) { menu.entries(item) }
+        assertEquals(CatalogMenuAction.Watchlist(add = true), entries.last().action)
+        assertEquals(setOf(true), host.browserReadsOnMain.toSet(), "the entries are read on the main thread")
+
+        assertEquals(T.explore.addedToWatchlist, withContext(Dispatchers.Default) { menu.run(item, CatalogMenuAction.Watchlist(add = true)) })
+        assertEquals(listOf(true), source.changesOnMain, "the watchlist change runs on the main thread")
     }
 
     private class BrowserHost(override val hasBrowser: Boolean, private val youTube: Boolean) : CatalogDetailHost {
@@ -127,7 +185,7 @@ class CatalogItemMenuTest {
     }
 
     @Test
-    fun entriesComeInOrderAndSkipLinksWithoutAWebUrlOrAName() = runTest {
+    fun entriesComeInOrderAndSkipLinksWithoutAWebUrlOrAName() = runTest(scheduler) {
         source.membership = false
         val item = source.item("Matrix").copy(
             trailerUrl = "https://www.youtube.com/watch?v=abc",
@@ -152,7 +210,7 @@ class CatalogItemMenuTest {
     }
 
     @Test
-    fun withoutABrowserThereAreNoLinksAndNoTrailerUnlessTheYoutubeAppIsInstalled() = runTest {
+    fun withoutABrowserThereAreNoLinksAndNoTrailerUnlessTheYoutubeAppIsInstalled() = runTest(scheduler) {
         source.membership = true
         val state = MutableStateFlow(CatalogSourcesState(connected = listOf(source)))
         val item = source.item("Matrix").copy(

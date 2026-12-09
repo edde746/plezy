@@ -71,6 +71,7 @@ class RatingSheetStoreTest {
     private val server = RatingServer(ServerCapabilities.PLEX)
     private val serverChanges = mutableListOf<Double>()
     private val favoriteChanges = mutableListOf<Boolean>()
+    private val notices = mutableListOf<String>()
 
     private suspend fun TestScope.sheet(
         services: List<TrackerService> = TrackerService.entries,
@@ -87,6 +88,7 @@ class RatingSheetStoreTest {
             item,
             backend,
             backgroundScope,
+            notifyError = { notices += it },
             onServerRatingChanged = { serverChanges += it },
             onServerFavoriteChanged = { favoriteChanges += it },
         )
@@ -286,6 +288,24 @@ class RatingSheetStoreTest {
         assertEquals(listOf("rating movie imdb=tt1", "rate movie imdb=tt1 6"), fixture.calls(TrackerService.TRAKT))
         assertEquals(listOf("rate 4.0"), server.writes)
         assertEquals(1, resolver.cleared)
+        assertEquals(emptyList(), notices)
+        fixture.close()
+    }
+
+    @Test
+    fun aSaveThatFailsAfterTheSheetClosedSaysSoOverTheApp() = runTest {
+        val (fixture, store) = sheet(services = listOf(TrackerService.TRAKT))
+        runCurrent()
+        fixture.tracker(TrackerService.TRAKT).failNext("rate", IllegalStateException("down"))
+        server.failure = IllegalStateException("500")
+
+        store.change(RatingRowKey.Tracker(TrackerService.TRAKT), 6)
+        store.change(RatingRowKey.Server, 4)
+        store.release()
+        runCurrent()
+
+        assertEquals(listOf(T.errors.failedToRate, T.errors.failedToRate), notices)
+        assertEquals(emptyList(), serverChanges, "the item's screens keep the rating they had")
         fixture.close()
     }
 }

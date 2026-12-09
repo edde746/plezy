@@ -1,10 +1,13 @@
 package com.edde746.plezy.presentation.music
 
+import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.music.MusicPendingPlay
 import com.edde746.plezy.music.MusicPlaybackStatus
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.navigation.RoutePresentation
 import com.edde746.plezy.servers.childScope
+import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,20 +20,35 @@ import kotlin.time.Duration
 /**
  * The docked mini-player and, on TV, the rail's Now Playing item.
  *
- * @param track the session's track; null when nothing plays.
- * @param visible the bar shows: a track, not a TV, not dismissed, and neither Now Playing nor the player on top nor a
- *   sheet open.
- * @param railItem the TV rail shows Now Playing (a TV, online, a track).
+ * @param track the session's track, or while nothing plays a pending play's ([MusicPendingPlay.toTrackUi]); null
+ *   when neither.
+ * @param loading Play/Pause spins: a picked play loads its tracks, or the track opens.
+ * @param failed the session parked on a track that failed to play ([MusicPlaybackStatus.ERROR]): the track's artist
+ *   line says so ([T.music.trackFailed]), and Play/Pause is Retry, which opens the track again.
+ * @param visible the bar shows: a track or a pending play, not a TV, not dismissed, and neither Now Playing nor the
+ *   player on top nor a sheet open.
+ * @param railItem the TV rail shows Now Playing (a TV, online, a track or a pending play).
  * @param canGoPrevious Previous is enabled: the queue has an entry before the current one ([MusicState.canGoPrevious]).
  * @param canGoNext Next is enabled: the queue has an entry after the current one ([MusicState.canGoNext]).
  */
 data class MiniPlayerUiState(
     val track: MusicTrackUi? = null,
     val isPlaying: Boolean = false,
+    val loading: Boolean = false,
+    val failed: Boolean = false,
     val visible: Boolean = false,
     val railItem: Boolean = false,
     val canGoPrevious: Boolean = false,
     val canGoNext: Boolean = false,
+)
+
+/** A pending play as the mini-player and Now Playing show it while its tracks load: its title over "Loading…". */
+internal fun MusicPendingPlay.toTrackUi(backend: MediaBackend?): MusicTrackUi = MusicTrackUi(
+    globalKey = "pending:${item?.globalKey ?: title}",
+    title = title,
+    artist = T.common.loading,
+    artwork = item?.let { backend.squareArtwork(it) },
+    artistLinked = false,
 )
 
 /**
@@ -62,6 +80,9 @@ class MiniPlayerStore internal constructor(private val screens: MusicScreens, pa
 
     private var track: MediaItem? = null
 
+    /** What the card shows ([MiniPlayerUiState.track]): a dismissal hides it until it changes. */
+    private var shownKey: String? = null
+
     /** The session's track: a long press opens its item menu. */
     val item: MediaItem? get() = track
 
@@ -71,15 +92,21 @@ class MiniPlayerStore internal constructor(private val screens: MusicScreens, pa
                 val current = music.currentTrack
                 if (current?.globalKey != track?.globalKey) mutableProgress.value = 0f
                 track = current
+                val failed = music.pending == null && music.status == MusicPlaybackStatus.ERROR
+                val shown = current?.toTrackUi(screens.backend(current.serverId))?.let { if (failed) it.copy(artist = T.music.trackFailed) else it }
+                    ?: music.pending?.let { it.toTrackUi(screens.backend(it.item?.serverId)) }
+                shownKey = shown?.globalKey
                 // A dismissed card stays away for its track; the next session's track brings it back.
-                if (current == null && dismissedKey != null) this@MiniPlayerStore.dismissedKey.value = null
+                if (shown == null && dismissedKey != null) this@MiniPlayerStore.dismissedKey.value = null
                 val (sheet, screen) = miniPlayerSuppression(backStack)
-                val session = current != null && !screens.tv && !screen && current.globalKey != dismissedKey
+                val session = shown != null && !screens.tv && !screen && shown.globalKey != dismissedKey
                 MiniPlayerUiState(
-                    track = current?.toTrackUi(screens.backend(current.serverId)),
+                    track = shown,
                     isPlaying = music.status == MusicPlaybackStatus.PLAYING,
+                    loading = music.pending != null || music.status == MusicPlaybackStatus.LOADING,
+                    failed = failed,
                     visible = session && !sheet,
-                    railItem = screens.tv && !offline && current != null,
+                    railItem = screens.tv && !offline && shown != null,
                     canGoPrevious = music.canGoPrevious,
                     canGoNext = music.canGoNext,
                 )
@@ -96,6 +123,7 @@ class MiniPlayerStore internal constructor(private val screens: MusicScreens, pa
     /** The card tapped: Now Playing opens. */
     fun open() = screens.openNowPlaying()
 
+    /** Play/Pause, or Retry on a failed track ([MiniPlayerUiState.failed]). */
     fun togglePlayPause() {
         scope.launch { playback.togglePlayPause() }
     }
@@ -108,9 +136,9 @@ class MiniPlayerStore internal constructor(private val screens: MusicScreens, pa
         scope.launch { playback.previous() }
     }
 
-    /** Swiped away or closed: the card goes at once and the session stops. */
+    /** Swiped away or closed: the card goes at once and the session stops, a pending play with it. */
     fun dismiss() {
-        dismissedKey.value = track?.globalKey ?: return
+        dismissedKey.value = shownKey ?: return
         scope.launch { playback.stop() }
     }
 

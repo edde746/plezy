@@ -2,7 +2,6 @@ package com.edde746.plezy.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -62,27 +61,17 @@ import com.edde746.plezy.presentation.home.ServerTasksLoad
 import com.edde746.plezy.presentation.home.ServerTasksUiState
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
-import com.edde746.plezy.ui.components.BusyOverlay
 import com.edde746.plezy.ui.components.EmptyState
 import com.edde746.plezy.ui.components.ErrorState
 import com.edde746.plezy.ui.components.IconButtonStyle
 import com.edde746.plezy.ui.components.PlezyChip
 import com.edde746.plezy.ui.components.PlezyIconButton
 import com.edde746.plezy.ui.components.PlezySurface
+import com.edde746.plezy.ui.components.TimedToast
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
-
-/**
- * "Switching profile…" over Home while a profile switch runs (the profile menu's Log out question and messages are the
- * menu's own). Harness name `home.switching`.
- */
-@Composable
-internal fun BoxScope.UserMenuOverlays(app: AppSession) {
-    val state by app.userMenu.state.collectAsState()
-    if (state.switching) BusyOverlay(T.profiles.switchingProfile, null, "home.switching")
-}
 
 /**
  * Home's Server Tasks ([AppSession.serverTasks]): off phones and tablets, while a Plex server is online, a shortcut
@@ -97,7 +86,7 @@ internal fun ServerTasksAction(app: AppSession, modifier: Modifier = Modifier) {
     DisposableEffect(store) { onDispose { store.close() } }
     Box {
         PlezyChip(T.serverTasks.title, selected = false, onClick = store::toggle, modifier = modifier.layoutProbe("home.serverTasks"), leadingIcon = PlezyIcons.MonitorHeart)
-        if (state.open) ServerTasksPanel(state, onCancel = store::cancel, onClose = store::close)
+        if (state.open) ServerTasksPanel(state, onCancel = store::cancel, onClose = store::close, onMessageShown = store::messageShown)
     }
 }
 
@@ -105,12 +94,18 @@ internal fun ServerTasksAction(app: AppSession, modifier: Modifier = Modifier) {
  * The Server Tasks panel, opened under the button it belongs to (place it next to the button in a Box around both):
  * 320 dp wide, its end at the button's end, 4 dp below it; a card (radius 12, elevation 8) of the title over Loading…,
  * Failed to load tasks, No tasks running, or each server's tasks under its name and their count: a task's title,
- * subtitle and progress, and ✕ where it can be cancelled. The list scrolls past 360 dp. Back, Escape and a click
- * outside close it; the arrows reach the cancel buttons, the first of which takes focus. Harness names
- * `home.serverTasks.panel`, `home.serverTasks.cancel.<uuid>`.
+ * subtitle and progress, and ✕ where it can be cancelled (a spinner in its place while the cancel is under way), and
+ * below them a failed cancel's message. The list scrolls past 360 dp. Back, Escape and a click outside close it; the
+ * arrows reach the cancel buttons, the first of which takes focus. Harness names `home.serverTasks.panel`,
+ * `home.serverTasks.cancel.<uuid>`, `home.serverTasks.message`.
  */
 @Composable
-internal fun ServerTasksPanel(state: ServerTasksUiState, onCancel: (serverId: String, uuid: String) -> Unit, onClose: () -> Unit) {
+internal fun ServerTasksPanel(
+    state: ServerTasksUiState,
+    onCancel: (serverId: String, uuid: String) -> Unit,
+    onClose: () -> Unit,
+    onMessageShown: () -> Unit,
+) {
     val gap = with(LocalDensity.current) { 4.dp.roundToPx() }
     val position = remember(gap) { BelowAtEnd(gap) }
     Popup(popupPositionProvider = position, onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
@@ -135,7 +130,13 @@ internal fun ServerTasksPanel(state: ServerTasksUiState, onCancel: (serverId: St
                     Text(T.serverTasks.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
                 }
                 HorizontalDivider(thickness = 1.dp, color = PlezyColors.Hairline)
-                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) { ServerTasksBody(state, onCancel) }
+                // A refused cancel's message lies over the list's foot, so the panel keeps its size.
+                Box {
+                    Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) { ServerTasksBody(state, onCancel) }
+                    state.message?.let {
+                        TimedToast(it, "home.serverTasks.message", onMessageShown, Modifier.align(Alignment.BottomCenter).padding(8.dp), isError = true)
+                    }
+                }
             }
         }
     }
@@ -189,6 +190,7 @@ private fun ServerTasksBody(state: ServerTasksUiState, onCancel: (String, String
                                 Modifier.layoutProbe("home.serverTasks.cancel.${task.uuid}").then(if (isFirst) Modifier.focusRequester(first) else Modifier),
                                 style = IconButtonStyle.PLAIN,
                                 size = 32.dp,
+                                busy = task.uuid in state.cancelling,
                             )
                         }
                     }

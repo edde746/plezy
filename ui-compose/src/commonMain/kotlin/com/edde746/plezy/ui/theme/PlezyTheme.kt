@@ -62,6 +62,9 @@ class PlezyColorSet(val palette: Palette) {
     /** Dropdown menus, hovered or pressed raised fills: a step past [surfaceHigh]. */
     val surfaceHighest = text.copy(alpha = 0.177f).compositeOver(background)
     val textFaint = text.copy(alpha = 0.38f)
+
+    /** A text field's outline at rest: the text at half strength, at least 3:1 on the background and the surface. */
+    val fieldBorder = text.copy(alpha = 0.5f)
     val hoverTint = text.copy(alpha = 0.12f)
     val isDark: Boolean = palette.isDark
 
@@ -138,6 +141,9 @@ object PlezyColors {
     /** Disabled text and placeholder icons. */
     val TextFaint: Color @Composable @ReadOnlyComposable get() = LocalPlezyColors.current.textFaint
 
+    /** A text field's outline at rest (Material's `outline`). */
+    val FieldBorder: Color @Composable @ReadOnlyComposable get() = LocalPlezyColors.current.fieldBorder
+
     /**
      * Hovered or pressed, a control that rests transparent or translucent takes this tint over what lies under it,
      * never a solid surface.
@@ -163,7 +169,7 @@ object PlezyColors {
     /** Errors: failed states, destructive actions. */
     val Error: Color @Composable @ReadOnlyComposable get() = LocalPlezyColors.current.error
 
-    /** The player's live dot, beside LIVE in [OnVideo]: the one red of a live playback. */
+    /** The red of live: the player's live dot, beside LIVE in [OnVideo], and the Live TV guide's line at now. */
     val Live = Color(0xFFE5251B)
 
     /** The track under the player's timeline and volume, filled in [OnVideo]. */
@@ -228,7 +234,7 @@ private fun colorScheme(colors: PlezyColorSet): ColorScheme {
         onError = if (colors.isDark) Color.Black else Color.White,
         errorContainer = colors.error.copy(alpha = 0.24f).compositeOver(colors.background),
         onErrorContainer = colors.text,
-        outline = colors.text.copy(alpha = 0.38f),
+        outline = colors.fieldBorder,
         outlineVariant = colors.outline,
         scrim = Color.Black,
         surfaceBright = colors.surfaceHighest,

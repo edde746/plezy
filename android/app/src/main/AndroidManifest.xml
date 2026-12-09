@@ -461,7 +461,7 @@
                 android:resource="@xml/file_provider_paths" />
         </provider>
         <!-- The home screen's word that the user removed one of this app's Watch Next rows (WatchNext). Sent by the
-             system, so exported. -->
+             system, so exported; its action is a protected broadcast, which only the system can send. -->
         <receiver
             android:name=".watchnext.WatchNextRemovedReceiver"
             android:exported="true">

@@ -14,6 +14,7 @@ import com.edde746.plezy.plex.tv.PlexHomeSwitchStatus
 import com.edde746.plezy.plex.tv.switchPlexHomeUserWithPin
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.MultiServerManager
+import com.edde746.plezy.servers.PlexTvUser
 import com.edde746.plezy.servers.MultiServerStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -155,9 +156,9 @@ class ActiveProfileBinder(
         val account = stored.plexAccount() ?: return
         if (!isCurrentBind(bound.profileId, bound.generation)) return
         Log.i(TAG) { "Fetching the Plex servers of ${bound.profileLabel} again after a failed reconnect" }
-        val outcome = fetchServers(plexAuth(), bound.token, bound.profileLabel)
+        val outcome = fetchServers(plexAuth(), bound.user.token, bound.profileLabel)
         awaitBindingSettle()
-        applyResourceRefresh(outcome, stored, account, bound.profileId, bound.profileLabel, bound.generation, bound.invalidateCachedToken)
+        applyResourceRefresh(outcome, stored, account, bound.user, bound.profileId, bound.profileLabel, bound.generation, bound.invalidateCachedToken)
     }
 
     /** Stops binding; work in flight is dropped. */
@@ -358,6 +359,7 @@ class ActiveProfileBinder(
             auth = auth,
             stored = stored,
             account = account,
+            homeUserUuid = homeUuid,
             profileId = profile.id,
             profileLabel = profile.displayName,
             generation = generation,
@@ -440,6 +442,7 @@ class ActiveProfileBinder(
             auth = auth,
             stored = stored,
             account = account,
+            homeUserUuid = row.userIdentifier,
             profileId = profile.id,
             profileLabel = profile.displayName,
             generation = generation,
@@ -464,11 +467,12 @@ class ActiveProfileBinder(
         )
     }
 
-    /** [mintToken] returns null when it didn't try a switch. */
+    /** [mintToken] returns null when it didn't try a switch. [homeUserUuid] is the Home user the token is minted for. */
     private suspend fun bindPlexWithTokenPolicy(
         auth: PlexAuthService,
         stored: StoredConnection,
         account: PlexAccountConnection,
+        homeUserUuid: String,
         profileId: String,
         profileLabel: String,
         generation: Int,
@@ -496,14 +500,17 @@ class ActiveProfileBinder(
                 if (!isCurrentBind(profileId, generation)) return BindResult.EMPTY
             }
             val token = checkNotNull(userToken)
-            plexBindTokens[account.id] = PlexBindToken(token, profileId, profileLabel, generation, invalidateCachedToken)
+            // The Home user's token is a plex.tv token too: plex.tv calls run as that user, never as the account owner.
+            val user = PlexTvUser("plex.$homeUserUuid", token)
+            Log.i(TAG) { "plex.tv calls of $profileLabel run as ${user.id}" }
+            plexBindTokens[account.id] = PlexBindToken(user, profileId, profileLabel, generation, invalidateCachedToken)
             val fetch = work.async { fetchServers(auth, token, profileLabel) }
             var optimistic: BindResult? = null
             if (usingCachedToken) {
-                optimistic = bindOptimisticallyFromCache(account, token, profileId, profileLabel)
+                optimistic = bindOptimisticallyFromCache(account, user, profileId, profileLabel)
                 if (!isCurrentBind(profileId, generation)) return BindResult.EMPTY
                 if (optimistic != null && optimistic.visible == account.servers.map { it.serverId }.toSet()) {
-                    reconcileWhenFetchLands(fetch, stored, account, profileId, profileLabel, generation, invalidateCachedToken)
+                    reconcileWhenFetchLands(fetch, stored, account, user, profileId, profileLabel, generation, invalidateCachedToken)
                     markUsed?.invoke()
                     return optimistic
                 }
@@ -515,7 +522,7 @@ class ActiveProfileBinder(
                     val fresh = outcome.servers
                     Log.i(TAG) { "Using the ${if (usingCachedToken) "kept" else "fresh"} token of $profileLabel (${fresh.size} servers)" }
                     work.launch { persistRefreshedServers(stored, account, fresh) }
-                    val result = connectFromServers(account, fresh, profileLabel, profileId)
+                    val result = connectFromServers(account, user, fresh, profileLabel, profileId)
                     if (!isCurrentBind(profileId, generation)) return BindResult.EMPTY
                     markUsed?.invoke()
                     return result.copy(discovered = mapOf(account.id to result.expected))
@@ -544,13 +551,13 @@ class ActiveProfileBinder(
                     return flagPlexAuthRejected(account, profileId)
                 }
                 FetchStatus.TRANSIENT_FAILURE -> {
-                    Log.w(TAG, outcome.error) { "plex.tv didn't answer for $profileLabel: using the stored servers" }
+                    Log.w(TAG, outcome.error) { "plex.tv couldn't be reached for $profileLabel: using the stored servers" }
                     if (optimistic != null) {
                         if (optimistic.visible.isNotEmpty()) markUsed?.invoke()
                         return optimistic
                     }
                     val compatible = cachedServersCompatibleWith(account, token, profileLabel)
-                    val result = connectFromServers(account, compatible, profileLabel, profileId)
+                    val result = connectFromServers(account, user, compatible, profileLabel, profileId)
                     if (!isCurrentBind(profileId, generation)) return BindResult.EMPTY
                     if (result.visible.isNotEmpty()) markUsed?.invoke()
                     return result
@@ -582,19 +589,19 @@ class ActiveProfileBinder(
         return compatible
     }
 
-    private suspend fun connectFromServers(account: PlexAccountConnection, list: List<PlexServer>, profileLabel: String, profileId: String): BindResult {
+    private suspend fun connectFromServers(account: PlexAccountConnection, user: PlexTvUser, list: List<PlexServer>, profileLabel: String, profileId: String): BindResult {
         if (list.isEmpty()) return BindResult.EMPTY
-        val bound = manager.refreshTokensForProfile(account.copy(servers = list), profileId)
+        val bound = manager.refreshTokensForProfile(account.copy(servers = list), profileId, user)
         Log.i(TAG) { "Bound ${bound.size}/${list.size} Plex servers of $profileLabel" }
         return BindResult(visible = bound, expected = list.map { it.serverId }.toSet())
     }
 
-    /** Connects the stored servers usable with [userToken] while plex.tv is asked; null when none are stored. */
-    private suspend fun bindOptimisticallyFromCache(account: PlexAccountConnection, userToken: String, profileId: String, profileLabel: String): BindResult? {
+    /** Connects the stored servers usable with [user]'s token while plex.tv is asked; null when none are stored. */
+    private suspend fun bindOptimisticallyFromCache(account: PlexAccountConnection, user: PlexTvUser, profileId: String, profileLabel: String): BindResult? {
         if (account.servers.isEmpty()) return null
-        val compatible = cachedServersCompatibleWith(account, userToken, profileLabel)
+        val compatible = cachedServersCompatibleWith(account, user.token, profileLabel)
         if (compatible.isEmpty()) return BindResult.EMPTY
-        return connectFromServers(account, compatible, profileLabel, profileId)
+        return connectFromServers(account, user, compatible, profileLabel, profileId)
     }
 
     private suspend fun fetchServers(auth: PlexAuthService, token: String, profileLabel: String): FetchOutcome = try {
@@ -604,11 +611,13 @@ class ActiveProfileBinder(
         throw e
     } catch (e: Exception) {
         Log.d(TAG, e) { "Fetching the servers of $profileLabel failed" }
+        val code = (e as? MediaServerHttpException)?.statusCode
         val status = when {
             e is MediaServerHttpException && e.isCancellation -> FetchStatus.CANCELLED
-            e is MediaServerHttpException && (e.statusCode == 401 || e.statusCode == 403) -> FetchStatus.AUTH_REJECTED
-            e is MediaServerHttpException && e.isTransient -> FetchStatus.TRANSIENT_FAILURE
-            else -> FetchStatus.FAILURE
+            code == 401 || code == 403 -> FetchStatus.AUTH_REJECTED
+            // Only plex.tv turning the request down is final; an outage, a rate limit or a garbled answer is not.
+            code != null && code in 400..499 && code != 429 -> FetchStatus.FAILURE
+            else -> FetchStatus.TRANSIENT_FAILURE
         }
         FetchOutcome(status, emptyList(), e)
     }
@@ -631,6 +640,7 @@ class ActiveProfileBinder(
         fetch: Deferred<FetchOutcome>,
         stored: StoredConnection,
         account: PlexAccountConnection,
+        user: PlexTvUser,
         profileId: String,
         profileLabel: String,
         generation: Int,
@@ -640,7 +650,7 @@ class ActiveProfileBinder(
             try {
                 val outcome = fetch.await()
                 awaitBindingSettle()
-                applyResourceRefresh(outcome, stored, account, profileId, profileLabel, generation, onAuthRejected)
+                applyResourceRefresh(outcome, stored, account, user, profileId, profileLabel, generation, onAuthRejected)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -658,6 +668,7 @@ class ActiveProfileBinder(
         outcome: FetchOutcome,
         stored: StoredConnection,
         account: PlexAccountConnection,
+        user: PlexTvUser,
         profileId: String,
         profileLabel: String,
         generation: Int,
@@ -694,7 +705,7 @@ class ActiveProfileBinder(
             rebindIfActive(profileId)
             return
         }
-        manager.refreshTokensForProfile(account.copy(servers = fresh), profileId)
+        manager.refreshTokensForProfile(account.copy(servers = fresh), profileId, user)
     }
 
     private suspend fun bindMediaBrowser(connection: JellyfinConnection, profileId: String, generation: Int): BindResult {
@@ -745,7 +756,7 @@ class ActiveProfileBinder(
     private class FetchOutcome(val status: FetchStatus, val servers: List<PlexServer>, val error: Exception? = null)
 
     private class PlexBindToken(
-        val token: String,
+        val user: PlexTvUser,
         val profileId: String,
         val profileLabel: String,
         val generation: Int,

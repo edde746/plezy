@@ -238,8 +238,12 @@ class AlphaJump(firstCharacters: List<LibraryFirstCharacter>, descending: Boolea
     }
 
     companion object {
-        /** Jellyfin's and Emby's bar: `#` and A–Z, which filter by name prefix (they have no per-letter counts). */
-        val MEDIA_BROWSER_ALPHABET: List<LibraryFirstCharacter> =
+        /**
+         * Jellyfin's bar: `#` and A–Z, which filter by name prefix (it has no per-letter counts). Since 10.9 Jellyfin
+         * sorts by Latin transliterations with accents dropped ("Белое солнце" as "beloe solnce", "Ölrausch" as
+         * "olrausch"), so these reach every title; Emby keeps each script and lists its own initials instead.
+         */
+        val JELLYFIN_ALPHABET: List<LibraryFirstCharacter> =
             (listOf("#") + ('A'..'Z').map { it.toString() }).map { LibraryFirstCharacter(it, it, 1) }
     }
 }

@@ -414,13 +414,7 @@ fun RestoreFocus(memory: FocusMemory, ready: Boolean, fallback: String?, remembe
     // The keys that had taken focus out of the screen when it came on view.
     val exitsOnView = remember(screen, onView) { screen?.keyExits }
     val host = LocalOverlayHost.current
-    // A screen pushed over the one that has focus (a result opened with the remote) takes it at once, holding it itself
-    // while its content is on its way: else the covered screen's element leaving drops it, and Android hands it to the
-    // window's first element, the navigation, which opens until the content comes.
-    LaunchedEffect(onView) {
-        if (!onView || screen == null || inputMode.inputMode == InputMode.Touch) return@LaunchedEffect
-        if (host?.screens?.any { it !== screen && it.focused } == true) screen.hold()
-    }
+    HoldsFocusOnView(screen, onView)
     LaunchedEffect(ready && onView) {
         if (!ready || !onView) return@LaunchedEffect
         if (inputMode.inputMode == InputMode.Touch && memory.lastFocused != null) {
@@ -462,16 +456,36 @@ fun RestoreFocus(memory: FocusMemory, ready: Boolean, fallback: String?, remembe
 }
 
 /**
- * Once per [key], moves focus into the group [requester] is on (to its first element that can take focus): for a pane
- * that replaces the element that had focus (a Settings section pushed over the list), where a remote would otherwise
- * find focus back in the navigation. Asks once per frame until an element takes it, for up to [FOCUS_RETRY_FRAMES]
- * frames (the pane's content may still be loading). Not in touch mode, where Android focuses nothing.
+ * A screen pushed over the one that has focus (a result opened with the remote) takes it at once when it comes on view
+ * ([onView]), holding it itself ([ScreenFocus.hold]) while its content is on its way: else the covered screen's element
+ * leaving drops it, and Android hands it to the window's first element, the navigation, which opens until the content
+ * comes. Not in touch mode.
  */
 @Composable
-fun FocusInto(requester: FocusRequester, key: Any?) {
+private fun HoldsFocusOnView(screen: ScreenFocus?, onView: Boolean) {
     val inputMode = LocalInputModeManager.current
-    LaunchedEffect(key) {
-        if (inputMode.inputMode == InputMode.Touch) return@LaunchedEffect
+    val host = LocalOverlayHost.current
+    LaunchedEffect(onView) {
+        if (!onView || screen == null || inputMode.inputMode == InputMode.Touch) return@LaunchedEffect
+        if (host?.screens?.any { it !== screen && it.focused } == true) screen.hold()
+    }
+}
+
+/**
+ * Once per [key] while [ready], moves focus into the group [requester] is on (to its first element that can take
+ * focus): for a pane that replaces the element that had focus (a Settings section pushed over the list), where a remote
+ * would otherwise find focus back in the navigation. A screen pushed over the one that has focus holds it meanwhile
+ * ([HoldsFocusOnView]), its content still loading ([ready] false: nothing for [requester] yet). Asks once per frame
+ * until an element takes it, for up to [FOCUS_RETRY_FRAMES] frames. Not in touch mode, where Android focuses nothing.
+ */
+@Composable
+fun FocusInto(requester: FocusRequester, key: Any?, ready: Boolean = true) {
+    val inputMode = LocalInputModeManager.current
+    val screen = LocalScreenFocus.current
+    val onView by remember(screen) { derivedStateOf { screen?.onView?.invoke() != false } }
+    HoldsFocusOnView(screen, onView)
+    LaunchedEffect(key, ready) {
+        if (!ready || inputMode.inputMode == InputMode.Touch) return@LaunchedEffect
         repeat(FOCUS_RETRY_FRAMES) {
             withFrameNanos { }
             if (requester.requestFocus()) return@LaunchedEffect

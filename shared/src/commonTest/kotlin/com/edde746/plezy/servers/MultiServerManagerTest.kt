@@ -13,6 +13,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -182,6 +183,79 @@ class MultiServerManagerTest {
         assertEquals(2, client.calls.count { it == "checkHealth" })
     }
 
+    // Refused requests.
+
+    @Test
+    fun aRefusedRequestPublishesTheExpiredSignInAtOnce() = runTest {
+        val h = ManagerHarness(this)
+        val client = h.addJellyfin("user-a")
+        client.health = { HealthStatus.AUTH_ERROR }
+        val emitted = collected(h.manager.statusUpdates)
+
+        client.events.onRequestRefused()
+        runCurrent()
+
+        assertEquals(setOf(jf), h.manager.authErrorServerIds)
+        assertEquals(listOf(status("jf-machine" to false)), emitted)
+        assertEquals(2, client.calls.count { it == "checkHealth" }, "the add probe and the confirmation, no reconnect probe")
+    }
+
+    @Test
+    fun aRefusedPlexRequestPublishesTheRefusedAccountAtOnce() = runTest {
+        val h = ManagerHarness(this)
+        val serverId = ServerId("server-a")
+        h.manager.refreshTokensForProfile(FakePlexAccount("account", listOf(plexServer("server-a"))), "profile-a")
+        h.plex.clients.getValue(serverId).health = { HealthStatus.ACCESS_DENIED }
+
+        h.plex.calls.last { it.serverId == serverId }.events.onRequestRefused()
+        runCurrent()
+
+        assertEquals(setOf(serverId), h.manager.accessDeniedServerIds.toSet())
+        assertFalse(h.manager.isServerOnline(serverId))
+    }
+
+    @Test
+    fun aRefusalTheProbeDoesNotConfirmLeavesTheServerOnline() = runTest {
+        val h = ManagerHarness(this)
+        val client = h.addJellyfin("user-a")
+        val emitted = collected(h.manager.statusUpdates)
+
+        client.events.onRequestRefused()
+        runCurrent()
+
+        assertTrue(h.manager.isServerOnline(jf))
+        assertTrue(h.manager.authErrorServerIds.isEmpty())
+        assertEquals(emptyList(), emitted)
+    }
+
+    @Test
+    fun refusalsAfterThePublishedOneProbeNoMore() = runTest {
+        val h = ManagerHarness(this)
+        val client = h.addJellyfin("user-a")
+        client.health = { HealthStatus.AUTH_ERROR }
+
+        repeat(3) {
+            client.events.onRequestRefused()
+            runCurrent()
+        }
+
+        assertEquals(2, client.calls.count { it == "checkHealth" }, "the add probe and one confirmation")
+    }
+
+    @Test
+    fun anInactiveUsersRefusalIsIgnored() = runTest {
+        val h = ManagerHarness(this)
+        val first = h.addJellyfin("user-a")
+        h.addJellyfin("user-b")
+        first.health = { HealthStatus.AUTH_ERROR }
+
+        first.events.onRequestRefused()
+        runCurrent()
+
+        assertTrue(h.manager.authErrorServerIds.isEmpty())
+        assertTrue(h.manager.isServerOnline(jf))
+    }
+
     @Test
     fun aConfirmedOfflineProbePublishesOfflineOnceAndSchedulesAReconnection() = runTest {
         val h = ManagerHarness(this)
@@ -226,6 +300,32 @@ class MultiServerManagerTest {
         assertEquals(listOf(status("jf-machine" to false), status("jf-machine" to true)), emitted)
     }
 
+    @Test
+    fun aPlexServerConfirmedOfflineIsReCheckedUntilItAnswers() = runTest {
+        val h = ManagerHarness(this)
+        val id = ServerId("server-1")
+        val url = localEndpoint("server-1")
+        var back = false
+        val server = FakePlexServer("server-1", mapOf(url to EndpointNetworkClass.LOCAL), races = listOf(raceOf(url), { if (back) raceOf(url)() else emptyFlow() }))
+        h.plex.configure = { it.health = { if (back) HealthStatus.ONLINE else HealthStatus.OFFLINE } }
+        h.manager.refreshTokensForProfile(FakePlexAccount("account", listOf(server)), "profile-a")
+        val emitted = collected(h.manager.statusUpdates)
+
+        h.plex.calls.last().events.onAllEndpointsExhausted()
+        advanceTimeBy(5.seconds)
+        runCurrent()
+        assertFalse(h.manager.isServerOnline(id))
+        advanceTimeBy(30.seconds)
+        runCurrent()
+        assertFalse(h.manager.isServerOnline(id))
+
+        back = true
+        advanceTimeBy(6.seconds)
+        runCurrent()
+        assertTrue(h.manager.isServerOnline(id))
+        assertEquals(listOf(status("server-1" to false), status("server-1" to true)), emitted)
+    }
+
     // Profile binds.
 
     @Test
@@ -261,7 +361,7 @@ class MultiServerManagerTest {
         assertTrue(m.isServerOnline(id))
         assertEquals("new-token", client.token)
         assertEquals(scope("server-1", "new-profile"), client.scope)
-        assertEquals("account-1", client.accountId, "Live TV favorites are keyed by the owning account")
+        assertEquals("account-1", client.plexTvUser?.id, "Live TV favorites are keyed by the owning account")
         assertEquals(1, h.plex.calls.size)
     }
 
@@ -545,23 +645,24 @@ class MultiServerManagerTest {
     }
 
     @Test
-    fun aClientThatConnectsAfterTheTimeoutIsClosedInsteadOfLeaked() = runTest {
+    fun aServerThatTakesSecondsToConnectIsBoundOnline() = runTest {
         val h = ManagerHarness(this)
         val m = h.manager
-        val id = ServerId("late-server")
+        val id = ServerId("slow-server")
         val gate = CompletableDeferred<Unit>()
         h.plex.createGate = gate
 
-        val bound = m.refreshTokensForProfile(FakePlexAccount("late-account", listOf(plexServer("late-server"))), "profile-a", timeout = 10.milliseconds)
-        assertEquals(emptySet(), bound)
+        val bind = async { m.refreshTokensForProfile(FakePlexAccount("slow-account", listOf(plexServer("slow-server"))), "profile-a") }
+        advanceTimeBy(8.seconds)
+        runCurrent()
+        assertFalse(bind.isCompleted, "the bind waits for the server still answering")
         assertFalse(m.isServerOnline(id))
 
         gate.complete(Unit)
-        runCurrent()
 
-        val late = h.plex.clients.getValue(id)
-        assertNull(m.client(id))
-        assertEquals(1, late.closed)
+        assertEquals(setOf(id), bind.await())
+        assertTrue(m.isServerOnline(id))
+        assertSame(h.plex.clients.getValue(id), m.client(id))
     }
 
     @Test
@@ -728,7 +829,7 @@ class MultiServerManagerTest {
 
         val client = h.plex.clients.getValue(id)
         assertEquals(relay, client.baseUrl)
-        assertEquals("relay-account", client.accountId)
+        assertEquals("relay-account", client.plexTvUser?.id)
         assertNull(h.endpoints.saved[id])
 
         discoveries.send(RacedEndpoint(direct))
@@ -987,6 +1088,7 @@ class MultiServerManagerTest {
         val id = ServerId("server-1")
         val url = localEndpoint("server-1")
         val server = FakePlexServer("server-1", mapOf(url to EndpointNetworkClass.LOCAL), races = listOf(raceOf(url), { emptyFlow() }))
+        h.plex.configure = { it.health = { HealthStatus.OFFLINE } }
         m.refreshTokensForProfile(FakePlexAccount("plex.account", listOf(server)), "profile-a")
         m.updateServerStatus(id, false)
 
@@ -999,8 +1101,10 @@ class MultiServerManagerTest {
         assertNull(h.endpoints.saved[id], "a forced reconnect races from scratch")
         assertEquals(2, h.plex.serverListRefreshes.size)
 
-        advanceTimeBy(30.seconds)
-        m.reconnectOfflineServers()
+        // The offline server's re-checks reconnect every 5 s meanwhile, and refetch it once 30 s are up.
+        advanceTimeBy(25.seconds)
+        assertEquals(2, h.plex.serverListRefreshes.size)
+        advanceTimeBy(6.seconds)
         assertEquals(3, h.plex.serverListRefreshes.size)
         assertFalse(m.isServerOnline(id))
     }
@@ -1125,13 +1229,13 @@ class MultiServerManagerTest {
         val server = FakePlexServer(
             "sleepy",
             mapOf(localEndpoint("sleepy") to EndpointNetworkClass.LOCAL),
-            races = listOf({ emptyFlow() }, { flow { awaitCancellation() } }, { emptyFlow() }),
+            races = listOf({ emptyFlow() }, { flow { delay(10.seconds) } }, { emptyFlow() }),
         )
         val account = FakePlexAccount("account", listOf(server))
         m.refreshTokensForProfile(account, "profile-a")
         m.retryOfflinePlexServers()
 
-        val refresh = async { m.refreshTokensForProfile(account, "profile-a", timeout = 10.seconds) }
+        val refresh = async { m.refreshTokensForProfile(account, "profile-a") }
         runCurrent()
         advanceTimeBy(9.seconds)
         assertEquals(2, server.raceCalls, "the retries at 2 and 6 s fall during the refresh")

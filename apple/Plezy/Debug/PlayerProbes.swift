@@ -169,7 +169,8 @@ private struct TimelineProbes: View {
 /// the sleep timer's banner and its extension, the message up, the store's open menu and whether the controls show; and
 /// `lastOsd=<text|none>`, the last message shown, which a test reads after the message's second and a half has gone;
 /// `episodes=<previous on|off>/<next on|off>|none`, the episode buttons' state (on tvOS an off one stays focusable, so
-/// the tree can't tell).
+/// the tree can't tell); `sourceSubtitles=<count>`, the server's subtitles the subtitle menu lists while it transcodes
+/// (`PlayerUiState.sourceSubtitleTracks`, Off counted; 0: the player's own tracks).
 private struct PlayerStateProbe: View {
     let state: PlayerUiState
     @State private var lastOsd: String?
@@ -182,6 +183,7 @@ private struct PlayerStateProbe: View {
             + "; menu=\(state.menu.map { "\($0)" } ?? "none"); controls=\(state.controlsVisible); lastOsd=\(lastOsd ?? "none")"
             + "; item=\(state.title) \(state.subtitle ?? "")"
             + "; episodes=\(state.episodes.map { "\($0.previous ? "on" : "off")/\($0.next ? "on" : "off")" } ?? "none")"
+            + "; sourceSubtitles=\(state.sourceSubtitleTracks.count)"
         Group {
             #if os(tvOS)
             // With what the focus system has focused (its accessibility identifier, else its class), for the remote's

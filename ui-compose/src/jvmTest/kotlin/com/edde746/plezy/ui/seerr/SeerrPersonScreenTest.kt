@@ -84,7 +84,7 @@ class SeerrPersonScreenTest {
         waitForIdle()
         assertEquals(Route.SeerrPerson(31, HANKS), screen)
         onNodeWithText("Acting").assertExists()
-        onNodeWithText(T.discover.titleCount(2)).assertExists()
+        onNodeWithText(T.discover.titleCount(2, "2")).assertExists()
         // The facts start where the biography does: one leading edge down the header.
         assertEquals(
             onNodeWithText("An actor.", useUnmergedTree = true).getBoundsInRoot().left,

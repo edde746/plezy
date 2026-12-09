@@ -4,7 +4,9 @@ import PlezyKit
 /// Home: Continue Watching first, then Home's shortcuts (`HomeShortcuts`), then the hubs, each a
 /// shelf (`HubShelf`). Nothing sits above the first shelf: no header and no bar buttons on any device; Refresh is also
 /// ⌘R and pull to refresh. While Home loads, a loading shelf in Continue Watching's place (titled, in its cards' shape,
-/// as tall as its row) and loading shelves in the hubs'; the error with Retry or the empty state in the hubs' place.
+/// as tall as its row) and loading shelves in the hubs', in the shapes of the rows to come once the chip row's libraries
+/// tell them (`HomeUiState.loadingHubs`); the error with Retry or the empty state in the hubs' place. Above the hubs,
+/// the servers Home shows without (`FailedServersNotice`), with the rows that leave them out.
 /// The shortcuts stay above them in every state, their row's place kept until it shows whole. A card opens its item
 /// (Continue Watching's play directly, asking first which copy when the row merged several); its menu is the item's
 /// (`MediaMenu`); a hub with more opens its View all from its heading's link or its last card (`HubShelf`). On Apple TV
@@ -62,6 +64,11 @@ struct HomeView: View {
                 }
                 #endif
                 .toast(state.message, id: "home.message", isError: true) { store.messageShown() }
+                #if !os(tvOS)
+                // A refused Server Tasks cancel: at Home's foot, beside the popover, which keeps its size (Apple TV's
+                // side panel covers this; it shows its own).
+                .toast(app.serverTasks.state.message, id: "home.serverTasks.message", isError: true) { app.session.serverTasks.messageShown() }
+                #endif
                 .copyPicker(app: app)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("home.screen")
@@ -102,15 +109,18 @@ struct HomeView: View {
                         .accessibilityIdentifier("home.continueWatching.loading")
                 }
                 HomeShortcuts(
-                    app: app, focus: $focus, libraries: state.libraries, settled: state.shortcutsSettled, onRefresh: store.refresh,
+                    app: app, focus: $focus, libraries: state.libraries, shown: state.shortcutsShown, onRefresh: store.refresh,
                     onOpenLibrary: store.openLibrary(globalKey:)
                 )
                 switch state.load {
                 case .loading:
-                    LoadingShelves()
+                    LoadingShelves(shapes: state.loadingHubs)
                 case .content:
+                    if let failedServers = state.failedServers {
+                        FailedServersNotice(text: failedServers, retrying: state.retrying, onRetry: store.retry)
+                    }
                     ForEach(state.hubs, id: \.id) { hub in shelf(hub, store: store) }
-                    if state.hubsLoading { LoadingShelves(rows: state.hubs.isEmpty ? 3 : 1) }
+                    if state.hubsLoading { LoadingShelves(shapes: state.loadingHubs) }
                 default:
                     BrowsePlaceholder(load: state.load, error: state.error, onRetry: store.retry, emptyMessage: T.shared.discover.noContentAvailable)
                         .frame(maxWidth: .infinity, minHeight: 320)
@@ -180,6 +190,36 @@ struct HomeView: View {
         lastFocus = target
         // Focus away (the app in the background, the card gone): the restore puts it back, never off the tab bar.
         if focus != nil { focus = target }
+    }
+}
+
+/// The servers Home shows without (`HomeUiState.failedServers`, an `ErrorLine`) over Retry, its spinner while a pass
+/// runs (`HomeUiState.retrying`), at the shelves' leading edge: a focus section as wide as the shelves, so Up from any
+/// card of the first hub reaches Retry. Identifiers `home.failedServers`, `home.failedServers.retry`.
+private struct FailedServersNotice: View {
+    let text: String
+    let retrying: Bool
+    let onRetry: () -> Void
+
+    @Environment(\.screenSides) private var sides
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ErrorLine(text: text)
+            ActionButton(
+                title: T.shared.common.retry, id: "home.failedServers.retry", fullWidth: false,
+                icon: Image(systemName: "arrow.clockwise")
+                    .opacity(retrying ? 0 : 1)
+                    .overlay { if retrying { ProgressView().controlSize(.small) } },
+                action: onRetry
+            )
+            .accessibilityValue(retrying ? T.shared.common.loading : "")
+        }
+        .padding(sides.insets)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .shelfFocusSection()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("home.failedServers")
     }
 }
 

@@ -3,6 +3,7 @@ package com.edde746.plezy.presentation.libraries
 import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.browse.PlaceholderKind
 import com.edde746.plezy.presentation.browse.MediaCardUi
+import com.edde746.plezy.presentation.browse.PagedCards
 import com.edde746.plezy.presentation.layout.CardShape
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -21,7 +22,7 @@ class PagedCardsTest {
 
     @Test
     fun `a page that lands makes cards for its own items alone`() {
-        val cards = PagedCards<String>()
+        val cards = PagedCards<String, MediaCardUi>()
         val first = cards.cards(mapOf(0 to "a", 1 to "b"), "key", ::card)
         val second = cards.cards(mapOf(0 to "a", 1 to "b", 2 to "c"), "key", ::card)
         assertEquals(listOf("a", "b", "c"), made)
@@ -31,7 +32,7 @@ class PagedCardsTest {
 
     @Test
     fun `a replaced item and new card settings make the cards anew`() {
-        val cards = PagedCards<String>()
+        val cards = PagedCards<String, MediaCardUi>()
         val first = cards.cards(mapOf(0 to "a"), "key", ::card)
         val replaced = cards.cards(mapOf(0 to charArrayOf('a').concatToString()), "key", ::card)
         assertNotSame(first[0], replaced[0])
@@ -41,8 +42,22 @@ class PagedCardsTest {
     }
 
     @Test
+    fun `a list keeps the cards of the slots whose items stayed`() {
+        val cards = PagedCards<String, MediaCardUi>()
+        val first = cards.cards(listOf("a", "b"), "key", ::card)
+        val grown = cards.cards(listOf("a", "b", "c"), "key", ::card)
+        assertEquals(listOf("a", "b", "c"), made)
+        assertEquals(first, grown.take(2))
+        assertSame(first[1], grown[1])
+        val moved = cards.cards(listOf("b", "a", "c"), "key", ::card)
+        assertEquals(listOf("a", "b", "c", "b", "a"), made)
+        assertEquals(listOf("b", "a", "c"), moved.map { it.id })
+        assertSame(grown[2], moved[2])
+    }
+
+    @Test
     fun `a grid state holds the same cards only with its slots and its cards map unchanged`() {
-        val cards = PagedCards<String>().cards(mapOf(0 to "a", 2 to "c"), "key", ::card)
+        val cards = PagedCards<String, MediaCardUi>().cards(mapOf(0 to "a", 2 to "c"), "key", ::card)
         val state = PagedGridUiState(LoadState.CONTENT, total = 3, cards = cards, shape = CardShape.POSTER, error = null)
         assertTrue(state.hasSameCards(state.copy(load = LoadState.LOADING)))
         assertFalse(state.hasSameCards(state.copy(total = 4)))

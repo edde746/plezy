@@ -1,6 +1,7 @@
 package com.edde746.plezy.model
 
 import com.edde746.plezy.strings.T
+import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -9,6 +10,11 @@ import kotlin.test.assertNull
 class MediaItemLabelsTest {
     @BeforeTest
     fun english() {
+        T.locale = "en"
+    }
+
+    @AfterTest
+    fun restore() {
         T.locale = "en"
     }
 
@@ -45,6 +51,13 @@ class MediaItemLabelsTest {
         assertEquals("S0 E1", formatEpisodeCode(0, 1), "a special keeps its season")
         assertEquals("E2", formatEpisodeCode(null, 2))
         assertNull(formatEpisodeCode(1, null), "a season alone is no episode")
+    }
+
+    @Test
+    fun `an episode code follows the interface language`() {
+        T.locale = "de"
+        assertEquals("S1 F2", formatEpisodeCode(1, 2))
+        assertEquals("Show · S1 F2 · Pilot", formatMediaTargetLabel(item(MediaKind.EPISODE, title = "Pilot", grandparentTitle = "Show", parentIndex = 1, index = 2)))
     }
 
     @Test

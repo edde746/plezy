@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "Plezy kunne ikke gjenopprette lokale innloggingsdata og ventende avspillingsdata på en sikker måte. Logg inn på nytt."
   },
   "common": {
+    "expanded": "Utvidet",
+    "collapsed": "Skjult",
     "cancel": "Avbryt",
     "apply": "Bruk",
     "save": "Lagre",
@@ -189,6 +191,7 @@
     "supportDeveloper": "Støtt Plezy",
     "supportDeveloperDescription": "Doner via Liberapay for å finansiere utviklingen",
     "language": "Språk",
+    "systemLanguage": "System",
     "theme": "Tema",
     "appearance": "Utseende",
     "videoPlayback": "Videoavspilling",
@@ -198,11 +201,9 @@
     "seriesPoster": "Serieplakat",
     "seasonPoster": "Sesongplakat",
     "episodeThumbnail": "Miniatyrbilde",
-    "secondsLabel": "Sekunder",
-    "minutesLabel": "Minutter",
     "secondsShort": "s",
     "minutesShort": "m",
-    "durationHint": "Angi varighet (${min}-${max})",
+    "numberHint": "Skriv inn et tall fra ${min} til ${max}",
     "systemTheme": "System",
     "lightTheme": "Lyst",
     "darkTheme": "Mørkt",
@@ -270,9 +271,15 @@
     "smallSkipDuration": "Kort hoppvarighet",
     "largeSkipDuration": "Lang hoppvarighet",
     "rewindOnResume": "Spol tilbake ved gjenopptakelse",
-    "secondsUnit": "${seconds} sekunder",
+    "secondsUnit": {
+      "one": "${n} sekund",
+      "other": "${n} sekunder"
+    },
     "defaultSleepTimer": "Standard innsovningstimer",
-    "minutesUnit": "${minutes} minutter",
+    "minutesUnit": {
+      "one": "${n} minutt",
+      "other": "${n} minutter"
+    },
     "rememberTrackSelections": "Husk sporvalg per serie/film",
     "rememberTrackSelectionsDescription": "Husk lyd og undertekster per tittel",
     "rememberTrackSelectionsBackendRule": "Lagres på serveren; ikke for Emby",
@@ -298,7 +305,7 @@
     "watchTogetherRelayHint": "https://min-relay.eksempel.no",
     "watchTogetherRelayInvalid": "Angi en gyldig HTTP- eller HTTPS-adresse til reléserveren.",
     "crashReporting": "Krasjrapportering",
-    "crashReportingDescription": "Send krasjrapporter for å hjelpe med å forbedre appen",
+    "crashReportingDescription": "Sender krasj og feil til Plezy med appversjon, enhetsmodell og operativsystem. Filstier, adresser og tokens fjernes.",
     "debugLogging": "Feilsøkingslogging",
     "debugLoggingDescription": "Aktiver detaljert logging for feilsøking",
     "viewLogs": "Vis logger",
@@ -329,7 +336,7 @@
     "autoCheckUpdatesOnStartup": "Se automatisk etter oppdateringer ved oppstart",
     "autoCheckUpdatesOnStartupDescription": "Varsle når en oppdatering er tilgjengelig ved oppstart",
     "validationErrorEnterNumber": "Vennligst skriv inn et gyldig tall",
-    "validationErrorDuration": "Varigheten må være mellom ${min} og ${max} ${unit}",
+    "validationErrorRange": "Må være mellom ${min} og ${max}",
     "shortcutAlreadyAssigned": "Snarvei allerede tilordnet til ${action}",
     "shortcutUpdated": "Snarvei oppdatert for ${action}",
     "saveFailed": "Kunne ikke lagre endringene. Prøv igjen.",
@@ -380,7 +387,7 @@
     "maxVolumeDescription": "Tillat volumforsterkning over 100 % for medier med lavt lydnivå",
     "maxVolumePercent": "${percent} %",
     "discordRichPresence": "Discord Rich Presence",
-    "discordRichPresenceDescription": "Vis hva du ser på Discord",
+    "discordRichPresenceDescription": "Vis hva du ser på Discord. Plakaten lastes opp til Plezys server og er offentlig i opptil 3 timer.",
     "services": "Tjenester",
     "servicesDescription": "Koble til Trakt, MyAnimeList, Seerr og mer",
     "manageLibrariesDescription": "Omorganiser og skjul biblioteker",
@@ -409,7 +416,6 @@
     "audioChannelLimitStereoDescription": "Slår av direkte lydutgang",
     "downmixCenterBoost": "Forsterkning av senterkanal",
     "downmixCenterBoostValue": "${db} dB",
-    "downmixCenterBoostLabel": "Forsterkning (dB)",
     "downmixCenterBoostShort": "dB",
     "audioDownmixNormalize": "Normaliser lydstyrke ved nedmiks",
     "audioDownmixNormalizeDescription": "Senk miksen for å unngå klipping i høye scener",
@@ -726,6 +732,7 @@
     "deleteShowConfirm": "Slett serie",
     "deleteMovieConfirm": "Slett film",
     "deleteAnyway": "Slett likevel",
+    "stillWorking": "Jobber fortsatt med den siste handlingen. Prøv igjen om et øyeblikk.",
     "confirmDeleteTarget": "Slette ${title} permanent fra serveren din?",
     "deleteMultipleWarning": "Dette inkluderer alle episoder og deres filer.",
     "deleteEpisodeCountWarning": {
@@ -891,6 +898,8 @@
     "playbackFailedDetail": "Kunne ikke starte avspillingen: ${error}",
     "audioOutputFailed": "Lydutgangen svarer ikke lenger. Sjekk lydtilkoblingen til TV-en eller mottakeren; hvis andre apper heller ikke har lyd, må du starte enheten på nytt.",
     "mediaUnavailable": "Dette innholdet er ikke lenger tilgjengelig.",
+    "detailLoadFailed": "Kunne ikke laste dette elementet: ${error}",
+    "detailIncomplete": "Kunne ikke laste alle detaljene for dette elementet: ${error}",
     "errorLoadingFileInfo": "Feil ved lasting av filinformasjon: ${error}",
     "errorLoadingSeries": "Feil ved lasting av serie",
     "musicNotSupported": "Musikkavspilling støttes ikke ennå",
@@ -1009,8 +1018,14 @@
     "signOutFailed": "Utlogging mislyktes.",
     "sectionTitle": "Profiler",
     "summarySingle": "Legg til profiler for å blande administrerte brukere og lokale identiteter",
-    "summaryMultipleWithActive": "${count} profiler · aktiv: ${activeName}",
-    "summaryMultiple": "${count} profiler",
+    "summaryMultipleWithActive": {
+      "one": "${n} profil · aktiv: ${activeName}",
+      "other": "${n} profiler · aktiv: ${activeName}"
+    },
+    "summaryMultiple": {
+      "one": "${n} profil",
+      "other": "${n} profiler"
+    },
     "removeConnectionTitle": "Fjerne tilkobling?",
     "removeConnectionMessage": "Fjern ${displayName}s tilgang til ${connectionLabel}. Andre profiler beholder den.",
     "deleteProfileTitle": "Slette profil?",
@@ -1037,6 +1052,7 @@
     "connectionAs": "som ${displayName}",
     "makeDefault": "Gjør til standard",
     "removeConnection": "Fjern",
+    "removeConnectionFailed": "Kunne ikke fjerne ${connectionLabel}. Prøv igjen.",
     "profileRenamed": "Profilen er omdøpt.",
     "borrowAddTo": "Legg til ${displayName}",
     "borrowExplain": "Lån en annen profils tilkobling. PIN-beskyttede profiler krever PIN.",
@@ -1063,9 +1079,15 @@
     "addConnectionSubtitleNoProfile": "Logg inn med Plex eller koble til en Jellyfin- eller Emby-server",
     "addConnectionSubtitleScoped": "Legg til for ${displayName}: Plex, Jellyfin, Emby eller en annen profiltilkobling",
     "sessionExpiredOne": "Økten er utløpt for ${name}",
-    "sessionExpiredMany": "Økten er utløpt for ${count} servere",
+    "sessionExpiredMany": {
+      "one": "Økten er utløpt for ${n} server",
+      "other": "Økten er utløpt for ${n} servere"
+    },
     "accessDeniedOne": "${name} nektet tilgang for denne kontoen",
-    "accessDeniedMany": "${count} servere nektet tilgang for denne kontoen",
+    "accessDeniedMany": {
+      "one": "${n} server nektet tilgang for denne kontoen",
+      "other": "${n} servere nektet tilgang for denne kontoen"
+    },
     "signInAgain": "Logg inn igjen",
     "editMediaBrowserTitle": "Rediger ${product}-tilkobling",
     "editMediaBrowserIntro": "Legg til eller fjern URL-er for ${serverName}. Plezy vil bruke den nåbare URL-en med lavest ventetid."
@@ -1073,7 +1095,10 @@
   "accountPreferences": {
     "sectionTitle": "Kontoinnstillinger",
     "hubSubtitleSingle": "Lyd-, undertekst- og bibliotekalternativer lagret på ${account}",
-    "hubSubtitleMultiple": "Lyd-, undertekst- og bibliotekalternativer lagret på ${count} kontoer",
+    "hubSubtitleMultiple": {
+      "one": "Lyd-, undertekst- og bibliotekalternativer lagret på ${n} konto",
+      "other": "Lyd-, undertekst- og bibliotekalternativer lagret på ${n} kontoer"
+    },
     "pickAccount": "Hver konto lagrer sine egne innstillinger. Velg hvilken du vil redigere.",
     "storedOnAccount": "Disse alternativene lagres på selve kontoen, så alle apper som er logget på den, bruker dem — inkludert Plezy på de andre enhetene dine.",
     "noAccounts": "Ingen kontoer å konfigurere",
@@ -1146,6 +1171,7 @@
     "noContentAvailable": "Ikke noe innhold tilgjengelig",
     "addMediaToLibraries": "Legg til medier i bibliotekene dine",
     "continueWatching": "Fortsett å se",
+    "serversFailed": "Kunne ikke laste Hjem fra ${servers}.",
     "continueWatchingIn": "Fortsett å se i ${library}",
     "selectVersion": "Velg versjon",
     "nextUp": "Neste opp",
@@ -1169,8 +1195,8 @@
     "minutesLeft": "${minutes} min igjen",
     "moreLikeThis": "Mer som dette",
     "titleCount": {
-      "one": "${n} tittel",
-      "other": "${n} titler"
+      "one": "${count} tittel",
+      "other": "${count} titler"
     },
     "person": {
       "born": "Født",
@@ -1185,18 +1211,27 @@
     "searchUnavailable": "Søket kunne ikke nå noen medieserver.",
     "connectionTimeout": "Tidsavbrudd ved lasting av ${context}",
     "connectionFailed": "Kan ikke koble til medieserver",
+    "noNetwork": "Ingen nettverkstilkobling",
     "unableToLoad": "Kunne ikke laste ${context}. Prøv igjen.",
-    "noClientAvailable": "Ingen klient tilgjengelig",
+    "unableToLoadSignInExpired": "Kunne ikke laste ${context}. Innloggingen din på denne serveren har utløpt. Logg inn igjen for å fortsette.",
+    "unableToLoadAccessRefused": "Kunne ikke laste ${context}. Serveren avviste tilgang for denne kontoen.",
+    "noClientAvailable": "Serveren er ikke tilkoblet",
     "failedToSwitchProfile": "Kunne ikke bytte til ${displayName}",
+    "failedToSwitchProfileSignIn": "Kunne ikke bytte til ${displayName}. Plex avviste kontoens innlogging; logg inn på Plex igjen.",
+    "failedToLogOut": "Kunne ikke logge ut. Prøv igjen.",
     "failedToDeleteProfile": "Kunne ikke slette ${displayName}",
     "failedToRate": "Kunne ikke oppdatere vurderingen",
     "reasonTimedOut": "tidsavbrudd på tilkoblingen",
     "reasonUnreachable": "medieserveren kunne ikke nås",
     "reasonRefused": "medieserveren avviste forespørselen",
+    "reasonSignInExpired": "innloggingen din på serveren har utløpt",
     "reasonNotFound": "elementet finnes ikke lenger på medieserveren",
     "reasonServerError": "medieserveren rapporterte en feil",
     "reasonCancelled": "forespørselen ble avbrutt",
-    "reasonUnexpected": "det oppsto en uventet feil"
+    "reasonUnexpected": "det oppsto en uventet feil",
+    "reasonNotSaved": "serveren lagret ikke endringen",
+    "reasonNotConnected": "elementets server er ikke tilkoblet",
+    "reasonOffline": "denne enheten er frakoblet"
   },
   "libraries": {
     "title": "Biblioteker",
@@ -1234,6 +1269,7 @@
     "ascending": "Stigende",
     "descending": "Synkende",
     "filters": "Filtre",
+    "filtersLoadFailed": "Kunne ikke laste filtre",
     "moveUp": "Flytt opp",
     "moveUpNamed": "Flytt ${name} opp",
     "moveDown": "Flytt ned",
@@ -1310,11 +1346,17 @@
       "yes": "Ja",
       "no": "Nei",
       "not": "Ikke ${value}",
-      "valueCount": "${count} valgt",
-      "valueCountExcluded": "${count} ekskludert",
+      "valueCount": {
+        "other": "${n} valgt"
+      },
+      "valueCountExcluded": {
+        "other": "${n} ekskludert"
+      },
       "searchValues": "Søk etter verdier",
       "noValues": "Ingen verdier",
-      "moreValues": "${count} til: søk for å finne dem",
+      "moreValues": {
+        "other": "${n} til: søk for å finne dem"
+      },
       "matchContains": "Inneholder",
       "matchNotContains": "Inneholder ikke",
       "matchIs": "Er",
@@ -1327,9 +1369,15 @@
       "range": "${from} til ${to}",
       "atLeast": "${value} og over",
       "atMost": "Opptil ${value}",
-      "dateLastDays": "Siste ${count} dager",
+      "dateLastDays": {
+        "one": "Siste ${n} dag",
+        "other": "Siste ${n} dager"
+      },
       "dateLastYear": "Siste år",
-      "dateOlderThanDays": "Eldre enn ${count} dager",
+      "dateOlderThanDays": {
+        "one": "Eldre enn ${n} dag",
+        "other": "Eldre enn ${n} dager"
+      },
       "dateOlderThanYear": "Eldre enn ett år"
     }
   },
@@ -1338,7 +1386,9 @@
     "openSourceLicenses": "Lisenser for åpen kildekode",
     "versionLabel": "Versjon ${version}",
     "appDescription": "En vakker Plex-, Jellyfin- og Emby-klient",
-    "viewLicensesDescription": "Vis lisenser for tredjepartsbiblioteker"
+    "viewLicensesDescription": "Vis lisenser for tredjepartsbiblioteker",
+    "privacyPolicy": "Personvernerklæring",
+    "secretsInFile": "Fant ingen nøkkelring (Secret Service), så innlogginger lagres ukryptert i ${path}, der alle programmer som kjører som deg kan lese dem"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Ingen servere funnet for ${username} (${email})",
@@ -1416,6 +1466,7 @@
     "removedFromWatchlist": "Fjernet fra overvåkningslisten",
     "watchlistUpdateFailed": "Kunne ikke oppdatere ønskelisten",
     "watchlistNoMatch": "Kunne ikke koble dette elementet til en overvåkningsliste",
+    "watchlistLookupFailed": "Kunne ikke sjekke ønskelistene dine. Sjekk tilkoblingen og prøv igjen.",
     "notInLibrary": "Ikke i biblioteket ditt",
     "inTheseLibraries": "I disse bibliotekene",
     "checkingLibrary": "Sjekker biblioteket ditt…",
@@ -1435,7 +1486,9 @@
       "rankRated": "#${n} vurdert",
       "rankTrending": "#${n} trendende",
       "rankSeasonal": "#${n} i ${season}",
-      "watchingNow": "${n} ser på",
+      "watchingNow": {
+        "other": "${count} ser på"
+      },
       "available": "Tilgjengelig",
       "partiallyAvailable": "Delvis tilgjengelig",
       "availableIn4k": "4K tilgjengelig",
@@ -1448,29 +1501,61 @@
       "seasonsAvailable": "${available}/${total} sesonger",
       "nextEpisodeIn": "Ep ${episode} om ${duration}",
       "nextAiringIn": "Neste om ${duration}",
-      "episodesShort": "${n} ep.",
+      "episodesShort": {
+        "one": "${n} ep.",
+        "other": "${n} ep."
+      },
       "minutesPerEpisode": "${n} min/ep",
       "adult": "18+"
     },
     "stats": {
-      "listed": "${n} oppført",
-      "viewersDay": "${n} så på i dag",
-      "viewersWeek": "${n} så på denne uken",
-      "viewersMonth": "${n} så på denne måneden",
-      "viewersYear": "${n} så på i år",
-      "viewersAllTime": "${n} seere",
-      "planning": "${n} planlegger å se",
-      "favorited": "${n} favoritter",
+      "listed": {
+        "other": "${count} oppført"
+      },
+      "viewersDay": {
+        "other": "${count} så på i dag"
+      },
+      "viewersWeek": {
+        "other": "${count} så på denne uken"
+      },
+      "viewersMonth": {
+        "other": "${count} så på denne måneden"
+      },
+      "viewersYear": {
+        "other": "${count} så på i år"
+      },
+      "viewersAllTime": {
+        "one": "${count} seer",
+        "other": "${count} seere"
+      },
+      "planning": {
+        "other": "${count} planlegger å se"
+      },
+      "favorited": {
+        "one": "${count} favoritt",
+        "other": "${count} favoritter"
+      },
       "dropRate": "${percent} droppet den",
       "comments": {
-        "one": "${n} kommentar",
-        "other": "${n} kommentarer"
+        "one": "${count} kommentar",
+        "other": "${count} kommentarer"
       },
-      "votes": "${n} stemmer",
-      "watching": "${n} ser på den",
-      "completed": "${n} fullførte",
-      "onHold": "${n} på pause",
-      "dropped": "${n} droppet"
+      "votes": {
+        "one": "${count} stemme",
+        "other": "${count} stemmer"
+      },
+      "watching": {
+        "other": "${count} ser på den"
+      },
+      "completed": {
+        "other": "${count} fullførte"
+      },
+      "onHold": {
+        "other": "${count} på pause"
+      },
+      "dropped": {
+        "other": "${count} droppet"
+      }
     },
     "season": {
       "winter": "Vinter",
@@ -1552,14 +1637,16 @@
       },
       "recommendedBy": "Anbefalt av ${who}",
       "favoritedBy": "Favorisert av ${who}",
-      "unairedEpisodes": "${n} har ikke blitt sendt ennå",
+      "unairedEpisodes": {
+        "other": "${n} har ikke blitt sendt ennå"
+      },
       "recommendedByPercent": "Anbefalt av ${percent} av seerne",
       "relatedTitles": "Relaterte titler",
       "background": "Bakgrunn"
     },
     "totalResults": {
-      "one": "${n} resultat",
-      "other": "${n} resultater"
+      "one": "${count} resultat",
+      "other": "${count} resultater"
     }
   },
   "liveTv": {
@@ -1635,7 +1722,9 @@
     "recordingRuleDeleted": "Opptaksregel slettet",
     "processRecordingRules": "Vurder regler på nytt",
     "recordingInProgress": "Tar opp nå",
-    "recordingsCount": "${count} planlagt",
+    "recordingsCount": {
+      "other": "${n} planlagt"
+    },
     "editRule": "Rediger regel",
     "editRuleAction": "Rediger",
     "recordingRuleUpdated": "Opptaksregel oppdatert",
@@ -1682,7 +1771,9 @@
     "removedFromCollection": "Fjernet fra samling",
     "removeFromCollectionFailed": "Kunne ikke fjerne fra samling",
     "removeFromCollectionError": "Feil ved fjerning fra samling: ${error}",
-    "searchCollections": "Søk i samlinger…"
+    "searchCollections": "Søk i samlinger…",
+    "adding": "Legger til i samling…",
+    "creating": "Oppretter samling…"
   },
   "playlists": {
     "title": "Spillelister",
@@ -1694,8 +1785,10 @@
     "delete": "Slett spilleliste",
     "removeItem": "Fjern fra spilleliste",
     "smartPlaylist": "Smart spilleliste",
-    "itemCount": "${count} elementer",
-    "oneItem": "1 element",
+    "itemCount": {
+      "one": "${n} element",
+      "other": "${n} elementer"
+    },
     "emptyPlaylist": "Denne spillelisten er tom",
     "deleteConfirm": "Slett spilleliste?",
     "deleteMessage": "Er du sikker på at du vil slette \"${name}\"?",
@@ -1710,7 +1803,9 @@
     "errorLoading": "Kunne ikke laste spillelister",
     "errorAdding": "Kunne ikke legge til i spilleliste",
     "errorReordering": "Kunne ikke omorganisere spillelisteelement",
-    "errorRemoving": "Kunne ikke fjerne fra spilleliste"
+    "errorRemoving": "Kunne ikke fjerne fra spilleliste",
+    "adding": "Legger til i spilleliste…",
+    "creating": "Oppretter spilleliste…"
   },
   "music": {
     "goToAlbum": "Gå til album",
@@ -1732,7 +1827,10 @@
     "noLyrics": "Ingen sangtekst tilgjengelig",
     "sleepTimer": "Innsovningstimer",
     "sleepTimerEndOfTrack": "Slutten av sporet",
-    "sleepTimerMinutes": "${n} minutter",
+    "sleepTimerMinutes": {
+      "one": "${n} minutt",
+      "other": "${n} minutter"
+    },
     "stopPlayback": "Stopp avspilling",
     "previousTrack": "Forrige spor",
     "nextTrack": "Neste spor",
@@ -1744,6 +1842,7 @@
     "instantMixFailed": "Kunne ikke laste inn direktemiksen",
     "instantMixEmpty": "Direktemiksen ga ingen spor",
     "noAudioUrl": "Ingen lyd-URL er tilgjengelig for ${track}",
+    "trackFailed": "Kunne ikke spille av dette sporet",
     "discography": {
       "singlesAndEps": "Singler og EP-er",
       "live": "Live",
@@ -1912,20 +2011,33 @@
     "tvShows": "TV-serier",
     "movies": "Filmer",
     "music": "Musikk",
-    "tracksQueued": "${count} spor i nedlastingskø",
+    "tracksQueued": {
+      "one": "${n} spor i nedlastingskø",
+      "other": "${n} spor i nedlastingskø"
+    },
     "noDownloads": "Ingen nedlastinger ennå",
     "noDownloadsDescription": "Nedlastet innhold vil vises her for frakoblet visning",
     "downloadNow": "Last ned",
     "deleteDownload": "Slett nedlasting",
     "retryDownload": "Prøv nedlasting på nytt",
     "downloadQueued": "Nedlasting i kø",
+    "alreadyQueueing": "Legges allerede til i nedlastinger",
     "downloadResumed": "Nedlasting gjenopptatt",
     "serverErrorBitrate": "Serverfeil: filen kan overskride grensen for ekstern bitrate",
     "storageFull": "Nedlastingene ble stoppet for å beskytte ledig lagringsplass. Frigjør plass eller velg en annen nedlastingsplassering, og prøv igjen.",
     "storageUnavailable": "Nedlastingene ble stoppet fordi tilgjengelig lagringsplass ikke kunne sjekkes. Sjekk nedlastingsstedet, og prøv igjen.",
-    "episodesQueued": "${count} episoder i nedlastingskø",
-    "moviesQueued": "${count} filmer i nedlastingskø",
-    "itemsQueued": "${count} elementer i nedlastingskø",
+    "episodesQueued": {
+      "one": "${n} episode i nedlastingskø",
+      "other": "${n} episoder i nedlastingskø"
+    },
+    "moviesQueued": {
+      "one": "${n} film i nedlastingskø",
+      "other": "${n} filmer i nedlastingskø"
+    },
+    "itemsQueued": {
+      "one": "${n} element i nedlastingskø",
+      "other": "${n} elementer i nedlastingskø"
+    },
     "downloadDeleted": "Nedlasting slettet",
     "deleteConfirm": "Slette \"${title}\" fra denne enheten?",
     "deleteCollectionDownloads": "Slett nedlastinger",
@@ -1951,6 +2063,10 @@
     "resumeAll": "Gjenoppta alle",
     "retryAll": "Prøv alle på nytt",
     "retryFailed": "Prøv mislykkede nedlastinger på nytt",
+    "serverUnreachableCount": {
+      "one": "${n} nedlasting ble ikke startet: serveren kunne ikke nås",
+      "other": "${n} nedlastinger ble ikke startet: serverne kunne ikke nås"
+    },
     "deleteAll": "Slett alle",
     "selectVersion": "Velg versjon",
     "allEpisodes": "Alle episoder",
@@ -1962,20 +2078,32 @@
     "invalidEpisodeCount": "Angi et gyldig antall episoder.",
     "keepSynced": "Hold synkronisert",
     "downloadOnce": "Last ned én gang",
-    "keepNUnwatched": "Behold ${count} usette",
+    "keepNUnwatched": {
+      "other": "Behold ${n} usette"
+    },
     "editSyncRule": "Rediger synkroniseringsregel",
     "removeSyncRule": "Fjern synkroniseringsregel",
     "removeSyncRuleConfirm": "Slutte å synkronisere \"${title}\"? Nedlastede episoder beholdes.",
     "removeListSyncRuleConfirm": "Slutte å synkronisere «${title}»?",
     "deleteSyncRuleDownloads": "Slett også tilknyttede nedlastinger",
     "deleteSyncRuleDownloadsDescription": "Nedlastinger som brukes av en annen synkroniseringsregel eller profil, beholdes.",
-    "syncRuleCreated": "Synkroniseringsregel opprettet — beholder ${count} usette episoder",
+    "syncRuleCreated": {
+      "one": "Synkroniseringsregel opprettet — beholder ${n} usett episode",
+      "other": "Synkroniseringsregel opprettet — beholder ${n} usette episoder"
+    },
     "syncRuleUpdated": "Synkroniseringsregel oppdatert",
     "syncRuleRemoved": "Synkroniseringsregel fjernet",
     "syncRuleAndDownloadsRemoved": "Synkroniseringsregel og tilknyttede nedlastinger fjernet",
     "syncRuleCleanupBusy": "Synkroniseringsreglene oppdateres for øyeblikket. Prøv igjen om et øyeblikk.",
     "syncRuleCleanupUnavailable": "Tilknyttede nedlastinger kunne ikke identifiseres på en trygg måte. Koble til serveren på nytt og prøv igjen, eller fjern regelen uten å slette nedlastingene.",
-    "syncedNewEpisodes": "Synkroniserte ${count} nye episoder for ${title}",
+    "syncedNewEpisodes": {
+      "one": "Synkroniserte ${n} ny episode for ${title}",
+      "other": "Synkroniserte ${n} nye episoder for ${title}"
+    },
+    "syncedNewEpisodesShows": {
+      "one": "Synkroniserte nye episoder for ${n} serie",
+      "other": "Synkroniserte nye episoder for ${n} serier"
+    },
     "activeSyncRules": "Synkroniseringsregler",
     "noSyncRules": "Ingen synkroniseringsregler",
     "manageSyncRule": "Administrer synkronisering",
@@ -1991,6 +2119,21 @@
     "syncRuleNotAvailableForProfile": "Ikke tilgjengelig for gjeldende profil",
     "syncRuleUnknownServer": "Ukjent server",
     "syncRuleListCreated": "Synkroniseringsregel opprettet",
+    "syncRuleFailed": "Siste synkronisering mislyktes: ${reason}",
+    "unsyncedWatchChanges": {
+      "one": "${n} endring av sett-status nådde ikke serveren",
+      "other": "${n} endringer av sett-status nådde ikke serveren"
+    },
+    "unsyncedWatchChangesDescription": {
+      "one": "Serveren avviste den flere ganger. Prøv igjen, eller forkast den og behold serverens sett-status.",
+      "other": "Serveren avviste dem flere ganger. Prøv igjen, eller forkast dem og behold serverens sett-status."
+    },
+    "discardUnsyncedWatchChanges": "Forkast",
+    "discardUnsyncedWatchChangesTitle": "Forkaste endringer av sett-status?",
+    "discardUnsyncedWatchChangesConfirm": "Det du har markert eller sett her, når ikke serveren, og disse elementene viser serverens sett-status igjen.",
+    "unsyncedWatchChangesSynced": "Endringer av sett-status synkronisert",
+    "unsyncedWatchChangesFailed": "Kunne ikke synkronisere endringer av sett-status: ${reason}",
+    "unsyncedWatchChangesDiscarded": "Endringer av sett-status forkastet",
     "backgroundWarning": {
       "bannerBlocked": "Nedlastinger stopper når du forlater appen",
       "bannerDegraded": "Bakgrunnsnedlastinger kan være begrenset",
@@ -2090,6 +2233,7 @@
     "errors": {
       "receiverUnreachable": "Kunne ikke nå ${name}.",
       "pairingRefused": "${name} tillot ikke casting.",
+      "incompatible": "${name} har en annen versjon av Plezy. Oppdater Plezy på begge enhetene for å caste.",
       "serverUnreachable": "${name} kunne ikke nå serveren.",
       "playbackFailed": "${name} kunne ikke spille av dette.",
       "ended": "Avspillingen på ${name} ble avsluttet."
@@ -2185,9 +2329,15 @@
     "newestFirst": "Nyeste først",
     "keep": "Behold",
     "allEpisodes": "Alle episoder",
-    "latestEpisodes": "${count} nyeste episoder",
+    "latestEpisodes": {
+      "one": "${n} nyeste episode",
+      "other": "${n} nyeste episoder"
+    },
     "latestEpisode": "Nyeste episode",
-    "episodesAddedPastDays": "Episoder lagt til de siste ${count} dagene",
+    "episodesAddedPastDays": {
+      "one": "Episoder lagt til den siste ${n} dagen",
+      "other": "Episoder lagt til de siste ${n} dagene"
+    },
     "deleteAfterPlaying": "Slett episoder etter avspilling",
     "never": "Aldri",
     "afterADay": "Etter en dag",
@@ -2237,7 +2387,8 @@
   "serverTasks": {
     "title": "Serveroppgaver",
     "failedToLoad": "Kunne ikke laste oppgaver",
-    "noTasks": "Ingen oppgaver kjører"
+    "noTasks": "Ingen oppgaver kjører",
+    "cancelFailed": "Kunne ikke avbryte oppgaven"
   },
   "trakt": {
     "title": "Trakt",
@@ -2343,8 +2494,12 @@
       "title": "Biblioteksfilter",
       "subtitleAllSyncing": "Synkroniserer alle biblioteker",
       "subtitleNoneSyncing": "Ingenting synkroniseres",
-      "subtitleBlocked": "${count} blokkert",
-      "subtitleAllowed": "${count} tillatt",
+      "subtitleBlocked": {
+        "other": "${n} blokkert"
+      },
+      "subtitleAllowed": {
+        "other": "${n} tillatt"
+      },
       "mode": "Filtermodus",
       "modeBlacklist": "Blokkeringsliste",
       "modeWhitelist": "Tillatelsesliste",
@@ -2394,6 +2549,7 @@
     "responseNotJson": "Serversvaret var ikke gyldig JSON",
     "responseMissingIdentity": "Svaret mangler en ID eller et servernavn – er dette en ${product}-server?",
     "probeFailed": "Kunne ikke nå serveren: ${error}",
+    "serverTooOld": "${product} ${version} er for gammel. Plezy krever ${product} ${minimum} eller nyere.",
     "enterAtLeastOneUrl": "Angi minst én URL til en ${product}-server",
     "noReachableServer": "Ingen ${product}-server svarte. Sjekk adressen og porten, og at serveren kjører.",
     "alreadyAdded": "Lagt til",
@@ -2426,6 +2582,7 @@
   "player": {
     "nowPlaying": "Spilles nå",
     "buffering": "Bufrer…",
+    "connectionLost": "Mistet tilkoblingen til serveren. Prøver igjen…",
     "position": "${position} / ${duration}",
     "timeline": "Avspillingsposisjon",
     "play": "Spill av",
@@ -2687,10 +2844,13 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": ", "
+    "listSeparator": ", ",
+    "labelValue": "${label}: ${value}"
   },
   "session": {
     "episode": "S${season}E${episode}",
+    "season": "S${season}",
+    "episodeOnly": "E${episode}",
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {

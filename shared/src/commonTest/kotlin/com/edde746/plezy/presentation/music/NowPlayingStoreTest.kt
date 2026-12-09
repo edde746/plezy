@@ -3,10 +3,11 @@ package com.edde746.plezy.presentation.music
 import com.edde746.plezy.backend.PlaybackException
 import com.edde746.plezy.model.LyricLine
 import com.edde746.plezy.model.Lyrics
+import com.edde746.plezy.music.MusicPendingPlay
 import com.edde746.plezy.music.MusicPlayContext
 import com.edde746.plezy.music.MusicPlayContextKind
+import com.edde746.plezy.music.MusicPlaybackStatus
 import com.edde746.plezy.music.MusicRepeatMode
-import com.edde746.plezy.music.engine.AudioPlayerInitializationException
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -114,14 +115,22 @@ class NowPlayingStoreTest {
     }
 
     @Test
-    fun aFailedAudioCoreIsNamedNotPrintedAsAnExceptionClass() = test { h, _ ->
+    fun aFailureShowsOnceWhateverNowPlayingStoresAreOpen() = test { h, _ ->
+        // The Mac's playback bar keeps a store of its own beside the Now Playing route's.
+        val bar = h.screens.nowPlaying()
         h.playback.playing(first)
-        h.playback.errors.emit(AudioPlayerInitializationException("mpv_create failed"))
         h.playback.errors.emit(PlaybackException("No audio URL"))
-        assertEquals(
-            listOf(MusicMessage(T.messages.playbackFailed, error = true), MusicMessage(T.messages.errorLoading("No audio URL"), error = true)),
-            h.messages,
-        )
+        assertEquals(listOf(MusicMessage(T.messages.errorLoading("No audio URL"), error = true)), h.messages)
+        bar.close()
+    }
+
+    @Test
+    fun aSessionParkedByAFailureSaysTheTrackFailedInTheArtistsPlace() = test { h, store ->
+        h.playback.playing(first)
+        h.playback.state.value = h.playback.state.value.copy(status = MusicPlaybackStatus.ERROR)
+        assertEquals("First Track", store.state.value.track?.title)
+        assertEquals(T.music.trackFailed, store.state.value.track?.artist)
+        assertFalse(store.state.value.track?.artistLinked == true)
     }
 
     @Test
@@ -135,6 +144,21 @@ class NowPlayingStoreTest {
 
         h.navigator.back()
         assertEquals(listOf<Route>(Route.Home), h.navigator.backStack.value)
+    }
+
+    @Test
+    fun aPendingPlayKeepsNowPlayingOpenLoadingUntilItEndsWithoutMusic() = runTest(UnconfinedTestDispatcher()) {
+        val h = MusicHarness(backgroundScope)
+        val intent = h.playback.beginPlayIntent(MusicPendingPlay("Test Artist"))
+        h.navigator.navigate(Route.NowPlaying)
+        val store = h.screens.nowPlaying()
+        assertEquals("Test Artist", store.state.value.track?.title)
+        assertTrue(store.state.value.loading)
+        assertEquals(Route.NowPlaying, h.navigator.current)
+
+        h.playback.endPlayIntent(intent)
+        assertEquals(listOf<Route>(Route.Home), h.navigator.backStack.value)
+        store.close()
     }
 
     @Test
@@ -153,7 +177,7 @@ class NowPlayingStoreTest {
     @Test
     fun theSleepTimerOffersTheVideoSetWithTheConfiguredMinutesAndMarksOnlyTheArmedOne() = test { h, store ->
         h.playback.playing(first)
-        val minutes = listOf(5, 10, 15, 30, 45, 60, 90, 120).map { T.music.sleepTimerMinutes(it.toString()) }
+        val minutes = listOf(5, 10, 15, 30, 45, 60, 90, 120).map { T.music.sleepTimerMinutes(it) }
         assertEquals(listOf(T.common.off, T.music.sleepTimerEndOfTrack) + minutes, store.state.value.sleepTimer.map { it.label })
         assertEquals(listOf(true) + List(9) { false }, store.state.value.sleepTimer.map { it.selected })
 

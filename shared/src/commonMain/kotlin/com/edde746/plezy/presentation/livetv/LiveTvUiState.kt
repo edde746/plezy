@@ -60,8 +60,11 @@ data class LiveTvFavoritesEmptyUi(val title: String, val hint: String, val actio
 
 enum class LiveTvAction { SEARCH, FAVORITES_FILTER, REORDER_FAVORITES, PROCESS_RULES, REFRESH }
 
-/** An app bar button: its [label] is the tooltip; [active] fills the favourites star while the filter is on. */
-data class LiveTvActionUi(val action: LiveTvAction, val label: String, val active: Boolean = false)
+/**
+ * An app bar button: its [label] is the tooltip; [active] fills the favourites star while the filter is on; [busy]
+ * while its request runs (a spinner in its icon's place, presses ignored).
+ */
+data class LiveTvActionUi(val action: LiveTvAction, val label: String, val active: Boolean = false, val busy: Boolean = false)
 
 enum class LiveTvFocusTarget {
     /** The selected tab's content (or the favourites empty state's button). */

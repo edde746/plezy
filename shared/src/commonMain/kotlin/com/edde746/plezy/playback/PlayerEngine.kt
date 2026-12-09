@@ -505,6 +505,12 @@ data class EngineState(
      * what was read, even in a file it can't seek in. Null when no stretch holds the position.
      */
     val cacheStartSeconds: Double? = null,
+    /**
+     * How many bytes the engine has read of the file since it opened it (mpv's `demuxer-cache-state` `raw-input-bytes`).
+     * Unlike [cacheEndSeconds] it also grows while a seek reads without yielding packets, as one in a Matroska file
+     * without an index does when it reads up to the target to build one. Null until the engine reports it.
+     */
+    val inputBytes: Long? = null,
     val tracks: List<Track> = emptyList(),
     /**
      * The current file has shown its first frame: from mpv's first `playback-restart` after the file started (paused or

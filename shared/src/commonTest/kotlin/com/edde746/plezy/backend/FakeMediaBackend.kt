@@ -25,8 +25,10 @@ import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.model.PlaybackExtras
 import com.edde746.plezy.model.ServerCapabilities
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.plex.withPlexToken
 import kotlin.time.Duration
+import kotlin.time.Instant
 
 /**
  * A scriptable [MediaBackend] for tests. The members tests script are `var` handlers ([libraries], [continueWatching],
@@ -46,7 +48,8 @@ open class FakeMediaBackend(
     override val cacheServerId: String get() = scopeId ?: serverId.value
     override var authenticationSessionId: Any = Any()
     override var isOfflineMode: Boolean = false
-    override var watchedThreshold: Double = 0.9
+    /** What [watchedRule] answers for every item (not recorded in [calls]). */
+    var rule: WatchedRule = WatchedRule.Plex()
     override var marksWatchedOnPlaybackStopped: Boolean = false
     override var streamHeaders: Map<String, String> = emptyMap()
     override var liveTv: LiveTvSupport = FakeLiveTv()
@@ -79,6 +82,7 @@ open class FakeMediaBackend(
     var byExternalIds: suspend (ExternalIds, MediaKind, List<String>, Int?, String?, ExternalSeasonRef?) -> List<MediaItem>? =
         { _, _, _, _, _, _ -> throw NotScripted("findByExternalIds") }
     var markWatchedHandler: suspend (MediaItem) -> Unit = { throw NotScripted("markWatched") }
+    var writePlayStateHandler: suspend (MediaItem, Duration, Boolean, Instant) -> Unit = { _, _, _, _ -> throw NotScripted("writePlayState") }
     var markUnwatchedHandler: suspend (MediaItem) -> Unit = { throw NotScripted("markUnwatched") }
     var favoriteHandler: suspend (MediaItem, Boolean) -> Unit = { _, _ -> throw NotScripted("setFavorite") }
     var removeFromContinueWatchingHandler: suspend (MediaItem) -> Unit = { throw NotScripted("removeFromContinueWatching") }
@@ -160,6 +164,11 @@ open class FakeMediaBackend(
     ): List<MediaItem>? = record("findByExternalIds") { byExternalIds(ids, kind, titles, year, plexGuid, season) }
 
     override suspend fun markWatched(item: MediaItem) = record("markWatched:${item.id}") { markWatchedHandler(item) }
+
+    override suspend fun watchedRule(itemId: String): WatchedRule = rule
+
+    override suspend fun writePlayState(item: MediaItem, position: Duration, played: Boolean, lastPlayedAt: Instant) =
+        record("writePlayState:${item.id}") { writePlayStateHandler(item, position, played, lastPlayedAt) }
 
     override suspend fun markUnwatched(item: MediaItem) = record("markUnwatched:${item.id}") { markUnwatchedHandler(item) }
 
@@ -247,5 +256,7 @@ open class FakeMediaBackend(
     override suspend fun resolveDownload(item: MediaItem, mediaIndex: Int, mediaSourceId: String?): DownloadResolution = throw NotScripted("resolveDownload")
     override suspend fun stampLibrary(item: MediaItem): MediaItem = throw NotScripted("stampLibrary")
     override fun resolveDownloadArtwork(item: MediaItem): List<DownloadArtworkSpec> = throw NotScripted("resolveDownloadArtwork")
+    override suspend fun resolveDownloadScrubPreviews(item: MediaItem, mediaIndex: Int, mediaSourceId: String?): List<DownloadScrubPreview?> =
+        throw NotScripted("resolveDownloadScrubPreviews")
     override suspend fun getFileInfo(item: MediaItem): MediaFileInfo? = throw NotScripted("getFileInfo")
 }

@@ -7,6 +7,7 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaLibrary
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.buildGlobalKey
+import com.edde746.plezy.model.mergeFetchedMediaItem
 import com.edde746.plezy.model.parseGlobalKey
 import com.edde746.plezy.model.sortMediaHubsByLibraryOrder
 import com.edde746.plezy.servers.childScope
@@ -22,6 +23,8 @@ import com.edde746.plezy.servers.OnDeckAggregationResult
 import com.edde746.plezy.servers.HubAggregationResult
 import com.edde746.plezy.servers.OnlineServers
 import com.edde746.plezy.servers.RefreshPacer
+import com.edde746.plezy.servers.RemovalEvent
+import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.servers.WatchStateNotifier
@@ -43,6 +46,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
@@ -75,6 +80,8 @@ enum class DiscoverRefreshOutcome {
  * [hasMoreContinueWatching] when the server had more) and the servers' recommendation hubs.
  *
  * @param error the failure of a first load; content that loaded once is never replaced by an error.
+ * @param failedServerIds the servers whose rows the last full pass couldn't load while it showed the others' (one server
+ *   failing among several): Home shows without them until a pass, or a merge of a server coming online, loads them.
  */
 data class DiscoverState(
     val onDeck: List<MediaItem> = emptyList(),
@@ -83,6 +90,7 @@ data class DiscoverState(
     val onDeckLoad: DiscoverLoad = DiscoverLoad.INITIAL,
     val hubsLoad: DiscoverLoad = DiscoverLoad.INITIAL,
     val error: String? = null,
+    val failedServerIds: Set<ServerId> = emptySet(),
 ) {
     /** Until the first Continue Watching answer (or error) of a pass lands. */
     val isLoading: Boolean get() = onDeckLoad == DiscoverLoad.INITIAL || onDeckLoad == DiscoverLoad.LOADING
@@ -97,14 +105,17 @@ data class DiscoverPacing(
 )
 
 /**
- * Home's data across the online servers, and when it refreshes: a durable watch event refreshes only Continue Watching
- * (one on-deck call, no hub refetch); progress moves the row to the front at its new offset, where the next fetch puts
- * the item played last, so Home shows it there before the fetch lands; a deletion drops the item from every list in
- * place; a hidden-library change reloads everything once; a library-order change re-sorts the hubs without a refetch;
- * a server coming online mid-session is fetched alone and merged; hubs older than [STALE_AFTER] reload on
- * [refreshIfStale]; a server push reloads paced by [DiscoverPacing], held while [isRefreshBlocked] (video playing).
+ * Home's data across the online servers, and when it refreshes: a durable watch event refreshes Continue Watching (one
+ * on-deck call, no hub refetch), and a watched or unwatched mark fetches again the hub cards it reaches (the item, a
+ * season or show above it whose unwatched count it changed); progress moves the row to the front at its new offset,
+ * where the next fetch puts the item played last, so Home shows it there before the fetch lands; a deletion drops the
+ * item from every list in place; a hidden-library change reloads everything once; a library-order change re-sorts the
+ * hubs without a refetch; a server coming online mid-session is fetched alone and merged; hubs older than
+ * [STALE_AFTER] reload on [refreshIfStale]; a server push reloads paced by [DiscoverPacing], held while
+ * [isRefreshBlocked] (video playing).
  * Continue Watching keeps the order it shows until Home shows again ([onShown]): rows a later answer brings come after
- * it ([keepingOrder]), so no card swaps places under the user.
+ * it ([keepingOrder]), and a merged row keeps showing the copy it shows, so no card swaps places or turns into another
+ * copy under the user.
  *
  * Nothing is fetched while [isProfileBinding]: the servers may still answer as the previous profile. One store per
  * active profile ([profileId]); main thread only; [close] it when the profile goes.
@@ -113,6 +124,8 @@ data class DiscoverPacing(
  * @param onlineServerChanges the visible online servers after each change.
  * @param useGlobalHubs the `use_global_hubs` setting, read at each pass.
  * @param watchState the watch-state overlay, told which rows a committed pass re-observed.
+ * @param awaitPlaybackReports waits for the last reports of the playbacks that ended: Continue Watching is fetched
+ *   after them, so the player closing shows what the server took of its playback (a scrobbled episode's successor).
  */
 class DiscoverStore(
     private val servers: OnlineServers,
@@ -131,6 +144,9 @@ class DiscoverStore(
     private val watchState: WatchStateStore? = null,
     private val timeSource: TimeSource = TimeSource.Monotonic,
     pacing: DiscoverPacing = DiscoverPacing(),
+    /** The removals the user makes ([RemovalNotifier]). */
+    removals: Flow<RemovalEvent> = emptyFlow(),
+    private val awaitPlaybackReports: suspend () -> Unit = {},
 ) {
     private val scope = parentScope.childScope()
     private val mutableState = MutableStateFlow(DiscoverState())
@@ -152,6 +168,7 @@ class DiscoverStore(
     private var onDeckLoad = DiscoverLoad.INITIAL
     private var hubsLoad = DiscoverLoad.INITIAL
     private var error: String? = null
+    private var failedServerIds: Set<ServerId> = emptySet()
     private var contentRevision = 0
     private var commitRevision = 0
     private var lastOutcome = DiscoverRefreshOutcome.CANCELLED
@@ -164,6 +181,9 @@ class DiscoverStore(
     private var hubsLoadedAt: TimeMark? = null
     // The next Continue Watching commit takes the fetch's order: the row is empty or Home shows anew ([onShown]).
     private var reorder = true
+
+    /** The removals under way whose rows left ([onRemoval]). */
+    private val removing = mutableSetOf<RemovalEvent>()
 
     private val fullyLoadedServerIds: Set<ServerId> get() = loadedOnDeckServerIds intersect loadedHubServerIds
 
@@ -190,6 +210,11 @@ class DiscoverStore(
                 .collect(::onWatchStateChanged)
         }
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            watchStates.events
+                .filter { it.changeType == WatchStateChangeType.WATCHED || it.changeType == WatchStateChangeType.UNWATCHED }
+                .collect(::refreshHubItems)
+        }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             deletions.events
                 .affecting(globalKeys = { hierarchicalEventGlobalKeys(visibleItems()) }, itemIds = { hierarchicalEventIds(visibleItems()) })
                 .collect(::onDeletion)
@@ -197,6 +222,7 @@ class DiscoverStore(
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             libraryContent.events.collect { if (it.hasChanges && !closed) pacer.schedule() }
         }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { removals.collect(::onRemoval) }
     }
 
     /**
@@ -341,6 +367,7 @@ class DiscoverStore(
     }
 
     private suspend fun loadOnce() {
+        awaitPlaybackReports()
         var outcome = DiscoverRefreshOutcome.CANCELLED
         var cleared = false
         var shelfToken: List<MediaItem>? = null
@@ -361,6 +388,9 @@ class DiscoverStore(
         var expectedCommit = commitRevision
         var onDeckFetched = false
         var hubsFetched = false
+        var onDeckFailedEverywhere = false
+        // The servers whose rows this pass's commits leave out: they failed while the rows went in without them.
+        val missing = mutableSetOf<ServerId>()
 
         fun settle() {
             outcome = outcomeOf(succeeded, failed, cancelled, isProfileBinding())
@@ -372,6 +402,7 @@ class DiscoverStore(
             outcome = if (isProfileBinding()) DiscoverRefreshOutcome.CANCELLED else DiscoverRefreshOutcome.FAILED
             if (previousOnDeck.isEmpty() && previousHubs.isEmpty()) {
                 error = errorText
+                failedServerIds = emptySet()
                 onDeckLoad = DiscoverLoad.ERROR
                 hubsLoad = DiscoverLoad.ERROR
                 publish()
@@ -410,6 +441,10 @@ class DiscoverStore(
             if (servers.visibleOnlineClients.isEmpty()) {
                 // No server signed in or reachable yet is a normal state, not a failure worth a stack trace.
                 Log.i(TAG) { "Home has no servers to load" }
+                // Without a profile (the launch before the stored one binds, a sign-in before its profile exists) no
+                // server can answer yet: Home stays loading until the profile's own store takes over. A profile whose
+                // servers are all unreachable shows the error with Retry.
+                if (profileId == null && previousOnDeck.isEmpty() && previousHubs.isEmpty()) return
                 fail(T.errors.unableToLoad(T.discover.title))
                 return
             }
@@ -448,8 +483,13 @@ class DiscoverStore(
             } else if (fetchedOnDeck.succeededServerIds.isEmpty() && (fetchedOnDeck.cancelledServerIds.isNotEmpty() || isProfileBinding())) {
                 // Disrupted with nothing to show yet: stay loading rather than flash the empty state.
                 Log.d(TAG) { "Continue Watching disrupted with nothing shown; still loading" }
+            } else if (fetchedOnDeck.succeededServerIds.isEmpty() && fetchedOnDeck.failedServerIds.isNotEmpty()) {
+                // Failed everywhere with nothing shown: the hubs decide between the error (they failed too) and content.
+                Log.d(TAG) { "Continue Watching failed on every server with nothing shown; waiting for the hubs" }
+                onDeckFailedEverywhere = true
             } else {
                 commitOnDeck(fetchedOnDeck.items, fetchedOnDeck.copies)
+                missing += fetchedOnDeck.failedServerIds
                 expectedCommit++
                 onDeckLoad = DiscoverLoad.LOADED
                 loadedOnDeckServerIds = fetchedOnDeck.authoritative()
@@ -479,10 +519,28 @@ class DiscoverStore(
                 settle()
                 return
             }
+            if (onDeckFailedEverywhere && fetchedHubs.succeededServerIds.isEmpty() && fetchedHubs.failedServerIds.isNotEmpty()) {
+                // Every server tried failed and none answered: the error with Retry, not an empty Home.
+                fail(T.errors.unableToLoad(T.discover.title))
+                return
+            }
+            if (onDeckFailedEverywhere) {
+                // Continue Watching failed everywhere while the hubs came in: an empty row beside them.
+                commitOnDeck(emptyList(), emptyMap())
+                missing += fetchedOnDeck.failedServerIds
+                expectedCommit++
+                onDeckLoad = DiscoverLoad.LOADED
+                loadedOnDeckServerIds = fetchedOnDeck.authoritative()
+                shelfToken = onDeck
+                publish()
+            }
 
             val sorted = withoutPlaybackHubs(fetchedHubs.hubs).toMutableList()
             sortMediaHubsByLibraryOrder(sorted, libraries.value)
             replaceHubs(sorted)
+            missing += fetchedHubs.failedServerIds
+            // Said with the rows that leave those servers out, so the notice never comes in under rows already drawn.
+            failedServerIds = missing
             expectedCommit++
             hubsLoad = DiscoverLoad.LOADED
             loadedHubServerIds = fetchedHubs.authoritative()
@@ -507,10 +565,10 @@ class DiscoverStore(
     }
 
     /**
-     * Fetches Continue Watching and hubs from [serverIds] alone (servers that came online after the last full pass) and
-     * merges them in: Continue Watching keeps the order it shows, the new server's rows after them ([keepingOrder]),
-     * until the next fetch orders the row anew. A failure keeps what shows and leaves those servers unloaded, so their
-     * next emission retries.
+     * Fetches Continue Watching and hubs from [serverIds] alone (servers that came online after the last full pass, or
+     * that failed in it) and merges them in: Continue Watching keeps the order it shows, the new server's rows after them
+     * ([keepingOrder]), until the next fetch orders the row anew. A failure keeps what shows and leaves those servers
+     * unloaded, so their next emission retries; a server it loads whole leaves [DiscoverState.failedServerIds].
      */
     private suspend fun loadDeltaOnce(serverIds: Set<ServerId>) {
         contentRevision++
@@ -559,6 +617,7 @@ class DiscoverStore(
                 replaceHubs(merged)
                 loadedHubServerIds = loadedHubServerIds + freshHubs.succeededServerIds - freshHubs.failedServerIds - freshHubs.cancelledServerIds
             }
+            failedServerIds = failedServerIds - fullyLoadedServerIds
             val rows = freshOnDeck?.observedItems.orEmpty() + freshHubs?.observedItems.orEmpty()
             val answeredServers = freshOnDeck?.succeededServerIds.orEmpty() + freshHubs?.succeededServerIds.orEmpty()
             recordObservations(observation, rows, answeredServers)
@@ -573,6 +632,7 @@ class DiscoverStore(
     }
 
     private suspend fun refreshContinueWatchingOnce() {
+        awaitPlaybackReports()
         try {
             if (isProfileBinding() || servers.visibleOnlineClients.isEmpty()) return
             val revision = contentRevision
@@ -649,12 +709,47 @@ class DiscoverStore(
         refreshContinueWatching()
     }
 
+    /**
+     * Fetches again the hub cards [event] reaches on its server (the item, or a season or show above it, whose unwatched
+     * count the mark changed) and swaps them in where they still show; the hubs themselves aren't fetched again. A card
+     * that fails to fetch keeps showing.
+     */
+    private suspend fun refreshHubItems(event: WatchStateEvent) {
+        val server = event.serverId.value
+        val stale = hubs.flatMap { it.items }.filter { it.serverId == server && event.affectsItem(it.id) }.distinctBy { it.globalKey }
+        if (stale.isEmpty()) return
+        val client = servers.client(event.serverId) ?: return
+        val observation = beginObservation()
+        val fresh = HashMap<String, MediaItem>()
+        for (item in stale) {
+            val fetched = try {
+                client.fetchItem(item.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, e) { "Refreshing ${item.globalKey} failed" }
+                null
+            } ?: continue
+            fresh[item.globalKey] = mergeFetchedMediaItem(fetched, event.serverId, item)
+        }
+        if (closed || fresh.isEmpty()) return
+        recordObservations(observation, fresh.values.map { ObservedRow(it, client.cacheServerId) }, setOf(event.serverId))
+        replaceHubs(hubs.map { hub -> if (hub.items.none { it.globalKey in fresh }) hub else hub.copy(items = hub.items.map { fresh[it.globalKey] ?: it }) })
+        publish()
+    }
+
     private fun onDeletion(event: DeletionEvent) {
         // Home lists the servers' items: a deleted download leaves them in place.
         if (event.isDownloadOnly) return
-        // Scoped to the emitting server: Plex rating keys collide across servers.
+        dropDeleted(event.serverId, event.itemId)
+        if (event.origin == DeletionOrigin.LOCAL) refreshContinueWatching()
+    }
+
+    /** Drops [itemId] of [serverId] and what it held (a show's episodes) from every row; true when one showed it. */
+    private fun dropDeleted(serverId: ServerId, itemId: String): Boolean {
+        // Scoped to the server: Plex rating keys collide across servers.
         val affected = { item: MediaItem ->
-            item.serverId == event.serverId.value && (item.id == event.itemId || item.parentId == event.itemId || item.grandparentId == event.itemId)
+            item.serverId == serverId.value && (item.id == itemId || item.parentId == itemId || item.grandparentId == itemId)
         }
         keepCopies { !affected(it) }
         val remaining = onDeck.filterNot(affected)
@@ -668,16 +763,38 @@ class DiscoverStore(
             changed = true
         }
         if (changed) publish()
-        if (event.origin == DeletionOrigin.LOCAL) refreshContinueWatching()
+        return changed
     }
 
-    private fun evictFromOnDeck(matches: (MediaItem) -> Boolean) {
+    /**
+     * A removal under way leaves its rows at once, as its success will; a refused one has what showed it fetched again.
+     */
+    private fun onRemoval(event: RemovalEvent) {
+        if (closed) return
+        if (event.refused) {
+            if (!removing.remove(event.copy(refused = false))) return
+            // The servers' order, as before the row left: it comes back where it was.
+            reorder = true
+            if (event.from == RemovedFrom.ContinueWatching) refreshContinueWatching() else load()
+            return
+        }
+        val dropped = when (event.from) {
+            RemovedFrom.ContinueWatching -> evictFromOnDeck { it.serverId == event.serverId.value && it.id == event.itemId }
+            RemovedFrom.Server -> dropDeleted(event.serverId, event.itemId)
+            is RemovedFrom.Collection -> false
+        }
+        if (dropped) removing += event
+    }
+
+    /** True when a row left. */
+    private fun evictFromOnDeck(matches: (MediaItem) -> Boolean): Boolean {
         keepCopies { !matches(it) }
         val remaining = onDeck.filterNot(matches)
-        if (remaining.size == onDeck.size) return
+        if (remaining.size == onDeck.size) return false
         replaceOnDeck(remaining, hasMore)
         publish()
         syncShelf(onDeck)
+        return true
     }
 
     /**
@@ -710,10 +827,16 @@ class DiscoverStore(
     /**
      * [rows] (with the copies each [groups] under it) as Continue Watching shows: in the fetch's order when it may order
      * the row anew ([reorder]), else in the order shown now, a row holding a shown row or one of its copies in that row's
-     * place and the rest after them in their own order.
+     * place and the rest after them in their own order, each merged row showing the copy it shows now while it still
+     * holds it.
      */
     private fun commitOnDeck(rows: List<MediaItem>, groups: Map<String, List<MediaItem>>) {
-        applyOnDeck(if (reorder) rows else keepingOrder(rows, groups), groups)
+        if (reorder) {
+            applyOnDeck(rows, groups)
+        } else {
+            val (kept, keptGroups) = keepingShownCopies(rows, groups)
+            applyOnDeck(keepingOrder(kept, keptGroups), keptGroups)
+        }
         reorder = false
     }
 
@@ -721,6 +844,24 @@ class DiscoverStore(
         val place = HashMap<String, Int>()
         onDeck.forEachIndexed { index, row -> (copies[row.globalKey] ?: listOf(row)).forEach { place.getOrPut(it.globalKey) { index } } }
         return rows.sortedBy { row -> (groups[row.globalKey] ?: listOf(row)).minOf { place[it.globalKey] ?: Int.MAX_VALUE } }
+    }
+
+    /**
+     * [rows] with each merged row showing the copy shown now when its group still holds it (a fetch may pick another:
+     * the newest, which a mark elsewhere changes), and [groups] keyed by the copy each row shows.
+     */
+    private fun keepingShownCopies(rows: List<MediaItem>, groups: Map<String, List<MediaItem>>): Pair<List<MediaItem>, Map<String, List<MediaItem>>> {
+        val shown = onDeck.mapTo(HashSet()) { it.globalKey }
+        val keptGroups = HashMap(groups)
+        val kept = rows.map { row ->
+            val group = groups[row.globalKey]
+            val member = group?.firstOrNull { it.globalKey in shown }
+            if (group == null || member == null || member.globalKey == row.globalKey) return@map row
+            keptGroups.remove(row.globalKey)
+            keptGroups[member.globalKey] = group
+            member
+        }
+        return kept to keptGroups
     }
 
     /** This item played up to [offset] just now. */
@@ -769,7 +910,7 @@ class DiscoverStore(
 
     private fun publish() {
         if (closed) return
-        mutableState.value = DiscoverState(onDeck, hasMore, hubs, onDeckLoad, hubsLoad, error)
+        mutableState.value = DiscoverState(onDeck, hasMore, hubs, onDeckLoad, hubsLoad, error, failedServerIds)
     }
 
     private fun syncShelf(items: List<MediaItem>) {

@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.app.AppSession
@@ -34,6 +35,7 @@ import com.edde746.plezy.presentation.navigation.AuthErrorBannerUi
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.presentation.probeName
 import com.edde746.plezy.strings.T
+import com.edde746.plezy.ui.components.BusyOverlay
 import com.edde746.plezy.ui.components.ButtonStyle
 import com.edde746.plezy.ui.components.ConfirmDialog
 import com.edde746.plezy.ui.components.ItemMenuEntry
@@ -43,6 +45,7 @@ import com.edde746.plezy.ui.components.PlezySurface
 import com.edde746.plezy.ui.components.SectionedItemMenu
 import com.edde746.plezy.ui.components.TimedToast
 import com.edde746.plezy.ui.icons.PlezyIcons
+import com.edde746.plezy.ui.navigation.OfflineMark
 import com.edde746.plezy.ui.navigation.icon
 import com.edde746.plezy.ui.onboarding.ProfileAvatar
 import com.edde746.plezy.ui.probe.layoutProbe
@@ -52,14 +55,15 @@ import com.edde746.plezy.ui.theme.LocalPlezyDimens
 
 /**
  * The running profile's avatar at the foot of the rail and the TV column ([expanded]: its name beside it, the open TV
- * column), with an offline mark on its corner while the device is offline. It opens the profile menu ([ProfileMenu]),
- * which holds the rail's Settings: [selected] (Settings shows, beside the rail) draws the rail's selected tone round it
- * and a ring in the text colour, as the tone alone shows only as a thin edge round the avatar.
+ * column), with the offline mark on its corner while the device is offline ([OfflineMark]). It opens the profile menu
+ * ([ProfileMenu]), which holds the rail's Settings: [selected] (Settings shows, beside the rail) draws the rail's
+ * selected tone round it and a ring in the text colour, as the tone alone shows only as a thin edge round the avatar.
  * Phones have the menu on their bar's profile item instead. Harness names: `nav.profile`, `nav.offline`.
  */
 @Composable
-internal fun ProfileButton(app: AppSession, offline: Boolean, expanded: Boolean, selected: Boolean) {
+internal fun ProfileButton(app: AppSession, expanded: Boolean, selected: Boolean) {
     val state by app.userMenu.state.collectAsState()
+    val offline = app.shell.state.collectAsState().value.offline
     var open by remember { mutableStateOf(false) }
     val active = state.active
     Box {
@@ -72,7 +76,10 @@ internal fun ProfileButton(app: AppSession, offline: Boolean, expanded: Boolean,
             modifier = Modifier
                 .layoutProbe("nav.profile")
                 .then(if (selected) Modifier.border(2.dp, PlezyColors.Text, CircleShape) else Modifier)
-                .semantics { contentDescription = T.screens.switchProfile },
+                .semantics {
+                    contentDescription = T.screens.switchProfile
+                    if (offline) stateDescription = T.downloads.syncRuleOffline
+                },
         ) {
             Row(
                 Modifier.padding(AvatarInset).then(if (expanded) Modifier.padding(end = 12.dp) else Modifier),
@@ -89,29 +96,19 @@ internal fun ProfileButton(app: AppSession, offline: Boolean, expanded: Boolean,
                 }
             }
         }
-        if (offline) {
-            // Over the avatar's lower trailing corner, outside the button's circle (which would cut it).
-            Surface(
-                Modifier
-                    .padding(start = AvatarInset + AvatarSize - MarkSize + MarkOverhang, top = AvatarInset + AvatarSize - MarkSize + MarkOverhang)
-                    .size(MarkSize)
-                    .layoutProbe("nav.offline"),
-                shape = CircleShape,
-                color = PlezyColors.Background,
-            ) {
-                Box(contentAlignment = Alignment.Center) { Icon(PlezyIcons.CloudOff, contentDescription = null, Modifier.size(14.dp), tint = PlezyColors.TextMuted) }
-            }
-        }
+        // Over the avatar's lower trailing corner, outside the button's circle (which would cut it).
+        if (offline) OfflineMark(MarkSize, Modifier.padding(start = AvatarInset + AvatarSize - MarkSize + MarkOverhang, top = AvatarInset + AvatarSize - MarkSize + MarkOverhang))
         ProfileMenu(app, open, onDismiss = { open = false })
     }
 }
 
 /**
- * The profile menu, opened at the element it is placed beside (in a Box around both), one list: the destinations a
- * phone's bar leaves to it ([held] but Settings, which [onSelect] shows), Settings, the other profiles to switch to (a
- * PIN asked where one guards it) with Manage profiles, and Log out (asked first, [UserMenuNotices]). Shown by the
- * rail's avatar ([ProfileButton]) and a phone bar's profile item. Harness names: `nav.profile.menu.<entry>`
- * (`destination.<name>`, `profile.<id>`, `manage_profiles`, `settings`, `logout`).
+ * The profile menu, opened at the element it is placed beside (in a Box around both): while the device is offline,
+ * Reconnect first under an Offline header (Reconnecting while it runs), then one list: the destinations a phone's bar
+ * leaves to it ([held] but Settings, which [onSelect] shows), Settings, the other profiles to switch to (a PIN asked
+ * where one guards it) with Manage profiles, and Log out (asked first, [UserMenuNotices]). Shown by the rail's avatar
+ * ([ProfileButton]) and a phone bar's profile item. Harness names: `nav.profile.menu.<entry>` (`offline.reconnect`,
+ * `destination.<name>`, `profile.<id>`, `manage_profiles`, `settings`, `logout`).
  */
 @Composable
 internal fun ProfileMenu(
@@ -122,6 +119,8 @@ internal fun ProfileMenu(
     onSelect: (TopLevelDestination) -> Unit = {},
 ) {
     val state by app.userMenu.state.collectAsState()
+    val offline = app.shell.state.collectAsState().value.offline
+    val reconnecting = app.reconnect.state.collectAsState().value.reconnecting
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val destinations = held.filter { it != TopLevelDestination.SETTINGS }.map { destination ->
         ItemMenuEntry(destination.label, probe = "destination.${destination.probeName}", icon = destination.icon()) { onSelect(destination) }
@@ -147,14 +146,25 @@ internal fun ProfileMenu(
     }
     // One list without dividers in the store's order (Settings, the profiles, Manage profiles, Log out): the menu is short.
     val entries = destinations + state.leadingActions.map(::action) + profiles + state.trailingActions.map(::action)
-    SectionedItemMenu(open, onDismiss, listOf(ItemMenuSection(null, entries)), "nav.profile.menu", title = state.active?.name, contentTitle = state.active != null)
+    val reconnect = ItemMenuEntry(
+        if (reconnecting) T.watchTogether.reconnecting else T.common.reconnect,
+        probe = "offline.reconnect",
+        icon = PlezyIcons.Refresh,
+        onClick = app.reconnect::reconnect,
+    )
+    val sections = listOfNotNull(ItemMenuSection(T.downloads.syncRuleOffline, listOf(reconnect)).takeIf { offline }, ItemMenuSection(null, entries))
+    SectionedItemMenu(open, onDismiss, sections, "nav.profile.menu", title = state.active?.name, contentTitle = state.active != null)
     UserMenuNotices(app)
 }
 
-/** The profile menu's notices: Log out's confirmation and its message. */
+/**
+ * The profile menu's notices: "Switching profile…" over the app while a switch runs, wherever it started, then Log out's
+ * confirmation and its message. Harness name `nav.profile.switching`.
+ */
 @Composable
 private fun UserMenuNotices(app: AppSession) {
     val state by app.userMenu.state.collectAsState()
+    if (state.switching) BusyOverlay(T.profiles.switchingProfile, null, "nav.profile.switching")
     state.confirm?.let { confirm ->
         ConfirmDialog(
             confirm.title,
@@ -179,11 +189,10 @@ private val AvatarInset = 4.dp
 private val MarkOverhang = 4.dp
 
 /**
- * A line across the top of the screen while something needs the user: offline (the cloud mark and Reconnect, a
- * spinner's text while [reconnecting]), or a server refusing the account ([auth]: its message, with Sign in again for
+ * A line across the top of the screen while a server refuses the account ([auth]: its message, with Sign in again for
  * an expired session). Its content keeps to the screens' edges ([com.edde746.plezy.ui.theme.PlezyDimens.screenPadding],
  * on TV the overscan-safe one). Screen readers speak it as it shows and as it changes. Harness names: `nav.sync`,
- * `offline.reconnect`, `auth.signInAgain`.
+ * `auth.signInAgain`.
  */
 @Composable
 internal fun SyncLine(icon: ImageVector, text: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
@@ -212,14 +221,6 @@ internal fun SyncLine(icon: ImageVector, text: String, modifier: Modifier = Modi
 @Composable
 private fun SyncLineAction(text: String, onClick: () -> Unit, probe: String) {
     PlezyButton(text, onClick, Modifier.layoutProbe(probe), style = if (LocalAppearance.current.tv) ButtonStyle.PRIMARY else ButtonStyle.TEXT)
-}
-
-/** [SyncLine] for being offline: Reconnect runs [onReconnect], which says Reconnecting while it runs. */
-@Composable
-internal fun OfflineLine(reconnecting: Boolean, onReconnect: () -> Unit, modifier: Modifier = Modifier) {
-    SyncLine(PlezyIcons.CloudOff, if (reconnecting) T.watchTogether.reconnecting else T.downloads.syncRuleOffline, modifier) {
-        if (!reconnecting) SyncLineAction(T.common.reconnect, onReconnect, "offline.reconnect")
-    }
 }
 
 /**

@@ -1,9 +1,11 @@
 package com.edde746.plezy.servers
 
 import com.edde746.plezy.backend.MediaBackend
+import com.edde746.plezy.backend.ServerUnavailableException
+import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.ServerId
-import com.edde746.plezy.strings.T
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -31,28 +33,74 @@ class WatchActions(
     private val trackers: TrackerWatchMarks,
     private val scope: CoroutineScope,
 ) {
-    /** Marks [item] watched or unwatched. [offline] overrides the app's offline state (downloaded-content screens). */
-    suspend fun setWatched(item: MediaItem, watched: Boolean, offline: Boolean? = null): WatchMarkOutcome {
+    /**
+     * Marks [item] watched or unwatched, with its [copies]: the same title in another library or on another server,
+     * which a Continue Watching row merged into one and so stands for. Every copy is marked before any event goes out,
+     * so a refetch the first event starts can't find a copy still unmarked; the trackers hear of the title once. Each
+     * mark shows before its server answers and goes again if that fails; a copy whose server has no client, or whose
+     * mark fails, stays as it is. [offline] overrides the app's offline state
+     * (downloaded-content screens).
+     */
+    suspend fun setWatched(item: MediaItem, watched: Boolean, offline: Boolean? = null, copies: List<MediaItem> = emptyList()): WatchMarkOutcome {
         val serverId = ServerId.tryParse(item.serverId)
+        val others = copies.filter { it.globalKey != item.globalKey }
         if ((offline ?: offlineMode.isOffline.value) && serverId != null) {
-            if (watched) offlineWatch.markAsWatched(serverId, item.id) else offlineWatch.markAsUnwatched(serverId, item.id)
+            for (copy in listOf(item) + others) {
+                val copyServerId = ServerId.tryParse(copy.serverId) ?: continue
+                if (watched) offlineWatch.markAsWatched(copyServerId, copy.id) else offlineWatch.markAsUnwatched(copyServerId, copy.id)
+            }
             return WatchMarkOutcome.QUEUED_OFFLINE
         }
         if (serverId == null) return WatchMarkOutcome.SKIPPED
         val client = clients.client(serverId) ?: return WatchMarkOutcome.SKIPPED
-        if (watched) client.markWatched(item) else client.markUnwatched(item)
-        notifier.notifyWatched(item, isNowWatched = watched, cacheServerId = client.cacheServerId, serverAcknowledged = true)
+        val targets = listOf(item to client) + others.mapNotNull { copy ->
+            ServerId.tryParse(copy.serverId)?.let(clients::client)?.let { copy to it }
+        }
+        // The marks show at once; each server's answer settles its mark or takes it back.
+        val shown = targets.map { (copy, copyClient) -> notifier.notifyPendingWatched(copy, watched, copyClient.cacheServerId) }
+        val marked = BooleanArray(targets.size)
+        try {
+            mark(client, item, watched)
+            marked[0] = true
+            for (i in 1 until targets.size) {
+                val (copy, copyClient) = targets[i]
+                try {
+                    mark(copyClient, copy, watched)
+                    marked[i] = true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, e) { "Marking the copy ${copy.globalKey} failed; it stays as it was" }
+                }
+            }
+        } finally {
+            for ((i, target) in targets.withIndex()) {
+                val patchId = shown[i] ?: continue
+                val (copy, copyClient) = target
+                if (marked[i]) {
+                    notifier.notifyWatched(copy, isNowWatched = watched, cacheServerId = copyClient.cacheServerId, serverAcknowledged = true, patchId = patchId)
+                } else {
+                    notifier.revert(patchId)
+                }
+            }
+        }
         scope.launch { trackers.mark(item, client, watched) }
         return WatchMarkOutcome.MARKED
     }
 
-    /** Removes [item] from Continue Watching, watch state untouched. Throws when no client is bound for its server. */
+    private suspend fun mark(client: MediaBackend, item: MediaItem, watched: Boolean) {
+        if (watched) client.markWatched(item) else client.markUnwatched(item)
+    }
+
+    /** Removes [item] from Continue Watching, watch state untouched. Throws [ServerUnavailableException] when no client is bound for its server. */
     suspend fun removeFromContinueWatching(item: MediaItem) {
-        val client = ServerId.tryParse(item.serverId)?.let(clients::client) ?: throw IllegalStateException(T.errors.noClientAvailable)
+        val client = ServerId.tryParse(item.serverId)?.let(clients::client) ?: throw ServerUnavailableException(item.serverId)
         client.removeFromContinueWatching(item)
         notifier.notifyRemovedFromContinueWatching(item)
     }
 }
+
+private const val TAG = "WatchActions"
 
 /**
  * Settles a watched crossing the server never saw as one (offline replay, a player app, a same-file sibling): a

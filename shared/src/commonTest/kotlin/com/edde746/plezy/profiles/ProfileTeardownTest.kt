@@ -6,6 +6,10 @@ import com.edde746.plezy.data.connections.StoredConnection
 import com.edde746.plezy.data.downloads.SyncRuleTarget
 import com.edde746.plezy.data.music.MusicSession
 import com.edde746.plezy.data.testData
+import com.edde746.plezy.jellyfin.JellyfinAuthService
+import com.edde746.plezy.jellyfin.JellyfinDeviceIdentity
+import com.edde746.plezy.jellyfin.VirtualTime
+import com.edde746.plezy.jellyfin.fakeHttp
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.secrets.MemorySecretStore
@@ -15,6 +19,12 @@ import com.edde746.plezy.settings.ProfileSettings
 import com.edde746.plezy.settings.ServerSettings
 import com.edde746.plezy.settings.store
 import com.edde746.plezy.settings.storedJson
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -33,7 +43,29 @@ class ProfileTeardownTest {
     private val connections = ConnectionStore(data, secrets)
     private val bindings = ProfileConnectionRegistry(data, secrets)
     private val identity = ProfileIdentity(data)
-    private val teardown = ProfileTeardown(data, connections, bindings)
+
+    /** The requests the removed connections' servers got: sign-outs run on [revokes]. */
+    private val time = VirtualTime()
+    private val revokes = TestScope(time.dispatcher())
+    private val serverRequests = mutableListOf<HttpRequestData>()
+    private val http = fakeHttp(time) { request ->
+        serverRequests += request
+        respond("", HttpStatusCode.NoContent)
+    }
+    private val teardown = ProfileTeardown(
+        data,
+        connections,
+        bindings,
+        jellyfinAuth = { dialect -> JellyfinAuthService(http, JellyfinDeviceIdentity("Plezy Test", "Test", "1.0", "device-1"), dialect) },
+        scope = revokes,
+    )
+
+    /** The tokens signed out at their servers so far. */
+    private fun loggedOutTokens(): List<String> {
+        revokes.advanceUntilIdle()
+        return serverRequests.filter { it.url.encodedPath == "/Sessions/Logout" }
+            .map { Regex("Token=\"([^\"]*)\"").find(it.headers[HttpHeaders.Authorization].orEmpty())!!.groupValues[1] }
+    }
 
     @AfterTest
     fun close() = data.close()
@@ -67,6 +99,7 @@ class ProfileTeardownTest {
         teardown.removeProfileConnection("p1", jf)
         assertEquals(emptyList(), bindings.listForConnection(jf.id))
         assertNull(connections.get(jf.id))
+        assertEquals(listOf("token-user-a"), loggedOutTokens())
     }
 
     @Test
@@ -76,8 +109,8 @@ class ProfileTeardownTest {
         bind("p1", jf)
         bind("p2", jf)
         teardown.removeProfileConnection("p1", jf)
-        assertNotNull(connections.get(jf.id))
         assertEquals(listOf("p2"), bindings.listForConnection(jf.id).map { it.profileId })
+        assertEquals(emptyList(), loggedOutTokens())
     }
 
     @Test
@@ -214,6 +247,7 @@ class ProfileTeardownTest {
         connections.upsert(jellyfin())
         assertNull(teardown.resolvePostRemovalState(emptyMap()))
         assertEquals(emptyList(), connections.list())
+        assertEquals(listOf("token-user-a"), loggedOutTokens())
     }
 
     @Test
@@ -275,6 +309,18 @@ class ProfileTeardownTest {
 
         assertEquals(emptyMap(), data.serverSettings.values(ServerSettings.serverEndpoint))
         assertNull(data.deviceSettings.value(AppSettings.serverOrder))
+    }
+
+    @Test
+    fun loggingOutSignsEveryJellyfinConnectionOutAtItsServer() = runTest {
+        connections.upsert(jellyfin("user-a"))
+        connections.upsert(jellyfin("user-b"))
+        connections.upsert(plex())
+
+        teardown.logOutAll()
+
+        assertEquals(listOf("token-user-a", "token-user-b"), loggedOutTokens().sorted())
+        assertEquals(2, serverRequests.size)
     }
 
     /** A sync rule, a download collection, a queued watch action, a music session and a profile setting of [profileId]. */

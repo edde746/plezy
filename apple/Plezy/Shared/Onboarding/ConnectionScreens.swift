@@ -167,19 +167,24 @@ private struct UrlsField: View {
     }
 }
 
-/// Adding a Jellyfin or Emby server (`AddMediaBrowserStore`). Before a probe: the URLs, the servers found on the LAN
-/// (and the stored ones) and Find server. After it: the server's card with Change, username, password, Sign in and,
-/// where the server has it, Use Quick Connect. While Quick Connect waits, its code replaces the form, with Cancel
-/// focused. A TV starts on the URLs field; the form moves focus where the store says (`focusUsername`, `focusPassword`
-/// when signing in again, `focusCancel`).
+/// Adding a Jellyfin or Emby server (`AddMediaBrowserStore`). Before a probe: the URLs, Find server, then the servers
+/// found on the LAN (and the stored ones), last, so what the search finds moves nothing above it: its line while it
+/// runs, then the servers, or "No results found" in the line's place. After it: the server's card with Change,
+/// username, password, Sign in and, where the server has it, Use Quick Connect. While Quick Connect waits, its code
+/// replaces the form, with Cancel focused. A TV starts on the URLs field; the form moves focus where the store says
+/// (`focusUsername`, `focusPassword` when signing in again, `focusCancel`).
 struct AddMediaBrowserScreen: View {
     @State private var model: StoreModel<AddMediaBrowserStore, AddMediaBrowserUiState>?
+    /// The form looks for servers on the LAN: not when signing in again, which starts on the server's address.
+    @State private var searches: Bool
     @FocusState private var focus: Field?
 
     private enum Field: Hashable { case urls, username, password, cancel }
 
     init(app: AppModel, route: any Route) {
-        _model = State(initialValue: StoreModel(app.session.addMediaBrowser(route: route)) { $0.state })
+        let model = StoreModel(app.session.addMediaBrowser(route: route)) { $0.state }
+        _model = State(initialValue: model)
+        _searches = State(initialValue: model?.state.state.discovering == true)
     }
 
     var body: some View {
@@ -211,6 +216,9 @@ struct AddMediaBrowserScreen: View {
     private func form(_ state: AddMediaBrowserUiState, store: AddMediaBrowserStore) -> some View {
         let add = T.shared.addServer
         let product = state.dialect.productName
+        // A field's error: said by VoiceOver as it shows, and the field's hint while it does.
+        let urlError = state.urlRequired ? add.enterMediaBrowserUrlError(product: product) : nil
+        let usernameError = state.usernameRequired ? add.required : nil
         return Form {
             Section {
                 StoreText(value: state.urls, send: { store.setUrls(text: $0) }) { text in
@@ -219,9 +227,10 @@ struct AddMediaBrowserScreen: View {
                     }
                     .focused($focus, equals: .urls)
                     .disabled(state.busy)
+                    .accessibilityHint(urlError ?? "")
                 }
-                if state.urlRequired {
-                    Text(add.enterMediaBrowserUrlError(product: product)).font(.footnote).foregroundStyle(Palette.error)
+                if let urlError {
+                    Text(urlError).font(.footnote).foregroundStyle(Palette.error).announcing(urlError)
                 }
             } header: {
                 Text(add.serverUrls)
@@ -259,10 +268,11 @@ struct AddMediaBrowserScreen: View {
                             .focused($focus, equals: .username)
                             .disabled(state.busy)
                             .accessibilityIdentifier("addserver.username")
+                            .accessibilityHint(usernameError ?? "")
                             .formFieldRow()
                     }
-                    if state.usernameRequired {
-                        Text(add.required).font(.footnote).foregroundStyle(Palette.error)
+                    if let usernameError {
+                        Text(usernameError).font(.footnote).foregroundStyle(Palette.error).announcing(usernameError)
                     }
                     StoreText(value: state.password, send: { store.setPassword(text: $0) }) { text in
                         SecureField(add.password, text: text, prompt: Text(add.password))
@@ -273,23 +283,6 @@ struct AddMediaBrowserScreen: View {
                             .disabled(state.busy)
                             .accessibilityIdentifier("addserver.password")
                             .formFieldRow()
-                    }
-                }
-            } else if !state.localServers.isEmpty || state.discovering {
-                Section(add.localMediaBrowserServers(product: product)) {
-                    if state.discovering {
-                        ProgressLine(text: add.searchingLocalMediaBrowserServers(product: product))
-                    }
-                    ForEach(Array(state.localServers.enumerated()), id: \.element.id) { index, server in
-                        AccountOptionRow(
-                            title: server.name, subtitle: server.address,
-                            detail: state.addedServerIds.contains(server.id) ? add.alreadyAdded : nil,
-                            enabled: !state.busy, id: "addserver.local.\(index)"
-                        ) {
-                            Image(systemName: "server.rack").font(.title3)
-                        } action: {
-                            store.useLocalServer(server: server)
-                        }
                     }
                 }
             }
@@ -317,6 +310,32 @@ struct AddMediaBrowserScreen: View {
                         }
                         .formRowButtonStyle()
                         .accessibilityIdentifier("addserver.quickconnect")
+                    }
+                }
+            }
+            if state.server == nil && searches {
+                Section(add.localMediaBrowserServers(product: product)) {
+                    if state.discovering {
+                        ProgressLine(text: add.searchingLocalMediaBrowserServers(product: product))
+                    } else if state.localServers.isEmpty {
+                        // In the search's line, as tall as it.
+                        ZStack(alignment: .leading) {
+                            ProgressLine(text: add.searchingLocalMediaBrowserServers(product: product)).hidden()
+                            Text(T.shared.messages.noResultsFound)
+                                .foregroundStyle(Palette.onSurfaceVariant)
+                                .accessibilityIdentifier("addserver.local.none")
+                        }
+                    }
+                    ForEach(Array(state.localServers.enumerated()), id: \.element.id) { index, server in
+                        AccountOptionRow(
+                            title: server.name, subtitle: server.address,
+                            detail: state.addedServerIds.contains(server.id) ? add.alreadyAdded : nil,
+                            enabled: !state.busy, id: "addserver.local.\(index)"
+                        ) {
+                            Image(systemName: "server.rack").font(.title3)
+                        } action: {
+                            store.useLocalServer(server: server)
+                        }
                     }
                 }
             }

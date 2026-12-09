@@ -46,7 +46,7 @@ class CastTest {
         val asked = tv.receiver.state.first { it.prompt != null }.prompt!!
         assertEquals(shown.code, asked.code)
         assertEquals(PHONE.name, asked.senderName)
-        assertTrue(shown.code.length == 4 && shown.code.all { it.isDigit() })
+        assertTrue(shown.code.length == 6 && shown.code.all { it.isDigit() })
         assertEquals(CastLinkStatus.PAIRING, phone.sender.state.value.status)
 
         tv.receiver.approve()

@@ -111,10 +111,7 @@ internal class VideoPlaybackPage(
             },
             if (facts.windows) rows.toggle(MATCH_DYNAMIC_RANGE, AppSettings.matchDynamicRange, T.settings.matchDynamicRange, T.settings.matchDynamicRangeDescription, SettingIcon.TONALITY) else null,
             if (showSwitchDelay) {
-                rows.number(
-                    DISPLAY_SWITCH_DELAY, AppSettings.displaySwitchDelay, T.settings.displaySwitchDelay, ::seconds,
-                    T.settings.secondsLabel, T.settings.secondsShort, SettingIcon.SCHEDULE,
-                )
+                rows.number(DISPLAY_SWITCH_DELAY, AppSettings.displaySwitchDelay, T.settings.displaySwitchDelay, ::seconds, T.settings.secondsShort, SettingIcon.SCHEDULE)
             } else {
                 null
             },
@@ -172,7 +169,7 @@ internal class VideoPlaybackPage(
             if (channels == AudioChannels.STEREO) {
                 rows.number(
                     CENTER_BOOST, AppSettings.downmixCenterBoost, T.settings.downmixCenterBoost, { T.settings.downmixCenterBoostValue(it.toString()) },
-                    T.settings.downmixCenterBoostLabel, T.settings.downmixCenterBoostShort, SettingIcon.VOICE,
+                    T.settings.downmixCenterBoostShort, SettingIcon.VOICE,
                 )
             } else {
                 null
@@ -182,10 +179,7 @@ internal class VideoPlaybackPage(
             } else {
                 null
             },
-            rows.number(
-                MAX_VOLUME, AppSettings.maxVolume, T.settings.maxVolume, { T.settings.maxVolumePercent(it.toString()) },
-                T.settings.maxVolumeDescription, "%", SettingIcon.VOLUME,
-            ),
+            rows.number(MAX_VOLUME, AppSettings.maxVolume, T.settings.maxVolume, { T.settings.maxVolumePercent(it.toString()) }, "%", SettingIcon.VOLUME),
         )
     }
 
@@ -241,13 +235,10 @@ internal class VideoPlaybackPage(
     }
 
     private fun seekRows(rows: Rows): List<SettingRow> = listOf(
-        rows.number(SEEK_SMALL, AppSettings.seekTimeSmall, T.settings.smallSkipDuration, ::seconds, T.settings.secondsLabel, T.settings.secondsShort, SettingIcon.REPLAY_10),
-        rows.number(SEEK_LARGE, AppSettings.seekTimeLarge, T.settings.largeSkipDuration, ::seconds, T.settings.secondsLabel, T.settings.secondsShort, SettingIcon.REPLAY_30),
-        rows.number(REWIND_ON_RESUME, AppSettings.rewindOnResume, T.settings.rewindOnResume, ::seconds, T.settings.secondsLabel, T.settings.secondsShort, SettingIcon.REPLAY),
-        rows.number(
-            SLEEP_TIMER, AppSettings.sleepTimerDuration, T.settings.defaultSleepTimer, { T.settings.minutesUnit(it.toString()) },
-            T.settings.minutesLabel, T.settings.minutesShort, SettingIcon.BEDTIME,
-        ),
+        rows.number(SEEK_SMALL, AppSettings.seekTimeSmall, T.settings.smallSkipDuration, ::seconds, T.settings.secondsShort, SettingIcon.REPLAY_10),
+        rows.number(SEEK_LARGE, AppSettings.seekTimeLarge, T.settings.largeSkipDuration, ::seconds, T.settings.secondsShort, SettingIcon.REPLAY_30),
+        rows.number(REWIND_ON_RESUME, AppSettings.rewindOnResume, T.settings.rewindOnResume, ::seconds, T.settings.secondsShort, SettingIcon.REPLAY),
+        rows.number(SLEEP_TIMER, AppSettings.sleepTimerDuration, T.settings.defaultSleepTimer, T.settings::minutesUnit, T.settings.minutesShort, SettingIcon.BEDTIME),
     )
 
     private fun autoPlayRows(rows: Rows): List<SettingRow> = listOf(
@@ -256,7 +247,7 @@ internal class VideoPlaybackPage(
         rows.number(
             PLAY_NEXT_COUNTDOWN, AppSettings.playNextCountdown, T.settings.playNextCountdown,
             { if (it == 0) T.settings.playNextCountdownImmediate else seconds(it) },
-            T.settings.secondsLabel, T.settings.secondsShort, SettingIcon.TIMER,
+            T.settings.secondsShort, SettingIcon.TIMER,
         ),
         rows.choice(
             SKIP_INTRO, AppSettings.skipIntroMode, T.settings.skipIntroMode, choices(SkipMode.entries, ::skipLabel), SettingIcon.FAST_FORWARD,
@@ -267,7 +258,7 @@ internal class VideoPlaybackPage(
             caption = creditsDescription(value(AppSettings.skipCreditsMode)),
         ),
         rows.toggle(FORCE_MARKER_FALLBACK, AppSettings.forceSkipMarkerFallback, T.settings.forceSkipMarkerFallback, T.settings.forceSkipMarkerFallbackDescription, SettingIcon.BOOKMARK),
-        rows.number(AUTO_SKIP_DELAY, AppSettings.autoSkipDelay, T.settings.autoSkipDelay, ::seconds, T.settings.secondsLabel, T.settings.secondsShort, SettingIcon.HOURGLASS),
+        rows.number(AUTO_SKIP_DELAY, AppSettings.autoSkipDelay, T.settings.autoSkipDelay, ::seconds, T.settings.secondsShort, SettingIcon.HOURGLASS),
         rows.regex(INTRO_PATTERN, AppSettings.introPattern, T.settings.introPattern, T.settings.introPatternDescription, SettingIcon.TEXT_SELECT_START),
         rows.regex(CREDITS_PATTERN, AppSettings.creditsPattern, T.settings.creditsPattern, T.settings.creditsPatternDescription, SettingIcon.TEXT_SELECT_END),
     )
@@ -400,7 +391,7 @@ internal class VideoPlaybackPage(
             AppSettings.videoZoomScope, AppSettings.syncOffsetScope,
         )
 
-        private fun seconds(value: Int) = T.settings.secondsUnit(value.toString())
+        private fun seconds(value: Int) = T.settings.secondsUnit(value)
 
         private fun dvLabel(mode: DolbyVisionConversion) = when (mode) {
             DolbyVisionConversion.AUTO -> T.settings.dvConversionAuto

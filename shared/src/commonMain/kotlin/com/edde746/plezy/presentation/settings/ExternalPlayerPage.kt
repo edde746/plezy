@@ -27,7 +27,9 @@ import kotlin.time.Clock
  * Video Playback → External Player: "Use External Player", then the known players [detect]
  * finds on [platform] (plus the selected one when detection missed it, [ExternalPlayerSettings.listed]) and the custom
  * ones, the one plays open in selected (`selected_external_player`). Deleting the selected custom player falls back to
- * System Default ([ExternalPlayerSettings.removeCustomPlayer]).
+ * System Default ([ExternalPlayerSettings.removeCustomPlayer]). A change that fails to store leaves the page as it was
+ * and says "Could not save changes. Try again." over the app ([notifyError]); a pick or delete of a player the page no
+ * longer lists (a second press) does nothing.
  */
 class ExternalPlayerPage internal constructor(
     private val settings: DeviceSettingsRepository,
@@ -35,6 +37,7 @@ class ExternalPlayerPage internal constructor(
     private val detect: suspend () -> List<KnownPlayer>,
     private val facts: SettingsFacts,
     private val clock: Clock,
+    private val notifyError: (String) -> Unit,
     parentScope: CoroutineScope,
 ) {
     private val scope = parentScope.childScope()
@@ -78,12 +81,19 @@ class ExternalPlayerPage internal constructor(
     }
 
     fun select(id: String) {
-        val choice = KnownPlayers.findById(id)?.choice ?: custom.firstOrNull { it.id == id } ?: throw IllegalArgumentException("No player $id")
+        val choice = KnownPlayers.findById(id)?.choice ?: custom.firstOrNull { it.id == id }
+        if (choice == null) {
+            Log.d("settings") { "no player $id to select" }
+            return
+        }
         store { ExternalPlayerSettings.selectPlayer(settings, choice) }
     }
 
     fun delete(id: String) {
-        require(custom.any { it.id == id }) { "$id isn't a custom player" }
+        if (custom.none { it.id == id }) {
+            Log.d("settings") { "no custom player $id to delete" }
+            return
+        }
         store { writes.withLock { ExternalPlayerSettings.removeCustomPlayer(settings, id) } }
     }
 
@@ -122,6 +132,7 @@ class ExternalPlayerPage internal constructor(
                 throw e
             } catch (e: Exception) {
                 Log.e("settings", e) { "storing the external player failed" }
+                notifyError(T.settings.saveFailed)
             }
         }
     }

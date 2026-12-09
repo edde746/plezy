@@ -4,6 +4,7 @@ import app.cash.sqldelight.db.SqlDriver
 import com.edde746.plezy.backend.BackendCache
 import com.edde746.plezy.backend.DownloadArtworkSpec
 import com.edde746.plezy.backend.DownloadResolution
+import com.edde746.plezy.backend.DownloadScrubPreview
 import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.buildArtworkSpecs
@@ -270,10 +271,15 @@ internal class DmsHarness private constructor(val root: StorageRoot, val data: L
         private set
 
     /**
-     * The managers' scope, on one thread as the app's main scope is: a manager keeps its state (the queue drain's
-     * guard, its maps) unsynchronized on that thread, and two of its coroutines on a pool would race on it.
+     * The app's main thread for the managers and controllers: a manager keeps its state (the queue drain's guard, its
+     * maps) unsynchronized on that thread, and two of its coroutines on a pool would race on it. A test that checks a
+     * call's state before the work the call launched runs the call here, as the app makes it: that work then starts
+     * only once the test yields, never alongside it.
      */
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
+    val main = Dispatchers.Default.limitedParallelism(1)
+
+    /** The managers' scope, on [main]. */
+    val scope = CoroutineScope(SupervisorJob() + main)
     private val managers = mutableListOf<DownloadManagerService>()
 
     /** One parent per manager: its one child is the manager's own scope, whose children are the work it launched. */
@@ -427,7 +433,8 @@ internal class DmsHarness private constructor(val root: StorageRoot, val data: L
 
 /**
  * A server for the supplementary-download tests: [metadata] is the only item it knows; [resolution] answers every
- * download resolution (it may throw); artwork URLs are `https://example.test{path}`; playback extras have no chapters.
+ * download resolution (it may throw); artwork URLs are `https://example.test{path}`; playback extras have no chapters;
+ * [scrubPreviews] answers each scrub preview lookup (none by default).
  */
 internal open class SupplementaryBackend(
     val metadata: MediaItem,
@@ -437,6 +444,7 @@ internal open class SupplementaryBackend(
     scopeId: String? = null,
 ) : FakeMediaBackend(serverId, backend, scopeId = scopeId) {
     var lastMediaSourceId: String? = null
+    var scrubPreviews: suspend () -> List<DownloadScrubPreview?> = { emptyList() }
 
     init {
         items = { id -> if (id == metadata.id) metadata else null }
@@ -448,6 +456,8 @@ internal open class SupplementaryBackend(
     }
 
     override fun resolveDownloadArtwork(item: MediaItem): List<DownloadArtworkSpec> = buildArtworkSpecs(item) { "https://example.test$it" }
+
+    override suspend fun resolveDownloadScrubPreviews(item: MediaItem, mediaIndex: Int, mediaSourceId: String?): List<DownloadScrubPreview?> = scrubPreviews()
 
     override suspend fun stampLibrary(item: MediaItem): MediaItem = item
 

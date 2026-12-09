@@ -1,5 +1,6 @@
 package com.edde746.plezy.playback.mpv
 
+import com.edde746.plezy.net.isCredentialHeader
 import com.edde746.plezy.playback.LoadRequest
 import com.edde746.plezy.playback.PlaybackOptions
 import com.edde746.plezy.playback.ServerStream
@@ -100,9 +101,12 @@ object MpvLoad {
 
     /**
      * How a media server's stream ([server]) is read, every value on every load so no file's carries into the next:
-     * - FFmpeg reconnects a dropped stream for up to ten minutes (`stream-lavf-o`), on a 503 too, which a server
-     *   answers while it restarts (without it the cut body plays as the file's end); any other HTTP error still fails
-     *   at once, so the server's error shows.
+     * - FFmpeg reconnects a dropped stream (`stream-lavf-o`), on a 503 too, which a server answers while it restarts
+     *   (without it the cut body plays as the file's end); its waits between attempts double up to about eight and a
+     *   half minutes in all, which outlasts a restart, and the playback session tells a server that stopped answering
+     *   meanwhile ([com.edde746.plezy.playback.session.SessionInfo.connectionLost]) and reloads the stream as soon as the
+     *   app sees that server online again, without waiting out those waits. Any other HTTP error still fails at once,
+     *   so the server's error shows.
      * - A transcode's segments are read by lavf's hls demuxer, past mpv's stream layer and its reconnects: each stalled
      *   read gives up after 20 seconds (`network-timeout`) and the demuxer re-requests the segment (`demuxer-lavf-o`,
      *   in [fileProperties]). Any other file has mpv's 60.
@@ -156,9 +160,22 @@ object MpvLoad {
     /** Three 2-s segments: the hold-back HLS asks of a client (RFC 8216, 6.3.3). */
     private const val LIVE_BUFFER_SECONDS = "6"
 
-    /** [headers] as mpv's `http-header-fields` value, in their order; empty for none, which clears the last file's. */
+    /**
+     * [headers] as mpv's `http-header-fields` value, in their order, without the credential headers
+     * ([isCredentialHeader], [mpvHeaders]); empty for none, which clears the last file's.
+     */
     fun headerFields(headers: Map<String, String>): String =
-        headers.entries.joinToString(STRING_LIST_SEPARATOR) { (name, value) -> "$name: $value".replace(STRING_LIST_SEPARATOR, "\\$STRING_LIST_SEPARATOR") }
+        mpvHeaders(headers).entries.joinToString(STRING_LIST_SEPARATOR) { (name, value) ->
+            "$name: $value".replace(STRING_LIST_SEPARATOR, "\\$STRING_LIST_SEPARATOR")
+        }
+
+    /**
+     * The [headers] mpv sends: none that carries a credential ([isCredentialHeader]). FFmpeg resends its headers to
+     * every host a redirect leads to, https to http included; a server's stream URL carries its token in its query,
+     * which a redirect doesn't take along (Plex's `X-Plex-Token`, Jellyfin's and Emby's `api_key`), and the segments of
+     * a Plex transcode need none.
+     */
+    fun mpvHeaders(headers: Map<String, String>): Map<String, String> = headers.filterKeys { !isCredentialHeader(it) }
 
     private const val STRING_LIST_SEPARATOR = ","
 

@@ -36,15 +36,25 @@ data class MediaDetailUiState(
     val info: List<InfoRowUi>,
     /**
      * Everything the TV layout waits for has landed (the item with its download button, its extras and related hubs, its
-     * episodes): it reveals its actions and sections and focuses its first control.
+     * episodes): it reveals its sections below the action row.
      */
     val ready: Boolean,
     /**
-     * The item (with its on-deck episode and its download button) is still to come: the hero is the card's it was
-     * opened from. The phone, tablet and desktop pages show only its artwork and title meanwhile, and bring in the facts,
-     * the actions, the overview and the sections below once it has landed, so nothing it brings moves the page.
+     * The action row's buttons are all known (the item with its download button, a movie's or show's extras for the
+     * trailer, Play's target or a show's episodes); once true it stays so. Until then the hero is the card's it was
+     * opened from, or the item without all its buttons. The phone, tablet and desktop pages show only its artwork and
+     * title meanwhile, and bring in the facts, the actions, the overview and the sections below together then, so
+     * nothing moves the page or the row. The TV layouts show the row then, whole, ahead of [ready], and focus Play
+     * where focus starts there.
      */
-    val itemLoading: Boolean = false,
+    val actionsReady: Boolean = false,
+    /**
+     * A show's episodes haven't come in yet (its seasons and the selected list's first page): the phone, tablet and
+     * desktop pages hold the episodes and the sections below them until they have, so the season chips and the rows come
+     * in at their size and nothing under them moves. Once they have it stays false: a season chosen later shows its own
+     * loading state in the episodes' place.
+     */
+    val episodesPending: Boolean = false,
     /**
      * The episode focus starts on (the TV rail's initial item, the phone list's scroll target): the requested episode,
      * else the on-deck one, when it is in the selected list.
@@ -56,13 +66,21 @@ data class MediaDetailUiState(
     val tracksLoading: Boolean = false,
     /** The download button; null when it doesn't show (offline, no downloads on the device). */
     val download: DownloadButtonSpec? = null,
-    /** A shuffle is loading: its loading dialog's title, with Cancel ([MediaDetailStore.cancelLaunch]). */
+    /**
+     * A shuffle, or a show's Play with no episode at hand, is loading: its loading dialog's title, with Cancel
+     * ([MediaDetailStore.cancelLaunch]).
+     */
     val launching: String? = null,
     /** Each season tab shows the season's poster above it (the setting; never on TV). */
     val seasonPosters: Boolean = false,
     /** Where a deep link's focus lands first (not on TV); null when the route asks for none or it isn't known yet. */
     val initialFocus: DetailInitialFocus? = null,
-    /** The unavailable state offers Retry ([MediaDetailStore.retry]): the server's fetch failed and may work again. */
+    /**
+     * Why the item couldn't load (the unavailable state's text), or, with the item shown, why its full details didn't
+     * (a notice above the actions); null when nothing failed.
+     */
+    val loadError: String? = null,
+    /** [loadError] offers Retry ([MediaDetailStore.retry]): the server's fetch failed and may work again. */
     val canRetry: Boolean = false,
     /** A one-off message (a toast) until the screen has shown it ([MediaDetailStore.messageShown]). */
     val message: String? = null,
@@ -92,7 +110,7 @@ data class TrackStatusUi(
         get() {
             fun joined(text: String?, detail: String?) = if (text == null || detail == null) text else "$text · $detail"
             val parts = video + listOfNotNull(joined(audio, audioDetail), joined(subtitle, subtitleDetail))
-            return "${T.videoControls.tracksButton}: ${parts.joinToString(", ")}"
+            return T.detail.labelValue(label = T.videoControls.tracksButton, value = parts.joinToString(T.detail.listSeparator))
         }
 }
 
@@ -120,6 +138,11 @@ data class DetailHeroUi(
     val edition: String?,
     /** The server's and the item's own ratings sources, for the ratings strip. */
     val ratings: List<MediaRatingSource>,
+    /**
+     * The ratings strip keeps its line even before it has [ratings]: a movie or show while trackers that score titles
+     * are connected, whose scores come into the line as they arrive rather than adding it under the item's.
+     */
+    val ratingsLine: Boolean,
 )
 
 /** The action row. */
@@ -146,8 +169,6 @@ data class DetailActionsUi(
     val watched: Boolean = false,
     /** The mark-watched toggle shows (not for an item without a server). */
     val canMarkWatched: Boolean = false,
-    /** Plays nothing yet: the item or its episodes are still loading. */
-    val playEnabled: Boolean = false,
     /** The ⋮ menu shows (online only). */
     val more: Boolean = false,
 )
@@ -215,7 +236,7 @@ data class EpisodeDownloadUi(
                 DownloadedMediaStatus.DOWNLOADING -> listOfNotNull(
                     T.downloads.downloadingTooltip,
                     progress?.let { T.downloads.notification.progress(percent = (it * 100).roundToInt().toString()) },
-                ).joinToString(", ")
+                ).joinToString(T.detail.listSeparator)
                 DownloadedMediaStatus.PAUSED -> T.downloads.notificationPaused
                 DownloadedMediaStatus.FAILED -> T.downloads.errorDownloadFailed
                 DownloadedMediaStatus.CANCELLED -> T.downloads.cancelledDownload

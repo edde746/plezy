@@ -31,8 +31,11 @@ import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
-/** How [ProfileServices.switchProfile] ended. [CANCELLED] (a PIN dialog dismissed, a newer switch) isn't an error. */
-enum class ProfileSwitchResult { SWITCHED, CANCELLED, FAILED }
+/**
+ * How [ProfileServices.switchProfile] ended. [CANCELLED] (a PIN dialog dismissed, a newer switch) isn't an error;
+ * [SIGN_IN_REJECTED]: plex.tv refused the Plex Home profile's account token, so the account needs signing in again.
+ */
+enum class ProfileSwitchResult { SWITCHED, CANCELLED, FAILED, SIGN_IN_REJECTED }
 
 /** Where the app goes once [ProfileServices.start] has settled. */
 enum class BootRoute {
@@ -132,7 +135,7 @@ class ProfileServices(
     private var startupClaimed = false
 
     /** Removing profiles, connections and accounts; follow a removal with [settleAfterRemoval]. */
-    val teardown = ProfileTeardown(data, connections, bindings)
+    val teardown = ProfileTeardown(data, connections, bindings, jellyfinAuth, work)
 
     /** The local profiles and one per cached Plex Home user, most recently used first. */
     val profiles: StateFlow<List<Profile>> get() = provider.profiles
@@ -572,6 +575,7 @@ class ProfileServices(
                     !provider.isRequestCurrent(request) -> Activation(ProfileSwitchResult.CANCELLED)
                     verified == PlexHomeSwitchStatus.SUCCESS -> activateVerified(profile, null, request, onVerified)
                     verified == PlexHomeSwitchStatus.CANCELLED -> Activation(ProfileSwitchResult.CANCELLED)
+                    verified == PlexHomeSwitchStatus.AUTH_REJECTED -> Activation(ProfileSwitchResult.SIGN_IN_REJECTED)
                     else -> Activation(ProfileSwitchResult.FAILED)
                 }
             }

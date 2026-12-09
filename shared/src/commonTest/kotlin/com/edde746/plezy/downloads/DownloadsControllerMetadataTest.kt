@@ -615,7 +615,7 @@ class DownloadsControllerMetadataTest {
         val item = movie42(offset = 12_000, viewCount = 0)
         h.seed(downloads = completed("srv:42"), metadata = mapOf("srv:42" to item))
 
-        h.watchNotifier.notifyProgress(item, viewOffset = 95_000, duration = 100_000, watchedThreshold = 0.9)
+        h.watchNotifier.notifyProgress(item, viewOffset = 95_000, isNowWatched = true)
 
         until { h.controller.getMetadata("srv:42")?.isWatched == true }
         assertEquals(0L, h.controller.getMetadata("srv:42")?.viewOffsetMs)
@@ -627,7 +627,7 @@ class DownloadsControllerMetadataTest {
         val item = movie42(offset = 0, viewCount = 1)
         h.seed(downloads = completed("srv:42"), metadata = mapOf("srv:42" to item))
 
-        h.watchNotifier.notifyProgress(item, viewOffset = 50_000, duration = 100_000, watchedThreshold = 0.9)
+        h.watchNotifier.notifyProgress(item, viewOffset = 50_000, isNowWatched = false)
 
         until { h.controller.getMetadata("srv:42")?.viewOffsetMs == 50_000L }
         assertEquals(true, h.controller.getMetadata("srv:42")?.isWatched)

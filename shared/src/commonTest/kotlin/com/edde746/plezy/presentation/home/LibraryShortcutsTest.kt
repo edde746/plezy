@@ -5,6 +5,7 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaLibrary
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.profiles.ProfileBindState
+import com.edde746.plezy.servers.HiddenLibrariesState
 import com.edde746.plezy.servers.LibrariesLoadState
 import com.edde746.plezy.servers.LibrariesState
 import com.edde746.plezy.servers.MultiServerState
@@ -71,5 +72,14 @@ class LibraryShortcutsTest {
         // A failed first load shows what the row has.
         assertTrue(shortcutsSettled(LibrariesState(loadState = LibrariesLoadState.ERROR), bothOnline, bound))
         assertFalse(shortcutsSettled(LibrariesState(loadState = LibrariesLoadState.LOADING), bothOnline, bound))
+    }
+
+    @Test
+    fun theLibrariesAreOfflineOnceTheBindSettledWithNoServerOnline() {
+        val bound = ProfileBindState(binding = false, bound = true)
+        val none = MultiServerState(onlineServerIds = emptyList())
+        assertTrue(librariesAnswer(LibrariesState(), HiddenLibrariesState(), none, bound).offline)
+        assertFalse(librariesAnswer(LibrariesState(), HiddenLibrariesState(), none, ProfileBindState(binding = true, bound = true)).offline)
+        assertFalse(librariesAnswer(LibrariesState(), HiddenLibrariesState(), MultiServerState(onlineServerIds = listOf(ServerId("jf_1"))), bound).offline)
     }
 }

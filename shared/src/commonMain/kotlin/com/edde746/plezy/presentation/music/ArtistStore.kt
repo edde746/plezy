@@ -80,9 +80,10 @@ class ArtistStore internal constructor(private val screens: MusicScreens, privat
 
     fun shuffle() = playAll(shuffle = true)
 
+    /** The mix outlives this screen, as its pending card does. */
     fun instantMix() {
         val artist = artist ?: return
-        scope.launch { screens.playInstantMix(artist) }
+        screens.scope.launch { screens.playInstantMix(artist) }
     }
 
     /** A discography card ([MediaCardUi.id]) tapped: its album opens. */
@@ -106,10 +107,12 @@ class ArtistStore internal constructor(private val screens: MusicScreens, privat
             return
         }
         val backend = backend ?: return
-        scope.launch {
+        // The play outlives this screen, as its pending card does.
+        screens.scope.launch {
             val started = screens.playback.playFetchedTracks(
                 fetch = { backend.fetchPlayableDescendants(artist.id) },
                 playContext = MusicPlayContext(artist.displayTitle, MusicPlayContextKind.ARTIST),
+                picked = artist,
                 onError = { screens.message(localizedLoadErrorMessage(it, artist.displayTitle), error = true) },
                 onEmpty = { screens.message(T.messages.noItemsAvailable) },
                 shuffle = shuffle,

@@ -160,9 +160,19 @@ class ShadersTest {
     }
 
     @Test
+    fun aHookFileImportsAsAShaderNamedAfterIt() = playerTest(shaderFiles = FakeShaderFiles(), importsShaders = true) {
+        playing()
+        dispatch(PlayerCommand.ImportShader("C:\\mpv\\shaders\\nnedi3-nns32-win8x4.HOOK", "//!HOOK LUMA"))
+        assertEquals(listOf(listOf("/custom/shader-1.glsl")), engine.shaders)
+        assertEquals("nnedi3-nns32-win8x4", assertNotNull(shaders()).choices.last().label)
+        assertEquals("Shader imported", state.osd)
+    }
+
+    @Test
     fun aFileThatIsntGlslIsntImported() = shaderTest {
         dispatch(PlayerCommand.ImportShader("notes.txt", "hello"))
         dispatch(PlayerCommand.ImportShader(".glsl", "hello"))
+        dispatch(PlayerCommand.ImportShader(".hook", "hello"))
         assertEquals(emptyList(), harnessImports())
         assertEquals("Couldn't import the shader", state.osd)
         assertEquals(emptyList(), engine.shaders)

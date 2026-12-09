@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import android.content.ContentValues
 import android.graphics.ImageFormat
+import android.graphics.PixelFormat
 import android.media.ImageReader
 import android.media.MediaCodec
 import android.media.MediaFormat
@@ -163,6 +164,59 @@ class MpvPlayerEngineDeviceTest {
             assertEquals("", live["stream-lavf-o"], "a file of no server ($live)")
         } finally {
             configured.release()
+        }
+    }
+
+    /**
+     * The user's mpv.conf as mpv reads a config file: a flag, an inline comment, repeated shader lines, which hold the
+     * session on the GL vo as the app's shaders do, and profiles applied only while their `profile-cond` holds.
+     */
+    @Test
+    fun theUsersMpvConfIsReadAsMpvReadsAConfigFile() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val spaced = File(context.cacheDir, "conf shader.hook").path
+        val plain = File(context.cacheDir, "conf-shader.glsl").path
+        val conf = listOf(
+            "deband=no",
+            "deband-iterations=4 # strong",
+            "no-sub-visibility",
+            "glsl-shader=\"$spaced\"",
+            "glsl-shader=$plain",
+            "",
+            "[Video]",
+            "profile-cond=get(\"video-format\", \"\") ~= \"\"",
+            "profile-restore=copy",
+            "deband=yes",
+            "",
+            "[Never]",
+            "profile-cond=false",
+            "deband-grain=7",
+        ).joinToString("\n")
+        val configured = MpvPlayerEngine(context, mapOf("ao" to "null"), settings = DeviceSettings.DEFAULT.copy(mpvConfigText = conf))
+        // The GL vo the shaders need draws into a Surface an EGL window takes.
+        val consumer = HandlerThread("test-surface").apply { start() }
+        val reader = ImageReader.newInstance(1280, 720, PixelFormat.RGBA_8888, 3)
+        reader.setOnImageAvailableListener({ it.acquireLatestImage()?.close() }, Handler(consumer.looper))
+        try {
+            configured.attachSurface(reader.surface)
+            configured.load(LoadRequest(url = url, options = PlaybackOptions.of(DeviceSettings.DEFAULT, HardwareDecoder.ANDROID)))
+            val names = listOf("deband", "deband-iterations", "sub-visibility", "deband-grain", "glsl-shaders", "current-vo")
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+            var p = configured.properties(names, timeoutMs = 10_000)
+            while (p["deband"] != "yes" || p["current-vo"] == null) {
+                if (System.nanoTime() > deadline) fail("the profile its condition holds for never applied: $p")
+                Thread.sleep(100)
+                p = configured.properties(names, timeoutMs = 10_000)
+            }
+            assertEquals("4", p["deband-iterations"], "$p")
+            assertEquals("no", p["sub-visibility"], "$p")
+            assertTrue(p["deband-grain"]?.toDouble() != 7.0, "the profile whose condition doesn't hold ($p)")
+            assertEquals("$spaced:$plain", p["glsl-shaders"], "$p")
+            assertTrue(p["current-vo"] != "mediacodec", "the shaders' GL vo ($p)")
+        } finally {
+            configured.release()
+            reader.close()
+            consumer.quitSafely()
         }
     }
 

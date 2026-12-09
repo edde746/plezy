@@ -33,7 +33,13 @@ struct PersonScreen: View {
                     LoadingStateView().accessibilityIdentifier("person.loading")
                 }
             }
+            #if os(iOS)
+            // The bar names the page once the header has scrolled under it, beside the vertical bar never (`titleBand`).
+            .navigationTitle(state.name)
+            .inlineNavigationTitle()
+            #else
             .pageTitle(state.name, inContent: true)
+            #endif
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("person.screen")
             .task { await model.state.observe() }
@@ -87,7 +93,9 @@ struct PersonScreen: View {
                 .padding(.vertical, dimens.sectionSpacing)
             }
             .scrollIndicators(.hidden)
-            .personTitleBar(state.name, top: proxy.safeAreaInsets.top)
+            #if os(iOS)
+            .titleBand(state.name, top: proxy.safeAreaInsets.top)
+            #endif
         }
     }
 }
@@ -129,25 +137,5 @@ struct PersonHeader: View {
         #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("\(id).header")
-    }
-}
-
-extension View {
-    /// On iOS, Detail's title bar (`DetailTitleBar`) behind the navigation bar's buttons, `top` tall, once the page's
-    /// header (`PersonHeader`) starts going under them: Back sits over the portrait's corner, so the bar's material comes
-    /// with the first points the page scrolls, and its title as the name goes under it. Elsewhere the page as it is.
-    @ViewBuilder
-    func personTitleBar(_ title: String, top: CGFloat) -> some View {
-        #if os(iOS)
-        overlayPreferenceValue(DetailTitleFrame.self) { anchor in
-            GeometryReader { overlay in
-                let head = anchor.map { overlay[$0].minY } ?? .infinity
-                DetailTitleBar(title: title, height: top, shown: min(max((top - head) / 40, 0), 1))
-            }
-            .ignoresSafeArea()
-        }
-        #else
-        self
-        #endif
     }
 }

@@ -40,6 +40,10 @@ internal data class JellyfinPlaybackBundle(
     val selectedSourceId: String?,
     val selectedSourceIndex: Int,
     val trickplay: JsonElement?,
+    /** How many files the item is stacked across (`PartCount`): the first is the item, the rest its additional parts. */
+    val partCount: Int = 1,
+    /** The selected source's length, else the item's. */
+    val runTimeMs: Long? = null,
 ) {
     /**
      * The source id to pin in stream and download URLs; null when the server named none. Never invented: the server
@@ -74,6 +78,8 @@ internal data class JellyfinPlaybackBundle(
                 selectedSourceId = source.str("Id"),
                 selectedSourceIndex = index,
                 trickplay = raw["Trickplay"],
+                partCount = raw["PartCount"].flexibleLong()?.toInt() ?: 1,
+                runTimeMs = JellyfinTime.ticksToMs((source["RunTimeTicks"] ?: raw["RunTimeTicks"]).flexibleLong()),
             )
         }
     }
@@ -119,7 +125,7 @@ internal object JellyfinMediaInfo {
         val defaultSubtitle = source["DefaultSubtitleStreamIndex"].flexibleLong()?.toInt()
         val mappedChapters = mutableListOf<MediaChapter>()
         chapters?.forEachIndexed { i, entry ->
-            if (entry !is JsonObject) return@forEachIndexed
+            if (entry !is JsonObject || entry.isMarker()) return@forEachIndexed
             val start = JellyfinTime.ticksToMs(entry["StartPositionTicks"].flexibleLong()) ?: 0L
             mappedChapters += MediaChapter(id = i, index = i, startTimeOffset = start, title = entry.str("Name"))
         }
@@ -165,7 +171,8 @@ internal object JellyfinMediaInfo {
 
     /**
      * Chapters of an item DTO (thumbnails `/Items/{id}/Images/Chapter/{i}?tag=…` when tagged, ends back-filled to the
-     * runtime) with intro/credits [markers] filled in from chapter names where the server sent none.
+     * runtime) with intro/credits [markers], else Emby's detected ones (`chapterMarkers`), filled in from chapter names
+     * where the server sent none.
      */
     fun playbackExtras(
         raw: JsonObject?,
@@ -176,23 +183,55 @@ internal object JellyfinMediaInfo {
         markers: List<MediaMarker> = emptyList(),
     ): PlaybackExtras {
         val mapped = mutableListOf<MediaChapter>()
+        val runtimeMs = JellyfinTime.ticksToMs(raw?.get("RunTimeTicks").flexibleLong())
         raw?.array("Chapters")?.forEachIndexed { i, entry ->
-            if (entry !is JsonObject) return@forEachIndexed
+            if (entry !is JsonObject || entry.isMarker()) return@forEachIndexed
             val start = JellyfinTime.ticksToMs(entry["StartPositionTicks"].flexibleLong()) ?: 0L
             val tag = entry.str("ImageTag")?.ifEmpty { null }
             val thumb = tag?.let { "/Items/${UriComponent.encode(itemId)}/Images/Chapter/$i?tag=${UriComponent.encode(it)}" }
             mapped += MediaChapter(id = i, index = i, startTimeOffset = start, title = (entry["Name"] as? JsonPrimitive)?.content, thumb = thumb)
         }
-        MediaChapter.backfillEndOffsets(mapped, runtimeMs = JellyfinTime.ticksToMs(raw?.get("RunTimeTicks").flexibleLong()))
+        MediaChapter.backfillEndOffsets(mapped, runtimeMs = runtimeMs)
         return PlaybackExtras.withChapterFallback(
             chapters = mapped,
-            markers = markers,
+            markers = markers.ifEmpty { chapterMarkers(raw?.array("Chapters"), runtimeMs) },
             classifier = ChapterMarkerClassifier.bundled,
             introPattern = introPattern,
             creditsPattern = creditsPattern,
             forceChapterFallback = forceChapterFallback,
         )
     }
+
+    /**
+     * Emby's detected intro and credits, which it sends among the item's `Chapters` as entries whose `MarkerType` is
+     * IntroStart, IntroEnd or CreditsStart (a chapter's is Chapter): the intro from an IntroStart to the IntroEnd after
+     * it, the credits from a CreditsStart to [runtimeMs] (none without it).
+     */
+    fun chapterMarkers(chapters: JsonArray?, runtimeMs: Long?): List<MediaMarker> {
+        val entries = chapters.orEmpty().filterIsInstance<JsonObject>().filter { it.isMarker() }.mapNotNull { entry ->
+            val start = JellyfinTime.ticksToMs(entry["StartPositionTicks"].flexibleLong()) ?: return@mapNotNull null
+            entry.str("MarkerType")!!.lowercase() to start
+        }.sortedBy { it.second }
+        val markers = mutableListOf<MediaMarker>()
+        var introStart: Long? = null
+        for ((type, start) in entries) {
+            when (type) {
+                "introstart" -> introStart = start
+                "introend" -> {
+                    val from = introStart ?: continue
+                    if (start > from) markers += MediaMarker(id = markers.size, type = MediaMarker.INTRO, startTimeOffset = from, endTimeOffset = start)
+                    introStart = null
+                }
+                "creditsstart" -> if (runtimeMs != null && runtimeMs > start) {
+                    markers += MediaMarker(id = markers.size, type = MediaMarker.CREDITS, startTimeOffset = start, endTimeOffset = runtimeMs)
+                }
+            }
+        }
+        return markers
+    }
+
+    /** An Emby marker (`chapterMarkers`) among an item's chapters, not a chapter. */
+    private fun JsonObject.isMarker(): Boolean = str("MarkerType")?.let { !it.equals("Chapter", ignoreCase = true) } ?: false
 
     /**
      * `/MediaSegments/{id}` items: Intro → intro, Recap → recap, Outro/Credits → credits. Other types (Preview,

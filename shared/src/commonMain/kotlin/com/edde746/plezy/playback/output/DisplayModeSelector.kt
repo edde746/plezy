@@ -43,6 +43,12 @@ object DisplayModeSelector {
      */
     private const val PRECISE_RATE_ERROR = 0.005
 
+    /**
+     * Smallest mode (its shorter side, in pixels) resolution matching picks when the display offers one: SD output
+     * modes (480p, 576p) lose audio on some HDMI chains, and the TV upscales SD as well as the device does.
+     */
+    const val MIN_MATCHED_SHORT_SIDE = 720
+
     /** How [refreshRate] presents a rate: exactly ([priority] 0) or as an integer [multiple] of it ([priority] 1). */
     data class RefreshRateMatch(val reason: String, val priority: Int, val error: Double, val multiple: Int)
 
@@ -149,9 +155,10 @@ object DisplayModeSelector {
      * The mode for a video at [fps] (0 or less for none) of [videoWidth] × [videoHeight] (0 for unknown), or null when
      * nothing is a target. The result may be [current]: the caller pins it rather than switching.
      *
-     * With [matchResolution] and known dimensions, resolution wins over cadence: the smallest mode that still contains
-     * the video (never downscaling it), rate-matched within that resolution when [fps] is known; a video larger than
-     * every mode falls back to the cadence policy. Without it the cadence policy needs [fps] > 0:
+     * With [matchResolution] and known dimensions: the smallest mode that still contains the video (never downscaling
+     * it) and is at least [MIN_MATCHED_SHORT_SIDE] when the display has one. With [fps] known, a rate match wins over
+     * resolution: the smallest such resolution with a rate match, else the shortest cadence at the smallest one. A
+     * video larger than every mode falls back to the cadence policy. Without it the cadence policy needs [fps] > 0:
      * 1. a rate match at the current resolution;
      * 2. with known dimensions, a rate match at any resolution that contains the video, the one closest in area to the
      *    current first;
@@ -172,14 +179,17 @@ object DisplayModeSelector {
     }
 
     private fun resolutionMatch(fps: Double, current: DisplayMode, modes: List<DisplayMode>, videoWidth: Int, videoHeight: Int): Selection? {
-        val candidates = modes.filter { it.width >= videoWidth && it.height >= videoHeight }
-        if (candidates.isEmpty()) return null
-        val targetArea = candidates.minOf { it.area }
-        val bucket = candidates.filter { it.area == targetArea }
+        val containing = modes.filter { it.width >= videoWidth && it.height >= videoHeight }
+        if (containing.isEmpty()) return null
+        val candidates = containing.filter { it.shortSide >= MIN_MATCHED_SHORT_SIDE }.ifEmpty { containing }
+        val buckets = candidates.groupBy { it.area }.entries.sortedBy { it.key }.map { it.value }
+        val bucket = buckets.first()
         if (fps > 0.0) {
-            bucket.mapNotNull { mode -> matchRefreshRate(mode.refreshRate, fps)?.let { Candidate(mode, it) } }
-                .minWithOrNull(rateRanking(fps, current))
-                ?.let { return Selection(it.mode, "resolution + ${it.match.reason} rate, error=${it.match.error}") }
+            for (sized in buckets) {
+                sized.mapNotNull { mode -> matchRefreshRate(mode.refreshRate, fps)?.let { Candidate(mode, it) } }
+                    .minWithOrNull(rateRanking(fps, current))
+                    ?.let { return Selection(it.mode, "resolution + ${it.match.reason} rate, error=${it.match.error}") }
+            }
             shortestCadence(fps, current, bucket.asSequence())
                 ?.let { return Selection(it.mode, "resolution + ${it.cadence.period}-frame cadence") }
         }
@@ -207,4 +217,6 @@ object DisplayModeSelector {
     }
 
     private val DisplayMode.area: Long get() = width.toLong() * height
+
+    private val DisplayMode.shortSide: Int get() = minOf(width, height)
 }

@@ -1,5 +1,6 @@
 package com.edde746.plezy.plex
 
+import com.edde746.plezy.servers.PlexTvUser
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.RecordingConflictException
 import com.edde746.plezy.data.livetv.FavoriteChannel
@@ -30,13 +31,26 @@ class PlexLiveTvTest {
     private val providerA = PlexEpgProvider("provider-a", "/provider-a/grid", "2")
     private val subscriptionReply = """{"MediaContainer":{"MediaSubscription":[{"key":"18","type":4,"title":"Episode"}]}}"""
 
+    /** An antenna DVR on the cloud guide and a second tuner on an XMLTV guide, each mapping channels on its device. */
+    private val twoDvrs = """{"MediaContainer":{"Dvr":[""" +
+        """{"key":"2","lineup":"lineup://tv.plex.providers.epg.cloud/USA-WA12345-DEFAULT#Antenna","Device":[""" +
+        """{"key":"1","ChannelMapping":[{"channelKey":"ota-1","deviceIdentifier":"2.1","enabled":"1"},""" +
+        """{"channelKey":"ota-2","deviceIdentifier":"4.1","enabled":"0"}]}]},""" +
+        """{"key":"7","lineup":"lineup://tv.plex.providers.epg.xmltv/http%3A%2F%2Fguide.local%2Fepg.xml#Guide","Device":[""" +
+        """{"key":"4","ChannelMapping":[{"channelKey":"mv1","deviceIdentifier":"901","enabled":"1"}]}]}]}}"""
+
     private fun client(
         epg: List<PlexEpgProvider> = listOf(providerA),
         token: String = TEST_TOKEN,
         prioritizedEndpoints: List<String> = emptyList(),
         handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
-    ) = testPlexClient(handler, token = token, prioritizedEndpoints = prioritizedEndpoints, machineIdentifier = "machine-1")
-        .also { it.providers = PlexMediaProviders(epg = epg) }
+    ) = testPlexClient(
+        handler,
+        token = token,
+        prioritizedEndpoints = prioritizedEndpoints,
+        machineIdentifier = "machine-1",
+        providers = PlexMediaProviders(epg = epg),
+    )
 
     private val PlexClient.dvr get() = liveTvDvr!!
 
@@ -80,8 +94,8 @@ class PlexLiveTvTest {
 
     @Test
     fun favoriteStoreIsAccountScopedInsteadOfTokenScoped() {
-        val a = client(token = "server-token-a") { jsonResponse("{}") }.also { it.bindAccount("plex.account-1", "account-token") }
-        val b = client(token = "server-token-b") { jsonResponse("{}") }.also { it.bindAccount("plex.account-1", "account-token") }
+        val a = client(token = "server-token-a") { jsonResponse("{}") }.also { it.bindPlexTvUser(PlexTvUser("plex.account-1", "account-token")) }
+        val b = client(token = "server-token-b") { jsonResponse("{}") }.also { it.bindPlexTvUser(PlexTvUser("plex.account-1", "account-token")) }
 
         assertEquals(a.liveTv.favoriteStoreKey, b.liveTv.favoriteStoreKey)
     }
@@ -89,8 +103,8 @@ class PlexLiveTvTest {
     @Test
     fun favoriteStoresOfTwoAccountsOnOneDeviceStaySeparate() {
         // The client identifier is device-wide, shared by every account.
-        val a = client { jsonResponse("{}") }.also { it.bindAccount("plex.account-1", "token-1") }
-        val b = client { jsonResponse("{}") }.also { it.bindAccount("plex.account-2", "token-2") }
+        val a = client { jsonResponse("{}") }.also { it.bindPlexTvUser(PlexTvUser("plex.account-1", "token-1")) }
+        val b = client { jsonResponse("{}") }.also { it.bindPlexTvUser(PlexTvUser("plex.account-2", "token-2")) }
 
         assertNotEquals(a.liveTv.favoriteStoreKey, b.liveTv.favoriteStoreKey)
     }
@@ -117,7 +131,7 @@ class PlexLiveTvTest {
             assertEquals("5.1", request.headers["X-Plex-Provider-Version"])
             jsonResponse("""{"MediaContainer":{"FavoriteChannel":[{"source":"server://machine-1/provider-a","key":"7","title":"Seven"}]}}""")
         }
-        client.bindAccount("plex.account-1", "account-token")
+        client.bindPlexTvUser(PlexTvUser("plex.account-1", "account-token"))
 
         val favorites = client.liveTv.fetchFavoriteChannels()
         client.liveTv.setFavoriteChannels(favorites)
@@ -197,6 +211,45 @@ class PlexLiveTvTest {
         assertEquals("Antenna", dvr.lineupTitle)
         assertEquals("ch-1", dvr.channelMappings.single().channelKey)
         assertEquals(true, dvr.channelMappings.single().enabled)
+    }
+
+    @Test
+    fun eachOfTwoDvrsMapsTheChannelsOfItsOwnDevices() = runTest {
+        val client = client { jsonResponse(twoDvrs) }
+
+        val dvrs = client.dvr.fetchDvrs()
+
+        assertEquals(listOf("2", "7"), dvrs.map { it.key })
+        assertEquals(listOf("ota-1" to true, "ota-2" to false), dvrs[0].channelMappings.map { it.channelKey to it.enabled })
+        assertEquals(listOf("mv1" to true), dvrs[1].channelMappings.map { it.channelKey to it.enabled })
+    }
+
+    @Test
+    fun eachOfTwoDvrsLoadsChannelsAndFavoritesFromTheProviderServingItsLineup() = runTest {
+        val cloud = PlexEpgProvider("tv.plex.providers.epg.cloud:2", "/tv.plex.providers.epg.cloud:2/grid", "2")
+        val xmltv = PlexEpgProvider("tv.plex.providers.epg.xmltv:7", "/tv.plex.providers.epg.xmltv:7/grid", "7")
+        val paths = mutableListOf<String>()
+        val client = client(listOf(cloud, xmltv)) { request ->
+            paths += request.url.encodedPath
+            when (request.url.encodedPath) {
+                "/livetv/dvrs" -> jsonResponse(twoDvrs)
+                "/lineups/plex/channels" -> jsonResponse("""{"MediaContainer":{"Channel":[{"key":"ota-1"},{"key":"ota-2"}]}}""")
+                "/tv.plex.providers.epg.xmltv:7/lineups/dvr/channels" -> jsonResponse("""{"MediaContainer":{"Channel":[{"key":"mv1"}]}}""")
+                else -> error("Unexpected ${request.url.encodedPath}")
+            }
+        }
+        val (antenna, guide) = client.dvr.fetchDvrs()
+
+        paths.clear()
+        assertEquals(listOf("ota-1", "ota-2"), client.liveTv.fetchChannels(antenna.lineup).map { it.key })
+        assertEquals(listOf("/lineups/plex/channels"), paths)
+
+        paths.clear()
+        assertEquals(listOf("mv1"), client.liveTv.fetchChannels(guide.lineup).map { it.key })
+        assertEquals(listOf("/tv.plex.providers.epg.xmltv:7/lineups/dvr/channels"), paths)
+
+        assertEquals("server://machine-1/tv.plex.providers.epg.cloud:2", client.liveTv.buildFavoriteChannelSource(antenna.lineup))
+        assertEquals("server://machine-1/tv.plex.providers.epg.xmltv:7", client.liveTv.buildFavoriteChannelSource(guide.lineup))
     }
 
     @Test

@@ -305,6 +305,9 @@ object MpvState {
     internal fun cacheEnd(cacheState: JsonObject, duration: Double): Double? =
         if (cacheState.flag("eof") && duration > 0) duration else cacheState.double("cache-end")
 
+    /** How many bytes mpv has read of the file (`EngineState.inputBytes`): `demuxer-cache-state`'s `raw-input-bytes`. */
+    internal fun inputBytes(cacheState: JsonObject): Long? = cacheState.long("raw-input-bytes")
+
     /**
      * The video stream's entry of `demuxer-cache-state`'s `ts-per-stream` ([VideoCache]: `cache-duration`,
      * `reader-pts`); null without one, which mpv leaves out for a file without video, for cover art (not read ahead)

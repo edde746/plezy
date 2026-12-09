@@ -53,34 +53,64 @@ final class LanguageSwitchTests: PlezyUITestCase {
     }
 
     #if !os(tvOS)
-    /// The Language menu names both Portuguese, Brazil's first; the second run shows Settings' General page and its
-    /// menu in European Portuguese.
+    /// The Language menu names both Portuguese, Brazil's first; the second run shows Settings' hub, its General page and
+    /// its menu in European Portuguese. The hub names itself (the Mac's General page doesn't: its window and toolbar
+    /// read General, its Back no page).
     func testTheLanguageMenuNamesBothPortuguese() {
         // "Definições" is Portugal's word for Settings, Brazil's "Configurações".
         for (stored, title) in [("en", "Settings"), ("ptPt", "Definições")] {
             launchDev(settings: ["app_locale=\(stored)"], arguments: ["--dev-open", "settings"])
-            press(require("settings.row.general", timeout: 60, "the hub's General row"))
-            require("settings.page.general", "the General page")
+            let general = require("settings.row.general", timeout: 60, "the hub's General row")
             let titled = app.descendants(matching: .any)
                 .matching(NSPredicate(format: "label == %@ OR title == %@ OR value == %@", title, title, title)).firstMatch
             if !titled.exists(within: 10) { fail("nothing reads '\(title)'") }
+            press(general)
+            require("settings.page.general", "the General page")
             let language = require("settings.row.language", "the Language row")
             shot("general \(stored)")
             press(language)
-            let brazil = menuItem("Português (Brasil)"), portugal = menuItem("Português (Portugal)")
-            if !portugal.exists(within: 5) || !brazil.exists { fail("the Language menu lacks a Portuguese") }
+            guard let portugal = menuItem("Português (Portugal)"), let brazil = menuItem("Português (Brasil)") else {
+                return fail("the Language menu lacks a Portuguese")
+            }
             if portugal.frame.minY <= brazil.frame.minY { fail("Português (Portugal) comes before Português (Brasil)") }
             shot("language menu \(stored)")
             app.terminate()
         }
     }
 
-    /// The menu's item `label`: a menu item on the Mac, a button on iPhone and iPad.
-    private func menuItem(_ label: String) -> XCUIElement {
+    /// The Language menu offers System first, over the language the device's languages give; picked after German, the
+    /// interface is in the device's English again and the row reads System.
+    func testSystemComesFirstInTheLanguageMenuAndReturnsToTheDevicesLanguage() {
+        launchDev(settings: ["app_locale=de"], arguments: ["--dev-open", "settings"])
+        press(require("settings.row.general", timeout: 60, "the hub's General row"))
+        require("settings.page.general", "the General page")
+        press(require("settings.row.language", "the Language row"))
+        // A menu item on the Mac titled System; elsewhere a button whose label goes on with the language under it.
         #if os(macOS)
-        app.menuItems[label].firstMatch
+        let system = app.menuItems["System"].firstMatch
         #else
-        app.buttons[label].firstMatch
+        let system = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "System")).firstMatch
+        #endif
+        _ = system.waitForExistence(timeout: 5)
+        shotOfMenu("language menu system")
+        guard system.exists else { return fail("the Language menu has no System entry") }
+        press(system)
+        let language = require("settings.row.language", "the Language row")
+        if !waitUntil(10, { language.label == "Language" && (language.value as? String) == "System" }) {
+            fail("after System the row reads '\(language.label)': '\(language.value ?? "")'")
+        }
+        shot("general system")
+    }
+
+    /// The open menu's item `label`, nil unless it shows: a menu item on the Mac; on iPhone and iPad a button, brought
+    /// into the menu's view where the menu holds more than it shows (`scrolledMenuEntry`: the Duo's Language menu shows the
+    /// Portuguese only scrolled down).
+    private func menuItem(_ label: String) -> XCUIElement? {
+        #if os(macOS)
+        let item = app.menuItems[label].firstMatch
+        return item.exists(within: 5) ? item : nil
+        #else
+        return scrolledMenuEntry(label)
         #endif
     }
 
@@ -92,6 +122,27 @@ final class LanguageSwitchTests: PlezyUITestCase {
         #endif
     }
     #endif
+
+    /// English picked on a British device keeps the British formats: an episode's air date reads 2 Feb 2026, not
+    /// Feb 2, 2026.
+    func testEnglishPickedOnABritishDeviceKeepsBritishDates() {
+        #if os(macOS)
+        let host = "127.0.0.1"
+        #else
+        let host = "192.168.0.15"
+        #endif
+        launchDev(
+            settings: ["app_locale=en"],
+            languages: ["en-GB"],
+            arguments: ["--dev-server", "jellyfin=maestro:maestro@http://\(host):28096", "--dev-open-item", "Maestro_Show/Season_1/Maestro_Episode_2"]
+        )
+        require("detail.play", timeout: 60, "Maestro Episode 2's detail")
+        let date = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Feb", "Feb")).firstMatch
+        _ = date.waitForExistence(timeout: 10)
+        shot("episode date en on en-GB")
+        let british = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "2 Feb 2026", "2 Feb 2026")).firstMatch
+        if !british.exists { fail("no '2 Feb 2026' on the detail; its date reads '\(date.exists ? date.label : "nothing")'") }
+    }
 
     /// The first element whose text starts with `prefix`: its label, or on the Mac a text's value.
     private func text(beginningWith prefix: String) -> XCUIElement {

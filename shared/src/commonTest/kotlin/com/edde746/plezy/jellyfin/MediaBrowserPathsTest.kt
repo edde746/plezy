@@ -17,6 +17,9 @@ class MediaBrowserPathsTest {
         assertEquals("/UserItems/item-9/UserData", jellyfin.userItemData("item-9"))
         assertEquals("/Items/item-9/LocalTrailers", jellyfin.localTrailers("item-9"))
         assertEquals("/Items/item-9/SpecialFeatures", jellyfin.specialFeatures("item-9"))
+        assertEquals("/UserViews", jellyfin.userViews)
+        assertEquals("/Items/Latest", jellyfin.latestItems)
+        assertEquals("/Items/item-9", jellyfin.item("item-9"))
     }
 
     @Test fun embyUsesUserScopedRoutes() {
@@ -29,6 +32,9 @@ class MediaBrowserPathsTest {
         assertEquals("/Users/user-1/Items/item-9/LocalTrailers", emby.localTrailers("item-9"))
         assertEquals("/Users/user-1/Items/item-9/SpecialFeatures", emby.specialFeatures("item-9"))
         assertEquals("/Users/user-1/Items/item-9/HideFromResume", emby.hideFromResume("item-9"))
+        assertEquals("/Users/user-1/Views", emby.userViews)
+        assertEquals("/Users/user-1/Items/Latest", emby.latestItems)
+        assertEquals("/Users/user-1/Items/item-9", emby.item("item-9"))
     }
 
     @Test fun idsArePercentEncoded() {

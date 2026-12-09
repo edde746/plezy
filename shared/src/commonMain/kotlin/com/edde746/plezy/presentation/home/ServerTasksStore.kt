@@ -11,6 +11,7 @@ import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.MultiServerManager
 import com.edde746.plezy.servers.MultiServerStore
 import com.edde746.plezy.servers.NamedServer
+import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -66,21 +67,24 @@ enum class ServerTasksLoad { LOADING, ERROR, CONTENT }
 /**
  * The Server Tasks button and its panel: [shown] while a server can answer and the device isn't a phone or tablet;
  * [open] while the panel is. The panel says Loading…, Failed to load tasks, or lists the servers that run tasks
- * ([groups]; none: No tasks running).
+ * ([groups]; none: No tasks running). [cancelling] holds the tasks (by uuid) whose cancel the servers haven't answered
+ * yet; [message] is a failure to show once (a toast), until [ServerTasksStore.messageShown].
  */
 data class ServerTasksUiState(
     val shown: Boolean = false,
     val open: Boolean = false,
     val load: ServerTasksLoad = ServerTasksLoad.LOADING,
     val groups: List<ServerTasksGroup> = emptyList(),
+    val cancelling: Set<String> = emptySet(),
+    val message: String? = null,
 )
 
 /**
  * Home's Server Tasks: opening the panel loads every server's tasks at once, then again [POLL_MILLIS] after each answer,
  * silently (a failed poll keeps what shows and polls on), while the panel stays open; one load at a time, a newer one
  * (a cancel's refresh) replacing the one under way. Closing stops it, the request in flight too. A failed first load
- * says so and stops. Cancelling a task loads the panel again once the server took it. [formFactor] hides the button
- * on phones and tablets (Force TV mode shows it).
+ * says so and stops. Cancelling a task loads the panel again once the server took it, silently, the tasks showing
+ * meanwhile. [formFactor] hides the button on phones and tablets (Force TV mode shows it).
  */
 class ServerTasksStore(
     private val source: ServerTaskServers,
@@ -118,19 +122,33 @@ class ServerTasksStore(
         mutableState.update { it.copy(open = false, groups = emptyList(), load = ServerTasksLoad.LOADING) }
     }
 
-    /** Cancels task [uuid] on [serverId], then loads the panel again. A refusal leaves the panel as it is. */
+    /**
+     * Cancels task [uuid] on [serverId]: the task shows as cancelling at once (a second press does nothing), then the
+     * panel loads again; a refusal says so ([ServerTasksUiState.message]) and the task shows as before.
+     */
     fun cancel(serverId: String, uuid: String) {
+        if (uuid in mutableState.value.cancelling) return
+        mutableState.update { it.copy(cancelling = it.cancelling + uuid) }
         scope.launch {
-            try {
+            val failed = try {
                 source.cancel(ServerId(serverId), uuid)
+                false
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "Cancelling $uuid on $serverId failed" }
-                return@launch
+                true
+            } finally {
+                mutableState.update { it.copy(cancelling = it.cancelling - uuid) }
             }
-            if (mutableState.value.open) refresh()
+            if (failed) mutableState.update { it.copy(message = T.serverTasks.cancelFailed) }
+            else if (mutableState.value.open) refresh(silently = true)
         }
+    }
+
+    /** The [ServerTasksUiState.message] has shown. */
+    fun messageShown() {
+        mutableState.update { it.copy(message = null) }
     }
 
     fun dispose() = scope.cancel()
@@ -141,13 +159,16 @@ class ServerTasksStore(
         refresh()
     }
 
-    /** Loads now (showing Loading…), then polls until the panel closes or a newer load replaces this one. */
-    private fun refresh() {
+    /**
+     * Loads now (showing Loading…, unless [silently]: then what shows stays until the answer, as a poll), then polls
+     * until the panel closes or a newer load replaces this one.
+     */
+    private fun refresh(silently: Boolean = false) {
         stopLoad()
         val mine = generation
-        mutableState.update { it.copy(load = ServerTasksLoad.LOADING, groups = emptyList()) }
+        if (!silently) mutableState.update { it.copy(load = ServerTasksLoad.LOADING, groups = emptyList()) }
         load = scope.launch {
-            var silent = false
+            var silent = silently
             while (true) {
                 val groups = try {
                     fetch()

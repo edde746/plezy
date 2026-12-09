@@ -151,28 +151,30 @@ class ProfilePickerStore(
         }
     }
 
-    /** Switches to profile [id]; on success the picker closes (a required pick enters the app). */
+    /** Switches to profile [id]; on success the picker closes (a required pick enters the app, the picker busy until then). */
     fun select(id: String) {
         val profile = byId[id] ?: return
         if (selecting.value || (profile.id == profiles.active.value?.id && !route.required)) return
         selecting.value = true
         switchOrder = mutableState.value.tiles.map { it.id }
         scope.launch {
-            val result = try {
-                profiles.switchProfile(profile, pins::ask)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, e) { "Switching to ${profile.id} failed" }
-                ProfileSwitchResult.FAILED
+            try {
+                val result = try {
+                    profiles.switchProfile(profile, pins::ask)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, e) { "Switching to ${profile.id} failed" }
+                    ProfileSwitchResult.FAILED
+                }
+                if (result != ProfileSwitchResult.SWITCHED) switchOrder = null
+                mutableState.value = mutableState.value.copy(
+                    message = profileSwitchFailure(result, profile),
+                )
+                if (result == ProfileSwitchResult.SWITCHED) host.profileChosen(route)
             } finally {
                 selecting.value = false
             }
-            if (result != ProfileSwitchResult.SWITCHED) switchOrder = null
-            mutableState.value = mutableState.value.copy(
-                message = if (result == ProfileSwitchResult.FAILED) T.errors.failedToSwitchProfile(profile.displayName) else null,
-            )
-            if (result == ProfileSwitchResult.SWITCHED) host.profileChosen(route)
         }
     }
 
@@ -389,6 +391,13 @@ internal suspend fun signOutPlex(
     settle(profiles, host)
 }
 
+/** What a switch to [profile] that ended with [result] says: nothing when it switched or was cancelled. */
+internal fun profileSwitchFailure(result: ProfileSwitchResult, profile: Profile): String? = when (result) {
+    ProfileSwitchResult.SWITCHED, ProfileSwitchResult.CANCELLED -> null
+    ProfileSwitchResult.FAILED -> T.errors.failedToSwitchProfile(profile.displayName)
+    ProfileSwitchResult.SIGN_IN_REJECTED -> T.errors.failedToSwitchProfileSignIn(profile.displayName)
+}
+
 /** After a removal: back to the sign-in when nothing is left, to the required picker when no profile could be made active. */
 internal suspend fun settle(profiles: ProfileServices, host: AccountsHost) {
     when (profiles.settleAfterRemoval(rebindIfActiveKept = true)) {
@@ -441,7 +450,15 @@ class AddProfileStore(
         }
         mutableState.value = s.copy(busy = true)
         scope.launch {
-            val profile = profiles.createLocalProfile(s.name, pin)
+            val profile = try {
+                profiles.createLocalProfile(s.name, pin)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("Profiles", e) { "Creating a profile failed" }
+                mutableState.value = mutableState.value.copy(busy = false, message = T.settings.saveFailed)
+                return@launch
+            }
             mutableState.value = mutableState.value.copy(busy = false)
             host.open(Route.AddConnection(profile.id))
         }
@@ -556,24 +573,29 @@ class ProfileDetailStore(
         edit { profiles.setLocalProfilePin(local.id, null) }
     }
 
-    /** Changes the stored profile; deleted meanwhile (the screen goes), it changes nothing. */
+    /** Changes the stored profile; deleted meanwhile (the screen goes), it changes nothing; any other failure says so. */
     private fun edit(change: suspend () -> Unit) {
         scope.launch {
             try {
                 change()
-            } catch (e: IllegalStateException) {
-                Log.w("Profiles", e) { "${route.profileId} went before its change" }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (mutableState.value.gone) {
+                    Log.w("Profiles", e) { "${route.profileId} went before its change" }
+                } else {
+                    Log.e("Profiles", e) { "Changing ${route.profileId} failed" }
+                    mutableState.value = mutableState.value.copy(message = T.settings.saveFailed)
+                }
             }
         }
     }
 
     fun addConnection() = host.open(Route.AddConnection(route.profileId))
 
-    fun makeDefault(connectionId: String) {
-        scope.launch {
-            bindings.setDefault(route.profileId, connectionId)
-            profiles.rebindIfActive(route.profileId)
-        }
+    fun makeDefault(connectionId: String) = edit {
+        bindings.setDefault(route.profileId, connectionId)
+        profiles.rebindIfActive(route.profileId)
     }
 
     fun edit(connectionId: String) = host.open(Route.EditConnection(connectionId))
@@ -589,6 +611,7 @@ class ProfileDetailStore(
                 throw e
             } catch (e: Exception) {
                 Log.e("Profiles", e) { "Removing ${conn.id} from ${route.profileId} failed" }
+                mutableState.value = mutableState.value.copy(message = T.profiles.removeConnectionFailed(label))
                 return@ask
             }
             settle(profiles, host)

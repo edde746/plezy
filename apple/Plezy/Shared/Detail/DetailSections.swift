@@ -6,8 +6,8 @@ import PlezyKit
 /// title, one metadata line (the year or air date, the certification, the runtime, the quality labels, the size, the
 /// edition), the genres, the ratings row (each source's logo and score), the action row (`DetailActionRow`, with the
 /// download and the track status; Rate is in its ⋯) and the overview (three lines, then More). On phones (`centred`)
-/// everything but the overview is centred under the backdrop. While the item loads (`itemLoading`) the title shows
-/// alone: what follows it comes in together once the item has landed, so nothing it brings moves the page.
+/// everything but the overview is centred under the backdrop. Until the action row's buttons are known (`actionsReady`)
+/// the title shows alone: what follows it comes in together then, so nothing moves the page or re-centres the row.
 struct DetailHeadline: View {
     let state: MediaDetailUiState
     let hero: DetailHeroUi
@@ -31,7 +31,7 @@ struct DetailHeadline: View {
                         .multilineTextAlignment(textAlignment)
                 }
             }
-            if !state.itemLoading {
+            if state.actionsReady {
                 VStack(alignment: alignment, spacing: 8) {
                     let facts = hero.metadata + hero.qualityLabels + [hero.sizeLabel, hero.edition].compactMap { $0 }
                     if !facts.isEmpty {
@@ -56,9 +56,17 @@ struct DetailHeadline: View {
                             .multilineTextAlignment(textAlignment)
                             .accessibilityIdentifier("detail.genres")
                     }
-                    if !hero.ratings.isEmpty {
-                        RatingsStrip(ratings: hero.ratings, weight: .semibold, alignment: alignment)
+                    if !hero.ratings.isEmpty || hero.ratingsLine {
+                        // One line, scrolled where it runs past the column: the trackers' scores, which come after the
+                        // item, join the line rather than wrapping a second one that would push the actions down, and
+                        // while they're to come (`ratingsLine`) the line is there before them.
+                        let strip = RatingsStrip(ratings: hero.ratings, weight: .semibold, alignment: alignment, line: hero.ratingsLine)
                             .foregroundStyle(Palette.onBackground)
+                            .fixedSize()
+                        ViewThatFits(in: .horizontal) {
+                            strip
+                            ScrollView(.horizontal, showsIndicators: false) { strip }
+                        }
                     }
                 }
                 DetailActionRow(actions: state.actions, kind: state.kind, store: store, menu: menu, download: state.download)
@@ -67,6 +75,9 @@ struct DetailHeadline: View {
                 }
                 if let summary = hero.summary {
                     DetailOverview(text: summary, color: Self.secondary)
+                }
+                if let loadError = state.loadError {
+                    DetailLoadError(message: loadError, store: store, alignment: alignment)
                 }
             }
         }
@@ -428,8 +439,17 @@ struct DetailEpisodeRow: View {
             .accessibilityLabel(T.shared.common.options)
             .accessibilityIdentifier("detail.episode.\(row.id).menu")
             #else
-            // The system's menu, its entries read as it shows (`SystemItemMenu`).
-            dots.modifier(SystemItemMenu(open: { store.openEpisodeMenu(row.id, in: menu) }, item: row, kind: .menu))
+            // The system's menu, its entries read as it shows (`SystemItemMenu`). A menu takes presses in its own frame
+            // alone, which a shape doesn't reach past: its ⋯ is padded 6 pt each side to 44 pt wide, a finger's touch target
+            // beside the row's Play, and the menu padded back by as much, so the row's text stays where it was (iPhone, iPad).
+            #if os(iOS)
+            let slop: CGFloat = 6
+            #else
+            let slop: CGFloat = 0
+            #endif
+            dots.padding(.horizontal, slop)
+                .modifier(SystemItemMenu(open: { store.openEpisodeMenu(row.id, in: menu) }, item: row, kind: .menu))
+                .padding(.horizontal, -slop)
                 .menuIndicator(.hidden)
                 .buttonStyle(.borderless)
                 .foregroundStyle(Palette.onSurfaceVariant)
@@ -554,13 +574,15 @@ struct DetailCastRow: View {
 
 /// The overview, three lines until More opens the rest (Less closes it again), in `color` (the muted text colour by
 /// default); More shows only where the text runs past three lines, its press reaching out of the layout to a 44 pt
-/// target on touch screens.
+/// target on touch screens. On Apple TV, whose focus can't scroll through text taller than the screen, More opens the
+/// whole text in a panel (`<id>.panel`) instead.
 struct DetailOverview: View {
     let text: String
     var id = "detail.overview"
     var color: Color?
 
     @State private var expanded = false
+    @State private var reading = false
     @State private var fullHeight: CGFloat = 0
     @State private var shownHeight: CGFloat = 0
 
@@ -582,7 +604,13 @@ struct DetailOverview: View {
                 }
                 .accessibilityIdentifier(id)
             if expanded || fullHeight > shownHeight + 1 {
-                Button { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } } label: {
+                Button {
+                    #if os(tvOS)
+                    reading = true
+                    #else
+                    withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() }
+                    #endif
+                } label: {
                     Text(expanded ? T.shared.discover.less : T.shared.discover.more)
                         .font(.subheadline.weight(.semibold))
                         #if os(iOS)
@@ -604,6 +632,24 @@ struct DetailOverview: View {
                 .accessibilityIdentifier("\(id).toggle")
             }
         }
+        #if os(tvOS)
+        .appSheet(isPresented: $reading, id: "\(id).panel", size: .panel) {
+            SheetPage(
+                id: "\(id).sheet",
+                title: T.shared.discover.overview,
+                close: SheetAction(title: T.shared.common.close, id: "\(id).sheet.close") { reading = false }
+            ) {
+                PagedScroll {
+                    Text(text)
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(EdgeInsets(top: 4, leading: 16, bottom: 24, trailing: 16))
+                        .accessibilityIdentifier("\(id).full")
+                }
+            }
+        }
+        #endif
     }
 
     #if os(iOS)
@@ -611,6 +657,69 @@ struct DetailOverview: View {
     private static let reach = CGSize(width: 8, height: 13)
     #endif
 }
+
+/// A scroll view of text with no controls in it, one focus stop on Apple TV and the Mac that Up and Down scroll by half
+/// its height (a remote can't scroll what has nothing to focus). It takes the focus as it appears. Before macOS 15 (no
+/// scroll position to set) a plain scroll view.
+struct PagedScroll<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        #if os(iOS)
+        ScrollView(.vertical) { content() }
+        #elseif os(macOS)
+        if #available(macOS 15, *) {
+            KeyPagedScroll(content: content)
+        } else {
+            ScrollView(.vertical) { content() }
+        }
+        #else
+        KeyPagedScroll(content: content)
+        #endif
+    }
+}
+
+#if !os(iOS)
+@available(macOS 15, *)
+private struct KeyPagedScroll<Content: View>: View {
+    let content: () -> Content
+
+    @State private var position = ScrollPosition()
+    @State private var metrics = Metrics()
+    @FocusState private var focused: Bool
+
+    private struct Metrics: Equatable {
+        var offset: CGFloat = 0
+        var viewport: CGFloat = 0
+        var height: CGFloat = 0
+    }
+
+    var body: some View {
+        ScrollView(.vertical) { content() }
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: Metrics.self) {
+                Metrics(offset: $0.contentOffset.y + $0.contentInsets.top, viewport: $0.containerSize.height, height: $0.contentSize.height)
+            } action: { _, now in
+                metrics = now
+            }
+            .focusable()
+            .focused($focused)
+            .focusEffectDisabled()
+            .onMoveCommand { direction in
+                let end = max(metrics.height - metrics.viewport, 0)
+                let step = metrics.viewport / 2
+                let next = switch direction {
+                case .up: max(metrics.offset - step, 0)
+                case .down: min(metrics.offset + step, end)
+                default: metrics.offset
+                }
+                guard abs(next - metrics.offset) > 0.5 else { return }
+                withAnimation(.easeOut(duration: 0.15)) { position.scrollTo(y: next) }
+            }
+            .task { focused = true }
+    }
+}
+#endif
 
 /// A section still loading: a spinner, centred.
 struct DetailSectionSpinner: View {

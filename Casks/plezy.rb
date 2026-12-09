@@ -13,16 +13,9 @@ cask "plezy" do
   end
 
   auto_updates true
-  depends_on arch: :arm64
   depends_on macos: ">= :sonoma"
 
   app "Plezy.app"
-
-  postflight_steps do
-    run "/usr/bin/xattr",
-        args: ["-cr", "{{appdir}}/Plezy.app"],
-        sudo: false
-  end
 
   uninstall quit: "com.edde746.plezy"
 

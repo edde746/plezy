@@ -2,6 +2,8 @@ package com.edde746.plezy.downloads
 
 import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.backend.MediaBackend
+import com.edde746.plezy.backend.MediaServerHttpErrorType
+import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus
@@ -176,6 +178,9 @@ class SyncRuleExecutorTest {
         FakeMediaBackend(serverId, backend) {
         val pageCalls = mutableListOf<Pair<Int?, Int?>>()
 
+        /** Thrown by the playlist read while set: the playlist is gone. */
+        var refusal: Exception? = null
+
         init {
             items = { null }
         }
@@ -183,6 +188,7 @@ class SyncRuleExecutorTest {
         override suspend fun fetchPlaylistPage(id: String, start: Int?, size: Int?): LibraryPage<MediaItem> {
             assertEquals("playlist-1", id)
             pageCalls += start to size
+            refusal?.let { throw it }
             return LibraryPage(playlist, playlist.size, start ?: 0)
         }
 
@@ -211,6 +217,25 @@ class SyncRuleExecutorTest {
         assertEquals(listOf("jf-machine:episode-1"), associated)
         assertEquals(listOf<Pair<Int?, Int?>>(0 to 200), client.pageCalls)
         assertTrue(data.syncRules.rule(rule.globalKey)!!.downloadLinksInitialized)
+    }
+
+    @Test
+    fun aRuleWhoseListCannotBeReadKeepsItsFailureUntilARunGetsThrough() = runTest {
+        val client = ListClient("jf-machine", BackendKind.JELLYFIN, playlist = listOf(item("episode-1", MediaKind.EPISODE, BackendKind.JELLYFIN)))
+        val rule = data.syncRules.upsert("profile-a", ServerId("jf-machine"), "playlist-1", SyncRuleTarget.PLAYLIST, 0, downloadFilter = SyncRuleFilter.ALL)
+        val gone = MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "not found", statusCode = 404)
+        client.refusal = gone
+
+        run("profile-a", Servers(client))
+        assertSame(gone, executor.failures.value[rule.globalKey])
+
+        // A run that never reached the server says nothing new.
+        run("profile-a", Servers(client, offline = setOf("jf-machine")))
+        assertSame(gone, executor.failures.value[rule.globalKey])
+
+        client.refusal = null
+        run("profile-a", Servers(client))
+        assertEquals(emptyMap(), executor.failures.value)
     }
 
     @Test

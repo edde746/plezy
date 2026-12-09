@@ -33,6 +33,7 @@ import com.edde746.plezy.ui.detail.DetailFixture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import java.lang.reflect.Proxy
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -129,6 +130,7 @@ class MusicPlaylistFocusTest {
                 when (name) {
                     "getState" -> MutableStateFlow(MusicState())
                     "getPosition" -> MutableStateFlow(Duration.ZERO)
+                    "getErrors" -> emptyFlow<Throwable>()
                     else -> null
                 }
             }

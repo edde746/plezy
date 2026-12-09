@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -21,12 +22,14 @@ import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.presentation.detail.MediaDetailUiState
 import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.presentation.theme.AppearanceSettings
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.probe.LayoutProbe
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
+import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test
@@ -34,10 +37,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * The detail on wide windows. A show's: past the width where the episodes stop growing, the details' column takes the
- * rest, so the space between it and the episodes stays the same, and its overview stays as wide as before. A movie's:
- * the rows run to the window's end while the text stays at most 560 dp wide. Drawn at a density of 0.4 so the widest
- * window fits the test's.
+ * The detail on wide windows. A show's: the details' column takes the width the episodes leave, so the space between
+ * it and the episodes stays the same, and its overview stays as wide while the page is narrower than where the text may
+ * grow. A movie's: the rows run to the window's end while the text stays at most 720 dp wide. A show's episodes come in
+ * whole once its first ones have, on narrow windows with what follows them. Drawn at a density of 0.4 so the widest
+ * window fits the test's. The widths themselves are [WideColumnsTest]'s.
  */
 @OptIn(ExperimentalTestApi::class)
 class DetailWideLayoutTest {
@@ -50,7 +54,7 @@ class DetailWideLayoutTest {
         detail(DetailFixture.show(tv = false)) { width }
         val narrower = measure()
 
-        width = 2400.dp
+        width = 1950.dp
         waitForIdle()
         val wider = measure()
 
@@ -74,7 +78,33 @@ class DetailWideLayoutTest {
         }
         for (name in listOf("detail.overview", "detail.info")) {
             val text = checkNotNull(placed[name]) { "no $name in $placed" }.width / DENSITY
-            assertTrue(text <= 560 + 2 / DENSITY, "$name is $text dp wide")
+            assertTrue(text <= 720 + 2 / DENSITY, "$name is $text dp wide")
+        }
+    }
+
+    /**
+     * Until a show's first episodes are in, neither its season chips nor its episode rows show, nor on narrow windows
+     * the cast that follows them: they come in together, so nothing under the episodes moves as they land.
+     */
+    @Test
+    fun aShowsEpisodesComeInWholeWithWhatFollowsThemOnceItsFirstOnesHave() = runComposeUiTest {
+        var width by mutableStateOf(411.dp)
+        var pending by mutableStateOf(true)
+        detail(DetailFixture.show(tv = false), height = 3000.dp, adjust = { it.copy(episodesPending = pending) }) { width }
+        for (window in listOf(411.dp, 1500.dp)) {
+            width = window
+            pending = true
+            waitForIdle()
+            val narrow = window < WideLayoutWidth
+            assertEquals(0, onAllNodesWithText("Season 1").fetchSemanticsNodes().size, "season chips while pending at $window")
+            assertEquals(0, onAllNodesWithText("1. Episode 1").fetchSemanticsNodes().size, "episode rows while pending at $window")
+            if (narrow) assertEquals(0, onAllNodesWithText(T.discover.cast).fetchSemanticsNodes().size, "the cast while pending at $window")
+
+            pending = false
+            waitForIdle()
+            assertTrue(onAllNodesWithText("Season 1").fetchSemanticsNodes().isNotEmpty(), "no season chips at $window")
+            assertTrue(onAllNodesWithText("1. Episode 1").fetchSemanticsNodes().isNotEmpty(), "no episode rows at $window")
+            if (narrow) assertTrue(onAllNodesWithText(T.discover.cast).fetchSemanticsNodes().isNotEmpty(), "no cast at $window")
         }
     }
 
@@ -95,7 +125,12 @@ class DetailWideLayoutTest {
         return Columns(cast.right / DENSITY, episodes.left / DENSITY, overview.width / DENSITY)
     }
 
-    private fun ComposeUiTest.detail(fixture: DetailFixture, width: () -> Dp) {
+    private fun ComposeUiTest.detail(
+        fixture: DetailFixture,
+        height: Dp = 1000.dp,
+        adjust: (MediaDetailUiState) -> MediaDetailUiState = { it },
+        width: () -> Dp,
+    ) {
         setContent {
             val owner = remember {
                 object : NavigationEventDispatcherOwner {
@@ -109,11 +144,11 @@ class DetailWideLayoutTest {
                 LocalDensity provides Density(DENSITY),
             ) {
                 PlezyTheme {
-                    Box(Modifier.requiredSize(width(), 1000.dp)) {
+                    Box(Modifier.requiredSize(width(), height)) {
                         AdaptiveLayout(FormFactor.HANDHELD) {
                             OverlayHostBox {
                                 val state by fixture.store.state.collectAsState()
-                                DetailContent(state, fixture.intents)
+                                DetailContent(adjust(state), fixture.intents)
                             }
                         }
                     }

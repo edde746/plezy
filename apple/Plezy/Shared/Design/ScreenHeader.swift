@@ -108,9 +108,6 @@ enum HeaderMetrics {
     /// A glass capsule's padding above and below a line of `controlFont` (`roundGlassLabel`), at every text size (32 pt
     /// tall at the default size): an icon's glass circle takes it too, so it is as tall as the filters.
     static let controlInset: CGFloat = 7
-    /// How far past a row control's glass a press still reaches it: the 32 pt controls take presses over Apple's 44 pt
-    /// touch target (`headerHitTarget`), their glass the size it is.
-    static let hitSlop: CGFloat = 6
     /// The row's controls go on more lines where they don't fit side by side whole: the row grows with them.
     static let wraps = true
     #endif
@@ -121,18 +118,32 @@ enum HeaderMetrics {
     /// The Mac's row on the toolbar's band is as tall as the band: the widest control is cut short instead.
     static let wraps = false
     #endif
+    /// How far past a row control's glass a press still reaches it (`headerHitTarget`): on iPhone and iPad the 32 pt
+    /// controls take presses over Apple's 44 pt touch target, their glass the size it is; none for the Mac's pointer.
+    #if os(iOS)
+    static let hitSlop: CGFloat = 6
+    #else
+    static let hitSlop: CGFloat = 0
+    #endif
 }
 
 extension View {
-    /// A header row button's press area (iPhone, iPad): `HeaderMetrics.hitSlop` past its glass all round, so a 32 pt
-    /// button takes presses over a 44 pt square. A `Menu` takes presses in its own frame alone, which a label's shape
-    /// doesn't reach (iOS 27.0). The view as it is on the Mac, whose pointer needs none.
+    /// A header row control's label padded `HeaderMetrics.hitSlop` all round, so a 32 pt control takes presses over a
+    /// 44 pt square: the control's frame is its label's, and a `Menu` takes presses in its own frame alone, which a
+    /// label's shape doesn't reach (iOS 27.0). Its glass is drawn inset by as much (`glassCapsule(inset:)`), at the size
+    /// it is: a menu's glass, in its label or on it, is drawn at the menu's frame (iOS 26). The control is laid out back
+    /// at its glass's size (`headerHitTargetPlaced`). The view as it is on the Mac, whose pointer needs none.
     func headerHitTarget() -> some View {
         #if os(iOS)
-        contentShape(Rectangle().inset(by: -HeaderMetrics.hitSlop))
+        padding(HeaderMetrics.hitSlop).contentShape(Rectangle())
         #else
         self
         #endif
+    }
+
+    /// A control whose label takes `headerHitTarget` laid out at its glass's size, its press area reaching past it.
+    func headerHitTargetPlaced() -> some View {
+        padding(-HeaderMetrics.hitSlop)
     }
 }
 
@@ -551,6 +562,8 @@ private struct HeaderForms<Content: View>: View {
 /// Every form at once (`ViewThatFits` in `ViewThatFits`, a level per rank) made the forms anew whenever the row changed:
 /// on iPad (iOS 27.0) 4 to 8 s of the main thread as Libraries first showed and each time a library opened from the
 /// sidebar, on the Mac 100 to 300 ms. The forms' widths only shrink rank by rank, so the steps never go back and forth.
+/// Each width is kept under its form's index (`FormFit`): a measure lands an update after it is taken, so one can land
+/// after a step, and then must not pass for the width of the form shown since.
 /// `width` is the row's frame as laid out (`HeaderRow`'s), not a width it is placed in: SwiftUI places a view in other
 /// sizes too, to find its alignment guides, and a choice made on those went back and forth for good. Not hidden while
 /// the width is unknown (its first frame, which a row too narrow for its first form shows cut short): the Mac's
@@ -561,14 +574,14 @@ private struct LineForms<Content: View>: View {
 
     /// The form shown: an index of `HeaderRank.lineForms`, or their count for the compact form.
     @State private var shown = 0
-    /// The shown form's own width and the next wider one's, as last measured.
-    @State private var needs = FormNeeds()
+    /// The forms' own widths as last measured, by index: the shown one's and the next wider one's.
+    @State private var needs: [Int: CGFloat] = [:]
 
     var body: some View {
-        FormFit(need: $needs.shown) { form(shown) }
+        FormFit(form: shown, needs: $needs) { form(shown) }
             .background(alignment: .topLeading) {
                 if shown > 0 {
-                    FormFit(need: $needs.wider) { form(shown - 1) }
+                    FormFit(form: shown - 1, needs: $needs) { form(shown - 1) }
                         .fixedSize()
                         .hidden()
                         .accessibilityHidden(true)
@@ -588,32 +601,27 @@ private struct LineForms<Content: View>: View {
     /// One step to the narrower form while the shown one doesn't fit, else to the wider one where that fits.
     private func step() {
         guard let width else { return }
-        if let need = needs.shown, need > width + 0.5, shown < HeaderRank.lineForms.count {
+        if let need = needs[shown], need > width + 0.5, shown < HeaderRank.lineForms.count {
             shown += 1
-            needs = FormNeeds(shown: nil, wider: need)
-        } else if shown > 0, let wider = needs.wider, wider <= width + 0.5 {
+            needs = [shown - 1: need]
+        } else if shown > 0, let wider = needs[shown - 1], wider <= width + 0.5 {
             shown -= 1
-            needs = FormNeeds(shown: wider, wider: nil)
+            needs = [shown: wider]
         }
     }
-}
-
-/// The own widths `LineForms` chooses by: the shown form's and the next wider one's, nil until measured.
-private struct FormNeeds: Equatable {
-    var shown: CGFloat?
-    var wider: CGFloat?
 }
 
 /// What `LineForms` steps on: the row's width and its forms' widths.
 private struct FormStep: Equatable {
     let width: CGFloat?
-    let needs: FormNeeds
+    let needs: [Int: CGFloat]
 }
 
-/// Its one view at the size it is given, its own width in `need` (after the update under way: SwiftUI's state changes
-/// in the next one).
+/// Its one view at the size it is given, its own width in `needs` under its `form` (after the update under way:
+/// SwiftUI's state changes in the next one).
 private struct FormFit: Layout {
-    let need: Binding<CGFloat?>
+    let form: Int
+    let needs: Binding<[Int: CGFloat]>
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         subviews.first?.sizeThatFits(proposal) ?? .zero
@@ -622,10 +630,10 @@ private struct FormFit: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard let view = subviews.first else { return }
         let own = view.sizeThatFits(.unspecified).width
-        if own != need.wrappedValue {
-            let need = need
+        if own != needs.wrappedValue[form] {
+            let needs = needs, form = form
             Task { @MainActor in
-                if need.wrappedValue != own { need.wrappedValue = own }
+                if needs.wrappedValue[form] != own { needs.wrappedValue[form] = own }
             }
         }
         view.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
@@ -763,11 +771,14 @@ private struct ActionGroup<Content: View>: View {
             .labelStyle(.titleAndIcon)
             .buttonStyle(TitledActionStyle())
         #else
-        // Each label draws its own glass.
-        FittingRow(spacing: HeaderMetrics.spacing, wraps: HeaderMetrics.wraps) { content }
+        // Each label draws its own glass inside a touch target (`headerHitTarget`): the row's gaps and its edges take
+        // the target's padding back, so each glass sits where it would without it.
+        let slop = HeaderMetrics.hitSlop
+        FittingRow(spacing: HeaderMetrics.spacing - 2 * slop, wraps: HeaderMetrics.wraps) { content }
             .labelStyle(ActionLabelStyle(titled: titled))
             .font(HeaderMetrics.controlFont)
             .buttonStyle(.plain)
+            .headerHitTargetPlaced()
         #endif
     }
 }
@@ -805,8 +816,8 @@ private struct ActionLabelStyle: LabelStyle {
         if titled {
             Label(configuration).labelStyle(.titleAndIcon).lineLimit(1)
                 .roundGlassLabel(.capsule)
-                .glassCapsule()
                 .headerHitTarget()
+                .glassCapsule(inset: HeaderMetrics.hitSlop)
         } else {
             // The circle is the line's height, `controlInset` above and below a line of the font, whatever the symbol's
             // own height (arrow.clockwise stands taller than the line).
@@ -815,9 +826,8 @@ private struct ActionLabelStyle: LabelStyle {
                     .padding(.vertical, HeaderMetrics.controlInset)
                     .overlay { configuration.icon }
             }
-            .contentShape(Circle())
-            .glassCircle()
             .headerHitTarget()
+            .glassCircle(inset: HeaderMetrics.hitSlop)
         }
     }
 }

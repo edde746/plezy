@@ -56,10 +56,10 @@ private class FakeHost(override val tv: Boolean = false, private val opens: Set<
     override fun back() {
         backs++
     }
-    override fun connectionAdded(from: Route, pickProfile: Boolean) {
+    override suspend fun connectionAdded(from: Route, pickProfile: Boolean) {
         added += from to pickProfile
     }
-    override fun profileChosen(from: Route) = Unit
+    override suspend fun profileChosen(from: Route) = Unit
     override fun leavePicker(from: Route) = Unit
     override fun signedOut() = Unit
     override fun pickRequired() = Unit
@@ -221,7 +221,7 @@ class PlexPinFlowTest {
     }
 
     @Test
-    fun `retry starts a new PIN in the same mode`() = runTest {
+    fun `retry starts a new PIN in the same mode at once`() = runTest {
         var created = 0
         val (auth, _) = authWith { req ->
             if (req.url.encodedPath.endsWith("/pins")) jsonResponse("""{"id":${++created},"code":"c$created"}""", 201) else jsonResponse("{}")
@@ -231,7 +231,7 @@ class PlexPinFlowTest {
         flow.startQr()
         runCurrent()
         flow.retry()
-        advanceTimeBy(150)
+        runCurrent()
         assertEquals(2, created)
         assertEquals(PlexPinPhase.QR, flow.state.value.phase)
         assertEquals("c2", flow.state.value.code)
@@ -458,7 +458,7 @@ class OnboardingNavigationTest {
         Onboarding(navigator, { _, _ -> true }, {}, { exits += Unit }, { false })
 
     @Test
-    fun `the sign in takes the stack alone and an added account enters the app`() {
+    fun `the sign in takes the stack alone and an added account enters the app`() = runTest {
         val navigator = PlezyNavigator(Route.Home)
         val onboarding = onboarding(navigator)
         onboarding.enter(BootRoute.SIGN_IN, recoveryRequired = true)
@@ -473,6 +473,23 @@ class OnboardingNavigationTest {
     }
 
     @Test
+    fun `an added account keeps the sign in until the app can show whole`() = runTest {
+        val navigator = PlezyNavigator(Route.Home)
+        val whole = CompletableDeferred<Unit>()
+        val onboarding = Onboarding(navigator, { _, _ -> true }, {}, {}, { false }, awaitEntry = { whole.await() })
+        onboarding.enter(BootRoute.SIGN_IN, recoveryRequired = false)
+
+        val added = async { onboarding.connectionAdded(Route.SignIn, pickProfile = false) }
+        runCurrent()
+        assertEquals(listOf<Route>(Route.SignIn), navigator.backStack.value)
+        assertFalse(added.isCompleted)
+
+        whole.complete(Unit)
+        added.await()
+        assertEquals(listOf<Route>(Route.Home), navigator.backStack.value)
+    }
+
+    @Test
     fun `asked to pick on open the app enters at the required picker alone`() {
         val navigator = PlezyNavigator(Route.Home)
         onboarding(navigator).enter(BootRoute.PICK_PROFILE, recoveryRequired = false)
@@ -480,7 +497,7 @@ class OnboardingNavigationTest {
     }
 
     @Test
-    fun `a sign in that needs a pick goes to the required picker whose back leaves the app`() {
+    fun `a sign in that needs a pick goes to the required picker whose back leaves the app`() = runTest {
         val navigator = PlezyNavigator(Route.Home)
         val exits = mutableListOf<Unit>()
         val onboarding = onboarding(navigator, exits)
@@ -513,7 +530,7 @@ class OnboardingNavigationTest {
     }
 
     @Test
-    fun `inside the app an added connection closes its whole flow`() {
+    fun `inside the app an added connection closes its whole flow`() = runTest {
         val navigator = PlezyNavigator(Route.Settings)
         val onboarding = onboarding(navigator)
         navigator.navigate(Route.ProfileDetail("p"))
@@ -527,7 +544,7 @@ class OnboardingNavigationTest {
     fun `Settings adds a connection for the profile active now`() {
         val navigator = PlezyNavigator(Route.Settings)
         var active: String? = "local-kids"
-        val onboarding = Onboarding(navigator, { _, _ -> true }, {}, {}, { false }) { active }
+        val onboarding = Onboarding(navigator, { _, _ -> true }, {}, {}, { false }, activeProfileId = { active })
         onboarding.addConnection()
         assertEquals(Route.AddConnection("local-kids"), navigator.current)
         navigator.back()
@@ -936,6 +953,25 @@ class ProfileDetailStoreTest {
 
         assertEquals(listOf(b), h.bindings.listForProfile(kids.id).filter { it.isDefault }.map { it.connectionId })
         assertEquals(listOf(b), store.state.value.connections.filter { it.isDefault }.map { it.connectionId })
+    }
+
+    @Test
+    fun `a connection removal that fails says so and keeps the connection`() = profileTest { h ->
+        h.services.start()
+        val kids = h.services.createLocalProfile("Kids")
+        val jf = jellyfin("user-b", "jf-b")
+        h.store(jf)
+        h.bindings.upsert(ProfileConnection(kids.id, jf.id, jf.accessToken, jf.userId))
+        val store = detail(h, kids)
+        h.downloads.failure = IllegalStateException("disk full")
+
+        store.remove(jf.id)
+        advanceTimeBy(5_000)
+        store.confirm()
+        advanceTimeBy(5_000)
+
+        assertEquals(T.profiles.removeConnectionFailed(jf.serverName), store.state.value.message)
+        assertEquals(listOf(jf.id), h.bindings.listForProfile(kids.id).map { it.connectionId })
     }
 
     @Test

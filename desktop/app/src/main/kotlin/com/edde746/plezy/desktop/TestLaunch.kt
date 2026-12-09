@@ -93,7 +93,7 @@ internal interface TestSession {
     fun boot(version: String): AppBootstrap
 
     /** The app on [boot]'s graph, made on the UI thread with the window's [platform]; [failed] ends the launch. */
-    fun app(boot: AppBootstrap, platform: PlezyPlatform, failed: (String) -> Unit): AppSession
+    fun app(boot: AppBootstrap, platform: PlezyPlatform, failed: (String) -> Unit): TestApp
 
     /**
      * The Discord application the session's Rich Presence shows as, instead of the build's; null: none, so the session
@@ -107,6 +107,12 @@ internal interface TestSession {
     /** Playback has no audio output (`ao=null`) and no audio recovery: a host without an audio device. */
     val noAudio: Boolean
 }
+
+/**
+ * A [TestSession]'s [app], whose screens the window shows once [ready] returns: a dev session's once its users are signed
+ * in, as a product start shows a signed-in user's.
+ */
+internal class TestApp(val app: AppSession, val ready: suspend () -> Unit)
 
 /**
  * The mpv options a playback engine starts with: `--mpv` options last, so they win, over `ao=null` and no audio

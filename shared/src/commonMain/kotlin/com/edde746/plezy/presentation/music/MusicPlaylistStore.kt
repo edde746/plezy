@@ -26,6 +26,7 @@ import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * An audio playlist's screen: its tracks as rows captioned "Artist · Album", each with its artwork, the current one with
@@ -226,13 +228,18 @@ class MusicPlaylistStore internal constructor(
         pending = true
         publishEditing()
         scope.launch {
-            val accepted = try {
-                call()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, e) { "Changing playlist ${route.id} failed" }
-                null
+            // The change goes ahead when the screen is left meanwhile, and its failure is said wherever the user is.
+            val accepted = withContext(NonCancellable) {
+                val accepted = try {
+                    call()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, e) { "Changing playlist ${route.id} failed" }
+                    null
+                }
+                if (accepted != true) screens.message(failure, error = true)
+                accepted
             }
             pending = false
             when (accepted) {
@@ -241,7 +248,6 @@ class MusicPlaylistStore internal constructor(
                 null -> load()
             }
             publishEditing()
-            if (accepted != true) screens.message(failure, error = true)
         }
     }
 

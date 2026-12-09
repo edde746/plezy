@@ -4,6 +4,7 @@ import com.edde746.plezy.backend.AudioQualityPreset
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.data.testData
 import com.edde746.plezy.data.settings.DolbyVisionConversion
+import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.playback.VideoFit
 import com.edde746.plezy.trackers.TrackerService
 import kotlinx.coroutines.test.runTest
@@ -249,5 +250,24 @@ class AppSettingsTest {
         val ids = AppSettings.trackerFilterIds(TrackerService.TRAKT)
         assertFailsWith<IllegalArgumentException> { AppSettings.validate(ids, listOf("a", "a")) }
         assertFailsWith<IllegalArgumentException> { AppSettings.validate(ids, listOf(" ")) }
+    }
+
+    @Test
+    fun tvsAndDesktopsReceiveCastsByDefaultAndPhonesAndTabletsDoNot() = runTest {
+        val stored = settings.value(AppSettings.allowCasting)
+        assertNull(stored)
+        assertTrue(AppSettings.castingAllowed(stored, FormFactor.TV))
+        assertTrue(AppSettings.castingAllowed(stored, FormFactor.DESKTOP))
+        assertFalse(AppSettings.castingAllowed(stored, FormFactor.HANDHELD))
+    }
+
+    @Test
+    fun aStoredCastingChoiceWinsOnEveryDevice() = runTest {
+        data.store("allow_casting", "false")
+        val off = settings.value(AppSettings.allowCasting)
+        FormFactor.entries.forEach { assertFalse(AppSettings.castingAllowed(off, it), "$it") }
+        settings.set(AppSettings.allowCasting, true)
+        val on = settings.value(AppSettings.allowCasting)
+        FormFactor.entries.forEach { assertTrue(AppSettings.castingAllowed(on, it), "$it") }
     }
 }

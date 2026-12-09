@@ -19,6 +19,7 @@ import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.browse.HubUi
 import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.browse.MediaCardUi
+import com.edde746.plezy.presentation.browse.PagedCards
 import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.browse.toHubUi
 import com.edde746.plezy.presentation.layout.CardShape
@@ -28,6 +29,8 @@ import com.edde746.plezy.servers.DeletionOrigin
 import com.edde746.plezy.servers.LibrariesStore
 import com.edde746.plezy.servers.LibraryRefreshType
 import com.edde746.plezy.servers.RefreshPacer
+import com.edde746.plezy.servers.RemovalEvent
+import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.strings.T
@@ -60,6 +63,8 @@ class LibraryTabContext(
     val libraryEvents: Flow<LibraryChangeEvent>,
     val watchStates: Flow<WatchStateEvent> = emptyFlow(),
     val deletions: Flow<DeletionEvent> = emptyFlow(),
+    /** The removals the user makes, as they go: taken out at once, fetched back when refused. */
+    val removals: Flow<RemovalEvent> = emptyFlow(),
     /** Playlists or collections changed in the app: those tabs load again. */
     val refreshes: Flow<LibraryRefreshType> = emptyFlow(),
     val cardOptions: () -> CardOptions = { CardOptions() },
@@ -115,6 +120,26 @@ abstract class LibraryTabStore internal constructor(protected val context: Libra
         scope.launch {
             context.libraryEvents.collect { event ->
                 if (event.hasChanges && context.libraries.eventTargetsLibrary(event, library) && liveVisible) pacer.schedule()
+            }
+        }
+    }
+
+    /** The removals under way whose items this tab took out ([followRemovals]). */
+    private val removing = mutableSetOf<RemovalEvent>()
+
+    /**
+     * Follows the removals the user makes on the library's server: [drop] takes an item out as its removal starts, true
+     * when the tab showed it; a refused one has the tab fetch again in place ([liveRefresh]).
+     */
+    protected fun followRemovals(drop: (RemovalEvent) -> Boolean) {
+        scope.launch {
+            context.removals.collect { event ->
+                if (event.serverId.value != library.serverId) return@collect
+                if (!event.refused) {
+                    if (drop(event)) removing += event
+                } else if (removing.remove(event.copy(refused = false))) {
+                    liveRefresh()
+                }
             }
         }
     }
@@ -276,11 +301,22 @@ class LibraryRecommendedStore(context: LibraryTabContext, parentScope: Coroutine
                 }
             }
         }
+        followRemovals { event ->
+            val gone = event.itemId
+            when (event.from) {
+                RemovedFrom.Server -> dropFromHubs({ true }) { it.id == gone || it.parentId == gone || it.grandparentId == gone }
+                RemovedFrom.ContinueWatching -> dropFromHubs({ it.isContinueWatchingHub }) { it.id == gone }
+                is RemovedFrom.Collection -> false
+            }
+        }
     }
 
-    private fun dropFromHubs(hubMatches: (MediaHub) -> Boolean, itemMatches: (MediaItem) -> Boolean) {
+    /** True when an item left. */
+    private fun dropFromHubs(hubMatches: (MediaHub) -> Boolean, itemMatches: (MediaItem) -> Boolean): Boolean {
         val kept = raw.map { hub -> if (hubMatches(hub)) hub.copy(items = hub.items.filterNot(itemMatches)) else hub }.filter { it.items.isNotEmpty() }
-        if (kept != raw) replaceRaw(kept)
+        if (kept == raw) return false
+        replaceRaw(kept)
+        return true
     }
 
     override suspend fun fetch(client: MediaBackend): List<MediaHub> {
@@ -334,13 +370,19 @@ private val GENRE_ACCENTS = intArrayOf(
     0x347431, 0x51284C, 0x37397A, 0x7A281A, 0x3B8265, 0x892959, 0x673E8B, 0x57222B, 0x704A23, 0x884624,
 )
 
-/** A paged grid tab's content: [total] slots, the loaded ones in [cards]. */
+/**
+ * A paged grid tab's content: [total] slots, the loaded ones in [cards]. [pageError] is why a page after the first
+ * failed while its slots are still missing, with Retry ([LibraryPagedTabStore.retryPage]); [pageRetrying] while it is
+ * asked for again.
+ */
 data class PagedGridUiState(
     val load: LoadState,
     val total: Int,
     val cards: Map<Int, MediaCardUi>,
     val shape: CardShape,
     val error: String?,
+    val pageError: String? = null,
+    val pageRetrying: Boolean = false,
 ) {
     fun card(index: Int): MediaCardUi? = cards[index]
 
@@ -372,10 +414,17 @@ abstract class LibraryPagedTabStore<R> internal constructor(
     private var loading: Job? = null
 
     protected val pages = PagedItems(scope, { start, size -> fetchPage(requireClient(), start, size) }, ::publish)
-    private val madeCards = PagedCards<R>()
+    private val madeCards = PagedCards<R, MediaCardUi>()
 
     init {
-        scope.launch { context.refreshes.collect { if (it == refreshType) reload() } }
+        // In place: what changed (a list made, added to or deleted here) swaps in without the grid emptying first.
+        scope.launch { context.refreshes.collect { if (it == refreshType) liveRefresh() } }
+        followRemovals { event ->
+            val index = pages.items.entries.firstOrNull { (_, item) -> idOf(item) == event.globalKey }?.key
+            if (event.from != RemovedFrom.Server || index == null) return@followRemovals false
+            pages.removeAndShift(index)
+            true
+        }
     }
 
     protected abstract suspend fun fetchPage(client: MediaBackend, start: Int, size: Int): LibraryPage<R>
@@ -420,6 +469,9 @@ abstract class LibraryPagedTabStore<R> internal constructor(
     /** A skeleton at [index] showed: loads its page. */
     fun ensureIndexLoaded(index: Int) = pages.ensureIndexLoaded(index, pageSize)
 
+    /** The grid's Retry after a page failed: the failed pages again. */
+    fun retryPage() = pages.retry()
+
     override fun refreshCards() {
         if (mutableState.value.load == LoadState.CONTENT) publish()
     }
@@ -434,7 +486,8 @@ abstract class LibraryPagedTabStore<R> internal constructor(
             else -> LoadState.EMPTY
         }
         val cards = madeCards.cards(loaded, Pair(context.client, context.cardOptions())) { card(it) }
-        mutableState.value = PagedGridUiState(load, total, cards, shapeFor(loaded.values), null)
+        val pageError = pages.error?.let(::errorText)
+        mutableState.value = PagedGridUiState(load, total, cards, shapeFor(loaded.values), null, pageError, pageError != null && pages.isLoading)
     }
 }
 

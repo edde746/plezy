@@ -6,6 +6,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.VerbatimTtsAnnotation
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -31,6 +33,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -87,6 +90,13 @@ class PlexPinPageTest {
         onNodeWithText(T.common.retry).assertIsFocused()
     }
 
+    @Test
+    fun theCodeIsSpokenCharacterByCharacter() = runComposeUiTest {
+        page(FormFactor.HANDHELD, 412.dp, 915.dp, waiting)
+        val text = onNodeWithText("6TWW").fetchSemanticsNode().config[SemanticsProperties.Text].single()
+        assertEquals(listOf(VerbatimTtsAnnotation("6TWW")), text.getTtsAnnotations(0, text.length).map { it.item })
+    }
+
     private fun ComposeUiTest.page(formFactor: FormFactor, width: Dp, height: Dp, state: PlexPinUiState) {
         shown.value = state
         setContent {
@@ -115,8 +125,8 @@ class PlexPinPageTest {
         override val tv = false
         override fun open(route: Route) = Unit
         override fun back() = Unit
-        override fun connectionAdded(from: Route, pickProfile: Boolean) = Unit
-        override fun profileChosen(from: Route) = Unit
+        override suspend fun connectionAdded(from: Route, pickProfile: Boolean) = Unit
+        override suspend fun profileChosen(from: Route) = Unit
         override fun leavePicker(from: Route) = Unit
         override fun signedOut() = Unit
         override fun pickRequired() = Unit

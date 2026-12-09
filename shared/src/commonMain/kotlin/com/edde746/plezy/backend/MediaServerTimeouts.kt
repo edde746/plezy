@@ -18,7 +18,6 @@ object MediaServerTimeouts {
     val PREFERRED_ENDPOINT_PROBE: Duration = 1500.milliseconds
     val PREFERRED_ENDPOINT_HEAD_START: Duration = 300.milliseconds
     val CONNECTION_RACE: Duration = 2.seconds
-    val PER_SERVER_CONNECT: Duration = 6500.milliseconds
     val NO_NETWORK_STARTUP_BIND: Duration = 2.seconds
     val TUNE: Duration = 30.seconds
     val TUNE_TRANSPORT: Duration = 3.minutes

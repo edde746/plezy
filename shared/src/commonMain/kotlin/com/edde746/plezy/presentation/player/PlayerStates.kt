@@ -4,6 +4,7 @@ import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.format.clockTime
 import com.edde746.plezy.format.formatBitrate
 import com.edde746.plezy.format.formatByteSize
+import com.edde746.plezy.format.formatDurationTextual
 import com.edde746.plezy.format.formatTimecode
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
@@ -18,11 +19,14 @@ import com.edde746.plezy.playback.session.LiveWindow
 import com.edde746.plezy.playback.session.NextEpisode
 import com.edde746.plezy.playback.session.QueueEntry
 import com.edde746.plezy.playback.session.SessionInfo
+import com.edde746.plezy.presentation.settings.qualityLabel as presetQualityLabel
 import com.edde746.plezy.strings.T
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /** The formatted parts of [PlayerUiState] and [TimelineState], each from plain values. */
 internal object PlayerStates {
@@ -98,6 +102,7 @@ internal object PlayerStates {
         position = airedAt((windowSeconds - preview).coerceAtLeast(0.0), nowMillis, use24HourClock),
         offset = PlayerText.offset(preview - origin),
         chapter = null,
+        offsetShown = PlayerText.offsetShown(preview - origin),
     )
 
     /** The local clock time ("21:43", "9:43 PM") [behindSeconds] before [nowMillis]: when that point went out live. */
@@ -115,6 +120,7 @@ internal object PlayerStates {
         position = formatTimecode(preview),
         offset = PlayerText.offset(preview - origin),
         chapter = chapter?.title?.takeIf { it.isNotBlank() },
+        offsetShown = PlayerText.offsetShown(preview - origin),
     )
 
     /** The custom speed's control at [speed], over the player's range ([PlayerConfig.MIN_SPEED] to [PlayerConfig.MAX_SPEED]). */
@@ -221,10 +227,7 @@ internal object PlayerStates {
             val bitrate = sourceBitrateKbps?.takeIf { it > 0 }?.let(::formatBitrate)
             return listOfNotNull(T.videoControls.qualityOriginal, bitrate).joinToString(" ")
         }
-        val kbps = preset.videoBitrateKbps ?: 0
-        val mbps = kbps / 1000.0
-        val bitrate = if (mbps >= 10 || kbps % 1000 == 0) mbps.roundToInt().toString() else ((kbps / 100.0).roundToInt() / 10.0).toString()
-        return T.videoControls.qualityPresetLabel(preset.resolutionHeight?.toString().orEmpty(), bitrate)
+        return presetQualityLabel(preset)
     }
 
     /**
@@ -268,20 +271,25 @@ internal object PlayerStates {
     /**
      * Up next's prompt for [next], counting down while [progress] is set, [secondsLeft] to go, [withControls] when it
      * shows only with the controls: "S1E2 · Please Remain Calm", the code and the separator its [PlayerPrompt.lead]
-     * (the session's "episode · title" format), or the code alone without a name. Its still is the card's backdrop,
-     * and the shuffle icon shows when the queue is [shuffled].
+     * (the session's "episode · title" format, up to the name), or the code alone without a name. A language whose
+     * format puts the name first has no lead: the whole line is the text. Its still is the card's backdrop, and the
+     * shuffle icon shows when the queue is [shuffled].
      */
-    fun upNext(next: NextEpisode, progress: Float?, secondsLeft: Int?, withControls: Boolean, shuffled: Boolean = false): PlayerPrompt = PlayerPrompt(
-        kind = PromptKind.UP_NEXT,
-        lead = next.subtitle?.let { code -> T.session.episodeTitle(code, "") },
-        text = next.title,
-        progress = progress,
-        secondsLeft = secondsLeft,
-        command = PlayerCommand.NextEpisode,
-        withControls = withControls,
-        imageUrl = next.imageUrl,
-        shuffled = shuffled,
-    )
+    fun upNext(next: NextEpisode, progress: Float?, secondsLeft: Int?, withControls: Boolean, shuffled: Boolean = false): PlayerPrompt {
+        val line = next.subtitle?.let { code -> T.session.episodeTitle(code, next.title) }
+        val lead = line?.takeIf { it.endsWith(next.title) }?.dropLast(next.title.length)
+        return PlayerPrompt(
+            kind = PromptKind.UP_NEXT,
+            lead = lead,
+            text = if (line != null && lead == null) line else next.title,
+            progress = progress,
+            secondsLeft = secondsLeft,
+            command = PlayerCommand.NextEpisode,
+            withControls = withControls,
+            imageUrl = next.imageUrl,
+            shuffled = shuffled,
+        )
+    }
 
     /**
      * The skip button for [segment], counting down while [progress] is set, [secondsLeft] to go, [withControls] when it
@@ -311,25 +319,20 @@ internal object PlayerStates {
     )
 
     /**
-     * The error card for [failure]: Retry (its primary button, focused and filled on every UI) and Close. The server's
-     * limit (HTTP 500) says so, and where the session can play the file transcoded its primary button tries that
-     * ([PlayerCommand.ForceTranscode]) instead of Retry.
+     * The error card for [failure]: Retry (its primary button, focused and filled on every UI) and Close. Where the
+     * session can play the item transcoded ([PlaybackFailure.transcodeOffered]: a direct play the server refused or the
+     * player couldn't decode) its primary button tries that ([PlayerCommand.ForceTranscode]) instead of Retry, which
+     * would only repeat the failure. The server's limit (HTTP 500) says so in its title.
      */
     fun error(failure: PlaybackFailure): ErrorState {
-        val close = ErrorButton(ErrorAction.CLOSE, T.player.error.close, PlayerCommand.Close, primary = false)
-        if (failure is PlaybackFailure.ServerLimit) {
-            val first = if (failure.transcodeOffered) {
-                ErrorButton(ErrorAction.TRANSCODE, T.messages.serverLimitTranscode, PlayerCommand.ForceTranscode, primary = true)
-            } else {
-                ErrorButton(ErrorAction.RETRY, T.player.error.retry, PlayerCommand.Retry, primary = true)
-            }
-            return ErrorState(T.messages.serverLimitTitle, failure.displayText, listOf(first, close))
+        val first = if (failure.transcodeOffered) {
+            ErrorButton(ErrorAction.TRANSCODE, T.messages.serverLimitTranscode, PlayerCommand.ForceTranscode, primary = true)
+        } else {
+            ErrorButton(ErrorAction.RETRY, T.player.error.retry, PlayerCommand.Retry, primary = true)
         }
-        return ErrorState(
-            title = T.player.error.title,
-            message = failure.displayText,
-            buttons = listOf(ErrorButton(ErrorAction.RETRY, T.player.error.retry, PlayerCommand.Retry, primary = true), close),
-        )
+        val close = ErrorButton(ErrorAction.CLOSE, T.player.error.close, PlayerCommand.Close, primary = false)
+        val title = if (failure is PlaybackFailure.ServerLimit) T.messages.serverLimitTitle else T.player.error.title
+        return ErrorState(title, failure.displayText, listOf(first, close))
     }
 
     /**
@@ -349,28 +352,17 @@ internal object PlayerStates {
         }
 
     /**
-     * The sleep timer's banner: "Playback will pause in 12m 30s" with "+15 min" while it counts [secondsLeft] down, or
+     * The sleep timer's banner: "Playback will pause in 12 min" with "+15 min" while it counts [secondsLeft] down, or
      * "… at the end of this video" ([atEndOfVideo]) without it.
      */
     fun sleepBanner(atEndOfVideo: Boolean, secondsLeft: Int): SleepTimerBanner = if (atEndOfVideo) {
         SleepTimerBanner(T.videoControls.playbackWillPauseAtEnd, extend = null)
     } else {
         SleepTimerBanner(
-            T.videoControls.playbackWillPauseIn(shortDuration(secondsLeft)),
-            extend = T.videoControls.addTime(SleepTimer.EXTEND_MINUTES.toString(), " min"),
+            T.videoControls.playbackWillPauseIn(formatDurationTextual(secondsLeft.seconds)),
+            // The amount carries its unit: the template's unit slot stays empty.
+            extend = T.videoControls.addTime(formatDurationTextual(SleepTimer.EXTEND_MINUTES.minutes), "").trimEnd(),
         )
-    }
-
-    /** "1h 2m 5s", "12m 30s", "45s": the parts that aren't zero, seconds at the least. */
-    fun shortDuration(seconds: Int): String {
-        val h = seconds / 3600
-        val m = seconds % 3600 / 60
-        val s = seconds % 60
-        return listOfNotNull(
-            if (h > 0) "${h}h" else null,
-            if (m > 0) "${m}m" else null,
-            if (s > 0 || (h == 0 && m == 0)) "${s}s" else null,
-        ).joinToString(" ")
     }
 
     /**

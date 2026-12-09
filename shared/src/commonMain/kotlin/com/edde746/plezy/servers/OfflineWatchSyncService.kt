@@ -1,14 +1,17 @@
 package com.edde746.plezy.servers
 
 import com.edde746.plezy.backend.MediaBackend
+import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.PlaybackReportMetadata
+import com.edde746.plezy.backend.localizedErrorReason
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.model.buildGlobalKey
-import com.edde746.plezy.model.isWatchedProgress
 import com.edde746.plezy.model.parseGlobalKey
+import com.edde746.plezy.strings.T
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -19,14 +22,18 @@ import kotlin.time.TimeSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Where the offline sync reads a server's watched threshold when its client can't answer it. */
 interface WatchedThresholdSource {
-    /** Whether [client]'s [MediaBackend.watchedThreshold] is the server's own setting (Plex: once `/:/prefs` loaded). */
+    /** Whether [client]'s [MediaBackend.watchedRule] reads the server's own settings (Plex: once `/:/prefs` loaded). */
     fun reportsServerThreshold(client: MediaBackend): Boolean
 
     /** The percent the last successful Plex prefs fetch stored for [serverId] (`watched_threshold_<serverId>`); null when never. */
@@ -67,6 +74,14 @@ class OfflineWatchSyncService(
 
     /** A pull updated cached watch state; the downloads re-read their metadata. */
     val watchStatesRefreshed: SharedFlow<Unit> = _watchStatesRefreshed.asSharedFlow()
+
+    private val _unsyncedCount = MutableStateFlow(0)
+
+    /**
+     * How many of the active profile's queued actions used up their [MAX_SYNC_ATTEMPTS]: the server kept refusing them,
+     * so no pass replays them until [retryUnsynced] or [discardUnsynced]. Read again after every push and profile change.
+     */
+    val unsyncedCount: StateFlow<Int> = _unsyncedCount.asStateFlow()
 
     private var activeProfileId: String? = null
     private var availableProfileCount: Int? = null
@@ -110,19 +125,13 @@ class OfflineWatchSyncService(
     }
 
     /**
-     * A threshold for [serverId]: a Plex client's loaded server setting, a MediaBrowser client's fixed one, else the
-     * stored Plex setting, else 90%.
+     * The watched rule of [itemId] on [serverId]: its client's when that reads the server's own (a MediaBrowser client,
+     * a Plex client whose prefs loaded), else Plex's threshold as last stored for the server, else 90 %.
      */
-    fun getWatchedThreshold(serverId: ServerId): Double {
+    suspend fun watchedRule(serverId: ServerId, itemId: String): WatchedRule {
         val client = clients.client(serverId)
-        if (client != null && (client.backend.usesMediaBrowserApi || thresholds.reportsServerThreshold(client))) return client.watchedThreshold
-        return (thresholds.cachedPercent(serverId) ?: DEFAULT_WATCHED_THRESHOLD_PERCENT) / 100.0
-    }
-
-    /** Whether [viewOffsetMs] of [durationMs] counts as watched on [serverId] (90% without one). */
-    fun isWatchedByProgress(viewOffsetMs: Long, durationMs: Long, serverId: ServerId? = null): Boolean {
-        val threshold = serverId?.let(::getWatchedThreshold) ?: (DEFAULT_WATCHED_THRESHOLD_PERCENT / 100.0)
-        return isWatchedProgress(viewOffsetMs, durationMs, threshold)
+        if (client != null && (client.backend.usesMediaBrowserApi || thresholds.reportsServerThreshold(client))) return client.watchedRule(itemId)
+        return WatchedRule.Plex(thresholdPercent = thresholds.cachedPercent(serverId) ?: DEFAULT_WATCHED_THRESHOLD_PERCENT)
     }
 
     /**
@@ -135,18 +144,27 @@ class OfflineWatchSyncService(
             profileGeneration++
             connectedServers = emptySet()
             lastPull = null
+            _unsyncedCount.value = 0
         }
         activeProfileId = profileId
         this.availableProfileCount = availableProfileCount
-        if (!profileId.isNullOrEmpty()) scope.launch { adoptLegacyActions(profileId, availableProfileCount) }
+        if (!profileId.isNullOrEmpty()) {
+            val generation = profileGeneration
+            scope.launch {
+                adoptLegacyActions(profileId, availableProfileCount)
+                refreshUnsynced(profileId, generation)
+            }
+        }
     }
 
     suspend fun queueProgressUpdate(serverId: ServerId, itemId: String, viewOffsetMs: Long, durationMs: Long?): QueuedOfflineWatchAction {
-        val shouldMarkWatched = durationMs != null && isWatchedByProgress(viewOffsetMs, durationMs, serverId)
+        val shouldMarkWatched = durationMs != null && watchedRule(serverId, itemId).isWatched(viewOffsetMs, durationMs)
         val clientScopeId = clientScopeIdForItem(serverId, itemId)
         val profileId = activeProfileId
         val queued = queue.upsertProgress(profileId, serverId, clientScopeId, itemId, viewOffsetMs, durationMs, shouldMarkWatched)
         Log.d(TAG) { "queued offline progress $serverId:$itemId at ${viewOffsetMs / 1000}s / ${durationMs?.let { "${it / 1000}s" } ?: "unknown"}" }
+        // A merge resets the row's attempts.
+        if (_unsyncedCount.value > 0 && !profileId.isNullOrEmpty()) refreshUnsynced(profileId, profileGeneration)
         return QueuedOfflineWatchAction(clientScopeId, profileId, queued.rowId, queued.revision)
     }
 
@@ -161,6 +179,8 @@ class OfflineWatchSyncService(
         val profileId = activeProfileId
         val queued = queue.insertMark(profileId, serverId, clientScopeId, itemId, type)
         Log.d(TAG) { "queued offline mark ${type.id}: $serverId:$itemId" }
+        // A mark replaces the item's earlier actions, unsynced ones included.
+        if (_unsyncedCount.value > 0 && !profileId.isNullOrEmpty()) refreshUnsynced(profileId, profileGeneration)
         return QueuedOfflineWatchAction(clientScopeId, profileId, queued.rowId, queued.revision)
     }
 
@@ -204,9 +224,10 @@ class OfflineWatchSyncService(
      * Replays the active profile's queued actions; one push at a time. Without an active profile nothing replays: the
      * bound clients could be another user's. A profile change or [stopBackgroundSync] mid-pass leaves the rest queued;
      * a profile change mid-action stops it before its next write or acknowledgment, leaving it queued without spending
-     * an attempt. An action whose server is unbound or offline waits without spending an attempt; one past
-     * [MAX_SYNC_ATTEMPTS] stays queued for explicit cleanup. A replayed row is deleted only if unchanged meanwhile, then
-     * its patch promoted; a failed or unpersisted write counts an attempt.
+     * an attempt. An action whose server is unbound, offline, or timed out or dropped the connection in this pass waits
+     * without spending an attempt. One past [MAX_SYNC_ATTEMPTS] stays queued and counts in [unsyncedCount]. A replayed
+     * row is deleted only if unchanged meanwhile, then its patch promoted; a refused or unpersisted write counts an
+     * attempt.
      */
     suspend fun syncPendingItems() {
         if (!syncing.tryLock()) {
@@ -214,75 +235,126 @@ class OfflineWatchSyncService(
             return
         }
         try {
-            adoptLegacyActionsForActiveProfile()
-            val profileId = activeProfileId
-            if (profileId.isNullOrEmpty()) {
-                Log.d(TAG) { "no active profile, deferring pending watch sync" }
-                return
-            }
-            val generation = profileGeneration
-            val pass = Replay(trackers.forProfile(profileId)) { generation == profileGeneration }
-            val pending = queue.pendingActions(profileId)
-            if (pending.isEmpty()) return
-            Log.i(TAG) { "syncing ${pending.size} pending watch actions" }
-            for (action in pending) {
-                if (backgroundSyncStopped) return
-                if (!pass.isCurrent()) {
-                    Log.i(TAG) { "active profile changed mid-sync, requeueing remaining watch actions" }
-                    return
-                }
-                if (action.syncAttempts >= MAX_SYNC_ATTEMPTS) {
-                    Log.w(TAG) { "skipping action ${action.rowId}: ${action.syncAttempts} attempts, last error ${action.lastError}" }
-                    continue
-                }
-                val target = replayTarget(action)
-                if (target == null || !clients.isClientOnline(action.serverId, target.clientScopeId)) {
-                    Log.d(TAG) { "keeping action ${action.rowId} queued until ${action.serverId} is available" }
-                    continue
-                }
-                replay(target.client, action, pass)
-            }
+            push(unsynced = false)
         } finally {
             syncing.unlock()
         }
     }
 
+    /**
+     * Replays the active profile's [unsyncedCount] actions once more, after any push in flight. Null when none is left;
+     * else why one still didn't sync, in the user's terms.
+     */
+    suspend fun retryUnsynced(): String? = syncing.withLock {
+        val failure = push(unsynced = true)
+        if (_unsyncedCount.value == 0) null else failure ?: T.errors.reasonUnreachable
+    }
+
+    /**
+     * Drops the active profile's [unsyncedCount] actions. Their patches are promoted as if settled, so the server's
+     * watch state shows again from its next read.
+     */
+    suspend fun discardUnsynced() = syncing.withLock {
+        val profileId = activeProfileId?.takeIf { it.isNotEmpty() } ?: return@withLock
+        val generation = profileGeneration
+        for (action in queue.pendingActions(profileId)) {
+            if (action.syncAttempts < MAX_SYNC_ATTEMPTS || !queue.deleteIfUnchanged(action.rowId, action.updatedAt)) continue
+            Log.i(TAG) { "discarded unsynced action ${action.rowId}, last error ${action.lastError}" }
+            notifier.promote(WatchPatchId.offlineAction(action.profileId, action.rowId, action.updatedAt))
+        }
+        refreshUnsynced(profileId, generation)
+    }
+
+    /**
+     * One push of the active profile's queue, under [syncing]: the actions under [MAX_SYNC_ATTEMPTS], or with [unsynced]
+     * only those past it. Returns why the last action that didn't sync failed, in the user's terms; null when none did.
+     */
+    private suspend fun push(unsynced: Boolean): String? {
+        adoptLegacyActionsForActiveProfile()
+        val profileId = activeProfileId
+        if (profileId.isNullOrEmpty()) {
+            Log.d(TAG) { "no active profile, deferring pending watch sync" }
+            return null
+        }
+        val generation = profileGeneration
+        val pass = Replay(trackers.forProfile(profileId)) { generation == profileGeneration }
+        val pending = queue.pendingActions(profileId).filter { (it.syncAttempts >= MAX_SYNC_ATTEMPTS) == unsynced }
+        if (pending.isNotEmpty()) Log.i(TAG) { "syncing ${pending.size} ${if (unsynced) "unsynced" else "pending"} watch actions" }
+        val unreachable = mutableSetOf<ServerId>()
+        var failure: String? = null
+        for (action in pending) {
+            if (backgroundSyncStopped) break
+            if (!pass.isCurrent()) {
+                Log.i(TAG) { "active profile changed mid-sync, requeueing remaining watch actions" }
+                break
+            }
+            val target = replayTarget(action)
+            if (action.serverId in unreachable || target == null || !clients.isClientOnline(action.serverId, target.clientScopeId)) {
+                Log.d(TAG) { "keeping action ${action.rowId} queued until ${action.serverId} is available" }
+                failure = T.errors.reasonUnreachable
+                continue
+            }
+            replay(target.client, action, pass, unreachable)?.let { failure = it }
+        }
+        refreshUnsynced(profileId, generation)
+        return failure
+    }
+
+    /** Reads [unsyncedCount] again for [profileId], unless the profile changed since [generation]. */
+    private suspend fun refreshUnsynced(profileId: String, generation: Int) {
+        val count = queue.pendingActions(profileId).count { it.syncAttempts >= MAX_SYNC_ATTEMPTS }
+        if (generation == profileGeneration) _unsyncedCount.value = count
+    }
+
     /** One push's profile: its trackers ([marks]), and whether it is still the active one ([isCurrent]). */
     private class Replay(val marks: TrackerWatchMarks, val isCurrent: () -> Boolean)
 
-    private suspend fun replay(client: MediaBackend, action: OfflineWatchAction, pass: Replay) {
+    /**
+     * Replays [action] once; why it didn't sync in the user's terms, null when it did or was left queued unchanged. A
+     * timeout or a lost connection is no answer about the write: it spends no attempt and adds the server to
+     * [unreachable], so its other actions wait for the next pass.
+     */
+    private suspend fun replay(client: MediaBackend, action: OfflineWatchAction, pass: Replay, unreachable: MutableSet<ServerId>): String? {
         try {
             val persisted = syncAction(client, action, pass)
             if (!pass.isCurrent()) {
                 Log.i(TAG) { "active profile changed during action ${action.rowId}; keeping it queued" }
-                return
+                return null
             }
             if (!persisted) {
                 Log.d(TAG) { "action ${action.rowId} did not persist; keeping it queued" }
                 queue.recordFailedAttemptIfUnchanged(action.rowId, action.updatedAt, "write did not persist")
-                return
+                return T.errors.reasonNotSaved
             }
             if (!queue.deleteIfUnchanged(action.rowId, action.updatedAt)) {
                 Log.d(TAG) { "synced action ${action.rowId} revision ${action.updatedAt}; a newer revision remains queued" }
-                return
+                return null
             }
             notifier.promote(WatchPatchId.offlineAction(action.profileId, action.rowId, action.updatedAt))
+            return null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, e) { "failed to sync action ${action.rowId}" }
-            queue.recordFailedAttemptIfUnchanged(action.rowId, action.updatedAt, e.toString())
+            if (MediaServerHttpException.from(e).isTransient) {
+                Log.i(TAG, e) { "action ${action.rowId}: ${action.serverId} unreachable, keeping its actions queued" }
+                unreachable += action.serverId
+            } else {
+                Log.w(TAG, e) { "failed to sync action ${action.rowId}" }
+                queue.recordFailedAttemptIfUnchanged(action.rowId, action.updatedAt, e.toString())
+            }
+            return localizedErrorReason(e)
         }
     }
 
     /**
      * Writes one action through [client]; whether the server persisted it. Marks fetch the item first (best effort)
-     * so trackers get ids, parents and library. Progress replays a stopped report at the queued position (the duration
-     * when completed) stamped as an offline replay; MediaBrowser drops a stop for a session never opened, so there the
-     * started report must succeed. A completed replay marks watched explicitly only where the stop report doesn't.
-     * Stops before any further write once [pass]'s profile is no longer active (the answer then means nothing).
+     * so trackers get ids, parents and library. MediaBrowser progress is [replayMediaBrowserProgress]'s. Plex progress
+     * replays a stopped report at the queued position (the duration when completed) stamped as an offline replay, and
+     * a completed replay marks watched explicitly only where the stop report doesn't. Stops before any further write
+     * once [pass]'s profile is no longer active (the answer then means nothing).
      */
     private suspend fun syncAction(client: MediaBackend, action: OfflineWatchAction, pass: Replay): Boolean {
+        if (action.type == OfflineWatchActionType.PROGRESS && client.backend.usesMediaBrowserApi) return replayMediaBrowserProgress(client, action, pass)
         val needsRichItem = action.type != OfflineWatchActionType.PROGRESS || action.shouldMarkWatched
         val fetched = if (needsRichItem) {
             try {
@@ -315,15 +387,14 @@ class OfflineWatchSyncService(
                 if (offset != null) {
                     val duration = action.durationMs?.milliseconds
                     val position = if (action.shouldMarkWatched && duration != null) duration else offset.milliseconds
-                    val requiresOpenSession = client.backend.usesMediaBrowserApi
-                    var started = !requiresOpenSession
-                    if (!action.shouldMarkWatched || requiresOpenSession) {
+                    if (!action.shouldMarkWatched) {
                         try {
                             client.reportPlaybackStarted(itemId = action.itemId, position = position, duration = duration)
-                            started = true
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
+                            // A timeout says nothing about the write: the whole action waits for the server.
+                            if (MediaServerHttpException.from(e).isTransient) throw e
                             // Plex may 5xx a start nothing follows; its stop still persists the position.
                             Log.d(TAG, e) { "offline progress: started report failed, continuing" }
                         }
@@ -335,7 +406,7 @@ class OfflineWatchSyncService(
                         duration = duration,
                         report = PlaybackReportMetadata.offlineReplay(recordedAt = Instant.fromEpochMilliseconds(action.updatedAt)),
                     )
-                    persisted = started
+                    persisted = true
                 }
                 if (action.shouldMarkWatched) {
                     if (!pass.isCurrent()) return false
@@ -348,6 +419,30 @@ class OfflineWatchSyncService(
                 return persisted
             }
         }
+    }
+
+    /**
+     * MediaBrowser progress, written as the user data a playback left at the queued position gets under the server's
+     * resume rules ([WatchedRule.MediaBrowser]), last played when it was recorded. A playback session would count a
+     * play, stamp it now and announce it as started. Played when the server's rule or the queued completion says so;
+     * otherwise the item keeps the played flag it has, so its fetch must succeed (Emby resets a flag left out).
+     */
+    private suspend fun replayMediaBrowserProgress(client: MediaBackend, action: OfflineWatchAction, pass: Replay): Boolean {
+        val offset = action.viewOffsetMs
+        val duration = action.durationMs
+        val rule = client.watchedRule(action.itemId) as WatchedRule.MediaBrowser
+        val watched = action.shouldMarkWatched || (offset != null && duration != null && rule.isWatched(offset, duration))
+        if (offset == null && !watched) return false
+        val item = client.fetchItem(action.itemId) ?: throw IllegalStateException("${action.itemId} is gone from its server")
+        if (!pass.isCurrent()) return false
+        val position = when {
+            watched || offset == null -> 0L
+            duration != null -> rule.resumePositionMs(offset, duration)
+            else -> offset
+        }
+        client.writePlayState(item, position.milliseconds, played = watched || item.isWatched, lastPlayedAt = Instant.fromEpochMilliseconds(action.updatedAt))
+        if (watched && pass.isCurrent()) pass.marks.mark(item, client, watched = true)
+        return true
     }
 
     /**
@@ -655,7 +750,10 @@ class OfflineWatchSyncService(
     private data class PullScope(val serverId: ServerId, val clientScopeId: String?)
 
     companion object {
-        /** Attempts after which an action stops replaying; it stays queued so an outage never drops progress. */
+        /**
+         * Refused attempts after which an action stops replaying on its own; it stays queued, counted in
+         * [unsyncedCount], until the user retries or discards it.
+         */
         const val MAX_SYNC_ATTEMPTS = 5
 
         val DESKTOP_MIN_SYNC_INTERVAL: Duration = 2.minutes

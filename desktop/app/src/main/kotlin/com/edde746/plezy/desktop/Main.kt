@@ -36,6 +36,8 @@ import com.edde746.plezy.desktop.linux.LinuxDisplayAwake
 import com.edde746.plezy.desktop.linux.LinuxJoysticks
 import com.edde746.plezy.desktop.linux.LinuxMediaControls
 import com.edde746.plezy.desktop.linux.LinuxPlaybackOutput
+import com.edde746.plezy.desktop.linux.LinuxAccessibility
+import com.edde746.plezy.desktop.linux.PipeWirePassthrough
 import com.edde746.plezy.desktop.players.DesktopPlayerApps
 import com.edde746.plezy.desktop.players.DesktopSystem
 import com.edde746.plezy.desktop.updates.desktopUpdates
@@ -46,6 +48,7 @@ import com.edde746.plezy.desktop.windows.WindowsDisplayMatching
 import com.edde746.plezy.desktop.windows.WindowsMediaControls
 import com.edde746.plezy.desktop.windows.WindowCloak
 import com.edde746.plezy.desktop.windows.WindowsWindowPlacement
+import com.edde746.plezy.desktop.windows.WindowsAccessibility
 import com.edde746.plezy.image.ArtworkDevice
 import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.model.FormFactor
@@ -464,7 +467,9 @@ private class DesktopApp(
     private var app: AppSession? = null
 
     private val mediaControls: DesktopMediaControls? = when {
-        isWindows -> WindowsMediaControls({ (window as ComposeWindow).windowHandle }) { command -> test?.event("mediaCommand", mapOf("command" to command.toString())) }
+        isWindows -> WindowsMediaControls(boot.graph.http, { (window as ComposeWindow).windowHandle }) { command ->
+            test?.event("mediaCommand", mapOf("command" to command.toString()))
+        }
         isLinux -> LinuxMediaControls(raise = { window.toFront(); window.requestFocus() }) { command ->
             test?.event("mediaCommand", mapOf("command" to command.toString()))
         }
@@ -516,6 +521,12 @@ private class DesktopApp(
         DesktopSubtitleFonts(data.resolve("subtitle_fonts"))
     }
 
+    /**
+     * The OS's accessibility settings ([SystemAccessibility]): read as the app starts, and again whenever its window
+     * comes to the front, as the user may have changed them meanwhile ([refreshAccessibility]). Compose state.
+     */
+    private var accessibility by mutableStateOf(readAccessibility())
+
     private val platform = object : PlezyPlatform {
         override val formFactor = FormFactor.DESKTOP
         override val appleTv = false
@@ -540,12 +551,19 @@ private class DesktopApp(
         /** False while the window is minimized (the listener in [show]). */
         override var windowVisible by mutableStateOf(true)
 
+        /** A screen reader runs (Windows): the player keeps its controls up. */
+        override val assistiveTechnology: Boolean get() = accessibility.screenReader
+
+        /** The OS's animations are off (Windows's Animation effects, the Linux desktop's reduced motion). */
+        override val reducedMotion: Boolean get() = accessibility.reducedMotion
+
         override fun createPlayback(settings: DeviceSettings): PlatformPlayback {
             engines.removeIf { it.awaitReleased(Duration.ZERO) }
             playbacks++
             // Every playback gets its own engine; a later one logs next to the first (each starts its log file anew).
             val log = cli.mpvLog?.let { if (playbacks == 1) it else it.resolveSibling("${it.fileName.toString().substringBeforeLast('.')}-$playbacks.log") }
-            val mpv = MpvPlayerEngine(engineOptions(cli, test?.session, log, shaderCache, settings, this@DesktopApp.subtitleFonts.directory))
+            val options = engineOptions(cli, test?.session, log, shaderCache, settings, this@DesktopApp.subtitleFonts.directory)
+            val mpv = MpvPlayerEngine(if (isLinux) options.copy(passthroughCodecs = PipeWirePassthrough::codecs) else options)
             // Linux's video plane: who tone-maps HDR shown as HDR (the HDR tone mapping setting).
             if (isLinux) mpv.setHdrToneMapping(settings.hdrToneMapping == HdrToneMapping.PLAYER)
             engines += mpv
@@ -703,13 +721,21 @@ private class DesktopApp(
         val appearance: @Composable () -> Appearance?
         val product: @Composable () -> Unit = if (session != null) {
             // A step of the session's launch that fails ends the launch, as a refused option does (exit 2).
-            val app = session.app(boot, platform) { reason ->
+            val started = session.app(boot, platform) { reason ->
                 System.err.println("plezy: the development launch failed: $reason")
                 close(2)
             }
+            val app = started.app
             this.app = app
+            // Its screens show once it is ready (a dev session's users signed in), as a product start's show a
+            // signed-in user's stored session.
+            val ready = mutableStateOf(false)
+            boot.graph.scope.launch {
+                started.ready()
+                ready.value = true
+            }
             appearance = { app.appearance.collectAsState().value }
-            ({ PlezyApp(app, platform) })
+            ({ if (ready.value) PlezyApp(app, platform) })
         } else {
             val root = checkNotNull(this.root)
             appearance = { shownAppearance(root) }
@@ -725,7 +751,10 @@ private class DesktopApp(
             override fun windowClosing(e: WindowEvent) = close(0)
 
             // The desktop's foreground: the window came back.
-            override fun windowActivated(e: WindowEvent) = boot.onForeground()
+            override fun windowActivated(e: WindowEvent) {
+                boot.onForeground()
+                refreshAccessibility()
+            }
 
             // Minimized, the app is in the background and the player lets the display sleep
             // (PlezyPlatform.windowVisible).
@@ -751,7 +780,8 @@ private class DesktopApp(
             LaunchedEffect(palette) { window.paintTheme(palette) }
             val base = LocalDensity.current
             CompositionLocalProvider(
-                LocalDensity provides Density(base.density * scale, base.fontScale),
+                // The OS's text size over the desktop's scale.
+                LocalDensity provides Density(base.density * scale, base.fontScale * accessibility.textScale),
                 LocalLayoutProbe provides test?.layoutProbe,
             ) {
                 content()
@@ -778,6 +808,28 @@ private class DesktopApp(
         if (window.extendedState and Frame.ICONIFIED != 0) window.extendedState = window.extendedState and Frame.ICONIFIED.inv()
         window.toFront()
         window.requestFocus()
+    }
+
+    /**
+     * This OS's accessibility settings ([WindowsAccessibility], [LinuxAccessibility]); none elsewhere. A test launch's
+     * report has each read. Off the UI thread.
+     */
+    private fun readAccessibility(): SystemAccessibility {
+        val read = when {
+            isWindows -> WindowsAccessibility.read()
+            isLinux -> LinuxAccessibility.read()
+            else -> SystemAccessibility()
+        }
+        test?.event("accessibility", mapOf("reducedMotion" to read.reducedMotion, "screenReader" to read.screenReader, "textScale" to read.textScale))
+        return read
+    }
+
+    /** Reads the OS's accessibility settings again off the UI thread, then applies them on it ([accessibility]). */
+    private fun refreshAccessibility() {
+        boot.graph.scope.launch(Dispatchers.IO) {
+            val read = readAccessibility()
+            SwingUtilities.invokeLater { accessibility = read }
+        }
     }
 
     /**

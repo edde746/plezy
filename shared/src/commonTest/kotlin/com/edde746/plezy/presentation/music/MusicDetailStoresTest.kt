@@ -11,6 +11,7 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaLibrary
 import com.edde746.plezy.model.MediaPlaylist
 import com.edde746.plezy.model.ServerCapabilities
+import com.edde746.plezy.music.MusicPendingPlay
 import com.edde746.plezy.music.MusicPlayContext
 import com.edde746.plezy.music.MusicPlayContextKind
 import com.edde746.plezy.presentation.browse.LoadState
@@ -24,6 +25,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** A music server: the albums, discographies, playlists and library pages a test gives it. */
@@ -262,6 +264,48 @@ class MusicDetailStoresTest {
     }
 
     @Test
+    fun anArtistsPlayShowsAsPendingAtOnceAndOutlivesItsScreen() = test { h, backend ->
+        backend.discography = { emptyList() }
+        val tracks = CompletableDeferred<List<MediaItem>>()
+        backend.playableDescendants = { tracks.await() }
+        val store = h.screens.artist(Route.MusicArtist(SERVER, "artist_1"))
+        store.play()
+        assertEquals(MusicPendingPlay("Test Artist", artist), h.playback.state.value.pending)
+
+        store.close()
+        tracks.complete(listOf(multiDisc[0]))
+        assertEquals(listOf(listOf("track_1")), h.playback.played.map { it.first })
+        assertNull(h.playback.state.value.pending)
+    }
+
+    @Test
+    fun anArtistsFailedPlaySaysSoAndDropsItsPendingCard() = test { h, backend ->
+        backend.discography = { emptyList() }
+        val tracks = CompletableDeferred<List<MediaItem>>()
+        backend.playableDescendants = { tracks.await() }
+        val store = h.screens.artist(Route.MusicArtist(SERVER, "artist_1"))
+        store.shuffle()
+        tracks.completeExceptionally(IllegalStateException("down"))
+        assertNull(h.playback.state.value.pending)
+        assertEquals(listOf(true), h.messages.map { it.error })
+        assertTrue(h.playback.played.isEmpty())
+        store.close()
+    }
+
+    @Test
+    fun onTvAPickedPlayOpensNowPlayingWhileItsTracksLoad() = test(tv = true) { h, backend ->
+        backend.discography = { emptyList() }
+        val tracks = CompletableDeferred<List<MediaItem>>()
+        backend.playableDescendants = { tracks.await() }
+        val store = h.screens.artist(Route.MusicArtist(SERVER, "artist_1"))
+        store.play()
+        assertEquals(Route.NowPlaying, h.navigator.current)
+        tracks.complete(listOf(multiDisc[0]))
+        assertEquals(listOf(Route.Home, Route.NowPlaying), h.navigator.backStack.value, "the start opens it no second time")
+        store.close()
+    }
+
+    @Test
     fun anAudioPlaylistPlaysWholeFromATappedRow() = test { h, backend ->
         val playlist = MediaPlaylist("pl", BackendKind.PLEX, "Road Trip", "audio")
         backend.playlistMeta = playlist
@@ -329,6 +373,19 @@ class MusicDetailStoresTest {
         assertEquals(listOf("p:e1", "p:e3"), keys(store), "the server refused: the row is back")
         assertEquals(MusicMessage(T.playlists.errorRemoving, error = true), h.messages.last())
         store.close()
+    }
+
+    @Test
+    fun aRemovalRefusedAfterLeavingThePlaylistStillSaysSo() = test { h, backend ->
+        roadTrip(backend)
+        val store = h.playlist()
+        store.edit(true)
+        val answer = CompletableDeferred<Boolean>()
+        backend.removeAnswer = { answer.await() }
+        store.remove(1)
+        store.close()
+        answer.complete(false)
+        assertEquals(listOf(MusicMessage(T.playlists.errorRemoving, error = true)), h.messages)
     }
 
     @Test

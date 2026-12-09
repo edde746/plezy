@@ -283,6 +283,9 @@ internal class SessionRig(scope: TestScope, val backend: SessionBackend = Sessio
     /** Each Jellyfin account memory request ([PlaybackEnvironment.trackSelectionMemory]), and its answer. */
     val memoryRequests = mutableListOf<TrackType>()
     var remembers = true
+
+    /** Each position queued for the offline sync, as `<item id> @<offset ms>`. */
+    val queued = mutableListOf<String>()
     val env = PlaybackEnvironment(
         servers = servers,
         serverStatus = serverStatus,
@@ -291,14 +294,14 @@ internal class SessionRig(scope: TestScope, val backend: SessionBackend = Sessio
         playbackState = playbackState,
         settings = settings,
         notifier = WatchStateNotifier(),
-        offlineQueue = OfflineProgressQueue { _, _, _, _ -> },
+        offlineQueue = OfflineProgressQueue { _, itemId, viewOffsetMs, _ -> queued += "$itemId @$viewOffsetMs" },
         history = LocalPlaybackHistory(MemoryHistory()),
         trackers = trackers,
         trackerMarks = null,
         videoSessions = videoSessions,
         sleepTimer = null,
         reportScope = scope.backgroundScope,
-        sidecars = SidecarFetcher(subtitleHttp, subtitleDirectory, SystemFileSystem, StandardTestDispatcher(scope.testScheduler)),
+        sidecars = SidecarFetcher(subtitleHttp, { subtitleDirectory }, SystemFileSystem, StandardTestDispatcher(scope.testScheduler)),
         playbackAllowed = { allowed },
         downloadedEpisodes = { show -> downloadedEpisodes.filter { it.seriesGlobalKey == show } },
         profile = { profile },

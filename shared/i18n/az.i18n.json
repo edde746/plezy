@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "Plezy yerli daxil olma və gözləyən oxutma məlumatlarını təhlükəsiz bərpa edə bilmədi. Lütfən təzədən daxil olun."
   },
   "common": {
+    "expanded": "Genişləndirilib",
+    "collapsed": "Yığılıb",
     "cancel": "Ləğv et",
     "apply": "Tətbiq et",
     "save": "Yadda saxla",
@@ -189,6 +191,7 @@
     "supportDeveloper": "Plezy-yə dəstək ol",
     "supportDeveloperDescription": "İnkişafı maliyyələşdirmək üçün Liberapay vasitəsilə iyanə edin",
     "language": "Dil",
+    "systemLanguage": "Sistem",
     "theme": "Mövzu",
     "appearance": "Görünüş",
     "videoPlayback": "Video oynatma",
@@ -198,11 +201,9 @@
     "seriesPoster": "Serial posteri",
     "seasonPoster": "Mövsüm posteri",
     "episodeThumbnail": "Kadr önizləməsi",
-    "secondsLabel": "Saniyə",
-    "minutesLabel": "Dəqiqə",
     "secondsShort": "san",
     "minutesShort": "dəq",
-    "durationHint": "Müddəti daxil edin (${min}-${max})",
+    "numberHint": "${min} ilə ${max} arasında rəqəm daxil edin",
     "systemTheme": "Sistem",
     "lightTheme": "Açıq",
     "darkTheme": "Tünd",
@@ -270,9 +271,15 @@
     "smallSkipDuration": "Kiçik ötürmə müddəti",
     "largeSkipDuration": "Böyük ötürmə müddəti",
     "rewindOnResume": "Davam edərkən geri sar",
-    "secondsUnit": "${seconds} saniyə",
+    "secondsUnit": {
+      "one": "${n} saniyə",
+      "other": "${n} saniyə"
+    },
     "defaultSleepTimer": "Defolt yuxu taymeri",
-    "minutesUnit": "${minutes} dəqiqə",
+    "minutesUnit": {
+      "one": "${n} dəqiqə",
+      "other": "${n} dəqiqə"
+    },
     "rememberTrackSelections": "Hər film/serial üçün səs/altyazı seçimlərini xatırla",
     "rememberTrackSelectionsDescription": "Hər məzmun üçün səs və altyazıları yadda saxla",
     "rememberTrackSelectionsBackendRule": "Serverdə saxlanılır; Emby üçün deyil",
@@ -298,7 +305,7 @@
     "watchTogetherRelayHint": "https://my-relay.example.com",
     "watchTogetherRelayInvalid": "Düzgün HTTP və ya HTTPS rele ünvanı daxil edin.",
     "crashReporting": "Xəta hesabatı",
-    "crashReportingDescription": "Tətbiqi təkmilləşdirməyə kömək etmək üçün xəta hesabatları göndərin",
+    "crashReportingDescription": "Çökmələri və xətaları tətbiq versiyası, cihaz modeli və ƏS ilə birlikdə Plezy-yə göndərir. Fayl yolları, ünvanlar və tokenlər silinir.",
     "debugLogging": "Xəta saxlama jurnalı",
     "debugLoggingDescription": "Problemləri həll etmək üçün ətraflı jurnal qeydiyyatını aktivləşdirin",
     "viewLogs": "Jurnallara bax",
@@ -329,7 +336,7 @@
     "autoCheckUpdatesOnStartup": "Açılışda yenilənmələri avtomatik yoxla",
     "autoCheckUpdatesOnStartupDescription": "Açılışda yenilənmə olduqda xəbərdar et",
     "validationErrorEnterNumber": "Lütfən düzgün rəqəm daxil edin",
-    "validationErrorDuration": "Müddət ${min} və ${max} ${unit} arasında olmalıdır",
+    "validationErrorRange": "${min} ilə ${max} arasında olmalıdır",
     "shortcutAlreadyAssigned": "Qısayol artıq ${action} üçün təyin edilib",
     "shortcutUpdated": "${action} üçün qısayol yeniləndi",
     "saveFailed": "Dəyişikliklər yadda saxlanıla bilmədi. Təzədən cəhd edin.",
@@ -380,7 +387,7 @@
     "maxVolumeDescription": "Sakit videolar üçün səsin 100%-dən yuxarı qalxmasına icazə ver",
     "maxVolumePercent": "%${percent}",
     "discordRichPresence": "Discord Rich Presence",
-    "discordRichPresenceDescription": "Discord-da nəyə baxdığınızı göstərin",
+    "discordRichPresenceDescription": "Discord-da nə izlədiyinizi göstərin. Afişası Plezy serverinə yüklənir və 3 saata qədər hamıya açıq olur.",
     "services": "Xidmətlər",
     "servicesDescription": "Trakt, MyAnimeList, Seerr və daha çoxunu qoşun",
     "manageLibrariesDescription": "Kitabxanaları yenidən sıralayın və gizlədin",
@@ -409,7 +416,6 @@
     "audioChannelLimitStereoDescription": "Birbaşa ötürməni söndürür",
     "downmixCenterBoost": "Mərkəz kanal gücləndirilməsi",
     "downmixCenterBoostValue": "${db} dB",
-    "downmixCenterBoostLabel": "Gücləndirmə (dB)",
     "downmixCenterBoostShort": "dB",
     "audioDownmixNormalize": "Çevirmədə səsi normallaşdır",
     "audioDownmixNormalizeDescription": "Yüksək səsli səhnələrdə səs kəsilməsinin qarşısını almaq üçün səviyyəni endirin",
@@ -726,6 +732,7 @@
     "deleteShowConfirm": "Serialı sil",
     "deleteMovieConfirm": "Kinonu sil",
     "deleteAnyway": "Yenə də sil",
+    "stillWorking": "Son əməliyyat hələ davam edir. Bir azdan yenidən cəhd edin.",
     "confirmDeleteTarget": "${title} serverinizdən birdəfəlik silinsin?",
     "deleteMultipleWarning": "Bu bütün seriyaları və faylları əhatə edir.",
     "deleteEpisodeCountWarning": {
@@ -891,6 +898,8 @@
     "playbackFailedDetail": "Oynatma başladıla bilmədi: ${error}",
     "audioOutputFailed": "Səs çıxışı cavab verməyi dayandırdı. TV və ya resiverin səs bağlantısını yoxlayın; başqa tətbiqlərdə də səs yoxdursa, cihazı yenidən başladın.",
     "mediaUnavailable": "Bu məzmun artıq əlçatan deyil.",
+    "detailLoadFailed": "Bu element yüklənə bilmədi: ${error}",
+    "detailIncomplete": "Bu elementin bütün təfərrüatları yüklənə bilmədi: ${error}",
     "errorLoadingFileInfo": "Fayl məlumatı yüklənərkən xəta: ${error}",
     "errorLoadingSeries": "Serial yüklənərkən xəta",
     "musicNotSupported": "Musiqi oynatması hələ dəstəklənmir",
@@ -1009,8 +1018,14 @@
     "signOutFailed": "Çıxış uğursuz oldu.",
     "sectionTitle": "Profillər",
     "summarySingle": "İdarə olunan istifadəçiləri və yerli kimlikləri qarışdırmaq üçün profillər əlavə edin",
-    "summaryMultipleWithActive": "${count} profil · aktiv: ${activeName}",
-    "summaryMultiple": "${count} profil",
+    "summaryMultipleWithActive": {
+      "one": "${n} profil · aktiv: ${activeName}",
+      "other": "${n} profil · aktiv: ${activeName}"
+    },
+    "summaryMultiple": {
+      "one": "${n} profil",
+      "other": "${n} profil"
+    },
     "removeConnectionTitle": "Qoşulma silinsin?",
     "removeConnectionMessage": "${displayName} istifadəçisinin ${connectionLabel} giriş hüququ silinəcək. Digər profillərdə qalacaq.",
     "deleteProfileTitle": "Profil silinsin?",
@@ -1037,6 +1052,7 @@
     "connectionAs": "${displayName} olaraq",
     "makeDefault": "Defolt et",
     "removeConnection": "Sil",
+    "removeConnectionFailed": "${connectionLabel} silinə bilmədi. Yenidən cəhd edin.",
     "profileRenamed": "Profil adı dəyişdirildi.",
     "borrowAddTo": "${displayName} profilinə əlavə et",
     "borrowExplain": "Başqa profilin qoşulmasını istifadə edin. PIN ilə qorunan profillər PIN tələb edir.",
@@ -1063,9 +1079,15 @@
     "addConnectionSubtitleNoProfile": "Plex ilə daxil olun və ya Jellyfin yaxud Emby serverinə qoşulun",
     "addConnectionSubtitleScoped": "${displayName} profilinə əlavə et: Plex, Jellyfin, Emby və ya başqa profil qoşulması",
     "sessionExpiredOne": "${name} üçün seansın vaxtı bitdi",
-    "sessionExpiredMany": "${count} server üçün seansın vaxtı bitdi",
+    "sessionExpiredMany": {
+      "one": "${n} server üçün seansın vaxtı bitdi",
+      "other": "${n} server üçün seansın vaxtı bitdi"
+    },
     "accessDeniedOne": "${name} bu hesaba girişi rədd etdi",
-    "accessDeniedMany": "${count} server bu hesaba girişi rədd etdi",
+    "accessDeniedMany": {
+      "one": "${n} server bu hesaba girişi rədd etdi",
+      "other": "${n} server bu hesaba girişi rədd etdi"
+    },
     "signInAgain": "Yenidən daxil ol",
     "editMediaBrowserTitle": "${product} qoşulmasını düzəliş et",
     "editMediaBrowserIntro": "${serverName} üçün URL-lər əlavə edin və ya silin. Plezy əlçatan olan ən aşağı gecikməli URL-i istifadə edəcək."
@@ -1073,7 +1095,10 @@
   "accountPreferences": {
     "sectionTitle": "Hesab tərcihləri",
     "hubSubtitleSingle": "${account} hesabında saxlanılan səs, altyazı və kitabxana seçimləri",
-    "hubSubtitleMultiple": "${count} hesabda saxlanılan səs, altyazı və kitabxana seçimləri",
+    "hubSubtitleMultiple": {
+      "one": "${n} hesabda saxlanılan səs, altyazı və kitabxana seçimləri",
+      "other": "${n} hesabda saxlanılan səs, altyazı və kitabxana seçimləri"
+    },
     "pickAccount": "Hər hesab öz tərcihlərini saxlayır. Düzəliş etmək üçün birini seçin.",
     "storedOnAccount": "Bu seçimlər hesabın özündə saxlanılır, ona görə də ona daxil olan hər tətbiq onlardan istifadə edir — digər cihazlarınızdakı Plezy də daxil olmaqla.",
     "noAccounts": "Konfiqurasiya ediləcək hesab yoxdur",
@@ -1146,6 +1171,7 @@
     "noContentAvailable": "Məzmun əlçatan deyil",
     "addMediaToLibraries": "Kitabxanalarınıza bir az media əlavə edin",
     "continueWatching": "İzləməyə davam et",
+    "serversFailed": "Ana səhifə bu serverlərdən yüklənə bilmədi: ${servers}.",
     "continueWatchingIn": "${library} daxilində İzləməyə davam et",
     "selectVersion": "Versiya seç",
     "nextUp": "Sırada",
@@ -1169,8 +1195,8 @@
     "minutesLeft": "${minutes} dəq qaldı",
     "moreLikeThis": "Buna bənzərlər",
     "titleCount": {
-      "one": "${n} başlıq",
-      "other": "${n} başlıq"
+      "one": "${count} başlıq",
+      "other": "${count} başlıq"
     },
     "person": {
       "born": "Doğum tarixi",
@@ -1185,18 +1211,27 @@
     "searchUnavailable": "Axtarış heç bir media serverinə çata bilmədi.",
     "connectionTimeout": "${context} yüklənərkən vaxt bitdi",
     "connectionFailed": "Media serverinə qoşulmaq olmur",
+    "noNetwork": "Şəbəkə bağlantısı yoxdur",
     "unableToLoad": "${context} yüklənə bilmədi. Lütfən təzədən cəhd edin.",
-    "noClientAvailable": "Əlçatan klient yoxdur",
+    "unableToLoadSignInExpired": "${context} yüklənə bilmədi. Bu serverə daxil olma müddətiniz bitib. Davam etmək üçün yenidən daxil olun.",
+    "unableToLoadAccessRefused": "${context} yüklənə bilmədi. Server bu hesab üçün girişi rədd etdi.",
+    "noClientAvailable": "Server qoşulu deyil",
     "failedToSwitchProfile": "${displayName} profilinə keçilə bilmədi",
+    "failedToSwitchProfileSignIn": "${displayName} hesabına keçid alınmadı. Plex hesabın girişini rədd etdi; Plex-ə yenidən daxil olun.",
+    "failedToLogOut": "Çıxış alınmadı. Yenidən cəhd edin.",
     "failedToDeleteProfile": "${displayName} profili silinə bilmədi",
     "failedToRate": "Reytinq yenilənə bilmədi",
     "reasonTimedOut": "bağlantının vaxtı bitdi",
     "reasonUnreachable": "serverə çatmaq mümkün olmadı",
     "reasonRefused": "server sorğunu rədd etdi",
+    "reasonSignInExpired": "serverə daxil olma müddətiniz bitib",
     "reasonNotFound": "element artıq serverdə yoxdur",
     "reasonServerError": "server xəta bildirdi",
     "reasonCancelled": "sorğu ləğv edildi",
-    "reasonUnexpected": "gözlənilməz xəta baş verdi"
+    "reasonUnexpected": "gözlənilməz xəta baş verdi",
+    "reasonNotSaved": "server dəyişikliyi saxlamadı",
+    "reasonNotConnected": "elementin serveri qoşulu deyil",
+    "reasonOffline": "bu cihaz oflayndır"
   },
   "libraries": {
     "title": "Kitabxanalar",
@@ -1234,6 +1269,7 @@
     "ascending": "Artan",
     "descending": "Azalan",
     "filters": "Filtrlər",
+    "filtersLoadFailed": "Filtrlər yüklənə bilmədi",
     "moveUp": "Yuxarı köçür",
     "moveUpNamed": "${name} yuxarı köçür",
     "moveDown": "Aşağı köçür",
@@ -1310,11 +1346,17 @@
       "yes": "Bəli",
       "no": "Xeyr",
       "not": "${value} deyil",
-      "valueCount": "${count} seçilib",
-      "valueCountExcluded": "${count} xaric edilib",
+      "valueCount": {
+        "other": "${n} seçilib"
+      },
+      "valueCountExcluded": {
+        "other": "${n} xaric edilib"
+      },
       "searchValues": "Dəyərlərdə axtar",
       "noValues": "Dəyər yoxdur",
-      "moreValues": "daha ${count}: tapmaq üçün axtarın",
+      "moreValues": {
+        "other": "daha ${n}: tapmaq üçün axtarın"
+      },
       "matchContains": "Ehtiva edir",
       "matchNotContains": "Ehtiva etmir",
       "matchIs": "Bərabərdir",
@@ -1327,9 +1369,15 @@
       "range": "${from} – ${to}",
       "atLeast": "${value} və yuxarı",
       "atMost": "${value} və aşağı",
-      "dateLastDays": "Son ${count} gün",
+      "dateLastDays": {
+        "one": "Son ${n} gün",
+        "other": "Son ${n} gün"
+      },
       "dateLastYear": "Son bir il",
-      "dateOlderThanDays": "${count} gündən köhnə",
+      "dateOlderThanDays": {
+        "one": "${n} gündən köhnə",
+        "other": "${n} gündən köhnə"
+      },
       "dateOlderThanYear": "Bir ildən köhnə"
     }
   },
@@ -1338,7 +1386,9 @@
     "openSourceLicenses": "Açıq mənbə lisenziyaları",
     "versionLabel": "Versiya ${version}",
     "appDescription": "Gözəl bir Plex, Jellyfin və Emby klienti",
-    "viewLicensesDescription": "Üçüncü tərəf kitabxanalarının lisenziyalarına baxın"
+    "viewLicensesDescription": "Üçüncü tərəf kitabxanalarının lisenziyalarına baxın",
+    "privacyPolicy": "Məxfilik siyasəti",
+    "secretsInFile": "Açar toplusu (Secret Service) tapılmadı, ona görə girişlər şifrələnmədən ${path} yolunda saxlanılır və sizin adınızdan işləyən istənilən proqram onları oxuya bilər"
   },
   "serverSelection": {
     "noServersFoundForAccount": "${username} (${email}) üçün server tapılmadı",
@@ -1416,6 +1466,7 @@
     "removedFromWatchlist": "Baxış siyahısından silindi",
     "watchlistUpdateFailed": "İzləmə siyahısı yenilənə bilmədi",
     "watchlistNoMatch": "Bu elementi heç bir baxış siyahısı ilə uyğunlaşdırmaq olmadı",
+    "watchlistLookupFailed": "İzləmə siyahılarınız yoxlanıla bilmədi. Bağlantını yoxlayın və yenidən cəhd edin.",
     "notInLibrary": "Kitabxananızda yoxdur",
     "inTheseLibraries": "Bu kitabxanalarda var",
     "checkingLibrary": "Kitabxananız yoxlanılır…",
@@ -1435,7 +1486,9 @@
       "rankRated": "#${n} qiymətləndirilib",
       "rankTrending": "#${n} trenddə",
       "rankSeasonal": "${season} üçün #${n}",
-      "watchingNow": "${n} izləyir",
+      "watchingNow": {
+        "other": "${count} izləyir"
+      },
       "available": "Əlçatandır",
       "partiallyAvailable": "Hissəvi əlçatandır",
       "availableIn4k": "4K əlçatandır",
@@ -1448,29 +1501,61 @@
       "seasonsAvailable": "${available}/${total} mövsüm",
       "nextEpisodeIn": "Ep ${episode} ${duration} sonra",
       "nextAiringIn": "Növbəti ${duration} sonra",
-      "episodesShort": "${n} ep",
+      "episodesShort": {
+        "one": "${n} ep",
+        "other": "${n} ep"
+      },
       "minutesPerEpisode": "${n} dəq/ep",
       "adult": "18+"
     },
     "stats": {
-      "listed": "${n} siyahıya alınıb",
-      "viewersDay": "Bu gün ${n} izlədi",
-      "viewersWeek": "Bu həftə ${n} izlədi",
-      "viewersMonth": "Bu ay ${n} izlədi",
-      "viewersYear": "Bu il ${n} izlədi",
-      "viewersAllTime": "${n} izləyici",
-      "planning": "${n} izləməyi planlaşdırır",
-      "favorited": "${n} favorit",
+      "listed": {
+        "other": "${count} siyahıya alınıb"
+      },
+      "viewersDay": {
+        "other": "Bu gün ${count} izlədi"
+      },
+      "viewersWeek": {
+        "other": "Bu həftə ${count} izlədi"
+      },
+      "viewersMonth": {
+        "other": "Bu ay ${count} izlədi"
+      },
+      "viewersYear": {
+        "other": "Bu il ${count} izlədi"
+      },
+      "viewersAllTime": {
+        "one": "${count} izləyici",
+        "other": "${count} izləyici"
+      },
+      "planning": {
+        "other": "${count} izləməyi planlaşdırır"
+      },
+      "favorited": {
+        "one": "${count} favorit",
+        "other": "${count} favorit"
+      },
       "dropRate": "${percent} izləməyi dayandırdı",
       "comments": {
-        "one": "${n} şərh",
-        "other": "${n} şərh"
+        "one": "${count} şərh",
+        "other": "${count} şərh"
       },
-      "votes": "${n} səs",
-      "watching": "${n} izləyir",
-      "completed": "${n} tamamladı",
-      "onHold": "${n} fasilədə",
-      "dropped": "${n} izləməyi dayandırdı"
+      "votes": {
+        "one": "${count} səs",
+        "other": "${count} səs"
+      },
+      "watching": {
+        "other": "${count} izləyir"
+      },
+      "completed": {
+        "other": "${count} tamamladı"
+      },
+      "onHold": {
+        "other": "${count} fasilədə"
+      },
+      "dropped": {
+        "other": "${count} izləməyi dayandırdı"
+      }
     },
     "season": {
       "winter": "Qış",
@@ -1552,14 +1637,16 @@
       },
       "recommendedBy": "${who} tövsiyə edir",
       "favoritedBy": "${who} favorit edib",
-      "unairedEpisodes": "${n} hələ yayımlanmayıb",
+      "unairedEpisodes": {
+        "other": "${n} hələ yayımlanmayıb"
+      },
       "recommendedByPercent": "İzləyicilərin ${percent}-i tövsiyə edir",
       "relatedTitles": "Əlaqəli başlıqlar",
       "background": "Arxa fon"
     },
     "totalResults": {
-      "one": "${n} nəticə",
-      "other": "${n} nəticə"
+      "one": "${count} nəticə",
+      "other": "${count} nəticə"
     }
   },
   "liveTv": {
@@ -1635,7 +1722,9 @@
     "recordingRuleDeleted": "Yazma qaydası silindi",
     "processRecordingRules": "Qaydaları yenidən qiymətləndir",
     "recordingInProgress": "İndi yazılır",
-    "recordingsCount": "${count} planlaşdırılıb",
+    "recordingsCount": {
+      "other": "${n} planlaşdırılıb"
+    },
     "editRule": "Qaydanı dəyişdir",
     "editRuleAction": "Düzəliş et",
     "recordingRuleUpdated": "Yazma qaydası yeniləndi",
@@ -1682,7 +1771,9 @@
     "removedFromCollection": "Kolleksiyadan silindi",
     "removeFromCollectionFailed": "Kolleksiyadan silinə bilmədi",
     "removeFromCollectionError": "Kolleksiyadan silinərkən xəta: ${error}",
-    "searchCollections": "Kolleksiyalarda axtar…"
+    "searchCollections": "Kolleksiyalarda axtar…",
+    "adding": "Kolleksiyaya əlavə edilir…",
+    "creating": "Kolleksiya yaradılır…"
   },
   "playlists": {
     "title": "Oynatma siyahıları",
@@ -1694,8 +1785,10 @@
     "delete": "Oynatma siyahısını sil",
     "removeItem": "Oynatma siyahısından sil",
     "smartPlaylist": "Ağıllı oynatma siyahısı",
-    "itemCount": "${count} element",
-    "oneItem": "1 element",
+    "itemCount": {
+      "one": "${n} element",
+      "other": "${n} element"
+    },
     "emptyPlaylist": "Bu oynatma siyahısı boşdur",
     "deleteConfirm": "Oynatma siyahısı silinsin?",
     "deleteMessage": "\"${name}\" siyahısını silmək istədiyinizdən əminsiniz?",
@@ -1710,7 +1803,9 @@
     "errorLoading": "Oynatma siyahıları yüklənə bilmədi",
     "errorAdding": "Oynatma siyahısına əlavə edilə bilmədi",
     "errorReordering": "Element yenidən sıralana bilmədi",
-    "errorRemoving": "Oynatma siyahısından silinə bilmədi"
+    "errorRemoving": "Oynatma siyahısından silinə bilmədi",
+    "adding": "Oynatma siyahısına əlavə edilir…",
+    "creating": "Oynatma siyahısı yaradılır…"
   },
   "music": {
     "goToAlbum": "Alboma keç",
@@ -1732,7 +1827,10 @@
     "noLyrics": "Mahnı sözləri yoxdur",
     "sleepTimer": "Yuxu taymeri",
     "sleepTimerEndOfTrack": "Mahnının sonu",
-    "sleepTimerMinutes": "${n} dəqiqə",
+    "sleepTimerMinutes": {
+      "one": "${n} dəqiqə",
+      "other": "${n} dəqiqə"
+    },
     "stopPlayback": "Oynatmanı saxla",
     "previousTrack": "Əvvəlki mahnı",
     "nextTrack": "Növbəti mahnı",
@@ -1744,6 +1842,7 @@
     "instantMixFailed": "Anında qarışıq yüklənə bilmədi",
     "instantMixEmpty": "Anında qarışıq heç bir mahnı qaytarmadı",
     "noAudioUrl": "${track} üçün səs URL-i mövcud deyil",
+    "trackFailed": "Bu trek oynadıla bilmədi",
     "discography": {
       "singlesAndEps": "Single-lar və EP-lər",
       "live": "Canlı",
@@ -1912,20 +2011,33 @@
     "tvShows": "TV Şoular",
     "movies": "Kinolar",
     "music": "Musiqi",
-    "tracksQueued": "Yükləmə üçün ${count} mahnı növbəyə alındı",
+    "tracksQueued": {
+      "one": "Yükləmə üçün ${n} mahnı növbəyə alındı",
+      "other": "Yükləmə üçün ${n} mahnı növbəyə alındı"
+    },
     "noDownloads": "Hələlik yükləmə yoxdur",
     "noDownloadsDescription": "Yüklənmiş məzmun oflayn baxış üçün burada görünəcək",
     "downloadNow": "Yüklə",
     "deleteDownload": "Yükləməni sil",
     "retryDownload": "Yükləməni təzədən cəhd et",
     "downloadQueued": "Yükləmə növbəyə alındı",
+    "alreadyQueueing": "Artıq yükləmələrə əlavə edilir",
     "downloadResumed": "Yükləmə davam etdirildi",
     "serverErrorBitrate": "Server xətası: fayl sürət limitini aşa bilər",
     "storageFull": "Boş yaddaşı qorumaq üçün yükləmələr dayandırıldı. Yer boşaldın və ya başqa yükləmə yeri seçin, sonra yenidən cəhd edin.",
     "storageUnavailable": "Boş yaddaşı yoxlamaq mümkün olmadığı üçün yükləmələr dayandırıldı. Yükləmə yerini yoxlayın, sonra təzədən cəhd edin.",
-    "episodesQueued": "Yükləmə üçün ${count} seriya növbəyə alındı",
-    "moviesQueued": "Yükləmə üçün ${count} kino növbəyə alındı",
-    "itemsQueued": "Yükləmə üçün ${count} element növbəyə alındı",
+    "episodesQueued": {
+      "one": "Yükləmə üçün ${n} seriya növbəyə alındı",
+      "other": "Yükləmə üçün ${n} seriya növbəyə alındı"
+    },
+    "moviesQueued": {
+      "one": "Yükləmə üçün ${n} kino növbəyə alındı",
+      "other": "Yükləmə üçün ${n} kino növbəyə alındı"
+    },
+    "itemsQueued": {
+      "one": "Yükləmə üçün ${n} element növbəyə alındı",
+      "other": "Yükləmə üçün ${n} element növbəyə alındı"
+    },
     "downloadDeleted": "Yükləmə silindi",
     "deleteConfirm": "\"${title}\" bu cihazdan silinsin?",
     "deleteCollectionDownloads": "Yükləmələri sil",
@@ -1951,6 +2063,10 @@
     "resumeAll": "Hamısını davam etdir",
     "retryAll": "Hamısını təzədən cəhd et",
     "retryFailed": "Uğursuz yükləmələri təzədən cəhd et",
+    "serverUnreachableCount": {
+      "one": "${n} yükləmə başlamadı: serverinə çatmaq mümkün olmadı",
+      "other": "${n} yükləmə başlamadı: serverlərinə çatmaq mümkün olmadı"
+    },
     "deleteAll": "Hamısını sil",
     "selectVersion": "Versiya seç",
     "allEpisodes": "Bütün seriyalar",
@@ -1962,20 +2078,32 @@
     "invalidEpisodeCount": "Düzgün seriya sayı daxil edin.",
     "keepSynced": "Eyniləşdirilmiş saxla",
     "downloadOnce": "Bir dəfə yüklə",
-    "keepNUnwatched": "${count} baxılmayan seriyanı saxla",
+    "keepNUnwatched": {
+      "other": "${n} baxılmayan seriyanı saxla"
+    },
     "editSyncRule": "Eyniləşdirmə qaydasını dəyişdir",
     "removeSyncRule": "Eyniləşdirmə qaydasını sil",
     "removeSyncRuleConfirm": "\"${title}\" eyniləşdirməsi dayandırılsın? Yüklənmiş seriyalar saxlanılacaq.",
     "removeListSyncRuleConfirm": "\"${title}\" eyniləşdirməsi dayandırılsın?",
     "deleteSyncRuleDownloads": "Əlaqəli yükləmələri də sil",
     "deleteSyncRuleDownloadsDescription": "Başqa eyniləşdirmə qaydası və ya profil tərəfindən istifadə olunan yükləmələr saxlanılacaq.",
-    "syncRuleCreated": "Eyniləşdirmə qaydası yaradıldı — ${count} baxılmayan seriya saxlanılır",
+    "syncRuleCreated": {
+      "one": "Eyniləşdirmə qaydası yaradıldı — ${n} baxılmayan seriya saxlanılır",
+      "other": "Eyniləşdirmə qaydası yaradıldı — ${n} baxılmayan seriya saxlanılır"
+    },
     "syncRuleUpdated": "Eyniləşdirmə qaydası yeniləndi",
     "syncRuleRemoved": "Eyniləşdirmə qaydası silindi",
     "syncRuleAndDownloadsRemoved": "Eyniləşdirmə qaydası və əlaqəli yükləmələr silindi",
     "syncRuleCleanupBusy": "Eyniləşdirmə qaydaları hazırda yenilənir. Bir azdan təzədən cəhd edin.",
     "syncRuleCleanupUnavailable": "Əlaqəli yükləmələr təhlükəsiz şəkildə müəyyən edilə bilmədi. Serverə yenidən qoşulub cəhd edin və ya qaydanı yükləmələri silmədən silin.",
-    "syncedNewEpisodes": "${title} üçün ${count} yeni seriya eyniləşdirildi",
+    "syncedNewEpisodes": {
+      "one": "${title} üçün ${n} yeni seriya eyniləşdirildi",
+      "other": "${title} üçün ${n} yeni seriya eyniləşdirildi"
+    },
+    "syncedNewEpisodesShows": {
+      "one": "${n} serial üçün yeni seriyalar eyniləşdirildi",
+      "other": "${n} serial üçün yeni seriyalar eyniləşdirildi"
+    },
     "activeSyncRules": "Eyniləşdirmə qaydaları",
     "noSyncRules": "Eyniləşdirmə qaydası yoxdur",
     "manageSyncRule": "Eyniləşdirməni idarə et",
@@ -1991,6 +2119,21 @@
     "syncRuleNotAvailableForProfile": "Cari profil üçün əlçatan deyil",
     "syncRuleUnknownServer": "Bilinməyən server",
     "syncRuleListCreated": "Eyniləşdirmə qaydası yaradıldı",
+    "syncRuleFailed": "Son eyniləşdirmə uğursuz oldu: ${reason}",
+    "unsyncedWatchChanges": {
+      "one": "${n} baxış dəyişikliyi serverə çatmadı",
+      "other": "${n} baxış dəyişikliyi serverə çatmadı"
+    },
+    "unsyncedWatchChangesDescription": {
+      "one": "Server onu bir neçə dəfə rədd etdi. Yenidən cəhd edin və ya ondan imtina edib serverin baxış vəziyyətini saxlayın.",
+      "other": "Server onları bir neçə dəfə rədd etdi. Yenidən cəhd edin və ya onlardan imtina edib serverin baxış vəziyyətini saxlayın."
+    },
+    "discardUnsyncedWatchChanges": "İmtina et",
+    "discardUnsyncedWatchChangesTitle": "Baxış dəyişikliklərindən imtina edilsin?",
+    "discardUnsyncedWatchChangesConfirm": "Burada işarələdiyiniz və ya izlədiyiniz serverə çatmayacaq və bu elementlər yenidən serverin baxış vəziyyətini göstərəcək.",
+    "unsyncedWatchChangesSynced": "Baxış dəyişiklikləri eyniləşdirildi",
+    "unsyncedWatchChangesFailed": "Baxış dəyişiklikləri eyniləşdirilə bilmədi: ${reason}",
+    "unsyncedWatchChangesDiscarded": "Baxış dəyişikliklərindən imtina edildi",
     "backgroundWarning": {
       "bannerBlocked": "Tətbiqdən çıxdıqda yükləmələr dayanacaq",
       "bannerDegraded": "Arxa fonda yükləmələr məhdudlaşdırıla bilər",
@@ -2090,6 +2233,7 @@
     "errors": {
       "receiverUnreachable": "${name} cihazına çatmaq olmadı.",
       "pairingRefused": "${name} ötürməyə icazə vermədi.",
+      "incompatible": "${name} cihazında Plezy-nin başqa versiyası var. Ötürmək üçün Plezy-ni hər iki cihazda yeniləyin.",
       "serverUnreachable": "${name} serverə çata bilmədi.",
       "playbackFailed": "${name} bunu oynada bilmədi.",
       "ended": "${name} cihazında oynatma bitdi."
@@ -2185,9 +2329,15 @@
     "newestFirst": "Əvvəlcə ən yeni",
     "keep": "Saxla",
     "allEpisodes": "Bütün seriyalar",
-    "latestEpisodes": "Ən son ${count} seriya",
+    "latestEpisodes": {
+      "one": "Ən son ${n} seriya",
+      "other": "Ən son ${n} seriya"
+    },
     "latestEpisode": "Ən son seriya",
-    "episodesAddedPastDays": "Son ${count} gündə əlavə olunan seriyalar",
+    "episodesAddedPastDays": {
+      "one": "Son ${n} gündə əlavə olunan seriyalar",
+      "other": "Son ${n} gündə əlavə olunan seriyalar"
+    },
     "deleteAfterPlaying": "Oynatdıqdan sonra seriyaları sil",
     "never": "Heç vaxt",
     "afterADay": "Bir gün sonra",
@@ -2237,7 +2387,8 @@
   "serverTasks": {
     "title": "Server tapşırıqları",
     "failedToLoad": "Tapşırıqlar yüklənə bilmədi",
-    "noTasks": "İcra olunan tapşırıq yoxdur"
+    "noTasks": "İcra olunan tapşırıq yoxdur",
+    "cancelFailed": "Tapşırıq ləğv edilə bilmədi"
   },
   "trakt": {
     "title": "Trakt",
@@ -2343,8 +2494,12 @@
       "title": "Kitabxana filtri",
       "subtitleAllSyncing": "Bütün kitabxanalar eyniləşdirilir",
       "subtitleNoneSyncing": "Heç nə eyniləşdirilmir",
-      "subtitleBlocked": "${count} bloklandı",
-      "subtitleAllowed": "${count} icazə verildi",
+      "subtitleBlocked": {
+        "other": "${n} bloklandı"
+      },
+      "subtitleAllowed": {
+        "other": "${n} icazə verildi"
+      },
       "mode": "Filtr rejimi",
       "modeBlacklist": "Qara siyahı",
       "modeWhitelist": "Ağ siyahı",
@@ -2394,6 +2549,7 @@
     "responseNotJson": "Server cavabı etibarlı JSON deyildi",
     "responseMissingIdentity": "Cavabda ID və ya server adı yoxdur — bu, ${product} serveridir?",
     "probeFailed": "Serverə çatmaq olmadı: ${error}",
+    "serverTooOld": "${product} ${version} çox köhnədir. Plezy üçün ${product} ${minimum} və ya daha yenisi lazımdır.",
     "enterAtLeastOneUrl": "Ən azı bir ${product} server URL-i daxil edin",
     "noReachableServer": "Heç bir ${product} serveri cavab vermədi. Ünvanı və portu, həmçinin serverin işlədiyini yoxlayın.",
     "alreadyAdded": "Əlavə edilib",
@@ -2426,6 +2582,7 @@
   "player": {
     "nowPlaying": "İndi oynadılır",
     "buffering": "Buferlənir…",
+    "connectionLost": "Serverlə bağlantı kəsildi. Yenidən cəhd edilir…",
     "position": "${position} / ${duration}",
     "timeline": "Oynatma mövqeyi",
     "play": "Oynat",
@@ -2687,10 +2844,13 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": ", "
+    "listSeparator": ", ",
+    "labelValue": "${label}: ${value}"
   },
   "session": {
     "episode": "M${season}S${episode}",
+    "season": "M${season}",
+    "episodeOnly": "S${episode}",
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {

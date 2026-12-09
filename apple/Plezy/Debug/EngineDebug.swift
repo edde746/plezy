@@ -33,11 +33,12 @@ final class EngineDebug: @unchecked Sendable {
     /// margins, HDR output and ambient lighting's fill, observed for the probe: `audio-exclusive` (iOS and tvOS),
     /// `avfoundation-osd-video-res`, `msg-level`, `volume-max`, `sub-use-margins`, `sub-font`, `target-colorspace-hint`
     /// (the output plan's HDR output), `keepaspect` (`no` while ambient lighting is on); then the platform's output
-    /// options (`optionProperties`). The volume is the engine state's.
+    /// options (`optionProperties`). The volume is the engine state's. Last the options the UI tests' mpv.conf sets.
     static let settingProperties = [
         "audio-exclusive", "avfoundation-osd-video-res", "msg-level", "volume-max", "sub-use-margins", "sub-font",
         "target-colorspace-hint", "keepaspect", "demuxer-max-bytes", "deinterlace", "sub-ass", "sub-font-size", "sub-color",
         "sub-bold", "sub-italic", "sub-back-color", "sub-border-style", "sub-ass-override",
+        "deband", "deband-iterations", "deband-grain", "sub-visibility", "glsl-shaders",
     ] + optionProperties
 
     /// The engine's platform output options (`MpvPlayerEngine.options`, `audioOutput`, the common `keep-open` and on the

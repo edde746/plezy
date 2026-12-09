@@ -10,8 +10,8 @@ fun localizedLoadErrorMessage(error: Throwable, context: String): String {
 }
 
 /**
- * What a screen says when loading [context] failed: a timeout, an unreachable server, or a generic retry hint. Never
- * the server's or the exception's own text.
+ * What a screen says when loading [context] failed: a timeout, an unreachable server, an expired sign-in (401), an
+ * account the server refuses (403), or a generic retry hint. Never the server's or the exception's own text.
  */
 fun localizedLoadErrorText(error: Throwable, context: String): String {
     if (error is MediaServerHttpException) {
@@ -19,6 +19,10 @@ fun localizedLoadErrorText(error: Throwable, context: String): String {
             MediaServerHttpErrorType.CONNECTION_TIMEOUT, MediaServerHttpErrorType.RECEIVE_TIMEOUT -> return T.errors.connectionTimeout(context)
             MediaServerHttpErrorType.CONNECTION_ERROR -> return T.errors.connectionFailed
             MediaServerHttpErrorType.CANCELLED, MediaServerHttpErrorType.UNKNOWN -> Unit
+        }
+        when (error.statusCode) {
+            401 -> return T.errors.unableToLoadSignInExpired(context)
+            403 -> return T.errors.unableToLoadAccessRefused(context)
         }
     }
     return T.errors.unableToLoad(context)
@@ -31,6 +35,7 @@ fun localizedLoadErrorText(error: Throwable, context: String): String {
 fun localizedErrorReason(error: Throwable): String {
     if (error is PlaybackException) return error.message.orEmpty()
     if (error is MediaServerException) error.display?.takeIf { it.isNotEmpty() }?.let { return it }
+    if (error is ServerUnavailableException) return T.errors.reasonUnreachable
     if (error is MediaServerHttpException) {
         when (error.type) {
             MediaServerHttpErrorType.CONNECTION_TIMEOUT, MediaServerHttpErrorType.RECEIVE_TIMEOUT -> return T.errors.reasonTimedOut
@@ -39,7 +44,8 @@ fun localizedErrorReason(error: Throwable): String {
             MediaServerHttpErrorType.UNKNOWN -> Unit
         }
         val status = error.statusCode
-        if (status == 401 || status == 403) return T.errors.reasonRefused
+        if (status == 401) return T.errors.reasonSignInExpired
+        if (status == 403) return T.errors.reasonRefused
         if (status == 404) return T.errors.reasonNotFound
         if (status != null && status >= 500) return T.errors.reasonServerError
     }

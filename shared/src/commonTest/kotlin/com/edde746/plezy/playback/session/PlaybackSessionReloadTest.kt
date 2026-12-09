@@ -1,5 +1,7 @@
 package com.edde746.plezy.playback.session
 
+import com.edde746.plezy.backend.MediaServerHttpErrorType
+import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.PlaybackFailureReason
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.model.BackendKind
@@ -12,7 +14,9 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -49,7 +53,7 @@ class PlaybackSessionReloadTest {
     }
 
     @Test
-    fun aSwitchWhileAReloadRunsIsRefused() = runTest {
+    fun aPickWhileASwitchResolvesReplacesItAndTheLastPickOpens() = runTest {
         with(rig()) {
             play(movie())
             open(600.0)
@@ -58,16 +62,53 @@ class PlaybackSessionReloadTest {
             backend.initializationGate = gate
             session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
             runCurrent()
+            assertTrue(session.info.value.resolving, "the switch shows the player loading")
+            session.selectQuality(TranscodeQualityPreset.P480_1_5MBPS)
             session.selectVersion(1)
-            session.selectSourceTrack(TrackKind.AUDIO, 5)
-            session.selectSourceTrack(TrackKind.SUBTITLE, 9)
+            runCurrent()
+            with(session.info.value) {
+                assertTrue(resolving)
+                assertEquals(1, versionIndex, "the version picked last shows")
+                assertEquals(TranscodeQualityPreset.P480_1_5MBPS, quality?.selected, "the quality picked last shows")
+            }
+            gate.complete(Unit)
+            idle()
+            assertEquals(2, backend.initializations.size, "the first open and the last switch alone")
+            assertEquals(TranscodeQualityPreset.P480_1_5MBPS, backend.initializations.last().qualityPreset)
+            assertEquals(1, backend.initializations.last().selectedMediaIndex)
+            assertEquals(listOf("https://srv/m1/v1080", "https://srv/m1/transcode/P480_1_5MBPS"), engine.loads.map { it.url })
+            assertEquals(60.0, engine.loads.last().startSeconds)
+            assertEquals(false, engine.pauses.last(), "playing before, playing after")
+            assertFalse(session.info.value.resolving)
+        }
+    }
+
+    @Test
+    fun aSwitchThatReplacedAnotherAndFailsGoesBackToTheFileBeforeBoth() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(60.0)
+            val shown = session.info.value.quality
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            backend.initialize = { options ->
+                if (options.qualityPreset == TranscodeQualityPreset.P480_1_5MBPS) throw MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_ERROR, "unreachable")
+                SessionBackend.streamOf(options)
+            }
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            runCurrent()
+            session.selectQuality(TranscodeQualityPreset.P480_1_5MBPS)
             runCurrent()
             gate.complete(Unit)
             idle()
-            assertEquals(2, backend.initializations.size, "the first open and the quality switch alone")
-            assertEquals(TranscodeQualityPreset.P720_2MBPS, backend.initializations.last().qualityPreset)
-            assertEquals(0, backend.initializations.last().selectedMediaIndex)
-            assertEquals(listOf("https://srv/m1/v1080", "https://srv/m1/transcode/P720_2MBPS"), engine.loads.map { it.url })
+            assertEquals(listOf("https://srv/m1/v1080"), engine.loads.map { it.url }, "neither switch opened")
+            with(session.info.value) {
+                assertFalse(resolving)
+                assertEquals(shown, quality, "the quality playing shows again")
+                assertNotNull(notice, "the failure says so")
+            }
+            assertEquals(false, engine.pauses.last(), "the file before plays on")
         }
     }
 

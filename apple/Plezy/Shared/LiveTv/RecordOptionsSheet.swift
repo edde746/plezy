@@ -4,8 +4,8 @@ import PlezyKit
 /// The Record Options sheet (`RecordOptionsUiState`), a modal settings form: "Record options" (or "Edit rule") over
 /// the airing's or rule's title; the rule entries as a choice (a checkmark on the picked one) when the template offers
 /// several; "Save to" and its library (a picker when there is a choice); one row per setting (a switch, a picker, a
-/// text field; a number field takes digits only), or the airings type when there are none; Cancel and Record (or
-/// Save), off while saving.
+/// text field; a number field takes digits only), or the airings type when there are none; Cancel (off while saving)
+/// and Record (or Save), a spinner beside its title while saving.
 ///
 /// Accessibility identifiers: `livetv.record`, `livetv.record.entry.<index>`, `livetv.record.target`,
 /// `livetv.record.setting.<id>`, `livetv.record.cancel`, `livetv.record.save`.
@@ -22,7 +22,8 @@ struct RecordOptionsSheet: View {
     var body: some View {
         let state = observer.state
         let cancel = SheetAction(title: state.cancelLabel, id: "livetv.record.cancel", enabled: !state.saving) { store.cancel() }
-        let save = SheetAction(title: state.saveLabel, id: "livetv.record.save", enabled: !state.saving) { store.save() }
+        // While it saves, Save keeps its title, a spinner beside it; the store ignores presses.
+        let save = SheetAction(title: state.saveLabel, id: "livetv.record.save", busy: state.saving) { store.save() }
         SheetPage(id: "livetv.record", title: state.title, cancel: cancel, confirm: save) {
             Form {
                 Section {

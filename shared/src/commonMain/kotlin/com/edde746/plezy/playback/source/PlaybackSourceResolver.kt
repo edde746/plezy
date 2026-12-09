@@ -6,6 +6,7 @@ import com.edde746.plezy.backend.PlaybackFailureReason
 import com.edde746.plezy.backend.PlaybackInitializationOptions
 import com.edde746.plezy.backend.PlaybackInitializationResult
 import com.edde746.plezy.backend.PlaybackSubtitleSidecar
+import com.edde746.plezy.backend.ScrubPreviewSource
 import com.edde746.plezy.backend.SubtitleSidecar
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.downloads.DownloadedVideo
@@ -229,6 +230,12 @@ class PlaybackSourceResolver(
     suspend fun downloadedArtwork(item: MediaItem, path: String?): String? {
         val serverId = ServerId.tryParse(item.serverId) ?: return null
         return path?.takeIf { it.isNotBlank() }?.let { downloads.artworkUrl(serverId, it) }
+    }
+
+    /** The scrub previews [item]'s download saved, along [mediaInfo]'s files; null when it saved none. */
+    suspend fun downloadedScrubPreview(item: MediaItem, mediaInfo: MediaSourceInfo?): ScrubPreviewSource? {
+        val serverId = ServerId.tryParse(item.serverId) ?: return null
+        return downloads.scrubPreview(serverId, item.id, mediaInfo)
     }
 
     /** The downloaded file, or null when there is none or the lookup fails (the server streams instead). */

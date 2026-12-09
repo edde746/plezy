@@ -11,6 +11,7 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaLibrary
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.playback.queue.PlayQueueLaunch
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.browse.MediaMenu
 import com.edde746.plezy.presentation.browse.MenuPlace
@@ -22,6 +23,7 @@ import com.edde746.plezy.servers.HiddenLibrariesStore
 import com.edde746.plezy.servers.LibrariesLoadState
 import com.edde746.plezy.servers.LibrariesStore
 import com.edde746.plezy.servers.LibraryRefreshType
+import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.LibraryPrefs
@@ -38,11 +40,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Starts playback of what the Libraries screen asks for; the app wires it to the player. */
+/**
+ * Starts playback of what the Libraries screen asks for; the app wires it to the player. Answers the play-queue launch
+ * the screen holds (its loading dialog and result), or null when the request shows its own feedback.
+ */
 fun interface LibraryPlayback {
-    suspend fun play(request: LibraryPlayRequest)
+    fun play(request: LibraryPlayRequest): PlayQueueLaunch?
 }
 
 /** What the Libraries screen plays. */
@@ -91,6 +97,8 @@ data class LibrariesUiState(
     val filtersActive: Boolean = false,
     /** Shuffle library is offered for the selected library. */
     val canShuffle: Boolean = false,
+    /** A play queue is loading: the loading dialog's title, with Cancel. */
+    val launching: String? = null,
 ) {
     val visible: List<MediaLibrary> get() = libraries.filter { it.globalKey !in hiddenKeys }
     val hidden: List<MediaLibrary> get() = libraries.filter { it.globalKey in hiddenKeys }
@@ -124,6 +132,7 @@ class LibrariesScreenStore(
     private val libraryEvents: Flow<LibraryChangeEvent>,
     private val watchStates: Flow<WatchStateEvent>,
     private val deletions: Flow<DeletionEvent>,
+    private val removals: Flow<RemovalEvent>,
     private val refreshes: Flow<LibraryRefreshType>,
     visible: Flow<Boolean>,
     private val navigate: (Route) -> Unit,
@@ -142,6 +151,7 @@ class LibrariesScreenStore(
     private var initializing = false
     private var screenVisible = false
     private var browseFilters: Job? = null
+    private var launching: PlayQueueLaunch? = null
 
     private val cardOptions: StateFlow<CardOptions> = combine(
         settings.observe(AppSettings.episodePosterMode),
@@ -288,6 +298,7 @@ class LibrariesScreenStore(
             libraryEvents = libraryEvents,
             watchStates = watchStates,
             deletions = deletions,
+            removals = removals,
             refreshes = refreshes,
             cardOptions = { cardOptions.value },
             visible = { screenVisible },
@@ -417,27 +428,37 @@ class LibrariesScreenStore(
     /** Plays the selected library shuffled. */
     fun shuffle() {
         val library = mutableState.value.selected ?: return
-        val launch = playback ?: return
-        scope.launch { play { launch.play(LibraryPlayRequest.ShuffleLibrary(library)) } }
+        play(LibraryPlayRequest.ShuffleLibrary(library))
     }
 
     /** Plays the folder [cardId] of the folder tree, in order or shuffled. */
     fun playFolder(cardId: String, shuffle: Boolean) {
         val folder = browse()?.folders?.item(cardId) ?: return
-        val launch = playback ?: return
-        scope.launch { play { launch.play(LibraryPlayRequest.Folder(folder, shuffle)) } }
+        play(LibraryPlayRequest.Folder(folder, shuffle))
     }
 
     /** Whether folders offer Play and Shuffle. */
     val canPlayFolders: Boolean get() = playback != null && browse()?.folders?.canPlayFolders == true
 
-    private suspend fun play(block: suspend () -> Unit) {
-        try {
-            block()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, e) { "Starting playback failed" }
+    /** Cancel on the loading dialog. */
+    fun cancelLaunch() {
+        launching?.cancel()
+    }
+
+    private fun play(request: LibraryPlayRequest) {
+        val playback = playback ?: return
+        if (launching != null) return
+        val started = playback.play(request) ?: return
+        launching = started
+        mutableState.update { it.copy(launching = started.title) }
+        scope.launch {
+            val result = try {
+                started.await()
+            } finally {
+                launching = null
+                mutableState.update { it.copy(launching = null) }
+            }
+            result.message?.let { notify(it, true) }
         }
     }
 
@@ -469,7 +490,7 @@ class LibrariesScreenStore(
     private fun openItem(item: MediaItem) {
         val playback = playback
         if (item.kind == MediaKind.TRACK && playback != null) {
-            scope.launch { playback.play(LibraryPlayRequest.Track(item)) }
+            playback.play(LibraryPlayRequest.Track(item))
             return
         }
         activate(item)

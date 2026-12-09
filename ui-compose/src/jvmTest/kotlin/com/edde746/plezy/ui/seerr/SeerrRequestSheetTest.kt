@@ -27,6 +27,10 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
@@ -35,6 +39,9 @@ import com.edde746.plezy.presentation.seerr.SeerrRequestBody
 import com.edde746.plezy.presentation.seerr.SeerrRequestUiState
 import com.edde746.plezy.presentation.seerr.SeerrSeasonRow
 import com.edde746.plezy.presentation.seerr.SeerrSeasonSection
+import com.edde746.plezy.presentation.seerr.SeerrAdvancedSection
+import com.edde746.plezy.presentation.seerr.SeerrPickerOption
+import com.edde746.plezy.presentation.seerr.SeerrTagsPicker
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
 import com.edde746.plezy.ui.components.OverlayHostBox
@@ -117,6 +124,25 @@ class SeerrRequestSheetTest {
         waitForIdle()
         onNodeWithText("Arrival").assertIsDisplayed()
         onNodeWithText("Seasons").assertIsDisplayed()
+    }
+
+    /** The tags row says whether its list is open, and a screen reader's expand and collapse toggle it. */
+    @Test
+    fun theTagsRowReportsAndTogglesItsDisclosure() = runComposeUiTest {
+        var expanded by mutableStateOf(false)
+        sheet {
+            val tags = SeerrTagsPicker("Tags", "None", expanded, listOf(SeerrPickerOption(1, "anime", selected = false)))
+            state(form().copy(advanced = SeerrAdvancedSection("Advanced", loading = false, pickers = emptyList(), tags = tags, animeNote = null)))
+        }
+        val row = onNodeWithText("Tags")
+        row.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.Collapse))
+        row.performSemanticsAction(SemanticsActions.Expand)
+        runOnIdle { assertEquals(listOf("tags"), calls) }
+
+        expanded = true
+        row.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.Expand))
+        row.performSemanticsAction(SemanticsActions.Collapse)
+        runOnIdle { assertEquals(listOf("tags", "tags"), calls) }
     }
 
     private fun state(body: SeerrRequestBody) = SeerrRequestUiState(heading = T.seerr.request, title = "Arrival", body = body)

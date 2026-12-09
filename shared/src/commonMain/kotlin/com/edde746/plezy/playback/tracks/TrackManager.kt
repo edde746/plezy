@@ -236,11 +236,21 @@ class TrackManager(
 
     /**
      * Records the viewer's audio pick, which the caller already sent to the player. Retires the pending automatic
-     * selection first: its late pass would otherwise overwrite the pick.
+     * selection first: its late pass would otherwise overwrite the pick. True when the server stored it per part.
      */
-    suspend fun onAudioTrackSelectedByUser(track: NativeAudioTrack) {
+    suspend fun onAudioTrackSelectedByUser(track: NativeAudioTrack): Boolean {
         invalidatePendingSelection().await()
-        onAudioTrackChanged(track)
+        return saveAudioTrack(track)
+    }
+
+    /**
+     * Records the viewer's pick of the server's audio stream [streamId], which a reload will play (a transcode carries
+     * one audio track), as [onAudioTrackSelectedByUser]. True when the server stored it per part.
+     */
+    suspend fun onSourceAudioSelectedByUser(streamId: Int): Boolean {
+        invalidatePendingSelection().await()
+        val partId = guardTrackChange(mediaInfo, TrackType.AUDIO) ?: return false
+        return saveTrackPreference(partId, TrackType.AUDIO, streamId)
     }
 
     /** Records the viewer's subtitle pick as [onAudioTrackSelectedByUser]; [sourceStreamId] the row, when known. */
@@ -251,12 +261,16 @@ class TrackManager(
 
     /** Keeps an audio pick on the server: the stream of this part it matches. */
     suspend fun onAudioTrackChanged(track: NativeAudioTrack) {
+        saveAudioTrack(track)
+    }
+
+    private suspend fun saveAudioTrack(track: NativeAudioTrack): Boolean {
         val info = mediaInfo
-        val partId = guardTrackChange(info, TrackType.AUDIO) ?: return
-        if (info == null) return
+        val partId = guardTrackChange(info, TrackType.AUDIO) ?: return false
+        if (info == null) return false
         val streamId = findSourceTrackForNativeAudio(track, info.audioTracks, player.tracks.value.audio)?.id
         if (streamId == null) Log.e(TAG) { "Could not match the audio track to a server stream" }
-        saveTrackPreference(partId, TrackType.AUDIO, streamId)
+        return saveTrackPreference(partId, TrackType.AUDIO, streamId)
     }
 
     /** Keeps a subtitle pick on the server: off as stream 0, else [sourceStreamId] or the stream the track matches. */
@@ -296,26 +310,30 @@ class TrackManager(
         return partId
     }
 
-    /** Writes the pick; a pick that matched no stream, or one the server did not store, is session-only: say so. */
-    private suspend fun saveTrackPreference(partId: Int, type: TrackType, streamId: Int?) {
+    /**
+     * Writes the pick and answers whether the server stored it; a pick that matched no stream, or one the server did
+     * not store, is session-only: say so.
+     */
+    private suspend fun saveTrackPreference(partId: Int, type: TrackType, streamId: Int?): Boolean {
         if (streamId == null) {
             Log.w(TAG) { "Not saving the ${type.wire} selection: no server stream matched" }
             reportSelectionNotRemembered()
-            return
+            return false
         }
-        val persist = persistTrackPreference ?: return
-        if (!isActive()) return
+        val persist = persistTrackPreference ?: return false
+        if (!isActive()) return false
         val stored = try {
             persist(partId, type, streamId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleServerSyncFailure("save the ${type.wire} stream selection", e)
-            return
+            return false
         }
-        if (stored) return
+        if (stored) return true
         Log.w(TAG) { "The server did not store the ${type.wire} stream selection" }
         reportSelectionNotRemembered()
+        return false
     }
 
     private suspend fun ensureServerRemembersSelections(type: TrackType) {

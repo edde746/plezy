@@ -131,15 +131,17 @@ enum class AudioField { PASSTHROUGH, NORMALIZATION, DOWNMIX, RATE }
  * rewritten, since the failure may have left them half written), and the request's fields return to the accepted
  * values unless a newer request for the same field came after it.
  *
+ * Passthrough never claims the device (`audio-exclusive`): mpv would open the output exclusively for every format, the
+ * decoded audio it falls back to included, which takes that audio around the system's mixer and its spatial sound
+ * (WASAPI) or keeps every other stream off the sink (PipeWire). WASAPI opens a bitstream exclusively by itself, the
+ * only mode that carries one.
+ *
  * @param normalizationFilter the `af` value for normalization ([LOUDNESS_NORMALIZATION_FILTER],
  *   [ANDROID_LOUDNESS_NORMALIZATION_FILTER]).
- * @param exclusiveHint whether passthrough also claims the device (`audio-exclusive`, desktop only). A refused hint
- *   is only [warn]ed about: `audio-spdif` is what passthrough is.
  * @param codecs the formats the output takes undecoded, as `audio-spdif` lists them, asked as passthrough turns on.
  */
 class AudioStateReconciler(
     private val normalizationFilter: String,
-    private val exclusiveHint: Boolean,
     private val codecs: () -> String,
     private val warn: (message: String, error: Throwable) -> Unit,
     private val writer: MpvPropertyWriter,
@@ -171,7 +173,6 @@ class AudioStateReconciler(
     private var activeChannels = AudioChannels.ORIGINAL
     private var activeDownmix = Downmix(normalize = false)
     private var currentRate = 1.0
-    private var exclusive = false
 
     fun requestPassthrough(enabled: Boolean): Request = request(requested.copy(passthrough = enabled), AudioField.PASSTHROUGH)
 
@@ -259,13 +260,5 @@ class AudioStateReconciler(
     private fun setSpdif(value: String) {
         writer.write("audio-spdif", value)
         activeSpdif = value
-        val claim = value.isNotEmpty()
-        if (!exclusiveHint || claim == exclusive) return
-        try {
-            writer.write("audio-exclusive", if (claim) "yes" else "no")
-            exclusive = claim
-        } catch (e: Exception) {
-            warn("could not set audio-exclusive", e)
-        }
     }
 }

@@ -345,6 +345,7 @@ kotlin {
         if (androidEnabled) {
             getByName("androidMain").dependencies {
                 implementation(libs.sqldelight.android.driver)
+                implementation(libs.androidx.sqlite.framework)
             }
         }
     }

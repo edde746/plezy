@@ -14,6 +14,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Settings → General. */
@@ -42,31 +43,57 @@ class GeneralPageTest {
     }
 
     @Test
-    fun everyLanguageIsListedInItsOwnNameWithNoSystemOptionAndTheOneInUseIsMarked() = runTest {
+    fun systemComesFirstThenEveryLanguageInItsOwnNameAndSystemIsMarkedWhileNoneWasChosen() = runTest {
         val page = settingsFixture().page(SettingsPageId.GENERAL)
         runCurrent()
         val row = page.rowOf<SettingChoiceRow>(General.LANGUAGE)
         assertEquals(
             listOf(
-                "English", "Azərbaycanca", "Български", "Čeština", "Dansk", "Deutsch", "Español", "Français", "Magyar", "Italiano", "日本語",
+                T.settings.systemLanguage, "English", "Azərbaycanca", "Български", "Čeština", "Dansk", "Deutsch", "Español", "Français", "Magyar", "Italiano", "日本語",
                 "Қазақша", "한국어", "Norsk bokmål", "Nederlands", "Polski", "Português (Brasil)", "Português (Portugal)", "Русский", "Svenska",
                 "Türkçe", "Oʻzbekcha", "简体中文", "繁體中文",
             ),
             row.options.map { it.label },
         )
         assertEquals("zhHant", row.options.last().id)
-        assertEquals(listOf("English"), row.options.filter { it.selected }.map { it.label }, "the device's language, in use while none was chosen")
-        assertEquals("English", row.valueLabel)
+        val system = row.options.first()
+        assertEquals("English", system.subtitle, "the language the device's languages give")
+        assertEquals(listOf(General.SYSTEM_LANGUAGE), row.options.filter { it.selected }.map { it.id })
+        assertEquals(T.settings.systemLanguage, row.valueLabel)
+    }
+
+    /** English picked on a British device keeps British formats; System again clears the choice. */
+    @Test
+    fun pickingTheLanguageShownKeepsTheRegionAndSystemClearsTheChoice() = runTest {
+        InterfaceLocale.setSystemLanguages(listOf("en-GB"))
+        val fixture = settingsFixture()
+        val page = fixture.page(SettingsPageId.GENERAL)
+        runCurrent()
+
+        page.store.choose(General.LANGUAGE, "en")
+        runCurrent()
+        assertEquals("en", fixture.data.deviceSettings.value(AppSettings.appLocale))
+        assertEquals("en-GB", InterfaceLocale.tag.value)
+        assertEquals(listOf("English"), page.rowOf<SettingChoiceRow>(General.LANGUAGE).options.filter { it.selected }.map { it.label })
+
+        page.store.choose(General.LANGUAGE, "de")
+        runCurrent()
+        assertEquals("de-GB", InterfaceLocale.tag.value)
+        page.store.choose(General.LANGUAGE, General.SYSTEM_LANGUAGE)
+        runCurrent()
+        assertNull(fixture.data.deviceSettings.value(AppSettings.appLocale))
+        assertEquals("en-GB", InterfaceLocale.tag.value)
+        assertEquals(listOf(General.SYSTEM_LANGUAGE), page.rowOf<SettingChoiceRow>(General.LANGUAGE).options.filter { it.selected }.map { it.id })
     }
 
     @Test
-    fun aDeviceInARegionThatWritesEuropeanPortugueseShowsPortugalsPortuguese() = runTest {
+    fun aDeviceInARegionThatWritesEuropeanPortugueseShowsPortugalsPortugueseUnderSystem() = runTest {
         InterfaceLocale.setSystemLanguages(listOf("pt-AO"))
         val page = settingsFixture().page(SettingsPageId.GENERAL)
         runCurrent()
         val row = page.rowOf<SettingChoiceRow>(General.LANGUAGE)
-        assertEquals("Português (Portugal)", row.valueLabel)
-        assertEquals(listOf("Português (Portugal)"), row.options.filter { it.selected }.map { it.label })
+        assertEquals("Português (Portugal)", row.options.first().subtitle)
+        assertEquals(listOf(General.SYSTEM_LANGUAGE), row.options.filter { it.selected }.map { it.id })
     }
 
     @Test

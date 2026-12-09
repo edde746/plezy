@@ -26,7 +26,7 @@ data class WatchlistCandidate(val source: CatalogSource, val ids: CatalogItemIds
  * (MyAnimeList and AniList through the anime mappings, Plex Discover server-side). A source that can't hold the item
  * (non-anime on MyAnimeList, no usable ids) is absent from the answer. A source whose resolution fails is logged,
  * skipped and reported to [onSourceFailed], so one flaky provider doesn't hide the rest and the caller can tell the
- * partial answer from a complete one. A failed external-id fetch throws.
+ * partial answer from a complete one. A failed external-id fetch throws, as does every source failing.
  */
 internal suspend fun resolveWatchlistCandidates(
     client: MediaBackend?,
@@ -39,6 +39,8 @@ internal suspend fun resolveWatchlistCandidates(
     val ids = client.fetchExternalIds(itemId)
     if (!ids.hasAny) return emptyList()
     val candidates = ArrayList<WatchlistCandidate>()
+    var failures = 0
+    var lastFailure: Exception? = null
     for (source in sources) {
         try {
             source.resolveItemIds(kind, ids)?.let { candidates += WatchlistCandidate(source, it) }
@@ -46,9 +48,12 @@ internal suspend fun resolveWatchlistCandidates(
             throw e
         } catch (e: Exception) {
             Log.d(TAG, e) { "Watchlist external-id resolution failed for ${source.id.id}" }
+            failures++
+            lastFailure = e
             onSourceFailed(source)
         }
     }
+    if (failures == sources.size) throw checkNotNull(lastFailure)
     return candidates
 }
 

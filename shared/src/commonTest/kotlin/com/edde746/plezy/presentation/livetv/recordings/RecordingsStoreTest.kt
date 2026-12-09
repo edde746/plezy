@@ -166,7 +166,7 @@ class RecordingsStoreTest {
         assertEquals(listOf(T.liveTv.recordingInProgress, T.common.error), body.grabs.map { it.pill })
         assertEquals("${T.liveTv.today} · 23:10 · ${liveTvDuration(60)} · KABC", body.grabs[0].subtitle)
         assertEquals(listOf("Bravo", "Zulu", "Alpha"), body.rules.map { it.title })
-        assertEquals("${T.liveTv.recordSeries} · New airings · ${T.liveTv.recordingsCount(count = "1")}", body.rules[0].subtitle)
+        assertEquals("${T.liveTv.recordSeries} · New airings · ${T.liveTv.recordingsCount(1)}", body.rules[0].subtitle)
         assertEquals(T.liveTv.recordEpisode, body.rules[2].subtitle)
         // The tab itself is "Scheduled": its recordings' group is headed apart from it.
         assertEquals("Upcoming" to "Recording Rules", store.state.value.scheduledTitle to store.state.value.rulesTitle)
@@ -225,6 +225,65 @@ class RecordingsStoreTest {
 
         assertEquals(listOf("rule-1"), deleted)
         assertEquals(LiveTvMessage(T.liveTv.recordingRuleDeleted), store.state.value.message)
+    }
+
+    @Test
+    fun aCancelMarksItsRowBusyUntilTheReloadedListsLand() = runTest {
+        val server = Server("server-a")
+        val loads = mutableListOf<CompletableDeferred<List<MediaGrabOperation>>>()
+        server.liveTv.scheduled = { CompletableDeferred<List<MediaGrabOperation>>().also { loads += it }.await() }
+        server.liveTv.rules = { _, _ -> emptyList() }
+        val cancels = mutableListOf<CompletableDeferred<Unit>>()
+        server.liveTv.cancel = { CompletableDeferred<Unit>().also { cancels += it }.await() }
+        val store = store(server)
+        runCurrent()
+        loads[0].complete(listOf(grab("Pilot", NOW + 600, key = "/media/grabbers/operations/op-1")))
+        runCurrent()
+        val id = lists(store).grabs.single().id
+
+        store.tapGrab(id)
+        store.confirm()
+        assertEquals(listOf(true), lists(store).grabs.map { it.busy })
+        store.tapGrab(id)
+        assertEquals(null, store.state.value.confirmation, "a busy row takes no taps")
+        runCurrent()
+        assertEquals(1, cancels.size)
+
+        cancels[0].complete(Unit)
+        runCurrent()
+        assertEquals(LiveTvMessage(T.liveTv.recordingCancelled), store.state.value.message)
+        assertEquals(listOf(true), lists(store).grabs.map { it.busy }, "busy until the lists without it land")
+
+        loads[1].complete(emptyList())
+        runCurrent()
+        assertEquals(RecordingsBody.Empty(T.liveTv.noScheduledRecordings), store.state.value.body)
+    }
+
+    @Test
+    fun aFailedRuleDeleteSaysSoAndFreesItsRow() = runTest {
+        val server = Server("server-a")
+        server.liveTv.scheduled = { emptyList() }
+        server.liveTv.rules = { _, _ -> listOf(RULE) }
+        val delete = CompletableDeferred<Unit>()
+        server.liveTv.delete = { delete.await() }
+        val store = store(server)
+        runCurrent()
+        val ruleId = lists(store).rules.single().id
+
+        store.tapRule(ruleId)
+        store.chooseRuleAction(RuleAction.DELETE)
+        store.confirm()
+        assertEquals(listOf(true), lists(store).rules.map { it.busy })
+        store.tapRule(ruleId)
+        assertEquals(null, store.state.value.ruleMenu, "a busy row takes no taps")
+        runCurrent()
+
+        delete.completeExceptionally(IllegalStateException("refused"))
+        runCurrent()
+        assertEquals(LiveTvMessage(T.liveTv.recordingFailed, isError = true), store.state.value.message)
+        assertEquals(listOf(false), lists(store).rules.map { it.busy })
+        store.tapRule(ruleId)
+        assertNotNull(store.state.value.ruleMenu)
     }
 
     private fun grab(title: String, beginsAt: Long, status: String = "scheduled", key: String? = null) = MediaGrabOperation(

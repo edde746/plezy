@@ -241,7 +241,8 @@ private struct CloseToolbar: ViewModifier {
 }
 #endif
 
-/// tvOS: a sheet's actions as the form's buttons, the main action first; elsewhere nothing (they are in the toolbar).
+/// tvOS: a sheet's actions as the form's buttons, the main action first (a `busy` one with its spinner,
+/// `SheetActionLabel`); elsewhere nothing (they are in the toolbar).
 /// With `focus`, each button is that focus state's element named by its action's id.
 struct SheetActionsSection: View {
     let actions: [SheetAction]
@@ -252,7 +253,7 @@ struct SheetActionsSection: View {
         if !actions.isEmpty {
             Section {
                 ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
-                    let button = Button(role: action.role, action: action.action) { Text(action.title).destructiveLabel(action.role == .destructive) }
+                    let button = Button(role: action.role, action: action.action) { SheetActionLabel(action: action).destructiveLabel(action.role == .destructive) }
                         .disabled(!action.enabled)
                         .accessibilityIdentifier(action.id)
                     if let focus {

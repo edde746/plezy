@@ -16,9 +16,8 @@ class AudioOptionsTest {
         var reject: (String, String) -> Boolean = { _, _ -> false }
         val warnings = mutableListOf<String>()
 
-        fun reconciler(exclusiveHint: Boolean = true, codecs: String = "ac3,eac3,dts,dts-hd,truehd") = AudioStateReconciler(
+        fun reconciler(codecs: String = "ac3,eac3,dts,dts-hd,truehd") = AudioStateReconciler(
             normalizationFilter = LOUDNESS_NORMALIZATION_FILTER,
-            exclusiveHint = exclusiveHint,
             codecs = { codecs },
             warn = { message, _ -> warnings += message },
         ) { name, value ->
@@ -239,33 +238,17 @@ class AudioOptionsTest {
     }
 
     @Test
-    fun exclusiveAudioHintFailureDoesNotRejectAcceptedPassthrough() {
+    fun passthroughNeverClaimsTheDevice() {
         val mpv = FakeMpv()
         val audio = mpv.reconciler()
-        mpv.reject = { name, _ -> name == "audio-exclusive" }
-
         audio.reconcile(audio.requestPassthrough(true))
-
-        assertTrue(audio.passthroughActive)
-        assertEquals(listOf("could not set audio-exclusive"), mpv.warnings)
-    }
-
-    @Test
-    fun desktopPassthroughClaimsTheDeviceAndAppleNever() {
-        val desktop = FakeMpv()
-        val d = desktop.reconciler()
-        d.reconcile(d.requestPassthrough(true))
-        d.reconcile(d.requestPassthrough(false))
+        audio.reconcile(audio.requestRate(2.0))
+        audio.reconcile(audio.requestRate(1.0))
+        audio.reconcile(audio.requestPassthrough(false))
         assertEquals(
-            listOf("audio-spdif" to desktopCodecs, "audio-exclusive" to "yes", "audio-spdif" to "", "audio-exclusive" to "no"),
-            desktop.of("audio-spdif", "audio-exclusive"),
+            listOf("audio-spdif" to desktopCodecs, "audio-spdif" to "", "audio-spdif" to desktopCodecs, "audio-spdif" to ""),
+            mpv.of("audio-spdif", "audio-exclusive"),
         )
-
-        val apple = FakeMpv()
-        val a = apple.reconciler(exclusiveHint = false, codecs = "ac3,eac3")
-        a.reconcile(a.requestPassthrough(true))
-        a.reconcile(a.requestPassthrough(false))
-        assertEquals(listOf("audio-spdif" to "ac3,eac3", "audio-spdif" to ""), apple.of("audio-spdif", "audio-exclusive"))
     }
 
     @Test

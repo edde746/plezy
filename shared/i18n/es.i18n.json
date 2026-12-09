@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "Plezy no pudo recuperar de forma segura los datos locales de inicio de sesión ni la reproducción pendiente. Vuelve a iniciar sesión."
   },
   "common": {
+    "expanded": "Expandido",
+    "collapsed": "Contraído",
     "cancel": "Cancelar",
     "apply": "Aplicar",
     "save": "Guardar",
@@ -189,6 +191,7 @@
     "supportDeveloper": "Apoya Plezy",
     "supportDeveloperDescription": "Dona vía Liberapay para financiar el desarrollo",
     "language": "Idioma",
+    "systemLanguage": "Sistema",
     "theme": "Tema",
     "appearance": "Apariencia",
     "videoPlayback": "Reproducción de video",
@@ -198,11 +201,9 @@
     "seriesPoster": "Póster de la serie",
     "seasonPoster": "Póster de la temporada",
     "episodeThumbnail": "Miniatura",
-    "secondsLabel": "Segundos",
-    "minutesLabel": "Minutos",
     "secondsShort": "s",
     "minutesShort": "m",
-    "durationHint": "Introduce la duración (${min}-${max})",
+    "numberHint": "Introduce un número de ${min} a ${max}",
     "systemTheme": "Sistema",
     "lightTheme": "Claro",
     "darkTheme": "Oscuro",
@@ -270,9 +271,17 @@
     "smallSkipDuration": "Salto pequeño",
     "largeSkipDuration": "Salto grande",
     "rewindOnResume": "Rebobinar al reanudar",
-    "secondsUnit": "${seconds} segundos",
+    "secondsUnit": {
+      "one": "${n} segundo",
+      "many": "${n} de segundos",
+      "other": "${n} segundos"
+    },
     "defaultSleepTimer": "Temporizador de apagado",
-    "minutesUnit": "${minutes} minutos",
+    "minutesUnit": {
+      "one": "${n} minuto",
+      "many": "${n} de minutos",
+      "other": "${n} minutos"
+    },
     "rememberTrackSelections": "Recordar selección de pistas por serie/película",
     "rememberTrackSelectionsDescription": "Recordar audio y subtítulos por título",
     "rememberTrackSelectionsBackendRule": "Se guarda en el servidor; no disponible para Emby",
@@ -298,7 +307,7 @@
     "watchTogetherRelayHint": "https://mi-relay.ejemplo.com",
     "watchTogetherRelayInvalid": "Introduce una URL base HTTP o HTTPS válida para el servidor de retransmisión.",
     "crashReporting": "Informes de errores",
-    "crashReportingDescription": "Enviar informes de errores para mejorar la aplicación",
+    "crashReportingDescription": "Envía los cierres inesperados y los errores a Plezy con la versión de la app, el modelo del dispositivo y el sistema operativo. Se eliminan las rutas de archivos, las direcciones y los tokens.",
     "debugLogging": "Registro de depuración",
     "debugLoggingDescription": "Habilitar registros detallados para solucionar problemas",
     "viewLogs": "Ver registros",
@@ -329,7 +338,7 @@
     "autoCheckUpdatesOnStartup": "Buscar actualizaciones automáticamente al iniciar",
     "autoCheckUpdatesOnStartupDescription": "Avisar al iniciar si hay una actualización disponible",
     "validationErrorEnterNumber": "Introduce un número válido",
-    "validationErrorDuration": "La duración debe estar entre ${min} y ${max} ${unit}",
+    "validationErrorRange": "Debe estar entre ${min} y ${max}",
     "shortcutAlreadyAssigned": "El atajo ya está asignado a ${action}",
     "shortcutUpdated": "Atajo actualizado para ${action}",
     "saveFailed": "No se pudieron guardar los cambios. Inténtalo de nuevo.",
@@ -380,7 +389,7 @@
     "maxVolumeDescription": "Permitir aumento de volumen por encima del 100% para medios con sonido bajo",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Presencia de Discord",
-    "discordRichPresenceDescription": "Mostrar lo que estás viendo en Discord",
+    "discordRichPresenceDescription": "Muestra en Discord lo que estás viendo. Su póster se sube al servidor de Plezy y es público hasta 3 horas.",
     "services": "Servicios",
     "servicesDescription": "Conecta Trakt, MyAnimeList, Seerr y más",
     "manageLibrariesDescription": "Reordena y oculta bibliotecas",
@@ -409,7 +418,6 @@
     "audioChannelLimitStereoDescription": "Desactiva la transferencia directa",
     "downmixCenterBoost": "Realce del canal central",
     "downmixCenterBoostValue": "${db} dB",
-    "downmixCenterBoostLabel": "Realce (dB)",
     "downmixCenterBoostShort": "dB",
     "audioDownmixNormalize": "Normalizar volumen al mezclar",
     "audioDownmixNormalizeDescription": "Reduce la mezcla para evitar saturación en escenas fuertes",
@@ -726,6 +734,7 @@
     "deleteShowConfirm": "Eliminar serie",
     "deleteMovieConfirm": "Eliminar película",
     "deleteAnyway": "Eliminar de todos modos",
+    "stillWorking": "Aún se está procesando la última acción. Inténtalo de nuevo en un momento.",
     "confirmDeleteTarget": "¿Eliminar definitivamente ${title} de tu servidor?",
     "deleteMultipleWarning": "Esto incluye todos los episodios y sus archivos.",
     "deleteEpisodeCountWarning": {
@@ -891,6 +900,8 @@
     "playbackFailedDetail": "No se pudo iniciar la reproducción: ${error}",
     "audioOutputFailed": "La salida de audio dejó de responder. Comprueba la conexión de audio del televisor o receptor; si otras aplicaciones tampoco tienen sonido, reinicia el dispositivo.",
     "mediaUnavailable": "Este contenido ya no está disponible.",
+    "detailLoadFailed": "No se pudo cargar este elemento: ${error}",
+    "detailIncomplete": "No se pudieron cargar todos los detalles de este elemento: ${error}",
     "errorLoadingFileInfo": "Error al cargar la información del archivo: ${error}",
     "errorLoadingSeries": "Error al cargar la serie",
     "musicNotSupported": "La reproducción de música aún no es compatible",
@@ -1009,8 +1020,16 @@
     "signOutFailed": "Error al cerrar sesión.",
     "sectionTitle": "Perfiles",
     "summarySingle": "Añade perfiles para mezclar usuarios gestionados e identidades locales",
-    "summaryMultipleWithActive": "${count} perfiles · activo: ${activeName}",
-    "summaryMultiple": "${count} perfiles",
+    "summaryMultipleWithActive": {
+      "one": "${n} perfil · activo: ${activeName}",
+      "many": "${n} de perfiles · activo: ${activeName}",
+      "other": "${n} perfiles · activo: ${activeName}"
+    },
+    "summaryMultiple": {
+      "one": "${n} perfil",
+      "many": "${n} de perfiles",
+      "other": "${n} perfiles"
+    },
     "removeConnectionTitle": "¿Eliminar conexión?",
     "removeConnectionMessage": "Eliminar el acceso de ${displayName} a ${connectionLabel}. Los demás perfiles lo conservan.",
     "deleteProfileTitle": "¿Eliminar perfil?",
@@ -1037,6 +1056,7 @@
     "connectionAs": "como ${displayName}",
     "makeDefault": "Establecer como predeterminada",
     "removeConnection": "Eliminar",
+    "removeConnectionFailed": "Error al eliminar ${connectionLabel}. Inténtalo de nuevo.",
     "profileRenamed": "Se cambió el nombre del perfil.",
     "borrowAddTo": "Añadir a ${displayName}",
     "borrowExplain": "Toma prestada la conexión de otro perfil. Los perfiles protegidos con PIN requieren un PIN.",
@@ -1063,9 +1083,17 @@
     "addConnectionSubtitleNoProfile": "Inicia sesión con Plex o conecta un servidor de Jellyfin o Emby",
     "addConnectionSubtitleScoped": "Añadir a ${displayName}: Plex, Jellyfin, Emby u otra conexión de perfil",
     "sessionExpiredOne": "Sesión caducada para ${name}",
-    "sessionExpiredMany": "Sesión caducada para ${count} servidores",
+    "sessionExpiredMany": {
+      "one": "Sesión caducada para ${n} servidor",
+      "many": "Sesión caducada para ${n} de servidores",
+      "other": "Sesión caducada para ${n} servidores"
+    },
     "accessDeniedOne": "${name} denegó el acceso a esta cuenta",
-    "accessDeniedMany": "${count} servidores denegaron el acceso a esta cuenta",
+    "accessDeniedMany": {
+      "one": "${n} servidor denegó el acceso a esta cuenta",
+      "many": "${n} de servidores denegaron el acceso a esta cuenta",
+      "other": "${n} servidores denegaron el acceso a esta cuenta"
+    },
     "signInAgain": "Iniciar sesión de nuevo",
     "editMediaBrowserTitle": "Editar conexión de ${product}",
     "editMediaBrowserIntro": "Añade o elimina URL para ${serverName}. Plezy usará la URL accesible con menor latencia."
@@ -1073,7 +1101,11 @@
   "accountPreferences": {
     "sectionTitle": "Preferencias de cuenta",
     "hubSubtitleSingle": "Opciones de audio, subtítulos y biblioteca guardadas en ${account}",
-    "hubSubtitleMultiple": "Opciones de audio, subtítulos y biblioteca guardadas en ${count} cuentas",
+    "hubSubtitleMultiple": {
+      "one": "Opciones de audio, subtítulos y biblioteca guardadas en ${n} cuenta",
+      "many": "Opciones de audio, subtítulos y biblioteca guardadas en ${n} de cuentas",
+      "other": "Opciones de audio, subtítulos y biblioteca guardadas en ${n} cuentas"
+    },
     "pickAccount": "Cada cuenta guarda sus propias preferencias. Elige la que quieras editar.",
     "storedOnAccount": "Estas opciones se guardan en la propia cuenta, así que cualquier aplicación con la sesión iniciada las usa, incluido Plezy en tus otros dispositivos.",
     "noAccounts": "No hay cuentas que configurar",
@@ -1146,6 +1178,7 @@
     "noContentAvailable": "No hay contenido disponible",
     "addMediaToLibraries": "Añade contenido a tus bibliotecas",
     "continueWatching": "Seguir viendo",
+    "serversFailed": "No se pudo cargar Inicio desde ${servers}.",
     "continueWatchingIn": "Seguir viendo en ${library}",
     "selectVersion": "Seleccionar versión",
     "nextUp": "A continuación",
@@ -1169,8 +1202,9 @@
     "minutesLeft": "quedan ${minutes} min",
     "moreLikeThis": "Más contenido similar",
     "titleCount": {
-      "one": "${n} título",
-      "other": "${n} títulos"
+      "one": "${count} título",
+      "many": "${count} de títulos",
+      "other": "${count} títulos"
     },
     "person": {
       "born": "Nacimiento",
@@ -1185,18 +1219,27 @@
     "searchUnavailable": "La búsqueda no pudo alcanzar ningún servidor de medios.",
     "connectionTimeout": "Tiempo de conexión agotado al cargar ${context}",
     "connectionFailed": "No se puede conectar al servidor multimedia",
+    "noNetwork": "Sin conexión de red",
     "unableToLoad": "No se pudo cargar ${context}. Inténtalo de nuevo.",
-    "noClientAvailable": "No hay cliente disponible",
+    "unableToLoadSignInExpired": "No se pudo cargar ${context}. Tu sesión en este servidor ha caducado. Vuelve a iniciar sesión para continuar.",
+    "unableToLoadAccessRefused": "No se pudo cargar ${context}. El servidor rechazó el acceso de esta cuenta.",
+    "noClientAvailable": "El servidor no está conectado",
     "failedToSwitchProfile": "Error al cambiar al perfil ${displayName}",
+    "failedToSwitchProfileSignIn": "Error al cambiar a ${displayName}. Plex rechazó el inicio de sesión de la cuenta; vuelve a iniciar sesión en Plex.",
+    "failedToLogOut": "Error al cerrar sesión. Inténtalo de nuevo.",
     "failedToDeleteProfile": "Error al eliminar ${displayName}",
     "failedToRate": "No se pudo actualizar la valoración",
     "reasonTimedOut": "se agotó el tiempo de conexión",
     "reasonUnreachable": "no se pudo contactar con el servidor",
     "reasonRefused": "el servidor rechazó la solicitud",
+    "reasonSignInExpired": "tu sesión en el servidor ha caducado",
     "reasonNotFound": "el elemento ya no está en el servidor",
     "reasonServerError": "el servidor informó de un error",
     "reasonCancelled": "se canceló la solicitud",
-    "reasonUnexpected": "se produjo un error inesperado"
+    "reasonUnexpected": "se produjo un error inesperado",
+    "reasonNotSaved": "el servidor no guardó el cambio",
+    "reasonNotConnected": "el servidor del elemento no está conectado",
+    "reasonOffline": "este dispositivo está sin conexión"
   },
   "libraries": {
     "title": "Bibliotecas",
@@ -1234,6 +1277,7 @@
     "ascending": "Ascendente",
     "descending": "Descendente",
     "filters": "Filtros",
+    "filtersLoadFailed": "No se pudieron cargar los filtros",
     "moveUp": "Mover hacia arriba",
     "moveUpNamed": "Mover ${name} hacia arriba",
     "moveDown": "Mover hacia abajo",
@@ -1310,11 +1354,20 @@
       "yes": "Sí",
       "no": "No",
       "not": "No ${value}",
-      "valueCount": "${count} seleccionados",
-      "valueCountExcluded": "${count} excluidos",
+      "valueCount": {
+        "one": "${n} seleccionado",
+        "other": "${n} seleccionados"
+      },
+      "valueCountExcluded": {
+        "one": "${n} excluido",
+        "other": "${n} excluidos"
+      },
       "searchValues": "Buscar valores",
       "noValues": "Sin valores",
-      "moreValues": "${count} más: busca para encontrarlos",
+      "moreValues": {
+        "one": "${n} más: busca para encontrarlo",
+        "other": "${n} más: busca para encontrarlos"
+      },
       "matchContains": "Contiene",
       "matchNotContains": "No contiene",
       "matchIs": "Es",
@@ -1327,9 +1380,17 @@
       "range": "De ${from} a ${to}",
       "atLeast": "${value} o más",
       "atMost": "Hasta ${value}",
-      "dateLastDays": "Últimos ${count} días",
+      "dateLastDays": {
+        "one": "Último ${n} día",
+        "many": "Últimos ${n} de días",
+        "other": "Últimos ${n} días"
+      },
       "dateLastYear": "Último año",
-      "dateOlderThanDays": "Hace más de ${count} días",
+      "dateOlderThanDays": {
+        "one": "Hace más de ${n} día",
+        "many": "Hace más de ${n} de días",
+        "other": "Hace más de ${n} días"
+      },
       "dateOlderThanYear": "Hace más de un año"
     }
   },
@@ -1338,7 +1399,9 @@
     "openSourceLicenses": "Licencias de código abierto",
     "versionLabel": "Versión ${version}",
     "appDescription": "Un cliente de Plex, Jellyfin y Emby",
-    "viewLicensesDescription": "Ver las licencias de bibliotecas de terceros"
+    "viewLicensesDescription": "Ver las licencias de bibliotecas de terceros",
+    "privacyPolicy": "Política de privacidad",
+    "secretsInFile": "No se encontró ningún llavero (Secret Service), por lo que los inicios de sesión se guardan sin cifrar en ${path}, donde cualquier programa que se ejecute con tu usuario puede leerlos"
   },
   "serverSelection": {
     "noServersFoundForAccount": "No se encontraron servidores para ${username} (${email})",
@@ -1416,6 +1479,7 @@
     "removedFromWatchlist": "Eliminado de la lista de seguimiento",
     "watchlistUpdateFailed": "No se pudo actualizar la lista de seguimiento",
     "watchlistNoMatch": "No se pudo asociar este elemento con una lista de seguimiento",
+    "watchlistLookupFailed": "No se pudieron comprobar tus listas de seguimiento. Revisa tu conexión e inténtalo de nuevo.",
     "notInLibrary": "No está en tu biblioteca",
     "inTheseLibraries": "En estas bibliotecas",
     "checkingLibrary": "Comprobando tu biblioteca…",
@@ -1435,7 +1499,10 @@
       "rankRated": "#${n} puntuado",
       "rankTrending": "#${n} en tendencia",
       "rankSeasonal": "#${n} en ${season}",
-      "watchingNow": "${n} viendo",
+      "watchingNow": {
+        "one": "${count} viendo",
+        "other": "${count} viendo"
+      },
       "available": "Disponible",
       "partiallyAvailable": "Parcialmente disponible",
       "availableIn4k": "Disponible en 4K",
@@ -1448,29 +1515,76 @@
       "seasonsAvailable": "${available}/${total} temporadas",
       "nextEpisodeIn": "Ep. ${episode} en ${duration}",
       "nextAiringIn": "Siguiente en ${duration}",
-      "episodesShort": "${n} eps",
+      "episodesShort": {
+        "one": "${n} ep",
+        "many": "${n} de eps",
+        "other": "${n} eps"
+      },
       "minutesPerEpisode": "${n} min/ep",
       "adult": "18+"
     },
     "stats": {
-      "listed": "${n} registrados",
-      "viewersDay": "${n} vistos hoy",
-      "viewersWeek": "${n} vistos esta semana",
-      "viewersMonth": "${n} vistos este mes",
-      "viewersYear": "${n} vistos este año",
-      "viewersAllTime": "${n} espectadores",
-      "planning": "${n} tienen previsto verlo",
-      "favorited": "${n} favoritos",
+      "listed": {
+        "one": "${count} registrado",
+        "other": "${count} registrados"
+      },
+      "viewersDay": {
+        "one": "${count} visto hoy",
+        "other": "${count} vistos hoy"
+      },
+      "viewersWeek": {
+        "one": "${count} visto esta semana",
+        "other": "${count} vistos esta semana"
+      },
+      "viewersMonth": {
+        "one": "${count} visto este mes",
+        "other": "${count} vistos este mes"
+      },
+      "viewersYear": {
+        "one": "${count} visto este año",
+        "other": "${count} vistos este año"
+      },
+      "viewersAllTime": {
+        "one": "${count} espectador",
+        "many": "${count} de espectadores",
+        "other": "${count} espectadores"
+      },
+      "planning": {
+        "one": "${count} tiene previsto verlo",
+        "other": "${count} tienen previsto verlo"
+      },
+      "favorited": {
+        "one": "${count} favorito",
+        "many": "${count} de favoritos",
+        "other": "${count} favoritos"
+      },
       "dropRate": "${percent} lo abandonaron",
       "comments": {
-        "one": "${n} comentario",
-        "other": "${n} comentarios"
+        "one": "${count} comentario",
+        "many": "${count} de comentarios",
+        "other": "${count} comentarios"
       },
-      "votes": "${n} votos",
-      "watching": "${n} lo están viendo",
-      "completed": "${n} lo completaron",
-      "onHold": "${n} en pausa",
-      "dropped": "${n} lo abandonaron"
+      "votes": {
+        "one": "${count} voto",
+        "many": "${count} de votos",
+        "other": "${count} votos"
+      },
+      "watching": {
+        "one": "${count} lo está viendo",
+        "other": "${count} lo están viendo"
+      },
+      "completed": {
+        "one": "${count} lo completó",
+        "other": "${count} lo completaron"
+      },
+      "onHold": {
+        "one": "${count} en pausa",
+        "other": "${count} en pausa"
+      },
+      "dropped": {
+        "one": "${count} lo abandonó",
+        "other": "${count} lo abandonaron"
+      }
     },
     "season": {
       "winter": "Invierno",
@@ -1552,14 +1666,18 @@
       },
       "recommendedBy": "Recomendada por ${who}",
       "favoritedBy": "Marcada como favorita por ${who}",
-      "unairedEpisodes": "${n} sin estrenar",
+      "unairedEpisodes": {
+        "one": "${n} sin estrenar",
+        "other": "${n} sin estrenar"
+      },
       "recommendedByPercent": "Recomendada por el ${percent} de los espectadores",
       "relatedTitles": "Títulos relacionados",
       "background": "Antecedentes"
     },
     "totalResults": {
-      "one": "${n} resultado",
-      "other": "${n} resultados"
+      "one": "${count} resultado",
+      "many": "${count} de resultados",
+      "other": "${count} resultados"
     }
   },
   "liveTv": {
@@ -1635,7 +1753,10 @@
     "recordingRuleDeleted": "Regla de grabación eliminada",
     "processRecordingRules": "Reevaluar reglas",
     "recordingInProgress": "Grabando ahora",
-    "recordingsCount": "${count} programadas",
+    "recordingsCount": {
+      "one": "${n} programada",
+      "other": "${n} programadas"
+    },
     "editRule": "Editar regla",
     "editRuleAction": "Editar",
     "recordingRuleUpdated": "Regla de grabación actualizada",
@@ -1682,7 +1803,9 @@
     "removedFromCollection": "Eliminado de la colección",
     "removeFromCollectionFailed": "Error al eliminar de la colección",
     "removeFromCollectionError": "Error al eliminar de la colección: ${error}",
-    "searchCollections": "Buscar colecciones…"
+    "searchCollections": "Buscar colecciones…",
+    "adding": "Añadiendo a la colección…",
+    "creating": "Creando colección…"
   },
   "playlists": {
     "title": "Listas de reproducción",
@@ -1694,8 +1817,11 @@
     "delete": "Eliminar lista de reproducción",
     "removeItem": "Eliminar de la lista de reproducción",
     "smartPlaylist": "Lista de reproducción inteligente",
-    "itemCount": "${count} elementos",
-    "oneItem": "1 elemento",
+    "itemCount": {
+      "one": "${n} elemento",
+      "many": "${n} de elementos",
+      "other": "${n} elementos"
+    },
     "emptyPlaylist": "Esta lista de reproducción está vacía",
     "deleteConfirm": "¿Eliminar lista de reproducción?",
     "deleteMessage": "¿Estás seguro de que quieres eliminar \"${name}\"?",
@@ -1710,7 +1836,9 @@
     "errorLoading": "Error al cargar las listas de reproducción",
     "errorAdding": "Error al añadir a la lista de reproducción",
     "errorReordering": "Error al reordenar el elemento de la lista de reproducción",
-    "errorRemoving": "Error al eliminar de la lista de reproducción"
+    "errorRemoving": "Error al eliminar de la lista de reproducción",
+    "adding": "Añadiendo a la lista de reproducción…",
+    "creating": "Creando lista de reproducción…"
   },
   "music": {
     "goToAlbum": "Ir al álbum",
@@ -1732,7 +1860,11 @@
     "noLyrics": "No hay letra disponible",
     "sleepTimer": "Temporizador de apagado",
     "sleepTimerEndOfTrack": "Fin de la canción",
-    "sleepTimerMinutes": "${n} minutos",
+    "sleepTimerMinutes": {
+      "one": "${n} minuto",
+      "many": "${n} de minutos",
+      "other": "${n} minutos"
+    },
     "stopPlayback": "Detener reproducción",
     "previousTrack": "Canción anterior",
     "nextTrack": "Canción siguiente",
@@ -1744,6 +1876,7 @@
     "instantMixFailed": "Error al cargar la mezcla instantánea",
     "instantMixEmpty": "La mezcla instantánea no devolvió ninguna canción",
     "noAudioUrl": "No hay ninguna URL de audio disponible para ${track}",
+    "trackFailed": "No se pudo reproducir esta canción",
     "discography": {
       "singlesAndEps": "Sencillos y EP",
       "live": "En directo",
@@ -1912,20 +2045,37 @@
     "tvShows": "Series de TV",
     "movies": "Películas",
     "music": "Música",
-    "tracksQueued": "${count} canciones en cola para descargar",
+    "tracksQueued": {
+      "one": "${n} canción en cola para descargar",
+      "many": "${n} de canciones en cola para descargar",
+      "other": "${n} canciones en cola para descargar"
+    },
     "noDownloads": "No hay descargas aún",
     "noDownloadsDescription": "El contenido descargado aparecerá aquí para verlo sin conexión",
     "downloadNow": "Descargar",
     "deleteDownload": "Eliminar descarga",
     "retryDownload": "Reintentar descarga",
     "downloadQueued": "Descarga en cola",
+    "alreadyQueueing": "Ya se está añadiendo a las descargas",
     "downloadResumed": "Descarga reanudada",
     "serverErrorBitrate": "Error del servidor: el archivo puede superar el límite remoto de tasa de bits",
     "storageFull": "Las descargas se detuvieron para proteger el espacio disponible. Libera espacio o elige otra ubicación de descarga e inténtalo de nuevo.",
     "storageUnavailable": "Las descargas se detuvieron porque no se pudo comprobar el almacenamiento disponible. Comprueba la ubicación de descarga y vuelve a intentarlo.",
-    "episodesQueued": "${count} episodios en cola para descargar",
-    "moviesQueued": "${count} películas en cola para descargar",
-    "itemsQueued": "${count} elementos en cola para descargar",
+    "episodesQueued": {
+      "one": "${n} episodio en cola para descargar",
+      "many": "${n} de episodios en cola para descargar",
+      "other": "${n} episodios en cola para descargar"
+    },
+    "moviesQueued": {
+      "one": "${n} película en cola para descargar",
+      "many": "${n} de películas en cola para descargar",
+      "other": "${n} películas en cola para descargar"
+    },
+    "itemsQueued": {
+      "one": "${n} elemento en cola para descargar",
+      "many": "${n} de elementos en cola para descargar",
+      "other": "${n} elementos en cola para descargar"
+    },
     "downloadDeleted": "Descarga eliminada",
     "deleteConfirm": "¿Eliminar \"${title}\" de este dispositivo?",
     "deleteCollectionDownloads": "Eliminar descargas",
@@ -1951,6 +2101,10 @@
     "resumeAll": "Reanudar todo",
     "retryAll": "Reintentar todo",
     "retryFailed": "Reintentar descargas fallidas",
+    "serverUnreachableCount": {
+      "one": "${n} descarga no se inició: no se pudo conectar con su servidor",
+      "other": "${n} descargas no se iniciaron: no se pudo conectar con sus servidores"
+    },
     "deleteAll": "Eliminar todo",
     "selectVersion": "Seleccionar versión",
     "allEpisodes": "Todos los episodios",
@@ -1962,20 +2116,36 @@
     "invalidEpisodeCount": "Introduce un número de episodios válido.",
     "keepSynced": "Mantener sincronizado",
     "downloadOnce": "Descargar una vez",
-    "keepNUnwatched": "Mantener ${count} no vistos",
+    "keepNUnwatched": {
+      "one": "Mantener ${n} no visto",
+      "other": "Mantener ${n} no vistos"
+    },
     "editSyncRule": "Editar regla de sincronización",
     "removeSyncRule": "Eliminar regla de sincronización",
     "removeSyncRuleConfirm": "¿Dejar de sincronizar \"${title}\"? Los episodios descargados se conservarán.",
     "removeListSyncRuleConfirm": "¿Dejar de sincronizar \"${title}\"?",
     "deleteSyncRuleDownloads": "Eliminar también las descargas asociadas",
     "deleteSyncRuleDownloadsDescription": "Se conservarán las descargas usadas por otra regla de sincronización o perfil.",
-    "syncRuleCreated": "Regla de sincronización creada — se conservarán ${count} episodios no vistos",
+    "syncRuleCreated": {
+      "one": "Regla de sincronización creada — se conservará ${n} episodio no visto",
+      "many": "Regla de sincronización creada — se conservarán ${n} de episodios no vistos",
+      "other": "Regla de sincronización creada — se conservarán ${n} episodios no vistos"
+    },
     "syncRuleUpdated": "Regla de sincronización actualizada",
     "syncRuleRemoved": "Regla de sincronización eliminada",
     "syncRuleAndDownloadsRemoved": "Regla de sincronización y descargas asociadas eliminadas",
     "syncRuleCleanupBusy": "Las reglas de sincronización se están actualizando. Inténtalo de nuevo en un momento.",
     "syncRuleCleanupUnavailable": "No se pudieron identificar las descargas asociadas de forma segura. Vuelve a conectar el servidor e inténtalo de nuevo, o elimina la regla sin borrar las descargas.",
-    "syncedNewEpisodes": "${count} nuevos episodios sincronizados para ${title}",
+    "syncedNewEpisodes": {
+      "one": "${n} nuevo episodio sincronizado para ${title}",
+      "many": "${n} de nuevos episodios sincronizados para ${title}",
+      "other": "${n} nuevos episodios sincronizados para ${title}"
+    },
+    "syncedNewEpisodesShows": {
+      "one": "Se sincronizaron episodios nuevos de ${n} serie",
+      "many": "Se sincronizaron episodios nuevos de ${n} de series",
+      "other": "Se sincronizaron episodios nuevos de ${n} series"
+    },
     "activeSyncRules": "Reglas de sincronización",
     "noSyncRules": "Sin reglas de sincronización",
     "manageSyncRule": "Gestionar sincronización",
@@ -1991,6 +2161,21 @@
     "syncRuleNotAvailableForProfile": "No disponible para el perfil actual",
     "syncRuleUnknownServer": "Servidor desconocido",
     "syncRuleListCreated": "Regla de sincronización creada",
+    "syncRuleFailed": "La última sincronización falló: ${reason}",
+    "unsyncedWatchChanges": {
+      "one": "${n} cambio de visto no llegó al servidor",
+      "other": "${n} cambios de visto no llegaron al servidor"
+    },
+    "unsyncedWatchChangesDescription": {
+      "one": "El servidor lo rechazó varias veces. Reinténtalo, o descártalo y conserva el estado de visto del servidor.",
+      "other": "El servidor los rechazó varias veces. Reinténtalo, o descártalos y conserva el estado de visto del servidor."
+    },
+    "discardUnsyncedWatchChanges": "Descartar",
+    "discardUnsyncedWatchChangesTitle": "¿Descartar los cambios de visto?",
+    "discardUnsyncedWatchChangesConfirm": "Lo que marcaste o viste aquí no llegará al servidor, y esos elementos volverán a mostrar el estado de visto del servidor.",
+    "unsyncedWatchChangesSynced": "Cambios de visto sincronizados",
+    "unsyncedWatchChangesFailed": "No se pudieron sincronizar los cambios de visto: ${reason}",
+    "unsyncedWatchChangesDiscarded": "Cambios de visto descartados",
     "backgroundWarning": {
       "bannerBlocked": "Las descargas se detendrán al salir de la app",
       "bannerDegraded": "Las descargas en segundo plano pueden estar limitadas",
@@ -2090,6 +2275,7 @@
     "errors": {
       "receiverUnreachable": "No se pudo contactar con ${name}.",
       "pairingRefused": "${name} no permitió la transmisión.",
+      "incompatible": "${name} tiene otra versión de Plezy. Actualiza Plezy en ambos dispositivos para transmitir.",
       "serverUnreachable": "${name} no pudo contactar con el servidor.",
       "playbackFailed": "${name} no pudo reproducir esto.",
       "ended": "La reproducción en ${name} terminó."
@@ -2185,9 +2371,17 @@
     "newestFirst": "Más recientes primero",
     "keep": "Conservar",
     "allEpisodes": "Todos los episodios",
-    "latestEpisodes": "${count} episodios más recientes",
+    "latestEpisodes": {
+      "one": "${n} episodio más reciente",
+      "many": "${n} de episodios más recientes",
+      "other": "${n} episodios más recientes"
+    },
     "latestEpisode": "Episodio más reciente",
-    "episodesAddedPastDays": "Episodios añadidos en los últimos ${count} días",
+    "episodesAddedPastDays": {
+      "one": "Episodios añadidos en el último ${n} día",
+      "many": "Episodios añadidos en los últimos ${n} de días",
+      "other": "Episodios añadidos en los últimos ${n} días"
+    },
     "deleteAfterPlaying": "Eliminar episodios después de reproducir",
     "never": "Nunca",
     "afterADay": "Después de un día",
@@ -2237,7 +2431,8 @@
   "serverTasks": {
     "title": "Tareas del servidor",
     "failedToLoad": "Error al cargar tareas",
-    "noTasks": "No hay tareas en ejecución"
+    "noTasks": "No hay tareas en ejecución",
+    "cancelFailed": "Error al cancelar la tarea"
   },
   "trakt": {
     "title": "Trakt",
@@ -2343,8 +2538,14 @@
       "title": "Filtro de bibliotecas",
       "subtitleAllSyncing": "Sincronizando todas las bibliotecas",
       "subtitleNoneSyncing": "No se sincroniza ninguna biblioteca",
-      "subtitleBlocked": "${count} bloqueadas",
-      "subtitleAllowed": "${count} permitidas",
+      "subtitleBlocked": {
+        "one": "${n} bloqueada",
+        "other": "${n} bloqueadas"
+      },
+      "subtitleAllowed": {
+        "one": "${n} permitida",
+        "other": "${n} permitidas"
+      },
       "mode": "Modo de filtro",
       "modeBlacklist": "Lista de exclusión",
       "modeWhitelist": "Lista de inclusión",
@@ -2394,6 +2595,7 @@
     "responseNotJson": "La respuesta del servidor no era un JSON válido",
     "responseMissingIdentity": "A la respuesta le falta un ID o el nombre del servidor. ¿Es este un servidor ${product}?",
     "probeFailed": "No se pudo conectar con el servidor: ${error}",
+    "serverTooOld": "${product} ${version} es demasiado antiguo. Plezy necesita ${product} ${minimum} o posterior.",
     "enterAtLeastOneUrl": "Introduce al menos una URL de servidor ${product}",
     "noReachableServer": "Ningún servidor ${product} respondió. Comprueba la dirección y el puerto, y que el servidor esté en marcha.",
     "alreadyAdded": "Añadido",
@@ -2426,6 +2628,7 @@
   "player": {
     "nowPlaying": "Reproduciendo",
     "buffering": "Almacenando en búfer…",
+    "connectionLost": "Se perdió la conexión con el servidor. Reintentando…",
     "position": "${position} / ${duration}",
     "timeline": "Posición de reproducción",
     "play": "Reproducir",
@@ -2691,10 +2894,13 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": ", "
+    "listSeparator": ", ",
+    "labelValue": "${label}: ${value}"
   },
   "session": {
     "episode": "T${season}:E${episode}",
+    "season": "T${season}",
+    "episodeOnly": "E${episode}",
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {

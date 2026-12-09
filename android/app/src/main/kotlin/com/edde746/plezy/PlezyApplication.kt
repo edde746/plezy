@@ -14,7 +14,10 @@ import java.io.IOException
 import android.app.LocaleManager
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.graphics.Typeface
 import android.os.Build
+import android.os.LocaleList
+import androidx.annotation.RequiresApi
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.CaptioningManager
 import com.edde746.plezy.app.AppBootstrap
@@ -27,8 +30,11 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.DeviceRegion
 import com.edde746.plezy.mpv.MpvPlayerEngine
 import com.edde746.plezy.mpv.MpvNativeLibraries
+import com.edde746.plezy.playback.CaptionEdge
+import com.edde746.plezy.playback.SystemCaptionStyle
 import com.edde746.plezy.playback.SystemMediaAccessibility
 import com.edde746.plezy.strings.InterfaceLocale
+import com.edde746.plezy.strings.SystemLanguageSetting
 import com.edde746.plezy.ui.probe.LayoutProbe
 import com.edde746.plezy.ui.probe.PerfProbe
 
@@ -46,8 +52,11 @@ class PlezyApplication : Application() {
     /** Where this build is distributed: -Pplezy.flavor (android/app/build.gradle.kts). */
     internal val flavor: BuildFlavor = BuildFlavor.valueOf(BuildConfig.BUILD_FLAVOR)
 
-    // A debug launch may slow the product's start.
-    private val productApp = lazy { ProductApp(this, platform, version, flavor, network, testLaunch?.slowStartMillis ?: 0) }
+    // A debug launch may slow the product's start. The product keeps its language in the system's settings too.
+    private val productApp = lazy {
+        if (Build.VERSION.SDK_INT >= 33) keepLanguageInSystemSettings()
+        ProductApp(this, platform, version, flavor, network, testLaunch?.slowStartMillis ?: 0)
+    }
 
     internal val product: ProductApp by productApp
 
@@ -88,6 +97,7 @@ class PlezyApplication : Application() {
         super.onConfigurationChanged(newConfig)
         // The system's languages or region changed, or this app's language in the system settings (Android 13+).
         InterfaceLocale.setSystemLanguages(languages(newConfig))
+        InterfaceLocale.followSystemSetting()
         DeviceRegion.setSystemRegion(systemRegion())
     }
 
@@ -157,24 +167,80 @@ class PlezyApplication : Application() {
     /**
      * The system's settings the shared code follows ([SystemInputs]), as the process starts: the activity, or WorkManager
      * for the download worker without one. The languages and the region again on each configuration change; Caption
-     * preferences' switch and, on Android 13+, Audio description (for the track choice) again whenever either changes.
+     * preferences' switch and, on Android 13+, Audio description (for the track choice) again whenever either changes,
+     * and Caption size and style (for the subtitles' look) whenever it changes.
      */
     private fun reportSystemInputs() {
         val captioning = getSystemService(CaptioningManager::class.java)
         val accessibility = getSystemService(AccessibilityManager::class.java)
         fun audioDescriptions() = Build.VERSION.SDK_INT >= 33 && accessibility.isAudioDescriptionRequested
         SystemInputs.report(languages(resources.configuration), systemRegion(), captioning.isEnabled, audioDescriptions())
+        SystemMediaAccessibility.reportCaptionStyle(captionStyle(captioning))
         fun reportMediaAccessibility() = SystemMediaAccessibility.report(captioning.isEnabled, audioDescriptions())
         captioning.addCaptioningChangeListener(object : CaptioningManager.CaptioningChangeListener() {
             override fun onEnabledChanged(enabled: Boolean) = reportMediaAccessibility()
+            override fun onUserStyleChanged(userStyle: CaptioningManager.CaptionStyle) =
+                SystemMediaAccessibility.reportCaptionStyle(captionStyle(captioning))
+            override fun onFontScaleChanged(fontScale: Float) = SystemMediaAccessibility.reportCaptionStyle(captionStyle(captioning))
         })
         if (Build.VERSION.SDK_INT >= 33) accessibility.addAudioDescriptionRequestedChangeListener(mainExecutor) { reportMediaAccessibility() }
     }
 
-    /** The languages the system asks this app for, most preferred first (the per-app language first, where set). */
+    /**
+     * Caption size and style: each part the user's style leaves unset stays null. Raised and depressed edges draw as a
+     * shadow. The typeface is one of Android's generic families, named as the system's fonts name their files'
+     * families; the casual, cursive and small-capitals ones have no fixed family and stay the app's.
+     */
+    private fun captionStyle(captioning: CaptioningManager): SystemCaptionStyle {
+        val style = captioning.userStyle
+        return SystemCaptionStyle(
+            textScale = captioning.fontScale.toDouble(),
+            textColor = style.foregroundColor.takeIf { style.hasForegroundColor() },
+            backgroundColor = style.backgroundColor.takeIf { style.hasBackgroundColor() },
+            edge = if (!style.hasEdgeType()) null else when (style.edgeType) {
+                CaptioningManager.CaptionStyle.EDGE_TYPE_OUTLINE -> CaptionEdge.OUTLINE
+                CaptioningManager.CaptionStyle.EDGE_TYPE_NONE -> CaptionEdge.NONE
+                else -> CaptionEdge.SHADOW
+            },
+            edgeColor = style.edgeColor.takeIf { style.hasEdgeColor() },
+            font = when (style.typeface) {
+                Typeface.SANS_SERIF -> "Roboto"
+                Typeface.SERIF -> "Noto Serif"
+                Typeface.MONOSPACE -> "Droid Sans Mono"
+                else -> null
+            },
+        )
+    }
+
+    /**
+     * The languages the system asks this app for, most preferred first: the per-app language first, where set, unless
+     * the product follows that setting as its chosen language ([keepLanguageInSystemSettings]); then the system's own.
+     */
     private fun languages(configuration: Configuration): List<String> {
-        val locales = configuration.locales
+        val locales = if (Build.VERSION.SDK_INT >= 33 && InterfaceLocale.systemSetting != null) {
+            getSystemService(LocaleManager::class.java).systemLocales
+        } else {
+            configuration.locales
+        }
         return List(locales.size()) { locales[it].toLanguageTag() }
+    }
+
+    /**
+     * Android 13+: the product's Language setting is this app's language in the system's settings as well
+     * ([InterfaceLocale.systemSetting]): a pick in the app shows there, and one made there (or System default) is the
+     * app's. Dev sessions leave that setting alone, so the languages they store never stay on the device.
+     */
+    @RequiresApi(33)
+    private fun keepLanguageInSystemSettings() {
+        val manager = getSystemService(LocaleManager::class.java)
+        InterfaceLocale.systemSetting = object : SystemLanguageSetting {
+            override var tag: String?
+                get() = manager.applicationLocales.takeUnless { it.isEmpty }?.get(0)?.toLanguageTag()
+                set(value) {
+                    manager.applicationLocales = if (value == null) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(value)
+                }
+        }
+        InterfaceLocale.setSystemLanguages(languages(resources.configuration))
     }
 
     /**

@@ -8,13 +8,14 @@ import com.edde746.plezy.servers.NamedServer
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
 /**
  * `--dev-server-tasks`: Home's Server Tasks from a made-up Plex server, "Dev Plex", running a thumbnail pass (which
- * moves on 5 % with each poll and can be cancelled), a library scan (which can't) and a credits detection (which can).
- * A cancelled task is gone from the next answer.
+ * moves on 5 % with each poll and can be cancelled), a library scan (which can't) and a credits detection (whose cancel
+ * the server takes 2 s to refuse). A cancelled task is gone from the next answer.
  */
 class DevServerTasks : ServerTaskServers {
     private val tasks = mutableListOf(
@@ -32,6 +33,10 @@ class DevServerTasks : ServerTaskServers {
     }
 
     override suspend fun cancel(serverId: ServerId, uuid: String) {
+        if (uuid == "dev-credits") {
+            delay(2_000)
+            error("Dev Plex refuses to cancel $uuid")
+        }
         tasks.removeAll { it.uuid == uuid }
     }
 

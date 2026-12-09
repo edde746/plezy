@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "Plezy kunde inte återställa lokala inloggningsuppgifter och väntande uppspelningsdata på ett säkert sätt. Logga in igen."
   },
   "common": {
+    "expanded": "Utfälld",
+    "collapsed": "Hopfälld",
     "cancel": "Avbryt",
     "apply": "Tillämpa",
     "save": "Spara",
@@ -189,6 +191,7 @@
     "supportDeveloper": "Stöd Plezy",
     "supportDeveloperDescription": "Donera via Liberapay för att finansiera utvecklingen",
     "language": "Språk",
+    "systemLanguage": "System",
     "theme": "Tema",
     "appearance": "Utseende",
     "videoPlayback": "Videouppspelning",
@@ -198,11 +201,9 @@
     "seriesPoster": "Serieaffisch",
     "seasonPoster": "Säsongsaffisch",
     "episodeThumbnail": "Miniatyr",
-    "secondsLabel": "Sekunder",
-    "minutesLabel": "Minuter",
     "secondsShort": "s",
     "minutesShort": "min",
-    "durationHint": "Ange tid (${min}-${max})",
+    "numberHint": "Ange ett tal från ${min} till ${max}",
     "systemTheme": "System",
     "lightTheme": "Ljust",
     "darkTheme": "Mörkt",
@@ -270,9 +271,15 @@
     "smallSkipDuration": "Litet hoppsteg",
     "largeSkipDuration": "Stort hoppsteg",
     "rewindOnResume": "Spola tillbaka vid återupptagning",
-    "secondsUnit": "${seconds} sekunder",
+    "secondsUnit": {
+      "one": "${n} sekund",
+      "other": "${n} sekunder"
+    },
     "defaultSleepTimer": "Förvald insomningstimer",
-    "minutesUnit": "${minutes} minuter",
+    "minutesUnit": {
+      "one": "${n} minut",
+      "other": "${n} minuter"
+    },
     "rememberTrackSelections": "Kom ihåg spårval per serie/film",
     "rememberTrackSelectionsDescription": "Kom ihåg ljud och undertexter per titel",
     "rememberTrackSelectionsBackendRule": "Sparas på servern; gäller inte Emby",
@@ -298,7 +305,7 @@
     "watchTogetherRelayHint": "https://mitt-rela.exempel.se",
     "watchTogetherRelayInvalid": "Ange en giltig HTTP- eller HTTPS-bas-URL för reläservern.",
     "crashReporting": "Kraschrapportering",
-    "crashReportingDescription": "Skicka kraschrapporter för att förbättra appen",
+    "crashReportingDescription": "Skickar krascher och fel till Plezy med appversion, enhetsmodell och operativsystem. Filsökvägar, adresser och tokens tas bort.",
     "debugLogging": "Felsökningsloggning",
     "debugLoggingDescription": "Aktivera detaljerad loggning för felsökning",
     "viewLogs": "Visa loggar",
@@ -329,7 +336,7 @@
     "autoCheckUpdatesOnStartup": "Kontrollera uppdateringar automatiskt vid start",
     "autoCheckUpdatesOnStartupDescription": "Meddela när en uppdatering finns vid start",
     "validationErrorEnterNumber": "Ange ett giltigt tal",
-    "validationErrorDuration": "Tiden måste vara mellan ${min} och ${max} ${unit}",
+    "validationErrorRange": "Måste vara mellan ${min} och ${max}",
     "shortcutAlreadyAssigned": "Genvägen används redan för ${action}",
     "shortcutUpdated": "Genvägen för ${action} har uppdaterats",
     "saveFailed": "Det gick inte att spara ändringarna. Försök igen.",
@@ -380,7 +387,7 @@
     "maxVolumeDescription": "Tillåt att volymen höjs över 100 % för innehåll med låg ljudnivå",
     "maxVolumePercent": "${percent} %",
     "discordRichPresence": "Discord Rich Presence",
-    "discordRichPresenceDescription": "Visa vad du tittar på i Discord",
+    "discordRichPresenceDescription": "Visa vad du tittar på i Discord. Affischen laddas upp till Plezys server och är offentlig i upp till 3 timmar.",
     "services": "Tjänster",
     "servicesDescription": "Anslut Trakt, MyAnimeList, Seerr med mera",
     "manageLibrariesDescription": "Ordna om och dölj bibliotek",
@@ -409,7 +416,6 @@
     "audioChannelLimitStereoDescription": "Stänger av genomströmning",
     "downmixCenterBoost": "Förstärkning av centerkanal",
     "downmixCenterBoostValue": "${db} dB",
-    "downmixCenterBoostLabel": "Förstärkning (dB)",
     "downmixCenterBoostShort": "dB",
     "audioDownmixNormalize": "Normalisera ljudstyrka vid nedmixning",
     "audioDownmixNormalizeDescription": "Sänk ljudnivån för att förhindra klippning vid starka ljud",
@@ -726,6 +732,7 @@
     "deleteShowConfirm": "Ta bort serie",
     "deleteMovieConfirm": "Ta bort film",
     "deleteAnyway": "Ta bort ändå",
+    "stillWorking": "Den senaste åtgärden pågår fortfarande. Försök igen om en stund.",
     "confirmDeleteTarget": "Ta bort ${title} permanent från servern?",
     "deleteMultipleWarning": "Detta omfattar alla avsnitt och deras filer.",
     "deleteEpisodeCountWarning": {
@@ -891,6 +898,8 @@
     "playbackFailedDetail": "Det gick inte att starta uppspelningen: ${error}",
     "audioOutputFailed": "Ljudutgången slutade svara. Kontrollera ljudanslutningen till TV:n eller receivern; om andra appar också saknar ljud, starta om enheten.",
     "mediaUnavailable": "Det här innehållet är inte längre tillgängligt.",
+    "detailLoadFailed": "Det här objektet kunde inte läsas in: ${error}",
+    "detailIncomplete": "Alla detaljer för det här objektet kunde inte läsas in: ${error}",
     "errorLoadingFileInfo": "Fel vid laddning av filinformation: ${error}",
     "errorLoadingSeries": "Fel vid laddning av serie",
     "musicNotSupported": "Musikuppspelning stöds inte ännu",
@@ -1009,8 +1018,14 @@
     "signOutFailed": "Utloggningen misslyckades.",
     "sectionTitle": "Profiler",
     "summarySingle": "Lägg till profiler för att kombinera hanterade användare och lokala identiteter",
-    "summaryMultipleWithActive": "${count} profiler · aktiv: ${activeName}",
-    "summaryMultiple": "${count} profiler",
+    "summaryMultipleWithActive": {
+      "one": "${n} profil · aktiv: ${activeName}",
+      "other": "${n} profiler · aktiv: ${activeName}"
+    },
+    "summaryMultiple": {
+      "one": "${n} profil",
+      "other": "${n} profiler"
+    },
     "removeConnectionTitle": "Ta bort anslutningen?",
     "removeConnectionMessage": "Ta bort åtkomsten till ${connectionLabel} för ${displayName}. Andra profiler behåller den.",
     "deleteProfileTitle": "Ta bort profilen?",
@@ -1037,6 +1052,7 @@
     "connectionAs": "som ${displayName}",
     "makeDefault": "Gör till standard",
     "removeConnection": "Ta bort",
+    "removeConnectionFailed": "Det gick inte att ta bort ${connectionLabel}. Försök igen.",
     "profileRenamed": "Profilen har bytt namn.",
     "borrowAddTo": "Lägg till i ${displayName}",
     "borrowExplain": "Låna en annan profils anslutning. PIN-skyddade profiler kräver en PIN.",
@@ -1063,9 +1079,15 @@
     "addConnectionSubtitleNoProfile": "Logga in med Plex eller anslut en Jellyfin- eller Emby-server",
     "addConnectionSubtitleScoped": "Lägg till för ${displayName}: Plex, Jellyfin, Emby eller en annan profilanslutning",
     "sessionExpiredOne": "Sessionen har gått ut för ${name}",
-    "sessionExpiredMany": "Sessionen har gått ut för ${count} servrar",
+    "sessionExpiredMany": {
+      "one": "Sessionen har gått ut för ${n} server",
+      "other": "Sessionen har gått ut för ${n} servrar"
+    },
     "accessDeniedOne": "${name} nekade åtkomst för det här kontot",
-    "accessDeniedMany": "${count} servrar nekade åtkomst för det här kontot",
+    "accessDeniedMany": {
+      "one": "${n} server nekade åtkomst för det här kontot",
+      "other": "${n} servrar nekade åtkomst för det här kontot"
+    },
     "signInAgain": "Logga in igen",
     "editMediaBrowserTitle": "Redigera ${product}-anslutning",
     "editMediaBrowserIntro": "Lägg till eller ta bort URL:er för ${serverName}. Plezy använder den nåbara URL:en med lägst latens."
@@ -1073,7 +1095,10 @@
   "accountPreferences": {
     "sectionTitle": "Kontoinställningar",
     "hubSubtitleSingle": "Ljud-, undertext- och biblioteksalternativ sparade på ${account}",
-    "hubSubtitleMultiple": "Ljud-, undertext- och biblioteksalternativ sparade på ${count} konton",
+    "hubSubtitleMultiple": {
+      "one": "Ljud-, undertext- och biblioteksalternativ sparade på ${n} konto",
+      "other": "Ljud-, undertext- och biblioteksalternativ sparade på ${n} konton"
+    },
     "pickAccount": "Varje konto lagrar sina egna inställningar. Välj det du vill redigera.",
     "storedOnAccount": "Dessa alternativ sparas på själva kontot, så alla appar som är inloggade på det använder dem — inklusive Plezy på dina andra enheter.",
     "noAccounts": "Inga konton att konfigurera",
@@ -1146,6 +1171,7 @@
     "noContentAvailable": "Inget innehåll tillgängligt",
     "addMediaToLibraries": "Lägg till medieinnehåll i dina bibliotek",
     "continueWatching": "Fortsätt titta",
+    "serversFailed": "Det gick inte att läsa in Hem från ${servers}.",
     "continueWatchingIn": "Fortsätt titta i ${library}",
     "selectVersion": "Välj version",
     "nextUp": "Nästa",
@@ -1169,8 +1195,8 @@
     "minutesLeft": "${minutes} min kvar",
     "moreLikeThis": "Mer liknande innehåll",
     "titleCount": {
-      "one": "${n} titel",
-      "other": "${n} titlar"
+      "one": "${count} titel",
+      "other": "${count} titlar"
     },
     "person": {
       "born": "Född",
@@ -1185,18 +1211,27 @@
     "searchUnavailable": "Sökningen kunde inte nå någon medieserver.",
     "connectionTimeout": "Anslutningen tog för lång tid när ${context} lästes in",
     "connectionFailed": "Det gick inte att ansluta till medieservern",
+    "noNetwork": "Ingen nätverksanslutning",
     "unableToLoad": "Det gick inte att läsa in ${context}. Försök igen.",
-    "noClientAvailable": "Ingen klient är tillgänglig",
+    "unableToLoadSignInExpired": "Det gick inte att läsa in ${context}. Din inloggning på den här servern har gått ut. Logga in igen för att fortsätta.",
+    "unableToLoadAccessRefused": "Det gick inte att läsa in ${context}. Servern nekade åtkomst för det här kontot.",
+    "noClientAvailable": "Servern är inte ansluten",
     "failedToSwitchProfile": "Det gick inte att byta till ${displayName}",
+    "failedToSwitchProfileSignIn": "Det gick inte att byta till ${displayName}. Plex nekade kontots inloggning; logga in på Plex igen.",
+    "failedToLogOut": "Det gick inte att logga ut. Försök igen.",
     "failedToDeleteProfile": "Det gick inte att ta bort ${displayName}",
     "failedToRate": "Det gick inte att uppdatera betyget",
     "reasonTimedOut": "anslutningen tog för lång tid",
     "reasonUnreachable": "det gick inte att nå servern",
     "reasonRefused": "servern nekade begäran",
+    "reasonSignInExpired": "din inloggning på servern har gått ut",
     "reasonNotFound": "objektet finns inte längre på servern",
     "reasonServerError": "servern rapporterade ett fel",
     "reasonCancelled": "begäran avbröts",
-    "reasonUnexpected": "ett oväntat fel uppstod"
+    "reasonUnexpected": "ett oväntat fel uppstod",
+    "reasonNotSaved": "servern sparade inte ändringen",
+    "reasonNotConnected": "objektets server är inte ansluten",
+    "reasonOffline": "den här enheten är offline"
   },
   "libraries": {
     "title": "Bibliotek",
@@ -1234,6 +1269,7 @@
     "ascending": "Stigande",
     "descending": "Fallande",
     "filters": "Filter",
+    "filtersLoadFailed": "Det gick inte att läsa in filter",
     "moveUp": "Flytta upp",
     "moveUpNamed": "Flytta ${name} upp",
     "moveDown": "Flytta ned",
@@ -1310,11 +1346,17 @@
       "yes": "Ja",
       "no": "Nej",
       "not": "Inte ${value}",
-      "valueCount": "${count} valda",
-      "valueCountExcluded": "${count} exkluderade",
+      "valueCount": {
+        "other": "${n} valda"
+      },
+      "valueCountExcluded": {
+        "other": "${n} exkluderade"
+      },
       "searchValues": "Sök värden",
       "noValues": "Inga värden",
-      "moreValues": "${count} till: sök för att hitta dem",
+      "moreValues": {
+        "other": "${n} till: sök för att hitta dem"
+      },
       "matchContains": "Innehåller",
       "matchNotContains": "Innehåller inte",
       "matchIs": "Är",
@@ -1327,9 +1369,15 @@
       "range": "${from} till ${to}",
       "atLeast": "${value} och uppåt",
       "atMost": "Upp till ${value}",
-      "dateLastDays": "Senaste ${count} dagarna",
+      "dateLastDays": {
+        "one": "Senaste ${n} dagen",
+        "other": "Senaste ${n} dagarna"
+      },
       "dateLastYear": "Senaste året",
-      "dateOlderThanDays": "Äldre än ${count} dagar",
+      "dateOlderThanDays": {
+        "one": "Äldre än ${n} dag",
+        "other": "Äldre än ${n} dagar"
+      },
       "dateOlderThanYear": "Äldre än ett år"
     }
   },
@@ -1338,7 +1386,9 @@
     "openSourceLicenses": "Licenser för öppen källkod",
     "versionLabel": "Version ${version}",
     "appDescription": "En vacker Plex-, Jellyfin- och Emby-klient",
-    "viewLicensesDescription": "Visa licenser för tredjepartsbibliotek"
+    "viewLicensesDescription": "Visa licenser för tredjepartsbibliotek",
+    "privacyPolicy": "Integritetspolicy",
+    "secretsInFile": "Ingen nyckelring (Secret Service) hittades, så inloggningar sparas okrypterade i ${path}, där alla program som körs som du kan läsa dem"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Inga servrar hittades för ${username} (${email})",
@@ -1416,6 +1466,7 @@
     "removedFromWatchlist": "Borttagen från bevakningslistan",
     "watchlistUpdateFailed": "Det gick inte att uppdatera bevakningslistan",
     "watchlistNoMatch": "Det gick inte att matcha det här objektet mot en bevakningslista",
+    "watchlistLookupFailed": "Det gick inte att kontrollera dina bevakningslistor. Kontrollera anslutningen och försök igen.",
     "notInLibrary": "Finns inte i ditt bibliotek",
     "inTheseLibraries": "I dessa bibliotek",
     "checkingLibrary": "Kontrollerar ditt bibliotek…",
@@ -1435,7 +1486,9 @@
       "rankRated": "#${n} bäst betygsatta",
       "rankTrending": "#${n} trendar",
       "rankSeasonal": "#${n} i ${season}",
-      "watchingNow": "${n} tittar nu",
+      "watchingNow": {
+        "other": "${count} tittar nu"
+      },
       "available": "Tillgänglig",
       "partiallyAvailable": "Delvis tillgänglig",
       "availableIn4k": "4K tillgängligt",
@@ -1448,29 +1501,61 @@
       "seasonsAvailable": "${available}/${total} säsonger",
       "nextEpisodeIn": "Avsnitt ${episode} om ${duration}",
       "nextAiringIn": "Nästa om ${duration}",
-      "episodesShort": "${n} avsn.",
+      "episodesShort": {
+        "one": "${n} avsn.",
+        "other": "${n} avsn."
+      },
       "minutesPerEpisode": "${n} min/avsn",
       "adult": "18+"
     },
     "stats": {
-      "listed": "${n} listade",
-      "viewersDay": "${n} tittade idag",
-      "viewersWeek": "${n} tittade denna vecka",
-      "viewersMonth": "${n} tittade denna månad",
-      "viewersYear": "${n} tittade i år",
-      "viewersAllTime": "${n} tittare",
-      "planning": "${n} planerar att titta",
-      "favorited": "${n} favoriter",
+      "listed": {
+        "other": "${count} listade"
+      },
+      "viewersDay": {
+        "other": "${count} tittade idag"
+      },
+      "viewersWeek": {
+        "other": "${count} tittade denna vecka"
+      },
+      "viewersMonth": {
+        "other": "${count} tittade denna månad"
+      },
+      "viewersYear": {
+        "other": "${count} tittade i år"
+      },
+      "viewersAllTime": {
+        "one": "${count} tittare",
+        "other": "${count} tittare"
+      },
+      "planning": {
+        "other": "${count} planerar att titta"
+      },
+      "favorited": {
+        "one": "${count} favorit",
+        "other": "${count} favoriter"
+      },
       "dropRate": "${percent} hoppade av",
       "comments": {
-        "one": "${n} kommentar",
-        "other": "${n} kommentarer"
+        "one": "${count} kommentar",
+        "other": "${count} kommentarer"
       },
-      "votes": "${n} röster",
-      "watching": "${n} tittar på den",
-      "completed": "${n} avslutade",
-      "onHold": "${n} på paus",
-      "dropped": "${n} hoppade av"
+      "votes": {
+        "one": "${count} röst",
+        "other": "${count} röster"
+      },
+      "watching": {
+        "other": "${count} tittar på den"
+      },
+      "completed": {
+        "other": "${count} avslutade"
+      },
+      "onHold": {
+        "other": "${count} på paus"
+      },
+      "dropped": {
+        "other": "${count} hoppade av"
+      }
     },
     "season": {
       "winter": "Vinter",
@@ -1552,14 +1637,16 @@
       },
       "recommendedBy": "Rekommenderad av ${who}",
       "favoritedBy": "Favoritmarkerad av ${who}",
-      "unairedEpisodes": "${n} inte sända ännu",
+      "unairedEpisodes": {
+        "other": "${n} inte sända ännu"
+      },
       "recommendedByPercent": "Rekommenderad av ${percent} av tittarna",
       "relatedTitles": "Relaterade titlar",
       "background": "Bakgrund"
     },
     "totalResults": {
-      "one": "${n} resultat",
-      "other": "${n} resultat"
+      "one": "${count} resultat",
+      "other": "${count} resultat"
     }
   },
   "liveTv": {
@@ -1635,7 +1722,9 @@
     "recordingRuleDeleted": "Inspelningsregeln har tagits bort",
     "processRecordingRules": "Utvärdera regler igen",
     "recordingInProgress": "Spelar in nu",
-    "recordingsCount": "${count} schemalagda",
+    "recordingsCount": {
+      "other": "${n} schemalagda"
+    },
     "editRule": "Redigera regel",
     "editRuleAction": "Redigera",
     "recordingRuleUpdated": "Inspelningsregel uppdaterad",
@@ -1682,7 +1771,9 @@
     "removedFromCollection": "Objektet har tagits bort från samlingen",
     "removeFromCollectionFailed": "Det gick inte att ta bort objektet från samlingen",
     "removeFromCollectionError": "Fel när objektet skulle tas bort från samlingen: ${error}",
-    "searchCollections": "Sök samlingar…"
+    "searchCollections": "Sök samlingar…",
+    "adding": "Lägger till i samling…",
+    "creating": "Skapar samling…"
   },
   "playlists": {
     "title": "Spellistor",
@@ -1694,8 +1785,10 @@
     "delete": "Ta bort spellista",
     "removeItem": "Ta bort från spellista",
     "smartPlaylist": "Smart spellista",
-    "itemCount": "${count} objekt",
-    "oneItem": "1 objekt",
+    "itemCount": {
+      "one": "${n} objekt",
+      "other": "${n} objekt"
+    },
     "emptyPlaylist": "Denna spellista är tom",
     "deleteConfirm": "Ta bort spellista?",
     "deleteMessage": "Är du säker på att du vill ta bort \"${name}\"?",
@@ -1710,7 +1803,9 @@
     "errorLoading": "Det gick inte att läsa in spellistor",
     "errorAdding": "Det gick inte att lägga till objektet i spellistan",
     "errorReordering": "Det gick inte att flytta objektet i spellistan",
-    "errorRemoving": "Det gick inte att ta bort objektet från spellistan"
+    "errorRemoving": "Det gick inte att ta bort objektet från spellistan",
+    "adding": "Lägger till i spellista…",
+    "creating": "Skapar spellista…"
   },
   "music": {
     "goToAlbum": "Gå till album",
@@ -1732,7 +1827,10 @@
     "noLyrics": "Ingen låttext tillgänglig",
     "sleepTimer": "Insomningstimer",
     "sleepTimerEndOfTrack": "Slutet av låten",
-    "sleepTimerMinutes": "${n} minuter",
+    "sleepTimerMinutes": {
+      "one": "${n} minut",
+      "other": "${n} minuter"
+    },
     "stopPlayback": "Stoppa uppspelning",
     "previousTrack": "Föregående låt",
     "nextTrack": "Nästa låt",
@@ -1744,6 +1842,7 @@
     "instantMixFailed": "Det gick inte att läsa in snabbmixen",
     "instantMixEmpty": "Snabbmixen innehöll inga låtar",
     "noAudioUrl": "Ingen ljud-URL är tillgänglig för ${track}",
+    "trackFailed": "Det gick inte att spela upp det här spåret",
     "discography": {
       "singlesAndEps": "Singlar och EP",
       "live": "Live",
@@ -1912,20 +2011,33 @@
     "tvShows": "TV-serier",
     "movies": "Filmer",
     "music": "Musik",
-    "tracksQueued": "${count} låtar i nedladdningskö",
+    "tracksQueued": {
+      "one": "${n} låt i nedladdningskö",
+      "other": "${n} låtar i nedladdningskö"
+    },
     "noDownloads": "Inga nedladdningar ännu",
     "noDownloadsDescription": "Nedladdat innehåll visas här så att du kan titta offline",
     "downloadNow": "Ladda ner",
     "deleteDownload": "Ta bort nedladdning",
     "retryDownload": "Försök igen",
     "downloadQueued": "Nedladdning köad",
+    "alreadyQueueing": "Läggs redan till i nedladdningar",
     "downloadResumed": "Nedladdning återupptagen",
     "serverErrorBitrate": "Serverfel: filen kan överskrida serverns bithastighetsgräns",
     "storageFull": "Nedladdningarna stoppades för att skydda det lediga lagringsutrymmet. Frigör utrymme eller välj en annan nedladdningsplats och försök igen.",
     "storageUnavailable": "Nedladdningarna stoppades eftersom det lediga lagringsutrymmet inte kunde kontrolleras. Kontrollera nedladdningsplatsen och försök igen.",
-    "episodesQueued": "${count} avsnitt köade för nedladdning",
-    "moviesQueued": "${count} filmer köade för nedladdning",
-    "itemsQueued": "${count} objekt köade för nedladdning",
+    "episodesQueued": {
+      "one": "${n} avsnitt köat för nedladdning",
+      "other": "${n} avsnitt köade för nedladdning"
+    },
+    "moviesQueued": {
+      "one": "${n} film köad för nedladdning",
+      "other": "${n} filmer köade för nedladdning"
+    },
+    "itemsQueued": {
+      "one": "${n} objekt köat för nedladdning",
+      "other": "${n} objekt köade för nedladdning"
+    },
     "downloadDeleted": "Nedladdning borttagen",
     "deleteConfirm": "Ta bort \"${title}\" från den här enheten?",
     "deleteCollectionDownloads": "Ta bort nedladdningar",
@@ -1951,6 +2063,10 @@
     "resumeAll": "Återuppta alla",
     "retryAll": "Försök igen med alla",
     "retryFailed": "Försök igen med misslyckade nedladdningar",
+    "serverUnreachableCount": {
+      "one": "${n} nedladdning startade inte: dess server kunde inte nås",
+      "other": "${n} nedladdningar startade inte: deras servrar kunde inte nås"
+    },
     "deleteAll": "Ta bort alla",
     "selectVersion": "Välj version",
     "allEpisodes": "Alla avsnitt",
@@ -1962,20 +2078,32 @@
     "invalidEpisodeCount": "Ange ett giltigt antal avsnitt.",
     "keepSynced": "Håll synkroniserad",
     "downloadOnce": "Ladda ner en gång",
-    "keepNUnwatched": "Behåll ${count} osedda",
+    "keepNUnwatched": {
+      "other": "Behåll ${n} osedda"
+    },
     "editSyncRule": "Redigera synkregel",
     "removeSyncRule": "Ta bort synkregel",
     "removeSyncRuleConfirm": "Sluta synkronisera \"${title}\"? Nedladdade avsnitt behålls.",
     "removeListSyncRuleConfirm": "Sluta synkronisera \"${title}\"?",
     "deleteSyncRuleDownloads": "Ta även bort associerade nedladdningar",
     "deleteSyncRuleDownloadsDescription": "Nedladdningar som används av en annan synkregel eller profil behålls.",
-    "syncRuleCreated": "Synkregel skapad — behåller ${count} osedda avsnitt",
+    "syncRuleCreated": {
+      "one": "Synkregel skapad — behåller ${n} osett avsnitt",
+      "other": "Synkregel skapad — behåller ${n} osedda avsnitt"
+    },
     "syncRuleUpdated": "Synkregel uppdaterad",
     "syncRuleRemoved": "Synkregel borttagen",
     "syncRuleAndDownloadsRemoved": "Synkregel och associerade nedladdningar borttagna",
     "syncRuleCleanupBusy": "Synkregler uppdateras just nu. Försök igen om en liten stund.",
     "syncRuleCleanupUnavailable": "Associerade nedladdningar kunde inte identifieras på ett säkert sätt. Återanslut servern och försök igen, eller ta bort regeln utan att ta bort nedladdningar.",
-    "syncedNewEpisodes": "Synkroniserade ${count} nya avsnitt för ${title}",
+    "syncedNewEpisodes": {
+      "one": "Synkroniserade ${n} nytt avsnitt för ${title}",
+      "other": "Synkroniserade ${n} nya avsnitt för ${title}"
+    },
+    "syncedNewEpisodesShows": {
+      "one": "Synkroniserade nya avsnitt för ${n} serie",
+      "other": "Synkroniserade nya avsnitt för ${n} serier"
+    },
     "activeSyncRules": "Synkregler",
     "noSyncRules": "Inga synkregler",
     "manageSyncRule": "Hantera synkronisering",
@@ -1991,6 +2119,21 @@
     "syncRuleNotAvailableForProfile": "Inte tillgänglig för aktuell profil",
     "syncRuleUnknownServer": "Okänd server",
     "syncRuleListCreated": "Synkroniseringsregel skapad",
+    "syncRuleFailed": "Senaste synkroniseringen misslyckades: ${reason}",
+    "unsyncedWatchChanges": {
+      "one": "${n} ändring av sedd-status nådde inte servern",
+      "other": "${n} ändringar av sedd-status nådde inte servern"
+    },
+    "unsyncedWatchChangesDescription": {
+      "one": "Servern nekade den flera gånger. Försök igen, eller släng den och behåll serverns sedd-status.",
+      "other": "Servern nekade dem flera gånger. Försök igen, eller släng dem och behåll serverns sedd-status."
+    },
+    "discardUnsyncedWatchChanges": "Släng",
+    "discardUnsyncedWatchChangesTitle": "Släng ändringar av sedd-status?",
+    "discardUnsyncedWatchChangesConfirm": "Det du har markerat eller sett här når inte servern, och de objekten visar serverns sedd-status igen.",
+    "unsyncedWatchChangesSynced": "Ändringar av sedd-status synkroniserade",
+    "unsyncedWatchChangesFailed": "Det gick inte att synkronisera ändringar av sedd-status: ${reason}",
+    "unsyncedWatchChangesDiscarded": "Ändringar av sedd-status slängda",
     "backgroundWarning": {
       "bannerBlocked": "Nedladdningar stoppas när du lämnar appen",
       "bannerDegraded": "Bakgrundsnedladdningar kan begränsas",
@@ -2090,6 +2233,7 @@
     "errors": {
       "receiverUnreachable": "Det gick inte att nå ${name}.",
       "pairingRefused": "${name} tillät inte casting.",
+      "incompatible": "${name} har en annan version av Plezy. Uppdatera Plezy på båda enheterna för att casta.",
       "serverUnreachable": "${name} kunde inte nå servern.",
       "playbackFailed": "${name} kunde inte spela upp det här.",
       "ended": "Uppspelningen på ${name} avslutades."
@@ -2185,9 +2329,15 @@
     "newestFirst": "Nyast först",
     "keep": "Behåll",
     "allEpisodes": "Alla avsnitt",
-    "latestEpisodes": "${count} senaste avsnitten",
+    "latestEpisodes": {
+      "one": "${n} senaste avsnittet",
+      "other": "${n} senaste avsnitten"
+    },
     "latestEpisode": "Senaste avsnittet",
-    "episodesAddedPastDays": "Avsnitt tillagda de senaste ${count} dagarna",
+    "episodesAddedPastDays": {
+      "one": "Avsnitt tillagda den senaste ${n} dagen",
+      "other": "Avsnitt tillagda de senaste ${n} dagarna"
+    },
     "deleteAfterPlaying": "Ta bort avsnitt efter uppspelning",
     "never": "Aldrig",
     "afterADay": "Efter en dag",
@@ -2237,7 +2387,8 @@
   "serverTasks": {
     "title": "Serveruppgifter",
     "failedToLoad": "Kunde inte ladda uppgifter",
-    "noTasks": "Inga pågående uppgifter"
+    "noTasks": "Inga pågående uppgifter",
+    "cancelFailed": "Det gick inte att avbryta uppgiften"
   },
   "trakt": {
     "title": "Trakt",
@@ -2343,8 +2494,12 @@
       "title": "Biblioteksfilter",
       "subtitleAllSyncing": "Synkroniserar alla bibliotek",
       "subtitleNoneSyncing": "Ingenting synkroniseras",
-      "subtitleBlocked": "${count} blockerade",
-      "subtitleAllowed": "${count} tillåtna",
+      "subtitleBlocked": {
+        "other": "${n} blockerade"
+      },
+      "subtitleAllowed": {
+        "other": "${n} tillåtna"
+      },
       "mode": "Filterläge",
       "modeBlacklist": "Blockeringslista",
       "modeWhitelist": "Tillåtelselista",
@@ -2394,6 +2549,7 @@
     "responseNotJson": "Serversvaret var inte ett giltigt JSON-svar",
     "responseMissingIdentity": "Svaret saknar ett ID eller servernamn – är det här en ${product}-server?",
     "probeFailed": "Kunde inte nå servern: ${error}",
+    "serverTooOld": "${product} ${version} är för gammal. Plezy kräver ${product} ${minimum} eller senare.",
     "enterAtLeastOneUrl": "Ange minst en server-URL för ${product}",
     "noReachableServer": "Ingen ${product}-server svarade. Kontrollera adressen och porten och att servern körs.",
     "alreadyAdded": "Tillagd",
@@ -2426,6 +2582,7 @@
   "player": {
     "nowPlaying": "Spelas nu",
     "buffering": "Buffrar…",
+    "connectionLost": "Anslutningen till servern bröts. Försöker igen…",
     "position": "${position} / ${duration}",
     "timeline": "Uppspelningsposition",
     "play": "Spela upp",
@@ -2687,10 +2844,13 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": ", "
+    "listSeparator": ", ",
+    "labelValue": "${label}: ${value}"
   },
   "session": {
     "episode": "S${season}:A${episode}",
+    "season": "S${season}",
+    "episodeOnly": "A${episode}",
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {

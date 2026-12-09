@@ -104,11 +104,11 @@ class FpmTest(unittest.TestCase):
             self.assertEqual(self.option(command, "-t"), [distro])
             self.assertEqual(self.option(command, "-v"), ["2.26.0"])
             self.assertEqual(self.option(command, "--iteration"), ["1"])
-            self.assertEqual(self.option(command, "--license"), ["GPL-3.0"])
+            self.assertEqual(self.option(command, "--license"), ["GPL-3.0-only"])
             self.assertEqual(self.option(command, "--vendor"), ["edde746"])
             self.assertEqual(self.option(command, "--maintainer"), ["edde746 <noreply@github.com>"])
             self.assertEqual(self.option(command, "--url"), ["https://github.com/edde746/plezy"])
-            self.assertEqual(self.option(command, "--description"), ["A modern Plex and Jellyfin client for desktop and mobile"])
+            self.assertEqual(self.option(command, "--description"), ["Watch and listen to your Plex, Jellyfin, and Emby libraries"])
             self.assertEqual(self.option(command, "--depends"), packages.DEPENDS[distro])
 
     def test_a_beta_carries_its_label_in_each_formats_pre_release_syntax(self):
@@ -327,7 +327,14 @@ class DesktopEntryTest(unittest.TestCase):
             "vcs-browser": "https://github.com/edde746/plezy",
         })
         self.assertEqual(component.find("content_rating").get("type"), "oars-1.1")
-        self.assertIsNone(component.find("releases"))
+        # The release script's bump puts each stable release first in <releases>; software centres show the first one
+        # as the installed version, so the list stays newest first.
+        releases = component.findall("releases/release")
+        for release in releases:
+            self.assertRegex(release.get("version"), r"^\d+\.\d+\.\d+$")
+            self.assertRegex(release.get("date"), r"^\d{4}-\d{2}-\d{2}$")
+        versions = [tuple(map(int, release.get("version").split("."))) for release in releases]
+        self.assertEqual(versions, sorted(versions, reverse=True))
         self.assertEqual(component.find("launchable").text, f"{APP_ID}.desktop")
 
 

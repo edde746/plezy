@@ -11,6 +11,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import com.edde746.plezy.ui.theme.LocalAppearance
+import com.edde746.plezy.ui.components.TextSheet
+import com.edde746.plezy.ui.components.overlayOpener
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -294,17 +297,20 @@ fun MusicDetailHeader(
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = PlezyColors.TextMuted, textAlign = align)
                 }
                 header.bio?.let { bio ->
+                    // On TV the whole bio opens in a sheet: a page can't scroll through text taller than the screen.
+                    val tv = LocalAppearance.current.tv
                     var expanded by remember { mutableStateOf(false) }
                     Spacer(Modifier.height(12.dp))
                     Text(
                         bio,
                         style = MaterialTheme.typography.bodyMedium,
                         color = PlezyColors.TextMuted,
-                        maxLines = if (expanded) Int.MAX_VALUE else 3,
+                        maxLines = if (expanded && !tv) Int.MAX_VALUE else 3,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = align,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).combinedClickable { expanded = !expanded }.layoutProbe("music.header.bio"),
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).overlayOpener().combinedClickable { expanded = !expanded }.layoutProbe("music.header.bio"),
                     )
+                    if (tv && expanded) TextSheet(header.title, bio, "music.bio") { expanded = false }
                 }
             }
         }

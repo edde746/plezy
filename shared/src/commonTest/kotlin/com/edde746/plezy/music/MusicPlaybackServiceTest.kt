@@ -10,6 +10,7 @@ import com.edde746.plezy.presentation.player.MediaCommandHandler
 import com.edde746.plezy.presentation.player.MediaControlsHost
 import com.edde746.plezy.presentation.player.NowPlaying
 import com.edde746.plezy.presentation.player.NowPlayingKind
+import com.edde746.plezy.presentation.player.NowPlayingStatus
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
@@ -364,6 +365,49 @@ class MusicPlaybackServiceTest {
     }
 
     @Test
+    fun aSlowInstantMixShowsItsSeedAsPendingUntilTheMixPlays() = musicTest {
+        val h = MusicHarness(this)
+        val mixGate = CompletableDeferred<List<MediaItem>>()
+        h.backend.instantMixGate = mixGate
+
+        val mix = async { h.service.playInstantMix(t1) }
+        runCurrent()
+        assertEquals(MusicPendingPlay("Track t1", t1), h.state.pending)
+        assertNull(h.state.currentTrack)
+
+        mixGate.complete(listOf(t2, t3))
+        assertEquals(InstantMixOutcome.STARTED, mix.await())
+        assertNull(h.state.pending)
+        assertEquals("t2", h.state.currentTrack?.id)
+    }
+
+    @Test
+    fun aFailedCancelledOrStoppedFetchDropsItsPendingPlay() = musicTest {
+        val h = MusicHarness(this)
+        val context = MusicPlayContext("Test Artist", MusicPlayContextKind.ARTIST)
+        val failing = CompletableDeferred<List<MediaItem>>()
+        val failed = async { h.service.playFetchedTracks(fetch = { failing.await() }, playContext = context, onError = {}) }
+        runCurrent()
+        assertEquals(MusicPendingPlay("Test Artist"), h.state.pending)
+        failing.completeExceptionally(IllegalStateException("down"))
+        assertFalse(failed.await())
+        assertNull(h.state.pending)
+
+        val cancelled = launch { h.service.playFetchedTracks(fetch = { CompletableDeferred<List<MediaItem>>().await() }, playContext = context) }
+        runCurrent()
+        assertNotNull(h.state.pending)
+        cancelled.cancel()
+        runCurrent()
+        assertNull(h.state.pending)
+
+        val stopped = launch { h.service.playFetchedTracks(fetch = { CompletableDeferred<List<MediaItem>>().await() }, playContext = context) }
+        runCurrent()
+        h.service.stop()
+        assertNull(h.state.pending)
+        stopped.cancel()
+    }
+
+    @Test
     fun anInstantMixWhoseOpenLosesToANewerQueueReportsSuperseded() = musicTest {
         val h = MusicHarness(this)
         h.backend.instantMixGate = CompletableDeferred(listOf(t1, t2))
@@ -548,7 +592,7 @@ class MusicPlaybackServiceTest {
     }
 
     @Test
-    fun threeConsecutiveFailuresStopTheSessionWithAnErrorStatus() = musicTest {
+    fun threeConsecutiveFailuresParkTheSessionOnTheFailedTrackAndPlayTriesItAgain() = musicTest {
         val h = MusicHarness(this)
         h.playTracks(listOf(t1, t2, t3))
         h.resolver.failingIds += listOf("t2", "t3")
@@ -561,9 +605,16 @@ class MusicPlaybackServiceTest {
 
         assertEquals(3, errors.size)
         assertEquals(MusicPlaybackStatus.ERROR, h.state.status)
-        assertNull(h.state.currentTrack)
-        assertTrue(h.state.queue.isEmpty())
+        assertEquals("t3", h.state.currentTrack?.id)
+        assertEquals(listOf("t1", "t2", "t3"), h.state.queue.map { it.id })
         assertTrue(h.players.single().disposed)
+
+        h.resolver.failingIds.clear()
+        h.service.play()
+        h.pump()
+        assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
+        assertEquals("t3", h.state.currentTrack?.id)
+        assertEquals(listOf(urlFor(t3)), h.player.openedUris)
     }
 
     @Test
@@ -961,23 +1012,24 @@ class MusicPlaybackServiceTest {
     }
 
     @Test
-    fun playheadUpdatesReachTheOsAtMostOnceASecondWithTheLatestLast() = musicTest {
+    fun steadyPlaybackPublishesNothingWhileASeekAndAPauseGoOutAtOnce() = musicTest {
         val h = MusicHarness(this)
         h.playTracks(listOf(t1))
-        advanceTimeBy(2.seconds)
+        val shown = h.controls.last
+        assertEquals(NowPlayingStatus.PLAYING, shown.status)
         val before = h.controls.shows.size
 
-        h.player.setPosition(1.seconds)
-        h.pump()
-        h.player.setPosition(1.2.seconds)
-        h.player.setPosition(1.4.seconds)
-        h.pump()
-        assertEquals(before + 1, h.controls.shows.size, "the leading update only")
+        repeat(20) {
+            advanceTimeBy(1.seconds)
+            h.player.setPosition((shown.positionSeconds + it + 1).seconds)
+            h.pump()
+        }
+        assertEquals(before, h.controls.shows.size, "the OS carries the playhead on itself")
 
-        advanceTimeBy(1.seconds)
-        runCurrent()
-        assertEquals(before + 2, h.controls.shows.size)
-        assertEquals(1.4, h.controls.last.positionSeconds)
+        h.player.setPosition(2.minutes)
+        h.pump()
+        assertEquals(before + 1, h.controls.shows.size, "a seek goes out at once")
+        assertEquals(120.0, h.controls.last.positionSeconds)
 
         h.service.pause()
         h.pump()
@@ -2028,12 +2080,12 @@ class MusicPlaybackServiceTest {
     }
 
     @Test
-    fun aFailureWithNoNextTrackStopsTheSessionWithAnErrorAndForgetsTheSavedSession() = musicTest {
+    fun aFailureWithNoNextTrackParksTheSessionWhereItFailedAndKeepsItSaved() = musicTest {
         val data = restoreData()
         val h = MusicHarness(this, data = data, sessionStore = store(data))
         h.playTracks(listOf(t1))
         h.pump()
-        assertNotNull(store(data).load())
+        h.player.setPosition(40.seconds)
         val errors = mutableListOf<Throwable>()
         backgroundScope.launch { h.service.errors.collect { errors += it } }
         runCurrent()
@@ -2042,15 +2094,19 @@ class MusicPlaybackServiceTest {
         h.pump()
         assertEquals(1, errors.size)
         assertEquals(MusicPlaybackStatus.ERROR, h.state.status)
-        assertNull(h.state.currentTrack)
-        assertTrue(h.state.queue.isEmpty())
+        assertEquals("t1", h.state.currentTrack?.id)
+        assertEquals(40.seconds, h.service.position.value)
         assertTrue(h.players.single().disposed)
-        assertNull(store(data).load())
+        assertEquals(40.seconds, store(data).load()?.position)
 
         h.player.emitError("again")
         h.pump()
-        assertEquals(1, errors.size, "an ended session takes no more errors")
-        assertEquals(MusicPlaybackStatus.ERROR, h.state.status)
+        assertEquals(1, errors.size, "a parked session takes no more errors")
+
+        h.service.togglePlayPause()
+        h.pump()
+        assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
+        assertEquals(listOf<Duration?>(40.seconds), h.player.openStarts)
     }
 
     @Test

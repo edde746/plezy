@@ -101,7 +101,8 @@ class CollectionStoreTest {
         gates[0] = CompletableDeferred()
         changes.tryEmit(Unit)
         runCurrent()
-        assertEquals(SectionLoad.LOADING, store.state.value.grid.load)
+        // The grid stays as it was while the changed collection loads again.
+        assertEquals(SectionLoad.CONTENT, store.state.value.grid.load)
         assertTrue(store.state.value.settled)
     }
 
@@ -109,6 +110,9 @@ class CollectionStoreTest {
         val downloads = MutableSharedFlow<Any?>(extraBufferCapacity = 1)
         var titles = listOf(movie("d1", 2001), movie("d2", 2002))
         val marks = mutableListOf<Boolean>()
+
+        /** Holds each mark until it completes. */
+        var markGate: CompletableDeferred<Unit>? = null
         var deleted = 0
         var failDelete = false
         override val changes = downloads
@@ -117,6 +121,7 @@ class CollectionStoreTest {
         override fun items(folder: MediaItem) = titles
         override fun artwork(serverId: ServerId, path: String?) = path?.let { "file:///art$it" }
         override suspend fun setWatched(folder: MediaItem, watched: Boolean): DownloadFeedback {
+            markGate?.await()
             marks += watched
             titles = titles.map { it.copy(viewCount = if (watched) 1 else 0) }
             return DownloadFeedback(if (watched) "watched" else "unwatched", isError = false)
@@ -163,6 +168,21 @@ class CollectionStoreTest {
         store.toggleWatched()
         runCurrent()
         assertEquals(listOf(true, false), folder.marks)
+    }
+
+    @Test
+    fun `a mark made just before leaving a downloads folder still goes ahead`() = runTest {
+        val folder = Folder()
+        val gate = CompletableDeferred<Unit>()
+        folder.markGate = gate
+        val store = folderStore(folder)
+        runCurrent()
+        store.toggleWatched()
+        runCurrent()
+        store.close()
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(true), folder.marks)
     }
 
     @Test

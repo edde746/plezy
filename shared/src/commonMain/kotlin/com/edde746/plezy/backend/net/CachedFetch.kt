@@ -18,12 +18,12 @@ suspend fun <T> fetchWithCacheFallback(
     cacheKey: String,
     offline: Boolean,
     networkCall: suspend () -> MediaServerResponse,
-    parseCache: (JsonObject) -> T?,
-    parseResponse: (MediaServerResponse) -> T?,
+    parseCache: suspend (JsonObject) -> T?,
+    parseResponse: suspend (MediaServerResponse) -> T?,
     shouldFallback: ((Throwable) -> Boolean)? = null,
     cacheResponse: Boolean = true,
 ): T? {
-    if (offline) return cache.get(cacheServerId, cacheKey)?.let(parseCache)
+    if (offline) return cache.get(cacheServerId, cacheKey)?.let { parseCache(it) }
     try {
         val response = networkCall()
         throwIfHttpError(response)
@@ -50,8 +50,8 @@ suspend fun <T> fetchWithCacheFirst(
     cacheKey: String,
     offline: Boolean,
     networkCall: suspend () -> MediaServerResponse,
-    parseCache: (JsonObject) -> T?,
-    parseResponse: (MediaServerResponse) -> T?,
+    parseCache: suspend (JsonObject) -> T?,
+    parseResponse: suspend (MediaServerResponse) -> T?,
     cacheResponse: Boolean = true,
 ): T? {
     cache.get(cacheServerId, cacheKey)?.let { return parseCache(it) }

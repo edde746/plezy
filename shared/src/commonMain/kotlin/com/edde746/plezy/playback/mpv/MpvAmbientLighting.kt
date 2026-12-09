@@ -44,9 +44,11 @@ class MpvAmbientLighting(
         }
     }
 
-    /** `glsl-shaders` was cleared and refilled with the user's shaders: ambient lighting's goes back at the end. */
+    /** The user's shaders in `glsl-shaders` changed ([MpvShaderList]): ambient lighting's moves back to the end. */
     fun afterShadersRebuilt() {
-        applied?.let { command(listOf("change-list", "glsl-shaders", "append", it)) }
+        val shader = applied ?: return
+        command(listOf("change-list", "glsl-shaders", "remove", shader))
+        command(listOf("change-list", "glsl-shaders", "append", shader))
     }
 
     private fun enable() {

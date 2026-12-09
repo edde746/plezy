@@ -36,7 +36,7 @@ class FileInfoSectionsTest {
         val uhd = page.versions[0]
         assertEquals(
             listOf(
-                "Container" to "MKV", "Duration" to "2h 1m 5s", "Total Size" to "54.3 GB", "Overall Bitrate" to "62.6 Mbps",
+                "Container" to "MKV", "Duration" to "2 h 1 min", "Total Size" to "54.3 GB", "Overall Bitrate" to "62.6 Mbps",
                 "Resolution" to "3840x2160", "Aspect Ratio" to "1.78", "Video" to "HEVC · main 10", "Frame Rate" to "24p",
                 "Audio" to "TRUEHD · ma", "Channels" to "8 ch",
             ),
@@ -70,9 +70,9 @@ class FileInfoSectionsTest {
         assertEquals(listOf("Default"), video.chips)
         assertEquals(
             listOf(
-                "Codec" to "HEVC", "Profile" to "main 10", "Level" to "153", "Bitrate" to "58.0 Mbps", "Resolution" to "3840x2160",
+                "Codec" to "HEVC", "Profile" to "main 10", "Level" to "153", "Bitrate" to "58 Mbps", "Resolution" to "3840x2160",
                 "Coded Resolution" to "3840x2176", "Frame Rate" to "23.976 fps", "Dynamic Range" to "Dolby Vision (HDR10)",
-                "Bit Depth" to "10 bit", "Color Space" to "bt2020nc", "Color Range" to "tv", "Color Primaries" to "bt2020",
+                "Bit Depth" to "10-bit", "Color Space" to "bt2020nc", "Color Range" to "tv", "Color Primaries" to "bt2020",
                 "Color Transfer" to "smpte2084", "Chroma Subsampling" to "4:2:0", "Chroma Location" to "topleft",
                 "Scan Type" to "progressive", "Interlaced" to "No", "Reference Frames" to "1", "Dolby Vision" to "Profile 8.1",
                 "Dolby Vision Level" to "6", "Dolby Vision Version" to "1.0", "Dolby Vision Layers" to "BL + RPU",
@@ -86,7 +86,7 @@ class FileInfoSectionsTest {
         assertEquals(
             listOf(
                 "Codec" to "TRUEHD", "Profile" to "ma", "Language" to "English", "Language Code" to "eng", "Track Title" to "TrueHD Atmos",
-                "Channels" to "7.1 (8 ch)", "Sample Rate" to "48 kHz", "Bit Depth" to "24 bit", "Stream Index" to "1", "Stream ID" to "302",
+                "Channels" to "7.1 (8 ch)", "Sample Rate" to "48 kHz", "Bit Depth" to "24-bit", "Stream Index" to "1", "Stream ID" to "302",
             ),
             atmos.pairs(),
             "level 0 is no level",
@@ -150,7 +150,7 @@ class FileInfoSectionsTest {
         assertEquals("Profile 8.1", video.value("Dolby Vision"))
         assertEquals("BL + RPU", video.value("Dolby Vision Layers"))
         assertEquals("yuv420p10le", video.value("Pixel Format"))
-        assertEquals("20.0 Mbps", video.value("Bitrate"))
+        assertEquals("20 Mbps", video.value("Bitrate"))
         assertEquals("No", video.value("AVC Bitstream"))
         assertEquals("1/1000", video.value("Time Base"))
         assertEquals("90°", video.value("Rotation"))

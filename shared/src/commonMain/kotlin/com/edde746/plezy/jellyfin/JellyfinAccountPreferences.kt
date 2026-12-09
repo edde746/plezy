@@ -31,7 +31,7 @@ internal class JellyfinAccountPreferences(private val core: JellyfinCore) {
     private val displayPreferencesQuery get() = listOf("userId" to core.userId, "client" to DISPLAY_PREFERENCES_CLIENT)
 
     /** Also caches the rewatching switch on the core for Next Up requests. */
-    suspend fun fetchAccountPreferences(checkCurrent: (() -> Unit)? = null): AccountPreferences {
+    suspend fun fetchAccountPreferences(checkCurrent: (suspend () -> Unit)? = null): AccountPreferences {
         val (user, display) = coroutineScope {
             val user = async { core.get(core.paths.currentUser) }
             val display = async { core.get(displayPreferencesPath, displayPreferencesQuery) }
@@ -59,7 +59,7 @@ internal class JellyfinAccountPreferences(private val core: JellyfinCore) {
      * Validates against [capabilities] before any request. Configuration fields merge into the full server object
      * (the POST replaces it); the result is a fresh read, so fields this patch did not touch are returned too.
      */
-    suspend fun updateAccountPreferences(patch: AccountPreferencesPatch, checkCurrent: (() -> Unit)? = null): AccountPreferences {
+    suspend fun updateAccountPreferences(patch: AccountPreferencesPatch, checkCurrent: (suspend () -> Unit)? = null): AccountPreferences {
         capabilities.validate(patch)
         checkCurrent?.invoke()
         val configurationPatch = AccountPreferencesPatch(patch.values - AccountPreferenceKey.REWATCHING_IN_NEXT_UP)
@@ -79,7 +79,7 @@ internal class JellyfinAccountPreferences(private val core: JellyfinCore) {
     }
 
     /** Read-modify-write: the POST replaces the row, so everything already in `CustomPrefs` travels back. */
-    private suspend fun writeRewatchingInNextUp(value: Boolean, checkCurrent: (() -> Unit)?) {
+    private suspend fun writeRewatchingInNextUp(value: Boolean, checkCurrent: (suspend () -> Unit)?) {
         val read = core.get(displayPreferencesPath, displayPreferencesQuery).throwIfError()
         val merged = mergeRewatchingInNextUp(read.data, value)
         checkCurrent?.invoke()

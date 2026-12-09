@@ -37,7 +37,7 @@ class AuthErrorBannerTest {
             MultiServerState(authErrorServers = listOf(named("a"), named("b")), accessDeniedServers = listOf(named("c"), named("d"), named("e"))),
         )
 
-        assertEquals(AuthErrorBannerUi(T.connections.sessionExpiredMany("2"), T.connections.accessDeniedMany("3")), banner)
+        assertEquals(AuthErrorBannerUi(T.connections.sessionExpiredMany(2), T.connections.accessDeniedMany(3)), banner)
     }
 
     @Test

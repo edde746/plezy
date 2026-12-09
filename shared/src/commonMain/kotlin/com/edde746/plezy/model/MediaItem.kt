@@ -89,7 +89,7 @@ data class MediaItem(
     val playlistItemId: String? = null,
     /** Plex only: the entry's id in a server play queue. */
     val playQueueItemId: Int? = null,
-    /** Plex only: the extra's or video's classification (`trailer`, `clip`). */
+    /** The extra's or video's classification (`trailer`, `clip`); Plex's, and `clip` for a Jellyfin or Emby home video. */
     val subtype: String? = null,
     val serverId: String? = null,
     val serverName: String? = null,
@@ -251,8 +251,8 @@ data class MediaItem(
     /** A track's performing artist: its own when it differs from the album artist's. */
     val trackArtistTitle: String? get() = if (kind == MediaKind.TRACK) originalTitle ?: albumArtistTitle else null
 
-    /** Plex's unmatched home videos: movies by kind (their actions stay) that render as clips. */
-    private val isPlexHomeVideo: Boolean get() = backend == BackendKind.PLEX && kind == MediaKind.MOVIE && subtype == "clip"
+    /** Home videos: movies by kind (their actions stay) that render as clips. */
+    private val isHomeVideo: Boolean get() = kind == MediaKind.MOVIE && subtype == ContentTypes.CLIP
 
     /** The card's image path for [mode]. */
     fun posterThumb(mode: EpisodePosterMode = EpisodePosterMode.SERIES_POSTER, mixedHubContext: Boolean = false): String? {
@@ -267,7 +267,7 @@ data class MediaItem(
             if (mixedHubContext && mode == EpisodePosterMode.EPISODE_THUMBNAIL) return artPath ?: thumbPath
             if (grandparentThumbPath != null) return grandparentThumbPath
         }
-        if (kind == MediaKind.CLIP || isPlexHomeVideo) return thumbPath ?: artPath
+        if (kind == MediaKind.CLIP || isHomeVideo) return thumbPath ?: artPath
         if (mixedHubContext && mode == EpisodePosterMode.EPISODE_THUMBNAIL && (kind == MediaKind.MOVIE || kind == MediaKind.SHOW)) {
             return artPath ?: thumbPath
         }
@@ -285,7 +285,7 @@ data class MediaItem(
     }
 
     fun usesWideAspectRatio(mode: EpisodePosterMode, mixedHubContext: Boolean = false): Boolean {
-        if (kind == MediaKind.CLIP || isPlexHomeVideo) return true
+        if (kind == MediaKind.CLIP || isHomeVideo) return true
         if (kind == MediaKind.EPISODE && mode == EpisodePosterMode.EPISODE_THUMBNAIL) return true
         return mixedHubContext && mode == EpisodePosterMode.EPISODE_THUMBNAIL &&
             (kind == MediaKind.MOVIE || kind == MediaKind.SHOW || kind == MediaKind.SEASON)

@@ -37,9 +37,11 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,6 +55,7 @@ import com.edde746.plezy.presentation.search.SearchPhase
 import com.edde746.plezy.presentation.search.SearchResultUi
 import com.edde746.plezy.presentation.search.SearchStore
 import com.edde746.plezy.presentation.search.SearchUiState
+import com.edde746.plezy.format.formatCount
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.largeFontScale
@@ -206,6 +209,7 @@ private fun resultKey(result: SearchResultUi): String = "result/${result.key}"
 /**
  * What the screen shows under the field and chips for [state]'s phase (a search running over results shows in the
  * field). A failure while a server's session has expired says so and offers [signInAgain]; any other offers Retry.
+ * A screen reader hears what each search found as it lands, while its focus stays in the field ([landedStatus]).
  */
 @Composable
 internal fun SearchBody(state: SearchUiState, store: SearchStore, memory: FocusMemory, list: LazyListState, signInAgain: () -> Unit, open: (Route) -> Unit) {
@@ -269,6 +273,27 @@ internal fun SearchBody(state: SearchUiState, store: SearchStore, memory: FocusM
             }
         }
     }
+    // One node through every phase, its text what the last search found: TalkBack speaks a live region as its text
+    // changes, not as it first shows. 1 dp, never drawn: a node with no area isn't given to accessibility.
+    val landed = landedStatus(state)
+    Box(
+        Modifier.size(1.dp).semantics {
+            liveRegion = LiveRegionMode.Polite
+            if (landed != null) contentDescription = landed
+        },
+    )
+}
+
+/**
+ * What a landed search found: how many results, none, the expired sign-in or the failure; null while a search runs
+ * (so the next query's answer is said again, even the same one) and before any.
+ */
+private fun landedStatus(state: SearchUiState): String? = when {
+    state.searching -> null
+    state.phase == SearchPhase.RESULTS -> T.explore.totalResults(state.results.size, formatCount(state.results.size, T.locale))
+    state.phase == SearchPhase.EMPTY -> T.messages.noResultsFound
+    state.phase == SearchPhase.FAILED -> state.sessionExpired ?: T.explore.searchFailed
+    else -> null
 }
 
 /**

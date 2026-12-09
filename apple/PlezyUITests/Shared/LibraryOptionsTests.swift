@@ -39,6 +39,31 @@ final class LibraryOptionsTests: PlezyUITestCase {
         shot("back on browse")
     }
 
+    /// Shuffle library shows the loading dialog with Cancel while the queue loads, and Cancel closes it with nothing
+    /// played. The test's proxy holds the queue's request (Jellyfin and Emby's items, Plex's play queue) until Cancel.
+    func testShuffleLibraryShowsItsLoadingDialogAndCancels() throws {
+        let spec = try steps.libraryServer()
+        guard let upstream = ServerProxy.upstream(of: spec), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(spec)")
+        }
+        addTeardownBlock { proxy.stop() }
+        try launch(server: proxy.server(for: spec))
+        steps.pickLibrary("Movies")
+        _ = require("libraries.grid", timeout: 60, "the Browse grid")
+        proxy.hold(everyPathContaining: "/Items")
+        proxy.hold(everyPathContaining: "/playQueues")
+        if !element("libraries.shuffle").exists { steps.press(require("libraries.more", timeout: 10, "the more menu")) }
+        steps.press(require("libraries.shuffle", timeout: 10, "Shuffle library"))
+        let cancel = require("launching.cancel", timeout: 10, "the loading dialog's Cancel while the queue loads")
+        shot("shuffle loading")
+        steps.press(cancel)
+        XCTAssertTrue(waitUntil(10) { !element("launching.dialog").exists }, "Cancel closes the loading dialog")
+        proxy.release()
+        XCTAssertFalse(waitUntil(3) { element("player.surface").exists }, "nothing plays once the held request is answered")
+        XCTAssertTrue(element("libraries.grid").exists, "Browse is still shown")
+        shot("shuffle cancelled")
+    }
+
     /// Mostly vertical drags on Browse's grid, a little sideways (40 to 60 points across 400 up or down, slow and fast;
     /// straight, and bent as a thumb's that starts aslant, `TouchPath`), scroll the grid alone: the pager
     /// (`libraries.pager`, the probe of its place) never leaves Browse's page, during the drags or after them.
@@ -177,6 +202,30 @@ final class LibraryOptionsTests: PlezyUITestCase {
             require("menu.message", timeout: 15, "the undone mark's message")
         }
     }
+
+    #if os(iOS)
+    /// The header row's ⋯ and, on a phone, Sort & Filter take presses over Apple's 44 pt touch target: a press 5 pt past
+    /// each edge of their glass opens the menu, but where the point is in a neighbour's target too (8 pt between glass).
+    func testHeaderMenusTakePressesPastTheirGlass() throws {
+        try launch()
+        steps.pickLibrary("Movies")
+        require("libraries.grid", timeout: 30, "the Browse grid")
+        XCTAssertTrue(steps.card(prefix: "Alpha Archive").exists(within: 30), "the first title")
+        shot("header at rest")
+        let header = ["libraries.library", "libraries.view", "libraries.options", "libraries.shuffle", "libraries.more"]
+        var menus = [("libraries.more", "libraries.refresh")]
+        if UIDevice.current.userInterfaceIdiom == .phone { menus.append(("libraries.options", "libraries.sort")) }
+        for (id, entry) in menus {
+            for (name, edge) in [("leading", CGRectEdge.minXEdge), ("trailing", .maxXEdge), ("top", .minYEdge), ("bottom", .maxYEdge)] {
+                guard pressTouchTargetEdge(id, edge, neighbours: header.filter { $0 != id }) else { continue }
+                require(entry, timeout: 10, "\(id)'s menu from a press past its glass's \(name) edge")
+                shotOfMenu("\(id) from past its \(name) edge")
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap()
+                if !element(entry).waitForNonExistence(timeout: 5) { fail("\(id)'s menu stays open") }
+            }
+        }
+    }
+    #endif
 
     /// The window's width changing under a pushed screen (turned either way; iPad's sidebar hidden is the same
     /// change) leaves Browse in place when the screen pops: its first card starts at the chip row's leading edge.
@@ -858,6 +907,79 @@ final class LibraryOptionsTests: PlezyUITestCase {
         XCTAssertTrue(element("libraries.folder.menu.play").waitForNonExistence(timeout: 10), "the menu closes")
     }
 
+    #if os(iOS)
+    /// A folder row reads as its title with "Collapsed" or "Expanded" as its value, never its chevron's symbol name.
+    func testFolderRowsSayWhetherTheyAreOpen() throws {
+        try launch()
+        steps.pickLibrary("Home Videos")
+        require("libraries.folders", timeout: 30, "the folder tree")
+        let row = require("libraries.folder.Holiday 2026", timeout: 20, "a folder row")
+        XCTAssertEqual(row.label, "Holiday 2026", "the closed folder's label")
+        XCTAssertEqual(row.value as? String, "Collapsed", "the closed folder's value")
+        steps.press(row)
+        require("libraries.folder.Beach Day", timeout: 20, "the folder's subfolder")
+        XCTAssertTrue(waitUntil(10) { row.value as? String == "Expanded" }, "the open folder's value: \(row.value ?? "")")
+        XCTAssertEqual(row.label, "Holiday 2026", "the open folder's label")
+    }
+    #endif
+
+    #if !os(tvOS)
+    /// A home video's row in the folder tree opens the item's menu (a long press, a right click), which offers Download;
+    /// picked, the video downloads, and the menu offers Delete download.
+    func testHomeVideoRowMenuDownloads() throws {
+        try launch()
+        steps.pickLibrary("Home Videos")
+        require("libraries.folders", timeout: 30, "the folder tree")
+        let row = require("libraries.folder.Birthday 2025", timeout: 20, "a home video's row")
+        // Lets the rows finish drawing before the shot.
+        sleep(1)
+        shot("home video rows")
+        openRowMenu(row)
+        let download = require("menu.download", timeout: 10, "the home video's menu offers Download")
+        shotOfMenu("home video menu")
+        steps.press(download)
+        pickOriginalQuality()
+        let deletable = waitUntil(180, every: 5) {
+            self.openRowMenu(row)
+            let deletes = self.element("menu.delete_download").exists(within: 5)
+            if !deletes { self.steps.dismissMenu() }
+            return deletes
+        }
+        if !deletable { fail("the downloaded home video's menu never offers Delete download") }
+        shotOfMenu("home video downloaded")
+        steps.dismissMenu()
+    }
+
+    /// A home video opened from its row shows its detail, whose Download downloads it: the button then deletes the
+    /// download.
+    func testHomeVideoDetailDownloads() throws {
+        try launch()
+        steps.pickLibrary("Home Videos")
+        require("libraries.folders", timeout: 30, "the folder tree")
+        steps.press(require("libraries.folder.Birthday 2025", timeout: 20, "a home video's row"))
+        let button = require("detail.download", timeout: 30, "the home video's detail and its Download")
+        // Lets the detail's artwork load before the shot.
+        sleep(2)
+        shot("home video detail")
+        steps.press(button)
+        if element("menu.download").exists(within: 5) { steps.press(element("menu.download")) }
+        pickOriginalQuality()
+        if !waitUntil(180, every: 1, { button.label == "Delete Download" }) {
+            fail("the downloaded home video's Download never turns to Delete Download: \(button.label)")
+        }
+        shot("home video detail downloaded")
+    }
+
+    /// Jellyfin asks a download's quality: the original file.
+    private func pickOriginalQuality() {
+        let original = require("downloads.dialog.option.0", timeout: 10, "the download's quality choice")
+        // Settle: the choice finishes presenting before its screenshot.
+        sleep(1)
+        shotOfMenu("download quality")
+        steps.press(original)
+    }
+    #endif
+
     /// Browse grouped by folders keeps the header row's view menu and type, a folder opened too; from there the
     /// type groups the films again and the view menu still switches views.
     func testFoldersKeepTheViewMenuAndType() throws {
@@ -1172,6 +1294,48 @@ final class LibraryOptionsTests: PlezyUITestCase {
     // MARK: - Steps
 
     private var steps: LibrarySteps { LibrarySteps(test: self) }
+
+    #if os(iOS)
+    // MARK: - Failures
+
+    /// A page after the first that fails (`--dev-fail-library pages`: its first request fails as an unreachable server,
+    /// asking again goes through) says so over the grid's foot with Retry, and Retry fills it.
+    func testAFailedPageSaysSoAndRetryFillsIt() throws {
+        launchDev(arguments: ["--dev-server", try steps.libraryServer(), "--dev-open", "libraries", "--dev-fail-library", "pages"])
+        require("libraries.screen", timeout: 60, "Libraries")
+        steps.pickLibrary("Movies")
+        let grid = require("libraries.grid", timeout: 30, "the Browse grid")
+        XCTAssertTrue(steps.card(prefix: "Alpha Archive").exists(within: 30), "the first title")
+        let retry = element("grid.retry")
+        for _ in 0..<8 where !retry.exists {
+            grid.swipeUp(velocity: .fast)
+            _ = retry.exists(within: 2)
+        }
+        XCTAssertTrue(retry.exists(within: 10), "the failed page's Retry")
+        shot("page failed")
+        steps.press(retry)
+        XCTAssertTrue(waitUntil(15) { !retry.exists && !element("grid.retrying").exists }, "Retry loaded the page")
+        shot("page retried")
+    }
+
+    /// Filter fields that fail to load (`--dev-fail-library filters`) say so in the Filters sheet with Retry, and Retry
+    /// brings them.
+    func testFailedFiltersSaySoAndRetryLoadsThem() throws {
+        launchDev(arguments: ["--dev-server", try steps.libraryServer(), "--dev-open", "libraries", "--dev-fail-library", "filters"])
+        require("libraries.screen", timeout: 60, "Libraries")
+        steps.pickLibrary("Movies")
+        require("libraries.grid", timeout: 30, "the Browse grid")
+        steps.pressInHeader("libraries.filters", "the Filters capsule")
+        let retry = require("libraries.filters.retry", "the filters' Retry")
+        // Lets the sheet settle before the shot.
+        sleep(1)
+        shot("filters failed")
+        steps.press(retry)
+        require("libraries.filter.unwatched", "the Unwatched field after Retry")
+        XCTAssertFalse(retry.exists, "Retry left with the failure")
+        shot("filters retried")
+    }
+    #endif
 
     private func launch(server: String? = nil) throws {
         launchDev(arguments: ["--dev-server", try server ?? steps.libraryServer(), "--dev-open", "libraries"])

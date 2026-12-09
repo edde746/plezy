@@ -80,6 +80,9 @@ enum class MediaBrowserDialect(val id: String, val productName: String) {
     val supportsNextUpRewatching: Boolean get() = isJellyfin
     val resumeReturnsOnlyStartedItems: Boolean get() = isJellyfin
     val requiresPlaySessionId: Boolean get() = isEmby
+
+    /** Emby keeps `MinResumePct` and its kin per library (`LibraryOptions`); Jellyfin server-wide (`/System/Configuration`). */
+    val keepsResumeRulesPerLibrary: Boolean get() = isEmby
     val persistsTrackSelectionsViaAccountFlags: Boolean get() = isJellyfin
     val playlistsFilterByMediaType: Boolean get() = isJellyfin
     val searchesPeopleThroughItems: Boolean get() = isEmby

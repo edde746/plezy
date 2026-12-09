@@ -4,6 +4,7 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind as ItemKind
 import com.edde746.plezy.model.MediaVersion
+import com.edde746.plezy.strings.T
 import party.openwatch.EndReason
 import party.openwatch.Media
 import party.openwatch.MediaKind
@@ -49,7 +50,7 @@ class WatchLabelsTest {
 
         val details = WatchLabels.copyDetails(copy)
 
-        assertEquals("${version().displayLabel} · jf-test · 1h 25m", details)
+        assertEquals("${version().displayLabel} · jf-test · 1 h 25 min", details)
         assertFalse("Big Trouble" in details)
         assertTrue("Big Trouble" in WatchLabels.copyTitle(copy))
     }
@@ -58,9 +59,9 @@ class WatchLabelsTest {
     fun lengthDifferenceSaysUnknownSameLongerOrShorter() {
         assertEquals("Length unknown", WatchLabels.lengthDifference(null))
         assertEquals("Same length", WatchLabels.lengthDifference(-999))
-        assertEquals("2m longer", WatchLabels.lengthDifference(120_000))
-        assertEquals("1h 1m shorter", WatchLabels.lengthDifference(-3_660_000))
-        assertEquals("5s longer", WatchLabels.lengthDifference(5_400))
+        assertEquals("2 min longer", WatchLabels.lengthDifference(120_000))
+        assertEquals("1 h 1 min shorter", WatchLabels.lengthDifference(-3_660_000))
+        assertEquals("5 s longer", WatchLabels.lengthDifference(5_400))
     }
 
     @Test
@@ -84,7 +85,7 @@ class WatchLabelsTest {
         assertEquals("Ann pressed play", WatchLabels.noticeText(WatchNotice.Action("play", "Ann")))
         assertEquals("Playback started", WatchLabels.noticeText(WatchNotice.Action("play")))
         assertEquals("Ann jumped to 1:01:05", WatchLabels.noticeText(WatchNotice.Action("seek", "Ann", positionMs = 3_665_000)))
-        assertEquals("Speed set to 1.25x", WatchLabels.noticeText(WatchNotice.Action("rate", rate = 1.25)))
+        assertEquals("Speed set to 1.25×", WatchLabels.noticeText(WatchNotice.Action("rate", rate = 1.25)))
         assertEquals("Ann started Alien (1979)", WatchLabels.noticeText(WatchNotice.Action("media", "Ann"), media = Media(MediaKind.MOVIE, "Alien", 1, year = 1979)))
         assertEquals("The video stopped", WatchLabels.noticeText(WatchNotice.Action("media")))
         assertNull(WatchLabels.noticeText(WatchNotice.Action("host")), "a host change without a host")
@@ -96,12 +97,24 @@ class WatchLabelsTest {
 
     @Test
     fun offsetsAndRatesAsTheControlsShowThem() {
-        assertEquals("+200ms", WatchLabels.offsetText(200))
-        assertEquals("-1500ms", WatchLabels.offsetText(-1500))
-        assertEquals("+15.1s", WatchLabels.offsetText(15_100))
-        assertEquals("2x", WatchLabels.rateText(2.0))
-        assertEquals("0.5x", WatchLabels.rateText(0.5))
+        assertEquals("+200 ms", WatchLabels.offsetText(200))
+        assertEquals("\u22121,500 ms", WatchLabels.offsetText(-1500))
+        assertEquals("+15.1 s", WatchLabels.offsetText(15_100))
+        assertEquals("2×", WatchLabels.rateText(2.0))
+        assertEquals("0.5×", WatchLabels.rateText(0.5))
         assertEquals("Plezy", WatchLabels.clientApp("Plezy/2.23.0"))
+    }
+
+    @Test
+    fun offsetsRatesAndLengthsReadInTheInterfaceLanguage() {
+        try {
+            T.locale = "de"
+            assertEquals("+15,1 s", WatchLabels.offsetText(15_100))
+            assertEquals("1,25×", WatchLabels.rateText(1.25))
+            assertEquals(T.watchTogether.lengthLonger("2 Min"), WatchLabels.lengthDifference(120_000))
+        } finally {
+            T.locale = "en"
+        }
     }
 
     @Test

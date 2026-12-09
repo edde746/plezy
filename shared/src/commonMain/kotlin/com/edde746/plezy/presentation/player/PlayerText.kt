@@ -27,20 +27,24 @@ internal object PlayerText {
         }
     }
 
-    /** "+1:20", "−0:30", "0:00": a scrub preview's distance from where it started. Timecodes count whole seconds. */
-    fun offset(seconds: Double): String = signed(seconds, threshold = 1.0, formatTimecode(abs(seconds)))
+    /**
+     * "+1:20", "−0:30": a scrub preview's distance from where it started; "+0:00" within a second of it, which shows
+     * only from a whole second ([offsetShown]). Timecodes count whole seconds.
+     */
+    fun offset(seconds: Double): String =
+        if (offsetShown(seconds) && seconds < 0) T.player.format.negative(formatTimecode(-seconds)) else T.player.format.positive(formatTimecode(abs(seconds)))
+
+    /**
+     * Whether a scrub's offset of [seconds] shows: from a whole second. Within it the views keep its place unseen: a
+     * bare "0:00" beside the preview's time would read as a second time, and the bubble keeps its width.
+     */
+    fun offsetShown(seconds: Double): Boolean = abs(seconds) >= 1.0
 
     /** "−49:29": the time left. */
     fun remaining(seconds: Double): String = T.player.remaining(formatTimecode(seconds))
 
     /** "80%". */
     fun volume(percent: Int): String = T.player.volume.level(decimal(percent.toDouble(), 0, 0))
-
-    private fun signed(value: Double, threshold: Double, magnitude: String): String = when {
-        value >= threshold -> T.player.format.positive(magnitude)
-        value <= -threshold -> T.player.format.negative(magnitude)
-        else -> magnitude
-    }
 
     const val SPEED_EPSILON = 1e-6
 

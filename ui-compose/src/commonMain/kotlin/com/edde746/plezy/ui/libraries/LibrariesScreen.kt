@@ -35,6 +35,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
@@ -78,6 +79,8 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -108,8 +111,10 @@ import com.edde746.plezy.settings.ViewMode
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.components.BlankCard
+import com.edde746.plezy.ui.components.BusyOverlay
 import com.edde746.plezy.ui.components.EmptyState
 import com.edde746.plezy.ui.components.ErrorState
+import com.edde746.plezy.ui.components.MoreFooter
 import com.edde746.plezy.ui.components.FILTER_GAP
 import com.edde746.plezy.ui.components.NAME_MIN
 import com.edde746.plezy.ui.components.FilterChip
@@ -204,14 +209,23 @@ internal class LibrariesFocus(val memory: FocusMemory) {
     fun chip(tab: LibraryTab): Boolean = memory.focus(chipKey(tab))
 
     /**
-     * Where the screen places focus for [state]'s tab ([RestoreFocus]'s fallback): its first item, else (still loading,
-     * or empty) its chip; none in touch mode off TV ([placed] false).
+     * The screen's focus ([RestoreFocus]) once [ready]: back to the element it had last, else (the first time, or
+     * focus last on a tab chip) the shown tab's chip, whether its items are in yet or not, so where focus starts never
+     * turns on what loaded first and the items landing never move it: Down goes into them, Left to the library chip.
+     * Once focus has been in the tab, its first item stands in for an element gone. None in touch mode off TV ([placed]
+     * false).
      */
-    fun fallback(state: LibrariesUiState, placed: Boolean): String? =
-        (first[state.tab] ?: chipKey(state.tab).takeIf { state.selected != null })?.takeIf { placed }
+    @Composable
+    fun Restore(state: LibrariesUiState, ready: Boolean, placed: Boolean) {
+        val inTab = memory.lastFocused.let { it != null && !it.startsWith(CHIP_PREFIX) }
+        val fallback = ((if (inTab) first[state.tab] else null) ?: chipKey(state.tab).takeIf { state.selected != null })?.takeIf { placed }
+        RestoreFocus(memory, ready = ready && fallback != null, fallback = fallback)
+    }
 }
 
-internal fun chipKey(tab: LibraryTab) = "tab/${tab.key}"
+internal fun chipKey(tab: LibraryTab) = "$CHIP_PREFIX${tab.key}"
+
+private const val CHIP_PREFIX = "tab/"
 
 internal fun itemKey(id: String) = "item/$id"
 
@@ -223,9 +237,10 @@ internal fun itemKey(id: String) = "item/$id"
  * (filled while filters narrow the grid, [BrowseOptionsMenu]); the chips turn to their icons before the library's name gives
  * way ([LibrariesBar]). Shuffle and the ⋮ (Manage libraries, Refresh) end the row.
  *
- * Under a keyboard or remote focus goes to the shown tab's first item once it has loaded, until then to its chip (and
- * on from the chip to the item when it lands, unless the user moved it). Down from the row goes into the tab, Up from a
- * tab's first row to its chip. Touch places no focus. On phones and tablets the tabs swipe sideways.
+ * Under a keyboard or remote focus goes to the shown tab's chip and stays there while the items land. Down from the
+ * row goes into the tab, Up from a tab's first row to its chip. Touch places no focus. On phones and tablets the tabs
+ * swipe sideways. The row's chips show together once Browse's options are in (the grouping, the sorts, the Filters
+ * chip): none comes in later to push the others along.
  */
 @Composable
 fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
@@ -242,7 +257,7 @@ fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
     val touch = LocalInputModeManager.current.inputMode == InputMode.Touch
     val onTab: (LibraryTab) -> Unit = { tab ->
         store.selectTab(tab)
-        // The chip holds focus as the screen's placement, so it moves on to the tab's first item when that lands.
+        // The chip holds focus as the tab's items land.
         if (!touch) memory.place(chipKey(tab))
     }
     // L1 and R1: the previous or next tab, focus on its chip (a music library shows its own browse instead of tabs).
@@ -253,15 +268,21 @@ fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
     }
     // Browse's store, which a library with Browse makes as it shows: its options count on every tab.
     val browse = remember(store, state.selected?.globalKey, state.tabs) { if (LibraryTab.BROWSE in state.tabs) store.browse() else null }
+    val optionsShown = browse == null || browseOptionsLoaded(browse)
+    // Once the row has shown, another library's options loading (one picked from the library chip) doesn't ask for
+    // focus again: it stays on the library chip, which stays in the row meanwhile.
+    var shownOnce by remember { mutableStateOf(false) }
+    val rowShown = shownOnce || (state.load == LibrariesLoad.CONTENT && optionsShown)
+    SideEffect { if (rowShown) shownOnce = true }
     LibrariesBar(
-        tabs = if (state.load == LibrariesLoad.CONTENT) state.tabs else emptyList(),
+        tabs = if (state.load == LibrariesLoad.CONTENT && optionsShown) state.tabs else emptyList(),
         tab = state.tab,
         focus = focus,
         onTab = onTab,
-        picker = { icon -> LibraryPicker(state, onLibrary = store::selectLibrary, icon = icon) },
-        options = browseOptions(state, store, chrome, chrome.phone) { sheet = it },
+        picker = { icon -> if (rowShown) LibraryPicker(state, onLibrary = store::selectLibrary, icon = icon) },
+        options = browseOptions(state, store, chrome, chrome.phone) { sheet = it }.takeIf { optionsShown },
         name = state.selected?.title ?: T.libraries.title,
-        onShuffle = if (state.canShuffle) store::shuffle else null,
+        onShuffle = if (state.canShuffle && optionsShown) store::shuffle else null,
         more = { shuffle -> LibrariesMore(state.libraries.isNotEmpty(), onShuffle = shuffle, onManage = manage, onRefresh = store::refresh) },
         modifier = modifier.layoutProbe("libraries", reportsFocus = false),
         optionsRoom = browse?.let { browseOptionsRoom(it, compact = chrome.phone) } ?: OptionsRoom(),
@@ -283,8 +304,8 @@ fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
         }
     }
     sheet?.let { LibrarySheets(it, store, onDismiss = { sheet = null }) }
-    val fallback = focus.fallback(state, placed = appearance.tv || !touch)
-    RestoreFocus(memory, ready = state.load == LibrariesLoad.CONTENT && fallback != null, fallback = fallback)
+    state.launching?.let { BusyOverlay(it, store::cancelLaunch, "libraries.launching") }
+    focus.Restore(state, ready = state.load == LibrariesLoad.CONTENT && rowShown, placed = appearance.tv || !touch)
 }
 
 /**
@@ -347,6 +368,13 @@ private fun BrowseUiState.groupingInputs() = BrowseGroupingInputs(grouping, grou
 
 private fun <R> LibraryBrowseStore.project(select: (BrowseUiState) -> R): Pair<Flow<R>, R> =
     state.map(select).distinctUntilChanged() to select(state.value)
+
+/** Whether [browse]'s options are in ([BrowseUiState.optionsLoaded]): the header row's chips wait for them. */
+@Composable
+private fun browseOptionsLoaded(browse: LibraryBrowseStore): Boolean {
+    val (flow, initial) = remember(browse) { browse.project(BrowseUiState::optionsLoaded) }
+    return flow.collectAsState(initial).value
+}
 
 /** [browse]'s options' room in a fitted header row ([browseOptionsRoom]). */
 @Composable
@@ -759,6 +787,9 @@ private fun BrowseTab(browse: LibraryBrowseStore, store: LibrariesScreenStore, f
                 onMissing = browse::ensureIndexLoaded,
                 onClick = onOpen,
                 onLongClick = onMenu,
+                pageError = state.pageError,
+                pageRetrying = state.pageRetrying,
+                onRetryPage = browse::retryPage,
             )
         }
     }
@@ -934,6 +965,9 @@ private fun PagedTab(tab: LibraryPagedTabStore<*>, libraryTab: LibraryTab, store
             onMissing = tab::ensureIndexLoaded,
             onClick = onOpen,
             onLongClick = onMenu,
+            pageError = state.pageError,
+            pageRetrying = state.pageRetrying,
+            onRetryPage = tab::retryPage,
         )
     }
 }
@@ -978,6 +1012,9 @@ internal fun PagedItemsGrid(
     onLayout: (columns: Int, rows: Int) -> Unit = { _, _ -> },
     onVisible: (first: Int, count: Int) -> Unit = { _, _ -> },
     onScrolling: (Boolean) -> Unit = {},
+    pageError: String? = null,
+    pageRetrying: Boolean = false,
+    onRetryPage: () -> Unit = {},
 ) {
     val firstId = if (total > 0) card(0)?.id else null
     SideEffect { focus.report(tab, firstId) }
@@ -992,8 +1029,12 @@ internal fun PagedItemsGrid(
     val visible by rememberUpdatedState(onVisible)
     val scrolling by rememberUpdatedState(onScrolling)
     val letter by rememberUpdatedState(onLetter)
+    val gridColumns = remember { mutableIntStateOf(1) }
     LaunchedEffect(gridState, reach) {
-        snapshotFlow { gridState.layoutInfo.screenGeometry(reach) }.filterNotNull().distinctUntilChanged().collect { (columns, rows) -> layout(columns, rows) }
+        snapshotFlow { gridState.layoutInfo.screenGeometry(reach) }.filterNotNull().distinctUntilChanged().collect { (columns, rows) ->
+            gridColumns.intValue = columns
+            layout(columns, rows)
+        }
     }
     LaunchedEffect(gridState) {
         snapshotFlow { gridState.firstVisibleItemIndex to gridState.layoutInfo.visibleItemsInfo.size }
@@ -1037,8 +1078,16 @@ internal fun PagedItemsGrid(
                         .layoutProbe("libraries.letterFilter"),
                 )
             }
+            val retryFocus = remember { FocusRequester() }
+            val failed by rememberUpdatedState(pageError != null)
+            val cardAt by rememberUpdatedState(card)
             val itemCardModifier = remember(focus) {
-                { _: Int, item: MediaCardUi -> Modifier.rememberFocus(focus.memory, itemKey(item.id)) }
+                { index: Int, item: MediaCardUi ->
+                    Modifier
+                        // Down from a card with no loaded card under it reaches the failed page's Retry over the grid.
+                        .focusProperties { if (failed && cardAt(index + gridColumns.intValue) == null) down = retryFocus }
+                        .rememberFocus(focus.memory, itemKey(item.id))
+                }
             }
             val gridModifier = remember(filterLetter, letterFocus) {
                 Modifier
@@ -1068,6 +1117,45 @@ internal fun PagedItemsGrid(
                     layerMotion = appearance.tv,
                 )
                 if (total == 0) empty?.invoke()
+                // A later page failed: over the grid's foot, so no card moves; Retry asks for it again.
+                var retryFocused by remember { mutableStateOf(false) }
+                // With the remote on Retry: the first slot missing, whose card takes focus once the page fills.
+                var refocus by remember { mutableStateOf<Int?>(null) }
+                if (pageError != null) {
+                    Surface(
+                        Modifier.align(Alignment.BottomCenter).padding(horizontal = side, vertical = 8.dp)
+                            .focusRequester(retryFocus)
+                            .onFocusChanged { retryFocused = it.hasFocus }
+                            .focusGroup(),
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        val retry = {
+                            refocus = if (retryFocused) (0 until total).firstOrNull { card(it) == null } else null
+                            onRetryPage()
+                        }
+                        MoreFooter(pageError.takeUnless { pageRetrying }, retry, Modifier.padding(horizontal = 16.dp))
+                    }
+                }
+                // Retry pressed with the remote gives way to its spinner: focus waits on the card it came from, then moves
+                // to the first card of the page that filled.
+                val filled = refocus?.let(card)?.id
+                var retried by remember { mutableStateOf(false) }
+                LaunchedEffect(refocus, pageRetrying, filled) {
+                    when {
+                        refocus == null -> retried = false
+                        filled != null -> {
+                            refocus = null
+                            focus.memory.focus(itemKey(filled))
+                        }
+                        pageRetrying -> {
+                            retried = true
+                            focus.memory.lastFocused?.let(focus.memory::focus)
+                        }
+                        // Asked again and failed again: Retry is back, focus stays where the user takes it.
+                        retried -> refocus = null
+                    }
+                }
             }
         }
         if (bar) {
@@ -1204,7 +1292,7 @@ private fun FolderTree(browse: LibraryBrowseStore, store: LibrariesScreenStore, 
  * item's long press or secondary click opens its menu ([onMenu]).
  */
 @Composable
-private fun FolderRow(row: FolderRowUi, playable: Boolean, modifier: Modifier, onClick: () -> Unit, onMenu: () -> Unit, onPlay: (shuffle: Boolean) -> Unit) {
+internal fun FolderRow(row: FolderRowUi, playable: Boolean, modifier: Modifier, onClick: () -> Unit, onMenu: () -> Unit, onPlay: (shuffle: Boolean) -> Unit) {
     val folderMenu = row.folder && playable
     var menuOpen by remember { mutableStateOf(false) }
     val self = remember { FocusRequester() }
@@ -1212,7 +1300,12 @@ private fun FolderRow(row: FolderRowUi, playable: Boolean, modifier: Modifier, o
     Box {
         PlezySurface(
             onClick = onClick,
-            modifier = modifier.fillMaxWidth().focusRequester(self).menuGestures(openMenu).layoutProbe("libraries.folder.${row.title}"),
+            modifier = modifier.fillMaxWidth().focusRequester(self).menuGestures(openMenu).layoutProbe("libraries.folder.${row.title}")
+                .semantics {
+                    if (row.folder || row.expandable) {
+                        if (row.expanded) collapse { onClick(); true } else expand { onClick(); true }
+                    }
+                },
             color = Color.Transparent,
             onLongClick = openMenu.takeIf { folderMenu || !row.folder },
             grows = false,

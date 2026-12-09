@@ -12,7 +12,8 @@ import PlezyKit
 /// `SearchStore.open`, a long press its menu) and people (`SearchPersonRow`) in rank order, under All in groups headed
 /// by their kind (`SearchResultGroup`: Movies, Shows, People…). Before a query, the
 /// prompt; while the first answer comes, a spinner; then no results, or the failure with Retry. Partial and failed
-/// searches show as toasts. On Apple TV the system's keyboard's Search scrolls the first result to the middle and
+/// searches show as toasts. VoiceOver says what each search found as it lands (`landed`), its focus left in the field.
+/// On Apple TV the system's keyboard's Search scrolls the first result to the middle and
 /// focuses it once it shows (`focusFirstResult`). On iPad and the Mac the field is `SearchField`: a keyboard's Escape in it
 /// empties it, empty it goes on to the shell; a keyboard's Down goes to the kind filter or the first result (`fieldDown`).
 struct SearchScreen: View {
@@ -47,6 +48,7 @@ struct SearchScreen: View {
             let state = model.state.state
             content(model, state)
                 .toast(message, id: "search.message") { message = nil }
+                .announcing(Self.landed(state))
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("search.screen")
                 .task { await model.state.observe() }
@@ -294,6 +296,21 @@ struct SearchScreen: View {
             .padding(.horizontal, ListRowLayout.companion.PADDING * dimens.unit)
             .padding(.top, first ? 0 : dimens.sectionSpacing)
             .padding(.bottom, dimens.headingGap)
+    }
+
+    /// What a landed search found, for VoiceOver: how many results, none, or the expired sign-in (a failure's toast
+    /// says it already); nil while a search runs, so the next query's answer is said again, even the same one, and
+    /// before any.
+    private static func landed(_ state: SearchUiState) -> String? {
+        if state.searching { return nil }
+        switch state.phase {
+        case .results:
+            let count = Int32(state.results.count)
+            return T.shared.explore.totalResults(n: count, count: CatalogFormattingKt.formatCount(value: count, locale: T.shared.locale))
+        case .empty: return T.shared.messages.noResultsFound
+        case .failed: return state.sessionExpired
+        default: return nil
+        }
     }
 
     private static func resultKey(_ result: any SearchResultUi) -> String { "search.result.\(result.key)" }

@@ -47,6 +47,7 @@ import com.edde746.plezy.servers.LibraryContentNotifier
 import com.edde746.plezy.servers.LibraryEventService
 import com.edde746.plezy.servers.LocalPlaybackHistory
 import com.edde746.plezy.servers.MultiServerManager
+import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.MultiServerStore
 import com.edde746.plezy.servers.NetworkStateConnectivitySource
 import com.edde746.plezy.servers.OfflineModeStore
@@ -78,6 +79,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 
 /**
@@ -119,8 +121,9 @@ class AppServers internal constructor(
     private val specialsOrdering = data.deviceSettings.observe(AppSettings.specialsOrdering).current(AppSettings.specialsOrdering.default)
     private val autoRemoveWatchedDownloads = data.deviceSettings.observe(AppSettings.autoRemoveWatchedDownloads).current(AppSettings.autoRemoveWatchedDownloads.default)
 
-    // Hardware decoders are read once, at the first negotiation; the user's refusals live.
-    private val videoCapabilities by lazy { platform.videoCapabilities() }
+    // Hardware decoders and the screen are read once, here on the main thread (the platform's contract): the
+    // negotiations that use them run on request threads. The user's refusals live.
+    private val videoCapabilities = platform.videoCapabilities()
 
     /** The stored connections. The app's only instance: two would interleave their token writes. */
     val connections = ConnectionStore(data, graph.secrets)
@@ -171,6 +174,9 @@ class AppServers internal constructor(
     /** Items deleted on a server or in the app, to drop in place. */
     val deletions = DeletionNotifier()
 
+    /** The removals the user makes, as they go: screens take the item out at once and back when refused. */
+    val removals = RemovalNotifier()
+
     /** Playlists or collections changed in the app (one created, added to, deleted): their lists load again. */
     val libraryRefresh = LibraryRefreshNotifier()
 
@@ -205,8 +211,8 @@ class AppServers internal constructor(
     val cachedPlaybackMetadata: CachedPlaybackMetadata
 
     init {
-        val plexCache = PlexApiCache(data.apiCache, graph.clock)
-        val jellyfinCache = JellyfinApiCache(data.apiCache, jellyfinCacheResolver)
+        val plexCache = PlexApiCache(data.apiCache, graph.clock, ownRequests())
+        val jellyfinCache = JellyfinApiCache(data.apiCache, jellyfinCacheResolver, ownRequests())
         caches = mapOf(BackendKind.PLEX to plexCache, BackendKind.JELLYFIN to jellyfinCache, BackendKind.EMBY to jellyfinCache)
         cachedPlaybackMetadata = CachedPlaybackMetadata(data.apiCache, jellyfinCacheResolver)
         val plex = plexConnector(plexCache, plexEnvironment)
@@ -358,6 +364,9 @@ class AppServers internal constructor(
         }
     }
 
+    /** Where one client, or one cache, runs its calls: off the main thread, on one thread at a time. */
+    private fun ownRequests(): CoroutineContext = graph.requestDispatcher.limitedParallelism(1)
+
     private fun plexConnector(cache: PlexApiCache, environment: PlexClientEnvironment) = PlexPlatformConnector(
         httpClient = graph.http,
         cache = cache,
@@ -370,6 +379,8 @@ class AppServers internal constructor(
         model = device.plexModel,
         languageCode = { plexLanguageCode(InterfaceLocale.tag.value) },
         refreshServers = { accountId -> profiles.refreshPlexServers(accountId) },
+        requests = ::ownRequests,
+        mapping = graph.requestDispatcher,
     )
 
     private fun jellyfinConnector(cache: BackendCache) = JellyfinConnector(
@@ -381,6 +392,8 @@ class AppServers internal constructor(
         codecs = { videoCodecSupport(videoCapabilities, refusedVideoCodecs.value) },
         specialsOrdering = { specialsOrdering.value },
         favorites = data.liveTvFavorites,
+        requests = ::ownRequests,
+        mapping = graph.requestDispatcher,
     )
 
     /**
@@ -390,7 +403,8 @@ class AppServers internal constructor(
      * endpoint answers.
      */
     internal suspend fun handedOverPlexClient(server: PlexServer, clientIdentifier: String, profileScope: PlexProfileScopeId): PlexServerClient {
-        val connector = plexConnector(PlexApiCache(HandedOverApiCache(graph.clock), graph.clock), plexEnvironment.copy(onWatchedThresholdChanged = { _, _ -> }))
+        val cache = PlexApiCache(HandedOverApiCache(graph.clock), graph.clock, ownRequests())
+        val connector = plexConnector(cache, plexEnvironment.copy(onWatchedThresholdChanged = { _, _ -> }))
         val first = connector.raceEndpoints(server, null, clientIdentifier).firstOrNull()
             ?: throw IllegalStateException("No working connection found for ${server.name}")
         return connector.createClient(server, first, server.prioritizedEndpointUrls(first.url), clientIdentifier, profileScope, HandedOverEvents)
@@ -400,12 +414,14 @@ class AppServers internal constructor(
     internal suspend fun handedOverMediaBrowserClient(connection: JellyfinConnection): MediaBackend {
         val cache = HandedOverApiCache(graph.clock)
         val resolver = JellyfinCacheResolver(cache, connections = { listOf(connection) }, bindings = { emptyList() })
-        return jellyfinConnector(JellyfinApiCache(cache, resolver)).createClient(connection, HandedOverEvents)
+        return jellyfinConnector(JellyfinApiCache(cache, resolver, ownRequests())).createClient(connection, HandedOverEvents)
     }
 
     /** A handed-over client's reports go nowhere: no failover to follow, no connection to store. */
     private object HandedOverEvents : PlexClientEvents, MediaBrowserClientEvents {
         override fun onAllEndpointsExhausted() = Unit
+
+        override fun onRequestRefused() = Unit
 
         override suspend fun onEndpointChanged(newUrl: String) = Unit
 

@@ -46,12 +46,12 @@ internal class JellyfinLiveTvPlaybackSession(
         if (offsetSeconds == null && subtitleTrack == null) resolution.url else null
 
     /** Heartbeats are best effort and learn nothing: always null. */
-    override suspend fun reportTimeline(state: LiveTimelineState, positionMs: Long, durationMs: Long): LiveTimelineUpdate? {
+    override suspend fun reportTimeline(state: LiveTimelineState, positionMs: Long, durationMs: Long): LiveTimelineUpdate? = support.core.onRequests {
         tracker.report(channelKey, state, positionMs.milliseconds, durationMs.milliseconds)
-        return null
+        null
     }
 
-    override suspend fun discard() = support.release(resolution)
+    override suspend fun discard() = support.core.onRequests { support.release(resolution) }
 
     /**
      * A transcode returns itself: reopening its HLS URL makes the server rebuild the job for the same play session. A
@@ -61,16 +61,18 @@ internal class JellyfinLiveTvPlaybackSession(
      */
     override suspend fun recover(directStream: Boolean, directStreamAudio: Boolean): LiveTvPlaybackSession? {
         if (resolution.playMethod == JellyfinLiveTvSupport.TRANSCODE || directStream) return this
-        val replacement = try {
-            support.resolveStream(channelKey, quality, forceTranscode = true)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, e) { "Live TV transcode renegotiation failed" }
-            null
-        } ?: return null
-        resolution.liveStreamId?.let(support::closeLiveStreamLater)
-        return JellyfinLiveTvPlaybackSession(support, playback, channelKey, quality, replacement)
+        return support.onRequestsReleasingUntaken {
+            val replacement = try {
+                support.resolveStream(channelKey, quality, forceTranscode = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, e) { "Live TV transcode renegotiation failed" }
+                null
+            } ?: return@onRequestsReleasingUntaken null
+            resolution.liveStreamId?.let(support::closeLiveStreamLater)
+            JellyfinLiveTvPlaybackSession(support, playback, channelKey, quality, replacement)
+        }
     }
 
     private companion object {

@@ -5,10 +5,12 @@ import com.edde746.plezy.settings.Hotkey
 import com.edde746.plezy.settings.HotkeyModifier
 import com.edde746.plezy.settings.Hotkeys
 import com.edde746.plezy.settings.ThemeMode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 
 // The UI states and intents of the settings screens that aren't row pages. Each store: main thread, `release()` ends it.
 
@@ -84,7 +86,10 @@ interface MpvConfigStore {
     fun addLine()
     fun removeLine(index: Int)
 
-    /** Persists what is pending; false when the write failed (leaving stays). */
+    /**
+     * Persists what is pending; false when the write failed (leaving stays). Runs on the main thread whichever thread
+     * calls.
+     */
     suspend fun flush(): Boolean
     fun savePreset(name: String)
     fun loadPreset(name: String)
@@ -158,10 +163,13 @@ class ShortcutRecorder internal constructor(
         mutableState.value = stateOf(edited = true, saving = false, failed = false)
     }
 
-    /** Stores the edit; null when there is nothing to save or a save is running. */
-    suspend fun save(): ShortcutResult? {
+    /**
+     * Stores the edit; null when there is nothing to save or a save is running. Runs on the main thread whichever thread
+     * calls.
+     */
+    suspend fun save(): ShortcutResult? = withContext(Dispatchers.Main.immediate) {
         val before = mutableState.value
-        if (!before.canSave) return null
+        if (!before.canSave) return@withContext null
         val hotkey = pending
         mutableState.value = before.copy(saving = true, failed = false)
         val result = try {
@@ -170,7 +178,7 @@ class ShortcutRecorder internal constructor(
             mutableState.value = mutableState.value.copy(saving = false)
         }
         if (result == ShortcutResult.FAILED) mutableState.value = mutableState.value.copy(failed = true)
-        return result
+        result
     }
 
     private fun stateOf(edited: Boolean, saving: Boolean, failed: Boolean) =

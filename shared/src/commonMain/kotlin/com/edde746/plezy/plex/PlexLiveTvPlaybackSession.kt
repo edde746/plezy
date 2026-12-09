@@ -61,11 +61,11 @@ internal class PlexLiveTvPlaybackSession private constructor(
     override val subtitleTracks: List<MediaSubtitleTrack> get() = tune.subtitleTracks
     override val canTimeShift: Boolean get() = captureBuffer != null
 
-    override suspend fun streamUrlAt(offsetSeconds: Long?, subtitleTrack: MediaSubtitleTrack?): String? {
-        if (offsetSeconds != null && !canTimeShift) return null
-        if (subtitleTrack != null && !confirmBurnSelection(subtitleTrack)) return null
-        val path = client.liveStreamPath(liveStreamParams(offsetSeconds, burnSubtitle = subtitleTrack != null)) ?: return null
-        return client.absoluteUrl(path)
+    override suspend fun streamUrlAt(offsetSeconds: Long?, subtitleTrack: MediaSubtitleTrack?): String? = client.onRequests {
+        if (offsetSeconds != null && !canTimeShift) return@onRequests null
+        if (subtitleTrack != null && !confirmBurnSelection(subtitleTrack)) return@onRequests null
+        val path = client.liveStreamPath(liveStreamParams(offsetSeconds, burnSubtitle = subtitleTrack != null)) ?: return@onRequests null
+        client.absoluteUrl(path)
     }
 
     /**
@@ -122,7 +122,7 @@ internal class PlexLiveTvPlaybackSession private constructor(
             put("directStream", if (directStream) "1" else "0")
             put("subtitleSize", "100")
             put("audioBoost", "100")
-            put("location", "lan")
+            put("location", client.transcodeLocation)
             put("addDebugOverlay", "0")
             put("autoAdjustQuality", "0")
             quality.videoResolution?.let { put("videoResolution", it) }
@@ -150,7 +150,7 @@ internal class PlexLiveTvPlaybackSession private constructor(
     }
 
     /** Plex rejects a timeline whose time passes its duration (short synthetic programs), so the duration grows to it. */
-    override suspend fun reportTimeline(state: LiveTimelineState, positionMs: Long, durationMs: Long): LiveTimelineUpdate? =
+    override suspend fun reportTimeline(state: LiveTimelineState, positionMs: Long, durationMs: Long): LiveTimelineUpdate? = client.onRequests {
         client.updateLiveTimeline(
             ratingKey = program.id ?: channelKey,
             sessionPath = tune.sessionPath,
@@ -159,6 +159,7 @@ internal class PlexLiveTvPlaybackSession private constructor(
             timeMs = positionMs,
             durationMs = maxOf(durationMs, positionMs),
         )
+    }
 
     /** A stopped timeline releases the tuner instead of leaving it to the server's idle expiry. */
     override suspend fun discard() {
@@ -178,7 +179,8 @@ internal class PlexLiveTvPlaybackSession private constructor(
     companion object {
         /**
          * Tunes [channelKey] on [dvrKey]. The caller waits [MediaServerTimeouts.TUNE]; the tune runs on in [scope], and
-         * one that answers later is discarded rather than left holding a tuner. Null when the tune fails or is late.
+         * one that answers later, or whose session its cancelled caller never takes, is discarded rather than left
+         * holding a tuner. Null when the tune fails or is late.
          */
         suspend fun start(
             client: PlexClient,
@@ -188,7 +190,7 @@ internal class PlexLiveTvPlaybackSession private constructor(
             quality: TranscodeQualityPreset,
             directStream: Boolean,
             directStreamAudio: Boolean,
-        ): PlexLiveTvPlaybackSession? {
+        ): PlexLiveTvPlaybackSession? = client.onRequestsReleasingUntaken(release = { it?.discard() }) {
             fun session(tune: PlexTune?) =
                 tune?.let { PlexLiveTvPlaybackSession(client, scope, dvrKey, channelKey, it, quality, directStream, directStreamAudio) }
             val tune = try {
@@ -197,12 +199,12 @@ internal class PlexLiveTvPlaybackSession private constructor(
                     operation = "Plex tune",
                     scope = scope,
                     releaseLate = { late -> session(late)?.discard() },
-                ) { client.tuneChannel(dvrKey, channelKey) }
+                ) { client.onRequests { client.tuneChannel(dvrKey, channelKey) } }
             } catch (e: OperationTimeoutException) {
                 Log.w(TAG, e) { "Tune channel: no answer in time" }
-                return null
+                return@onRequestsReleasingUntaken null
             }
-            return session(tune)
+            session(tune)
         }
     }
 }

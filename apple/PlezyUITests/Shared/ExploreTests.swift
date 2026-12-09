@@ -66,7 +66,7 @@ final class ExploreTests: PlezyUITestCase {
         Thread.sleep(forTimeInterval: 2)
         shot("detail available")
         #if os(iOS)
-        // The bar shows no title and keeps its height while the page scrolls past its own.
+        // The bar keeps its height while the page scrolls past its own title, and names the page once that is under it.
         let hero = element("catalogDetail.title").exists ? element("catalogDetail.title") : element("catalogDetail.logo")
         let barHeight = requireSteadyScroll("Maestro Movie", hero: hero, anchor: element("catalogDetail.stats"), "the detail")
         shot("detail past title")
@@ -75,7 +75,7 @@ final class ExploreTests: PlezyUITestCase {
         // Lets the swipes' momentum settle before the screenshot and the bar's check: nothing signals their end.
         Thread.sleep(forTimeInterval: 2)
         shot("detail scrolled")
-        requireSteadyBar("Maestro Movie", height: barHeight, "the detail scrolled")
+        requireSteadyBar("Maestro Movie", hero: hero, height: barHeight, "the detail scrolled")
         #endif
         #if os(tvOS)
         XCTAssertTrue(element("catalogDetail.request").exists || element("catalogDetail.watchlist").exists, "the detail's actions")
@@ -266,9 +266,9 @@ final class ExploreTests: PlezyUITestCase {
     }
 
     #if os(iOS)
-    /// A Seerr title's cast member opens their person page under their name; once the page scrolls under the navigation
-    /// bar, the detail page's bar naming the person comes behind Back, so Back never sits bare over the portrait.
-    func testCastOpensThePersonPageWithItsTitleBar() throws {
+    /// A Seerr title's cast member opens their person page under their name; once the header has scrolled under the
+    /// navigation bar, the bar names the person (where the bar shows its title: not beside iOS 27.1's vertical bar).
+    func testCastOpensThePersonPageWithItsNameInTheBarOnceScrolled() throws {
         launchDev(arguments: ["--dev-open", "explore", "--dev-seerr", "maestro@plezy.test:maestro@\(seerrUrl)"])
         require("explore.screen", timeout: 60, "Explore")
         require("hub.explore:seerr:popularMovies", timeout: 30, "the Popular Movies shelf")
@@ -284,15 +284,16 @@ final class ExploreTests: PlezyUITestCase {
         let name = require("seerrPerson.name", timeout: 20, "the person's name")
         let header = require("seerrPerson.header", "the person's header")
         let rest = header.frame.minY
-        if element("detail.titleBar").exists { fail("the bar shows over the page at rest") }
-        app.swipeUp()
+        let barTitle = app.navigationBars.staticTexts[name.label]
+        if barTitle.exists { fail("the bar names the person while the header shows") }
+        for _ in 0..<3 where header.frame.maxY > 0 { app.swipeUp() }
         _ = waitUntil(2) { header.frame.minY < rest - 1 }
+        // Beside iOS 27.1's vertical bar Back sits in its column and the system shows no bar title.
+        let back = require("BackButton", "Back")
+        if inColumn(back) { return }
         // A page shorter than the screen (an iPad's) doesn't scroll, and nothing goes under Back.
-        guard header.frame.minY < rest - 1 else { return }
-        let bar = require("detail.titleBar", timeout: 5, "the bar behind Back once the page has scrolled")
-        XCTAssertEqual(bar.label, name.label, "the bar names the person")
-        let back = app.navigationBars.buttons.firstMatch
-        if back.exists, bar.frame.maxY < back.frame.maxY { fail("the bar (to \(bar.frame.maxY)) ends above Back (to \(back.frame.maxY))") }
+        guard header.frame.maxY < app.navigationBars.firstMatch.frame.maxY else { return }
+        if !barTitle.exists(within: 5) { fail("the bar doesn't name the person once the header has scrolled under it") }
         // Lets the scroll and the bar's fade settle before the screenshot.
         Thread.sleep(forTimeInterval: 1)
         shot("person page scrolled")

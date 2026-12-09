@@ -15,6 +15,7 @@ import com.edde746.plezy.crash.crashReports
 import com.edde746.plezy.data.DatabaseFactory
 import com.edde746.plezy.desktop.Bootstrap
 import com.edde746.plezy.desktop.Cli
+import com.edde746.plezy.desktop.TestApp
 import com.edde746.plezy.desktop.TestLaunch
 import com.edde746.plezy.desktop.TestSession
 import com.edde746.plezy.desktop.runApp
@@ -266,8 +267,11 @@ internal class DevSession(private val launch: DevLaunch, private val dataDir: Pa
         return boot
     }
 
-    override fun app(boot: AppBootstrap, platform: PlezyPlatform, failed: (String) -> Unit): AppSession =
-        boot.graph.devAppSession(launch, platform, failed)
+    /** The session's app, shown once its users are signed in ([com.edde746.plezy.app.DevApp.signedIn]). */
+    override fun app(boot: AppBootstrap, platform: PlezyPlatform, failed: (String) -> Unit): TestApp {
+        val dev = boot.graph.devAppSession(launch, platform, failed)
+        return TestApp(dev.app, dev::signedIn)
+    }
 
     /** `--dev-discord`'s; none without it, whatever the build's, so no test run shows on a real Discord unasked. */
     override val discordApplicationId: String? = launch.discord

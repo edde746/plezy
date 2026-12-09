@@ -17,7 +17,7 @@ class JellyfinPlaylistsTest {
     private fun playlists(server: JellyfinTestServer, dialect: MediaBrowserDialect = MediaBrowserDialect.JELLYFIN): JellyfinPlaylists {
         val core = server.core(dialect)
         return JellyfinPlaylists(core) { id ->
-            val response = core.get("/Users/user-1/Items/$id")
+            val response = core.get("/Items/$id")
             response.obj?.let(core::mapItem)
         }
     }
@@ -185,7 +185,7 @@ class JellyfinPlaylistsTest {
         val valid = JellyfinTestServer { req ->
             when (req.path) {
                 "/Playlists" -> FakeResponse(body = """{"Id":"playlist-1"}""")
-                "/Users/user-1/Items/playlist-1" -> FakeResponse(body = """{"Id":"playlist-1","Name":"Playlist","Type":"Playlist","MediaType":"Audio"}""")
+                "/Items/playlist-1" -> FakeResponse(body = """{"Id":"playlist-1","Name":"Playlist","Type":"Playlist","MediaType":"Audio"}""")
                 "/Playlists/playlist-1/Items" -> FakeResponse(body = """{"Items":[{"Id":"t1","Type":"Audio","MediaType":"Audio"}],"TotalRecordCount":2}""")
                 else -> FakeResponse(404, "{}")
             }
@@ -218,7 +218,7 @@ class JellyfinPlaylistsTest {
                 val path = req.path
                 when {
                     // The playlist itself carries no type, as on Emby.
-                    path.startsWith("/Users/user-1/Items/") -> FakeResponse(body = """{"Id":"${path.substringAfterLast('/')}","Type":"Playlist"}""")
+                    path.startsWith("/Items/") -> FakeResponse(body = """{"Id":"${path.substringAfterLast('/')}","Type":"Playlist"}""")
                     path.startsWith("/Playlists/") -> {
                         val first = entries[path.removePrefix("/Playlists/").removeSuffix("/Items")]
                         FakeResponse(body = """{"Items":[${first.orEmpty()}],"TotalRecordCount":${if (first == null) 0 else 4}}""")

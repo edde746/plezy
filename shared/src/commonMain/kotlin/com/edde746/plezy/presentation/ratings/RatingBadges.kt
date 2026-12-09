@@ -1,5 +1,6 @@
 package com.edde746.plezy.presentation.ratings
 
+import com.edde746.plezy.format.compactPluralCount
 import com.edde746.plezy.model.MediaRatingSource
 import com.edde746.plezy.strings.T
 import kotlin.math.abs
@@ -100,7 +101,7 @@ fun inlineRatingBadge(rating: MediaRatingSource): InlineRatingBadge = InlineRati
  * The whole strip as one announcement, each score read as `<source> <value>` (the value alone where the source is
  * unnamed), so a reader can tell which score is whose.
  */
-fun ratingsSemanticLabel(ratings: List<MediaRatingSource>): String = ratings.joinToString(", ") { rating ->
+fun ratingsSemanticLabel(ratings: List<MediaRatingSource>): String = ratings.joinToString(T.detail.listSeparator) { rating ->
     val label = ratingSourceLabel(rating.source)
     if (label != null) "$label ${mediaRatingLabel(rating)}" else mediaRatingLabel(rating)
 }
@@ -117,7 +118,7 @@ fun ratingChips(ratings: List<MediaRatingSource>): List<RatingChip> = ratings.ma
     val badge = ratingBadgeInfo(rating.source, rating.value)
     if (source == null && badge == null) return@mapNotNull null
     val value = badge?.value ?: "$source ${fixed(rating.value, 1)}"
-    val label = rating.votes?.let { "$value (${T.explore.stats.votes(formatCompactCount(it.toLong()))})" } ?: value
+    val label = rating.votes?.let { "$value (${T.explore.stats.votes(compactPluralCount(it.toLong()), formatCompactCount(it.toLong()))})" } ?: value
     RatingChip(badge?.icon, source, label)
 }
 

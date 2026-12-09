@@ -13,6 +13,8 @@ import com.edde746.plezy.music.MusicSourceResolver
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.profiles.Profile
 import com.edde746.plezy.profiles.ProfileSwitchResult
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -21,12 +23,25 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
 
 /**
+ * A development session's [app] ([devAppSession]), whose screens the platform shows once [signedIn] returns.
+ */
+class DevApp internal constructor(val app: AppSession, private val signIn: Deferred<Unit>) {
+    /**
+     * Returns once the launch's users are signed in and their profile is active (at once for a launch that signs into
+     * nothing), or their sign-in failed: from then on the screens open as a product start of a signed-in user's do, on
+     * the stored session, the profile's bind going on under them.
+     */
+    suspend fun signedIn() = signIn.await()
+}
+
+/**
  * The app of the development session [launch] asks for, on this graph (a local one, [AppBootstrap.local], whose
  * settings [applyDevSettings] stored first, the interface language among them): started on its [DevLaunch.open]
- * destination, every theme unlocked, signing into its [DevLaunch.servers] once it runs ([signInDevServers]), then
- * downloading its [DevLaunch.downloads] ([queueDevDownloads]), entered at [DevLaunch.entry], its trackers at
- * [DevLaunch.trackers]' fake server ([AppGraph.installDevTrackers]), connected there with [DevLaunch.trackersConnected]
- * ([connectDevTrackers]). The profile signs in to [DevLaunch.seerr]'s Seerr instance once the servers are bound, and
+ * destination, every theme unlocked, signed into its [DevLaunch.servers] ([signInDevServers]) before its screens show
+ * ([DevApp.signedIn]), then downloading its [DevLaunch.downloads] ([queueDevDownloads]), entered at
+ * [DevLaunch.entry] once signed in, its trackers at [DevLaunch.trackers]' fake server ([AppGraph.installDevTrackers]),
+ * connected there with [DevLaunch.trackersConnected] ([connectDevTrackers]).
+ * The profile signs in to [DevLaunch.seerr]'s Seerr instance once the servers are bound, and
  * joins [DevLaunch.watchRoom] on the Watch Together screen. The playlist screen of its [DevLaunch.playlist] and the
  * detail screen of its [DevLaunch.openItem] open once the servers are bound. The player opens over it on its
  * [DevLaunch.url] or, once the servers are bound, on its [DevLaunch.play], and the metadata editor on its
@@ -38,7 +53,7 @@ import kotlin.time.Duration.Companion.seconds
  * status, Android finishes). It never reaches the graph's failure boundary, which ends a development session's process
  * as a crash, and Xcode reports a crash of the app against every UI test of the app running on that Mac.
  */
-fun AppGraph.devAppSession(launch: DevLaunch, platform: AppPlatform, failed: (String) -> Unit): AppSession {
+fun AppGraph.devAppSession(launch: DevLaunch, platform: AppPlatform, failed: (String) -> Unit): DevApp {
     launch.trackers?.let { installDevTrackers(it) }
     // Each dev music track is its URL: the music session plays it as it is.
     val musicSources = if (launch.musicUrls.isEmpty()) null else MusicSourceResolver { track, _ -> MusicSource(track.id) }
@@ -55,6 +70,9 @@ fun AppGraph.devAppSession(launch: DevLaunch, platform: AppPlatform, failed: (St
         musicSources = musicSources,
         supporterPlatform = launch.supporter?.let(platform.supporter::withMode) ?: platform.supporter,
         serverTaskServers = if (launch.serverTasks) DevServerTasks() else null,
+        liveTvServerStandIns = launch.failLiveTv?.let { DevLiveTvFailures(it)::wrap } ?: { it },
+        detailClientStandIn = launch.failDetail?.let { DevDetailFailures(it)::wrap } ?: { it },
+        libraryClient = launch.failLibrary?.let { DevLibraryFailures(it)::wrap } ?: { it },
     )
     if (castDemo?.receiver == true) demo?.startReceiver(app, scope)
     launch.url?.let { app.play(PlayRequest.Url(it)) }
@@ -81,13 +99,20 @@ fun AppGraph.devAppSession(launch: DevLaunch, platform: AppPlatform, failed: (St
             failed(e.message ?: e.toString())
         }
     }
+    // Completed once the users are signed in, or their sign-in failed.
+    val signedIn = CompletableDeferred<Unit>()
     if (signsIn) {
         launchStep {
-            val sessions = app.signInDevServers(launch.servers, launch.entry)
-            // A first run's sign-in made its profile active: the screens it opens below wait for that switch's restart.
-            app.profiles.active.value?.let { app.awaitScreensFor(it.id) }
+            val sessions = try {
+                app.signInDevServers(launch.servers, launch.entry) { signedIn.complete(Unit) }
+            } finally {
+                signedIn.complete(Unit)
+            }
             if (launch.revokeToken) app.revokeDevToken(sessions.first())
             if (launch.downloads.isNotEmpty()) app.queueDevDownloads(sessions.first(), launch.downloads)
+            if (launch.unsyncedWatch > 0 || launch.failingSyncRule) {
+                app.seedDevSyncFailures(sessions.first(), data.offlineWatch, launch.unsyncedWatch, launch.failingSyncRule)
+            }
             launch.openMusic?.let { app.openDevMusic(it, sessions.first()) }
             launch.openItem?.let { app.openDevItem(it, sessions.first()) }
             launch.openShowSchedule?.let { app.openDevShowSchedule(it, sessions.first()) }
@@ -111,6 +136,8 @@ fun AppGraph.devAppSession(launch: DevLaunch, platform: AppPlatform, failed: (St
                 app.navigator.navigate(Route.MetadataEdit(item.serverId, item.itemId))
             }
         }
+    } else {
+        signedIn.complete(Unit)
     }
     if (demoSender && play == null) {
         launchStep {
@@ -121,8 +148,13 @@ fun AppGraph.devAppSession(launch: DevLaunch, platform: AppPlatform, failed: (St
     if (launch.trackersConnected) launchStep { app.connectDevTrackers() }
     // With servers to sign into, once they are (above).
     if (watchRoom != null && !signsIn) launchStep { app.joinDevWatchRoom(watchRoom) }
-    if (launch.entry == DevEntry.BOOT) scope.launch { app.onboarding.enter(app.profiles.bootRoute(), recoveryRequired = false) }
-    return app
+    if (launch.entry == DevEntry.BOOT) {
+        scope.launch {
+            signedIn.await()
+            app.onboarding.enter(app.profiles.bootRoute(), recoveryRequired = false)
+        }
+    }
+    return DevApp(app, signedIn)
 }
 
 /**

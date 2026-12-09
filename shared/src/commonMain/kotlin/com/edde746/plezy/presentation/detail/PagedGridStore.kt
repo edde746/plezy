@@ -6,6 +6,7 @@ import com.edde746.plezy.backend.PlaybackFailureReason
 import com.edde746.plezy.downloads.DownloadFeedback
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.format.DateLength
+import com.edde746.plezy.format.formatCount
 import com.edde746.plezy.format.formatDate
 import com.edde746.plezy.image.Artwork
 import com.edde746.plezy.image.ImageKind
@@ -23,15 +24,20 @@ import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.search.itemRoute
 import com.edde746.plezy.servers.childScope
+import com.edde746.plezy.servers.RemovalEvent
+import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** A grid of a server's items loaded in pages: a person's titles, a collection's items. */
 data class PagedGridUi(
@@ -126,7 +132,7 @@ class PersonStore(
             characterName = route.characterName?.takeIf { it.isNotBlank() },
             facts = personFacts(details, today()),
             biography = details.biography?.takeIf { it.isNotBlank() },
-            titleCount = if (pages.load == SectionLoad.CONTENT || pages.load == SectionLoad.EMPTY) T.discover.titleCount(pages.total) else null,
+            titleCount = if (pages.load == SectionLoad.CONTENT || pages.load == SectionLoad.EMPTY) T.discover.titleCount(pages.total, formatCount(pages.total, T.locale)) else null,
             grid = PagedGridUi(pages.load, pages.error, pages.items.map { it.toCardUi(client, options) }, pages.total, pages.moreError),
             settled = detailsSettled && pages.settled,
         )
@@ -217,6 +223,8 @@ class CollectionStore(
     parentScope: CoroutineScope,
     /** The downloads, for [Route.CollectionDetail.offline]; null on a device without them. */
     private val offline: OfflineCollectionSource? = null,
+    /** The removals the user makes: an item being removed from this collection, or deleted, leaves the grid at once. */
+    removals: Flow<RemovalEvent> = emptyFlow(),
 ) {
     private val offlineSource = offline?.takeIf { route.offline }
     private var confirmingDelete = false
@@ -225,6 +233,9 @@ class CollectionStore(
     private val scope = parentScope.childScope()
     private var collection: MediaItem? = null
     private var launching: PlayQueueLaunch? = null
+
+    /** The removals under way whose items left the grid ([onRemoval]). */
+    private val removing = mutableSetOf<RemovalEvent>()
 
     private val pages = AppendPager({ start ->
         offlineSource?.let { source ->
@@ -250,8 +261,26 @@ class CollectionStore(
             }
             render()
             reload()
-            (offlineSource?.changes ?: collectionsChanged).collect { reload() }
+            (offlineSource?.changes ?: collectionsChanged).collect { reload(inPlace = true) }
         }
+        scope.launch { removals.collect(::onRemoval) }
+    }
+
+    /** A removal under way takes its item out at once, as its success will; a refused one has the grid loaded again. */
+    private fun onRemoval(event: RemovalEvent) {
+        if (offlineSource != null || event.serverId != route.serverId) return
+        if (event.refused) {
+            if (removing.remove(event.copy(refused = false))) reload(inPlace = true)
+            return
+        }
+        if (event.from != RemovedFrom.Server && event.from != RemovedFrom.Collection(route.collectionId)) return
+        val kept = pages.items.filterNot { it.id == event.itemId }
+        if (kept.size == pages.items.size) return
+        removing += event
+        pages.total -= pages.items.size - kept.size
+        pages.items = kept
+        if (kept.isEmpty()) pages.load = SectionLoad.EMPTY
+        render()
     }
 
     /** A skeleton at [index] shows: its page loads, unless the last one failed (Retry asks again). */
@@ -270,9 +299,9 @@ class CollectionStore(
         render()
     }
 
-    /** Loads the items from their first page (again: the list changed). */
-    private fun reload() {
-        scope.launch { pages.loadFirst() }
+    /** Loads the first page again; [inPlace] (the list changed under the grid): what shows stays until it lands. */
+    private fun reload(inPlace: Boolean = false) {
+        scope.launch { pages.loadFirst(inPlace) }
     }
 
     fun routeFor(cardId: String): Route? = pages.items.firstOrNull { it.globalKey == cardId }?.let { item ->
@@ -290,7 +319,8 @@ class CollectionStore(
         val folder = collection ?: return
         val watched = !allWatched()
         scope.launch {
-            val feedback = source.setWatched(folder, watched)
+            // The mark goes ahead when the screen is left meanwhile.
+            val feedback = withContext(NonCancellable) { source.setWatched(folder, watched) }
             reload()
             show(feedback.message)
         }
@@ -374,7 +404,7 @@ class CollectionStore(
             null
         }
         val meta = listOfNotNull(
-            count?.let { if (it == 1) T.playlists.oneItem else T.playlists.itemCount(it.toString()) },
+            count?.let(T.playlists::itemCount),
             span,
             c?.contentRating?.let(::formatContentRating)?.takeIf { it.isNotEmpty() },
         ).takeIf { it.isNotEmpty() }?.joinToString("  ·  ")

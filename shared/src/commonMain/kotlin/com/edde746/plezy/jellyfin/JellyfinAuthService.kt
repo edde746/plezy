@@ -6,6 +6,7 @@ import com.edde746.plezy.backend.MediaServerTimeouts
 import com.edde746.plezy.backend.net.MediaServerHttpClient
 import com.edde746.plezy.backend.net.MediaServerResponse
 import com.edde746.plezy.backend.net.throwIfHttpError
+import com.edde746.plezy.log.Log
 import com.edde746.plezy.log.LogRedaction
 import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.strings.T
@@ -27,6 +28,11 @@ import kotlinx.serialization.json.put
 
 /** `POST /QuickConnect/Initiate`: [code] is shown to the user to approve; [secret] is the polling/exchange handle. */
 data class JellyfinQuickConnectInitiation(val code: String, val secret: String)
+
+/** Consecutive Quick Connect polls the server must fail to answer before polling gives up as unreachable. */
+private const val QUICK_CONNECT_UNREACHABLE_POLLS = 3
+
+private const val TAG = "JellyfinAuth"
 
 /**
  * Sign-in for a new Jellyfin/Emby connection: probe the URL, then exchange a password or an approved Quick Connect
@@ -98,13 +104,16 @@ class JellyfinAuthService(
         }
     }
 
-    /** Starts a Quick Connect session. Current Jellyfin takes GET; older builds only POST, answering GET with 405. */
+    /**
+     * Starts a Quick Connect session. Jellyfin takes POST (10.11 still answers GET too, later builds only POST); a build
+     * that answers POST with 405 is asked with GET.
+     */
     suspend fun initiateQuickConnect(baseUrl: String): JellyfinQuickConnectInitiation {
         requireQuickConnect()
         val authorization = authorization()
         val normalized = JellyfinEndpointDiscovery.normalizeBaseUrl(baseUrl)
-        var response = send(HttpMethod.Get, normalized, "/QuickConnect/Initiate", authorization)
-        if (response.statusCode == 405) response = send(HttpMethod.Post, normalized, "/QuickConnect/Initiate", authorization)
+        var response = send(HttpMethod.Post, normalized, "/QuickConnect/Initiate", authorization)
+        if (response.statusCode == 405) response = send(HttpMethod.Get, normalized, "/QuickConnect/Initiate", authorization)
         if (response.statusCode == 401 || response.statusCode == 403) {
             throw MediaServerAuthException("Quick Connect rejected by server", response.statusCode, T.addServer.quickConnectRejected)
         }
@@ -152,6 +161,21 @@ class JellyfinAuthService(
         return buildConnection(info, normalized, baseUrls, auth)
     }
 
+    /**
+     * `POST /Sessions/Logout` with [connection]'s token, as its device: the server revokes the token and ends the
+     * session. Best effort, for a connection being removed: a failure is only logged.
+     */
+    suspend fun logout(connection: JellyfinConnection) {
+        try {
+            val device = identity.copy(deviceId = connection.deviceId.ifEmpty { identity.deviceId })
+            throwIfHttpError(send(HttpMethod.Post, connection.baseUrl, "/Sessions/Logout", device.authorization(connection.accessToken)))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.d(TAG, e) { "logout failed (best effort)" }
+        }
+    }
+
     private suspend fun pollApproval(
         baseUrl: String,
         secret: String,
@@ -161,14 +185,17 @@ class JellyfinAuthService(
     ): Boolean {
         val deadline = timeSource.markNow() + timeout
         var backoff = 1.seconds
+        var unreachable = 0
         while (deadline.hasNotPassedNow()) {
             if (shouldCancel()) return false
             val status = try {
                 val response = send(HttpMethod.Get, baseUrl, "/QuickConnect/Connect", authorization, query = mapOf("secret" to secret))
+                unreachable = 0
                 if (response.statusCode in 200..299 && (response.data as? JsonObject)?.bool("Authenticated") == true) return true
                 response.statusCode
             } catch (e: MediaServerHttpException) {
-                // A network blip: the backoff retries and the deadline bounds a durably broken server.
+                // A network blip is retried; a server unreachable several polls in a row fails instead of waiting out the code.
+                if (e.isTransient && ++unreachable >= QUICK_CONNECT_UNREACHABLE_POLLS) throw e
                 e.statusCode
             }
             if (status == 404) return false

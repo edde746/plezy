@@ -12,7 +12,9 @@ import UIKit
 ///
 /// Grid: `cells`' columns at the leading margin, the rows `cells.spacing` × 1.5 apart and `cardHeight` tall; list: the
 /// rows as tall as each needs. `margins` around the items, `safeArea` above and below them: the collection reaches up
-/// and down under the bars, as a scroll view does, its items starting below them.
+/// and down under the bars, as a scroll view does, its items starting below them. `header` and `footer`, where given,
+/// the page's own content above and below the items (a View all's title row, its next page's spinner), across the
+/// collection's width and as tall as each needs, scrolling with them.
 struct CardCollection: UIViewRepresentable {
     let model: CardCollectionModel
     let total: Int
@@ -43,6 +45,13 @@ struct CardCollection: UIViewRepresentable {
     let onMissing: (Int) -> Void
     let onOpen: (MediaCardUi) -> Void
     let onMenu: (MediaCardUi) -> Void
+    /// The collection's accessibility identifier.
+    let identifier: String
+    var header: AnyView?
+    var footer: AnyView?
+    /// Each card's own menu (an Explore card's), shown by a long press on its artwork instead of the shared item menu;
+    /// a controller's X still calls `onMenu`.
+    var menu: ((MediaCardUi) -> [ItemMenuEntry])?
 
     func makeCoordinator() -> CardCollectionModel { model }
 
@@ -117,11 +126,6 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         // A card is a button: a tap opens it, not a selection (`shouldSelectItemAt`).
         view.delegate = self
         view.prefetchDataSource = self
-        view.accessibilityIdentifier = "libraries.grid"
-        if #available(iOS 26, *) {
-            // The header row draws the scroll edge (`drawnScrollEdge`), the system's own hidden.
-            view.topEdgeEffect.isHidden = true
-        }
         let registration = UICollectionView.CellRegistration<UICollectionViewCell, CardCellID> { [weak self] cell, path, _ in
             self?.configure(cell, at: path.item)
         }
@@ -133,6 +137,17 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
                 return view.dequeueConfiguredReusableCell(using: plain, for: path, item: id)
             }
             return view.dequeueConfiguredReusableCell(using: registration, for: path, item: id)
+        }
+        let header = UICollectionView.SupplementaryRegistration<UICollectionViewCell>(elementKind: UICollectionView.elementKindSectionHeader) {
+            [weak self] view, _, _ in
+            view.contentConfiguration = self?.supplementary(self?.props?.header)
+        }
+        let footer = UICollectionView.SupplementaryRegistration<UICollectionViewCell>(elementKind: UICollectionView.elementKindSectionFooter) {
+            [weak self] view, _, _ in
+            view.contentConfiguration = self?.supplementary(self?.props?.footer)
+        }
+        dataSource?.supplementaryViewProvider = { view, kind, path in
+            view.dequeueConfiguredReusableSupplementary(using: kind == UICollectionView.elementKindSectionHeader ? header : footer, for: path)
         }
         self.view = view
         return view
@@ -167,6 +182,12 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         styleTheme = theme
         view.semanticContentAttribute = values.layoutDirection == .rightToLeft ? .forceRightToLeft : .forceLeftToRight
         view.accessibilityElementsHidden = !props.active
+        view.accessibilityIdentifier = props.identifier
+        if #available(iOS 26, *) {
+            // The library's header row, told when the items are scrolled under it, draws the scroll edge
+            // (`drawnScrollEdge`), the system's own hidden.
+            view.topEdgeEffect.isHidden = props.onScrolledUnderTop != nil
+        }
 
         let inset = UIEdgeInsets(top: props.safeArea.top, left: 0, bottom: props.safeArea.bottom, right: 0)
         if view.contentInset != inset {
@@ -180,6 +201,11 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         let anchor = relaid ? firstShown(in: view) : nil
         if relaid { view.collectionViewLayout.invalidateLayout() }
         apply(props, to: dataSource, reload: relaid || restyled)
+        // The header and the footer shown take the props' content; the others take it as they show.
+        for kind in [UICollectionView.elementKindSectionHeader, UICollectionView.elementKindSectionFooter] {
+            guard let shown = view.supplementaryView(forElementKind: kind, at: IndexPath(item: 0, section: 0)) as? UICollectionViewCell else { continue }
+            shown.contentConfiguration = supplementary(kind == UICollectionView.elementKindSectionHeader ? props.header : props.footer)
+        }
         if let anchor {
             view.layoutIfNeeded()
             if let frame = view.layoutAttributesForItem(at: IndexPath(item: anchor.index, section: 0))?.frame {
@@ -271,6 +297,12 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         .margins(.all, 0)
     }
 
+    /// A header's or a footer's content, in the collection's environment.
+    private func supplementary(_ content: AnyView?) -> UIHostingConfiguration<AnyView, EmptyView>? {
+        guard let content, let environment else { return nil }
+        return UIHostingConfiguration { AnyView(content.modifier(environment)) }.margins(.all, 0)
+    }
+
     /// The grid's rows, or the list's.
     private func section() -> NSCollectionLayoutSection {
         guard let props, props.cardHeight > 0 || props.list else { return Self.emptySection() }
@@ -293,6 +325,16 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         // From the collection's own edges: its safe area is the content inset's.
         section.contentInsetsReference = .none
         section.contentInsets = NSDirectionalEdgeInsets(top: props.margins.top, leading: props.margins.leading, bottom: props.margins.bottom, trailing: 0)
+        section.boundarySupplementaryItems = [
+            props.header.map { _ in (UICollectionView.elementKindSectionHeader, NSRectAlignment.top) },
+            props.footer.map { _ in (UICollectionView.elementKindSectionFooter, NSRectAlignment.bottom) },
+        ].compactMap { $0 }.map { kind, alignment in
+            NSCollectionLayoutBoundarySupplementaryItem(
+                layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .estimated(60)), elementKind: kind, alignment: alignment
+            )
+        }
+        // Across the whole collection, outside the items' margins.
+        section.supplementaryContentInsetsReference = .none
         return section
     }
 
@@ -471,8 +513,15 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         _ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint
     ) -> UIContextMenuConfiguration? {
         guard let props, !props.list, indexPaths.count == 1, let path = indexPaths.first,
-              let artwork = artworkFrame(at: path), artwork.contains(point),
-              let model = environment?.mediaMenu, let card = props.card(path.item) else { return nil }
+              let artwork = artworkFrame(at: path), artwork.contains(point), let card = props.card(path.item) else { return nil }
+        if let menu = props.menu {
+            let entries = menu(card)
+            guard !entries.isEmpty else { return nil }
+            return UIContextMenuConfiguration(identifier: path as NSIndexPath, previewProvider: nil) { _ in
+                UIMenu(children: entries.menuElements(probe: "card.\(card.id).menu"))
+            }
+        }
+        guard let model = environment?.mediaMenu else { return nil }
         let open = { props.onMenu(card) }
         guard let peeked = model.menu.peek(request: open) else { return nil }
         let entries = model.entries(of: peeked, request: open).map { entry in
@@ -553,6 +602,63 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     }
 }
 
+/// A page of cards on iPhone and iPad (a hub's or an Explore shelf's View all): every card, in as many columns of the
+/// card width as fit between the screen's sides (or the library's list rows in its list view mode), on a
+/// `CardCollection`, under the page's own content (`header`: its title row) and over its `footer` (its next page's
+/// spinner), which scroll with them. `menu`, where given, is each card's own menu instead of the shared item menu.
+struct CardPage: View {
+    let app: AppModel
+    let cards: [MediaCardUi]
+    /// The state the cards come from: an update from the same state applies none.
+    let cardsToken: AnyObject
+    let shape: CardShape_
+    let identifier: String
+    let header: AnyView
+    var footer: AnyView?
+    let onOpen: (MediaCardUi) -> Void
+    let onMenu: (MediaCardUi) -> Void
+    var menu: ((MediaCardUi) -> [ItemMenuEntry])?
+
+    @Environment(\.dimens) private var dimens
+    @Environment(\.screenSides) private var sides
+    @State private var collection = CardCollectionModel()
+    /// A grid card's height at the grid's width, measured on a blank card, which keeps the same room.
+    @State private var cardHeight: CGFloat = 0
+
+    var body: some View {
+        let appearance = app.appearance.state
+        let list = appearance.viewMode == .list
+        let cards = cards
+        GeometryReader { proxy in
+            let layout = dimens.grid(width: proxy.size.width - sides.horizontal, shape: shape, appearance: appearance)
+            ZStack(alignment: .topLeading) {
+                if !list {
+                    BlankCard(shape: shape, width: layout.cell)
+                        .gridCards(layout)
+                        .fixedSize()
+                        .hidden()
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
+                }
+                if list || cardHeight > 0 {
+                    CardCollection(
+                        model: collection, total: cards.count, card: { cards.indices.contains($0) ? cards[$0] : nil }, cardsToken: cardsToken,
+                        sameCards: { [cardsToken] in $0 === cardsToken },
+                        forEachCard: { each in for (index, card) in cards.enumerated() { each(index, card) } },
+                        shape: shape, caption: true, list: list, density: appearance.libraryDensity, cells: layout, cardHeight: cardHeight,
+                        margins: EdgeInsets(top: dimens.focusRoom + 4, leading: sides.leading, bottom: dimens.focusRoom + 4, trailing: sides.trailing),
+                        safeArea: proxy.safeAreaInsets, active: true, tv: appearance.tv, visualEffects: appearance.visualEffects,
+                        onVisible: { _, _ in }, onScrolling: { _ in }, onMove: {}, onScrolledUnderTop: nil, onMissing: { _ in },
+                        onOpen: onOpen, onMenu: onMenu, identifier: identifier, header: header, footer: footer, menu: menu
+                    )
+                    // Up and down under the bars, as a scroll view reaches, its items starting below them.
+                    .ignoresSafeArea(.container, edges: .vertical)
+                }
+            }
+        }
+        .onDisappear { collection.stop() }
+    }
+}
+
 /// What the collection's layout depends on: a change lays it out again and makes its cells anew.
 private struct LayoutKey: Equatable {
     let cells: GridCells
@@ -562,6 +668,8 @@ private struct LayoutKey: Equatable {
     let density: Int32
     let shape: CardShape_
     let margins: EdgeInsets
+    let header: Bool
+    let footer: Bool
 
     init(_ props: CardCollection) {
         cells = props.cells
@@ -571,6 +679,8 @@ private struct LayoutKey: Equatable {
         density = props.density
         shape = props.shape
         margins = props.margins
+        header = props.header != nil
+        footer = props.footer != nil
     }
 }
 

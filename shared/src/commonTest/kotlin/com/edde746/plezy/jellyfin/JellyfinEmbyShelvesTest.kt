@@ -16,6 +16,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.currentTime
@@ -23,7 +24,7 @@ import kotlinx.coroutines.test.runTest
 
 /**
  * Emby's playback shelves: its resume route also returns each started series' next episode, so both shelves are
- * carved from one window, and Next Up is dated and cut off from one recently-played scan.
+ * carved from one window, and Next Up is dated and cut off from one recently-played scan, which drops no row it missed.
  */
 class JellyfinEmbyShelvesTest {
     private fun emby(server: JellyfinTestServer) = JellyfinHubs(server.core(MediaBrowserDialect.EMBY)) { emptyList() }
@@ -73,12 +74,14 @@ class JellyfinEmbyShelvesTest {
     }
 
     @Test
-    fun aFailedRecencyScanEmptiesTheShelfInsteadOfSinkingTheFetch() = runTest {
-        val server = testServer { request -> if (isResumeWindow(request)) items(nextEpisode("series-a")) else FakeResponse(500, """{"Error":"boom"}""") }
+    fun aFailedRecencyScanKeepsTheShelfInServerOrder() = runTest {
+        val server = testServer { request ->
+            if (isResumeWindow(request)) items(nextEpisode("series-b"), nextEpisode("series-a")) else FakeResponse(500, """{"Error":"boom"}""")
+        }
 
         val page = emby(server).fetchMoreHubItemsPage("home.nextup", start = 0, size = 10)
 
-        assertEquals(emptyList(), page.items)
+        assertEquals(listOf("next-series-b", "next-series-a"), page.items.map { it.id })
     }
 
     @Test
@@ -202,7 +205,7 @@ class JellyfinEmbyShelvesTest {
     }
 
     @Test
-    fun aFailingRecencyScanDropsOnlyTheNextUpRowWithoutRetrying() = runTest {
+    fun aFailingRecencyScanKeepsTheNextUpRowWithoutRetrying() = runTest {
         val server = testServer { request ->
             when {
                 isResumeWindow(request) -> items(nextEpisode("series-a"))
@@ -214,7 +217,7 @@ class JellyfinEmbyShelvesTest {
 
         val rows = hubs.fetchGlobalHubs(limit = 5)
 
-        assertTrue(rows.none { it.id.endsWith("nextup") })
+        assertEquals(listOf("next-series-a"), rows.single { it.id.endsWith("nextup") }.items.map { it.id })
         assertEquals(1, server.requests.count(::isRecencyScan))
     }
 
@@ -286,7 +289,7 @@ class JellyfinEmbyShelvesTest {
 
         val shelf = emby(server).fetchContinueWatching(count = 10)
 
-        assertEquals(listOf("movie-1"), shelf.map { it.id }, "the resume half was sunk by the stalled scan")
+        assertEquals(listOf("movie-1", "next-series-a"), shelf.map { it.id }, "the stalled scan sank a half")
         assertTrue(currentTime < 8_000, "the scan ran past its per-request timeout ($currentTime ms)")
     }
 
@@ -344,18 +347,23 @@ class JellyfinEmbyShelvesTest {
     }
 
     @Test
-    fun theScanVouchesForAtMostTwentyFourSeries() = runTest {
+    fun seriesTheScanMissedFollowTheDatedOnesInServerOrder() = runTest {
+        val now = Clock.System.now()
         val server = testServer { request ->
             when {
-                isResumeWindow(request) -> items(*(0 until 30).map { nextEpisode("series-$it") }.toTypedArray())
-                isRecencyScan(request) -> items(*(0 until 30).map { episodeRow("ep-$it", "series-$it") }.toTypedArray())
+                isResumeWindow(request) -> items(*(0 until 10).map { nextEpisode("series-$it") }.toTypedArray())
+                // Four series binged past the scan's depth, series-3 the most recent.
+                isRecencyScan(request) -> items(
+                    *(0 until 192).map { episodeRow("ep-$it", "series-${3 - it % 4}", playedAt((now - (it % 4).hours).toString())) }.toTypedArray(),
+                )
                 else -> items()
             }
         }
 
-        val page = emby(server).fetchMoreHubItemsPage("home.nextup", start = 0, size = 50)
+        val page = emby(server).fetchMoreHubItemsPage("home.nextup", start = 0, size = 20)
 
-        assertEquals((0 until 24).map { "next-series-$it" }, page.items.map { it.id })
+        assertEquals((3 downTo 0).map { "next-series-$it" } + (4 until 10).map { "next-series-$it" }, page.items.map { it.id })
+        assertEquals(2, server.requests.size, "the window and one scan")
     }
 
     // Playback shelf cancellation.

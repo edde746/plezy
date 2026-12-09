@@ -84,6 +84,7 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Clock
@@ -218,6 +219,8 @@ class PlayerStore(
     private var chromeWasVisible = config.profile != InputProfile.TV
     /** An assistive technology that moves through the controls one at a time runs ([onAssistiveTechnologyChanged]). */
     private var assistiveTechnology = false
+    /** The least time the controls stay before hiding by themselves ([onControlsTimeoutChanged]). */
+    private var controlsTimeout = Duration.ZERO
     private var menu: PlayerMenu? = null
     /** [PlayerMenu.WATCH_TOGETHER] was opened from [PlayerMenu.OPTIONS]: Back returns there rather than closing it. */
     private var watchFromOptions = false
@@ -266,7 +269,10 @@ class PlayerStore(
     private val scrubber = Scrubber(scope, seek = { engine.seek(it, exact = true) }, commit = ::onScrubCommitted)
     /** Where a mouse rests over the seek bar, a fraction of its length ([PlayerCommand.HoverTimeline]); null off it. */
     private var hoverFraction: Double? = null
-    /** The hover's tooltip, made once for each second it rests over: a move within it shows the very same. */
+    /**
+     * The hover's tooltip, made once for each second it rests over: a move within it shows the very same. One made before
+     * the thumbnails came in is made again once they are there.
+     */
     private var hoverPreview: ScrubState? = null
     /** The platform's 12/24-hour setting ([setUse24HourClock]), for the end time and a live window's clock times. */
     private var use24HourClock = true
@@ -328,6 +334,7 @@ class PlayerStore(
     private var fit = VideoFit.CONTAIN
     private var zoom = 1.0
     private val mutablePictureInPicture = MutableStateFlow(false)
+    private val mutableExternalScreen = MutableStateFlow(false)
     private val pictureInPicture: Boolean get() = mutablePictureInPicture.value
     /** The player is on screen: not minimized, hidden or in the background ([onVisibleChanged]). */
     private var visible = true
@@ -356,7 +363,7 @@ class PlayerStore(
      * ([PlaybackInfoReader.onFrame]); [PlayerUiState.playbackInfo] says whether and how it shows.
      */
     val playbackInfo = PlaybackInfoReader(scope, { memory, uiFps ->
-        PlaybackInfo.sections(engineState, info.local, info.transcoding.takeUnless { info.live || info.local }, memory, uiFps, T.locale)
+        engineState.stats?.let { PlaybackInfo.sections(engineState, info.local, info.transcoding.takeUnless { info.live || info.local }, memory, uiFps, T.locale) }
     })
 
     /** The zoom a pinch started from, while one lasts; it zooms once it has clearly moved ([onPinch]). */
@@ -472,6 +479,9 @@ class PlayerStore(
 
     /** The player shows in a picture-in-picture window ([onPictureInPictureChanged]): a watch-together room's player stays in the room. */
     internal val inPictureInPicture: StateFlow<Boolean> = mutablePictureInPicture.asStateFlow()
+
+    /** The video shows on an external screen ([onExternalScreenChanged]): watched there while the device is locked. */
+    internal val videoOnExternalScreen: StateFlow<Boolean> = mutableExternalScreen.asStateFlow()
 
     private val audioItems = Memo<TrackKey, List<TrackItem>> { TrackLabels.items(it.tracks, TrackKind.AUDIO, it.selected, it.second, it.locale) }
     private val subtitleItems = Memo<TrackKey, List<TrackItem>> { TrackLabels.items(it.tracks, TrackKind.SUBTITLE, it.selected, it.second, it.locale) }
@@ -775,6 +785,11 @@ class PlayerStore(
         }
     }
 
+    /** The video went to an external screen ([shows]), or came back from it to the device. */
+    fun onExternalScreenChanged(shows: Boolean) {
+        mutableExternalScreen.value = shows
+    }
+
     /** A picture-in-picture start failed: [text] says why, as the transient message ([PlayerUiState.osd]). */
     fun onPictureInPictureFailed(text: String) {
         update { showOsd(text) }
@@ -834,11 +849,20 @@ class PlayerStore(
 
     /**
      * An assistive technology that moves through the controls one at a time started or stopped: VoiceOver or Switch
-     * Control on Apple's platforms, TalkBack's touch exploration on Android. While one runs the controls stay up, and
-     * the prompt button with them past its first seconds: no timer takes away the control the viewer is reaching.
+     * Control on Apple's platforms, TalkBack, Switch Access or Voice Access on Android. While one runs the controls stay
+     * up, and the prompt button with them past its first seconds: no timer takes away the control the viewer is
+     * reaching. The video then offers no way to hide them ([PlayerUiState.assistiveTechnology]).
      */
     fun onAssistiveTechnologyChanged(running: Boolean) {
         if (running != assistiveTechnology) update { assistiveTechnology = running }
+    }
+
+    /**
+     * The time the viewer asked to have for acting on controls that go away by themselves (Android's Time to take
+     * action), zero when they asked for none: the controls hide by themselves no sooner than that.
+     */
+    fun onControlsTimeoutChanged(timeout: Duration) {
+        if (timeout != controlsTimeout) update { controlsTimeout = timeout }
     }
 
     /**
@@ -1420,9 +1444,9 @@ class PlayerStore(
             }
             is PlayerCommand.SelectSourceTrack -> update {
                 session.selectSourceTrack(command.kind, command.id)
-                if (menu == PlayerMenu.TRACKS || menu == PlayerMenu.AUDIO) menu = null
+                if (menu == PlayerMenu.TRACKS || menu == PlayerMenu.AUDIO || menu == PlayerMenu.SUBTITLES) menu = null
             }
-            PlayerCommand.ForceTranscode -> if ((info.failure as? PlaybackFailure.ServerLimit)?.transcodeOffered == true) {
+            PlayerCommand.ForceTranscode -> if (info.failure?.transcodeOffered == true) {
                 update { session.forceTranscode() }
             }
             is PlayerCommand.PlayQueueItem -> update {
@@ -1465,7 +1489,7 @@ class PlayerStore(
      * edit of the title searches once it rests for [SEARCH_DEBOUNCE].
      */
     private fun searchSubtitles(command: PlayerCommand.SearchSubtitles) = update {
-        val language = SubtitleSearch.iso6391(command.language) ?: return@update
+        val language = SubtitleSearch.code(command.language) ?: return@update
         searchDebounce?.cancel()
         searchTitle = command.title?.trim()?.takeIf { it.isNotEmpty() }
         when {
@@ -1845,12 +1869,13 @@ class PlayerStore(
     }
 
     /**
-     * Keeps a copy of the `.glsl` file [fileName]'s [source] and runs it, named after the file; anything else, or a
-     * copy that fails, says it couldn't import the shader.
+     * Keeps a copy of the `.glsl` or `.hook` file [fileName]'s [source] and runs it, named after the file; anything
+     * else, or a copy that fails, says it couldn't import the shader.
      */
     private fun importShader(files: ShaderFiles, fileName: String, source: String) {
         val name = fileName.substringAfterLast('/').substringAfterLast('\\')
-        if (!name.endsWith(GLSL, ignoreCase = true) || name.length == GLSL.length) {
+        val extension = SHADER_EXTENSIONS.firstOrNull { name.endsWith(it, ignoreCase = true) }
+        if (extension == null || name.length == extension.length) {
             update { showOsd(T.player.options.shader.importFailed) }
             return
         }
@@ -1864,7 +1889,7 @@ class PlayerStore(
                 update { showOsd(T.player.options.shader.importFailed) }
                 return@launch
             }
-            val custom = CustomShader("custom_$stored", name.dropLast(GLSL.length), stored)
+            val custom = CustomShader("custom_$stored", name.dropLast(extension.length), stored)
             update {
                 customShaders = customShaders + custom
                 shader = ShaderPreset.Custom(custom)
@@ -2273,7 +2298,8 @@ class PlayerStore(
 
     /**
      * What [chrome] goes by, from the state: its holds (picture in picture, the content strip, a menu, the sleep
-     * timer's question, a failure or an assistive technology, a scrub), the play state, the first frame and the delay.
+     * timer's question, a failure, a lost connection (its Close in reach) or an assistive technology, a scrub), the play
+     * state, the first frame and the delay.
      * With a remote or arrow keys the content strip holds nothing: it goes with the controls after [STRIP_HIDE_DELAY],
      * each key starting that over, as the controls do after theirs.
      * A pause, from here or elsewhere (a media key, the sleep timer, a room, a cast sender), shows the controls, which
@@ -2286,7 +2312,8 @@ class PlayerStore(
         holdIf(ChromeHold.CONTENT_STRIP, strip && !directional())
         holdIf(
             ChromeHold.PROMPT_INTERACTION,
-            menu != null && menu != PlayerMenu.CONTENT_STRIP || sleep.asking != null || info.failure != null || assistiveTechnology,
+            menu != null && menu != PlayerMenu.CONTENT_STRIP || sleep.asking != null || info.failure != null || info.connectionLost ||
+                assistiveTechnology,
         )
         holdIf(ChromeHold.SCRUB, scrubber.active)
         val delay = when {
@@ -2294,7 +2321,7 @@ class PlayerStore(
             config.profile == InputProfile.TOUCH || directional() -> TOUCH_HIDE_DELAY
             else -> MOUSE_HIDE_DELAY
         }
-        chrome.configure(hideDelay = delay, hasFirstFrame = engineState.loaded)
+        chrome.configure(hideDelay = delay.coerceAtLeast(controlsTimeout), hasFirstFrame = engineState.loaded)
         val ended = engineState.loaded && engineState.eof
         val pausedNow = engineState.loaded && !ended && paused.resolve(engineState.paused)
         chrome.setPlaying(engineState.loaded && !ended && !pausedNow)
@@ -2780,6 +2807,7 @@ class PlayerStore(
     private fun applyEngineState(old: EngineState, new: EngineState) = update {
         engineState = new
         if (new.buffering != old.buffering) followBuffering(new.buffering)
+        if (old.stats == null && new.stats != null) playbackInfo.statsArrived()
         // A file's first frame: ambient lighting's stored setting comes back at the first one.
         if (old.playbackRestarts == 0 && new.playbackRestarts > 0 && ambientLighting?.onFirstFrame() == true) onAmbientLightingOn()
         paused.onReport(old.paused, new.paused)
@@ -2986,7 +3014,7 @@ class PlayerStore(
             loadingText = when (status) {
                 PlaybackStatus.RESOLVING -> T.player.resolving
                 PlaybackStatus.OPENING -> T.player.opening
-                PlaybackStatus.BUFFERING -> T.player.buffering
+                PlaybackStatus.BUFFERING -> if (info.connectionLost) T.player.connectionLost else T.player.buffering
                 else -> null
             },
             paused = isPaused,
@@ -2994,6 +3022,7 @@ class PlayerStore(
             controlsVisible = controlsVisible(),
             playPauseFocus = playPauseFocus(),
             seekSeconds = seekSeconds.roundToInt(),
+            assistiveTechnology = assistiveTechnology,
             skipBadge = if (badgeShown) SkipBadge(badgeForward, skipBadgeLabel(badgeTotal.roundToInt()), badgeSerial) else null,
             mode = when {
                 window != null -> PlaybackMode.LIVE_WINDOW
@@ -3090,6 +3119,12 @@ class PlayerStore(
             sourceAudioTracks = info.sourceAudio.takeIf { it.size > 1 }
                 ?.map { TrackItem(it.id.toLong(), it.label, it.detail, it.selected) }
                 .orEmpty(),
+            sourceSubtitleTracks = info.sourceSubtitles.takeIf { it.isNotEmpty() }
+                ?.let { rows ->
+                    listOf(TrackItem(id = null, label = T.player.track.off, detail = null, selected = rows.none { it.selected })) +
+                        rows.map { TrackItem(it.id.toLong(), it.label, it.detail, it.selected) }
+                }
+                .orEmpty(),
             subtitleSearch = subtitleSearchState(locale),
             fileInfo = fileInfo.takeIf { info.fileInfo && !info.live },
             settingsHighlighted = abs(zoom - 1.0) > ZOOM_HIGHLIGHT_EPSILON || (shaderFiles != null && shader != ShaderPreset.Off),
@@ -3124,7 +3159,8 @@ class PlayerStore(
         ).copy(hover = hoverFraction?.takeIf { preview == null && duration > 0 }?.let { fraction ->
             // The whole second under the mouse, without an offset (no scrub started): a move within it shows the same tooltip.
             val second = floor(fraction * duration)
-            hoverPreview?.takeIf { it.seconds == second } ?: previewAt(second, second).copy(offset = "").also { hoverPreview = it }
+            hoverPreview?.takeIf { it.seconds == second && (it.frame != null || info.scrubPreview?.isAvailable != true) }
+                ?: previewAt(second, second).copy(offset = "").also { hoverPreview = it }
         }).withEndsAt(finishClock(position, duration))
     }
 
@@ -3241,8 +3277,8 @@ class PlayerStore(
     private companion object {
         const val TAG = "PlayerStore"
 
-        /** An imported shader's file ends so: mpv's user shaders are GLSL. */
-        const val GLSL = ".glsl"
+        /** An imported shader's file ends so: mpv's user shaders are GLSL, shared as `.glsl` or `.hook` files. */
+        val SHADER_EXTENSIONS = listOf(".glsl", ".hook")
 
         /** A seek's target shows until the engine reports a position this close, or [SEEK_SETTLE_TIMEOUT] passes. */
         const val SEEK_SETTLED_SECONDS = 1.0

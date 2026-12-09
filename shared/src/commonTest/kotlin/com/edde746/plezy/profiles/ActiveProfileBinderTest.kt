@@ -3,6 +3,7 @@ package com.edde746.plezy.profiles
 import com.edde746.plezy.backend.HealthStatus
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.plex.tv.jsonResponse
+import com.edde746.plezy.servers.PlexTvUser
 import com.edde746.plezy.settings.AppSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
@@ -187,6 +188,27 @@ class ActiveProfileBinderTest {
     }
 
     @Test
+    fun plexTvServerErrorKeepsTheStoredServersWhenOneOfThemIsOffline() = plexTvOutageKeepsTheStoredServers(status = 503)
+
+    @Test
+    fun plexTvRateLimitKeepsTheStoredServersWhenOneOfThemIsOffline() = plexTvOutageKeepsTheStoredServers(status = 429)
+
+    @Test
+    fun aGarbledPlexTvAnswerKeepsTheStoredServersWhenOneOfThemIsOffline() = plexTvOutageKeepsTheStoredServers(status = 200)
+
+    /** plex.tv answers every request with an empty object and [status]; the second stored server is unreachable. */
+    private fun plexTvOutageKeepsTheStoredServers(status: Int) = profileTest { h ->
+        h.plexTv = { jsonResponse("{}", status) }
+        h.activeLocalPlex("user-token", servers = listOf(plexServer(accessToken = "user-token"), plexServer("srv-2", accessToken = "user-token")))
+        h.plex.offline = setOf(ServerId("srv-2"))
+
+        assertTrue(h.startAndSettle())
+
+        assertEquals(listOf(srv1), h.manager.onlineServerIds)
+        assertEquals("user-token", h.bindings.get("local-a", "plex.account")?.userToken)
+    }
+
+    @Test
     fun aServerThatAnswersSecondsAfterTheBindComesOnlineWithoutAReconnect() = profileTest { h ->
         h.plexTv = { throw IOException("DNS failed") }
         h.activePlexHome()
@@ -323,6 +345,26 @@ class ActiveProfileBinderTest {
 
         assertEquals(2, h.requestsTo("/resources").size)
         assertEquals("home-user-token", h.requestsTo("/resources").last().headers["X-Plex-Token"])
+    }
+
+    @Test
+    fun aHomeProfilesPlexTvCallsRunAsTheHomeUserNotTheAccountOwner() = profileTest { h ->
+        h.plexTv = { plexTvAnswer(it, resourcesBody = resources(serverJson(accessToken = "home-user-token"))) }
+        h.activePlexHome()
+
+        assertTrue(h.startAndSettle())
+
+        assertEquals(PlexTvUser("plex.${user.uuid}", "home-user-token"), h.plex.clients.getValue(srv1).plexTvUser)
+    }
+
+    @Test
+    fun aLocalProfileBoundToAHomeUserRunsPlexTvCallsAsThatUser() = profileTest { h ->
+        h.plexTv = { plexTvAnswer(it, switchToken = "fresh-user-token") }
+        h.activeLocalPlex(null)
+
+        assertTrue(h.startAndSettle())
+
+        assertEquals(PlexTvUser("plex.${user.uuid}", "fresh-user-token"), h.plex.clients.getValue(srv1).plexTvUser)
     }
 
     @Test

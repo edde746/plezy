@@ -328,7 +328,7 @@ private fun JoinField(join: JoinRoomUi, busy: Boolean, actions: WatchScreenActio
                 shape = CircleShape,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = PlezyColors.Primary,
-                    unfocusedBorderColor = PlezyColors.TextFaint,
+                    unfocusedBorderColor = PlezyColors.FieldBorder,
                     cursorColor = PlezyColors.Primary,
                 ),
                 // On a touch screen the keyboard comes with a tap: focus that lands on the field (leaving a room puts it

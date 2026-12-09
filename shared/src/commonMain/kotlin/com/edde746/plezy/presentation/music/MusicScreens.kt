@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** A snackbar the music screens show: [error] ones in the error style. */
@@ -60,12 +62,13 @@ internal enum class MusicMenuAction {
 
 /**
  * The music screens' shared ground: the profile's music session, the servers the items come from, where the screens
- * go and the snackbars they show ([messages]). It makes each music screen's store; the app makes one per profile
- * session. Main thread only.
+ * go and the snackbars they show ([messages]), a playback failure's among them whatever screen shows. It makes each
+ * music screen's store; the app makes one per profile session. Main thread only.
  *
  * @param clients the client of a connected server.
  * @param serverOnline whether a server answers now (Instant Mix in a menu needs it).
- * @param tv a TV, which has no mini-player: starting playback opens Now Playing, the rail shows a Now Playing item.
+ * @param tv a TV, which has no mini-player: a play picked opens Now Playing as its tracks start loading (or as it
+ *   starts, when there is nothing to load), the rail shows a Now Playing item.
  * @param offline the app is in offline mode (the TV rail's Now Playing item hides; album and artist screens show their
  *   downloaded tracks).
  * @param downloads the downloads (offline albums and artists, the album Download button); null without downloads.
@@ -89,6 +92,15 @@ class MusicScreens(
     val messages: SharedFlow<MusicMessage> = mutableMessages.asSharedFlow()
 
     internal val backStack get() = navigator.backStack
+
+    init {
+        scope.launch { playback.errors.collect { message(musicErrorText(it), error = true) } }
+        if (tv) {
+            scope.launch {
+                playback.state.map { it.pending != null }.distinctUntilChanged().collect { pending -> if (pending) openNowPlaying() }
+            }
+        }
+    }
 
     fun nowPlaying(): NowPlayingStore = NowPlayingStore(this, scope)
 
@@ -247,7 +259,7 @@ class MusicScreens(
     private suspend fun play(item: MediaItem) {
         if (item.kind == MediaKind.TRACK) return started(playback.playTrackWithAlbumContext(item, backend(item.serverId)))
         val kind = if (item.kind == MediaKind.ARTIST) MusicPlayContextKind.ARTIST else MusicPlayContextKind.ALBUM
-        started(playback.playFetchedTracks(fetch = { tracksOf(item) }, playContext = MusicPlayContext(item.displayTitle, kind)))
+        started(playback.playFetchedTracks(fetch = { tracksOf(item) }, playContext = MusicPlayContext(item.displayTitle, kind), picked = item))
     }
 
     /** Play next or Add to queue; dropped when another session started while the tracks loaded, or there are none. */
@@ -275,8 +287,12 @@ class MusicScreens(
     private fun requireBackend(item: MediaItem): MediaBackend =
         backend(item.serverId) ?: throw IllegalStateException("No client for ${item.serverId}")
 
-    /** Runs [block], showing its failure as a snackbar. */
+    /**
+     * Runs [block], showing its failure as a snackbar; an album's or an artist's, whose tracks come from its server,
+     * says at once that the server isn't connected when it has no client.
+     */
     private fun launchReporting(item: MediaItem, block: suspend () -> Unit) {
+        if (item.kind != MediaKind.TRACK && backend(item.serverId) == null) return message(T.errors.noClientAvailable, error = true)
         scope.launch {
             try {
                 block()

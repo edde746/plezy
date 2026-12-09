@@ -38,6 +38,9 @@ import kotlinx.coroutines.CancellationException
 /** Whether [rule] mirrors a collection or playlist (its filter is edited) rather than a show or season (its count). */
 val SyncRule.isListRule: Boolean get() = target == SyncRuleTarget.COLLECTION || target == SyncRuleTarget.PLAYLIST
 
+/** The answer to a download of an item or list while it is still being queued. */
+internal fun alreadyQueueing() = DownloadFeedback(T.downloads.alreadyQueueing, isError = false)
+
 /**
  * The download flows the detail screens, the context menus and the sync rules screen share, their questions asked
  * through [dialogs]:
@@ -49,7 +52,9 @@ val SyncRule.isListRule: Boolean get() = target == SyncRuleTarget.COLLECTION || 
  *   version and quality as a show's);
  * - the sync rule edits ([manageSyncRule], [confirmAndRemoveSyncRule]).
  *
- * Every user-initiated download first passes the background-restriction pre-flight ([warning]).
+ * Every user-initiated download first passes the background-restriction pre-flight ([warning]). From the last question
+ * before the version lookup to the end of the flow the item (or list) is queueing ([DownloadsController.whileQueueing]):
+ * the detail button shows its spinner through the lookup's round trips, the version and quality pickers and the queue.
  */
 class DownloadActions(
     private val controller: DownloadsController,
@@ -96,34 +101,40 @@ class DownloadActions(
             }
         }
 
-        val versionConfig = resolveDownloadVersion(item, client) ?: return null
+        // The button turns into its spinner from here: the version lookup takes round trips to the server.
+        return controller.whileQueueing(item.globalKey) {
+            val versionConfig = resolveDownloadVersion(item, client) ?: return@whileQueueing null
 
-        // The rule exists before queueing, so it survives a queue that fails.
-        var syncRuleUpdated = false
-        if (keepSynced) {
-            val serverId = ServerId(item.serverId ?: client.serverId.value)
-            syncRuleUpdated = controller.hasSyncRule(controller.syncRuleKeyFor(serverId, item.id))
-            controller.createSyncRule(
-                serverId = serverId,
-                ratingKey = item.id,
-                target = if (kind == MediaKind.SEASON) SyncRuleTarget.SEASON else SyncRuleTarget.SHOW,
-                episodeCount = maxCount ?: 0,
-                mediaIndex = versionConfig.mediaIndex,
-                transcodeQuality = versionConfig.quality,
-                versionSignature = versionConfig.acceptedSignatures.firstOrNull(),
-                includeSpecials = includeSpecials,
-                targetMetadata = item,
-            )
+            // The rule exists before queueing, so it survives a queue that fails.
+            var syncRuleUpdated = false
+            if (keepSynced) {
+                val serverId = ServerId(item.serverId ?: client.serverId.value)
+                syncRuleUpdated = controller.hasSyncRule(controller.syncRuleKeyFor(serverId, item.id))
+                controller.createSyncRule(
+                    serverId = serverId,
+                    ratingKey = item.id,
+                    target = if (kind == MediaKind.SEASON) SyncRuleTarget.SEASON else SyncRuleTarget.SHOW,
+                    episodeCount = maxCount ?: 0,
+                    mediaIndex = versionConfig.mediaIndex,
+                    transcodeQuality = versionConfig.quality,
+                    versionSignature = versionConfig.acceptedSignatures.firstOrNull(),
+                    includeSpecials = includeSpecials,
+                    targetMetadata = item,
+                )
+            }
+            if (kind == MediaKind.SHOW) settings.set(AppSettings.downloadIncludeSpecials, includeSpecials)
+
+            val count = controller.queueDownload(item, client, versionConfig, filter, maxCount, includeSpecials)
+            DownloadResult(count, syncRuleCreated = keepSynced && !syncRuleUpdated, syncRuleUpdated = syncRuleUpdated, unit = QueuedUnit.of(kind))
         }
-        if (kind == MediaKind.SHOW) settings.set(AppSettings.downloadIncludeSpecials, includeSpecials)
-
-        val count = controller.queueDownload(item, client, versionConfig, filter, maxCount, includeSpecials)
-        return DownloadResult(count, syncRuleCreated = keepSynced && !syncRuleUpdated, syncRuleUpdated = syncRuleUpdated, unit = QueuedUnit.of(kind))
     }
 
-    /** [showDownloadOptionsAndQueue] with its outcome as feedback; null when nothing happened. */
+    /**
+     * [showDownloadOptionsAndQueue] with its outcome as feedback; null when nothing happened. An item already being
+     * queued asks nothing and says so.
+     */
     suspend fun queueDownloadWithFeedback(item: MediaItem, client: MediaBackend, onDelete: (suspend () -> Unit)? = null): DownloadFeedback? =
-        queueWithFeedback { showDownloadOptionsAndQueue(item, client, onDelete) }
+        if (controller.isQueueing(item.globalKey)) alreadyQueueing() else queueWithFeedback { showDownloadOptionsAndQueue(item, client, onDelete) }
 
     /**
      * The version and quality to download: a version picker when [item] (or a show's or season's representative
@@ -222,46 +233,59 @@ class DownloadActions(
     }
 
     /**
-     * A collection's or playlist's flow over its [items] ([root] is the list itself, [target] its rule target): all or
-     * unwatched, then once or kept synced, then the version and quality ([resolveListDownloadVersion]); kept synced
-     * creates the rule with them, or updates an existing rule to them. Null when cancelled.
+     * A collection's or playlist's flow ([root] is the list itself, [target] its rule target): all or unwatched, then
+     * once or kept synced, then its items ([fetchItems], every page) and their version and quality
+     * ([resolveListDownloadVersion]); kept synced creates the rule with them, or updates an existing rule to them. The
+     * list is queueing from the questions' end to the queue's. Null when cancelled.
      */
-    suspend fun showListDownloadOptionsAndQueue(root: MediaItem, target: SyncRuleTarget, items: List<MediaItem>, client: MediaBackend): DownloadResult? {
+    suspend fun showListDownloadOptionsAndQueue(
+        root: MediaItem,
+        target: SyncRuleTarget,
+        client: MediaBackend,
+        fetchItems: suspend () -> List<MediaItem>,
+    ): DownloadResult? {
         require(target == SyncRuleTarget.COLLECTION || target == SyncRuleTarget.PLAYLIST) { "$target is not a list" }
         if (!warning.confirmBeforeDownload()) return null
         val filter = pickFilter(T.downloads.downloadNow) ?: return null
         val keepSynced = askSyncChoice() ?: return null
-        val versionConfig = resolveListDownloadVersion(items, client) ?: return null
-        val serverId = ServerId(root.serverId ?: client.serverId.value)
-        val ruleFilter = if (filter == DownloadFilter.UNWATCHED) SyncRuleFilter.UNWATCHED else SyncRuleFilter.ALL
+        return controller.whileQueueing(root.globalKey) {
+            val items = fetchItems()
+            val versionConfig = resolveListDownloadVersion(items, client) ?: return@whileQueueing null
+            val serverId = ServerId(root.serverId ?: client.serverId.value)
+            val ruleFilter = if (filter == DownloadFilter.UNWATCHED) SyncRuleFilter.UNWATCHED else SyncRuleFilter.ALL
 
-        var updated = false
-        var rule: SyncRule? = null
-        if (keepSynced) {
-            updated = controller.hasSyncRule(controller.syncRuleKeyFor(serverId, root.id))
-            rule = controller.createSyncRule(
-                serverId = serverId,
-                ratingKey = root.id,
-                target = target,
-                episodeCount = 0,
-                mediaIndex = versionConfig.mediaIndex,
-                downloadFilter = ruleFilter,
-                targetMetadata = root,
-                transcodeQuality = versionConfig.quality,
-                versionSignature = versionConfig.acceptedSignatures.firstOrNull(),
-            )
+            var updated = false
+            var rule: SyncRule? = null
+            if (keepSynced) {
+                updated = controller.hasSyncRule(controller.syncRuleKeyFor(serverId, root.id))
+                rule = controller.createSyncRule(
+                    serverId = serverId,
+                    ratingKey = root.id,
+                    target = target,
+                    episodeCount = 0,
+                    mediaIndex = versionConfig.mediaIndex,
+                    downloadFilter = ruleFilter,
+                    targetMetadata = root,
+                    transcodeQuality = versionConfig.quality,
+                    versionSignature = versionConfig.acceptedSignatures.firstOrNull(),
+                )
+            }
+            val count = controller.queueListDownload(items, client, filter, rule, versionConfig)
+            DownloadResult(count, syncRuleCreated = keepSynced && !updated, syncRuleUpdated = updated, isListRule = true, unit = QueuedUnit.of(items.map { it.kind }))
         }
-        val count = controller.queueListDownload(items, client, filter, rule, versionConfig)
-        return DownloadResult(count, syncRuleCreated = keepSynced && !updated, syncRuleUpdated = updated, isListRule = true, unit = QueuedUnit.of(items.map { it.kind }))
     }
 
-    /** Fetches the list's items with [fetchItems] (every page), then [showListDownloadOptionsAndQueue], as feedback. */
+    /**
+     * [showListDownloadOptionsAndQueue] with its outcome as feedback; null when nothing happened. A list already being
+     * queued asks nothing and says so.
+     */
     suspend fun fetchAndQueueListDownload(
         root: MediaItem,
         target: SyncRuleTarget,
         client: MediaBackend,
         fetchItems: suspend () -> List<MediaItem>,
-    ): DownloadFeedback? = queueWithFeedback { showListDownloadOptionsAndQueue(root, target, fetchItems(), client) }
+    ): DownloadFeedback? =
+        if (controller.isQueueing(root.globalKey)) alreadyQueueing() else queueWithFeedback { showListDownloadOptionsAndQueue(root, target, client, fetchItems) }
 
     private suspend fun askSyncChoice(): Boolean? {
         val choices = listOf(SyncChoice.DOWNLOAD_ONCE, SyncChoice.KEEP_SYNCED)

@@ -174,25 +174,3 @@ object SettingsMigrations {
         q.deviceSettingQueries.delete(key)
     }
 }
-
-/**
- * The options of [AppSettings.mpvConfigText]: one `key=value` per non-blank line that isn't a `#` comment, a later
- * key replacing an earlier one. As mpv's own config parser does, one pair of matching quotes around a value goes: the
- * values are applied as properties, which take strings verbatim. The stored text keeps its quotes.
- */
-fun parseMpvConfigText(text: String): Map<String, String> {
-    val result = linkedMapOf<String, String>()
-    for (line in text.split('\n')) {
-        val trimmed = line.trim()
-        if (trimmed.isEmpty() || trimmed.startsWith('#')) continue
-        val eq = trimmed.indexOf('=')
-        if (eq <= 0) continue
-        val key = trimmed.substring(0, eq).trim()
-        var value = trimmed.substring(eq + 1).trim()
-        if (value.length >= 2 && (value[0] == '\'' || value[0] == '"') && value.last() == value[0]) {
-            value = value.substring(1, value.length - 1)
-        }
-        if (key.isNotEmpty()) result[key] = value
-    }
-    return result
-}

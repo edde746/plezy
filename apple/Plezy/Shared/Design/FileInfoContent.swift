@@ -186,7 +186,7 @@ private struct FileInfoCardView<First: ViewModifier>: View {
         .padding(.horizontal, 14 * unit)
         .padding(.top, 12 * unit)
         .padding(.bottom, 14 * unit)
-        .background(Tone.step, in: RoundedRectangle(cornerRadius: Radius.large * unit, style: .continuous))
+        .background(Palette.sheetGroup, in: RoundedRectangle(cornerRadius: Radius.large * unit, style: .continuous))
         .padding(.bottom, 12 * unit)
     }
 
@@ -316,7 +316,7 @@ private struct PathRow: View {
 
 private struct FileInfoChips: View {
     let labels: [String]
-    /// A step off what the chips sit on: the sheet (`Tone.step`) or a card, itself a step (`Tone.stepOnCard`).
+    /// A step off what the chips sit on: a card, itself a step off the sheet (`Tone.stepOnCard`, `Palette.sheetGroup`).
     let fill: Color
 
     @Environment(\.dimens) private var dimens
@@ -336,10 +336,8 @@ private struct FileInfoChips: View {
     }
 }
 
-/// The tonal steps of the cards and chips: the label colour, faint. Not the hierarchical fills (`.quinary`): in the
-/// player's glass those are vibrant, lightening with the video under them, and the white text over them vanished.
+/// The chips' tonal step on a card (`Palette.sheetGroup`): the label colour, faint, twice the card's.
 private enum Tone {
-    static let step = Color.primary.opacity(0.08)
     static let stepOnCard = Color.primary.opacity(0.16)
 }
 

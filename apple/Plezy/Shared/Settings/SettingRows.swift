@@ -162,6 +162,7 @@ private struct SettingSliderItem: View {
     let row: SettingSliderRow
     let id: String
     let onChange: (Double) -> Void
+    @Environment(\.locale) private var locale
 
     /// The slider follows the finger at once; the store's value, once written, replaces it.
     @State private var value: Double
@@ -191,7 +192,7 @@ private struct SettingSliderItem: View {
                 Text(row.title)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 #if os(tvOS)
-                TVStepperValue(title: row.title, value: row.valueLabel ?? String(format: "%.1f", row.value), id: id) { up in
+                TVStepperValue(title: row.title, value: row.valueLabel ?? row.value.formatted(.number.precision(.fractionLength(1)).locale(locale)), id: id) { up in
                     let next = Swift.min(Swift.max(row.value + (up ? step : -step), row.min), row.max)
                     if next != row.value { onChange(next) }
                 }
@@ -312,12 +313,14 @@ private struct SettingNumberSheet: View {
             }
             .settingsForm()
             #if os(tvOS)
-            .defaultFocus($focus, first)
+            .firstFocus($focus, to: first)
             #endif
         }
         .backAction(onClose)
         .onChange(of: text) { error = onCheck(text) }
+        #if !os(tvOS)
         .task { await FocusRestore.restore($focus, to: first) }
+        #endif
     }
 }
 

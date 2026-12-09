@@ -51,6 +51,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,12 +60,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -79,11 +83,19 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edde746.plezy.model.FormFactor
@@ -92,6 +104,7 @@ import com.edde746.plezy.presentation.browse.MediaMenu
 import com.edde746.plezy.presentation.browse.MenuExtra
 import com.edde746.plezy.presentation.browse.MenuIcon
 import com.edde746.plezy.presentation.music.LyricsUi
+import com.edde746.plezy.presentation.music.MusicProgress
 import com.edde746.plezy.presentation.music.NowPlayingLayout
 import com.edde746.plezy.presentation.music.NowPlayingStore
 import com.edde746.plezy.presentation.music.NowPlayingUiState
@@ -118,6 +131,7 @@ import com.edde746.plezy.ui.components.PlezySurface
 import com.edde746.plezy.ui.components.SwipeToRemove
 import com.edde746.plezy.ui.components.groupShape
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.CompositionLocalProvider
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.largeFontScale
@@ -140,6 +154,7 @@ import com.edde746.plezy.ui.components.reorderItem
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.PlezyColors
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
@@ -319,10 +334,9 @@ private fun TvLayout(p: Pieces, modifier: Modifier) {
             p.castingFrom?.let { CastingFromLine(it, "music.np.castingFrom", color = secondaryText()) }
             Spacer(Modifier.height(8.dp))
             Text(p.state.track?.title.orEmpty(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            p.state.track?.artist?.let {
-                Spacer(Modifier.height(4.dp))
-                Text(it, style = MaterialTheme.typography.bodyLarge, color = secondaryText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            // The artist line keeps its height when a track has none, so the title and the controls sit in one place.
+            Spacer(Modifier.height(4.dp))
+            Text(p.state.track?.artist.orEmpty(), style = MaterialTheme.typography.bodyLarge, color = secondaryText(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(28.dp))
             SeekBar(p)
             Spacer(Modifier.height(8.dp))
@@ -413,16 +427,15 @@ private fun TrackInfo(p: Pieces, centered: Boolean, modifier: Modifier = Modifie
             textAlign = if (centered) TextAlign.Center else TextAlign.Start,
             modifier = Modifier.layoutProbe("music.np.title"),
         )
-        track.artist?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodyMedium,
-                color = secondaryText(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp).then(if (track.artistLinked) Modifier.clickable(onClick = p.store::openArtist) else Modifier),
-            )
-        }
+        // The artist line keeps its height when a track has none, so the title and the controls sit in one place.
+        Text(
+            track.artist.orEmpty(),
+            style = MaterialTheme.typography.bodyMedium,
+            color = secondaryText(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp).then(if (track.artistLinked) Modifier.clickable(onClick = p.store::openArtist) else Modifier),
+        )
     }
 }
 
@@ -448,23 +461,57 @@ private fun ArtworkOrLyrics(p: Pieces, layout: NowPlayingLayout) {
     }
 }
 
+@Composable
+private fun SeekBar(p: Pieces, modifier: Modifier = Modifier) =
+    SeekBar(p.store.progress, p.store::stepSeek, p.store::endStepSeek, p.store::seekToFraction, modifier)
+
 /**
- * The seek bar ([MusicSlider]): the played part and the timestamps; a drag seeks on release. Focused (a remote, the keyboard), Left and
- * Right step 10 s, faster while held, and seek once let go; Up and Down move on.
+ * The seek bar ([MusicSlider]) at [playhead]: the played part and the timestamps; a drag seeks on release ([seekTo], a
+ * fraction of the track). Focused (a remote, the keyboard), Left and Right step 10 s ([step]), faster while held, and
+ * seek once let go ([endStep]); Up and Down move on.
+ *
+ * The playhead's ticks (four a second) only redraw it while it shows no knob: the slider holds still and its track
+ * draws the playhead ([MusicSlider]'s `drawn`), and the timestamps are drawn, not laid out, so a tick changes no layout
+ * and no semantics. Screen readers hear one slider whose value is the playhead in [HEARD_STEP_SECONDS] steps, "0:20,
+ * −0:10" (the two timestamps). A layout or semantics change at each tick would send every accessibility service a
+ * content change four times a second and keep the window from ever going idle.
  */
 @Composable
-private fun SeekBar(p: Pieces, modifier: Modifier = Modifier) {
-    val progress by p.store.progress.collectAsState()
+internal fun SeekBar(
+    playhead: StateFlow<MusicProgress>,
+    step: (forward: Boolean, repeat: Boolean) -> Unit,
+    endStep: () -> Unit,
+    seekTo: (fraction: Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Read while drawing, through derived states that change once a step, or while the knob shows.
+    val progress = playhead.collectAsState()
+    val duration by remember { derivedStateOf { progress.value.duration } }
+    val heardSeconds by remember { derivedStateOf { progress.value.position.inWholeSeconds / HEARD_STEP_SECONDS * HEARD_STEP_SECONDS } }
     var dragging by remember { mutableStateOf<Float?>(null) }
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val showFocus = focused && isFocusVisible()
-    val fraction = dragging ?: progress.fraction
     var heldKey by remember { mutableStateOf<Key?>(null) }
+    val heardSemantics = remember(heardSeconds, duration) {
+        val heard = MusicProgress(heardSeconds.seconds, duration)
+        val total = duration.inWholeSeconds.toFloat()
+        Modifier.clearAndSetSemantics {
+            stateDescription = "${heard.positionLabel}, ${heard.remainingLabel}"
+            progressBarRangeInfo = ProgressBarRangeInfo(heardSeconds.toFloat().coerceAtMost(total), 0f..total)
+            if (total > 0f) setProgress { seconds -> seekTo(seconds / total); true }
+        }
+    }
+    val measurer = rememberTextMeasurer()
+    val labelStyle = LocalTextStyle.current.merge(color = secondaryText(), fontSize = 12.sp)
+    val labelHeight = with(LocalDensity.current) { remember(measurer, labelStyle) { measurer.measure("0:00", labelStyle).size.height }.toDp() }
+    val knob = dragging != null || showFocus
+    val drawn = remember { SliderState() }
+    LaunchedEffect(drawn) { snapshotFlow { progress.value.fraction }.collect { drawn.value = it } }
     Column(
         modifier
             .fillMaxWidth()
-            .onFocusChanged { if (!it.isFocused) p.store.endStepSeek() }
+            .onFocusChanged { if (!it.isFocused) endStep() }
             .onPreviewKeyEvent { event ->
                 val forward = when (event.key) {
                     Key.DirectionRight -> true
@@ -474,39 +521,53 @@ private fun SeekBar(p: Pieces, modifier: Modifier = Modifier) {
                 when (event.type) {
                     KeyEventType.KeyDown -> {
                         // A key held down repeats its press without letting go in between.
-                        p.store.stepSeek(forward, repeat = heldKey == event.key)
+                        step(forward, heldKey == event.key)
                         heldKey = event.key
                     }
                     KeyEventType.KeyUp -> {
                         heldKey = null
-                        p.store.endStepSeek()
+                        endStep()
                     }
                 }
                 true
             }
             .focusable(interactionSource = interactions)
             .padding(vertical = 4.dp)
-            .layoutProbe("music.np.seek"),
+            .layoutProbe("music.np.seek")
+            .then(heardSemantics),
     ) {
         MusicSlider(
-            value = fraction,
+            value = dragging ?: if (knob) progress.value.fraction else 0f,
             onValueChange = { dragging = it },
             onValueChangeFinished = {
-                dragging?.let { p.store.seekToFraction(it) }
+                dragging?.let(seekTo)
                 dragging = null
             },
-            knob = dragging != null || showFocus,
-            enabled = progress.duration.isPositive(),
+            knob = knob,
+            enabled = duration.isPositive(),
+            drawn = if (knob) null else drawn,
             modifier = Modifier.fillMaxWidth().focusable(false),
         )
-        Row(Modifier.padding(horizontal = 8.dp)) {
-            val drag = dragging
-            Text(drag?.let { progress.positionAt(it.toDouble()) } ?: progress.positionLabel, fontSize = 12.sp, color = secondaryText())
-            Spacer(Modifier.weight(1f))
-            Text(drag?.let { progress.remainingAt(it.toDouble()) } ?: progress.remainingLabel, fontSize = 12.sp, color = secondaryText())
-        }
+        Spacer(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp)
+                .height(labelHeight)
+                .drawBehind {
+                    val drag = dragging
+                    val now = progress.value
+                    val played = measurer.measure(drag?.let { now.positionAt(it.toDouble()) } ?: now.positionLabel, labelStyle)
+                    val left = measurer.measure(drag?.let { now.remainingAt(it.toDouble()) } ?: now.remainingLabel, labelStyle)
+                    val (start, end) = if (layoutDirection == LayoutDirection.Rtl) left to played else played to left
+                    drawText(start)
+                    drawText(end, topLeft = Offset(size.width - end.size.width, 0f))
+                },
+        )
     }
 }
+
+/** The seek bar's step for screen readers ([SeekBar]): the remote's seek step. */
+private const val HEARD_STEP_SECONDS = 10L
 
 /** Shuffle, previous, the round play button (a spinner while loading), next, repeat. */
 @Composable
@@ -656,7 +717,8 @@ private fun VolumeCluster(store: NowPlayingStore) {
 
 /**
  * Now Playing's slider, the seek bar's and the volume's one look: a 6 dp track, the part up to [value] in the text
- * colour over the text colour at 30 %; the round knob only while [knob] (a drag, the pointer over it, the focus).
+ * colour over the text colour at 30 %; the round knob only while [knob] (a drag, the pointer over it, the focus). With
+ * [drawn], the track draws that state's value instead of [value], so the slider can hold still while it moves.
  */
 @Composable
 private fun MusicSlider(
@@ -666,6 +728,7 @@ private fun MusicSlider(
     knob: Boolean,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    drawn: SliderState? = null,
 ) {
     val interactions = remember { MutableInteractionSource() }
     val colors = SliderDefaults.colors(
@@ -684,7 +747,7 @@ private fun MusicSlider(
         modifier = modifier.height(24.dp),
         interactionSource = interactions,
         thumb = { if (knob) SliderDefaults.Thumb(interactions, colors = colors, thumbSize = DpSize(14.dp, 14.dp)) },
-        track = { state -> SliderDefaults.Track(state, Modifier.height(6.dp), colors = colors, drawStopIndicator = null, thumbTrackGapSize = 0.dp) },
+        track = { state -> SliderDefaults.Track(drawn ?: state, Modifier.height(6.dp), colors = colors, drawStopIndicator = null, thumbTrackGapSize = 0.dp) },
     )
 }
 

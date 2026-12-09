@@ -180,6 +180,11 @@ struct QueueSheet: View {
     let store: NowPlayingStore
     var showsTitle = true
     let onClose: () -> Void
+    #if os(iOS)
+    /// The list's Edit mode, which the queue's Edit sets in the interface language (the system's `EditButton` reads the
+    /// system's).
+    @State private var editMode: EditMode = .inactive
+    #endif
 
     var body: some View {
         #if os(tvOS) || os(macOS)
@@ -209,10 +214,11 @@ struct QueueSheet: View {
         #else
         SheetPage(title: T.shared.music.queue, close: SheetAction(title: T.shared.nav.close, id: "music.queue.close", action: onClose)) {
             QueueList(queue: queue, playing: playing, store: store, focusCurrent: true)
+                .environment(\.editMode, $editMode)
                 .modifier(CountBar(count: queue.count))
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        EditButton().accessibilityIdentifier("music.queue.edit")
+                        PlaylistEditButton(editMode: $editMode, id: "music.queue.edit")
                     }
                     ToolbarItemGroup(placement: .primaryAction) { controls }
                 }

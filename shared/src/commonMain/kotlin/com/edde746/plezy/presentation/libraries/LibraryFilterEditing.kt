@@ -1,5 +1,6 @@
 package com.edde746.plezy.presentation.libraries
 
+import com.edde746.plezy.format.localeContains
 import com.edde746.plezy.model.FilterEditorKind
 import com.edde746.plezy.model.LibraryFilter
 import com.edde746.plezy.model.LibraryFilterOperator
@@ -46,6 +47,12 @@ fun selectedFilterValues(filters: List<LibraryFilter>, field: String): List<Stri
 
 /** Whether [field]'s clause excludes its values. */
 fun isFilterExcluded(filters: List<LibraryFilter>, field: String): Boolean = filters.clausesFor(field).firstOrNull()?.op?.isNegated == true
+
+/**
+ * Whether the filter value [title] shows for the value search's [typed] text: every value while it is empty, else
+ * those holding it as readers of the interface language search, case and accents aside ("pokemon" finds "Pokémon").
+ */
+fun filterValueMatches(title: String, typed: String): Boolean = typed.isEmpty() || localeContains(title, typed, T.locale)
 
 /**
  * [value] added to or removed from [field]'s values, the clause's include/exclude kept ([exclude] for a new clause);
@@ -118,18 +125,31 @@ fun withTextMatch(filters: List<LibraryFilter>, field: String, text: String, op:
 
 /**
  * The titles of filter values, which a summary shows: Plex's value ids are opaque, so a title is remembered when the
- * user sees it. Process-wide, at most about 1000 entries.
+ * user sees it. Process-wide, by field: a field's fetched list replaces its titles whole, however long it is, and the
+ * fields least recently fetched go past [MAX_FIELDS].
  */
 object FilterValueNames {
-    private const val MAX_ENTRIES = 1000
-    private val names = HashMap<String, String>()
+    private const val MAX_FIELDS = 64
+    private val fields = LinkedHashMap<String, HashMap<String, String>>()
 
     fun remember(serverId: String, libraryKey: String, field: String, value: String, title: String) {
-        if (names.size > MAX_ENTRIES) names.clear()
-        names["$serverId:$libraryKey:$field:$value"] = title
+        fields.getOrPut("$serverId:$libraryKey:$field") { HashMap() }[value] = title
+        trim()
     }
 
-    fun lookup(serverId: String, libraryKey: String, field: String, value: String): String? = names["$serverId:$libraryKey:$field:$value"]
+    /** Replaces [field]'s titles with [titles], by value id. */
+    fun rememberField(serverId: String, libraryKey: String, field: String, titles: HashMap<String, String>) {
+        val key = "$serverId:$libraryKey:$field"
+        fields.remove(key)
+        fields[key] = titles
+        trim()
+    }
+
+    fun lookup(serverId: String, libraryKey: String, field: String, value: String): String? = fields["$serverId:$libraryKey:$field"]?.get(value)
+
+    private fun trim() {
+        while (fields.size > MAX_FIELDS) fields.remove(fields.keys.first())
+    }
 }
 
 /** One line of what [filter] selects in [clauses], or null while it is unset. */
@@ -145,7 +165,7 @@ private fun clauseSummary(filter: MediaFilter, clause: LibraryFilter, serverId: 
     val labels = if (filter.hasValueList) {
         val resolved = clause.values.map { FilterValueNames.lookup(serverId, libraryKey, filter.filter, it) }
         if (resolved.any { it == null }) {
-            val count = clause.values.size.toString()
+            val count = clause.values.size
             return if (clause.op.isNegated) T.libraries.advancedFilters.valueCountExcluded(count) else T.libraries.advancedFilters.valueCount(count)
         }
         resolved.joinToString(", ")
@@ -194,7 +214,7 @@ fun relativeDateLabel(value: String, older: Boolean = false): String {
         else -> null
     }
     if (days != null) {
-        return if (older) T.libraries.advancedFilters.dateOlderThanDays(days.toString()) else T.libraries.advancedFilters.dateLastDays(days.toString())
+        return if (older) T.libraries.advancedFilters.dateOlderThanDays(days) else T.libraries.advancedFilters.dateLastDays(days)
     }
     if (value == "-1y") return if (older) T.libraries.advancedFilters.dateOlderThanYear else T.libraries.advancedFilters.dateLastYear
     return value

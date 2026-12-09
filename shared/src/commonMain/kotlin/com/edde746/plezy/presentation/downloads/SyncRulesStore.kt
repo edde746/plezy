@@ -13,6 +13,7 @@ import com.edde746.plezy.model.buildGlobalKey
 import com.edde746.plezy.presentation.browse.playlistType
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.MultiServerState
+import com.edde746.plezy.servers.OfflineWatchSyncService
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -28,7 +29,7 @@ enum class SyncRuleIcon { SHOW, COLLECTION, PLAYLIST, MUSIC_PLAYLIST }
 
 /**
  * One rule of the Sync rules screen. [title] is its item's (the rating key until known); [subtitle] what it keeps;
- * [serverLine] its server and whether that server is available to the active profile.
+ * [serverLine] its server and that server's status for the active profile, or why the rule's last run failed.
  */
 data class SyncRuleRow(
     val globalKey: String,
@@ -40,16 +41,27 @@ data class SyncRuleRow(
     val isListRule: Boolean,
 )
 
-data class SyncRulesUiState(val rules: List<SyncRuleRow> = emptyList(), val message: DownloadFeedback? = null) {
+/** [unsyncedWatchChanges]: the profile's watch changes the server kept refusing, offered for retry or discard. */
+data class SyncRulesUiState(
+    val rules: List<SyncRuleRow> = emptyList(),
+    val unsyncedWatchChanges: Int = 0,
+    val message: DownloadFeedback? = null,
+) {
     val title: String get() = T.downloads.activeSyncRules
     val empty: String get() = T.downloads.noSyncRules
     val removeLabel: String get() = T.downloads.removeSyncRule
+    val unsyncedTitle: String get() = T.downloads.unsyncedWatchChanges(n = unsyncedWatchChanges)
+    val unsyncedDescription: String get() = T.downloads.unsyncedWatchChangesDescription(n = unsyncedWatchChanges)
+    val retryLabel: String get() = T.common.retry
+    val discardLabel: String get() = T.downloads.discardUnsyncedWatchChanges
 }
 
 /**
- * The Sync rules screen: the active profile's rules with their server's status, the enabled switch ([setEnabled]),
- * the edit on a press ([edit]: a list rule's filter, a show's or season's episode count, 0 offering removal) and the
- * removal ([remove], asking first; a list rule may also delete the downloads only it holds).
+ * The Sync rules screen: the active profile's rules with their server's status or their last failure, the enabled
+ * switch ([setEnabled]), the edit on a press ([edit]: a list rule's filter, a show's or season's episode count, 0
+ * offering removal) and the removal ([remove], asking first; a list rule may also delete the downloads only it holds).
+ * Below them, the watch changes the server kept refusing ([OfflineWatchSyncService.unsyncedCount]), with
+ * [retryUnsynced] and [discardUnsynced] (asking first).
  *
  * @param servers the servers' state: which the profile reaches, which it should have, which are online, which refuse
  *   it.
@@ -62,6 +74,8 @@ data class SyncRulesUiState(val rules: List<SyncRuleRow> = emptyList(), val mess
 class SyncRulesStore(
     private val controller: DownloadsController,
     private val actions: DownloadActions,
+    private val dialogs: DownloadDialogs,
+    private val watchSync: OfflineWatchSyncService,
     private val servers: StateFlow<MultiServerState>,
     private val offline: StateFlow<Boolean>,
     private val activeServerName: (ServerId) -> String?,
@@ -74,7 +88,10 @@ class SyncRulesStore(
     val state: StateFlow<SyncRulesUiState> = mutableState.asStateFlow()
 
     init {
-        scope.launch { combine(controller.changes, servers, offline) { _, _, _ -> }.collect { publish() } }
+        scope.launch {
+            combine(controller.changes, servers, offline, controller.syncRuleFailures, watchSync.unsyncedCount) { _, _, _, _, _ -> }
+                .collect { publish() }
+        }
     }
 
     fun setEnabled(globalKey: String, enabled: Boolean) = run { controller.updateSyncRuleOptions(globalKey, enabled = enabled); null }
@@ -82,6 +99,29 @@ class SyncRulesStore(
     fun edit(globalKey: String) = run { actions.manageSyncRule(globalKey, titleOf(globalKey)) }
 
     fun remove(globalKey: String) = run { actions.confirmAndRemoveSyncRule(globalKey, titleOf(globalKey)) }
+
+    fun retryUnsynced() = run {
+        val reason = watchSync.retryUnsynced()
+        if (reason == null) {
+            DownloadFeedback(T.downloads.unsyncedWatchChangesSynced, isError = false)
+        } else {
+            DownloadFeedback(T.downloads.unsyncedWatchChangesFailed(reason = reason), isError = true)
+        }
+    }
+
+    fun discardUnsynced() = run {
+        val confirmed = dialogs.confirm(
+            DownloadDialog.Confirm(
+                title = T.downloads.discardUnsyncedWatchChangesTitle,
+                message = T.downloads.discardUnsyncedWatchChangesConfirm,
+                confirmLabel = T.downloads.discardUnsyncedWatchChanges,
+                destructive = true,
+            ),
+        )
+        if (confirmed == null) return@run null
+        watchSync.discardUnsynced()
+        DownloadFeedback(T.downloads.unsyncedWatchChangesDiscarded, isError = false)
+    }
 
     fun messageShown() {
         message = null
@@ -117,22 +157,23 @@ class SyncRulesStore(
 
     private fun publish() {
         val state = servers.value
-        mutableState.value = SyncRulesUiState(controller.syncRules.values.map { row(it, state) }, message)
+        val failures = controller.syncRuleFailures.value
+        mutableState.value = SyncRulesUiState(controller.syncRules.values.map { row(it, state, failures[it.globalKey]) }, watchSync.unsyncedCount.value, message)
     }
 
-    private fun row(rule: SyncRule, state: MultiServerState): SyncRuleRow {
+    private fun row(rule: SyncRule, state: MultiServerState, failure: Exception?): SyncRuleRow {
         val meta = ruleMetadata(rule)
         val serverId = ServerId.tryParse(rule.serverId)
         val name = serverId?.let(activeServerName)?.takeIf { it.isNotEmpty() }
             ?: meta?.serverName?.takeIf { it.isNotEmpty() }
             ?: knownServerName(rule.serverId)?.takeIf { it.isNotEmpty() }
-        val status = if (name == null) T.downloads.syncRuleUnknownServer else syncRuleServerStatus(serverId, state, offline.value)
+        val status = if (name == null) T.downloads.syncRuleUnknownServer else syncRuleServerStatus(serverId, state, offline.value, failure)
         return SyncRuleRow(
             globalKey = rule.globalKey,
             icon = syncRuleIcon(rule.target, meta),
             title = meta?.title ?: rule.ratingKey,
             subtitle = when {
-                !rule.isListRule -> T.downloads.keepNUnwatched(count = rule.episodeCount.toString())
+                !rule.isListRule -> T.downloads.keepNUnwatched(rule.episodeCount)
                 rule.downloadFilter == SyncRuleFilter.ALL -> T.downloads.syncAllItems
                 else -> T.downloads.syncUnwatchedItems
             },
@@ -149,14 +190,14 @@ class SyncRulesStore(
 
 /**
  * The status of a rule's [serverId] for the active profile: sign-in required or access denied as the server last
- * answered; available when online; offline while the app has no server connection or when the server is one of the
- * profile's that it can't reach; not available for the profile only when the app is online and the profile doesn't
- * have that server.
+ * answered; available when online, or the rule's last [failure] there; offline while the app has no server connection
+ * or when the server is one of the profile's that it can't reach; not available for the profile only when the app is
+ * online and the profile doesn't have that server.
  */
-internal fun syncRuleServerStatus(serverId: ServerId?, state: MultiServerState, offline: Boolean): String = when {
+internal fun syncRuleServerStatus(serverId: ServerId?, state: MultiServerState, offline: Boolean, failure: Exception? = null): String = when {
     serverId in state.authErrorServerIds -> T.downloads.syncRuleSignInRequired
     state.accessDeniedServers.any { it.serverId == serverId } -> T.downloads.syncRuleAccessDenied
-    serverId in state.onlineServerIds -> T.downloads.syncRuleAvailable
+    serverId in state.onlineServerIds -> failure?.let { T.downloads.syncRuleFailed(reason = localizedErrorReason(it)) } ?: T.downloads.syncRuleAvailable
     offline || serverId in state.serverIds || serverId in state.expectedServerIds -> T.downloads.syncRuleOffline
     else -> T.downloads.syncRuleNotAvailableForProfile
 }

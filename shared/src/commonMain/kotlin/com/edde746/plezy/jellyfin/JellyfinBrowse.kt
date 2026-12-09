@@ -86,19 +86,23 @@ internal class JellyfinBrowse(
      * items), and the app reaches it through its own Live TV entry.
      */
     suspend fun fetchLibraryViews(): List<MediaLibrary> {
-        val response = core.get("/Users/${seg(core.userId)}/Views").throwIfError()
+        val response = core.get(core.paths.userViews).throwIfError()
         return core.itemsArray(response.data)
             .filter { view -> view.str("CollectionType")?.lowercase().let { it != "boxsets" && it != "playlists" && it != "livetv" } }
             .mapNotNull { JellyfinMappers.library(it, core.serverId, core.connection.serverName, core.dialect) }
     }
 
-    /** [libraryKind] is the default type only when the query names none (explicit season/episode groupings win). */
-    suspend fun fetchLibraryPagedContent(libraryId: String, query: LibraryQuery, libraryKind: MediaKind? = null): LibraryPage<MediaItem> {
-        val effective = if (query.kind == null && query.includeKinds.isEmpty() && libraryKind != null && libraryKind != MediaKind.UNKNOWN) {
+    /** [query] with [libraryKind] as its type where it names none (explicit season/episode groupings win). */
+    private fun withLibraryKind(query: LibraryQuery, libraryKind: MediaKind?): LibraryQuery =
+        if (query.kind == null && query.includeKinds.isEmpty() && libraryKind != null && libraryKind != MediaKind.UNKNOWN) {
             query.copy(kind = libraryKind)
         } else {
             query
         }
+
+    /** [libraryKind] is the default type only when the query names none (explicit season/episode groupings win). */
+    suspend fun fetchLibraryPagedContent(libraryId: String, query: LibraryQuery, libraryKind: MediaKind? = null): LibraryPage<MediaItem> {
+        val effective = withLibraryKind(query, libraryKind)
         val fields = when (effective.kind) {
             MediaKind.ALBUM -> core.musicAlbumRowFields
             MediaKind.TRACK -> core.musicTrackRowFields
@@ -120,6 +124,19 @@ internal class JellyfinBrowse(
         val totalUnreliable = isArtistQuery && rawTotal == 0 && items.isNotEmpty()
         val total = if (rawTotal != null && !totalUnreliable) rawTotal else fallbackPageTotal(effective.offset, items.size, effective.limit)
         return LibraryPage(core.mapItems(items), total, effective.offset)
+    }
+
+    /**
+     * Emby's alphabet for [query] (its paging aside): the initials its titles start with, by their sort names, which
+     * Emby keeps in their own script (Cyrillic, kana) with accents folded ("Ölrausch" under O); each a `NameStartsWith`.
+     * Jellyfin has no `/Items/Prefixes`, and since 10.9 its sort names are Latin transliterations, so A–Z reaches them.
+     */
+    suspend fun fetchNamePrefixes(libraryId: String, query: LibraryQuery, libraryKind: MediaKind? = null): List<String> {
+        val params = JellyfinLibraryQueryTranslator(core.userId, libraryId, core.browseFields).toQueryParameters(withLibraryKind(query, libraryKind))
+        params.remove("StartIndex")
+        params.remove("Limit")
+        val response = core.get("/Items/Prefixes", params.toList()).throwIfError()
+        return core.itemsArray(response.data).mapNotNull { it.str("Name")?.ifEmpty { null } }
     }
 
     /**
@@ -323,7 +340,7 @@ internal class JellyfinBrowse(
     }
 
     /** Direct children (`Recursive=false`), as Jellyfin Web's folder view; Browse recurses instead. */
-    suspend fun fetchLibraryFolders(libraryId: String, onPage: ((List<MediaItem>) -> Unit)? = null): List<MediaItem> =
+    suspend fun fetchLibraryFolders(libraryId: String, onPage: (suspend (List<MediaItem>) -> Unit)? = null): List<MediaItem> =
         fetchDirectFolderChildren(libraryId, onPage)
 
     /** Show and season rows expand through the metadata hierarchy ([fetchChildren]); other folders by direct children. */
@@ -332,7 +349,7 @@ internal class JellyfinBrowse(
         folder: MediaItem,
         libraryId: String? = null,
         libraryTitle: String? = null,
-        onPage: ((List<MediaItem>) -> Unit)? = null,
+        onPage: (suspend (List<MediaItem>) -> Unit)? = null,
     ): List<MediaItem> =
         if (folder.kind == MediaKind.SHOW || folder.kind == MediaKind.SEASON) {
             fetchChildrenInternal(folder.id, onPage)
@@ -346,7 +363,7 @@ internal class JellyfinBrowse(
      * name. [onPage] fires only once the folder query has landed, so partial lists never reorder later.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private suspend fun fetchDirectFolderChildren(parentId: String, onPage: ((List<MediaItem>) -> Unit)?): List<MediaItem> {
+    private suspend fun fetchDirectFolderChildren(parentId: String, onPage: (suspend (List<MediaItem>) -> Unit)?): List<MediaItem> {
         val cacheKey = "/Items?ParentId=$parentId&Recursive=false&userId=${core.userId}"
         if (core.offlineMode) return core.store?.get(core.cacheServerId, cacheKey)?.let { core.mapItems(core.itemsArray(it)) }.orEmpty()
 
@@ -372,7 +389,7 @@ internal class JellyfinBrowse(
         parentId: String,
         typeParams: List<Pair<String, String>>,
         fields: String,
-        onRawPage: ((List<JsonObject>) -> Unit)?,
+        onRawPage: (suspend (List<JsonObject>) -> Unit)?,
     ): List<JsonObject> = drainPages(CHILDREN_PAGE_SIZE, stopOnShortPage = true, onPage = onRawPage) { start, size ->
         val response = core.get(
             "/Items",
@@ -417,7 +434,7 @@ internal class JellyfinBrowse(
     /** [fetchItem], but a cached detail row younger than [PLAYBACK_METADATA_CACHE_FRESHNESS] skips the round trip. */
     suspend fun fetchItemFreshCacheFirst(id: String): MediaItem? {
         try {
-            core.store?.getIfFresh(core.cacheServerId, itemEndpoint(id), PLAYBACK_METADATA_CACHE_FRESHNESS)?.let(core::mapItem)?.let { return it }
+            core.store?.getIfFresh(core.cacheServerId, itemCacheKey(id), PLAYBACK_METADATA_CACHE_FRESHNESS)?.let(core::mapItem)?.let { return it }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -427,13 +444,13 @@ internal class JellyfinBrowse(
     }
 
     private suspend fun fetchItemOnce(id: String, cacheWrites: CoroutineScope): MediaItem? {
-        val endpoint = itemEndpoint(id)
+        val endpoint = itemCacheKey(id)
         if (core.offlineMode) return core.store?.get(core.cacheServerId, endpoint)?.let(core::mapItem)
         try {
-            val data = core.get(endpoint, listOf("Fields" to JellyfinCore.DETAIL_FIELDS)).throwIfError().obj ?: return null
+            val data = core.get(core.paths.item(id), listOf("Fields" to JellyfinCore.DETAIL_FIELDS)).throwIfError().obj ?: return null
             // Undispatched, it queues for the lock now: the writes keep the order the items landed in.
             cacheWrites.launch(start = CoroutineStart.UNDISPATCHED) { itemWrites.withLock { writeCache(endpoint, data) } }
-            return core.mapItem(data)
+            return core.mapItem(data)?.let { withStackedProgress(data, it) }
         } catch (e: MediaServerHttpException) {
             if (e.statusCode == 404) return null
             if (e.statusCode != null || e.isCancellation) throw e
@@ -445,6 +462,30 @@ internal class JellyfinBrowse(
             Log.w(TAG, e) { "fetchItem failed" }
             return cachedItem(endpoint) ?: throw e
         }
+    }
+
+    /**
+     * A movie stacked across files (`PartCount`) keeps its progress on its parts, each an item of its own: playing the
+     * first file to its end marks the movie played, and a stop inside a later part leaves the resume point on that part.
+     * The item gets the whole movie's length and, when a later part is in progress, that resume point placed on the
+     * whole movie, unwatched. Without the parts (a failed request, a missing length) the item stays as the server sent it.
+     */
+    private suspend fun withStackedProgress(raw: JsonObject, item: MediaItem): MediaItem {
+        if ((raw["PartCount"].flexibleLong() ?: 1) < 2) return item
+        val parts = try {
+            core.get("/Videos/${JellyfinCore.segment(item.id)}/AdditionalParts", listOf("userId" to core.userId)).throwIfError().obj?.objects("Items").orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e) { "additional parts unavailable" }
+            return item
+        }
+        val lengths = (listOf(raw) + parts).map { JellyfinTime.ticksToMs(it["RunTimeTicks"].flexibleLong()) ?: return item }
+        val whole = item.copy(durationMs = lengths.sum())
+        val offsets = parts.map { JellyfinTime.ticksToMs((it["UserData"] as? JsonObject)?.get("PlaybackPositionTicks").flexibleLong()) ?: 0L }
+        val resumed = offsets.indexOfLast { it > 0 }
+        if (resumed < 0) return whole
+        return whole.copy(viewOffsetMs = lengths.take(resumed + 1).sum() + offsets[resumed]).withWatchedFlag(false)
     }
 
     /** The fallback row for [fetchItemOnce]; null on a miss or a cache failure, so the caller rethrows its own. */
@@ -464,7 +505,7 @@ internal class JellyfinBrowse(
      * in-progress episode beats its series' Next Up entry: Next Up alone skips an episode left in progress once a later
      * one is played.
      */
-    suspend fun fetchItemWithOnDeck(id: String, onItemReady: ((MediaItem) -> Unit)? = null): ItemWithOnDeck = coroutineScope {
+    suspend fun fetchItemWithOnDeck(id: String, onItemReady: (suspend (MediaItem) -> Unit)? = null): ItemWithOnDeck = coroutineScope {
         val library = if (core.offlineMode) null else async { libraryOf(id) }
         val item = fetchItem(id, cacheWrites = this)
         if (item == null) {
@@ -530,7 +571,7 @@ internal class JellyfinBrowse(
      * direct-children query. Cache keys name the user: the rows carry per-user watch state. [onPage] sees the
      * accumulated items after each intermediate page of the direct-children query only.
      */
-    private suspend fun fetchChildrenInternal(parentId: String, onPage: ((List<MediaItem>) -> Unit)?): List<MediaItem> {
+    private suspend fun fetchChildrenInternal(parentId: String, onPage: (suspend (List<MediaItem>) -> Unit)?): List<MediaItem> {
         val seasonsKey = seasonsCacheKey(parentId)
         val childrenKey = childrenCacheKey(parentId)
         val store = core.store
@@ -775,7 +816,7 @@ internal class JellyfinBrowse(
     /** Not cached: [fetchItem] is the only writer of this endpoint's row, and a person has none of its fields. */
     suspend fun fetchPersonDetails(personId: String): MediaPersonDetails {
         if (core.offlineMode) return MediaPersonDetails.EMPTY
-        val response = core.get("/Users/${seg(core.userId)}/Items/${seg(personId)}", listOf("Fields" to "Overview,ProductionLocations")).throwIfError()
+        val response = core.get(core.paths.item(personId), listOf("Fields" to "Overview,ProductionLocations")).throwIfError()
         val data = response.obj ?: return MediaPersonDetails.EMPTY
         return MediaPersonDetails(
             biography = data.str("Overview")?.trim()?.ifEmpty { null },
@@ -789,7 +830,7 @@ internal class JellyfinBrowse(
 
     /**
      * `/Items?ids=` rather than the single-item route, which ignores `Fields` and ships the whole DTO. An item the user
-     * cannot see comes back as no row: not deletable. A context menu waits on this, so the whole probe is capped at
+     * cannot see comes back as no row: not deletable. Delete's question waits on this, so the whole probe is capped at
      * [MediaServerTimeouts.DELETE_PERMISSION_PROBE] (the per-request timeout alone would allow connect and body
      * each that long) and never walks other endpoints; expiry throws as an HTTP timeout so callers fail closed.
      */
@@ -826,7 +867,8 @@ internal class JellyfinBrowse(
 
     // Helpers.
 
-    private fun itemEndpoint(id: String) = "/Users/${seg(core.userId)}/Items/${seg(id)}"
+    /** The cache layer's item key, the user-scoped spelling on both dialects. */
+    private fun itemCacheKey(id: String) = "/Users/${seg(core.userId)}/Items/${seg(id)}"
 
     private fun seasonsCacheKey(parentId: String) = "/Shows/$parentId/Seasons?userId=${core.userId}"
 

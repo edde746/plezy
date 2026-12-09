@@ -1,16 +1,20 @@
 package com.edde746.plezy.playback.session
 
 import com.edde746.plezy.backend.PlaybackSubtitleSidecar
+import com.edde746.plezy.backend.SubtitlePreference
 import com.edde746.plezy.backend.SubtitleSidecar
+import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.model.MediaSubtitleTrack
 import com.edde746.plezy.playback.TrackKind
 import io.ktor.client.engine.mock.respond
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 
 private val english = MediaSubtitleTrack(id = 11, index = 2, codec = "subrip", language = "English", languageCode = "en", title = "English", selected = false, forced = false)
@@ -50,6 +54,32 @@ internal fun SessionRig.shownSourceSubtitle(): Int? = session.info.value.sourceS
 /** A pick among the server's subtitles: selected in the engine where it can be, else reloaded with it. */
 class SourceSubtitleSwitchTest {
     private fun TestScope.rig(transcoding: Boolean, burned: Boolean = false) = subtitleRig(transcoding, burned)
+
+    @Test
+    fun aTranscodeOffersWhatItCanShowOfTheServersSubtitles() = runTest {
+        with(rig(transcoding = true)) {
+            val bitmapFile = MediaSubtitleTrack(
+                id = 13, codec = "pgs", language = "Deutsch", languageCode = "de", selected = false, forced = false,
+                key = "/library/streams/13", external = true,
+            )
+            val textFileWithoutSidecar = MediaSubtitleTrack(
+                id = 14, codec = "srt", language = "Español", languageCode = "es", selected = false, forced = false,
+                key = "/library/streams/14", external = true,
+            )
+            val initialize = backend.initialize
+            backend.initialize = { options ->
+                val stream = initialize(options)
+                stream.copy(mediaInfo = stream.mediaInfo?.let { it.copy(subtitleTracks = it.subtitleTracks + bitmapFile + textFileWithoutSidecar) })
+            }
+            play(movie())
+            open(600.0)
+            assertEquals(
+                listOf(11, 12, 13),
+                session.info.value.sourceSubtitles.map { it.id },
+                "the embedded and the sidecarred text, the burned bitmap; not a text file with no sidecar to show it",
+            )
+        }
+    }
 
     @Test
     fun aListedSidecarIsSelectedInPlaceAndOffToo() = runTest {
@@ -121,6 +151,30 @@ class SourceSubtitleSwitchTest {
             idle()
             assertEquals(2, backend.initializations.size)
             assertEquals(2, engine.loads.size)
+            assertEquals(42.0, engine.loads.last().startSeconds)
+            open(600.0)
+            assertEquals(11, shownSourceSubtitle())
+        }
+    }
+
+    @Test
+    fun aPickWhileAQualitySwitchResolvesJoinsIt() = runTest {
+        with(rig(transcoding = true)) {
+            play(movie())
+            open(600.0)
+            at(42.0)
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            runCurrent()
+            session.selectSourceTrack(TrackKind.SUBTITLE, 11)
+            runCurrent()
+            assertEquals(11, shownSourceSubtitle(), "the pick shows while the switch resolves")
+            gate.complete(Unit)
+            idle()
+            assertEquals(2, backend.initializations.size, "the first open and one switch with both picks")
+            assertEquals(TranscodeQualityPreset.P720_2MBPS, backend.initializations.last().qualityPreset)
+            assertIs<SubtitlePreference.Track>(backend.initializations.last().preferredSubtitleTrack)
             assertEquals(42.0, engine.loads.last().startSeconds)
             open(600.0)
             assertEquals(11, shownSourceSubtitle())

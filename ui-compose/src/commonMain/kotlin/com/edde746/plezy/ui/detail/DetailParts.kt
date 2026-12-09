@@ -15,12 +15,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import com.edde746.plezy.image.Artwork
 import com.edde746.plezy.ui.components.DownloadMark
+import com.edde746.plezy.ui.components.TextSheet
 import com.edde746.plezy.ui.components.icon
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -189,15 +190,15 @@ private const val META_SEPARATOR = " · "
 private const val MAX_GENRES = 3
 
 /**
- * The ratings row under the metadata line: each score as its [RatingBadge], drawn plain in the store's order, wrapping
- * onto more lines where the window is too narrow for one;
- * one element for screen readers. Harness name `ratings.strip`.
+ * The ratings row under the metadata line: each score as its [RatingBadge], drawn plain in the store's order, on one
+ * line that scrolls sideways where they run past the column, so scores that come after the item join the line rather
+ * than adding one under it. Where the trackers' scores are still to come ([DetailHeroUi.ratingsLine]) the line is
+ * there from the start, empty until they land. One element for screen readers. Harness name `ratings.strip`.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RatingsRow(hero: DetailHeroUi, centred: Boolean, tv: Boolean = false) {
     val badges = remember(hero.ratings) { inlineRatingBadges(hero.ratings) }
-    if (badges.isEmpty()) return
+    if (badges.isEmpty() && !hero.ratingsLine) return
     val text = if (tv) {
         MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
     } else {
@@ -205,21 +206,25 @@ internal fun RatingsRow(hero: DetailHeroUi, centred: Boolean, tv: Boolean = fals
     }
     val mark = if (tv) 20.dp else 16.dp
     val label = remember(hero.ratings) { ratingsSemanticLabel(hero.ratings) }
-    Box(Modifier.fillMaxWidth(), contentAlignment = if (centred) Alignment.Center else Alignment.CenterStart) {
-        FlowRow(
-            Modifier.layoutProbe("ratings.strip", reportsFocus = false).clearAndSetSemantics { contentDescription = label },
-            horizontalArrangement = Arrangement.spacedBy(if (tv) 24.dp else 16.dp, if (centred) Alignment.CenterHorizontally else Alignment.Start),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            for (badge in badges) RatingBadge(badge, mark, text, PlezyColors.Text)
-        }
+    Row(
+        // The scroll keeps fillMaxWidth's minimum: a line that fits is laid out across the column, centred where [centred].
+        Modifier
+            .fillMaxWidth()
+            .layoutProbe("ratings.strip", reportsFocus = false)
+            .clearAndSetSemantics { if (badges.isNotEmpty()) contentDescription = label }
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(if (tv) 24.dp else 16.dp, if (centred) Alignment.CenterHorizontally else Alignment.Start),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // The line's height before its first score: a badge's, its mark beside an empty value.
+        if (badges.isEmpty()) Text("", Modifier.heightIn(min = mark), style = text)
+        for (badge in badges) RatingBadge(badge, mark, text, PlezyColors.Text)
     }
 }
 
 /**
  * Play: the primary pill, the play symbol and the store's label ("S1E4"), else Play or Resume; a long press plays from
- * the start where it resumes. Not pressable until the item's episodes have loaded. [LocalPlezyDimens]' `controlHeight`
+ * the start where it resumes. [LocalPlezyDimens]' `controlHeight`
  * tall (an [ActionRow][com.edde746.plezy.ui.components.ActionRow]'s height in one), in [shape] (the start of a split
  * capsule beside its chevron). Harness name `detail.play`.
  */
@@ -235,7 +240,6 @@ internal fun PlayButton(actions: DetailActionsUi, store: MediaDetailStore, modif
         shape = shape,
         color = PlezyColors.Primary,
         contentColor = PlezyColors.OnPrimary,
-        enabled = actions.playEnabled,
         contentAlignment = Alignment.Center,
         hitTarget = true,
     ) {
@@ -307,7 +311,6 @@ internal fun VersionsButton(actions: DetailActionsUi, store: MediaDetailStore, m
             shape = SplitEnd,
             color = PlezyColors.Primary,
             contentColor = PlezyColors.OnPrimary,
-            enabled = actions.playEnabled,
             contentAlignment = Alignment.Center,
             hitTarget = true,
         ) {
@@ -355,7 +358,11 @@ internal fun DetailActionsUi.onRow(shown: List<DetailAction>): Set<RowAction> =
 @Composable
 internal fun offeredActions(state: MediaDetailUiState, intents: DetailIntents): List<DetailAction> {
     val actions = state.actions
-    val watchlist = intents.watchlist?.let { it.state.collectAsState().value != null } == true
+    // A movie's or show's button keeps its place from the page's first frame where the store reserved it.
+    val watchlist = intents.watchlist?.let { store ->
+        store.state.collectAsState().value != null ||
+            (store.placeholder != null && (state.kind == MediaKind.MOVIE || state.kind == MediaKind.SHOW))
+    } == true
     return buildList {
         if (actions.trailer) add(DetailAction.TRAILER)
         if (actions.shuffle) add(DetailAction.SHUFFLE)
@@ -410,27 +417,31 @@ internal fun MoreButton(intents: DetailIntents, onRow: Set<RowAction>, modifier:
 
 /**
  * The overview: three lines, then More opens the rest (Less closes it again); More and Less take focus, Up from them
- * going to Play ([up]) and Left and Right staying. Text that fits is plain text and takes no focus. Harness names
- * `detail.overview`, of the toggle `detail.overviewMore`.
+ * going to Play ([up]) and Left and Right staying. Text that fits is plain text and takes no focus. On TV More opens
+ * the whole text in a sheet titled [title] instead: a page can't scroll through text taller than the screen. Harness
+ * names `detail.overview`, of the toggle `detail.overviewMore`, of the sheet `detail.overview.sheet`.
  */
 @Composable
-internal fun Overview(text: String, focus: FocusMemory, up: FocusRequester?, modifier: Modifier = Modifier, lines: Int = 3) {
+internal fun Overview(text: String, title: String, focus: FocusMemory, up: FocusRequester?, modifier: Modifier = Modifier, lines: Int = 3) {
+    val tv = LocalAppearance.current.tv
     var expanded by rememberSaveable(text) { mutableStateOf(false) }
     var overflows by remember(text) { mutableStateOf(false) }
+    val open = expanded && !tv
     Column(modifier.fillMaxWidth().layoutProbe("detail.overview", reportsFocus = false), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             text,
             style = MaterialTheme.typography.bodyMedium.contentDirection(),
             color = PlezyColors.TextMuted,
-            maxLines = if (expanded) Int.MAX_VALUE else lines,
+            maxLines = if (open) Int.MAX_VALUE else lines,
             overflow = TextOverflow.Ellipsis,
-            onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow },
+            onTextLayout = { if (!open) overflows = it.hasVisualOverflow },
         )
-        if (overflows || expanded) {
+        if (overflows || open) {
             PlezySurface(
                 onClick = { expanded = !expanded },
                 modifier = Modifier
                     .offset(x = (-8).dp)
+                    .overlayOpener()
                     .rememberFocus(focus, OVERVIEW_KEY)
                     .focusProperties {
                         if (up != null) this.up = up
@@ -445,12 +456,13 @@ internal fun Overview(text: String, focus: FocusMemory, up: FocusRequester?, mod
                 grows = false,
             ) {
                 Text(
-                    if (expanded) T.discover.less else T.discover.more,
+                    if (open) T.discover.less else T.discover.more,
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 )
             }
         }
+        if (tv && expanded) TextSheet(title, text, "detail.overview") { expanded = false }
     }
 }
 
@@ -578,12 +590,12 @@ internal fun ExtrasShelf(extras: List<MediaCardUi>, focus: FocusMemory, intents:
 
 /**
  * An episode row of the detail's list ([EpisodeListRow]): its thumbnail (progress, a check once watched, blurred while
- * a spoiler), "4. Title", the metadata line, its download's state and two lines of summary, then its ⋮. A click plays
- * it; its menu (a long press, a right click, the Menu key, its ⋮) is the episode's media menu, offline too. Every row
+ * a spoiler), "4. Title", the metadata line, its download's state and [overviewLines] lines of summary, then its ⋮. A
+ * click plays it; its menu (a long press, a right click, the Menu key, its ⋮) is the episode's media menu, offline too. Every row
  * rests alike, the on-deck one too (Play names it). Harness names `detail.episode.<id>` with its `.menu`.
  */
 @Composable
-internal fun EpisodeRow(row: EpisodeRowUi, focus: FocusMemory, intents: DetailIntents, thumbnailWidth: Dp, modifier: Modifier = Modifier) {
+internal fun EpisodeRow(row: EpisodeRowUi, focus: FocusMemory, intents: DetailIntents, thumbnailWidth: Dp, modifier: Modifier = Modifier, overviewLines: Int = 2) {
     val probe = "detail.episode.${row.id}"
     val openMenu = { intents.openEpisodeMenu(row.id) }
     EpisodeListRow(
@@ -593,6 +605,7 @@ internal fun EpisodeRow(row: EpisodeRowUi, focus: FocusMemory, intents: DetailIn
         infoLine = row.metadata.joinToString("\u00A0· ") { it.replace(' ', '\u00A0') }.ifEmpty { null },
         infoLines = 2,
         overview = row.summary,
+        overviewLines = overviewLines,
         onClick = { intents.store.playEpisode(row.id) },
         modifier = modifier
             .rememberFocus(focus, episodeFocusKey(row.id))
@@ -666,6 +679,22 @@ internal fun EpisodesTail(state: MediaDetailUiState, intents: DetailIntents, mod
 internal fun SectionSpinner(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(Modifier.size(32.dp))
+    }
+}
+
+/**
+ * The item's full details failed to load while the card's item shows in their place: why ([message]) and Retry
+ * ([onRetry]), [centred] under a centred headline. Harness name `detail.loadError`.
+ */
+@Composable
+internal fun DetailsFailed(message: String, onRetry: () -> Unit, centred: Boolean, modifier: Modifier = Modifier) {
+    Column(
+        modifier.layoutProbe("detail.loadError", reportsFocus = false),
+        horizontalAlignment = if (centred) Alignment.CenterHorizontally else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(message, color = PlezyColors.TextMuted, textAlign = if (centred) TextAlign.Center else TextAlign.Start)
+        PlezyButton(T.common.retry, onRetry, icon = PlezyIcons.Refresh)
     }
 }
 

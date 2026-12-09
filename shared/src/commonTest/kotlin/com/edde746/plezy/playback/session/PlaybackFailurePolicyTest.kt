@@ -1,6 +1,6 @@
 package com.edde746.plezy.playback.session
 
-import com.edde746.plezy.backend.TranscodeQualityPreset
+import com.edde746.plezy.model.ServerCapabilities
 import com.edde746.plezy.playback.session.PlaybackFailureAction.FATAL
 import com.edde746.plezy.playback.session.PlaybackFailureAction.IGNORE
 import com.edde746.plezy.playback.session.PlaybackFailureAction.LIVE_INTERRUPTED
@@ -9,6 +9,7 @@ import com.edde746.plezy.playback.session.PlaybackFailureAction.MEDIA_UNREADABLE
 import com.edde746.plezy.playback.session.PlaybackFailureAction.PLAYBACK_NOT_ALLOWED
 import com.edde746.plezy.playback.session.PlaybackFailureAction.SERVER_BUSY
 import com.edde746.plezy.playback.session.PlaybackFailureAction.SERVER_LIMIT
+import com.edde746.plezy.playback.session.PlaybackFailureAction.UNPLAYABLE
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -57,8 +58,16 @@ class PlaybackFailurePolicyTest {
     fun http500IsTerminalOnDemandAndLiveAndOutranks404() {
         assertEquals(SERVER_LIMIT, resolve(statuses = setOf(500)))
         assertEquals(SERVER_LIMIT, resolve(statuses = setOf(500), live = true))
-        assertEquals(SERVER_LIMIT, resolve(FailureCause.SERVER_HTTP_500, live = true))
+        assertEquals(SERVER_LIMIT, resolve(FailureCause.SERVER_HTTP_LIMIT, live = true))
         assertEquals(SERVER_LIMIT, resolve(statuses = setOf(404, 500)))
+    }
+
+    @Test
+    fun http509InsufficientBandwidthIsTheServersLimitAndOutranks404() {
+        assertEquals(SERVER_LIMIT, resolve(statuses = setOf(509)))
+        assertEquals(SERVER_LIMIT, resolve(statuses = setOf(404, 509)))
+        assertEquals(SERVER_LIMIT, resolve(FailureCause.SERVER_HTTP_503, setOf(509)))
+        assertTrue(509 in FATAL_PLAYBACK_HTTP_STATUSES)
     }
 
     @Test
@@ -95,8 +104,8 @@ class PlaybackFailurePolicyTest {
     }
 
     @Test
-    fun aStreamMpvGaveUpOnFailsOnDemandAndClimbsTheLiveLadder() {
-        assertEquals(FATAL, resolve(FailureCause.STREAM_INIT))
+    fun aStreamMpvGaveUpOnIsUnplayableOnDemandAndClimbsTheLiveLadder() {
+        assertEquals(UNPLAYABLE, resolve(FailureCause.STREAM_INIT))
         assertEquals(LIVE_RETRY, resolve(FailureCause.STREAM_INIT, live = true))
     }
 
@@ -109,27 +118,27 @@ class PlaybackFailurePolicyTest {
 
     private fun offers(
         live: Boolean = false,
-        plexBacked: Boolean = true,
-        serverSupportsTranscoding: Boolean = true,
-        requestedPreset: TranscodeQualityPreset = TranscodeQualityPreset.ORIGINAL,
+        capabilities: ServerCapabilities? = ServerCapabilities(forcedTranscode = true),
+        directPlay: Boolean = true,
         fallbackAlreadyUsed: Boolean = false,
-    ) = offersServerLimitTranscode(live, plexBacked, serverSupportsTranscoding, requestedPreset, fallbackAlreadyUsed)
+    ) = offersTranscode(live, capabilities, directPlay, fallbackAlreadyUsed)
 
     @Test
-    fun anOnDemandPlexOpenAtOriginalOffersATranscode() {
+    fun anOnDemandDirectPlayOnAServerThatForcesTranscodesOffersATranscode() {
         assertTrue(offers())
     }
 
     @Test
-    fun liveNonPlexAndServersThatCantTranscodeGetNoOffer() {
+    fun liveNoServerAndServersThatCantForceATranscodeGetNoOffer() {
         assertFalse(offers(live = true))
-        assertFalse(offers(plexBacked = false))
-        assertFalse(offers(serverSupportsTranscoding = false))
+        assertFalse(offers(capabilities = null))
+        assertFalse(offers(capabilities = ServerCapabilities(forcedTranscode = false)))
+        assertFalse(offers(capabilities = ServerCapabilities(forcedTranscode = true, videoTranscoding = false)))
     }
 
     @Test
-    fun aCappedPresetGetsNoOffer() {
-        for (preset in TranscodeQualityPreset.entries.filter { !it.isOriginal }) assertFalse(offers(requestedPreset = preset), preset.name)
+    fun anOpenTheServerAlreadyTranscodedGetsNoOffer() {
+        assertFalse(offers(directPlay = false))
     }
 
     @Test

@@ -95,7 +95,7 @@ internal class ScriptedEngine : PlayerEngine {
         report {
             it.copy(
                 loadId = id, loaded = false, eof = false, error = null, buffering = true, positionSeconds = 0.0, tracks = emptyList(),
-                playbackRestarts = 0, cacheStartSeconds = null, cacheEndSeconds = null, httpErrorStatus = null,
+                playbackRestarts = 0, cacheStartSeconds = null, cacheEndSeconds = null, inputBytes = null, httpErrorStatus = null,
             )
         }
         return id
@@ -218,6 +218,3 @@ internal val EPISODE_2_TRACKS = listOf(
     track(4, TrackKind.SUBTITLE, "en", "English (forced)", forced = true, default = true, codec = "subrip"),
     track(5, TrackKind.SUBTITLE, "es", "Español", codec = "ass"),
 )
-
-/** The track of [kind] with [id]. */
-internal fun List<Track>.withId(kind: TrackKind, id: Long): Track = single { it.kind == kind && it.id == id }

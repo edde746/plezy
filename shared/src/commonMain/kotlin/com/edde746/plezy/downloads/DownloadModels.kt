@@ -1,6 +1,9 @@
 package com.edde746.plezy.downloads
 
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus
+import com.edde746.plezy.format.formatByteSize
+import com.edde746.plezy.format.formatPercent
+import com.edde746.plezy.strings.T
 
 /**
  * A download's live state as the manager reports it: every status change, every progress tick of the file being
@@ -28,18 +31,13 @@ data class DownloadProgress(
     val hasArtworkPaths: Boolean get() = thumbPath != null
     val hasError: Boolean get() = errorMessage != null
 
-    /** [speed] as "512 B/s", "1.5 KB/s", "2.3 MB/s". */
+    /** [speed] as "512 B/s", "1.5 KB/s", "2.3 MB/s", in the current language's units and notation. */
     val speedFormatted: String
-        get() = when {
-            speed < 1024 -> "${kotlin.math.round(speed).toLong()} B/s"
-            speed < 1024 * 1024 -> "${oneDecimal(speed / 1024)} KB/s"
-            else -> "${oneDecimal(speed / (1024 * 1024))} MB/s"
-        }
+        get() = T.player.info.perSecond(formatByteSize(kotlin.math.round(speed).toLong(), keepZero = true))
 
-    private fun oneDecimal(value: Double): String {
-        val tenths = kotlin.math.round(value * 10).toLong()
-        return "${tenths / 10}.${tenths % 10}"
-    }
+    /** A downloading row's line: "42% - 2.3 MB/s", in the current language's notation. */
+    val progressLine: String
+        get() = "${formatPercent(progressPercent, T.locale)} - $speedFormatted"
 }
 
 /**

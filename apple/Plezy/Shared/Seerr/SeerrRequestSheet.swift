@@ -193,6 +193,7 @@ private struct AdvancedSection: View {
                     trailingSymbol: tags.expanded ? "chevron.up" : "chevron.down", id: "seerrRequest.tags",
                     action: store.toggleTagsExpanded
                 )
+                .accessibilityValue(tags.expanded ? T.shared.common.expanded : T.shared.common.collapsed)
                 if tags.expanded {
                     ForEach(tags.options, id: \.id) { option in
                         Toggle(option.label, isOn: Binding(get: { option.selected }, set: { store.setTagSelected(tagId: option.id, selected: $0) }))

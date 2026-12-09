@@ -936,4 +936,33 @@ class GuideStoreTest {
         assertEquals(guideAiringIdentity(channel, program()), guideAiringIdentity(channel.copy(), program()))
         assertNotEquals(guideAiringIdentity(channel, program()), guideAiringIdentity(channel, program(1_800_003_600)))
     }
+
+    @Test
+    fun aGuideNoServerCouldLoadSaysSoAndRetryLoadsTheWindowAgain() = runTest {
+        val h = GuideHarness.oneServer(this)
+        h.serverA.requests[0].answer.completeExceptionally(IllegalStateException("down"))
+        runCurrent()
+        assertEquals(T.errors.unableToLoad(context = T.liveTv.guide), h.state.errorText)
+        assertFalse(h.state.isLoading)
+
+        h.store.retry()
+        runCurrent()
+        assertNull(h.state.errorText)
+        assertEquals(h.serverA.requests[0].from, h.serverA.requests[1].from)
+        h.serverA.complete(1, "Again")
+        runCurrent()
+        assertNull(h.state.errorText)
+        assertEquals(listOf("Again"), h.titles("A"))
+    }
+
+    @Test
+    fun aGuideOneServerLoadedShowsItsAiringsWithoutTheError() = runTest {
+        val h = GuideHarness.twoServers(this)
+        h.serverA.requests[0].answer.completeExceptionally(IllegalStateException("down"))
+        runCurrent()
+        h.serverB.complete(0, "Initial B")
+        runCurrent()
+        assertNull(h.state.errorText)
+        assertEquals(listOf("Initial B"), h.titles("B"))
+    }
 }

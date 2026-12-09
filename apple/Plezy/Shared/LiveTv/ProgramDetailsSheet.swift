@@ -15,10 +15,12 @@ extension View {
 /// A program's details (`ProgramDetailsUiState`), as the guide's programme sheet: the poster, the title with its NEW and
 /// LIVE badges, "{channel} · {start} - {end} · {length}" and the whole summary, scrolling, and under them the actions
 /// (Play or Watch Channel, Record or Manage recording; the filled one the main action; the cast button beside Play or
-/// Watch Channel); Close in the bar. Over it the delete-rule confirmation and the Record Options sheet.
+/// Watch Channel; a spinner in a button's symbol place while its request runs); Close in the bar. Over it the
+/// delete-rule confirmation, the Record Options sheet and the toast saying why a recording change failed.
 ///
 /// Accessibility identifiers: `livetv.details`, `livetv.details.title`, `livetv.details.close`,
-/// `livetv.details.action.<play|watch|record|manage>`, `livetv.details.cast`, `livetv.confirm`, `livetv.confirm.cancel`.
+/// `livetv.details.action.<play|watch|record|manage>`, `livetv.details.cast`, `livetv.details.message`, `livetv.confirm`,
+/// `livetv.confirm.cancel`.
 struct ProgramDetailsSheet: View {
     let store: ProgramDetailsStore
     let onClose: () -> Void
@@ -55,6 +57,7 @@ struct ProgramDetailsSheet: View {
             // On the stack's content: a sheet's navigation stack doesn't carry an identifier to accessibility.
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("livetv.details")
+            .toast(state.message?.text, id: "livetv.details.message", isError: state.message?.isError == true) { store.messageShown() }
             .sheetToolbar(close: SheetAction(title: T.shared.common.close, id: "livetv.details.close", action: onClose))
         }
         .liveTvConfirmation(state.confirmation, onConfirm: { store.confirm() }, onCancel: { store.dismissConfirmation() })
@@ -106,9 +109,10 @@ struct ProgramDetailsSheet: View {
                 ForEach(Array(state.actions.enumerated()), id: \.offset) { _, action in
                     ActionButton(
                         title: action.label, id: "livetv.details.action.\(Self.id(action.kind))",
-                        prominence: action.filled ? .primary : .secondary, systemImage: Self.symbol(action.kind),
-                        fullWidth: formFactor == .compact
+                        prominence: action.filled ? .primary : .secondary, fullWidth: formFactor == .compact,
+                        icon: ActionSymbol(systemImage: Self.symbol(action.kind), busy: action.busy, filled: action.filled)
                     ) { store.act(kind: action.kind) }
+                    .accessibilityValue(action.busy ? T.shared.common.loading : "")
                 }
                 if state.actions.contains(where: { $0.kind == .play || $0.kind == .watchChannel }) {
                     CastButton(look: .detail, id: "livetv.details.cast")
@@ -134,5 +138,19 @@ struct ProgramDetailsSheet: View {
         case .record: "record"
         default: "manage"
         }
+    }
+}
+
+/// An action's symbol, or while its request runs a spinner in its place (the button keeps its size), in the label's
+/// colour (`filled`: on the primary fill).
+private struct ActionSymbol: View {
+    let systemImage: String
+    let busy: Bool
+    let filled: Bool
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .opacity(busy ? 0 : 1)
+            .overlay { if busy { ProgressView().controlSize(.small).tint(filled ? Palette.onPrimary : Palette.onBackground) } }
     }
 }

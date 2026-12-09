@@ -2,6 +2,8 @@ package com.edde746.plezy.presentation.livetv.details
 
 import com.edde746.plezy.app.testData
 import com.edde746.plezy.backend.FakeMediaBackend
+import com.edde746.plezy.backend.MediaServerHttpErrorType
+import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.livetv.FakeLiveTv
 import com.edde746.plezy.livetv.LiveTvChannel
 import com.edde746.plezy.livetv.LiveTvProgram
@@ -12,6 +14,7 @@ import com.edde746.plezy.presentation.livetv.LiveTvMessage
 import com.edde746.plezy.presentation.livetv.liveTvDuration
 import com.edde746.plezy.presentation.livetv.recordings.deleteRuleConfirmation
 import com.edde746.plezy.strings.T
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -173,6 +176,67 @@ class ProgramDetailsStoreTest {
         assertEquals(listOf(ProgramActionKind.PLAY), open(episode().copy(guid = null)).kinds())
         liveTv.hasDvr = false
         assertEquals(emptyList(), open(episode(grandparentSubscriptionId = "1106"), channel = null).kinds())
+    }
+
+    @Test
+    fun recordIsBusyWhileTheTemplatesLoadAndAsksForThemOnce() = runTest {
+        liveTv.mapping = { _, _ -> emptyList() }
+        val templates = CompletableDeferred<List<SubscriptionTemplate>>()
+        var asked = 0
+        liveTv.template = {
+            asked++
+            templates.await()
+        }
+        client.libraries = { emptyList() }
+        val store = open(episode())
+
+        store.act(ProgramActionKind.RECORD)
+        assertEquals(true, store.state.value.actions.single { it.kind == ProgramActionKind.RECORD }.busy)
+        store.act(ProgramActionKind.RECORD)
+        runCurrent()
+        assertEquals(1, asked)
+
+        templates.complete(listOf(SubscriptionTemplate(listOf(MediaSubscription(key = "", type = 4, title = "Record Episode", selected = true)))))
+        runCurrent()
+        assertEquals(false, store.state.value.actions.single { it.kind == ProgramActionKind.RECORD }.busy)
+        assertNotNull(store.state.value.recordOptions)
+    }
+
+    @Test
+    fun aRecordThatCannotStartSaysWhyInTheOpenSheet() = runTest {
+        liveTv.mapping = { _, _ -> emptyList() }
+        liveTv.template = { throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, statusCode = 403) }
+        val store = open(episode())
+
+        store.act(ProgramActionKind.RECORD)
+        runCurrent()
+
+        assertEquals(LiveTvMessage(T.liveTv.dvrAdminRequired, isError = true), store.state.value.message)
+        assertEquals(false, store.state.value.actions.single { it.kind == ProgramActionKind.RECORD }.busy)
+        assertEquals(emptyList(), host.messages)
+        assertEquals(0, host.closed)
+    }
+
+    @Test
+    fun aRuleDeleteIsBusyAndAFailureSaysSoInTheOpenSheet() = runTest {
+        val delete = CompletableDeferred<Unit>()
+        liveTv.delete = { delete.await() }
+        val store = open(episode(grandparentSubscriptionId = "1106"))
+
+        store.act(ProgramActionKind.MANAGE)
+        store.confirm()
+        assertEquals(true, store.state.value.actions.single { it.kind == ProgramActionKind.MANAGE }.busy)
+        store.act(ProgramActionKind.MANAGE)
+        assertEquals(null, store.state.value.confirmation, "a busy button takes no presses")
+        runCurrent()
+
+        delete.completeExceptionally(IllegalStateException("refused"))
+        runCurrent()
+
+        assertEquals(LiveTvMessage(T.liveTv.recordingFailed, isError = true), store.state.value.message)
+        assertEquals(false, store.state.value.actions.single { it.kind == ProgramActionKind.MANAGE }.busy)
+        assertEquals(emptyList(), host.recording)
+        assertEquals(0, host.closed)
     }
 
     private fun episode(grandparentSubscriptionId: String? = null, beginsAt: Long = NOW - 600) = LiveTvProgram(

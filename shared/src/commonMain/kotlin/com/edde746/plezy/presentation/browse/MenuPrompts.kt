@@ -21,20 +21,27 @@ data class MenuMessage(val text: String, val isError: Boolean = false)
 
 /**
  * The question or sheet a menu action has open ([MediaMenu.prompt]), which the UIs draw and answer through
- * [MediaMenu]: one at a time, closed (null) once answered.
+ * [MediaMenu]: one at a time, closed (null) once answered. One the action must fetch for first opens at once in its
+ * loading state ([Confirm.loading], [Options.loading], a [FileInfo] without its info, a [Link] without its link), drawn
+ * at the size it keeps, and the loaded one replaces it in place; dismissing it while it loads cancels the action.
  */
 sealed interface MenuPrompt {
-    /** A confirmation: [warning] a danger block under [message]; [destructive] confirms in the error colour. */
+    /**
+     * A confirmation: [warning] a danger block under [message]; [destructive] confirms in the error colour. While
+     * [loading] its confirm waits: what it asks is still being checked, and the checked question (its warning, if any)
+     * replaces it.
+     */
     data class Confirm(
         val title: String,
         val message: String,
         val confirmLabel: String,
         val warning: String? = null,
         val destructive: Boolean = true,
+        val loading: Boolean = false,
     ) : MenuPrompt
 
-    /** A choice between [options] ([MediaMenu.choose]). */
-    data class Options(val title: String, val options: List<MenuOption>) : MenuPrompt
+    /** A choice between [options] ([MediaMenu.choose]); none while [loading] (they are being fetched). */
+    data class Options(val title: String, val options: List<MenuOption>, val loading: Boolean = false) : MenuPrompt
 
     /** A name to type ([MediaMenu.submit]): [label] over the field, [hint] in it. */
     data class TextInput(val title: String, val label: String, val hint: String) : MenuPrompt
@@ -44,26 +51,24 @@ sealed interface MenuPrompt {
 
     /**
      * The file info sheet of the item named [title] ([com.edde746.plezy.presentation.player.FileInfoSections.page]
-     * builds it from [info], as the player's file info page does); [MediaMenu.closePrompt] closes it.
+     * builds it from [info], as the player's file info page does; null while it loads); [MediaMenu.closePrompt]
+     * closes it.
      */
-    data class FileInfo(val title: String, val info: MediaFileInfo) : MenuPrompt
+    data class FileInfo(val title: String, val info: MediaFileInfo?) : MenuPrompt
+
+    /** A play queue loading ([title]) behind a spinner and Cancel ([MediaMenu.closePrompt]). */
+    data class Busy(val title: String) : MenuPrompt
 
     /**
-     * Work in progress behind a spinner that Back doesn't close; [title] and a Cancel button ([MediaMenu.closePrompt])
-     * when [cancellable] (a play queue loading).
+     * An item's `plezy://` [link] to share, as a QR code and text with Copy (null while it loads); [kind] picks the hint
+     * ([MediaMenu.closePrompt] closes it). [asProfile] is the "Open as {profile}" switch where the account has several
+     * profiles: on, the dialog shows its link, which names the active profile.
      */
-    data class Busy(val title: String? = null, val cancellable: Boolean = false) : MenuPrompt
-
-    /**
-     * An item's `plezy://` [link] to share, as a QR code and text with Copy; [kind] picks the hint ([MediaMenu.closePrompt]
-     * closes it). [asProfile] is the "Open as {profile}" switch where the account has several profiles: on, the dialog
-     * shows its link, which names the active profile.
-     */
-    data class Link(val link: String, val kind: MediaKind, val asProfile: LinkAsProfile? = null) : MenuPrompt
+    data class Link(val link: String?, val kind: MediaKind, val asProfile: LinkAsProfile? = null) : MenuPrompt
 }
 
-/** A [MenuPrompt.Link]'s "Open as {profile}" switch: its [label], and the [link] it shows when on. */
-data class LinkAsProfile(val label: String, val link: String)
+/** A [MenuPrompt.Link]'s "Open as {profile}" switch: its [label], and the [link] it shows when on (null while it loads). */
+data class LinkAsProfile(val label: String, val link: String?)
 
 /**
  * One option of a [MenuPrompt.Options]; [detail] a line under its label (what picking it does); [logo] a catalog
@@ -100,6 +105,9 @@ data class PickerState(
     val emptyMessage: String,
 ) {
     val empty: Boolean get() = rows.isEmpty() && !loading && !hasMore && error == null
+
+    /** Nothing is in yet: the first page is still loading (a spinner where the rows go). */
+    val firstPageLoading: Boolean get() = rows.isEmpty() && filter.isEmpty() && hasMore && error == null
 }
 
 /** What a [ContainerPicker] answered. */

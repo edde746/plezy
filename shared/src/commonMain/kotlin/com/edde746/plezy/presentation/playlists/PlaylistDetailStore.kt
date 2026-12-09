@@ -12,6 +12,7 @@ import com.edde746.plezy.model.MediaPlaylist
 import com.edde746.plezy.model.formatEpisodeLabel
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.browse.MediaCardUi
+import com.edde746.plezy.presentation.browse.PagedCards
 import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.detail.AppendPager
 import com.edde746.plezy.presentation.detail.SectionLoad
@@ -21,21 +22,24 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * One row of a playlist: [key] tells repeated entries of the same item apart (the playlist entry's id), [card] its
- * artwork, title and watch state, [subtitle] "S1E2 - Title", "2019 · Director's Cut", "Artist · Album" or the kind,
- * [duration] its length, [square] a track's square artwork.
+ * artwork, title (an episode's show) and watch state, [name] the entry's own title (an episode's), [subtitle] "S1E2 -
+ * Title", "2019 · Director's Cut", "Artist · Album" or the kind, [duration] its length, [square] a track's square artwork.
  */
-data class PlaylistRow(val key: String, val card: MediaCardUi, val subtitle: String, val duration: String?, val square: Boolean)
+data class PlaylistRow(val key: String, val card: MediaCardUi, val name: String, val subtitle: String, val duration: String?, val square: Boolean)
 
 /**
  * A playlist's screen: [rows] once loaded ([loading] before, [error] when the first page failed), the rest loading on
@@ -98,6 +102,7 @@ class PlaylistDetailStore(
     private var loadJob: Job? = null
     private var moreJob: Job? = null
     private var shown: List<MediaItem> = emptyList()
+    private val madeRows = PagedCards<MediaItem, PlaylistRow>()
 
     val state: StateFlow<PlaylistDetailState> = mutableState.asStateFlow()
 
@@ -131,11 +136,11 @@ class PlaylistDetailStore(
                 mutableState.value = mutableState.value.copy(loading = false, error = pages.error)
                 return@launch
             }
-            mutableState.value = mutableState.value.copy(
-                title = metadata.title,
-                smart = metadata.smart,
-                audio = metadata.playlistType == AUDIO,
-                loading = false,
+            // The first page's rows end the loading in the same state: an unloaded playlist never shows as an empty one
+            // (its Play missing) while the watch state's pass on the rows is still on its way.
+            publish(
+                fresh(pages.items).first(),
+                mutableState.value.copy(title = metadata.title, smart = metadata.smart, audio = metadata.playlistType == AUDIO, loading = false),
             )
             loadRest()
         }
@@ -256,13 +261,18 @@ class PlaylistDetailStore(
         pending = true
         publish()
         scope.launch {
-            val accepted = try {
-                call()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, e) { "Changing playlist $playlistId failed" }
-                null
+            // The change goes ahead when the screen is left meanwhile, and its failure is said wherever the user is.
+            val accepted = withContext(NonCancellable) {
+                val accepted = try {
+                    call()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, e) { "Changing playlist $playlistId failed" }
+                    null
+                }
+                if (accepted != true) message(failure, true)
+                accepted
             }
             pending = false
             when (accepted) {
@@ -273,12 +283,8 @@ class PlaylistDetailStore(
                 false -> {
                     setRows(before)
                     publish()
-                    message(failure, true)
                 }
-                null -> {
-                    load()
-                    message(failure, true)
-                }
+                null -> load()
             }
         }
     }
@@ -305,22 +311,23 @@ class PlaylistDetailStore(
 
     private fun canMutate(): Boolean = playlist?.smart == false && pages.complete && !pending
 
-    private fun publish(fresh: List<MediaItem> = shown) {
+    private fun publish(fresh: List<MediaItem> = shown, base: PlaylistDetailState = mutableState.value) {
         shown = fresh
         val options = cardOptions()
-        mutableState.value = mutableState.value.copy(
-            rows = fresh.map { it.row(options) },
+        // A row's 60 × 90 poster is an episode's series poster whatever the cards show; a smart playlist's grid follows them.
+        val poster = if (playlist?.smart == true) options else options.copy(episodePosterMode = EpisodePosterMode.SERIES_POSTER)
+        mutableState.value = base.copy(
+            rows = madeRows.cards(fresh, poster) { it.row(poster) },
             editable = canMutate(),
         )
     }
 
-    private fun MediaItem.row(options: CardOptions): PlaylistRow {
+    private fun MediaItem.row(poster: CardOptions): PlaylistRow {
         val key = rowKey(this)
-        // A row's 60 × 90 poster is an episode's series poster whatever the cards show; a smart playlist's grid follows them.
-        val poster = if (playlist?.smart == true) options else options.copy(episodePosterMode = EpisodePosterMode.SERIES_POSTER)
         return PlaylistRow(
             key = key,
             card = toCardUi(client, poster).copy(id = key, title = displayTitle),
+            name = displaySubtitle ?: displayTitle,
             subtitle = playlistSubtitle(this),
             duration = durationMs?.let(::formatDurationTextual),
             square = kind.isMusic,

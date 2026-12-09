@@ -1,10 +1,23 @@
 package com.edde746.plezy.model
 
+import com.edde746.plezy.strings.T
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class CountryCodesTest {
+    @BeforeTest
+    fun english() {
+        T.locale = "en"
+    }
+
+    @AfterTest
+    fun restore() {
+        T.locale = "en"
+    }
+
     @Test
     fun coversEveryAlpha2CodeWithShortNames() {
         assertEquals(249, COUNTRY_NAMES.size)
@@ -22,6 +35,15 @@ class CountryCodesTest {
     fun displayNamesFallBackToTheNormalizedCode() {
         assertEquals("Japan", CountryCodes.getDisplayName("jp"))
         assertEquals("SU", CountryCodes.getDisplayName(" su"))
+    }
+
+    @Test
+    fun displayNamesFollowTheInterfaceLanguage() {
+        T.locale = "fr"
+        assertEquals("Royaume-Uni", CountryCodes.getDisplayName("gb"))
+        T.locale = "de"
+        assertEquals("Vereinigte Staaten", CountryCodes.getDisplayName("US"))
+        assertEquals("SU", CountryCodes.getDisplayName("su"))
     }
 
     @Test

@@ -26,6 +26,7 @@ struct RouteStack: View {
     #endif
     @Environment(\.dimens) private var dimens
     @Environment(\.screenSides) private var sides
+    @Environment(\.screenOnTop) private var onTop
 
     var body: some View {
         let root = stack[0]
@@ -33,6 +34,7 @@ struct RouteStack: View {
         let shown = poppedTo.map { Array(pages.prefix($0)) } ?? pages
         NavigationStack(path: pathBinding(pages, shown: shown)) {
             page(root)
+                .environment(\.screenOnTop, onTop && shown.isEmpty)
                 .toastBand(shown.isEmpty ? toasts : nil)
                 #if !os(tvOS)
                 // The chrome names the destination: no second title while its screen is on top.
@@ -40,11 +42,15 @@ struct RouteStack: View {
                 #endif
                 // Outside the chrome, which narrows the top safe area: the whole band.
                 .windowToolbarBand()
+                #if os(iOS)
+                .edgeSwipeFromEdgeOnly()
+                #endif
                 #if os(macOS)
                 .musicBarRoom()
                 #endif
                 .navigationDestination(for: RouteKey.self) { key in
                     page(key.route)
+                        .environment(\.screenOnTop, onTop && key == shown.last)
                         .toastBand(key == shown.last ? toasts : nil)
                         .windowToolbarBand()
                         #if os(macOS)
@@ -80,6 +86,9 @@ struct RouteStack: View {
                 .environment(\.dimens, dimens.rows(width: width, appearance: app.appearance.state))
                 // Centred in the reader, as the stack places a screen that doesn't fill it.
                 .frame(width: proxy.size.width, height: proxy.size.height)
+                // Not drawn while the stack has no width yet (a split view's first passes): its cards would be drawn
+                // at no width, then grow to the page's as it gets one.
+                .opacity(width > 0 ? 1 : 0)
         }
         .ignoresSafeArea(.keyboard, edges: Self.keyboardOver(route) ? .bottom : [])
     }
@@ -107,6 +116,12 @@ struct RouteStack: View {
             }
         )
     }
+}
+
+extension EnvironmentValues {
+    /// The view's screen is the one shown: no page is pushed over it (a covered page stays in its stack, laid out where
+    /// it was) and, on the Mac, Now Playing doesn't cover the window.
+    @Entry var screenOnTop = true
 }
 
 /// A route as a `NavigationStack` path element: routes are Kotlin values, equal and hashed as Kotlin compares them.

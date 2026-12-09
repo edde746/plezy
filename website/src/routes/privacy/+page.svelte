@@ -16,7 +16,7 @@
   </a>
 
   <h1>Privacy Policy</h1>
-  <p class="last-updated">Last updated: October 20, 2026</p>
+  <p class="last-updated">Last updated: December 8, 2026</p>
 
   <div class="prose">
     <section aria-labelledby="overview">
@@ -77,18 +77,30 @@
     </section>
 
     <section aria-labelledby="plezy-services">
-      <h2 id="plezy-services">Optional Plezy services</h2>
+      <h2 id="plezy-services">Plezy services</h2>
       <p>
-        Plezy-hosted services are used for Watch Together, MyAnimeList and AniList sign-in handoff, temporary
-        Discord artwork, optional crash reporting, and support logs you explicitly upload. Watch Together
-        exchanges room, participant, server and media identifiers, and playback timing; it does not carry the
-        media stream or your media-server credentials. A custom relay is controlled by its operator.
+        Plezy-hosted services are used for MyAnimeList and AniList sign-in handoff, temporary Discord artwork,
+        crash reporting, and support logs you explicitly upload. Watch Together runs on Open Watch Party relays,
+        described above, not on Plezy's services.
       </p>
       <p>
-        Crash reports can include app, device, error, and recent diagnostic information. Support logs may still
-        contain sensitive details after automatic redaction, and anyone with the retrieval ID can access an
-        uploaded log while it is available. Discord artwork is available through a temporary public URL.
-        Plezy-hosted services also keep limited operational logs for security and reliability.
+        Crash reporting is on by default and can be turned off in Settings under Crash Reporting. While it is
+        on, the app sends a report when it crashes or stops responding and when it recovers from an error. A
+        report holds the error and where in the app it happened, the app's version and build, the device model,
+        operating system and its version, and recent app events leading up to it. Before a report leaves the
+        device, your home folder name, web addresses beyond their server name, and access tokens and keys are
+        removed; reports carry no account, device name or identifier, or IP address field.
+      </p>
+      <p>
+        Support logs are sent only when you tap Upload. They may still contain sensitive details
+        after automatic redaction, such as server names, file paths, and what you played, and anyone with the
+        retrieval ID can access an uploaded log while it is available.
+      </p>
+      <p>
+        While Discord Rich Presence is on, the artwork of the movie, series, or album you play (as your media
+        server has it; an episode's or clip's own still is never sent) is copied to Plezy's server, which makes
+        it available to Discord through a temporary public URL. Plezy-hosted services also keep limited
+        operational logs for security and reliability.
       </p>
     </section>
 

@@ -141,6 +141,21 @@ class MpvLoadTest {
         assertEquals("", MpvLoad.headerFields(emptyMap()))
     }
 
+    /**
+     * FFmpeg resends its headers to every host a redirect leads to, https to http included: no credential header goes
+     * to mpv, whose stream URLs carry the server's token in their query.
+     */
+    @Test
+    fun credentialHeadersNeverReachMpv() {
+        val headers = mapOf(
+            "X-Plex-Client-Identifier" to "id",
+            "X-Plex-Token" to "secret",
+            "x-emby-authorization" to "MediaBrowser Token=secret",
+            "Authorization" to "Bearer secret",
+        )
+        assertEquals("X-Plex-Client-Identifier: id", MpvLoad.headerFields(headers))
+    }
+
     @Test
     fun aPqOrHlgSourceOnAnHdrDisplayGetsAPqSurface() {
         val pq = mapOf("android-surface-colorspace" to "bt2020-pq", "target-trc" to "pq", "target-prim" to "bt.2020")

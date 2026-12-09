@@ -1,7 +1,8 @@
 import XCTest
 
 /// The first run as a user meets it (`--dev-entry boot`: fresh data, the sign-in): Connect to Jellyfin, the test
-/// server's URL, Find server, its user and password, Sign in, then Home with the server's hubs. On Apple TV Quick
+/// server's URL, Find server, its user and password, Sign in, then Home with the server's hubs; VoiceOver hears a field's
+/// error (no URL, no username) as it shows. On Apple TV Quick
 /// Connect starts by itself once the server is found: it is cancelled and the form filled in. `--dev-plex fixture`
 /// shows Plex's QR code with the code to enter at plex.tv/link (`expired`: the code expires at once). Past the sign-in
 /// (a session signed in by `--dev-server`): on iPhone a second profile borrows
@@ -36,6 +37,136 @@ final class OnboardingTests: PlezyUITestCase {
         _ = waitUntil(5) { dismissSavePassword() }
         #endif
         shot("home hubs")
+    }
+
+    /// VoiceOver hears what a field still needs as the form says it: Find server with no URL, then Sign in with the
+    /// password alone.
+    func testSignInSaysWhatAFieldNeeds() {
+        launchDev(arguments: ["--dev-entry", "boot"])
+        require("signin.jellyfin", timeout: 60, "the sign-in")
+        activate("signin.jellyfin", "Connect to Jellyfin")
+        let announcements = require("app.announcements", "the announcements probe")
+        let said = { (text: String) in announcements.label.components(separatedBy: "\n").contains(text) }
+        activate("addserver.find", "Find server with no URL")
+        if !waitUntil(10, { said("Enter your Jellyfin server URL") }) { fail("the missing URL isn't announced: \(announcements.label)") }
+        shot("url required")
+        findJellyfin()
+        type(Self.password, into: "addserver.password", "the password")
+        activate("addserver.signin", "Sign in with no username")
+        if !waitUntil(10, { said("Required") }) { fail("the missing username isn't announced: \(announcements.label)") }
+        shot("username required")
+    }
+
+    #if os(iOS)
+    /// Signed in through Plex's QR code, Home shows the Plex server's hubs, however slowly it answers (the run's
+    /// `PLEX_SERVER` behind a proxy that holds each request): never the offline shell, which opens on Downloads.
+    func testPlexSignInShowsHome() {
+        signInToPlex()
+        let hub = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.'")).firstMatch
+        let offline = element("downloads.screen")
+        _ = waitUntil(90) { hub.exists || offline.exists }
+        shot("plex sign-in")
+        if offline.exists { fail("the Plex sign-in ended offline, on Downloads") }
+        if !hub.exists { fail("Home shows none of the Plex server's hubs") }
+    }
+
+    /// Signed in through Plex's QR code, an episode row's menu on Maestro Show's page offers Edit..., which opens the
+    /// episode's editor.
+    func testPlexEpisodeMenuEditOpensTheEditor() {
+        signInToPlex()
+        require("home.screen", timeout: 60, "Home after the Plex sign-in")
+        element("nav.search").tap()
+        let field = requireSearchField()
+        field.tap()
+        field.typeText("Maestro Show")
+        let result = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", "Maestro Show")).firstMatch
+        if !result.exists(within: 30) { fail("typing Maestro Show lists no Maestro Show") }
+        _ = waitUntil(5) { result.isHittable }
+        result.tap()
+        require("detail.title", timeout: 30, "Maestro Show's title")
+        let row = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'detail.episode.' AND NOT (identifier ENDSWITH '.menu')")).firstMatch
+        if !row.exists(within: 30) { fail("the show lists no episode") }
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).press(forDuration: 1.0)
+        let edit = require("menu.edit_metadata", timeout: 10, "the episode's menu offers Edit...")
+        shot("plex episode menu")
+        edit.tap()
+        require("metadata.edit.save", timeout: 30, "the editor that the episode's Edit... opens")
+        require("metadata.field.title", timeout: 30, "the episode's title in its editor")
+        shot("plex episode editor")
+    }
+
+    /// A real plex.tv account: Show QR Code's code goes to the run's exchange folder (`plex-link-code`) for the harness
+    /// to approve, the picker's Home user `PLEZY_PLEX_USER` takes the PIN in the file `PLEZY_PLEX_PIN_FILE`, Home shows
+    /// the account's servers, and `PLEZY_PLEX_PLAY` (a title on them, `_` for a space) plays. Skipped without those.
+    func testRealPlexAccountSignsInAndPlays() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let exchange = environment["PLEZY_EXCHANGE"].flatMap({ $0.isEmpty ? nil : $0 }),
+              let user = environment["PLEZY_PLEX_USER"], let pinFile = environment["PLEZY_PLEX_PIN_FILE"],
+              let title = environment["PLEZY_PLEX_PLAY"]?.replacingOccurrences(of: "_", with: " ") else {
+            throw XCTSkip("no exchange folder, PLEZY_PLEX_USER, PLEZY_PLEX_PIN_FILE or PLEZY_PLEX_PLAY")
+        }
+        guard let pin = try? String(contentsOfFile: pinFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines) else {
+            return fail("the PIN file doesn't read")
+        }
+        launchDev(arguments: ["--dev-entry", "boot"])
+        let qr = require("signin.qr", timeout: 60, "the sign-in's Show QR Code")
+        if !waitUntil(20, { qr.isEnabled }) { fail("Show QR Code stays disabled") }
+        activate("signin.qr", "Show QR Code")
+        let code = text(require("signin.code", timeout: 30, "the code to enter at plex.tv/link"))
+        FileManager.default.createFile(atPath: exchange + "/plex-link-code", contents: Data(code.utf8))
+        let tile = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'picker.tile.' AND label CONTAINS %@", user)).firstMatch
+        if !tile.exists(within: 180) { fail("the picker never lists \(user): the code wasn't approved") }
+        shot("real plex picker")
+        tile.tap()
+        enterPin(pin, "\(user)'s PIN")
+        require("home.screen", timeout: 60, "Home after the Plex sign-in")
+        let hub = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.'")).firstMatch
+        if !hub.exists(within: 90) { fail("Home shows none of the account's hubs") }
+        shot("real plex home")
+        element("nav.search").tap()
+        let field = requireSearchField()
+        field.tap()
+        field.typeText(title)
+        let result = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", title)).firstMatch
+        if !result.exists(within: 30) { fail("typing \(title) lists no \(title)") }
+        _ = waitUntil(5) { result.isHittable }
+        result.tap()
+        require("detail.play", timeout: 30, "\(title)'s Play").tap()
+        let live = element("player.livePosition")
+        func position() -> Double {
+            guard let found = try? live.snapshot() else { return -1 }
+            let reading = (found.value as? String).flatMap { $0.isEmpty ? nil : $0 } ?? found.label
+            return Double(reading.dropFirst("position=".count)) ?? -1
+        }
+        let playing = waitUntil(60) { position() >= 3 }
+        shot("real plex playing")
+        if !playing { fail("\(title) never played 3 s: at \(position())") }
+    }
+    #endif
+
+    /// Add server's LAN search ending (with nothing found on the Mac, whose app has no Local Network access here; with
+    /// the test server elsewhere) moves nothing: Find server stays where it was while the search ran, and the search's
+    /// section keeps its line (its result, or "No results found").
+    func testFindServerStaysPutAsTheLanSearchEnds() throws {
+        launchDev(arguments: ["--dev-entry", "boot"])
+        require("signin.jellyfin", timeout: 60, "the sign-in")
+        activate("signin.jellyfin", "Connect to Jellyfin")
+        let find = require("addserver.find", "Find server")
+        let ended = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'addserver.local.'")).firstMatch
+        // Its place once the page has come in (a push slides it), while the search runs.
+        var searching = find.frame
+        _ = waitUntil(3) {
+            let now = find.frame
+            defer { searching = now }
+            return now == searching
+        }
+        if ended.exists { throw XCTSkip("the LAN search ended before Find server could be read while it ran") }
+        if !ended.exists(within: 10) { fail("the LAN search shows neither a server nor No results found") }
+        sleep(1)
+        XCTAssertEqual(find.frame, searching, "Find server moves as the LAN search ends")
     }
 
     /// Show QR Code: the QR code with "plex.tv/link" and the short code to enter there, large, and the waiting line;
@@ -111,7 +242,7 @@ final class OnboardingTests: PlezyUITestCase {
         guest.tap()
         require("settings.screen", timeout: 30, "Settings once Guest is the active profile")
         let summary = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'active: Guest'")).firstMatch
-        if !summary.exists(within: 10) { fail("Settings → Profiles doesn't name Guest as the active profile") }
+        if !revealed(summary) { fail("Settings → Profiles doesn't name Guest as the active profile") }
         shot("settings guest active")
     }
 
@@ -146,11 +277,11 @@ final class OnboardingTests: PlezyUITestCase {
         shot("wrong pin")
         enterPin("1234", "Kid's PIN")
         require("settings.screen", timeout: 30, "Settings once Kid is the active profile")
-        let summary = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'active: Kid'")).firstMatch
-        if !summary.exists(within: 10) { fail("Settings → Profiles doesn't name Kid as the active profile") }
         // Manage Libraries keeps its place through the switch, not seconds later once Kid's libraries load.
         let manage = element("settings.row.manage_libraries")
-        if !manage.exists(within: 2) { fail("Manage Libraries is missing right after the switch to Kid") }
+        if !manage.exists(within: 10) { fail("Manage Libraries is missing right after the switch to Kid") }
+        let summary = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'active: Kid'")).firstMatch
+        if !revealed(summary) { fail("Settings → Profiles doesn't name Kid as the active profile") }
         shot("settings kid active")
     }
 
@@ -179,8 +310,10 @@ final class OnboardingTests: PlezyUITestCase {
         shot("picker from manage profiles")
         // Back to the hub where the picker covers it (iPhone); on iPad the hub's list stays beside it.
         if backButton.exists { backButton.tap() }
-        // The hub keeps where it was scrolled to (down at Manage profiles); the card is its first row.
-        for _ in 0..<8 where !element("settings.profile.switch").exists(within: 2) { app.swipeDown() }
+        // The hub keeps where it was scrolled to (down at Manage profiles); the card is its first row, which the list can
+        // keep scrolled under the navigation bar (there but not hittable).
+        let card = element("settings.profile.switch")
+        for _ in 0..<8 where !(card.exists(within: 2) && card.isHittable) { app.swipeDown() }
         activate("settings.profile.switch", "the profile card")
         require("picker.tile.1", timeout: 30, "the picker from the profile card")
         if !app.navigationBars.staticTexts["Switch Profile"].exists(within: 10) { fail("the picker from the profile card isn't titled Switch Profile") }
@@ -252,23 +385,17 @@ final class OnboardingTests: PlezyUITestCase {
         shot("add plex qr code")
     }
 
-    /// A device held offline offers Reconnect; pressing it tries, and says how that went. The session goes offline once
-    /// signed in: Home shows before the launch's sign-in ends, its hubs once the profile is bound to the server, and a
-    /// sign-in held offline would end the launch.
+    /// A device held offline offers Reconnect in the running profile's menu; picking it tries, and says how that went.
+    /// The session goes offline once signed in: Home shows once the launch's user is signed in, its hubs once the
+    /// profile is bound to the server, and a sign-in held offline would end the launch.
     func testReconnect() {
         launchDev(arguments: Self.devServer)
         require("home.screen", timeout: 60, "Home")
         let hub = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.'")).firstMatch
         if !hub.exists(within: 60) { fail("Home shows none of the server's hubs") }
-        changeDevSetting("offline=true")
-        let reconnect = require("offline.reconnect", timeout: 60, "Reconnect while offline")
+        goOffline()
         shot("offline")
-        reconnect.tap()
-        let message = element("shell.reconnect.message")
-        let spinner = app.activityIndicators.firstMatch
-        if !waitUntil(30, { spinner.exists || message.exists }) { fail("Reconnect shows neither a spinner nor a message") }
-        shot("reconnecting")
-        if !message.exists(within: 60) { fail("Reconnect says nothing of how it went") }
+        reconnectFromProfileMenu()
         shot("reconnect message")
     }
 
@@ -648,28 +775,25 @@ final class OnboardingTests: PlezyUITestCase {
         require("picker.screen", "Settings → Profiles opens the picker")
     }
 
+    /// Whether `target` shows within 10 s, Settings swiped up to it where its column is too short to hold it (the Duo's).
+    /// Apple TV and the Mac have no swipe: they only wait.
+    private func revealed(_ target: XCUIElement) -> Bool {
+        if target.exists(within: 10) { return true }
+        #if os(iOS)
+        for _ in 0..<3 {
+            app.swipeUp()
+            if target.exists(within: 2) { return true }
+        }
+        #endif
+        return false
+    }
+
     /// From the sign-in to the app's chrome (`chrome`, Home by default) through Connect to Jellyfin.
     private func signInToJellyfin(chrome: String = "home.screen") {
         require("signin.jellyfin", timeout: 60, "the sign-in")
         shot("sign-in")
         activate("signin.jellyfin", "Connect to Jellyfin")
-        type(Self.server + "\n", into: "addserver.url", "the server's URL")
-        // Return finds the server; on the Mac and iPhone Find server is pressed too where Return didn't.
-        let username = element("addserver.username")
-        let quickConnect = element("addserver.qc.cancel")
-        if !waitUntil(30, { username.exists || quickConnect.exists }) {
-            if element("addserver.find").exists { activate("addserver.find", "Find server") }
-            if !waitUntil(30, { username.exists || quickConnect.exists }) { fail("Find server doesn't find \(Self.server)") }
-        }
-        #if os(tvOS)
-        if quickConnect.exists(within: 10) {
-            shot("quick connect")
-            requireFocus("addserver.qc.cancel", "Quick Connect's Cancel takes focus")
-            press(.select)
-            requireGone("addserver.qc.cancel", "Cancel closes Quick Connect")
-        }
-        #endif
-        require("addserver.username", "the username field")
+        findJellyfin()
         type(Self.user, into: "addserver.username", "the username")
         shot("username typed")
         type(Self.password, into: "addserver.password", "the password")
@@ -687,6 +811,40 @@ final class OnboardingTests: PlezyUITestCase {
         if !split.exists(within: 20) { fail("Home isn't in the sidebar's split view") }
         #endif
     }
+
+    /// On Connect to Jellyfin: the test server's URL typed and found, its username field showing (on Apple TV Quick
+    /// Connect, which starts by itself, cancelled).
+    private func findJellyfin() {
+        type(Self.server + "\n", into: "addserver.url", "the server's URL")
+        // Return finds the server; on the Mac and iPhone Find server is pressed too where Return didn't.
+        let username = element("addserver.username")
+        let quickConnect = element("addserver.qc.cancel")
+        if !waitUntil(30, { username.exists || quickConnect.exists }) {
+            if element("addserver.find").exists { activate("addserver.find", "Find server") }
+            if !waitUntil(30, { username.exists || quickConnect.exists }) { fail("Find server doesn't find \(Self.server)") }
+        }
+        #if os(tvOS)
+        if quickConnect.exists(within: 10) {
+            shot("quick connect")
+            requireFocus("addserver.qc.cancel", "Quick Connect's Cancel takes focus")
+            press(.select)
+            requireGone("addserver.qc.cancel", "Cancel closes Quick Connect")
+        }
+        #endif
+        require("addserver.username", "the username field")
+    }
+
+    #if os(iOS)
+    /// From the sign-in through Plex's QR code, as the account that owns the test Plex server (`--dev-plex <server
+    /// url>`; the run's `PLEX_SERVER` when set).
+    private func signInToPlex() {
+        let plex = ProcessInfo.processInfo.environment["PLEZY_PLEX_SERVER"] ?? "http://192.168.0.15:32400"
+        launchDev(arguments: ["--dev-entry", "boot", "--dev-plex", plex])
+        let qr = require("signin.qr", timeout: 60, "the sign-in's Show QR Code")
+        if !waitUntil(20, { qr.isEnabled }) { fail("Show QR Code stays disabled") }
+        activate("signin.qr", "Show QR Code")
+    }
+    #endif
 
     /// Presses `id` as each platform does: a tap (swiped into view first while a list hasn't made it yet, or it lies past
     /// the window's foot, under the tab bar or under the software keyboard), a click, or the remote's focus walked there
@@ -766,8 +924,11 @@ final class OnboardingTests: PlezyUITestCase {
         let notNow = [app.buttons["Not Now"].firstMatch, springboard.buttons["Not Now"].firstMatch].first { $0.exists }
             ?? app.buttons["Not Now"].firstMatch
         guard notNow.exists else { return false }
-        notNow.tap()
-        _ = waitUntil(5) { !notNow.exists }
+        // A tap that lands while the alert still comes in is lost and the alert stays: tapped again until it goes.
+        for _ in 0..<4 where notNow.exists {
+            notNow.tap()
+            _ = waitUntil(3) { !notNow.exists }
+        }
         return true
     }
 

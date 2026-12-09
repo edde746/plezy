@@ -28,6 +28,8 @@ import com.edde746.plezy.servers.DeleteImpact
 import com.edde746.plezy.servers.DeleteImpactUnverifiedReason
 import com.edde746.plezy.servers.DeletionNotifier
 import com.edde746.plezy.servers.LibraryRefreshNotifier
+import com.edde746.plezy.servers.RemovalNotifier
+import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchActions
 import com.edde746.plezy.servers.WatchMarkOutcome
 import com.edde746.plezy.servers.resolveDeleteImpact
@@ -39,6 +41,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,14 +49,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 
 /**
- * Item and playlist menus: [open] resolves what the menu offers (the user's rights on the item's server, whether that
- * server answers, its own per-item delete answer, the [providers]' entries) and publishes it as [menu], and again while
- * it is open once the providers have fetched what it should know (the watchlist's membership); [select] runs an entry,
- * whose questions and sheets come up one at a time as [prompt] and whose outcome lands in [message]. One menu at a
- * time: an open while a menu is open or its action runs does nothing. Main thread only.
+ * Item and playlist menus: [open] resolves what the menu offers from what is at hand (the user's rights on the item's
+ * server, whether that server answers, the answer the item's list carried on deleting it, the [providers]' entries),
+ * publishes it as [menu] at once, and again while it is open once it knows the version and quality Play plays and the
+ * providers have fetched what it should know (the watchlist's membership), in the rows it opened with; [select] runs an
+ * entry, whose questions and sheets come up one at a time as [prompt] and whose outcome lands in [message]. One menu at
+ * a time: an open while a menu is open does nothing. An entry picked while an earlier one still runs runs at once; one
+ * that asks something while the earlier one's question or sheet is up (or still to come back) says the earlier one is
+ * still working instead. Main thread only.
  *
  * A UI whose menus are the system's, which need their entries as they open (the context menus of iOS and Apple TV),
  * reads an item's menu as it shows it ([peek]: from what is at hand, at once), reads it again as [revision] moves, and
@@ -88,6 +96,7 @@ class MediaMenu(
     private val watchActions: WatchActions,
     private val deletions: DeletionNotifier,
     private val libraryRefresh: LibraryRefreshNotifier,
+    private val removals: RemovalNotifier,
     private val addedToList: (ServerId, listId: String) -> Unit,
     private val play: (PlayRequest.Item) -> Unit,
     private val launchQueue: (QueueLaunch) -> PlayQueueLaunch,
@@ -100,14 +109,25 @@ class MediaMenu(
     private val savedVersion: (suspend (MediaItem) -> Int?)? = null,
     /** The quality Play plays at. */
     private val currentQuality: (suspend () -> TranscodeQualityPreset)? = null,
+    /** The copies merged into a Continue Watching row (empty: the row stands alone), which its watched mark marks too. */
+    private val continueWatchingCopiesOf: (MediaItem) -> List<MediaItem> = { emptyList() },
 ) {
     private val mutableMenu = MutableStateFlow<ItemMenu?>(null)
     private val mutablePrompt = MutableStateFlow<MenuPrompt?>(null)
     private val mutableMessage = MutableStateFlow<MenuMessage?>(null)
-    private var busy = false
+
     private var opened: Opened? = null
     private var answer: CompletableDeferred<Any?>? = null
     private var launch: PlayQueueLaunch? = null
+
+    /**
+     * The action whose questions and sheets [prompt] shows, from its first ([claimPrompts]) to its end: dismissing its
+     * loading prompt cancels it.
+     */
+    private var prompting: Action? = null
+
+    /** [prompt] shows what the action is still fetching ([loading]). */
+    private var fetching = false
 
     /** The quality Play plays at, as last looked up ([currentQuality]): the one Play Version's qualities check. */
     private var quality = TranscodeQualityPreset.ORIGINAL
@@ -158,8 +178,6 @@ class MediaMenu(
     /** Runs the entry [entryId] of the menu [request] opens, peeked again, as [select] runs an open menu's. */
     fun selectPeeked(request: () -> Unit, entryId: String) {
         val current = peeked(request) ?: return
-        if (busy) return
-        busy = true
         runAction(entryId) {
             try {
                 run(current, entryId)
@@ -207,17 +225,13 @@ class MediaMenu(
      * before it calls [select].
      */
     fun dismiss() {
-        if (mutableMenu.value == null) return
         mutableMenu.value = null
-        busy = false
     }
 
     /** Runs the menu's entry [entryId] and closes the menu. */
     fun select(entryId: String) {
         val current = opened ?: return
-        if (busy && mutableMenu.value == null) return
         opened = null
-        busy = true
         mutableMenu.value = null
         runAction(entryId) { run(current, entryId) }
     }
@@ -227,20 +241,24 @@ class MediaMenu(
      * loading prompt; an audio playlist in the music player.
      */
     fun play(playlist: MediaPlaylist, shuffle: Boolean, start: MediaItem? = null) {
-        if (busy) return
-        busy = true
-        runAction("play") { playPlaylist(playlist, shuffle, start) }
+        // Held from the start, the music player's included: a second tap while it starts says so and plays nothing.
+        runAction("play") {
+            claimPrompts()
+            playPlaylist(playlist, shuffle, start)
+        }
     }
 
-    /** Asks "Delete playlist?", then deletes [playlist]; [onDeleted] once it is gone. */
-    fun delete(playlist: MediaPlaylist, onDeleted: () -> Unit) {
-        if (busy) return
-        busy = true
-        runAction(DELETE) { if (deletePlaylist(playlist, T.playlists.deleteConfirm)) onDeleted() }
+    /**
+     * Asks "Delete playlist?", then deletes [playlist]; [leave] as the delete goes out (its screen leaves, the playlist
+     * gone from its list until the server refuses).
+     */
+    fun delete(playlist: MediaPlaylist, leave: () -> Unit) {
+        runAction(DELETE) { deletePlaylist(playlist, T.playlists.deleteConfirm, leave) }
     }
 
     private fun runAction(name: String, work: suspend () -> Unit) {
-        scope.launch {
+        val action = Action()
+        action.job = scope.launch(action) {
             try {
                 work()
             } catch (e: CancellationException) {
@@ -249,11 +267,27 @@ class MediaMenu(
                 Log.w(TAG, e) { "Menu action $name failed" }
                 show(T.messages.errorLoading(error = reason(e)), isError = true)
             } finally {
-                launch = null
-                mutablePrompt.value = null
-                busy = false
+                if (prompting === action) {
+                    prompting = null
+                    launch = null
+                    mutablePrompt.value = null
+                }
             }
         }
+    }
+
+    /**
+     * The running action takes the prompts for its questions and sheets, to its end. While another action holds them
+     * (its question or sheet is up, or it has more to ask), this one says that action is still working and stops.
+     */
+    private suspend fun claimPrompts() {
+        val action = checkNotNull(currentCoroutineContext()[Action]) { "A menu prompt outside a menu action" }
+        if (prompting === action) return
+        if (prompting != null) {
+            show(T.mediaMenu.stillWorking)
+            throw CancellationException("Another menu action holds the prompts")
+        }
+        prompting = action
     }
 
     /** Answers a [MenuPrompt.Confirm]. */
@@ -271,9 +305,12 @@ class MediaMenu(
     /** Answers a [MenuPrompt.TextInput] with [text], or null (cancelled). */
     fun submit(text: String?) = respond(text)
 
-    /** Closes a [MenuPrompt.FileInfo] or a [MenuPrompt.Link], or cancels a cancellable [MenuPrompt.Busy]. */
+    /**
+     * Closes a [MenuPrompt.FileInfo] or a [MenuPrompt.Link], or cancels a [MenuPrompt.Busy] or an action whose prompt
+     * is still loading.
+     */
     fun closePrompt() {
-        if (mutablePrompt.value is MenuPrompt.Busy) launch?.cancel() else respond(null)
+        if (mutablePrompt.value is MenuPrompt.Busy && launch != null) launch?.cancel() else respond(null)
     }
 
     /** The [message] has shown. */
@@ -282,32 +319,38 @@ class MediaMenu(
     }
 
     private fun open(target: MenuTarget, place: MenuPlace, extras: List<MenuExtra>, playTrailer: (() -> Unit)?, onRow: Set<RowAction>) {
+        val deletePermission = carriedDeletePermission(target)
         peeking?.let { peek ->
-            peek.opened = resolve(target, place, extras, playTrailer, onRow, carriedDeletePermission(target), version = 0)
+            peek.opened = resolve(target, place, extras, playTrailer, onRow, deletePermission, version = 0)
             fetchAhead(target)
             refreshQuality()
             return
         }
-        if (busy) return
-        busy = true
+        if (mutableMenu.value != null) return
+        var shown = resolve(target, place, extras, playTrailer, onRow, deletePermission, version = 0)
+        var version = 0
+        publish(shown)
+        // What it opened without shows in it while it is open, in the rows it opened with: an entry that turns out to
+        // have nothing to do says so as it runs.
+        fun learn() {
+            if (opened !== shown || mutableMenu.value == null) return
+            val learnt = resolve(target, place, extras, playTrailer, onRow, deletePermission, version)
+            val rows = learnt.entries.map { it.first }
+            if (rows.size != shown.entries.size || rows == shown.entries.map { it.first }) return
+            shown = learnt
+            publish(learnt)
+        }
         scope.launch {
             try {
                 currentQuality?.let { quality = it() }
-                val version = (target as? MenuTarget.Item)?.item?.let { savedVersion?.invoke(it) } ?: 0
-                val deletePermission = deletePermission(target)
-                val resolved = resolve(target, place, extras, playTrailer, onRow, deletePermission, version)
-                publish(resolved)
-                // What the providers fetch as it opens (the watchlist's membership) shows in it while it is open.
-                if (!warmAhead(target) || opened !== resolved || mutableMenu.value == null) return@launch
-                val learnt = resolve(target, place, extras, playTrailer, onRow, deletePermission, version)
-                if (learnt.entries.map { it.first } != resolved.entries.map { it.first }) publish(learnt)
+                version = (target as? MenuTarget.Item)?.item?.let { savedVersion?.invoke(it) } ?: 0
+                learn()
+                // What the providers fetch as it opens (the watchlist's membership).
+                if (warmAhead(target)) learn()
             } catch (e: CancellationException) {
-                busy = false
                 throw e
             } catch (e: Exception) {
-                busy = false
-                Log.w(TAG, e) { "Opening the menu of ${target.title} failed" }
-                show(T.messages.errorLoading(error = reason(e)), isError = true)
+                Log.w(TAG, e) { "Completing the menu of ${target.title} failed" }
             }
         }
     }
@@ -364,8 +407,8 @@ class MediaMenu(
     }
 
     /**
-     * [target]'s menu, Delete offered by [deletePermission] (the server's answer: [deletePermission] or
-     * [carriedDeletePermission]), Play Version checking [version] and [quality].
+     * [target]'s menu, Delete offered by [deletePermission] ([carriedDeletePermission]), Play Version checking [version]
+     * and [quality].
      */
     private fun resolve(
         target: MenuTarget,
@@ -422,40 +465,19 @@ class MediaMenu(
     }
 
     /**
-     * The answer to whether the user may delete [target]'s item from what is at hand: the item's list's (Plex: the
-     * server's switch as last read), which Delete checks again as it runs; false for anything unknown (offline, the
-     * server down, no answer carried); null where nothing answers (a list, a kind no server deletes, a Plex server whose
-     * owner or admin the user isn't: only they may delete there, so nothing is asked).
+     * The answer to whether the user may delete [target]'s item from what is at hand, asking no server: the item's
+     * list's (Plex: the server's switch as last read), which Delete checks again as it runs; false for anything unknown
+     * (offline, the server down, no answer carried); null where nothing answers (a list, a kind no server deletes, a
+     * Plex server whose owner or admin the user isn't: only they may delete there, so nothing is asked).
      */
     private fun carriedDeletePermission(target: MenuTarget): Boolean? {
-        val (item, permission) = deletable(target) ?: return null
-        if (!reachable(item)) return false
-        return permission.carriedDeletePermission(item) ?: false
-    }
-
-    /**
-     * As [carriedDeletePermission], asking the server where the item's list carried no answer: false on no answer in
-     * time (the probe holds the menu up) or an error.
-     */
-    private suspend fun deletePermission(target: MenuTarget): Boolean? {
-        val (item, permission) = deletable(target) ?: return null
-        if (!reachable(item)) return false
-        return permission.carriedDeletePermission(item) ?: askDeletePermission(permission, item) ?: false
-    }
-
-    /** [target]'s item and the client that answers whether it may be deleted, where one does. */
-    private fun deletable(target: MenuTarget): Pair<MediaItem, MediaDeletionPermission>? {
         val item = (target as? MenuTarget.Item)?.item ?: return null
         if (item.kind == MediaKind.COLLECTION || !item.kind.isServerDeletable) return null
         val serverId = ServerId.tryParse(item.serverId) ?: return null
         val permission = client(serverId) as? MediaDeletionPermission ?: return null
         if (item.backend == BackendKind.PLEX && !isAdminActionAllowed(isOwnerOrAdmin(serverId), item.backend, activeProfile())) return null
-        return item to permission
-    }
-
-    private fun reachable(item: MediaItem): Boolean {
-        val serverId = ServerId.tryParse(item.serverId) ?: return false
-        return isOnline(serverId) && !isOffline()
+        if (!isOnline(serverId) || isOffline()) return false
+        return permission.carriedDeletePermission(item) ?: false
     }
 
     /** [MediaDeletionPermission.fetchDeletePermission], null on no answer in time or an error. */
@@ -513,11 +535,12 @@ class MediaMenu(
         awaitLaunch(launchQueue(QueueLaunch.Playlist(playlist, shuffle, start)))
     }
 
-    /** Asks, then deletes [playlist]; true when it is gone. */
-    private suspend fun deletePlaylist(playlist: MediaPlaylist, confirmTitle: String = T.playlists.delete): Boolean {
+    /** Asks, then deletes [playlist] ([leaving] as the delete goes out); true when it is gone. */
+    private suspend fun deletePlaylist(playlist: MediaPlaylist, confirmTitle: String = T.playlists.delete, leaving: () -> Unit = {}): Boolean {
         val client = clientOf(playlist.serverId)
         if (ask<Boolean>(MenuPrompt.Confirm(confirmTitle, T.playlists.deleteMessage(name = playlist.title), T.common.delete)) != true) return false
-        val deleted = attempt { client.deletePlaylist(playlist) }
+        leaving()
+        val deleted = attempt { removals.remove(playlist) { client.deletePlaylist(playlist) } }
         if (!deleted) {
             show(T.playlists.errorDeleting, isError = true)
             return false
@@ -532,7 +555,7 @@ class MediaMenu(
         val title = T.collections.deleteCollection
         if (ask<Boolean>(MenuPrompt.Confirm(title, T.collections.deleteConfirm(title = collection.displayTitle), T.common.delete)) != true) return
         try {
-            if (client.deleteCollection(collection)) {
+            if (removals.remove(collection, RemovedFrom.Server) { client.deleteCollection(collection) }) {
                 show(T.collections.deleted)
                 libraryRefresh.notifyCollectionsChanged()
             } else {
@@ -551,9 +574,12 @@ class MediaMenu(
         when (id) {
             PLAY_FROM_BEGINNING -> play(PlayRequest.Item(serverIdOf(item.serverId), item.id, item.copy(viewOffsetMs = 0), startPosition = Duration.ZERO))
             PLAY_TRAILER -> opened.playTrailer?.invoke()
-            WATCH, UNWATCH -> setWatched(item, id == WATCH)
+            WATCH, UNWATCH -> setWatched(item, id == WATCH, if (place.continueWatching) continueWatchingCopiesOf(item) else emptyList())
             REMOVE_FROM_CONTINUE_WATCHING -> {
-                watchActions.removeFromContinueWatching(item)
+                removals.remove(item, RemovedFrom.ContinueWatching) {
+                    watchActions.removeFromContinueWatching(item)
+                    true
+                }
                 show(T.messages.removedFromContinueWatching)
             }
             DETAILS, SERIES -> detailRouteOf(item)?.let(navigator::navigate)
@@ -571,8 +597,9 @@ class MediaMenu(
         }
     }
 
-    private suspend fun setWatched(item: MediaItem, watched: Boolean) {
-        val text = when (watchActions.setWatched(item, watched)) {
+    /** Marks [item] and, from a Continue Watching row, the [copies] it merged: the row leaves for good. */
+    private suspend fun setWatched(item: MediaItem, watched: Boolean, copies: List<MediaItem>) {
+        val text = when (watchActions.setWatched(item, watched, copies = copies)) {
             WatchMarkOutcome.QUEUED_OFFLINE -> if (watched) T.messages.markedAsWatchedOffline else T.messages.markedAsUnwatchedOffline
             WatchMarkOutcome.MARKED -> if (watched) T.messages.markedAsWatched else T.messages.markedAsUnwatched
             WatchMarkOutcome.SKIPPED -> return show(T.messages.errorLoading(error = T.errors.reasonUnreachable), isError = true)
@@ -589,7 +616,7 @@ class MediaMenu(
         )
         if (ask<Boolean>(confirm) != true) return
         try {
-            if (client.removeFromCollection(collectionId, item)) {
+            if (removals.remove(item, RemovedFrom.Collection(collectionId)) { client.removeFromCollection(collectionId, item) }) {
                 show(T.collections.removedFromCollection)
                 libraryRefresh.notifyCollectionsChanged()
             } else {
@@ -607,7 +634,7 @@ class MediaMenu(
         val serverId = serverIdOf(item.serverId)
         val client = clientOf(item.serverId)
         val versions = item.mediaVersions?.takeIf { it.isNotEmpty() }
-            ?: whileBusy { client.fetchItem(item.id)?.mediaVersions }.orEmpty()
+            ?: loading(MenuPrompt.Options(T.mediaMenu.playVersion, emptyList(), loading = true)) { client.fetchItem(item.id)?.mediaVersions }.orEmpty()
         val saved = if (versions.size > 1) savedVersion?.invoke(item.copy(mediaVersions = versions)) ?: 0 else 0
         val index = if (versions.size > 1) {
             val options = versions.mapIndexed { index, version -> MenuOption(version.displayLabel, selected = index == saved) }
@@ -649,16 +676,20 @@ class MediaMenu(
 
     private suspend fun fileInfo(item: MediaItem) {
         val client = clientOf(item.serverId)
-        val info = whileBusy { client.getFileInfo(item) } ?: return show(T.messages.fileInfoNotAvailable, isError = true)
-        ask<Unit>(MenuPrompt.FileInfo(formatMediaTargetLabel(item), info))
+        val title = formatMediaTargetLabel(item)
+        val info = loading(MenuPrompt.FileInfo(title, null)) { client.getFileInfo(item) }
+            ?: return show(T.messages.fileInfoNotAvailable, isError = true)
+        ask<Unit>(MenuPrompt.FileInfo(title, info))
     }
 
     /** Resolves the link to share for [item] (by catalogue id where it has one) and shows it. */
     private suspend fun showLink(item: MediaItem) {
         val serverId = serverIdOf(item.serverId)
-        val link = whileBusy { client(serverId)?.let { linkForItem(it, item) } ?: serverItemLink(item) } ?: return
         val profile = activeProfile()?.takeIf { hasMultipleProfiles() }
-        val asProfile = profile?.let { LinkAsProfile(T.deepLinks.openAsProfile(it.displayName), link.asProfile(linkProfileRef(it))) }
+        val label = profile?.let { T.deepLinks.openAsProfile(it.displayName) }
+        val pending = MenuPrompt.Link(null, item.kind, label?.let { LinkAsProfile(it, null) })
+        val link = loading(pending) { client(serverId)?.let { linkForItem(it, item) } ?: serverItemLink(item) } ?: return
+        val asProfile = profile?.let { LinkAsProfile(label!!, link.asProfile(linkProfileRef(it))) }
         ask<Unit>(MenuPrompt.Link(link.toString(), item.kind, asProfile))
     }
 
@@ -681,14 +712,14 @@ class MediaMenu(
         when (picked) {
             PickerResult.CreateNew -> {
                 val name = askName(T.playlists.create, T.playlists.playlistName, T.playlists.enterPlaylistName) ?: return
-                if (attempt { client.createPlaylist(name, listOf(item)) != null }) {
+                if (loading(MenuPrompt.Busy(T.playlists.creating)) { attempt { client.createPlaylist(name, listOf(item)) != null } }) {
                     show(T.playlists.created)
                     libraryRefresh.notifyPlaylistsChanged()
                 } else {
                     show(T.playlists.errorCreating, isError = true)
                 }
             }
-            is PickerResult.Existing -> if (attempt { client.addToPlaylist(picked.id, listOf(item)) }) {
+            is PickerResult.Existing -> if (loading(MenuPrompt.Busy(T.playlists.adding)) { attempt { client.addToPlaylist(picked.id, listOf(item)) } }) {
                 show(T.playlists.itemAdded)
                 libraryRefresh.notifyPlaylistsChanged()
                 addedToList(client.serverId, picked.id)
@@ -700,18 +731,22 @@ class MediaMenu(
 
     private suspend fun addToCollection(item: MediaItem, client: MediaBackend) {
         val libraryId = item.libraryId?.takeIf { it.isNotEmpty() }
-            ?: libraryOf(client, item.id)
-            ?: item.grandparentId?.let { libraryOf(client, it) }
+            ?: loading(MenuPrompt.Busy(T.common.loading)) {
+                libraryOf(client, item) ?: item.grandparentId?.let { client.fetchItemOrNull(it)?.libraryId?.takeIf { id -> id.isNotEmpty() } }
+            }
             ?: return show(T.messages.unableToDetermineLibrarySection, isError = true)
         val picked = pick(T.collections.selectCollection, T.collections.searchCollections, T.libraries.noCollections) { start, size ->
             val page = client.fetchCollectionsPage(libraryId, start, size)
-            LibraryPage(page.items.map { PickerRow(it.id, it.title.orEmpty(), it.childCount?.let(::itemCount), MenuIcon.COLLECTION) }, page.totalCount, page.offset)
+            LibraryPage(page.items.map { PickerRow(it.id, it.title.orEmpty(), it.childCount?.let(T.playlists::itemCount), MenuIcon.COLLECTION) }, page.totalCount, page.offset)
         } ?: return
         when (picked) {
             PickerResult.CreateNew -> {
                 val name = askName(T.common.createNew, T.collections.collectionName, T.collections.enterCollectionName) ?: return
                 var created: String? = null
-                if (attempt { client.createCollection(libraryId, name, listOf(item), item.kind).also { created = it } != null }) {
+                val made = loading(MenuPrompt.Busy(T.collections.creating)) {
+                    attempt { client.createCollection(libraryId, name, listOf(item), item.kind).also { created = it } != null }
+                }
+                if (made) {
                     show(T.collections.created)
                     libraryRefresh.notifyCollectionsChanged()
                     addedToList(client.serverId, created!!)
@@ -719,7 +754,7 @@ class MediaMenu(
                     show(T.collections.errorAddingToCollection, isError = true)
                 }
             }
-            is PickerResult.Existing -> if (attempt { client.addToCollection(picked.id, listOf(item)) }) {
+            is PickerResult.Existing -> if (loading(MenuPrompt.Busy(T.collections.adding)) { attempt { client.addToCollection(picked.id, listOf(item)) } }) {
                 show(T.collections.addedToCollection)
                 libraryRefresh.notifyCollectionsChanged()
                 addedToList(client.serverId, picked.id)
@@ -729,36 +764,64 @@ class MediaMenu(
         }
     }
 
-    private suspend fun libraryOf(client: MediaBackend, id: String): String? = try {
-        client.fetchItem(id)?.libraryId?.takeIf { it.isNotEmpty() }
+    /**
+     * [item]'s library as its server names it: the row fetched again (Plex rows carry their library), else the
+     * backend's [MediaBackend.stampLibrary] (Jellyfin and Emby rows name none; their server's ancestors of the item do).
+     */
+    private suspend fun libraryOf(client: MediaBackend, item: MediaItem): String? {
+        val fetched = client.fetchItemOrNull(item.id) ?: item
+        fetched.libraryId?.takeIf { it.isNotEmpty() }?.let { return it }
+        return try {
+            client.stampLibrary(fetched).libraryId?.takeIf { it.isNotEmpty() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e) { "Resolving the library of ${item.id} failed" }
+            null
+        }
+    }
+
+    private suspend fun MediaBackend.fetchItemOrNull(id: String): MediaItem? = try {
+        fetchItem(id)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        Log.w(TAG, e) { "Resolving the library of $id failed" }
+        Log.w(TAG, e) { "Fetching $id failed" }
         null
     }
 
     private suspend fun deleteFromServer(item: MediaItem) {
         val client = clientOf(item.serverId)
-        // Offered on the answer at hand (the item's list's; Plex: the switch as last read), which can be stale: the
-        // server's own, now, before anything else.
-        val permission = client as? MediaDeletionPermission
-        if (permission?.carriedDeletePermission(item) != null) {
-            val allowed = whileBusy { askDeletePermission(permission, item) }
-            if (allowed == false && item.backend == BackendKind.PLEX) return show(T.mediaMenu.mediaDeletionDisabledOnServer, isError = true)
-            if (allowed != true) return show(T.mediaMenu.mediaFailedToDelete, isError = true)
-        }
         val kind = item.kind
-        val impact = if (kind == MediaKind.EPISODE || kind == MediaKind.MOVIE) whileBusy { resolveDeleteImpact(item, client) } else null
-        val confirm = MenuPrompt.Confirm(
+        val question = MenuPrompt.Confirm(
             title = deleteTitle(kind),
             message = T.mediaMenu.confirmDeleteTarget(title = formatMediaTargetLabel(item)),
-            confirmLabel = if (impact?.isUnverified == true) T.mediaMenu.deleteAnyway else deleteConfirmLabel(kind),
+            confirmLabel = deleteConfirmLabel(kind),
+            warning = deleteWarning(item, null),
+        )
+        // Offered on the answer at hand (the item's list's; Plex: the switch as last read), which can be stale: the
+        // server's own, now, before anything else. The question shows meanwhile, its Delete waiting on the checks.
+        val permission = (client as? MediaDeletionPermission)?.takeIf { it.carriedDeletePermission(item) != null }
+        val probesImpact = kind == MediaKind.EPISODE || kind == MediaKind.MOVIE
+        val impact = if (permission == null && !probesImpact) {
+            null
+        } else {
+            loading(question.copy(loading = true)) {
+                if (permission != null) {
+                    val allowed = askDeletePermission(permission, item)
+                    if (allowed == false && item.backend == BackendKind.PLEX) return show(T.mediaMenu.mediaDeletionDisabledOnServer, isError = true)
+                    if (allowed != true) return show(T.mediaMenu.mediaFailedToDelete, isError = true)
+                }
+                if (probesImpact) resolveDeleteImpact(item, client) else null
+            }
+        }
+        val confirm = question.copy(
+            confirmLabel = if (impact?.isUnverified == true) T.mediaMenu.deleteAnyway else question.confirmLabel,
             warning = deleteWarning(item, impact),
         )
         if (ask<Boolean>(confirm) != true) return
         val deleted = try {
-            client.deleteMediaItem(item)
+            removals.remove(item, RemovedFrom.Server) { client.deleteMediaItem(item) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: MediaDeletionRefusedException) {
@@ -776,8 +839,9 @@ class MediaMenu(
     }
 
     private suspend fun awaitLaunch(launch: PlayQueueLaunch) {
+        claimPrompts()
         this.launch = launch
-        mutablePrompt.value = MenuPrompt.Busy(launch.title, cancellable = true)
+        mutablePrompt.value = MenuPrompt.Busy(launch.title)
         val result = try {
             launch.await()
         } finally {
@@ -793,6 +857,7 @@ class MediaMenu(
         empty: String,
         loadPage: suspend (Int, Int) -> LibraryPage<PickerRow>,
     ): PickerResult? {
+        claimPrompts()
         val picker = ContainerPicker(title, searchHint, empty, loadPage, scope)
         mutablePrompt.value = MenuPrompt.Picker(picker)
         return try {
@@ -807,6 +872,7 @@ class MediaMenu(
 
     @Suppress("UNCHECKED_CAST")
     private suspend fun <R> ask(prompt: MenuPrompt): R? {
+        claimPrompts()
         val deferred = CompletableDeferred<Any?>()
         answer = deferred
         mutablePrompt.value = prompt
@@ -819,15 +885,22 @@ class MediaMenu(
     }
 
     private fun respond(value: Any?) {
-        answer?.complete(value)
+        // A prompt still loading takes no answer but its dismissal, which cancels the action.
+        if (!fetching) answer?.complete(value) else if (value == null || value == false) prompting?.job?.cancel()
     }
 
-    private suspend fun <R> whileBusy(work: suspend () -> R): R {
-        mutablePrompt.value = MenuPrompt.Busy()
+    /**
+     * Shows [prompt], the question or sheet [work] fetches for, in its loading state while [work] runs; dismissing it
+     * cancels the action. The prompt stays until the next replaces it in place, or the action ends.
+     */
+    private suspend inline fun <R> loading(prompt: MenuPrompt, work: () -> R): R {
+        claimPrompts()
+        mutablePrompt.value = prompt
+        fetching = true
         return try {
             work()
         } finally {
-            mutablePrompt.value = null
+            fetching = false
         }
     }
 
@@ -869,6 +942,13 @@ class MediaMenu(
     /** A [peek] under way: the menu its request opened. */
     private class Peek {
         var opened: Opened? = null
+    }
+
+    /** A running action ([runAction]), in the context of its coroutines. */
+    private class Action : AbstractCoroutineContextElement(Action) {
+        var job: Job? = null
+
+        companion object Key : CoroutineContext.Key<Action>
     }
 
     /** The item's server has no client: an action can't reach it. */
@@ -927,12 +1007,10 @@ private fun deleteConfirmLabel(kind: MediaKind): String = when (kind) {
     else -> T.mediaMenu.deleteEpisodeConfirm
 }
 
-private fun itemCount(count: Int): String = if (count == 1) T.playlists.oneItem else T.playlists.itemCount(count = count.toString())
-
 private fun MediaPlaylist.pickerRow() = PickerRow(
     id = id,
     title = title,
-    subtitle = leafCount?.let(::itemCount),
+    subtitle = leafCount?.let(T.playlists::itemCount),
     icon = if (smart) MenuIcon.SMART_PLAYLIST else MenuIcon.PLAYLIST,
     enabled = !smart,
 )

@@ -15,20 +15,29 @@ import com.edde746.plezy.playback.LoadRequest
 import com.edde746.plezy.playback.PlaybackOptions
 import com.edde746.plezy.playback.PlayerEngineListener
 import com.edde746.plezy.playback.TrackKind
+import com.sun.net.httpserver.Headers
 import com.sun.net.httpserver.HttpServer
+import com.sun.net.httpserver.HttpsConfigurator
+import com.sun.net.httpserver.HttpsServer
 import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.nio.file.Path
+import java.security.KeyStore
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
@@ -84,6 +93,94 @@ class MpvPlayerEngineTest {
         engine.setStatsWanted(true)
         assertTrue(failed.await(10, TimeUnit.SECONDS), "no error; last state ${engine.currentState}")
         assertEquals(404, firstError.get()?.httpStatus, "the first error: ${firstError.get()}")
+    }
+
+    /**
+     * An HTTPS stream whose certificate no authority the app trusts signed never gets the request: the engine checks
+     * certificates (`tls-verify`) against the roots the app's HTTP client trusts, which hold no test authority.
+     */
+    @Test
+    fun anHttpsServerNoTrustedAuthorityVouchesForNeverGetsTheRequest() {
+        val certificates = TestCertificates(Files.createTempDirectory("tls"))
+        assertFalse(httpsRequestArrives(engine, certificates.server("localhost", "dns:localhost")))
+    }
+
+    /**
+     * Under an authority the engine trusts (here as a user's `tls-ca-file`) an HTTPS stream gets the request, but only
+     * when its certificate names the stream's host.
+     */
+    @Test
+    fun anHttpsServerUnderATrustedAuthorityGetsTheRequestForItsOwnNameOnly() {
+        val certificates = TestCertificates(Files.createTempDirectory("tls"))
+        val trusting = MpvPlayerEngine(MpvEngineOptions(extraOptions = WINDOWLESS.extraOptions + ("tls-ca-file" to certificates.authority.toString())), WindowlessHost())
+        try {
+            assertTrue(httpsRequestArrives(trusting, certificates.server("localhost", "dns:localhost")), "its own name")
+            assertFalse(httpsRequestArrives(trusting, certificates.server("other", "dns:other.test")), "another name")
+        } finally {
+            trusting.release()
+            trusting.awaitReleased(10.seconds)
+        }
+    }
+
+    /**
+     * FFmpeg follows a redirect to any host with every header of the request: the server's token, which a stream URL
+     * carries in its query, never reaches another origin as a header; the other headers do.
+     */
+    @Test
+    fun aRedirectToAnotherOriginGetsNoCredentialHeader() {
+        val other = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val received = CompletableFuture<Headers>()
+        other.createContext("/") { exchange ->
+            received.complete(exchange.requestHeaders)
+            exchange.sendResponseHeaders(404, -1)
+            exchange.close()
+        }
+        other.start()
+        try {
+            server.createContext("/") { exchange ->
+                exchange.responseHeaders.add("Location", "http://127.0.0.1:${other.address.port}/file.mkv")
+                exchange.sendResponseHeaders(302, -1)
+                exchange.close()
+            }
+            server.start()
+            engine.startWithoutWindow()
+            engine.load(
+                LoadRequest(
+                    url = "http://127.0.0.1:${server.address.port}/file.mkv?X-Plex-Token=secret",
+                    options = PlaybackOptions.of(DeviceSettings.DEFAULT, HardwareDecoder.LINUX),
+                    headers = mapOf("X-Plex-Client-Identifier" to "plezy-test", "X-Plex-Token" to "secret"),
+                ),
+            )
+            val headers = received.get(20, TimeUnit.SECONDS)
+            assertEquals("plezy-test", headers.getFirst("X-Plex-Client-Identifier"))
+            assertNull(headers.getFirst("X-Plex-Token"))
+        } finally {
+            other.stop(0)
+        }
+    }
+
+    /** Whether an HTTPS server on [tls] at `localhost` gets [engine]'s request for a file, which it refuses (404). */
+    private fun httpsRequestArrives(engine: MpvPlayerEngine, tls: SSLContext): Boolean {
+        val https = HttpsServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        https.httpsConfigurator = HttpsConfigurator(tls)
+        val asked = AtomicBoolean()
+        https.createContext("/") { exchange ->
+            asked.set(true)
+            exchange.sendResponseHeaders(404, -1)
+            exchange.close()
+        }
+        https.start()
+        try {
+            val reports = Reports()
+            engine.setListener(reports)
+            engine.startWithoutWindow()
+            val url = "https://localhost:${https.address.port}/file.mkv"
+            val id = engine.load(LoadRequest(url = url, options = PlaybackOptions.of(DeviceSettings.DEFAULT, HardwareDecoder.LINUX)))
+            reports.await("the load's error") { it.loadId == id && it.error != null }
+            return asked.get()
+        } finally {
+            https.stop(0)
+        }
     }
 
     /**
@@ -183,14 +280,14 @@ class MpvPlayerEngineTest {
     }
 
     /**
-     * The Passthrough setting in mpv's options: on, `audio-spdif` names every
-     * format mpv wraps for a receiver and `audio-exclusive` is yes, from the core's start when set before it. Both go
-     * back to mpv's defaults while the audio must be decoded (normalized, mixed down to stereo, played at another speed
-     * than 1) and return after; a 5.1 mix only shapes decoded audio and leaves them. Off, mpv's defaults.
+     * The Passthrough setting in mpv's options: on, `audio-spdif` names every format mpv wraps for a receiver, from the
+     * core's start when set before it, and goes back to mpv's default while the audio must be decoded (normalized,
+     * mixed down to stereo, played at another speed than 1) and returns after; a 5.1 mix only shapes decoded audio and
+     * leaves it. Off, mpv's default. `audio-exclusive` stays off throughout: it would open decoded audio exclusively too.
      */
     @Test
     fun passthroughSetsMpvsOptionsAndStepsAsideWhileTheAudioMustBeDecoded() {
-        val on = mapOf("audio-spdif" to "ac3,eac3,dts,dts-hd,truehd", "audio-exclusive" to "yes")
+        val on = mapOf("audio-spdif" to "ac3,eac3,dts,dts-hd,truehd", "audio-exclusive" to "no")
         val off = mapOf("audio-spdif" to "", "audio-exclusive" to "no")
         fun options() = engine.properties(listOf("audio-spdif", "audio-exclusive"))
         engine.setAudioPassthrough(true)
@@ -215,6 +312,26 @@ class MpvPlayerEngineTest {
         assertEquals(off, options(), "turned on while normalized")
         engine.setAudioNormalization(false)
         assertEquals(on, options(), "then normalized no more")
+    }
+
+    /** Passthrough offers what the output takes undecoded, asked again for an output picked while it plays. */
+    @Test
+    fun passthroughFollowsTheFormatsOfTheOutput() {
+        val formats = mapOf("auto" to listOf("ac3", "eac3"), "pipewire/hdmi" to listOf("ac3", "eac3", "dts", "truehd"))
+        val output = MpvPlayerEngine(WINDOWLESS.copy(passthroughCodecs = { formats[it].orEmpty() }), WindowlessHost())
+        try {
+            fun spdif() = output.properties(listOf("audio-spdif"))["audio-spdif"]
+            output.setAudioPassthrough(true)
+            output.startWithoutWindow()
+            assertEquals("ac3,eac3", spdif(), "the system's output")
+            output.setAudioDevice("pipewire/hdmi")
+            assertEquals("ac3,eac3,dts,truehd", spdif(), "a receiver picked")
+            output.setAudioDevice("pipewire/headphones")
+            assertEquals("", spdif(), "an output that takes none")
+        } finally {
+            output.release()
+            output.awaitReleased(10.seconds)
+        }
     }
 
     /**
@@ -388,6 +505,59 @@ class MpvPlayerEngineTest {
         }
     }
 
+    /**
+     * The user's mpv.conf as mpv reads a config file: a flag, an inline comment, repeated shader lines (the app's
+     * shaders go after them and leave them there), and profiles applied only while their `profile-cond` holds.
+     */
+    @Test
+    fun theUsersMpvConfIsReadAsMpvReadsAConfigFile() {
+        val file = silentAc3()
+        val spaced = file.resolveSibling("conf shader.hook").toString()
+        val plain = file.resolveSibling("conf-shader.glsl").toString()
+        val app = file.resolveSibling("app-shader.glsl").toString()
+        val conf = listOf(
+            "deband=no",
+            "deband-iterations=4 # strong",
+            "no-sub-visibility",
+            "glsl-shader=\"$spaced\"",
+            "glsl-shader=$plain",
+            "",
+            "[Silent AC-3]",
+            "profile-cond=get(\"audio-codec-name\") == \"ac3\"",
+            "profile-restore=copy",
+            "deband=yes",
+            "",
+            "[Never]",
+            "profile-cond=false",
+            "deband-grain=7",
+        ).joinToString("\n")
+        val configured = MpvPlayerEngine(WINDOWLESS.copy(settings = DeviceSettings.DEFAULT.copy(mpvConfigText = conf)), WindowlessHost())
+        try {
+            val reports = Reports()
+            configured.setListener(reports)
+            configured.startWithoutWindow()
+            val id = configured.load(LoadRequest(url = file.toString(), options = PlaybackOptions.of(DeviceSettings.DEFAULT, HardwareDecoder.LINUX)))
+            fun value(name: String) = configured.properties(listOf(name))[name]
+            reports.await("the profile its condition holds for applied") { it.loadId == id && value("deband") == "yes" }
+            assertEquals("4", value("deband-iterations"))
+            assertEquals("no", value("sub-visibility"))
+            assertTrue(value("deband-grain")?.toDouble() != 7.0, "the profile whose condition doesn't hold: ${value("deband-grain")}")
+            // The engine's thread takes the shaders before it reads the list.
+            configured.setShaders(listOf(app))
+            assertEquals(listOf(spaced, plain, app), shaders(value("glsl-shaders")))
+            configured.setShaders(emptyList())
+            assertEquals(listOf(spaced, plain), shaders(value("glsl-shaders")))
+        } finally {
+            configured.release()
+            configured.awaitReleased(10.seconds)
+            Files.deleteIfExists(file)
+        }
+    }
+
+    /** mpv's `glsl-shaders` as its paths: the list's separator is `;` on Windows, `:` elsewhere. */
+    private fun shaders(list: String?): List<String> =
+        list.orEmpty().split(if (System.getProperty("os.name").startsWith("Windows")) ';' else ':').filter { it.isNotEmpty() }
+
     /** Two loads in turn on an engine with [host], each failing. */
     private fun assertEveryLoadFails(host: WindowlessHost) {
         val failing = MpvPlayerEngine(WINDOWLESS, host)
@@ -402,6 +572,43 @@ class MpvPlayerEngineTest {
         } finally {
             failing.release()
             failing.awaitReleased(10.seconds)
+        }
+    }
+
+    /** A test certificate authority and server certificates it signs, made with the JDK's keytool in [dir]. */
+    private class TestCertificates(private val dir: Path) {
+        private val store = dir.resolve("ca.p12")
+
+        /** The authority's certificate as PEM: a `tls-ca-file`. */
+        val authority: Path = dir.resolve("ca.pem")
+
+        init {
+            keytool("-genkeypair", "-alias", "ca", "-keyalg", "RSA", "-keysize", "2048", "-dname", "CN=Plezy Test CA", "-ext", "bc:c", "-validity", "2", "-keystore", "$store")
+            keytool("-exportcert", "-rfc", "-alias", "ca", "-keystore", "$store", "-file", "$authority")
+        }
+
+        /** A server's TLS context: its key and a certificate the authority signed for [san] (keytool's `san=` value). */
+        fun server(name: String, san: String): SSLContext {
+            val keys = dir.resolve("$name.p12")
+            keytool("-genkeypair", "-alias", "server", "-keyalg", "RSA", "-keysize", "2048", "-dname", "CN=$name", "-keystore", "$keys")
+            keytool("-certreq", "-alias", "server", "-keystore", "$keys", "-file", "${dir.resolve("$name.csr")}")
+            keytool("-gencert", "-rfc", "-alias", "ca", "-keystore", "$store", "-infile", "${dir.resolve("$name.csr")}", "-outfile", "${dir.resolve("$name.pem")}", "-ext", "san=$san", "-validity", "2")
+            keytool("-importcert", "-noprompt", "-alias", "ca", "-file", "$authority", "-keystore", "$keys")
+            keytool("-importcert", "-alias", "server", "-file", "${dir.resolve("$name.pem")}", "-keystore", "$keys")
+            val serverKeys = KeyStore.getInstance("PKCS12").apply { Files.newInputStream(keys).use { load(it, PASSWORD.toCharArray()) } }
+            val managers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(serverKeys, PASSWORD.toCharArray()) }
+            return SSLContext.getInstance("TLS").apply { init(managers.keyManagers, null, null) }
+        }
+
+        private fun keytool(vararg args: String) {
+            val keytool = Path.of(System.getProperty("java.home"), "bin", "keytool").toString()
+            val process = ProcessBuilder(listOf(keytool, *args, "-storetype", "PKCS12", "-storepass", PASSWORD)).redirectErrorStream(true).start()
+            val output = process.inputStream.readAllBytes().decodeToString()
+            check(process.waitFor() == 0) { "keytool ${args.first()}: $output" }
+        }
+
+        private companion object {
+            const val PASSWORD = "plezy-test"
         }
     }
 

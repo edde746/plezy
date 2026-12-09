@@ -6,11 +6,12 @@ import UIKit
 /// Search and the screens it opens, against the development Jellyfin server (`--dev-server`, `PLEZY_DEV_SERVER` or the
 /// default): a movie's title typed into Search lists it, its result opens its detail with its metadata line, scores,
 /// download button, track status and overview (More opening the rest), its ⋯'s Rate opening the rating sheet, and (iOS)
-/// its navigation bar steady as it scrolls past its hero title (no title there, no height change); a show's detail
+/// its navigation bar steady as it scrolls past its hero title (naming the page once the hero's is under it, no height
+/// change); a show's detail
 /// lists its season chips and episodes and offers Shuffle; on Apple TV the hero follows the focused episode and opens
 /// the details sheet;
 /// a cast member opens the actor's screen; an album's result opens its music screen and a track's plays it; a query of
-/// several kinds lists each under its kind's heading. Each screen
+/// several kinds lists each under its kind's heading; VoiceOver hears what each search found. Each screen
 /// is kept as a screenshot.
 final class DetailSearchTests: PlezyUITestCase {
     private static let movie = "Maestro Movie"
@@ -82,7 +83,7 @@ final class DetailSearchTests: PlezyUITestCase {
         scrollDown()
         shot("movie detail scrolled")
         #if os(iOS)
-        requireSteadyBar(Self.movie, height: barHeight, "the movie's detail scrolled")
+        requireSteadyBar(Self.movie, hero: element("detail.title"), height: barHeight, "the movie's detail scrolled")
         #endif
         #endif
     }
@@ -295,8 +296,8 @@ final class DetailSearchTests: PlezyUITestCase {
         require("detail.screen", "the movie's detail once the menu closes")
     }
 
-    /// ⋯'s Delete on a movie's detail asks first, in the system's alert, once the server has said the item may be
-    /// deleted (the busy sheet while it asks): Cancel keeps the movie, Delete deletes it and its detail leaves. The
+    /// ⋯'s Delete on a movie's detail asks first, in the system's alert, up at once with Delete disabled until the
+    /// server has said the item may be deleted: Cancel keeps the movie, Delete deletes it and its detail leaves. The
     /// test's proxy answers the deletion itself, passing nothing on to the server.
     func testDetailDeleteAsksFirst() {
         guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
@@ -324,7 +325,9 @@ final class DetailSearchTests: PlezyUITestCase {
 
         tap(require("detail.more", "the movie's ⋯ after Cancel"))
         tapSettled(require("menu.delete_media", "⋯'s Delete after Cancel"))
-        tap(require("menu.confirm.ok", "Delete's confirmation, asked again"))
+        let again = require("menu.confirm.ok", "Delete's confirmation, asked again")
+        if !waitUntil(20, { again.isEnabled }) { fail("Delete stays disabled once the server's checks are in") }
+        tap(again)
         if !waitUntil(20, { proxy.log.contains("DELETE /Items/") }) { fail("confirming sends no deletion") }
         if !element("detail.screen").waitForNonExistence(timeout: 20) { fail("the deleted movie's detail stays") }
         shot("after delete")
@@ -477,6 +480,26 @@ final class DetailSearchTests: PlezyUITestCase {
         shot("search empty")
         if !shows(empty, "No results found") { fail("the empty state doesn't say No results found") }
         if shows(empty, "Try a different search term") { fail("a second line shows under No results found") }
+    }
+
+    /// VoiceOver hears what each search found as it lands, its focus left in the field: how many results, then none
+    /// once a term nothing matches is typed on.
+    func testSearchSaysWhatItFound() {
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.server])
+        require("search.screen", timeout: 90, "the Search screen")
+        let announcements = require("app.announcements", "the announcements probe")
+        let said = { (matches: (String) -> Bool) in announcements.label.components(separatedBy: "\n").contains(where: matches) }
+        type(Self.movie)
+        let result = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.'")).firstMatch
+        if !result.exists(within: 30) { fail("typing \(Self.movie) lists no result") }
+        if !waitUntil(10, { said { $0.range(of: #"^\d+ results?$"#, options: .regularExpression) != nil } }) {
+            fail("the results aren't announced: \(announcements.label)")
+        }
+        if said({ $0 == "No results found" }) { fail("No results found is announced before a search found none") }
+        type("zzqxvj")
+        require("search.empty", timeout: 30, "no results once a term nothing matches is typed on")
+        if !waitUntil(10, { said { $0 == "No results found" } }) { fail("No results found isn't announced: \(announcements.label)") }
+        shot("search empty announced")
     }
 
     /// From the detail on screen, opens its first cast member's screen.
@@ -831,6 +854,35 @@ final class DetailSearchTests: PlezyUITestCase {
         deleteDownload(back)
     }
 
+    /// A show's Download spins from the episode pick on, through the version lookup (the show's first episode, held at
+    /// the test's own proxy), and takes no second press; a queue that then fails (its episodes answering 404) says so
+    /// and leaves the button at Download.
+    func testShowDownloadSpinsThroughTheVersionLookup() {
+        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.server)")
+        }
+        addTeardownBlock { proxy.stop() }
+        openDetail(of: Self.show, server: proxy.server(for: Self.server))
+        let button = require("detail.download", timeout: 30, "the show's download button")
+        guard button.label == "Download" else { return fail("the show's download button reads \(downloadState(button)), not Download") }
+        shot("show download idle", of: button)
+
+        proxy.hold(firstPathContaining: "/Episodes")
+        tap(button)
+        tap(require("downloads.dialog.option.0", timeout: 10, "the episode choices' All episodes"))
+        if proxy.heldPath(within: 30) == nil { return fail("the show's download looked up no episode") }
+        shot("show download looking up versions", of: button)
+        XCTAssertEqual(downloadState(button), "Download Loading…", "the button spins while the versions are looked up")
+
+        proxy.respondNotFound(pathContaining: "/Items")
+        proxy.release()
+        let idle = NSPredicate(format: "label == 'Download' AND NOT (value CONTAINS 'Loading')")
+        if XCTWaiter.wait(for: [expectation(for: idle, evaluatedWith: button)], timeout: 60) != .completed {
+            return fail("after the failed download the button reads \(downloadState(button)), not Download")
+        }
+        shot("show download failed")
+    }
+
     private static let bigMovie = "Codec Numbered Chapters"
     /// A film of the Movies library apart from the collection OfflineCollectionTests downloads.
     private static let secondMovie = "Alpha Archive"
@@ -1044,6 +1096,67 @@ final class DetailSearchTests: PlezyUITestCase {
 
     /// Starts on Search, types `title`, opens its result and waits for the detail to load. The app signs in to `server`
     /// (a `--dev-server` spec), the default test Jellyfin otherwise.
+    /// A detail opened from a result whose fetch failed (`--dev-fail-detail unreachable`: the first one fails as an
+    /// unreachable server) shows the result's item and says under it that the rest didn't load, with Retry, below the
+    /// action row so it moves nothing above it; Retry loads the rest.
+    func testDetailFailureWithAResultKeepsItWithRetry() {
+        openResult(Self.movie, arguments: ["--dev-fail-detail", "unreachable"])
+        #if os(tvOS)
+        let title = require("detail.info", timeout: 30, "the result's information block")
+        #else
+        let title = require("detail.title", timeout: 30, "the result's title")
+        #endif
+        let titleFrame = title.frame
+        let play = require("detail.play", "the result's Play").frame
+        Thread.sleep(forTimeInterval: 3)
+        shot("detail details failed")
+        let retry = require("detail.loadError.retry", "the missing details' Retry")
+        XCTAssertTrue(
+            app.staticTexts["Couldn't load all of this item's details: the server could not be reached"].exists,
+            "the page says why the details are missing"
+        )
+        XCTAssertGreaterThanOrEqual(element("detail.loadError").frame.minY, play.maxY, "the notice sits under the action row")
+        XCTAssertEqual(title.frame.minY, titleFrame.minY, accuracy: 1, "the notice moved the title as it came")
+        pressDetailRetry(retry)
+        if !waitUntil(30, { !self.element("detail.loadError").exists }) { fail("the notice stays after Retry") }
+        Thread.sleep(forTimeInterval: 3)
+        shot("detail details after retry")
+    }
+
+    /// A detail opened with no result to show (`--dev-open-item`) whose fetch failed as an expired sign-in
+    /// (`--dev-fail-detail expired`) says so with Retry, not that the item is gone; Retry loads it.
+    func testDetailFailureWithoutAResultSaysWhy() {
+        launchDev(arguments: ["--dev-server", Self.server, "--dev-open-item", Self.movie, "--dev-fail-detail", "expired"])
+        require("detail.error", timeout: 90, "the detail's error")
+        Thread.sleep(forTimeInterval: 1)
+        shot("detail failed")
+        // The error state takes the screen's identifier: its Retry is the button labelled so.
+        let retry = app.buttons.matching(NSPredicate(format: "identifier == 'detail.error' AND label == 'Retry'")).firstMatch
+        if !retry.exists(within: 20) { fail("the detail's error offers no Retry") }
+        XCTAssertTrue(
+            app.staticTexts["Couldn't load this item: your sign-in to the server has expired"].exists,
+            "the detail says the sign-in expired"
+        )
+        XCTAssertFalse(app.staticTexts["This content is no longer available."].exists, "not that the item is gone")
+        pressDetailRetry(retry)
+        require("detail.play", timeout: 60, "the movie's Play after Retry")
+        Thread.sleep(forTimeInterval: 3)
+        shot("detail after retry")
+    }
+
+    /// Presses `retry`: on Apple TV with the remote, focus moved down to it first.
+    private func pressDetailRetry(_ retry: XCUIElement) {
+        #if os(tvOS)
+        for _ in 0..<4 where !waitUntil(2, { retry.hasFocus }) { press(.down) }
+        if !retry.hasFocus { fail("Retry takes no focus") }
+        press(.select)
+        #elseif os(macOS)
+        retry.click()
+        #else
+        retry.tap()
+        #endif
+    }
+
     private func openDetail(of title: String, settings: [String] = [], server: String = DetailSearchTests.server) {
         openResult(title, settings: settings, server: server)
         waitForDetail(of: title)
@@ -1071,8 +1184,8 @@ final class DetailSearchTests: PlezyUITestCase {
     }
 
     /// Starts on Search, types `title` and selects its result.
-    private func openResult(_ title: String, settings: [String] = [], server: String = DetailSearchTests.server) {
-        launchDev(settings: settings, arguments: ["--dev-open", "search", "--dev-server", server])
+    private func openResult(_ title: String, settings: [String] = [], server: String = DetailSearchTests.server, arguments: [String] = []) {
+        launchDev(settings: settings, arguments: ["--dev-open", "search", "--dev-server", server] + arguments)
         require("search.screen", timeout: 90, "the Search screen")
         pickResult(title)
     }
@@ -1131,7 +1244,17 @@ final class DetailSearchTests: PlezyUITestCase {
         if !hasFocus() { fail("the search field doesn't take the keyboard focus") }
         if UIDevice.current.userInterfaceIdiom == .pad {
             // The iPad simulator (iOS 27.0) ends the app in UIKit when typeText switches it to the hardware keyboard
-            // while the software one shows: the software keyboard's keys instead.
+            // while the software one shows: the software keyboard's keys instead. That keyboard comes in moving (scaled
+            // down, or up from under the window's foot), and a key pressed before it settled was no longer there when
+            // the press landed: the first key waits for the keyboard docked, as wide as the window and wholly in it.
+            let keyboard = app.keyboards.firstMatch
+            let window = app.windows.firstMatch.frame
+            let docked = waitUntil(10) {
+                guard keyboard.exists else { return false }
+                let frame = keyboard.frame
+                return abs(frame.width - window.width) < 1 && window.insetBy(dx: -1, dy: -1).contains(frame)
+            }
+            if !docked { fail("the keyboard doesn't dock at the window's foot") }
             for character in text.lowercased() {
                 let name = character == " " ? "space" : String(character)
                 let key = app.keyboards.keys.matching(NSPredicate(format: "label ==[c] %@ OR identifier ==[c] %@", name, name)).firstMatch

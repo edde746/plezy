@@ -1,5 +1,6 @@
 package com.edde746.plezy.model
 
+import com.edde746.plezy.strings.T
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -137,5 +138,21 @@ class MediaItemSortTest {
     fun unknownKeyFallsBackToTitleIdOrder() {
         val items = listOf(item("b", title = "Beta"), item("a", title = "Alpha"))
         assertEquals(listOf("a", "b"), sortedIds(items, "notAKey"))
+    }
+
+    @Test
+    fun titlesFollowTheInterfaceLanguagesCollation() {
+        val items = listOf("Zorro", "Ölrausch", "Élite", "Ozean", "Echo", "Äpfel", "Apfelkuchen").map { item(it, title = it) }
+        val cyrillic = listOf("Яблоко", "Ёлки", "Мир", "Ежик", "Альфа").map { item(it, title = it) }
+        try {
+            T.locale = "de"
+            assertEquals(listOf("Äpfel", "Apfelkuchen", "Echo", "Élite", "Ölrausch", "Ozean", "Zorro"), sortedIds(items, MEDIA_SORT_KEY_TITLE))
+            T.locale = "sv"
+            assertEquals(listOf("Apfelkuchen", "Echo", "Élite", "Ozean", "Zorro", "Äpfel", "Ölrausch"), sortedIds(items, MEDIA_SORT_KEY_TITLE))
+            T.locale = "ru"
+            assertEquals(listOf("Альфа", "Ежик", "Ёлки", "Мир", "Яблоко"), sortedIds(cyrillic, MEDIA_SORT_KEY_TITLE))
+        } finally {
+            T.locale = "en"
+        }
     }
 }

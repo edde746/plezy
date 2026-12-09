@@ -40,8 +40,7 @@ final class ShellShortcutsTests: PlezyUITestCase {
         // The server's rows: the sign-in and the profile's bind are done (going offline earlier fails the launch).
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.'")).firstMatch
         if !row.waitForExistence(timeout: 60) { return XCTFail("Home shows no row from the server after 60 s") }
-        changeDevSetting("offline=true")
-        require("offline.reconnect", timeout: 30, "the offline chrome's Reconnect")
+        goOffline()
         app.typeKey("f", modifierFlags: .command)
         // Gives ⌘F time to act; checked after that no Search showed.
         Thread.sleep(forTimeInterval: 2)

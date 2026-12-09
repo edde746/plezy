@@ -4,6 +4,7 @@ import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.localizedLoadErrorMessage
 import com.edde746.plezy.backend.localizedLoadErrorText
 import com.edde746.plezy.format.clockTime
+import com.edde746.plezy.format.localeContains
 import com.edde746.plezy.data.livetv.FavoriteChannel
 import com.edde746.plezy.livetv.FavoriteChannelPersistenceMode
 import com.edde746.plezy.livetv.LiveTvChannel
@@ -74,6 +75,7 @@ class LiveTvStore(
     private var message: LiveTvMessage? = null
     private var focus: LiveTvFocusTarget? = null
     private var channelsLoad: Job? = null
+    private val running = HashSet<Work>()
 
     private var favorites: List<FavoriteChannel> = emptyList()
         set(value) {
@@ -91,13 +93,16 @@ class LiveTvStore(
 
     private var favoritesGeneration = 0
     private var favoritesLoad: Job? = null
-    private val favoriteMutations = Mutex()
+    private val favoriteWrites = Mutex()
 
     // Whether [favorites] is an authoritative set. A reload keeps the previous set until the new one lands, so the
     // filter never widens meanwhile; mutations wait for every store to have loaded, so a write can't wipe a store whose
     // read failed.
     private var favoritesLoaded = false
     private var favoritesWritable = false
+
+    // The favourites as the servers last had them: what a failed write puts back.
+    private var savedFavorites: List<FavoriteChannel> = emptyList()
 
     private var search: SearchSession? = null
     private var searchGeneration = 0
@@ -166,14 +171,21 @@ class LiveTvStore(
         publish()
     }
 
-    /** Runs an app bar button. */
+    /**
+     * Runs an app bar button. Reload guide, Refresh and Process recording rules are busy until their requests have
+     * answered (and the guide or the recordings have loaded again); a press meanwhile does nothing.
+     */
     fun perform(action: LiveTvAction) {
         when (action) {
             LiveTvAction.SEARCH -> openSearch()
             LiveTvAction.FAVORITES_FILTER -> setFavoritesOnly(!favoritesOnly)
             LiveTvAction.REORDER_FAVORITES -> openReorder()
-            LiveTvAction.PROCESS_RULES -> scope.launch { processRecordingRules() }
-            LiveTvAction.REFRESH -> scope.launch { refresh() }
+            LiveTvAction.PROCESS_RULES -> runBusy(Work.PROCESS_RULES) { processRecordingRules() }
+            LiveTvAction.REFRESH -> if (selectedTab == LiveTvTab.RECORDINGS) {
+                runBusy(Work.RECORDINGS_REFRESH) { recordings.reload().join() }
+            } else {
+                runBusy(Work.GUIDE_RELOAD) { reloadGuide() }
+            }
         }
     }
 
@@ -189,7 +201,10 @@ class LiveTvStore(
         publish()
     }
 
-    /** Adds [channel] to the favourites, or removes it, once the favourites have loaded. */
+    /**
+     * Adds [channel] to the favourites, or removes it: at once once the favourites have loaded (else when they have),
+     * the writes one at a time; a failed write puts the stars back and says so.
+     */
     fun toggleFavorite(channel: LiveTvChannel) = enqueueFavoriteMutation {
         val source = sourceFor(channel)
         val storeKey = channel.favoriteStoreKey ?: scopeFor(channel)?.storeKey
@@ -407,11 +422,21 @@ class LiveTvStore(
         recordings.refresh.setSelected(selectedTab == LiveTvTab.RECORDINGS)
     }
 
-    private suspend fun refresh() {
-        if (selectedTab == LiveTvTab.RECORDINGS) {
-            recordings.reload()
-            return
+    /** Runs [block] as [work], which shows busy meanwhile; nothing when it already runs. */
+    private fun runBusy(work: Work, block: suspend () -> Unit) {
+        if (!running.add(work)) return
+        publish()
+        scope.launch {
+            try {
+                block()
+            } finally {
+                running -= work
+                publish()
+            }
         }
+    }
+
+    private suspend fun reloadGuide() {
         broadcastToDvrs(T.liveTv.guideReloadRequested, T.liveTv.guideReloadFailed, "Reload guide") { dvr, entry ->
             dvr.reloadGuide(entry.dvrKey)
         }
@@ -422,7 +447,7 @@ class LiveTvStore(
         val reached = broadcastToDvrs(T.liveTv.rulesProcessRequested, T.liveTv.rulesProcessFailed, "Process recording rules") { dvr, _ ->
             dvr.processRecordingRules()
         }
-        if (reached) recordings.reload()
+        if (reached) recordings.reload().join()
     }
 
     /**
@@ -509,6 +534,7 @@ class LiveTvStore(
         storeBySource.clear()
         storeBySource.putAll(stores)
         favorites = merged
+        savedFavorites = merged
         favoritesLoaded = failed.isEmpty() || succeeded.isNotEmpty() || merged.isNotEmpty()
         favoritesWritable = failed.isEmpty()
         publish()
@@ -519,47 +545,63 @@ class LiveTvStore(
         publish()
     }
 
-    /** Runs [mutation] after the favourites load in flight, one at a time, then saves the favourites. */
+    /**
+     * Applies [mutation] at once, or after the favourites load in flight, then saves the favourites; the saves run one
+     * at a time.
+     */
     private fun enqueueFavoriteMutation(mutation: () -> Unit) {
-        val pendingLoad = favoritesLoad
+        val pendingLoad = favoritesLoad?.takeIf { it.isActive }
+        if (pendingLoad == null && !applyFavoriteMutation(mutation)) return
         scope.launch {
-            favoriteMutations.withLock {
-                try {
-                    pendingLoad?.join()
-                    if (!favoritesWritable) {
-                        message = LiveTvMessage(T.liveTv.favoritesLoadFailed, isError = true)
-                        publish()
-                        return@withLock
-                    }
-                    val before = favorites
-                    mutation()
-                    val after = favorites
-                    publish()
-                    try {
-                        persistFavorites()
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        // A reload that landed meanwhile is newer than either list.
-                        if (favorites === after) {
-                            favorites = before
-                            if (reorder != null) reorder = before
-                        }
-                        throw e
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.e(TAG, e) { "Failed to update favorite channels" }
-                    message = LiveTvMessage(T.liveTv.favoritesUpdateFailed, isError = true)
-                    publish()
+            favoriteWrites.withLock {
+                if (pendingLoad != null) {
+                    pendingLoad.join()
+                    if (!applyFavoriteMutation(mutation)) return@withLock
                 }
+                saveFavorites()
             }
         }
     }
 
+    /** Applies [mutation] to the favourites shown; false, saying so, when a store's favourites failed to load. */
+    private fun applyFavoriteMutation(mutation: () -> Unit): Boolean {
+        if (!favoritesWritable) {
+            message = LiveTvMessage(T.liveTv.favoritesLoadFailed, isError = true)
+            publish()
+            return false
+        }
+        mutation()
+        publish()
+        return true
+    }
+
+    /**
+     * Writes the favourites as they are now, unless an earlier save already wrote them. A failed write puts back what
+     * the servers have and says so; when a change came meanwhile, the next save writes it with this one instead.
+     */
+    private suspend fun saveFavorites() {
+        val list = favorites
+        if (list === savedFavorites) return
+        val generation = favoritesGeneration
+        try {
+            persistFavorites(list)
+            if (generation == favoritesGeneration) savedFavorites = list
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, e) { "Failed to update favorite channels" }
+            if (generation == favoritesGeneration) {
+                if (favorites !== list) return
+                favorites = savedFavorites
+                if (reorder != null) reorder = savedFavorites
+            }
+            message = LiveTvMessage(T.liveTv.favoritesUpdateFailed, isError = true)
+            publish()
+        }
+    }
+
     /** Writes each store once: a shared store gets all its favourites, a per-server one only that server's. */
-    private suspend fun persistFavorites() {
+    private suspend fun persistFavorites(favorites: List<FavoriteChannel>) {
         val byStore = favorites.groupBy { storeBySource[it.source] }
         val written = HashSet<String>()
         val writes = mutableListOf<suspend () -> Unit>()
@@ -636,20 +678,18 @@ class LiveTvStore(
 
     private fun searchState(session: SearchSession): GuideSearchUiState {
         val query = session.query.trim()
-        val lower = query.lowercase()
-        val channels = if (lower.isEmpty()) {
+        fun matches(text: String?) = text != null && localeContains(text, query, T.locale)
+        val channels = if (query.isEmpty()) {
             session.channels
         } else {
-            session.channels.filter { channel ->
-                listOf(channel.title, channel.callSign, channel.number).any { it?.lowercase()?.contains(lower) == true }
-            }
+            session.channels.filter { channel -> matches(channel.title) || matches(channel.callSign) || matches(channel.number) }
         }
         val showsPrograms = query.length >= MIN_PROGRAM_QUERY
         val programs = if (!showsPrograms) {
             emptyList()
         } else {
             session.programs.asSequence()
-                .filter { it.program.title.lowercase().contains(lower) || it.program.grandparentTitle?.lowercase()?.contains(lower) == true }
+                .filter { matches(it.program.title) || matches(it.program.grandparentTitle) }
                 .take(MAX_PROGRAM_RESULTS)
                 .toList()
         }
@@ -726,8 +766,12 @@ class LiveTvStore(
             LiveTvActionUi(LiveTvAction.SEARCH, T.liveTv.searchGuide),
             LiveTvActionUi(LiveTvAction.FAVORITES_FILTER, T.liveTv.favorites, active = favoritesOnly).takeIf { !recordingsTab },
             LiveTvActionUi(LiveTvAction.REORDER_FAVORITES, T.liveTv.reorderFavorites).takeIf { !recordingsTab && favoritesOnly && favorites.size > 1 },
-            LiveTvActionUi(LiveTvAction.PROCESS_RULES, T.liveTv.processRecordingRules).takeIf { recordingsTab && canProcessRules },
-            LiveTvActionUi(LiveTvAction.REFRESH, if (recordingsTab) T.common.refresh else T.liveTv.reloadGuide),
+            LiveTvActionUi(LiveTvAction.PROCESS_RULES, T.liveTv.processRecordingRules, busy = Work.PROCESS_RULES in running).takeIf { recordingsTab && canProcessRules },
+            LiveTvActionUi(
+                LiveTvAction.REFRESH,
+                if (recordingsTab) T.common.refresh else T.liveTv.reloadGuide,
+                busy = (if (recordingsTab) Work.RECORDINGS_REFRESH else Work.GUIDE_RELOAD) in running,
+            ),
         )
     }
 
@@ -755,6 +799,9 @@ class LiveTvStore(
     }
 
     private fun entryKey(entry: LiveTvServerEntry): String = "${entry.serverId.value}\u0000${entry.dvrKey}"
+
+    /** An app bar button's work, which shows busy while it runs. */
+    private enum class Work { GUIDE_RELOAD, RECORDINGS_REFRESH, PROCESS_RULES }
 
     private class FavoriteScope(val source: String, val storeKey: String, val mode: FavoriteChannelPersistenceMode)
 

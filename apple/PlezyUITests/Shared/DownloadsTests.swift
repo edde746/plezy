@@ -13,6 +13,8 @@ import XCTest
 ///   its episodes, and in the Movies and TV Shows tabs (TV Shows also grouped by Episodes); then the device offline (the
 ///   session's `offline` switch: the network reported gone and every request of the app failing) with its downloads
 ///   still there, its episodes, and back online;
+/// - a codec sample downloaded, then played offline, its timeline previewed from the thumbnails saved with it (iPhone,
+///   iPad);
 /// - Settings' Downloads section: the Mac's location row and its dialog, no location row on iPhone and iPad.
 final class DownloadsTests: PlezyUITestCase {
     /// The dev Jellyfin server: the Mac reaches it on its own loopback (a tunnel), a simulator at its LAN address.
@@ -31,7 +33,7 @@ final class DownloadsTests: PlezyUITestCase {
     private let season = "Season 1"
 
     /// Waits for the Downloads screen; on the Mac brings its window to the front, which then takes the clicks, and shows
-    /// its sidebar where the window came back with it collapsed (the offline line sits at its foot).
+    /// its sidebar where the window came back with it collapsed (the running profile, offline's menu, sits at its foot).
     private func opened() {
         require("downloads.screen", timeout: 60, "the Downloads screen")
         #if os(macOS)
@@ -60,14 +62,16 @@ final class DownloadsTests: PlezyUITestCase {
 
         show("Movies")
         require("downloads.empty", "Movies' empty state")
-        press(require("downloads.grouping", "the grouping menu"))
-        let grouping = option("downloads.grouping")
-        if !grouping.exists(within: 5) { fail("the grouping menu's options") }
+        let tab = require("downloads.tab", "the Downloads tab menu"), grouping = require("downloads.grouping", "the grouping menu")
+        XCTAssertLessThanOrEqual(tab.frame.maxX, grouping.frame.minX + 1, "the tab menu's frame \(tab.frame) ends before the grouping menu's \(grouping.frame)")
+        press(grouping)
+        let groupingOption = option("downloads.grouping")
+        if !groupingOption.exists(within: 5) { fail("the grouping menu's options") }
         // Lets the menu's opening animation finish before the screenshot.
         Thread.sleep(forTimeInterval: 1)
         shot("downloads movies grouping")
         dismissMenu()
-        if !grouping.waitForNonExistence(timeout: 5) { fail("the grouping menu stays open") }
+        if !groupingOption.waitForNonExistence(timeout: 5) { fail("the grouping menu stays open") }
 
         show("Music")
         require("downloads.empty", "Music's empty state")
@@ -138,7 +142,7 @@ final class DownloadsTests: PlezyUITestCase {
         opened()
         XCTAssertFalse(element("nav.home").exists, "no Home offline")
         XCTAssertFalse(element("nav.libraries").exists, "no Libraries offline")
-        // Lets the offline line settle before the shot.
+        // Lets the offline chrome settle before the shot.
         Thread.sleep(forTimeInterval: 1)
         shot("downloads offline start")
     }
@@ -262,6 +266,7 @@ final class DownloadsTests: PlezyUITestCase {
         if !sheet.waitForNonExistence(timeout: 5) { fail("the filters sheet stays after closing") }
 
         goOffline()
+        reconnectFromProfileMenu()
         shot("downloads offline")
         show("TV Shows")
         require("downloads.items", "the TV Shows tab's episodes offline")
@@ -286,6 +291,7 @@ final class DownloadsTests: PlezyUITestCase {
         if !movieRow.exists(within: 180) { fail("no Manage row of \(movie) after 180 s") }
         if !waitUntil(300, every: 5, { offers(movieRow, "delete") }) { fail("\(movie) didn't complete within 300 s") }
         goOffline()
+        reconnectFromProfileMenu()
         show("Movies")
         let card = require("downloads.items", "the Movies tab's titles")
             .descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.'")).firstMatch
@@ -310,6 +316,41 @@ final class DownloadsTests: PlezyUITestCase {
         ))
         XCTAssertGreaterThan(share, 0.04, "the offline detail draws no downloaded poster above its title")
     }
+
+    #if os(iOS)
+    /// A download played offline previews its timeline from the thumbnails saved with it (the place at 40 %,
+    /// `-timelinePreview`: a touch screen has no pointer to rest on the bar), the server out of reach. Shot for the eye:
+    /// the sample's thumbnail over the controls.
+    func testOfflineDownloadPreviewsItsTimeline() {
+        let sample = "Codec H264 SDR"
+        launchDev(arguments: [
+            "--dev-open", "downloads",
+            "--dev-server", "jellyfin=maestro:maestro@\(server)",
+            "--dev-download", sample.replacingOccurrences(of: " ", with: "_"),
+            "-timelinePreview", "0.4",
+        ])
+        opened()
+        let sampleRow = row(sample)
+        if !sampleRow.exists(within: 180) { return fail("no Manage row of \(sample) after 180 s") }
+        if !waitUntil(300, every: 5, { offers(sampleRow, "delete") }) { return fail("\(sample) didn't complete within 300 s") }
+        goOffline()
+        reconnectFromProfileMenu()
+        show("Movies")
+        let card = require("downloads.items", "the Movies tab's titles")
+            .descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.'")).firstMatch
+        if !card.exists(within: 10) { return fail("the Movies tab lists no \(sample)") }
+        card.tap()
+        press(require("detail.play", timeout: 30, "\(sample)'s offline Play"))
+        // The player holds landscape on a phone: the device turned to match, so the shot comes out upright.
+        if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
+        let video = require("player.video", timeout: 30, "the player opening offline")
+        // The saved thumbnails load after the first frame; nothing signals them.
+        sleep(3)
+        if !element("player.bar.bottom").exists { video.tap() }
+        if !element("player.bar.bottom").exists(within: 3) { return fail("no controls to show the preview over") }
+        shot("offline timeline preview")
+    }
+    #endif
 
     /// The share (0–1) of strongly coloured pixels (the poster's colour bars; the page, its placeholder and its text
     /// are greys) in `band`, a rectangle of the app's screen (the Mac: its window) in points.
@@ -345,27 +386,6 @@ final class DownloadsTests: PlezyUITestCase {
             if Int(channels.max()!) - Int(channels.min()!) > 100 { colourful += 1 }
         }
         return Double(colourful) / Double(width * height)
-    }
-
-    /// Holds the device offline (`offline=true`) and waits until the app knows its server is gone: the offline chrome's
-    /// Reconnect, pressed, ends its attempt.
-    private func goOffline() {
-        changeDevSetting("offline=true")
-        let reconnect = require("offline.reconnect", timeout: 30, "the offline chrome's Reconnect")
-        _ = waitUntil(5) { reconnect.isHittable && reconnect.isEnabled }
-        press(reconnect)
-        let settled = NSPredicate(format: "enabled == true")
-        if XCTWaiter.wait(for: [expectation(for: settled, evaluatedWith: reconnect)], timeout: 60) != .completed {
-            fail("Reconnect still runs offline after 60 s")
-        }
-        // Lets the offline chrome finish settling after Reconnect before the screenshot or the next press.
-        Thread.sleep(forTimeInterval: 1)
-    }
-
-    /// Lets the device back online and waits for the online chrome.
-    private func goOnline() {
-        changeDevSetting("offline=false")
-        if !element("offline.reconnect").waitForNonExistence(timeout: 30) { fail("the offline chrome stays after going online") }
     }
 
     /// Taps `element` on touch, clicks it on the Mac.

@@ -208,13 +208,14 @@ struct NowPlayingScreen: View {
                         .lineLimit(2)
                         .padding(.top, 8 * unit)
                         .accessibilityIdentifier("music.np.title")
-                    if let artist = track.artist {
-                        Text(artist)
-                            .font(.callout)
-                            .foregroundStyle(NowPlayingBackground.secondaryText)
-                            .lineLimit(1)
-                            .padding(.top, 4 * unit)
-                    }
+                    // The artist line keeps its height when a track has none, so the title and the controls sit in
+                    // one place.
+                    Text(track.artist ?? " ")
+                        .font(.callout)
+                        .foregroundStyle(NowPlayingBackground.secondaryText)
+                        .lineLimit(1)
+                        .padding(.top, 4 * unit)
+                        .accessibilityHidden(track.artist == nil)
                     MusicSeekBar(progress: model.progress, store: model.store)
                         .padding(.top, 28 * unit)
                     MusicTransport(state: state, store: model.store, focus: $focus)
@@ -295,17 +296,17 @@ struct NowPlayingScreen: View {
                 .foregroundStyle(Palette.onBackground)
                 .lineLimit(1)
                 .accessibilityIdentifier("music.np.title")
-            if let artist = track.artist {
-                Button { model.store.openArtist() } label: {
-                    Text(artist)
-                        .font(.subheadline)
-                        .foregroundStyle(NowPlayingBackground.secondaryText)
-                        .lineLimit(1)
-                }
-                .buttonStyle(PressDimButtonStyle())
-                .disabled(!track.artistLinked)
-                .accessibilityIdentifier("music.np.artist")
+            // The artist line keeps its height when a track has none, so the title and the controls sit in one place.
+            Button { model.store.openArtist() } label: {
+                Text(track.artist ?? " ")
+                    .font(.subheadline)
+                    .foregroundStyle(NowPlayingBackground.secondaryText)
+                    .lineLimit(1)
             }
+            .buttonStyle(PressDimButtonStyle())
+            .disabled(!track.artistLinked)
+            .accessibilityHidden(track.artist == nil)
+            .accessibilityIdentifier("music.np.artist")
         }
         .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
     }

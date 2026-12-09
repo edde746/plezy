@@ -254,8 +254,8 @@ class TrackerServicesStoreTest {
         val whitelist = TrackerLibraryFilterMode.WHITELIST
         assertEquals(T.services.libraryFilter.subtitleAllSyncing, TrackerServicesStore.filterValue(blacklist, emptyList()))
         assertEquals(T.services.libraryFilter.subtitleNoneSyncing, TrackerServicesStore.filterValue(whitelist, emptyList()))
-        assertEquals(T.services.libraryFilter.subtitleBlocked("2"), TrackerServicesStore.filterValue(blacklist, listOf("a", "b", "a")))
-        assertEquals(T.services.libraryFilter.subtitleAllowed("1"), TrackerServicesStore.filterValue(whitelist, listOf("a")))
+        assertEquals(T.services.libraryFilter.subtitleBlocked(2), TrackerServicesStore.filterValue(blacklist, listOf("a", "b", "a")))
+        assertEquals(T.services.libraryFilter.subtitleAllowed(1), TrackerServicesStore.filterValue(whitelist, listOf("a")))
     }
 
     private fun library(id: String, server: String?, serverName: String? = null) =

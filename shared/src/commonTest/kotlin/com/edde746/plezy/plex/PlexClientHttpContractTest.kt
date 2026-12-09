@@ -8,6 +8,10 @@ import com.edde746.plezy.backend.PlaybackSessionTerminatedException
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.client.request.HttpRequestData
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -274,6 +278,37 @@ class PlexClientHttpContractTest {
     }
 
     @Test
+    fun `a request cancelled on a fallback leaves the client on its preferred endpoint`() = runTest {
+        var primaryUp = false
+        val asked = mutableListOf<String>()
+        val client = testPlexClient(
+            { request ->
+                val host = request.url.host
+                if (!request.isProbe()) asked += host
+                when {
+                    host == "plex.example.com" && !primaryUp -> throw ConnectTimeoutException("primary down")
+                    request.isProbe() || host == "plex.example.com" -> jsonResponse(identity(TEST_SERVER_ID))
+                    else -> awaitCancellation()
+                }
+            },
+            store,
+            baseUrl = "https://plex.example.com",
+            prioritizedEndpoints = listOf("https://plex.example.com", "https://plex-fallback.example.com"),
+        )
+        val onFallback = launch { client.getMachineIdentifier() }
+        runCurrent()
+        assertEquals("plex-fallback.example.com", asked.last())
+
+        onFallback.cancelAndJoin()
+        primaryUp = true
+
+        assertEquals("https://plex.example.com", client.config.baseUrl)
+        assertEquals(TEST_SERVER_ID, client.getMachineIdentifier())
+        assertEquals("plex.example.com", asked.last())
+        client.close()
+    }
+
+    @Test
     fun `a download queued on an endpoint the client has left goes to the current one`() = runTest {
         val client = testPlexClient(
             { request ->
@@ -361,6 +396,17 @@ class PlexClientHttpContractTest {
         assertEquals(listOf("application:plex.example.com", "probe:plex.example.com", "probe:unreachable.example.com"), events)
         assertEquals(1, clientEvents.exhausted)
         assertEquals("https://plex.example.com", client.config.baseUrl)
+        client.close()
+    }
+
+    @Test
+    fun `a request the server answers with 401 is reported as a refusal`() = runTest {
+        val clientEvents = RecordingPlexClientEvents()
+        val client = testPlexClient({ jsonResponse("""{"errors":[{"code":1001,"message":"User could not be authenticated"}]}""", status = 401) }, store, events = clientEvents)
+
+        assertNull(client.getMachineIdentifier())
+        assertEquals(1, clientEvents.refused)
+        assertEquals(0, clientEvents.exhausted)
         client.close()
     }
 

@@ -5,18 +5,21 @@ import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.MediaServerTimeouts
 import com.edde746.plezy.log.Log
 import io.ktor.client.HttpClient
+import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * A [MediaServerHttpClient] over a server's endpoints in priority order, moving to the next one when the current fails.
  *
  * Only GETs fail over by default; a POST does when its caller says replaying it is safe (`allowEndpointFailover`).
- * Failover triggers on a transient failure or a 5xx, and only when no other failover is running and the endpoint
- * list hasn't changed since the request began. What happens then:
+ * Failover triggers on a transient failure or a 5xx other than a busy answer ([busyRetryAfter]: the server is there,
+ * and every endpoint of it would say the same), and only when no other failover is running and the endpoint list
+ * hasn't changed since the request began. What happens then:
  * - a connection error: when the current endpoint still [validateCandidate]s, the request is sent once more in place
  *   (a dead pooled socket, not a dead server); otherwise the cascade;
  * - a timeout: when the current endpoint still answers it is kept (the request is resent in place with
@@ -29,6 +32,9 @@ import kotlin.time.Duration
  * (not for a cancellation), and the original failure stands. When [resetEndpoints] replaces the list while the resend is
  * pending, the resend's outcome goes to the caller and the newer endpoint state is left untouched.
  *
+ * Any request the server answers with a 401 or 403 (the token or the account refused) is reported to [onRequestRefused]
+ * as it returns to its caller.
+ *
  * Requests may come from any thread. The failover and its callbacks run on the thread of the request that failed: a
  * receiver that is confined to one thread moves to it.
  */
@@ -40,6 +46,7 @@ class FailoverHttpClient(
     prioritizedEndpoints: List<String>,
     private val onEndpointSwitch: suspend (newBaseUrl: String, persist: Boolean) -> Unit,
     private val onAllEndpointsExhausted: (() -> Unit)? = null,
+    private val onRequestRefused: (() -> Unit)? = null,
     private val validateCandidate: (suspend (candidateBaseUrl: String) -> Boolean)? = null,
     connectTimeout: Duration = MediaServerTimeouts.CONNECT,
     responseTimeout: Duration = MediaServerTimeouts.RESPONSE,
@@ -81,7 +88,24 @@ class FailoverHttpClient(
         allowEndpointFailover: Boolean = false,
     ): MediaServerResponse = sendWithFailover("POST", allowEndpointFailover, false) { super.post(path, query, headers, body, timeout) }
 
+    override suspend fun put(path: String, query: Map<String, Any?>?, headers: Map<String, String>?, body: Any?, timeout: Duration?): MediaServerResponse =
+        sendWithFailover("PUT", false, false) { super.put(path, query, headers, body, timeout) }
+
+    override suspend fun delete(path: String, query: Map<String, Any?>?, headers: Map<String, String>?, timeout: Duration?): MediaServerResponse =
+        sendWithFailover("DELETE", false, false) { super.delete(path, query, headers, timeout) }
+
     private suspend fun sendWithFailover(
+        verb: String,
+        allowEndpointFailover: Boolean,
+        retryTimeoutInPlace: Boolean,
+        send: suspend () -> MediaServerResponse,
+    ): MediaServerResponse {
+        val response = sendFailingOver(verb, allowEndpointFailover, retryTimeoutInPlace, send)
+        if (response.statusCode == 401 || response.statusCode == 403) onRequestRefused?.invoke()
+        return response
+    }
+
+    private suspend fun sendFailingOver(
         verb: String,
         allowEndpointFailover: Boolean,
         retryTimeoutInPlace: Boolean,
@@ -94,7 +118,7 @@ class FailoverHttpClient(
             if (!allowEndpointFailover || !shouldAttemptFailover(e) || !canFailover(generation)) throw e
             return failoverOnce(verb, send, e.type, retryTimeoutInPlace) ?: throw e
         }
-        if (!allowEndpointFailover || !isServerError(response.statusCode) || !canFailover(generation)) return response
+        if (!allowEndpointFailover || !isFailoverStatus(response) || !canFailover(generation)) return response
         return failoverOnce(verb, send, null, false) ?: response
     }
 
@@ -163,7 +187,7 @@ class FailoverHttpClient(
         Log.i(TAG) { "$logLabel endpoint still answers after $verb $failure, retrying in place" }
         return try {
             val response = send()
-            if (isServerError(response.statusCode)) null else response
+            if (isFailoverStatus(response)) null else response
         } catch (e: MediaServerHttpException) {
             if (e.isCancellation || !shouldAttemptFailover(e)) throw e
             null
@@ -233,6 +257,8 @@ class FailoverHttpClient(
 
         fun isServerError(status: Int?) = status != null && status in 500..599
 
+        fun isFailoverStatus(response: MediaServerResponse) = isServerError(response.statusCode) && response.busyRetryAfter() == null
+
         fun shouldAttemptFailover(e: MediaServerHttpException) = e.isTransient || isServerError(e.statusCode)
     }
 }
@@ -281,3 +307,17 @@ class EndpointFailoverManager(urls: List<String>) {
         }
     }
 }
+
+/**
+ * How long a busy server asks to be left alone: a 503 with `Retry-After` in seconds (Plex answers every request so
+ * while it starts up or migrates its database), at least 1 s and at most [BUSY_RECHECK_MAX] so a long estimate is
+ * still checked on; null for any other answer.
+ */
+fun MediaServerResponse.busyRetryAfter(): Duration? {
+    if (statusCode != 503) return null
+    val value = headers.entries.firstOrNull { it.key.equals(HttpHeaders.RetryAfter, ignoreCase = true) }?.value
+    val seconds = value?.trim()?.toLongOrNull()?.takeIf { it >= 0 } ?: return null
+    return seconds.seconds.coerceIn(1.seconds, BUSY_RECHECK_MAX)
+}
+
+private val BUSY_RECHECK_MAX = 30.seconds

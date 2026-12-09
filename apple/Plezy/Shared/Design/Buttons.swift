@@ -123,16 +123,23 @@ extension View {
     /// and macOS 26 and later (`ChipStyle`: Home's shortcuts, Live TV's chips), at the app's chip size: the glass lights
     /// up and swells under a finger or a click. `filled`, the glass tinted white and the label
     /// black as the primary fill's: Filters while a filter is set (`FilterButton`), and a Mac's menu in the primary fill,
-    /// which takes no button style (Detail's Play chevron).
-    func glassCapsule(filled: Bool = false) -> some View {
-        modifier(GlassShape(shape: Capsule(), filled: filled))
+    /// which takes no button style (Detail's Play chevron). `inset`, the glass drawn that far in from the control's
+    /// frame: a header row control's touch target (`headerHitTarget`).
+    func glassCapsule(filled: Bool = false, inset: CGFloat = 0) -> some View {
+        modifier(GlassShape(shape: Capsule().inset(by: inset), filled: filled))
     }
 
     /// `glassCapsule`'s glass in a circle: a round glass control on the Mac and a round menu on iOS (`roundGlassControl`),
     /// an icon alone among iPhone's header row actions (`screenHeader`), which pads itself as
     /// tall as the filters' capsules.
-    func glassCircle() -> some View {
-        modifier(GlassShape(shape: Circle()))
+    func glassCircle(inset: CGFloat = 0) -> some View {
+        modifier(GlassShape(shape: Circle().inset(by: inset)))
+    }
+
+    /// A header row's capsule button or menu, labelled by `FilterCapsule.glassLabel` (in a touch target,
+    /// `headerHitTarget`): its glass at the label's size, the control laid out at the glass's size.
+    func headerGlassCapsule(filled: Bool = false) -> some View {
+        glassCapsule(filled: filled, inset: HeaderMetrics.hitSlop).headerHitTargetPlaced()
     }
 }
 #endif
@@ -365,7 +372,7 @@ private struct ProminenceStyle: ViewModifier {
                 // `.glass` takes the taps of a menu's entries drawn over it as `.glassProminent` does (a music
                 // playlist's Delete Playlist over its Shuffle, iPhone): while a menu is open, the same pill in glass
                 // that doesn't.
-                content.buttonStyle(MenuOpenPillStyle()).modifier(GlassShape(shape: Capsule()))
+                menuOpenPill(content, sizedAs: .glass, filled: false)
             } else {
                 content.glassButtonStyle()
             }
@@ -406,7 +413,7 @@ private struct ProminenceStyle: ViewModifier {
             if !menu && OpenItemMenu.shared.isOpen {
                 // `.glassProminent` took the taps of a menu's entries drawn over it (Detail's Play under an episode's
                 // menu), whatever its hit testing: while a menu is open, the same white pill in glass that doesn't.
-                content.buttonStyle(MenuOpenPillStyle()).modifier(GlassShape(shape: Capsule(), filled: true))
+                menuOpenPill(content, sizedAs: .glassProminent, filled: true)
             } else {
                 content.buttonStyle(.glassProminent)
             }
@@ -422,16 +429,25 @@ private struct ProminenceStyle: ViewModifier {
         #endif
     }
     #endif
+
+    #if os(iOS)
+    /// The stand-in for a glass pill while a menu is open (`MenuOpenPillStyle` in `GlassShape`, which doesn't take the
+    /// menu's taps), exactly the size `style` gives the button at the control size it is in: a Copy in a sheet opened
+    /// from an episode's menu stood at an action row's height until that menu had finished closing.
+    @available(iOS 26, *)
+    private func menuOpenPill(_ content: Content, sizedAs style: some PrimitiveButtonStyle, filled: Bool) -> some View {
+        content.buttonStyle(style).hidden()
+            .overlay { content.buttonStyle(MenuOpenPillStyle()).modifier(GlassShape(shape: Capsule(), filled: filled)) }
+    }
+    #endif
 }
 
 #if os(iOS)
-/// A `.glassProminent` pill's label as the style pads it at the large control size, for its stand-in while a menu is
-/// open (`ProminenceStyle`): as tall as the action row's circles (`IconButton.circleInset` above and below).
+/// A glass pill's label in its stand-in while a menu is open (`ProminenceStyle.menuOpenPill`), centred in the pill.
 private struct MenuOpenPillStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .padding(.horizontal, 20)
-            .padding(.vertical, IconButton.circleInset)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Capsule())
     }
 }
@@ -658,23 +674,28 @@ extension ActionButton where Icon == Image {
 /// A round button with an SF Symbol and a spoken `label` (move up, remove, copy), on the Mac its tooltip too: a glass
 /// (bordered) circle, as round menus are (`roundGlassControl`), so a row of round buttons and menus (Detail's actions)
 /// shares one look. In an action row (`ActionRow`) the circle is as tall as the row's pills, its symbol in the row's
-/// square (`roundGlassLabel`) so the row's circles are one size whatever each symbol's shape.
+/// square (`roundGlassLabel`) so the row's circles are one size whatever each symbol's shape. `busy`: its work is
+/// under way, a spinner in the symbol's place (the button keeps its size and stays pressable).
 struct IconButton: View {
     let systemImage: String
     let label: String
     let id: String
     var enabled = true
+    var busy = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.body.weight(.semibold))
+                .opacity(busy ? 0 : 1)
+                .overlay { if busy { ProgressView().controlSize(.small) } }
                 .roundGlassLabel()
         }
         .roundGlassControl()
         .disabled(!enabled)
         .accessibilityLabel(label)
+        .accessibilityValue(busy ? T.shared.common.loading : "")
         #if os(macOS)
         .tooltip(label)
         #endif

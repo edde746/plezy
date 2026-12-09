@@ -1,5 +1,6 @@
 package com.edde746.plezy.app
 
+import com.edde746.plezy.backend.ScrubPreviewSource
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.crash.Breadcrumb
 import com.edde746.plezy.crash.CrashCapture
@@ -20,8 +21,10 @@ import com.edde746.plezy.music.automotivePlaybackAllowed
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.AmbientLightingController
+import com.edde746.plezy.playback.EngineState
 import com.edde746.plezy.playback.PlaybackOptions
 import com.edde746.plezy.playback.PlayerEngine
 import com.edde746.plezy.playback.SubtitleStyle
@@ -77,6 +80,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -104,6 +108,16 @@ class ActivePlayback internal constructor(
     internal val scope: CoroutineScope,
 ) {
     val engine: PlayerEngine get() = platform.engine
+
+    /** The video stays in sight as the app leaves now ([videoStaysInSight]). */
+    internal val videoStaysInSight: Boolean get() = videoStaysInSight(store, platform, session.engineState.value)
+
+    /**
+     * The app is out of sight with the video not staying in sight ([videoStaysInSight]), as [foreground] and the ways
+     * the video stays in sight change.
+     */
+    internal fun outOfSight(foreground: Flow<Boolean>): Flow<Boolean> =
+        combine(foreground, store.inPictureInPicture, store.videoOnExternalScreen) { inFront, _, _ -> !inFront && !videoStaysInSight }
 }
 
 /**
@@ -156,6 +170,9 @@ internal class PlaybackController(
 
     /** The one video at a time, and the last reports of each that ended. */
     private val videoSessions = VideoSessions()
+
+    /** The disposal of the playback stopped last, while its watch-together room still holds its player. */
+    private var disposing: Job? = null
 
     /**
      * What every server item's playback shares. Its last reports finish in the graph's scope: after the player closed,
@@ -248,17 +265,8 @@ internal class PlaybackController(
     private fun playbackAllowed(): Boolean =
         vehicleAllows() && !mutableHeldForProfile.value && mutableActive.value?.lifecycle?.holdsPlayback != true
 
-    /**
-     * The video plays on in picture in picture as the app leaves now: its window is up, or opens as the app leaves while
-     * it plays (auto picture in picture opens for a playing video only).
-     */
-    val continuesInPictureInPicture: Boolean
-        get() {
-            val active = mutableActive.value ?: return false
-            val state = active.session.engineState.value
-            return active.store.inPictureInPicture.value ||
-                active.platform.pictureInPictureStarting && state.loaded && !state.paused && !state.eof
-        }
+    /** The active playback's video stays in sight as the app leaves now ([ActivePlayback.videoStaysInSight]). */
+    val videoStaysInSight: Boolean get() = mutableActive.value?.videoStaysInSight == true
 
     private fun vehicleAllows(): Boolean =
         automotivePlaybackAllowed(automotive, graph.foreground.value, car()?.state?.value ?: CarUxRestrictionState.UNKNOWN)
@@ -417,7 +425,7 @@ internal class PlaybackController(
         val background = PlayerLifecycle(
             store, session, controls, output,
             BackgroundPolicy.of(platform.formFactor, platform.appleTv, automotive),
-            skipsForPictureInPicture = { store.inPictureInPicture.value || playback.pictureInPictureStarting },
+            videoStaysInSight = { videoStaysInSight(store, playback, session.engineState.value) },
             close = ::closePlayer,
             foreground = graph.foreground,
             scope = playbackScope,
@@ -468,7 +476,7 @@ internal class PlaybackController(
                 playback.engine,
                 request.url,
                 { PlaybackOptions.of(graph.data.deviceSettings.settings(), playback.hardwareDecoder) },
-                graph.data.deviceSettings.observe().map { SubtitleStyle.of(it.subtitles) }.distinctUntilChanged(),
+                SubtitleStyle.follow(graph.data.deviceSettings.observe()),
                 scope,
                 playbackAllowed = ::playbackAllowed,
             )
@@ -480,7 +488,7 @@ internal class PlaybackController(
                 client = request.servers::client,
                 playbackOptions = { PlaybackOptions.of(graph.data.deviceSettings.settings(), playback.hardwareDecoder) },
                 quality = ::defaultQuality,
-                subtitleStyle = graph.data.deviceSettings.observe().map { SubtitleStyle.of(it.subtitles) }.distinctUntilChanged(),
+                subtitleStyle = SubtitleStyle.follow(graph.data.deviceSettings.observe()),
                 videoClick = graph.data.deviceSettings.observe(AppSettings.clickVideoTogglesPlayback).map(VideoClickAction::of),
                 foreground = graph.foreground,
                 tv = platform.formFactor == FormFactor.TV,
@@ -621,7 +629,7 @@ internal class PlaybackController(
         return scope.launch {
             if (withTimeoutOrNull(ROOM_RELEASE_TIMEOUT) { roomReleased.join() } == null) Log.w(TAG) { "The room didn't let go of the player in time" }
             dispose(playback)
-        }
+        }.also { disposing = it }
     }
 
     private fun dispose(playback: ActivePlayback) {
@@ -640,8 +648,14 @@ internal class PlaybackController(
         videoSessions.shutdownVideo()
     }
 
-    /** Waits for the last reports of the playbacks that ended. */
-    suspend fun awaitEnded() = videoSessions.awaitRetirements()
+    /**
+     * Waits for the last reports of the playbacks that ended, a playback stopped while its room held its player
+     * included: what the screens read after a playback is then what the server took of it.
+     */
+    suspend fun awaitEnded() {
+        disposing?.join()
+        videoSessions.awaitRetirements()
+    }
 
     /** Ends the playback for good, and any play still opening: the app is closing. */
     fun close() {
@@ -690,9 +704,19 @@ internal object NoDownloadedVideos : DownloadedVideoSource {
     override suspend fun sidecarSubtitles(video: DownloadedVideo, metadata: MediaItem?): List<String> = emptyList()
 
     override suspend fun artworkUrl(serverId: ServerId, path: String): String? = null
+
+    override suspend fun scrubPreview(serverId: ServerId, itemId: String, mediaInfo: MediaSourceInfo?): ScrubPreviewSource? = null
 }
 
 private const val TAG = "playback"
 
 /** The longest a player's disposal waits for its watch-together room to let go of it. */
 private val ROOM_RELEASE_TIMEOUT = 2.seconds
+
+/**
+ * The video stays in sight as the app leaves: picture in picture shows it (its window up, or opening as the app leaves
+ * while it plays: auto picture in picture opens for a playing video only), or an external screen does.
+ */
+private fun videoStaysInSight(store: PlayerStore, playback: PlatformPlayback, state: EngineState): Boolean =
+    store.inPictureInPicture.value || store.videoOnExternalScreen.value ||
+        playback.pictureInPictureStarting && state.loaded && !state.paused && !state.eof

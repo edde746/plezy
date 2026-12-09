@@ -1,7 +1,7 @@
 package com.edde746.plezy.format
 
 import com.edde746.plezy.strings.T
-import kotlin.math.roundToLong
+import com.edde746.plezy.presentation.player.localizedDecimal
 
 /** A video codec id as people know it: `h264` → `H.264`, `hevc` → `HEVC`; unknown ids upper-cased. */
 fun formatVideoCodec(codec: String): String = when (codec.lowercase()) {
@@ -16,11 +16,10 @@ fun formatVideoCodec(codec: String): String = when (codec.lowercase()) {
     else -> codec.uppercase()
 }
 
-/** `850 kbps`, `8.5 Mbps`. */
+/** `850 kbps`, `8.5 Mbps`, `8 Mbps`: in the current language's units and notation. */
 fun formatBitrate(kbps: Int): String {
-    if (kbps < 1000) return "$kbps kbps"
-    val tenths = (kbps / 100.0).roundToLong()
-    return "${tenths / 10}.${tenths % 10} Mbps"
+    if (kbps < 1000) return T.player.info.kilobitsPerSecond(localizedDecimal(kbps.toDouble(), 0, 0, T.locale))
+    return T.player.info.megabitsPerSecond(localizedDecimal(kbps / 1000.0, 0, 1, T.locale))
 }
 
 /** A server's resolution value for display: `4k`/`uhd`/≥2160 → `4K`, `sd` → `SD`, `1080` → `1080p`, else upper-cased. */

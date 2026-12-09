@@ -34,9 +34,10 @@ import kotlin.time.Instant
  * server's artwork is private (behind the server's token, often on a LAN), so the app fetches the poster from the server
  * and hands its bytes to Plezy's poster host, which answers the public URL and how long it keeps it.
  *
- * The poster is a track's own art (its album's, never the artist's portrait), an episode's series poster (else the
- * episode's thumbnail), anything else's own poster, sized for Discord at one pixel per pixel: a 512×512 square, a
- * 960×540 thumbnail, a 512×768 poster. Fetched in 10 s, with the server's headers only from the server's own origin,
+ * The poster is catalog art only: a track's own art (its album's, never the artist's portrait), an episode's series
+ * poster, a movie's poster; never a frame of a video (an episode's own thumbnail, a clip's), so nothing else is
+ * uploaded. Sized for Discord at one pixel per pixel: a 512×512 square, a 512×768 poster. Fetched in 10 s, with the
+ * server's headers only from the server's own origin,
  * at most [MAX_BYTES], posted as `application/octet-stream` to [uploadUrl] in 15 s. Each server's poster URL is kept
  * for the time the host gives ([expiry]). Every failure is logged and gives no poster.
  */
@@ -99,16 +100,15 @@ class DiscordPosters(private val http: HttpClient, private val clock: Clock, pri
         private val DEFAULT_TTL = 3.hours
         private val MAX_TTL = 365.days
 
-        /** The artwork Discord shows for [item]: a track's own, an episode's series poster or its own, else its own. */
-        internal fun thumbPath(item: MediaItem): String? =
-            if (item.kind == MediaKind.TRACK) item.thumbPath else item.grandparentThumbPath ?: item.thumbPath
-
-        /** The pixels Discord gets: a square for a track, a 16:9 thumbnail for an episode without a series poster. */
-        internal fun size(item: MediaItem): Pair<Int, Int> = when {
-            item.kind == MediaKind.TRACK -> 512 to 512
-            item.kind == MediaKind.EPISODE && item.grandparentThumbPath == null -> 960 to 540
-            else -> 512 to 768
+        /** The artwork Discord shows for [item]: a track's own, an episode's series poster, a movie's own; else none. */
+        internal fun thumbPath(item: MediaItem): String? = when (item.kind) {
+            MediaKind.TRACK, MediaKind.MOVIE -> item.thumbPath
+            MediaKind.EPISODE -> item.grandparentThumbPath
+            else -> null
         }
+
+        /** The pixels Discord gets: a square for a track, else a poster. */
+        internal fun size(item: MediaItem): Pair<Int, Int> = if (item.kind == MediaKind.TRACK) 512 to 512 else 512 to 768
 
         /** Whether [a] and [b] share scheme, host and port. */
         private fun sameOrigin(a: String, b: String): Boolean {

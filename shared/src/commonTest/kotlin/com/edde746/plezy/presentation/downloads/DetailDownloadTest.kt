@@ -1,6 +1,7 @@
 package com.edde746.plezy.presentation.downloads
 
 import com.edde746.plezy.backend.DownloadResolution
+import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus
 import com.edde746.plezy.data.testData
 import com.edde746.plezy.downloads.ControllerHarness
@@ -13,11 +14,16 @@ import com.edde746.plezy.downloads.diagnostics
 import com.edde746.plezy.downloads.testMediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.strings.T
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 class DetailDownloadTest {
     private var harness: ControllerHarness? = null
@@ -62,5 +68,44 @@ class DetailDownloadTest {
         assertEquals(T.downloads.downloadQueued, feedback.message, "one track queued")
         assertEquals(DownloadedMediaStatus.COMPLETED, c.getProgress("srv:t1")?.status)
         assertEquals(DownloadedMediaStatus.QUEUED, c.getProgress("srv:t2")?.status)
+    }
+
+    @Test
+    fun aShowsDownloadSpinsFromThePickThroughTheVersionLookupAndAFailureRestoresTheButton() = runTest {
+        val h = ControllerHarness.create().also { harness = it }
+        val c = h.controller
+        val show = testMediaItem("show", MediaKind.SHOW, "srv", title = "Show")
+        val lookupStarted = CompletableDeferred<Unit>()
+        val server = CompletableDeferred<Unit>()
+        // The representative episode's lookup waits on a slow server that then fails, and so does the queue.
+        val client = FakeMediaBackend("srv").apply {
+            children = {
+                lookupStarted.complete(Unit)
+                server.await()
+                throw IllegalStateException("Server unreachable")
+            }
+            playableDescendants = { throw IllegalStateException("Server unreachable") }
+        }
+        val settings = testData().deviceSettings
+        val warning = BackgroundDownloadWarning(diagnostics(FakeBackgroundWorkProbe()), settings, {}, { true }, backgroundScope)
+        val dialogs = DownloadDialogs()
+        val detail = DetailDownload(c, DownloadActions(c, dialogs, warning, settings), dialogs, warning, SmartDeletion(c))
+
+        val feedback = async { detail.press(show, client) }
+        val options = dialogs.dialog.first { it is DownloadDialog.Options } as DownloadDialog.Options
+        dialogs.choose(options.options.indexOfFirst { it.label == T.downloads.allEpisodes })
+        lookupStarted.await()
+
+        val pending = downloadButtonSpec(c, show)
+        assertEquals(DownloadButtonIcon.SPINNER, pending.icon, "the button spins while the versions are looked up")
+        assertFalse(pending.interactive)
+        // A second download of the show meanwhile, from its menu or the button, asks nothing and says why.
+        assertEquals(T.downloads.alreadyQueueing, detail.perform(show, DownloadMenuEntry.DOWNLOAD, client)?.message)
+        assertEquals(T.downloads.alreadyQueueing, detail.press(show, client)?.message)
+        assertEquals(null, dialogs.dialog.value)
+
+        server.complete(Unit)
+        assertTrue(assertNotNull(feedback.await()).isError, "the failure says so")
+        assertEquals(DownloadButtonIcon.DOWNLOAD, downloadButtonSpec(c, show).icon)
     }
 }

@@ -9,6 +9,7 @@ import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
@@ -19,20 +20,23 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.time.Clock
 
 /**
  * mpv.conf: one document, `mpv_config_text`, edited whole or (TV) line by line. Edits are written
  * [DEBOUNCE_MILLIS] after the last one, one full-document write at a time, the latest last; [flush] writes what is
- * pending at once (leaving the page, a preset). A write that fails stays pending and says so. A change made elsewhere
- * (an import, a reset) replaces the editor's text, and one arriving during a write is queued after it, so the older
- * write never ends up stored. Presets save the document under a name (the same name replaces it), load it back,
- * and delete it. On Linux the options the video plane ignores are named.
+ * pending at once (leaving the page, a preset). A write that fails stays pending and says so; one made as the page
+ * closes ([release]) says so over the app ([notifyError]). A change made elsewhere (an import, a reset) replaces the
+ * editor's text, and one arriving during a write is queued after it, so the older write never ends up stored. Presets
+ * save the document under a name (the same name replaces it), load it back, and delete it. On Linux the options the
+ * video plane ignores are named. A line or preset no longer there (a second press) is ignored.
  */
 internal class MpvConfigPage(
     private val settings: DeviceSettingsRepository,
     facts: SettingsFacts,
     private val clock: Clock,
+    private val notifyError: (String) -> Unit,
     private val parentScope: CoroutineScope,
 ) : MpvConfigStore {
     private val scope = parentScope.childScope()
@@ -93,7 +97,10 @@ internal class MpvConfigPage(
     /** A row's new text; a pasted value with line breaks becomes rows from [index] on. */
     override fun editLine(index: Int, text: String) {
         val lines = lines().toMutableList()
-        require(index in lines.indices) { "No line $index" }
+        if (index !in lines.indices) {
+            Log.d("settings") { "no line $index to edit" }
+            return
+        }
         val parts = text.replace("\r\n", "\n").replace('\r', '\n').split('\n')
         lines[index] = parts.first()
         lines.addAll(index + 1, parts.drop(1))
@@ -105,14 +112,17 @@ internal class MpvConfigPage(
     /** Removes a row; removing the only one clears it (the document always has one). */
     override fun removeLine(index: Int) {
         val lines = lines().toMutableList()
-        require(index in lines.indices) { "No line $index" }
+        if (index !in lines.indices) {
+            Log.d("settings") { "no line $index to remove" }
+            return
+        }
         if (lines.size == 1) lines[0] = "" else lines.removeAt(index)
         edit(lines.joinToString("\n"))
     }
 
-    override suspend fun flush(): Boolean {
+    override suspend fun flush(): Boolean = withContext(Dispatchers.Main.immediate) {
         debounce?.cancel()
-        drain?.let { return it.await() }
+        drain?.let { return@withContext it.await() }
         val run = CompletableDeferred<Boolean>()
         drain = run
         try {
@@ -122,7 +132,7 @@ internal class MpvConfigPage(
             run.complete(false)
             drain = null
         }
-        return run.await()
+        run.await()
     }
 
     override fun savePreset(name: String) {
@@ -139,7 +149,11 @@ internal class MpvConfigPage(
     }
 
     override fun loadPreset(name: String) {
-        val preset = presets.firstOrNull { it.name == name } ?: throw IllegalArgumentException("No preset $name")
+        val preset = presets.firstOrNull { it.name == name }
+        if (preset == null) {
+            Log.d("settings") { "no preset $name to load" }
+            return
+        }
         edit(preset.text)
         scope.launch { if (flush()) send(T.mpvConfig.presetLoaded) }
     }
@@ -165,6 +179,7 @@ internal class MpvConfigPage(
                     throw e
                 } catch (e: Exception) {
                     Log.e("settings", e) { "saving mpv.conf as the page closed failed" }
+                    notifyError(T.settings.saveFailed)
                 }
             }
         }

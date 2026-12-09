@@ -1,5 +1,7 @@
 package com.edde746.plezy.ui.seerr
 
+import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +32,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -125,9 +130,9 @@ fun SeerrRequestSheet(app: AppSession, route: Route.SeerrRequest, onNotice: (tex
 }
 
 /**
- * The request sheet ([PlezySheet] titled "Request", on TV the side panel): the item's title, then the loading
- * indicator, the load failure with Retry (focused), "nothing to request" beside a check mark with Close (focused), or
- * the form as settings groups: the seasons (All seasons, then each season with its tick box; one Seerr already has or
+ * The request sheet ([PlezySheet] titled "Request", on TV the side panel; a bottom sheet as tall as it goes from its
+ * first frame): the item's title, then the loading indicator, the load failure with Retry (focused), "nothing to
+ * request" beside a check mark with Close (focused), or the form as settings groups: the seasons (All seasons, then each season with its tick box; one Seerr already has or
  * is processing shows that state instead, disabled), Request in 4K with its switch, the advanced pickers (each a row
  * opening its options in a [ChoiceMenu]) and tags; the inline error, and Request at the sheet's foot (a spinner in its
  * icon's place, its label kept, while it submits). Harness names: `seerr.request.*`.
@@ -144,10 +149,13 @@ fun SeerrRequestContent(state: SeerrRequestUiState, intents: SeerrRequestIntents
     var form by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var focused by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val edge = with(LocalDensity.current) { FormPadding.roundToPx() }
+    // A bottom sheet (phones, tablets) opens at its full height, so the form arriving in place of the loading indicator
+    // doesn't grow it; a docked panel is full height already.
+    val bottom = LocalWindowLayout.current.formFactor == FormFactor.HANDHELD
     PlezySheet(onDismiss = onDismiss, title = state.heading, probe = "seerr.request") {
         // A row cut at the form's foot or top fades into the sheet, so it reads as more to scroll rather than clipped.
         Column(
-            Modifier.fillMaxWidth().weight(1f, fill = false)
+            Modifier.fillMaxWidth().weight(1f, fill = bottom)
                 .scrollEdgeFades(above = { scroll.hidesRowsAbove(edge) }, below = { scroll.hidesRowsBelow(edge) })
                 .verticalScroll(scroll)
                 .onGloballyPositioned { form = it }
@@ -295,7 +303,11 @@ private fun Advanced(section: SeerrAdvancedSection, enabled: Boolean, intents: S
                 GroupRow(
                     tags.label,
                     onClick = intents.toggleTagsExpanded.takeIf { enabled },
-                    modifier = Modifier.layoutProbe("seerr.request.tags"),
+                    modifier = Modifier.layoutProbe("seerr.request.tags").semantics {
+                        if (enabled) {
+                            if (tags.expanded) collapse { intents.toggleTagsExpanded(); true } else expand { intents.toggleTagsExpanded(); true }
+                        }
+                    },
                     shape = groupShape(at, count),
                     subtitle = tags.summary,
                     trailing = { Icon(PlezyIcons.ArrowDropDown, contentDescription = null, Modifier.rotate(if (tags.expanded) 180f else 0f)) },

@@ -175,6 +175,35 @@ final class ShellMenusTests: PlezyUITestCase {
         let result = XCTWaiter().wait(for: [expectation(for: gone, evaluatedWith: element(id))], timeout: 20)
         XCTAssertEqual(result, .completed, "the cancelled task \(id) leaves the panel")
         shot("after cancel (\(cancels.count) cancellable)")
+
+        // Dev Plex takes 2 s to refuse the credits detection's cancel: its ✕ turns busy at once, then the failure shows
+        // while the panel keeps its size and the task.
+        let credits = element("home.serverTasks.cancel.dev-credits")
+        XCTAssertTrue(credits.exists(within: 10), "the credits detection's ✕")
+        #if os(tvOS)
+        let panel = element("home.serverTasks.sheet")
+        #else
+        let panel = element("home.serverTasks.panel")
+        #endif
+        let panelFrame = panel.frame
+        #if os(tvOS)
+        focus(credits)
+        XCUIRemote.shared.press(.select)
+        #else
+        credits.click()
+        #endif
+        // The refusal takes 2 s: busy shows well before it (the Mac reports the spinner in the button's place).
+        let busy = expectation(
+            for: NSPredicate(format: "value == %@ OR elementType == %d", "Loading…", XCUIElement.ElementType.activityIndicator.rawValue),
+            evaluatedWith: credits
+        )
+        XCTAssertEqual(XCTWaiter().wait(for: [busy], timeout: 1.5), .completed, "the pressed ✕ shows busy at once")
+        shot("cancelling")
+        XCTAssertTrue(element("home.serverTasks.message").exists(within: 10), "the refused cancel says so")
+        shot("cancel failed")
+        XCTAssertTrue(credits.exists, "the refused task stays")
+        XCTAssertNotEqual(credits.value as? String, "Loading…", "the refused task's ✕ is back")
+        XCTAssertEqual(panel.frame, panelFrame, "the panel keeps its size")
     }
     #endif
 

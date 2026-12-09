@@ -88,8 +88,8 @@ class PlezyUITestCase: XCTestCase {
     /// <key>=<value>`, e.g. `enable_hardware_decoding=false`) after the run's own (`harnessSettings`), in `languages` (most
     /// preferred first: `["fr"]`) where given, else the run's (`languages`), and with `arguments` (DEBUG builds' launch
     /// arguments) last. The test server's watch state of the item it plays (`--dev-play`) starts at `seconds` into the
-    /// item (its start by default) in the class's first test and goes back as it was when the class ends
-    /// (`WatchStateRestore`).
+    /// item (its start by default) in the class's first test, and in any later one that names its `seconds`, and goes
+    /// back as it was when the class ends (`WatchStateRestore`).
     func launchDev(settings: [String] = [], languages: [String]? = nil, arguments extra: [String] = [], playFrom seconds: Int = 0) {
         var arguments = ["--dev"]
         for setting in Self.harnessSettings + settings { arguments += ["--dev-setting", setting] }
@@ -310,6 +310,43 @@ class PlezyUITestCase: XCTestCase {
     }
     #endif
 
+    #if os(iOS)
+    /// Presses the control `id` (its smallest element of that identifier) 1 pt inside `edge` of Apple's 44 pt touch
+    /// target around what it draws (`touchTarget`), so the press lands past the drawn shape. A point that is also inside
+    /// the target of one of `neighbours` belongs to both: it is not pressed, and the call returns false. Logged as
+    /// "touch target <id>: drawn <frame> target <frame>".
+    @discardableResult
+    func pressTouchTargetEdge(_ id: String, _ edge: CGRectEdge, neighbours: [String] = []) -> Bool {
+        guard let (drawn, target) = touchTarget(id) else { fail("no frame for \(id)"); return false }
+        print("touch target \(id): drawn \(drawn) target \(target)")
+        let point = switch edge {
+        case .minYEdge: CGPoint(x: target.midX, y: target.minY + 1)
+        case .maxYEdge: CGPoint(x: target.midX, y: target.maxY - 1)
+        case .minXEdge: CGPoint(x: target.minX + 1, y: target.midY)
+        case .maxXEdge: CGPoint(x: target.maxX - 1, y: target.midY)
+        @unknown default: CGPoint(x: target.midX, y: target.midY)
+        }
+        if let shared = neighbours.first(where: { element($0).exists && touchTarget($0)?.target.contains(point) == true }) {
+            print("touch target \(id): \(point) is in \(shared)'s too, not pressed")
+            return false
+        }
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
+        return true
+    }
+
+    /// The frame `id` draws (its smallest element of that identifier) and Apple's 44 pt touch target around it: the
+    /// drawn frame grown all round by as much as brings its shorter side to 44 pt (a 36 pt chip's 4 pt, a 32 pt
+    /// button's 6 pt).
+    func touchTarget(_ id: String) -> (drawn: CGRect, target: CGRect)? {
+        require(id, timeout: 30, id)
+        let frames = app.descendants(matching: .any).matching(identifier: id).allElementsBoundByIndex.map(\.frame)
+            .filter { !$0.isEmpty }
+        guard let drawn = frames.min(by: { $0.width * $0.height < $1.width * $1.height }) else { return nil }
+        let slop = max(0, (44 - min(drawn.width, drawn.height)) / 2)
+        return (drawn, drawn.insetBy(dx: -slop, dy: -slop))
+    }
+    #endif
+
     /// The element with accessibility identifier `id`, of any type.
     func element(_ id: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
@@ -428,6 +465,94 @@ class PlezyUITestCase: XCTestCase {
     }
 
     #if os(iOS)
+    /// The open menu's button `label` (an entry with a second line counts by its first, after a comma), brought into
+    /// the menu's view: nil unless it comes within 5 s or the menu's list, scrolled through, holds it.
+    func scrolledMenuEntry(_ label: String) -> XCUIElement? {
+        // An iPhone's menu holds only the entries it shows, so one not in the tree yet is
+        // brought in by dragging the menu's list, the narrowest list on the screen (the screen's own span it), half its
+        // view at a time: up, as far as the list's foot (where a drag stops moving its entries), for one below, then
+        // down for one above (a menu opened again keeps its scroll, at the foot after a pick there). An iPad's menu
+        // holds them all. An entry in the tree but out of the menu's view (a submenu opened scrolled) is dragged to the
+        // view's middle. Slow drags held at their end: a swipe flings the list on a
+        // page or more, from one end past an entry in the middle (the options' HDR) to the other, or back and forth
+        // over it, never stopping with it in view.
+        let match = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", label, "\(label),")).firstMatch
+        let phone = UIDevice.current.userInterfaceIdiom == .phone
+        let found = match.exists(within: 5)
+        guard found || phone, let menu = app.collectionViews.allElementsBoundByIndex
+            .filter({ $0.exists && $0.frame.width < app.frame.width }).min(by: { $0.frame.width < $1.frame.width }) else {
+            return found ? match : nil
+        }
+        // A phone's menu in landscape shows less than its list's frame says: the list runs on below the menu's platter
+        // (a fifth of it on an iPhone 17, a fifteenth on the Duo), and a tap there lands beside the menu and closes it.
+        // What shows is the platter: the tallest plain element at the list's top and leading edge, as wide and shorter
+        // (over half as tall: not the menu's header). An iPad's menu shows its whole list.
+        let list = menu.frame
+        var platter = list
+        if let tree = try? app.snapshot() {
+            var nodes = [tree]
+            var tallest = list.height / 2
+            while let node = nodes.popLast() {
+                nodes += node.children
+                let frame = node.frame
+                let edge = abs(frame.minX - list.minX) < 0.5 && abs(frame.minY - list.minY) < 0.5 && abs(frame.width - list.width) < 0.5
+                if node.elementType == .other, edge, frame.height < list.height, frame.height > tallest {
+                    tallest = frame.height
+                    platter = frame
+                }
+            }
+        }
+        // A list whose entries all lie on the platter doesn't scroll, and a drag across it picks the entry it ends on
+        // (a menu takes a press dragged over its entries as a pick, closing it: the iPhone Duo's speed menu): its tree
+        // holds every entry, so one not found isn't in the menu.
+        var rows: [CGRect] = []
+        var nodes = (try? menu.snapshot()).map { [$0] } ?? []
+        while let node = nodes.popLast() {
+            nodes += node.children
+            if node.elementType == .button { rows.append(node.frame) }
+        }
+        if !rows.isEmpty, rows.allSatisfy({ $0.minY >= platter.minY - 0.5 && $0.maxY <= platter.maxY + 0.5 }) {
+            return found ? match : nil
+        }
+        let view = platter.insetBy(dx: 0, dy: 8)
+        // Moves the list's entries up by `distance` points (down for a negative one) from the view's middle.
+        func drag(_ distance: CGFloat) {
+            let distance = max(-view.height * 0.8, min(view.height * 0.8, distance))
+            let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: view.midX, dy: view.midY + distance / 2))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)), withVelocity: .slow, thenHoldForDuration: 0.3)
+            // The list's scroll settles before its entries are compared.
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        // Where the list's entries lie: the same after a drag its end stopped.
+        let entries = { (try? menu.snapshot().children.map(\.frame)) ?? [] }
+        var downTheList = true
+        for _ in 0..<16 {
+            guard match.exists else {
+                let before = entries()
+                drag(downTheList ? view.height / 2 : -view.height / 2)
+                if !match.exists, entries() == before {
+                    // The list's end: up the list from here; both ends met, the menu doesn't hold it.
+                    if !downTheList { return nil }
+                    downTheList = false
+                }
+                continue
+            }
+            // In view where it lies whole inside the menu's list (UIKit reports no hittability for an entry scrolled out
+            // of the list: asking throws). Read once it holds still: the menu opening moves it.
+            var frame = match.frame
+            for _ in 0..<10 {
+                Thread.sleep(forTimeInterval: 0.2)
+                guard match.exists, match.frame != frame else { break }
+                frame = match.frame
+            }
+            if frame.height > 0, frame.minY >= view.minY, frame.maxY <= view.maxY { return match }
+            drag(frame.midY - view.midY)
+        }
+        return match.exists ? match : nil
+    }
+    #endif
+
+    #if os(iOS)
     /// `image` as the device shows it: a portrait-shaped capture of a landscape screen turned a quarter.
     private static func upright(_ image: UIImage) -> UIImage {
         let orientation = XCUIDevice.shared.orientation
@@ -443,6 +568,10 @@ class PlezyUITestCase: XCTestCase {
     /// The system's back button of the page on top (`BackButton`): in its navigation bar, or in the column iOS 27.1
     /// lays along the screen's side (the iPhone Duo), where no navigation bar holds it.
     var backButton: XCUIElement { app.buttons.matching(identifier: "BackButton").firstMatch }
+
+    /// `button` sits in the column iOS 27.1 lays along the screen's trailing side (the iPhone Duo) rather than in a
+    /// navigation bar: past the window's middle.
+    func inColumn(_ button: XCUIElement) -> Bool { button.frame.minX > app.windows.firstMatch.frame.midX }
 
     /// The part of the window beside the tabs where they stand one under another along a side (the column iOS 27.1 lays
     /// along the iPhone Duo's screen, which the content runs under; the Mac's and iPad's sidebar), else the whole window:
@@ -504,6 +633,83 @@ class PlezyUITestCase: XCTestCase {
         #else
         require("nav.downloads", timeout: 30, "Downloads in the sidebar").click()
         #endif
+    }
+    #endif
+
+    /// The running profile's item reads as offline (its value), where its chrome shows it: iPhone's profile tab, the
+    /// sidebar's profile (iPad's while its sidebar shows, the Mac's).
+    var profileReadsOffline: Bool {
+        let profile = element("nav.profile")
+        return profile.exists && profile.value as? String == "Offline"
+    }
+
+    /// Holds the device offline (`offline=true`) and waits for the offline chrome: Home leaves it, and the running
+    /// profile's item, where it shows, reads as offline.
+    func goOffline() {
+        changeDevSetting("offline=true")
+        if !element("nav.home").waitForNonExistence(timeout: 30) { return fail("Home stays in the chrome offline") }
+        if element("nav.profile").exists, !waitUntil(10, { self.profileReadsOffline }) { fail("the profile's item doesn't read as offline") }
+    }
+
+    /// Lets the device back online and waits for the online chrome: Home back in it, the profile's item no longer
+    /// offline.
+    func goOnline() {
+        changeDevSetting("offline=false")
+        require("nav.home", timeout: 30, "Home in the chrome back online")
+        if !waitUntil(10, { !self.profileReadsOffline }) { fail("the profile's item still reads as offline back online") }
+    }
+
+    #if !os(tvOS)
+    /// Opens the running profile's menu: iPhone's profile tab; the sidebar's profile on the Mac, and on iPad, whose
+    /// sidebar shows for it where it is hidden. Returns true when it showed iPad's sidebar (`closeProfileSidebar`).
+    @discardableResult
+    func openProfileMenu() -> Bool {
+        #if os(macOS)
+        require("nav.profile", "the sidebar's profile").click()
+        // Lets the menu open.
+        sleep(1)
+        return false
+        #else
+        let profile = element("nav.profile")
+        let sidebar = UIDevice.current.userInterfaceIdiom == .pad && !(profile.exists && profile.isHittable)
+        if sidebar {
+            if !sidebarToggle.exists(within: 5) { fail("the tab bar's sidebar button") }
+            sidebarToggle.tap()
+        }
+        require("nav.profile", timeout: 10, "the running profile's item").tap()
+        return sidebar
+        #endif
+    }
+
+    #if os(iOS)
+    /// iPad's floating tab bar's button that shows its sidebar, and the sidebar's that hides it.
+    private var sidebarToggle: XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'sidebar'")).firstMatch
+    }
+    #endif
+
+    /// Hides iPad's sidebar again where `openProfileMenu` showed it (`shown`).
+    func closeProfileSidebar(_ shown: Bool) {
+        #if os(iOS)
+        if shown, sidebarToggle.exists(within: 5) { sidebarToggle.tap() }
+        #endif
+    }
+
+    /// Offline: picks Reconnect, the first entry of the running profile's menu (`openProfileMenu`), and waits until the
+    /// attempt ends, saying how it went (its message announced: the toast goes again in seconds).
+    func reconnectFromProfileMenu() {
+        let announcements = require("app.announcements", "the announcements probe")
+        let before = announcements.label
+        let sidebar = openProfileMenu()
+        #if os(macOS)
+        // AppKit's open menu isn't in the accessibility tree: its entry is picked by typing its title.
+        app.typeText("Reconnect")
+        app.typeKey(.return, modifierFlags: [])
+        #else
+        require("offline.reconnect", timeout: 5, "the profile menu's Reconnect").tap()
+        #endif
+        if !waitUntil(60, { announcements.label != before }) { fail("Reconnect says nothing of how it went") }
+        closeProfileSidebar(sidebar)
     }
     #endif
 
@@ -607,32 +813,35 @@ class PlezyUITestCase: XCTestCase {
         return target
     }
 
-    /// Fails with `what` unless the navigation bar is `height` tall (its height at the page's top) and shows no `title`:
-    /// a detail page names itself in its hero, and its bar keeps one look at every scroll position, so nothing under it
-    /// moves as the page scrolls. A window whose Back is in iOS 27.1's vertical bar (the iPhone Duo's) has no navigation
-    /// bar to check.
-    func requireSteadyBar(_ title: String, height: CGFloat, _ what: String) {
+    /// Fails with `what` unless the navigation bar is `height` tall (its height at the page's top) and names the page
+    /// (`title`) just when the page's hero title (`hero`) has gone under it: a detail page names itself in its hero,
+    /// and the system's bar takes its name once the hero's is under the bar; the bar keeps its height at every scroll
+    /// position, so nothing under it moves as the page scrolls. A window whose Back is in iOS 27.1's vertical bar (the
+    /// iPhone Duo's) has no navigation bar over the page to check.
+    func requireSteadyBar(_ title: String, hero: XCUIElement, height: CGFloat, _ what: String) {
         let bar = app.navigationBars.firstMatch
-        guard bar.exists else { return }
-        if bar.staticTexts[title].exists { fail("\(what): the bar shows \(title)") }
+        guard bar.exists, !inColumn(backButton) else { return }
+        let named = hero.exists && hero.frame.maxY <= bar.frame.maxY
+        if named, !bar.staticTexts[title].exists(within: 3) { fail("\(what): the bar doesn't name the page \(title)") }
+        if !named, bar.staticTexts[title].exists { fail("\(what): the bar shows \(title) over the page's own") }
         if abs(bar.frame.height - height) > 0.5 { fail("\(what): the bar is \(bar.frame.height) tall, not \(height)") }
     }
 
     /// From the page's top, drags the page until its hero title (`hero`) has just gone under the navigation bar and
-    /// holds it there: `anchor` (an element under the hero) stays where the drag left it and the bar keeps its height
-    /// and shows no `title` (`requireSteadyBar`). Returns the bar's height.
+    /// holds it there: `anchor` (an element under the hero) stays where the drag left it and the bar keeps its height,
+    /// naming the page (`title`) once the hero is under it (`requireSteadyBar`). Returns the bar's height.
     @discardableResult
     func requireSteadyScroll(_ title: String, hero: XCUIElement, anchor: XCUIElement, _ what: String) -> CGFloat {
         let bar = app.navigationBars.firstMatch
         let height = bar.exists ? bar.frame.height : 0
-        requireSteadyBar(title, height: height, "\(what) at its top")
+        requireSteadyBar(title, hero: hero, height: height, "\(what) at its top")
         let distance = hero.frame.maxY - (bar.exists ? bar.frame.maxY : 0) + 24
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
         start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)), withVelocity: .slow, thenHoldForDuration: 0.5)
         let settled = anchor.frame
         Thread.sleep(forTimeInterval: 1)
         if anchor.frame != settled { fail("\(what): the page moved from \(settled) to \(anchor.frame) past its title") }
-        requireSteadyBar(title, height: height, "\(what) past its title")
+        requireSteadyBar(title, hero: hero, height: height, "\(what) past its title")
         return height
     }
     #endif

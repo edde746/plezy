@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -94,6 +96,8 @@ import com.edde746.plezy.ui.components.LoadingShelf
 import com.edde746.plezy.ui.components.rememberCardText
 import com.edde746.plezy.ui.components.PlezyChip
 import com.edde746.plezy.ui.components.PlezySheet
+import com.edde746.plezy.ui.components.InlineError
+import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.components.SheetOption
 import com.edde746.plezy.ui.components.TimedToast
 import com.edde746.plezy.ui.components.fadeStops
@@ -162,10 +166,9 @@ fun HomeScreen(app: AppSession, modifier: Modifier = Modifier) {
         },
     ) {
         HomeContent(state, actions, refreshing = refreshing) { memory, below, shortcutsModifier ->
-            HomeShortcuts(app, state.libraries, state.shortcutsSettled, actions, memory, below, shortcutsModifier)
+            HomeShortcuts(app, state.libraries, state.shortcutsShown, actions, memory, below, shortcutsModifier)
         }
         CopyPickerSheet(app)
-        UserMenuOverlays(app)
     }
 }
 
@@ -176,7 +179,8 @@ fun HomeScreen(app: AppSession, modifier: Modifier = Modifier) {
  * shelf: Home has no header row, and its list scrolls up under the status bar on a phone, where the screens' scroll
  * edge ([ScrollEdgeScrim]) shows once it has left its top. Loading shelves while Continue Watching or the hubs are on
  * their way; the error with Retry or the empty state
- * under the shortcuts, which stay usable in every state. On TV and wide windows the backdrop of the focused card (its
+ * under the shortcuts, which stay usable in every state; above the hubs, the servers Home shows without
+ * ([FailedServersNotice]), with the rows that leave them out. On TV and wide windows the backdrop of the focused card (its
  * latest copy, else the first shelf's first card: [backdropCard]) fades in behind the top of the page ([Backdrop]). A
  * pull from the top refreshes Home on a touch screen.
  *
@@ -187,7 +191,8 @@ fun HomeScreen(app: AppSession, modifier: Modifier = Modifier) {
  * hubs), and the list goes back to its top ([KeepAtTop]). Focus a key took elsewhere (the shortcuts, the navigation)
  * stays there, and a Home under another screen or tab takes none until it is on view again ([RestoreFocus]). Off TV
  * nothing is focused in touch mode; once keys are in use focus lands on that same first card. Up from the first hub
- * goes to the shortcuts, Down from the shortcuts to the first hub's first card.
+ * goes to the shortcuts (to the notice's Retry when it shows, and from there to the shortcuts), Down from the shortcuts
+ * to the first hub's first card (to Retry first).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -231,10 +236,12 @@ internal fun HomeContent(
         // On TV a shelf counts as in view only above the overscan-safe band along the bottom edge.
         val safeBottom = with(LocalDensity.current) { (if (dimens.focusGrows) TvSafeVertical else 0.dp).toPx() }
         val stayInView = remember(platformScroll, safeBottom) { StayInViewSpec(platformScroll, after = safeBottom) }
-        val keys = remember(continueWatching, loading, hubs) {
+        val failed = state.failedServers != null
+        val keys = remember(continueWatching, loading, failed, hubs) {
             buildList {
                 if (continueWatching != null || loading) add(CONTINUE_WATCHING)
                 add(SHORTCUTS)
+                if (failed) add(FAILED)
                 hubs.forEach { add(it.id) }
             }
         }
@@ -278,7 +285,7 @@ internal fun HomeContent(
                     item(key = SHORTCUTS, contentType = SHORTCUTS) {
                         // Down from the row: the first hub's first card, not the card under the chip.
                         CompositionLocalProvider(LocalBringIntoViewSpec provides platformScroll) {
-                            shortcuts(memory, hubs.firstOrNull()?.let(::firstKey), navigation.item(keys.indexOf(SHORTCUTS)))
+                            shortcuts(memory, if (failed) FAILED_RETRY else hubs.firstOrNull()?.let(::firstKey), navigation.item(keys.indexOf(SHORTCUTS)))
                         }
                     }
                     when (state.load) {
@@ -289,10 +296,15 @@ internal fun HomeContent(
                             EmptyState(T.discover.addMediaToLibraries, Modifier.fillParentMaxHeight(0.7f), title = T.discover.noContentAvailable)
                         }
                         else -> {
+                            state.failedServers?.let { text ->
+                                item(key = FAILED, contentType = FAILED) {
+                                    FailedServersNotice(text, state.retrying, actions.retry, memory, hubs.firstOrNull()?.let(::firstKey), navigation.item(keys.indexOf(FAILED)))
+                                }
+                            }
                             itemsIndexed(hubs, key = { _, hub -> hub.id }, contentType = { _, _ -> SHELF }) { index, hub ->
                                 shelf(hub, keys.size - hubs.size + index)
                             }
-                            if (state.hubsLoading) items(LOADING_SHELVES, contentType = { LOADING }) { LoadingShelf("") }
+                            if (state.hubsLoading) items(state.loadingHubs, contentType = { LOADING }) { LoadingShelf("", shape = it) }
                         }
                     }
                 }
@@ -307,6 +319,32 @@ internal fun HomeContent(
     val touch = LocalInputModeManager.current.inputMode == InputMode.Touch
     val fallback = firstCard?.takeIf { appearance.tv || !touch }
     RestoreFocus(memory, ready = fallback != null, fallback = fallback, remembered = { !appearance.tv || keyed })
+}
+
+/**
+ * The servers Home shows without ([HomeUiState.failedServers]) over Retry, its spinner while a pass runs
+ * ([HomeUiState.retrying]), at the shelves' leading edge, where Up from the first hub's first card meets it. Down from
+ * Retry goes to [below] (the first hub's first card). TalkBack speaks the text as it shows. Harness names
+ * `home.failedServers` and `home.failedServers.retry`.
+ */
+@Composable
+private fun FailedServersNotice(text: String, retrying: Boolean, onRetry: () -> Unit, memory: FocusMemory, below: String?, modifier: Modifier) {
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = LocalPlezyDimens.current.screenPadding).layoutProbe("home.failedServers", reportsFocus = false),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        InlineError(text)
+        PlezyButton(
+            T.common.retry,
+            onRetry,
+            Modifier
+                .rememberFocus(memory, FAILED_RETRY)
+                .onPreviewKeyEvent { event -> event.isDown() && below != null && memory.focus(below) }
+                .layoutProbe("home.failedServers.retry"),
+            icon = PlezyIcons.Refresh,
+            busy = retrying,
+        )
+    }
 }
 
 /** What Home's cards, rows and shortcuts do. */
@@ -473,28 +511,22 @@ private class BackdropArtwork(private val background: Color, private val rtl: Bo
  * phones and tablets) and Refresh on TV (a pull refreshes on touch, Ctrl+R everywhere). Live TV and Downloads are
  * destinations of the navigation, and the profile menu is the navigation's: the rail's avatar, a phone bar's profile
  * item. Each chip is part of Home's focus [memory], so coming back from the screen one opened finds focus on it; Up or
- * Down into the row lands on Watch Together. The row shows whole, once [settled] ([HomeUiState.shortcutsSettled], at
- * most [SHORTCUTS_WAIT_MS] after Home opens), its height kept until then: chips arriving one by one (the libraries)
- * would push the row's chips along.
+ * Down into the row lands on Watch Together. The row shows whole, once [shown] ([HomeUiState.shortcutsShown]), its
+ * height kept until then: chips arriving one by one (the libraries) would push the row's chips along.
  * Harness names: `home.refresh`, `home.watchTogether`, `home.serverTasks`, `home.library.<index>`.
  */
 @Composable
-private fun HomeShortcuts(
+internal fun HomeShortcuts(
     app: AppSession,
     libraries: List<LibraryShortcutUi>,
-    settled: Boolean,
+    shown: Boolean,
     actions: HomeActions,
     memory: FocusMemory,
     below: String?,
     modifier: Modifier,
 ) {
     val layout = LocalWindowLayout.current
-    var shown by remember { mutableStateOf(settled) }
     if (!shown) {
-        LaunchedEffect(settled) {
-            if (!settled) delay(SHORTCUTS_WAIT_MS)
-            shown = true
-        }
         Spacer(modifier.fillMaxWidth().height(LocalPlezyDimens.current.chipHeight))
         return
     }
@@ -577,13 +609,13 @@ private const val SHORTCUTS = "shortcuts"
 private const val SHELF = "shelf"
 private const val LOADING = "loading"
 private const val STATE = "state"
-private const val LOADING_SHELVES = 3
+private const val FAILED = "failedServers"
+
+/** The notice's Retry in Home's focus memory. */
+private const val FAILED_RETRY = "failedServers.retry"
 
 /** How long focus rests on a card before its backdrop comes. */
 internal const val BACKDROP_SETTLE_MS = 350L
-
-/** The longest Home's chip row waits to show whole: a slow server's answer doesn't keep it empty. */
-private const val SHORTCUTS_WAIT_MS = 3000L
 
 /** The artwork's opacity over the page, in colour: the shelf headings stay readable over bright pictures. */
 private const val BACKDROP_ALPHA = 0.3f

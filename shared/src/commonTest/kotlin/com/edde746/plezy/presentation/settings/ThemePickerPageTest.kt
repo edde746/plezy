@@ -171,6 +171,19 @@ class ThemePickerPageTest {
         assertTrue(picker.events.isEmpty())
     }
 
+    @Test
+    fun aPickThatFailsToStoreKeepsTheThemeAndSaysSo() = runTest {
+        val picker = picker()
+        picker.fixture.failWrites(AppSettings.themeMode.key)
+
+        picker.store.choose(ThemeMode.LIGHT)
+        runCurrent()
+
+        assertEquals(ThemeMode.DARK, picker.stored())
+        assertEquals(listOf(ThemeMode.DARK), picker.selected)
+        assertEquals(listOf(T.settings.saveFailed), picker.fixture.session.notices)
+    }
+
     /** Custom says "Not created" beside its title until one is saved, and opens the editor. */
     @Test
     fun customWithNothingSavedOpensTheEditorSeededFromTheThemeOnScreen() = runTest {

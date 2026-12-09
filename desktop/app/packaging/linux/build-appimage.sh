@@ -1,26 +1,28 @@
 #!/usr/bin/env bash
 # Packages the Linux app image as plezy-linux-<arch>.AppImage and its plezy-linux-<arch>.AppImage.zsync.
 #
-#   build-appimage.sh --app <image dir> --arch x64|arm64 --output <dir>
+#   build-appimage.sh --app <image dir> --arch x64|arm64 --output <dir> [--prerelease]
 #
 # stage-image.py assembles the tree (the image, plezy.sh, lib/mpv-deps; see build-packages.py for the host it needs);
 # the AppDir is that tree with AppRun, a link to plezy.sh, the desktop entry and the 256 px icon at its root.
 # appimagetool and the AppImage runtime are fixed releases, downloaded and checked by sha256 before either runs (left
 # alone, appimagetool would embed whichever runtime is newest on the day). The AppImage carries the update information
 # gh-releases-zsync|edde746|plezy|latest|plezy-linux-<arch>.AppImage.zsync, which Gear Lever and AppImageUpdate read:
-# they fetch that .zsync from the latest GitHub release and the AppImage named the same without .zsync. appimagetool
+# they fetch that .zsync from the latest GitHub release and the AppImage named the same without .zsync. A pre-release
+# (--prerelease) names latest-pre instead, the newest pre-release, so a beta never "updates" to an older stable. appimagetool
 # writes the .zsync with zsyncmake, and only warns without it, so a missing zsyncmake fails here, and so does an
 # AppImage that doesn't report its update information. Needs python3, curl, sha256sum, file and zsyncmake (zsync); runs
 # appimagetool without FUSE (APPIMAGE_EXTRACT_AND_RUN).
 set -euo pipefail
 
-usage() { echo "usage: $0 --app <image dir> --arch x64|arm64 --output <dir>" >&2; exit 2; }
-app="" arch="" output=""
+usage() { echo "usage: $0 --app <image dir> --arch x64|arm64 --output <dir> [--prerelease]" >&2; exit 2; }
+app="" arch="" output="" channel=latest
 while [[ $# -gt 0 ]]; do
     case $1 in
         --app) app=${2:-}; shift 2 ;;
         --arch) arch=${2:-}; shift 2 ;;
         --output) output=${2:-}; shift 2 ;;
+        --prerelease) channel=latest-pre; shift ;;
         *) usage ;;
     esac
 done
@@ -48,7 +50,7 @@ root="$(cd "$here/../../../.." && pwd)"
 mkdir -p "$output"
 output="$(cd "$output" && pwd)"
 name="plezy-linux-$arch.AppImage"
-update="gh-releases-zsync|edde746|plezy|latest|$name.zsync"
+update="gh-releases-zsync|edde746|plezy|$channel|$name.zsync"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 

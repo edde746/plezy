@@ -42,12 +42,15 @@ internal class WatchlistSource(override val id: CatalogSourceId, var members: Mu
     val mutations = mutableListOf<String>()
     var loads = 0
     var failMutation: Throwable? = null
+    var failResolve: Throwable? = null
     /** The membership a load brings while [members] is null (not loaded yet), once, as a real snapshot loads. */
     var onLoad: MutableSet<String>? = null
     /** The loads that fetched the watchlist ([onLoad]). */
     var fetches = 0
     /** Held until completed: the watchlist is still loading. */
     var loading: CompletableDeferred<Unit>? = null
+    /** Held until completed: a change has flipped the membership and waits for its answer. */
+    var holding: CompletableDeferred<Unit>? = null
 
     override val supportedRows: List<CatalogRowId> = emptyList()
     override val supportsWatchlist: Boolean = true
@@ -76,17 +79,21 @@ internal class WatchlistSource(override val id: CatalogSourceId, var members: Mu
 
     override fun isOnWatchlist(kind: MediaKind, ids: CatalogItemIds): Boolean? = members?.contains(ids.imdb)
 
-    override suspend fun resolveItemIds(kind: MediaKind, external: ExternalIds): CatalogItemIds? = external.imdb?.let { CatalogItemIds(imdb = it) }
+    override suspend fun resolveItemIds(kind: MediaKind, external: ExternalIds): CatalogItemIds? {
+        failResolve?.let { throw it }
+        return external.imdb?.let { CatalogItemIds(imdb = it) }
+    }
 
     override suspend fun addToWatchlist(kind: MediaKind, ids: CatalogItemIds) = mutate("add", ids)
 
     override suspend fun removeFromWatchlist(kind: MediaKind, ids: CatalogItemIds) = mutate("remove", ids)
 
-    private fun mutate(op: String, ids: CatalogItemIds) {
+    private suspend fun mutate(op: String, ids: CatalogItemIds) {
         failMutation?.let { throw it }
         mutations += "$op ${ids.imdb}"
         if (op == "add") members?.add(ids.imdb!!) else members?.remove(ids.imdb)
         changed()
+        holding?.await()
     }
 
     override fun dispose() = Unit

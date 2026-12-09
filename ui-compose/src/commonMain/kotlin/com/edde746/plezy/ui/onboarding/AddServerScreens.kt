@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -44,6 +45,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.VerbatimTtsAnnotation
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -79,14 +82,15 @@ import com.edde746.plezy.ui.theme.PlezyColors
 
 /**
  * Adding a Jellyfin or Emby user ([AddMediaBrowserStore]). Before a probe: Server URLs (several, one per line or
- * comma-separated; Go finds the server), the servers on the LAN (a line while the search runs, then one row each, which
- * fills in its address and probes it) and Find server. After it: the server's card (its name and version, Change),
+ * comma-separated; Go finds the server), Find server, then the servers on the LAN under their title, last, so what the
+ * search finds moves nothing above it (a line while the search runs, then one row each, which fills in its address and
+ * probes it, or "No results found" in the line's place; not when signing in again, which starts on an address). After it: the server's card (its name and version, Change),
  * Username, Password (Done signs in), Sign in and, when the server has it, Use Quick Connect. While Quick Connect waits
  * its code replaces the form ([QuickConnectPanel]). The URL field takes focus as the screen opens (not on a touch
  * screen); Username after a probe (Password when signing in again), Cancel as the code shows
  * ([AddMediaBrowserUiState.focusUsername], [AddMediaBrowserUiState.focusPassword], [AddMediaBrowserUiState.focusCancel]).
  *
- * Harness names: `addserver.url`, `addserver.local.<i>`, `addserver.find`, `addserver.change`, `addserver.username`,
+ * Harness names: `addserver.url`, `addserver.local.<i>`, `addserver.local.none`, `addserver.find`, `addserver.change`, `addserver.username`,
  * `addserver.password`, `addserver.signin`, `addserver.quickconnect`, `addserver.error`, [QuickConnectPanel]'s.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -99,6 +103,8 @@ fun AddMediaBrowserScreen(store: AddMediaBrowserStore, onBack: () -> Unit, modif
     val password = remember { FocusRequester() }
     val cancel = remember { FocusRequester() }
     val enabled = !state.busy
+    // The form that looks for servers on the LAN keeps their section, whatever the search finds.
+    val searches = remember(store) { store.state.value.discovering }
     Column(modifier.fillMaxSize()) {
         val quick = rememberScrollState()
         val form = rememberScrollState()
@@ -141,7 +147,6 @@ fun AddMediaBrowserScreen(store: AddMediaBrowserStore, onBack: () -> Unit, modif
             )
             val server = state.server
             if (server == null) {
-                LocalServers(state, enabled, store)
                 PlezyButton(
                     T.addServer.findServer,
                     store::findServer,
@@ -199,6 +204,7 @@ fun AddMediaBrowserScreen(store: AddMediaBrowserStore, onBack: () -> Unit, modif
             }
             if (state.busy) LoadingIndicator(Modifier.size(40.dp).align(Alignment.CenterHorizontally).layoutProbe("addserver.busy"))
             state.error?.let { InlineError(it, Modifier.layoutProbe("addserver.error")) }
+            if (server == null && searches) LocalServers(state, enabled, store)
         }
     }
     FocusInto(url, key = Unit)
@@ -216,34 +222,38 @@ fun AddMediaBrowserScreen(store: AddMediaBrowserStore, onBack: () -> Unit, modif
     }
 }
 
-/** The servers on the LAN: a line while the search runs, then a row each (its name and address) under a title. */
+/**
+ * The servers on the LAN under their title: a line while the search runs, then a row each (its name and address), or
+ * "No results found" in the line's place.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LocalServers(state: AddMediaBrowserUiState, enabled: Boolean, store: AddMediaBrowserStore) {
     val product = state.dialect.productName
-    if (state.discovering) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            LoadingIndicator(Modifier.size(20.dp))
-            Text(T.addServer.searchingLocalMediaBrowserServers(product), style = MaterialTheme.typography.bodyMedium, color = PlezyColors.TextMuted)
-        }
-        return
-    }
-    if (state.localServers.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(T.addServer.localMediaBrowserServers(product), style = MaterialTheme.typography.titleSmall)
-        RowGroup {
-            state.localServers.forEachIndexed { index, server ->
-                GroupRow(
-                    server.name,
-                    onClick = { store.useLocalServer(server) },
-                    modifier = Modifier.layoutProbe("addserver.local.$index"),
-                    shape = groupShape(index, state.localServers.size),
-                    subtitle = server.address,
-                    value = if (server.id in state.addedServerIds) T.addServer.alreadyAdded else null,
-                    icon = PlezyIcons.Dns,
-                    enabled = enabled,
-                    trailing = { Chevron() },
-                )
+        when {
+            state.discovering -> Row(Modifier.heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LoadingIndicator(Modifier.size(20.dp))
+                Text(T.addServer.searchingLocalMediaBrowserServers(product), style = MaterialTheme.typography.bodyMedium, color = PlezyColors.TextMuted)
+            }
+            state.localServers.isEmpty() -> Row(Modifier.heightIn(min = 20.dp).layoutProbe("addserver.local.none", reportsFocus = false), verticalAlignment = Alignment.CenterVertically) {
+                Text(T.messages.noResultsFound, style = MaterialTheme.typography.bodyMedium, color = PlezyColors.TextMuted)
+            }
+            else -> RowGroup {
+                state.localServers.forEachIndexed { index, server ->
+                    GroupRow(
+                        server.name,
+                        onClick = { store.useLocalServer(server) },
+                        modifier = Modifier.layoutProbe("addserver.local.$index"),
+                        shape = groupShape(index, state.localServers.size),
+                        subtitle = server.address,
+                        value = if (server.id in state.addedServerIds) T.addServer.alreadyAdded else null,
+                        icon = PlezyIcons.Dns,
+                        enabled = enabled,
+                        trailing = { Chevron() },
+                    )
+                }
             }
         }
     }
@@ -281,7 +291,11 @@ private fun QuickConnectPanel(code: String, error: String?, onCancel: () -> Unit
     Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(T.auth.quickConnectInstructions, style = MaterialTheme.typography.bodyLarge)
         Text(
-            code,
+            buildAnnotatedString {
+                pushTtsAnnotation(VerbatimTtsAnnotation(code))
+                append(code)
+                pop()
+            },
             Modifier.layoutProbe("addserver.qc.code"),
             style = MaterialTheme.typography.displaySmall.copy(fontFamily = FontFamily.Monospace, letterSpacing = 4.sp),
             maxLines = 1,

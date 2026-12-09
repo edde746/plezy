@@ -27,8 +27,8 @@ import kotlinx.coroutines.launch
  *
  * Reads and writes go through the session's one cache ([SettingsSession.accountPreferences]), so playback takes a
  * change to its account at once; a retry reads past it. Writes show at once and revert when the server refuses them
- * ("Could not save changes. Try again."); a change made while one is being written is ignored. A reload (retry, the
- * account list changing) drops what an earlier read or write answers.
+ * ("Could not save changes. Try again."); a change made while one is being written waits its turn and is written next.
+ * A reload (retry, the account list changing) drops what an earlier read or write answers and the changes still waiting.
  */
 internal class AccountPreferencesPage(
     settings: DeviceSettingsRepository,
@@ -40,7 +40,7 @@ internal class AccountPreferencesPage(
     private var shown: AccountPreferenceAccount? = null
     private var preferences: AccountPreferences? = null
     private var failure: SettingsEmptyState? = null
-    private var pending: Pair<AccountPreferenceKey, Any?>? = null
+    private val pending = ArrayDeque<Pair<AccountPreferenceKey, Any?>>()
     private var generation = 0
     private var job: Job? = null
 
@@ -71,7 +71,11 @@ internal class AccountPreferencesPage(
 
     override fun activate(id: String) {
         if (id == SettingsEmptyState.RETRY_ID) {
-            check(failure != null) { "Nothing to retry" }
+            // A second press: the first one's read is under way or done.
+            if (failure == null) {
+                Log.d(TAG) { "nothing to retry" }
+                return
+            }
             load(forceRefresh = true)
             return
         }
@@ -97,9 +101,9 @@ internal class AccountPreferencesPage(
 
     private fun body(rows: Rows, capabilities: AccountPreferencesCapabilities, loaded: AccountPreferences): List<SettingsGroup> {
         fun <V> current(key: AccountPreferenceKey): V? {
-            val write = pending
+            val write = pending.lastOrNull { it.first == key }
             @Suppress("UNCHECKED_CAST")
-            return (if (write != null && write.first == key) write.second else loaded[key]) as V?
+            return (if (write != null) write.second else loaded[key]) as V?
         }
         val notSet = T.accountPreferences.notSet
         fun <V> choiceRow(key: AccountPreferenceKey, title: String, icon: SettingIcon, options: List<Choice<V?>>): SettingChoiceRow? {
@@ -179,7 +183,7 @@ internal class AccountPreferencesPage(
         val run = ++generation
         job?.cancel()
         preferences = null
-        pending = null
+        pending.clear()
         failure = null
         if (account == null) {
             publish()
@@ -206,31 +210,34 @@ internal class AccountPreferencesPage(
         }
     }
 
-    /** Writes [key] = [value], shown at once; ignored while another write runs; reverted when it fails. */
+    /** Writes [key] = [value], shown at once; after the writes before it, in order; reverted when it fails. */
     private fun save(key: AccountPreferenceKey, value: Any?) {
         val account = shown ?: return
         val source = account.source ?: return
-        if (pending != null || preferences == null) return
-        val patch = AccountPreferencesPatch.of(key, value)
-        pending = key to value
+        if (preferences == null) return
+        pending.addLast(key to value)
         publish()
+        if (pending.size > 1) return
         val run = generation
         job = scope.launch {
-            try {
-                val written = session.accountPreferences.update(PreferencesAccount(account.target.ref, source), patch) {
-                    check(run == generation) { "The account changed during the write" }
+            while (pending.isNotEmpty()) {
+                val (writeKey, writeValue) = pending.first()
+                try {
+                    val written = session.accountPreferences.update(PreferencesAccount(account.target.ref, source), AccountPreferencesPatch.of(writeKey, writeValue)) {
+                        check(run == generation) { "The account changed during the write" }
+                    }
+                    if (run != generation) return@launch
+                    preferences = written
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (run != generation) return@launch
+                    Log.w(TAG, e) { "writing ${writeKey.name} failed" }
+                    message(T.settings.saveFailed, error = true)
                 }
-                if (run != generation) return@launch
-                preferences = written
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (run != generation) return@launch
-                Log.w(TAG, e) { "writing ${key.name} failed" }
-                message(T.settings.saveFailed, error = true)
+                pending.removeFirst()
+                publish()
             }
-            pending = null
-            publish()
         }
     }
 

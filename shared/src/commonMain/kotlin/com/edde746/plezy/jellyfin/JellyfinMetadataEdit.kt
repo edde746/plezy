@@ -19,10 +19,10 @@ internal class JellyfinMetadataEdit(
     private val core: JellyfinCore,
     private val invalidateItem: suspend (String) -> Unit,
 ) {
-    /** The whole DTO (the user-scoped route; no `Fields`); null offline or on 404. */
+    /** The whole DTO (no `Fields`); null offline or on 404. */
     suspend fun fetchEditableMetadataItem(itemId: String): JsonObject? {
         if (core.offlineMode) return null
-        val response = core.get("/Users/${JellyfinCore.segment(core.userId)}/Items/${JellyfinCore.segment(itemId)}")
+        val response = core.get(core.paths.item(itemId))
         if (response.status == 404) return null
         return response.throwIfError().obj
     }

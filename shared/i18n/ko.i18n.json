@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "Plezy에서 로컬 로그인 정보와 대기 중인 재생 데이터를 안전하게 복구하지 못했습니다. 다시 로그인해 주세요."
   },
   "common": {
+    "expanded": "펼쳐짐",
+    "collapsed": "접힘",
     "cancel": "취소",
     "apply": "적용",
     "save": "저장",
@@ -189,6 +191,7 @@
     "supportDeveloper": "Plezy 후원하기",
     "supportDeveloperDescription": "Liberapay로 후원하여 개발 지원",
     "language": "언어",
+    "systemLanguage": "시스템",
     "theme": "테마",
     "appearance": "디자인",
     "videoPlayback": "비디오 재생",
@@ -198,11 +201,9 @@
     "seriesPoster": "시리즈 포스터",
     "seasonPoster": "시즌 포스터",
     "episodeThumbnail": "썸네일",
-    "secondsLabel": "초",
-    "minutesLabel": "분",
     "secondsShort": "초",
     "minutesShort": "분",
-    "durationHint": "기간 입력 (${min}-${max})",
+    "numberHint": "${min}에서 ${max} 사이의 숫자를 입력하세요",
     "systemTheme": "시스템",
     "lightTheme": "라이트",
     "darkTheme": "다크",
@@ -270,9 +271,13 @@
     "smallSkipDuration": "짧은 건너뛰기 시간",
     "largeSkipDuration": "긴 건너뛰기 시간",
     "rewindOnResume": "재개 시 되감기",
-    "secondsUnit": "${seconds}초",
+    "secondsUnit": {
+      "other": "${n}초"
+    },
     "defaultSleepTimer": "기본 취침 타이머",
-    "minutesUnit": "${minutes}분",
+    "minutesUnit": {
+      "other": "${n}분"
+    },
     "rememberTrackSelections": "시리즈/영화별 트랙 선택 기억",
     "rememberTrackSelectionsDescription": "작품별 오디오 및 자막 기억",
     "rememberTrackSelectionsBackendRule": "서버에 저장됩니다. Emby는 지원되지 않습니다",
@@ -298,7 +303,7 @@
     "watchTogetherRelayHint": "https://my-relay.example.com",
     "watchTogetherRelayInvalid": "올바른 HTTP 또는 HTTPS 릴레이 기본 URL을 입력하세요.",
     "crashReporting": "충돌 보고",
-    "crashReportingDescription": "앱 개선을 위해 충돌 보고서 전송",
+    "crashReportingDescription": "앱 버전, 기기 모델, OS와 함께 충돌과 오류를 Plezy로 보냅니다. 파일 경로, 주소, 토큰은 제거됩니다.",
     "debugLogging": "디버그 로깅",
     "debugLoggingDescription": "문제 해결을 위해 상세 로깅 활성화",
     "viewLogs": "로그 보기",
@@ -329,7 +334,7 @@
     "autoCheckUpdatesOnStartup": "시작 시 자동으로 업데이트 확인",
     "autoCheckUpdatesOnStartupDescription": "실행 시 업데이트가 있으면 알림",
     "validationErrorEnterNumber": "유효한 숫자를 입력하세요",
-    "validationErrorDuration": "기간은 ${min}과 ${max} ${unit} 사이여야 합니다",
+    "validationErrorRange": "${min}에서 ${max} 사이여야 합니다",
     "shortcutAlreadyAssigned": "단축키가 이미 ${action}에 할당되었습니다",
     "shortcutUpdated": "${action} 단축키가 업데이트되었습니다",
     "saveFailed": "변경 사항을 저장하지 못했습니다. 다시 시도하세요.",
@@ -380,7 +385,7 @@
     "maxVolumeDescription": "음량이 작은 콘텐츠를 위해 100% 이상의 볼륨을 허용합니다",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
-    "discordRichPresenceDescription": "Discord에서 시청 중인 콘텐츠 표시",
+    "discordRichPresenceDescription": "시청 중인 콘텐츠를 Discord에 표시합니다. 포스터는 Plezy 서버에 업로드되며 최대 3시간 동안 공개됩니다.",
     "services": "서비스",
     "servicesDescription": "Trakt, MyAnimeList, Seerr 등 연결",
     "manageLibrariesDescription": "라이브러리 순서를 변경하거나 숨깁니다",
@@ -409,7 +414,6 @@
     "audioChannelLimitStereoDescription": "패스스루가 꺼집니다",
     "downmixCenterBoost": "센터 채널 부스트",
     "downmixCenterBoostValue": "${db} dB",
-    "downmixCenterBoostLabel": "부스트 (dB)",
     "downmixCenterBoostShort": "dB",
     "audioDownmixNormalize": "다운믹스 시 음량 정규화",
     "audioDownmixNormalizeDescription": "큰 소리 장면의 클리핑을 방지하도록 믹스 음량을 낮춥니다",
@@ -726,6 +730,7 @@
     "deleteShowConfirm": "프로그램 삭제",
     "deleteMovieConfirm": "영화 삭제",
     "deleteAnyway": "그래도 삭제",
+    "stillWorking": "이전 작업을 아직 처리 중입니다. 잠시 후 다시 시도하세요.",
     "confirmDeleteTarget": "서버에서 ${title}을(를) 영구 삭제할까요?",
     "deleteMultipleWarning": "모든 에피소드와 파일이 포함됩니다.",
     "deleteEpisodeCountWarning": {
@@ -887,6 +892,8 @@
     "playbackFailedDetail": "재생을 시작할 수 없습니다: ${error}",
     "audioOutputFailed": "오디오 출력이 응답하지 않습니다. TV 또는 리시버의 오디오 연결을 확인하세요. 다른 앱에서도 소리가 나지 않으면 기기를 재시작하세요.",
     "mediaUnavailable": "이 콘텐츠는 더 이상 사용할 수 없습니다.",
+    "detailLoadFailed": "이 항목을 불러올 수 없습니다: ${error}",
+    "detailIncomplete": "이 항목의 세부 정보를 모두 불러오지 못했습니다: ${error}",
     "errorLoadingFileInfo": "파일 정보 로딩 중 오류: ${error}",
     "errorLoadingSeries": "시리즈 로딩 중 오류",
     "musicNotSupported": "음악 재생 미지원",
@@ -1005,8 +1012,12 @@
     "signOutFailed": "로그아웃에 실패했습니다.",
     "sectionTitle": "프로필",
     "summarySingle": "관리되는 사용자와 로컬 ID를 혼합하려면 프로필을 추가하세요",
-    "summaryMultipleWithActive": "${count}개 프로필 · 활성: ${activeName}",
-    "summaryMultiple": "${count}개 프로필",
+    "summaryMultipleWithActive": {
+      "other": "${n}개 프로필 · 활성: ${activeName}"
+    },
+    "summaryMultiple": {
+      "other": "${n}개 프로필"
+    },
     "removeConnectionTitle": "연결을 제거하시겠습니까?",
     "removeConnectionMessage": "${displayName}의 ${connectionLabel} 접근 권한을 제거합니다. 다른 프로필에는 유지됩니다.",
     "deleteProfileTitle": "프로필을 삭제하시겠습니까?",
@@ -1033,6 +1044,7 @@
     "connectionAs": "${displayName}(으)로",
     "makeDefault": "기본값으로 설정",
     "removeConnection": "제거",
+    "removeConnectionFailed": "${connectionLabel}을(를) 제거하지 못했습니다. 다시 시도하세요.",
     "profileRenamed": "프로필 이름이 변경되었습니다.",
     "borrowAddTo": "${displayName}에 추가",
     "borrowExplain": "다른 프로필의 연결을 빌립니다. PIN으로 보호된 프로필에는 PIN이 필요합니다.",
@@ -1059,9 +1071,13 @@
     "addConnectionSubtitleNoProfile": "Plex로 로그인하거나 Jellyfin 또는 Emby 서버에 연결",
     "addConnectionSubtitleScoped": "${displayName}에 추가: Plex, Jellyfin, Emby 또는 다른 프로필 연결",
     "sessionExpiredOne": "${name}의 세션이 만료되었습니다",
-    "sessionExpiredMany": "${count}개 서버의 세션이 만료되었습니다",
+    "sessionExpiredMany": {
+      "other": "${n}개 서버의 세션이 만료되었습니다"
+    },
     "accessDeniedOne": "${name}에서 이 계정의 접근을 거부했습니다",
-    "accessDeniedMany": "${count}개 서버에서 이 계정의 접근을 거부했습니다",
+    "accessDeniedMany": {
+      "other": "${n}개 서버에서 이 계정의 접근을 거부했습니다"
+    },
     "signInAgain": "다시 로그인",
     "editMediaBrowserTitle": "${product} 연결 편집",
     "editMediaBrowserIntro": "${serverName}의 URL을 추가하거나 제거하세요. Plezy는 연결 가능한 URL 중 지연 시간이 가장 낮은 URL을 사용합니다."
@@ -1069,7 +1085,9 @@
   "accountPreferences": {
     "sectionTitle": "계정 기본 설정",
     "hubSubtitleSingle": "${account}에 저장된 오디오, 자막 및 라이브러리 옵션",
-    "hubSubtitleMultiple": "${count}개 계정에 저장된 오디오, 자막 및 라이브러리 옵션",
+    "hubSubtitleMultiple": {
+      "other": "${n}개 계정에 저장된 오디오, 자막 및 라이브러리 옵션"
+    },
     "pickAccount": "각 계정은 고유한 기본 설정을 저장합니다. 편집할 계정을 선택하세요.",
     "storedOnAccount": "이 옵션은 계정 자체에 저장되므로 해당 계정으로 로그인한 모든 앱에서 사용됩니다 — 다른 기기의 Plezy를 포함합니다.",
     "noAccounts": "구성할 계정이 없습니다",
@@ -1142,6 +1160,7 @@
     "noContentAvailable": "사용 가능한 콘텐츠가 없습니다",
     "addMediaToLibraries": "미디어 라이브러리에 미디어를 추가해 주세요",
     "continueWatching": "계속 시청",
+    "serversFailed": "${servers}에서 홈을 불러올 수 없습니다.",
     "continueWatchingIn": "${library}에서 계속 시청",
     "selectVersion": "버전 선택",
     "nextUp": "다음 에피소드",
@@ -1165,7 +1184,7 @@
     "minutesLeft": "${minutes}분 남음",
     "moreLikeThis": "비슷한 콘텐츠",
     "titleCount": {
-      "other": "${n}개 타이틀"
+      "other": "${count}개 타이틀"
     },
     "person": {
       "born": "출생",
@@ -1180,18 +1199,27 @@
     "searchUnavailable": "검색이 어떤 미디어 서버에도 연결할 수 없습니다.",
     "connectionTimeout": "${context} 로드 중 연결 시간 초과",
     "connectionFailed": "미디어 서버에 연결할 수 없습니다",
+    "noNetwork": "네트워크에 연결되어 있지 않습니다",
     "unableToLoad": "${context}을(를) 불러올 수 없습니다. 다시 시도하세요.",
-    "noClientAvailable": "사용 가능한 클라이언트가 없습니다",
+    "unableToLoadSignInExpired": "${context}을(를) 불러올 수 없습니다. 이 서버에 대한 로그인이 만료되었습니다. 계속하려면 다시 로그인하세요.",
+    "unableToLoadAccessRefused": "${context}을(를) 불러올 수 없습니다. 서버가 이 계정의 접근을 거부했습니다.",
+    "noClientAvailable": "서버가 연결되어 있지 않습니다",
     "failedToSwitchProfile": "${displayName}으로 전환할 수 없습니다",
+    "failedToSwitchProfileSignIn": "${displayName}(으)로 전환하지 못했습니다. Plex가 계정 로그인을 거부했습니다. Plex에 다시 로그인하세요.",
+    "failedToLogOut": "로그아웃하지 못했습니다. 다시 시도하세요.",
     "failedToDeleteProfile": "${displayName}을(를) 삭제할 수 없습니다",
     "failedToRate": "평점을 업데이트하지 못했습니다",
     "reasonTimedOut": "연결 시간이 초과되었습니다",
     "reasonUnreachable": "서버에 연결할 수 없습니다",
     "reasonRefused": "서버가 요청을 거부했습니다",
+    "reasonSignInExpired": "서버에 대한 로그인이 만료되었습니다",
     "reasonNotFound": "항목이 더 이상 서버에 없습니다",
     "reasonServerError": "서버에서 오류가 보고되었습니다",
     "reasonCancelled": "요청이 취소되었습니다",
-    "reasonUnexpected": "예기치 않은 오류가 발생했습니다"
+    "reasonUnexpected": "예기치 않은 오류가 발생했습니다",
+    "reasonNotSaved": "서버가 변경 사항을 저장하지 않았습니다",
+    "reasonNotConnected": "항목의 서버가 연결되어 있지 않습니다",
+    "reasonOffline": "이 기기는 오프라인입니다"
   },
   "libraries": {
     "title": "미디어 라이브러리",
@@ -1229,6 +1257,7 @@
     "ascending": "오름차순",
     "descending": "내림차순",
     "filters": "필터",
+    "filtersLoadFailed": "필터를 불러올 수 없습니다",
     "moveUp": "위로 이동",
     "moveUpNamed": "${name}을(를) 위로 이동",
     "moveDown": "아래로 이동",
@@ -1305,11 +1334,17 @@
       "yes": "예",
       "no": "아니오",
       "not": "${value} 제외",
-      "valueCount": "${count}개 선택됨",
-      "valueCountExcluded": "${count}개 제외됨",
+      "valueCount": {
+        "other": "${n}개 선택됨"
+      },
+      "valueCountExcluded": {
+        "other": "${n}개 제외됨"
+      },
       "searchValues": "값 검색",
       "noValues": "값 없음",
-      "moreValues": "${count}개 더 있음: 검색하여 찾으세요",
+      "moreValues": {
+        "other": "${n}개 더 있음: 검색하여 찾으세요"
+      },
       "matchContains": "포함",
       "matchNotContains": "포함하지 않음",
       "matchIs": "같음",
@@ -1322,9 +1357,13 @@
       "range": "${from}~${to}",
       "atLeast": "${value} 이상",
       "atMost": "${value} 이하",
-      "dateLastDays": "최근 ${count}일",
+      "dateLastDays": {
+        "other": "최근 ${n}일"
+      },
       "dateLastYear": "최근 1년",
-      "dateOlderThanDays": "${count}일 이상 지남",
+      "dateOlderThanDays": {
+        "other": "${n}일 이상 지남"
+      },
       "dateOlderThanYear": "1년 이상 지남"
     }
   },
@@ -1333,7 +1372,9 @@
     "openSourceLicenses": "오픈소스 라이선스",
     "versionLabel": "버전 ${version}",
     "appDescription": "아름다운 Plex, Jellyfin 및 Emby 클라이언트",
-    "viewLicensesDescription": "타사 라이브러리 라이선스 보기"
+    "viewLicensesDescription": "타사 라이브러리 라이선스 보기",
+    "privacyPolicy": "개인정보 처리방침",
+    "secretsInFile": "키링(Secret Service)을 찾을 수 없어 로그인 정보가 ${path}에 암호화되지 않은 상태로 저장되며, 사용자 권한으로 실행되는 모든 프로그램이 읽을 수 있습니다"
   },
   "serverSelection": {
     "noServersFoundForAccount": "${username} (${email})의 서버를 찾을 수 없습니다.",
@@ -1410,6 +1451,7 @@
     "removedFromWatchlist": "관심 목록에서 삭제했습니다",
     "watchlistUpdateFailed": "관심 목록을 업데이트하지 못했습니다",
     "watchlistNoMatch": "이 항목을 관심 목록과 연결할 수 없습니다",
+    "watchlistLookupFailed": "관심 목록을 확인할 수 없습니다. 연결을 확인하고 다시 시도하세요.",
     "notInLibrary": "라이브러리에 없음",
     "inTheseLibraries": "이 라이브러리에 있음",
     "checkingLibrary": "라이브러리 확인 중…",
@@ -1428,7 +1470,9 @@
       "rankRated": "#${n} 평가",
       "rankTrending": "#${n} 트렌드",
       "rankSeasonal": "#${n} ${season}",
-      "watchingNow": "${n}명 시청 중",
+      "watchingNow": {
+        "other": "${count}명 시청 중"
+      },
       "available": "이용 가능",
       "partiallyAvailable": "부분 이용 가능",
       "availableIn4k": "4K 이용 가능",
@@ -1441,28 +1485,56 @@
       "seasonsAvailable": "시즌 ${available}/${total}",
       "nextEpisodeIn": "${episode}화 · ${duration} 후",
       "nextAiringIn": "${duration} 후 다음 화",
-      "episodesShort": "${n}화",
+      "episodesShort": {
+        "other": "${n}화"
+      },
       "minutesPerEpisode": "${n}분/화",
       "adult": "18+"
     },
     "stats": {
-      "listed": "${n}명 등록",
-      "viewersDay": "오늘 ${n}명 시청",
-      "viewersWeek": "이번 주 ${n}명 시청",
-      "viewersMonth": "이번 달 ${n}명 시청",
-      "viewersYear": "올해 ${n}명 시청",
-      "viewersAllTime": "시청자 ${n}명",
-      "planning": "${n}명 볼 예정",
-      "favorited": "즐겨찾기 ${n}명",
+      "listed": {
+        "other": "${count}명 등록"
+      },
+      "viewersDay": {
+        "other": "오늘 ${count}명 시청"
+      },
+      "viewersWeek": {
+        "other": "이번 주 ${count}명 시청"
+      },
+      "viewersMonth": {
+        "other": "이번 달 ${count}명 시청"
+      },
+      "viewersYear": {
+        "other": "올해 ${count}명 시청"
+      },
+      "viewersAllTime": {
+        "other": "시청자 ${count}명"
+      },
+      "planning": {
+        "other": "${count}명 볼 예정"
+      },
+      "favorited": {
+        "other": "즐겨찾기 ${count}명"
+      },
       "dropRate": "${percent} 하차",
       "comments": {
-        "other": "댓글 ${n}개"
+        "other": "댓글 ${count}개"
       },
-      "votes": "투표 ${n}개",
-      "watching": "시청 중 ${n}명",
-      "completed": "완료 ${n}명",
-      "onHold": "보류 ${n}명",
-      "dropped": "하차 ${n}명"
+      "votes": {
+        "other": "투표 ${count}개"
+      },
+      "watching": {
+        "other": "시청 중 ${count}명"
+      },
+      "completed": {
+        "other": "완료 ${count}명"
+      },
+      "onHold": {
+        "other": "보류 ${count}명"
+      },
+      "dropped": {
+        "other": "하차 ${count}명"
+      }
     },
     "season": {
       "winter": "겨울",
@@ -1543,13 +1615,15 @@
       },
       "recommendedBy": "${who} 추천",
       "favoritedBy": "${who} 즐겨찾기",
-      "unairedEpisodes": "미방영 ${n}개",
+      "unairedEpisodes": {
+        "other": "미방영 ${n}개"
+      },
       "recommendedByPercent": "시청자의 ${percent} 추천",
       "relatedTitles": "관련 작품",
       "background": "배경"
     },
     "totalResults": {
-      "other": "결과 ${n}개"
+      "other": "결과 ${count}개"
     }
   },
   "liveTv": {
@@ -1625,7 +1699,9 @@
     "recordingRuleDeleted": "녹화 규칙 삭제됨",
     "processRecordingRules": "규칙 재평가",
     "recordingInProgress": "녹화 중",
-    "recordingsCount": "${count}개 예약됨",
+    "recordingsCount": {
+      "other": "${n}개 예약됨"
+    },
     "editRule": "규칙 편집",
     "editRuleAction": "편집",
     "recordingRuleUpdated": "녹화 규칙 업데이트됨",
@@ -1672,7 +1748,9 @@
     "removedFromCollection": "컬렉션에서 제거됨",
     "removeFromCollectionFailed": "컬렉션에서 제거 실패",
     "removeFromCollectionError": "컬렉션에서 제거 중 오류 발생: ${error}",
-    "searchCollections": "컬렉션 검색…"
+    "searchCollections": "컬렉션 검색…",
+    "adding": "컬렉션에 추가하는 중…",
+    "creating": "컬렉션을 만드는 중…"
   },
   "playlists": {
     "title": "플레이리스트",
@@ -1684,8 +1762,10 @@
     "delete": "재생 목록 삭제",
     "removeItem": "재생 목록에서 항목 제거",
     "smartPlaylist": "스마트 재생 목록",
-    "itemCount": "${count}개 항목",
-    "oneItem": "1개 항목",
+    "itemCount": {
+      "one": "${n}개 항목",
+      "other": "${n}개 항목"
+    },
     "emptyPlaylist": "이 재생 목록은 비어 있습니다",
     "deleteConfirm": "재생 목록을 삭제하시겠습니까?",
     "deleteMessage": "\"${name}\"을(를) 삭제하시겠습니까?",
@@ -1700,7 +1780,9 @@
     "errorLoading": "재생 목록 로드 실패",
     "errorAdding": "재생 목록에 추가 실패",
     "errorReordering": "재생 목록 항목 재정렬 실패",
-    "errorRemoving": "재생 목록에서 제거 실패"
+    "errorRemoving": "재생 목록에서 제거 실패",
+    "adding": "재생 목록에 추가하는 중…",
+    "creating": "재생 목록을 만드는 중…"
   },
   "music": {
     "goToAlbum": "앨범으로 이동",
@@ -1721,7 +1803,9 @@
     "noLyrics": "가사 없음",
     "sleepTimer": "취침 타이머",
     "sleepTimerEndOfTrack": "곡 종료 시",
-    "sleepTimerMinutes": "${n}분",
+    "sleepTimerMinutes": {
+      "other": "${n}분"
+    },
     "stopPlayback": "재생 중지",
     "previousTrack": "이전 곡",
     "nextTrack": "다음 곡",
@@ -1733,6 +1817,7 @@
     "instantMixFailed": "인스턴트 믹스를 불러오지 못했습니다",
     "instantMixEmpty": "인스턴트 믹스에 트랙이 없습니다",
     "noAudioUrl": "${track}에 사용할 수 있는 오디오 URL이 없습니다",
+    "trackFailed": "이 트랙을 재생할 수 없습니다",
     "discography": {
       "singlesAndEps": "싱글 및 EP",
       "live": "라이브",
@@ -1900,20 +1985,29 @@
     "tvShows": "TV 프로그램",
     "movies": "영화",
     "music": "음악",
-    "tracksQueued": "${count}곡 다운로드 대기 중",
+    "tracksQueued": {
+      "other": "${n}곡 다운로드 대기 중"
+    },
     "noDownloads": "다운로드 없음",
     "noDownloadsDescription": "다운로드한 콘텐츠는 오프라인 시청을 위해 여기에 표시됩니다",
     "downloadNow": "다운로드",
     "deleteDownload": "다운로드 삭제",
     "retryDownload": "다운로드 재시도",
     "downloadQueued": "다운로드 대기 중",
+    "alreadyQueueing": "이미 다운로드에 추가하는 중입니다",
     "downloadResumed": "다운로드를 재개했습니다",
     "serverErrorBitrate": "서버 오류: 파일이 원격 비트레이트 제한을 초과할 수 있습니다",
     "storageFull": "사용 가능한 저장 공간을 보호하기 위해 다운로드를 중지했습니다. 공간을 확보하거나 다른 다운로드 위치를 선택한 후 다시 시도하세요.",
     "storageUnavailable": "사용 가능한 저장 공간을 확인할 수 없어 다운로드를 중지했습니다. 다운로드 위치를 확인한 후 다시 시도하세요.",
-    "episodesQueued": "에피소드 ${count}개가 다운로드 대기열에 추가되었습니다",
-    "moviesQueued": "영화 ${count}개가 다운로드 대기열에 추가되었습니다",
-    "itemsQueued": "항목 ${count}개가 다운로드 대기열에 추가되었습니다",
+    "episodesQueued": {
+      "other": "에피소드 ${n}개가 다운로드 대기열에 추가되었습니다"
+    },
+    "moviesQueued": {
+      "other": "영화 ${n}개가 다운로드 대기열에 추가되었습니다"
+    },
+    "itemsQueued": {
+      "other": "항목 ${n}개가 다운로드 대기열에 추가되었습니다"
+    },
     "downloadDeleted": "다운로드 삭제됨",
     "deleteConfirm": "이 기기에서 \"${title}\"을(를) 삭제할까요?",
     "deleteCollectionDownloads": "다운로드 삭제",
@@ -1939,6 +2033,9 @@
     "resumeAll": "모두 재개",
     "retryAll": "모두 재시도",
     "retryFailed": "실패한 다운로드 재시도",
+    "serverUnreachableCount": {
+      "other": "다운로드 ${n}개가 시작되지 않았습니다: 서버에 연결할 수 없습니다"
+    },
     "deleteAll": "모두 삭제",
     "selectVersion": "버전 선택",
     "allEpisodes": "모든 에피소드",
@@ -1950,20 +2047,29 @@
     "invalidEpisodeCount": "올바른 에피소드 수를 입력하세요.",
     "keepSynced": "동기화 유지",
     "downloadOnce": "한 번만 다운로드",
-    "keepNUnwatched": "미시청 ${count}개 유지",
+    "keepNUnwatched": {
+      "other": "미시청 ${n}개 유지"
+    },
     "editSyncRule": "동기화 규칙 편집",
     "removeSyncRule": "동기화 규칙 제거",
     "removeSyncRuleConfirm": "\"${title}\" 동기화를 중단하시겠습니까? 다운로드된 에피소드는 유지됩니다.",
     "removeListSyncRuleConfirm": "\"${title}\" 동기화를 중지할까요?",
     "deleteSyncRuleDownloads": "연결된 다운로드도 삭제",
     "deleteSyncRuleDownloadsDescription": "다른 동기화 규칙이나 프로필에서 사용하는 다운로드는 유지됩니다.",
-    "syncRuleCreated": "동기화 규칙 생성됨 — 미시청 에피소드 ${count}개 유지",
+    "syncRuleCreated": {
+      "other": "동기화 규칙 생성됨 — 미시청 에피소드 ${n}개 유지"
+    },
     "syncRuleUpdated": "동기화 규칙 업데이트됨",
     "syncRuleRemoved": "동기화 규칙 제거됨",
     "syncRuleAndDownloadsRemoved": "동기화 규칙과 연결된 다운로드가 삭제되었습니다",
     "syncRuleCleanupBusy": "동기화 규칙이 현재 업데이트 중입니다. 잠시 후 다시 시도하세요.",
     "syncRuleCleanupUnavailable": "연결된 다운로드를 안전하게 확인할 수 없습니다. 서버에 다시 연결한 후 시도하거나, 다운로드를 삭제하지 않고 규칙만 제거하세요.",
-    "syncedNewEpisodes": "${title}의 새 에피소드 ${count}개 동기화됨",
+    "syncedNewEpisodes": {
+      "other": "${title}의 새 에피소드 ${n}개 동기화됨"
+    },
+    "syncedNewEpisodesShows": {
+      "other": "${n}개 프로그램의 새 에피소드를 동기화했습니다"
+    },
     "activeSyncRules": "동기화 규칙",
     "noSyncRules": "동기화 규칙 없음",
     "manageSyncRule": "동기화 관리",
@@ -1979,6 +2085,19 @@
     "syncRuleNotAvailableForProfile": "현재 프로필에서 사용할 수 없음",
     "syncRuleUnknownServer": "알 수 없는 서버",
     "syncRuleListCreated": "동기화 규칙이 생성되었습니다",
+    "syncRuleFailed": "마지막 동기화에 실패했습니다: ${reason}",
+    "unsyncedWatchChanges": {
+      "other": "시청 변경 사항 ${n}개가 서버에 반영되지 않았습니다"
+    },
+    "unsyncedWatchChangesDescription": {
+      "other": "서버가 여러 번 거부했습니다. 다시 시도하거나, 버리고 서버의 시청 상태를 유지하세요."
+    },
+    "discardUnsyncedWatchChanges": "버리기",
+    "discardUnsyncedWatchChangesTitle": "시청 변경 사항을 버리시겠습니까?",
+    "discardUnsyncedWatchChangesConfirm": "여기서 표시하거나 시청한 내용은 서버에 반영되지 않으며, 해당 항목에는 다시 서버의 시청 상태가 표시됩니다.",
+    "unsyncedWatchChangesSynced": "시청 변경 사항을 동기화했습니다",
+    "unsyncedWatchChangesFailed": "시청 변경 사항을 동기화할 수 없습니다: ${reason}",
+    "unsyncedWatchChangesDiscarded": "시청 변경 사항을 버렸습니다",
     "backgroundWarning": {
       "bannerBlocked": "앱에서 나가면 다운로드가 중지됩니다",
       "bannerDegraded": "백그라운드 다운로드가 제한될 수 있습니다",
@@ -2078,6 +2197,7 @@
     "errors": {
       "receiverUnreachable": "${name}에 연결할 수 없었습니다.",
       "pairingRefused": "${name}에서 캐스트를 허용하지 않았습니다.",
+      "incompatible": "${name}에 다른 버전의 Plezy가 있습니다. 캐스트하려면 두 기기에서 Plezy를 업데이트하세요.",
       "serverUnreachable": "${name}이(가) 서버에 연결할 수 없었습니다.",
       "playbackFailed": "${name}에서 재생할 수 없었습니다.",
       "ended": "${name}에서 재생이 종료되었습니다."
@@ -2173,9 +2293,13 @@
     "newestFirst": "최신 순",
     "keep": "유지",
     "allEpisodes": "모든 에피소드",
-    "latestEpisodes": "최신 에피소드 ${count}개",
+    "latestEpisodes": {
+      "other": "최신 에피소드 ${n}개"
+    },
     "latestEpisode": "최신 에피소드",
-    "episodesAddedPastDays": "최근 ${count}일 내 추가된 에피소드",
+    "episodesAddedPastDays": {
+      "other": "최근 ${n}일 내 추가된 에피소드"
+    },
     "deleteAfterPlaying": "재생 후 에피소드 삭제",
     "never": "안 함",
     "afterADay": "하루 후",
@@ -2225,7 +2349,8 @@
   "serverTasks": {
     "title": "서버 작업",
     "failedToLoad": "작업을 불러올 수 없습니다",
-    "noTasks": "실행 중인 작업 없음"
+    "noTasks": "실행 중인 작업 없음",
+    "cancelFailed": "작업을 취소하지 못했습니다"
   },
   "trakt": {
     "title": "Trakt",
@@ -2331,8 +2456,12 @@
       "title": "라이브러리 필터",
       "subtitleAllSyncing": "모든 라이브러리 동기화 중",
       "subtitleNoneSyncing": "동기화 안 함",
-      "subtitleBlocked": "${count}개 차단됨",
-      "subtitleAllowed": "${count}개 허용됨",
+      "subtitleBlocked": {
+        "other": "${n}개 차단됨"
+      },
+      "subtitleAllowed": {
+        "other": "${n}개 허용됨"
+      },
       "mode": "필터 모드",
       "modeBlacklist": "차단 목록",
       "modeWhitelist": "허용 목록",
@@ -2382,6 +2511,7 @@
     "responseNotJson": "서버 응답이 유효한 JSON이 아닙니다",
     "responseMissingIdentity": "응답에 ID 또는 서버 이름이 없습니다. 이 서버가 ${product} 서버인가요?",
     "probeFailed": "서버에 연결할 수 없습니다: ${error}",
+    "serverTooOld": "${product} ${version}은(는) 너무 오래되었습니다. Plezy에는 ${product} ${minimum} 이상이 필요합니다.",
     "enterAtLeastOneUrl": "${product} 서버 URL을 하나 이상 입력하세요",
     "noReachableServer": "${product} 서버가 응답하지 않았습니다. 주소와 포트를 확인하고 서버가 실행 중인지 확인하세요.",
     "alreadyAdded": "추가됨",
@@ -2414,6 +2544,7 @@
   "player": {
     "nowPlaying": "재생 중",
     "buffering": "버퍼링 중…",
+    "connectionLost": "서버와의 연결이 끊어졌습니다. 다시 시도하는 중…",
     "position": "${position} / ${duration}",
     "timeline": "재생 위치",
     "play": "재생",
@@ -2671,10 +2802,13 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": ", "
+    "listSeparator": ", ",
+    "labelValue": "${label}: ${value}"
   },
   "session": {
     "episode": "S${season}E${episode}",
+    "season": "S${season}",
+    "episodeOnly": "E${episode}",
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {

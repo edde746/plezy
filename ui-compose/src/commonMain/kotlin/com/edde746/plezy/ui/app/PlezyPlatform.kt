@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import com.edde746.plezy.updates.Installation
 import java.io.File
+import kotlin.time.Duration
 
 /**
  * What the Compose app needs from the platform it runs on (Android, desktop), beyond what the shared app sessions need
@@ -43,11 +44,17 @@ interface PlezyPlatform : AppPlatform {
     val windowVisible: Boolean get() = true
 
     /**
-     * An assistive technology that moves through the controls one at a time runs (Android: TalkBack's touch
-     * exploration): the player keeps its controls up meanwhile (`PlayerStore.onAssistiveTechnologyChanged`). Compose
-     * state.
+     * An assistive technology that moves through the controls one at a time runs (Android: TalkBack, Switch Access, Voice
+     * Access): the player keeps its controls up meanwhile (`PlayerStore.onAssistiveTechnologyChanged`). Compose state.
      */
     val assistiveTechnology: Boolean get() = false
+
+    /**
+     * The time the user asked to have for acting on controls that go away by themselves (Android: Time to take
+     * action), zero when none: the player's controls stay at least that long (`PlayerStore.onControlsTimeoutChanged`).
+     * Compose state.
+     */
+    val controlsTimeout: Duration get() = Duration.ZERO
 
     /**
      * The user asked for less motion (Android: Remove animations, transition scale 0): backdrops hold still and the

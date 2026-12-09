@@ -48,6 +48,7 @@ class NavigationProfileTest {
             avatarSizes += size
             Text("M")
         },
+        offline = false,
         menu = { held, open, _ ->
             menuHeld = held
             menuOpen = open

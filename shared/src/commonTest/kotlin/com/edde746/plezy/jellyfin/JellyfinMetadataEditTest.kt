@@ -47,7 +47,7 @@ class JellyfinMetadataEditTest {
         val server = JellyfinTestServer { FakeResponse(body = """{"Id":"folder/item #1?x","Type":"Movie","ProviderIds":{"Tmdb":"1"}}""") }
         val item = JellyfinMetadataEdit(server.core()) {}.fetchEditableMetadataItem("folder/item #1?x")
         assertEquals(json("""{"Tmdb":"1"}"""), item?.get("ProviderIds"))
-        assertEquals("/Users/user-1/Items/folder%2Fitem%20%231%3Fx", server.requests.single().path)
+        assertEquals("/Items/folder%2Fitem%20%231%3Fx", server.requests.single().path)
         assertEquals(emptyMap(), server.requests.single().query)
     }
 

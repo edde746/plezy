@@ -8,8 +8,10 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -54,6 +56,7 @@ class FailoverHttpClientTest {
         val server = MockServer(scope, handler)
         val switches = mutableListOf<Pair<String, Boolean>>()
         var exhausted = 0
+        var refused = 0
         lateinit var client: FailoverHttpClient
 
         init {
@@ -69,11 +72,31 @@ class FailoverHttpClientTest {
                     client.baseUrl = url
                 },
                 onAllEndpointsExhausted = { exhausted++ },
+                onRequestRefused = { refused++ },
                 validateCandidate = validateCandidate,
             )
         }
 
         val hosts: List<String> get() = server.requests.map { it.url.host }
+    }
+
+    @Test
+    fun everyVerbReportsA401OrA403AndNothingElse() = runTest {
+        val h = harness(listOf(PRIMARY)) { request -> respond("", HttpStatusCode.fromValue(request.url.encodedPath.removePrefix("/").toInt())) }
+
+        for (status in listOf(401, 403)) {
+            h.client.get("/$status")
+            h.client.post("/$status")
+            h.client.put("/$status")
+            h.client.delete("/$status")
+        }
+        assertEquals(8, h.refused)
+
+        for (status in listOf(200, 404, 500)) {
+            h.client.get("/$status")
+            h.client.put("/$status")
+        }
+        assertEquals(8, h.refused)
     }
 
     private fun TestScope.harness(
@@ -115,6 +138,27 @@ class FailoverHttpClientTest {
 
         assertEquals(200, response.statusCode)
         assertTrue(h.switches.last().second)
+    }
+
+    @Test
+    fun aBusyServerKeepsItsEndpointAndItsAnswerReachesTheCaller() = runTest {
+        val validations = mutableListOf<String>()
+        val h = harness(validateCandidate = { validations += it; true }) { request ->
+            if (request.url.host == "primary.example.com") {
+                respond("""{"Response":{"state":"genericStartup"}}""", HttpStatusCode.ServiceUnavailable, headersOf(HttpHeaders.RetryAfter, "5"))
+            } else {
+                ok()
+            }
+        }
+
+        val response = h.client.get("/path")
+
+        assertEquals(503, response.statusCode)
+        assertEquals(5_000L, response.busyRetryAfter()?.inWholeMilliseconds)
+        assertEquals(listOf("primary.example.com"), h.hosts)
+        assertEquals(emptyList(), validations)
+        assertEquals(emptyList(), h.switches)
+        assertEquals(0, h.exhausted)
     }
 
     @Test

@@ -13,7 +13,8 @@ import kotlin.test.assertTrue
 /**
  * Secondary text reads at least 4.5:1 wherever it is drawn in every built-in theme: the theme's muted colour and the
  * muted level of the content colour (also a played queue row's title and a past airing's), on the background, the
- * surface (cards, sheets) and the raised fills (grouped rows, chips, menus, guide cells), and on TV on a focused control's fill.
+ * surface (cards, sheets) and the raised fills (grouped rows, chips, menus, guide cells), and on TV on a focused control's fill;
+ * and a text field's outline stands out at least 3:1 from the background and the surface.
  */
 class MutedTextContrastTest {
     @Test
@@ -37,9 +38,18 @@ class MutedTextContrastTest {
         }
     }
 
-    private fun assertReads(text: Color, fill: Color, what: String) {
+    @Test
+    fun textFieldOutlinesStandOutFromTheBackgroundAndSurfaceInEveryBuiltInTheme() {
+        for (mode in ThemeMode.entries.filter { it != ThemeMode.SYSTEM && it != ThemeMode.CUSTOM }) {
+            val colors = PlezyColorSet(assertNotNull(AppTheme.resolve(mode, null, unlocked = true, tv = false).palette, "$mode"))
+            assertReads(colors.fieldBorder, colors.background, "$mode: a field's outline on the background", 3.0)
+            assertReads(colors.fieldBorder, colors.surface, "$mode: a field's outline on the surface", 3.0)
+        }
+    }
+
+    private fun assertReads(text: Color, fill: Color, what: String, minimum: Double = 4.5) {
         val ratio = Palette.contrastRatio(text.compositeOver(fill).argb, fill.argb)
-        assertTrue(ratio >= 4.5, "$what: $ratio:1")
+        assertTrue(ratio >= minimum, "$what: $ratio:1")
     }
 
     private val Color.argb: Long get() = toArgb().toLong() and 0xFFFFFFFF

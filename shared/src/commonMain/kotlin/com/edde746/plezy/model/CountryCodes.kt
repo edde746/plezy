@@ -1,17 +1,27 @@
 package com.edde746.plezy.model
 
+import com.edde746.plezy.lang.localizedRegionName
+import com.edde746.plezy.strings.T
+
 /**
- * ISO 3166-1 alpha-2 country codes and their English short names ("United Kingdom", not the official long form): the
- * names metadata chips show. English only; callers fall back to the code itself.
+ * ISO 3166-1 alpha-2 country codes and their English short names ("United Kingdom", not the official long form), which
+ * resolve the names providers send to codes; metadata chips show the platform's name in the interface language.
  *
  * Catalog providers disagree on which side they send: Plex Discover sends names ("United States of America"), TMDB and
  * AniList send codes.
  */
 object CountryCodes {
-    /** The display name for [code], or the normalized code when it isn't a known alpha-2 value (`SU`). */
-    fun getDisplayName(code: String): String = getCountryName(code) ?: code.uppercase().trim()
+    /**
+     * The name for [code] in the interface language ("Royaume-Uni" in French), the English name where the platform has
+     * none, or the normalized code when it isn't a known alpha-2 value (`SU`).
+     */
+    fun getDisplayName(code: String): String {
+        val normalized = code.uppercase().trim()
+        val english = getCountryName(normalized) ?: return normalized
+        return localizedRegionName(normalized, T.locale) ?: english
+    }
 
-    /** The display name for [code], or null when it isn't a known alpha-2 value. */
+    /** The English name for [code], or null when it isn't a known alpha-2 value. */
     fun getCountryName(code: String): String? {
         val normalized = code.uppercase().trim()
         if (normalized.length != 2) return null

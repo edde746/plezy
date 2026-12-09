@@ -10,9 +10,13 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The user's mpv.conf for an engine: the names it may set, and that a line wins over every kind of app write. */
+/**
+ * The user's mpv.conf for an engine: mpv reads the text itself, and the app learns which names its default section
+ * sets, so a line there wins over every kind of app write.
+ */
 class MpvUserConfigTest {
     private val originalSink = Log.sink
     private val warnings = mutableListOf<String>()
@@ -27,15 +31,17 @@ class MpvUserConfigTest {
         Log.sink = originalSink
     }
 
+    /** The text mpv reads: the `include` an engine sets. */
+    private fun MpvUserConfig.mpvText(): String? = options.toMap()["include"]?.removePrefix("memory://")
+
     private val hdrConfig = "hdr-enabled=no\nhdr-tone-mapping=compositor\ntarget-trc=pq\ntarget-prim=bt.2020\n" +
         "target-peak=4000\ntone-mapping=bt.2390\nsub-scale=1.5\n"
 
     @Test
     fun theHdrSettingsAreNeverAppliedFromTheConfig() {
-        assertEquals(
-            listOf("target-trc" to "pq", "target-prim" to "bt.2020", "target-peak" to "4000", "tone-mapping" to "bt.2390", "sub-scale" to "1.5"),
-            MpvUserConfig.of(hdrConfig, linuxPlane = false).options,
-        )
+        val config = MpvUserConfig.of(hdrConfig, linuxPlane = false)
+        assertEquals("\n\ntarget-trc=pq\ntarget-prim=bt.2020\ntarget-peak=4000\ntone-mapping=bt.2390\nsub-scale=1.5\n", config.mpvText())
+        assertEquals(setOf("target-trc", "target-prim", "target-peak", "tone-mapping", "sub-scale"), config.keys)
         assertEquals(2, warnings.size, "$warnings")
         assertTrue(warnings.all { "HDR settings" in it }, "$warnings")
     }
@@ -53,14 +59,72 @@ class MpvUserConfigTest {
 
     @Test
     fun onTheLinuxPlaneTheVideoOutputAndHdrStayWithThePlane() {
-        assertEquals(listOf("sub-scale" to "1.5"), MpvUserConfig.of(hdrConfig + "vo=gpu-next\ngpu-api=vulkan\n", linuxPlane = true).options)
+        val config = MpvUserConfig.of(hdrConfig + "vo=gpu-next\n[HDR]\ngpu-api=vulkan\n", linuxPlane = true)
+        assertEquals("\n\n\n\n\n\nsub-scale=1.5\n\n[HDR]\n\n", config.mpvText())
         assertEquals(8, warnings.size, "$warnings")
     }
 
     /**
-     * An engine's writes in their order: its startup options, then the user's lines, then each later write through
-     * its helper ([MpvUserConfig.appWrites]): a file's values, its decoding, the HDR surface, `volume-max`. Each name
-     * a line sets ends with the line's value; the file's own title and start still change.
+     * A profile's options apply only while mpv applies the profile, and a `profile-cond` needs mpv's conditional
+     * profiles script, which the engines otherwise leave off: it comes on ahead of the config, and the whole text,
+     * sections and all, reaches mpv.
+     */
+    @Test
+    fun aProfileStaysAProfileAndItsConditionTurnsOnConditionalProfiles() {
+        val text = "deband=no\ndeband-iterations=4\n\n[Deband]\nprofile-cond=p[\"video-params/pixelformat\"] == \"yuv420p\"\n" +
+            "profile-restore=copy\ndeband=yes\n"
+        val config = MpvUserConfig.of(text, linuxPlane = false)
+        assertEquals(listOf("load-auto-profiles" to "yes", "include" to "memory://$text"), config.options)
+        assertEquals("no", config["deband"])
+        assertEquals(setOf("deband", "deband-iterations"), config.keys)
+        assertTrue(config.appWrites("profile-restore"))
+    }
+
+    @Test
+    fun aProfileWithoutAConditionLeavesConditionalProfilesOff() {
+        val text = "[anime]\nsub-scale=1.2\n[default]\nsub-pos=90\n"
+        val config = MpvUserConfig.of(text, linuxPlane = false)
+        assertEquals(listOf("include" to "memory://$text"), config.options)
+        assertEquals(setOf("sub-pos"), config.keys, "the default section again after [default]")
+    }
+
+    /** Flags, `--` names, inline comments and mpv's quoting, read as mpv's config parser reads them. */
+    @Test
+    fun flagsCommentsAndQuotesReadAsMpvReadsThem() {
+        val config = MpvUserConfig.of(
+            "interpolation\nno-sub-visibility\n--hwdec=auto\ndeband-iterations=4 # strong\nsub-font='A # B'  # quoted\n" +
+                "sub-color=\"#FFFF00\"\nscript-opts=%5%a=b#c\n  # indented comment\r\nvolume-max = 150\r\n",
+            linuxPlane = false,
+        )
+        assertEquals("yes", config["interpolation"])
+        assertEquals("no", config["sub-visibility"])
+        assertEquals("auto", config["hwdec"])
+        assertEquals("4", config["deband-iterations"])
+        assertEquals("A # B", config["sub-font"])
+        assertEquals("#FFFF00", config["sub-color"])
+        assertEquals("a=b#c", config["script-opts"])
+        assertEquals("150", config["volume-max"])
+    }
+
+    /** Every repeated list line reaches mpv, which appends each: `glsl-shader`, mpv's command-line form, among them. */
+    @Test
+    fun repeatedShaderLinesAllReachMpv() {
+        val text = "glsl-shader=\"C:\\mpv\\shaders\\nnedi3-nns32-win8x4.hook\"\nglsl-shader=~~/shaders/FSRCNNX.glsl\n"
+        assertEquals(text, MpvUserConfig.of(text, linuxPlane = false).mpvText())
+    }
+
+    @Test
+    fun aConfigOfCommentsAloneSetsNothing() {
+        val config = MpvUserConfig.of("# deband=yes\n\n   \n", linuxPlane = false)
+        assertEquals(emptyList(), config.options)
+        assertNull(config["deband"])
+        assertEquals(emptyList(), MpvUserConfig.of("", linuxPlane = false).options)
+    }
+
+    /**
+     * An engine's writes in their order: its startup options, then the config's default section as mpv applies it,
+     * then each later write through its helper ([MpvUserConfig.appWrites]): a file's values, its decoding, the HDR
+     * surface, `volume-max`. Each name the config sets ends with its value; the file's own title and start still change.
      */
     @Test
     fun theUsersLineWinsOverEveryKindOfAppWrite() {
@@ -73,7 +137,7 @@ class MpvUserConfigTest {
             if (config.appWrites(name)) mpv[name] = value
         }
         for ((name, value) in MpvStartup.properties(DeviceSettings.DEFAULT, desktop = true)) mpv[name] = value
-        for ((name, value) in config.options) mpv[name] = value
+        for (name in config.keys) mpv[name] = config[name]!!
         val request = LoadRequest(url = "http://srv/video.mkv", options = PlaybackOptions.of(DeviceSettings.DEFAULT, HardwareDecoder.LINUX), title = "Film", startSeconds = 30.0)
         for ((name, value) in MpvLoad.fileProperties(request)) appSet(name, value)
         for ((name, value) in MpvLoad.hdrSurfaceOptions("smpte2084", displayTakesHdr = true, hdrOutput = true)) appSet(name, value)
@@ -94,15 +158,9 @@ class MpvUserConfigTest {
     @Test
     fun aUserLinePinsTheDecoderOperatingRateAndFramedrop() {
         val pinned = MpvUserConfig.of("hwdec-mediacodec-operating-rate=120\nframedrop=no\n", linuxPlane = false)
-        val mpv = linkedMapOf<String, String>()
-        for ((name, value) in pinned.options) mpv[name] = value
-        fun appSet(name: String, value: String) {
-            if (pinned.appWrites(name)) mpv[name] = value
-        }
-        appSet("hwdec-mediacodec-operating-rate", DecoderOperatingRate.of(24.0, 2.0, null).toString())
-        appSet("framedrop", "decoder+vo")
-        assertEquals("120", mpv["hwdec-mediacodec-operating-rate"])
-        assertEquals("no", mpv["framedrop"])
+        assertFalse(pinned.appWrites("hwdec-mediacodec-operating-rate"))
+        assertFalse(pinned.appWrites("framedrop"))
+        assertEquals("120", pinned["hwdec-mediacodec-operating-rate"])
 
         val unset = MpvUserConfig.of("", linuxPlane = false)
         assertTrue(unset.appWrites("hwdec-mediacodec-operating-rate"))

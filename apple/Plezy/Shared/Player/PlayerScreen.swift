@@ -136,9 +136,11 @@ struct PlayerScreen: View {
             #endif
         }
         #if os(iOS)
-        // VoiceOver's escape (a two-finger scrub) backs out as Back does: a menu, the prompt, then the player.
+        // VoiceOver's escape (a two-finger scrub) backs out as Back does: a menu, the prompt, then the player. Its Magic
+        // Tap (a two-finger double tap) plays or pauses, wherever its cursor is.
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape) { store.dispatch(command: PlayerCommandBack.shared) }
+        .accessibilityAction(.magicTap) { store.dispatch(command: PlayerCommandTogglePause.shared) }
         #endif
         .background(.black)
         .environment(\.colorScheme, .dark)
@@ -418,12 +420,16 @@ private struct PlayerInputLayer: View {
             .accessibilityIdentifier("player.video")
             #else
             // A screen reader reaches the video as the button that shows or hides the controls, with the position as its
-            // value.
+            // value. While VoiceOver or Switch Control keeps the controls up that button would do nothing, so it is the
+            // video, by its title (as on Apple TV), no button.
             surface(width: proxy.size.width)
                 .accessibilityElement()
-                .accessibilityLabel(state.controlsVisible ? T.shared.videoControls.hidePlaybackControls : T.shared.videoControls.showPlaybackControls)
-                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(videoLabel)
                 .accessibilityAction { store.dispatch(command: PlayerCommandToggleControls.shared) }
+                // The action alone makes it a button: taken away while the controls are held.
+                .accessibilityAddTraits(state.assistiveTechnology ? [] : .isButton)
+                .accessibilityRemoveTraits(state.assistiveTechnology ? .isButton : [])
+                .accessibilityRespondsToUserInteraction(!state.assistiveTechnology)
                 .modifier(PositionValue(timeline: timeline))
                 .accessibilityIdentifier("player.video")
             #endif
@@ -432,6 +438,12 @@ private struct PlayerInputLayer: View {
     }
 
     #if !os(tvOS)
+    /// The video's name: its title while an assistive technology keeps the controls up, else what activating it does.
+    private var videoLabel: String {
+        if state.assistiveTechnology { return state.title }
+        return state.controlsVisible ? T.shared.videoControls.hidePlaybackControls : T.shared.videoControls.showPlaybackControls
+    }
+
     /// The video's own input, as wide as [width].
     @ViewBuilder
     private func surface(width: CGFloat) -> some View {

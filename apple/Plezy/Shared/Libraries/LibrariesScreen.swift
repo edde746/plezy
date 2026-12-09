@@ -49,8 +49,10 @@ struct LibraryViewMenu: View {
 /// first the Mac's Shuffle and ⋯ show their icons alone, then the sort its symbol, then the view, then Filters and the
 /// type (`HeaderRank`), and only then is the name cut short; at its trailing end Shuffle and the ⋯ menu's Manage
 /// libraries and Refresh (tvOS: a button each), on a phone Shuffle the ⋯ menu's first entry instead where the row would
-/// leave the library's name fewer than its first twelve characters (`shuffleInMenu`).
-/// Under it the selected tab,
+/// leave the library's name fewer than its first twelve characters (`shuffleInMenu`). The row's controls show
+/// together once the library is in and, where it has Browse (whose store loads with the library, whichever tab shows),
+/// Browse's options are in (`optionsShown`): none comes in later to push the others along. Once the row has shown, the
+/// library picker stays while another library's options load. Under it the selected tab,
 /// each tab once shown kept mounted (its scroll and focus survive a visit to another), which iPhone and iPad swipe
 /// between. A controller's shoulder buttons step the tabs, focus on the view menu, whose tab then takes no first focus
 /// (`tabBarHoldsFocus`).
@@ -66,8 +68,10 @@ struct LibrariesScreen: View {
     /// The tabs shown since the library was picked, kept mounted.
     @State private var mounted: Set<LibraryTab> = []
     @State private var filtering = false
-    /// Browse's state while Browse shows, for its filters in the header row.
-    @State private var browseState: StoreObserver<BrowseUiState>?
+    /// The selected library's Browse, observed on every tab for the header row.
+    @State private var browseObservation: BrowseObservation?
+    /// The row has shown whole once: the library picker stays while another library's options load.
+    @State private var rowShownOnce = false
     #if os(iOS)
     /// The page the tabs' pager rests on (iPhone, iPad), following the selected tab and selecting the one swiped to.
     @State private var page: LibraryTab?
@@ -124,6 +128,13 @@ struct LibrariesScreen: View {
             #endif
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // While a play queue loads: its title, a spinner and Cancel.
+        .progressSheet(
+            state.launching, isPresented: state.launching != nil, id: "launching.dialog",
+            cancel: SheetAction(title: T.shared.common.cancel, id: "launching.cancel", action: model.store.cancelLaunch)
+        ) {
+            ProgressView().largeSpinner()
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("libraries.screen")
         // Only while Libraries is the top screen, not under one pushed over it (the Mac's Manage libraries).
@@ -151,19 +162,60 @@ struct LibrariesScreen: View {
             #endif
         }
         .onChange(of: state.tab) { _, tab in mounted.insert(tab) }
-        .task(id: state.load == .content && state.tab == .browse ? state.selected?.globalKey : nil) {
-            guard state.load == .content, state.tab == .browse, let browse = model.store.browse() else {
-                browseState = nil
+        .onChange(of: optionsShown(state), initial: true) { _, shown in
+            if shown { rowShownOnce = true }
+        }
+        // Browse's store, made as the library shows, whichever tab: the row waits on its options.
+        .task(id: state.load == .content ? model.store.browse().map(ObjectIdentifier.init) : nil) {
+            guard state.load == .content, let browse = model.store.browse() else {
+                browseObservation = nil
                 return
             }
             let observer = StoreObserver(browse.state)
-            browseState = observer
+            browseObservation = BrowseObservation(store: browse, observer: observer, optionsLoaded: browse.state.value.optionsLoaded)
+            if browseObservation?.optionsLoaded != true {
+                // Once in, the options stay in for the store (a reload keeps them until its own come).
+                for await value in browse.state where value.optionsLoaded { break }
+                if Task.isCancelled { return }
+                browseObservation?.optionsLoaded = true
+            }
             await observer.observe()
         }
     }
 
-    /// The view menu's options: the library's tabs while one shows. The menu comes with the library's
-    /// name and content, the row filling at once, so it holds no place while they load.
+    /// The library's Browse as observed: nil while the observation isn't of the store the library has now.
+    private func observedBrowse(_ state: LibrariesUiState) -> BrowseObservation? {
+        guard state.load == .content, let observation = browseObservation, observation.store === model.store.browse() else { return nil }
+        return observation
+    }
+
+    #if !os(tvOS)
+    /// The Browse the row lays out on Browse: the one observed, which is the previous library's for the moment another
+    /// library's observation takes to start (unseen meanwhile, `optionsShown`), so the row keeps its width through the
+    /// switch and its form (`LineForms`) doesn't step back and forth.
+    private func laidOutBrowse(_ state: LibrariesUiState) -> BrowseObservation? {
+        state.load == .content && state.tab == .browse ? browseObservation : nil
+    }
+    #endif
+
+    /// The row's controls show: the library is in and, where it has Browse, Browse's options are in (the grouping, the
+    /// sorts, Filters), so they show all at once.
+    private func optionsShown(_ state: LibrariesUiState) -> Bool {
+        state.load == .content && (!state.tabs.contains(.browse) || observedBrowse(state)?.optionsLoaded == true)
+    }
+
+    /// The row shows: always but while the screen first shows a library and its controls aren't in yet (before a
+    /// library is in, the ⋯ menu alone). Once shown it stays while another library loads, its picker and ⋯ menu then.
+    private func rowShown(_ state: LibrariesUiState) -> Bool {
+        state.load != .content || state.selected == nil || rowShownOnce || optionsShown(state)
+    }
+
+    /// The library picker (the Mac: the library's name) shows: with the row.
+    private func pickerShown(_ state: LibrariesUiState) -> Bool {
+        state.load == .content && state.selected != nil && rowShown(state)
+    }
+
+    /// The view menu's options: the library's tabs while one shows.
     private func views(_ state: LibrariesUiState) -> LibraryViews {
         let tabs = state.load == .content && state.selected != nil ? state.tabs : []
         return LibraryViews(labels: tabs.map(\.label), selected: tabs.firstIndex(of: state.tab) ?? 0) { index in
@@ -171,33 +223,44 @@ struct LibrariesScreen: View {
         }
     }
 
+    /// Apple TV's row holds its controls once they show. iPhone's, iPad's and the Mac's lay them out from the start,
+    /// unseen until they show (`shownInRow`): their one-line row picks its form (`LineForms`) and a phone what goes into
+    /// the ⋯ menu (`placeOverflow`) by measuring them, which a control coming or going would set back.
     @ViewBuilder
     private func filters(_ state: LibrariesUiState) -> some View {
         #if os(tvOS)
-        if let selected = state.selected, state.load == .content {
+        if pickerShown(state), let selected = state.selected {
             libraryMenu(state, selected: selected)
         }
-        LibraryViewMenu(views: views(state))
-            .focused($viewMenuFocused)
-        if state.load == .content, state.tab == .browse, let browse = model.store.browse(), let browseState {
-            BrowseFilters(browse: browse, observer: browseState, filtering: $filtering)
+        if optionsShown(state) {
+            LibraryViewMenu(views: views(state))
+                .focused($viewMenuFocused)
+        }
+        if state.tab == .browse, let browse = observedBrowse(state), browse.optionsLoaded {
+            BrowseFilters(browse: browse.store, observer: browse.observer, filtering: $filtering)
         }
         #else
         let moved = overflowed(state)
+        let shown = optionsShown(state)
         Group {
             if let selected = state.selected, state.load == .content {
-                #if os(macOS)
-                libraryTitle(selected)
-                #else
-                libraryMenu(state, selected: selected)
-                #endif
+                Group {
+                    #if os(macOS)
+                    libraryTitle(selected)
+                    #else
+                    libraryMenu(state, selected: selected)
+                    #endif
+                }
+                .shownInRow(pickerShown(state))
             }
             if !moved.contains(.view) {
                 LibraryViewMenu(views: views(state))
                     .focused($viewMenuFocused)
+                    .shownInRow(shown)
             }
-            if state.load == .content, state.tab == .browse, let browse = model.store.browse(), let browseState {
-                BrowseFilters(browse: browse, observer: browseState, filtering: $filtering, moved: moved)
+            if let browse = laidOutBrowse(state) {
+                BrowseFilters(browse: browse.store, observer: browse.observer, filtering: $filtering, moved: moved)
+                    .shownInRow(shown)
             }
         }
         // With a filter in the ⋯ menu every other one shows its symbol: else the row could show a label again in the
@@ -272,7 +335,7 @@ struct LibrariesScreen: View {
 
     /// What a phone's row gives up to the ⋯ menu, in order, of what it shows: Shuffle, Sort & Filter, the view.
     private func overflowOrder(_ state: LibrariesUiState) -> [HeaderOverflow] {
-        let browse = state.load == .content && state.tab == .browse ? browseState?.state : nil
+        let browse = laidOutBrowse(state)?.observer.state
         var order: [HeaderOverflow] = []
         if state.canShuffle { order.append(.shuffle) }
         if browse?.hasOptions == true { order.append(.options) }
@@ -309,6 +372,7 @@ struct LibrariesScreen: View {
             .headerActionRank(HeaderRank.shuffle)
             .accessibilityLabel(T.shared.libraries.shuffleLibrary)
             .accessibilityIdentifier("libraries.shuffle")
+            .shownInRow(optionsShown(state))
         }
         Menu {
             ForEach(moved, id: \.self) { item in
@@ -327,13 +391,15 @@ struct LibrariesScreen: View {
         .menuIndicator(.hidden)
         .accessibilityLabel(T.shared.common.options)
         .accessibilityIdentifier("libraries.more")
+        // With the row's other controls as the screen first shows a library, made anew then (`shownInRow`): iOS 27.0
+        // kept the whole row's frame as the accessibility frame of a ⋯ made while they were unseen.
+        .shownInRow(rowShown(state))
     }
 
     /// The ⋯ menu's entry for `item`, under the row control's identifier and read as it.
     @ViewBuilder
     private func overflowEntry(_ item: HeaderOverflow, _ state: LibrariesUiState) -> some View {
-        let browse = model.store.browse()
-        let choices = browse.flatMap { browse in browseState.map { BrowseChoices(browse: browse, state: $0.state) } }
+        let choices = state.tab == .browse ? observedBrowse(state).map { BrowseChoices(browse: $0.store, state: $0.observer.state) } : nil
         switch item {
         case .shuffle:
             Button { model.store.shuffle() } label: { Label(T.shared.libraries.shuffleLibrary, systemImage: "shuffle") }
@@ -366,7 +432,7 @@ struct LibrariesScreen: View {
     /// Apple TV's actions, a button each.
     @ViewBuilder
     private func tvActions(_ state: LibrariesUiState) -> some View {
-        if state.canShuffle {
+        if state.canShuffle && optionsShown(state) {
             IconButton(systemImage: "shuffle", label: T.shared.libraries.shuffleLibrary, id: "libraries.shuffle") { model.store.shuffle() }
         }
         if !state.libraries.isEmpty {
@@ -582,6 +648,43 @@ extension MediaKind {
     }
 }
 
+private extension View {
+    /// Laid out in the header row but unseen and out of reach until `shown` (`LibrariesScreen.filters`), made anew as
+    /// it shows.
+    func shownInRow(_ shown: Bool) -> some View {
+        modifier(ShownInRow(shown: shown))
+    }
+}
+
+private struct ShownInRow: ViewModifier {
+    let shown: Bool
+
+    // `hidden()`, not `opacity(0)`: iOS 27.0 drew the row's menus (their capsules in the row's glass group and their
+    // labels) whatever the opacity, so the row showed them before it showed whole. Hidden from accessibility only while
+    // unseen: an explicit `accessibilityHidden(false)` once shown also showed the copy in the one-line row's unseen wider
+    // form (`LineForms`), each control reported twice.
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if shown {
+            content
+        } else {
+            content
+                .hidden()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+/// The selected library's Browse as the header row observes it: its store, its state for the row's filters, and
+/// whether its options are in (`BrowseUiState.optionsLoaded`, which stays so for the store), read on its own so the
+/// screen isn't made again as the grid's pages arrive.
+private struct BrowseObservation {
+    let store: LibraryBrowseStore
+    let observer: StoreObserver<BrowseUiState>
+    var optionsLoaded: Bool
+}
+
 /// Browse's filters in the header row, read from Browse's state here rather than by the screen: the grid's pages arriving
 /// change that state, and the row, whose layout is the screen's costliest, is made again only where what the filters
 /// show changed (`BrowseFilterControls`, compared by its `==`). Not `.equatable()`: that makes the controls one view,
@@ -674,8 +777,8 @@ extension BrowseFilterControls: @preconcurrency Equatable {
     static func == (lhs: BrowseFilterControls, rhs: BrowseFilterControls) -> Bool {
         let a = lhs.state, b = rhs.state
         return lhs.browse === rhs.browse && lhs.moved == rhs.moved && a.grouping == b.grouping && a.groupings == b.groupings
-            && a.filters == b.filters && a.selectedFilters == b.selectedFilters && a.sorts == b.sorts && a.sort == b.sort
-            && a.sortDescending == b.sortDescending
+            && a.filters == b.filters && a.filtersPending == b.filtersPending && a.filtersFailed == b.filtersFailed && a.selectedFilters == b.selectedFilters
+            && a.sorts == b.sorts && a.sort == b.sort && a.sortDescending == b.sortDescending
     }
 }
 

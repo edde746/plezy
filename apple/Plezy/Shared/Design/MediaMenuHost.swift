@@ -3,6 +3,9 @@ import PlezyKit
 #if os(macOS)
 import AppKit
 #endif
+#if os(tvOS)
+import Combine
+#endif
 
 /// Items' and playlists' menus (`MediaMenu`, `AppSession.mediaActions.menu`) mirrored for SwiftUI: the open menu, its
 /// action's question or sheet, and the action's message.
@@ -107,12 +110,7 @@ private struct MediaMenuTrigger: ViewModifier {
     let systemMenu: Bool
 
     #if os(macOS)
-    /// The item's frame in its window, kept out of the view's state: it changes on every frame of a scroll.
-    private final class Frame {
-        var rect: CGRect?
-    }
-
-    @State private var frame = Frame()
+    @State private var frame = ItemFrame()
     #endif
 
     func body(content: Content) -> some View {
@@ -120,14 +118,13 @@ private struct MediaMenuTrigger: ViewModifier {
         // VoiceOver's action and a controller's X open the menu under the item, where focus is; a right click at the
         // pointer.
         let anchored: (() -> Void)? = open.map { open in { [frame, anchor] in MenuAnchor.frame = anchor?() ?? frame.rect; open() } }
-        let trigger = content.modifier(SecondaryClick(open: open, item: item))
+        content.modifier(SecondaryClick(open: open, item: item, frame: frame))
             .itemMenuOpener(opener ? anchored : nil)
             .showMenuAction(anchored)
-        if anchor == nil {
-            trigger.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [frame] in frame.rect = $0 }
-        } else {
-            trigger
-        }
+            .onGeometryChange(for: ItemFrameReading.self) { ItemFrameReading($0) } action: { [frame] in
+                frame.rect = $0.rect
+                frame.shown = $0.shown
+            }
         #elseif os(tvOS)
         content.modifier(SystemItemMenu(open: open, item: item, kind: .contextMenu))
         #else
@@ -299,17 +296,31 @@ private struct MediaMenuHost: ViewModifier {
     let model: MediaMenuModel
     let presenting: Bool
 
-    /// The busy sheet is up or still going. A presentation started while a sheet is being dismissed never shows (iOS
-    /// drops it: Delete's question, asked as the server's answer on the permission closed the busy sheet, never came),
-    /// so what follows the busy prompt waits until the sheet has gone.
+    /// The progress sheet is up or still going. A presentation started while a sheet is being dismissed never shows
+    /// (iOS drops it: Delete's question, asked as the server's answer on the permission closed the progress sheet, once
+    /// never came), so what follows it waits until the sheet has gone.
     @State private var busySheet = false
+    #if os(tvOS)
+    /// A system menu holds focus (`FocusRestore.inSystemMenu`): the context menu an entry was picked from, closing.
+    @State private var systemMenuFocused = false
+    #endif
 
     func body(content: Content) -> some View {
         let menu = model.menu
         let current = presenting ? model.prompt.map { onEnum(of: $0) } : nil
         let busy: MenuPromptBusy? = if case .busy(let busy) = current { busy } else { nil }
-        let presenting = self.presenting && (busy != nil || !busySheet)
-        let prompt = presenting ? current : nil
+        #if os(tvOS)
+        // Work picked from a context menu waits for the menu to have gone before its progress sheet comes up: work done
+        // by then (a version list fetched as the menu closes) shows its question at once, not a progress sheet that
+        // comes up only to go again, the question waiting for it to go.
+        let held = systemMenuFocused
+        #else
+        let held = false
+        #endif
+        let pending = Self.waits(self.presenting ? model.prompt : nil)
+        let waiting = pending && !held
+        let presenting = self.presenting && !(pending && held) && (waiting || !busySheet)
+        let prompt = presenting && !waiting ? current : nil
         #if os(tvOS)
         let options: MenuPromptOptions? = if case .options(let options) = prompt { options } else { nil }
         #else
@@ -368,17 +379,36 @@ private struct MediaMenuHost: ViewModifier {
             #endif
             .progressSheet(
                 busy?.title,
-                isPresented: busy != nil,
+                isPresented: waiting,
                 id: "menu.busy",
-                cancel: busy?.cancellable == true
-                    ? SheetAction(title: T.shared.common.cancel, id: "menu.busy.cancel", action: menu.closePrompt)
-                    : nil,
+                cancel: waiting ? SheetAction(title: T.shared.common.cancel, id: "menu.busy.cancel", action: { [model] in
+                    // SwiftUI may report the sheet's closing late, after the loaded prompt took the waiting one's
+                    // place: that prompt isn't the sheet's to cancel.
+                    if Self.waits(model.prompt) { model.menu.closePrompt() }
+                }) : nil,
                 onDismiss: { busySheet = false }
             ) {
-                // Set as the sheet shows, not as the busy prompt comes: a presentation that never showed holds nothing.
+                // Set as the sheet shows, not as it is asked for: a presentation that never showed holds nothing.
                 ProgressView().largeSpinner().onAppear { busySheet = true }
             }
             .task { await model.observe() }
+            #if os(tvOS)
+            .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.didUpdateNotification)) { notification in
+                let context = notification.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext
+                let inMenu = FocusRestore.inSystemMenu(context?.nextFocusedItem)
+                if inMenu != systemMenuFocused { systemMenuFocused = inMenu }
+            }
+            #endif
+    }
+
+    /// `prompt` waits in the progress sheet: a play queue loading, or options still being fetched, which the system's
+    /// dialog shows only whole.
+    private static func waits(_ prompt: MenuPrompt?) -> Bool {
+        switch prompt.map({ onEnum(of: $0) }) {
+        case .busy: true
+        case .options(let options): options.loading
+        default: false
+        }
     }
 
     private func optionEntries(_ options: MenuPromptOptions?, menu: MediaMenu) -> [ItemMenuEntry] {
@@ -396,11 +426,14 @@ private struct MediaMenuHost: ViewModifier {
         }
     }
 
+    /// The prompt as the system's question, up at once: while the server's checks run its confirm waits, disabled,
+    /// and Cancel cancels the action; the checked question replaces it in the same alert.
     private var confirmation: Confirmation? {
         guard let prompt = model.prompt as? MenuPromptConfirm else { return nil }
         return Confirmation(
             title: prompt.title, message: prompt.message, confirmLabel: prompt.confirmLabel, cancelLabel: T.shared.common.cancel,
-            destructive: prompt.destructive, confirmId: "menu.confirm.ok", cancelId: "menu.confirm.cancel", warning: prompt.warning
+            destructive: prompt.destructive, confirmId: "menu.confirm.ok", cancelId: "menu.confirm.cancel", warning: prompt.warning,
+            confirmEnabled: !prompt.loading
         )
     }
 
@@ -408,7 +441,7 @@ private struct MediaMenuHost: ViewModifier {
     /// The prompt as a watchlist source choice (every option a catalog source's, with its logo); the option's filled
     /// bookmark marks a source the item is on. Apple TV asks it as other options are.
     private var sourceChoice: [WatchlistSourceOption]? {
-        guard let prompt = model.prompt as? MenuPromptOptions else { return nil }
+        guard let prompt = model.prompt as? MenuPromptOptions, !prompt.loading else { return nil }
         var choice: [WatchlistSourceOption] = []
         for option in prompt.options {
             guard let logo = option.logo else { return nil }
@@ -504,15 +537,22 @@ private struct PickerSheet: View {
     }
 }
 
-/// A file's info: a page titled "File Info" over `FileInfoContent` (every version, file and stream of the item); Close
-/// closes it.
+/// A file's info: a page titled "File Info" over `FileInfoContent` (every version, file and stream of the item), a
+/// spinner in its place while it loads; Close closes it.
 private struct FileInfoSheet: View {
     let prompt: MenuPromptFileInfo
     let menu: MediaMenu
 
     var body: some View {
         SheetPage(id: "menu.fileInfo", title: InterfaceLocale.shared.menuTitle(text: T.shared.fileInfo.title), close: SheetAction(title: T.shared.common.close, id: "menu.fileInfo.close", action: menu.closePrompt)) {
-            FileInfoContent(info: prompt.info, title: prompt.title, probe: "menu.fileInfo")
+            if let info = prompt.info {
+                FileInfoContent(info: info, title: prompt.title, probe: "menu.fileInfo")
+            } else {
+                ProgressView()
+                    .largeSpinner()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityIdentifier("menu.fileInfo.loading")
+            }
         }
     }
 }
@@ -548,39 +588,68 @@ private struct LinkSheet: View {
 }
 
 #if os(macOS)
+/// An item's frame in its window (SwiftUI's global space) and the part of it its scroll view shows, kept out of the
+/// view's state: they change on every frame of a scroll.
+@MainActor
+private final class ItemFrame {
+    var rect: CGRect?
+    /// The part of `rect` inside its nearest scroll view's visible bounds: what a click can land on.
+    var shown: CGRect?
+}
+
+/// An item's frame and its shown part as one geometry reading (`ItemFrame`).
+private struct ItemFrameReading: Equatable {
+    let rect: CGRect
+    let shown: CGRect
+
+    nonisolated init(_ proxy: GeometryProxy) {
+        let frame = proxy.frame(in: .global)
+        rect = frame
+        shown = proxy.bounds(of: .scrollView).map { frame.intersection($0.offsetBy(dx: frame.minX, dy: frame.minY)) } ?? frame
+    }
+}
+
 /// A right click or a Control-click on the view runs `open`; every other press goes through to it. What it opens comes
 /// from a store a moment later (`MediaMenu` resolves the entries after the press), and a `.contextMenu` needs its
-/// entries at the click, so the press is caught (`PointerItem`) and the menu shows at the pointer. The view tells only
-/// that the pointer is over it: a view of its own over every card had AppKit place and hit-test it on every frame of
-/// a scroll. The pointer coming over it warms what its menu should know (`MediaMenu.warm`: the watchlist's
+/// entries at the click, so the press is caught (`PointerItem`) and the menu shows at the pointer. The press finds the
+/// item by where it lands (the item's shown frame), not by the pointer's hover, which needn't have come (a window that
+/// had no mouse move over it yet); only items that can take it count: on the screen shown (`screenOnTop`, a covered
+/// page keeps its frames) and enabled (not under the player, not a row's hidden sizer). A view of its own over every
+/// card had AppKit place and hit-test it on every frame of a scroll. The pointer coming over it warms what its menu should know (`MediaMenu.warm`: the watchlist's
 /// membership), as focus does elsewhere: nothing runs while the system's menu shows, so the open menu can't learn it.
 private struct SecondaryClick: ViewModifier {
     let open: (() -> Void)?
     let item: AnyHashable
+    let frame: ItemFrame
 
     @Environment(\.mediaMenu) private var model
+    @Environment(\.screenOnTop) private var onTop
+    @Environment(\.isEnabled) private var enabled
 
     func body(content: Content) -> some View {
         if let open {
+            let live = onTop && enabled
             content
                 .onHover { inside in
-                    PointerItem.shared.hover(inside, item: item, open: open)
                     if inside { model?.menu.warm(request: open) }
                 }
-                .onDisappear { PointerItem.shared.hover(false, item: item, open: open) }
+                .onAppear { PointerItem.shared.set(frame, open: live ? open : nil) }
+                .onChange(of: live) { PointerItem.shared.set(frame, open: live ? open : nil) }
+                .onChange(of: item) { PointerItem.shared.set(frame, open: live ? open : nil) }
+                .onDisappear { PointerItem.shared.set(frame, open: nil) }
         } else {
             content
         }
     }
 }
 
-/// The item under the pointer (`SecondaryClick`) and the app's one monitor of presses: a right click or a Control-click
-/// while an item is under the pointer runs its `open` and goes no further, so the item's own click doesn't run.
+/// The items on screen (`SecondaryClick`) and the app's one monitor of presses: a right click or a Control-click on an
+/// item runs its `open` and goes no further, so the item's own click doesn't run.
 @MainActor
 private final class PointerItem {
     static let shared = PointerItem()
 
-    private var hovered: (item: AnyHashable, open: () -> Void)?
+    private var items: [ObjectIdentifier: (frame: ItemFrame, open: () -> Void)] = [:]
     private var monitor: Any?
 
     private init() {
@@ -591,25 +660,25 @@ private final class PointerItem {
         }
     }
 
-    /// The pointer came over `item` (`inside`) or left it; leaving an item it isn't over changes nothing.
-    func hover(_ inside: Bool, item: AnyHashable, open: @escaping () -> Void) {
-        if inside {
-            hovered = (item, open)
-        } else if hovered?.item == item {
-            hovered = nil
-        }
+    /// The item whose frame is `frame` takes a press, its menu opened by `open`; no `open`, it takes none.
+    func set(_ frame: ItemFrame, open: (() -> Void)?) {
+        items[ObjectIdentifier(frame)] = open.map { (frame, $0) }
     }
 
-    /// Opens the hovered item's menu for a secondary press, which it then takes. A press in a sheet, or in a window a
-    /// sheet covers, isn't the item's.
+    /// Opens the menu of the item a secondary press lands on, which it then takes. A press in a sheet, or in a window
+    /// a sheet covers, isn't the item's.
     private func press(_ event: NSEvent) -> Bool {
-        guard let hovered, let window = event.window, !window.isSheet, window.attachedSheet == nil else { return false }
         let secondary = event.type == .rightMouseDown || event.modifierFlags.contains(.control)
-        if secondary {
-            MenuAnchor.frame = nil
-            hovered.open()
+        guard secondary, let window = event.window, !window.isSheet, window.attachedSheet == nil, let view = window.contentView else {
+            return false
         }
-        return secondary
+        // SwiftUI's global space is the window's content view, from its top.
+        let local = view.convert(event.locationInWindow, from: nil)
+        let point = CGPoint(x: local.x, y: view.isFlipped ? local.y : view.bounds.height - local.y)
+        guard let item = items.values.first(where: { $0.frame.shown?.contains(point) == true }) else { return false }
+        MenuAnchor.frame = nil
+        item.open()
+        return true
     }
 }
 #endif

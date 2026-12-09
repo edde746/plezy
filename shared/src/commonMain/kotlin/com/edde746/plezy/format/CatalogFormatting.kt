@@ -1,5 +1,6 @@
 package com.edde746.plezy.format
 
+import com.edde746.plezy.presentation.player.localizedDecimal
 import kotlin.math.abs
 import kotlin.time.Instant
 
@@ -11,6 +12,15 @@ import kotlin.time.Instant
  * `4.5M`.
  */
 expect fun formatCompactNumber(value: Long, locale: String): String
+
+/** [value] with the locale's digit grouping: `12,345`, `12.345`, `12 345`. */
+fun formatCount(value: Int, locale: String): String = localizedDecimal(value.toDouble(), 0, 0, locale)
+
+/**
+ * The count a compact number's plural form agrees with: [value] as [formatCompactNumber] rounds it, so "12.3K" picks
+ * the form of 12,300.
+ */
+fun compactPluralCount(value: Long): Int = roundToSignificantDigits(value, 3).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
 /** [fraction] (0–1) as a whole percent: `0.25` → `25%`. */
 expect fun formatPercent(fraction: Double, locale: String): String

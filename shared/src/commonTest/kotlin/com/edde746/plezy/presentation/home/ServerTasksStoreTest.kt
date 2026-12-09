@@ -4,6 +4,7 @@ import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.plex.PlexActivity
 import com.edde746.plezy.servers.NamedServer
+import com.edde746.plezy.strings.T
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -25,6 +26,8 @@ private class FakeTaskServers : ServerTaskServers {
     var maxInFlight = 0
     var fail = false
     val cancelled = mutableListOf<String>()
+    var cancelAttempts = 0
+    var refuse = false
 
     override suspend fun activities(serverId: ServerId): List<PlexActivity> {
         fetches++
@@ -40,7 +43,9 @@ private class FakeTaskServers : ServerTaskServers {
     }
 
     override suspend fun cancel(serverId: ServerId, uuid: String) {
+        cancelAttempts++
         delay(100)
+        check(!refuse) { "server refused" }
         cancelled += uuid
         tasks[serverId]?.removeAll { it.uuid == uuid }
     }
@@ -102,7 +107,7 @@ class ServerTasksStoreTest {
     }
 
     @Test
-    fun `cancelling a task cancels it on its server then loads the panel again`() = runTest {
+    fun `cancelling a task cancels it on its server then loads the panel again keeping the tasks meanwhile`() = runTest {
         val servers = FakeTaskServers()
         servers.tasks[ServerId("alpha")] = mutableListOf(task("a"), task("b", cancellable = false))
         val store = store(servers)
@@ -112,7 +117,8 @@ class ServerTasksStoreTest {
         store.cancel("alpha", "a")
         advanceTimeBy(101)
         assertEquals(listOf("a"), servers.cancelled)
-        assertEquals(ServerTasksLoad.LOADING, store.state.value.load)
+        assertEquals(ServerTasksLoad.CONTENT, store.state.value.load)
+        assertEquals(listOf("a", "b"), store.state.value.groups.single().tasks.map { it.uuid })
         assertEquals(2, servers.fetches)
         advanceTimeBy(latency)
         assertEquals(listOf("b"), store.state.value.groups.single().tasks.map { it.uuid })
@@ -121,6 +127,28 @@ class ServerTasksStoreTest {
         advanceTimeBy(poll + latency)
         assertEquals(3, servers.fetches)
         assertEquals(1, servers.maxInFlight)
+    }
+
+    @Test
+    fun `a task shows as cancelling at once and a refused cancel says so and shows the task as before`() = runTest {
+        val servers = FakeTaskServers()
+        servers.tasks[ServerId("alpha")] = mutableListOf(task("a"))
+        val store = store(servers)
+        store.toggle()
+        advanceTimeBy(latency + 1)
+
+        servers.refuse = true
+        store.cancel("alpha", "a")
+        assertEquals(setOf("a"), store.state.value.cancelling)
+        store.cancel("alpha", "a")
+        advanceTimeBy(101)
+        assertEquals(1, servers.cancelAttempts, "a second press while cancelling does nothing")
+        assertEquals(emptySet(), store.state.value.cancelling)
+        assertEquals(T.serverTasks.cancelFailed, store.state.value.message)
+        assertEquals(listOf("a"), store.state.value.groups.single().tasks.map { it.uuid })
+
+        store.messageShown()
+        assertEquals(null, store.state.value.message)
     }
 
     @Test

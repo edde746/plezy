@@ -3,10 +3,12 @@ package com.edde746.plezy.playback.report
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.PlaybackSessionTerminatedException
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.CreditsMarker
 import com.edde746.plezy.model.MediaAudioTrack
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.model.MediaSubtitleTrack
+import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.playback.tracks.NativeAudioTrack
 import com.edde746.plezy.playback.tracks.NativeSubtitleTrack
 import com.edde746.plezy.playback.tracks.NativeTracks
@@ -68,7 +70,7 @@ class PlaybackProgressTrackerTest {
         notifier = notifier,
         isOffline = isOffline,
         offlineQueue = offlineQueue,
-        queueOnOnlineFailure = queueOnOnlineFailure,
+        queueOnOnlineFailure = { queueOnOnlineFailure },
         playSessionId = playSessionId,
         mediaInfo = mediaInfo,
         rememberTrackSelections = rememberTrackSelections,
@@ -646,12 +648,35 @@ class PlaybackProgressTrackerTest {
 
     @Test
     fun respectsACustomServerThreshold() = runTest {
-        val backend = ReportingBackend().apply { watchedThreshold = 0.8 }
+        val backend = ReportingBackend().apply { rule = WatchedRule.Plex(thresholdPercent = 80) }
         val tracker = tracker(backend, player(81))
 
         tracker.sendProgress(PlaybackReportState.STOPPED)
 
         assertEquals(listOf("42"), backend.watched)
+    }
+
+    @Test
+    fun aPlexItemStoppedPastItsFirstCreditsBeforeTheThresholdIsWatched() = runTest {
+        // The server's default: the earlier of the threshold and the first credits marker.
+        val backend = ReportingBackend().apply { rule = WatchedRule.Plex(credits = listOf(CreditsMarker(startMs = 85_000, isFinal = true))) }
+        val tracker = tracker(backend, player(86))
+
+        tracker.sendProgress(PlaybackReportState.STOPPED)
+
+        assertEquals(listOf("42"), backend.watched)
+    }
+
+    @Test
+    fun aShortMediaBrowserItemStoppedHalfwayIsWatchedLocallyAsOnItsServer() = runTest {
+        val backend = stopMarksWatchedBackend().apply { rule = WatchedRule.MediaBrowser.JELLYFIN }
+        val tracker = tracker(backend, player(50, durationS = 120))
+        val recorder = NotifierRecorder(this, notifier)
+
+        tracker.sendProgress(PlaybackReportState.STOPPED)
+        runCurrent()
+
+        assertEquals(1, recorder.events.count { it.itemId == "42" && it.changeType == WatchStateChangeType.WATCHED })
     }
 
     @Test

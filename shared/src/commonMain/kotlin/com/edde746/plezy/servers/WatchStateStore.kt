@@ -59,7 +59,9 @@ class WatchStateStore(notifier: WatchStateNotifier, scope: CoroutineScope, priva
 
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) { notifier.events.collect(::onEvent) }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { notifier.pending.collect(::onEvent) }
         scope.launch(start = CoroutineStart.UNDISPATCHED) { notifier.promotions.collect { onPromotion(it.patchId) } }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { notifier.reverts.collect(::onRevert) }
     }
 
     fun patchForItem(item: MediaItem): WatchStateSnapshot? = state.value.patchForItem(item)
@@ -176,6 +178,14 @@ class WatchStateStore(notifier: WatchStateNotifier, scope: CoroutineScope, priva
             } else {
                 s.copy(hydrated = s.hydrated - hydratedKey)
             }
+        }
+    }
+
+    /** The session entry behind [patchId] goes; matched by identity, so a newer mark on the same item stays. */
+    private fun onRevert(patchId: WatchPatchId) {
+        state.update { s ->
+            val key = s.patches.keyOf(patchId) ?: return@update s
+            s.copy(patches = s.patches - key, sequence = s.sequence + 1)
         }
     }
 

@@ -648,30 +648,39 @@ class CatalogDetailStoreTest {
     // Watchlist
 
     @Test
-    fun pendingWatchlistActionStaysOfferedAndItsPressRetriesTheSnapshot() = runTest {
+    fun aPressWhileTheMembershipLoadsIsAppliedOnceItHas() = runTest {
         val source = FakeCatalogSource(watchlistLoading = true)
         val harness = DetailHarness(this, source)
         runCurrent()
         assertEquals(CatalogWatchlistAction(null, T.explore.addToWatchlist), harness.state.watchlist)
-        val loadsAtOpen = source.ensureCalls
 
         harness.store.toggleWatchlist()
         runCurrent()
+        assertEquals(CatalogWatchlistAction(true, T.explore.removeFromWatchlist, busy = true), harness.state.watchlist, "the press shows at once")
         assertEquals(0, source.addCalls)
-        assertEquals(loadsAtOpen + 1, source.ensureCalls)
 
         source.completeWatchlistLoad()
         runCurrent()
-        assertEquals(CatalogWatchlistAction(false, T.explore.addToWatchlist), harness.state.watchlist)
-        harness.store.toggleWatchlist()
-        runCurrent()
-
         assertEquals(1, source.addCalls)
         assertEquals(CatalogWatchlistAction(true, T.explore.removeFromWatchlist), harness.state.watchlist)
     }
 
     @Test
-    fun aWatchlistChangeInFlightIgnoresAnotherPress() = runTest {
+    fun aPressJustBeforeLeavingTheScreenStillReachesTheWatchlist() = runTest {
+        val source = FakeCatalogSource(watchlistLoading = true)
+        val harness = DetailHarness(this, source)
+        runCurrent()
+
+        harness.store.toggleWatchlist()
+        runCurrent()
+        harness.store.release()
+        source.completeWatchlistLoad()
+        runCurrent()
+        assertEquals(1, source.addCalls)
+    }
+
+    @Test
+    fun pressesDuringAWatchlistChangeEndWhereTheLastOneAsked() = runTest {
         val source = FakeCatalogSource()
         val gate = CompletableDeferred<Unit>()
         source.addGate = gate
@@ -682,10 +691,14 @@ class CatalogDetailStoreTest {
         runCurrent()
         harness.store.toggleWatchlist()
         runCurrent()
+        assertEquals(CatalogWatchlistAction(false, T.explore.addToWatchlist), harness.state.watchlist, "the undo shows at once")
+        assertEquals(0, source.removeCalls, "nothing more while the change runs")
         gate.complete(Unit)
         runCurrent()
 
         assertEquals(1, source.addCalls)
+        assertEquals(1, source.removeCalls)
+        assertEquals(CatalogWatchlistAction(false, T.explore.addToWatchlist), harness.state.watchlist)
     }
 
     @Test
@@ -1172,6 +1185,7 @@ class CatalogDetailStoreTest {
         var addCalls = 0
         var addGate: CompletableDeferred<Unit>? = null
         var addFailure: Exception? = null
+        var removeCalls = 0
 
         override val supportedRows: List<CatalogRowId> = emptyList()
         override val watchlistChanges: Flow<Unit> = changes
@@ -1209,6 +1223,7 @@ class CatalogDetailStoreTest {
         }
 
         override suspend fun removeFromWatchlist(kind: MediaKind, ids: CatalogItemIds) {
+            removeCalls++
             membership = false
             changes.tryEmit(Unit)
         }

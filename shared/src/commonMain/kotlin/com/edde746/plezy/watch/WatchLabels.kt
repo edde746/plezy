@@ -1,10 +1,12 @@
 package com.edde746.plezy.watch
 
+import com.edde746.plezy.format.formatDurationTextual
 import com.edde746.plezy.format.formatTimecode
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaVersion
 import com.edde746.plezy.model.formatEpisodeCode
 import com.edde746.plezy.model.formatMediaTargetLabel
+import com.edde746.plezy.presentation.player.localizedDecimal
 import com.edde746.plezy.strings.T
 import party.openwatch.EndReason
 import party.openwatch.MatchState
@@ -13,7 +15,6 @@ import party.openwatch.MediaKind
 import party.openwatch.Participant
 import party.openwatch.PlayerState
 import kotlin.math.abs
-import kotlin.math.roundToLong
 
 /** Watch Together's words for both UIs, in the language `T` is set to. */
 internal object WatchLabels {
@@ -108,13 +109,13 @@ internal object WatchLabels {
     /** A copy's item in one line: title, and series and season/episode for an episode. */
     fun copyTitle(copy: WatchCopy): String = copy.item?.let(::formatMediaTargetLabel) ?: T.common.unknown
 
-    /** The copy's version as its technical label, with the server and length: "1080p H.264 MKV (8.5 Mbps) · Home server · 2h 1m". */
+    /** The copy's version as its technical label, with the server and length: "1080p H.264 MKV (8.5 Mbps) · Home server · 2 h 1 min". */
     fun copyDetails(copy: WatchCopy): String {
         val duration = copy.durationMs
         return listOfNotNull(
             versionLabel(copy.item, copy.version),
             copy.item?.serverName,
-            duration?.takeIf { it > 0 }?.let(::durationText),
+            duration?.takeIf { it > 0 }?.let { formatDurationTextual(it) },
         ).joinToString(SEPARATOR)
     }
 
@@ -131,12 +132,12 @@ internal object WatchLabels {
         return if (label.startsWith(prefix)) label.substring(prefix.length) else null
     }
 
-    /** How a file's length compares with the room's: "2m longer", "Same length". */
+    /** How a file's length compares with the room's: "2 min longer", "Same length". */
     fun lengthDifference(deltaMs: Long?): String {
         if (deltaMs == null) return T.watchTogether.lengthUnknown
         val magnitude = abs(deltaMs)
         if (magnitude < 1000) return T.watchTogether.lengthSame
-        val duration = durationText(magnitude)
+        val duration = formatDurationTextual(magnitude)
         return if (deltaMs > 0) T.watchTogether.lengthLonger(duration) else T.watchTogether.lengthShorter(duration)
     }
 
@@ -157,38 +158,22 @@ internal object WatchLabels {
         MatchState.UNAVAILABLE -> T.watchTogether.matchUnavailable
     }
 
-    /** A sync offset as the offset controls show it: "+200ms", "-1500ms", "+12.5s" from 10 s. */
+    /**
+     * A sync offset as the offset controls show it: "+200 ms", "−1,500 ms", "+12.5 s" from 10 s, in the current
+     * language's units and notation.
+     */
     fun offsetText(offsetMs: Long): String {
-        val sign = if (offsetMs >= 0) "+" else "-"
         val magnitude = abs(offsetMs)
-        if (magnitude >= 10_000) {
-            val tenths = (magnitude / 100.0).roundToLong()
-            return "$sign${tenths / 10}.${tenths % 10}s"
+        val text = if (magnitude >= 10_000) {
+            T.player.format.seconds(localizedDecimal(magnitude / 1000.0, 1, 1, T.locale))
+        } else {
+            T.player.info.milliseconds(localizedDecimal(magnitude.toDouble(), 0, 0, T.locale))
         }
-        return "$sign${magnitude}ms"
+        return if (offsetMs >= 0) T.player.format.positive(text) else T.player.format.negative(text)
     }
 
-    /** A room rate: 1.25 → "1.25x", 2.0 → "2x". */
-    fun rateText(rate: Double): String {
-        val hundredths = (rate * 100).roundToLong()
-        val whole = hundredths / 100
-        val fraction = (hundredths % 100).toString().padStart(2, '0').trimEnd('0')
-        return if (fraction.isEmpty()) "${whole}x" else "$whole.${fraction}x"
-    }
-
-    /** A length in words: "2h 1m", "45m", under a minute "45s"; units at zero left out. */
-    fun durationText(ms: Long): String {
-        val totalSeconds = ms / 1000
-        if (totalSeconds < 60) return "${totalSeconds}s"
-        val days = totalSeconds / 86_400
-        val hours = totalSeconds % 86_400 / 3600
-        val minutes = totalSeconds % 3600 / 60
-        return listOfNotNull(
-            days.takeIf { it > 0 }?.let { "${it}d" },
-            hours.takeIf { it > 0 }?.let { "${it}h" },
-            minutes.takeIf { it > 0 }?.let { "${it}m" },
-        ).joinToString(" ")
-    }
+    /** A room rate: 1.25 → "1.25×", 2.0 → "2×", in the current language's notation. */
+    fun rateText(rate: Double): String = T.player.speed.value(localizedDecimal(rate, 0, 2, T.locale))
 
     private fun restatesTitle(name: String, item: MediaItem?): Boolean {
         val title = item?.title

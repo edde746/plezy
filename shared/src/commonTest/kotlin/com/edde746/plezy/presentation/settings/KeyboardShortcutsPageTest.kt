@@ -7,13 +7,22 @@ import com.edde746.plezy.settings.HotkeyModifier
 import com.edde746.plezy.settings.Hotkeys
 import com.edde746.plezy.settings.ShortcutAction
 import com.edde746.plezy.strings.T
+import com.edde746.plezy.presentation.MainProbe
+import com.edde746.plezy.testmain.MainSwitch
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -43,8 +52,33 @@ class KeyboardShortcutsPageTest {
         return shortcuts
     }
 
+    /** The test's scheduler (`runTest(scheduler)`) and its main dispatcher's: the test's clock runs both. */
+    private val scheduler = TestCoroutineScheduler()
+
+    // The recorder saves on the main dispatcher: a test one that runs it at once, unless a test sets its own.
+    @BeforeTest
+    fun setUp() = MainSwitch.use(UnconfinedTestDispatcher(scheduler))
+
+    @AfterTest
+    fun tearDown() = MainSwitch.reset()
+
     @Test
-    fun aRowPerActionInOrderNamingItsShortcut() = runTest {
+    fun aSaveAskedOffTheMainThreadStoresFromIt() = runTest(scheduler) {
+        val main = MainProbe(StandardTestDispatcher(testScheduler))
+        MainSwitch.use(main)
+        val shortcuts = shortcuts()
+        val recorder = shortcuts.store.recorder("play_pause")
+        recorder.clear()
+        var storedFromMain: Boolean? = null
+        shortcuts.fixture.io.onDispatch = { if (storedFromMain == null) storedFromMain = main.running }
+
+        assertEquals(ShortcutResult.SAVED, withContext(Dispatchers.Default) { recorder.save() })
+        assertEquals(true, storedFromMain, "the shortcut is stored from the main thread")
+        assertEquals(Json.parseToJsonElement("""{"disabled":true}"""), shortcuts.stored()["play_pause"])
+    }
+
+    @Test
+    fun aRowPerActionInOrderNamingItsShortcut() = runTest(scheduler) {
         val shortcuts = shortcuts()
         assertEquals(ShortcutAction.entries.map { it.id }, shortcuts.state.rows.map { it.actionId })
         assertEquals("Space", shortcuts.row("play_pause").keys)
@@ -56,7 +90,7 @@ class KeyboardShortcutsPageTest {
     }
 
     @Test
-    fun theSeekRowsNameTheStepsSet() = runTest {
+    fun theSeekRowsNameTheStepsSet() = runTest(scheduler) {
         val shortcuts = shortcuts()
         shortcuts.fixture.data.deviceSettings.set(AppSettings.seekTimeSmall, 5)
         shortcuts.fixture.data.deviceSettings.set(AppSettings.seekTimeLarge, 60)
@@ -66,7 +100,7 @@ class KeyboardShortcutsPageTest {
     }
 
     @Test
-    fun aRecordedShortcutIsStoredInTheHidFormat() = runTest {
+    fun aRecordedShortcutIsStoredInTheHidFormat() = runTest(scheduler) {
         val shortcuts = shortcuts()
         val result = shortcuts.store.record("play_pause", HidKeys.letter('q'), setOf("shift"))
         runCurrent()
@@ -77,7 +111,7 @@ class KeyboardShortcutsPageTest {
     }
 
     @Test
-    fun aShortcutAnotherActionHasIsRefusedAndNothingChanges() = runTest {
+    fun aShortcutAnotherActionHasIsRefusedAndNothingChanges() = runTest(scheduler) {
         val shortcuts = shortcuts()
         val result = shortcuts.store.record("play_pause", HidKeys.ARROW_UP, emptySet())
         runCurrent()
@@ -92,7 +126,7 @@ class KeyboardShortcutsPageTest {
     }
 
     @Test
-    fun anActionNoShortcutHasIsRefusedAndNothingIsStored() = runTest {
+    fun anActionNoShortcutHasIsRefusedAndNothingIsStored() = runTest(scheduler) {
         val shortcuts = shortcuts()
         assertFailsWith<IllegalArgumentException> { shortcuts.store.record("retired_action", HidKeys.letter('q'), emptySet()) }
         assertFailsWith<IllegalArgumentException> { shortcuts.store.clear("retired_action") }
@@ -103,7 +137,7 @@ class KeyboardShortcutsPageTest {
     }
 
     @Test
-    fun aClearedShortcutStaysClearedAcrossRestartsUntilReset() = runTest {
+    fun aClearedShortcutStaysClearedAcrossRestartsUntilReset() = runTest(scheduler) {
         val shortcuts = shortcuts()
         assertEquals(ShortcutResult.SAVED, shortcuts.store.clear("play_pause"))
         runCurrent()
@@ -130,7 +164,7 @@ class KeyboardShortcutsPageTest {
     }
 
     @Test
-    fun aRefusedShortcutClosesTheRecorderWithItsMessageAndAFailureKeepsIt() = runTest {
+    fun aRefusedShortcutClosesTheRecorderWithItsMessageAndAFailureKeepsIt() = runTest(scheduler) {
         val shortcuts = shortcuts()
         val recorder = shortcuts.store.recorder("play_pause")
         recorder.capture(HidKeys.ARROW_UP, emptySet())
@@ -149,7 +183,7 @@ class KeyboardShortcutsPageTest {
     }
 
     @Test
-    fun clearIsOnlyTheDialogsEditUntilSave() = runTest {
+    fun clearIsOnlyTheDialogsEditUntilSave() = runTest(scheduler) {
         val shortcuts = shortcuts()
         val recorder = shortcuts.store.recorder("play_pause")
         recorder.clear()
@@ -166,7 +200,7 @@ class KeyboardShortcutsPageTest {
     }
 
     @Test
-    fun anUnassignedActionWithNoEditHasNothingToSave() = runTest {
+    fun anUnassignedActionWithNoEditHasNothingToSave() = runTest(scheduler) {
         val shortcuts = shortcuts()
         shortcuts.store.clear("play_pause")
         runCurrent()
@@ -176,7 +210,7 @@ class KeyboardShortcutsPageTest {
     }
 
     @Test
-    fun editsSaveOverADuplicateAndDropRetiredActions() = runTest {
+    fun editsSaveOverADuplicateAndDropRetiredActions() = runTest(scheduler) {
         // play_pause took volume_up's key before that became its default; retired_action is from an earlier build.
         val shortcuts = shortcuts(stored = """{"play_pause":{"key":"00070052","modifiers":[]},"retired_action":{"key":"00070014","modifiers":[]}}""")
         assertEquals(ShortcutResult.SAVED, shortcuts.store.record("volume_down", HidKeys.letter('t'), emptySet()))
@@ -192,7 +226,7 @@ class KeyboardShortcutsPageTest {
     }
 
     @Test
-    fun quickEditsAreStoredOneAfterAnotherAndAFailureKeepsTheRest() = runTest {
+    fun quickEditsAreStoredOneAfterAnotherAndAFailureKeepsTheRest() = runTest(scheduler) {
         val shortcuts = shortcuts()
         shortcuts.fixture.io.held = true
         val first = async { shortcuts.store.record("play_pause", HidKeys.letter('q'), emptySet()) }

@@ -114,14 +114,76 @@ final class HomeLibrariesTests: PlezyUITestCase {
         #endif
     }
 
-    /// Home with no server signed in says it could not load, with Retry, rather than show loading shelves for good.
-    func testHomeWithoutAServerShowsItsErrorWithRetry() throws {
-        launchDev(arguments: ["--dev-open", "home"])
+    /// Home whose server answers its sign-in and libraries but fails every Continue Watching and hub request says it
+    /// could not load, with Retry, rather than show an empty Home; once the server answers, Retry brings the shelves.
+    func testHomeWhoseServerFailsShowsItsErrorWithRetry() throws {
+        let spec = try server()
+        guard let upstream = ServerProxy.upstream(of: spec), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(spec)")
+        }
+        addTeardownBlock {
+            let log = XCTAttachment(string: proxy.log)
+            log.name = "proxy requests"
+            log.lifetime = .keepAlways
+            self.add(log)
+            proxy.stop()
+        }
+        // Resume, Latest and the library rows all carry "Items" in their paths; sign-in and UserViews don't.
+        proxy.respondNotFound(pathContaining: "Items")
+        proxy.respondNotFound(pathContaining: "/Shows/NextUp")
+        launchDev(arguments: ["--dev-server", proxy.server(for: spec), "--dev-open", "home"])
         require("home.screen", timeout: 60, "Home")
-        require("browse.error", timeout: 30, "Home's error")
-        XCTAssertTrue(element("state.retry").exists, "the error offers Retry")
+        require("browse.error", timeout: 60, "Home's error")
+        require("state.retry", "the error's Retry")
         XCTAssertFalse(element("home.continueWatching.loading").exists, "no loading shelf stays")
-        shot("home without a server")
+        shot("home whose server fails")
+        proxy.clearRules()
+        #if os(tvOS)
+        // Retry is the error's one control, so focus is on it.
+        XCUIRemote.shared.press(.select)
+        #elseif os(macOS)
+        element("state.retry").click()
+        #else
+        element("state.retry").tap()
+        #endif
+        require("home.rail", timeout: 60, "the shelves after Retry")
+        XCTAssertFalse(element("browse.error").exists, "the error gone with the shelves")
+        shot("home after retry")
+    }
+
+    /// Beside the server that answers (`PLEZY_DEV_SERVER`), a second (`PLEZY_SECOND_SERVER`) that answers its sign-in
+    /// but fails every Continue Watching and hub request is named above the hubs, coming with them, with Retry; once it
+    /// answers, Retry brings its rows and the notice goes.
+    func testAServerFailingBesideAnotherIsNamedAboveTheHubsWithRetry() throws {
+        guard let second = ProcessInfo.processInfo.environment["PLEZY_SECOND_SERVER"].flatMap({ $0.isEmpty ? nil : $0 }) else {
+            throw XCTSkip("PLEZY_SECOND_SERVER names no second server")
+        }
+        guard let upstream = ServerProxy.upstream(of: second), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(second)")
+        }
+        addTeardownBlock { proxy.stop() }
+        // Resume, Latest and the library rows all carry "Items" in their paths; sign-in and UserViews don't.
+        proxy.respondNotFound(pathContaining: "Items")
+        proxy.respondNotFound(pathContaining: "/Shows/NextUp")
+        launchDev(arguments: ["--dev-server", try server(), "--dev-server", proxy.server(for: second), "--dev-open", "home"])
+        require("home.screen", timeout: 60, "Home")
+        let notice = require("home.failedServers", timeout: 60, "the failed server's notice")
+        let firstHub = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.' AND NOT identifier BEGINSWITH 'hub.continue_watching' AND NOT identifier CONTAINS '.viewAll'")).firstMatch
+        XCTAssertTrue(firstHub.exists, "the hubs show with the notice")
+        XCTAssertLessThan(notice.frame.maxY, firstHub.frame.minY, "the notice above the hubs")
+        // Lets the shelves' artwork load before the shot; nothing signals it.
+        sleep(3)
+        shot("home with a failed server")
+        proxy.clearRules()
+        let retry = require("home.failedServers.retry", "the notice's Retry")
+        #if os(tvOS)
+        steps.tvFocus([(.down, 6)]) { retry.hasFocus }
+        XCUIRemote.shared.press(.select)
+        #else
+        hit(retry)
+        #endif
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 60), "the notice gone once the server answers")
+        shot("home after retry")
     }
 
     /// A hub's View all shows its spinner alone until its items are in (the test's proxy holds them), then its
@@ -196,10 +258,10 @@ final class HomeLibrariesTests: PlezyUITestCase {
     /// Home keeps its places as it loads: the test's proxy answers the server's Live TV check 1.5 s after it comes (within
     /// the 3 s the chip row waits for it), timed by the proxy, so a slow snapshot of the app doesn't keep the answer back
     /// longer, and holds Continue Watching's for the samples' first 3 s. The samples start once Home asks for Continue
-    /// Watching: the launch opens Home before it signs in, and the sign-in starts the screens anew. From the first frame
-    /// each shows on, the chip row, its Watch Together chip, Continue Watching's row (its loading shelf, then its cards)
-    /// and the shelves under the chips keep their places as Live TV's destination, the libraries and Continue Watching
-    /// arrive. A burst of shots is kept.
+    /// Watching, which it does once the signed-in profile's server is bound. From the first frame each shows on, the chip
+    /// row, its Watch Together chip, Continue Watching's row (its loading shelf, then its cards) and the shelves under the
+    /// chips keep their places as Live TV's destination, the libraries and Continue Watching arrive. A burst of shots is
+    /// kept.
     func testHomeHoldsItsPlacesAsItLoads() throws {
         let spec = try server()
         guard let upstream = ServerProxy.upstream(of: spec), let proxy = ServerProxy(upstream: upstream) else {
@@ -1416,6 +1478,12 @@ struct WatchRecords {
             "PlaybackPositionTicks": seconds * 10_000_000, "Played": played,
             "LastPlayedDate": ISO8601DateFormatter().string(from: Date().addingTimeInterval(-ago)),
         ])
+    }
+
+    /// Whether `title` is watched, as the server says now.
+    func played(_ title: String) throws -> Bool {
+        let item = try Self.call("GET", "\(base)/Users/\(user)/Items/\(id(of: title))", client: client, token: token, body: nil)
+        return (item["UserData"] as? [String: Any])?["Played"] as? Bool == true
     }
 
     /// The names of the account's libraries (the server's views).

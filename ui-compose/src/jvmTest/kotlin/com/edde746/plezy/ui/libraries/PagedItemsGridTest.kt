@@ -10,7 +10,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -22,6 +29,7 @@ import com.edde746.plezy.presentation.libraries.LibraryTab
 import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.presentation.theme.AppearanceSettings
 import com.edde746.plezy.settings.ViewMode
+import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.TvFrame
 import com.edde746.plezy.ui.card
 import com.edde746.plezy.ui.focus.rememberFocusMemory
@@ -32,7 +40,9 @@ import kotlin.test.assertTrue
 
 /**
  * The Browse, Collections and Playlists grid: the view mode and density settings shape it as they change, the same item
- * at two places shows twice, and its geometry is worked out again only when its width changes, never as it scrolls.
+ * at two places shows twice, its geometry is worked out again only when its width changes, never as it scrolls, and on
+ * TV Down reaches a failed page's Retry, whose press keeps focus on the card it came from until the page fills, then
+ * gives it to the page's first card.
  */
 @OptIn(ExperimentalTestApi::class)
 class PagedItemsGridTest {
@@ -42,6 +52,10 @@ class PagedItemsGridTest {
 
     private fun appearanceOf(viewMode: ViewMode = ViewMode.GRID, density: Int = 3) =
         Appearance.of(AppearanceSettings(viewMode = viewMode, libraryDensity = density), FormFactor.DESKTOP, supporterUnlocked = false)
+
+    private var pageError by mutableStateOf<String?>(null)
+    private var pageRetrying by mutableStateOf(false)
+    private var loaded by mutableStateOf(6)
 
     private fun ComposeUiTest.grid(total: Int, card: (Int) -> MediaCardUi?) = setContent {
         TvFrame {
@@ -59,6 +73,9 @@ class PagedItemsGridTest {
                     onClick = {},
                     onLongClick = {},
                     onLayout = { columns, rows -> layouts += columns to rows },
+                    pageError = pageError,
+                    pageRetrying = pageRetrying,
+                    onRetryPage = { pageRetrying = true },
                 )
             }
         }
@@ -102,5 +119,29 @@ class PagedItemsGridTest {
         width = 500.dp
         waitForIdle()
         assertEquals(settled + 1, layouts.size)
+    }
+
+    @Test
+    fun downFromAFailedPageReachesRetryAndTheFilledPagesFirstCardTakesFocus() = runComposeUiTest {
+        appearance = Appearance.of(AppearanceSettings(), FormFactor.TV, supporterUnlocked = false)
+        pageError = "Unable to connect"
+        grid(24) { index -> if (index < loaded) movieCard("m$index") else null }
+        waitForIdle()
+        onNode(card("m5")).requestFocus()
+        key(Key.DirectionDown)
+        onNodeWithText(T.common.retry).assertIsFocused()
+
+        key(Key.Enter)
+        onNode(card("m5")).assertIsFocused()
+        loaded = 24
+        pageError = null
+        pageRetrying = false
+        waitForIdle()
+        onNode(card("m6")).assertIsFocused()
+    }
+
+    private fun ComposeUiTest.key(key: Key) {
+        onRoot().performKeyInput { pressKey(key) }
+        waitForIdle()
     }
 }

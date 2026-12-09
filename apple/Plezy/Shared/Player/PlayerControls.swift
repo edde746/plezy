@@ -113,6 +113,10 @@ struct PlayerOverlay: View {
     nonisolated static let space = "PlayerOverlay"
     #endif
     @State private var cornerHeight: CGFloat = 0
+    #if os(iOS)
+    /// The text size asked for, before the overlay holds its text to the first accessibility size.
+    @Environment(\.dynamicTypeSize) private var textSize
+    #endif
 
     var body: some View {
         let store = playback.store
@@ -160,6 +164,7 @@ struct PlayerOverlay: View {
             TouchControls(
                 playback: playback,
                 state: state,
+                textSize: textSize,
                 centreAlone: centreAlone,
                 pictureInPicture: inPictureInPicture,
                 transportHidden: cardHidesTransport,
@@ -265,7 +270,7 @@ struct PlayerOverlay: View {
             }
             .animation(.easeInOut(duration: 0.16), value: state.level?.kind)
             PlayerWatchStatus(state: state)
-            if state.stillWatching != nil || state.prompt != nil || state.watch?.playBlocked != nil {
+            if (state.stillWatching != nil || state.prompt != nil || state.watch?.playBlocked != nil) && cornerPlaced {
                 #if os(iOS)
                 // Beside the title lines where it fits there, else above them.
                 ViewThatFits(in: .horizontal) {
@@ -294,7 +299,8 @@ struct PlayerOverlay: View {
         }
         #if os(iOS)
         // The text over the video grows to the first accessibility size and no further: past it the bars' rows took
-        // the video's height. The buttons' symbols grow with it (`PlayerIconButton`); a long press shows one large.
+        // the video's height. The bottom bar's title and times grow on (`TouchControls`). The buttons' symbols grow
+        // with the text (`PlayerIconButton`); a long press shows one large.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         #endif
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bounds = $0 }
@@ -448,6 +454,16 @@ struct PlayerOverlay: View {
         #endif
     }
 
+    /// The corner's place is known: on the Mac with the control bar up, once the bar has laid out. Before, the corner
+    /// would show in the window's corner and then move up above the bar; it shows at its place instead.
+    private var cornerPlaced: Bool {
+        #if os(macOS)
+        !(playbackControlsUp && state.showsPlaybackControls && state.hasFirstFrame) || controlBar != nil
+        #else
+        true
+        #endif
+    }
+
     /// The room under the corner's card and button: above the bottom controls while they show, else the corner's margin
     /// (the controls' own distance from the safe area's bottom).
     private var cornerBottom: CGFloat {
@@ -594,25 +610,59 @@ struct TimelineRow: View {
 
     var body: some View {
         let now = timeline.state
-        HStack(spacing: PlayerMetrics.timelineSpacing) {
-            Text(now.position)
-                .accessibilityIdentifier("player.position")
-            ScrubBar(state: state, timeline: now, store: store, focus: focus)
-                .accessibilityIdentifier("player.scrub")
-            if state.mode == .liveWindow {
-                #if os(iOS)
-                LiveLabel(timeline: timeline, store: store)
-                #endif
-            } else {
-                Text(now.finishClock.isEmpty ? now.remaining : "\(now.remaining) · \(now.finishClock)")
-                    .accessibilityLabel(now.endsAt.isEmpty ? now.remaining : "\(now.remaining), \(now.endsAt)")
-                    .accessibilityIdentifier("player.remaining")
+        Group {
+            #if os(iOS)
+            // At accessibility text sizes, where the times don't fit beside the timeline, they go on a line above it.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: PlayerMetrics.timelineSpacing) {
+                    position(now).fixedSize()
+                    scrub(now)
+                    end(now).fixedSize()
+                }
+                VStack(spacing: 6) {
+                    HStack(spacing: PlayerMetrics.timelineSpacing) {
+                        position(now)
+                        Spacer(minLength: 0)
+                        end(now)
+                    }
+                    scrub(now)
+                }
             }
+            #else
+            HStack(spacing: PlayerMetrics.timelineSpacing) {
+                position(now)
+                scrub(now)
+                end(now)
+            }
+            #endif
         }
         .font(PlayerMetrics.timeFont)
         .lineLimit(1)
         .fixedSize(horizontal: false, vertical: true)
         .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private func position(_ now: TimelineState) -> some View {
+        Text(now.position)
+            .accessibilityIdentifier("player.position")
+    }
+
+    private func scrub(_ now: TimelineState) -> some View {
+        ScrubBar(state: state, timeline: now, store: store, focus: focus)
+            .accessibilityIdentifier("player.scrub")
+    }
+
+    @ViewBuilder
+    private func end(_ now: TimelineState) -> some View {
+        if state.mode == .liveWindow {
+            #if os(iOS)
+            LiveLabel(timeline: timeline, store: store)
+            #endif
+        } else {
+            Text(now.finishClock.isEmpty ? now.remaining : "\(now.remaining) · \(now.finishClock)")
+                .accessibilityLabel(now.endsAt.isEmpty ? now.remaining : "\(now.remaining), \(now.endsAt)")
+                .accessibilityIdentifier("player.remaining")
+        }
     }
 }
 #endif
@@ -1180,7 +1230,8 @@ extension View {
 
 /// The scrub preview (or the second the Mac's pointer rests over) centred over its place, kept inside the bar, 8 pt
 /// above the glass that holds the bar: the server's frame there (`ScrubThumbnail`), then its time, its offset and its
-/// chapter on the glass.
+/// chapter on the glass. Within a second of the scrub's start (`offsetShown`) the offset keeps its place unseen, so the
+/// bubble keeps its width.
 private struct ScrubBubble: View {
     let scrub: ScrubState
     /// The bar's band, in the coordinates of the view the bubble is drawn over.
@@ -1198,7 +1249,7 @@ private struct ScrubBubble: View {
             VStack(spacing: 2) {
                 HStack(spacing: 8) {
                     Text(scrub.position)
-                    if !scrub.offset.isEmpty { Text(scrub.offset) }
+                    if !scrub.offset.isEmpty { Text(scrub.offset).opacity(scrub.offsetShown ? 1 : 0) }
                 }
                 .font(PlayerMetrics.timeFont)
                 if let chapter = scrub.chapter {

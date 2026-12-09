@@ -40,6 +40,9 @@ import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.components.EmptyState
 import com.edde746.plezy.ui.components.GroupGap
+import com.edde746.plezy.ui.components.GroupRow
+import com.edde746.plezy.ui.components.GroupSpacing
+import com.edde746.plezy.ui.components.RowGroup
 import com.edde746.plezy.ui.components.RowInset
 import com.edde746.plezy.ui.components.groupShape
 import com.edde746.plezy.ui.components.IconButtonStyle
@@ -59,14 +62,15 @@ import com.edde746.plezy.ui.theme.PlezyColors
 @Composable
 fun SyncRulesScreen(store: SyncRulesStore, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val state by store.state.collectAsState()
-    SyncRulesContent(state, onBack, store::setEnabled, store::edit, store::remove, store::messageShown, modifier)
+    SyncRulesContent(state, onBack, store::setEnabled, store::edit, store::remove, store::messageShown, store::retryUnsynced, store::discardUnsynced, modifier)
 }
 
 /**
  * The sync rules list, laid out as Keep synced: the rules as one connected group of rows, each its kind's icon, its
- * title, what it keeps and its server's state (a press or Select edits it), then beside it the enabled switch and the
- * remove button, each its own stop for a remote. On a touch screen a swipe toward the start removes it too. The empty
- * state when there are none.
+ * title, what it keeps and its server's state or its last failure (a press or Select edits it), then beside it the
+ * enabled switch and the remove button, each its own stop for a remote. On a touch screen a swipe toward the start
+ * removes it too. Below them, while the server keeps refusing some watch changes, a group saying so with Retry and
+ * Discard. The empty state when there is neither.
  */
 @Composable
 fun SyncRulesContent(
@@ -76,6 +80,8 @@ fun SyncRulesContent(
     onEdit: (globalKey: String) -> Unit,
     onRemove: (globalKey: String) -> Unit,
     onMessageShown: () -> Unit,
+    onRetryUnsynced: () -> Unit,
+    onDiscardUnsynced: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val touch = LocalWindowLayout.current.formFactor == FormFactor.HANDHELD
@@ -83,7 +89,7 @@ fun SyncRulesContent(
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             ScreenHeader(state.title, onBack = onBack, scrolled = { list.canScrollBackward })
-            if (state.rules.isEmpty()) {
+            if (state.rules.isEmpty() && state.unsyncedWatchChanges == 0) {
                 EmptyState(state.empty, icon = PlezyIcons.Sync, modifier = Modifier.layoutProbe("syncRules.empty", reportsFocus = false))
             } else {
                 val side = LocalPlezyDimens.current.screenPadding
@@ -106,10 +112,39 @@ fun SyncRulesContent(
                         }
                         if (touch) SwipeToRemove("syncRules.${rule.globalKey}.swipe", { onRemove(rule.globalKey) }, tile) else tile()
                     }
+                    if (state.unsyncedWatchChanges > 0) {
+                        item(key = "unsynced") {
+                            UnsyncedWatchChanges(state, onRetryUnsynced, onDiscardUnsynced, Modifier.padding(top = if (state.rules.isEmpty()) 0.dp else GroupSpacing))
+                        }
+                    }
                 }
             }
         }
         state.message?.let { TimedToast(it.message, "syncRules.message", onMessageShown, Modifier.align(Alignment.BottomCenter), it.isError) }
+    }
+}
+
+/** The watch changes the server kept refusing: what happened, then Retry and Discard as rows of one group. */
+@Composable
+private fun UnsyncedWatchChanges(state: SyncRulesUiState, onRetry: () -> Unit, onDiscard: () -> Unit, modifier: Modifier) {
+    RowGroup(modifier.layoutProbe("syncRules.unsynced", reportsFocus = false)) {
+        GroupRow(
+            state.unsyncedTitle,
+            onClick = null,
+            shape = groupShape(0, 3),
+            subtitle = state.unsyncedDescription,
+            icon = PlezyIcons.SyncProblem,
+            iconTint = PlezyColors.Error,
+        )
+        GroupRow(state.retryLabel, onClick = onRetry, Modifier.layoutProbe("syncRules.unsynced.retry"), shape = groupShape(1, 3), icon = PlezyIcons.Refresh)
+        GroupRow(
+            state.discardLabel,
+            onClick = onDiscard,
+            Modifier.layoutProbe("syncRules.unsynced.discard"),
+            shape = groupShape(2, 3),
+            icon = PlezyIcons.Delete,
+            destructive = true,
+        )
     }
 }
 
@@ -146,8 +181,8 @@ private fun RuleRow(rule: SyncRuleRow, shape: Shape, removeLabel: String, onEnab
             Column(Modifier.weight(1f)) {
                 Text(rule.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(rule.subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                // Two lines, as the title: a long server name never cuts off its status.
-                Text(rule.serverLine, style = MaterialTheme.typography.bodySmall, color = PlezyColors.MutedContent, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                // Three lines: a long server name never cuts off its status, nor a failure its reason.
+                Text(rule.serverLine, style = MaterialTheme.typography.bodySmall, color = PlezyColors.MutedContent, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PlezyToggleSurface(

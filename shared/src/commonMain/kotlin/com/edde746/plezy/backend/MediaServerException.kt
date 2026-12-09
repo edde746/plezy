@@ -30,6 +30,9 @@ class RecordingConflictException(message: String, display: String? = null) : Med
 /** The client sent no delete: the server doesn't allow media deletion now (Plex's Allow media deletion switch is off). */
 class MediaDeletionRefusedException : MediaServerException("Media deletion is turned off on this server")
 
+/** No client is connected for server [serverId] (it is offline, or its profile isn't bound), so nothing was sent. */
+class ServerUnavailableException(serverId: String?) : MediaServerException("No client is connected for server $serverId")
+
 /** The server ended the playback session ([code], with its [reason]). */
 class PlaybackSessionTerminatedException(val code: Int, val reason: String? = null) :
     MediaServerException("Server terminated playback session (code $code)${reason?.let { ": $it" } ?: ""}")

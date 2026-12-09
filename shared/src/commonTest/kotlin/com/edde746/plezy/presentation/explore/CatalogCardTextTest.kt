@@ -37,7 +37,7 @@ class CatalogCardTextTest {
         assertEquals(CATALOG_BADGE_LIMIT, badges.size)
         assertEquals(listOf(T.explore.detail.recommendedByUsers(4), T.explore.badge.adult), badges.take(2))
         assertEquals(
-            listOf(T.explore.badge.episodesShort("10"), T.explore.badge.minutesPerEpisode("45")).joinToString(" • "),
+            listOf(T.explore.badge.episodesShort(10), T.explore.badge.minutesPerEpisode("45")).joinToString(" • "),
             badges[2],
         )
     }

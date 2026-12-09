@@ -3,6 +3,7 @@ package com.edde746.plezy.downloads
 import com.edde746.plezy.backend.BackendCache
 import com.edde746.plezy.backend.DownloadArtworkSpec
 import com.edde746.plezy.backend.DownloadResolution
+import com.edde746.plezy.backend.DownloadScrubPreview
 import com.edde746.plezy.backend.DownloadSubtitleSpec
 import com.edde746.plezy.backend.DownloadTranscoding
 import com.edde746.plezy.backend.MediaBackend
@@ -40,6 +41,7 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.TrickplayInfo
 import com.edde746.plezy.model.buildGlobalKey
 import com.edde746.plezy.model.mergeFetchedMediaItem
 import com.edde746.plezy.model.parseGlobalKey
@@ -65,6 +67,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.io.IOException
 import kotlinx.io.files.FileSystem
+import kotlinx.serialization.json.Json
 import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -80,8 +83,8 @@ data class PinnedDownloadMetadata(val items: Map<String, MediaItem>, val scopesB
 /**
  * Downloads media for offline use. It admits items to the durable queue (`downloaded_media` + `download_queue`),
  * prepares each file and hands it to the [NativeDownloader], follows the downloader's reports, stores artwork, chapter
- * thumbnails and subtitles beside the video, recovers what an interrupted process left, owns the storage-access grants
- * of the download location, and deletes downloads with their files.
+ * thumbnails, scrub previews and subtitles beside the video, recovers what an interrupted process left, owns the
+ * storage-access grants of the download location, and deletes downloads with their files.
  *
  * Without a [downloader] (Apple TV) downloads are unsupported: every entry point is a logged no-op.
  */
@@ -1422,8 +1425,8 @@ class DownloadManagerService internal constructor(
     }
 
     /**
-     * A failed transfer: storage exhaustion stops the queue; a 403 and a 500 (with the bitrate hint) fail for good;
-     * otherwise an app retry while retries remain, which continues from the partial file the task kept
+     * A failed transfer: storage exhaustion stops the queue; a 401, a 403 and a Plex 500 (with the bitrate hint) fail
+     * for good; otherwise an app retry while retries remain, which continues from the partial file the task kept
      * ([resumableTask]). A server that gives no answer never gets here: the downloader waits for it. The user never
      * sees the native description, only the log does: an HTTP body is the server's, other text the platform's (it can
      * quote the tokenized URL); a server's own full disk says nothing about this device's.
@@ -1444,17 +1447,24 @@ class DownloadManagerService internal constructor(
             failPermanently(globalKey, T.downloads.errorDownloadNotAllowed)
             return
         }
+        val client = metadata.clientForDownloadKey(globalKey)
+        if (httpStatus == 401) {
+            failPermanently(globalKey, T.downloads.errorDownloadFailedWithReason(T.errors.reasonSignInExpired))
+            // The client's own probe reports the rejected token to the app, which then offers Sign in again.
+            client?.let { scope.launch { it.checkHealth() } }
+            return
+        }
         val errorMessage = when (exception) {
             null -> T.downloads.errorDownloadFailed
             is TaskException.HttpResponse -> T.downloads.errorHttpStatus(exception.httpResponseCode.toString())
             else -> T.downloads.errorDownloadFailedWithReason(nativeDownloadFailureReason(exception))
         }
-        val isServerError = httpStatus == 500
-        val client = metadata.clientForDownloadKey(globalKey)
-        if (!isServerError && existing.retry_count < MAX_APP_RETRIES && client != null) {
+        // Plex answers a transcoded download over its remote bitrate limit with a 500 every time.
+        val overBitrateLimit = httpStatus == 500 && parseGlobalKey(globalKey)?.let { (serverId, _) -> metadata.backendForServer(serverId) } == BackendKind.PLEX
+        if (!overBitrateLimit && existing.retry_count < MAX_APP_RETRIES && client != null) {
             scheduleDownloadRetry(globalKey, client, existing.retry_count.toInt(), errorMessage, processQueueAfterProgress = existing.downloaded_bytes > 0)
         } else {
-            failPermanently(globalKey, if (isServerError) T.downloads.serverErrorBitrate else errorMessage)
+            failPermanently(globalKey, if (overBitrateLimit) T.downloads.serverErrorBitrate else errorMessage)
         }
     }
 
@@ -1647,8 +1657,8 @@ class DownloadManagerService internal constructor(
     // Supplementary files
 
     /**
-     * Best-effort artwork, chapter thumbnails and subtitles for a stored video; returns whether each half (artwork,
-     * subtitles) settled so the caller can keep the rest pending.
+     * Best-effort artwork, chapter thumbnails, scrub previews and subtitles for a stored video; returns whether each
+     * half (artwork with the previews, subtitles) settled so the caller can keep the rest pending.
      */
     private suspend fun runSupplementaryDownloads(
         globalKey: String,
@@ -1666,7 +1676,8 @@ class DownloadManagerService internal constructor(
         if (downloadArtwork) {
             val itemArtwork = downloadArtwork(globalKey, item, client, isRepair)
             val chapters = item.serverId?.let { downloadChapterThumbnails(ServerId(it), item.id, client) } ?: false
-            artworkSettled = itemArtwork && chapters
+            val previews = downloadScrubPreviews(globalKey, item, client, record, partPaths)
+            artworkSettled = itemArtwork && chapters && previews
         }
         var subtitlesSettled = !downloadSubtitles
         if (downloadSubtitles) {
@@ -1723,6 +1734,53 @@ class DownloadManagerService internal constructor(
     } catch (e: Exception) {
         Log.w(TAG, e) { "Failed to download chapter thumbnails" }
         false
+    }
+
+    /**
+     * Saves the scrub previews of each stored file where offline playback reads them
+     * ([DownloadStorageService.getScrubPreviewDirectory]); true when every file's are saved or the server has none.
+     * Files already saved are kept, so a repair fetches only what is missing.
+     */
+    private suspend fun downloadScrubPreviews(globalKey: String, item: MediaItem, client: MediaBackend, record: Downloaded_media?, partPaths: List<String?>): Boolean {
+        val serverId = item.serverId?.let(::ServerId) ?: return false
+        return try {
+            val previews = client.resolveDownloadScrubPreviews(item, record?.media_index?.toInt() ?: 0, record?.media_source_id)
+            for ((partIndex, preview) in previews.withIndex()) {
+                if (preview == null || partPaths.getOrNull(partIndex) == null) continue
+                saveScrubPreview(storage.getScrubPreviewDirectory(serverId, item.id, partIndex), preview)
+            }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e) { "Failed to download scrub previews for $globalKey" }
+            false
+        }
+    }
+
+    /** A BIF as the server sends it (none when it has no index: 404); trickplay sheets, then their layout. */
+    private suspend fun saveScrubPreview(directory: String, preview: DownloadScrubPreview) {
+        when (preview) {
+            is DownloadScrubPreview.Bif -> {
+                val path = LocalPath.join(directory, DownloadStorageService.SCRUB_PREVIEW_BIF)
+                if (files.exists(path)) return
+                try {
+                    http.downloadFile(preview.url, path)
+                } catch (e: MediaServerHttpException) {
+                    if (e.statusCode != 404) throw e
+                }
+            }
+            is DownloadScrubPreview.Sheets -> {
+                val layout = LocalPath.join(directory, DownloadStorageService.SCRUB_PREVIEW_SHEETS)
+                if (files.exists(layout)) return
+                for ((sheet, url) in preview.sheetUrls.withIndex()) {
+                    val path = LocalPath.join(directory, "$sheet.jpg")
+                    if (!files.exists(path)) http.downloadFile(url, path)
+                }
+                files.createDirectories(directory)
+                files.writeText(layout, Json.encodeToString(TrickplayInfo.serializer(), preview.info))
+            }
+        }
     }
 
     /**

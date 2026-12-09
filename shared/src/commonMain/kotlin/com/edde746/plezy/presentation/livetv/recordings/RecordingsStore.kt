@@ -58,12 +58,13 @@ sealed interface RecordingsBody {
 
 /**
  * A scheduled or running recording: [subtitle] is "{day} · {time} · {duration} · {call sign}"; a running one
- * ([recording]) is tinted and carries the red [pill] "Recording now", a failed one the error [pill].
+ * ([recording]) is tinted and carries the red [pill] "Recording now", a failed one the error [pill]. [busy] while its
+ * cancel runs (a spinner, taps ignored).
  */
-data class GrabRow(val id: String, val title: String, val subtitle: String, val recording: Boolean, val failed: Boolean, val pill: String?)
+data class GrabRow(val id: String, val title: String, val subtitle: String, val recording: Boolean, val failed: Boolean, val pill: String?, val busy: Boolean = false)
 
-/** A rule: [subtitle] is "Record series/episode · {airings} · {n} scheduled". */
-data class RuleRow(val id: String, val title: String, val subtitle: String)
+/** A rule: [subtitle] is "Record series/episode · {airings} · {n} scheduled"; [busy] while its delete runs. */
+data class RuleRow(val id: String, val title: String, val subtitle: String, val busy: Boolean = false)
 
 /** The Edit / Delete picker for the rule titled [title]. */
 data class RuleMenu(val title: String, val actions: List<RuleMenuAction>)
@@ -81,7 +82,7 @@ enum class RuleAction { EDIT, DELETE }
  * refreshes every 30 s while [refresh] is open and reloads at once when the tab is selected again.
  *
  * Tapping a recording asks to cancel it; tapping a rule offers Edit (the Edit rule sheet) and Delete (after a
- * confirmation). Each change reloads the lists.
+ * confirmation). A cancel or delete marks its row busy until it fails or the lists it reloads have landed.
  */
 class RecordingsStore(
     private val servers: LiveTvServers,
@@ -94,9 +95,16 @@ class RecordingsStore(
 ) : LiveTvRecordingsTab {
     private val scope = parentScope.childScope()
 
-    private class Grab(val id: String, val client: MediaBackend, val operation: MediaGrabOperation)
+    private class Grab(val id: String, val client: MediaBackend, val operation: MediaGrabOperation) {
+        val busyKey get() = id.substringBeforeLast('\u0000')
+    }
 
-    private class Rule(val id: String, val client: MediaBackend, val rule: MediaSubscription)
+    private class Rule(val id: String, val client: MediaBackend, val rule: MediaSubscription) {
+        val busyKey get() = id.substringBeforeLast('\u0000')
+    }
+
+    /** A change a confirmation asks about: the row it marks busy ([key] in [busy]) while [change] runs. */
+    private class PendingChange(val busy: MutableSet<String>, val key: String, val change: suspend () -> RecordingChange)
 
     private var grabs: List<Grab> = emptyList()
     private var rules: List<Rule> = emptyList()
@@ -106,7 +114,11 @@ class RecordingsStore(
     private var loadJob: Job? = null
     private var loadPending = false
     private var pendingRule: Rule? = null
-    private var pendingAction: (suspend () -> Unit)? = null
+    private var pendingAction: PendingChange? = null
+
+    // The recordings and rules whose cancel or delete runs, by server and key (a row's id also holds its place).
+    private val busyGrabs = HashSet<String>()
+    private val busyRules = HashSet<String>()
 
     private val mutableState = MutableStateFlow(RecordingsUiState())
     val state: StateFlow<RecordingsUiState> = mutableState.asStateFlow()
@@ -123,35 +135,34 @@ class RecordingsStore(
         reload()
     }
 
-    override fun reload() {
-        if (loadJob?.isActive == true) {
+    override fun reload(): Job {
+        loadJob?.takeIf { it.isActive }?.let {
             loadPending = true
-            return
+            return it
         }
-        loadJob = scope.launch {
+        return scope.launch {
             do {
                 loadPending = false
                 loadOnce()
             } while (loadPending)
-        }
+        }.also { loadJob = it }
     }
 
     /** Asks to cancel the recording [id] of [RecordingsBody.Lists.grabs]. */
     fun tapGrab(id: String) {
         val grab = grabs.firstOrNull { it.id == id } ?: return
+        if (grab.busyKey in busyGrabs) return
         if (grab.client.liveTvDvr == null || grab.operation.operationKey.isEmpty()) {
             return update { it.copy(message = LiveTvMessage(T.liveTv.recordingFailed, isError = true)) }
         }
-        ask(cancelGrabConfirmation(grab.operation)) {
-            val change = cancelGrab(grab.client, grab.operation)
-            update { it.copy(message = change.message) }
-            if (change.done) reload()
-        }
+        pendingAction = PendingChange(busyGrabs, grab.busyKey) { cancelGrab(grab.client, grab.operation) }
+        update { it.copy(confirmation = cancelGrabConfirmation(grab.operation)) }
     }
 
     /** Offers Edit and Delete for the rule [id] of [RecordingsBody.Lists.rules]. */
     fun tapRule(id: String) {
         val rule = rules.firstOrNull { it.id == id } ?: return
+        if (rule.busyKey in busyRules) return
         pendingRule = rule
         update {
             it.copy(
@@ -170,20 +181,28 @@ class RecordingsStore(
         update { it.copy(ruleMenu = null) }
         when (action) {
             RuleAction.EDIT -> editRule(rule)
-            RuleAction.DELETE -> ask(deleteRuleConfirmation(rule.rule.title)) {
-                val change = deleteRecordingRule(rule.client, rule.rule.key)
-                update { it.copy(message = change.message) }
-                if (change.done) reload()
+            RuleAction.DELETE -> {
+                pendingAction = PendingChange(busyRules, rule.busyKey) { deleteRecordingRule(rule.client, rule.rule.key) }
+                update { it.copy(confirmation = deleteRuleConfirmation(rule.rule.title)) }
             }
             null -> Unit
         }
     }
 
+    /** Runs the change the confirmation asked about, its row busy until it fails or the reloaded lists land. */
     fun confirm() {
         val action = pendingAction ?: return
         pendingAction = null
+        action.busy += action.key
         update { it.copy(confirmation = null) }
-        scope.launch { action() }
+        publish()
+        scope.launch {
+            val change = action.change()
+            update { it.copy(message = change.message) }
+            if (change.done) reload().join()
+            action.busy -= action.key
+            publish()
+        }
     }
 
     fun dismissConfirmation() {
@@ -213,11 +232,6 @@ class RecordingsStore(
             if (outcome == RecordOutcome.UPDATED) reload()
         }
         update { it.copy(recordOptions = options) }
-    }
-
-    private fun ask(confirmation: LiveTvConfirmation, action: suspend () -> Unit) {
-        pendingAction = action
-        update { it.copy(confirmation = confirmation) }
     }
 
     private suspend fun loadOnce() {
@@ -295,6 +309,7 @@ class RecordingsStore(
                 failed -> T.common.error
                 else -> null
             },
+            busy = grab.busyKey in busyGrabs,
         )
     }
 
@@ -303,9 +318,9 @@ class RecordingsStore(
         val parts = listOfNotNull(
             if (subscription.type == MediaSubscription.TYPE_SERIES) T.liveTv.recordSeries else T.liveTv.recordEpisode,
             subscription.airingsType?.takeIf { it.isNotEmpty() },
-            subscription.grabOperations.size.takeIf { it > 0 }?.let { T.liveTv.recordingsCount(count = it.toString()) },
+            subscription.grabOperations.size.takeIf { it > 0 }?.let(T.liveTv::recordingsCount),
         )
-        return RuleRow(rule.id, subscription.title.orEmpty(), parts.joinToString(" · "))
+        return RuleRow(rule.id, subscription.title.orEmpty(), parts.joinToString(" · "), busy = rule.busyKey in busyRules)
     }
 
     private inline fun update(change: (RecordingsUiState) -> RecordingsUiState) {

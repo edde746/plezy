@@ -71,7 +71,7 @@ class FakePlexClient(
     PlexServerClient {
     var endpoints: List<String> = emptyList()
     var language: String? = null
-    var accountId: String? = null
+    var plexTvUser: PlexTvUser? = null
 
     /** Commits by default: the new token and scope, a new authentication session. */
     var profileUpdate: suspend (token: String, scope: PlexProfileScopeId) -> Boolean = { newToken, newScope -> commit(newToken, newScope) }
@@ -95,12 +95,12 @@ class FakePlexClient(
         if (switchToFirst) baseUrl = endpoints.first()
     }
 
-    override fun applyLanguage(languageCode: String) {
+    override suspend fun applyLanguage(languageCode: String) {
         language = languageCode
     }
 
-    override fun bindAccount(accountId: String, accountToken: String) {
-        this.accountId = accountId
+    override fun bindPlexTvUser(user: PlexTvUser) {
+        plexTvUser = user
     }
 }
 

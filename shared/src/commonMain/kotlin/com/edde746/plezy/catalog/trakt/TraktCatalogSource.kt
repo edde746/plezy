@@ -266,7 +266,7 @@ class TraktCatalogSource internal constructor(api: TraktApi) : CatalogWatchlistM
             val characters = entry.characters.orEmpty().filter { it.isNotEmpty() }.joinToString(", ")
             val parts = listOfNotNull(
                 characters.takeIf { it.isNotEmpty() },
-                entry.episodeCount?.let { T.explore.badge.episodesShort(it.toString()) },
+                entry.episodeCount?.let(T.explore.badge::episodesShort),
             )
             return parts.joinToString(" · ").ifEmpty { null }
         }

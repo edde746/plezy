@@ -162,7 +162,7 @@ private fun androidx.compose.foundation.layout.RowScope.DownloadRowText(node: Do
             DownloadProgressBar(node.progress.toFloat())
             node.downloadProgress?.let { download ->
                 Spacer(Modifier.height(4.dp))
-                Text("${formatPercent(node.progress)}% - ${download.speedFormatted}", style = small, color = secondary)
+                Text(download.progressLine, style = small, color = secondary)
             }
         }
         if (status == DownloadedMediaStatus.QUEUED) {
@@ -175,12 +175,6 @@ private fun androidx.compose.foundation.layout.RowScope.DownloadRowText(node: Do
             Text(error, style = small, color = PlezyColors.Error, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
-}
-
-/** [fraction] (0–1) as a percentage with one decimal ("42.5"). */
-internal fun formatPercent(fraction: Double): String {
-    val tenths = kotlin.math.round(fraction * 1000).toLong()
-    return "${tenths / 10}.${tenths % 10}"
 }
 
 private val DownloadRowAction.icon: ImageVector

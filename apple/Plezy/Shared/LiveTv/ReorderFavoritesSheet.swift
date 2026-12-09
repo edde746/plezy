@@ -39,7 +39,7 @@ struct ReorderFavoritesSheet: View {
             .environment(\.editMode, .constant(.active))
             #endif
             #if os(tvOS)
-            .task { await FocusRestore.restore($focusedRow, to: state.rows.first?.key, hold: 1) }
+            .firstFocus($focusedRow, to: state.rows.first?.key)
             // Up or Down with a row picked up moves focus to its neighbour: the row moves there instead, keeping focus.
             .onChange(of: focusedRow) { left, now in
                 guard let moved = moving, left == moved, let now, now != moved else { return }

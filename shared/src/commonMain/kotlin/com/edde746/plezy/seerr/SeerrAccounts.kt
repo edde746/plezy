@@ -10,7 +10,6 @@ import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,7 +45,7 @@ class SeerrAccounts(
     private val plexToken: suspend () -> String?,
     private val language: () -> String,
     clock: Clock = Clock.System,
-    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    dispatcher: CoroutineDispatcher,
 ) {
     /** Probing and signing in, for the connect flow. */
     val auth = SeerrAuthService(http, clock)

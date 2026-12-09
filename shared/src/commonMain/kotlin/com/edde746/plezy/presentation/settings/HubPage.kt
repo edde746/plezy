@@ -135,15 +135,15 @@ internal class HubPage(
         val addSubtitle = if (active == null) T.connections.addConnectionSubtitleNoProfile else T.connections.addConnectionSubtitleScoped(active.displayName)
         val profilesSubtitle = when {
             profiles.size <= 1 -> T.profiles.summarySingle
-            active != null -> T.profiles.summaryMultipleWithActive(profiles.size.toString(), active.displayName)
-            else -> T.profiles.summaryMultiple(profiles.size.toString())
+            active != null -> T.profiles.summaryMultipleWithActive(profiles.size, active.displayName)
+            else -> T.profiles.summaryMultiple(profiles.size)
         }
         return listOfNotNull(
             rows.link(ADD_CONNECTION, T.connections.addConnection, addSubtitle, SettingIcon.ADD_LINK) { emit(SettingsEvent.OpenExternal(ExternalTarget.ADD_CONNECTION)) },
             rows.link(PROFILES, T.profiles.manageProfiles, profilesSubtitle, SettingIcon.GROUP) { emit(SettingsEvent.OpenExternal(ExternalTarget.PROFILES)) },
             accounts.takeIf { it.isNotEmpty() }?.let { list ->
                 val subtitle = list.singleOrNull()?.let { T.accountPreferences.hubSubtitleSingle(it.target.label) }
-                    ?: T.accountPreferences.hubSubtitleMultiple(list.size.toString())
+                    ?: T.accountPreferences.hubSubtitleMultiple(list.size)
                 rows.page(ACCOUNT_PREFERENCES, T.accountPreferences.sectionTitle, subtitle, SettingIcon.MANAGE_ACCOUNTS, SettingsPageId.ACCOUNT_PREFERENCES)
             },
         )
@@ -393,7 +393,9 @@ internal class HubPage(
 
     private fun readAccounts() {
         accountsRead?.cancel()
-        // A read while the profile binds may miss its connections: the page waits for the read after.
+        // The accounts are the profile's stored connections, so a signed-in profile's are listed at once, its bind
+        // running or not. A read that finds none while the profile binds may have come before the bind stored them (a
+        // Plex Home user's first token): the page waits for the read after it, so the row isn't inserted under the user.
         val settled = !session.profileBinding.value
         accountsRead = scope.launch {
             accounts = try {
@@ -404,7 +406,7 @@ internal class HubPage(
                 Log.w(TAG, e) { "listing the accounts with preferences failed" }
                 emptyList()
             }
-            if (settled) accountsListed = true
+            if (settled || accounts.isNotEmpty()) accountsListed = true
             publish()
         }
     }

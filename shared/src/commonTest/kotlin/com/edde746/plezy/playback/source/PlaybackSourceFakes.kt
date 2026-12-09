@@ -4,12 +4,14 @@ import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.backend.InMemoryApiCacheStore
 import com.edde746.plezy.backend.PlaybackInitializationOptions
 import com.edde746.plezy.backend.PlaybackInitializationResult
+import com.edde746.plezy.backend.ScrubPreviewSource
 import com.edde746.plezy.downloads.DownloadedVideo
 import com.edde746.plezy.downloads.DownloadedVideoSource
 import com.edde746.plezy.jellyfin.JellyfinCacheResolver
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.model.ServerId
 
 /** A client whose playback initialization is [initialize]; [initializations] counts the calls. */
@@ -109,6 +111,11 @@ class FakeDownloads : DownloadedVideoSource {
     val artwork = mutableMapOf<String, String>()
 
     override suspend fun artworkUrl(serverId: ServerId, path: String): String? = artwork["$serverId:$path"]
+
+    /** Saved scrub previews by `serverId:itemId`. */
+    val scrubPreviews = mutableMapOf<String, ScrubPreviewSource>()
+
+    override suspend fun scrubPreview(serverId: ServerId, itemId: String, mediaInfo: MediaSourceInfo?): ScrubPreviewSource? = scrubPreviews["$serverId:$itemId"]
 }
 
 fun cachedMetadata(store: InMemoryApiCacheStore) =

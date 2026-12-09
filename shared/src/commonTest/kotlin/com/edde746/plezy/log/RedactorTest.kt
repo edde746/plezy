@@ -25,6 +25,32 @@ class RedactorTest {
         assertEquals("magnet:…", Redactor.redact("magnet:?xt=example"))
     }
 
+    /** Paths as the app logs them (`Deleted subtitles: <dir>`, mpv's quoted file names, database and cache paths). */
+    @Test
+    fun homeDirectoriesLoseTheAccountName() {
+        val named = listOf(
+            "Deleted subtitles: /Users/jane/Movies/Plezy/subs" to "Deleted subtitles: ~/Movies/Plezy/subs",
+            "Opening failed: '/Users/jane.doe/Downloads/a.mkv'" to "Opening failed: '~/Downloads/a.mkv'",
+            "db at /home/jane/.local/share/plezy/plezy.db" to "db at ~/.local/share/plezy/plezy.db",
+            "db at /var/home/jane/.local/share/plezy/plezy.db" to "db at ~/.local/share/plezy/plezy.db",
+            "{\"path\":\"/home/jane\"}" to "{\"path\":\"~\"}",
+            """reading C:\Users\Jane Doe\AppData\Roaming\Plezy\plezy.db""" to """reading ~\AppData\Roaming\Plezy\plezy.db""",
+            "open c:/users/jane doe/Videos/a.mkv" to "open ~/Videos/a.mkv",
+            """{"dir":"D:\\Users\\Jane\\Videos"}""" to """{"dir":"~\\Videos"}""",
+            """loadfile C\:/Users/Jane/Videos/a.mkv""" to "loadfile ~/Videos/a.mkv",
+        )
+        for ((line, redacted) in named) assertEquals(redacted, Redactor.redact(line))
+
+        val notHomes = listOf(
+            "/Users/Me/Items failed (treating as empty)",
+            "GET /api/v2/home/users/switch",
+            "/Users/Shared/Plezy/cache",
+            "/storage/emulated/0/Movies/Plezy/a.mkv",
+        )
+        for (line in notHomes) assertEquals(line, Redactor.redact(line))
+        assertEquals("/Users/…/Items/Latest failed", Redactor.redact("/Users/0123456789abcdef0123456789abcdef/Items/Latest failed"))
+    }
+
     /** mpv's and FFmpeg's log lines as the engines get them (mpv `stream.c`, `loadfile.c`; FFmpeg `hls.c`, `http.c`). */
     @Test
     fun mpvLogLinesKeepNoKey() {

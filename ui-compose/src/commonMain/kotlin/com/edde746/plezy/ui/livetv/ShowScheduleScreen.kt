@@ -29,6 +29,7 @@ import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.presentation.livetv.schedule.ScheduleRow
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.ui.components.EmptyState
+import com.edde746.plezy.ui.components.ErrorState
 import com.edde746.plezy.ui.components.LoadingState
 import com.edde746.plezy.ui.components.PlezyIconButton
 import com.edde746.plezy.ui.components.PlezySurface
@@ -69,6 +70,7 @@ fun ShowScheduleScreen(app: AppSession, route: Route.LiveTvShowSchedule, modifie
             }
             when {
                 state.loading -> LoadingState()
+                state.errorText != null -> ErrorState(state.errorText.orEmpty(), Modifier.layoutProbe("liveTv.schedule.error"), onRetry = store::retry)
                 state.emptyText != null -> EmptyState(state.emptyText.orEmpty(), icon = PlezyIcons.LiveTv)
                 else -> LazyColumn(
                     Modifier.fillMaxSize(),

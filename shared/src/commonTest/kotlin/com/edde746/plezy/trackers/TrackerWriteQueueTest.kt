@@ -5,6 +5,7 @@ import com.edde746.plezy.data.tracker.TrackerWriteQueue
 import com.edde746.plezy.data.tracker.TrackerWriteRequest
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.profiles.profileUserScope
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ProfileSettings
@@ -400,7 +401,7 @@ class TrackerWriteQueueTest {
     @Test
     fun aReconcileFailureCompletingAfterADisconnectIsNotQueued() = runTest {
         val f = fixture(TRAKT)
-        f.backend.watchedThreshold = 0.5
+        f.backend.rule = WatchedRule.Plex(thresholdPercent = 50)
         f.observer.start(episodeItem(show, 1, 1), f.backend, at(0, 100))
         f.settle()
         for (position in 5..60 step 5) f.observer.onPosition(at(position, 100))
@@ -419,7 +420,7 @@ class TrackerWriteQueueTest {
     @Test
     fun aFailedReconciliationIsQueuedAsAWatchedWrite() = runTest {
         val f = fixture(TRAKT)
-        f.backend.watchedThreshold = 0.5
+        f.backend.rule = WatchedRule.Plex(thresholdPercent = 50)
         f.observer.start(episodeItem(show, 1, 1), f.backend, at(0, 100))
         for (position in 5..60 step 5) f.observer.onPosition(at(position, 100))
         f.drain()

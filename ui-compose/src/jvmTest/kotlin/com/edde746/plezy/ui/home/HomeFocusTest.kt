@@ -23,6 +23,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.edde746.plezy.image.Artwork
+import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.browse.HubUi
@@ -55,7 +56,8 @@ import kotlin.test.assertEquals
  * TV Home under the remote: focus goes to the first shelf's first card once content is there (also from a shortcut the
  * window gave focus to as it opened), follows Continue
  * Watching that lands first, stays on the navigation a key took it to, waits while a root route covers Home, moves
- * between the shortcuts and the first hub, reaches View All as the row's last card, comes back to the card whose menu
+ * between the shortcuts and the first hub (through a failed server's Retry when it shows), reaches View All as the
+ * row's last card, comes back to the card whose menu
  * closes after an action, follows its card as Continue Watching refreshes under it, and the backdrop follows the card
  * focus rests on, in its latest copy, turning through its backgrounds, giving way to the first shelf's first card once
  * that item is gone.
@@ -66,6 +68,8 @@ class HomeFocusTest {
     private var continueWatching by mutableStateOf<HubUi?>(null)
     private var recent by mutableStateOf(hub("recent", "Recently Added", "Alpha", "Bravo", "Charlie"))
     private var menuFor by mutableStateOf<String?>(null)
+    private var failedServers by mutableStateOf<String?>(null)
+    private var retries = 0
     private var onView by mutableStateOf(true)
     private val viewAll = mutableListOf<String>()
     private val opened = mutableListOf<String>()
@@ -157,6 +161,28 @@ class HomeFocusTest {
         onNodeWithText(WATCH_TOGETHER).assertIsFocused()
         key(Key.DirectionDown)
         onNode(card("Alpha")).assertIsFocused()
+    }
+
+    /**
+     * A failed server's notice sits between the shortcuts and the first hub: Up from the hub's first card and Down from
+     * a chip reach its Retry, Up and Down from Retry go on to the chips and the hub; Retry retries.
+     */
+    @Test
+    fun upAndDownPassThroughAFailedServersRetry() = runComposeUiTest {
+        failedServers = "Couldn't load Home from Server B."
+        home()
+        onNode(card("Alpha")).assertIsFocused()
+        key(Key.DirectionUp)
+        onNodeWithText(RETRY).assertIsFocused()
+        key(Key.DirectionUp)
+        onNodeWithText(LIVE_TV).assertIsFocused()
+        key(Key.DirectionRight)
+        key(Key.DirectionDown)
+        onNodeWithText(RETRY).assertIsFocused()
+        key(Key.DirectionDown)
+        onNode(card("Alpha")).assertIsFocused()
+        onNodeWithText(RETRY).performClick()
+        assertEquals(1, retries)
     }
 
     /**
@@ -392,6 +418,7 @@ class HomeFocusTest {
                     hubs = if (load == LoadState.CONTENT) listOf(recent) else emptyList(),
                     hubsLoading = false,
                     error = null,
+                    failedServers = failedServers.takeIf { load == LoadState.CONTENT },
                 )
                 HomeContent(
                     state,
@@ -400,7 +427,7 @@ class HomeFocusTest {
                         menu = { _, card -> menuFor = card.title },
                         viewAll = { viewAll += it.id },
                         refresh = {},
-                        retry = {},
+                        retry = { retries++ },
                         messageShown = {},
                         openLibrary = { opened += it },
                     ),
@@ -433,10 +460,11 @@ class HomeFocusTest {
         const val WATCH_TOGETHER = "Watch Together"
         const val DOWNLOADS = "Downloads"
         const val VIEW_ALL = "View All"
+        const val RETRY = "Retry"
         val LIBRARIES = listOf(
-            LibraryShortcutUi("a/movies", "Movies", "Server A", MediaKind.MOVIE),
-            LibraryShortcutUi("a/shows", "Shows", null, MediaKind.SHOW),
-            LibraryShortcutUi("b/movies", "Movies", "Server B", MediaKind.MOVIE),
+            LibraryShortcutUi("a/movies", "Movies", "Server A", MediaKind.MOVIE, BackendKind.PLEX),
+            LibraryShortcutUi("a/shows", "Shows", null, MediaKind.SHOW, BackendKind.PLEX),
+            LibraryShortcutUi("b/movies", "Movies", "Server B", MediaKind.MOVIE, BackendKind.PLEX),
         )
 
         fun continueWatchingOf(vararg cards: MediaCardUi) =

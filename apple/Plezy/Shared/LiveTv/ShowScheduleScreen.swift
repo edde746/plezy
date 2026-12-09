@@ -27,13 +27,15 @@ struct ShowScheduleRoute: View {
 }
 
 /// The show schedule (`ShowScheduleUiState`): the show's title as the page's, "Record show" in the bar (on Apple TV,
-/// whose bar has no buttons, the list's first row) when the server records; a spinner while the airings load, the empty
-/// state, else a list row each: "S1 · E2 — Title" with its NEW badge, the one on now with the play symbol, when it airs
-/// ("12 min left", "Starting in 30 min", "Tomorrow at 20:00") and the summary, and the channel. A row tunes an airing on
-/// now, else opens its details. Over it: the details sheet, the Record Options sheet and the snackbar.
+/// whose bar has no buttons, the list's first row) when the server records; a spinner while the airings load, the error
+/// with Retry when they couldn't, the empty state, else a list row each: "S1 · E2 — Title" with its NEW badge, the one
+/// on now with the play symbol, when it airs ("12 min left", "Starting in 30 min", "Tomorrow at 20:00") and the
+/// summary, and the channel. A row tunes an airing on now, else opens its details. Over it: the details sheet, the
+/// Record Options sheet and the snackbar.
 ///
 /// Accessibility identifiers: `livetv.schedule`, `livetv.schedule.record`, `livetv.schedule.row.<index>`,
-/// `livetv.schedule.empty`, `livetv.schedule.message`.
+/// `livetv.schedule.empty`, `livetv.schedule.error` (where the error is the
+/// screen's only content it takes `livetv.schedule`'s), `livetv.schedule.message`.
 struct ShowScheduleScreen: View {
     let state: ShowScheduleUiState
     let store: ShowScheduleStore
@@ -67,6 +69,10 @@ struct ShowScheduleScreen: View {
     private var content: some View {
         if state.loading {
             LoadingStateView()
+        } else if let error = state.errorText {
+            ErrorStateView(message: error) { store.retry() }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("livetv.schedule.error")
         } else if let empty = state.emptyText {
             EmptyStateView(message: empty, systemImage: "calendar")
                 .accessibilityElement(children: .contain)
@@ -93,8 +99,12 @@ struct ShowScheduleScreen: View {
                 }
             }
             .readableColumn()
+            #if os(tvOS)
+            .firstFocus($focusedRow, to: state.rows.isEmpty ? nil : 0)
+            #else
             // Given until it holds: opened at launch, the system first puts focus elsewhere.
             .task { await FocusRestore.restore($focusedRow, to: 0, hold: 1.5) }
+            #endif
         }
     }
 

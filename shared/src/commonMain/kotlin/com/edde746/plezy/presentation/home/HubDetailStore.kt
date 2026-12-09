@@ -1,6 +1,7 @@
 package com.edde746.plezy.presentation.home
 
 import com.edde746.plezy.backend.MediaBackend
+import com.edde746.plezy.format.localeOrder
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaHub
 import com.edde746.plezy.model.MediaItem
@@ -13,6 +14,8 @@ import com.edde746.plezy.plex.plexLibrarySectionIdFromString
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.ContinuationPage
 import com.edde746.plezy.servers.ContinuationPaginationCoordinator
+import com.edde746.plezy.servers.RemovalEvent
+import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.strings.T
@@ -57,7 +60,8 @@ data class HubDetailState(
  * as the user reaches the end ([nearEnd]). A hub of one library drops other libraries' items. Sorting is client-side:
  * a Plex library hub offers its section's sorts the items can honour, every other hub Title, Release Year, Date Added
  * and Rating. An item removed from Continue Watching leaves that list, which loads again; an item marked watched or
- * unwatched, or edited, is fetched again from its server and swapped in. Main thread only; [close] when the screen goes.
+ * unwatched, a season or show above one (whose unwatched count it changed), or an item edited, is fetched again from its
+ * server and swapped in. Main thread only; [close] when the screen goes.
  *
  * @param client the hub's server; null for a hub across servers (Continue Watching), which needs [loadItems].
  * @param clientOf an item's own server, for refetching it.
@@ -71,6 +75,8 @@ class HubDetailStore(
     watchStates: Flow<WatchStateEvent> = emptyFlow(),
     edited: Flow<EditedItem> = emptyFlow(),
     private val clientOf: (MediaItem) -> MediaBackend? = { client },
+    /** The removals the user makes: an item being deleted, or being removed from Continue Watching (its View all). */
+    removals: Flow<RemovalEvent> = emptyFlow(),
 ) {
     private val scope = parentScope.childScope()
     private var items: List<MediaItem> = hub.items
@@ -94,16 +100,19 @@ class HubDetailStore(
         onError = { Log.w(TAG, it) { "Loading the rest of ${hub.id} failed" } },
     )
 
+    /** The removals under way whose items left ([onRemoval]). */
+    private val removing = mutableSetOf<RemovalEvent>()
+
     init {
         if (hub.more) load()
         scope.launch { loadSorts() }
         scope.launch {
             watchStates.collect { event ->
                 val key = event.globalKey
-                val source = items.firstOrNull { it.globalKey == key } ?: return@collect
                 when (event.changeType) {
-                    WatchStateChangeType.WATCHED, WatchStateChangeType.UNWATCHED -> refreshItem(source)
-                    WatchStateChangeType.REMOVED_FROM_CONTINUE_WATCHING -> if (loadItems != null) {
+                    WatchStateChangeType.WATCHED, WatchStateChangeType.UNWATCHED ->
+                        items.filter { it.serverId == event.serverId.value && event.affectsItem(it.id) }.forEach { refreshItem(it) }
+                    WatchStateChangeType.REMOVED_FROM_CONTINUE_WATCHING -> if (loadItems != null && items.any { it.globalKey == key }) {
                         replaceItems(items.filterNot { it.globalKey == key })
                         load()
                     }
@@ -117,6 +126,25 @@ class HubDetailStore(
                 items.firstOrNull { it.globalKey == key }?.let { refreshItem(it) }
             }
         }
+        scope.launch { removals.collect(::onRemoval) }
+    }
+
+    /** A removal under way takes its items out at once, as its success will; a refused one has them loaded again. */
+    private fun onRemoval(event: RemovalEvent) {
+        if (event.refused) {
+            if (removing.remove(event.copy(refused = false))) load()
+            return
+        }
+        val gone = { item: MediaItem ->
+            item.serverId == event.serverId.value && when (event.from) {
+                RemovedFrom.Server -> item.id == event.itemId || item.parentId == event.itemId || item.grandparentId == event.itemId
+                RemovedFrom.ContinueWatching -> loadItems != null && item.id == event.itemId
+                is RemovedFrom.Collection -> false
+            }
+        }
+        if (items.none(gone)) return
+        removing += event
+        replaceItems(items.filterNot(gone))
     }
 
     /** Fetches [source] again from its server and swaps it in; a failure keeps what shows. */
@@ -340,7 +368,7 @@ class HubDetailStore(
          * nothing the items carry (resolution, bitrate, random).
          */
         fun comparatorFor(key: String): Comparator<MediaItem>? = when (key) {
-            "titleSort", "title" -> compareBy { (it.titleSort ?: it.title ?: "").lowercase() }
+            "titleSort", "title" -> compareBy(localeOrder(T.locale)) { it.titleSort ?: it.title ?: "" }
             "addedAt" -> compareBy { it.addedAt ?: 0L }
             "year" -> compareBy { it.year ?: 0 }
             // ISO dates order as text; an undated item sorts by its year.

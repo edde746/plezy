@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "Plezy 無法安全地復原本機登入資料與待處理的播放資料。請重新登入。"
   },
   "common": {
+    "expanded": "已展開",
+    "collapsed": "已摺疊",
     "cancel": "取消",
     "apply": "套用",
     "save": "儲存",
@@ -189,6 +191,7 @@
     "supportDeveloper": "贊助 Plezy",
     "supportDeveloperDescription": "透過 Liberapay 捐款支持開發者",
     "language": "語言",
+    "systemLanguage": "系統",
     "theme": "主題",
     "appearance": "外觀",
     "videoPlayback": "影片播放",
@@ -198,11 +201,9 @@
     "seriesPoster": "影集海報",
     "seasonPoster": "單季海報",
     "episodeThumbnail": "縮圖",
-    "secondsLabel": "秒",
-    "minutesLabel": "分鐘",
     "secondsShort": "秒",
     "minutesShort": "分",
-    "durationHint": "輸入長度（${min}-${max}）",
+    "numberHint": "請輸入 ${min} 到 ${max} 之間的數字",
     "systemTheme": "系統預設",
     "lightTheme": "淺色",
     "darkTheme": "深色",
@@ -270,9 +271,13 @@
     "smallSkipDuration": "短跳過時間",
     "largeSkipDuration": "長跳過時間",
     "rewindOnResume": "繼續播放時稍微倒轉",
-    "secondsUnit": "${seconds} 秒",
+    "secondsUnit": {
+      "other": "${n} 秒"
+    },
     "defaultSleepTimer": "預設睡眠計時器",
-    "minutesUnit": "${minutes} 分鐘",
+    "minutesUnit": {
+      "other": "${n} 分鐘"
+    },
     "rememberTrackSelections": "記住每部影集或電影的音訊與字幕選擇",
     "rememberTrackSelectionsDescription": "記住每部影片的音軌與字幕",
     "rememberTrackSelectionsBackendRule": "儲存在伺服器上；不適用於 Emby",
@@ -298,7 +303,7 @@
     "watchTogetherRelayHint": "https://my-relay.example.com",
     "watchTogetherRelayInvalid": "請輸入有效的 HTTP 或 HTTPS 中繼伺服器根網址。",
     "crashReporting": "當機報告",
-    "crashReportingDescription": "傳送當機報告以協助改善應用程式",
+    "crashReportingDescription": "將當機與錯誤連同 App 版本、裝置型號和作業系統傳送給 Plezy。檔案路徑、位址和權杖會被移除。",
     "debugLogging": "偵錯日誌",
     "debugLoggingDescription": "啟用詳細日誌記錄以便進行疑難排解",
     "viewLogs": "查看日誌",
@@ -329,7 +334,7 @@
     "autoCheckUpdatesOnStartup": "啟動時自動檢查更新",
     "autoCheckUpdatesOnStartupDescription": "啟動時若有可用更新便顯示通知",
     "validationErrorEnterNumber": "請輸入有效的數字",
-    "validationErrorDuration": "長度必須介於 ${min} 與 ${max} ${unit} 之間",
+    "validationErrorRange": "必須介於 ${min} 和 ${max} 之間",
     "shortcutAlreadyAssigned": "該快速鍵已指派給 ${action}",
     "shortcutUpdated": "已更新 ${action} 的快速鍵",
     "saveFailed": "無法儲存變更。請重試。",
@@ -380,7 +385,7 @@
     "maxVolumeDescription": "允許音量調大至 100% 以上，以適應聲音過小的媒體",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord 狀態整合（Rich Presence）",
-    "discordRichPresenceDescription": "在 Discord 上顯示您正在觀看的內容",
+    "discordRichPresenceDescription": "在 Discord 上顯示你正在觀看的內容。其海報會上傳到 Plezy 的伺服器，並公開最多 3 小時。",
     "services": "外部服務",
     "servicesDescription": "連結 Trakt、MyAnimeList、Seerr 等服務",
     "manageLibrariesDescription": "重新排序與隱藏媒體庫",
@@ -409,7 +414,6 @@
     "audioChannelLimitStereoDescription": "關閉直通",
     "downmixCenterBoost": "中置聲道增強",
     "downmixCenterBoostValue": "${db} dB",
-    "downmixCenterBoostLabel": "增強（dB）",
     "downmixCenterBoostShort": "dB",
     "audioDownmixNormalize": "下混時音量標準化",
     "audioDownmixNormalizeDescription": "降低混音電平以防大音量場景破音",
@@ -726,6 +730,7 @@
     "deleteShowConfirm": "刪除影集",
     "deleteMovieConfirm": "刪除電影",
     "deleteAnyway": "仍要刪除",
+    "stillWorking": "上一個操作仍在處理中，請稍後再試。",
     "confirmDeleteTarget": "確定要從您的伺服器永久刪除「${title}」嗎？",
     "deleteMultipleWarning": "這將會刪除所有單集及其檔案。",
     "deleteEpisodeCountWarning": {
@@ -887,6 +892,8 @@
     "playbackFailedDetail": "無法開始播放：${error}",
     "audioOutputFailed": "音訊輸出停止回應。請檢查電視或擴大機的音訊連接；如果其他應用程式也沒有聲音，請重新啟動裝置。",
     "mediaUnavailable": "此內容已無法使用。",
+    "detailLoadFailed": "無法載入此項目：${error}",
+    "detailIncomplete": "無法載入此項目的完整詳細資料：${error}",
     "errorLoadingFileInfo": "載入檔案資訊時發生錯誤：${error}",
     "errorLoadingSeries": "載入影集時發生錯誤",
     "musicNotSupported": "目前不支援播放音樂",
@@ -1005,8 +1012,12 @@
     "signOutFailed": "登出失敗。",
     "sectionTitle": "使用者設定檔",
     "summarySingle": "新增使用者設定檔，以同時管理託管使用者與本地身分",
-    "summaryMultipleWithActive": "${count} 個設定檔 · 使用中：${activeName}",
-    "summaryMultiple": "${count} 個設定檔",
+    "summaryMultipleWithActive": {
+      "other": "${n} 個設定檔 · 使用中：${activeName}"
+    },
+    "summaryMultiple": {
+      "other": "${n} 個設定檔"
+    },
     "removeConnectionTitle": "移除連線？",
     "removeConnectionMessage": "將移除 ${displayName} 對 ${connectionLabel} 的存取權限。其他使用者設定檔仍可使用此連線。",
     "deleteProfileTitle": "刪除使用者設定檔？",
@@ -1033,6 +1044,7 @@
     "connectionAs": "以 ${displayName} 身分",
     "makeDefault": "設為預設值",
     "removeConnection": "移除",
+    "removeConnectionFailed": "無法移除 ${connectionLabel}。請重試。",
     "profileRenamed": "使用者設定檔已重新命名。",
     "borrowAddTo": "新增至 ${displayName}",
     "borrowExplain": "共用另一個使用者設定檔的連線資訊。受 PIN 碼保護的設定檔需輸入 PIN 碼。",
@@ -1059,9 +1071,13 @@
     "addConnectionSubtitleNoProfile": "使用 Plex 登入或連線至 Jellyfin 或 Emby 伺服器",
     "addConnectionSubtitleScoped": "新增至 ${displayName}：Plex、Jellyfin、Emby 或其他設定檔連線",
     "sessionExpiredOne": "${name} 的工作階段已過期",
-    "sessionExpiredMany": "${count} 個伺服器的工作階段已過期",
+    "sessionExpiredMany": {
+      "other": "${n} 個伺服器的工作階段已過期"
+    },
     "accessDeniedOne": "${name} 拒絕此帳戶存取",
-    "accessDeniedMany": "${count} 台伺服器拒絕此帳戶存取",
+    "accessDeniedMany": {
+      "other": "${n} 台伺服器拒絕此帳戶存取"
+    },
     "signInAgain": "重新登入",
     "editMediaBrowserTitle": "編輯 ${product} 連線",
     "editMediaBrowserIntro": "為 ${serverName} 新增或移除 URL。Plezy 將使用延遲最低且可連線的 URL。"
@@ -1069,7 +1085,9 @@
   "accountPreferences": {
     "sectionTitle": "帳戶偏好設定",
     "hubSubtitleSingle": "已在 ${account} 上儲存音訊、字幕與媒體庫選項",
-    "hubSubtitleMultiple": "已在 ${count} 個帳戶上儲存音訊、字幕與媒體庫選項",
+    "hubSubtitleMultiple": {
+      "other": "已在 ${n} 個帳戶上儲存音訊、字幕與媒體庫選項"
+    },
     "pickAccount": "每個帳戶都會儲存各自的偏好設定。請選擇要編輯的帳戶。",
     "storedOnAccount": "這些選項會儲存在帳戶本身，因此登入該帳戶的所有應用程式都會使用它們，包括您其他裝置上的 Plezy。",
     "noAccounts": "沒有可設定的帳戶",
@@ -1142,6 +1160,7 @@
     "noContentAvailable": "沒有可用內容",
     "addMediaToLibraries": "請向您的媒體庫新增一些媒體內容",
     "continueWatching": "繼續觀看",
+    "serversFailed": "無法從 ${servers} 載入首頁。",
     "continueWatchingIn": "繼續在 ${library} 觀看",
     "selectVersion": "選擇版本",
     "nextUp": "接下來播放",
@@ -1165,7 +1184,7 @@
     "minutesLeft": "剩餘 ${minutes} 分鐘",
     "moreLikeThis": "更多類似內容",
     "titleCount": {
-      "other": "${n} 部作品"
+      "other": "${count} 部作品"
     },
     "person": {
       "born": "出生",
@@ -1180,18 +1199,27 @@
     "searchUnavailable": "搜尋無法連線至任何媒體伺服器。",
     "connectionTimeout": "載入 ${context} 時連線逾時",
     "connectionFailed": "無法連線至媒體伺服器",
+    "noNetwork": "沒有網路連線",
     "unableToLoad": "無法載入 ${context}。請重試。",
-    "noClientAvailable": "沒有可用用戶端",
+    "unableToLoadSignInExpired": "無法載入${context}。你在此伺服器上的登入已過期。請重新登入以繼續。",
+    "unableToLoadAccessRefused": "無法載入${context}。伺服器拒絕了此帳號的存取。",
+    "noClientAvailable": "伺服器未連線",
     "failedToSwitchProfile": "無法切換至 ${displayName}",
+    "failedToSwitchProfileSignIn": "無法切換至 ${displayName}。Plex 拒絕了該帳號的登入；請重新登入 Plex。",
+    "failedToLogOut": "登出失敗。請重試。",
     "failedToDeleteProfile": "無法刪除 ${displayName}",
     "failedToRate": "無法更新評分",
     "reasonTimedOut": "連線逾時",
     "reasonUnreachable": "無法連線至媒體伺服器",
     "reasonRefused": "媒體伺服器拒絕了此要求",
+    "reasonSignInExpired": "你在伺服器上的登入已過期",
     "reasonNotFound": "該項目已不在媒體伺服器上",
     "reasonServerError": "媒體伺服器回報錯誤",
     "reasonCancelled": "要求已取消",
-    "reasonUnexpected": "發生未預期的錯誤"
+    "reasonUnexpected": "發生未預期的錯誤",
+    "reasonNotSaved": "伺服器未儲存此變更",
+    "reasonNotConnected": "該項目所在的伺服器未連線",
+    "reasonOffline": "此裝置處於離線狀態"
   },
   "libraries": {
     "title": "媒體庫",
@@ -1229,6 +1257,7 @@
     "ascending": "遞增",
     "descending": "遞減",
     "filters": "篩選器",
+    "filtersLoadFailed": "無法載入篩選器",
     "moveUp": "上移",
     "moveUpNamed": "將${name}上移",
     "moveDown": "下移",
@@ -1305,11 +1334,17 @@
       "yes": "是",
       "no": "否",
       "not": "非 ${value}",
-      "valueCount": "已選取 ${count} 個",
-      "valueCountExcluded": "已排除 ${count} 個",
+      "valueCount": {
+        "other": "已選取 ${n} 個"
+      },
+      "valueCountExcluded": {
+        "other": "已排除 ${n} 個"
+      },
       "searchValues": "搜尋選項",
       "noValues": "沒有選項",
-      "moreValues": "還有 ${count} 項：搜尋即可找到",
+      "moreValues": {
+        "other": "還有 ${n} 項：搜尋即可找到"
+      },
       "matchContains": "包含",
       "matchNotContains": "不包含",
       "matchIs": "是",
@@ -1322,9 +1357,13 @@
       "range": "${from} 至 ${to}",
       "atLeast": "${value} 以上",
       "atMost": "${value} 以下",
-      "dateLastDays": "過去 ${count} 天",
+      "dateLastDays": {
+        "other": "過去 ${n} 天"
+      },
       "dateLastYear": "過去一年",
-      "dateOlderThanDays": "超過 ${count} 天前",
+      "dateOlderThanDays": {
+        "other": "超過 ${n} 天前"
+      },
       "dateOlderThanYear": "超過一年前"
     }
   },
@@ -1333,7 +1372,9 @@
     "openSourceLicenses": "開源授權條款",
     "versionLabel": "版本 ${version}",
     "appDescription": "一款精美的 Plex、Jellyfin 與 Emby 用戶端",
-    "viewLicensesDescription": "查看第三方套件的授權條款"
+    "viewLicensesDescription": "查看第三方套件的授權條款",
+    "privacyPolicy": "隱私權政策",
+    "secretsInFile": "找不到金鑰圈（Secret Service），因此登入資訊以未加密形式儲存在 ${path} 中，任何以你的身分執行的程式都可以讀取"
   },
   "serverSelection": {
     "noServersFoundForAccount": "找不到 ${username}（${email}） 的伺服器",
@@ -1410,6 +1451,7 @@
     "removedFromWatchlist": "已從待看清單移除",
     "watchlistUpdateFailed": "無法更新待看清單",
     "watchlistNoMatch": "無法將此項目與待看清單配對",
+    "watchlistLookupFailed": "無法檢查你的待看清單。請檢查網路連線後重試。",
     "notInLibrary": "不在您的媒體庫中",
     "inTheseLibraries": "在這些媒體庫中",
     "checkingLibrary": "正在檢查您的媒體庫…",
@@ -1428,7 +1470,9 @@
       "rankRated": "#${n} 高分",
       "rankTrending": "#${n} 趨勢",
       "rankSeasonal": "#${n} · ${season}",
-      "watchingNow": "${n} 觀看中",
+      "watchingNow": {
+        "other": "${count} 人觀看中"
+      },
       "available": "可觀看",
       "partiallyAvailable": "部分可觀看",
       "availableIn4k": "4K 可觀看",
@@ -1441,28 +1485,56 @@
       "seasonsAvailable": "${available}/${total} 季",
       "nextEpisodeIn": "第 ${episode} 集 ${duration} 後播出",
       "nextAiringIn": "${duration} 後播出",
-      "episodesShort": "${n} 集",
+      "episodesShort": {
+        "other": "${n} 集"
+      },
       "minutesPerEpisode": "每集 ${n} 分鐘",
       "adult": "18+"
     },
     "stats": {
-      "listed": "${n} 人已收錄",
-      "viewersDay": "今日 ${n} 人觀看",
-      "viewersWeek": "本週 ${n} 人觀看",
-      "viewersMonth": "本月 ${n} 人觀看",
-      "viewersYear": "今年 ${n} 人觀看",
-      "viewersAllTime": "累計 ${n} 人觀看",
-      "planning": "${n} 人打算觀看",
-      "favorited": "${n} 人收藏",
+      "listed": {
+        "other": "${count} 人已收錄"
+      },
+      "viewersDay": {
+        "other": "今日 ${count} 人觀看"
+      },
+      "viewersWeek": {
+        "other": "本週 ${count} 人觀看"
+      },
+      "viewersMonth": {
+        "other": "本月 ${count} 人觀看"
+      },
+      "viewersYear": {
+        "other": "今年 ${count} 人觀看"
+      },
+      "viewersAllTime": {
+        "other": "累計 ${count} 人觀看"
+      },
+      "planning": {
+        "other": "${count} 人打算觀看"
+      },
+      "favorited": {
+        "other": "${count} 人收藏"
+      },
       "dropRate": "${percent} 的人棄番",
       "comments": {
-        "other": "${n} 則留言"
+        "other": "${count} 則留言"
       },
-      "votes": "${n} 票",
-      "watching": "${n} 人正在觀看",
-      "completed": "${n} 人已看完",
-      "onHold": "${n} 人擱置中",
-      "dropped": "${n} 人棄番"
+      "votes": {
+        "other": "${count} 票"
+      },
+      "watching": {
+        "other": "${count} 人正在觀看"
+      },
+      "completed": {
+        "other": "${count} 人已看完"
+      },
+      "onHold": {
+        "other": "${count} 人擱置中"
+      },
+      "dropped": {
+        "other": "${count} 人棄番"
+      }
     },
     "season": {
       "winter": "冬季",
@@ -1543,13 +1615,15 @@
       },
       "recommendedBy": "由 ${who} 推薦",
       "favoritedBy": "由 ${who} 收藏",
-      "unairedEpisodes": "尚有 ${n} 集未播出",
+      "unairedEpisodes": {
+        "other": "尚有 ${n} 集未播出"
+      },
       "recommendedByPercent": "${percent} 的觀眾推薦",
       "relatedTitles": "相關作品",
       "background": "背景介紹"
     },
     "totalResults": {
-      "other": "${n} 筆結果"
+      "other": "${count} 筆結果"
     }
   },
   "liveTv": {
@@ -1625,7 +1699,9 @@
     "recordingRuleDeleted": "錄製規則已刪除",
     "processRecordingRules": "重新評估規則",
     "recordingInProgress": "正在錄製",
-    "recordingsCount": "已排程 ${count} 個",
+    "recordingsCount": {
+      "other": "已排程 ${n} 個"
+    },
     "editRule": "編輯規則",
     "editRuleAction": "編輯",
     "recordingRuleUpdated": "錄製規則已更新",
@@ -1672,7 +1748,9 @@
     "removedFromCollection": "已從收藏集移除",
     "removeFromCollectionFailed": "從收藏集移除失敗",
     "removeFromCollectionError": "從收藏集移除時發生錯誤：${error}",
-    "searchCollections": "搜尋收藏集…"
+    "searchCollections": "搜尋收藏集…",
+    "adding": "正在加入合集…",
+    "creating": "正在建立合集…"
   },
   "playlists": {
     "title": "播放清單",
@@ -1684,8 +1762,10 @@
     "delete": "刪除播放清單",
     "removeItem": "從播放清單中移除",
     "smartPlaylist": "智慧播放清單",
-    "itemCount": "${count} 個項目",
-    "oneItem": "1 個項目",
+    "itemCount": {
+      "one": "${n} 個項目",
+      "other": "${n} 個項目"
+    },
     "emptyPlaylist": "此播放清單為空",
     "deleteConfirm": "刪除播放清單？",
     "deleteMessage": "確定要刪除「${name}」嗎？",
@@ -1700,7 +1780,9 @@
     "errorLoading": "載入播放清單失敗",
     "errorAdding": "新增至播放清單失敗",
     "errorReordering": "重新排序播放清單項目失敗",
-    "errorRemoving": "從播放清單移除失敗"
+    "errorRemoving": "從播放清單移除失敗",
+    "adding": "正在加入播放清單…",
+    "creating": "正在建立播放清單…"
   },
   "music": {
     "goToAlbum": "前往專輯",
@@ -1721,7 +1803,9 @@
     "noLyrics": "目前沒有歌詞",
     "sleepTimer": "睡眠計時器",
     "sleepTimerEndOfTrack": "曲目結束時",
-    "sleepTimerMinutes": "${n} 分鐘",
+    "sleepTimerMinutes": {
+      "other": "${n} 分鐘"
+    },
     "stopPlayback": "停止播放",
     "previousTrack": "上一首",
     "nextTrack": "下一首",
@@ -1733,6 +1817,7 @@
     "instantMixFailed": "無法載入即時混音",
     "instantMixEmpty": "即時混音沒有產生任何曲目",
     "noAudioUrl": "${track} 沒有可用的音訊 URL",
+    "trackFailed": "無法播放此曲目",
     "discography": {
       "singlesAndEps": "單曲與 EP",
       "live": "現場",
@@ -1900,20 +1985,29 @@
     "tvShows": "影集",
     "movies": "電影",
     "music": "音樂",
-    "tracksQueued": "已將 ${count} 首曲目加入下載佇列",
+    "tracksQueued": {
+      "other": "已將 ${n} 首曲目加入下載佇列"
+    },
     "noDownloads": "目前沒有下載內容",
     "noDownloadsDescription": "下載的內容將顯示在此處，供您離線觀看",
     "downloadNow": "下載",
     "deleteDownload": "刪除下載內容",
     "retryDownload": "重試下載",
     "downloadQueued": "下載已排隊",
+    "alreadyQueueing": "已在加入下載中",
     "downloadResumed": "下載已繼續",
     "serverErrorBitrate": "伺服器錯誤：檔案位元率可能超過遠端位元率限制",
     "storageFull": "為保護剩餘儲存空間，下載已停止。請釋出空間或選擇其他下載位置，然後再試一次。",
     "storageUnavailable": "無法檢查可用儲存空間，因此下載已停止。請檢查下載位置後再試一次。",
-    "episodesQueued": "已將 ${count} 集影片加入下載佇列",
-    "moviesQueued": "已將 ${count} 部電影加入下載佇列",
-    "itemsQueued": "已將 ${count} 個項目加入下載佇列",
+    "episodesQueued": {
+      "other": "已將 ${n} 集影片加入下載佇列"
+    },
+    "moviesQueued": {
+      "other": "已將 ${n} 部電影加入下載佇列"
+    },
+    "itemsQueued": {
+      "other": "已將 ${n} 個項目加入下載佇列"
+    },
     "downloadDeleted": "下載內容已刪除",
     "deleteConfirm": "確定要從此裝置刪除「${title}」嗎？",
     "deleteCollectionDownloads": "刪除下載內容",
@@ -1939,6 +2033,9 @@
     "resumeAll": "全部繼續",
     "retryAll": "全部重試",
     "retryFailed": "重試失敗的下載",
+    "serverUnreachableCount": {
+      "other": "有 ${n} 個下載未能開始：無法連線至其伺服器"
+    },
     "deleteAll": "全部刪除",
     "selectVersion": "選擇版本",
     "allEpisodes": "所有單集",
@@ -1950,20 +2047,29 @@
     "invalidEpisodeCount": "請輸入有效的集數。",
     "keepSynced": "保持同步",
     "downloadOnce": "下載一次",
-    "keepNUnwatched": "保留 ${count} 個未觀看項目",
+    "keepNUnwatched": {
+      "other": "保留 ${n} 個未觀看項目"
+    },
     "editSyncRule": "編輯同步規則",
     "removeSyncRule": "刪除同步規則",
     "removeSyncRuleConfirm": "停止同步「${title}」？已下載的單集將會保留。",
     "removeListSyncRuleConfirm": "停止同步「${title}」？",
     "deleteSyncRuleDownloads": "一併刪除相關的下載內容",
     "deleteSyncRuleDownloadsDescription": "供其他同步規則或使用者設定檔使用的下載內容將予以保留。",
-    "syncRuleCreated": "同步規則已建立 — 將保留 ${count} 個未觀看單集",
+    "syncRuleCreated": {
+      "other": "同步規則已建立 — 將保留 ${n} 個未觀看單集"
+    },
     "syncRuleUpdated": "同步規則已更新",
     "syncRuleRemoved": "同步規則已刪除",
     "syncRuleAndDownloadsRemoved": "同步規則與相關的下載內容已刪除",
     "syncRuleCleanupBusy": "同步規則正在更新中。請稍後再試。",
     "syncRuleCleanupUnavailable": "無法安全地識別相關的下載內容。請重新連線伺服器後再試，或在不刪除下載內容的情況下移除規則。",
-    "syncedNewEpisodes": "已為 ${title} 同步 ${count} 個新單集",
+    "syncedNewEpisodes": {
+      "other": "已為 ${title} 同步 ${n} 個新單集"
+    },
+    "syncedNewEpisodesShows": {
+      "other": "已同步 ${n} 個節目的新單集"
+    },
     "activeSyncRules": "同步規則",
     "noSyncRules": "沒有同步規則",
     "manageSyncRule": "管理同步",
@@ -1979,6 +2085,19 @@
     "syncRuleNotAvailableForProfile": "目前使用者設定檔無法使用",
     "syncRuleUnknownServer": "未知伺服器",
     "syncRuleListCreated": "同步規則已建立",
+    "syncRuleFailed": "上次同步失敗：${reason}",
+    "unsyncedWatchChanges": {
+      "other": "有 ${n} 項觀看狀態變更未同步至伺服器"
+    },
+    "unsyncedWatchChangesDescription": {
+      "other": "伺服器多次拒絕了這些變更。請重試，或捨棄它們並保留伺服器上的觀看狀態。"
+    },
+    "discardUnsyncedWatchChanges": "捨棄",
+    "discardUnsyncedWatchChangesTitle": "捨棄觀看狀態變更？",
+    "discardUnsyncedWatchChangesConfirm": "你在此處標記或觀看的內容不會同步至伺服器，這些項目將重新顯示伺服器上的觀看狀態。",
+    "unsyncedWatchChangesSynced": "觀看狀態變更已同步",
+    "unsyncedWatchChangesFailed": "無法同步觀看狀態變更：${reason}",
+    "unsyncedWatchChangesDiscarded": "觀看狀態變更已捨棄",
     "backgroundWarning": {
       "bannerBlocked": "離開應用程式後，下載將會停止",
       "bannerDegraded": "背景下載可能受限",
@@ -2078,6 +2197,7 @@
     "errors": {
       "receiverUnreachable": "無法連線到 ${name}。",
       "pairingRefused": "${name} 未允許投放。",
+      "incompatible": "${name} 上的 Plezy 版本不同。請在兩台裝置上更新 Plezy 以投放。",
       "serverUnreachable": "${name} 無法連線到伺服器。",
       "playbackFailed": "${name} 無法播放此內容。",
       "ended": "${name} 上的播放已結束。"
@@ -2173,9 +2293,13 @@
     "newestFirst": "由新到舊",
     "keep": "保留集數",
     "allEpisodes": "所有單集",
-    "latestEpisodes": "最新 ${count} 集",
+    "latestEpisodes": {
+      "other": "最新 ${n} 集"
+    },
     "latestEpisode": "最新一集",
-    "episodesAddedPastDays": "過去 ${count} 天內新增的單集",
+    "episodesAddedPastDays": {
+      "other": "過去 ${n} 天內新增的單集"
+    },
     "deleteAfterPlaying": "播放後刪除單集",
     "never": "從不",
     "afterADay": "一天後",
@@ -2225,7 +2349,8 @@
   "serverTasks": {
     "title": "伺服器工作",
     "failedToLoad": "載入工作失敗",
-    "noTasks": "目前沒有執行中的工作"
+    "noTasks": "目前沒有執行中的工作",
+    "cancelFailed": "取消工作失敗"
   },
   "trakt": {
     "title": "Trakt",
@@ -2331,8 +2456,12 @@
       "title": "媒體庫篩選",
       "subtitleAllSyncing": "同步所有媒體庫",
       "subtitleNoneSyncing": "不同步任何內容",
-      "subtitleBlocked": "已封鎖 ${count} 個",
-      "subtitleAllowed": "已允許 ${count} 個",
+      "subtitleBlocked": {
+        "other": "已封鎖 ${n} 個"
+      },
+      "subtitleAllowed": {
+        "other": "已允許 ${n} 個"
+      },
       "mode": "篩選模式",
       "modeBlacklist": "黑名單（排除）",
       "modeWhitelist": "白名單（僅限）",
@@ -2382,6 +2511,7 @@
     "responseNotJson": "伺服器回應不是有效的 JSON",
     "responseMissingIdentity": "回應缺少 ID 或伺服器名稱——這是 ${product} 伺服器嗎？",
     "probeFailed": "無法連線至伺服器：${error}",
+    "serverTooOld": "${product} ${version} 版本過舊。Plezy 需要 ${product} ${minimum} 或更新版本。",
     "enterAtLeastOneUrl": "請輸入至少一個 ${product} 伺服器 URL",
     "noReachableServer": "沒有 ${product} 伺服器回應。請檢查位址與連接埠，並確認伺服器正在執行。",
     "alreadyAdded": "已新增",
@@ -2414,6 +2544,7 @@
   "player": {
     "nowPlaying": "正在播放",
     "buffering": "緩衝中…",
+    "connectionLost": "與伺服器的連線已中斷。正在重試…",
     "position": "${position} / ${duration}",
     "timeline": "播放位置",
     "play": "播放",
@@ -2671,10 +2802,13 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": "、"
+    "listSeparator": "、",
+    "labelValue": "${label}：${value}"
   },
   "session": {
     "episode": "S${season}E${episode}",
+    "season": "S${season}",
+    "episodeOnly": "E${episode}",
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {

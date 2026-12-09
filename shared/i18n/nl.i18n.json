@@ -64,6 +64,8 @@
     "localDataRecoveryRequired": "Plezy kon lokale aanmeldings- en openstaande afspeelgegevens niet veilig herstellen. Meld je opnieuw aan."
   },
   "common": {
+    "expanded": "Uitgevouwen",
+    "collapsed": "Samengevouwen",
     "cancel": "Annuleren",
     "apply": "Toepassen",
     "save": "Opslaan",
@@ -189,6 +191,7 @@
     "supportDeveloper": "Steun Plezy",
     "supportDeveloperDescription": "Doneer via Liberapay om de ontwikkeling te steunen",
     "language": "Taal",
+    "systemLanguage": "Systeem",
     "theme": "Thema",
     "appearance": "Uiterlijk",
     "videoPlayback": "Video afspelen",
@@ -198,11 +201,9 @@
     "seriesPoster": "Serieposter",
     "seasonPoster": "Seizoensposter",
     "episodeThumbnail": "Miniatuur",
-    "secondsLabel": "Seconden",
-    "minutesLabel": "Minuten",
     "secondsShort": "s",
     "minutesShort": "m",
-    "durationHint": "Voer duur in (${min}-${max})",
+    "numberHint": "Voer een getal in van ${min} tot ${max}",
     "systemTheme": "Systeem",
     "lightTheme": "Licht",
     "darkTheme": "Donker",
@@ -270,9 +271,15 @@
     "smallSkipDuration": "Korte sprong",
     "largeSkipDuration": "Lange sprong",
     "rewindOnResume": "Terugspoelen bij hervatten",
-    "secondsUnit": "${seconds} seconden",
+    "secondsUnit": {
+      "one": "${n} seconde",
+      "other": "${n} seconden"
+    },
     "defaultSleepTimer": "Standaardslaaptimer",
-    "minutesUnit": "${minutes} minuten",
+    "minutesUnit": {
+      "one": "${n} minuut",
+      "other": "${n} minuten"
+    },
     "rememberTrackSelections": "Trackselecties per serie of film onthouden",
     "rememberTrackSelectionsDescription": "Onthoud audio en ondertitels per titel",
     "rememberTrackSelectionsBackendRule": "Opgeslagen op de server; niet voor Emby",
@@ -298,7 +305,7 @@
     "watchTogetherRelayHint": "https://mijn-relay.voorbeeld.nl",
     "watchTogetherRelayInvalid": "Voer een geldige HTTP- of HTTPS-basis-URL voor de relay in.",
     "crashReporting": "Crashrapportage",
-    "crashReportingDescription": "Crashrapporten verzenden om de app te verbeteren",
+    "crashReportingDescription": "Stuurt crashes en fouten naar Plezy met de appversie, het apparaatmodel en het besturingssysteem. Bestandspaden, adressen en tokens worden verwijderd.",
     "debugLogging": "Debuglogboek",
     "debugLoggingDescription": "Schakel gedetailleerde logboekregistratie in om problemen op te lossen",
     "viewLogs": "Logbestanden bekijken",
@@ -329,7 +336,7 @@
     "autoCheckUpdatesOnStartup": "Automatisch controleren op updates bij opstarten",
     "autoCheckUpdatesOnStartupDescription": "Melden wanneer er bij start een update beschikbaar is",
     "validationErrorEnterNumber": "Voer een geldig nummer in",
-    "validationErrorDuration": "Duur moet tussen ${min} en ${max} ${unit} zijn",
+    "validationErrorRange": "Moet tussen ${min} en ${max} liggen",
     "shortcutAlreadyAssigned": "Sneltoets al toegewezen aan ${action}",
     "shortcutUpdated": "Sneltoets bijgewerkt voor ${action}",
     "saveFailed": "Wijzigingen konden niet worden opgeslagen. Probeer het opnieuw.",
@@ -380,7 +387,7 @@
     "maxVolumeDescription": "Volume boven 100% toestaan voor stille media",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
-    "discordRichPresenceDescription": "Toon op Discord wat je aan het kijken bent",
+    "discordRichPresenceDescription": "Toon op Discord wat je kijkt. De poster wordt geüpload naar de server van Plezy en is maximaal 3 uur openbaar.",
     "services": "Diensten",
     "servicesDescription": "Koppel Trakt, MyAnimeList, Seerr en meer",
     "manageLibrariesDescription": "Bibliotheken herordenen en verbergen",
@@ -409,7 +416,6 @@
     "audioChannelLimitStereoDescription": "Schakelt doorvoer uit",
     "downmixCenterBoost": "Versterking middenkanaal",
     "downmixCenterBoostValue": "${db} dB",
-    "downmixCenterBoostLabel": "Versterking (dB)",
     "downmixCenterBoostShort": "dB",
     "audioDownmixNormalize": "Volume normaliseren bij downmix",
     "audioDownmixNormalizeDescription": "Verlaag de mix om clipping in luide scènes te voorkomen",
@@ -726,6 +732,7 @@
     "deleteShowConfirm": "Serie verwijderen",
     "deleteMovieConfirm": "Film verwijderen",
     "deleteAnyway": "Toch verwijderen",
+    "stillWorking": "De laatste actie is nog bezig. Probeer het zo meteen opnieuw.",
     "confirmDeleteTarget": "${title} definitief van je server verwijderen?",
     "deleteMultipleWarning": "Dit omvat alle afleveringen en hun bestanden.",
     "deleteEpisodeCountWarning": {
@@ -891,6 +898,8 @@
     "playbackFailedDetail": "Het afspelen kon niet worden gestart: ${error}",
     "audioOutputFailed": "De audio-uitvoer reageert niet meer. Controleer de audioverbinding van de tv of receiver; als andere apps ook geen geluid hebben, start het apparaat dan opnieuw op.",
     "mediaUnavailable": "Deze inhoud is niet langer beschikbaar.",
+    "detailLoadFailed": "Dit item kon niet worden geladen: ${error}",
+    "detailIncomplete": "Niet alle details van dit item konden worden geladen: ${error}",
     "errorLoadingFileInfo": "Fout bij laden van bestandsinformatie: ${error}",
     "errorLoadingSeries": "Fout bij laden van serie",
     "musicNotSupported": "Muziek afspelen wordt nog niet ondersteund",
@@ -1009,8 +1018,14 @@
     "signOutFailed": "Afmelden mislukt.",
     "sectionTitle": "Profielen",
     "summarySingle": "Voeg profielen toe om beheerde gebruikers en lokale identiteiten te combineren",
-    "summaryMultipleWithActive": "${count} profielen · actief: ${activeName}",
-    "summaryMultiple": "${count} profielen",
+    "summaryMultipleWithActive": {
+      "one": "${n} profiel · actief: ${activeName}",
+      "other": "${n} profielen · actief: ${activeName}"
+    },
+    "summaryMultiple": {
+      "one": "${n} profiel",
+      "other": "${n} profielen"
+    },
     "removeConnectionTitle": "Verbinding verwijderen?",
     "removeConnectionMessage": "Verwijder de toegang van ${displayName} tot ${connectionLabel}. Andere profielen behouden deze toegang.",
     "deleteProfileTitle": "Profiel verwijderen?",
@@ -1037,6 +1052,7 @@
     "connectionAs": "als ${displayName}",
     "makeDefault": "Als standaard instellen",
     "removeConnection": "Verwijderen",
+    "removeConnectionFailed": "${connectionLabel} verwijderen mislukt. Probeer het opnieuw.",
     "profileRenamed": "Profiel hernoemd.",
     "borrowAddTo": "Toevoegen aan ${displayName}",
     "borrowExplain": "Leen de verbinding van een ander profiel. Voor profielen met pincodebeveiliging is een pincode vereist.",
@@ -1063,9 +1079,15 @@
     "addConnectionSubtitleNoProfile": "Meld je aan met Plex of verbind een Jellyfin- of Emby-server",
     "addConnectionSubtitleScoped": "Toevoegen aan ${displayName}: Plex, Jellyfin, Emby of een andere profielverbinding",
     "sessionExpiredOne": "Sessie verlopen voor ${name}",
-    "sessionExpiredMany": "Sessie verlopen voor ${count} servers",
+    "sessionExpiredMany": {
+      "one": "Sessie verlopen voor ${n} server",
+      "other": "Sessie verlopen voor ${n} servers"
+    },
     "accessDeniedOne": "${name} weigerde toegang voor dit account",
-    "accessDeniedMany": "${count} servers weigerden toegang voor dit account",
+    "accessDeniedMany": {
+      "one": "${n} server weigerde toegang voor dit account",
+      "other": "${n} servers weigerden toegang voor dit account"
+    },
     "signInAgain": "Opnieuw aanmelden",
     "editMediaBrowserTitle": "${product}-verbinding bewerken",
     "editMediaBrowserIntro": "Voeg URL's toe aan ${serverName} of verwijder ze. Plezy gebruikt de bereikbare URL met de laagste latentie."
@@ -1073,7 +1095,10 @@
   "accountPreferences": {
     "sectionTitle": "Accountvoorkeuren",
     "hubSubtitleSingle": "Audio-, ondertitel- en bibliotheekopties opgeslagen op ${account}",
-    "hubSubtitleMultiple": "Audio-, ondertitel- en bibliotheekopties opgeslagen op ${count} accounts",
+    "hubSubtitleMultiple": {
+      "one": "Audio-, ondertitel- en bibliotheekopties opgeslagen op ${n} account",
+      "other": "Audio-, ondertitel- en bibliotheekopties opgeslagen op ${n} accounts"
+    },
     "pickAccount": "Elk account slaat zijn eigen voorkeuren op. Kies het account dat je wilt bewerken.",
     "storedOnAccount": "Deze opties worden op het account zelf opgeslagen, zodat elke app die ermee is aangemeld ze gebruikt — ook Plezy op je andere apparaten.",
     "noAccounts": "Geen accounts om te configureren",
@@ -1146,6 +1171,7 @@
     "noContentAvailable": "Geen inhoud beschikbaar",
     "addMediaToLibraries": "Voeg wat media toe aan je bibliotheken",
     "continueWatching": "Verder kijken",
+    "serversFailed": "Home kon niet worden geladen van ${servers}.",
     "continueWatchingIn": "Verder kijken in ${library}",
     "selectVersion": "Versie selecteren",
     "nextUp": "Volgende",
@@ -1169,8 +1195,8 @@
     "minutesLeft": "nog ${minutes} min",
     "moreLikeThis": "Meer zoals dit",
     "titleCount": {
-      "one": "${n} titel",
-      "other": "${n} titels"
+      "one": "${count} titel",
+      "other": "${count} titels"
     },
     "person": {
       "born": "Geboren",
@@ -1185,18 +1211,27 @@
     "searchUnavailable": "Zoeken kon geen enkele mediaserver bereiken.",
     "connectionTimeout": "Time-out van verbinding tijdens het laden van ${context}",
     "connectionFailed": "Kan geen verbinding maken met mediaserver",
+    "noNetwork": "Geen netwerkverbinding",
     "unableToLoad": "Kan ${context} niet laden. Probeer het opnieuw.",
-    "noClientAvailable": "Geen client beschikbaar",
+    "unableToLoadSignInExpired": "${context} kon niet worden geladen. Je aanmelding bij deze server is verlopen. Meld je opnieuw aan om door te gaan.",
+    "unableToLoadAccessRefused": "${context} kon niet worden geladen. De server heeft de toegang voor dit account geweigerd.",
+    "noClientAvailable": "De server is niet verbonden",
     "failedToSwitchProfile": "Kon niet wisselen naar ${displayName}",
+    "failedToSwitchProfileSignIn": "Wisselen naar ${displayName} mislukt. Plex heeft de aanmelding van het account geweigerd; meld je opnieuw aan bij Plex.",
+    "failedToLogOut": "Uitloggen mislukt. Probeer het opnieuw.",
     "failedToDeleteProfile": "Kon ${displayName} niet verwijderen",
     "failedToRate": "Beoordeling kon niet worden bijgewerkt",
     "reasonTimedOut": "de verbinding is verlopen",
     "reasonUnreachable": "de server kon niet worden bereikt",
     "reasonRefused": "de server heeft het verzoek geweigerd",
+    "reasonSignInExpired": "je aanmelding bij de server is verlopen",
     "reasonNotFound": "het item staat niet meer op de server",
     "reasonServerError": "de server heeft een fout gemeld",
     "reasonCancelled": "het verzoek is geannuleerd",
-    "reasonUnexpected": "er is een onverwachte fout opgetreden"
+    "reasonUnexpected": "er is een onverwachte fout opgetreden",
+    "reasonNotSaved": "de server heeft de wijziging niet opgeslagen",
+    "reasonNotConnected": "de server van het item is niet verbonden",
+    "reasonOffline": "dit apparaat is offline"
   },
   "libraries": {
     "title": "Bibliotheken",
@@ -1234,6 +1269,7 @@
     "ascending": "Oplopend",
     "descending": "Aflopend",
     "filters": "Filters",
+    "filtersLoadFailed": "Filters konden niet worden geladen",
     "moveUp": "Omhoog verplaatsen",
     "moveUpNamed": "${name} omhoog verplaatsen",
     "moveDown": "Omlaag verplaatsen",
@@ -1310,11 +1346,17 @@
       "yes": "Ja",
       "no": "Nee",
       "not": "Niet ${value}",
-      "valueCount": "${count} geselecteerd",
-      "valueCountExcluded": "${count} uitgesloten",
+      "valueCount": {
+        "other": "${n} geselecteerd"
+      },
+      "valueCountExcluded": {
+        "other": "${n} uitgesloten"
+      },
       "searchValues": "Waarden zoeken",
       "noValues": "Geen waarden",
-      "moreValues": "nog ${count}: zoek om ze te vinden",
+      "moreValues": {
+        "other": "nog ${n}: zoek om ze te vinden"
+      },
       "matchContains": "Bevat",
       "matchNotContains": "Bevat niet",
       "matchIs": "Is",
@@ -1327,9 +1369,15 @@
       "range": "${from} tot ${to}",
       "atLeast": "${value} en hoger",
       "atMost": "Tot ${value}",
-      "dateLastDays": "Afgelopen ${count} dagen",
+      "dateLastDays": {
+        "one": "Afgelopen ${n} dag",
+        "other": "Afgelopen ${n} dagen"
+      },
       "dateLastYear": "Afgelopen jaar",
-      "dateOlderThanDays": "Ouder dan ${count} dagen",
+      "dateOlderThanDays": {
+        "one": "Ouder dan ${n} dag",
+        "other": "Ouder dan ${n} dagen"
+      },
       "dateOlderThanYear": "Ouder dan een jaar"
     }
   },
@@ -1338,7 +1386,9 @@
     "openSourceLicenses": "Opensourcelicenties",
     "versionLabel": "Versie ${version}",
     "appDescription": "Een mooie Plex-, Jellyfin- en Emby-client",
-    "viewLicensesDescription": "Licenties van bibliotheken van derden bekijken"
+    "viewLicensesDescription": "Licenties van bibliotheken van derden bekijken",
+    "privacyPolicy": "Privacybeleid",
+    "secretsInFile": "Er is geen sleutelhanger (Secret Service) gevonden, dus aanmeldingen worden onversleuteld bewaard in ${path}, waar elk programma dat als jou draait ze kan lezen"
   },
   "serverSelection": {
     "noServersFoundForAccount": "Geen servers gevonden voor ${username} (${email})",
@@ -1416,6 +1466,7 @@
     "removedFromWatchlist": "Uit kijklijst verwijderd",
     "watchlistUpdateFailed": "Kon kijklijst niet bijwerken",
     "watchlistNoMatch": "Kon dit item niet aan een kijklijst koppelen",
+    "watchlistLookupFailed": "Je kijklijsten konden niet worden gecontroleerd. Controleer je verbinding en probeer het opnieuw.",
     "notInLibrary": "Niet in je bibliotheek",
     "inTheseLibraries": "In deze bibliotheken",
     "checkingLibrary": "Je bibliotheek controleren…",
@@ -1435,7 +1486,9 @@
       "rankRated": "#${n} beoordeeld",
       "rankTrending": "#${n} trending",
       "rankSeasonal": "#${n} in ${season}",
-      "watchingNow": "${n} kijken",
+      "watchingNow": {
+        "other": "${count} kijken"
+      },
       "available": "Beschikbaar",
       "partiallyAvailable": "Gedeeltelijk beschikbaar",
       "availableIn4k": "4K beschikbaar",
@@ -1448,29 +1501,61 @@
       "seasonsAvailable": "${available}/${total} seizoenen",
       "nextEpisodeIn": "Afl. ${episode} over ${duration}",
       "nextAiringIn": "Volgende over ${duration}",
-      "episodesShort": "${n} afl.",
+      "episodesShort": {
+        "one": "${n} afl.",
+        "other": "${n} afl."
+      },
       "minutesPerEpisode": "${n} min/afl.",
       "adult": "18+"
     },
     "stats": {
-      "listed": "${n} op de lijst",
-      "viewersDay": "${n} vandaag bekeken",
-      "viewersWeek": "${n} deze week bekeken",
-      "viewersMonth": "${n} deze maand bekeken",
-      "viewersYear": "${n} dit jaar bekeken",
-      "viewersAllTime": "${n} kijkers",
-      "planning": "${n} van plan om te kijken",
-      "favorited": "${n} favorieten",
+      "listed": {
+        "other": "${count} op de lijst"
+      },
+      "viewersDay": {
+        "other": "${count} vandaag bekeken"
+      },
+      "viewersWeek": {
+        "other": "${count} deze week bekeken"
+      },
+      "viewersMonth": {
+        "other": "${count} deze maand bekeken"
+      },
+      "viewersYear": {
+        "other": "${count} dit jaar bekeken"
+      },
+      "viewersAllTime": {
+        "one": "${count} kijker",
+        "other": "${count} kijkers"
+      },
+      "planning": {
+        "other": "${count} van plan om te kijken"
+      },
+      "favorited": {
+        "one": "${count} favoriet",
+        "other": "${count} favorieten"
+      },
       "dropRate": "${percent} is ermee gestopt",
       "comments": {
-        "one": "${n} reactie",
-        "other": "${n} reacties"
+        "one": "${count} reactie",
+        "other": "${count} reacties"
       },
-      "votes": "${n} stemmen",
-      "watching": "${n} kijken ernaar",
-      "completed": "${n} afgerond",
-      "onHold": "${n} op pauze",
-      "dropped": "${n} gestopt"
+      "votes": {
+        "one": "${count} stem",
+        "other": "${count} stemmen"
+      },
+      "watching": {
+        "other": "${count} kijken ernaar"
+      },
+      "completed": {
+        "other": "${count} afgerond"
+      },
+      "onHold": {
+        "other": "${count} op pauze"
+      },
+      "dropped": {
+        "other": "${count} gestopt"
+      }
     },
     "season": {
       "winter": "Winter",
@@ -1552,14 +1637,16 @@
       },
       "recommendedBy": "Aanbevolen door ${who}",
       "favoritedBy": "Favoriet bij ${who}",
-      "unairedEpisodes": "${n} nog niet uitgezonden",
+      "unairedEpisodes": {
+        "other": "${n} nog niet uitgezonden"
+      },
       "recommendedByPercent": "Aanbevolen door ${percent} van de kijkers",
       "relatedTitles": "Gerelateerde titels",
       "background": "Achtergrond"
     },
     "totalResults": {
-      "one": "${n} resultaat",
-      "other": "${n} resultaten"
+      "one": "${count} resultaat",
+      "other": "${count} resultaten"
     }
   },
   "liveTv": {
@@ -1635,7 +1722,9 @@
     "recordingRuleDeleted": "Opnameregel verwijderd",
     "processRecordingRules": "Regels opnieuw evalueren",
     "recordingInProgress": "Nu aan het opnemen",
-    "recordingsCount": "${count} gepland",
+    "recordingsCount": {
+      "other": "${n} gepland"
+    },
     "editRule": "Regel bewerken",
     "editRuleAction": "Bewerken",
     "recordingRuleUpdated": "Opnameregel bijgewerkt",
@@ -1682,7 +1771,9 @@
     "removedFromCollection": "Uit collectie verwijderd",
     "removeFromCollectionFailed": "Verwijderen uit collectie mislukt",
     "removeFromCollectionError": "Fout bij verwijderen uit collectie: ${error}",
-    "searchCollections": "Collecties zoeken…"
+    "searchCollections": "Collecties zoeken…",
+    "adding": "Toevoegen aan collectie…",
+    "creating": "Collectie maken…"
   },
   "playlists": {
     "title": "Afspeellijsten",
@@ -1694,8 +1785,10 @@
     "delete": "Afspeellijst verwijderen",
     "removeItem": "Verwijderen uit afspeellijst",
     "smartPlaylist": "Slimme afspeellijst",
-    "itemCount": "${count} items",
-    "oneItem": "1 item",
+    "itemCount": {
+      "one": "${n} item",
+      "other": "${n} items"
+    },
     "emptyPlaylist": "Deze afspeellijst is leeg",
     "deleteConfirm": "Afspeellijst verwijderen?",
     "deleteMessage": "Weet je zeker dat je \"${name}\" wilt verwijderen?",
@@ -1710,7 +1803,9 @@
     "errorLoading": "Afspeellijsten laden mislukt",
     "errorAdding": "Toevoegen aan afspeellijst mislukt",
     "errorReordering": "Afspeellijstitem herschikken mislukt",
-    "errorRemoving": "Verwijderen uit afspeellijst mislukt"
+    "errorRemoving": "Verwijderen uit afspeellijst mislukt",
+    "adding": "Toevoegen aan afspeellijst…",
+    "creating": "Afspeellijst maken…"
   },
   "music": {
     "goToAlbum": "Ga naar album",
@@ -1732,7 +1827,10 @@
     "noLyrics": "Geen songtekst beschikbaar",
     "sleepTimer": "Slaaptimer",
     "sleepTimerEndOfTrack": "Einde van nummer",
-    "sleepTimerMinutes": "${n} minuten",
+    "sleepTimerMinutes": {
+      "one": "${n} minuut",
+      "other": "${n} minuten"
+    },
     "stopPlayback": "Afspelen stoppen",
     "previousTrack": "Vorig nummer",
     "nextTrack": "Volgend nummer",
@@ -1744,6 +1842,7 @@
     "instantMixFailed": "De instantmix kon niet worden geladen",
     "instantMixEmpty": "De instantmix leverde geen nummers op",
     "noAudioUrl": "Er is geen audio-URL beschikbaar voor ${track}",
+    "trackFailed": "Dit nummer kon niet worden afgespeeld",
     "discography": {
       "singlesAndEps": "Singles en EP's",
       "live": "Live",
@@ -1912,20 +2011,33 @@
     "tvShows": "Series",
     "movies": "Films",
     "music": "Muziek",
-    "tracksQueued": "${count} nummers in wachtrij voor download",
+    "tracksQueued": {
+      "one": "${n} nummer in wachtrij voor download",
+      "other": "${n} nummers in wachtrij voor download"
+    },
     "noDownloads": "Nog geen downloads",
     "noDownloadsDescription": "Gedownloade inhoud verschijnt hier om offline te bekijken",
     "downloadNow": "Downloaden",
     "deleteDownload": "Download verwijderen",
     "retryDownload": "Download opnieuw proberen",
     "downloadQueued": "Download in wachtrij",
+    "alreadyQueueing": "Wordt al aan downloads toegevoegd",
     "downloadResumed": "Download hervat",
     "serverErrorBitrate": "Serverfout: bestand overschrijdt mogelijk de externe bitrate-limiet",
     "storageFull": "Downloads zijn gestopt om de beschikbare opslagruimte te beschermen. Maak ruimte vrij of kies een andere downloadlocatie en probeer het opnieuw.",
     "storageUnavailable": "Downloads zijn gestopt omdat de beschikbare opslag niet kon worden gecontroleerd. Controleer de downloadlocatie en probeer het opnieuw.",
-    "episodesQueued": "${count} afleveringen in wachtrij voor download",
-    "moviesQueued": "${count} films in wachtrij voor download",
-    "itemsQueued": "${count} items in wachtrij voor download",
+    "episodesQueued": {
+      "one": "${n} aflevering in wachtrij voor download",
+      "other": "${n} afleveringen in wachtrij voor download"
+    },
+    "moviesQueued": {
+      "one": "${n} film in wachtrij voor download",
+      "other": "${n} films in wachtrij voor download"
+    },
+    "itemsQueued": {
+      "one": "${n} item in wachtrij voor download",
+      "other": "${n} items in wachtrij voor download"
+    },
     "downloadDeleted": "Download verwijderd",
     "deleteConfirm": "\"${title}\" van dit apparaat verwijderen?",
     "deleteCollectionDownloads": "Downloads verwijderen",
@@ -1951,6 +2063,10 @@
     "resumeAll": "Alles hervatten",
     "retryAll": "Alles opnieuw proberen",
     "retryFailed": "Mislukte downloads opnieuw proberen",
+    "serverUnreachableCount": {
+      "one": "${n} download is niet gestart: de server ervan was onbereikbaar",
+      "other": "${n} downloads zijn niet gestart: hun server was onbereikbaar"
+    },
     "deleteAll": "Alles verwijderen",
     "selectVersion": "Versie selecteren",
     "allEpisodes": "Alle afleveringen",
@@ -1962,20 +2078,32 @@
     "invalidEpisodeCount": "Voer een geldig aantal afleveringen in.",
     "keepSynced": "Gesynchroniseerd houden",
     "downloadOnce": "Eenmalig downloaden",
-    "keepNUnwatched": "${count} ongekeken afleveringen behouden",
+    "keepNUnwatched": {
+      "other": "${n} ongekeken afleveringen behouden"
+    },
     "editSyncRule": "Synchronisatieregel bewerken",
     "removeSyncRule": "Synchronisatieregel verwijderen",
     "removeSyncRuleConfirm": "Synchronisatie van \"${title}\" stoppen? Gedownloade afleveringen worden behouden.",
     "removeListSyncRuleConfirm": "Stoppen met synchroniseren van \"${title}\"?",
     "deleteSyncRuleDownloads": "Gekoppelde downloads ook verwijderen",
     "deleteSyncRuleDownloadsDescription": "Downloads die door een andere synchronisatieregel of een ander profiel worden gebruikt, blijven behouden.",
-    "syncRuleCreated": "Synchronisatieregel aangemaakt — ${count} onbekeken afleveringen behouden",
+    "syncRuleCreated": {
+      "one": "Synchronisatieregel aangemaakt — ${n} ongekeken aflevering behouden",
+      "other": "Synchronisatieregel aangemaakt — ${n} ongekeken afleveringen behouden"
+    },
     "syncRuleUpdated": "Synchronisatieregel bijgewerkt",
     "syncRuleRemoved": "Synchronisatieregel verwijderd",
     "syncRuleAndDownloadsRemoved": "Synchronisatieregel en gekoppelde downloads verwijderd",
     "syncRuleCleanupBusy": "Synchronisatieregels worden momenteel bijgewerkt. Probeer het over een moment opnieuw.",
     "syncRuleCleanupUnavailable": "Gekoppelde downloads konden niet veilig worden geïdentificeerd. Maak opnieuw verbinding met de server en probeer het opnieuw, of verwijder de regel zonder de downloads te verwijderen.",
-    "syncedNewEpisodes": "${count} nieuwe afleveringen gesynchroniseerd voor ${title}",
+    "syncedNewEpisodes": {
+      "one": "${n} nieuwe aflevering gesynchroniseerd voor ${title}",
+      "other": "${n} nieuwe afleveringen gesynchroniseerd voor ${title}"
+    },
+    "syncedNewEpisodesShows": {
+      "one": "Nieuwe afleveringen gesynchroniseerd voor ${n} serie",
+      "other": "Nieuwe afleveringen gesynchroniseerd voor ${n} series"
+    },
     "activeSyncRules": "Synchronisatieregels",
     "noSyncRules": "Geen synchronisatieregels",
     "manageSyncRule": "Synchronisatie beheren",
@@ -1991,6 +2119,21 @@
     "syncRuleNotAvailableForProfile": "Niet beschikbaar voor huidig profiel",
     "syncRuleUnknownServer": "Onbekende server",
     "syncRuleListCreated": "Synchronisatieregel aangemaakt",
+    "syncRuleFailed": "Laatste synchronisatie mislukt: ${reason}",
+    "unsyncedWatchChanges": {
+      "one": "${n} kijkwijziging heeft de server niet bereikt",
+      "other": "${n} kijkwijzigingen hebben de server niet bereikt"
+    },
+    "unsyncedWatchChangesDescription": {
+      "one": "De server heeft de wijziging meerdere keren geweigerd. Probeer het opnieuw of negeer de wijziging en behoud de kijkstatus van de server.",
+      "other": "De server heeft ze meerdere keren geweigerd. Probeer het opnieuw of negeer ze en behoud de kijkstatus van de server."
+    },
+    "discardUnsyncedWatchChanges": "Negeren",
+    "discardUnsyncedWatchChangesTitle": "Kijkwijzigingen negeren?",
+    "discardUnsyncedWatchChangesConfirm": "Wat je hier hebt gemarkeerd of bekeken, bereikt de server niet, en die items tonen weer de kijkstatus van de server.",
+    "unsyncedWatchChangesSynced": "Kijkwijzigingen gesynchroniseerd",
+    "unsyncedWatchChangesFailed": "Kijkwijzigingen synchroniseren mislukt: ${reason}",
+    "unsyncedWatchChangesDiscarded": "Kijkwijzigingen genegeerd",
     "backgroundWarning": {
       "bannerBlocked": "Downloads stoppen zodra je de app verlaat",
       "bannerDegraded": "Downloads op de achtergrond kunnen beperkt zijn",
@@ -2090,6 +2233,7 @@
     "errors": {
       "receiverUnreachable": "Kon ${name} niet bereiken.",
       "pairingRefused": "${name} stond casten niet toe.",
+      "incompatible": "${name} heeft een andere versie van Plezy. Update Plezy op beide apparaten om te casten.",
       "serverUnreachable": "${name} kon de server niet bereiken.",
       "playbackFailed": "${name} kon dit niet afspelen.",
       "ended": "Afspelen op ${name} is gestopt."
@@ -2185,9 +2329,15 @@
     "newestFirst": "Nieuwste eerst",
     "keep": "Bewaren",
     "allEpisodes": "Alle afleveringen",
-    "latestEpisodes": "${count} nieuwste afleveringen",
+    "latestEpisodes": {
+      "one": "${n} nieuwste aflevering",
+      "other": "${n} nieuwste afleveringen"
+    },
     "latestEpisode": "Nieuwste aflevering",
-    "episodesAddedPastDays": "Afleveringen toegevoegd in de afgelopen ${count} dagen",
+    "episodesAddedPastDays": {
+      "one": "Afleveringen toegevoegd in de afgelopen ${n} dag",
+      "other": "Afleveringen toegevoegd in de afgelopen ${n} dagen"
+    },
     "deleteAfterPlaying": "Afleveringen verwijderen na afspelen",
     "never": "Nooit",
     "afterADay": "Na een dag",
@@ -2237,7 +2387,8 @@
   "serverTasks": {
     "title": "Servertaken",
     "failedToLoad": "Taken konden niet worden geladen",
-    "noTasks": "Geen actieve taken"
+    "noTasks": "Geen actieve taken",
+    "cancelFailed": "Taak annuleren mislukt"
   },
   "trakt": {
     "title": "Trakt",
@@ -2343,8 +2494,12 @@
       "title": "Bibliotheekfilter",
       "subtitleAllSyncing": "Alle bibliotheken synchroniseren",
       "subtitleNoneSyncing": "Niets wordt gesynchroniseerd",
-      "subtitleBlocked": "${count} geblokkeerd",
-      "subtitleAllowed": "${count} toegestaan",
+      "subtitleBlocked": {
+        "other": "${n} geblokkeerd"
+      },
+      "subtitleAllowed": {
+        "other": "${n} toegestaan"
+      },
       "mode": "Filtermodus",
       "modeBlacklist": "Blokkeerlijst",
       "modeWhitelist": "Toelatingslijst",
@@ -2394,6 +2549,7 @@
     "responseNotJson": "Het serverantwoord was geen geldige JSON",
     "responseMissingIdentity": "In het antwoord ontbreekt een ID of servernaam — is dit een ${product}-server?",
     "probeFailed": "Kon de server niet bereiken: ${error}",
+    "serverTooOld": "${product} ${version} is te oud. Plezy heeft ${product} ${minimum} of nieuwer nodig.",
     "enterAtLeastOneUrl": "Voer ten minste één URL van een ${product}-server in",
     "noReachableServer": "Geen ${product}-server antwoordde. Controleer het adres en de poort, en of de server draait.",
     "alreadyAdded": "Toegevoegd",
@@ -2426,6 +2582,7 @@
   "player": {
     "nowPlaying": "Wordt afgespeeld",
     "buffering": "Bufferen…",
+    "connectionLost": "Verbinding met de server verbroken. Opnieuw proberen…",
     "position": "${position} / ${duration}",
     "timeline": "Afspeelpositie",
     "play": "Afspelen",
@@ -2687,10 +2844,13 @@
   },
   "detail": {
     "infoJoin": "${first} · ${second}",
-    "listSeparator": ", "
+    "listSeparator": ", ",
+    "labelValue": "${label}: ${value}"
   },
   "session": {
     "episode": "S${season}A${episode}",
+    "season": "S${season}",
+    "episodeOnly": "A${episode}",
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {

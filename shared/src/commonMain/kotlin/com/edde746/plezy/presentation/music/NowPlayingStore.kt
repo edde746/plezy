@@ -78,9 +78,11 @@ data class QueueUi(
 )
 
 /**
- * Now Playing, while the session has a track. [track] null: the session ended and the screen is leaving.
+ * Now Playing, while the session has a track, or a picked play loads its tracks with none ([track] is then the pending
+ * play's, [MusicPendingPlay.toTrackUi]). [track] null: the session ended and the screen is leaving.
  *
  * @param playingFrom "Playing from …", null hides the line ([playingFromTitle]).
+ * @param pending a picked play loads its tracks ([MusicState.pending]).
  * @param canGoPrevious Previous is enabled: the queue has an entry before the current one ([MusicState.canGoPrevious]).
  * @param canGoNext Next is enabled: the queue has an entry after the current one ([MusicState.canGoNext]).
  */
@@ -88,6 +90,7 @@ data class NowPlayingUiState(
     val track: MusicTrackUi? = null,
     val playingFrom: String? = null,
     val status: MusicPlaybackStatus = MusicPlaybackStatus.IDLE,
+    val pending: Boolean = false,
     val shuffled: Boolean = false,
     val repeatMode: MusicRepeatMode = MusicRepeatMode.OFF,
     val canGoPrevious: Boolean = false,
@@ -99,14 +102,15 @@ data class NowPlayingUiState(
 ) {
     val isPlaying: Boolean get() = status == MusicPlaybackStatus.PLAYING
 
-    /** The play button spins. */
-    val loading: Boolean get() = status == MusicPlaybackStatus.LOADING
+    /** The play button spins: the track opens, or a picked play loads its tracks. */
+    val loading: Boolean get() = pending || status == MusicPlaybackStatus.LOADING
 }
 
 /**
  * The Now Playing screen's store: the session's track, transport, queue, lyrics and sleep timer. The playhead moves
  * on [progress] alone, so its ticks never touch [state]. When the session ends the screen closes once, taking only its
- * own route off the stack. Failures mid-playback show as snackbars while it is open. [close] when the screen goes.
+ * own route off the stack; a session parked by a failure keeps it ([MusicPlaybackStatus.ERROR]: the artist line says
+ * [T.music.trackFailed], Play tries again). [close] when the screen goes.
  */
 class NowPlayingStore internal constructor(private val screens: MusicScreens, parentScope: CoroutineScope) {
     private val playback = screens.playback
@@ -161,7 +165,6 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
                 publishProgress()
             }
         }
-        scope.launch { playback.errors.collect { screens.message(musicErrorText(it), error = true) } }
         scope.launch {
             screens.sleepTimerMinutes.collect { mutableState.value = mutableState.value.copy(sleepTimer = sleepTimerOptions(playback.state.value, it)) }
         }
@@ -276,8 +279,13 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
     private fun onState(music: MusicState) {
         val track = music.currentTrack
         if (track == null) {
-            mutableState.value = mutableState.value.copy(track = null, status = music.status)
-            if (!closed) {
+            val pending = music.pending
+            mutableState.value = mutableState.value.copy(
+                track = pending?.toTrackUi(screens.backend(pending.item?.serverId)),
+                status = music.status,
+                pending = pending != null,
+            )
+            if (pending == null && !closed) {
                 closed = true
                 screens.closeNowPlaying()
             }
@@ -298,9 +306,12 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
         }
         currentTrack = track
         mutableState.value = mutableState.value.copy(
-            track = track.toTrackUi(backend),
+            track = track.toTrackUi(backend).let {
+                if (music.pending == null && music.status == MusicPlaybackStatus.ERROR) it.copy(artist = T.music.trackFailed, artistLinked = false) else it
+            },
             playingFrom = playingFromTitle(track, music.playContext)?.let { T.music.playingFrom(it) },
             status = music.status,
+            pending = music.pending != null,
             shuffled = music.shuffled,
             repeatMode = music.repeatMode,
             canGoPrevious = music.canGoPrevious,

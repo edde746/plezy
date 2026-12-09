@@ -13,6 +13,11 @@ class ExploreHubTotalsTest {
     @Test
     fun `shows a provider result count in the existing hub header only when supplied`() {
         assertNull(ExploreRow(hub, ExploreRowIcon.POPULAR).toHubUi(342, 1280).totalResults)
-        assertEquals(T.explore.totalResults(237), ExploreRow(hub, ExploreRowIcon.POPULAR, totalResults = 237).toHubUi(342, 1280).totalResults)
+        assertEquals(T.explore.totalResults(237, "237"), ExploreRow(hub, ExploreRowIcon.POPULAR, totalResults = 237).toHubUi(342, 1280).totalResults)
+    }
+
+    @Test
+    fun `a large provider total is grouped`() {
+        assertEquals("12,345 results", ExploreRow(hub, ExploreRowIcon.POPULAR, totalResults = 12_345).toHubUi(342, 1280).totalResults)
     }
 }

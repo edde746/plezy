@@ -22,10 +22,16 @@ final class MusicTests: PlezyUITestCase {
         #endif
     }
 
-    /// Starts a dev session signed in to the test server on Plezy Test Artist (`--dev-open-music artist=…`) and waits for
-    /// the artist's albums.
-    private func openArtist(settings: [String] = ["theme_mode=dark"], arguments: [String] = []) {
-        launchDev(settings: settings, arguments: ["--dev-server", Self.server, "--dev-open-music", "artist=Plezy Test Artist"] + arguments)
+    /// Starts a dev session signed in to the test server (`server`, the default's unless a proxy stands in front) on
+    /// `artist`, Plezy Test Artist by default (`--dev-open-music artist=…`), and waits for its album `album`.
+    private func openArtist(
+        _ artist: String = "Plezy Test Artist",
+        album: String = "Sine Album",
+        server: String = MusicTests.server,
+        settings: [String] = ["theme_mode=dark"],
+        arguments: [String] = []
+    ) {
+        launchDev(settings: settings, arguments: ["--dev-server", server, "--dev-open-music", "artist=\(artist)"] + arguments)
         // A dev launch that can't reach its server quits the app: say so, rather than lose it mid-query (with no app,
         // no tree or screenshot either).
         let artist = element("music.artist")
@@ -36,7 +42,7 @@ final class MusicTests: PlezyUITestCase {
             if Date() > deadline { return fail("The artist screen (music.artist) didn't come in 90 s") }
             _ = waitUntil(0.5) { artist.exists || app.state == .notRunning }
         }
-        require(label: "Sine Album", "the artist's Sine Album")
+        require(label: album, "the artist's \(album)")
         // The artwork comes over the network.
         Thread.sleep(forTimeInterval: 4)
     }
@@ -348,6 +354,34 @@ final class MusicTests: PlezyUITestCase {
         let under = (container.staticTexts.allElementsBoundByIndex + container.switches.allElementsBoundByIndex)
             .first { $0.frame.intersects(covered) }
         if let under { fail("\(what): '\(under.label)' at \(under.frame) lies under the mini-player at \(covered) at the end of the scroll") }
+    }
+    #endif
+
+    #if !os(tvOS)
+    /// The artist's Play while its tracks load: the mini-player (the Mac's playback bar) comes at once, a spinner in
+    /// Play/Pause's place (the mini-player names the artist), and the music plays once they are in. The test's proxy
+    /// holds the artist's track list until the test has looked.
+    func testArtistPlayShowsThePlayerWhileItsTracksLoad() throws {
+        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.server)")
+        }
+        addTeardownBlock { proxy.stop() }
+        openArtist(server: proxy.server(for: Self.server))
+        proxy.hold(everyPathContaining: "/Items")
+        press(require("music.play", "the artist's Play"))
+        #if os(macOS)
+        let playPause = "music.bar.playPause"
+        require("music.bar", timeout: 3, "the playback bar at once after Play")
+        #else
+        let playPause = "music.mini.playPause"
+        require("music.mini", timeout: 3, "the mini-player at once after Play")
+        XCTAssertEqual(element("music.mini.open").label, "Plezy Test Artist", "the mini-player names the artist while its tracks load")
+        #endif
+        XCTAssertEqual(require(playPause, "Play/Pause's place").label, "Loading…", "a spinner in Play/Pause's place")
+        shot("\(device) artist play loading")
+        proxy.release()
+        XCTAssertTrue(waitUntil(30) { element(playPause).label == "Pause" }, "the artist's music plays once its tracks are in")
+        shot("\(device) artist play playing")
     }
     #endif
 
@@ -811,6 +845,35 @@ final class MusicTests: PlezyUITestCase {
     #endif
 
     #if os(tvOS)
+    /// An artist whose bio runs far past the screen (`PLEZY_BIO_ARTIST`, with its album `PLEZY_BIO_ALBUM`; `_` for each
+    /// space, as the run's environment takes no spaces): More opens
+    /// the whole bio in a panel, its text focused, and Down scrolls it, where the page's focus would jump past it.
+    func testLongBioOpensInAPanelThatDownScrolls() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let artist = environment["PLEZY_BIO_ARTIST"], !artist.isEmpty, let album = environment["PLEZY_BIO_ALBUM"], !album.isEmpty else {
+            throw XCTSkip("needs PLEZY_BIO_ARTIST and PLEZY_BIO_ALBUM: an artist with a bio taller than the screen")
+        }
+        func spaced(_ name: String) -> String { name.replacingOccurrences(of: "_", with: " ") }
+        openArtist(spaced(artist), album: spaced(album), settings: ["theme_mode=oled"])
+        require("music.header.bio", "the artist's bio")
+        shot("tv bio header")
+        focus(id: "music.header.bio.toggle", "the bio's More")
+        XCUIRemote.shared.press(.select)
+        let full = require("music.header.bio.full", timeout: 10, "the whole bio in its panel")
+        // The panel's slide-in finishes before the shot.
+        Thread.sleep(forTimeInterval: 2)
+        shot("tv bio panel")
+        let top = full.frame.minY
+        XCUIRemote.shared.press(.down)
+        // The half-page scroll animates.
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertLessThan(full.frame.minY, top, "Down scrolls the bio")
+        shot("tv bio panel scrolled")
+        XCUIRemote.shared.press(.menu)
+        if !full.waitForNonExistence(timeout: 5) { fail("Menu didn't close the bio's panel") }
+        require("music.header.bio", "the artist's bio under the panel")
+    }
+
     func testArtistToQueue() {
         openArtist(settings: ["theme_mode=oled"])
         shot("tv artist")

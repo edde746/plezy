@@ -98,12 +98,48 @@ internal val WideLayoutWidth = 840.dp
 /**
  * On wide layouts the details' text (the title, the metadata line, the track status, the overview, the information) is
  * at most this wide, so its lines stay readable; a show's details' column is too until its episodes reach
- * [EpisodesMaxWidth]. The rows (cast, extras, related hubs) fill the column.
+ * [EpisodesMaxWidth]. The rows (cast, extras, related hubs) fill the column. Past [WideTextFrom] it is
+ * [WideInfoMaxWidth].
  */
 private val InfoMaxWidth = 560.dp
 
-/** The episodes' column on wide windows is at most this wide (longer rows read badly); the details take the rest. */
+/** The details' text's width cap once the page's usable width passes [WideTextFrom] (a 1440p screen at 100 %). */
+private val WideInfoMaxWidth = 720.dp
+
+/** The page's usable width past which the details' text may be [WideInfoMaxWidth] wide. */
+private val WideTextFrom = 2000.dp
+
+/**
+ * The episodes' column on wide windows grows to this width; on a wider page it grows on to half the page's usable
+ * width, its rows larger ([WideColumns.largeRows]).
+ */
 private val EpisodesMaxWidth = 960.dp
+
+/** The space between a show's details and its episodes on wide windows. */
+private val ColumnsGap = 48.dp
+
+/**
+ * The wide page's columns, in a page [usable] wide (inside the screen's padding): [details] (the details' column),
+ * [text] (at most [InfoMaxWidth], [WideInfoMaxWidth] past [WideTextFrom]) and a show's [episodes] (none for a movie).
+ */
+internal data class WideColumns(val details: Dp, val text: Dp, val episodes: Dp) {
+    /** The episodes' column has passed [EpisodesMaxWidth]: its rows have larger thumbnails and a longer overview. */
+    val largeRows: Boolean get() = episodes > EpisodesMaxWidth
+}
+
+/**
+ * A movie's details' column fills [usable], its text at most the cap. A show's text column starts at 40 % of
+ * [usable] (340 dp to the cap); its episodes take the rest past [ColumnsGap], up to [EpisodesMaxWidth] or, wider, half
+ * of [usable]; its details take what the episodes leave.
+ */
+internal fun wideColumns(usable: Dp, series: Boolean): WideColumns {
+    val textMax = if (usable > WideTextFrom) WideInfoMaxWidth else InfoMaxWidth
+    if (!series) return WideColumns(details = usable, text = usable.coerceAtMost(textMax), episodes = 0.dp)
+    val base = (usable * 0.4f).coerceIn(340.dp, textMax)
+    val episodes = (usable - base - ColumnsGap).coerceAtMost(maxOf(EpisodesMaxWidth, usable * 0.5f))
+    val details = usable - ColumnsGap - episodes
+    return WideColumns(details, details.coerceAtMost(textMax), episodes)
+}
 
 /** The title's box on narrow windows (a logo centred in it, at most 80 % of the page's width): its height. */
 private val NarrowLogoHeight = 140.dp
@@ -125,8 +161,10 @@ private val PictureUnderText = 34.dp
  * rail the list reaches under it, so the backdrop runs to the window's edge. Up to the actions (from the overview or a
  * row below) scrolls the page back to its top. A deep link's episode or season is scrolled to the middle and focused
  * once ([MediaDetailUiState.initialFocus]). Once the title has scrolled under the back button the bar over the top
- * shows it ([TitleBar]). While the item loads ([MediaDetailUiState.itemLoading]) only the backdrop and the title show:
- * the rest comes in together once it has landed. Harness name of the list `detail.list`.
+ * shows it ([TitleBar]). Until the action row's buttons are known ([MediaDetailUiState.actionsReady]) only the
+ * backdrop and the title show: the rest comes in together then. A show's episodes and the sections below them come in
+ * together once its first episode list has ([MediaDetailUiState.episodesPending]), the chips and the rows at their
+ * size, so nothing below them moves. Harness name of the list `detail.list`.
  */
 @Composable
 internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: FocusMemory, intents: DetailIntents, width: Dp, height: Dp) {
@@ -161,7 +199,7 @@ internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Fo
                 }
             }
         }
-        if (state.itemLoading) return@LazyColumn
+        if (!state.actionsReady || state.episodesPending) return@LazyColumn
         if (state.episodes != null) {
             if (state.seasons.isNotEmpty()) {
                 item(key = "seasons") {
@@ -261,11 +299,12 @@ internal fun RelatedHub(hub: HubUi, menus: Boolean, focus: FocusMemory, intents:
  * Wide windows: the backdrop behind the whole screen, near-black under the details and clearing past them, fading to
  * the page at the bottom. The details in a column on the left: the title, the metadata line, the ratings, the actions,
  * the track status, the overview, then the cast, the extras, the related hubs and the information; a show's season
- * chips and episode rows in a column on the right (at most [EpisodesMaxWidth], at the window's end), the backdrop
+ * chips and episode rows in a column on the right (at the window's end, as [wideColumns] sizes it), the backdrop
  * dimmed under them. A movie's column runs to the window's end; a show's takes what the episodes leave, so nothing
  * but the gap lies between the two. The text stays at most [InfoMaxWidth] wide while the rows fill the column, and the
- * backdrop clears past the text. A movie's details start lower, under the backdrop's picture. While the item loads
- * only the backdrop and the title show.
+ * backdrop clears past the text. A movie's details start lower, under the backdrop's picture. Until the action row's
+ * buttons are known ([MediaDetailUiState.actionsReady]) only the backdrop and the title show; a show's episodes come
+ * in once its first episode list has, whole.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -274,13 +313,8 @@ internal fun WidePage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Focu
     val reach = dimens.focusReach
     val series = state.episodes != null
     val usable = width - dimens.screenPadding * 2
-    val gap = 48.dp
-    val baseWidth = if (series) (usable * 0.4f).coerceIn(340.dp, InfoMaxWidth) else usable.coerceAtMost(InfoMaxWidth)
-    val paneWidth = (usable - baseWidth - gap).coerceAtMost(EpisodesMaxWidth)
-    // Past the episodes' cap a show's details take the rest.
-    val infoWidth = if (series) usable - gap - paneWidth else baseWidth
-    val textWidth = infoWidth.coerceAtMost(InfoMaxWidth)
-    val columnWidth = if (series) infoWidth else usable
+    val columns = wideColumns(usable, series)
+    val textWidth = columns.text
     val top = BackButtonSpace
     val detailsTop = if (series) top else (height * 0.3f).coerceAtLeast(top)
     val box = DpSize(textWidth, WideLogoHeight)
@@ -288,12 +322,12 @@ internal fun WidePage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Focu
     val stayInView = remember(platformScroll) { StayInViewSpec(platformScroll) }
     val scroll = rememberScrollState()
     Box(Modifier.fillMaxSize()) {
-        WideBackdrop(hero, navigationInset + dimens.screenPadding + infoWidth, softEdge = (width * 0.25f).coerceIn(200.dp, 400.dp), dim = series, Modifier.fillMaxSize())
+        WideBackdrop(hero, navigationInset + dimens.screenPadding + if (series) columns.details else textWidth, softEdge = (width * 0.25f).coerceIn(200.dp, 400.dp), dim = series, Modifier.fillMaxSize())
         CompositionLocalProvider(LocalBringIntoViewSpec provides stayInView) {
             Column(
                 Modifier
                     .padding(start = dimens.screenPadding - reach)
-                    .width(columnWidth + reach * 2)
+                    .width(columns.details + reach * 2)
                     .fillMaxHeight()
                     .verticalScroll(scroll)
                     .padding(horizontal = reach)
@@ -301,7 +335,7 @@ internal fun WidePage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Focu
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 Headline(state, hero, focus, intents, centred = false, box, scrollToTop = { scroll.animateScrollTo(0) }, textWidth = textWidth)
-                if (!state.itemLoading) {
+                if (state.actionsReady) {
                     CompositionLocalProvider(LocalPlezyDimens provides dimens.copy(screenPadding = reach)) {
                         CastShelf(state.cast, focus, intents, Modifier.bleed(reach))
                         ExtrasShelf(state.extras, focus, intents, Modifier.bleed(reach))
@@ -314,7 +348,7 @@ internal fun WidePage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Focu
         // Under the back button, once the details' column has left its top: across the page, as on every screen, so the
         // backdrop under the column shows no edge of it (a show's episodes are drawn over it).
         ScrollEdgeScrim({ scroll.canScrollBackward }, BackButtonSpace)
-        if (series && !state.itemLoading) {
+        if (series && state.actionsReady && !state.episodesPending) {
             EpisodesPane(
                 state,
                 focus,
@@ -322,8 +356,9 @@ internal fun WidePage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Focu
                 Modifier
                     .align(Alignment.TopEnd)
                     .padding(end = dimens.screenPadding - RowInset, top = 16.dp)
-                    .width(paneWidth + RowInset * 2)
+                    .width(columns.episodes + RowInset * 2)
                     .fillMaxHeight(),
+                largeRows = columns.largeRows,
             )
         }
     }
@@ -341,10 +376,11 @@ internal fun Modifier.bleed(by: Dp): Modifier = layout { measurable, constraints
 
 /**
  * A show's episodes beside its details (wide windows): the season chips over the selected season's rows, paged as the
- * list's end comes into view. A deep link's episode is scrolled to the middle and focused once.
+ * list's end comes into view. A deep link's episode is scrolled to the middle and focused once. With [largeRows] (a
+ * column past its usual width) each row has a 264 dp thumbnail (else 176 dp) and up to three lines of overview.
  */
 @Composable
-private fun EpisodesPane(state: MediaDetailUiState, focus: FocusMemory, intents: DetailIntents, modifier: Modifier) {
+private fun EpisodesPane(state: MediaDetailUiState, focus: FocusMemory, intents: DetailIntents, modifier: Modifier, largeRows: Boolean) {
     val dimens = LocalPlezyDimens.current
     val list = rememberSaveable(state.selectedSeason, saver = LazyListState.Saver) { LazyListState() }
     val episodes = state.episodes ?: return
@@ -361,7 +397,9 @@ private fun EpisodesPane(state: MediaDetailUiState, focus: FocusMemory, intents:
             contentPadding = PaddingValues(bottom = dimens.sectionSpacing * 2),
         ) {
             if (episodes.load == SectionLoad.CONTENT) {
-                items(episodes.rows, key = { "ep:${it.id}" }) { row -> EpisodeRow(row, focus, intents, thumbnailWidth = 176.dp) }
+                items(episodes.rows, key = { "ep:${it.id}" }) { row ->
+                    EpisodeRow(row, focus, intents, thumbnailWidth = if (largeRows) 264.dp else 176.dp, overviewLines = if (largeRows) 3 else 2)
+                }
                 item(key = "episodes.tail") { EpisodesTail(state, intents) }
             } else {
                 item(key = "episodes.state") { EpisodesState(state, intents) }
@@ -375,8 +413,8 @@ private fun EpisodesPane(state: MediaDetailUiState, focus: FocusMemory, intents:
  * ([centred], narrow windows) or from the start; the overview across the column, the title, the metadata line, the
  * track status and the overview at most [textWidth] wide (the actions' row across the whole column). The title fills
  * [titleBox] ([titleModifier] on it). A move Up onto the actions with the keyboard or a D-pad brings the page back to
- * its top ([scrollToTop]). While the item loads ([MediaDetailUiState.itemLoading]) the title shows alone: what follows
- * it comes in together once the item has landed, so nothing it brings moves the page.
+ * its top ([scrollToTop]). Until the action row's buttons are known ([MediaDetailUiState.actionsReady]) the title shows
+ * alone: what follows it comes in together then, so nothing moves the page or re-centres the row.
  */
 @Composable
 private fun Headline(
@@ -396,7 +434,7 @@ private fun Headline(
     val play = focus.requester(PLAY_KEY)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HeadlineGap), horizontalAlignment = alignment) {
         TitleArt(hero, centred, titleBox, titleModifier.widthIn(max = textWidth))
-        if (state.itemLoading) return@Column
+        if (!state.actionsReady) return@Column
         Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = alignment) {
             MetaLine(hero, centred, Modifier.widthIn(max = textWidth))
             RatingsRow(hero, centred)
@@ -414,7 +452,8 @@ private fun Headline(
                 if (centred) Modifier else Modifier.widthIn(max = textWidth).fillMaxWidth(),
             )
         }
-        hero.summary?.let { Overview(it, focus, up = play, Modifier.widthIn(max = textWidth)) }
+        hero.summary?.let { Overview(it, hero.title, focus, up = play, Modifier.widthIn(max = textWidth)) }
+        state.loadError?.let { DetailsFailed(it, intents.store::retry, centred, Modifier.widthIn(max = textWidth)) }
     }
 }
 

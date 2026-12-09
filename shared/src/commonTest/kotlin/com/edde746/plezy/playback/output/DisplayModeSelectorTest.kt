@@ -61,9 +61,31 @@ class DisplayModeSelectorTest {
     }
 
     @Test
-    fun resolutionWinsOverCadenceWhenNativeResolutionHasNoMatchingRate() {
-        // No 720p24: the 720p video still lands on 720p rather than a 24 Hz mode at another resolution.
-        assertEquals(hd60, select(23.976f, videoWidth = 1280, videoHeight = 720, matchResolution = true)?.mode)
+    fun rateMatchAtALargerResolutionBeatsCadenceAtTheNativeOne() {
+        // No 720p24: 1080p23.976 presents the film rate without the 3:2 pulldown 720p60 would need.
+        assertEquals(fhd24, select(23.976f, videoWidth = 1280, videoHeight = 720, matchResolution = true)?.mode)
+    }
+
+    @Test
+    fun resolutionWithoutRateMatchAnywhereKeepsTheNativeResolution() {
+        val modes = listOf(uhd60, fhd60, hd60)
+        assertEquals(hd60, select(23.976f, modes = modes, videoWidth = 1280, videoHeight = 720, matchResolution = true)?.mode)
+    }
+
+    @Test
+    fun sdVideoNeverPicksAnSdMode() {
+        val sd5994 = mode(9, 720, 480, 59.94f)
+        val sd50 = mode(13, 720, 576, 50f)
+        val modes = allModes + sd5994 + sd50
+        assertEquals(hd60, select(0f, modes = modes, videoWidth = 720, videoHeight = 480, matchResolution = true)?.mode)
+        assertEquals(hd60, select(29.97f, current = fhd60, modes = modes, videoWidth = 640, videoHeight = 480, matchResolution = true)?.mode)
+        assertEquals(fhd50, select(25f, modes = modes, videoWidth = 720, videoHeight = 576, matchResolution = true)?.mode)
+        assertEquals(fhd24, select(23.976f, modes = modes, videoWidth = 720, videoHeight = 480, matchResolution = true)?.mode)
+    }
+
+    @Test
+    fun sdModeStaysAvailableWhenTheDisplayHasNothingLarger() {
+        assertEquals(sd60, select(0f, current = sd60, modes = listOf(sd60), videoWidth = 720, videoHeight = 480, matchResolution = true)?.mode)
     }
 
     @Test

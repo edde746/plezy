@@ -1,11 +1,14 @@
 package com.edde746.plezy.servers
 
 import com.edde746.plezy.backend.MediaBackend
+import com.edde746.plezy.backend.ServerUnavailableException
+import com.edde746.plezy.backend.localizedErrorReason
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.SpecialsOrdering
+import com.edde746.plezy.strings.T
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -13,8 +16,11 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
@@ -94,9 +100,97 @@ class WatchActionsTest {
     }
 
     @Test
+    fun copiesAreMarkedBeforeAnyEventAndAFailedCopyStaysAsItWas() = runTest {
+        val actions = actions()
+        val client = RecordingBackend("srv", BackendKind.PLEX)
+        val other = RecordingBackend("other", BackendKind.JELLYFIN)
+        val broken = RecordingBackend("broken", BackendKind.EMBY)
+        broken.markWatchedHandler = { error("down") }
+        listOf(client, other, broken).forEach(clients::register)
+        // Each event with the copies the other server had marked when it went out.
+        val events = mutableListOf<Pair<String, List<String>>>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { notifier.events.collect { events += it.globalKey to other.watched.toList() } }
+        runCurrent()
+        val copies = listOf(movie, movie.copy(id = "7", serverId = "other"), movie.copy(id = "9", serverId = "broken"), movie.copy(serverId = "gone"))
+
+        assertEquals(WatchMarkOutcome.MARKED, actions.setWatched(movie, watched = true, copies = copies))
+        runCurrent()
+
+        assertEquals(listOf("42"), client.watched)
+        assertEquals(listOf("srv:42" to listOf("7"), "other:7" to listOf("7")), events)
+        assertEquals(listOf("42" to true), trackers.marks)
+    }
+
+    @Test
+    fun aMarkShowsBeforeTheServerAnswersAndNothingElseHearsOfItYet() = runTest {
+        val actions = actions()
+        val store = WatchStateStore(notifier, backgroundScope)
+        val client = RecordingBackend("srv", BackendKind.PLEX)
+        val answer = CompletableDeferred<Unit>()
+        client.markWatchedHandler = { answer.await() }
+        clients.register(client)
+        val events = collectEvents()
+
+        val marking = async { actions.setWatched(movie, watched = true) }
+        runCurrent()
+
+        assertTrue(store.apply(movie).isWatched)
+        assertTrue(events.isEmpty())
+
+        answer.complete(Unit)
+        assertEquals(WatchMarkOutcome.MARKED, marking.await())
+        runCurrent()
+        assertTrue(events.single().serverAcknowledged)
+        assertTrue(store.apply(movie).isWatched)
+    }
+
+    @Test
+    fun aFailedMarkTakesItsMarkBackAndThrows() = runTest {
+        val actions = actions()
+        val store = WatchStateStore(notifier, backgroundScope)
+        val client = RecordingBackend("srv", BackendKind.PLEX)
+        val other = RecordingBackend("other", BackendKind.JELLYFIN)
+        val answer = CompletableDeferred<Unit>()
+        client.markWatchedHandler = { answer.await(); error("down") }
+        listOf(client, other).forEach(clients::register)
+        val copy = movie.copy(id = "7", serverId = "other")
+        val events = collectEvents()
+
+        val marking = async { runCatching { actions.setWatched(movie, watched = true, copies = listOf(copy)) } }
+        runCurrent()
+        assertTrue(store.apply(movie).isWatched)
+        assertTrue(store.apply(copy).isWatched)
+
+        answer.complete(Unit)
+        assertTrue(marking.await().isFailure)
+        runCurrent()
+        assertFalse(store.apply(movie).isWatched)
+        assertFalse(store.apply(copy).isWatched)
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun aFailedCopyTakesOnlyItsOwnMarkBack() = runTest {
+        val actions = actions()
+        val store = WatchStateStore(notifier, backgroundScope)
+        val client = RecordingBackend("srv", BackendKind.PLEX)
+        val broken = RecordingBackend("broken", BackendKind.EMBY)
+        broken.markWatchedHandler = { error("down") }
+        listOf(client, broken).forEach(clients::register)
+        val copy = movie.copy(id = "9", serverId = "broken")
+
+        assertEquals(WatchMarkOutcome.MARKED, actions.setWatched(movie, watched = true, copies = listOf(copy)))
+        runCurrent()
+
+        assertTrue(store.apply(movie).isWatched)
+        assertFalse(store.apply(copy).isWatched)
+    }
+
+    @Test
     fun removingFromContinueWatchingNeedsAClientAndLeavesWatchStateAlone() = runTest {
         val actions = actions()
-        assertFailsWith<IllegalStateException> { actions.removeFromContinueWatching(movie) }
+        val unavailable = assertFailsWith<ServerUnavailableException> { actions.removeFromContinueWatching(movie) }
+        assertEquals(T.errors.reasonUnreachable, localizedErrorReason(unavailable))
 
         val client = RecordingBackend("srv", BackendKind.PLEX)
         client.removeFromContinueWatchingHandler = {}

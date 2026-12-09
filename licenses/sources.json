@@ -731,6 +731,15 @@
       }
     }
   },
+  "apple/mozilla-ca-certificates": {
+    "notices": [
+      "Mozilla CA Certificates"
+    ],
+    "version": "curl's cacert-2026-12-03.pem (Mozilla's certdata.txt of 3 Dec 2026)",
+    "files": {
+      "security/nss/COPYING": "https://raw.githubusercontent.com/mozilla-firefox/firefox/436fceea3a08ff3289126235ab272ab635d781b0/security/nss/COPYING"
+    }
+  },
   "macos/sparkle": {
     "notices": [
       "Sparkle"

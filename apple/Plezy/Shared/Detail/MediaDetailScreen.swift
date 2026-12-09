@@ -30,7 +30,7 @@ struct MediaDetailScreen: View {
             let loading = state.load != .error && (state.hero == nil || state.load != .content)
             ZStack {
                 if state.load == .error {
-                    ErrorStateView(message: T.shared.messages.mediaUnavailable, onRetry: state.canRetry ? { model.store.retry() } : nil)
+                    ErrorStateView(message: state.loadError ?? T.shared.messages.mediaUnavailable, onRetry: state.canRetry ? { model.store.retry() } : nil)
                         .accessibilityIdentifier("detail.error")
                 } else if let hero = state.hero, state.load == .content {
                     if tv {
@@ -93,9 +93,9 @@ extension View {
 #if !os(tvOS)
 /// The detail page on a phone, a tablet or the Mac, laid out as the Apple TV app's pages: one scrolling column on phones
 /// and narrow windows (`DetailNarrowLayout`), the details and a show's episodes (another title's shelves) side by side
-/// over the backdrop on wide windows (`DetailWideLayout`). The system's navigation bar carries Back (the title is the page's
-/// own, `titleInContent`; on the Mac also the window's), and on phones the cast button across from it
-/// (`castInTopBar`).
+/// over the backdrop on wide windows (`DetailWideLayout`). The system's navigation bar carries Back, the page's title
+/// once the page's own has scrolled under it (`titleBand`; on the Mac also the window's), and on phones the cast button
+/// across from Back (`castInTopBar`).
 /// A deep link's episode row or season chip (`MediaDetailUiState.initialFocus`) is scrolled to and focused once.
 private struct DetailPage: View {
     let state: MediaDetailUiState
@@ -135,7 +135,6 @@ private struct DetailPage: View {
         }
         .navigationTitle(hero.title)
         .inlineNavigationTitle()
-        .titleInContent()
         .castInTopBar(id: "detail.castTo")
     }
 
@@ -190,8 +189,8 @@ private struct DetailParts {
 
     var hasEpisodes: Bool { state.kind == .show }
 
-    /// The page has a cast, extras or related titles (`shelves`).
-    var hasShelves: Bool { !state.cast.isEmpty || !state.extras.isEmpty || !state.related.isEmpty }
+    /// The page has a cast (`shelves`).
+    var hasShelves: Bool { !state.cast.isEmpty }
 
     /// The headline, under the poster where the item has no backdrop.
     func headline(centred: Bool, logoWidth: CGFloat) -> some View {
@@ -213,12 +212,19 @@ private struct DetailParts {
         DetailEpisodesSection(state: state, store: store, menu: menu, thumbnailWidth: thumbnailWidth, focus: focus)
     }
 
-    /// The cast, the extras and the related hubs, each a shelf; then the information.
+    /// The cast, a shelf; the information follows it.
     func shelves() -> some View {
         VStack(alignment: .leading, spacing: 24) {
             if !state.cast.isEmpty {
                 DetailCastRow(cast: state.cast, store: store, navigate: navigate)
             }
+        }
+    }
+
+    /// The extras and the related hubs, each a shelf, last in their column: they come a while after the item (their own
+    /// requests), so where they land moves nothing already on the page.
+    func supplements() -> some View {
+        VStack(alignment: .leading, spacing: 24) {
             if !state.extras.isEmpty {
                 DetailExtrasRow(extras: state.extras, store: store, menu: menu)
             }
@@ -238,14 +244,17 @@ private struct DetailParts {
             }
         }
     }
+
+    /// Whether the page has extras or related hubs (`supplements`).
+    var hasSupplements: Bool { !state.extras.isEmpty || !state.related.isEmpty }
 }
 
 /// Phones and narrow windows: one scrolling page. The backdrop across the top, under the navigation bar, fading to the
 /// background under the title; the title, the metadata line, the ratings and the actions centred over its foot; then
-/// the overview, a show's season chips and the season's episodes, the cast, the extras, the related hubs and the
-/// information. Once the title has scrolled under the navigation bar (on the Mac the toolbar), a bar with it fades in
-/// over the page (`titleBand`). While the item loads (`itemLoading`) only the backdrop and the title show: the rest comes
-/// in together once it has landed.
+/// the overview, a show's season chips and the season's episodes, the cast, the information, then the extras and the
+/// related hubs. Once the title has scrolled under the navigation bar (on the Mac the toolbar), a bar with it fades in
+/// over the page (`titleBand`). Until the action row's buttons are known (`actionsReady`) only the backdrop and the
+/// title show: the rest comes in together then.
 private struct DetailNarrowLayout: View {
     let parts: DetailParts
     let width: CGFloat
@@ -280,18 +289,24 @@ private struct DetailNarrowLayout: View {
                         .frame(width: width)
                         .padding(.top, backdrop ? top : insets.top + 12)
                 }
-                if !parts.state.itemLoading {
+                if parts.state.actionsReady {
                     if parts.hasEpisodes {
                         parts.episodes(thumbnailWidth: formFactor == .compact ? 128 : 176)
                             .padding(.leading, sides.leading - DetailMetrics.rowInset)
                             .padding(.trailing, sides.trailing - DetailMetrics.rowInset)
                             .padding(.top, dimens.sectionSpacing)
                     }
-                    parts.shelves()
-                        .padding(.top, dimens.sectionSpacing)
+                    if parts.hasShelves {
+                        parts.shelves()
+                            .padding(.top, dimens.sectionSpacing)
+                    }
                     if !parts.state.info.isEmpty {
                         DetailInformation(rows: parts.state.info)
                             .padding(sides.insets)
+                            .padding(.top, dimens.sectionSpacing)
+                    }
+                    if parts.hasSupplements {
+                        parts.supplements()
                             .padding(.top, dimens.sectionSpacing)
                     }
                 }
@@ -316,14 +331,21 @@ struct DetailTitleFrame: PreferenceKey {
 }
 
 extension View {
-    /// Lays the bar naming the page (`DetailTitleBar`, `title`) over it, behind the navigation bar's (the Mac's
-    /// toolbar's) buttons, `top` tall (the safe area's top), showing as the page's title (`DetailTitleFrame`) scrolls
-    /// under it: its material whole once the title's top is 16 points under it, so the title never shows faded under the
-    /// status bar or beside Back, then its own title over the 40 points past the page title's foot. Over the page, so
-    /// nothing under it moves as it shows. On the Mac the bar sits on the toolbar's band
-    /// over the band's fade, which it draws under itself as a header row does (`HeaderRowKey`): the screen's fade,
-    /// drawn over the screen, covered the bar and its title, the title near black on the band.
+    /// The page's navigation title (`title`) in the bar once the page's own title (`DetailTitleFrame`) has scrolled
+    /// under the bar, `top` tall (the safe area's top), the page naming itself until then.
+    ///
+    /// On iOS the system's own bar, as Settings' pages have it: its title inline, the page's content scrolled up under
+    /// it behind the hard scroll edge effect, Back and the bar's items (the cast button) on the bar's glass. Over the
+    /// art at the top of a page that starts under the bar (Detail's, the catalog's) the bar shows nothing but its items,
+    /// until the page scrolls. Beside iOS 27.1's vertical bar (the iPhone Duo) the system places the bar's items in the
+    /// bar's column, so the bar itself would come only with its title and push the page down by its height against the
+    /// scroll: there the page keeps naming itself at every scroll position (`titleInContent`) and the bar never comes.
+    ///
+    /// On the Mac a bar of the page's own (`DetailTitleBar`) fades in over the page as the title goes under the toolbar,
+    /// on the toolbar's band over the band's fade, which it draws under itself as a header row does (`HeaderRowKey`):
+    /// the screen's fade, drawn over the screen, covered the bar and its title, the title near black on the band.
     func titleBand(_ title: String, top: CGFloat) -> some View {
+        #if os(macOS)
         overlayPreferenceValue(DetailTitleFrame.self) { anchor in
             GeometryReader { proxy in
                 let frame = anchor.map { proxy[$0] }
@@ -333,15 +355,17 @@ extension View {
                     title: title, height: top, shown: min(max((top - foot) / 40, 0), 1), cover: min(max((top - head) / 16, 0), 1)
                 )
             }
-            #if os(macOS)
             .background(alignment: .top) { TitleBandFade(height: top) }
-            #endif
-            // From the screen's top, as the page's own coordinates are; on the Mac clear of the sidebar, which the
-            // leading safe area holds.
-            .ignoresSafeArea(edges: DetailTitleBar.reach)
+            // From the screen's top, as the page's own coordinates are, clear of the sidebar, which the leading safe
+            // area holds.
+            .ignoresSafeArea(edges: .top)
         }
-        #if os(macOS)
         .preference(key: HeaderRowKey.self, value: true)
+        .titleInContent()
+        #elseif os(iOS)
+        modifier(TitleInBarOnScroll(top: top))
+        #else
+        self
         #endif
     }
 
@@ -397,33 +421,64 @@ private struct TitleBandFade: View {
 }
 #endif
 
-/// The bar behind the navigation bar's (the Mac's toolbar's) buttons, `height` tall: the bar material with the item's
-/// `title`, as much as `shown` (0 to 1, fading in over the 40 points the page scrolls once its title has gone under
-/// the bar), as the Apple TV app's pages: the material over the first half, covering the page's own title, then the
-/// bar's title over the second, so the two titles never show at once. The material shows at least as much as `cover`
-/// (how far the page's title has started under the bar, `titleBand`), so the part of the title under the bar is hidden
-/// from the start. On iOS the title is centred between Back and the
-/// cast button; on the Mac it follows Back, where the toolbar puts a title. Over the page: it takes no room and no
-/// touches. Identifier `detail.titleBar`, its value how far it shows. Person pages show it from their header's top
-/// (`personTitleBar`); every other page through `titleBand`.
+#if os(iOS)
+/// `titleBand` on iOS: the system's hard scroll edge effect once the page's title has started under the bar (over the
+/// art above it the bar stays clear), and the bar's title once the page's title has gone under it; beside the vertical
+/// bar, whose column holds Back and the bar's items, never the bar's title, which would bring the bar and with it a
+/// taller top safe area.
+private struct TitleInBarOnScroll: ViewModifier {
+    let top: CGFloat
+
+    @Environment(\.verticalBarEdge) private var verticalBar
+
+    /// How far the page's title has gone under the bar: 0 not at all, 1 started, 2 whole.
+    @State private var under = 0
+
+    func body(content: Content) -> some View {
+        let tracked = content
+            .backgroundPreferenceValue(DetailTitleFrame.self) { anchor in
+                GeometryReader { proxy in
+                    let frame = anchor.map { proxy[$0] }
+                    let reached = frame.map { ($0.minY < top ? 1 : 0) + ($0.maxY < top ? 1 : 0) } ?? 0
+                    Color.clear.onChange(of: reached, initial: true) { _, reached in under = reached }
+                }
+                // From the window's top, as `top` is.
+                .ignoresSafeArea(edges: .top)
+            }
+        if #available(iOS 26, *) {
+            tracked
+                .toolbarTitleHidden(under < 2 || verticalBar != nil)
+                .scrollEdgeEffectStyle(.hard, for: .top)
+                .scrollEdgeEffectHidden(under < 1, for: .top)
+        } else if #available(iOS 18, *) {
+            tracked.toolbarTitleHidden(under < 2 || verticalBar != nil)
+        } else {
+            tracked.titleInContent()
+        }
+    }
+}
+#endif
+
+#if os(macOS)
+/// The bar behind the Mac's toolbar's buttons, `height` tall: the bar material with the item's `title`, as much as
+/// `shown` (0 to 1, fading in over the 40 points the page scrolls once its title has gone under the bar), as the Apple
+/// TV app's pages: the material over the first half, covering the page's own title, then the bar's title over the
+/// second, so the two titles never show at once. The material shows at least as much as `cover` (how far the page's
+/// title has started under the bar, `titleBand`), so the part of the title under the bar is hidden from the start. The
+/// title follows Back, where the toolbar puts a title. Over the page: it takes no room and no touches. Identifier
+/// `detail.titleBar`, its value how far it shows.
 struct DetailTitleBar: View {
     let title: String
     let height: CGFloat
     let shown: CGFloat
     var cover: CGFloat = 0
 
-    #if os(macOS)
-    static let reach: Edge.Set = .top
     /// Where the toolbar's title starts past Back, from the page's leading edge.
     private static let titleStart: CGFloat = 48
-    #else
-    static let reach: Edge.Set = .all
-    #endif
 
     var body: some View {
         if shown > 0 || cover > 0 {
             VStack(spacing: 0) {
-                #if os(macOS)
                 ZStack(alignment: .leading) {
                     Rectangle().fill(.bar)
                     Text(title)
@@ -437,27 +492,9 @@ struct DetailTitleBar: View {
                 }
                 .frame(height: height)
                 Divider()
-                #else
-                ZStack(alignment: .bottom) {
-                    Rectangle().fill(.bar)
-                    Text(title)
-                        .font(.headline)
-                        .lineLimit(1)
-                        // Clear of Back and the cast button at the bar's sides.
-                        .padding(.horizontal, 72)
-                        .frame(height: 44)
-                        .padding(.bottom, 4)
-                        .opacity(max(shown * 2 - 1, 0))
-                }
-                .frame(height: height)
-                // A soft foot, as a scroll edge's: what scrolls under the bar fades into it rather than being cut.
-                Rectangle().fill(.bar)
-                    .frame(height: 16)
-                    .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
-                #endif
             }
             .opacity(max(min(shown * 2, 1), cover))
-            .ignoresSafeArea(edges: Self.reach)
+            .ignoresSafeArea(edges: .top)
             .allowsHitTesting(false)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(title)
@@ -466,15 +503,17 @@ struct DetailTitleBar: View {
         }
     }
 }
+#endif
 
 /// Wide windows: the backdrop behind the whole window, dark at the leading edge and the bottom. The details in a
-/// column at the leading edge, the information under them; beside them a show's episodes, else (a movie, an episode)
-/// its cast, extras and related titles, in a column at most `DetailMetrics.episodesMaxWidth` wide, the backdrop dimmed
-/// under it, the details' column taking what it leaves; a show's shelves go under its details. The headline and the
-/// information are at most `DetailMetrics.infoMaxWidth`. An item with nothing beside its details starts them lower,
-/// under the backdrop's picture. On the Mac each column is a focus section, and once the details' title has scrolled
-/// under the toolbar (`top` tall), a bar with it fades in over the page (`titleBand`). While the item loads
-/// (`itemLoading`) only the backdrop and the title show.
+/// column at the leading edge, the information under them; beside them a show's episodes, else (a movie, an episode
+/// with a cast) its cast, extras and related titles, in a column at most `DetailMetrics.episodesMaxWidth` wide, the
+/// backdrop dimmed under it, the details' column taking what it leaves; a show's shelves (and a title's without a cast)
+/// go under its details, the extras and related titles after the information.
+/// The headline and the information are at most `DetailMetrics.infoMaxWidth`. An item with nothing beside its details
+/// starts them lower, under the backdrop's picture. On the Mac each column is a focus section, and once the details'
+/// title has scrolled under the toolbar (`top` tall), a bar with it fades in over the page (`titleBand`). Until the
+/// action row's buttons are known (`actionsReady`) only the backdrop and the title show.
 private struct DetailWideLayout: View {
     let parts: DetailParts
     let size: CGSize
@@ -504,8 +543,8 @@ private struct DetailWideLayout: View {
                 VStack(alignment: .leading, spacing: 20) {
                     parts.headline(centred: false, logoWidth: textWidth)
                         .frame(width: textWidth, alignment: .leading)
-                    if !parts.state.itemLoading {
-                        if !shelvesBeside {
+                    if parts.state.actionsReady {
+                        if !shelvesBeside && parts.hasShelves {
                             // The shelves scroll across the column, their headings at its start.
                             parts.shelves()
                                 .environment(\.dimens.screenPadding, 0)
@@ -513,6 +552,11 @@ private struct DetailWideLayout: View {
                         }
                         if !parts.state.info.isEmpty {
                             DetailInformation(rows: parts.state.info).frame(width: textWidth, alignment: .leading)
+                        }
+                        if !shelvesBeside && parts.hasSupplements {
+                            parts.supplements()
+                                .environment(\.dimens.screenPadding, 0)
+                                .padding(.vertical, 8)
                         }
                     }
                 }
@@ -527,15 +571,18 @@ private struct DetailWideLayout: View {
             .scrollIndicators(.hidden)
             .frame(width: columnWidth + 2 * reach)
             .shelfFocusSection()
-            if beside && !parts.state.itemLoading {
+            if beside && parts.state.actionsReady {
                 ScrollView {
                     Group {
                         if series {
                             parts.episodes(thumbnailWidth: 176)
                         } else {
-                            parts.shelves()
-                                .environment(\.dimens.screenPadding, 0)
-                                .frame(width: sideWidth, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 24) {
+                                parts.shelves()
+                                parts.supplements()
+                            }
+                            .environment(\.dimens.screenPadding, 0)
+                            .frame(width: sideWidth, alignment: .leading)
                         }
                     }
                     .padding(.horizontal, reach)
@@ -553,9 +600,8 @@ private struct DetailWideLayout: View {
         .background {
             DetailBackdrop(backdrops: parts.hero.backdrops, style: .wide(dimmed: beside), sidebar: sidebar).ignoresSafeArea()
         }
-        #if os(macOS)
+        // The bar names the page once its title has scrolled under it, as on narrow pages.
         .titleBand(parts.hero.title, top: top)
-        #endif
     }
 }
 
@@ -647,9 +693,12 @@ struct DetailTitleArt: View {
     let maxHeight: CGFloat
     let fontSize: CGFloat
 
+    /// The title grows with Dynamic Type as the large title does; shrinking to fit, it keeps to 0.6 of that size.
+    @ScaledMetric(relativeTo: .largeTitle) private var scale: CGFloat = 1
+
     var body: some View {
         let title = Text(hero.title)
-            .font(.system(size: fontSize, weight: .bold))
+            .font(.system(size: fontSize * scale, weight: .bold))
             .foregroundStyle(Palette.onBackground)
             .multilineTextAlignment(centered ? .center : .leading)
             .lineLimit(3)

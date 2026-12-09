@@ -16,8 +16,12 @@ import com.edde746.plezy.model.MediaLibrary
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.SpecialsOrdering
 import com.edde746.plezy.presentation.browse.CardOptions
+import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.browse.MediaActions
 import com.edde746.plezy.presentation.browse.MediaMenu
+import com.edde746.plezy.presentation.browse.WATCH
+import com.edde746.plezy.presentation.browse.REMOVE_FROM_CONTINUE_WATCHING
+import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.navigation.PlezyNavigator
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.servers.DataAggregationService
@@ -35,6 +39,7 @@ import com.edde746.plezy.servers.LibraryRefreshNotifier
 import com.edde746.plezy.servers.OfflineWatchProvider
 import com.edde746.plezy.servers.OfflineWatchSyncService
 import com.edde746.plezy.servers.RecordingTrackers
+import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.ToggleOfflineMode
 import com.edde746.plezy.servers.WatchActions
 import com.edde746.plezy.servers.WatchPatchId
@@ -48,11 +53,12 @@ import com.edde746.plezy.settings.EpisodeAction
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -154,10 +160,17 @@ private class Fixture(val test: TestScope, profileId: String? = "profile-a", wit
     val watchStates = WatchStateNotifier()
     val deletions = DeletionNotifier()
     val libraryContent = LibraryContentNotifier()
+    val removals = RemovalNotifier()
     var binding = false
     var playing = false
     var globalHubs: () -> Boolean = { true }
+
+    /** Waits for the last reports of the playbacks that ended ([DiscoverStore]'s awaitPlaybackReports). */
+    var awaitPlaybackReports: suspend () -> Unit = {}
     val store: DiscoverStore
+
+    /** The item menu of the Home [HomeStoreTest] builds over this store, once built. */
+    lateinit var menu: MediaMenu
 
     init {
         if (withServer) online.register(server.backend)
@@ -177,6 +190,8 @@ private class Fixture(val test: TestScope, profileId: String? = "profile-a", wit
             parentScope = scope,
             timeSource = test.testScheduler.timeSource,
             pacing = DiscoverPacing(debounce = 40.milliseconds, blockedRetry = 40.milliseconds, cooldown = 0.milliseconds),
+            removals = removals.events,
+            awaitPlaybackReports = { awaitPlaybackReports() },
         )
     }
 
@@ -307,13 +322,45 @@ class DiscoverStoreTest {
     }
 
     @Test
+    fun anEpisodeMarkedWatchedOrUnwatchedFetchesItsShowInTheHubsAgain() = runTest {
+        val f = Fixture(this)
+        val show = item("show-1", kind = MediaKind.SHOW).copy(leafCount = 3, viewedLeafCount = 1)
+        val film = item("film-1", kind = MediaKind.MOVIE)
+        val episode = item("ep-2", parentId = "season-1", grandparentId = "show-1")
+        f.server.hubs = { listOf(hub("recent", items = listOf(film, show))) }
+        f.store.load().await()
+        var viewed = 2
+        f.server.backend.items = { id -> if (id == "show-1") show.copy(viewedLeafCount = viewed, serverId = null, serverName = null) else error("fetched $id") }
+
+        f.watchStates.notifyWatched(episode)
+        runCurrent()
+
+        val shown = f.state.hubs.single().items
+        assertEquals(listOf("film-1", "show-1"), shown.map { it.id })
+        assertEquals(2, shown.last().viewedLeafCount, "the show's card counts the episode watched")
+        assertEquals("server_1", shown.last().serverId, "the fetched show keeps the server it was listed from")
+        assertEquals(1, f.server.hubCalls, "the hubs aren't fetched again")
+
+        viewed = 1
+        f.watchStates.notifyWatched(episode, isNowWatched = false)
+        runCurrent()
+        assertEquals(1, f.state.hubs.single().items.last().viewedLeafCount)
+        assertEquals(listOf("fetchItem:show-1", "fetchItem:show-1"), f.server.backend.calls.filter { it.startsWith("fetchItem") })
+
+        // Another server's episode with the same ids touches nothing here.
+        f.watchStates.notifyWatched(item("ep-2", serverId = "server_2", parentId = "season-1", grandparentId = "show-1"))
+        runCurrent()
+        assertEquals(2, f.server.backend.calls.count { it.startsWith("fetchItem") })
+    }
+
+    @Test
     fun progressMovesTheRowToTheFrontAtItsOffsetAndReachesTheShelf() = runTest {
         val f = Fixture(this)
         val playing = item("ep-3", viewOffsetMs = 10_000, durationMs = 100_000)
         f.server.onDeck = { listOf(item("ep-1"), item("ep-2"), playing) + (4..21).map { item("ep-$it") } }
         f.store.load().await()
 
-        f.watchStates.notifyProgress(playing, viewOffset = 30_000, duration = 100_000)
+        f.watchStates.notifyProgress(playing, viewOffset = 30_000, isNowWatched = false)
         runCurrent()
 
         // The item played last leads the row before any fetch, as the next fetch lists it: back on Home nothing moves.
@@ -348,7 +395,7 @@ class DiscoverStoreTest {
         assertEquals(listOf("movie-hd", "other"), f.onDeckIds)
         assertEquals(setOf("movie-hd", "movie-uhd"), f.store.continueWatchingCopiesOf(f.state.onDeck.first()).map { it.id }.toSet())
 
-        f.watchStates.notifyProgress(uhd, viewOffset = 40_000, duration = 100_000)
+        f.watchStates.notifyProgress(uhd, viewOffset = 40_000, isNowWatched = false)
         runCurrent()
 
         // The row shows the copy last played, as the next fetch would; the one it replaced stays a pick away.
@@ -361,6 +408,49 @@ class DiscoverStoreTest {
         f.deletions.notifyDeletedItem(hd)
         runCurrent()
         assertTrue(f.store.continueWatchingCopiesOf(f.state.onDeck.first()).isEmpty())
+    }
+
+    @Test
+    fun aMergedRowKeepsTheCopyItShowsUntilHomeShowsAgain() = runTest {
+        val f = Fixture(this)
+        val second = f.add("server_2")
+        fun film(serverId: String, lastViewedAt: Long) =
+            item("film", serverId, MediaKind.MOVIE, title = "Film", guid = "plex://movie/film", viewOffsetMs = 10_000, durationMs = 100_000).copy(lastViewedAt = lastViewedAt)
+        var secondViewedAt = 1L
+        f.server.onDeck = { listOf(film("server_1", 5), item("ep-1")) }
+        second.onDeck = { listOf(film("server_2", secondViewedAt)) }
+        f.store.load().await()
+        assertEquals(listOf("server_1:film", "server_1:ep-1"), f.state.onDeck.map { it.globalKey })
+
+        // The other copy is now the newer one: a fetch would show it, but the card keeps its copy while Home shows.
+        secondViewedAt = 10
+        f.store.refreshContinueWatching().await()
+        assertEquals(listOf("server_1:film", "server_1:ep-1"), f.state.onDeck.map { it.globalKey })
+        assertEquals(setOf("server_1", "server_2"), f.store.continueWatchingCopiesOf(f.state.onDeck.first()).map { it.serverId }.toSet())
+
+        f.store.onShown()
+        runCurrent()
+        assertEquals("server_2:film", f.state.onDeck.first().globalKey)
+    }
+
+    @Test
+    fun homeShownAsThePlayerClosesReadsContinueWatchingOnceThePlaybacksLastReportsAreIn() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { listOf(item("ep-1")) }
+        f.store.load().await()
+        val calls = f.server.onDeckCalls
+
+        // The player closed over Home; its stopped report (which marks Episode 1 watched) is still on its way.
+        val reportsIn = CompletableDeferred<Unit>()
+        f.awaitPlaybackReports = { reportsIn.await() }
+        f.store.onShown()
+        runCurrent()
+        assertEquals(calls, f.server.onDeckCalls, "nothing is read before the server took the playback's end")
+
+        f.server.onDeck = { listOf(item("ep-2")) }
+        reportsIn.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("ep-2"), f.onDeckIds)
     }
 
     @Test
@@ -378,7 +468,7 @@ class DiscoverStoreTest {
         runCurrent()
         assertEquals(listOf("ep-3"), f.onDeckIds)
 
-        f.watchStates.notifyProgress(item("ep-3"), viewOffset = 95_000, duration = 100_000)
+        f.watchStates.notifyProgress(item("ep-3"), viewOffset = 95_000, isNowWatched = true)
         runCurrent()
         assertEquals(emptyList(), f.onDeckIds)
     }
@@ -529,6 +619,93 @@ class DiscoverStoreTest {
     }
 
     @Test
+    fun oneOfTwoServersFailingShowsTheOthersContent() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { error("server down") }
+        f.server.hubs = { error("server down") }
+        val other = f.add("server_2")
+        other.onDeck = { listOf(item("b")) }
+        other.hubs = { listOf(hub("hub-2")) }
+        f.store.load().await()
+        assertEquals(listOf("b"), f.onDeckIds)
+        assertEquals(listOf("hub-2"), f.hubIds)
+        assertFalse(f.state.isLoading)
+        assertNull(f.state.error)
+    }
+
+    @Test
+    fun continueWatchingFailingEverywhereBesideHubsShowsTheHubs() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { error("server down") }
+        f.server.hubs = { listOf(hub("hub-1")) }
+        f.store.load().await()
+        assertEquals(emptyList(), f.onDeckIds)
+        assertEquals(listOf("hub-1"), f.hubIds)
+        assertFalse(f.state.isLoading)
+        assertNull(f.state.error)
+    }
+
+    /**
+     * A server failing beside one that answers is named with the rows that leave it out, never in a state before them;
+     * a pass or a merge that loads it whole drops it, and a pass failing everywhere shows the error alone.
+     */
+    @Test
+    fun aServerFailingBesideAnotherIsNamedWithTheRowsUntilItLoads() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { error("server down") }
+        f.server.hubs = { error("server down") }
+        val other = f.add("server_2")
+        other.onDeck = { listOf(item("b", "server_2")) }
+        other.hubs = { listOf(hub("hub-2", "server_2")) }
+        val states = mutableListOf<DiscoverState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { f.store.state.collect { states += it } }
+
+        f.store.load().await()
+        assertEquals(setOf(ServerId("server_1")), f.state.failedServerIds)
+        assertTrue(states.filter { it.failedServerIds.isNotEmpty() }.all { it.hubsLoad == DiscoverLoad.LOADED && it.hubs.map { hub -> hub.id } == listOf("hub-2") })
+
+        f.server.onDeck = { listOf(item("a")) }
+        f.server.hubs = { listOf(hub("hub-1")) }
+        f.store.load().await()
+        assertEquals(emptySet(), f.state.failedServerIds)
+        assertEquals(setOf("hub-1", "hub-2"), f.hubIds.toSet())
+
+        f.server.hubs = { error("server down") }
+        f.store.load().await()
+        assertEquals(setOf(ServerId("server_1")), f.state.failedServerIds)
+        f.server.hubs = { listOf(hub("hub-1")) }
+        f.store.syncToOnlineServers(setOf(ServerId("server_1"), ServerId("server_2")))
+        assertEquals(emptySet(), f.state.failedServerIds)
+        assertEquals(setOf("hub-1", "hub-2"), f.hubIds.toSet())
+
+        val alone = Fixture(this)
+        alone.server.onDeck = { error("server down") }
+        alone.server.hubs = { error("server down") }
+        alone.store.load().await()
+        assertEquals(DiscoverLoad.ERROR, alone.state.onDeckLoad)
+        assertEquals(emptySet(), alone.state.failedServerIds)
+    }
+
+    @Test
+    fun withoutAProfileNoServersKeepsLoadingUntilOneComesOnline() = runTest {
+        val f = Fixture(this, profileId = null, withServer = false)
+
+        f.store.load().await()
+        assertTrue(f.state.isLoading)
+        assertNull(f.state.error)
+
+        f.online.register(f.server.backend)
+        f.server.onDeck = { listOf(item("a")) }
+        f.server.hubs = { listOf(hub("hub-1")) }
+        f.store.syncToOnlineServers(setOf(ServerId("server_1")))
+
+        assertEquals(listOf("a"), f.onDeckIds)
+        assertEquals(listOf("hub-1"), f.hubIds)
+        assertFalse(f.state.isLoading)
+        assertNull(f.state.error)
+    }
+
+    @Test
     fun nothingIsFetchedWhileTheProfileBinderRuns() = runTest {
         val f = Fixture(this)
         f.binding = true
@@ -570,15 +747,15 @@ class DiscoverStoreTest {
     }
 
     @Test
-    fun aSettledFailureWithNothingShownIsEmptyAndWithContentKeepsIt() = runTest {
+    fun aSettledFailureWithNothingShownIsAnErrorAndWithContentKeepsIt() = runTest {
         val f = Fixture(this)
         f.server.onDeck = { error("dead") }
         f.server.hubs = { error("dead") }
         f.store.load().await()
         assertFalse(f.state.isLoading)
-        assertFalse(f.state.areHubsLoading)
+        assertEquals(DiscoverLoad.ERROR, f.state.onDeckLoad)
         assertTrue(f.state.onDeck.isEmpty() && f.state.hubs.isEmpty())
-        assertNull(f.state.error)
+        assertNotNull(f.state.error)
 
         f.server.onDeck = { listOf(item("a")) }
         f.server.hubs = { listOf(hub("hub-1")) }
@@ -870,7 +1047,7 @@ class DiscoverStoreTest {
         // Played from a hub or a link: its progress isn't the row's, so nothing fetches while it plays.
         val played = item("b", viewOffsetMs = 0, durationMs = 100_000)
         f.server.onDeck = { listOf(item("b", viewOffsetMs = 30_000, durationMs = 100_000), item("a")) }
-        f.watchStates.notifyProgress(played, viewOffset = 30_000, duration = 100_000)
+        f.watchStates.notifyProgress(played, viewOffset = 30_000, isNowWatched = false)
         runCurrent()
         assertEquals(listOf("a"), f.onDeckIds)
         assertEquals(1, f.server.onDeckCalls)
@@ -1053,6 +1230,21 @@ class DiscoverStoreTest {
 
 class HomeStoreTest {
     @Test
+    fun continueWatchingOfMoviesAloneHasItsLoadingShelfsShape() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { listOf(item("film", kind = MediaKind.MOVIE)) }
+        f.store.load().await()
+        val home = home(f)
+        runCurrent()
+
+        val state = home.state.value
+        val row = assertNotNull(state.continueWatching)
+        assertEquals(CardShape.WIDE, state.loadingShape)
+        assertEquals(state.loadingShape, row.shape)
+        assertEquals(listOf(CardShape.WIDE), row.items.map { it.shape })
+    }
+
+    @Test
     fun refreshingHoldsWithTheRowsShownUntilTheRefreshLandsOrFails() = runTest {
         val f = Fixture(this)
         f.server.onDeck = { listOf(item("a")) }
@@ -1096,16 +1288,65 @@ class HomeStoreTest {
         assertEquals(rows, home.state.value.rows)
     }
 
+    /**
+     * A server failing beside one that answers shows as a notice naming it beside the rows; its Retry spins while the
+     * pass runs, the notice and the rows staying, and goes once the server's rows come in.
+     */
+    @Test
+    fun aServerFailingBesideAnotherIsANoticeWhoseRetrySpinsUntilItsRowsComeIn() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { error("server down") }
+        f.server.hubs = { error("server down") }
+        val other = f.add("server_2")
+        other.onDeck = { listOf(item("b", "server_2")) }
+        other.hubs = { listOf(hub("hub-2", "server_2")) }
+        f.store.load().await()
+        val home = home(f)
+        runCurrent()
+        val notice = T.discover.serversFailed("server_1")
+        assertEquals(notice, home.state.value.failedServers)
+        assertFalse(home.state.value.retrying)
+        val rows = home.state.value.rows
+
+        val gate = CompletableDeferred<Unit>()
+        f.server.onDeckGate = gate
+        f.server.onDeck = { listOf(item("a")) }
+        f.server.hubs = { listOf(hub("hub-1")) }
+        home.retry()
+        runCurrent()
+        assertTrue(home.state.value.retrying)
+        assertEquals(notice, home.state.value.failedServers)
+        assertEquals(rows, home.state.value.rows)
+
+        gate.complete(Unit)
+        runCurrent()
+        assertNull(home.state.value.failedServers)
+        assertFalse(home.state.value.retrying)
+        assertEquals(setOf("hub-1", "hub-2"), home.state.value.hubs.map { it.title }.toSet())
+    }
+
+    /** A first load that failed says why (an expired sign-in here), not only that it failed. */
+    @Test
+    fun aFailedFirstLoadSaysWhy() = runTest {
+        val f = Fixture(this)
+        f.globalHubs = { throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "unauthorized", statusCode = 401) }
+        f.store.load().await()
+        val home = home(f)
+        runCurrent()
+        assertEquals(LoadState.ERROR, home.state.value.load)
+        assertEquals(T.errors.unableToLoadSignInExpired(T.discover.title), home.state.value.error)
+    }
+
     @Test
     fun libraryShortcutsFollowTheLibrariesAndOpenTheOneShown() = runTest {
         val f = Fixture(this)
-        val libraries = MutableStateFlow(listOf(LibraryShortcutUi("server_1:movies", "Movies", null, MediaKind.MOVIE)))
+        val row = MutableStateFlow(LibraryRow(listOf(LibraryShortcutUi("server_1:movies", "Movies", null, MediaKind.MOVIE, BackendKind.PLEX)), settled = true))
         val opened = mutableListOf<String>()
-        val home = home(f, libraries, opened::add)
+        val home = home(f, row, selectLibrary = opened::add)
         runCurrent()
         assertEquals(listOf("Movies"), home.state.value.libraries.map { it.title })
 
-        libraries.value = libraries.value + LibraryShortcutUi("server_1:shows", "Shows", null, MediaKind.MOVIE)
+        row.value = row.value.copy(libraries = row.value.libraries + LibraryShortcutUi("server_1:shows", "Shows", null, MediaKind.MOVIE, BackendKind.PLEX))
         runCurrent()
         assertEquals(listOf("Movies", "Shows"), home.state.value.libraries.map { it.title })
 
@@ -1113,6 +1354,84 @@ class HomeStoreTest {
         home.openLibrary("server_1:gone")
         assertEquals(listOf("server_1:shows"), opened)
     }
+
+    @Test
+    fun hubLoadingShelvesTakeTheJellyfinRowsShapesOnceTheChipRowIsWhole() = runTest {
+        val f = Fixture(this)
+        val gate = CompletableDeferred<Unit>()
+        f.server.hubGate = gate
+        val libraries = listOf(
+            shortcut("videos", MediaKind.CLIP),
+            shortcut("playlists", MediaKind.PLAYLIST),
+            shortcut("music", MediaKind.ARTIST),
+            shortcut("movies", MediaKind.MOVIE),
+        )
+        val row = MutableStateFlow(LibraryRow(libraries, settled = false))
+        val home = home(f, row)
+        f.store.load()
+        runCurrent()
+        assertTrue(home.state.value.hubsLoading)
+        // No shelf whose shape the libraries may yet change.
+        assertEquals(emptyList(), home.state.value.loadingHubs)
+
+        row.value = row.value.copy(settled = true)
+        runCurrent()
+        assertEquals(listOf(CardShape.WIDE, CardShape.SQUARE, CardShape.POSTER), home.state.value.loadingHubs)
+        gate.complete(Unit)
+    }
+
+    @Test
+    fun theChipRowOnceShownStaysWhileTheLibrariesLoadAgain() = runTest {
+        val f = Fixture(this)
+        val row = MutableStateFlow(LibraryRow(emptyList(), settled = false))
+        val home = home(f, row)
+        runCurrent()
+        assertFalse(home.state.value.shortcutsShown)
+
+        row.value = LibraryRow(listOf(shortcut("videos", MediaKind.CLIP)), settled = true)
+        runCurrent()
+        assertTrue(home.state.value.shortcutsShown)
+
+        // A retry after a failed load: the libraries are on their way again.
+        row.value = LibraryRow(emptyList(), settled = false)
+        runCurrent()
+        assertTrue(home.state.value.shortcutsShown)
+    }
+
+    @Test
+    fun homeStartsFromWhatItsSourcesHoldAlready() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { listOf(item("a", kind = MediaKind.MOVIE)) }
+        f.server.hubs = { listOf(hub("hub-1")) }
+        f.store.load().await()
+        val row = MutableStateFlow(LibraryRow(listOf(shortcut("videos", MediaKind.CLIP)), settled = true))
+        // A scope that hasn't run yet: what Home shows before its first collection.
+        val home = home(f, row, scope = CoroutineScope(backgroundScope.coroutineContext + StandardTestDispatcher(testScheduler)))
+
+        val first = home.state.value
+        assertEquals(LoadState.CONTENT, first.load)
+        assertEquals(listOf("a"), first.continueWatching?.items?.map { it.title })
+        assertEquals(listOf("hub-1"), first.hubs.map { it.title })
+        assertTrue(first.shortcutsShown)
+        assertEquals(listOf("videos"), first.libraries.map { it.title })
+        runCurrent()
+        assertEquals(first, home.state.value)
+    }
+
+    @Test
+    fun hubLoadingShelvesStayPostersFromTheFirstPlexLibrary() {
+        val shapes = homeLoadingShelves(
+            listOf(
+                shortcut("videos", MediaKind.CLIP),
+                shortcut("plex", MediaKind.MOVIE, BackendKind.PLEX),
+                shortcut("emby", MediaKind.CLIP, BackendKind.EMBY),
+            ),
+        )
+        assertEquals(listOf(CardShape.WIDE, CardShape.POSTER, CardShape.POSTER), shapes)
+    }
+
+    private fun shortcut(id: String, kind: MediaKind, backend: BackendKind = BackendKind.JELLYFIN) =
+        LibraryShortcutUi("server_1:$id", id, null, kind, backend)
 
     @Test
     fun aHubCardShowsItsItemWatchedOnceMarkedWithoutAReload() = runTest {
@@ -1139,20 +1458,83 @@ class HomeStoreTest {
         assertEquals(1, f.server.hubCalls)
     }
 
+    @Test
+    fun aRowRemovedFromContinueWatchingLeavesAtOnceAndComesBackWhenTheServerRefuses() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { listOf(item("ep-1"), item("ep-2")) }
+        val answer = CompletableDeferred<Unit>()
+        f.server.backend.removeFromContinueWatchingHandler = {
+            answer.await()
+            throw IllegalStateException("refused")
+        }
+        val clients = FakeWatchClients()
+        clients.register(f.server.backend)
+        f.store.load().await()
+        val home = home(f, clients = clients)
+        runCurrent()
+
+        home.menu(HomeStore.CONTINUE_WATCHING_ID, f.state.onDeck.first().globalKey)
+        runCurrent()
+        f.menu.select(REMOVE_FROM_CONTINUE_WATCHING)
+        runCurrent()
+        assertEquals(listOf("ep-2"), f.onDeckIds)
+
+        answer.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("ep-1", "ep-2"), f.onDeckIds)
+        assertTrue(f.menu.message.value!!.isError)
+    }
+
+    @Test
+    fun markingAMergedRowWatchedMarksEveryCopyAndTheRowLeavesWithoutComingBack() = runTest {
+        val f = Fixture(this)
+        val second = f.add("server_2")
+        // The same film in progress on two servers: one row, standing for both copies.
+        fun film(serverId: String) = item("film", serverId, MediaKind.MOVIE, title = "Film", guid = "plex://movie/film", viewOffsetMs = 10_000, durationMs = 100_000)
+        val watched = mutableSetOf<String>()
+        f.server.onDeck = { listOfNotNull(film("server_1").takeIf { "server_1" !in watched }, item("ep-1")) }
+        second.onDeck = { listOfNotNull(film("server_2").takeIf { "server_2" !in watched }) }
+        val clients = FakeWatchClients()
+        for (server in listOf(f.server, second)) {
+            server.backend.markWatchedHandler = { watched += server.backend.serverId.value }
+            clients.register(server.backend)
+        }
+        f.store.load().await()
+        val home = home(f, clients = clients)
+        runCurrent()
+        val row = f.state.onDeck.first()
+        assertEquals(listOf("film", "ep-1"), f.onDeckIds)
+        assertEquals(setOf("server_1", "server_2"), f.store.continueWatchingCopiesOf(row).map { it.serverId }.toSet())
+        val shown = mutableListOf<List<String>>()
+        backgroundScope.launch { f.store.state.collect { state -> shown += state.onDeck.map { it.globalKey } } }
+        runCurrent()
+        shown.clear()
+
+        home.menu(HomeStore.CONTINUE_WATCHING_ID, row.globalKey)
+        runCurrent()
+        f.menu.select(WATCH)
+        runCurrent()
+
+        assertEquals(setOf("server_1", "server_2"), watched)
+        // The film leaves once and no copy of it comes back; the card after it keeps its own identity.
+        assertEquals(listOf(listOf("server_1:ep-1")), shown.distinct())
+    }
+
     /**
-     * Home over [f]'s Discover with [libraries]' shortcuts, a shortcut's tap to [selectLibrary], the cards under
-     * [watchState]'s overlay; its cards' actions go unused here.
+     * Home over [f]'s Discover with [row]'s library chips, a shortcut's tap to [selectLibrary], the cards under
+     * [watchState]'s overlay, on [scope]; its menu marks through [clients] and tells [f]'s watch-state events.
      */
     private fun TestScope.home(
         f: Fixture,
-        libraries: Flow<List<LibraryShortcutUi>> = flowOf(emptyList()),
+        row: StateFlow<LibraryRow> = MutableStateFlow(LibraryRow(emptyList(), settled = true)),
         selectLibrary: (String) -> Unit = {},
         watchState: WatchStateStore? = null,
+        clients: FakeWatchClients = FakeWatchClients(),
+        scope: CoroutineScope = f.scope,
     ): HomeStore {
         val navigator = PlezyNavigator(Route.Home)
-        val clients = FakeWatchClients()
         val offlineMode = ToggleOfflineMode()
-        val notifier = WatchStateNotifier()
+        val notifier = f.watchStates
         val trackers = RecordingTrackers()
         val sync = OfflineWatchSyncService(
             InMemoryOfflineWatchQueue(), FakeOfflineWatchDownloads(), clients, notifier, trackers,
@@ -1169,7 +1551,7 @@ class HomeStoreTest {
         val offlineWatch = OfflineWatchProvider(sync, FakeOfflineWatchDownloads(), notifier, backgroundScope, { SpecialsOrdering.SPECIALS_LAST }, { false })
         val menu = MediaMenu(
             navigator = navigator,
-            client = { null },
+            client = clients::client,
             isOnline = { false },
             isOwnerOrAdmin = { false },
             activeProfile = { null },
@@ -1180,11 +1562,14 @@ class HomeStoreTest {
             watchActions = WatchActions(clients, offlineMode, offlineWatch, notifier, trackers, backgroundScope),
             deletions = DeletionNotifier(),
             libraryRefresh = LibraryRefreshNotifier(),
+            removals = f.removals,
             addedToList = { _, _ -> },
             play = {},
             launchQueue = { throw AssertionError("no queue launch expected") },
             scope = backgroundScope,
+            continueWatchingCopiesOf = f.store::continueWatchingCopiesOf,
         )
+        f.menu = menu
         val actions = MediaActions(
             navigator,
             MutableStateFlow(ContinueWatchingAction.PLAY),
@@ -1198,7 +1583,7 @@ class HomeStoreTest {
         )
         return HomeStore(
             MutableStateFlow(f.store), { null }, MutableStateFlow(CardOptions()), MutableStateFlow(false), watchState, actions, navigator,
-            libraries, flowOf(true), selectLibrary, f.scope,
+            row, selectLibrary, scope,
         )
     }
 }

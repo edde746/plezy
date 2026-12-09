@@ -54,9 +54,9 @@ private fun MediaServerResponse.directories(): List<JsonObject> = data.mediaCont
 // Section settings and maintenance.
 
 /** A section's settings, id to value. */
-suspend fun PlexClient.getLibrarySectionPrefs(sectionId: String): Map<String, JsonElement> {
+suspend fun PlexClient.getLibrarySectionPrefs(sectionId: String): Map<String, JsonElement> = onRequests {
     val settings = getWithFailover("/library/sections/$sectionId/prefs").data.mediaContainer()?.get("Setting").objectList()
-    return buildMap {
+    buildMap {
         for (setting in settings) {
             val id = setting["id"].scalarString() ?: continue
             put(id, setting["value"] ?: JsonNull)
@@ -72,26 +72,27 @@ internal suspend fun PlexClient.refreshLibraryMetadataImpl(libraryId: String) {
     getWithFailover("/library/sections/$libraryId/refresh", mapOf("force" to 1))
 }
 
-suspend fun PlexClient.analyzeLibrary(sectionId: String) {
+suspend fun PlexClient.analyzeLibrary(sectionId: String): Unit = onRequests {
     getWithFailover("/library/sections/$sectionId/analyze")
 }
 
-suspend fun PlexClient.emptyLibraryTrash(sectionId: String) {
+suspend fun PlexClient.emptyLibraryTrash(sectionId: String): Unit = onRequests {
     throwIfHttpError(http.put("/library/sections/$sectionId/emptyTrash"))
 }
 
 // Filters, sorts, genres, alphabet.
 
 /** The values of a filter field, from its `key` ([filterKey], a path under the section). */
-suspend fun PlexClient.fetchFilterValues(filterKey: String): List<MediaFilterValue> =
+suspend fun PlexClient.fetchFilterValues(filterKey: String): List<MediaFilterValue> = onRequests {
     getWithFailover(filterKey).directories().map {
         MediaFilterValue(it["key"].stringOrNull() ?: "", it["title"].stringOrNull() ?: "", it["type"].stringOrNull())
     }
+}
 
 /** The legacy `/filters` listing: only `string`/`integer`/`boolean` fields. A shared library has none. */
-suspend fun PlexClient.getLibraryFilters(sectionId: String): List<MediaFilter> {
-    if (sectionId == "shared") return emptyList()
-    return getWithFailover("/library/sections/$sectionId/filters").directories().map { json ->
+suspend fun PlexClient.getLibraryFilters(sectionId: String): List<MediaFilter> = onRequests {
+    if (sectionId == "shared") return@onRequests emptyList()
+    getWithFailover("/library/sections/$sectionId/filters").directories().map { json ->
         MediaFilter(
             filter = json["filter"].stringOrNull() ?: "",
             title = json["title"].stringOrNull() ?: "",
@@ -103,10 +104,11 @@ suspend fun PlexClient.getLibraryFilters(sectionId: String): List<MediaFilter> {
 }
 
 /** The values a `/filters` entry's [filterKey] lists (a section's genres, labels). */
-suspend fun PlexClient.getFilterValues(filterKey: String): List<MediaFilterValue> =
+suspend fun PlexClient.getFilterValues(filterKey: String): List<MediaFilterValue> = onRequests {
     getWithFailover(filterKey).directories().map { json ->
         MediaFilterValue(key = json["key"].stringOrNull() ?: "", title = json["title"].stringOrNull() ?: "", type = json["type"].stringOrNull())
     }
+}
 
 /**
  * The fields and per-type operators Plex publishes with `/all?includeMeta=1` (the only source for exclusion, ranges
@@ -332,12 +334,12 @@ private fun queryParameter(uri: String, name: String): String? {
 }
 
 /** A section's alphabet index; [filters] narrow it like the browse query they mirror. */
-suspend fun PlexClient.fetchFirstCharacters(sectionId: String, type: Int? = null, filters: Map<String, Any?>? = null): List<LibraryFirstCharacter> {
+suspend fun PlexClient.fetchFirstCharacters(sectionId: String, type: Int? = null, filters: Map<String, Any?>? = null): List<LibraryFirstCharacter> = onRequests {
     val query = buildMap {
         if (type != null) put("type", type)
         filters?.let(::putAll)
     }
-    return getWithFailover("/library/sections/$sectionId/firstCharacter", query).directories().map {
+    getWithFailover("/library/sections/$sectionId/firstCharacter", query).directories().map {
         LibraryFirstCharacter(it["key"].stringOrNull() ?: "", it["title"].stringOrNull() ?: "", it["size"].flexInt() ?: 0)
     }
 }
@@ -383,11 +385,11 @@ internal suspend fun PlexClient.fetchPersonMediaPageImpl(personId: String, start
     fetchPlexPage("/library/people/$personId/media", start, size)
 
 /**
- * A person's biography from Plex Discover, reached through the tag's plex.tv id with the plex.tv account token (Discover
- * rejects a Home user's server token). Empty offline, without an account token, or for a tag with no plex.tv id.
+ * A person's biography from Plex Discover, reached through the tag's plex.tv id with the bound plex.tv user's token.
+ * Empty offline, without a plex.tv user, or for a tag with no plex.tv id.
  */
 internal suspend fun PlexClient.fetchPersonDetailsImpl(personId: String): MediaPersonDetails {
-    val accountToken = plexAccountToken
+    val accountToken = plexTvUser?.token
     if (isOfflineMode || accountToken.isNullOrEmpty()) return MediaPersonDetails.EMPTY
     val tagKey = getWithFailover("/library/people/$personId").directories().firstOrNull()?.get("tagKey").stringOrNull()
     if (tagKey.isNullOrEmpty()) return MediaPersonDetails.EMPTY
@@ -572,6 +574,7 @@ internal suspend fun PlexClient.fetchArtistAlbumsImpl(artist: MediaItem): List<M
         networkCall = {
             fetchAllPagesResponse(
                 "/library/sections/$sectionId/all",
+                context.headers,
                 mapOf("type" to PlexMetadataType.ALBUM, "artist.id" to artist.id, "sort" to "album.year:desc"),
             )
         },
@@ -611,7 +614,7 @@ private suspend fun PlexClient.fetchDiscographyKinds(artistId: String, albumIds:
                     cacheServerId = context.cacheServerId,
                     cacheKey = "/library/metadata/$artistId/discography-tags/$index",
                     offline = isOfflineMode,
-                    networkCall = { http.get("/library/metadata/${chunk.joinToString(",")}", plexPaginationParams(0, chunk.size)) },
+                    networkCall = { http.get("/library/metadata/${chunk.joinToString(",")}", plexPaginationParams(0, chunk.size), context.headers) },
                     parseCache = { PlexCacheParser.extractMetadataList(it).objectList() },
                     parseResponse = { it.data.mediaContainer()?.get("Metadata").objectList() },
                 )

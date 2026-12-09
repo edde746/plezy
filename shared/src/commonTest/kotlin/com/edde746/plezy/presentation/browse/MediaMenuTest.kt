@@ -59,6 +59,9 @@ import com.edde746.plezy.servers.LibraryRefreshType
 import com.edde746.plezy.servers.OfflineWatchProvider
 import com.edde746.plezy.servers.OfflineWatchSyncService
 import com.edde746.plezy.servers.RecordingTrackers
+import com.edde746.plezy.servers.RemovalEvent
+import com.edde746.plezy.servers.RemovalNotifier
+import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.ToggleOfflineMode
 import com.edde746.plezy.servers.WatchActions
 import com.edde746.plezy.servers.WatchStateNotifier
@@ -67,7 +70,7 @@ import com.edde746.plezy.servers.WatchedThresholdSource
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -94,6 +97,7 @@ class MediaMenuTest {
     private var multipleProfiles = false
     private val deletions = DeletionNotifier()
     private val refresh = LibraryRefreshNotifier()
+    private val removals = RemovalNotifier()
     private val navigator = PlezyNavigator(Route.Home)
     private val plays = mutableListOf<PlayRequest.Item>()
     private val offlineMode = ToggleOfflineMode()
@@ -187,44 +191,55 @@ class MediaMenuTest {
     // The delete gate as the menu resolves it.
 
     @Test
-    fun hidesDeleteForAnAdministratorTheServerRefuses() = runTest {
-        val server = jellyfin(permission = { false })
+    fun hidesDeleteForAnAdministratorTheListRefuses() = runTest {
+        val server = jellyfin(permission = { true })
+        server.carried = false
         admins += server.serverId
         assertFalse(DELETE_MEDIA in ids(menu().opened(movie(server))))
     }
 
     @Test
-    fun showsDeleteForANonAdminTheServerPermits() = runTest {
+    fun showsDeleteForANonAdminTheListPermits() = runTest {
         val server = jellyfin(permission = { true })
+        server.carried = true
         val entries = menu().opened(movie(server))
         assertEquals(T.mediaMenu.deleteMovieFromServer, entries.last().label)
         assertTrue(entries.last().destructive)
     }
 
     @Test
-    fun hidesDeleteWhenThePermissionProbeFails() = runTest {
-        val server = jellyfin(permission = { throw IllegalStateException("500") })
-        assertFalse(DELETE_MEDIA in ids(menu().opened(movie(server))))
-    }
-
-    @Test
-    fun hidesDeleteWithoutProbingWhileTheItemServerIsOffline() = runTest {
+    fun anOpenMenuWithoutTheListsAnswerOffersNoDeleteAndAsksNothing() = runTest {
         var probed = false
         val server = jellyfin(permission = { probed = true; true })
-        online -= server.serverId
         assertFalse(DELETE_MEDIA in ids(menu().opened(movie(server))))
         assertFalse(probed)
     }
 
     @Test
-    fun stillOpensTheMenuWithoutDeleteWhenTheProbeHangs() = runTest {
-        val server = jellyfin(permission = { awaitCancellation() })
-        val menu = menu()
-        menu.open(movie(server))
+    fun hidesDeleteWhileTheItemServerIsOffline() = runTest {
+        val server = jellyfin(permission = { true })
+        server.carried = true
+        online -= server.serverId
+        assertFalse(DELETE_MEDIA in ids(menu().opened(movie(server))))
+    }
+
+    @Test
+    fun aMenuOpensAtOnceWhileItsServerAndLookupsAreSlowAndKeepsItsRows() = runTest {
+        val server = jellyfin(permission = { delay(3_000); true })
+        server.carried = true
+        server.capabilities = server.capabilities.copy(videoTranscoding = true)
+        val current = TranscodeQualityPreset.displayOrder[3]
+        val versions = listOf(MediaVersion("v-1", videoResolution = "1080", bitrate = 8000), MediaVersion("v-2", videoResolution = "4k", bitrate = 80_000))
+        val menu = menu(savedVersion = { delay(1_000); 1 }, currentQuality = { delay(1_000); current })
+        menu.open(movie(server).copy(mediaVersions = versions))
+        val opened = assertNotNull(menu.menu.value, "the menu waited on its server or its lookups")
+        assertTrue(DELETE_MEDIA in ids(opened.entries), "Delete as the list said")
         advanceUntilIdle()
-        val opened = assertNotNull(menu.menu.value)
-        assertTrue(WATCH in ids(opened.entries))
-        assertFalse(DELETE_MEDIA in ids(opened.entries))
+        val settled = assertNotNull(menu.menu.value)
+        assertEquals(ids(opened.entries), ids(settled.entries), "no row came or went")
+        val playVersion = settled.entries.single { it.id == PLAY_VERSION }
+        assertEquals(listOf(false, true), playVersion.children.map { it.selected }, "the saved version is checked once known")
+        assertEquals(3, playVersion.children[1].children.indexOfFirst { it.selected }, "and the quality Play plays at")
     }
 
     @Test
@@ -236,15 +251,6 @@ class MediaMenuTest {
         server.carried = true
         assertTrue(DELETE_MEDIA in ids(assertNotNull(menu.peek { menu.open(movie(server)) }).entries))
         advanceUntilIdle()
-        assertFalse(probed)
-    }
-
-    @Test
-    fun anOpenMenuTakesTheListsAnswerWithoutAsking() = runTest {
-        var probed = false
-        val server = jellyfin(permission = { probed = true; true })
-        server.carried = false
-        assertFalse(DELETE_MEDIA in ids(menu().opened(movie(server))))
         assertFalse(probed)
     }
 
@@ -273,13 +279,12 @@ class MediaMenuTest {
 
     @Test
     fun plexOffersDeleteToItsOwnerOnlyWhileTheServerAllowsMediaDeletion() = runTest {
-        var allowed = true
-        val server = plex(permission = { allowed })
+        val server = plex()
         admins += server.serverId
         val menu = menu()
         assertTrue(DELETE_MEDIA in ids(menu.opened(movie(server))))
-        allowed = false
-        assertFalse(DELETE_MEDIA in ids(menu.opened(movie(server))))
+        server.carried = false
+        assertFalse(DELETE_MEDIA in ids(menu.opened(movie(server))), "the switch as last read is off")
         server.carried = true
         assertTrue(DELETE_MEDIA in ids(assertNotNull(menu.peek { menu.open(movie(server)) }).entries), "a peeked menu goes on the switch as last read")
     }
@@ -325,14 +330,6 @@ class MediaMenuTest {
         assertTrue(server.deleted.isEmpty())
         assertEquals(MenuMessage(T.mediaMenu.mediaDeletionDisabledOnServer, isError = true), menu.message.value)
         assertTrue(events.isEmpty())
-    }
-
-    @Test
-    fun onlyDeletableKindsAskTheServer() = runTest {
-        var probed = false
-        val server = jellyfin(permission = { probed = true; true })
-        menu().opened(MediaItem("t-1", BackendKind.JELLYFIN, MediaKind.TRACK, serverId = server.serverId.value))
-        assertFalse(probed)
     }
 
     // Entries and their order.
@@ -542,6 +539,65 @@ class MediaMenuTest {
         assertTrue(menu.menu.value!!.title.endsWith("Cat's in the Bag..."))
     }
 
+    @Test
+    fun anEntryPickedWhileAnEarlierOneWaitsOnItsServerRunsAtOnce() = runTest {
+        val server = plex()
+        val slow = CompletableDeferred<Unit>()
+        server.markWatchedHandler = { slow.await() }
+        val provider = object : MenuEntryProvider {
+            override val slot = MenuSlot.METADATA
+            var performed: String? = null
+
+            override fun entries(target: MenuTarget, place: MenuPlace) = listOf(MenuEntry("edit_metadata", "Edit…", MenuIcon.EDIT))
+
+            override suspend fun perform(target: MenuTarget, place: MenuPlace, entryId: String): MenuMessage? {
+                performed = entryId
+                return null
+            }
+        }
+        val menu = menu(providers = listOf(provider))
+        menu.selectPeeked({ menu.open(episode) }, WATCH)
+        runCurrent()
+        assertEquals(listOf("markWatched:ep-2"), server.calls)
+
+        menu.selectPeeked({ menu.open(episode) }, "edit_metadata")
+        runCurrent()
+        assertEquals("edit_metadata", provider.performed, "Edit ran while the mark waits on the server")
+
+        slow.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(MenuMessage(T.messages.markedAsWatched), menu.message.value)
+    }
+
+    @Test
+    fun anEntryThatAsksWhileAnEarlierOneHoldsTheQuestionsSaysTheEarlierOneIsStillWorking() = runTest {
+        val server = plex()
+        admins += server.serverId
+        server.files("ep-2" to listOf("/tv/bb/S01E02.mkv"))
+        val slow = CompletableDeferred<Boolean>()
+        server.deleteAnswer = { slow.await() }
+        var fileInfoAsked = false
+        server.fileInfo = { fileInfoAsked = true; null }
+        val menu = menu()
+        assertTrue(DELETE_MEDIA in ids(menu.opened(episode)))
+        menu.select(DELETE_MEDIA)
+        advanceUntilIdle()
+        assertIs<MenuPrompt.Confirm>(menu.prompt.value)
+        menu.confirm(true)
+        runCurrent()
+
+        menu.selectPeeked({ menu.open(episode) }, FILE_INFO)
+        runCurrent()
+        assertEquals(MenuMessage(T.mediaMenu.stillWorking), menu.message.value)
+        assertNull(menu.prompt.value)
+        assertFalse(fileInfoAsked)
+
+        slow.complete(true)
+        advanceUntilIdle()
+        assertEquals(listOf("ep-2"), server.deleted)
+        assertEquals(MenuMessage(T.mediaMenu.mediaDeletedSuccessfully), menu.message.value)
+    }
+
     // Music items: the music actions first, then the menu's own entries and the downloads'.
 
     private val track = musicTrack("t")
@@ -732,6 +788,24 @@ class MediaMenuTest {
         assertNull(menu.menu.value)
     }
 
+    @Test
+    fun anOpenMenuKeepsItsWatchlistRowWhenTheCardHasNoMatchAndSaysSoWhenPicked() = runTest {
+        val server = plex()
+        server.externalIds = { ExternalIds() }
+        val trakt = WatchlistSource(CatalogSourceId.TRAKT, members = null)
+        val menu = menu(providers = listOf(watchlist(trakt)))
+        menu.open(movie(server))
+        val opened = ids(assertNotNull(menu.menu.value).entries)
+        assertTrue(WatchlistMenuEntries.ADD in opened, "$opened")
+        advanceUntilIdle()
+        assertEquals(opened, ids(assertNotNull(menu.menu.value).entries), "no row came or went")
+
+        menu.select(WatchlistMenuEntries.ADD)
+        advanceUntilIdle()
+        assertEquals(MenuMessage(T.explore.watchlistNoMatch), menu.message.value)
+        assertTrue(trakt.mutations.isEmpty())
+    }
+
     /** The watchlist's entries over [sources], on this test's servers. */
     private fun TestScope.watchlist(vararg sources: CatalogSource): WatchlistMenuEntries {
         val cache = LibraryWatchlistCandidates { sources.toList() }
@@ -813,7 +887,7 @@ class MediaMenuTest {
         menu.select(ADD_TO)
         runCurrent()
         val picker = assertIs<MenuPrompt.Picker>(menu.prompt.value).picker
-        assertEquals(listOf(PickerRow("pl-1", "Favourites", T.playlists.itemCount(count = "3"), MenuIcon.PLAYLIST)), picker.state.value.rows)
+        assertEquals(listOf(PickerRow("pl-1", "Favourites", T.playlists.itemCount(3), MenuIcon.PLAYLIST)), picker.state.value.rows)
         picker.pick("pl-1")
         advanceUntilIdle()
 
@@ -909,6 +983,25 @@ class MediaMenuTest {
         picker.filter("road")
 
         assertEquals(listOf("pl-7"), picker.state.value.rows.map { it.id })
+    }
+
+    @Test
+    fun aJellyfinItemsCollectionAddFindsItsLibraryThroughItsAncestors() = runTest {
+        // Jellyfin and Emby rows name no library: the server's ancestors of the item do (stampLibrary).
+        val server = jellyfin(permission = { true })
+        admins += server.serverId
+        server.library = "lib-movies"
+        server.items = { id -> MediaItem(id, BackendKind.JELLYFIN, MediaKind.MOVIE, title = "Heat", serverId = server.serverId.value) }
+        val menu = menu()
+        menu.opened(movie(server).copy(libraryId = null))
+        menu.select(ADD_TO_COLLECTION)
+        runCurrent()
+        assertIs<MenuPrompt.Picker>(menu.prompt.value).picker.pick("col-1")
+        advanceUntilIdle()
+
+        assertEquals(listOf("lib-movies"), server.collectionQueries)
+        assertEquals(listOf("col-1" to "m-1"), server.addedToCollection)
+        assertEquals(null, menu.message.value?.takeIf { it.isError })
     }
 
     @Test
@@ -1518,7 +1611,7 @@ class MediaMenuTest {
         menu.select(SHUFFLE_PLAY)
         runCurrent()
         assertEquals(listOf<QueueLaunch>(QueueLaunch.ShuffledShow(show)), launches)
-        assertEquals(MenuPrompt.Busy("Shuffling", cancellable = true), menu.prompt.value)
+        assertEquals(MenuPrompt.Busy("Shuffling"), menu.prompt.value)
 
         gate.complete(Unit)
         advanceUntilIdle()
@@ -1526,7 +1619,7 @@ class MediaMenuTest {
     }
 
     @Test
-    fun fileInfoShowsTheServersAnswerBehindASpinnerOrSaysThereIsNone() = runTest {
+    fun fileInfoOpensLoadingThenShowsTheServersAnswerOrSaysThereIsNone() = runTest {
         val server = plex()
         val gate = CompletableDeferred<Unit>()
         val info = MediaFileInfo(versions = listOf(MediaFileVersion(id = "v-1")))
@@ -1536,7 +1629,7 @@ class MediaMenuTest {
 
         menu.select(FILE_INFO)
         runCurrent()
-        assertEquals(MenuPrompt.Busy(), menu.prompt.value)
+        assertEquals(MenuPrompt.FileInfo("Heat", null), menu.prompt.value)
         gate.complete(Unit)
         runCurrent()
         assertEquals(MenuPrompt.FileInfo("Heat", info), menu.prompt.value)
@@ -1548,7 +1641,102 @@ class MediaMenuTest {
         menu.opened(movie(server))
         menu.select(FILE_INFO)
         advanceUntilIdle()
+        assertNull(menu.prompt.value)
         assertEquals(MenuMessage(T.messages.fileInfoNotAvailable, isError = true), menu.message.value)
+    }
+
+    @Test
+    fun closingASheetStillLoadingCancelsItsAction() = runTest {
+        val server = plex()
+        val gate = CompletableDeferred<Unit>()
+        var answered = false
+        server.fileInfo = { gate.await(); answered = true; MediaFileInfo(versions = listOf(MediaFileVersion(id = "v-1"))) }
+        val menu = menu()
+        menu.opened(movie(server))
+
+        menu.select(FILE_INFO)
+        runCurrent()
+        menu.closePrompt()
+        runCurrent()
+        assertNull(menu.prompt.value)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertNull(menu.prompt.value)
+        assertNull(menu.message.value)
+        assertFalse(answered)
+        assertTrue(FILE_INFO in ids(menu.opened(movie(server))), "the menu opens again")
+    }
+
+    @Test
+    fun showLinkOpensLoadingWithItsProfileSwitchThenFillsIn() = runTest {
+        val server = plex()
+        val gate = CompletableDeferred<Unit>()
+        server.externalIds = { gate.await(); ExternalIds(tmdb = 949) }
+        profile = LocalProfile("p-2", "Kid", createdAt = 0)
+        multipleProfiles = true
+        val menu = menu()
+        menu.opened(movie(server))
+
+        menu.select(SHOW_LINK)
+        runCurrent()
+        assertEquals(MenuPrompt.Link(null, MediaKind.MOVIE, LinkAsProfile("Open as Kid", null)), menu.prompt.value)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(
+            MenuPrompt.Link("plezy://play?type=movie&tmdb=949", MediaKind.MOVIE, LinkAsProfile("Open as Kid", "plezy://play?type=movie&tmdb=949&profile=p-2")),
+            menu.prompt.value,
+        )
+    }
+
+    @Test
+    fun playVersionOfAnItemWithoutItsVersionsOpensLoadingThenListsThem() = runTest {
+        val server = plex()
+        val gate = CompletableDeferred<Unit>()
+        val versions = listOf(MediaVersion("v-1", videoResolution = "1080"), MediaVersion("v-2", videoResolution = "4k"))
+        server.items = { gate.await(); episode.copy(mediaVersions = versions) }
+        val menu = menu()
+        menu.opened(episode)
+
+        menu.select(PLAY_VERSION)
+        runCurrent()
+        assertEquals(MenuPrompt.Options(T.mediaMenu.playVersion, emptyList(), loading = true), menu.prompt.value)
+        gate.complete(Unit)
+        runCurrent()
+        val options = assertIs<MenuPrompt.Options>(menu.prompt.value)
+        assertFalse(options.loading)
+        assertEquals(2, options.options.size)
+        menu.choose(1)
+        runCurrent()
+        assertEquals(T.videoControls.qualityColumnHeader, assertIs<MenuPrompt.Options>(menu.prompt.value).title)
+        menu.choose(0)
+        advanceUntilIdle()
+        assertEquals(1, plays.single().mediaIndex)
+    }
+
+    @Test
+    fun deleteAsksAtOnceAndConfirmsOnlyOnceTheServersChecksAreIn() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val server = jellyfin(permission = { gate.await(); true })
+        server.carried = true
+        val heat = movie(server)
+        server.items = { heat.copy(mediaVersions = listOf(MediaVersion("v", parts = listOf(MediaPart("p0", file = "/movies/heat.mkv"))))) }
+        val menu = menu()
+        menu.selectPeeked({ menu.open(heat) }, DELETE_MEDIA)
+        runCurrent()
+        val asking = assertIs<MenuPrompt.Confirm>(menu.prompt.value)
+        assertTrue(asking.loading)
+
+        menu.confirm(true)
+        runCurrent()
+        assertEquals(asking, menu.prompt.value, "confirm waits on the checks")
+        assertTrue(server.deleted.isEmpty())
+
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(asking.copy(loading = false), menu.prompt.value)
+        menu.confirm(true)
+        advanceUntilIdle()
+        assertEquals(listOf("m-1"), server.deleted)
     }
 
     @Test
@@ -1687,8 +1875,8 @@ class MediaMenuTest {
         assertEquals(listOf<Pair<String, Boolean?>>("video" to false), server.playlistQueries)
         assertEquals(
             listOf(
-                PickerRow("pl-1", "One", T.playlists.oneItem, MenuIcon.PLAYLIST),
-                PickerRow("pl-2", "Auto", T.playlists.itemCount(count = "5"), MenuIcon.SMART_PLAYLIST, enabled = false),
+                PickerRow("pl-1", "One", T.playlists.itemCount(1), MenuIcon.PLAYLIST),
+                PickerRow("pl-2", "Auto", T.playlists.itemCount(5), MenuIcon.SMART_PLAYLIST, enabled = false),
             ),
             picker.state.value.rows,
         )
@@ -1737,6 +1925,30 @@ class MediaMenuTest {
     }
 
     @Test
+    fun thePickerWaitsOnlyForItsFirstPage() = runTest {
+        val firstPage = CompletableDeferred<Unit>()
+        var failing = false
+        val rows = (1..150).map { PickerRow("r$it", "List $it", null, MenuIcon.PLAYLIST) }
+        val picker = ContainerPicker("Pick", "Search", "None", { start, size ->
+            if (start == 0) firstPage.await()
+            if (failing) throw IllegalStateException("offline")
+            LibraryPage(rows.drop(start).take(size), rows.size, start)
+        }, foreground())
+        runCurrent()
+        assertTrue(picker.state.value.firstPageLoading)
+
+        firstPage.complete(Unit)
+        runCurrent()
+        assertFalse(picker.state.value.firstPageLoading)
+        // A filter matching nothing, its pages loading on: the list is in, not waiting.
+        failing = true
+        picker.filter("nothing")
+        assertFalse(picker.state.value.firstPageLoading)
+        runCurrent()
+        assertFalse(picker.state.value.firstPageLoading)
+    }
+
+    @Test
     fun aCollectionAddFindsTheLibraryThroughTheShowThenAddsToOneOrCreatesIt() = runTest {
         val server = plex()
         admins += server.serverId
@@ -1756,7 +1968,7 @@ class MediaMenuTest {
 
         val picker = collectionPicker()
         assertEquals(listOf("7"), server.collectionQueries)
-        assertEquals(listOf(PickerRow("c-1", "Faves", T.playlists.oneItem, MenuIcon.COLLECTION)), picker.state.value.rows)
+        assertEquals(listOf(PickerRow("c-1", "Faves", T.playlists.itemCount(1), MenuIcon.COLLECTION)), picker.state.value.rows)
         picker.pick("c-1")
         advanceUntilIdle()
         assertEquals(listOf("c-1" to "ep-2"), server.addedToCollection)
@@ -1812,6 +2024,7 @@ class MediaMenuTest {
             watchActions = WatchActions(clients, offlineMode, offlineWatch, notifier, trackers, backgroundScope),
             deletions = deletions,
             libraryRefresh = refresh,
+            removals = removals,
             addedToList = { server, list -> addedToLists += server to list },
             play = { plays += it },
             launchQueue = launchQueue,
@@ -1840,9 +2053,142 @@ class MediaMenuTest {
 
     private fun ids(entries: List<MenuEntry>) = entries.map { it.id }
 
-    /** A Plex server whose Allow media deletion switch answers [permission] (on unless said). */
+    @Test
+    fun aDeleteTakesTheItemOutAsItGoesAndPutsItBackWithAMessageWhenTheServerRefuses() = runTest {
+        val server = jellyfin(permission = { true })
+        server.carried = true
+        val answer = CompletableDeferred<Boolean>()
+        server.deleteAnswer = { answer.await() }
+        val show = MediaItem("show-1", BackendKind.JELLYFIN, MediaKind.SHOW, title = "Heat", leafCount = 2, serverId = server.serverId.value)
+        val events = collect(removals)
+        val menu = menu()
+        menu.selectPeeked({ menu.open(show) }, DELETE_MEDIA)
+        advanceUntilIdle()
+        menu.confirm(true)
+        runCurrent()
+
+        assertEquals(listOf(RemovalEvent("show-1", server.serverId, emptyList(), RemovedFrom.Server, MediaKind.SHOW, leafCount = 2)), events)
+        assertNull(menu.message.value)
+        answer.complete(false)
+        advanceUntilIdle()
+        assertEquals(listOf(false, true), events.map { it.refused })
+        assertEquals(MenuMessage(T.mediaMenu.mediaFailedToDelete, isError = true), menu.message.value)
+    }
+
+    @Test
+    fun aCollectionDeleteTakesItOutAsItGoesAndKeepsItOutOnceTheServerTakesIt() = runTest {
+        val server = jellyfin(permission = { false })
+        admins += server.serverId
+        val answer = CompletableDeferred<Boolean>()
+        server.deleteCollectionAnswer = { answer.await() }
+        val collection = MediaItem("col-1", BackendKind.JELLYFIN, MediaKind.COLLECTION, title = "Heist", serverId = server.serverId.value)
+        val events = collect(removals)
+        val menu = menu()
+        menu.opened(collection)
+        menu.select(DELETE)
+        runCurrent()
+        menu.confirm(true)
+        runCurrent()
+
+        assertEquals(listOf(RemovedFrom.Server), events.map { it.from })
+        answer.complete(true)
+        advanceUntilIdle()
+        assertEquals(listOf(false), events.map { it.refused })
+        assertEquals(MenuMessage(T.collections.deleted), menu.message.value)
+    }
+
+    @Test
+    fun aRemovalFromACollectionTakesTheItemOutOfThatCollectionAsItGoes() = runTest {
+        val server = jellyfin(permission = { false })
+        admins += server.serverId
+        val answer = CompletableDeferred<Boolean>()
+        server.removeAnswer = { answer.await() }
+        val events = collect(removals)
+        val menu = menu()
+        menu.opened(movie(server), MenuPlace(collectionId = "c-1"))
+        menu.select(REMOVE_FROM_COLLECTION)
+        runCurrent()
+        menu.confirm(true)
+        runCurrent()
+
+        assertEquals(listOf(RemovedFrom.Collection("c-1")), events.map { it.from })
+        answer.complete(false)
+        advanceUntilIdle()
+        assertEquals(listOf(false, true), events.map { it.refused })
+        assertEquals(MenuMessage(T.collections.removeFromCollectionFailed, isError = true), menu.message.value)
+    }
+
+    @Test
+    fun aRemovalFromContinueWatchingTakesTheRowOutAsItGoesAndPutsItBackWhenTheServerRefuses() = runTest {
+        val server = plex()
+        val answer = CompletableDeferred<Unit>()
+        server.removeFromContinueWatchingHandler = {
+            answer.await()
+            throw IllegalStateException("refused")
+        }
+        val events = collect(removals)
+        val menu = menu()
+        menu.opened(episode, MenuPlace(continueWatching = true))
+        menu.select(REMOVE_FROM_CONTINUE_WATCHING)
+        runCurrent()
+
+        assertEquals(listOf(RemovedFrom.ContinueWatching), events.map { it.from })
+        assertNull(menu.message.value)
+        answer.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(false, true), events.map { it.refused })
+        assertTrue(menu.message.value!!.isError)
+    }
+
+    @Test
+    fun addingToAPlaylistShowsItsProgressUntilTheServerAnswers() = runTest {
+        val server = jellyfin(permission = { false })
+        server.playlists = listOf(MediaPlaylist("pl-1", BackendKind.JELLYFIN, "Favourites", "video", leafCount = 3))
+        val answer = CompletableDeferred<Boolean>()
+        server.addAnswer = { answer.await() }
+        val menu = menu()
+        menu.opened(movie(server))
+        menu.select(ADD_TO)
+        runCurrent()
+        assertIs<MenuPrompt.Picker>(menu.prompt.value).picker.pick("pl-1")
+        runCurrent()
+
+        assertEquals(MenuPrompt.Busy(T.playlists.adding), menu.prompt.value)
+        assertNull(menu.message.value)
+        answer.complete(false)
+        advanceUntilIdle()
+        assertNull(menu.prompt.value)
+        assertEquals(MenuMessage(T.playlists.errorAdding, isError = true), menu.message.value)
+    }
+
+    @Test
+    fun addingToACollectionShowsItsProgressUntilTheServerAnswers() = runTest {
+        val server = jellyfin(permission = { false })
+        admins += server.serverId
+        val answer = CompletableDeferred<Boolean>()
+        server.addAnswer = { answer.await() }
+        val menu = menu()
+        menu.opened(movie(server))
+        menu.select(ADD_TO)
+        runCurrent()
+        menu.choose(1)
+        runCurrent()
+        assertIs<MenuPrompt.Picker>(menu.prompt.value).picker.pick("col-1")
+        runCurrent()
+
+        assertEquals(MenuPrompt.Busy(T.collections.adding), menu.prompt.value)
+        answer.complete(true)
+        advanceUntilIdle()
+        assertNull(menu.prompt.value)
+        assertEquals(MenuMessage(T.collections.addedToCollection), menu.message.value)
+    }
+
+    /**
+     * A Plex server whose Allow media deletion switch was on as last read (as a client reads it on connecting) and
+     * answers [permission] (on unless said) as it is read again.
+     */
     private fun plex(id: String = "plex", permission: suspend () -> Boolean = { true }): MenuBackend =
-        MenuBackend(id, BackendKind.PLEX, permission).also(::register)
+        MenuBackend(id, BackendKind.PLEX, permission).also { it.carried = true }.also(::register)
 
     private fun jellyfin(permission: suspend () -> Boolean): MenuBackend = MenuBackend("jf", BackendKind.JELLYFIN, permission).also(::register)
 
@@ -1868,6 +2214,13 @@ class MediaMenuTest {
         return events
     }
 
+    private fun TestScope.collect(notifier: RemovalNotifier): List<RemovalEvent> {
+        val events = mutableListOf<RemovalEvent>()
+        foreground().launch { notifier.events.collect { events += it } }
+        runCurrent()
+        return events
+    }
+
     /** A server with playlists, collections and deletions scripted, and the delete answer of [permission]. */
     class MenuBackend(id: String, backend: BackendKind, private val permission: (suspend () -> Boolean)? = null) :
         FakeMediaBackend(id, backend), MediaDeletionPermission {
@@ -1879,6 +2232,7 @@ class MediaMenuTest {
         val deleted = mutableListOf<String>()
         var removeAnswer: suspend () -> Boolean = { true }
         var deleteAnswer: suspend () -> Boolean = { true }
+        var addAnswer: suspend () -> Boolean = { true }
         var collections: List<MediaItem> = listOf(MediaItem("col-1", backend, MediaKind.COLLECTION, title = "Heist"))
         val collectionQueries = mutableListOf<String>()
         val addedToCollection = mutableListOf<Pair<String, String>>()
@@ -1887,6 +2241,11 @@ class MediaMenuTest {
         val deletedCollections = mutableListOf<String>()
         val deletedPlaylists = mutableListOf<String>()
         var fileInfo: suspend () -> MediaFileInfo? = { null }
+
+        /** The library [stampLibrary] finds for any item; null: none (the item as it is). */
+        var library: String? = null
+
+        override suspend fun stampLibrary(item: MediaItem): MediaItem = library?.let { item.copy(libraryId = it) } ?: item
 
         /** The answer the item's list carried ([MediaDeletionPermission.carriedDeletePermission]). */
         var carried: Boolean? = null
@@ -1903,7 +2262,7 @@ class MediaMenuTest {
 
         override suspend fun addToPlaylist(playlistId: String, items: List<MediaItem>): Boolean {
             items.forEach { added += playlistId to it.id }
-            return true
+            return addAnswer()
         }
 
         override suspend fun createPlaylist(title: String, items: List<MediaItem>): MediaPlaylist {
@@ -1929,7 +2288,7 @@ class MediaMenuTest {
 
         override suspend fun addToCollection(collectionId: String, items: List<MediaItem>): Boolean {
             items.forEach { addedToCollection += collectionId to it.id }
-            return true
+            return addAnswer()
         }
 
         override suspend fun removeFromCollection(collectionId: String, item: MediaItem): Boolean {

@@ -76,7 +76,7 @@ internal fun PersonPage(store: PersonStore, onBack: () -> Unit, onOpen: (Route) 
         onMenu = { card -> store.item(card.id)?.let(onMenu) },
     ) {
         item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
-            PersonHeader(state.image, state.characterName, state.titleCount, state.facts, state.biography, memory)
+            PersonHeader(state.name, state.image, state.characterName, state.titleCount, state.facts, state.biography, memory)
         }
     }
     RestoreFocus(memory, ready = state.grid.items.isNotEmpty(), fallback = firstCardKey(state.grid))
@@ -88,7 +88,7 @@ internal fun PersonPage(store: PersonStore, onBack: () -> Unit, onOpen: (Route) 
  * facts sit beside the photo, so the whole header still shows above the focused first row of titles.
  */
 @Composable
-internal fun PersonHeader(image: Artwork?, subtitle: String?, titleCount: String?, facts: List<InfoRowUi>, biography: String?, memory: FocusMemory) {
+internal fun PersonHeader(name: String, image: Artwork?, subtitle: String?, titleCount: String?, facts: List<InfoRowUi>, biography: String?, memory: FocusMemory) {
     val tv = LocalAppearance.current.tv
     Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -102,7 +102,7 @@ internal fun PersonHeader(image: Artwork?, subtitle: String?, titleCount: String
         }
         if (!tv && facts.isNotEmpty()) Information(facts, focusStop = false)
         biography?.let {
-            Overview(it, memory, up = null, Modifier.widthIn(max = 800.dp), lines = 4)
+            Overview(it, name, memory, up = null, Modifier.widthIn(max = 800.dp), lines = 4)
         }
     }
 }

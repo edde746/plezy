@@ -134,6 +134,16 @@ class DevLaunchTest {
     }
 
     @Test
+    fun aDetailFailureNamesItsKind() {
+        assertEquals(DevDetailFailure.UNREACHABLE, parse("--dev", "--dev-fail-detail", "unreachable").failDetail)
+        assertEquals(DevDetailFailure.EXPIRED, parse("--dev", "--dev-fail-detail", "expired").failDetail)
+        assertEquals(DevDetailFailure.GONE, parse("--dev", "--dev-fail-detail", "gone").failDetail)
+        assertNull(parse("--dev").failDetail)
+        refused("--dev", "--dev-fail-detail", "slow")
+        refused("--dev-fail-detail", "gone")
+    }
+
+    @Test
     fun aValueTheOptionDoesntTakeFailsTheLaunch() {
         refused("--dev", "--dev-open")
         refused("--dev", "--dev-open", "library")
@@ -204,6 +214,14 @@ class DevLaunchTest {
     }
 
     @Test
+    fun aLiveTvFailureNamesTheGuideOrTheSchedule() {
+        assertEquals(DevLiveTvFailure.GUIDE, parse("--dev", "--dev-fail-live-tv", "guide").failLiveTv)
+        assertEquals(DevLiveTvFailure.SCHEDULE, parse("--dev", "--dev-fail-live-tv", "schedule").failLiveTv)
+        assertNull(parse("--dev").failLiveTv)
+        refused("--dev", "--dev-fail-live-tv", "channels")
+    }
+
+    @Test
     fun theHomeFakesAreFlagsAndARevokeNeedsAServer() {
         val launch = parse("--dev", "--dev-server-tasks", "--dev-revoke-token", "--dev-server", "jellyfin=a:b@http://media.test:8096")
         assertTrue(launch.serverTasks)
@@ -211,6 +229,25 @@ class DevLaunchTest {
         assertFalse(parse("--dev").serverTasks)
         assertFalse(DevLaunch.takesValue("--dev-server-tasks"))
         refused("--dev", "--dev-revoke-token")
+    }
+
+    @Test
+    fun syncFailuresNeedAServerAndACountInRange() {
+        val launch = parse("--dev", "--dev-unsynced-watch", "3", "--dev-failing-sync-rule", "--dev-server", "jellyfin=a:b@http://media.test:8096")
+        assertEquals(3, launch.unsyncedWatch)
+        assertTrue(launch.failingSyncRule)
+        assertFalse(DevLaunch.takesValue("--dev-failing-sync-rule"))
+        refused("--dev", "--dev-unsynced-watch", "3")
+        refused("--dev", "--dev-failing-sync-rule")
+        refused("--dev", "--dev-server", "jellyfin=a:b@http://media.test:8096", "--dev-unsynced-watch", "0")
+    }
+
+    @Test
+    fun aLibraryFailureNamesPagesOrFilters() {
+        assertEquals(DevLibraryFailure.PAGES, parse("--dev", "--dev-fail-library", "pages").failLibrary)
+        assertEquals(DevLibraryFailure.FILTERS, parse("--dev", "--dev-fail-library", "filters").failLibrary)
+        assertNull(parse("--dev").failLibrary)
+        refused("--dev", "--dev-fail-library", "hubs")
     }
 
     @Test

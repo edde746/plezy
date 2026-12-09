@@ -195,9 +195,22 @@ class DownloadStorageService(
 
     fun artworkExists(serverId: ServerId, thumbPath: String): Boolean = fileSystem.exists(Path(getArtworkPathFromThumb(serverId, thumbPath)))
 
-    /** `<downloads>/<serverId>/<itemId>`, created. */
-    fun getMediaDirectory(serverId: ServerId, ratingKey: String): String =
-        ensureDirectoryExists(LocalPath.join(getDownloadsDirectory(), serverId.value, ratingKey))
+    /**
+     * The scrub previews saved with [ratingKey]'s download on [serverId], whatever the download location:
+     * `<artwork>/previews/<md5 of "serverId:ratingKey">`, one `part<N>` folder per file. Not created here.
+     */
+    fun getScrubPreviewsDirectory(serverId: ServerId, ratingKey: String): String =
+        LocalPath.join(getArtworkDirectory(), PREVIEWS, md5Hex("$serverId:$ratingKey"))
+
+    /**
+     * File [partIndex]'s (0-based) folder in [getScrubPreviewsDirectory]: [SCRUB_PREVIEW_BIF], or the trickplay sheets
+     * `<sheet>.jpg` with their layout in [SCRUB_PREVIEW_SHEETS] (written last). Not created here.
+     */
+    fun getScrubPreviewDirectory(serverId: ServerId, ratingKey: String, partIndex: Int): String =
+        LocalPath.join(getScrubPreviewsDirectory(serverId, ratingKey), "part${partIndex + 1}")
+
+    /** `<downloads>/<serverId>/<itemId>`, created; both ids as [sanitizeFileName] makes them. */
+    fun getMediaDirectory(serverId: ServerId, ratingKey: String): String = downloadsSubdirectory(itemComponents(serverId.value, ratingKey))
 
     fun getVideoFilePath(serverId: ServerId, ratingKey: String, extension: String): String =
         LocalPath.join(getMediaDirectory(serverId, ratingKey), "video.$extension")
@@ -215,7 +228,7 @@ class DownloadStorageService(
      * one file's sidecars are never offered while another plays. Not created here.
      */
     fun getPartSubtitlesDirectory(serverId: ServerId, ratingKey: String, partIndex: Int): String =
-        LocalPath.join(getDownloadsDirectory(), serverId.value, ratingKey, "subtitles", "part${partIndex + 1}")
+        LocalPath.join(getDownloadsDirectory(), *itemComponents(serverId.value, ratingKey).toTypedArray(), "subtitles", "part${partIndex + 1}")
 
     /**
      * The path (or bare name) of file [partIndex] (0-based, above 0) of an item stacked across several files, beside
@@ -369,7 +382,7 @@ class DownloadStorageService(
         metadata.isMovie -> SafTarget(getMovieSafPathComponents(metadata), getMovieSafFileName(metadata, extension))
         metadata.isEpisode -> SafTarget(getEpisodeSafPathComponents(metadata, showYear), getEpisodeSafFileName(metadata, extension))
         metadata.isTrack -> SafTarget(getTrackSafPathComponents(metadata), getTrackSafFileName(metadata, extension))
-        else -> SafTarget(listOf(requireNotNull(serverId) { "A ${metadata.kind} target needs its server id" }, metadata.id), "video.$extension")
+        else -> SafTarget(itemComponents(requireNotNull(serverId) { "A ${metadata.kind} target needs its server id" }, metadata.id), "video.$extension")
     }
 
     fun isSafUri(storedPath: String): Boolean = storedPath.startsWith("content://")
@@ -412,8 +425,17 @@ class DownloadStorageService(
         return if (disc != null && disc > 1) "$disc-${pad(number)} - $title" else "${pad(number)} - $title"
     }
 
-    private fun downloadsSubdirectory(components: List<String>): String =
-        ensureDirectoryExists(LocalPath.join(getDownloadsDirectory(), *components.toTypedArray()))
+    /** The folders of an item with no title layout: its server's and its own id, which the server chooses. */
+    private fun itemComponents(serverId: String, itemId: String): List<String> =
+        listOf(sanitizeFileName(serverId).ifEmpty { "_" }, sanitizeFileName(itemId).ifEmpty { "_" })
+
+    /** The folder at [components] under the downloads root, created; refused when it would land outside the root. */
+    private fun downloadsSubdirectory(components: List<String>): String {
+        val root = getDownloadsDirectory()
+        val directory = LocalPath.join(root, *components.toTypedArray())
+        check(LocalPath.isWithin(root, directory)) { "Download folder $directory is outside the downloads root" }
+        return ensureDirectoryExists(directory)
+    }
 
     private fun ensureDirectoryExists(directory: String): String {
         try {
@@ -430,13 +452,49 @@ class DownloadStorageService(
         internal const val ARTWORK = "artwork"
         const val PATH_TYPE_FILE = "file"
         const val PATH_TYPE_SAF = "saf"
+        const val SCRUB_PREVIEW_BIF = "index.bif"
+        const val SCRUB_PREVIEW_SHEETS = "trickplay.json"
+        private const val PREVIEWS = "previews"
         private val EXTENSION = Regex("""\.[^.]+$""")
-        private val ILLEGAL = Regex("""[<>:"/\\|?*]""")
+        private val ILLEGAL = Regex("""[<>:"/\\|?*\u0000-\u001F\u007F]""")
         private val EDGE_DOTS = Regex("""^\.+|\.+$""")
 
-        /** Drops `<>:"/\|?*`, then leading and trailing dots; other dots become `_`; trimmed. */
-        internal fun sanitizeFileName(name: String): String =
-            name.replace(ILLEGAL, "").replace(EDGE_DOTS, "").replace('.', '_').trim()
+        /** The most UTF-8 bytes a name part takes, leaving room in a 255-byte file name for its prefix, tag and suffix. */
+        internal const val MAX_NAME_BYTES = 120
+
+        /** Names Windows reserves for devices, with or without an extension. */
+        private val RESERVED = setOf("CON", "PRN", "AUX", "NUL") + (1..9).flatMap { listOf("COM$it", "LPT$it") }
+
+        /**
+         * One safe path component from server text (a title, a server or item id): drops `<>:"/\|?*` and control
+         * characters, then leading and trailing dots; other dots become `_`; trimmed; cut to [MAX_NAME_BYTES] UTF-8
+         * bytes on a character boundary; a Windows device name gets a leading `_`. Can be empty.
+         */
+        internal fun sanitizeFileName(name: String): String {
+            val cleaned = name.replace(ILLEGAL, "").replace(EDGE_DOTS, "").replace('.', '_').trim()
+            val short = takeUtf8Bytes(cleaned, MAX_NAME_BYTES).trim()
+            return if (short.uppercase() in RESERVED) "_$short" else short
+        }
+
+        /** The longest prefix of [text] within [maxBytes] UTF-8 bytes that doesn't split a character. */
+        private fun takeUtf8Bytes(text: String, maxBytes: Int): String {
+            var bytes = 0
+            var end = 0
+            while (end < text.length) {
+                val c = text[end]
+                val pair = c.isHighSurrogate() && end + 1 < text.length && text[end + 1].isLowSurrogate()
+                val size = when {
+                    pair -> 4
+                    c.code < 0x80 -> 1
+                    c.code < 0x800 -> 2
+                    else -> 3
+                }
+                if (bytes + size > maxBytes) break
+                bytes += size
+                end += if (pair) 2 else 1
+            }
+            return text.substring(0, end)
+        }
 
         private fun pad(number: Int): String = number.toString().padStart(2, '0')
 

@@ -16,6 +16,11 @@ import kotlinx.coroutines.launch
  * stats while the store asks it to, [polling]), the app's memory and the interface's frame rate, which the view counts
  * by calling [onFrame] for each frame it draws while the card shows.
  *
+ * A reading needs the engine's stats ([read] null without them): until the engine has read them (the card just turned
+ * on, a new file loading) no reading is taken, so the card first shows with every section it will have rather than
+ * growing as the stats come in, and a new file's card keeps the last file's reading until it has its own. The store
+ * says as they come ([statsArrived]), which reads at once rather than at the next tick.
+ *
  * The frame rate is measured anew at each reading, over the frames drawn since the last one ([MIN_FPS_WINDOW_NANOS]
  * at least), and the last rate measured stays until then: a card that comes back with the controls shows the rate it
  * had, not "—". Only a card that has never counted a frame has none.
@@ -24,7 +29,7 @@ import kotlinx.coroutines.launch
  */
 class PlaybackInfoReader internal constructor(
     private val scope: CoroutineScope,
-    private val read: (memoryBytes: Long?, uiFps: Double?) -> List<InfoSection>,
+    private val read: (memoryBytes: Long?, uiFps: Double?) -> List<InfoSection>?,
     private val memory: () -> Long? = ::residentMemoryBytes,
 ) {
     private val mutableSections = MutableStateFlow(emptyList<InfoSection>())
@@ -54,16 +59,27 @@ class PlaybackInfoReader internal constructor(
             frames = 0
             fpsFrom = null
             lastFrame = null
-            job = scope.launch {
-                while (true) {
-                    measure()
-                    mutableSections.value = read(memory(), uiFps)
-                    delay(POLL_INTERVAL_MS)
-                }
-            }
+            poll()
         } else {
             job?.cancel()
             job = null
+        }
+    }
+
+    /** The engine read its stats for the file playing, the first time since it lost them: a reading now. */
+    internal fun statsArrived() {
+        if (polling) poll()
+    }
+
+    /** Reads now and every [POLL_INTERVAL_MS] after. */
+    private fun poll() {
+        job?.cancel()
+        job = scope.launch {
+            while (true) {
+                measure()
+                read(memory(), uiFps)?.let { mutableSections.value = it }
+                delay(POLL_INTERVAL_MS)
+            }
         }
     }
 

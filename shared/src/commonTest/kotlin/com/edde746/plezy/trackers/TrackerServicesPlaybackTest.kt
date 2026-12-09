@@ -1,5 +1,6 @@
 package com.edde746.plezy.trackers
 
+import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.trackers.client.Answer
 import com.edde746.plezy.trackers.client.Recorded
@@ -28,8 +29,8 @@ class TrackerServicesPlaybackTest {
     private val now = 1_790_000_000L
     private val session = TrackerSession("a0", "r0", expiresAt = 4_000_000_000, username = "alex", createdAt = now)
 
-    /** One service's real client against [service], connected; the media server's threshold is [threshold]. */
-    private suspend fun TestScope.connected(name: TrackerService, service: ScriptedService, threshold: Double): TrackerFixture {
+    /** One service's real client against [service], connected; the media server's threshold is [thresholdPercent]. */
+    private suspend fun TestScope.connected(name: TrackerService, service: ScriptedService, thresholdPercent: Int): TrackerFixture {
         val http = service.http(name)
         val provider = when (name) {
             TrackerService.TRAKT -> TraktProvider(http, "client-id", "client-secret") { now }
@@ -37,7 +38,7 @@ class TrackerServicesPlaybackTest {
             else -> MdblistProvider(http, "client-id") { now }
         }
         val f = TrackerFixture(this, services = emptyList(), realProviders = listOf(provider)).also { fixtures += it }
-        f.backend.watchedThreshold = threshold
+        f.backend.rule = WatchedRule.Plex(thresholdPercent = thresholdPercent)
         f.connect(name, session)
         return f
     }
@@ -62,7 +63,7 @@ class TrackerServicesPlaybackTest {
     fun traktFilesAWatchBelowItsOwnRuleInHistory() = runTest {
         val answer = answering()
         val trakt = ScriptedService(this) { answer(it) }
-        val f = connected(TrackerService.TRAKT, trakt, threshold = 0.5)
+        val f = connected(TrackerService.TRAKT, trakt, thresholdPercent = 50)
         f.play(60)
         assertEquals(listOf("/scrobble/start", "/scrobble/stop", "/sync/history"), trakt.paths())
         assertEquals(60.0, trakt.to("/scrobble/stop").single().field("progress")!!.toDouble())
@@ -76,12 +77,12 @@ class TrackerServicesPlaybackTest {
     fun traktLeavesAWatchAtItsOwnRuleToTheStopUnlessTheStopFailed() = runTest {
         val answer = answering()
         val trakt = ScriptedService(this) { answer(it) }
-        connected(TrackerService.TRAKT, trakt, threshold = 0.7).play(85)
+        connected(TrackerService.TRAKT, trakt, thresholdPercent = 70).play(85)
         assertEquals(listOf("/scrobble/start", "/scrobble/stop"), trakt.paths())
 
         val failing = answering(mapOf("/scrobble/stop" to 500))
         val unconfirmed = ScriptedService(this) { failing(it) }
-        connected(TrackerService.TRAKT, unconfirmed, threshold = 0.7).play(85)
+        connected(TrackerService.TRAKT, unconfirmed, thresholdPercent = 70).play(85)
         assertEquals(listOf("/scrobble/start", "/scrobble/stop", "/sync/history"), unconfirmed.paths())
     }
 
@@ -89,7 +90,7 @@ class TrackerServicesPlaybackTest {
     fun traktCheckpointsASeekAsPauseThenStart() = runTest {
         val answer = answering()
         val trakt = ScriptedService(this) { answer(it) }
-        val f = connected(TrackerService.TRAKT, trakt, threshold = 0.9)
+        val f = connected(TrackerService.TRAKT, trakt, thresholdPercent = 90)
         f.observer.start(episode, f.backend, at(0, 100))
         f.observer.onPosition(at(40, 100))
         f.drain()
@@ -101,11 +102,11 @@ class TrackerServicesPlaybackTest {
     fun simklRecordsAWatchItself() = runTest {
         val answer = answering()
         val simkl = ScriptedService(this) { answer(it) }
-        connected(TrackerService.SIMKL, simkl, threshold = 0.9).play(95)
+        connected(TrackerService.SIMKL, simkl, thresholdPercent = 90).play(95)
         assertEquals(listOf("/scrobble/start", "/scrobble/stop"), simkl.paths())
 
         val low = ScriptedService(this) { answer(it) }
-        connected(TrackerService.SIMKL, low, threshold = 0.75).play(76)
+        connected(TrackerService.SIMKL, low, thresholdPercent = 75).play(76)
         assertEquals(listOf("/scrobble/start", "/scrobble/stop", "/sync/history"), low.paths())
     }
 
@@ -113,7 +114,7 @@ class TrackerServicesPlaybackTest {
     fun mdblistCheckpointsASeekThroughStartAndStaysSilentWhenOff() = runTest {
         val answer = answering()
         val mdblist = ScriptedService(this) { answer(it) }
-        val f = connected(TrackerService.MDBLIST, mdblist, threshold = 0.9)
+        val f = connected(TrackerService.MDBLIST, mdblist, thresholdPercent = 90)
         f.observer.start(episode, f.backend, at(0, 100))
         f.observer.onPosition(at(40, 100))
         f.drain()

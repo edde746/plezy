@@ -5,6 +5,7 @@ import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.music.FakeCarSource
 import com.edde746.plezy.playback.session.PlayRequest
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -152,6 +153,76 @@ class AppVideoGateTest {
         app.engine.report { it.copy(paused = false) }
         runCurrent()
         assertEquals(false, app.engine.pauses.last(), "and nothing holds it")
+        app.session.close()
+    }
+
+    @Test
+    fun `on a phone a video on an external screen plays on in the background and one on the device pauses`() = runTest {
+        val app = app(formFactor = FormFactor.HANDHELD)
+        app.session.play(VIDEO)
+        runCurrent()
+        opens(app)
+        app.store.onExternalScreenChanged(true)
+        app.graph.setForeground(false)
+        runCurrent()
+        assertEquals(listOf(false), app.engine.pauses, "the external screen still shows it: nothing paused it")
+
+        app.graph.setForeground(true)
+        runCurrent()
+        app.store.onExternalScreenChanged(false)
+        app.graph.setForeground(false)
+        runCurrent()
+        assertEquals(listOf(false, true), app.engine.pauses, "back on the device, the background paused it")
+        app.session.close()
+    }
+
+    @Test
+    fun `on a phone an external screen that goes while the app is away pauses the video and back it plays again`() = runTest {
+        val app = app(formFactor = FormFactor.HANDHELD)
+        app.session.play(VIDEO)
+        runCurrent()
+        opens(app)
+        app.store.onExternalScreenChanged(true)
+        app.graph.setForeground(false)
+        runCurrent()
+        assertEquals(listOf(false), app.engine.pauses, "the external screen shows it")
+
+        app.store.onExternalScreenChanged(false)
+        runCurrent()
+        assertEquals(listOf(false, true), app.engine.pauses, "the screen went: the background paused it")
+
+        app.graph.setForeground(true)
+        runCurrent()
+        assertEquals(false, app.engine.pauses.last(), "back: it plays again")
+        app.session.close()
+    }
+
+    @Test
+    fun `a watch together room counts the app away only while its video is out of sight`() = runTest {
+        val app = app(formFactor = FormFactor.HANDHELD)
+        app.session.play(VIDEO)
+        runCurrent()
+        opens(app)
+        val away = mutableListOf<Boolean>()
+        backgroundScope.launch { assertNotNull(app.session.player.value).outOfSight(app.graph.foreground).collect { away += it } }
+        runCurrent()
+        app.store.onExternalScreenChanged(true)
+        app.graph.setForeground(false)
+        runCurrent()
+        assertEquals(false, away.last(), "an external screen shows the video")
+
+        app.store.onExternalScreenChanged(false)
+        runCurrent()
+        assertEquals(true, away.last(), "the screen went")
+
+        app.store.onPictureInPictureChanged(true)
+        runCurrent()
+        assertEquals(false, away.last(), "picture in picture shows the video")
+
+        app.store.onPictureInPictureChanged(false)
+        app.graph.setForeground(true)
+        runCurrent()
+        assertEquals(false, away.last(), "back in the app")
         app.session.close()
     }
 

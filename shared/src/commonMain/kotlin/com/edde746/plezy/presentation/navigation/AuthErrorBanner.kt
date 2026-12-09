@@ -22,12 +22,12 @@ fun authErrorBanner(state: MultiServerState, reauthOpen: Set<ServerId> = emptySe
         sessionExpired = when (expired.size) {
             0 -> null
             1 -> T.connections.sessionExpiredOne(expired.single().displayName)
-            else -> T.connections.sessionExpiredMany(expired.size.toString())
+            else -> T.connections.sessionExpiredMany(expired.size)
         },
         accessDenied = when (denied.size) {
             0 -> null
             1 -> T.connections.accessDeniedOne(denied.single().displayName)
-            else -> T.connections.accessDeniedMany(denied.size.toString())
+            else -> T.connections.accessDeniedMany(denied.size)
         },
         signInAgain = expired.any { it.serverId !in reauthOpen },
     )

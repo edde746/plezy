@@ -1,5 +1,6 @@
 package com.edde746.plezy.jellyfin
 
+import com.edde746.plezy.backend.HeldCaller
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.MediaServerTimeouts
@@ -381,6 +382,46 @@ class JellyfinLiveTvPlaybackTest {
         tracker.report("channel-1", LiveTimelineState.PAUSED, 20.seconds, Duration.ZERO)
         assertEquals(listOf("/Sessions/Playing", "/Sessions/Playing", "/Sessions/Playing/Progress"), server.requests.map { it.path })
         assertEquals("true", server.requests.last().json().text("IsPaused"))
+    }
+
+    @Test fun aTuneItsCancelledCallerNeverTakesIsReleased() = runTest {
+        val server = server(negotiation(directPlaySource))
+        val liveTv = server.liveTv(backgroundScope, requests = StandardTestDispatcher(testScheduler))
+        val caller = HeldCaller()
+        val tune = backgroundScope.async(caller) { liveTv.startPlayback("channel-1") }
+        caller.run()
+        runCurrent()
+        assertEquals(1, server.negotiations().size)
+        assertEquals(1, caller.waiting, "the tuned session is on its way to its caller")
+        assertTrue(server.closes().isEmpty())
+
+        tune.cancel()
+        caller.run()
+        runCurrent()
+
+        assertTrue(tune.isCancelled)
+        assertEquals("live-1", server.closes().single().query["liveStreamId"])
+    }
+
+    @Test fun aRenegotiatedTranscodeItsCancelledCallerNeverTakesIsStoppedAndClosed() = runTest {
+        val transcode = negotiation("""{"Id":"source-1","Container":"ts","LiveStreamId":"live-2","TranscodingUrl":"/Videos/channel-1/live.m3u8?PlaySessionId=play-2"}""", playSessionId = "play-2")
+        val server = server(negotiation(directPlaySource), transcode)
+        val session = assertNotNull(server.liveTv(backgroundScope, requests = StandardTestDispatcher(testScheduler)).startPlayback("channel-1"))
+        val caller = HeldCaller()
+        val recovery = backgroundScope.async(caller) { session.recover(directStream = false, directStreamAudio = true) }
+        caller.run()
+        runCurrent()
+        assertEquals(2, server.negotiations().size)
+        assertEquals(1, caller.waiting, "the transcoding session is on its way to its caller")
+        assertTrue(server.requests.none { it.path == "/Videos/ActiveEncodings" })
+
+        recovery.cancel()
+        caller.run()
+        runCurrent()
+
+        assertTrue(recovery.isCancelled)
+        assertEquals("play-2", server.single("/Videos/ActiveEncodings").query["playSessionId"])
+        assertEquals(listOf("live-1", "live-2"), server.closes().map { it.query["liveStreamId"] })
     }
 
     private fun tracker(server: JellyfinTestServer, playMethod: String?) = JellyfinLiveSessionTracker(

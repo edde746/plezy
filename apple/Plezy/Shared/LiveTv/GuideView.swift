@@ -33,7 +33,8 @@ enum GuideFocusKey: Hashable {
 ///   begun before the time shown brings the time back to its start, so it shows whole beside the channel column.
 /// - The store's scrolls (`GuideUiState.scroll`: to now as a window loads, to a search result) are performed once each.
 ///
-/// Accessibility identifiers: `livetv.guide`, `livetv.guide.loading`, `livetv.guide.earlier`, `livetv.guide.day`,
+/// Accessibility identifiers: `livetv.guide`, `livetv.guide.loading`, `livetv.guide.error` (the airings couldn't load:
+/// the message with Retry in the grid's place; where it is the guide's only content it takes `livetv.guide`'s), `livetv.guide.earlier`, `livetv.guide.day`,
 /// `livetv.guide.later`, `livetv.guide.grid`, `livetv.guide.channel.<channel index>` (its label the channel's name, its
 /// value "Favorites" on a favourite), `livetv.guide.watch`, `livetv.guide.favorite` and `livetv.guide.details` (the
 /// context menu's entries),
@@ -67,6 +68,10 @@ struct GuideView: View {
             #endif
             if state.showsFullSpinner {
                 LoadingStateView().accessibilityIdentifier("livetv.guide.loading")
+            } else if let error = state.errorText {
+                ErrorStateView(message: error) { store.retry() }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("livetv.guide.error")
             } else {
                 grid
                     .opacity(state.showsReloadOverlay ? 0.6 : 1)
@@ -691,7 +696,7 @@ struct GuideHeaderTimeNavigation: View {
         Button { store.selectTimeNav(item: item) } label: {
             FilterCapsule(text: "", symbol: symbol, symbolOnly: true, compact: true).glassLabel()
         }
-        .glassCapsule()
+        .headerGlassCapsule()
         .fixedSize()
         .accessibilityIdentifier(id)
     }

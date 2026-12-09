@@ -33,7 +33,9 @@ import com.edde746.plezy.ui.components.ItemMenu
 import com.edde746.plezy.ui.components.ItemMenuEntry
 import com.edde746.plezy.ui.components.use24HourClock
 import com.edde746.plezy.ui.icons.PlezyIcons
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * What a catalog card does (Explore's shelves, catalog search, a View All grid, More like this): [open] its detail
@@ -120,7 +122,8 @@ internal fun List<MediaItem>.catalogItemOf(cardId: String): CatalogItem? = first
 @Composable
 fun CatalogMenuHost(state: CatalogMenuState, actions: CatalogCardActions, onMessage: (String) -> Unit, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    // Outside the open menu: an entry's work (a watchlist change) outlives the menu it was picked in.
+    // Outside the open menu: an entry's work (a watchlist change) outlives the menu it was picked in, and goes ahead
+    // when the screen is left meanwhile.
     val scope = rememberCoroutineScope()
     Box(modifier.onGloballyPositioned { root = it }) {
         content()
@@ -143,7 +146,7 @@ fun CatalogMenuHost(state: CatalogMenuState, actions: CatalogCardActions, onMess
                         if (action == CatalogMenuAction.ViewDetails) {
                             actions.open(shown.item)
                         } else {
-                            scope.launch { actions.runMenu(shown.item, action)?.let(onMessage) }
+                            scope.launch { withContext(NonCancellable) { actions.runMenu(shown.item, action) }?.let(onMessage) }
                         }
                     }
                 },

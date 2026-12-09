@@ -17,6 +17,7 @@ import com.edde746.plezy.settings.AppSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -175,6 +176,32 @@ class AppSessionPlayTest {
     }
 
     @Test
+    fun goingOfflineWhileAStreamPlaysKeepsItPlayingAndClosedTheAppShowsOffline() = runTest {
+        val graph = testGraph()
+        val platform = FakeAppPlatform()
+        val app = AppSession(graph, platform)
+        app.play(FIRST)
+        runCurrent()
+        val active = assertNotNull(app.player.value)
+
+        graph.holdOffline(true)
+        runCurrent()
+        assertEquals(listOf(Route.Home, Route.Player), app.navigator.backStack.value)
+        assertSame(active, app.player.value)
+        assertFalse(platform.playbacks.single().scripted.released)
+
+        active.store.dispatch(PlayerCommand.Close)
+        runCurrent()
+        assertTrue(platform.playbacks.single().scripted.released)
+        val shell = app.shell.state.value
+        assertTrue(shell.offline)
+        // This device keeps no downloads: offline only Settings shows.
+        assertEquals(listOf(com.edde746.plezy.presentation.navigation.TopLevelDestination.SETTINGS), shell.destinations)
+        assertEquals(com.edde746.plezy.presentation.navigation.TopLevelDestination.SETTINGS, shell.selected)
+        app.close()
+    }
+
+    @Test
     fun aPlaybacksOpeningFirstFrameAndDisposalAreLeftInTheCrashReportsTrail() = runTest {
         val trail = mutableListOf<Breadcrumb>()
         // The trail earlier tests left waiting for a reporter goes to one that drops it.
@@ -247,6 +274,31 @@ class AppSessionPlayTest {
         assertTrue(platform.playbacks[1].scripted.released, "a room that never lets go holds the player 2 s at most")
         assertEquals(3, platform.playbacks.size)
         assertEquals(FIRST.url, platform.playbacks[2].scripted.loads.single().url)
+        app.playbacks.roomRelease = null
+        app.close()
+    }
+
+    @Test
+    fun theEndedPlaybacksAreAwaitedWhileTheirWatchTogetherRoomStillHoldsThePlayer() = runTest {
+        val (app, platform) = app()
+        val held = Job()
+        app.playbacks.roomRelease = { _, _ -> held }
+        app.play(FIRST)
+        runCurrent()
+        assertNotNull(app.player.value).store.dispatch(PlayerCommand.Close)
+        runCurrent()
+        var ended = false
+        backgroundScope.launch {
+            app.playbacks.awaitEnded()
+            ended = true
+        }
+        runCurrent()
+        assertFalse(ended, "the playback isn't disposed of yet: its last reports haven't gone")
+
+        held.complete()
+        runCurrent()
+        assertTrue(platform.playbacks.single().scripted.released)
+        assertTrue(ended)
         app.playbacks.roomRelease = null
         app.close()
     }

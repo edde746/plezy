@@ -98,7 +98,7 @@ interface PlayerSession {
      */
     fun cycleSourceSubtitles() {}
 
-    /** Retry a file the server refused to play as it is ([PlaybackFailure.ServerLimit]) transcoded, at the position. */
+    /** Plays a file whose direct play failed ([PlaybackFailure.transcodeOffered]) transcoded instead, at the position. */
     fun forceTranscode() {}
 
     /** Play [SessionInfo.queue]'s entry [key]. */
@@ -264,6 +264,8 @@ data class QueueEntry(
  *   the video may play out what it buffered, but nothing starts the next item for the viewer.
  * @param nextFailures how often the next item, started by the end of the video, failed to open because its server
  *   didn't answer: each one offers it again ([com.edde746.plezy.playback.session.playNextRetryPresentation]).
+ * @param connectionLost the video waits for data from its server, and that server didn't answer when asked as the wait
+ *   began: the stream keeps reconnecting meanwhile. False again once the stream plays.
  */
 data class SessionInfo(
     val title: String,
@@ -306,6 +308,7 @@ data class SessionInfo(
     val ended: Boolean = false,
     val stoppedByServer: Boolean = false,
     val nextFailures: Int = 0,
+    val connectionLost: Boolean = false,
 )
 
 /**

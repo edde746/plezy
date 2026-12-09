@@ -48,6 +48,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -60,6 +61,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -1025,6 +1029,35 @@ class DownloadsController internal constructor(
     }
 
     /**
+     * Holds [globalKey] as queueing (the download button's spinner, a second press ignored) while [request] runs: the
+     * version lookups and questions before a download is queued, and the queueing itself ([queueDownload] of the same
+     * key inside [request] runs under this claim). Null, without running [request], while [globalKey] is already
+     * queueing elsewhere.
+     */
+    suspend fun <T> whileQueueing(globalKey: String, request: suspend () -> T): T? {
+        val held = currentCoroutineContext()[QueueClaim]
+        if (held != null && held.globalKey == globalKey && queueing[globalKey] == held.ownership) return request()
+        if (globalKey in queueing) return null
+        val ownership = captureQueueOwnership()
+        // Claimed before the first suspension, so a second tap cannot start a duplicate expansion.
+        queueing[globalKey] = ownership
+        notifyChanged()
+        try {
+            return withContext(QueueClaim(globalKey, ownership)) { request() }
+        } finally {
+            if (queueing[globalKey] == ownership) {
+                queueing -= globalKey
+                notifyChanged()
+            }
+        }
+    }
+
+    /** The [whileQueueing] claim the running request holds. */
+    private class QueueClaim(val globalKey: String, val ownership: QueueOwnership) : AbstractCoroutineContextElement(QueueClaim) {
+        companion object Key : CoroutineContext.Key<QueueClaim>
+    }
+
+    /**
      * Queues [item]: a movie, episode or track directly; a show or season as its episodes ([filter], [maxCount],
      * Specials per [includeSpecials]); an album or artist as its tracks. Returns how many items were queued; 0 while
      * the same key is still being expanded. Throws [CellularDownloadBlockedException] when Wi-Fi-only blocks it.
@@ -1038,21 +1071,16 @@ class DownloadsController internal constructor(
         includeSpecials: Boolean = true,
     ): Int {
         if (!manager.downloadsSupported) return 0
-        val ownership = captureQueueOwnership()
-        val globalKey = item.globalKey
         val config = versionConfig ?: DownloadVersionConfig()
-        if (globalKey in queueing) return 0
-        // Claimed before the first suspension, and held while the permission prompt is open, so a second tap
-        // cannot start a duplicate expansion.
-        queueing[globalKey] = ownership
-        notifyChanged()
-        try {
+        // The claim is held while the permission prompt is open too.
+        return whileQueueing(item.globalKey) {
+            val ownership = captureQueueOwnership()
             ensureNotCellularBlocked()
-            if (!isCurrent(ownership)) return 0
+            if (!isCurrent(ownership)) return@whileQueueing 0
             notificationPermission.ensure()
-            if (!isCurrent(ownership)) return 0
+            if (!isCurrent(ownership)) return@whileQueueing 0
             manager.beginUserDownloadRequest()
-            return when (item.kind) {
+            when (item.kind) {
                 MediaKind.MOVIE, MediaKind.EPISODE, MediaKind.TRACK ->
                     if (queueSingleDownload(item, client, ownership, mediaIndex = config.mediaIndex, quality = config.quality)) 1 else 0
                 MediaKind.ALBUM, MediaKind.ARTIST ->
@@ -1062,12 +1090,7 @@ class DownloadsController internal constructor(
                 }
                 else -> throw IllegalArgumentException("Cannot download ${item.kind.id}")
             }
-        } finally {
-            if (queueing[globalKey] == ownership) {
-                queueing -= globalKey
-                notifyChanged()
-            }
-        }
+        } ?: 0
     }
 
     private suspend fun <T> withStashedMetadata(item: MediaItem, ownership: QueueOwnership, operation: suspend () -> T): T {
@@ -1382,13 +1405,19 @@ class DownloadsController internal constructor(
 
     /**
      * Retries the failed downloads among [globalKeys] one at a time, in order. A key whose server [clientFor] cannot
-     * resolve stays failed; one key's error does not stop the rest; a profile switch does.
+     * resolve stays failed; one key's error does not stop the rest; a profile switch does. Returns how many stayed
+     * failed because their server has no client.
      */
-    suspend fun retryDownloads(globalKeys: Iterable<String>, clientFor: (String) -> MediaBackend?) {
+    suspend fun retryDownloads(globalKeys: Iterable<String>, clientFor: (String) -> MediaBackend?): Int {
         val generation = profileGeneration
+        var unreachable = 0
         for (globalKey in globalKeys.toList()) {
-            if (disposed || generation != profileGeneration) return
-            val client = clientFor(globalKey) ?: continue
+            if (disposed || generation != profileGeneration) break
+            val client = clientFor(globalKey)
+            if (client == null) {
+                unreachable++
+                continue
+            }
             try {
                 retryDownload(globalKey, client)
             } catch (e: CancellationException) {
@@ -1397,6 +1426,7 @@ class DownloadsController internal constructor(
                 Log.e(TAG, e) { "Failed to retry download $globalKey" }
             }
         }
+        return unreachable
     }
 
     /** Cancels a download: another owner's copy only loses this profile's ownership, the last owner's is removed. */
@@ -1636,6 +1666,9 @@ class DownloadsController internal constructor(
 
     val syncRulesSupported: Boolean get() = manager.downloadsSupported
 
+    /** Why each rule's last run failed, by its global key ([SyncRuleExecutor.failures]). */
+    val syncRuleFailures: StateFlow<Map<String, Exception>> get() = syncRuleExecutor.failures
+
     /** The rule key of an item for [profileId] (default: the active one); unscoped without a profile. */
     fun syncRuleKeyFor(serverId: ServerId, ratingKey: String, profileId: String? = null): String =
         syncRuleKey(profileId ?: activeProfileId.orEmpty(), serverId, ratingKey)
@@ -1809,8 +1842,8 @@ class DownloadsController internal constructor(
 
     private fun statusSnapshot(): Map<String, DownloadedMediaStatus> = downloadsMap.filterKeys(::owns).mapValues { it.value.status }
 
-    /** Runs every rule of the active profile ([force] bypasses the cooldown); the queued titles as "Title (n)". */
-    suspend fun executeSyncRules(force: Boolean = false): List<String> {
+    /** Runs every rule of the active profile ([force] bypasses the cooldown); the rules that queued something. */
+    suspend fun executeSyncRules(force: Boolean = false): List<SyncRuleResult> {
         if (!manager.downloadsSupported || syncRuleCleanupInProgress) return emptyList()
         val profileId = activeProfileId
         if (profileId.isNullOrEmpty()) return emptyList()
@@ -1836,7 +1869,7 @@ class DownloadsController internal constructor(
             isOffline = isOffline,
             force = force,
         )
-        return results.filter { it.queuedCount > 0 }.map { "${it.title ?: T.common.unknown} (${it.queuedCount})" }
+        return results.filter { it.queuedCount > 0 }
     }
 
     /** Runs one rule now (after adding to its list), bypassing the cooldown. */
@@ -1930,13 +1963,11 @@ class DownloadsController internal constructor(
                 for (key in targetKeys) {
                     if (!hasSyncRule(key)) continue
                     val result = executeSyncRuleFor(key)
-                    if (result != null && result.queuedCount > 0) {
-                        _syncedNewEpisodes.tryEmit(T.downloads.syncedNewEpisodes(count = "1", title = "${result.title ?: T.common.unknown} (${result.queuedCount})"))
-                    }
+                    if (result != null && result.queuedCount > 0) _syncedNewEpisodes.tryEmit(syncedMessage(listOf(result)))
                 }
             } else {
                 val synced = executeSyncRules(force)
-                if (synced.isNotEmpty()) _syncedNewEpisodes.tryEmit(T.downloads.syncedNewEpisodes(count = synced.size.toString(), title = synced.first()))
+                if (synced.isNotEmpty()) _syncedNewEpisodes.tryEmit(syncedMessage(synced))
             }
         } finally {
             autoDeleteRun = null

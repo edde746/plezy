@@ -1,12 +1,17 @@
 package com.edde746.plezy.model
 
+import com.edde746.plezy.strings.T
+
 private const val SEPARATOR = " · "
 
-/** An episode's number as every screen writes it: `S1 E2`, `E2` without a season; null without an episode number. */
+/**
+ * An episode's number as every screen writes it, in the interface language (`S1 E2` in English, `S1 F2` in German),
+ * `E2` without a season; null without an episode number.
+ */
 fun formatEpisodeCode(season: Int?, episode: Int?): String? = when {
     episode == null -> null
-    season == null -> "E$episode"
-    else -> "S$season E$episode"
+    season == null -> T.session.episodeOnly(episode.toString())
+    else -> T.session.episode(season.toString(), episode.toString())
 }
 
 /** An episode's number and title, `S1 E2 · Pilot`; either alone where the other is missing, null with neither. */

@@ -31,7 +31,7 @@ final class AppModel {
     let pin: StoreObserver<PinRequest?>
     /// The rating sheet an item menu's Rate opened, drawn over the app (`ratingSheet`) until it closes.
     let ratingSheet: StoreObserver<OpenRatingSheet?>
-    /// The offline chrome's Reconnect.
+    /// The profile menus' Reconnect (`OfflineMenuEntry`).
     let reconnect: StoreObserver<ReconnectUiState>
     /// Counts the active profile's switches: the shell is keyed on it, so a switch starts every screen anew.
     let profileSession: StoreObserver<KotlinInt>

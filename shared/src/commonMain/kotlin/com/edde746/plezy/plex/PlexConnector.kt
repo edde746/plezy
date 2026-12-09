@@ -7,13 +7,16 @@ import com.edde746.plezy.servers.PlexServerClient
 import com.edde746.plezy.servers.PlexServerEntry
 import com.edde746.plezy.servers.RacedEndpoint
 import io.ktor.client.HttpClient
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
 /**
  * The Plex side of the server manager: endpoint races over a server's published connections, clients that identify as
- * this app ([appVersion], [platform], [device], [deviceName], [model], the current [languageCode]) and run their
+ * this app ([appVersion], [platform], [device], [deviceName], [model], the current [languageCode]), run their calls on
+ * a context of their own ([requests] makes one per client; in place by default), map rows on [mapping] and run their
  * background work in [scope] (the app's main thread), and plex.tv server-list refreshes through [refreshServers].
  */
 class PlexPlatformConnector(
@@ -28,6 +31,8 @@ class PlexPlatformConnector(
     private val model: String?,
     private val languageCode: () -> String?,
     private val refreshServers: suspend (accountId: String) -> Unit,
+    private val requests: () -> CoroutineContext = { EmptyCoroutineContext },
+    private val mapping: CoroutineContext = EmptyCoroutineContext,
 ) : PlexConnector {
     /** The first endpoint carries what its probe read from the root; later, better ones carry nothing. */
     override fun raceEndpoints(server: PlexServerEntry, preferredUrl: String?, clientIdentifier: String?): Flow<RacedEndpoint> = flow {
@@ -75,6 +80,9 @@ class PlexPlatformConnector(
         events = events,
         seedTranscoderVideo = endpoint.transcoderVideo,
         seedAllowMediaDeletion = endpoint.allowMediaDeletion,
+        requests = requests(),
+        mapping = mapping,
+        networkClassOf = plexServer(server)::plexNetworkClass,
     )
 
     override suspend fun refreshServerList(accountId: String) = refreshServers(accountId)

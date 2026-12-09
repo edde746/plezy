@@ -13,7 +13,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
- * Plezy's log relay: it takes up to [MAX_BYTES] of plain text and answers with a short Log ID the user quotes in a
+ * Plezy's log relay: it takes up to [MAX_BYTES] of plain text and answers with the Log ID the user quotes in a
  * report. What is sent must already be redacted; nothing here sanitises it.
  */
 object LogUpload {

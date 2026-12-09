@@ -30,6 +30,7 @@ import com.edde746.plezy.presentation.layout.CardShape
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -76,6 +78,7 @@ import com.edde746.plezy.ui.focus.focusRing
 import com.edde746.plezy.ui.focus.rememberFocus
 import com.edde746.plezy.ui.focus.tvRow
 import com.edde746.plezy.ui.navigation.NavigationBackdrop
+import com.edde746.plezy.ui.navigation.clipToNavigation
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
@@ -97,8 +100,11 @@ import com.edde746.plezy.ui.theme.contentDirection
  * the hero back to the item. The page moves a section at a time: on the title block while it or the action row has
  * focus; else the focused section (the seasons for the seasons and the episodes) rests at the top under the title's
  * name ([SmallTitle]), the title block fading out and the backdrop dimming. The title block shows as soon as the item
- * does (the card's while the server's loads); the actions and the sections below are composed as their data lands but
- * shown whole only once the page is [MediaDetailUiState.ready] ([Held]), and focus starts on [tvFocusStart].
+ * does (the card's while the server's loads); the action row and the sections below are composed as their data lands,
+ * the row shown whole once its buttons are known ([MediaDetailUiState.actionsReady]), the sections once the page is
+ * [MediaDetailUiState.ready] ([Held]), in the room they were laid out in under it; focus starts on [tvFocusStart]. The
+ * page opens at the stop that focus starts in: a show's on its episodes from its first frame (its title block never
+ * shows only to scroll away), its sections coming in there.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -106,10 +112,13 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
     val dimens = LocalPlezyDimens.current
     val store = intents.store
     // The section the page rests on: the title block (HERO_STOP), else the section with focus, at the top under the
-    // title's line.
-    var stop by rememberSaveable { mutableStateOf(HERO_STOP) }
+    // title's line. A show's focus starts on its episodes, so its page starts there.
+    var stop by rememberSaveable { mutableStateOf(if (state.kind == MediaKind.SHOW || state.kind == MediaKind.SEASON) EPISODES_STOP else HERO_STOP) }
     val dim by animateFloatAsState(if (stop == HERO_STOP) 0f else 1f, tween(PAGE_MOVE_MS))
-    val list = rememberLazyListState()
+    // The section below the screen (half a screen ahead) is composed and measured while the page rests, not in the frame
+    // its move starts: composing a hub of cards there held that frame back most of a second on a TV box, the move then
+    // drawn as two jumps. The one moved off above stays composed for the way back.
+    val list = rememberLazyListState(remember { LazyLayoutCacheWindow(aheadFraction = 0.5f, behindFraction = 0.5f) })
     // The page's sections in the list's order, so a stop is the list's index of its section.
     val sections = buildList {
         add(HERO_STOP)
@@ -121,13 +130,14 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
         if (state.cast.isNotEmpty()) add("cast")
         if (state.info.isNotEmpty()) add("info")
     }
-    // Focus moving into a section moves the page there; a seasons' or episodes' focus rests on the seasons.
-    val episodesStop = if (state.seasons.isNotEmpty()) "seasons" else "episodes"
+    // A seasons' or episodes' focus rests on the seasons, the first of them.
+    fun indexOfStop(key: String) = if (key == EPISODES_STOP) sections.indexOfFirst { it == "seasons" || it == "episodes" } else sections.indexOf(key)
+    // Focus moving into a section moves the page there.
     fun Modifier.stopAt(key: String) = onFocusChanged { if (it.hasFocus) stop = key }
     // Focus doesn't scroll the page itself (the stops do); the rows inside its sections scroll as the platform's do.
     val platformScroll = LocalBringIntoViewSpec.current
     val section: @Composable (@Composable () -> Unit) -> Unit = { content -> CompositionLocalProvider(LocalBringIntoViewSpec provides platformScroll, content = content) }
-    // The rest shows whole once it has all landed (no button or section moves in after it), laid out meanwhile from the
+    // The sections show whole once they have all landed (no section moves in after it), laid out meanwhile from the
     // page's second frame on: the first, the title block's, waits for none of it.
     val held: @Composable (@Composable () -> Unit) -> Unit = { content -> section { Held(state.ready, content) } }
     var laidOut by remember { mutableStateOf(false) }
@@ -135,14 +145,28 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
         withFrameNanos { }
         laidOut = true
     }
+    // The page has shown its sections, at the stop focus starts in.
+    var opened by rememberSaveable { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val side = dimens.screenPadding
         val top = maxHeight * TOP_SHARE
         // A section rests with its content at the title's line, the list's top padding scrolled past and the spacing
         // above the section inside the title's band: the section before it ends under the band, out of view.
         val restsAt = with(LocalDensity.current) { (top - (SmallTitleSpace - dimens.sectionSpacing)).roundToPx() }
+        if (state.ready && !opened) {
+            // Decided as the sections show, and applied before the frame that shows them is laid out: they come in at
+            // their place, nothing scrolls to it.
+            val first = if (tvFocusStart(state) == PLAY_KEY) HERO_STOP else EPISODES_STOP
+            val index = indexOfStop(first)
+            SideEffect {
+                opened = true
+                stop = first
+                if (index > 0) list.requestScrollToItem(index, restsAt)
+            }
+        }
         LaunchedEffect(stop) {
-            val index = sections.indexOf(stop)
+            if (!opened) return@LaunchedEffect
+            val index = indexOfStop(stop)
             if (index <= 0) list.animateScrollToItem(0) else list.animateScrollToItem(index, restsAt)
         }
         NavigationBackdrop(Modifier.fillMaxSize()) { TvBackdrop(hero) { dim } }
@@ -169,28 +193,32 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
                             TitleArt(hero, centred = false, LogoBox)
                             MetaLine(hero, centred = false, maxLines = 1)
                             RatingsRow(hero, centred = false, tv = true)
-                            hero.summary?.let { Overview(it, focus, up = null) }
+                            hero.summary?.let { Overview(it, hero.title, focus, up = null) }
                         }
                     }
                 }
                 if (!state.ready && !laidOut) return@LazyColumn
                 item(key = "actions") {
-                    held {
-                        Column(
-                            Modifier
-                                .padding(horizontal = side)
-                                .padding(top = 20.dp)
-                                .graphicsLayer { alpha = 1f - dim }
-                                .stopAt(HERO_STOP)
-                                .heroBack(intents),
-                        ) {
-                            TvActionRow(state, focus, intents)
-                            if (state.tracks != null || state.tracksLoading) {
-                                TrackStatus(
-                                    state.tracks,
-                                    TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.1.sp, lineHeight = 1.2.em, color = PlezyColors.TextMuted),
-                                    Modifier.padding(top = 12.dp).widthIn(max = TextColumnWidth),
-                                )
+                    // Shown as its buttons are known, ahead of the sections: nothing in the row comes in later.
+                    section {
+                        Held(tvActionsShown(state)) {
+                            Column(
+                                Modifier
+                                    .padding(horizontal = side)
+                                    .padding(top = 20.dp)
+                                    .graphicsLayer { alpha = 1f - dim }
+                                    .stopAt(HERO_STOP)
+                                    .heroBack(intents),
+                            ) {
+                                TvActionRow(state, focus, intents)
+                                if (state.tracks != null || state.tracksLoading) {
+                                    TrackStatus(
+                                        state.tracks,
+                                        TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.1.sp, lineHeight = 1.2.em, color = PlezyColors.TextMuted),
+                                        Modifier.padding(top = 12.dp).widthIn(max = TextColumnWidth),
+                                    )
+                                }
+                                state.loadError?.let { DetailsFailed(it, store::retry, centred = false, Modifier.padding(top = 20.dp).widthIn(max = TextColumnWidth)) }
                             }
                         }
                     }
@@ -204,14 +232,14 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
                                 store::selectSeason,
                                 intents.openSeasonMenu,
                                 nameStart = side,
-                                modifier = Modifier.padding(top = dimens.sectionSpacing).stopAt(episodesStop).heroBack(intents),
+                                modifier = Modifier.padding(top = dimens.sectionSpacing).stopAt(EPISODES_STOP).heroBack(intents),
                                 up = { focus.requester(PLAY_KEY).requestFocus() },
                             )
                         }
                     }
                 }
                 if (state.episodes != null) {
-                    item(key = "episodes") { held { TvEpisodes(state, focus, intents, Modifier.padding(top = 12.dp).stopAt(episodesStop)) } }
+                    item(key = "episodes") { held { TvEpisodes(state, focus, intents, Modifier.padding(top = 12.dp).stopAt(EPISODES_STOP)) } }
                 }
                 val below = Modifier.padding(top = dimens.sectionSpacing).heroBack(intents)
                 if (state.extras.isNotEmpty()) item(key = "extras") { held { ExtrasShelf(state.extras, focus, intents, below.stopAt("extras")) } }
@@ -270,6 +298,9 @@ private fun SmallTitle(title: String, side: Dp, shown: () -> Float) {
 /** The page's stop on the title block (and the action row under it). */
 private const val HERO_STOP = "hero"
 
+/** The page's stop on a show's seasons and episodes, resting on the first of them. */
+private const val EPISODES_STOP = "episodes"
+
 /** Room at the top for the title's name once the page has moved off the title block, and where its line starts. */
 private val SmallTitleSpace = 56.dp
 private val SmallTitleTop = 20.dp
@@ -311,8 +342,9 @@ private fun TvActionRow(state: MediaDetailUiState, focus: FocusMemory, intents: 
 /**
  * The selected season's episodes: the focused episode's details (its title, metadata and three lines of summary; as tall
  * as three lines always, so the row holds still) over a row of 16:9 cards ([TvEpisodeCard]), paged as its end comes
- * into view. The row opens on the episode [tvFocusStart] names (the route's, else the on-deck one); a move into it lands
- * on the card that had focus last, else that one. While the episodes load or failed, their state.
+ * into view, its scrolled-away cards ending at the TV column's edge as a shelf's do. The row opens on the episode
+ * [tvFocusStart] names (the route's, else the on-deck one); a move into it lands on the card that had focus last, else
+ * that one. While the episodes load or failed, their state.
  */
 @Composable
 private fun TvEpisodes(state: MediaDetailUiState, focus: FocusMemory, intents: DetailIntents, modifier: Modifier) {
@@ -338,6 +370,7 @@ private fun TvEpisodes(state: MediaDetailUiState, focus: FocusMemory, intents: D
         ScrollRow(
             Modifier
                 .fillMaxWidth()
+                .clipToNavigation()
                 .tvRow { shownId?.let { focus.focus(episodeFocusKey(it)) } }
                 .layoutProbe("detail.episodes", reportsFocus = false),
             state = row,
@@ -407,6 +440,13 @@ private fun TvEpisodeCard(episode: EpisodeRowUi, index: Int, focus: FocusMemory,
         )
     }
 }
+
+/**
+ * The TV page's action row shows (and focus starts): a movie's or an episode's as soon as its buttons are known
+ * ([MediaDetailUiState.actionsReady]); a show's, whose page opens on its episodes with the row faded out above them,
+ * with its sections ([MediaDetailUiState.ready]), so focus never lands on the row before the episodes it starts in.
+ */
+internal fun tvActionsShown(state: MediaDetailUiState): Boolean = if (state.episodes == null) state.actionsReady else state.ready
 
 /**
  * The key of the element the TV detail focuses first ([RestoreFocus]'s fallback): Play on a movie; on a show or season

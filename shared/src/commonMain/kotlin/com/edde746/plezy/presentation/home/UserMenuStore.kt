@@ -7,6 +7,7 @@ import com.edde746.plezy.presentation.onboarding.AccountsHost
 import com.edde746.plezy.presentation.onboarding.ConfirmUi
 import com.edde746.plezy.presentation.onboarding.PinPrompter
 import com.edde746.plezy.presentation.onboarding.profileSwitchBusy
+import com.edde746.plezy.presentation.onboarding.profileSwitchFailure
 import com.edde746.plezy.profiles.Profile
 import com.edde746.plezy.profiles.ProfileConnectionRegistry
 import com.edde746.plezy.profiles.ProfileRemoval
@@ -102,12 +103,16 @@ class UserMenuStore(
 
     init {
         scope.launch {
-            combine(profiles.profiles, profiles.active, combine(connections.observe(), bindings.observeAll(), profiles.plexHomeUsers, ::Triple)) { all, active, (stored, rows, homeUsers) ->
-                avatars = resolveProfileAvatarUrls(all, groupConnectionsByProfile(rows), stored.associateBy { it.id }, homeUsers)
-                all to active
-            }.collect { (all, active) ->
-                others = othersOf(all, active)
-                mutableState.update { it.copy(active = active?.let(::entry), profiles = others.map(::entry)) }
+            // The profiles as they change, at once: a profile just made active is named from the chrome's first frame,
+            // its picture the last read's until the connections are read again.
+            combine(profiles.profiles, profiles.active, ::Pair).collect { (all, active) -> publish(all, active) }
+        }
+        scope.launch {
+            combine(profiles.profiles, combine(connections.observe(), bindings.observeAll(), profiles.plexHomeUsers, ::Triple)) { all, (stored, rows, homeUsers) ->
+                resolveProfileAvatarUrls(all, groupConnectionsByProfile(rows), stored.associateBy { it.id }, homeUsers)
+            }.collect {
+                avatars = it
+                publish(profiles.profiles.value, profiles.active.value)
             }
         }
         scope.launch {
@@ -116,6 +121,11 @@ class UserMenuStore(
     }
 
     private fun othersOf(all: List<Profile>, active: Profile?) = all.filter { it.id != active?.id }
+
+    private fun publish(all: List<Profile>, active: Profile?) {
+        others = othersOf(all, active)
+        mutableState.update { it.copy(active = active?.let(::entry), profiles = others.map(::entry)) }
+    }
 
     /** Switches to profile [id], asking its PIN where one guards it. */
     fun switchTo(id: String) {
@@ -133,7 +143,7 @@ class UserMenuStore(
             } finally {
                 switchingTo.value = false
             }
-            if (result == ProfileSwitchResult.FAILED) mutableState.update { it.copy(message = T.errors.failedToSwitchProfile(profile.displayName)) }
+            profileSwitchFailure(result, profile)?.let { message -> mutableState.update { it.copy(message = message) } }
         }
     }
 
@@ -151,7 +161,15 @@ class UserMenuStore(
         if (mutableState.value.confirm == null) return
         mutableState.update { it.copy(confirm = null) }
         scope.launch {
-            removal.logOutAll()
+            try {
+                removal.logOutAll()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, e) { "Logging out failed" }
+                mutableState.update { it.copy(message = T.errors.failedToLogOut) }
+                return@launch
+            }
             host.signedOut()
         }
     }
