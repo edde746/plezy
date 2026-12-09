@@ -221,6 +221,8 @@
     "viewMode": "Nézetmód",
     "gridView": "Rács",
     "listView": "Lista",
+    "folderGridView": "",
+    "folderGridViewDescription": "",
     "showHeroSection": "Kiemelt sáv megjelenítése",
     "continueWatchingAction": "A „Folytatás” művelete",
     "continueWatchingPlay": "Lejátszás",

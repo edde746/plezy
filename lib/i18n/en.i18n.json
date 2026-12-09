@@ -221,6 +221,8 @@
     "viewMode": "View Mode",
     "gridView": "Grid",
     "listView": "List",
+    "folderGridView": "Show Folders as Grid",
+    "folderGridViewDescription": "Browse folder grouping as a grid of cards instead of an expandable tree",
     "showHeroSection": "Show Hero Section",
     "continueWatchingAction": "Continue Watching Action",
     "continueWatchingPlay": "Play",

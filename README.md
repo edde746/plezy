@@ -116,7 +116,7 @@ sudo moss pad plezy
 - Continue Watching shows a title held in several libraries or on several servers once, and asks which copy to play
 - Cross-server search across every connected Plex, Jellyfin, and Emby server, including actors and directors
 - Filtering, sorting, and alphabetical jump navigation
-- Folder browsing and folder playback — home-video libraries open in folder view
+- Folder browsing and folder playback — home-video libraries open in folder view, as a tree or an optional grid of cards
 - Resolution, HDR/Dolby Vision, and audio-format badges on cards and detail pages
 - Favorites and unwatched library filters[^mb]
 - Extras — trailers, deleted scenes, behind-the-scenes

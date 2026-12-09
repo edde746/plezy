@@ -221,6 +221,8 @@
     "viewMode": "Baxış rejimi",
     "gridView": "Tor",
     "listView": "Siyahı",
+    "folderGridView": "",
+    "folderGridViewDescription": "",
     "showHeroSection": "Xüsusi bölməni göstər",
     "continueWatchingAction": "İzləməyə davam et əməliyyatı",
     "continueWatchingPlay": "Oynat",

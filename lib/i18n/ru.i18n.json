@@ -221,6 +221,8 @@
     "viewMode": "Режим просмотра",
     "gridView": "Сетка",
     "listView": "Список",
+    "folderGridView": "",
+    "folderGridViewDescription": "",
     "showHeroSection": "Показать раздел избранного",
     "continueWatchingAction": "Действие для «Продолжить просмотр»",
     "continueWatchingPlay": "Воспроизвести",

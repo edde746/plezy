@@ -221,6 +221,8 @@
     "viewMode": "Mode d'affichage",
     "gridView": "Grille",
     "listView": "Liste",
+    "folderGridView": "",
+    "folderGridViewDescription": "",
     "showHeroSection": "Afficher la section à la une",
     "continueWatchingAction": "Action de « Continuer à regarder »",
     "continueWatchingPlay": "Lire",

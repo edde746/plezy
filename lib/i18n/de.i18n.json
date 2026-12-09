@@ -221,6 +221,8 @@
     "viewMode": "Ansichtsmodus",
     "gridView": "Raster",
     "listView": "Liste",
+    "folderGridView": "",
+    "folderGridViewDescription": "",
     "showHeroSection": "Empfehlungsbereich anzeigen",
     "continueWatchingAction": "Aktion für Weiterschauen",
     "continueWatchingPlay": "Abspielen",

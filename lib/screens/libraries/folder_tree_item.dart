@@ -24,6 +24,47 @@ import '../../theme/mono_tokens.dart';
 import '../../i18n/strings.g.dart';
 import '../../widgets/loading_indicator_box.dart';
 
+/// Ad-hoc Play/Shuffle menu for a plain folder, shared by the folder tree and
+/// the folder grid. Folders map to pseudo [MediaItem]s (Plex directories,
+/// Jellyfin folders), so [MediaContextMenu] would offer actions that don't
+/// apply to them. Runs the chosen action and resolves `true`; resolves `false`
+/// when there was nothing to offer, the menu was dismissed, or [context]
+/// unmounted while it was open.
+Future<bool> showFolderPlaybackMenu(
+  BuildContext context, {
+  required String title,
+  required Offset position,
+  required bool focusFirstItem,
+  VoidCallback? onPlayAll,
+  VoidCallback? onShuffle,
+}) async {
+  final entries = <AppMenuEntry<String>>[
+    if (onPlayAll != null) AppMenuItem<String>(value: 'play', icon: Symbols.play_arrow_rounded, label: t.common.play),
+    if (onShuffle != null)
+      AppMenuItem<String>(value: 'shuffle', icon: Symbols.shuffle_rounded, label: t.common.shuffle),
+  ];
+  if (entries.isEmpty) return false;
+
+  final selected = await showAdaptiveAppMenu<String>(
+    context,
+    title: title,
+    entries: entries,
+    position: position,
+    focusFirstItem: focusFirstItem,
+  );
+  if (!context.mounted) return false;
+
+  switch (selected) {
+    case 'play':
+      onPlayAll?.call();
+      return true;
+    case 'shuffle':
+      onShuffle?.call();
+      return true;
+  }
+  return false;
+}
+
 /// Individual item in the folder tree. [isExpandable] controls hierarchy
 /// behavior independently from [isFolder], which identifies plain directory
 /// rows and their folder-specific visuals/actions.
@@ -134,45 +175,25 @@ class _FolderTreeItemState extends State<FolderTreeItem> with ContextMenuTapMixi
     return Offset(topLeft.dx + size.width / 2, topLeft.dy + size.height / 2);
   }
 
-  /// Ad-hoc Play/Shuffle menu for plain folder rows. These map to pseudo
-  /// [MediaItem]s (Plex directories, Jellyfin folders), so [MediaContextMenu]
-  /// would offer actions that don't apply to them.
+  /// Play/Shuffle menu for plain folder rows (see [showFolderPlaybackMenu]).
   Future<void> _showFolderMenu() async {
-    final entries = <AppMenuEntry<String>>[
-      if (widget.onPlayAll != null)
-        AppMenuItem<String>(value: 'play', icon: Symbols.play_arrow_rounded, label: t.common.play),
-      if (widget.onShuffle != null)
-        AppMenuItem<String>(value: 'shuffle', icon: Symbols.shuffle_rounded, label: t.common.shuffle),
-    ];
-    if (entries.isEmpty) return;
-
     final previousFocus = FocusManager.instance.primaryFocus;
     final position = lastTapPosition;
-    final fromKeyboard = position == null;
-    final selected = await showAdaptiveAppMenu<String>(
+    final chosen = await showFolderPlaybackMenu(
       context,
       title: _rowTitle(),
-      entries: entries,
       position: position ?? _rowCenter(),
-      focusFirstItem: fromKeyboard,
+      focusFirstItem: position == null,
+      onPlayAll: widget.onPlayAll,
+      onShuffle: widget.onShuffle,
     );
 
-    if (!mounted) return;
+    if (!mounted || chosen) return;
 
-    if (selected == null) {
-      // Dismissed — restore focus to the row. Play/Shuffle hand off to the
-      // player instead (mirrors MediaContextMenu's didNavigate handling).
-      if (previousFocus != null) {
-        FocusUtils.restoreFocusAfterBuild(this, previousFocus);
-      }
-      return;
-    }
-
-    switch (selected) {
-      case 'play':
-        widget.onPlayAll?.call();
-      case 'shuffle':
-        widget.onShuffle?.call();
+    // Dismissed — restore focus to the row. Play/Shuffle hand off to the
+    // player instead (mirrors MediaContextMenu's didNavigate handling).
+    if (previousFocus != null) {
+      FocusUtils.restoreFocusAfterBuild(this, previousFocus);
     }
   }
 

@@ -221,6 +221,8 @@
     "viewMode": "Visningstilstand",
     "gridView": "Gitter",
     "listView": "Liste",
+    "folderGridView": "",
+    "folderGridViewDescription": "",
     "showHeroSection": "Vis udvalgt indhold",
     "continueWatchingAction": "Handling for \"Fortsæt med at se\"",
     "continueWatchingPlay": "Afspil",

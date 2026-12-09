@@ -221,6 +221,8 @@
     "viewMode": "Weergavemodus",
     "gridView": "Raster",
     "listView": "Lijst",
+    "folderGridView": "",
+    "folderGridViewDescription": "",
     "showHeroSection": "Toon hoofdsectie",
     "continueWatchingAction": "Actie voor 'Doorgaan met kijken'",
     "continueWatchingPlay": "Afspelen",

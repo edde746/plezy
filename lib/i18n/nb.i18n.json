@@ -221,6 +221,8 @@
     "viewMode": "Visningsmodus",
     "gridView": "Rutenett",
     "listView": "Liste",
+    "folderGridView": "",
+    "folderGridViewDescription": "",
     "showHeroSection": "Vis fremhevet seksjon",
     "continueWatchingAction": "Handling for «Fortsett å se»",
     "continueWatchingPlay": "Spill av",
