@@ -1,12 +1,13 @@
 [versions]
-# Kotlin stays on 2.4.10 with SKIE 0.10.14, which supports Kotlin up to 2.4.10.
-kotlin = "2.4.10"
+# Kotlin moves with SKIE: 0.10.16 supports Kotlin up to 2.4.21. 2.4.20 fixed incremental compiles that left an anonymous
+# class implementing another module's changed interface as it was (KT-85074), which the build cache then served.
+kotlin = "2.4.21"
 agp = "9.4.1"
 compose-multiplatform = "1.12.1"
 # Versioned separately from CMP. Expressive APIs (MaterialExpressiveTheme, MotionScheme) are internal in stable
 # 1.9.0 and public only in the alphas; revisit when 1.12 is stable.
 compose-material3 = "1.12.0-alpha03"
-skie = "0.10.14"
+skie = "0.10.16"
 coroutines = "1.11.0"
 # Locks in common code (LogBuffer); the version coroutines and Ktor already bring on Apple.
 atomicfu = "0.33.0"
