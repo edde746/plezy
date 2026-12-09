@@ -99,17 +99,19 @@ final class LargeTextTests: PlezyUITestCase {
     }
 
     /// At AX3 Home's hub headings show their titles whole, over more lines: each heading's View all stays whole on
-    /// screen and clear of every other control.
+    /// screen and clear of every other control. The View all card that ends a row's cards with a keyboard connected (the
+    /// simulator's: `hub.viewAll`) scrolls sideways with them, off screen like them, and isn't a heading's.
     func testHomeHeadingsKeepTheirControlsWholeAtLargeText() throws {
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("the phones' accessibility sizes") }
         launchDev(arguments: ["--dev-server", Self.server, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
         require("home.screen", timeout: 90, "Home")
-        _ = app.buttons.matching(NSPredicate(format: "identifier ENDSWITH '.viewAll'")).firstMatch.exists(within: 10)
+        let headingViewAlls = app.buttons.matching(NSPredicate(format: "identifier ENDSWITH '.viewAll' AND identifier != 'hub.viewAll'"))
+        _ = headingViewAlls.firstMatch.exists(within: 10)
         let window = app.windows.firstMatch.frame
         for _ in 0..<3 {
             shot("ax3 home")
             let buttons = app.buttons.allElementsBoundByIndex.map(\.frame).filter { !$0.isEmpty && window.intersects($0) }
-            let viewAlls = app.buttons.matching(NSPredicate(format: "identifier ENDSWITH '.viewAll'")).allElementsBoundByIndex.map(\.frame)
+            let viewAlls = headingViewAlls.allElementsBoundByIndex.map(\.frame)
             for frame in viewAlls where window.intersects(frame) && frame.maxY < window.maxY - 120 {
                 XCTAssertTrue(window.contains(frame), "View all \(frame) whole in the window \(window)")
                 for other in buttons where other != frame && !other.contains(frame) && !frame.contains(other) {
