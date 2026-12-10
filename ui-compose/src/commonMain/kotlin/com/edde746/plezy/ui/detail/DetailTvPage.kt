@@ -72,10 +72,10 @@ import com.edde746.plezy.ui.components.ActionRow
 import com.edde746.plezy.ui.components.CyclingBackdrop
 import com.edde746.plezy.ui.components.SectionTitle
 import com.edde746.plezy.ui.components.menuGestures
-import com.edde746.plezy.ui.focus.FocusMemory
+import dev.edde746.focus.FocusMemory
 import com.edde746.plezy.ui.focus.focusReach
-import com.edde746.plezy.ui.focus.focusRing
-import com.edde746.plezy.ui.focus.rememberFocus
+import dev.edde746.focus.focusRing
+import dev.edde746.focus.rememberFocus
 import com.edde746.plezy.ui.focus.tvRow
 import com.edde746.plezy.ui.navigation.NavigationBackdrop
 import com.edde746.plezy.ui.navigation.clipToNavigation
@@ -233,7 +233,7 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
                                 intents.openSeasonMenu,
                                 nameStart = side,
                                 modifier = Modifier.padding(top = dimens.sectionSpacing).stopAt(EPISODES_STOP).heroBack(intents),
-                                up = { focus.requester(PLAY_KEY).requestFocus() },
+                                up = { focus.focus(PLAY_KEY) },
                             )
                         }
                     }

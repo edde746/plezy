@@ -44,7 +44,7 @@ import com.edde746.plezy.ui.TvFrame
 import com.edde746.plezy.ui.card
 import com.edde746.plezy.ui.components.PlezyChip
 import com.edde746.plezy.ui.components.PlezyIconButton
-import com.edde746.plezy.ui.focus.rememberFocusMemory
+import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.movieCard
 import com.edde746.plezy.ui.theme.LocalAppearance

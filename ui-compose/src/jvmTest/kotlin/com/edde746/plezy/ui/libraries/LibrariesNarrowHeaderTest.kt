@@ -39,7 +39,7 @@ import com.edde746.plezy.ui.adaptive.AdaptiveLayout
 import com.edde746.plezy.ui.components.HeaderAction
 import com.edde746.plezy.ui.components.PlezyChip
 import com.edde746.plezy.ui.components.compactFilterRow
-import com.edde746.plezy.ui.focus.rememberFocusMemory
+import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.PlezyTheme

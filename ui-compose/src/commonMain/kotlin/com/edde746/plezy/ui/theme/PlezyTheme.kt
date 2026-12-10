@@ -11,6 +11,7 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -34,7 +35,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edde746.plezy.presentation.theme.Palette
 import com.edde746.plezy.strings.InterfaceLocale
-import com.edde746.plezy.ui.focus.FocusVisibleRipple
+import com.edde746.plezy.ui.focus.plezyFocusLook
+import dev.edde746.focus.FocusVisibleIndication
+import dev.edde746.focus.LocalFocusLook
 
 /**
  * The colours the UI draws with, derived from a theme's [palette]: its six colours, and the tones built from them (a
@@ -334,8 +337,8 @@ internal val onVideoColors = PlezyColorSet(OnVideoPalette)
  * The app's type, shapes and motion in [colors] ([LocalPlezyColors] and Material's scheme from them), with their text
  * colour as the content colour wherever no Surface sets its own, the type in the interface language
  * ([InterfaceLocale]). A sheet or dialog, which the app's root composes, takes the [colors] of where it opens through
- * it. Clickable elements without an indication of their own get Material's ripple, its focus layer drawn only while
- * focus shows ([FocusVisibleRipple]).
+ * it, and focus looks as they say ([plezyFocusLook]). Clickable elements without an indication of their own get
+ * Material's ripple, its focus layer drawn only while focus shows ([FocusVisibleRipple]).
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -348,7 +351,11 @@ fun ColorsTheme(colors: PlezyColorSet, content: @Composable () -> Unit) {
             LocalPlezyColors provides colors,
             LocalContentColor provides colors.text,
             LocalIndication provides FocusVisibleRipple,
-            content = content,
-        )
+        ) {
+            CompositionLocalProvider(LocalFocusLook provides plezyFocusLook(), content = content)
+        }
     }
 }
+
+/** Material's ripple, its focus layer drawn only while focus shows ([dev.edde746.focus.isFocusVisible]). */
+private val FocusVisibleRipple = FocusVisibleIndication(ripple())

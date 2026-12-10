@@ -116,10 +116,10 @@ import com.edde746.plezy.ui.components.PlezyToggleSurface
 import com.edde746.plezy.ui.components.RowCheckbox
 import com.edde746.plezy.ui.components.SheetOption
 import com.edde746.plezy.ui.components.TabNavigationEffect
-import com.edde746.plezy.ui.focus.FocusMemory
-import com.edde746.plezy.ui.focus.RestoreFocus
-import com.edde746.plezy.ui.focus.rememberFocus
-import com.edde746.plezy.ui.focus.rememberFocusMemory
+import dev.edde746.focus.FocusMemory
+import dev.edde746.focus.RestoreFocus
+import dev.edde746.focus.rememberFocus
+import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.components.TimedToast
 import com.edde746.plezy.ui.components.menuGestures
 import com.edde746.plezy.ui.components.menusAnchored
@@ -334,9 +334,11 @@ private fun TabChips(
     measuring: Boolean,
     trailing: @Composable () -> Unit,
 ) {
+    // Each chip's requester, which the row's restorer names for the selected tab.
+    val chips = remember { DownloadsTab.entries.associateWith { FocusRequester() } }
     Row(
         // Up from the titles, and a sheet a chip opened closing, come back to the chip focused last, else the selected tab.
-        if (measuring) modifier else modifier.focusRestorer(memory.requester(tabFocusKey(selected))).focusGroup().layoutProbe("downloads.tabs", reportsFocus = false),
+        if (measuring) modifier else modifier.focusRestorer(chips.getValue(selected)).focusGroup().layoutProbe("downloads.tabs", reportsFocus = false),
         horizontalArrangement = Arrangement.spacedBy(FILTER_GAP),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -345,7 +347,7 @@ private fun TabChips(
                 tab.label,
                 selected = tab == selected,
                 onClick = { onSelect(tab) },
-                modifier = if (measuring) Modifier else Modifier.rememberFocus(memory, tabFocusKey(tab)).layoutProbe("downloads.tab.${tab.name.lowercase()}"),
+                modifier = if (measuring) Modifier else Modifier.rememberFocus(memory, tabFocusKey(tab), chips.getValue(tab)).layoutProbe("downloads.tab.${tab.name.lowercase()}"),
                 tab = true,
             )
         }

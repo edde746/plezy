@@ -1,5 +1,7 @@
 package com.edde746.plezy.ui.focus
 
+import dev.edde746.focus.LocalSoftKeyboardShown
+import dev.edde746.focus.KeyboardOnSelect
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
@@ -72,7 +74,7 @@ class KeyboardOnSelectTest {
     fun theKeyboardIsUpFromSelectUntilItIsPutAway() = runComposeUiTest {
         var height by mutableIntStateOf(0)
         setContent {
-            CompositionLocalProvider(LocalKeyboardHeight provides { height }) {
+            CompositionLocalProvider(LocalKeyboardHeight provides { height }, LocalSoftKeyboardShown provides { height > 0 }) {
                 AndroidTv {
                     keyboard = rememberKeyboardOnSelect()
                     BasicTextField(TextFieldState(), Modifier.focusRequester(field).then(keyboard.modifier), readOnly = keyboard.readOnly)

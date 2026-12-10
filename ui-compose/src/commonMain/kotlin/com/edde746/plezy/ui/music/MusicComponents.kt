@@ -13,7 +13,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.components.TextSheet
-import com.edde746.plezy.ui.components.overlayOpener
+import dev.edde746.focus.overlayOpener
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -71,7 +71,7 @@ import com.edde746.plezy.ui.components.IconButtonStyle
 import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.components.PlezyIconButton
 import com.edde746.plezy.ui.components.menuGestures
-import com.edde746.plezy.ui.focus.isFocusVisible
+import dev.edde746.focus.isFocusVisible
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.probe.layoutProbe

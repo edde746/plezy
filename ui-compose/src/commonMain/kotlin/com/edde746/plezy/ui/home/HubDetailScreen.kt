@@ -48,9 +48,9 @@ import com.edde746.plezy.ui.components.gridTop
 import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.components.ScreenHeader
 import com.edde746.plezy.ui.components.SystemBackHandler
-import com.edde746.plezy.ui.focus.RestoreFocus
-import com.edde746.plezy.ui.focus.rememberFocus
-import com.edde746.plezy.ui.focus.rememberFocusMemory
+import dev.edde746.focus.RestoreFocus
+import dev.edde746.focus.rememberFocus
+import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.navigation.statusBarOverlap
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalAppearance

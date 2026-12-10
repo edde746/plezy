@@ -72,7 +72,7 @@ import com.edde746.plezy.ui.components.PlezySurface
 import com.edde746.plezy.ui.components.TimedToast
 import com.edde746.plezy.ui.components.RowGroup
 import com.edde746.plezy.ui.components.groupShape
-import com.edde746.plezy.ui.focus.isFocusVisible
+import dev.edde746.focus.isFocusVisible
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.PlezyColors

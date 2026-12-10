@@ -95,10 +95,10 @@ import com.edde746.plezy.ui.components.TimedToast
 import com.edde746.plezy.ui.components.TopOverlay
 import com.edde746.plezy.ui.components.TextAndTrailing
 import com.edde746.plezy.ui.components.groupShape
-import com.edde746.plezy.ui.focus.OnTextChange
-import com.edde746.plezy.ui.focus.inViewAboveKeyboard
+import dev.edde746.focus.OnTextChange
+import dev.edde746.focus.inViewAboveKeyboard
 import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
-import com.edde746.plezy.ui.focus.remoteLeavesField
+import dev.edde746.focus.remoteLeavesField
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.probe.layoutProbe
@@ -346,7 +346,7 @@ internal fun LiveTvTextField(
                 onSubmit()
                 true
             }
-            .remoteLeavesField(state)
+            .remoteLeavesField(state, keyboard)
             .inViewAboveKeyboard(),
         readOnly = keyboard.readOnly,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = text),

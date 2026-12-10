@@ -58,8 +58,8 @@ import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.components.PlezySurface
 import com.edde746.plezy.ui.components.menuGestures
 import com.edde746.plezy.ui.components.widestLook
-import com.edde746.plezy.ui.focus.FocusMemory
-import com.edde746.plezy.ui.focus.rememberFocus
+import dev.edde746.focus.FocusMemory
+import dev.edde746.focus.rememberFocus
 import com.edde746.plezy.ui.focus.tvRow
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.image.RemoteImage

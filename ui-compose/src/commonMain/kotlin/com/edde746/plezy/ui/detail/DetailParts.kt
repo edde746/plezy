@@ -102,11 +102,11 @@ import com.edde746.plezy.ui.components.PosterCard
 import com.edde746.plezy.ui.components.rowCardWidth
 import com.edde746.plezy.ui.components.ShelfRow
 import com.edde746.plezy.ui.components.menuGestures
-import com.edde746.plezy.ui.components.overlayOpener
+import dev.edde746.focus.overlayOpener
 import com.edde746.plezy.ui.downloads.DetailDownloadButton
-import com.edde746.plezy.ui.focus.FocusMemory
-import com.edde746.plezy.ui.focus.focusRing
-import com.edde746.plezy.ui.focus.rememberFocus
+import dev.edde746.focus.FocusMemory
+import dev.edde746.focus.focusRing
+import dev.edde746.focus.rememberFocus
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.icons.watchedIcon
 import com.edde746.plezy.ui.image.LogoRecolour
@@ -259,13 +259,13 @@ internal val PlayMinWidth = 120.dp
  * is cut short. Focus keys `play` and `versions` in [focus].
  */
 @Composable
-internal fun PlaySplitButton(actions: DetailActionsUi, store: MediaDetailStore, focus: FocusMemory) {
+internal fun PlaySplitButton(actions: DetailActionsUi, store: MediaDetailStore, focus: FocusMemory, play: FocusRequester? = null) {
     if (!actions.hasVersionMenu) {
-        PlayButton(actions, store, Modifier.rememberFocus(focus, PLAY_KEY))
+        PlayButton(actions, store, Modifier.rememberFocus(focus, PLAY_KEY, play))
         return
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        PlayButton(actions, store, Modifier.weight(1f, fill = false).rememberFocus(focus, PLAY_KEY), SplitStart)
+        PlayButton(actions, store, Modifier.weight(1f, fill = false).rememberFocus(focus, PLAY_KEY, play), SplitStart)
         VersionsButton(actions, store, Modifier.rememberFocus(focus, "versions"))
     }
 }

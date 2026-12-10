@@ -87,17 +87,17 @@ import com.edde746.plezy.ui.components.TextFieldDialog
 import com.edde746.plezy.ui.components.contentColumn
 import com.edde746.plezy.ui.components.groupShape
 import com.edde746.plezy.ui.components.qrSize
-import com.edde746.plezy.ui.focus.FocusInto
+import dev.edde746.focus.FocusInto
 import com.edde746.plezy.ui.focus.StayInViewSpec
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.CompositionLocalProvider
-import com.edde746.plezy.ui.focus.OnTextChange
+import dev.edde746.focus.OnTextChange
 import com.edde746.plezy.ui.focus.focusReach
-import com.edde746.plezy.ui.focus.inViewAboveKeyboard
+import dev.edde746.focus.inViewAboveKeyboard
 import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
-import com.edde746.plezy.ui.focus.remoteLeavesField
-import com.edde746.plezy.ui.focus.scrollPastControls
+import dev.edde746.focus.remoteLeavesField
+import dev.edde746.focus.scrollPastControls
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.navigation.statusBarOverlap
 import com.edde746.plezy.ui.probe.layoutProbe
@@ -357,7 +357,7 @@ private fun JoinField(join: JoinRoomUi, busy: Boolean, actions: WatchScreenActio
                             else -> false
                         }
                     }
-                    .remoteLeavesField(text)
+                    .remoteLeavesField(text, keyboard)
                     .inViewAboveKeyboard()
                     .focusRequester(field)
                     .layoutProbe("watch.join.field"),

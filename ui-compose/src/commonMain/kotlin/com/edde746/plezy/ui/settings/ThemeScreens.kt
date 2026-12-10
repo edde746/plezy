@@ -65,14 +65,14 @@ import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.components.PosterCard
 import com.edde746.plezy.ui.components.RowSwitch
 import com.edde746.plezy.ui.components.SystemBackHandler
-import com.edde746.plezy.ui.focus.FocusMemory
-import com.edde746.plezy.ui.focus.OnTextChange
-import com.edde746.plezy.ui.focus.RestoreFocus
-import com.edde746.plezy.ui.focus.inViewAboveKeyboard
-import com.edde746.plezy.ui.focus.rememberFocus
-import com.edde746.plezy.ui.focus.rememberFocusMemory
+import dev.edde746.focus.FocusMemory
+import dev.edde746.focus.OnTextChange
+import dev.edde746.focus.RestoreFocus
+import dev.edde746.focus.inViewAboveKeyboard
+import dev.edde746.focus.rememberFocus
+import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
-import com.edde746.plezy.ui.focus.remoteLeavesField
+import dev.edde746.focus.remoteLeavesField
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.PlezyColors
@@ -289,7 +289,7 @@ private fun SlotEditor(state: CustomThemeEditorUiState, store: CustomThemeEditor
             textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Done),
             onKeyboardAction = { store.submitHex() },
-            modifier = Modifier.fillMaxWidth().then(keyboard.modifier).remoteLeavesField(field).inViewAboveKeyboard().layoutProbe("settings.custom.hex"),
+            modifier = Modifier.fillMaxWidth().then(keyboard.modifier).remoteLeavesField(field, keyboard).inViewAboveKeyboard().layoutProbe("settings.custom.hex"),
         )
         ColorSliders(Hsv(state.hue, state.saturation, state.brightness, state.opacity), onChange = { store.setHsv(it.hue, it.saturation, it.value, it.alpha) }, opacity = true)
         if (state.quickSwatches.isNotEmpty()) {

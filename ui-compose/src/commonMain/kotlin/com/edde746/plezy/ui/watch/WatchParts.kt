@@ -83,12 +83,12 @@ import com.edde746.plezy.ui.components.SheetOption
 import com.edde746.plezy.ui.components.TimedToast
 import com.edde746.plezy.ui.components.TopOverlay
 import com.edde746.plezy.ui.components.groupShape
-import com.edde746.plezy.ui.focus.FocusMemory
-import com.edde746.plezy.ui.focus.focusEntry
+import dev.edde746.focus.FocusMemory
+import dev.edde746.focus.focusEntry
 import com.edde746.plezy.ui.focus.focusReach
-import com.edde746.plezy.ui.focus.rememberFocus
-import com.edde746.plezy.ui.focus.rememberFocusMemory
-import com.edde746.plezy.ui.focus.scrollPastControls
+import dev.edde746.focus.rememberFocus
+import dev.edde746.focus.rememberFocusMemory
+import dev.edde746.focus.scrollPastControls
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
@@ -602,7 +602,7 @@ internal fun HostBadge(text: String, modifier: Modifier = Modifier) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RoomExits(room: WatchRoomUi, actions: RoomActions, focus: FocusMemory) {
-    FlowRow(Modifier.focusEntry(focus.requester(LEAVE_PROBE)), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(Modifier.focusEntry(focus, LEAVE_PROBE), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ConfirmButton(room.leave, LEAVE_PROBE, focus, onConfirm = { actions.execute(WatchCommand.Leave) }) { open, modifier ->
             PlezyButton(room.leave.label, open, modifier, style = ButtonStyle.DESTRUCTIVE, icon = PlezyIcons.Logout)
         }

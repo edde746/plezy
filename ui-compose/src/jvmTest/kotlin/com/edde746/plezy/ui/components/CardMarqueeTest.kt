@@ -20,8 +20,8 @@ import com.edde746.plezy.ui.app.LaunchFocusTest
 import com.edde746.plezy.ui.app.LocalPlezyPlatform
 import com.edde746.plezy.ui.app.PlezyPlatform
 import com.edde746.plezy.ui.card
-import com.edde746.plezy.ui.focus.FocusVisibility
-import com.edde746.plezy.ui.focus.LocalFocusVisibility
+import dev.edde746.focus.FocusVisibility
+import dev.edde746.focus.LocalFocusVisibility
 import com.edde746.plezy.ui.movieCard
 import kotlin.math.ceil
 import kotlin.test.Test

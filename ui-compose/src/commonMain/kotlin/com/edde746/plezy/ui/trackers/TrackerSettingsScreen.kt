@@ -23,10 +23,10 @@ import com.edde746.plezy.trackers.TrackerService
 import com.edde746.plezy.ui.components.ConfirmDialog
 import com.edde746.plezy.ui.components.GroupRow
 import com.edde746.plezy.ui.components.PlezyChip
-import com.edde746.plezy.ui.focus.RestoreFocus
-import com.edde746.plezy.ui.focus.rememberFocus
-import com.edde746.plezy.ui.focus.rememberFocusMemory
-import com.edde746.plezy.ui.focus.isFocusVisible
+import dev.edde746.focus.RestoreFocus
+import dev.edde746.focus.rememberFocus
+import dev.edde746.focus.rememberFocusMemory
+import dev.edde746.focus.isFocusVisible
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.icons.pathNodes
 import com.edde746.plezy.ui.probe.layoutProbe

@@ -31,8 +31,8 @@ import com.edde746.plezy.presentation.playlists.PlaylistDetailStore
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.strings.isolate
 import com.edde746.plezy.ui.TvFrame
-import com.edde746.plezy.ui.focus.RestoreFocus
-import com.edde746.plezy.ui.focus.rememberFocusMemory
+import dev.edde746.focus.RestoreFocus
+import dev.edde746.focus.rememberFocusMemory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import java.lang.reflect.Proxy

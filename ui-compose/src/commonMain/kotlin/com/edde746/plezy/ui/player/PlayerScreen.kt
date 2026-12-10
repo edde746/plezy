@@ -112,8 +112,8 @@ import com.edde746.plezy.ui.components.LocalBackPress
 import com.edde746.plezy.ui.components.SystemBackHandler
 import com.edde746.plezy.ui.components.appArea
 import com.edde746.plezy.ui.components.beyond
-import com.edde746.plezy.ui.focus.focusHome
-import com.edde746.plezy.ui.focus.ownsArrows
+import dev.edde746.focus.focusHome
+import dev.edde746.focus.ownsArrows
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.probe.perfMark
 import com.edde746.plezy.ui.theme.OnVideoTheme

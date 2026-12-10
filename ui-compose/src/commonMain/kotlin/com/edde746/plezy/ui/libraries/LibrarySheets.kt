@@ -83,9 +83,9 @@ import com.edde746.plezy.presentation.libraries.withTextMatch
 import com.edde746.plezy.model.clausesFor
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
-import com.edde746.plezy.ui.focus.OnTextChange
+import dev.edde746.focus.OnTextChange
 import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
-import com.edde746.plezy.ui.focus.remoteLeavesField
+import dev.edde746.focus.remoteLeavesField
 import com.edde746.plezy.ui.components.MoreFooter
 import com.edde746.plezy.ui.components.BooleanFilterRow
 import com.edde746.plezy.ui.components.ButtonStyle
@@ -475,7 +475,7 @@ private fun FilterTextField(
     val keyboard = rememberKeyboardOnSelect()
     BasicTextField(
         state = state,
-        modifier = modifier.then(keyboard.modifier).remoteLeavesField(state),
+        modifier = modifier.then(keyboard.modifier).remoteLeavesField(state, keyboard),
         readOnly = keyboard.readOnly,
         inputTransformation = inputTransformation,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = PlezyColors.Text),

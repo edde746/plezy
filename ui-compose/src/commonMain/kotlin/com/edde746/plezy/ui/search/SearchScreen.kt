@@ -76,10 +76,10 @@ import com.edde746.plezy.ui.components.SourceLine
 import com.edde746.plezy.ui.components.TimedToast
 import com.edde746.plezy.ui.components.rowArtworkWidth
 import com.edde746.plezy.ui.detail.PersonPhoto
-import com.edde746.plezy.ui.focus.FocusMemory
-import com.edde746.plezy.ui.focus.RestoreFocus
-import com.edde746.plezy.ui.focus.rememberFocus
-import com.edde746.plezy.ui.focus.rememberFocusMemory
+import dev.edde746.focus.FocusMemory
+import dev.edde746.focus.RestoreFocus
+import dev.edde746.focus.rememberFocus
+import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalAppearance

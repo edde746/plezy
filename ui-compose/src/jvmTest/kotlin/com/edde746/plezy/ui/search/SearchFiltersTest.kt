@@ -26,7 +26,7 @@ import com.edde746.plezy.presentation.search.SearchFilter
 import com.edde746.plezy.presentation.search.SearchStore
 import com.edde746.plezy.servers.SearchAggregationResult
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
-import com.edde746.plezy.ui.focus.rememberFocusMemory
+import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

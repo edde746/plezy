@@ -33,7 +33,7 @@ import com.edde746.plezy.ui.components.LoadingState
 import com.edde746.plezy.ui.components.ScreenHeader
 import com.edde746.plezy.ui.components.SearchField
 import com.edde746.plezy.ui.components.TimedToast
-import com.edde746.plezy.ui.focus.FocusInto
+import dev.edde746.focus.FocusInto
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.probe.layoutProbe
