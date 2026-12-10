@@ -192,6 +192,17 @@ extension _VideoPlayerLifecycleMethods on VideoPlayerScreenState {
     // A TV background suspend released the native pipeline via stop();
     // rebuild the playback session in place before the media-control restore
     // below can act on the stopped player.
+    if (shouldExitPlayerAfterTvBackgroundSuspend(
+      suspended: _tvSuspend.suspended,
+      exitAfterStandby: SettingsService.instanceOrNull?.read(SettingsService.exitPlayerAfterTvStandby) ?? false,
+    )) {
+      _recordLifecycleState('resumed', action: 'tv_background_suspend_exit');
+      await _handleBackButton(navigateHome: true);
+      if (!mounted || _shuttingDown || _routeExitOperation != null) return;
+      // The exit was refused (a route covers the player, such as the resume
+      // profile picker): reopen the item below instead of leaving a released
+      // player on screen.
+    }
     if (_tvSuspend.suspended) {
       await _restorePlayerAfterTvBackgroundSuspend();
       if (!mounted || _shuttingDown || currentPlayer != player) return;

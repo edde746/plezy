@@ -221,6 +221,8 @@ class AgentSettingsCommands {
         if (!Platform.isAndroid) return 'This setting is Android-only.';
       case 'match_content_resolution':
         if (!Platform.isAndroid || !tv) return 'Content resolution matching requires Android TV.';
+      case 'exit_player_after_tv_standby':
+        if (!Platform.isAndroid || !tv) return 'Closing the player after standby requires Android TV.';
       case 'match_refresh_rate' || 'match_dynamic_range':
         if (!Platform.isWindows) return 'This display matching setting is Windows-only.';
       case 'display_switch_delay':
