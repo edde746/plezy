@@ -22,6 +22,7 @@ plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.edde746.mpv.artifacts)
 }
 
 kotlin { jvmToolchain(25) }
@@ -32,11 +33,12 @@ val isWindowsArm64 = isWindows && System.getProperty("os.arch") == "aarch64"
 val mainClassName = "com.edde746.plezy.desktop.MainKt"
 val nativeAccess = "--enable-native-access=ALL-UNNAMED"
 // The app's JVM flags: FFM, and the AWT internals that reach each window's native window (its HWND; its X window and
-// AWT's X connection; or its wl_surface and AWT's Wayland connection) for its dark title bar and frame (mpv-jvm's
-// DesktopWindow.useDarkChrome) and, under Wayland, the video plane below it (mpv-jvm's WaylandVideoHost). On Linux
-// also the app id, the desktop entry's id (desktop/app/packaging/linux), so the desktop shows the window as that
-// entry's app: JetBrains Runtime gives it a Wayland window (by default the main class's name), and AWT's X11 toolkit
-// takes it as the windows' class through its internals (mpv-jvm's DesktopWindow.useAppId). On Windows also Windows's
+// AWT's X connection; or its wl_surface and AWT's Wayland connection) for its dark title bar and frame (kmp-kit's
+// DesktopWindow.useChrome, mpv-engine-desktop's WaylandSession.useChrome) and, under Wayland, the video plane below it
+// (mpv-engine-desktop's WaylandWindow). On Linux also the app id, the desktop entry's id (desktop/app/packaging/linux),
+// so the desktop shows the window as that entry's app: JetBrains Runtime gives it a Wayland window (by default the main
+// class's name), and AWT's X11 toolkit takes it as the windows' class through its internals (kmp-kit's
+// DesktopWindow.useAppId). On Windows also Windows's
 // proxy settings, which the JDK's default proxy selector (and so the HTTP client) reads only with
 // java.net.useSystemProxies, and the Java Access Bridge, through which NVDA and JAWS read the app (Compose's
 // accessibility on Windows): the JDK loads it only when asked to, as Windows's `jabswitch /enable` asks every Java app
@@ -59,16 +61,33 @@ val appJvmFlags = listOf(
 // version.xcconfig, through settings.gradle.kts.
 val appVersion = project.extra["plezy.version"] as String
 
-// mpv-jvm's extracted libmpv artifact, passed to the app as -Dplezy.mpv.dir, and packaged with the app (below).
-val mpvNatives = configurations.dependencyScope("mpvNatives")
-val mpvNativesPath = configurations.resolvable("mpvNativesPath") {
-    extendsFrom(mpvNatives.get())
+// libmpv for the machine this build runs on, pinned in mpv-build.lock.json (mpv-build's dev.edde746.mpv-artifacts
+// plugin): Windows hosts fetch the windows group, everything else linux (the Mac only compiles). Extracted to
+// build/mpv/<variant>/, it is passed to the app as -Dplezy.mpv.dir (MpvLibrary) and packaged with the app (below).
+val mpvGroup = if (isWindows) "windows" else "linux"
+val mpvVariant = when (val arch = System.getProperty("os.arch")) {
+    "amd64", "x86_64" -> "x86_64"
+    "aarch64", "arm64" -> "aarch64"
+    else -> throw GradleException("No libmpv artifact for os.arch=$arch")
+}
+mpvArtifacts {
+    group.set(mpvGroup)
+    // apple/project.yml's MPVKit revision must equal the lock's apple commit: Xcode reads only the first.
+    applePinFile.set(layout.settingsDirectory.file("apple/project.yml"))
+}
+val fetchNatives = "fetchMpv" + mpvVariant.split('_').joinToString("") { it.replaceFirstChar(Char::uppercase) }
+val mpvNativesPath = files(layout.buildDirectory.dir("mpv/$mpvVariant")).builtBy(fetchNatives)
+
+// The extracted artifact as an outgoing artifact, for :shared's licenseTest (the licence texts the app ships).
+val mpvNatives = configurations.consumable("mpvNatives") {
     attributes { attribute(Usage.USAGE_ATTRIBUTE, objects.named("plezy-mpv-natives")) }
 }
+artifacts.add(mpvNatives.name, layout.buildDirectory.dir("mpv/$mpvVariant")) { builtBy(fetchNatives) }
 
 dependencies {
     implementation(project(":ui-compose"))
-    implementation(project(":mpv-jvm"))
+    // mpv-build's desktop engine: libmpv over the FFM API, Windows' child window and Linux's Wayland video plane.
+    implementation(libs.edde746.mpv.engine.desktop)
     implementation(compose.desktop.currentOs)
     implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.kotlinx.serialization.json)
@@ -90,7 +109,6 @@ dependencies {
         implementation(libs.dbus.java.core)
         runtimeOnly(libs.dbus.java.transport.unixsocket)
     }
-    add(mpvNatives.name, project(":mpv-jvm"))
     testImplementation(kotlin("test"))
     testImplementation(libs.kotlinx.coroutines.test)
     // LinuxAccessibilityTest's answers are dbus-java types, on every build host.
@@ -189,8 +207,8 @@ val licenseApps = groovy.json.JsonSlurper()
 val licenseGroups = listOf("linux", "windows").associateWith { os -> (licenseApps[os] as List<*>).map { it as String } }
 
 // The app image's resources (app/resources; Compose takes common/ on every OS and linux/ or windows/ on that one): the
-// packaged app's libmpv, from mpv-jvm's artifact: the library alone (libmpv-2.dll, or libmpv.so.2 as one file rather
-// than its symlink chain), in mpv/, where MpvNatives looks when no directory is configured, and beside it in
+// packaged app's libmpv, from mpv-build's artifact (above): the library alone (libmpv-2.dll, or libmpv.so.2 as one file
+// rather than its symlink chain), in mpv/, where mpv-engine-desktop's MpvNatives looks when no directory is configured, and beside it in
 // mpv/licenses/ the artifact's licenses/ as it is: the licence texts of every component linked into libmpv, one folder
 // per component, which mpv-build collects from the sources it built; and in licenses/ the licence texts of what else the
 // app ships (licenses/README.md). About shows both: the groups both desktops take in common/, the others in their OS's.
@@ -207,7 +225,7 @@ val packagedResources = tasks.register<Sync>("packagedResources") {
         from(rootProject.file("licenses/$group")) { into("$os/licenses") }
     }
     // The player's bundled shaders (one copy in the repository, which the Android app ships as assets).
-    from(rootProject.file("android/mpv/src/main/assets/shaders")) { into("common/shaders") }
+    from(rootProject.file("android/app/src/main/assets/shaders")) { into("common/shaders") }
     includeEmptyDirs = false
     val destination = layout.buildDirectory.dir("app-resources")
     into(destination)

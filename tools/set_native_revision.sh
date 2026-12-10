@@ -3,10 +3,9 @@
 #
 # mpv-build publishes content-addressed binaries on every push to main, so a commit names the exact bytes for
 # every platform. Each platform records its own commit, and these sites carry the pins:
-#   mpv-build.lock.json                 every platform's commit; Android's AAR and the Linux and Windows tarballs
-#                                       (Linux and Windows read by build-logic's plezy.mpv-artifacts plugin;
-#                                       Android's by settings.gradle.kts)
-#   gradle/verification-metadata.xml    the Android AAR's sha256 again, which Gradle's dependency verification checks
+#   mpv-build.lock.json                 every platform's commit; Android's AAR (its symbols, for
+#                                       tools/upload_symbols.sh: the app takes the AAR from mpv-engine-android) and the
+#                                       Linux and Windows tarballs (read by build-logic's plezy.mpv-artifacts plugin)
 #   apple/project.yml                   the MPVKit Swift package revision (the line tagged "# mpv-build pin"), which
 #                                       must equal the lock's apple commit (the plezy.mpv-artifacts plugin fails
 #                                       the build when they differ)
@@ -60,7 +59,7 @@
 #
 # Usage: tools/set_native_revision.sh [--only <android|linux|windows|apple>] <40-char sha | latest>
 #   latest = the current head of mpv-build's main branch. Without --only every platform moves to the commit; with it
-#   only that platform's entry (and for android gradle/verification-metadata.xml, for apple apple/project.yml) does.
+#   only that platform's entry (and for apple apple/project.yml) does.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 repo="edde746/mpv-build"
@@ -141,34 +140,6 @@ with open("mpv-build.lock.json", "w") as f:
     f.write("\n")
 pins = {g: (a["commit"][:12], (a.get("aar") or a)["key"]) for g, a in out["artifacts"].items()}
 print("mpv-build.lock.json (commit, key) ->", pins)
-if only and only != "android":
-    sys.exit(0)
-
-# Gradle verifies only what this names; every other dependency stays trusted, as without the file.
-aar = out["artifacts"].get("android", {}).get("aar")
-component = "" if not aar else f"""
-      <component group="edde746" name="mpv-android" version="{aar['key']}">
-         <artifact name="mpv-android-{aar['key']}.aar">
-            <sha256 value="{aar['checksum']}" origin="mpv-build.lock.json"/>
-         </artifact>
-      </component>"""
-with open("gradle/verification-metadata.xml", "w") as f:
-    f.write(f"""<?xml version="1.0" encoding="UTF-8"?>
-<!-- Written by tools/set_native_revision.sh with mpv-build.lock.json: the mpv-android AAR's sha256, checked by Gradle
-     wherever it resolves the AAR. Every other group is trusted. -->
-<verification-metadata xmlns="https://schema.gradle.org/dependency-verification" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="https://schema.gradle.org/dependency-verification https://schema.gradle.org/dependency-verification/dependency-verification-1.3.xsd">
-   <configuration>
-      <verify-metadata>true</verify-metadata>
-      <verify-signatures>false</verify-signatures>
-      <trusted-artifacts>
-         <trust group="^(?!edde746$).*$" regex="true"/>
-      </trusted-artifacts>
-   </configuration>
-   <components>{component}
-   </components>
-</verification-metadata>
-""")
-print("gradle/verification-metadata.xml ->", aar["key"] if aar else "no mpv-android")
 EOF
 
 [[ -z "$only" || "$only" == apple ]] || exit 0
