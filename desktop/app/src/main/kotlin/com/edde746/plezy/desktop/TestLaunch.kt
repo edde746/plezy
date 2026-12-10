@@ -143,7 +143,7 @@ internal fun engineOptions(
         logLevel = MpvStartup.logLevel(settings.debugLogging)
         this.logFile = logFile
         this.shaderCache = shaderCache
-        userConfig = MpvStartup.userConfigText(settings)
+        userConfig = MpvStartup.userConfig(settings)
         volumeMax = MpvStartup.volumeMax(settings)
         preferredAudioDevice = MpvStartup.storedAudioDevice(settings)
         audioRecovery = !noAudio

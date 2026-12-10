@@ -1,6 +1,6 @@
 package com.edde746.plezy.model
 
-import com.edde746.plezy.playback.ChapterMarkerClassifier
+import dev.edde746.mpv.engine.ChapterMarkerClassifier
 import com.edde746.plezy.strings.T
 import dev.edde746.mpv.engine.SkipKind
 import dev.edde746.mpv.engine.SkipSegments

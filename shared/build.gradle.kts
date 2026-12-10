@@ -4,7 +4,6 @@ import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 import org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType
-import plezy.buildlogic.GenerateChapterMarkerModel
 import plezy.buildlogic.GenerateRegistrations
 
 plugins {
@@ -320,16 +319,6 @@ tasks.matching { it.name == "verifyCommonMainPlezyDatabaseMigration" }.configure
     inputs.files(fileTree(snapshots) { include("*.db") }).withPropertyName("releaseSnapshots").withPathSensitivity(PathSensitivity.RELATIVE)
     onlyIf("a release snapshot (databases/<N>.db) exists") { snapshots.listFiles { file -> file.extension == "db" }?.isNotEmpty() == true }
 }
-
-// -- playback: the chapter marker model --
-// src/commonMain/models/chapter_marker_model.bin (playback/ChapterMarkerClassifier) becomes one generated Kotlin source
-// in commonMain as base64 string constants of at most 60 000 characters (under the JVM's 64 KiB constant limit), so
-// every app ships the same bytes with no platform resource API.
-val generateChapterMarkerModel = tasks.register<GenerateChapterMarkerModel>("generateChapterMarkerModel") {
-    model.set(layout.projectDirectory.file("src/commonMain/models/chapter_marker_model.bin"))
-    output.set(layout.buildDirectory.dir("generated/plezy/chapterMarkerModel/commonMain/kotlin"))
-}
-kotlin.sourceSets.commonMain { kotlin.srcDir(generateChapterMarkerModel) }
 
 // The generated database code is data's implementation detail, so it is made internal: the Apple framework then
 // exports the repositories only, not every query class and row type (the generated `Profile` row would otherwise
