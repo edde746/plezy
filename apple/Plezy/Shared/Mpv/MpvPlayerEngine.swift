@@ -646,7 +646,7 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
 
 
     /// The conversion FFmpeg reads as it opens the next Dolby Vision decoder (`PLEZY_DV_CONVERSION_MODE`).
-    func setDolbyVisionConversion(mode: DolbyVisionConversion_) {
+    func setDolbyVisionConversion(mode: DolbyVisionConversion) {
         queue.async { setenv("PLEZY_DV_CONVERSION_MODE", mode.mpv, 1) }
     }
 
@@ -951,7 +951,7 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
             fileStarts += 1
             lifecycle.startFile()
         case .fileLoaded:
-            lifecycle.fileLoaded()
+            _ = lifecycle.fileLoaded()
         case .playbackRestart:
             seekTarget = nil
             _ = lifecycle.playbackRestart()
