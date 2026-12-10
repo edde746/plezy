@@ -1,5 +1,9 @@
+@file:OptIn(ExperimentalObjCName::class)
+
 package com.edde746.plezy.data.settings
 
+import kotlin.experimental.ExperimentalObjCName
+import kotlin.native.ObjCName
 import com.edde746.plezy.data.Db
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.playback.players.ExternalPlayerService
@@ -44,8 +48,12 @@ abstract class DeviceSetting<T>(val key: String, val default: T, internal val se
         DeviceSetting<PendingExternalLaunch?>("externalPlayer.pendingLaunch", null, PendingExternalLaunch.serializer().nullable)
 }
 
-/** What the decoder makes of Dolby Vision Profile 7 ([AppSettings.dvConversionMode]); [wire] is the engines' name. */
+/**
+ * What the decoder makes of Dolby Vision Profile 7 ([AppSettings.dvConversionMode]); [wire] is the engines' name.
+ * Swift sees it as `DolbyVisionConversionSetting`, leaving `DolbyVisionConversion` to the engine's type ([engine]).
+ */
 @Serializable
+@ObjCName("DolbyVisionConversionSetting")
 enum class DolbyVisionConversion(val wire: String) {
     /** The engine's choice for the device's decoders. */
     @SerialName("auto")
