@@ -49,7 +49,7 @@ CI runs these on every pull request; all must pass before a change is merged.
    ```bash
    ./gradlew :shared:jvmTest :shared:licenseTest :dev:jvmTest \
      :shared:verifyCommonMainPlezyDatabaseMigration :ui-compose:jvmTest :app-android:assembleDebug \
-     :app-android:lintDebug :app-android:testDebugUnitTest :mpv-android:testDebugUnitTest :mpv-jvm:test :app-desktop:test
+     :app-android:lintDebug :app-android:testDebugUnitTest :app-desktop:test
    ```
 2. **Apple:** the shared tests on the simulator (`./gradlew :shared:iosSimulatorArm64Test`), and a Debug build of
    the three schemes. The UI tests in `apple/PlezyUITests` run from Xcode or `xcodebuild test`.

@@ -85,6 +85,9 @@ sentry-android-gradle = "6.24.0"
 edde746-desktop-platform = { module = "dev.edde746:desktop-platform", version.ref = "edde746-kit" }
 edde746-trackers = { module = "dev.edde746:trackers", version.ref = "edde746-kit" }
 edde746-compose-focus = { module = "dev.edde746:compose-focus", version.ref = "edde746-kit" }
+edde746-mpv-engine-core = { module = "dev.edde746:mpv-engine-core", version.ref = "edde746-mpv" }
+edde746-mpv-engine-desktop = { module = "dev.edde746:mpv-engine-desktop", version.ref = "edde746-mpv" }
+edde746-mpv-engine-android = { module = "dev.edde746:mpv-engine-android", version.ref = "edde746-mpv" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 atomicfu = { module = "org.jetbrains.kotlinx:atomicfu", version.ref = "atomicfu" }
 kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }

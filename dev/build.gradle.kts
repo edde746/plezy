@@ -67,6 +67,8 @@ kotlin {
             // Explicit, or Kotlin/Native warns on every link that it cannot infer one.
             binaryOption("bundleId", "com.edde746.plezy.PlezyKit")
             export(project(":shared"))
+            // As :shared's PlezyKit: the engine API under its own names.
+            export(libs.edde746.mpv.engine.core)
         }
     }
 

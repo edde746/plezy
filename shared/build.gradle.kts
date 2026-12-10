@@ -106,6 +106,8 @@ kotlin {
             isStatic = true
             // Explicit, or Kotlin/Native warns on every link that it cannot infer one.
             binaryOption("bundleId", "com.edde746.plezy.PlezyKit")
+            // The engine API the Swift engine implements (PlayerEngine, EngineState, …), under its own names.
+            export(libs.edde746.mpv.engine.core)
         }
     }
 
@@ -113,6 +115,9 @@ kotlin {
         commonMain.dependencies {
             // The tracker services' clients (kmp-kit); its types (TrackerService, …) are in Plezy's own API.
             api(libs.edde746.trackers)
+            // mpv-build's engine API (dev.edde746.mpv.engine): what every platform's engine implements, mpv's state and
+            // options; the playback session drives it.
+            api(libs.edde746.mpv.engine.core)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.atomicfu)
             implementation(libs.kotlinx.serialization.json)
@@ -366,7 +371,7 @@ kotlin {
 // The licence checks run on their own (`licenseTest`, part of `check`) from src/jvmLicenseTest, as they need other
 // projects' and mpv-build's outputs that jvmTest doesn't: ThirdPartyLicenseFilesTest
 // finds every in-app notice's licence texts in the groups of licenses/ each app ships (licenses/apps.json) and in the
-// licenses/ of mpv-build's artefacts (mpv-android's AAR; mpv-jvm's libmpv artifact, this host's desktop's: Windows'
+// licenses/ of mpv-build's artefacts (mpv-android's AAR; app-desktop's libmpv artifact, this host's desktop's: Windows'
 // on Windows, Linux's elsewhere), and the licence files the Android build's libraries carry (its shippedLicenseFiles)
 // among the APK's; ThirdPartyNoticesCoverageTest finds a notice for every module each app ships (the apps'
 // shippedModules, Apple's framework's libraries) and every package the Apple apps link (apple/project.yml).
@@ -385,8 +390,8 @@ val mpvNativesPath = configurations.resolvable("mpvNativesPath") {
     attributes { attribute(Usage.USAGE_ATTRIBUTE, objects.named("plezy-mpv-natives")) }
 }
 dependencies {
-    add(mpvArtefacts.name, project.extra["mpv.aar"] as String)
-    add(mpvNatives.name, project(":mpv-jvm"))
+    add(mpvArtefacts.name, "dev.edde746:mpv-android:${libs.versions.edde746.mpv.get()}@aar")
+    add(mpvNatives.name, project(":app-desktop"))
 }
 val licenseTest = tasks.register<Test>("licenseTest") {
     description = "Checks the apps' third-party notices against the licence texts and modules they ship."
