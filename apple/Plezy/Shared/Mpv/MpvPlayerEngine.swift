@@ -75,6 +75,12 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     /// Each file's lifecycle and the state mpv's properties make (the shared `MpvLifecycle`); it holds while the start
     /// gate is shut.
     private let lifecycle = MpvLifecycle(log: MpvLog.shared.engine)
+    /// Which load each playlist entry mpv's `loadfile` returned belongs to: the file events go to their own load
+    /// (`MpvLifecycle.startFileOf` and the others), so a replaced file's late events never touch the next load's.
+    private let entries = MpvLoadEntries()
+    /// The load of the file mpv last started (`.startFile`'s entry): `.fileLoaded` and `.playbackRestart` carry no
+    /// entry and belong to it.
+    private var startedLoad: KotlinLong?
     /// The load in flight's start gate, until it opens.
     private var gate: StartGate?
     /// What each facet of the state read when it was last logged (`logChanges`), and what it was built from.
@@ -898,9 +904,15 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
 
     /// The load's file, once mpv took every value of it (`load`). `pause` survives loadfile: the new file starts
     /// paused and openGate starts it. Written after loadfile so nothing changes for the outgoing file before it is
-    /// replaced.
+    /// replaced. The playlist entry mpv answers with is the load's (`entries`), before that file's `.startFile`.
     private func open(load: Int64, url: String) {
-        command(["loadfile", url, "replace"], load: load)
+        guard core.isRunning else { return }
+        core.loadfile([url, "replace"]) { [self] result in
+            switch result {
+            case let .success(entry): entries.issued(loadId: load, entry: entry)
+            case let .failure(error): answer(error, load: load)
+            }
+        }
         setProperty("pause", "yes")
     }
 
@@ -947,14 +959,14 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         switch event {
         case let .propertyChanged(name, value):
             propertyChanged(name, value)
-        case .startFile:
+        case let .startFile(entry):
             fileStarts += 1
-            lifecycle.startFile()
+            startedLoad = entries.loadOf(entry: KotlinLong(value: entry))
+            _ = lifecycle.startFileOf(load: startedLoad)
         case .fileLoaded:
-            _ = lifecycle.fileLoaded()
+            _ = lifecycle.fileLoadedOf(load: startedLoad)
         case .playbackRestart:
-            seekTarget = nil
-            _ = lifecycle.playbackRestart()
+            if lifecycle.playbackRestartOf(load: startedLoad) { seekTarget = nil }
         case let .endFile(end):
             endFile(end)
         case let .logMessage(message):
@@ -1058,7 +1070,10 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
 
     private func endFile(_ end: MpvEndFile) {
         log.notice("file ended (reason \(end.reason.rawValue)); the VO dropped \(self.droppedFrames) frames")
-        lifecycle.endFile(reason: end.reason.rawValue, error: end.error, message: end.errorMessage)
+        lifecycle.endFileOf(
+            load: entries.loadOf(entry: KotlinLong(value: end.playlistEntryId)),
+            reason: end.reason.rawValue, error: end.error, message: end.errorMessage
+        )
     }
 
     /// mpv's own lines go to the app's log, redacted by the core: mpv names the URL it failed to open ("Failed to open
