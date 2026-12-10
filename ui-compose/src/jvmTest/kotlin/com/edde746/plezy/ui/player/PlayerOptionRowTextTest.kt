@@ -1,5 +1,6 @@
 package com.edde746.plezy.ui.player
 
+import com.edde746.plezy.strings.InterfaceLocale
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -43,7 +44,7 @@ class PlayerOptionRowTextTest {
         val fit = testPlayerOptions.first { it.id == PlayerOptionId.VIDEO_FIT }
         try {
             for (language in interfaceLanguages) {
-                T.locale = language
+                InterfaceLocale.show(language)
                 for ((formFactor, size) in LAYOUTS) runComposeUiTest {
                     val at = "in $language on $formFactor ${size.width.value.toInt()}×${size.height.value.toInt()}"
                     val oneLine = size.width > size.height || language == "en"
@@ -67,7 +68,7 @@ class PlayerOptionRowTextTest {
                 }
             }
         } finally {
-            T.locale = "en"
+            InterfaceLocale.show("en")
         }
         assertTrue(wrong.isEmpty(), wrong.joinToString("\n"))
     }
@@ -84,7 +85,7 @@ class PlayerOptionRowTextTest {
         val fit = testPlayerOptions.first { it.id == PlayerOptionId.VIDEO_FIT }
         try {
             for (language in listOf("en", "de", "ru")) {
-                T.locale = language
+                InterfaceLocale.show(language)
                 runComposeUiTest {
                     val off = T.player.options.off
                     var sleep by mutableStateOf(off)
@@ -109,7 +110,7 @@ class PlayerOptionRowTextTest {
                 }
             }
         } finally {
-            T.locale = "en"
+            InterfaceLocale.show("en")
         }
         assertTrue(wrong.isEmpty(), wrong.joinToString("\n"))
     }

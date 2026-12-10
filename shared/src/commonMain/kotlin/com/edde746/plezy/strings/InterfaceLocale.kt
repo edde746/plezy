@@ -16,11 +16,18 @@ object InterfaceLocale {
     private val picked = MutableStateFlow<String?>(null)
 
     /**
-     * `T.locale` as the UI should see it: a new value means every string changed. It is `T.locale` whoever set it, so it
-     * never shows a language the strings have left (a test that switches the strings' language and back). A language
-     * without a region gets the system's ([withSystemRegion]), so dates and numbers keep the system's formats.
+     * `T.locale` as the UI should see it: a new value means every string changed. Everything that sets the strings'
+     * language goes through [show], so this is always `T.locale`. A language without a region gets the system's
+     * ([withSystemRegion]), so dates and numbers keep the system's formats.
      */
-    val tag: StateFlow<String> = Locales.selected
+    private val shown = MutableStateFlow(T.locale)
+    val tag: StateFlow<String> = shown.asStateFlow()
+
+    /** Sets the strings' language ([T.locale]) and [tag] to [tag]. */
+    fun show(tag: String) {
+        T.locale = tag
+        shown.value = tag
+    }
 
     /** The picked interface language ([setChosen]), or null for the system's. */
     val chosen: StateFlow<String?> = picked.asStateFlow()
@@ -100,7 +107,7 @@ object InterfaceLocale {
     }
 
     private fun apply() {
-        T.locale = picked.value?.let(::withSystemRegion) ?: systemLanguage()
+        show(picked.value?.let(::withSystemRegion) ?: systemLanguage())
     }
 
     /**

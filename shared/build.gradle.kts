@@ -16,15 +16,16 @@ plugins {
     alias(libs.plugins.sqldelight)
 }
 
-// `T` and the other string accessors, generated from i18n/<locale>.i18n.json with English the base, into the package
-// of their runtime (LocaleTable.kt, PluralRule.kt). The Apple apps' InfoPlist.strings carry the local network prompt's
-// purpose (generateInfoPlistStrings).
+// `T` and the other string accessors with their runtime (`Locales`), generated from i18n/<locale>.i18n.json with English
+// the base into commonMain; a key Swift can't take as it is (`copy`) is read as `<key>Text` there. The Apple apps'
+// InfoPlist.strings carry the local network prompt's purpose (generateInfoPlistStrings).
 strings {
     sourceDir.set(layout.projectDirectory.dir("i18n"))
     packageName.set("com.edde746.plezy.strings")
     objectName.set("T")
     baseLocale.set("en")
     infoPlistKeys.put("NSLocalNetworkUsageDescription", "app.localNetworkUsage")
+    swiftNames.set(true)
 }
 
 // SKIE only does work for Apple frameworks, which only build on macOS. :dev applies it the same way for Debug's
@@ -109,9 +110,6 @@ kotlin {
     }
 
     sourceSets {
-        // `T` and the other string accessors (the strings block above).
-        // As a task-backed source directory it makes every compilation of commonMain depend on the generator.
-        commonMain { kotlin.srcDir(tasks.named("generateStrings")) }
         commonMain.dependencies {
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.atomicfu)

@@ -49,7 +49,7 @@ class SettingRowTextTest {
         val wrong = mutableListOf<String>()
         try {
             for (language in interfaceLanguages) {
-                T.locale = language
+                InterfaceLocale.show(language)
                 val rows = rows()
                 for (fontScale in listOf(1f, 1.3f)) runComposeUiTest {
                     val at = "in $language at font scale $fontScale"
@@ -74,7 +74,7 @@ class SettingRowTextTest {
                 }
             }
         } finally {
-            T.locale = "en"
+            InterfaceLocale.show("en")
         }
         assertTrue(wrong.isEmpty(), wrong.distinct().joinToString("\n"))
     }
