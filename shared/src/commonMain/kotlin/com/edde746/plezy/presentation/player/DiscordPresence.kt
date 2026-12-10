@@ -277,12 +277,21 @@ interface DiscordPresenceHost {
 }
 
 /**
+ * A [DiscordPresenceHost] that keeps Discord's update limit itself: the desktop's, over kmp-kit's DiscordPresence
+ * (5 updates per 20 s, 1 s apart, with [DiscordActivity.sameAs] as its equivalence). [DiscordPresence] hands it every
+ * new activity at once; a host without one (the Mac app's, which has no kmp-kit) gets them through
+ * [DiscordPresence]'s own window.
+ */
+interface UpdateLimitingDiscordHost : DiscordPresenceHost
+
+/**
  * One playback's Rich Presence: while the device's Discord setting is on ([enabled]), the playback's [DiscordActivity]
  * goes to the [host] whenever it shows something new; off, paused, stopped or [release]d, the activity is taken down.
  *
- * Discord takes at most [UPDATES] activity updates per [WINDOW]: one beyond that waits for its turn, and then the
- * newest activity goes out (none if it is what Discord shows already). Taking the activity down never waits: the host
- * disconnects, and an activity still waiting never goes out.
+ * Discord takes at most [UPDATES] activity updates per [WINDOW]: unless the host keeps that limit itself
+ * ([UpdateLimitingDiscordHost]), one beyond that waits for its turn, and then the newest activity goes out (none if it
+ * is what Discord shows already). Taking the activity down never waits: the host disconnects, and an activity still
+ * waiting never goes out.
  *
  * Main thread; [release] ends it.
  *
@@ -336,7 +345,7 @@ class DiscordPresence internal constructor(
         scope.launch {
             wanted.collectLatest { next ->
                 if (shows(next)) return@collectLatest
-                if (next != null) {
+                if (next != null && host !is UpdateLimitingDiscordHost) {
                     awaitTurn(next)
                     sent.addLast(timeSource.markNow())
                 }
