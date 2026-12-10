@@ -111,6 +111,8 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
+            // The tracker services' clients (kmp-kit); its types (TrackerService, …) are in Plezy's own API.
+            api(libs.edde746.trackers)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.atomicfu)
             implementation(libs.kotlinx.serialization.json)

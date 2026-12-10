@@ -15,8 +15,8 @@ import com.edde746.plezy.profiles.ProfileConnection
 import com.edde746.plezy.profiles.ProfileConnectionRegistry
 import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.secrets.MemorySecretStore
-import com.edde746.plezy.trackers.TrackerService
-import com.edde746.plezy.trackers.TrackerSession
+import dev.edde746.trackers.TrackerService
+import dev.edde746.trackers.TrackerSession
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy

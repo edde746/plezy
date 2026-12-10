@@ -1,15 +1,17 @@
 package com.edde746.plezy.trackers
 
 import com.edde746.plezy.data.db.Tracker_account
-import com.edde746.plezy.trackers.TrackerService.TRAKT
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.runTest
+import dev.edde746.trackers.TrackerService.Companion.TRAKT
+import dev.edde746.trackers.TrackerService
+import dev.edde746.trackers.TrackerSession
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
 
 /**
  * A Plex Home user's tracker connections are the user's: its profile on every Plex account that has it in its Home

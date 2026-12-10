@@ -6,7 +6,7 @@ import com.edde746.plezy.data.testData
 import com.edde746.plezy.data.settings.DolbyVisionConversion
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.playback.VideoFit
-import com.edde746.plezy.trackers.TrackerService
+import dev.edde746.trackers.TrackerService
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test

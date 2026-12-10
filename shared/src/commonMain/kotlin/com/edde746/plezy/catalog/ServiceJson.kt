@@ -1,6 +1,9 @@
-package com.edde746.plezy.trackers.client
+package com.edde746.plezy.catalog
 
-import com.edde746.plezy.model.ExternalIds
+import dev.edde746.trackers.ApiFailureCategory
+import dev.edde746.trackers.ApiResponse
+import dev.edde746.trackers.TrackerException
+import dev.edde746.trackers.TrackerService
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -57,9 +60,20 @@ internal fun JsonObjectBuilder.putIfNotNull(key: String, value: Number?) {
     if (value != null) put(key, value)
 }
 
-/** `{"imdb": …, "tmdb": …, "tvdb": …}` with the ids [ids] has: the id block Trakt takes. */
-internal fun ExternalIds.toJson(): JsonObject = buildJsonObject {
-    putIfNotNull("imdb", imdb)
-    putIfNotNull("tmdb", tmdb)
-    putIfNotNull("tvdb", tvdb)
-}
+/**
+ * The body of a tracker's answer to [service]'s catalog call as JSON.
+ *
+ * @throws TrackerException.Api ([ApiFailureCategory.UNREADABLE]) when it is empty or isn't JSON.
+ */
+internal fun ApiResponse.body(service: TrackerService): JsonElement = json ?: throw TrackerException.Api(service, status, ApiFailureCategory.UNREADABLE)
+
+/**
+ * The body of a tracker's answer to [service]'s catalog call as a JSON object.
+ *
+ * @throws TrackerException.Api ([ApiFailureCategory.UNREADABLE]) when it isn't one.
+ */
+internal fun ApiResponse.bodyObject(service: TrackerService): JsonObject =
+    json as? JsonObject ?: throw TrackerException.Api(service, status, ApiFailureCategory.UNREADABLE)
+
+/** The fields of an answer's body; none when it isn't a JSON object. */
+internal val ApiResponse.fields: JsonObject get() = json as? JsonObject ?: JsonObject(emptyMap())

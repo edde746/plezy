@@ -35,11 +35,11 @@ import com.edde746.plezy.model.CountryCodes
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaRatingSource
-import com.edde746.plezy.trackers.anilist.AnilistApi
-import com.edde746.plezy.trackers.client.flexibleInt
-import com.edde746.plezy.trackers.client.obj
-import com.edde746.plezy.trackers.client.objects
-import com.edde746.plezy.trackers.client.string
+import dev.edde746.trackers.AnilistApiClient
+import com.edde746.plezy.catalog.flexibleInt
+import com.edde746.plezy.catalog.obj
+import com.edde746.plezy.catalog.objects
+import com.edde746.plezy.catalog.string
 import com.edde746.plezy.trackers.ids.FribbRow
 import kotlin.concurrent.Volatile
 import kotlin.time.Clock
@@ -64,7 +64,7 @@ internal data class AnilistPage(val items: List<AnilistMedia>, val hasMore: Bool
  * @param clock today's date for the airing row's broadcast season (UTC).
  */
 internal class AnilistCatalogSource(
-    private val api: AnilistApi,
+    private val api: AnilistApiClient,
     private val mappings: FribbIndexSource,
     private val clock: Clock = Clock.System,
 ) : CatalogWatchlistMachinery() {

@@ -16,7 +16,7 @@ import com.edde746.plezy.playback.AudioChannels
 import com.edde746.plezy.playback.CustomShader
 import com.edde746.plezy.playback.ShaderPreset
 import com.edde746.plezy.playback.VideoFit
-import com.edde746.plezy.trackers.TrackerService
+import dev.edde746.trackers.TrackerService
 import com.edde746.plezy.watch.WatchPartyRelays
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer

@@ -6,14 +6,14 @@ import com.edde746.plezy.catalog.CatalogRowId
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
-import com.edde746.plezy.trackers.TrackerService
-import com.edde746.plezy.trackers.client.Answer
-import com.edde746.plezy.trackers.client.FakeCredentials
-import com.edde746.plezy.trackers.client.Recorded
-import com.edde746.plezy.trackers.client.ScriptedService
-import com.edde746.plezy.trackers.client.json
-import com.edde746.plezy.trackers.client.parse
-import com.edde746.plezy.trackers.mdblist.MdblistProvider
+import dev.edde746.trackers.TrackerService
+import com.edde746.plezy.trackers.Answer
+import com.edde746.plezy.trackers.FakeCredentials
+import com.edde746.plezy.trackers.Recorded
+import com.edde746.plezy.trackers.ScriptedService
+import com.edde746.plezy.trackers.json
+import com.edde746.plezy.trackers.parse
+import dev.edde746.trackers.mdblist.MdblistProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -39,7 +39,7 @@ class MdblistCatalogSourceTest {
     private class Harness(scope: TestScope, defaultAnswer: Answer) {
         val handlers = ArrayDeque<(Recorded) -> Answer>()
         val service = ScriptedService(scope) { request -> handlers.removeFirstOrNull()?.invoke(request) ?: defaultAnswer }
-        val source = MdblistCatalogSource(MdblistProvider(service.http(TrackerService.MDBLIST), "client-id") { 0L }.api(FakeCredentials(TrackerService.MDBLIST)))
+        val source = MdblistCatalogSource(MdblistProvider(service.setup(), "client-id").client(FakeCredentials(TrackerService.MDBLIST)))
         val requests get() = service.requests
     }
 

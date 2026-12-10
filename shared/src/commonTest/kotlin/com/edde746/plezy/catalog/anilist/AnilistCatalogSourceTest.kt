@@ -21,14 +21,14 @@ import com.edde746.plezy.model.CalendarDate
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.ExternalSeasonRef
 import com.edde746.plezy.model.MediaKind
-import com.edde746.plezy.trackers.TrackerException
-import com.edde746.plezy.trackers.TrackerService
-import com.edde746.plezy.trackers.anilist.AnilistProvider
-import com.edde746.plezy.trackers.client.Answer
-import com.edde746.plezy.trackers.client.FakeCredentials
-import com.edde746.plezy.trackers.client.Recorded
-import com.edde746.plezy.trackers.client.ScriptedService
-import com.edde746.plezy.trackers.client.json
+import dev.edde746.trackers.TrackerException
+import dev.edde746.trackers.TrackerService
+import dev.edde746.trackers.anilist.AnilistProvider
+import com.edde746.plezy.trackers.Answer
+import com.edde746.plezy.trackers.FakeCredentials
+import com.edde746.plezy.trackers.Recorded
+import com.edde746.plezy.trackers.ScriptedService
+import com.edde746.plezy.trackers.json
 import com.edde746.plezy.trackers.ids.FribbRow
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -192,7 +192,7 @@ class AnilistCatalogSourceTest {
         val service = ScriptedService(scope) { respond(it) }
         val mappings = FixedAnimeMappings(rows)
         val source = AnilistCatalogSource(
-            AnilistProvider(service.http(TrackerService.ANILIST)) { 0L }.api(FakeCredentials(TrackerService.ANILIST)),
+            AnilistProvider(service.setup()).client(FakeCredentials(TrackerService.ANILIST)),
             mappings,
             clock,
         )

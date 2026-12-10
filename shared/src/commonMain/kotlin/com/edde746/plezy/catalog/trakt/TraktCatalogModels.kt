@@ -1,10 +1,10 @@
 package com.edde746.plezy.catalog.trakt
 
-import com.edde746.plezy.trackers.client.flexibleDouble
-import com.edde746.plezy.trackers.client.flexibleInt
-import com.edde746.plezy.trackers.client.obj
-import com.edde746.plezy.trackers.client.objects
-import com.edde746.plezy.trackers.client.string
+import com.edde746.plezy.catalog.flexibleDouble
+import com.edde746.plezy.catalog.flexibleInt
+import com.edde746.plezy.catalog.obj
+import com.edde746.plezy.catalog.objects
+import com.edde746.plezy.catalog.string
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject

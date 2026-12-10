@@ -1,25 +1,39 @@
 package com.edde746.plezy.trackers.relay
 
+import com.edde746.plezy.catalog.flexibleLong
+import com.edde746.plezy.catalog.string
 import com.edde746.plezy.log.Log
-import com.edde746.plezy.trackers.MAX_APP_ANSWER_BYTES
-import com.edde746.plezy.trackers.OAuthRelay
-import com.edde746.plezy.trackers.RelayResult
-import com.edde746.plezy.trackers.RelayStart
-import com.edde746.plezy.trackers.TrackerException
-import com.edde746.plezy.trackers.TrackerService
-import com.edde746.plezy.trackers.client.TrackerHttp
-import com.edde746.plezy.trackers.client.flexibleLong
-import com.edde746.plezy.trackers.client.string
+import com.edde746.plezy.net.readBody
+import dev.edde746.trackers.OAuthRelay
+import dev.edde746.trackers.RelayResult
+import dev.edde746.trackers.RelayStart
+import dev.edde746.trackers.TrackerException
+import dev.edde746.trackers.TrackerService
+import dev.edde746.trackers.TrackerSetup
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.expectSuccess
+import io.ktor.client.request.header
+import io.ktor.client.request.prepareRequest
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
+import io.ktor.http.content.TextContent
 import io.ktor.http.encodeURLParameter
+import io.ktor.utils.io.readBuffer
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.io.readString
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -31,7 +45,8 @@ import kotlinx.serialization.json.put
  * happened yet, so a poll gets [POLL_TIMEOUT]: one that times out is sent again at once, a transport failure after
  * [RETRY_DELAY], a 204 at once. A 429 waits its `Retry-After` (else [RETRY_DELAY]) while the relay session can still
  * succeed ([SESSION_TIMEOUT], the relay's own lifetime); past that it fails. A 410 is a session expired or used up.
- * Failures carry fixed categories, never a body.
+ * Failures carry fixed categories, never a body. The relay never sends the user back to this device's browser, so
+ * [start] gives no browser URL and [collect] has nothing to collect.
  */
 class OAuthRelayClient internal constructor(
     http: HttpClient,
@@ -39,20 +54,16 @@ class OAuthRelayClient internal constructor(
     private val timeSource: TimeSource.WithComparableMarks,
     private val maxBodyBytes: Long,
 ) : OAuthRelay {
-    constructor(http: HttpClient, baseUrl: String) : this(http, baseUrl, TimeSource.Monotonic, MAX_APP_ANSWER_BYTES)
+    constructor(http: HttpClient, baseUrl: String) : this(http, baseUrl, TimeSource.Monotonic, TrackerSetup.DEFAULT_MAX_BODY_BYTES)
 
     private val base = baseUrl.trimEnd('/')
 
     // A held poll sends nothing for up to 50 s: longer than the app client's idle socket timeout.
     private val http: HttpClient = http.config { install(HttpTimeout) { socketTimeoutMillis = (POLL_TIMEOUT + 5.seconds).inWholeMilliseconds } }
 
-    override suspend fun start(service: TrackerService): RelayStart {
-        val response = transport(service).send(
-            HttpMethod.Post,
-            "$base/auth/start",
-            body = TrackerHttp.Body.Json(buildJsonObject { put("service", service.id) }),
-            timeout = TrackerHttp.AUTH_TIMEOUT,
-        )
+    override suspend fun start(service: TrackerService, redirectUri: String?): RelayStart {
+        val response = exchange(service, HttpMethod.Post, "$base/auth/start", buildJsonObject { put("service", service.id) }, START_TIMEOUT)
+            ?: throw TrackerException.Network(service, RelayTimeout(START_TIMEOUT))
         if (response.status != 200) throw TrackerException.SignIn(service, "OAuth relay start failed: HTTP ${response.status}")
         val body = response.fields()
         val session = body["session"].string
@@ -62,17 +73,15 @@ class OAuthRelayClient internal constructor(
     }
 
     override suspend fun poll(service: TrackerService, session: String): RelayResult? {
-        val transport = transport(service)
         val url = "$base/auth/result?session=${session.encodeURLParameter()}"
         val deadline = timeSource.markNow() + SESSION_TIMEOUT
         while (true) {
             val response = try {
-                transport.send(HttpMethod.Get, url, timeout = POLL_TIMEOUT)
+                // A poll the relay held past its timeout is sent again at once.
+                exchange(service, HttpMethod.Get, url, body = null, POLL_TIMEOUT) ?: continue
             } catch (e: TrackerException.Network) {
-                if (e.cause !is TrackerHttp.RequestTimeout) {
-                    Log.d(TAG) { "${service.id} relay poll failed (${e.cause?.let { it::class.simpleName }}), retrying" }
-                    delay(RETRY_DELAY)
-                }
+                Log.d(TAG) { "${service.id} relay poll failed (${e.cause?.let { it::class.simpleName }}), retrying" }
+                delay(RETRY_DELAY)
                 continue
             }
             when {
@@ -98,11 +107,56 @@ class OAuthRelayClient internal constructor(
         }
     }
 
-    private fun transport(service: TrackerService) = TrackerHttp(http, service, timeSource, maxBodyBytes)
+    /** Plezy's relay never sends the user back to this device's browser ([start] names no redirect). */
+    override suspend fun collect(service: TrackerService, session: String, proof: String): RelayResult =
+        throw TrackerException.SignIn(service, "OAuth relay has no browser return")
+
+    /** One relay answer. */
+    private class Answer(val status: Int, val headers: Headers, val text: String) {
+        /** The body's fields; none when it isn't a JSON object. */
+        fun fields(): JsonObject = try {
+            json.parseToJsonElement(text) as? JsonObject
+        } catch (e: SerializationException) {
+            null
+        } ?: JsonObject(emptyMap())
+    }
+
+    /**
+     * Sends one request to the relay for [service]: its answer, at most [maxBodyBytes] of body, or `null` when none
+     * came within [timeout].
+     *
+     * @throws TrackerException.Network when it never got an answer (a transport failure, an answer over the cap).
+     */
+    private suspend fun exchange(service: TrackerService, method: HttpMethod, url: String, body: JsonObject?, timeout: Duration): Answer? = try {
+        withTimeoutOrNull(timeout) {
+            http.prepareRequest(url) {
+                this.method = method
+                expectSuccess = false
+                header(HttpHeaders.Accept, ContentType.Application.Json.toString())
+                if (body != null) setBody(TextContent(body.toString(), ContentType.Application.Json))
+            }.execute { response ->
+                val bytes = response.readBody { it.readBuffer(maxBodyBytes + 1) }
+                check(bytes.size <= maxBodyBytes) { "the relay answered more than $maxBodyBytes bytes" }
+                Answer(response.status.value, response.headers, bytes.readString())
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        throw TrackerException.Network(service, e)
+    }
+
+    /** The cause of a [TrackerException.Network] for a start that got no answer within its timeout. */
+    private class RelayTimeout(timeout: Duration) : Exception("no answer within $timeout")
 
     companion object {
         private const val TAG = "trackers"
         private const val ACCESS_DENIED = "access_denied"
+
+        private val json = Json { ignoreUnknownKeys = true }
+
+        /** How long opening a relay session may take. */
+        val START_TIMEOUT: Duration = 15.seconds
 
         /** How long one long-poll may take: past the relay's 50 s hold. */
         val POLL_TIMEOUT: Duration = 65.seconds

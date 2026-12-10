@@ -17,7 +17,7 @@ import com.edde746.plezy.presentation.navigation.TopLevelDestination.LIVE_TV
 import com.edde746.plezy.presentation.navigation.TopLevelDestination.SEARCH
 import com.edde746.plezy.presentation.navigation.TopLevelDestination.SETTINGS
 import com.edde746.plezy.presentation.settings.SettingsPageId
-import com.edde746.plezy.trackers.TrackerService
+import dev.edde746.trackers.TrackerService
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

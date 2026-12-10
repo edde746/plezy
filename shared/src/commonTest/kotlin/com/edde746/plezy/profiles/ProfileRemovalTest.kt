@@ -1,6 +1,6 @@
 package com.edde746.plezy.profiles
 
-import com.edde746.plezy.trackers.TrackerService
+import dev.edde746.trackers.TrackerService
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

@@ -9,8 +9,8 @@ import com.edde746.plezy.settings.TrackerLibraryFilterMode
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.trackers.SignInPrompt
 import com.edde746.plezy.trackers.TrackerAccounts
-import com.edde746.plezy.trackers.TrackerException
-import com.edde746.plezy.trackers.TrackerService
+import dev.edde746.trackers.TrackerException
+import dev.edde746.trackers.TrackerService
 import com.edde746.plezy.data.tracker.TrackerAccount
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -109,7 +109,7 @@ class TrackerServicesStore internal constructor(
         scope.launch {
             try {
                 accounts.disconnect(profileId, service)
-            } catch (e: TrackerException.SecretStore) {
+            } catch (e: TrackerException.Credentials) {
                 // The connection is gone; the cleanup of unused sessions deletes the session later.
                 Log.w(TAG, e) { "${service.id} session not deleted on disconnect" }
             }
@@ -348,6 +348,7 @@ class TrackerServicesStore internal constructor(
             TrackerService.ANILIST -> T.services.names.anilist
             TrackerService.SIMKL -> T.services.names.simkl
             TrackerService.MDBLIST -> T.services.names.mdblist
+            else -> service.id
         }
 
         /** [url] as shown: without its scheme and trailing slashes. */

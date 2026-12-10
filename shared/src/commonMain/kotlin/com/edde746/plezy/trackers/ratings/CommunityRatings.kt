@@ -1,7 +1,7 @@
 package com.edde746.plezy.trackers.ratings
 
 import com.edde746.plezy.model.MediaRatingSource
-import com.edde746.plezy.trackers.TrackerService
+import dev.edde746.trackers.TrackerService
 
 /** One tracker's community scores for a title. */
 internal class RatingsAnswer(val origin: TrackerService, val ratings: List<MediaRatingSource>)
@@ -23,13 +23,16 @@ private val displayOrder = listOf(
     "anilist",
 )
 
-/** The source key a tracker files its own score under; `null` for MDBList, which reports only other sites' scores. */
+/**
+ * The source key a tracker files its own score under; `null` for MDBList, which reports only other sites' scores, and
+ * a service this build doesn't know.
+ */
 internal fun communityRatingKey(service: TrackerService): String? = when (service) {
     TrackerService.TRAKT -> "trakt"
     TrackerService.SIMKL -> "simkl"
     TrackerService.MYANIMELIST -> "mal"
     TrackerService.ANILIST -> "anilist"
-    TrackerService.MDBLIST -> null
+    else -> null
 }
 
 /**

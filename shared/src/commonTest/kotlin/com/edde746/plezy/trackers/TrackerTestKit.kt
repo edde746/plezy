@@ -16,6 +16,35 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.secrets.SecretStore
+import dev.edde746.trackers.AnimeIds
+import dev.edde746.trackers.DeviceCodeGrant
+import dev.edde746.trackers.DevicePoll
+import dev.edde746.trackers.EpisodeHistory
+import dev.edde746.trackers.HistoryItem
+import dev.edde746.trackers.OAuthRelay
+import dev.edde746.trackers.Rating
+import dev.edde746.trackers.RatingTarget
+import dev.edde746.trackers.RealtimeScrobble
+import dev.edde746.trackers.RelayResult
+import dev.edde746.trackers.RelayStart
+import dev.edde746.trackers.ScrobblePolicy
+import dev.edde746.trackers.ScrobbleState
+import dev.edde746.trackers.SeriesProgress
+import dev.edde746.trackers.SignedInAccount
+import dev.edde746.trackers.TokenRefresher
+import dev.edde746.trackers.Tracker
+import dev.edde746.trackers.TrackerContext
+import dev.edde746.trackers.TrackerCredentials
+import dev.edde746.trackers.TrackerException
+import dev.edde746.trackers.TrackerMediaKind
+import dev.edde746.trackers.TrackerProvider
+import dev.edde746.trackers.TrackerService
+import dev.edde746.trackers.TrackerSession
+import dev.edde746.trackers.TrackerSignIn
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -24,10 +53,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.serialization.json.JsonObject
-import kotlin.time.Clock
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.Instant
+import dev.edde746.trackers.ExternalIds as TrackerIds
 
 /** One call a fake tracker received, at virtual time [atMillis]. */
 internal data class Call(val service: TrackerService, val op: String, val atMillis: Long, val context: TrackerContext? = null)
@@ -74,7 +100,7 @@ internal open class FakeTracker(
 
     override suspend fun markUnwatched(context: TrackerContext) = call("unwatched", name(context), context)
 
-    /** The title as the service names it: its kind and external ids, as [ExternalIds.rowIdentity] picks one. */
+    /** The title as the service names it: its kind and external ids, as [rowIdentity] picks one. */
     protected open fun ratingId(target: RatingTarget): String =
         "${target.kind.name.lowercase()} ${target.ids.rowIdentity() ?: throw TrackerException.Unsupported(service, "rating without ids")}"
 
@@ -237,10 +263,12 @@ internal object FakeRelaySignIn : TrackerSignIn.Relay {
 internal class FakeRelay : OAuthRelay {
     val result = CompletableDeferred<RelayResult?>()
 
-    override suspend fun start(service: TrackerService): RelayStart =
+    override suspend fun start(service: TrackerService, redirectUri: String?): RelayStart =
         RelayStart(session = "s1", url = "https://relay.example/auth/${service.id}?state=s1")
 
     override suspend fun poll(service: TrackerService, session: String): RelayResult? = result.await()
+
+    override suspend fun collect(service: TrackerService, session: String, proof: String): RelayResult = error("no browser return")
 }
 
 /**
@@ -347,6 +375,25 @@ internal fun name(context: TrackerContext): String {
     return if (context.isMovie) "${context.ids.imdb}" else "${context.ids.imdb}:${context.season}:${context.episode}"
 }
 
+/** One of the ids in the library's preference order (IMDb, TMDB, TVDB), as a fake service names a remote row. */
+internal fun TrackerIds.rowIdentity(): String? = when {
+    !imdb.isNullOrBlank() -> "imdb=$imdb"
+    tmdb != null -> "tmdb=$tmdb"
+    tvdb != null -> "tvdb=$tvdb"
+    else -> null
+}
+
+/** A context the coordinator would build for the media server's item [ratingKey]. */
+internal fun context(
+    kind: TrackerMediaKind,
+    ids: TrackerIds = TrackerIds(),
+    anime: AnimeIds? = null,
+    season: Int? = null,
+    episode: Int? = null,
+    animeProgress: Int? = null,
+    ratingKey: String = "",
+): TrackerContext = trackerContext(ratingKey, kind, ids, anime, season, episode, animeProgress)
+
 internal fun movieItem(imdb: String = "tt0111161") = MediaItem(id = imdb, backend = BackendKind.PLEX, kind = MediaKind.MOVIE)
 
 internal fun showItem(imdb: String) = MediaItem(id = imdb, backend = BackendKind.PLEX, kind = MediaKind.SHOW)
@@ -368,7 +415,7 @@ internal fun kitsuEpisode(entry: Int, episode: Int) = episodeItem("kitsu:$entry"
 
 /** A write of the movie [imdb] to queue for [service], or with [watched] `false` its removal. */
 internal fun movieWrite(service: TrackerService, imdb: String = "tt1", watched: Boolean = true) =
-    TrackerWriteRequest("${service.id}|movie|imdb=$imdb", TrackerContext(TrackerMediaKind.MOVIE, ExternalIds(imdb)), watched, null)
+    TrackerWriteRequest("${service.id}|movie|imdb=$imdb", TrackedItem(context(TrackerMediaKind.MOVIE, TrackerIds(imdb)), null), watched, null)
 
 /** Seconds as the observer's millisecond positions. */
 internal fun at(positionSeconds: Int, durationSeconds: Int = 1000) = TrackedPosition(positionSeconds * 1000L, durationSeconds * 1000L)

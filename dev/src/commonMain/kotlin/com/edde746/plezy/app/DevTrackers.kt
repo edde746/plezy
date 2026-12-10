@@ -1,8 +1,8 @@
 package com.edde746.plezy.app
 
 import com.edde746.plezy.log.Log
-import com.edde746.plezy.trackers.TrackerService
-import com.edde746.plezy.trackers.TrackerSession
+import dev.edde746.trackers.TrackerService
+import dev.edde746.trackers.TrackerSession
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlin.time.Clock

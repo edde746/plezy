@@ -13,16 +13,16 @@ import com.edde746.plezy.catalog.catalogItem
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.isCatalogItem
-import com.edde746.plezy.trackers.MAX_APP_ANSWER_BYTES
-import com.edde746.plezy.trackers.TrackerService
-import com.edde746.plezy.trackers.client.Answer
-import com.edde746.plezy.trackers.client.FakeCredentials
-import com.edde746.plezy.trackers.client.Recorded
-import com.edde746.plezy.trackers.client.ScriptedService
-import com.edde746.plezy.trackers.client.TrackerHttp
-import com.edde746.plezy.trackers.client.json
-import com.edde746.plezy.trackers.client.parse
-import com.edde746.plezy.trackers.trakt.TraktProvider
+import dev.edde746.trackers.TrackerService
+import com.edde746.plezy.trackers.Answer
+import com.edde746.plezy.trackers.FakeCredentials
+import com.edde746.plezy.trackers.Recorded
+import com.edde746.plezy.trackers.ScriptedService
+import dev.edde746.trackers.TrackerApp
+import dev.edde746.trackers.TrackerSetup
+import com.edde746.plezy.trackers.json
+import com.edde746.plezy.trackers.parse
+import dev.edde746.trackers.trakt.TraktProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockEngineConfig
@@ -66,7 +66,7 @@ class TraktCatalogSourceTest {
     private class Harness(scope: TestScope, defaultAnswer: Answer) {
         val handlers = ArrayDeque<(Recorded) -> Answer>()
         val service = ScriptedService(scope) { request -> handlers.removeFirstOrNull()?.invoke(request) ?: defaultAnswer }
-        val source = TraktCatalogSource(TraktProvider(service.http(TrackerService.TRAKT), "client-id", "") { 0L }.api(FakeCredentials(TrackerService.TRAKT)))
+        val source = TraktCatalogSource(TraktProvider(service.setup(), "client-id").client(FakeCredentials(TrackerService.TRAKT)))
         val requests get() = service.requests
     }
 
@@ -347,8 +347,7 @@ class TraktCatalogSourceTest {
                 },
             ),
         )
-        val http = TrackerHttp(client, TrackerService.TRAKT, maxBodyBytes = MAX_APP_ANSWER_BYTES)
-        val source = TraktCatalogSource(TraktProvider(http, "client-id", "") { 0L }.api(FakeCredentials(TrackerService.TRAKT)))
+        val source = TraktCatalogSource(TraktProvider(TrackerSetup(client, TrackerApp("plezy", "2.26.0")), "client-id").client(FakeCredentials(TrackerService.TRAKT)))
         val item = CatalogItem(source = CatalogSourceId.TRAKT, kind = MediaKind.SHOW, title = "Severance", ids = CatalogItemIds(trakt = 2))
 
         val detail = async { source.fetchDetail(item) }

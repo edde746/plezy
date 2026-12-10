@@ -5,13 +5,13 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
-import com.edde746.plezy.trackers.AnimeIds
-import com.edde746.plezy.trackers.RatingKind
-import com.edde746.plezy.trackers.RatingTarget
+import dev.edde746.trackers.AnimeIds
+import dev.edde746.trackers.RatingKind
+import dev.edde746.trackers.RatingTarget
 import com.edde746.plezy.trackers.ResolvedIds
 import com.edde746.plezy.trackers.TrackerIdResolver
 import com.edde746.plezy.trackers.TrackerIdResolverFactory
-import com.edde746.plezy.trackers.client.KeyedLoads
+import com.edde746.plezy.trackers.toTrackerIds
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -61,15 +61,15 @@ internal class MediaTrackerIdResolver(
         resolveEpisode(episode, includeAnimeProgress = true, includeCurrentEpisode = includeCurrentEpisode)
 
     override suspend fun resolveForRating(item: MediaItem): RatingTarget? = when (item.kind) {
-        MediaKind.MOVIE -> resolveForMovie(item)?.let { RatingTarget(RatingKind.MOVIE, it.ids, it.anime) }
-        MediaKind.SHOW -> showRating(item.id, season = null)?.let { RatingTarget(RatingKind.SHOW, it.ids, it.anime) }
+        MediaKind.MOVIE -> resolveForMovie(item)?.let { RatingTarget(RatingKind.MOVIE, it.ids.toTrackerIds(), it.anime) }
+        MediaKind.SHOW -> showRating(item.id, season = null)?.let { RatingTarget(RatingKind.SHOW, it.ids.toTrackerIds(), it.anime) }
         MediaKind.SEASON -> {
             val showId = item.parentId?.takeIf { it.isNotEmpty() }
             val season = item.index ?: item.parentIndex
             if (showId == null || season == null) {
                 null
             } else {
-                showRating(showId, season)?.let { RatingTarget(RatingKind.SEASON, it.ids, it.anime, season = season) }
+                showRating(showId, season)?.let { RatingTarget(RatingKind.SEASON, it.ids.toTrackerIds(), it.anime, season = season) }
             }
         }
         MediaKind.EPISODE -> {
@@ -79,7 +79,7 @@ internal class MediaTrackerIdResolver(
                 null
             } else {
                 resolveEpisode(item, includeAnimeProgress = false, includeCurrentEpisode = true)
-                    ?.let { RatingTarget(RatingKind.EPISODE, it.ids, it.anime, season = season, episode = number) }
+                    ?.let { RatingTarget(RatingKind.EPISODE, it.ids.toTrackerIds(), it.anime, season = season, episode = number) }
             }
         }
         else -> null

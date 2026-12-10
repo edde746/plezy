@@ -17,8 +17,8 @@ import com.edde746.plezy.settings.ProfileSettings
 import com.edde746.plezy.trackers.FakeProvider
 import com.edde746.plezy.trackers.TrackerBinding
 import com.edde746.plezy.trackers.TrackerFixture
-import com.edde746.plezy.trackers.TrackerService
-import com.edde746.plezy.trackers.client.FakeCredentials
+import dev.edde746.trackers.TrackerService
+import com.edde746.plezy.trackers.FakeCredentials
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

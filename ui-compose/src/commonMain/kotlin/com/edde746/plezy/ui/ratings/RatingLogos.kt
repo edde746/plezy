@@ -28,7 +28,7 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.presentation.ratings.GenericRatingIcon
 import com.edde746.plezy.presentation.ratings.InlineRatingBadge
 import com.edde746.plezy.presentation.ratings.RatingIcon
-import com.edde746.plezy.trackers.TrackerService
+import dev.edde746.trackers.TrackerService
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.icons.pathNodes
 
@@ -87,6 +87,7 @@ fun TrackerLogo(service: TrackerService, modifier: Modifier = Modifier, size: Dp
         TrackerService.MDBLIST -> RatingLogos.MdbList
         TrackerService.MYANIMELIST -> RatingLogos.MyAnimeList
         TrackerService.ANILIST -> RatingLogos.AniList
+        else -> return
     }
     TintedMark(mark, modifier.size(size), tint)
 }

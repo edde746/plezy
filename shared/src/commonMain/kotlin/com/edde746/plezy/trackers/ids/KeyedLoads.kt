@@ -1,4 +1,4 @@
-package com.edde746.plezy.trackers.client
+package com.edde746.plezy.trackers.ids
 
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred

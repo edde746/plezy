@@ -13,7 +13,7 @@ import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.settings.ProfileSettings
 import com.edde746.plezy.settings.ProfileSettingsRepository
 import com.edde746.plezy.trackers.TrackerBinding
-import com.edde746.plezy.trackers.TrackerService
+import dev.edde746.trackers.TrackerService
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
@@ -238,7 +238,7 @@ class CatalogSources internal constructor(
     }
 }
 
-/** The catalog source a tracker's account backs. */
+/** The catalog source a tracker's account backs; every service this build connects has one. */
 internal val TrackerService.catalogSourceId: CatalogSourceId
     get() = when (this) {
         TrackerService.TRAKT -> CatalogSourceId.TRAKT
@@ -246,4 +246,5 @@ internal val TrackerService.catalogSourceId: CatalogSourceId
         TrackerService.MDBLIST -> CatalogSourceId.MDBLIST
         TrackerService.MYANIMELIST -> CatalogSourceId.MAL
         TrackerService.ANILIST -> CatalogSourceId.ANILIST
+        else -> error("no catalog source for $id")
     }

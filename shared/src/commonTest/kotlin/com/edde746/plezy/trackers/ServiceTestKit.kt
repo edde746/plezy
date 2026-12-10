@@ -1,9 +1,10 @@
-package com.edde746.plezy.trackers.client
+package com.edde746.plezy.trackers
 
-import com.edde746.plezy.trackers.MAX_APP_ANSWER_BYTES
-import com.edde746.plezy.trackers.TrackerCredentials
-import com.edde746.plezy.trackers.TrackerException
-import com.edde746.plezy.trackers.TrackerService
+import dev.edde746.trackers.TrackerApp
+import dev.edde746.trackers.TrackerCredentials
+import dev.edde746.trackers.TrackerException
+import dev.edde746.trackers.TrackerService
+import dev.edde746.trackers.TrackerSetup
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockEngineConfig
@@ -73,9 +74,8 @@ internal class ScriptedService(private val scope: TestScope, private val answer:
         ),
     )
 
-    /** [service]'s transport on the test's virtual clock. */
-    fun http(service: TrackerService, userAgent: String? = null) =
-        TrackerHttp(client, service, scope.testScheduler.timeSource, MAX_APP_ANSWER_BYTES, userAgent)
+    /** What the library's providers share, over this service's client. */
+    fun setup(): TrackerSetup = TrackerSetup(client, TrackerApp("plezy", "2.26.0"))
 
     /** The requests to [path], in order. */
     fun to(path: String): List<Recorded> = requests.filter { it.path == path }

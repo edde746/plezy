@@ -2,7 +2,11 @@ package com.edde746.plezy.trackers.ratings
 
 import com.edde746.plezy.model.MediaRatingSource
 import com.edde746.plezy.trackers.TrackerIdResolverFactory
-import com.edde746.plezy.trackers.TrackerService
+import dev.edde746.trackers.ratings.RatingSource
+import dev.edde746.trackers.ratings.TitleRating
+import dev.edde746.trackers.ratings.TrackerRatingsSource
+import dev.edde746.trackers.ratings.RatingTitle as LibraryRatingTitle
+import dev.edde746.trackers.TrackerService
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -21,6 +25,23 @@ internal fun r(source: String, value: Double, votes: Int? = null) = MediaRatingS
 
 internal fun scores(ratings: List<MediaRatingSource>) = ratings.map { it.source to it.value }
 
+/** What a tracker was asked about: a film when [movie], else a show, by [ids]. */
+internal data class RatingTitle(val movie: Boolean, val ids: TitleIds)
+
+/** Plezy's source keys, as the library names the sources. */
+private val librarySources = mapOf(
+    "rottenTomatoesCritic" to RatingSource.ROTTEN_TOMATOES_CRITICS,
+    "rottenTomatoesAudience" to RatingSource.ROTTEN_TOMATOES_AUDIENCE,
+    "imdb" to RatingSource.IMDB,
+    "tmdb" to RatingSource.TMDB,
+    "metacritic" to RatingSource.METACRITIC,
+    "letterboxd" to RatingSource.LETTERBOXD,
+    "trakt" to RatingSource.TRAKT,
+    "simkl" to RatingSource.SIMKL,
+    "mal" to RatingSource.MYANIMELIST,
+    "anilist" to RatingSource.ANILIST,
+)
+
 /** A tracker's community scores as a test scripts them: [ratings], or [error]; [gate] holds the answer back. */
 internal class FakeRatingsSource(
     override val service: TrackerService,
@@ -32,11 +53,14 @@ internal class FakeRatingsSource(
     val asked = mutableListOf<RatingTitle>()
     val calls: Int get() = asked.size
 
-    override suspend fun ratings(title: RatingTitle): List<MediaRatingSource> {
-        asked += title
+    override suspend fun ratings(title: LibraryRatingTitle): List<TitleRating> {
+        asked += RatingTitle(title.movie, TitleIds.of(title.ids, title.anime).copy(trakt = title.trakt, slug = title.traktSlug))
         gate?.await()
         error?.let { throw it }
-        return ratings
+        return ratings.map { rating ->
+            val source = librarySources.getValue(rating.source)
+            TitleRating(source, rating.value * source.scale / 10, rating.votes?.toLong())
+        }
     }
 }
 
@@ -50,7 +74,7 @@ class CommunityRatingsTest {
     private val ids = TitleIds(imdb = "tt0111161")
 
     private fun TrackerRatings.movie(sources: List<TrackerRatingsSource>, ids: TitleIds = this@CommunityRatingsTest.ids): Flow<List<MediaRatingSource>> =
-        load(sources) { RatingTitle(movie = true, ids) }
+        load(sources, movie = true) { ids }
 
     @Test
     fun keepsOneScorePerSourceItsOwnServiceThenMdblistThenSimklThenTheRest() {
@@ -147,8 +171,8 @@ class CommunityRatingsTest {
         val scoring = FakeRatingsSource(TrackerService.TRAKT, listOf(r("trakt", 9.1)))
         val loader = trackerRatings(emptyList())
 
-        val emissions = loader.load(listOf(failing, outside, empty, scoring)) { source ->
-            if (source === outside) null else RatingTitle(movie = true, ids)
+        val emissions = loader.load(listOf(failing, outside, empty, scoring), movie = true) { source ->
+            if (source === outside) null else ids
         }.toList()
 
         assertEquals(listOf(listOf("trakt" to 9.1)), emissions.map(::scores))
@@ -196,7 +220,7 @@ class CommunityRatingsTest {
         val loader = trackerRatings(emptyList())
 
         loader.movie(listOf(trakt)).toList()
-        loader.load(listOf(trakt)) { RatingTitle(movie = false, ids) }.toList()
+        loader.load(listOf(trakt), movie = false) { ids }.toList()
         loader.movie(listOf(trakt), TitleIds(imdb = "tt0068646")).toList()
 
         assertEquals(3, trakt.calls)

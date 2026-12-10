@@ -10,7 +10,7 @@ import com.edde746.plezy.profiles.ProfileHarness
 import com.edde746.plezy.profiles.jellyfin
 import com.edde746.plezy.profiles.profileTest
 import com.edde746.plezy.strings.T
-import com.edde746.plezy.trackers.TrackerService
+import dev.edde746.trackers.TrackerService
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
