@@ -4,6 +4,7 @@ import '../focus/focus_theme.dart';
 import '../focus/focusable_wrapper.dart';
 import '../media/media_item.dart';
 import '../services/settings_service.dart';
+import '../utils/media_navigation_helper.dart';
 import '../utils/platform_detector.dart';
 import 'media_card.dart';
 
@@ -131,6 +132,8 @@ class _FocusableMediaCardState extends State<FocusableMediaCard> {
       // focus change unless an accessibility service needs focused state.
       includeFocusSemantics: !PlatformDetector.isTV() || MediaQuery.accessibleNavigationOf(context),
       onSelect: () => _mediaCardKey.currentState?.handleTap(),
+      onKeyEvent: (_, event) =>
+          handleFocusedItemPlayKey(context, event, () => _mediaCardKey.currentState?.handlePlay()),
       onLongPress: () => _mediaCardKey.currentState?.showContextMenu(),
       onNavigateUp: widget.onNavigateUp,
       onNavigateDown: widget.onNavigateDown,

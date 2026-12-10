@@ -321,6 +321,12 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
     _handleTap(context, _effectiveItemForAction(context));
   }
 
+  /// Public method to trigger the hardware Play key action: like [handleTap],
+  /// but playable items start playing instead of opening their details.
+  void handlePlay() {
+    _handleTap(context, _effectiveItemForAction(context), forcePlay: true);
+  }
+
   CatalogItem? _cachedCatalogItem;
   Color? _catalogAccent;
   String? _cachedSemanticLabel;
@@ -412,7 +418,7 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
     return item is MediaItem ? context.readFreshWatchState(item) : item;
   }
 
-  void _handleTap(BuildContext context, Object item) async {
+  void _handleTap(BuildContext context, Object item, {bool forcePlay = false}) async {
     // Ignore taps while context menu is open to avoid double-activating
     if (contextMenuKey.currentState?.isContextMenuOpen == true) {
       return;
@@ -428,6 +434,7 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
       onRefresh: widget.onRefresh,
       isOffline: widget.isOffline,
       playDirectly: widget.usesContinueWatchingAction,
+      forcePlay: forcePlay,
     );
 
     if (!context.mounted) return;
