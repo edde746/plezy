@@ -1,12 +1,8 @@
 package com.edde746.plezy.playback.mpv
 
 import com.edde746.plezy.data.settings.DeviceSettings
-import dev.edde746.mpv.engine.MpvUserConfig
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import dev.edde746.mpv.engine.MpvState
+import dev.edde746.mpv.engine.MpvUserConfig
 
 /**
  * What a video engine's mpv takes from this device's settings as it starts, one table for every engine. The engine
@@ -20,14 +16,6 @@ object MpvStartup {
      * left out, with a warning: they are the player's HDR settings, not mpv options.
      */
     fun userConfig(settings: DeviceSettings): MpvUserConfig = MpvUserConfig.of(settings.mpvConfigText, APP_SETTINGS, MpvLog.engine)
-
-    /**
-     * The user's mpv.conf as text, for an engine that takes the text (the desktop's): [userConfig]'s, whose skipped
-     * lines are blank (each logged once, here). Workaround until the desktop engine takes an [MpvUserConfig]: it reads
-     * the library's `include=memory://` option.
-     */
-    fun userConfigText(settings: DeviceSettings): String =
-        userConfig(settings).options.toMap()["include"]?.removePrefix("memory://").orEmpty()
 
     /** The names of the user's mpv.conf that are the player's own settings, each with why its line is skipped. */
     val APP_SETTINGS: Map<String, String> = listOf("hdr-enabled", "hdr-tone-mapping").associateWith {
@@ -58,7 +46,7 @@ object MpvStartup {
      * plays).
      */
     fun preferredAudioDevice(settings: DeviceSettings, deviceList: String?): String? =
-        storedAudioDevice(settings)?.takeIf { it in audioDeviceNames(deviceList) }
+        storedAudioDevice(settings)?.takeIf { stored -> MpvState.audioDevices(deviceList).any { it.name == stored } }
 
     /** The stored audio output ([DeviceSettings.audioOutputDevice]); null for `auto`, the system's choice. */
     fun storedAudioDevice(settings: DeviceSettings): String? = settings.audioOutputDevice.takeIf { it.isNotEmpty() && it != AUTO }
@@ -68,15 +56,6 @@ object MpvStartup {
 
     /** The volume the player opens at: the last one the viewer chose, within [volumeMax]. */
     fun volume(settings: DeviceSettings): Double = settings.volume.coerceIn(0.0, volumeMax(settings))
-
-    /**
-     * The `name`s of mpv's `audio-device-list` JSON; none for no list or text that isn't one. Workaround until
-     * mpv-engine-core makes its audio device list parser public.
-     */
-    private fun audioDeviceNames(deviceList: String?): Set<String> {
-        val devices = deviceList?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() } as? JsonArray ?: return emptySet()
-        return devices.mapNotNullTo(mutableSetOf()) { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.takeIf { name -> name.isString }?.content }
-    }
 
     private const val AUTO = "auto"
 }

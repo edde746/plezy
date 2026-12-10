@@ -20,7 +20,7 @@ import com.edde746.plezy.model.PlaybackExtras
 import com.edde746.plezy.model.TrickplayInfo
 import com.edde746.plezy.model.bitrateKbpsFromBps
 import com.edde746.plezy.net.UriComponent
-import com.edde746.plezy.playback.ChapterMarkerClassifier
+import dev.edde746.mpv.engine.ChapterMarkerClassifier
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
