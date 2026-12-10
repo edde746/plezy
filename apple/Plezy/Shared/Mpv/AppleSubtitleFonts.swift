@@ -27,7 +27,7 @@ final class AppleSubtitleFonts: SubtitleFonts {
     nonisolated func __systemFamilies() async throws -> [String] {
         let families = CTFontManagerCopyAvailableFontFamilyNames() as? [String] ?? []
         return families
-            .filter { !$0.hasPrefix(".") && $0 != SubtitleFontsKt.BUNDLED_SUBTITLE_FONT && Self.drawable($0) }
+            .filter { !$0.hasPrefix(".") && $0 != BundledSubtitleFontKt.BUNDLED_SUBTITLE_FONT && Self.drawable($0) }
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 

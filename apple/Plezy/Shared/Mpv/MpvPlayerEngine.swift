@@ -1,5 +1,6 @@
+import AVFoundation
 import Foundation
-import Libmpv
+import MpvEngine
 import os
 import PlezyKit
 
@@ -18,14 +19,14 @@ struct EngineLog: Sendable {
 
     /// One of mpv's own lines, as "[MPV:<prefix>] <text>" at mpv's level: fatal and error an error, warn a warning, info
     /// and v info, debug and trace debug.
-    func mpv(prefix: String, level: mpv_log_level, text: String) {
-        let shared: Log.Level = switch level {
-        case MPV_LOG_LEVEL_FATAL, MPV_LOG_LEVEL_ERROR: .error
-        case MPV_LOG_LEVEL_WARN: .warn
-        case MPV_LOG_LEVEL_INFO, MPV_LOG_LEVEL_V: .info
+    func mpv(_ message: MpvLogMessage) {
+        let shared: Log.Level = switch message.level {
+        case .fatal, .error: .error
+        case .warn: .warn
+        case .info, .verbose: .info
         default: .debug
         }
-        write(shared, "[MPV:\(prefix)] \(text)")
+        write(shared, "[MPV:\(message.prefix)] \(message.text)")
     }
 
     private func write(_ level: Log.Level, _ text: String) {
@@ -33,28 +34,27 @@ struct EngineLog: Sendable {
     }
 }
 
-/// The shared `PlayerEngine` on libmpv from MPVKit.
+/// The shared `PlayerEngine` on libmpv from MPVKit, through mpv-build's `MpvCore`.
 ///
-/// It handles the context lifecycle, wakeup callback, option set, async requests, and the per-platform `vo` and HDR.
-/// The surface mpv renders into is a [VideoSurface]: an `AVSampleBufferDisplayLayer` (`vo=avfoundation`) on every
-/// platform.
+/// The core runs the handle (its start, async requests, event loop and end); this engine sets mpv up from the settings,
+/// turns its events into the shared state (`MpvLifecycle`) and runs the per-platform `vo` and HDR. The surface mpv
+/// renders into is a [VideoSurface]: an `AVSampleBufferDisplayLayer` (`vo=avfoundation`) on every platform.
 ///
-/// Threading: every libmpv call runs on `queue`, a private serial queue, and never on the main thread.
+/// Threading: every core call runs on `queue`, the core's serial queue, and never on the main thread.
 /// vo_avfoundation `dispatch_sync`s layer work to the main thread, so a main thread blocked inside libmpv
-/// deadlocks the player. The public methods only enqueue, nothing ever waits for `queue`, commands and property
-/// writes use libmpv's async API, and every value the engine reports comes from observed properties or, for the
-/// playback info, `mpv_get_property_async` (never `mpv_get_property`), so `queue` does not park behind the VO either.
-/// `onState` fires on `queue`.
-/// Each engine owns its queue, handle and wakeup target, so one engine's teardown cannot touch another's.
-/// `release()` is the only teardown: it runs `mpv_terminate_destroy` on `queue` while the surface is still alive, which
-/// a `deinit` on an arbitrary thread could not guarantee.
+/// deadlocks the player. The public methods only enqueue, nothing ever waits for `queue`, and every value the engine
+/// reports comes from observed properties or, for the playback info, async reads, so `queue` does not park behind the
+/// VO either. `onState` fires on `queue`.
+/// Each engine owns its core, so one engine's teardown cannot touch another's.
+/// `release()` is the only teardown: it ends the core on `queue` while the surface is still alive, which a `deinit` on
+/// an arbitrary thread could not guarantee.
 ///
 /// macOS teardown: vo_avfoundation's `dispatch_sync`s to the main thread go through, as the main thread never waits
 /// for `queue`. The video's layers, hidden at the end of the playback, stay in the window until the handle is gone and
 /// their hidden frame is on screen (`VideoSurface.removeEndedLayers`, `layerRetireDelay`).
 ///
 /// HDR and display modes: each load starts paused behind a [StartGate]. Once the first frame is up and mpv has
-/// reported the video's format, the engine hands a [DisplayFormat] to the surface, which sets the screen up as the
+/// reported the video's format, the engine hands an [MpvDisplayFormat] to the surface, which sets the screen up as the
 /// shared output policy's plan says (EDR on iOS and the Mac, `AVDisplayManager` criteria on
 /// tvOS), and plays when the surface reports the display ready, so a tvOS HDMI mode switch does not eat the start of
 /// the file. Later format changes in the same file go to the surface without pausing. Between files the display keeps
@@ -63,34 +63,25 @@ struct EngineLog: Sendable {
 ///
 /// Not an NSObject subclass: NSObject's (ARC-unavailable) `-release` would make the protocol's `release()` ambiguous.
 final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
-    private let queue = DispatchQueue(label: "com.edde746.plezy.mpv", qos: .userInitiated)
+    private let core = MpvCore(label: "com.edde746.plezy.mpv", qos: .userInitiated)
+    private var queue: DispatchQueue { core.queue }
 
     /// Keeps the layer mpv holds as `wid` alive until the handle is gone (the engine outlives `release()`'s
     /// teardown block). Let go of on the main thread (`deinit`).
     private let surface: VideoSurface
 
     // Confined to `queue`.
-    private var mpv: OpaquePointer?
-    private var wakeupTarget: Unmanaged<WakeupTarget>?
     private var listener: (any PlayerEngineListener)?
     /// Each file's lifecycle and the state mpv's properties make (the shared `MpvLifecycle`); it holds while the start
     /// gate is shut.
-    private let lifecycle = MpvLifecycle()
+    private let lifecycle = MpvLifecycle(log: MpvLog.shared.engine)
     /// The load in flight's start gate, until it opens.
     private var gate: StartGate?
     /// What each facet of the state read when it was last logged (`logChanges`), and what it was built from.
     private var logged: [String: String] = [:]
     private var loggedFrom: LogSource?
     private var released = false
-    private var nextRequestId: UInt64 = 1
-    /// What each request in flight is, for its failure's log line; a load's value or `loadfile` also names its load,
-    /// whose error mpv's refusal is (`complete`).
-    private var pendingRequests: [UInt64: (description: String, load: Int64?)] = [:]
-    /// The load whose file opens once mpv took its last value (`load`, `complete`): that value's request, the load and
-    /// its URL.
-    private var opening: (request: UInt64, load: Int64, url: String)?
-    /// The first mpv call that failed while the handle started (`create`, `check`): the handle is gone, and every
-    /// load fails with this error.
+    /// Why the core failed to start (`create`): no handle runs, and every load fails with this error.
     private var startupFailure: String?
     /// Loads and START_FILE events so far: a stats reading that spans one is of the replaced file.
     private var fileStarts: UInt64 = 0
@@ -100,8 +91,10 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     private var statsRun: UInt64 = 0
     /// The stats reading under way, until every answer is in.
     private var statsReading: StatsReading?
+    /// Stats readings so far: an answer to an earlier one is dropped.
+    private var statsReadings: UInt64 = 0
     /// The format last handed to the surface. Kept across files, so a file in the same format changes nothing.
-    private var presentedFormat: DisplayFormat?
+    private var presentedFormat: MpvDisplayFormat?
     /// mpv's `frame-drop-count` as last reported: frames the VO dropped, logged when a file ends and the handle goes.
     private var droppedFrames: Int64 = 0
     /// The latest subtitle style, the controls' lift, the shown subtitle's codec (`current-tracks/sub/codec`) and the
@@ -145,29 +138,30 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     /// refusal), so none is rolled back here.
     private lazy var audio = AudioStateReconciler(
         normalizationFilter: AudioOptionsKt.LOUDNESS_NORMALIZATION_FILTER,
-        codecs: { Self.passthroughCodecs.joined(separator: ",") },
+        codecs: { MpvAppleOutput.passthroughCodecs.joined(separator: ",") },
         warn: { [log] message, _ in log.error("mpv \(message)") },
         writer: AudioPropertyWriter { [unowned self] name, value in
-            _ = setProperty(name, value)
+            setProperty(name, value)
             if name == "audio-spdif" { log.notice("audio-spdif = \(value.isEmpty ? "(none)" : value)") }
         }
     )
-    /// Ambient lighting (`setAmbientLighting`, on `queue`). mpv answers its writes later (`completeIfRejected` logs a
-    /// refusal), so each one sent counts as taken here.
+    /// Ambient lighting (`setAmbientLighting`, on `queue`). mpv answers its writes later (`answer` logs a refusal), so
+    /// each one sent counts as taken here.
     private lazy var ambientLighting = MpvAmbientLighting(
         set: { [unowned self] name, value in
             setProperty(name, value)
-            return KotlinBoolean(value: mpv != nil)
+            return KotlinBoolean(value: core.isRunning)
         },
         command: { [unowned self] args in
             command(args)
-            return KotlinBoolean(value: mpv != nil)
-        }
+            return KotlinBoolean(value: core.isRunning)
+        },
+        log: MpvLog.shared.engine
     )
     /// The app's shaders in `glsl-shaders`, after the ones mpv.conf lists (`setShaders`, on `queue`).
     private lazy var shaderList = MpvShaderList(command: { [unowned self] args in
         command(args)
-        return KotlinBoolean(value: mpv != nil)
+        return KotlinBoolean(value: core.isRunning)
     })
     /// mpv's `current-ao` as last reported (`setSpeed`).
     private var audioOutputDriver = ""
@@ -198,13 +192,13 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         #elseif DEBUG
         debug = EngineDebug()
         #endif
-        let wid = Int64(Int(bitPattern: Unmanaged.passUnretained(surface.renderLayer).toOpaque()))
+        let layer = UncheckedBox(surface.renderLayer)
         let environment = AppleDisplayCriteria.companion.conversionEnvironment(
             conversion: settings.dvConversionMode,
             log: settings.debugLogging
         )
         let startup = Startup(settings: settings)
-        userConfig = MpvUserConfig.companion.of(text: settings.mpvConfigText, linuxPlane: false)
+        userConfig = MpvStartup.shared.userConfig(settings: settings)
         volumeMax = userConfig.get(name: "volume-max").flatMap { Double($0) } ?? startup.volumeMax
         #if !os(macOS)
         surface.onOutputRangeChange = { [weak self] in
@@ -219,7 +213,7 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
             queue.async { self.setProperty("avfoundation-pip-composite-osd", composite ? "yes" : "no") }
         }
         #endif
-        queue.async { [self] in create(wid: wid, environment: environment, startup: startup) }
+        queue.async { [self] in create(layer: layer.value, environment: environment, startup: startup) }
         #if !os(macOS)
         queue.async { [self] in readAudioRendering() }
         #endif
@@ -281,7 +275,12 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
             // default (`MpvLoad.refusalFailsLoad`), whose refusal is only logged.
             for (name, value) in decodingOptions { setAppProperty(name, value, load: id) }
             for (name, value) in fileProperties { setAppProperty(name, value, load: MpvLoad.shared.refusalFailsLoad(name: name) ? id : nil) }
-            opening = (setProperty("http-header-fields", headerFields, secret: true, load: id), id, url)
+            core.setProperty("http-header-fields", headerFields) { [self] error in
+                if let error { return answer(error, load: id) }
+                // The load's last value is in, and mpv refused none before it: the load hasn't failed.
+                guard id == lifecycle.state.loadId, lifecycle.state.error == nil else { return }
+                open(load: id, url: url)
+            }
             publish()
         }
         return id
@@ -314,13 +313,15 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     func setHdrOutput(enabled: Bool, onResult: @escaping (KotlinBoolean) -> Void) {
         queue.async { [self] in
             let hint = enabled ? "auto" : "no"
-            guard let mpv, hint != colorspaceHint else { return onResult(true) }
+            guard core.isRunning, hint != colorspaceHint else { return onResult(true) }
             // A line of the user's mpv.conf keeps its value.
             guard userConfig.appWrites(name: "target-colorspace-hint") else { return onResult(true) }
-            let applied = mpv_set_property_string(mpv, "target-colorspace-hint", hint) >= 0
-            if applied { colorspaceHint = hint }
-            log.notice("target-colorspace-hint = \(hint), applied \(applied)")
-            onResult(KotlinBoolean(value: applied))
+            core.setProperty("target-colorspace-hint", hint) { [self] error in
+                let applied = error == nil
+                if applied { colorspaceHint = hint }
+                log.notice("target-colorspace-hint = \(hint), applied \(applied)")
+                onResult(KotlinBoolean(value: applied))
+            }
         }
     }
 
@@ -427,7 +428,7 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         queue.async { [self] in
             let style = box.value
             subtitleStyle = style
-            for (name, value) in style.properties() { setAppProperty(name, value) }
+            for (name, value) in style.properties(engineFont: BundledSubtitleFontKt.BUNDLED_SUBTITLE_FONT) { setAppProperty(name, value) }
             updateSubtitleFrame(reposition: true)
         }
     }
@@ -576,14 +577,12 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     /// with the subtitles beside it, and written as mpv would, to the same folder.
     func screenshot(onResult: @escaping (KotlinBoolean) -> Void) {
         queue.async { [self] in
-            guard let mpv else { return onResult(false) }
+            guard core.isRunning else { return onResult(false) }
             #if !os(tvOS)
             if let hwdec = lifecycle.state.hwdec, hwdec != "no" {
                 let answer = UncheckedBox(onResult)
                 return DispatchQueue.main.async { [surface] in
-                    let image = MainActor.assumeIsolated {
-                        UncheckedBox(FrameCapture.image(displayLayer: surface.renderLayer))
-                    }
+                    let image = MainActor.assumeIsolated { UncheckedBox(Self.capture(surface.renderLayer)) }
                     DispatchQueue.global(qos: .userInitiated).async {
                         guard let frame = image.value else {
                             log.error("screenshot: no frame on the display layer")
@@ -596,14 +595,19 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
                 }
             }
             #endif
-            let args = ["screenshot", "subtitles"]
-            let cStrings = args.map { strdup($0) }
-            defer { cStrings.forEach { free($0) } }
-            var argv: [UnsafePointer<CChar>?] = cStrings.map { UnsafePointer($0) }
-            argv.append(nil)
-            onResult(KotlinBoolean(value: mpv_command(mpv, &argv) >= 0))
+            core.command(["screenshot", "subtitles"]) { onResult(KotlinBoolean(value: $0 == nil)) }
         }
     }
+
+    #if !os(tvOS)
+    /// The frame on the display layer with its subtitles (`MpvDisplayLayer.capture`); nil without one, or before macOS
+    /// 14.4 and iOS 17.4, which can't read it.
+    @MainActor
+    private static func capture(_ layer: CALayer) -> CGImage? {
+        guard #available(iOS 17.4, macOS 14.4, *), let displayLayer = layer as? AVSampleBufferDisplayLayer else { return nil }
+        return MpvDisplayLayer.capture(displayLayer)
+    }
+    #endif
 
     #if !os(tvOS)
     /// Where screenshots go: the user's Pictures on the Mac, as on the desktops; on iPhone and iPad the app's Documents,
@@ -614,7 +618,7 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         if let path = UserDefaults.standard.string(forKey: "screenshotDirectory") { return path }
         #endif
         #if os(macOS)
-        return MpvOptionsKt.DESKTOP_SCREENSHOT_DIRECTORY
+        return MpvOptionsKt.MPV_DESKTOP_SCREENSHOT_DIRECTORY
         #else
         return NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true).first ?? NSHomeDirectory() + "/Documents"
         #endif
@@ -642,8 +646,8 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
 
 
     /// The conversion FFmpeg reads as it opens the next Dolby Vision decoder (`PLEZY_DV_CONVERSION_MODE`).
-    func setDolbyVisionConversion(mode: DolbyVisionConversion) {
-        queue.async { setenv("PLEZY_DV_CONVERSION_MODE", mode.wire, 1) }
+    func setDolbyVisionConversion(mode: DolbyVisionConversion_) {
+        queue.async { setenv("PLEZY_DV_CONVERSION_MODE", mode.mpv, 1) }
     }
 
     func addSubtitle(url: String, title: String?, lang: String?) {
@@ -719,13 +723,8 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
 
     /// Ends the handle (on `queue`).
     private func destroy() {
-        guard let mpv else { return }
-        self.mpv = nil
-        // After this returns no wakeup callback is running or can start (libmpv takes the same lock).
-        mpv_set_wakeup_callback(mpv, nil, nil)
-        mpv_terminate_destroy(mpv)
-        wakeupTarget?.release()
-        wakeupTarget = nil
+        guard core.isRunning else { return }
+        core.destroy()
         #if DEBUG && os(macOS)
         debug.handleDestroyed()
         #endif
@@ -734,225 +733,143 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
 
     // MARK: Setup
 
-    /// Starts the handle. Every option and observation is required: the first mpv call that fails (`check`) ends the
-    /// handle, as a failed `mpv_initialize` does, and is the engine's error, which the player shows instead of playing
-    /// on a half-configured mpv. That includes HDR output (`startup.hdr`): `target-colorspace-hint` `auto`, or `no`
-    /// with the Hdr setting off. `environment` goes to the process first: mpv-build's FFmpeg reads its Dolby Vision
-    /// conversion there as it opens a decoder. The settings' startup values (`MpvStartup`) go in the shared order: the
-    /// log levels (and on the Mac the screenshots' folder) with the options, the stored audio output once mpv runs, and
-    /// last the volume's top and the opening volume.
-    private func create(wid: Int64, environment: [String: String], startup: Startup) {
+    /// Starts the core. Every option and observation is required: the first that fails ends the handle, as a failed
+    /// `mpv_initialize` does, and is the engine's error, which the player shows instead of playing on a half-configured
+    /// mpv. That includes HDR output (`startup.hdr`): `target-colorspace-hint` `auto`, or `no` with the Hdr setting off.
+    /// `environment` goes to the process first: mpv-build's FFmpeg reads its Dolby Vision conversion there as it opens
+    /// a decoder. The settings' startup values (`MpvStartup`) go in the shared order: the log levels (and on the Mac the
+    /// screenshots' folder) with the options, the stored audio output once mpv runs, and last the volume's top and the
+    /// opening volume.
+    private func create(layer: CALayer, environment: [String: String], startup: Startup) {
         for (name, value) in environment { setenv(name, value, 1) }
-        // libmpv requires the C numeric locale (client.h). Apple processes start in "C", but nothing guarantees
-        // that nobody called setlocale(LC_ALL, "") since.
+        // libmpv requires the C numeric locale (client.h), which the core leaves as it is. Apple processes start in
+        // "C", but nothing guarantees that nobody called setlocale(LC_ALL, "") since.
         setlocale(LC_NUMERIC, "C")
-        guard let handle = mpv_create() else {
-            startupFailure = "mpv_create failed"
-            return fail("mpv_create failed")
-        }
-        check(mpv_request_log_messages(handle, startup.logLevel), "request_log_messages")
-        var wid = wid
-        check(mpv_set_option(handle, "wid", MPV_FORMAT_INT64, &wid), "wid")
-        for (name, value) in MpvOptionsKt.COMMON_MPV_OPTIONS {
-            let status = mpv_set_option_string(handle, name, value)
-            #if !os(macOS)
-            // iOS's and tvOS's libmpv has no Lua: no scripts, and none of the options that turn them off.
-            if status == MPV_ERROR_OPTION_NOT_FOUND.rawValue { continue }
+        // `tls-verify` is the configuration's: Mozilla's roots and those of the servers the app reached
+        // (`trustedRootsFile`). iOS's and tvOS's libmpv has no Lua: no scripts, and none of the options that turn them
+        // off.
+        var options = MpvOptionsKt.COMMON_MPV_OPTIONS.compactMap { name, value -> MpvOption? in
+            guard name != "tls-verify" else { return nil }
+            #if os(macOS)
+            return MpvOption(name, value)
+            #else
+            return MpvOption(name, value, ifAvailable: true)
             #endif
-            check(status, name)
         }
-        // Mozilla's roots and those of the servers the app reached, for COMMON_MPV_OPTIONS' tls-verify (`trustedRootsFile`).
-        check(mpv_set_option_string(handle, "tls-ca-file", TrustedRootsKt.trustedRootsFile()), "tls-ca-file")
-        for (name, value) in Self.options + startup.options {
-            check(mpv_set_option_string(handle, name, value), name)
-        }
+        options += Self.options + startup.options.map { MpvOption($0.0, $0.1) }
         colorspaceHint = startup.hdr ? "auto" : "no"
-        check(mpv_set_option_string(handle, "target-colorspace-hint", colorspaceHint), "target-colorspace-hint")
+        options.append(MpvOption("target-colorspace-hint", colorspaceHint))
         // The app's own fonts and the imported ones (`AppleSubtitleFonts`); the subtitle style sets `sub-font`. The
         // app's own back every font for the characters it lacks (`sub-fallback-font`), ahead of CoreText's fallback: for
         // CJK ideographs that is PingFang, whose outlines (Apple's `hvgl` table, on iOS, tvOS and macOS 26) FreeType
         // can't read, and libass drew boxes. libass maps every file in the folder (16.7 MB for the app's own).
         if let directory = AppleSubtitleFonts.mpvDirectory() {
-            check(mpv_set_option_string(handle, "sub-fonts-dir", directory), "sub-fonts-dir")
-            check(mpv_set_option_string(handle, "sub-font", SubtitleFontsKt.BUNDLED_SUBTITLE_FONT), "sub-font")
-            check(mpv_set_option_string(handle, "sub-fallback-font", SubtitleFontsKt.BUNDLED_SUBTITLE_FONT), "sub-fallback-font")
+            options += [
+                MpvOption("sub-fonts-dir", directory),
+                MpvOption("sub-font", BundledSubtitleFontKt.BUNDLED_SUBTITLE_FONT),
+                MpvOption("sub-fallback-font", BundledSubtitleFontKt.BUNDLED_SUBTITLE_FONT),
+            ]
         }
         #if DEBUG
-        for (name, value) in EngineDebug.startupOptions { check(mpv_set_option_string(handle, name, value), name) }
+        options += EngineDebug.startupOptions.map { MpvOption($0.name, $0.value) }
         #endif
-        if startupFailure == nil { check(mpv_initialize(handle), "mpv_initialize") }
-        if startupFailure == nil {
-            for (name, format) in Self.observedProperties {
-                check(mpv_observe_property(handle, 0, name, format), "observe \(name)")
-            }
+        let configuration = MpvConfiguration(
+            tls: .verify(caFile: TrustedRootsKt.trustedRootsFile()),
+            logLevel: startup.logLevel,
+            options: options,
+            observedProperties: Self.observedProperties
+        )
+        do {
+            try core.start(configuration, layer: layer) { [weak self] event in self?.handle(event) }
+        } catch {
+            let message = (error as? MpvError)?.description ?? String(describing: error)
+            startupFailure = message
+            return fail(message)
         }
-        if let startupFailure {
-            mpv_terminate_destroy(handle)
-            return fail(startupFailure)
-        }
-        // libmpv keeps this pointer without retaining it; the target is released after mpv_terminate_destroy.
-        let target = Unmanaged.passRetained(WakeupTarget(engine: self))
-        mpv_set_wakeup_callback(handle, { context in
-            guard let context else { return }
-            Unmanaged<WakeupTarget>.fromOpaque(context).takeUnretainedValue().engine?.scheduleDrain()
-        }, target.toOpaque())
-        mpv = handle
-        wakeupTarget = target
         #if DEBUG && os(macOS)
         debug.handleCreated()
         #endif
         #if os(macOS)
-        // The stored audio output where the Mac has it now. Read at once: no file is open, so no video output exists
-        // that a synchronous read could wait behind (vo_avfoundation's main-thread work).
-        if let list = mpv_get_property_string(handle, "audio-device-list") {
-            let devices = String(cString: list)
-            mpv_free(list)
-            if let device = MpvStartup.shared.preferredAudioDevice(settings: startup.settings.value, deviceList: devices) {
-                setProperty("audio-device", device)
-            }
+        // The stored audio output where the Mac has it now; a line of the user's mpv.conf wins over it.
+        core.getProperty("audio-device-list", format: .string) { [self] result in
+            guard case let .success(value) = result, let devices = value.string,
+                  let device = MpvStartup.shared.preferredAudioDevice(settings: startup.settings.value, deviceList: devices)
+            else { return }
+            setAppProperty("audio-device", device)
         }
         #endif
-        // The user's mpv.conf after the engine's own values, read by mpv's own config parser; every later app write
-        // yields to it (`setAppProperty`). iOS' and tvOS' libmpv has no Lua, so no conditional profiles: mpv refuses
-        // `load-auto-profiles` there, and a profile with a `profile-cond` never applies.
+        // The user's mpv.conf after the engine's own values; every later app write yields to it (`setAppProperty`).
+        // iOS' and tvOS' libmpv has no Lua, so no conditional profiles: mpv refuses `load-auto-profiles` there, and a
+        // profile with a `profile-cond` never applies.
         if !userConfig.options.isEmpty {
-            log.notice("mpv.conf: \(userConfig.keys.count) options in its default section, read by mpv")
+            log.notice("mpv.conf: \(userConfig.keys.count) options in its default section")
         }
         for option in userConfig.options {
             guard let name = option.first as? String, let value = option.second as? String else { continue }
-            let status = mpv_set_option_string(handle, name, value)
-            if status < 0 { log.error("mpv.conf \(name): \(String(cString: mpv_error_string(status)))") }
+            core.setProperty(name, value) { error in
+                if let error { log.error("mpv.conf \(name): \(error.description)") }
+            }
         }
         // The volume's top and the opening volume come last, after every other startup value (`MpvStartup`'s order).
         setAppProperty("volume-max", String(volumeMax))
         setProperty("volume", min(startup.volume, volumeMax))
     }
 
-    /// Platform output options, after the ones every engine sets (`COMMON_MPV_OPTIONS`); they stay
-    /// inside the engine by contract. `hwdec` comes with each file (the shared `PlaybackOptions`).
-    private static let options: [(String, String)] = {
-        var options = [
-            ("vo", "avfoundation"),
-            // Subtitles go to the VO's own layer next to the display layer instead of a Core Image composite of every
-            // frame, which would also round-trip HDR frames through linear P3.
-            ("avfoundation-composite-osd", "no"),
-        ]
-        #if os(tvOS) || os(macOS)
-        // Samples carry mpv's scheduled display time against a free-running timebase, so audio clock
-        // drift never accumulates in the VO, and no seek or stop moves the display layer's clock. On media time it
-        // jumps back with every backward seek and to 0 when a file stops; on macOS 27 frames already taken for display
-        // then sit ahead of it, and the window server stops updating the screen until the clock reaches them, or its
-        // watchdog panics the Mac first. iOS stays on media time, which AVPictureInPictureController reads; tvOS has no
-        // picture in picture, and the Mac's borrows the layers and never reads the clock (AppKit/PictureInPicture).
-        options.append(("avfoundation-presentation", "host"))
-        #endif
+    /// Platform output options (`MpvAppleOutput`) and the app's, after the ones every engine sets
+    /// (`COMMON_MPV_OPTIONS`); they stay inside the engine by contract. `hwdec` comes with each file (the shared
+    /// `PlaybackOptions`).
+    private static let options: [MpvOption] = {
+        var options = MpvAppleOutput.options
         #if os(iOS)
         // On an upright phone the surface is the whole screen and the video a band across it: subtitles sized by the
         // video, not the screen, keep its proportions. `sub-scale-with-window=no` sizes them by the video as tvOS,
         // macOS and the other platforms size them on a screen of the video's shape (`sub-scale-by-window=no` would fix
         // them at the style's size in pixels, under half of that on an iPad). Where they sit, in the bands around the
         // picture or within it, is `sub-use-margins` (`updateSubtitleFrame`).
-        options.append(("sub-scale-with-window", "no"))
+        options.append(MpvOption("sub-scale-with-window", "no"))
         #endif
-        if !audioOutput.isEmpty { options.append(("ao", audioOutput)) }
-        #if !os(macOS)
-        // ao_audiounit (iOS's fallback, tvOS's PCM output) asks the audio session to mix with others unless this is
-        // set, and a mixable session loses Now Playing; on iOS and tvOS it claims nothing else.
-        options.append(("audio-exclusive", "yes"))
-        // mpv expands its default title (`${?media-title:…}`) on every OSD update, to name a window and an audio stream
-        // that iPhone, iPad and Apple TV don't have; a constant spares the core that work. The Mac names its window by it.
-        options.append(("title", "mpv"))
-        #endif
-        options += [
-            ("hwdec-codecs", "all"),
-            ("hwdec-software-fallback", "yes"),
-        ]
         #if !os(tvOS)
-        options.append(("screenshot-directory", screenshotDirectory))
+        options.append(MpvOption("screenshot-directory", screenshotDirectory))
         #endif
         return options
     }()
 
-    /// mpv's `ao`: the audio outputs mpv tries in turn, each refusing what it can't play. Empty for mpv's own.
-    ///
-    /// - Mac: CoreAudio first, so PCM plays through the one HAL-backed timing path, then AVFoundation. AVFoundation takes
-    ///   Dolby passthrough: CoreAudio hands a bitstream to coreaudio_exclusive, which refuses an output without IEC 61937
-    ///   streams (every built-in, AirPods and most USB outputs), so AC-3 and E-AC-3 reach the system's Dolby decoder
-    ///   (Atmos on AirPods and the built-in speakers). It also plays everything when CoreAudio fails to open (macOS 27
-    ///   betas reject ao_coreaudio's channel layout), where a single entry would mean no audio at all. mpv-build has no
-    ///   `spatial` output for the Mac.
-    /// - iPhone and iPad: AVFoundation before AudioUnit, mpv's default. ao_audiounit opens as many channels as the route
-    ///   reports, and AirPods report 2 with Spatial Audio, so every 5.1 and 7.1 track was mixed down to stereo;
-    ///   ao_avfoundation hands the system the track's own channels, which it spatializes, and its AC-3 and E-AC-3 go to
-    ///   the system's Dolby decoder. AudioUnit only where AVFoundation's fails to open.
-    /// - Apple TV: mpv's default (AudioUnit, then AVFoundation): AudioUnit plays PCM with the channels HDMI reports, and
-    ///   refuses a bitstream, which AVFoundation then hands to the system's Dolby decoder.
-    /// - From iOS and tvOS 26, mpv-build's `spatial` first. It takes TrueHD and DTS-HD passthrough alone, refusing every
-    ///   other format before it touches the audio session, and plays TrueHD Atmos and DTS:X as Apple spatial audio; a
-    ///   track its renderer can't play (TrueHD or DTS-HD MA without objects) reopens the output, and mpv decodes it. On
-    ///   tvOS the trailing comma keeps mpv's default outputs after it.
-    ///
-    /// `audio-exclusive` stays off on the Mac, where it would open every CoreAudio output, PCM included, in hog mode
-    /// (`options`).
-    static let audioOutput: String = {
-        #if os(macOS)
-        return "coreaudio,avfoundation"
-        #elseif os(iOS)
-        if #available(iOS 26, *) { return "spatial,avfoundation,audiounit" }
-        return "avfoundation,audiounit"
-        #else
-        if #available(tvOS 26, *) { return "spatial," }
-        return ""
-        #endif
-    }()
-
-    /// The formats passthrough names in `audio-spdif`: AC-3 and E-AC-3, which ao_avfoundation hands the
-    /// system's Dolby decoder (on Apple TV the HDMI output then carries Dolby to a TV or receiver that takes it), and
-    /// from iOS and tvOS 26 TrueHD and DTS-HD for `spatial` (`audioOutput`). The other formats would only cost an
-    /// output's refusal before mpv decodes them: no Apple output carries DTS or TrueHD to HDMI.
-    static let passthroughCodecs: [String] = {
-        #if !os(macOS)
-        if #available(iOS 26, tvOS 26, *) { return ["ac3", "eac3", "truehd", "dts-hd"] }
-        #endif
-        return ["ac3", "eac3"]
-    }()
-
     /// `MpvLifecycle`'s properties, then this engine's own.
-    private static let observedProperties: [(String, mpv_format)] = {
-        var properties: [(String, mpv_format)] = MpvLifecycle.companion.DOUBLES.map { ($0, MPV_FORMAT_DOUBLE) }
-            + MpvLifecycle.companion.FLAGS.map { ($0, MPV_FORMAT_FLAG) }
-            + MpvLifecycle.companion.TEXTS.map { ($0, MPV_FORMAT_STRING) }
+    private static let observedProperties: [MpvObservation] = {
+        var properties: [(String, MpvFormat)] = MpvLifecycle.companion.DOUBLES.map { ($0, .double) }
+            + MpvLifecycle.companion.FLAGS.map { ($0, .flag) }
+            + MpvLifecycle.companion.TEXTS.map { ($0, .string) }
         properties += [
             // Logged only: which outputs mpv settled on, and how many frames it dropped (`destroy`, `endFile`).
-            ("current-vo", MPV_FORMAT_STRING),
-            ("current-ao", MPV_FORMAT_STRING),
-            ("frame-drop-count", MPV_FORMAT_INT64),
+            ("current-vo", .string),
+            ("current-ao", .string),
+            ("frame-drop-count", .int64),
             // The surface's size, which a stretched picture takes the shape of, and (iOS) the picture's place on it,
             // which text subtitles are placed by: it changes with a rotation, a resize and another file's shape.
-            ("osd-dimensions", MPV_FORMAT_STRING),
+            ("osd-dimensions", .string),
             // The subtitle shown: whether the style's own place applies to it (`SubtitleStyle.position`).
-            ("current-tracks/sub/codec", MPV_FORMAT_STRING),
+            ("current-tracks/sub/codec", .string),
         ]
         #if os(macOS)
         // The outputs the player offers (iOS and tvOS route audio through the audio session).
-        properties += MpvLifecycle.companion.AUDIO_DEVICE_TEXTS.map { ($0, MPV_FORMAT_STRING) }
+        properties += MpvLifecycle.companion.AUDIO_DEVICE_TEXTS.map { ($0, .string) }
         #endif
         #if DEBUG && os(iOS)
-        properties.append(("sub-pos", MPV_FORMAT_DOUBLE))
+        properties.append(("sub-pos", .double))
         #endif
         #if DEBUG
         // The passthrough tests' probe (`EngineDebug.audioChanged`), with `current-ao` and `audio-out-params/format`, and
         // the audio clock's lead over the video's (`EngineDebug.avSyncChanged`).
-        properties.append(("audio-spdif", MPV_FORMAT_STRING))
-        properties.append(("avsync", MPV_FORMAT_DOUBLE))
+        properties.append(("audio-spdif", .string))
+        properties.append(("avsync", .double))
         // The startup values from the settings, for the probe (`EngineDebug.settingChanged`).
-        properties += EngineDebug.settingProperties.map { ($0, MPV_FORMAT_STRING) }
+        properties += EngineDebug.settingProperties.map { ($0, .string) }
         #endif
-        return properties
+        return properties.map { MpvObservation($0.0, $0.1) }
     }()
 
     /// How often the stats are read while they are wanted (the playback info).
-    private static let statsInterval: DispatchTimeInterval = .milliseconds(Int(MpvOptionsKt.STATS_INTERVAL_MS))
+    private static let statsInterval: DispatchTimeInterval = .milliseconds(Int(MpvOptionsKt.MPV_STATS_INTERVAL_MS))
 
     #if os(macOS)
     /// Draws the paused frame again: the surface flushed its display layer as the video came back in sight
@@ -972,19 +889,14 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
 
     // MARK: Requests
 
-    /// `load`: the load (`MpvLifecycle.load`) this is the `loadfile` of; mpv refusing it is that load's error (`complete`).
+    /// `load`: the load (`MpvLifecycle.load`) this is the `loadfile` of; mpv refusing it is that load's error (`answer`).
+    /// Nothing is sent while the core isn't running.
     private func command(_ args: [String], load: Int64? = nil) {
-        guard let mpv else { return }
-        let id = register(args.first ?? "command", load: load)
-        let cStrings = args.map { strdup($0) }
-        defer { cStrings.forEach { free($0) } }
-        var argv: [UnsafePointer<CChar>?] = cStrings.map { UnsafePointer($0) }
-        argv.append(nil)
-        // libmpv copies the arguments before returning.
-        completeIfRejected(id, mpv_command_async(mpv, id, &argv))
+        guard core.isRunning else { return }
+        core.command(args) { [self] error in answer(error, load: load) }
     }
 
-    /// The load's file, once mpv took every value of it (`complete`). `pause` survives loadfile: the new file starts
+    /// The load's file, once mpv took every value of it (`load`). `pause` survives loadfile: the new file starts
     /// paused and openGate starts it. Written after loadfile so nothing changes for the outgoing file before it is
     /// replaced.
     private func open(load: Int64, url: String) {
@@ -992,19 +904,10 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         setProperty("pause", "yes")
     }
 
-    /// `secret`: a failure's log line names the property without its value (headers can carry an API key). `load`: the
-    /// load (`MpvLifecycle.load`) whose file this value is; mpv refusing it is that load's error (`complete`). Returns
-    /// the request's id.
-    @discardableResult
-    private func setProperty(_ name: String, _ value: String, secret: Bool = false, load: Int64? = nil) -> UInt64 {
-        guard let mpv else { return 0 }
-        let id = register(secret ? "set \(name)" : "set \(name)=\(value)", load: load)
-        let status = value.withCString { valuePointer in
-            var data: UnsafePointer<CChar>? = valuePointer
-            return mpv_set_property_async(mpv, id, name, MPV_FORMAT_STRING, &data)
-        }
-        completeIfRejected(id, status)
-        return id
+    /// `load`: the load (`MpvLifecycle.load`) whose file this value is; mpv refusing it is that load's error (`answer`).
+    private func setProperty(_ name: String, _ value: String, load: Int64? = nil) {
+        guard core.isRunning else { return }
+        core.setProperty(name, value) { [self] error in answer(error, load: load) }
     }
 
     /// An app write after mpv started: skipped where a line of the user's mpv.conf sets `name`
@@ -1015,39 +918,18 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     }
 
     private func setProperty(_ name: String, _ value: Double) {
-        guard let mpv else { return }
-        let id = register("set \(name)=\(value)")
-        var data = value
-        // libmpv copies the value before returning.
-        completeIfRejected(id, mpv_set_property_async(mpv, id, name, MPV_FORMAT_DOUBLE, &data))
+        guard core.isRunning else { return }
+        core.setProperty(name, value) { [self] error in answer(error, load: nil) }
     }
 
-    private func register(_ description: String, load: Int64? = nil) -> UInt64 {
-        let id = nextRequestId
-        nextRequestId += 1
-        pendingRequests[id] = (description, load)
-        return id
-    }
-
-    private func completeIfRejected(_ id: UInt64, _ status: CInt) {
-        guard status < 0 else { return }
-        complete(id, status)
-    }
-
-    private func complete(_ id: UInt64, _ status: CInt) {
-        guard let request = pendingRequests.removeValue(forKey: id) else { return }
-        if let opening, opening.request == id {
-            self.opening = nil
-            // The load's last value is in, and mpv refused none before it: the load hasn't failed.
-            if status >= 0, opening.load == lifecycle.state.loadId, lifecycle.state.error == nil {
-                return open(load: opening.load, url: opening.url)
-            }
+    /// mpv's answer to a request: a refusal of the current load's file (a value of it, or its loadfile) is the load's
+    /// error, and nothing replaced the file playing; any other refusal is logged.
+    private func answer(_ error: MpvError?, load: Int64?) {
+        guard let error else { return }
+        if let load, load == lifecycle.state.loadId {
+            return refuse(load, error.description, kind: MpvState.shared.errorKind(code: error.code))
         }
-        guard status < 0 else { return }
-        let message = "\(request.description) failed: \(Self.errorString(status))"
-        // mpv refused the current load's file (a value of it, or its loadfile): nothing replaced the file playing.
-        if let load = request.load, load == lifecycle.state.loadId { return refuse(load, message, kind: MpvState.shared.errorKind(code: status)) }
-        log.error(message)
+        log.error(error.description)
     }
 
     /// mpv refused a value of `load` or its loadfile: the load fails with mpv's reason, then the file mpv plays on is
@@ -1060,49 +942,34 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
 
     // MARK: Events
 
-    fileprivate func scheduleDrain() {
-        queue.async { [weak self] in self?.drainEvents() }
-    }
-
-    private func drainEvents() {
-        while let mpv, let event = mpv_wait_event(mpv, 0), event.pointee.event_id != MPV_EVENT_NONE {
-            handle(event.pointee)
-        }
-        updateDisplay()
-        publish()
-    }
-
-    private func handle(_ event: mpv_event) {
-        switch event.event_id {
-        case MPV_EVENT_PROPERTY_CHANGE:
-            guard let data = event.data else { return }
-            propertyChanged(data.assumingMemoryBound(to: mpv_event_property.self).pointee)
-        case MPV_EVENT_COMMAND_REPLY, MPV_EVENT_SET_PROPERTY_REPLY:
-            complete(event.reply_userdata, event.error)
-        case MPV_EVENT_GET_PROPERTY_REPLY:
-            statsReplied(event)
-        case MPV_EVENT_START_FILE:
+    /// The core's events, on `queue`; once a batch is in (`drained`) the display follows and the state publishes.
+    private func handle(_ event: MpvEvent) {
+        switch event {
+        case let .propertyChanged(name, value):
+            propertyChanged(name, value)
+        case .startFile:
             fileStarts += 1
             lifecycle.startFile()
-        case MPV_EVENT_FILE_LOADED:
+        case .fileLoaded:
             lifecycle.fileLoaded()
-        case MPV_EVENT_PLAYBACK_RESTART:
+        case .playbackRestart:
             seekTarget = nil
             _ = lifecycle.playbackRestart()
-        case MPV_EVENT_END_FILE:
-            guard let data = event.data else { return }
-            endFile(data.assumingMemoryBound(to: mpv_event_end_file.self).pointee)
-        case MPV_EVENT_LOG_MESSAGE:
-            guard let data = event.data else { return }
-            logMessage(data.assumingMemoryBound(to: mpv_event_log_message.self).pointee)
+        case let .endFile(end):
+            endFile(end)
+        case let .logMessage(message):
+            logMessage(message)
+        case let .requestFailed(error):
+            log.error(error.description)
+        case .drained:
+            updateDisplay()
+            publish()
         default:
             break
         }
     }
 
-    private func propertyChanged(_ property: mpv_event_property) {
-        let name = String(cString: property.name)
-        let value = MpvValue(property)
+    private func propertyChanged(_ name: String, _ value: MpvValue) {
         #if os(iOS)
         if name == "time-pos" { reportedPosition.withLock { $0 = value.double ?? 0 } }
         #endif
@@ -1114,7 +981,7 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
             #if DEBUG
             debug.audioChanged(name, value.string)
             #endif
-        case "frame-drop-count": droppedFrames = value.int ?? 0
+        case "frame-drop-count": droppedFrames = value.int64 ?? 0
         case "osd-dimensions": osdDimensionsChanged(value.string)
         case "current-tracks/sub/codec":
             guard value.string != subtitleCodec else { break }
@@ -1189,24 +1056,19 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         applySubtitlePosition()
     }
 
-    private func endFile(_ endFile: mpv_event_end_file) {
-        log.notice("file ended (reason \(endFile.reason.rawValue)); the VO dropped \(self.droppedFrames) frames")
-        lifecycle.endFile(reason: Int32(endFile.reason.rawValue), error: endFile.error, message: Self.errorString(endFile.error))
+    private func endFile(_ end: MpvEndFile) {
+        log.notice("file ended (reason \(end.reason.rawValue)); the VO dropped \(self.droppedFrames) frames")
+        lifecycle.endFile(reason: end.reason.rawValue, error: end.error, message: end.errorMessage)
     }
 
-    /// mpv's own lines go to the app's log (`MpvLogLines`), redacted: mpv names the URL it failed to open ("Failed to
-    /// open <url>."), and stream URLs carry API keys. The lifecycle takes the line as it is: FFmpeg's HTTP protocol names
-    /// the status only in its log ("HTTP error 404 Not Found"), and the error lines name the failure; libmpv hands over
-    /// its queued events before its log lines, and `publish` runs once the drain has both.
-    private func logMessage(_ message: mpv_event_log_message) {
-        let prefix = message.prefix.map(mpvString) ?? ""
-        let text = (message.text.map(mpvString) ?? "").trimmingCharacters(in: .newlines)
-        let failure = message.log_level == MPV_LOG_LEVEL_FATAL || message.log_level == MPV_LOG_LEVEL_ERROR
-        lifecycle.logLine(
-            text: text, error: failure, prefix: prefix,
-            warning: message.log_level == MPV_LOG_LEVEL_WARN || failure
-        )
-        log.mpv(prefix: prefix, level: message.log_level, text: text)
+    /// mpv's own lines go to the app's log, redacted by the core: mpv names the URL it failed to open ("Failed to open
+    /// <url>."), and stream URLs carry API keys. The lifecycle takes the line too: FFmpeg's HTTP protocol names the
+    /// status only in its log ("HTTP error 404 Not Found"), and the error lines name the failure; libmpv hands over its
+    /// queued events before its log lines, and `publish` runs once the batch has both.
+    private func logMessage(_ message: MpvLogMessage) {
+        let failure = message.level.isFailure
+        lifecycle.logLine(text: message.text, error: failure, prefix: message.prefix, warning: message.level <= .warn)
+        log.mpv(message)
     }
 
     // MARK: Stats
@@ -1217,16 +1079,17 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     /// change with every frame (mpv's per-tick group), and none of it is wanted while the info is closed.
     /// `finishStatsReading` commits the answers as one, so a reading publishes once.
     private func readStats() {
-        guard let mpv, statsWanted else { return }
-        var reading = StatsReading(run: statsRun, fileStarts: fileStarts, started: .now())
-        let requests = MpvState.shared.STATS_TEXT_PROPERTIES.map { ($0, MPV_FORMAT_STRING) }
-            + MpvState.shared.STATS_NUMBER_PROPERTIES.map { ($0, MPV_FORMAT_DOUBLE) }
+        guard core.isRunning, statsWanted else { return }
+        statsReadings += 1
+        let serial = statsReadings
+        let requests = MpvState.shared.STATS_TEXT_PROPERTIES.map { ($0, MpvFormat.string) }
+            + MpvState.shared.STATS_NUMBER_PROPERTIES.map { ($0, MpvFormat.double) }
+        statsReading = StatsReading(
+            serial: serial, run: statsRun, fileStarts: fileStarts, started: .now(), replies: Set(requests.map(\.0))
+        )
         for (name, format) in requests {
-            let id = nextRequestId
-            nextRequestId += 1
-            if mpv_get_property_async(mpv, id, name, format) >= 0 { reading.replies[id] = name }
+            core.getProperty(name, format: format) { [self] result in statsReplied(name, result, serial: serial) }
         }
-        statsReading = reading
         let run = statsRun
         DispatchQueue.main.async { [weak self, surface] in
             let display = MainActor.assumeIsolated { surface.displayOutput() }
@@ -1235,13 +1098,11 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         }
     }
 
-    /// mpv's answer to a stats request (MPV_EVENT_GET_PROPERTY_REPLY); one of an earlier reading is dropped. An error
-    /// (the property unavailable: no video, no cache) leaves the property without a value.
-    private func statsReplied(_ event: mpv_event) {
-        guard var reading = statsReading, let name = reading.replies[event.reply_userdata] else { return }
-        reading.replies[event.reply_userdata] = nil
-        if event.error >= 0, let data = event.data {
-            let value = MpvValue(data.assumingMemoryBound(to: mpv_event_property.self).pointee)
+    /// mpv's answer to a stats read; one of an earlier reading is dropped. An error (the property unavailable: no
+    /// video, no cache) leaves the property without a value.
+    private func statsReplied(_ name: String, _ result: Result<MpvValue, MpvError>, serial: UInt64) {
+        guard var reading = statsReading, reading.serial == serial, reading.replies.remove(name) != nil else { return }
+        if case let .success(value) = result {
             reading.texts[name] = value.string
             reading.numbers[name] = value.double
         }
@@ -1335,9 +1196,9 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     }
 
     /// What the display should be set up for, once the video output is configured.
-    private var displayFormat: DisplayFormat? {
+    private var displayFormat: MpvDisplayFormat? {
         guard let video = lifecycle.state.video else { return nil }
-        return DisplayFormat(video: video, doviLevel: lifecycle.videoTracks.first { $0.selected }?.doviLevel?.intValue)
+        return MpvDisplayFormat(video: video, doviLevel: lifecycle.videoTracks.first { $0.selected }?.doviLevel?.intValue)
     }
 
     private var selectedVideoTrack: Track? { lifecycle.state.tracks.first { $0.kind == .video && $0.selected } }
@@ -1348,12 +1209,12 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         openGate(load)
     }
 
-    private func present(_ format: DisplayFormat, then completion: (@Sendable () -> Void)?) {
+    private func present(_ format: MpvDisplayFormat, then completion: (@Sendable () -> Void)?) {
         presentedFormat = format
         log.notice(
             """
-            display format \(format.dynamicRange.name) \(format.width)x\(format.height) \
-            \(String(format: "%.3f", format.fps ?? 0)) fps peak=\(format.sigPeak ?? 0) dovi=\(format.doviProfile ?? 0).\(format.doviLevel ?? 0)
+            display format \(format.dynamicRange.rawValue) \(format.width)x\(format.height) \
+            \(String(format: "%.3f", format.refreshRate ?? 0)) fps peak=\(format.sigPeak ?? 0) dovi=\(format.doviProfile ?? 0).\(format.doviLevel ?? 0)
             """
         )
         DispatchQueue.main.async { [surface] in
@@ -1415,43 +1276,24 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         publish()
     }
 
-    /// A startup call (`create`): the first that fails is `startupFailure`, which ends the handle; later ones are logged.
-    private func check(_ status: CInt, _ what: String) {
-        guard status < 0 else { return }
-        let message = "\(what): \(Self.errorString(status))"
-        if startupFailure == nil {
-            startupFailure = message
-        } else {
-            log.error(message)
-        }
-    }
-
-    static func errorString(_ status: CInt) -> String {
-        mpv_error_string(status).map(mpvString) ?? "mpv error \(status)"
-    }
 }
 
 /// A stats reading under way (`MpvPlayerEngine.readStats`): the answers so far and what it still waits for.
 private struct StatsReading {
+    /// Which reading it is (`MpvPlayerEngine.statsReadings`): an answer to an earlier one finds itself stale.
+    let serial: UInt64
     /// The run of `setStatsWanted` it belongs to.
     let run: UInt64
     /// The engine's `fileStarts` when it started: a load since makes it the replaced file's.
     let fileStarts: UInt64
     let started: DispatchTime
-    /// mpv's outstanding answers: the property each request id asked for.
-    var replies: [UInt64: String] = [:]
+    /// The properties mpv has yet to answer for.
+    var replies: Set<String>
     /// mpv's answers so far: `MpvState.STATS_TEXT_PROPERTIES` as text, `STATS_NUMBER_PROPERTIES` as numbers.
     var texts: [String: String] = [:]
     var numbers: [String: Double] = [:]
     /// The display as the surface reported it; nil until it has.
     var display: DisplayOutput?
-}
-
-/// The wakeup callback's context: libmpv calls it on its own threads, and it only schedules a drain on the engine's
-/// queue. Weak, so a late callback never keeps a released engine alive.
-private final class WakeupTarget: @unchecked Sendable {
-    weak var engine: MpvPlayerEngine?
-    init(engine: MpvPlayerEngine) { self.engine = engine }
 }
 
 /// What mpv takes from the device settings as it starts (`MpvPlayerEngine.create`), read from them in the engine's

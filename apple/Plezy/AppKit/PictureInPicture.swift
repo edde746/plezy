@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import Observation
+import MpvEngine
 import OSLog
 import PlezyKit
 
@@ -234,7 +235,7 @@ private final class PictureInPictureView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for case let display as AVSampleBufferDisplayLayer in layers {
-            display.place(in: bounds, scale: scale)
+            MpvDisplayLayer.place(display, in: bounds, scale: scale)
         }
         CATransaction.commit()
     }
