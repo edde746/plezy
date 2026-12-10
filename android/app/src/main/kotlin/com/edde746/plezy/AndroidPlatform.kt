@@ -84,7 +84,6 @@ import dev.edde746.mpv.engine.ShaderRenderer
 import dev.edde746.mpv.engine.android.AndroidEngineOptions
 import dev.edde746.mpv.engine.android.AndroidSubtitleFonts
 import dev.edde746.mpv.engine.android.MpvEngineEvents
-import dev.edde746.mpv.engine.android.MpvPlayerEngine
 import dev.edde746.mpv.engine.android.MpvVideoView
 import dev.edde746.mpv.engine.android.androidAudioPlayer
 import java.io.File
@@ -292,12 +291,10 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
     override val subtitleFonts = AndroidSubtitleFonts(this.context, if (isTelevision) null else File(this.context.filesDir, IMPORTED_FONTS))
 
     override fun createPlayback(settings: DeviceSettings): PlatformPlayback {
-        val mpv = MpvPlayerEngine(
-            context,
-            PlezyMpvEngine.engineOptions(settings, isTelevision, subtitleFonts, mpvOptions, engineEvents),
-        )
+        val plezy = PlezyMpvEngine(context, settings, isTelevision, subtitleFonts, mpvOptions, engineEvents)
+        val mpv = plezy.mpv
         return object : PlatformPlayback {
-            override val engine: PlayerEngine = PlezyMpvEngine(context, mpv)
+            override val engine: PlayerEngine = plezy
             override val hardwareDecoder = HardwareDecoder.ANDROID
             override val runsAmbientLighting = true
             override val mediaControls: MediaControlsHost = this@AndroidPlatform.mediaControls

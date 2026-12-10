@@ -3,7 +3,6 @@ package com.edde746.plezy
 import androidx.test.platform.app.InstrumentationRegistry
 import com.edde746.plezy.data.settings.DeviceSettings
 import dev.edde746.mpv.engine.android.MpvEngineEvents
-import dev.edde746.mpv.engine.android.MpvPlayerEngine
 import com.edde746.plezy.playback.of
 import dev.edde746.mpv.engine.HardwareDecoder
 import dev.edde746.mpv.engine.LoadRequest
@@ -37,8 +36,7 @@ class MpvReachabilityTest {
             override fun onTerminate() = terminating.countDown()
         }
         val settings = DeviceSettings.DEFAULT
-        val options = PlezyMpvEngine.engineOptions(settings, tv = false, subtitleFonts = null, Collections.singletonMap("ao", "null"), events)
-        val engine = PlezyMpvEngine(context, MpvPlayerEngine(context, options))
+        val engine = PlezyMpvEngine(context, settings, tv = false, subtitleFonts = null, Collections.singletonMap("ao", "null"), events)
         try {
             engine.load(LoadRequest(url = file.path, options = PlaybackOptions.of(settings, HardwareDecoder.ANDROID)))
             assertTrue("mpv's first playback restart never reached Kotlin", playing.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
