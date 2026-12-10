@@ -10,7 +10,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.Display
 import android.view.Window
-import com.edde746.plezy.mpv.MpvPlayerEngine
+import dev.edde746.mpv.engine.android.MpvPlayerEngine
 import com.edde746.plezy.playback.output.DisplayInfo
 import com.edde746.plezy.playback.output.DisplayMode
 import com.edde746.plezy.playback.output.ModeSwitch
@@ -111,7 +111,7 @@ internal class AndroidPlaybackOutput(
     override suspend fun apply(plan: OutputPlan): Boolean {
         Log.i(TAG, "Output plan: $plan")
         val hdrTaken = engine.awaitHdrOutput(plan.hdrOutput)
-        engine.setDolbyVisionConversion(plan.dolbyVisionConversion)
+        engine.setDolbyVisionConversion(plan.dolbyVisionConversion.engine)
         follow(plan)
         return hdrTaken
     }

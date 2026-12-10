@@ -3,12 +3,12 @@ package com.edde746.plezy.presentation.player
 import com.edde746.plezy.data.settings.DolbyVisionConversion
 import com.edde746.plezy.input.Hotkeys
 import com.edde746.plezy.model.MediaItem
-import com.edde746.plezy.playback.AudioChannels
-import com.edde746.plezy.playback.CustomShader
-import com.edde746.plezy.playback.Downmix
-import com.edde746.plezy.playback.ShaderPreset
-import com.edde746.plezy.playback.VideoFit
 import com.edde746.plezy.settings.AppSettings
+import dev.edde746.mpv.engine.AudioChannels
+import dev.edde746.mpv.engine.CustomShader
+import dev.edde746.mpv.engine.Downmix
+import dev.edde746.mpv.engine.ShaderPreset
+import dev.edde746.mpv.engine.VideoFit
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -70,7 +70,7 @@ interface PlayerPreferences {
     /** Keeps HDR output on or off (`AppSettings.enableHdr`) once the engine took it. */
     fun setHdr(enabled: Boolean)
 
-    /** Keeps the audio output the engine plays to ([AudioDevice.name][com.edde746.plezy.playback.AudioDevice.name]) for the players to come. */
+    /** Keeps the audio output the engine plays to ([AudioDevice.name][dev.edde746.mpv.engine.AudioDevice.name]) for the players to come. */
     fun setAudioOutputDevice(name: String)
 }
 

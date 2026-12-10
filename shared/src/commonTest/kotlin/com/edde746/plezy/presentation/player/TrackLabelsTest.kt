@@ -1,8 +1,8 @@
 package com.edde746.plezy.presentation.player
 
 import com.edde746.plezy.model.cleanSubtitleTitle
-import com.edde746.plezy.playback.Track
-import com.edde746.plezy.playback.TrackKind
+import dev.edde746.mpv.engine.Track
+import dev.edde746.mpv.engine.TrackKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

@@ -12,7 +12,7 @@ enum class FailureCause {
 
     /**
      * mpv opened the stream but couldn't read its format or start decoding it, before its first frame
-     * ([com.edde746.plezy.playback.mpv.OpenFailureLog]).
+     * ([dev.edde746.mpv.engine.OpenFailureLog]).
      */
     STREAM_INIT,
 

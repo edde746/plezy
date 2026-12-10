@@ -1,7 +1,7 @@
 package com.edde746.plezy.presentation.player
 
-import com.edde746.plezy.playback.DynamicRange
-import com.edde746.plezy.playback.VideoInfo
+import dev.edde746.mpv.engine.DynamicRange
+import dev.edde746.mpv.engine.VideoInfo
 import kotlin.math.pow
 import kotlin.test.Test
 import kotlin.test.assertEquals

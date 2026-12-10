@@ -11,7 +11,6 @@ import com.edde746.plezy.crash.RuntimeUiState
 import com.edde746.plezy.crash.StartupMark
 import com.edde746.plezy.crash.StartupMarks
 import com.edde746.plezy.log.Log
-import com.edde746.plezy.mpv.PlaybackDiagnostics
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 import kotlin.time.Duration.Companion.seconds

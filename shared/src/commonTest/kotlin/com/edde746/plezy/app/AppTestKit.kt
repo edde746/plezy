@@ -11,9 +11,6 @@ import com.edde746.plezy.music.CarRestrictionsSource
 import com.edde746.plezy.music.FakeAudioPlayer
 import com.edde746.plezy.music.FakeMusicSystem
 import com.edde746.plezy.music.MusicSystem
-import com.edde746.plezy.music.engine.AudioPlayer
-import com.edde746.plezy.playback.HardwareDecoder
-import com.edde746.plezy.playback.PlayerEngine
 import com.edde746.plezy.playback.output.DisplayInfo
 import com.edde746.plezy.playback.output.OutputPlan
 import com.edde746.plezy.playback.output.PlaybackOutputHost
@@ -30,6 +27,9 @@ import com.edde746.plezy.presentation.player.PlayerStore
 import com.edde746.plezy.presentation.settings.DeviceFeatures
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.secrets.SecretStore
+import dev.edde746.mpv.engine.AudioPlayer
+import dev.edde746.mpv.engine.HardwareDecoder
+import dev.edde746.mpv.engine.PlayerEngine
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond

@@ -4,11 +4,6 @@ import com.edde746.plezy.data.settings.DeviceSettings
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.cast.CastDiscovery
 import com.edde746.plezy.music.MusicSystem
-import com.edde746.plezy.music.engine.AudioPlayer
-import com.edde746.plezy.playback.HardwareDecoder
-import com.edde746.plezy.playback.PlayerEngine
-import com.edde746.plezy.playback.ShaderFiles
-import com.edde746.plezy.playback.SubtitleFonts
 import com.edde746.plezy.playback.output.PlaybackOutputHost
 import com.edde746.plezy.playback.output.VideoCapabilities
 import com.edde746.plezy.playback.players.ExternalPlayerLauncher
@@ -21,6 +16,11 @@ import com.edde746.plezy.presentation.player.PlayerStore
 import com.edde746.plezy.presentation.settings.DeviceFeatures
 import com.edde746.plezy.supporter.SupporterPlatform
 import com.edde746.plezy.updates.Installation
+import dev.edde746.mpv.engine.AudioPlayer
+import dev.edde746.mpv.engine.HardwareDecoder
+import dev.edde746.mpv.engine.PlayerEngine
+import dev.edde746.mpv.engine.ShaderFiles
+import dev.edde746.mpv.engine.SubtitleFonts
 
 /** The platforms without music's OS glue ([AppPlatform.musicSystem]). */
 private object NoMusicSystem : MusicSystem
@@ -152,7 +152,7 @@ interface AppPlatform {
     val hasFileDialogs: Boolean get() = false
 
     /**
-     * Where the player's shaders are on this device ([com.edde746.plezy.playback.ShaderPreset]): the app's own and the
+     * Where the player's shaders are on this device ([dev.edde746.mpv.engine.ShaderPreset]): the app's own and the
      * imported ones. Every app's mpv runs them: Android moves a playback off its video plane to the GPU output while one
      * runs. Null hides the player's Shaders option (tests, tools).
      */

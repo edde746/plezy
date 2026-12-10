@@ -1,19 +1,19 @@
 package com.edde746.plezy.playback.session
 
-import com.edde746.plezy.data.settings.DolbyVisionConversion
-import com.edde746.plezy.playback.AudioChannels
-import com.edde746.plezy.playback.Downmix
-import com.edde746.plezy.playback.EngineError
-import com.edde746.plezy.playback.EngineErrorKind
-import com.edde746.plezy.playback.EngineFeatures
-import com.edde746.plezy.playback.EngineState
-import com.edde746.plezy.playback.LoadRequest
-import com.edde746.plezy.playback.PlayerEngine
-import com.edde746.plezy.playback.PlayerEngineListener
-import com.edde746.plezy.playback.SubtitleStyle
-import com.edde746.plezy.playback.Track
-import com.edde746.plezy.playback.TrackKind
-import com.edde746.plezy.playback.VideoLayout
+import dev.edde746.mpv.engine.AudioChannels
+import dev.edde746.mpv.engine.Downmix
+import dev.edde746.mpv.engine.EngineError
+import dev.edde746.mpv.engine.EngineErrorKind
+import dev.edde746.mpv.engine.EngineFeatures
+import dev.edde746.mpv.engine.EngineState
+import dev.edde746.mpv.engine.LoadRequest
+import dev.edde746.mpv.engine.PlayerEngine
+import dev.edde746.mpv.engine.PlayerEngineListener
+import dev.edde746.mpv.engine.SubtitleStyle
+import dev.edde746.mpv.engine.Track
+import dev.edde746.mpv.engine.TrackKind
+import dev.edde746.mpv.engine.VideoLayout
+import dev.edde746.mpv.engine.DolbyVisionConversion as EngineDolbyVisionConversion
 
 /**
  * An engine that behaves like mpv towards the session: it reports a new file opening, then open (its first frame up:
@@ -144,7 +144,7 @@ internal class ScriptedEngine : PlayerEngine {
 
     override fun setHdrOutput(enabled: Boolean, onResult: (applied: Boolean) -> Unit) = onResult(true)
 
-    override fun setDolbyVisionConversion(mode: DolbyVisionConversion) = Unit
+    override fun setDolbyVisionConversion(mode: EngineDolbyVisionConversion) = Unit
 
     /** As mpv's `stop`: the file goes, the engine reports nothing open. */
     override fun stop() {

@@ -24,10 +24,8 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.AmbientLightingController
-import com.edde746.plezy.playback.EngineState
-import com.edde746.plezy.playback.PlaybackOptions
-import com.edde746.plezy.playback.PlayerEngine
-import com.edde746.plezy.playback.SubtitleStyle
+import com.edde746.plezy.playback.follow
+import com.edde746.plezy.playback.of
 import com.edde746.plezy.playback.output.PlaybackOutput
 import com.edde746.plezy.playback.players.ExternalLaunchOutcome
 import com.edde746.plezy.playback.players.ExternalPlayerService
@@ -50,6 +48,10 @@ import com.edde746.plezy.servers.LocalPlaybackHistoryStore
 import com.edde746.plezy.servers.OnlineServers
 import com.edde746.plezy.servers.PlaybackStateStore
 import com.edde746.plezy.servers.WatchStateNotifier
+import dev.edde746.mpv.engine.EngineState
+import dev.edde746.mpv.engine.PlaybackOptions
+import dev.edde746.mpv.engine.PlayerEngine
+import dev.edde746.mpv.engine.SubtitleStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import com.edde746.plezy.presentation.navigation.PlezyNavigator

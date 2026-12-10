@@ -83,7 +83,7 @@ Android) the licences of the Noto fonts it is built from: Noto Sans' `OFL.txt` a
 kotlinx-atomicfu's licence file is a header naming Apache-2.0, so the Apache text the header points to sits beside it
 (`LICENSE-2.0.txt`, apache.org's, from the pinned apache/www-site commit).
 
-The player's video shaders ship as GLSL files (`android/mpv/src/main/assets/shaders/`, which Android's assets, the
+The player's video shaders ship as GLSL files (`android/app/src/main/assets/shaders/`, which Android's assets, the
 desktop app's resources and the Apple apps' bundles take), each with its licence as a comment at its top. NVIDIA Image
 Scaling's mpv port is a gist without a licence file: its folder holds NVIDIA's MIT notice from the top of
 `NVScaler.glsl` at the pinned gist revision. The shipped `NVScaler.glsl` is that revision with one change, which its

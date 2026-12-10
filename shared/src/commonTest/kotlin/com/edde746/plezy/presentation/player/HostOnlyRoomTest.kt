@@ -4,9 +4,9 @@ import com.edde746.plezy.input.InputEvent
 import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.input.PlayerCommand
-import com.edde746.plezy.playback.Chapter
 import com.edde746.plezy.playback.session.LiveWindow
 import com.edde746.plezy.playback.session.NextEpisode
+import dev.edde746.mpv.engine.Chapter
 import kotlinx.coroutines.flow.update
 import kotlin.test.Test
 import kotlin.test.assertEquals

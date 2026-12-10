@@ -3,7 +3,7 @@ package com.edde746.plezy.settings
 import com.edde746.plezy.data.settings.SkipMode
 import com.edde746.plezy.data.testData
 import com.edde746.plezy.model.EpisodePosterMode
-import com.edde746.plezy.playback.AudioChannels
+import dev.edde746.mpv.engine.AudioChannels
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test

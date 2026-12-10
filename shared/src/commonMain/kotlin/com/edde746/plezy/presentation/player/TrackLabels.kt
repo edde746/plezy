@@ -1,10 +1,10 @@
 package com.edde746.plezy.presentation.player
 
 import com.edde746.plezy.lang.LanguageNames
-import com.edde746.plezy.playback.Track
-import com.edde746.plezy.playback.TrackKind
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.strings.isolate
+import dev.edde746.mpv.engine.Track
+import dev.edde746.mpv.engine.TrackKind
 
 /**
  * Track menu rows. The first line is the language, else the track's title, else "Track 2". The second line collects the

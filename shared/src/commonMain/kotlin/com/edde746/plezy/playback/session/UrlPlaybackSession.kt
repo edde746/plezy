@@ -2,15 +2,15 @@ package com.edde746.plezy.playback.session
 
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaFileInfo
-import com.edde746.plezy.playback.EngineState
-import com.edde746.plezy.playback.LoadRequest
 import com.edde746.plezy.playback.PlaybackFailure
-import com.edde746.plezy.playback.PlaybackOptions
-import com.edde746.plezy.playback.PlayerEngine
-import com.edde746.plezy.playback.PlayerEngineListener
-import com.edde746.plezy.playback.SubtitleStyle
 import com.edde746.plezy.playback.withoutSecrets
 import com.edde746.plezy.servers.childScope
+import dev.edde746.mpv.engine.EngineState
+import dev.edde746.mpv.engine.LoadRequest
+import dev.edde746.mpv.engine.PlaybackOptions
+import dev.edde746.mpv.engine.PlayerEngine
+import dev.edde746.mpv.engine.PlayerEngineListener
+import dev.edde746.mpv.engine.SubtitleStyle
 import io.ktor.http.URLDecodeException
 import io.ktor.http.decodeURLPart
 import kotlinx.coroutines.CoroutineScope

@@ -10,14 +10,14 @@ import com.edde746.plezy.model.MediaFileInfo
 import com.edde746.plezy.model.MediaFilePart
 import com.edde746.plezy.model.MediaFileVersion
 import com.edde746.plezy.model.MediaKind
-import com.edde746.plezy.playback.Chapter
 import com.edde746.plezy.playback.PlaybackFailure
-import com.edde746.plezy.playback.TrackKind
 import com.edde746.plezy.playback.session.NextEpisode
 import com.edde746.plezy.playback.session.QueueEntry
 import com.edde746.plezy.playback.session.SessionChapter
 import com.edde746.plezy.playback.session.SourceTrack
 import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.Chapter
+import dev.edde746.mpv.engine.TrackKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

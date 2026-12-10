@@ -13,12 +13,12 @@ import com.edde746.plezy.playback.players.ExternalPlayerLaunch
 import com.edde746.plezy.playback.players.ExternalPlayerLauncher
 import com.edde746.plezy.playback.players.ExternalPlayerPlatform
 import com.edde746.plezy.playback.players.FakeProbe
-import com.edde746.plezy.playback.SubtitleFonts
 import com.edde746.plezy.playback.players.PlayerInstallProbe
 import com.edde746.plezy.profiles.Profile
 import com.edde746.plezy.settings.AccountPreferencesController
 import com.edde746.plezy.settings.PreferencesAccount
 import com.edde746.plezy.updates.AppUpdates
+import dev.edde746.mpv.engine.SubtitleFonts
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow

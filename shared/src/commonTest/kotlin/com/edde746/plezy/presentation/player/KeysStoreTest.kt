@@ -8,11 +8,11 @@ import com.edde746.plezy.input.KeyModifiers
 import com.edde746.plezy.input.KeySource
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
-import com.edde746.plezy.playback.Chapter
-import com.edde746.plezy.playback.Track
-import com.edde746.plezy.playback.TrackKind
 import com.edde746.plezy.playback.session.NextEpisode
 import com.edde746.plezy.playback.session.SourceTrack
+import dev.edde746.mpv.engine.Chapter
+import dev.edde746.mpv.engine.Track
+import dev.edde746.mpv.engine.TrackKind
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test

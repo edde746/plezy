@@ -1,7 +1,7 @@
 package com.edde746.plezy.desktop.linux
 
-import com.edde746.plezy.mpv.MpvPlayerEngine
-import com.edde746.plezy.mpv.WaylandSession
+import dev.edde746.mpv.engine.jvm.MpvPlayerEngine
+import dev.edde746.mpv.engine.jvm.WaylandSession
 import com.edde746.plezy.playback.output.DisplayInfo
 import com.edde746.plezy.playback.output.OutputPlan
 import com.edde746.plezy.playback.output.PlaybackOutputHost

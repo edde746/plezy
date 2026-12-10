@@ -122,7 +122,6 @@ import com.edde746.plezy.backend.ScrubFrame
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
 import com.edde746.plezy.model.FormFactor
-import com.edde746.plezy.playback.VideoFit
 import com.edde746.plezy.presentation.player.ControlsScrim
 import com.edde746.plezy.presentation.player.MovableBarButton
 import com.edde746.plezy.presentation.player.PictureInPictureHost
@@ -154,6 +153,7 @@ import com.edde746.plezy.ui.cast.CastingFromLine
 import com.edde746.plezy.ui.cast.LocalCastSender
 import com.edde746.plezy.ui.cast.castIcon
 import com.edde746.plezy.ui.watch.RoomPill
+import dev.edde746.mpv.engine.VideoFit
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt

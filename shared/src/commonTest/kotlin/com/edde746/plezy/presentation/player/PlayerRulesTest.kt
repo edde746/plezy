@@ -2,13 +2,13 @@ package com.edde746.plezy.presentation.player
 
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
-import com.edde746.plezy.playback.EngineError
 import com.edde746.plezy.playback.PlaybackFailure
-import com.edde746.plezy.playback.Track
-import com.edde746.plezy.playback.TrackKind
 import com.edde746.plezy.playback.session.NextEpisode
 import com.edde746.plezy.presentation.watch.PlayerWatchUi
 import com.edde746.plezy.presentation.watch.WatchPlayBlockedUi
+import dev.edde746.mpv.engine.EngineError
+import dev.edde746.mpv.engine.Track
+import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.flow.update
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -7,6 +7,9 @@ import com.edde746.plezy.crash.MemoryPressure
 import com.edde746.plezy.crash.RssPolicy
 import com.edde746.plezy.crash.RssWatchdog
 import com.edde746.plezy.ui.image.ImageMemory
+import dev.edde746.mpv.engine.CaptionEdge
+import dev.edde746.mpv.engine.SystemCaptionStyle
+import dev.edde746.mpv.engine.android.MpvPlayerEngine
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import java.io.File
@@ -28,10 +31,6 @@ import com.edde746.plezy.app.SystemInputs
 import com.edde746.plezy.downloads.android.AndroidDownloads
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.DeviceRegion
-import com.edde746.plezy.mpv.MpvPlayerEngine
-import com.edde746.plezy.mpv.MpvNativeLibraries
-import com.edde746.plezy.playback.CaptionEdge
-import com.edde746.plezy.playback.SystemCaptionStyle
 import com.edde746.plezy.playback.SystemMediaAccessibility
 import com.edde746.plezy.strings.InterfaceLocale
 import com.edde746.plezy.strings.SystemLanguageSetting
@@ -88,7 +87,6 @@ class PlezyApplication : Application() {
         // The previous process's last marks are read before this one's first.
         PreviousExit.keepStartupMarks(this)
         PreviousExit.keepPreviousPlayback(this)
-        MpvNativeLibraries.onLoaded = NativeModuleCache::invalidate
         reportSystemInputs()
         network.start()
     }

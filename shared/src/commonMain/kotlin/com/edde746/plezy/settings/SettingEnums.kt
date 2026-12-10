@@ -3,6 +3,7 @@ package com.edde746.plezy.settings
 import com.edde746.plezy.strings.Locales
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import dev.edde746.mpv.engine.DeinterlaceMode as EngineDeinterlaceMode
 
 // The choices of Plezy's settings. Each value is stored as the name Plezy's earlier releases gave it: never rename one.
 
@@ -109,14 +110,14 @@ enum class HdrSdrConversion(val wire: String) {
     @SerialName("player") PLAYER("player"),
 }
 
-/** What mpv does with interlaced video ([AppSettings.deinterlaceMode]); [mpvValue] is mpv's `deinterlace`. */
+/** What mpv does with interlaced video ([AppSettings.deinterlaceMode]); [engine] is the engine's mode. */
 @Serializable
-enum class DeinterlaceMode(val mpvValue: String) {
-    @SerialName("off") OFF("no"),
-    @SerialName("video") VIDEO("auto"),
+enum class DeinterlaceMode(val engine: EngineDeinterlaceMode) {
+    @SerialName("off") OFF(EngineDeinterlaceMode.OFF),
+    @SerialName("video") VIDEO(EngineDeinterlaceMode.VIDEO),
 
     /** Interlaced 29.97 and 30 fps video rebuilt into its film frames: field-rate video stutters, so it is opt-in. */
-    @SerialName("film") FILM("ivtc"),
+    @SerialName("film") FILM(EngineDeinterlaceMode.FILM),
 }
 
 /** Android's visual effects budget ([AppSettings.visualEffects]). */

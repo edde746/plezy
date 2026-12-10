@@ -20,8 +20,6 @@ import com.edde746.plezy.downloads.UnsupportedSafStorage
 import com.edde746.plezy.downloads.VolumeCapacity
 import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.model.FormFactor
-import com.edde746.plezy.music.engine.AudioPlayer
-import com.edde746.plezy.playback.PlayerEngine
 import com.edde746.plezy.presentation.downloads.FolderPicker
 import com.edde746.plezy.presentation.downloads.PickedFolder
 import com.edde746.plezy.presentation.downloads.StorageVolumeChoice
@@ -29,6 +27,8 @@ import com.edde746.plezy.presentation.player.PlayerConfig
 import com.edde746.plezy.presentation.settings.DeviceFeatures
 import com.edde746.plezy.ui.app.PlezyPlatform
 import com.edde746.plezy.ui.app.SaveResult
+import dev.edde746.mpv.engine.AudioPlayer
+import dev.edde746.mpv.engine.PlayerEngine
 import io.ktor.client.HttpClient
 import java.io.File
 

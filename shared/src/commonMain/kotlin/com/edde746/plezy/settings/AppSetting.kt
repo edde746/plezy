@@ -1,7 +1,7 @@
 package com.edde746.plezy.settings
 
 import com.edde746.plezy.data.settings.DeviceSetting
-import com.edde746.plezy.playback.VideoFit
+import dev.edde746.mpv.engine.VideoFit
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.descriptors.PrimitiveKind

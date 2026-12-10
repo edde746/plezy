@@ -1,9 +1,9 @@
 package com.edde746.plezy.music
 
-import com.edde746.plezy.music.engine.AudioEvent
-import com.edde746.plezy.music.engine.AudioMedia
-import com.edde746.plezy.music.engine.AudioPlayer
-import com.edde746.plezy.music.engine.AudioPlayerState
+import dev.edde746.mpv.engine.AudioEvent
+import dev.edde746.mpv.engine.AudioMedia
+import dev.edde746.mpv.engine.AudioPlayer
+import dev.edde746.mpv.engine.AudioPlayerState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow

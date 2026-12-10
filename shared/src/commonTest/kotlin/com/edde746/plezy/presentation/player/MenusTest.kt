@@ -5,11 +5,11 @@ import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.input.KeyModifiers
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
-import com.edde746.plezy.playback.Chapter
-import com.edde746.plezy.playback.Track
-import com.edde746.plezy.playback.TrackKind
 import com.edde746.plezy.playback.session.ExternalSubtitle
 import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.Chapter
+import dev.edde746.mpv.engine.Track
+import dev.edde746.mpv.engine.TrackKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

@@ -6,13 +6,16 @@ import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.app.RootSession
 import com.edde746.plezy.crash.CrashReports
 import com.edde746.plezy.desktop.players.ExternalPlayersObserver
-import com.edde746.plezy.mpv.DesktopWindow
 import com.edde746.plezy.data.settings.DeviceSettings
-import com.edde746.plezy.mpv.MpvEngineOptions
-import com.edde746.plezy.mpv.MpvPlayerEngine
+import com.edde746.plezy.playback.BUNDLED_SUBTITLE_FONT
+import com.edde746.plezy.playback.mpv.MpvLog
+import com.edde746.plezy.playback.mpv.MpvStartup
 import com.edde746.plezy.ui.app.PlezyPlatform
 import com.edde746.plezy.desktop.windows.XInputReader
 import com.edde746.plezy.ui.probe.LayoutProbe
+import dev.edde746.desktop.DesktopWindow
+import dev.edde746.mpv.engine.jvm.MpvEngineOptions
+import dev.edde746.mpv.engine.jvm.MpvPlayerEngine
 import java.nio.file.Path
 import javax.swing.JFrame
 
@@ -115,11 +118,38 @@ internal interface TestSession {
 internal class TestApp(val app: AppSession, val ready: suspend () -> Unit)
 
 /**
- * The mpv options a playback engine starts with: `--mpv` options last, so they win, over `ao=null` and no audio
- * recovery for a [TestSession.noAudio] session; the subtitle fonts imported into [importedFonts].
+ * How a playback engine (mpv-engine-desktop's) starts under this device's [settings] ([MpvStartup]): mpv's log level
+ * and `msg-level` from the debug logging setting (a `msg-level` line of the user's mpv.conf wins), the user's mpv.conf
+ * without the player's own settings, the Max volume setting as `volume-max`, the stored audio output, the app's log
+ * ([MpvLog.engine]), mpv's log file and shader cache, the subtitle fonts in [subtitleFonts] with the app's own as
+ * libass's fallback, the formats an output takes undecoded ([passthroughCodecs], each `audio-spdif` format by default)
+ * and Plezy's video window class. `--mpv` options come last, so they win, over `ao=null` and no audio recovery for a
+ * [TestSession.noAudio] session.
  */
-internal fun engineOptions(cli: Cli, session: TestSession?, logFile: Path?, shaderCache: Path?, settings: DeviceSettings, importedFonts: Path? = null): MpvEngineOptions {
+internal fun engineOptions(
+    cli: Cli,
+    session: TestSession?,
+    logFile: Path?,
+    shaderCache: Path?,
+    settings: DeviceSettings,
+    subtitleFonts: Path? = null,
+    passthroughCodecs: ((audioDevice: String) -> List<String>)? = null,
+): MpvEngineOptions {
     val noAudio = session?.noAudio == true
-    val extra = if (noAudio) mapOf("ao" to "null") + cli.mpvOptions else cli.mpvOptions
-    return MpvEngineOptions(logFile = logFile, shaderCache = shaderCache, extraOptions = extra, settings = settings, audioRecovery = !noAudio, importedFonts = importedFonts)
+    return MpvEngineOptions {
+        extraOptions = linkedMapOf("msg-level" to MpvStartup.msgLevel(settings.debugLogging)) +
+            (if (noAudio) mapOf("ao" to "null") else emptyMap()) + cli.mpvOptions
+        log = MpvLog.engine
+        logLevel = MpvStartup.logLevel(settings.debugLogging)
+        this.logFile = logFile
+        this.shaderCache = shaderCache
+        userConfig = MpvStartup.userConfigText(settings)
+        volumeMax = MpvStartup.volumeMax(settings)
+        preferredAudioDevice = MpvStartup.storedAudioDevice(settings)
+        audioRecovery = !noAudio
+        passthroughCodecs?.let { this.passthroughCodecs = it }
+        subtitleFontsDirectory = subtitleFonts
+        subtitleFallbackFont = BUNDLED_SUBTITLE_FONT
+        windowClassName = "PlezyVideoHost"
+    }
 }

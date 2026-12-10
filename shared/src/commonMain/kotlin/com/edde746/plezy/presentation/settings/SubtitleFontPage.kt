@@ -2,11 +2,11 @@ package com.edde746.plezy.presentation.settings
 
 import com.edde746.plezy.data.settings.DeviceSettingsRepository
 import com.edde746.plezy.log.Log
-import com.edde746.plezy.playback.ImportedSubtitleFont
-import com.edde746.plezy.playback.NotAFontException
-import com.edde746.plezy.playback.SubtitleFonts
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.ImportedSubtitleFont
+import dev.edde746.mpv.engine.NotAFontException
+import dev.edde746.mpv.engine.SubtitleFonts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow

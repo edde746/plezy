@@ -1,6 +1,6 @@
 package com.edde746.plezy.desktop.linux
 
-import com.edde746.plezy.mpv.PASSTHROUGH_CODECS
+import dev.edde746.mpv.engine.jvm.MPV_PASSTHROUGH_CODECS
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.jsonArray
@@ -58,7 +58,7 @@ class PipeWirePassthroughTest {
 
     @Test
     fun outputsPipeWireDoesntDecideOfferEveryFormat() {
-        assertEquals(PASSTHROUGH_CODECS, PipeWirePassthrough.codecs(graph(), "alsa/hdmi:CARD=NVidia,DEV=0"))
-        assertEquals(PASSTHROUGH_CODECS, PipeWirePassthrough.codecs(JsonArray(emptyList()), "auto"))
+        assertEquals(MPV_PASSTHROUGH_CODECS, PipeWirePassthrough.codecs(graph(), "alsa/hdmi:CARD=NVidia,DEV=0"))
+        assertEquals(MPV_PASSTHROUGH_CODECS, PipeWirePassthrough.codecs(JsonArray(emptyList()), "auto"))
     }
 }

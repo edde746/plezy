@@ -2,8 +2,10 @@ package com.edde746.plezy.desktop
 
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.ui.app.SaveResult
+import dev.edde746.desktop.DesktopWindow
 import dev.edde746.desktop.FileDialogs
 import dev.edde746.desktop.FileType
+import dev.edde746.mpv.engine.jvm.WaylandSession
 import java.awt.EventQueue
 import java.awt.Window
 import java.io.ByteArrayOutputStream
@@ -21,11 +23,11 @@ internal const val MAX_OPENED_BYTES = 32 * 1024 * 1024
 
 /*
  * The desktop's file dialogs (kmp-kit's FileDialogs): a modal JFileChooser over the window in the system's look, or
- * inside the Flatpak the desktop portal's dialogs. Call each on the AWT event thread (Compose's main thread); the
- * answers come back there. Reading and writing the chosen file happen here, on a thread of their own. None logs a path
- * or a file's text.
+ * inside the Flatpak the desktop portal's dialogs, parented to the window (under Wayland its xdg-foreign handle). Call
+ * each on the AWT event thread (Compose's main thread); the answers come back there. Reading and writing the chosen
+ * file happen here, on a thread of their own. None logs a path or a file's text.
  */
-private val dialogs = FileDialogs(log = desktopLog)
+private val dialogs = FileDialogs(portalParent = { WaylandSession.portalParent(it) ?: DesktopWindow.portalParent(it) }, log = desktopLog)
 
 /**
  * The folder picker of Settings → Downloads location over [parent], titled [title], opened at [initial] where that

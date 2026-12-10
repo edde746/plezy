@@ -5,9 +5,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import com.edde746.plezy.app.AppPlatform
 import com.edde746.plezy.image.ArtworkDevice
-import com.edde746.plezy.playback.PlayerEngine
 import com.edde746.plezy.presentation.player.PictureInPictureHost
 import com.edde746.plezy.ui.updates.PlatformUpdates
+import dev.edde746.mpv.engine.PlayerEngine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import com.edde746.plezy.updates.Installation

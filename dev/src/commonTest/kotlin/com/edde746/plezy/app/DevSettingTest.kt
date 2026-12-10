@@ -4,8 +4,6 @@ import com.edde746.plezy.data.settings.DeviceSetting
 import com.edde746.plezy.data.settings.DolbyVisionConversion
 import com.edde746.plezy.data.settings.SkipMode
 import com.edde746.plezy.model.EpisodePosterMode
-import com.edde746.plezy.playback.AudioChannels
-import com.edde746.plezy.playback.VideoFit
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.CustomPlayerType
 import com.edde746.plezy.settings.DeinterlaceMode
@@ -14,6 +12,8 @@ import com.edde746.plezy.settings.GridSpacing
 import com.edde746.plezy.settings.SubAssOverride
 import com.edde746.plezy.settings.StartupSection
 import com.edde746.plezy.settings.ThemeMode
+import dev.edde746.mpv.engine.AudioChannels
+import dev.edde746.mpv.engine.VideoFit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

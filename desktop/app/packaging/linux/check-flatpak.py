@@ -6,7 +6,7 @@ Inside the sandbox, with nothing on LD_LIBRARY_PATH: every ELF object of the app
 dependencies, the bundled runtime is JetBrains Runtime, libmpv is in the app's resources and every licence text the
 Linux app ships is in the app image's resources, where About reads it, and in /app/share/licenses/com.edde746.plezy:
 licenses/apps.json's linux groups of the repository's licenses/ in the resources' licenses/ and at that folder's top,
-and the licenses/ folder of the libmpv artifact the app image was built with (desktop/mpv/build/mpv/<arch>/licenses)
+and the licenses/ folder of the libmpv artifact the app image was built with (desktop/app/build/mpv/<arch>/licenses)
 in the resources' mpv/licenses/ and that folder's mpv-build/. Then what the
 app relies on in the sandbox, whose home folder is in memory: with a Videos folder on the host (a temporary one, named
 in a user-dirs.dirs of its own), the sandbox's Videos folder is the host's and a file written in its Plezy folder
@@ -28,8 +28,8 @@ MPRIS_NAME = f"org.mpris.MediaPlayer2.{APP_ID}"
 # The licence texts the Linux app ships: its groups of the repository's licenses/, merged in the app image's resources.
 LICENSES_DIR = Path(__file__).resolve().parents[4] / "licenses"
 LICENSE_TEXTS = [LICENSES_DIR / group for group in json.loads((LICENSES_DIR / "apps.json").read_text())["linux"]]
-# libmpv's: the licenses/ folder of mpv-jvm's extracted artifact, one per architecture.
-MPV_ARTIFACTS = Path(__file__).resolve().parents[3] / "mpv" / "build" / "mpv"
+# libmpv's: the licenses/ folder of app-desktop's extracted mpv-build artifact, one per architecture.
+MPV_ARTIFACTS = Path(__file__).resolve().parents[2] / "build" / "mpv"
 
 # The runtime has bash, od, grep, find and ldd, but not necessarily Python or readelf: enumerate inside the sandbox,
 # so the host never resolves these dependencies.

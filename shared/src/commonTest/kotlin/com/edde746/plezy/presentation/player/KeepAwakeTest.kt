@@ -1,8 +1,8 @@
 package com.edde746.plezy.presentation.player
 
 import com.edde746.plezy.input.PlayerCommand
-import com.edde746.plezy.playback.EngineError
 import com.edde746.plezy.playback.PlaybackFailure
+import dev.edde746.mpv.engine.EngineError
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue

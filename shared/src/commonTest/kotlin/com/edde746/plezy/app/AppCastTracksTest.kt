@@ -10,7 +10,6 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
-import com.edde746.plezy.playback.TrackKind
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.playback.session.track
 import com.edde746.plezy.presentation.navigation.Route
@@ -19,6 +18,7 @@ import com.edde746.plezy.profiles.ProfileConnection
 import com.edde746.plezy.profiles.ProfileConnectionRegistry
 import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.secrets.MemorySecretStore
+import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope

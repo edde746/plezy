@@ -6,9 +6,9 @@ import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.input.KeyModifiers
 import com.edde746.plezy.input.KeySource
 import com.edde746.plezy.input.PlayerCommand
-import com.edde746.plezy.playback.Chapter
 import com.edde746.plezy.playback.session.LiveWindow
 import com.edde746.plezy.playback.session.NextEpisode
+import dev.edde746.mpv.engine.Chapter
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

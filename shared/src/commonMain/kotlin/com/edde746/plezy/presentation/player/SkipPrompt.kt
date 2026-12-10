@@ -1,9 +1,9 @@
 package com.edde746.plezy.presentation.player
 
 import com.edde746.plezy.data.settings.SkipMode
-import com.edde746.plezy.playback.SkipKind
-import com.edde746.plezy.playback.SkipSegment
 import com.edde746.plezy.playback.session.SkipModes
+import dev.edde746.mpv.engine.SkipKind
+import dev.edde746.mpv.engine.SkipSegment
 import kotlinx.coroutines.CoroutineScope
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds

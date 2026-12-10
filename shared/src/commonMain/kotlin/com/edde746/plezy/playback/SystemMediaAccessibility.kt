@@ -1,6 +1,7 @@
 package com.edde746.plezy.playback
 
 import com.edde746.plezy.log.Log
+import dev.edde746.mpv.engine.SystemCaptionStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,35 +13,6 @@ import kotlinx.coroutines.flow.asStateFlow
  *   description.
  */
 internal data class MediaAccessibilityPreferences(val captions: Boolean = false, val audioDescriptions: Boolean = false)
-
-/** The edge the system's caption style draws around the letters. */
-enum class CaptionEdge {
-    NONE,
-
-    /** An outline all round (Apple's Uniform). */
-    OUTLINE,
-
-    /** A shadow: drop shadow, raised or depressed, which mpv draws alike. */
-    SHADOW,
-}
-
-/**
- * The caption style the user set in the system (Android's Caption size and style, Apple's Subtitles & Captioning
- * style). Each null is a part the style leaves to the app.
- *
- * @param textScale the text size relative to the app's own: Android's font scale, Apple's relative character size.
- * @param textColor / [backgroundColor] / [edgeColor] ARGB, alpha in the top byte; a [backgroundColor] of alpha 0
- *   draws no background.
- * @param font the family the captions are drawn in, as the subtitle font setting names families.
- */
-data class SystemCaptionStyle(
-    val textScale: Double = 1.0,
-    val textColor: Int? = null,
-    val backgroundColor: Int? = null,
-    val edge: CaptionEdge? = null,
-    val edgeColor: Int? = null,
-    val font: String? = null,
-)
 
 /**
  * The system's [MediaAccessibilityPreferences] and caption style ([captionStyle]) in this process. The platform

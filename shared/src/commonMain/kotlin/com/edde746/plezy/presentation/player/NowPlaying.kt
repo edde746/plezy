@@ -2,10 +2,10 @@ package com.edde746.plezy.presentation.player
 
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.input.PlayerCommand
-import com.edde746.plezy.playback.EngineState
 import com.edde746.plezy.playback.session.PlayerSession
 import com.edde746.plezy.playback.session.SessionInfo
 import com.edde746.plezy.servers.childScope
+import dev.edde746.mpv.engine.EngineState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine

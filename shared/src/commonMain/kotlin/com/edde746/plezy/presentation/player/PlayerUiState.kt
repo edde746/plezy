@@ -5,12 +5,12 @@ import com.edde746.plezy.input.InputContext
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
 import com.edde746.plezy.model.MediaFileInfo
-import com.edde746.plezy.playback.mpv.MpvLifecycle
 import com.edde746.plezy.playback.session.LiveWindow
 import com.edde746.plezy.playback.session.SessionInfo
 import com.edde746.plezy.presentation.watch.PlayerWatchUi
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.strings.isolate
+import dev.edde746.mpv.engine.MpvLifecycle
 import kotlin.time.DurationUnit
 import kotlin.time.TimeMark
 
@@ -61,7 +61,7 @@ import kotlin.time.TimeMark
  *   unpaused, in the window, fullscreen or picture in picture. Not while it is paused, at its end or failed, while the
  *   player is out of sight outside picture in picture (minimized, hidden, the app in the background), nor once the
  *   player closed. Each platform holds one display-sleep assertion while it is true (`PlatformPlayback.keepDisplayAwake`).
- * @param hdrPicture an HDR video goes out as HDR ([com.edde746.plezy.playback.EngineState.outputDynamicRange]; not
+ * @param hdrPicture an HDR video goes out as HDR ([dev.edde746.mpv.engine.EngineState.outputDynamicRange]; not
  *   one tone-mapped to SDR, nor an SDR video in an HDR output, whose white is SDR white): the video behind the controls
  *   can be several times as bright as their white, so what they draw behind themselves goes through [ControlsScrim].
  * @param sourceAudioTracks the server's audio tracks, the tracks sheet's audio column in place of [audioTracks] while

@@ -80,7 +80,7 @@ sealed interface PlayRequest {
  * A file a [PlaybackSession] committed to its engine ([PlaybackSession.opened]): the [item], its version ([mediaIndex],
  * [mediaSourceId] where the server names versions) and whether it plays from this device ([offline], a download).
  * [serial] counts the session's opens, so a reload of the same file is a new value. [loadId] is the engine's load of
- * it ([com.edde746.plezy.playback.EngineState.loadId]) and [startMs] where in the item it opens: the engine reports
+ * it ([dev.edde746.mpv.engine.EngineState.loadId]) and [startMs] where in the item it opens: the engine reports
  * neither until it has the file.
  */
 data class OpenedFile(

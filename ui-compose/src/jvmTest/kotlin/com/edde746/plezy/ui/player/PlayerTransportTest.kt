@@ -25,12 +25,12 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.model.FormFactor
-import com.edde746.plezy.playback.VideoFit
 import com.edde746.plezy.presentation.player.ChapterItem
 import com.edde746.plezy.presentation.player.EpisodeButtons
 import com.edde746.plezy.presentation.player.PlaybackStatus
 import com.edde746.plezy.presentation.player.TrackItem
 import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.VideoFit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.abs
 import kotlin.math.roundToInt
