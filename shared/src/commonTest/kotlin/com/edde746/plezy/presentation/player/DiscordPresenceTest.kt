@@ -31,7 +31,7 @@ import kotlin.time.Instant
 import kotlin.time.TimeSource
 
 class DiscordPresenceTest {
-    private class RecordingHost : DiscordPresenceHost {
+    private open class RecordingHost : DiscordPresenceHost {
         val published = mutableListOf<DiscordActivity?>()
 
         override fun publish(activity: DiscordActivity?) {
@@ -39,10 +39,12 @@ class DiscordPresenceTest {
         }
     }
 
+    /** The desktop's kind of host, which keeps Discord's limit itself. */
+    private class LimitingHost : RecordingHost(), UpdateLimitingDiscordHost
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    private class Fixture(private val scope: TestScope, enabled: Boolean) {
+    private class Fixture(private val scope: TestScope, enabled: Boolean, val host: RecordingHost) {
         val player = PlayerHarness(scope, PlayerConfig.defaults(InputProfile.DESKTOP, doubleClickIntervalMillis = 300))
-        val host = RecordingHost()
         val enabled = MutableStateFlow(enabled)
         private val clock = object : Clock {
             override fun now() = Instant.fromEpochMilliseconds(nowMillis)
@@ -76,7 +78,17 @@ class DiscordPresenceTest {
         }
     }
 
-    private fun presenceTest(enabled: Boolean = true, body: Fixture.() -> Unit) = runTest { Fixture(this, enabled).body() }
+    private fun presenceTest(enabled: Boolean = true, host: RecordingHost = RecordingHost(), body: Fixture.() -> Unit) =
+        runTest { Fixture(this, enabled, host).body() }
+
+    @Test
+    fun aHostKeepingDiscordsLimitGetsEveryNewActivityAtOnce() = presenceTest(host = LimitingHost()) {
+        player.playing(position = 0.0, duration = 6000.0)
+        val published = host.published.size
+        repeat(9) { i -> player.sessionInfo { it.copy(title = "Title $i") } }
+        assertEquals(published + 9, host.published.size, "no update waits: the host limits them")
+        assertEquals("Title 8", last?.details)
+    }
 
     @Test
     fun aPlayingEpisodeShowsItsSeriesEpisodePosterAndTimes() = presenceTest {
