@@ -18,8 +18,8 @@ androidx-activity = "1.13.0"
 androidx-core = "1.17.0"
 jetbrains-lifecycle = "2.11.0"
 androidx-test-runner = "1.7.0"
-# The shared libraries' Gradle plugins: kmp-kit's strings generator (https://github.com/edde746/kmp-kit) and
-# mpv-build's libmpv artifacts (https://github.com/edde746/mpv-build).
+# The shared libraries (https://github.com/edde746/kmp-kit: desktop-platform, trackers, compose-focus and the strings
+# generator; https://github.com/edde746/mpv-build: mpv's engines and the libmpv artifacts plugin).
 edde746-kit = "0.1.0"
 edde746-mpv = "0.1.0"
 
@@ -82,6 +82,9 @@ sentry-android-gradle = "6.24.0"
 
 
 [libraries]
+edde746-desktop-platform = { module = "dev.edde746:desktop-platform", version.ref = "edde746-kit" }
+edde746-trackers = { module = "dev.edde746:trackers", version.ref = "edde746-kit" }
+edde746-compose-focus = { module = "dev.edde746:compose-focus", version.ref = "edde746-kit" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 atomicfu = { module = "org.jetbrains.kotlinx:atomicfu", version.ref = "atomicfu" }
 kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }

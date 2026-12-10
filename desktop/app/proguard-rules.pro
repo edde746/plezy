@@ -6,6 +6,9 @@
 # Plezy's own code, whole: it reaches much by name (FFM upcalls through MethodHandles, D-Bus interfaces, AWT and
 # Skiko internals by reflection), and the harness launcher, which runs on these jars, calls into all of it.
 -keep class com.edde746.plezy.** { *; }
+# kmp-kit's desktop-platform, whole for the same reasons: FFM upcalls, D-Bus interfaces and exported objects (MPRIS),
+# AWT internals by reflection.
+-keep class dev.edde746.desktop.** { *; }
 
 # Fields that atomicfu's and the JDK's field updaters find by name.
 -keepclassmembers class * {

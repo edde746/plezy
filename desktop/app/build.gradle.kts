@@ -76,7 +76,15 @@ dependencies {
     implementation(libs.ktor.client.core)
     // Crash reports (Main.kt starts Sentry's Java SDK through ui-compose's SentryReports).
     implementation(libs.sentry.java)
-    // MPRIS (linux/LinuxMediaControls.kt): compiled everywhere, shipped only in Linux builds.
+    // kmp-kit's desktop-platform (media controls, secrets, display, single instance, Discord, file dialogs). Its Linux
+    // variant brings dbus-java (MPRIS, the screen saver, the portals): shipped only in Linux builds.
+    implementation(libs.edde746.desktop.platform)
+    if (isLinux) {
+        implementation(libs.edde746.desktop.platform) {
+            capabilities { requireCapability("dev.edde746:desktop-platform-linux") }
+        }
+    }
+    // The accessibility bridge (linux/LinuxAccessibility.kt): compiled everywhere, shipped only in Linux builds.
     compileOnly(libs.dbus.java.core)
     if (isLinux) {
         implementation(libs.dbus.java.core)
@@ -85,7 +93,7 @@ dependencies {
     add(mpvNatives.name, project(":mpv-jvm"))
     testImplementation(kotlin("test"))
     testImplementation(libs.kotlinx.coroutines.test)
-    // The portal's answers in FileChooserPortalTest are dbus-java types, on every build host.
+    // LinuxAccessibilityTest's answers are dbus-java types, on every build host.
     testImplementation(libs.dbus.java.core)
 }
 

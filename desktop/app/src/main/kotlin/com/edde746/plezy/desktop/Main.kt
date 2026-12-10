@@ -32,20 +32,15 @@ import com.edde746.plezy.crash.crashReports
 import com.edde746.plezy.data.DatabaseFactory
 import com.edde746.plezy.data.settings.DeviceSettings
 import com.edde746.plezy.desktop.discord.DesktopDiscordPresence
-import com.edde746.plezy.desktop.linux.LinuxDisplayAwake
 import com.edde746.plezy.desktop.linux.LinuxJoysticks
-import com.edde746.plezy.desktop.linux.LinuxMediaControls
 import com.edde746.plezy.desktop.linux.LinuxPlaybackOutput
 import com.edde746.plezy.desktop.linux.LinuxAccessibility
 import com.edde746.plezy.desktop.linux.PipeWirePassthrough
 import com.edde746.plezy.desktop.players.DesktopPlayerApps
 import com.edde746.plezy.desktop.players.DesktopSystem
 import com.edde746.plezy.desktop.updates.desktopUpdates
-import com.edde746.plezy.desktop.windows.WindowsDisplayAwake
-import com.edde746.plezy.desktop.windows.WindowsDisplayChanges
 import com.edde746.plezy.desktop.windows.XInputGamepads
 import com.edde746.plezy.desktop.windows.WindowsDisplayMatching
-import com.edde746.plezy.desktop.windows.WindowsMediaControls
 import com.edde746.plezy.desktop.windows.WindowCloak
 import com.edde746.plezy.desktop.windows.WindowsWindowPlacement
 import com.edde746.plezy.desktop.windows.WindowsAccessibility
@@ -89,6 +84,13 @@ import com.edde746.plezy.ui.image.ImageMemory
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
 import com.edde746.plezy.ui.theme.PlezyTheme
 import io.sentry.Sentry
+import dev.edde746.desktop.DesktopNetwork
+import dev.edde746.desktop.DisplayAwake
+import dev.edde746.desktop.SingleInstance
+import dev.edde746.desktop.linux.LinuxDisplayAwake
+import dev.edde746.desktop.linux.LinuxMediaControls
+import dev.edde746.desktop.windows.WindowsDisplayAwake
+import dev.edde746.desktop.windows.WindowsMediaControls
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import java.awt.Color
@@ -167,7 +169,7 @@ internal fun runApp(cli: Cli, test: TestLaunch?) {
     // launch. A test session without a data directory has a database of its own in memory: any number run side by side.
     val instance = (test?.dataDir?.toAbsolutePath() ?: DatabaseFactory.defaultDirectory().takeUnless { session != null })?.let { directory ->
         try {
-            SingleInstance.claim(directory, cli.link) ?: exitProcess(0)
+            SingleInstance.claim(directory, cli.link, appName = "Plezy", linkScheme = "plezy:", log = desktopLog) ?: exitProcess(0)
         } catch (e: IOException) {
             System.err.println("plezy: ${e.message}")
             exitProcess(1)
@@ -257,7 +259,7 @@ private fun startCore(cli: Cli, test: TestLaunch?, instance: SingleInstance?, st
         }
     }
     // Online or not, for the offline states and the downloads; the shared core hears it on the UI thread.
-    val network = DesktopNetwork { online -> SwingUtilities.invokeLater { boot.onNetworkChanged(online, metered = false) } }
+    val network = DesktopNetwork({ online -> SwingUtilities.invokeLater { boot.onNetworkChanged(online, metered = false) } }, desktopLog)
     network.start()
 
     val app = DesktopApp(cli, test, boot, network, startup, instance, window())
@@ -467,13 +469,12 @@ private class DesktopApp(
     private var app: AppSession? = null
 
     private val mediaControls: DesktopMediaControls? = when {
-        isWindows -> WindowsMediaControls(boot.graph.http, { (window as ComposeWindow).windowHandle }) { command ->
-            test?.event("mediaCommand", mapOf("command" to command.toString()))
-        }
-        isLinux -> LinuxMediaControls(raise = { window.toFront(); window.requestFocus() }) { command ->
-            test?.event("mediaCommand", mapOf("command" to command.toString()))
-        }
+        isWindows -> WindowsMediaControls(artworkLoader(boot.graph.http), { (window as ComposeWindow).windowHandle }, log = desktopLog)
+        // MPRIS as `org.mpris.MediaPlayer2.com.edde746.plezy`, the desktop entry's id.
+        isLinux -> LinuxMediaControls("com.edde746.plezy", "Plezy", artworkLoader(boot.graph.http), raise = { window.toFront(); window.requestFocus() }, log = desktopLog)
         else -> null
+    }?.let { session ->
+        DesktopMediaControls(session) { command -> test?.event("mediaCommand", mapOf("command" to command.toString())) }
     }
 
     /**
@@ -491,7 +492,7 @@ private class DesktopApp(
      * ([TestSession.discordApplicationId]); none without one: Settings offers no Discord switch and nothing connects.
      */
     private val discord = test?.session.let { if (it != null) it.discordApplicationId else BuildDiscordConfig.config.applicationId }
-        ?.let { DesktopDiscordPresence.system(isWindows, it) }
+        ?.let(::DesktopDiscordPresence)
 
     /**
      * The device settings this desktop offers: hardware decoding everywhere; HDR where the display under the window
@@ -687,15 +688,14 @@ private class DesktopApp(
     }
 
     private val displayMatching = if (isWindows) WindowsDisplayMatching({ (window as ComposeWindow).windowHandle }) { name, detail -> test?.event(name, detail) } else null
-    private val displayAwake: DesktopDisplayAwake? = when {
+    private val displayAwake: DisplayAwake? = when {
         isWindows -> WindowsDisplayAwake()
-        isLinux -> LinuxDisplayAwake()
+        isLinux -> LinuxDisplayAwake("Plezy", "Playing a video", desktopLog)
         else -> null
     }
 
     /** Windows: a wake from sleep reloads the playing engine's audio output ([MpvPlayerEngine.onSystemResume]). */
-    @Suppress("unused") // Kept for its listener thread.
-    private val powerEvents = if (isWindows) WindowsDisplayChanges(onResume = { engines.forEach(MpvPlayerEngine::onSystemResume) }) else null
+    private val powerEvents = if (isWindows) windowsDisplayChanges(onResume = { engines.forEach(MpvPlayerEngine::onSystemResume) }) else null
 
     /** Windows: the window's place, saved as it changes (a test launch's only when it asks). */
     private val placement = if (isWindows && (test == null || test.windowPlacement)) {
@@ -879,6 +879,7 @@ private class DesktopApp(
             mediaControls?.close()
             discord?.close()
             displayAwake?.close()
+            powerEvents?.close()
             test?.event("released", mapOf("terminated" to released, "engines" to playbacks, "ms" to (System.nanoTime() - start) / 1_000_000))
             test?.finish(if (released) "ok" else "terminate-timeout")
             // Gone before the exit (a plane's window already is): under Wayland the toolkit's shutdown would dispose it

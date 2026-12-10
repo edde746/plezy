@@ -1,6 +1,5 @@
 package com.edde746.plezy.desktop
 
-import com.edde746.plezy.desktop.windows.WindowsKnownFolders
 import com.edde746.plezy.downloads.BaseDirectory
 import com.edde746.plezy.downloads.DownloadPlatform
 import com.edde746.plezy.downloads.DownloadTransport
@@ -10,6 +9,7 @@ import com.edde746.plezy.importer.EARLIER_RELEASE_APP_ID
 import com.edde746.plezy.importer.EarlierReleaseLocations
 import com.edde746.plezy.importer.desktop
 import com.edde746.plezy.log.Log
+import dev.edde746.desktop.windows.WindowsKnownFolders
 import io.ktor.client.HttpClient
 import java.io.File
 import java.io.IOException
