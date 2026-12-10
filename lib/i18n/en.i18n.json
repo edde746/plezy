@@ -402,6 +402,8 @@
     "companionRemoteServerStopFailed": "Couldn't stop the companion server",
     "autoPip": "Auto Picture-in-Picture",
     "autoPipDescription": "Automatically enter picture-in-picture when you leave the app during playback",
+    "exitPlayerAfterTvStandby": "Close Player After Standby",
+    "exitPlayerAfterTvStandbyDescription": "When you return after the TV was off or the app sat in the background, go back to the home screen instead of resuming where playback stopped",
     "matchContentFrameRate": "Match Content Frame Rate",
     "matchContentFrameRateDescription": "Match display refresh rate to video content",
     "matchContentResolution": "Match Content Resolution",

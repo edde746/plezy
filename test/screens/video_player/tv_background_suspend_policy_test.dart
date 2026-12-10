@@ -35,6 +35,15 @@ void main() {
     );
   });
 
+  test('a standing suspend leaves the player on return only when the viewer opted in', () {
+    expect(shouldExitPlayerAfterTvBackgroundSuspend(suspended: true, exitAfterStandby: true), isTrue);
+    expect(shouldExitPlayerAfterTvBackgroundSuspend(suspended: true, exitAfterStandby: false), isFalse);
+  });
+
+  test('a return inside the grace period resumes in place', () {
+    expect(shouldExitPlayerAfterTvBackgroundSuspend(suspended: false, exitAfterStandby: true), isFalse);
+  });
+
   test('TV backgrounding stops non-resumable live sessions', () {
     expect(shouldStopLiveSessionForTvBackground(isTv: true, policy: LiveTvBackgroundPolicy.stopAndExit), isTrue);
   });

@@ -277,6 +277,15 @@ class PlaybackSettingsScreen extends StatelessWidget {
         subtitleBuilder: (mode) => '${_specialsOrderingLabel(mode)} · ${t.settings.specialsOrderingDescription}',
         options: SpecialsOrdering.values.map((m) => DialogOption(value: m, title: _specialsOrderingLabel(m))).toList(),
       ),
+      // Android TV only: the background suspend this acts on exists nowhere
+      // else (see shouldSuspendPlayerForTvBackground).
+      if (Platform.isAndroid && PlatformDetector.isTV())
+        SettingSwitchTile(
+          pref: SettingsService.exitPlayerAfterTvStandby,
+          icon: Symbols.power_settings_new_rounded,
+          title: t.settings.exitPlayerAfterTvStandby,
+          subtitle: t.settings.exitPlayerAfterTvStandbyDescription,
+        ),
       if (!isMobile)
         SettingSwitchTile(
           pref: SettingsService.clickVideoTogglesPlayback,

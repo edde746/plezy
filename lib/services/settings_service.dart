@@ -743,6 +743,11 @@ class SettingsService extends BaseSharedPreferencesService {
   static const enableTraktWatchedSync = BoolPref('enable_trakt_watched_sync', defaultValue: true);
   static const matchContentFrameRate = BoolPref('match_content_frame_rate');
   static const matchContentResolution = BoolPref('match_content_resolution');
+
+  /// Android TV: once a background stay has released the player (#1911),
+  /// returning to the app leaves the player for the home screen instead of
+  /// reopening the item where it stopped.
+  static const exitPlayerAfterTvStandby = BoolPref('exit_player_after_tv_standby');
   static const tunneledPlayback = BoolPref('tunneled_playback', defaultValue: false);
   static const dvConversionMode = EnumPref<DvConversionModePreference>(
     'dv_conversion_mode',
@@ -1519,6 +1524,7 @@ class SettingsService extends BaseSharedPreferencesService {
     for (final s in TrackerService.values) scrobblePref(s),
     matchContentFrameRate,
     matchContentResolution,
+    exitPlayerAfterTvStandby,
     tunneledPlayback,
     dvConversionMode,
     disableDolbyVision,
