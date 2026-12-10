@@ -100,6 +100,37 @@ void main() {
     expect(longPressedItem, same(item));
   });
 
+  testWidgets('hardware Play keys activate the focused item', (tester) async {
+    final item = testMediaItem(id: 'play_item', backend: MediaBackend.plex, kind: MediaKind.movie, title: 'Play Movie');
+    final hubKey = GlobalKey<HubSectionState>();
+    final played = <MediaItem>[];
+
+    await tester.pumpWidget(
+      InputModeTracker(
+        child: _TestApp(
+          child: HubSection(
+            key: hubKey,
+            hub: _hubWith(item),
+            focusMemory: HubFocusMemory(),
+            icon: Symbols.live_tv_rounded,
+            onItemTap: played.add,
+          ),
+        ),
+      ),
+    );
+
+    hubKey.currentState!.requestFocusAt(0);
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.mediaPlay);
+    await tester.sendKeyEvent(LogicalKeyboardKey.mediaPlayPause);
+    expect(played, [same(item), same(item)]);
+
+    // A directed Pause never starts anything.
+    await tester.sendKeyEvent(LogicalKeyboardKey.mediaPause);
+    expect(played, hasLength(2));
+  });
+
   testWidgets('programmatic hub focus scrolls the page only in keyboard mode', (tester) async {
     // Regression: switching to the Explore tab hands focus to the first hub;
     // in touch mode that must not scroll the page (it hid the app bar and

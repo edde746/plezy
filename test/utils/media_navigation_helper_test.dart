@@ -1,10 +1,24 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plezy/media/media_backend.dart';
+import 'package:plezy/media/media_item.dart';
+import 'package:plezy/services/music/music_playback_service.dart';
+import 'package:provider/provider.dart';
 
 import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/services/settings_service.dart';
 import 'package:plezy/utils/media_navigation_helper.dart';
 import '../test_helpers/media_items.dart';
+import '../test_helpers/stub_music_playback_service.dart';
+
+class _PlayingMusicService extends StubMusicPlaybackService {
+  @override
+  MediaItem? get currentTrack => testMediaItem(id: 'track-1', backend: MediaBackend.plex, kind: MediaKind.track);
+}
+
+KeyDownEvent _keyDown(LogicalKeyboardKey key) =>
+    KeyDownEvent(physicalKey: PhysicalKeyboardKey.mediaPlayPause, logicalKey: key, timeStamp: Duration.zero);
 
 void main() {
   test('episode detail target opens parent show and focuses season episode', () {
@@ -99,6 +113,69 @@ void main() {
         ),
         isTrue,
       );
+    });
+  });
+
+  group('handleFocusedItemPlayKey', () {
+    Future<BuildContext> pumpContext(WidgetTester tester, {MusicPlaybackService? music}) async {
+      late BuildContext context;
+      final builder = Builder(
+        builder: (c) {
+          context = c;
+          return const SizedBox.shrink();
+        },
+      );
+      await tester.pumpWidget(
+        music == null ? builder : ChangeNotifierProvider<MusicPlaybackService>.value(value: music, child: builder),
+      );
+      return context;
+    }
+
+    testWidgets('Play and Play/Pause fire once on key-down and consume the whole press', (tester) async {
+      final context = await pumpContext(tester);
+      var plays = 0;
+
+      for (final key in [LogicalKeyboardKey.mediaPlay, LogicalKeyboardKey.mediaPlayPause]) {
+        expect(handleFocusedItemPlayKey(context, _keyDown(key), () => plays++), KeyEventResult.handled);
+      }
+      expect(plays, 2);
+
+      const repeat = KeyRepeatEvent(
+        physicalKey: PhysicalKeyboardKey.mediaPlayPause,
+        logicalKey: LogicalKeyboardKey.mediaPlayPause,
+        timeStamp: Duration.zero,
+      );
+      const up = KeyUpEvent(
+        physicalKey: PhysicalKeyboardKey.mediaPlayPause,
+        logicalKey: LogicalKeyboardKey.mediaPlayPause,
+        timeStamp: Duration.zero,
+      );
+      expect(handleFocusedItemPlayKey(context, repeat, () => plays++), KeyEventResult.handled);
+      expect(handleFocusedItemPlayKey(context, up, () => plays++), KeyEventResult.handled);
+      expect(plays, 2);
+    });
+
+    testWidgets('Pause and non-transport keys pass through', (tester) async {
+      final context = await pumpContext(tester);
+      var plays = 0;
+
+      for (final key in [LogicalKeyboardKey.mediaPause, LogicalKeyboardKey.select, LogicalKeyboardKey.arrowRight]) {
+        expect(handleFocusedItemPlayKey(context, _keyDown(key), () => plays++), KeyEventResult.ignored);
+      }
+      expect(plays, 0);
+    });
+
+    testWidgets('a playing music session keeps the transport keys', (tester) async {
+      final music = _PlayingMusicService();
+      addTearDown(music.dispose);
+      final context = await pumpContext(tester, music: music);
+      var plays = 0;
+
+      expect(
+        handleFocusedItemPlayKey(context, _keyDown(LogicalKeyboardKey.mediaPlayPause), () => plays++),
+        KeyEventResult.ignored,
+      );
+      expect(plays, 0);
     });
   });
 }

@@ -321,6 +321,9 @@ class HubSectionState extends State<HubSection> with MountedSetStateMixin, Skele
     );
     if (selectResult != KeyEventResult.ignored) return selectResult;
 
+    final playResult = handleFocusedItemPlayKey(context, event, () => _activateCurrentItem(forcePlay: true));
+    if (playResult != KeyEventResult.ignored) return playResult;
+
     if (widget.onBack != null) {
       final backResult = handleBackKeyAction(event, widget.onBack!);
       if (backResult != KeyEventResult.ignored) {
@@ -416,7 +419,7 @@ class HubSectionState extends State<HubSection> with MountedSetStateMixin, Skele
     widget.onFocusedItemChanged?.call(widget.hub.items[_focusedIndex]);
   }
 
-  void _activateCurrentItem() {
+  void _activateCurrentItem({bool forcePlay = false}) {
     _displacedFocusItem = null;
     if (_focusedIndex == widget.hub.items.length && widget.hub.more) {
       _navigateToHubDetail(context);
@@ -428,7 +431,7 @@ class HubSectionState extends State<HubSection> with MountedSetStateMixin, Skele
       onItemTap(item);
       return;
     }
-    _navigateToItem(item);
+    _navigateToItem(item, forcePlay: forcePlay);
   }
 
   void _showContextMenuForCurrentItem() {
@@ -443,12 +446,13 @@ class HubSectionState extends State<HubSection> with MountedSetStateMixin, Skele
     _mediaCardKeys[_focusedIndex]?.currentState?.showContextMenu();
   }
 
-  Future<void> _navigateToItem(MediaItem item) async {
+  Future<void> _navigateToItem(MediaItem item, {bool forcePlay = false}) async {
     await navigateToMediaItem(
       context,
       item,
       onRefresh: widget.onRefresh,
       playDirectly: widget.usesContinueWatchingAction,
+      forcePlay: forcePlay,
     );
   }
 

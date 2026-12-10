@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../focus/transport_keys.dart';
 import '../i18n/strings.g.dart';
 import '../media/catalog_item_ref.dart';
 import '../media/ids.dart';
@@ -15,6 +17,7 @@ import '../screens/collection_detail_screen.dart';
 import '../screens/main_screen.dart';
 import '../screens/media_detail_screen.dart';
 import '../screens/playlist/playlist_detail_screen.dart';
+import '../services/music/music_playback_service.dart';
 import '../services/settings_service.dart';
 import '../utils/global_key_utils.dart';
 import 'catalog_navigation_helper.dart';
@@ -155,6 +158,20 @@ Future<MediaItem?> _pickContinueWatchingCopy(BuildContext context, List<MediaIte
   );
 }
 
+/// Lets a hardware Play or Play/Pause key start the focused media card
+/// (#1510). [onPlay] fires on the initial key-down; repeat and key-up are
+/// consumed with it so the press cannot leak to the platform's fallback
+/// media-button dispatch. Returns [KeyEventResult.ignored] for every other
+/// key, and while music is playing: the music session owns the transport keys
+/// then, and a press must not pause the music and start a video at once.
+KeyEventResult handleFocusedItemPlayKey(BuildContext context, KeyEvent event, VoidCallback onPlay) {
+  final command = classifyTransportKey(event.logicalKey);
+  if (command == null || command == TransportCommand.pause) return KeyEventResult.ignored;
+  if (context.read<MusicPlaybackService?>()?.currentTrack != null) return KeyEventResult.ignored;
+  if (event is KeyDownEvent) onPlay();
+  return KeyEventResult.handled;
+}
+
 /// Navigates to the appropriate screen based on the item type.
 ///
 /// Accepts a [MediaItem] or a [MediaPlaylist] (typed as [Object] because Dart
@@ -182,6 +199,11 @@ Future<MediaItem?> _pickContinueWatchingCopy(BuildContext context, List<MediaIte
 /// of the normal Episode Action setting. A Continue Watching row that merged
 /// copies from several libraries or servers first asks which one to open.
 ///
+/// Set [forcePlay] when the viewer asked for playback outright (a hardware
+/// Play key on a focused card): movies, episodes and clips then start playing
+/// whatever the activation settings say. Kinds with nothing to play directly
+/// (shows, seasons, collections, ...) still open as usual.
+///
 /// Returns a [MediaNavigationResult] indicating what action was taken:
 /// - [MediaNavigationResult.navigated]: Navigation completed, item refresh handled
 /// - [MediaNavigationResult.listRefreshNeeded]: Caller should refresh entire list
@@ -192,6 +214,7 @@ Future<MediaNavigationResult> navigateToMediaItem(
   void Function(MediaItem source)? onRefresh,
   bool isOffline = false,
   bool playDirectly = false,
+  bool forcePlay = false,
 }) async {
   if (item is MediaPlaylist) {
     final result = await Navigator.push<bool>(
@@ -280,7 +303,7 @@ Future<MediaNavigationResult> navigateToMediaItem(
 
     case MediaKind.clip:
     case MediaKind.episode:
-      if (mi.kind == MediaKind.episode && shouldOpenEpisodeDetails) {
+      if (mi.kind == MediaKind.episode && shouldOpenEpisodeDetails && !forcePlay) {
         return navigateToMediaItemDetails(context, mi, onRefresh: onRefresh, isOffline: isOffline);
       }
       final result = await navigateToVideoPlayer(context, metadata: mi, isOffline: isOffline);
@@ -290,7 +313,7 @@ Future<MediaNavigationResult> navigateToMediaItem(
       return MediaNavigationResult.navigated;
 
     case MediaKind.movie:
-      if (playDirectly && !shouldOpenContinueWatchingDetails) {
+      if (forcePlay || (playDirectly && !shouldOpenContinueWatchingDetails)) {
         final result = await navigateToVideoPlayer(context, metadata: mi, isOffline: isOffline);
         if (result == true && context.mounted) {
           onRefresh?.call(mi);
