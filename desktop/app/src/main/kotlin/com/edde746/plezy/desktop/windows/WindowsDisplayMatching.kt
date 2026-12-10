@@ -2,7 +2,7 @@ package com.edde746.plezy.desktop.windows
 
 import com.edde746.plezy.desktop.windowsDisplayChanges
 import com.edde746.plezy.log.Log
-import com.edde746.plezy.mpv.MpvPlayerEngine
+import dev.edde746.mpv.engine.jvm.MpvPlayerEngine
 import com.edde746.plezy.playback.output.DisplayInfo
 import com.edde746.plezy.playback.output.DisplayMode
 import com.edde746.plezy.playback.output.DisplayRestore

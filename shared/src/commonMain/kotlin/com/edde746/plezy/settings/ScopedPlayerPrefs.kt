@@ -5,7 +5,7 @@ import com.edde746.plezy.data.settings.DeviceSettingsRepository
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.buildGlobalKey
-import com.edde746.plezy.playback.VideoFit
+import dev.edde746.mpv.engine.VideoFit
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive

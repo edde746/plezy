@@ -5,8 +5,8 @@ import com.edde746.plezy.backend.PlaybackInitializationResult
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaVersion
-import com.edde746.plezy.playback.LoadRequest
-import com.edde746.plezy.playback.ServerStream
+import dev.edde746.mpv.engine.LoadRequest
+import dev.edde746.mpv.engine.ServerStream
 
 /** Where the player reads the media from. */
 enum class PlaybackSourceKind { LOCAL_FILE, REMOTE_DIRECT, REMOTE_TRANSCODE }

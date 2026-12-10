@@ -1,6 +1,6 @@
 package com.edde746.plezy.presentation.player
 
-import com.edde746.plezy.playback.STATS_INTERVAL_MS
+import dev.edde746.mpv.engine.MPV_STATS_INTERVAL_MS
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -108,7 +108,7 @@ class PlaybackInfoReader internal constructor(
 
     companion object {
         /** How often the card reads: as often as the engine reads its stats. */
-        const val POLL_INTERVAL_MS = STATS_INTERVAL_MS
+        const val POLL_INTERVAL_MS = MPV_STATS_INTERVAL_MS
 
         /** The card shows: always, or with [autoHide] while the controls show. */
         fun visible(autoHide: Boolean, controlsVisible: Boolean): Boolean = !autoHide || controlsVisible

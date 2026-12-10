@@ -2,9 +2,9 @@ package com.edde746.plezy.input
 
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.data.settings.DolbyVisionConversion
-import com.edde746.plezy.playback.AudioChannels
-import com.edde746.plezy.playback.TrackKind
-import com.edde746.plezy.playback.VideoFit
+import dev.edde746.mpv.engine.AudioChannels
+import dev.edde746.mpv.engine.TrackKind
+import dev.edde746.mpv.engine.VideoFit
 
 /**
  * The player's menus. At most one is open; while it is, the controls stay up. [OPTIONS] is the settings sheet

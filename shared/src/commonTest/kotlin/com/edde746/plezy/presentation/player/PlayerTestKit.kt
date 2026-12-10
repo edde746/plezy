@@ -11,22 +11,6 @@ import com.edde746.plezy.input.WatchCommand
 import com.edde746.plezy.model.MediaFileInfo
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.playback.AmbientLightingController
-import com.edde746.plezy.playback.AudioChannels
-import com.edde746.plezy.playback.CustomShader
-import com.edde746.plezy.playback.Downmix
-import com.edde746.plezy.playback.EngineFeatures
-import com.edde746.plezy.playback.EngineState
-import com.edde746.plezy.playback.LoadRequest
-import com.edde746.plezy.playback.PlayerEngine
-import com.edde746.plezy.playback.PlayerEngineListener
-import com.edde746.plezy.playback.ShaderFile
-import com.edde746.plezy.playback.ShaderFiles
-import com.edde746.plezy.playback.ShaderPreset
-import com.edde746.plezy.playback.ShaderRenderer
-import com.edde746.plezy.playback.SubtitleStyle
-import com.edde746.plezy.playback.TrackKind
-import com.edde746.plezy.playback.VideoFit
-import com.edde746.plezy.playback.VideoLayout
 import com.edde746.plezy.playback.session.PlayerSession
 import com.edde746.plezy.playback.session.SessionInfo
 import com.edde746.plezy.playback.session.SubtitleDownloadOutcome
@@ -34,6 +18,22 @@ import com.edde746.plezy.playback.session.SubtitleSearchHit
 import com.edde746.plezy.presentation.watch.PlayerWatchUi
 import com.edde746.plezy.presentation.watch.WatchRoomText
 import com.edde746.plezy.watch.WatchSnapshot
+import dev.edde746.mpv.engine.AudioChannels
+import dev.edde746.mpv.engine.CustomShader
+import dev.edde746.mpv.engine.Downmix
+import dev.edde746.mpv.engine.EngineFeatures
+import dev.edde746.mpv.engine.EngineState
+import dev.edde746.mpv.engine.LoadRequest
+import dev.edde746.mpv.engine.PlayerEngine
+import dev.edde746.mpv.engine.PlayerEngineListener
+import dev.edde746.mpv.engine.ShaderFile
+import dev.edde746.mpv.engine.ShaderFiles
+import dev.edde746.mpv.engine.ShaderPreset
+import dev.edde746.mpv.engine.ShaderRenderer
+import dev.edde746.mpv.engine.SubtitleStyle
+import dev.edde746.mpv.engine.TrackKind
+import dev.edde746.mpv.engine.VideoFit
+import dev.edde746.mpv.engine.VideoLayout
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -52,6 +52,7 @@ import kotlin.time.Duration
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlin.time.TimeSource
+import dev.edde746.mpv.engine.DolbyVisionConversion as EngineDolbyVisionConversion
 
 /**
  * An engine that records the store's commands. With [echo] it applies them to the session's engine state the way
@@ -187,7 +188,7 @@ class FakeEngine(private val state: MutableStateFlow<EngineState>) : PlayerEngin
     /** The player writes no HDR output or Dolby Vision conversion itself: the playback output's plan does ([PlayerHarness.hdrWrites], [PlayerHarness.dvConversionWrites]). */
     override fun setHdrOutput(enabled: Boolean, onResult: (applied: Boolean) -> Unit) = error("the player wrote HDR output itself")
 
-    override fun setDolbyVisionConversion(mode: DolbyVisionConversion) = error("the player wrote the Dolby Vision conversion itself")
+    override fun setDolbyVisionConversion(mode: EngineDolbyVisionConversion) = error("the player wrote the Dolby Vision conversion itself")
 
     override fun load(request: LoadRequest) = error("the session loads streams, not the store")
 

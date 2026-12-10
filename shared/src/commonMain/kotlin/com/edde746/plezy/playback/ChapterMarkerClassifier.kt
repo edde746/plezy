@@ -18,6 +18,9 @@ import kotlin.math.sqrt
  * titled "Intro" before an explicit "OP". The model (`src/commonMain/models/chapter_marker_model.bin`, 164 KB) was
  * trained on the chapter lists of its author's libraries (titles and times only); the feature code mirrors the training
  * script line for line, and `ChapterMarkerClassifierTest` holds the script's probabilities for its reference inputs.
+ *
+ * Workaround until mpv-engine-core makes its ChapterMarkerClassifier (`bundled`, `pick`, `Span`, `MAX_INTRO_MS`)
+ * public: this copy, its model and its test then go.
  */
 internal class ChapterMarkerClassifier private constructor(
     private val featureCount: Int,

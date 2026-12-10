@@ -4,12 +4,12 @@ import com.edde746.plezy.input.InputEvent
 import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.input.PlayerCommand
-import com.edde746.plezy.playback.Track
-import com.edde746.plezy.playback.TrackKind
 import com.edde746.plezy.playback.session.NextEpisode
 import com.edde746.plezy.playback.session.SessionChoice
 import com.edde746.plezy.playback.session.SessionNotice
 import com.edde746.plezy.playback.session.SourceTrack
+import dev.edde746.mpv.engine.Track
+import dev.edde746.mpv.engine.TrackKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

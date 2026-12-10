@@ -1,9 +1,9 @@
 package com.edde746.plezy.presentation.player
 
 import com.edde746.plezy.input.PlayerCommand
-import com.edde746.plezy.playback.VideoFit
-import com.edde746.plezy.playback.VideoLayout
 import com.edde746.plezy.presentation.player.FakeShaderFiles.Companion.AMBIENT_SHADER
+import dev.edde746.mpv.engine.VideoFit
+import dev.edde746.mpv.engine.VideoLayout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

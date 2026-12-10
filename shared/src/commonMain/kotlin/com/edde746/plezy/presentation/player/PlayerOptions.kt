@@ -4,17 +4,18 @@ import com.edde746.plezy.data.settings.DolbyVisionConversion
 import com.edde746.plezy.format.formatTimecode
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
-import com.edde746.plezy.playback.Anime4kQuality
-import com.edde746.plezy.playback.ArtCnnVariant
-import com.edde746.plezy.playback.AudioChannels
-import com.edde746.plezy.playback.AudioDevice
-import com.edde746.plezy.playback.AudioRendering
-import com.edde746.plezy.playback.ShaderPreset
-import com.edde746.plezy.playback.VideoFit
-import com.edde746.plezy.playback.VideoLayout
+import com.edde746.plezy.playback.PlayerZoom
 import com.edde746.plezy.presentation.watch.PlayerWatchUi
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.strings.isolate
+import dev.edde746.mpv.engine.Anime4kQuality
+import dev.edde746.mpv.engine.ArtCnnVariant
+import dev.edde746.mpv.engine.AudioChannels
+import dev.edde746.mpv.engine.AudioDevice
+import dev.edde746.mpv.engine.AudioRendering
+import dev.edde746.mpv.engine.ShaderPreset
+import dev.edde746.mpv.engine.VideoFit
+import dev.edde746.mpv.engine.VideoLayout
 import kotlin.math.abs
 
 /** What the options menu and the audio menu's settings show, from the store's plain values. */
@@ -65,7 +66,7 @@ internal object PlayerOptions {
     data class AudioValues(
         /**
          * The outputs to pick from, an empty list where none was found; null where the engine lists none (the platform
-         * routes the audio: [com.edde746.plezy.playback.EngineFeatures.audioDevices]).
+         * routes the audio: [dev.edde746.mpv.engine.EngineFeatures.audioDevices]).
          */
         val audioDevices: List<AudioDevice>?,
         val audioDevice: String,
@@ -76,7 +77,7 @@ internal object PlayerOptions {
         val passthroughSupported: Boolean = false,
         /** Passthrough is on (the device offers it and its setting is on): the normalization row says it turns it off. */
         val passthroughOn: Boolean = false,
-        /** How the system renders the audio, where it knows ([com.edde746.plezy.playback.EngineState.audioRendering]). */
+        /** How the system renders the audio, where it knows ([dev.edde746.mpv.engine.EngineState.audioRendering]). */
         val audioRendering: AudioRendering? = null,
     )
 
@@ -193,7 +194,7 @@ internal object PlayerOptions {
         adjusted = zoom != 1.0,
         PlayerMenu.ZOOM,
         listOf(OptionChoice(T.player.options.resetZoom, detail = null, selected = false, PlayerCommand.ResetZoom)) +
-            VideoLayout.ZOOM_PRESETS.map { OptionChoice(zoomLabel(it), detail = null, selected = abs(it - zoom) < ZOOM_EPSILON, PlayerCommand.SetZoom(it)) },
+            PlayerZoom.PRESETS.map { OptionChoice(zoomLabel(it), detail = null, selected = abs(it - zoom) < ZOOM_EPSILON, PlayerCommand.SetZoom(it)) },
     )
 
     /** The [available] presets, the imported ones deletable, and the import entry where [imports]. */

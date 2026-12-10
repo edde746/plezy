@@ -6,8 +6,8 @@ import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.os.Build
 import android.view.Display
-import com.edde746.plezy.mpv.DisplayHdr
-import com.edde746.plezy.mpv.supportedMpvSpdifCodecs
+import dev.edde746.mpv.engine.android.DisplayHdr
+import dev.edde746.mpv.engine.android.supportedPassthroughCodecs
 import com.edde746.plezy.playback.output.DisplayInfo
 import com.edde746.plezy.playback.output.DisplayMode
 import com.edde746.plezy.playback.output.VideoCapabilities
@@ -78,11 +78,10 @@ internal object DeviceOutput {
 
     /**
      * The compressed formats the current audio route carries undecoded, as mpv's `audio-spdif` names them
-     * ([supportedMpvSpdifCodecs]: a codec the platform encodes, on a track shape mpv's audiotrack output opens, and for
-     * DTS an HDMI sink that lists it). Empty decodes everything, as does a route the probe can't read.
+     * ([supportedPassthroughCodecs]: a codec the platform encodes, on a track shape mpv's audiotrack output opens, and
+     * for DTS an HDMI sink that lists it). Empty decodes everything, as does a route the probe can't read.
      */
-    fun passthroughCodecs(context: Context): List<String> =
-        runCatching { supportedMpvSpdifCodecs(context) }.getOrDefault("").split(',').filter { it.isNotEmpty() }
+    fun passthroughCodecs(context: Context): List<String> = runCatching { supportedPassthroughCodecs(context) }.getOrDefault(emptyList())
 
     private fun defaultDisplay(context: Context): Display? =
         context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)

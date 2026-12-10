@@ -21,9 +21,9 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
 import com.edde746.plezy.model.FormFactor
-import com.edde746.plezy.playback.TrackKind
 import com.edde746.plezy.presentation.player.TrackItem
 import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.TrackKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

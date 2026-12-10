@@ -5,16 +5,19 @@ import androidx.compose.ui.geometry.Rect
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.app.RootScreen
 import com.edde746.plezy.app.RootSession
+import com.edde746.plezy.desktop.WindowProbe
 import com.edde746.plezy.desktop.players.ExternalPlayersObserver
 import com.edde746.plezy.log.Log
-import com.edde746.plezy.mpv.DesktopWindow
-import com.edde746.plezy.mpv.MpvPlayerEngine
 import com.edde746.plezy.playback.players.ExternalLaunchStatus
 import com.edde746.plezy.playback.players.ExternalPlayerAttempt
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.report.Report
 import com.edde746.plezy.report.toJson
 import com.edde746.plezy.ui.probe.LayoutProbe
+import dev.edde746.desktop.DesktopWindow
+import dev.edde746.mpv.engine.jvm.MpvNatives
+import dev.edde746.mpv.engine.jvm.MpvPlayerEngine
+import dev.edde746.mpv.engine.jvm.WaylandSession
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -39,6 +42,7 @@ import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import javax.swing.JFileChooser
+import javax.swing.JFrame
 import javax.swing.JTextField
 import javax.swing.SwingUtilities
 import kotlin.math.roundToInt
@@ -66,6 +70,9 @@ internal class TestReport(private val path: Path) : ExternalPlayersObserver {
     @Volatile var root: RootSession? = null
 
     @Volatile var window: DesktopWindow? = null
+
+    /** The app's window, which [window] puts fullscreen. */
+    @Volatile var frame: JFrame? = null
     @Volatile var isFocused: () -> Boolean = { false }
 
     /** The window is the active one (its own popups can hold the keyboard focus meanwhile). */
@@ -335,7 +342,7 @@ internal class TestReport(private val path: Path) : ExternalPlayersObserver {
             event("sampleTimedOut", mapOf("waitedMs" to UI_WAIT_MS))
             return
         }
-        val w = window
+        val w = window?.let { desktop -> frame?.let { desktop to it } }
         val graph = (root?.app ?: app)?.graph
         val sample = linkedMapOf<String, Any?>(
             "t" to ms(),
@@ -352,16 +359,18 @@ internal class TestReport(private val path: Path) : ExternalPlayersObserver {
                 name to listOf(r.left.roundToInt(), r.top.roundToInt(), r.width.roundToInt(), r.height.roundToInt())
             },
             "focus" to focused,
-            "window" to w?.let {
+            "window" to w?.let { (desktop, window) ->
                 linkedMapOf(
-                    "frame" to it.frameRect(), "content" to runCatching { it.contentRect() }.getOrNull(), "monitor" to it.monitorRect(),
-                    "fullscreen" to it.isFullscreen, "focused" to isFocused(), "active" to isActive(), "minimized" to isMinimized(),
+                    "frame" to WindowProbe.frameRect(window, desktop.isFullscreen),
+                    "content" to runCatching { WindowProbe.contentRect(window) }.getOrNull(),
+                    "monitor" to WindowProbe.monitorRect(window),
+                    "fullscreen" to desktop.isFullscreen, "focused" to isFocused(), "active" to isActive(), "minimized" to isMinimized(),
                     "maximized" to isMaximized(),
-                    "darkChrome" to it.hasDarkChrome(),
+                    "darkChrome" to ChromeProbe.hasDarkChrome(window),
                 )
             },
             "dialogs" to ui?.dialogs,
-            "handles" to DesktopWindow.processHandleCounts().ifEmpty { null },
+            "handles" to ChromeProbe.processHandleCounts().ifEmpty { null },
             "video" to engine?.let(::video),
             "paint" to paintStats(),
             "compose" to takeFrames(),
@@ -381,10 +390,10 @@ internal class TestReport(private val path: Path) : ExternalPlayersObserver {
         "vendor" to System.getProperty("java.vm.vendor"),
         "interopBlending" to System.getProperty("compose.interop.blending"),
         "uiScale" to DesktopWindow.uiScale,
-        "mpvLibrary" to runCatching { com.edde746.plezy.mpv.MpvNatives.library.toString() }.getOrNull(),
+        "mpvLibrary" to runCatching { MpvNatives.library.toString() }.getOrNull(),
         // Under Wayland the app is a native Wayland client (sun.awt.wl.WLToolkit), elsewhere an X11 or Windows one.
         "awtToolkit" to Toolkit.getDefaultToolkit().javaClass.name,
-        "waylandSession" to com.edde746.plezy.mpv.WaylandSession.active,
+        "waylandSession" to WaylandSession.active,
         "java2dUiScale" to System.getProperty("sun.java2d.uiScale"),
         "awtToolkitName" to System.getProperty("awt.toolkit.name"),
         "waylandDisplay" to System.getenv("WAYLAND_DISPLAY"),
@@ -432,7 +441,7 @@ internal class TestReport(private val path: Path) : ExternalPlayersObserver {
                 "title" to d.title,
                 "frame" to listOf(d.x, d.y, d.width, d.height),
                 "active" to d.isActive,
-                "darkChrome" to DesktopWindow.hasDarkChrome(d),
+                "darkChrome" to ChromeProbe.hasDarkChrome(d),
                 "chooser" to chooser?.let { c ->
                     linkedMapOf(
                         "type" to when (c.dialogType) {

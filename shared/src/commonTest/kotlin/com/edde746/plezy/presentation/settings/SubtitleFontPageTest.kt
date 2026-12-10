@@ -1,15 +1,17 @@
 package com.edde746.plezy.presentation.settings
 
-import com.edde746.plezy.playback.ImportedSubtitleFonts
-import com.edde746.plezy.playback.SubtitleFonts
 import com.edde746.plezy.playback.TestFonts
 import com.edde746.plezy.playback.testFontsDirectory
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.ImportedSubtitleFonts
+import dev.edde746.mpv.engine.SubtitleFonts
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -24,12 +26,32 @@ private class FakeSubtitleFonts(var system: List<String>, override val imported:
 }
 
 class SubtitleFontPageTest {
-    private fun TestScope.fonts(system: List<String> = listOf("Arial", "Georgia"), importing: Boolean = true) =
-        FakeSubtitleFonts(system, if (importing) ImportedSubtitleFonts(testFontsDirectory(), UnconfinedTestDispatcher(testScheduler)) else null)
+    private fun fonts(system: List<String> = listOf("Arial", "Georgia"), importing: Boolean = true) =
+        FakeSubtitleFonts(system, if (importing) ImportedSubtitleFonts(testFontsDirectory()) else null)
 
-    private fun TestScope.fontPage(fonts: FakeSubtitleFonts): Pair<SettingsFixture, SettingsFixture.Page> {
+    private suspend fun TestScope.fontPage(fonts: FakeSubtitleFonts): Pair<SettingsFixture, SettingsFixture.Page> {
         val fixture = settingsFixture(SettingsPlatform(subtitleFonts = fonts))
-        return fixture to fixture.page(SettingsPageId.SUBTITLE_FONT)
+        return fixture to fixture.page(SettingsPageId.SUBTITLE_FONT).also { settle(it) }
+    }
+
+    /**
+     * Runs the page until it is quiet: the imported fonts read and write their files on `Dispatchers.IO` (mpv-engine's
+     * [ImportedSubtitleFonts] takes no test dispatcher), so the page settles in real time, a few milliseconds.
+     */
+    private suspend fun TestScope.settle(page: SettingsFixture.Page) {
+        var last: Any? = null
+        var quiet = 0
+        repeat(5_000) {
+            runCurrent()
+            val now = Triple(page.state, page.events.size, page.messages.size)
+            if (now == last) {
+                if (++quiet == QUIET_POLLS) return
+            } else {
+                quiet = 0
+                last = now
+            }
+            withContext(Dispatchers.Default) { delay(1) }
+        }
     }
 
     private fun SettingsFixture.Page.selected() = state.groups.flatMap { it.rows }.filterIsInstance<SettingOptionRow>().filter { it.selected }.map { it.id }
@@ -49,11 +71,11 @@ class SubtitleFontPageTest {
     fun aPickIsStoredAndDefaultClearsIt() = runTest {
         val (fixture, page) = fontPage(fonts())
         page.store.activate(Font.SYSTEM + "Georgia")
-        runCurrent()
+        settle(page)
         assertEquals("Georgia", fixture.data.deviceSettings.value(AppSettings.subtitleFont))
         assertEquals(listOf(Font.SYSTEM + "Georgia"), page.selected())
         page.store.activate(Font.DEFAULT)
-        runCurrent()
+        settle(page)
         assertNull(fixture.data.deviceSettings.value(AppSettings.subtitleFont))
         assertEquals(listOf(Font.DEFAULT), page.selected())
     }
@@ -62,9 +84,9 @@ class SubtitleFontPageTest {
     fun anImportedFontIsListedOnceByFamilyAndChosen() = runTest {
         val (fixture, page) = fontPage(fonts())
         page.store.imported(TestFonts.font("Inter"))
-        runCurrent()
+        settle(page)
         page.store.imported(TestFonts.font("Inter", "Inter Bold"))
-        runCurrent()
+        settle(page)
         assertEquals("Inter", fixture.data.deviceSettings.value(AppSettings.subtitleFont))
         val row = page.rowOf<SettingOptionRow>(Font.IMPORTED + "Inter")
         assertEquals("Inter Bold, Inter Regular", row.subtitle)
@@ -78,13 +100,13 @@ class SubtitleFontPageTest {
     fun aFileThatIsntAFontIsRefusedAndTheChoiceStays() = runTest {
         val (fixture, page) = fontPage(fonts())
         page.store.activate(Font.SYSTEM + "Arial")
-        runCurrent()
+        settle(page)
         page.store.imported("{\"settings\": 1}".encodeToByteArray())
-        runCurrent()
+        settle(page)
         assertEquals(SettingsEvent.Message(T.subtitlingStyling.notAFont, error = true), page.messages.last())
         assertEquals("Arial", fixture.data.deviceSettings.value(AppSettings.subtitleFont))
         page.store.imported(null)
-        runCurrent()
+        settle(page)
         assertEquals(1, page.messages.size, "a cancelled picker says nothing")
     }
 
@@ -92,14 +114,14 @@ class SubtitleFontPageTest {
     fun deletingTheChosenFontAsksFirstThenGoesBackToTheDefault() = runTest {
         val (fixture, page) = fontPage(fonts())
         page.store.imported(TestFonts.font("Inter"))
-        runCurrent()
+        settle(page)
         page.store.remove(Font.IMPORTED + "Inter")
         val ask = page.events.last() as SettingsEvent.Confirm
         assertEquals(T.subtitlingStyling.removeFontMessage("Inter"), ask.message)
         assertTrue(ask.destructive)
         assertTrue(page.has(Font.IMPORTED + "Inter"), "nothing deleted before the answer")
         page.store.confirm(ask.id)
-        runCurrent()
+        settle(page)
         assertFalse(page.has(Font.IMPORTED + "Inter"))
         assertNull(fixture.data.deviceSettings.value(AppSettings.subtitleFont))
     }
@@ -108,17 +130,17 @@ class SubtitleFontPageTest {
     fun aSecondConfirmOrAPressOnTheDeletedFontDoesNothing() = runTest {
         val (fixture, page) = fontPage(fonts())
         page.store.imported(TestFonts.font("Inter"))
-        runCurrent()
+        settle(page)
         page.store.remove(Font.IMPORTED + "Inter")
         val ask = page.events.last() as SettingsEvent.Confirm
         page.store.confirm(ask.id)
-        runCurrent()
+        settle(page)
         val events = page.events.size
 
         page.store.confirm(ask.id)
         page.store.activate(Font.IMPORTED + "Inter")
         page.store.remove(Font.IMPORTED + "Inter")
-        runCurrent()
+        settle(page)
 
         assertEquals(events, page.events.size)
         assertFalse(page.has(Font.IMPORTED + "Inter"))
@@ -130,12 +152,12 @@ class SubtitleFontPageTest {
     fun deletingAnotherFontKeepsTheChoice() = runTest {
         val (fixture, page) = fontPage(fonts())
         page.store.imported(TestFonts.font("Inter"))
-        runCurrent()
+        settle(page)
         page.store.activate(Font.SYSTEM + "Georgia")
-        runCurrent()
+        settle(page)
         page.store.remove(Font.IMPORTED + "Inter")
         page.store.confirm((page.events.last() as SettingsEvent.Confirm).id)
-        runCurrent()
+        settle(page)
         assertEquals("Georgia", fixture.data.deviceSettings.value(AppSettings.subtitleFont))
     }
 
@@ -151,10 +173,10 @@ class SubtitleFontPageTest {
         val fonts = fonts()
         val (fixture, page) = fontPage(fonts)
         page.store.activate(Font.SYSTEM + "Georgia")
-        runCurrent()
+        settle(page)
         fonts.system = listOf("Arial")
         page.store.resumed()
-        runCurrent()
+        settle(page)
         val missing = page.rowOf<SettingOptionRow>(Font.MISSING)
         assertEquals("Georgia", missing.title)
         assertEquals(T.subtitlingStyling.fontMissing, missing.subtitle)
@@ -183,5 +205,10 @@ class SubtitleFontPageTest {
     fun subtitleStylingHasNoFontRowWhereTheDeviceListsNoFonts() = runTest {
         val page = settingsFixture().page(SettingsPageId.SUBTITLE_STYLING)
         assertFalse(page.has(Styling.FONT))
+    }
+
+    private companion object {
+        /** Polls in a row, a millisecond apart, with nothing new: the page is quiet. */
+        const val QUIET_POLLS = 25
     }
 }

@@ -4,11 +4,11 @@ import com.edde746.plezy.format.localeOrder
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.lang.LanguageNames
 import com.edde746.plezy.lang.LanguageTags
-import com.edde746.plezy.playback.Track
-import com.edde746.plezy.playback.TrackKind
 import com.edde746.plezy.playback.session.ExternalSubtitle
 import com.edde746.plezy.playback.session.SessionInfo
 import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.Track
+import dev.edde746.mpv.engine.TrackKind
 
 /** [PlayerUiState.moreSubtitles]: the session's subtitles not added to the file ([SessionInfo.moreSubtitles]) by language. */
 internal object MoreSubtitles {

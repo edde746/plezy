@@ -1,6 +1,6 @@
 package com.edde746.plezy.playback.session
 
-import com.edde746.plezy.playback.TrackKind
+import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest

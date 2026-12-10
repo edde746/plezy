@@ -26,20 +26,10 @@ import com.edde746.plezy.model.MediaVersionPreference
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.formatEpisodeCode
 import com.edde746.plezy.model.formatEpisodeLabel
-import com.edde746.plezy.playback.EngineError
-import com.edde746.plezy.playback.EngineErrorKind
-import com.edde746.plezy.playback.EngineState
-import com.edde746.plezy.playback.HardwareDecoder
-import com.edde746.plezy.playback.LoadRequest
 import com.edde746.plezy.playback.PlaybackFailure
-import com.edde746.plezy.playback.PlaybackOptions
-import com.edde746.plezy.playback.PlayerEngine
-import com.edde746.plezy.playback.PlayerEngineListener
-import com.edde746.plezy.playback.ServerStream
-import com.edde746.plezy.playback.SkipKind
-import com.edde746.plezy.playback.SkipSegment
-import com.edde746.plezy.playback.SubtitleStyle
-import com.edde746.plezy.playback.TrackKind
+import com.edde746.plezy.playback.follow
+import com.edde746.plezy.playback.mpv.mpvHeaders
+import com.edde746.plezy.playback.of
 import com.edde746.plezy.playback.queue.AdjacentEpisodes
 import com.edde746.plezy.playback.queue.EpisodeCarry
 import com.edde746.plezy.playback.queue.EpisodeQueue
@@ -51,6 +41,19 @@ import com.edde746.plezy.playback.report.markSameFileSiblingsWatched
 import com.edde746.plezy.playback.source.PlaybackContext
 import com.edde746.plezy.playback.source.PlaybackReportingMode
 import com.edde746.plezy.playback.source.PlaybackSource
+import dev.edde746.mpv.engine.EngineError
+import dev.edde746.mpv.engine.EngineErrorKind
+import dev.edde746.mpv.engine.EngineState
+import dev.edde746.mpv.engine.HardwareDecoder
+import dev.edde746.mpv.engine.LoadRequest
+import dev.edde746.mpv.engine.PlaybackOptions
+import dev.edde746.mpv.engine.PlayerEngine
+import dev.edde746.mpv.engine.PlayerEngineListener
+import dev.edde746.mpv.engine.ServerStream
+import dev.edde746.mpv.engine.SkipKind
+import dev.edde746.mpv.engine.SkipSegment
+import dev.edde746.mpv.engine.SubtitleStyle
+import dev.edde746.mpv.engine.TrackKind
 import com.edde746.plezy.playback.source.QualityChoice as StartupQuality
 import com.edde746.plezy.playback.source.resolveOpenResumePosition
 import com.edde746.plezy.playback.source.transcodedCopyFileInfo
@@ -464,7 +467,7 @@ class PlaybackSession(
                 url = url,
                 options = options,
                 title = titleOf(context.item),
-                headers = context.streamHeaders.orEmpty(),
+                headers = mpvHeaders(context.streamHeaders.orEmpty()),
                 startSeconds = startAt,
                 server = context.serverStream,
             ),
@@ -1820,7 +1823,7 @@ class PlaybackSession(
      * whether it still answers ([MediaBackend.checkHealth]): one that doesn't shows the wait as a lost connection
      * ([SessionInfo.connectionLost]) until the stream plays again. The probe's failure reaches the app's servers
      * ([com.edde746.plezy.servers.MultiServerManager] confirms it), and the server back online there reloads the stream
-     * ([followServers]) unless its own reconnects ([com.edde746.plezy.playback.mpv.MpvLoad]) brought it back first.
+     * ([followServers]) unless its own reconnects ([dev.edde746.mpv.engine.MpvLoad]) brought it back first.
      */
     private fun followStall(file: EngineFile, state: EngineState) {
         val backend = file.playing.backend?.takeUnless { file.playing.context.usesLocalMedia }

@@ -3,8 +3,8 @@ package com.edde746.plezy.playback.tracks
 import com.edde746.plezy.backend.AudioTrackPreference
 import com.edde746.plezy.backend.SubtitleSidecar
 import com.edde746.plezy.model.titleSaysForced
-import com.edde746.plezy.playback.Track
-import com.edde746.plezy.playback.TrackKind
+import dev.edde746.mpv.engine.Track
+import dev.edde746.mpv.engine.TrackKind
 
 /**
  * An audio track as the player lists it. [id] is the player's own id ("1", "2"…), `source:<id>` for a track the

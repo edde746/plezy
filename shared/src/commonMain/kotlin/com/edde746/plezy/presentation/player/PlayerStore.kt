@@ -26,27 +26,9 @@ import com.edde746.plezy.input.seeksLive
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.formatMediaTargetLabel
-import com.edde746.plezy.playback.AudioChannels
-import com.edde746.plezy.playback.Chapter
 import com.edde746.plezy.playback.AmbientLightingController
-import com.edde746.plezy.playback.CustomShader
-import com.edde746.plezy.playback.Downmix
-import com.edde746.plezy.playback.DynamicRange
-import com.edde746.plezy.playback.EngineState
 import com.edde746.plezy.playback.PlaybackFailure
-import com.edde746.plezy.playback.PlayerEngine
-import com.edde746.plezy.playback.ShaderFile
-import com.edde746.plezy.playback.ShaderFiles
-import com.edde746.plezy.playback.ShaderPreset
-import com.edde746.plezy.playback.files
-import com.edde746.plezy.playback.runsCustomShaders
-import com.edde746.plezy.playback.runsOn
-import com.edde746.plezy.playback.SkipSegment
-import com.edde746.plezy.playback.SkipSegments
-import com.edde746.plezy.playback.Track
-import com.edde746.plezy.playback.TrackKind
-import com.edde746.plezy.playback.VideoFit
-import com.edde746.plezy.playback.VideoLayout
+import com.edde746.plezy.playback.PlayerZoom
 import com.edde746.plezy.playback.queue.shouldRestartBeforePreviousItem
 import com.edde746.plezy.playback.session.ExternalSubtitle
 import com.edde746.plezy.playback.session.LiveWindow
@@ -62,6 +44,24 @@ import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.strings.isolate
 import com.edde746.plezy.watch.RoomPlayer
+import dev.edde746.mpv.engine.AudioChannels
+import dev.edde746.mpv.engine.Chapter
+import dev.edde746.mpv.engine.CustomShader
+import dev.edde746.mpv.engine.Downmix
+import dev.edde746.mpv.engine.DynamicRange
+import dev.edde746.mpv.engine.EngineState
+import dev.edde746.mpv.engine.PlayerEngine
+import dev.edde746.mpv.engine.ShaderFile
+import dev.edde746.mpv.engine.ShaderFiles
+import dev.edde746.mpv.engine.ShaderPreset
+import dev.edde746.mpv.engine.SkipSegment
+import dev.edde746.mpv.engine.SkipSegments
+import dev.edde746.mpv.engine.Track
+import dev.edde746.mpv.engine.TrackKind
+import dev.edde746.mpv.engine.VideoFit
+import dev.edde746.mpv.engine.VideoLayout
+import dev.edde746.mpv.engine.files
+import dev.edde746.mpv.engine.runsOn
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -1384,8 +1384,8 @@ class PlayerStore(
                 closePage(PlayerMenu.VIDEO_FIT)
             }
             is PlayerCommand.SetZoom -> setZoom(command.zoom)
-            PlayerCommand.ZoomIn -> setZoom(zoom + VideoLayout.ZOOM_STEP)
-            PlayerCommand.ZoomOut -> setZoom(zoom - VideoLayout.ZOOM_STEP)
+            PlayerCommand.ZoomIn -> setZoom(zoom + PlayerZoom.STEP)
+            PlayerCommand.ZoomOut -> setZoom(zoom - PlayerZoom.STEP)
             PlayerCommand.ResetZoom -> setZoom(1.0)
             is PlayerCommand.SetShaderPreset -> if (shaderFiles != null) update {
                 shader = runnable(ShaderPreset.of(command.id, customShaders))
@@ -1963,11 +1963,8 @@ class PlayerStore(
         return if (preset.runsOn(renderer)) preset else ShaderPreset.Off
     }
 
-    /** The Shaders page imports: the device has file dialogs and its renderer runs imported shaders. */
-    private fun importsCustomShaders(): Boolean {
-        val renderer = shaderFiles?.renderer ?: return false
-        return importsShaders && renderer.runsCustomShaders
-    }
+    /** The Shaders page imports: the device has file dialogs and runs shaders (every renderer runs imported ones). */
+    private fun importsCustomShaders(): Boolean = shaderFiles != null && importsShaders
 
     /** Forgets the imported shader [id] and deletes its copy; the shaders go off if it was running. */
     private fun deleteShader(files: ShaderFiles, id: String) {

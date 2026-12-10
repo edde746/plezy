@@ -15,17 +15,18 @@ import com.edde746.plezy.crash.crashReports
 import com.edde746.plezy.data.DatabaseFactory
 import com.edde746.plezy.desktop.Bootstrap
 import com.edde746.plezy.desktop.Cli
+import com.edde746.plezy.desktop.MpvLibrary
 import com.edde746.plezy.desktop.TestApp
 import com.edde746.plezy.desktop.TestLaunch
 import com.edde746.plezy.desktop.TestSession
 import com.edde746.plezy.desktop.runApp
-import com.edde746.plezy.mpv.DesktopWindow
-import com.edde746.plezy.mpv.MpvNatives
-import com.edde746.plezy.mpv.MpvPlayerEngine
-import com.edde746.plezy.mpv.WaylandSession
-import com.edde746.plezy.mpv.WaylandWindow
-import com.edde746.plezy.playback.PlayerEngine
 import com.edde746.plezy.ui.app.PlezyPlatform
+import dev.edde746.desktop.DesktopWindow
+import dev.edde746.mpv.engine.PlayerEngine
+import dev.edde746.mpv.engine.jvm.MpvNatives
+import dev.edde746.mpv.engine.jvm.MpvPlayerEngine
+import dev.edde746.mpv.engine.jvm.WaylandSession
+import dev.edde746.mpv.engine.jvm.WaylandWindow
 import kotlinx.coroutines.runBlocking
 import sun.misc.Unsafe
 import java.awt.Frame
@@ -33,6 +34,7 @@ import java.lang.foreign.Arena
 import java.lang.foreign.FunctionDescriptor
 import java.lang.foreign.Linker
 import java.lang.foreign.MemorySegment
+import java.lang.foreign.SymbolLookup
 import java.lang.foreign.ValueLayout
 import java.nio.file.Path
 import javax.swing.JFrame
@@ -75,6 +77,12 @@ private fun crashAfter(seconds: Double) {
     }, "crash-after").apply { isDaemon = true; start() }
 }
 
+/** The libmpv the app's engines load ([MpvNatives.library]), for the crash options' own calls into it. */
+private fun mpvLibrary(): SymbolLookup {
+    MpvLibrary.select()
+    return SymbolLookup.libraryLookup(MpvNatives.library, Arena.global())
+}
+
 /**
  * `--crash-native-after`: [seconds] from now, calls libmpv's `mpv_client_id` with a handle at address 8, which reads
  * through it inside libmpv: an access violation (SIGSEGV on Linux) in libmpv's code that ends the process, as a libmpv
@@ -84,7 +92,7 @@ private fun crashNativeAfter(seconds: Double) {
     Thread({
         Thread.sleep((seconds * 1000).toLong())
         val clientId = Linker.nativeLinker().downcallHandle(
-            MpvNatives.lookup().find("mpv_client_id").orElseThrow(),
+            mpvLibrary().find("mpv_client_id").orElseThrow(),
             FunctionDescriptor.of(ValueLayout.JAVA_LONG, ValueLayout.ADDRESS),
         )
         clientId.invokeWithArguments(MemorySegment.ofAddress(8))
@@ -113,7 +121,7 @@ private fun abortNativeAfter(seconds: Double) {
     Thread({
         Thread.sleep((seconds * 1000).toLong())
         val linker = Linker.nativeLinker()
-        val mpv = MpvNatives.lookup()
+        val mpv = mpvLibrary()
         fun call(name: String, descriptor: FunctionDescriptor, vararg args: Any): Any? =
             linker.downcallHandle(mpv.find(name).orElseThrow(), descriptor).invokeWithArguments(*args)
         val address = ValueLayout.ADDRESS
@@ -182,6 +190,7 @@ private class HarnessLaunch(private val options: TestOptions) : TestLaunch {
         report?.root = root
         report?.app = app
         report?.window = desktop
+        report?.frame = window
         report?.isFocused = { window.isFocused }
         report?.isActive = { window.isActive }
         report?.isMinimized = { window.extendedState and Frame.ICONIFIED != 0 }

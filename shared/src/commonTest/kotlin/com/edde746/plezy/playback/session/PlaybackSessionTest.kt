@@ -27,11 +27,7 @@ import com.edde746.plezy.model.PlaybackExtras
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.SpecialsOrdering
 import com.edde746.plezy.model.SubtitlePlaybackMode
-import com.edde746.plezy.playback.EngineError
-import com.edde746.plezy.playback.EngineErrorKind
 import com.edde746.plezy.playback.PlaybackFailure
-import com.edde746.plezy.playback.SkipKind
-import com.edde746.plezy.playback.TrackKind
 import com.edde746.plezy.playback.queue.maestroEpisodes
 import com.edde746.plezy.playback.queue.maestroServer
 import com.edde746.plezy.playback.source.FakeDownloads
@@ -44,6 +40,10 @@ import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ScopedPlayerPrefs
 import com.edde746.plezy.settings.json.MediaVersionPreferences
 import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.EngineError
+import dev.edde746.mpv.engine.EngineErrorKind
+import dev.edde746.mpv.engine.SkipKind
+import dev.edde746.mpv.engine.TrackKind
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.Url
 import kotlinx.coroutines.CompletableDeferred
@@ -103,13 +103,13 @@ class PlaybackSessionTest {
     }
 
     @Test
-    fun aPlexMovieResumesWithTheServersHeadersAndReportsPlayingProgressAndStopped() = runTest {
+    fun aPlexMovieResumesWithoutTheServersCredentialHeadersAndReportsPlayingProgressAndStopped() = runTest {
         with(rig()) {
             play(movie(viewOffsetMs = 120_000))
             val load = engine.loads.single()
             assertEquals("https://srv/m1/v1080", load.url)
             assertEquals(120.0, load.startSeconds)
-            assertEquals("t0ken", load.headers["X-Plex-Token"])
+            assertNull(load.headers["X-Plex-Token"], "the token rides in the stream URL; no credential header reaches mpv")
             assertEquals("Movie m1", session.info.value.title)
             assertEquals("srv:m1", session.playingKey.value)
             assertEquals(120.0.seconds, backend.initializations.single().startPosition)

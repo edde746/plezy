@@ -10,12 +10,7 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.music.PlaybackCoordinator
 import com.edde746.plezy.net.NetworkState
 import com.edde746.plezy.net.PlezyHttpClient
-import com.edde746.plezy.playback.AudioChannels
-import com.edde746.plezy.playback.CustomShader
-import com.edde746.plezy.playback.Downmix
-import com.edde746.plezy.playback.ShaderPreset
-import com.edde746.plezy.playback.VideoFit
-import com.edde746.plezy.playback.mpv.MpvUserConfig
+import com.edde746.plezy.playback.mpv.MpvStartup
 import com.edde746.plezy.presentation.player.DiscordPosters
 import com.edde746.plezy.presentation.player.PictureChoices
 import com.edde746.plezy.presentation.player.PlayerChoices
@@ -33,6 +28,11 @@ import com.edde746.plezy.trackers.ids.AnimeMappings
 import com.edde746.plezy.trackers.ids.mediaTrackerIdResolvers
 import com.edde746.plezy.trackers.relay.OAuthRelayClient
 import com.edde746.plezy.trackers.trackerProviders
+import dev.edde746.mpv.engine.AudioChannels
+import dev.edde746.mpv.engine.CustomShader
+import dev.edde746.mpv.engine.Downmix
+import dev.edde746.mpv.engine.ShaderPreset
+import dev.edde746.mpv.engine.VideoFit
 import io.ktor.client.HttpClient
 import kotlin.time.Clock
 import kotlin.time.TimeSource
@@ -258,7 +258,7 @@ class AppGraph internal constructor(
                 audioChannels = it.audioChannels,
                 hdr = it.hdr,
                 audioOutputDevice = values[4] as String,
-                configAudioDevice = "audio-device" in MpvUserConfig.of(it.mpvConfigText, linuxPlane = false).keys,
+                configAudioDevice = "audio-device" in MpvStartup.userConfig(it).keys,
                 sleepTimerMinutes = values[5] as Int,
                 dolbyVisionConversion = it.dvConversionMode,
                 brightnessSwipe = it.brightnessSwipe,

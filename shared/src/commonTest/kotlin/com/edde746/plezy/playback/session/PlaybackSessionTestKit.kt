@@ -19,7 +19,6 @@ import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.model.MediaVersion
 import com.edde746.plezy.model.PlaybackExtras
 import com.edde746.plezy.model.ServerId
-import com.edde746.plezy.playback.HardwareDecoder
 import com.edde746.plezy.playback.queue.EpisodeQueue
 import com.edde746.plezy.playback.report.OfflineProgressQueue
 import com.edde746.plezy.playback.report.ReportCall
@@ -36,6 +35,7 @@ import com.edde746.plezy.servers.PlaybackStateStore
 import com.edde746.plezy.servers.WatchStateNotifier
 import com.edde746.plezy.trackers.TrackedPlayback
 import com.edde746.plezy.trackers.TrackedPosition
+import dev.edde746.mpv.engine.HardwareDecoder
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockEngineConfig

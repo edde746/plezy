@@ -1,12 +1,12 @@
 package com.edde746.plezy.presentation.player
 
 import com.edde746.plezy.data.settings.DolbyVisionConversion
-import com.edde746.plezy.playback.AudioChannels
-import com.edde746.plezy.playback.AudioDevice
-import com.edde746.plezy.playback.AudioRendering
-import com.edde746.plezy.playback.ShaderPreset
-import com.edde746.plezy.playback.VideoFit
 import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.AudioChannels
+import dev.edde746.mpv.engine.AudioDevice
+import dev.edde746.mpv.engine.AudioRendering
+import dev.edde746.mpv.engine.ShaderPreset
+import dev.edde746.mpv.engine.VideoFit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

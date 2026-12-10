@@ -21,13 +21,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.data.settings.DeviceSettings
-import com.edde746.plezy.playback.LoadRequest
-import com.edde746.plezy.playback.PlaybackOptions
 import com.edde746.plezy.model.FormFactor
-import com.edde746.plezy.playback.EngineState
-import com.edde746.plezy.playback.PlayerEngineListener
+import com.edde746.plezy.playback.of
 import com.edde746.plezy.playback.output.OutputPolicy
 import com.edde746.plezy.ui.app.PlezyPlatform
+import dev.edde746.mpv.engine.EngineState
+import dev.edde746.mpv.engine.LoadRequest
+import dev.edde746.mpv.engine.PlaybackOptions
+import dev.edde746.mpv.engine.PlayerEngineListener
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 

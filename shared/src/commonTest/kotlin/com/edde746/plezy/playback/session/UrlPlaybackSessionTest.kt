@@ -1,9 +1,9 @@
 package com.edde746.plezy.playback.session
 
-import com.edde746.plezy.playback.EngineErrorKind
 import com.edde746.plezy.playback.PlaybackFailure
-import com.edde746.plezy.playback.PlaybackOptions
-import com.edde746.plezy.playback.SubtitleStyle
+import dev.edde746.mpv.engine.EngineErrorKind
+import dev.edde746.mpv.engine.PlaybackOptions
+import dev.edde746.mpv.engine.SubtitleStyle
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -15,7 +15,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class UrlPlaybackSessionTest {
-    private val options = PlaybackOptions(hwdec = "auto", demuxerMaxBytes = 1, demuxerMaxBackBytes = 1)
+    private val options = PlaybackOptions(hwdec = "auto", demuxerMaxBytes = 1, demuxerMaxBackBytes = 1, cacheAutomatic = false)
 
     private fun TestScope.session(engine: ScriptedEngine, url: String = "https://media.example/films/Big%20Buck%20Bunny.mkv?api_key=s3cr3t") =
         UrlPlaybackSession(engine, url, { options }, flowOf(SubtitleStyle.DEFAULT), backgroundScope).also { runCurrent() }

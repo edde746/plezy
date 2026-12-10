@@ -4,9 +4,9 @@ import com.edde746.plezy.backend.PlaybackException
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.music.MusicPendingPlay
 import com.edde746.plezy.music.MusicPlaybackStatus
-import com.edde746.plezy.music.engine.AudioPlayerInitializationException
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.AudioPlayerInitializationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher

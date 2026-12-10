@@ -20,6 +20,7 @@ import com.edde746.plezy.cast.ServerLimits
 import com.edde746.plezy.cast.CastDiscovery
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.servers.childScope
+import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.flow.flowOf
 import com.edde746.plezy.image.ImageKind
 import com.edde746.plezy.image.PixelSize
@@ -41,7 +42,6 @@ import com.edde746.plezy.music.MusicPlaybackService
 import com.edde746.plezy.music.MusicPlaybackStatus
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.playback.session.PlaybackSession
-import com.edde746.plezy.playback.TrackKind
 import com.edde746.plezy.plex.PlexClient
 import com.edde746.plezy.plex.PlexConnection
 import com.edde746.plezy.plex.PlexServer

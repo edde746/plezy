@@ -12,9 +12,9 @@ import com.edde746.plezy.music.MusicPlayContext
 import com.edde746.plezy.music.MusicPlayContextKind
 import com.edde746.plezy.music.MusicRepeatMode
 import com.edde746.plezy.music.MusicState
-import com.edde746.plezy.music.engine.AudioPlayerInitializationException
 import com.edde746.plezy.presentation.player.sleepTimerMinutes
 import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.AudioPlayerInitializationException
 import kotlin.math.min
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds

@@ -1,8 +1,8 @@
 package com.edde746.plezy.playback.session
 
 import com.edde746.plezy.log.Log
-import com.edde746.plezy.playback.EngineError
-import com.edde746.plezy.playback.EngineErrorKind
+import dev.edde746.mpv.engine.EngineError
+import dev.edde746.mpv.engine.EngineErrorKind
 
 /**
  * A development build's simulated server failure (the player's debug page, [PlayerSession.simulateHttpError]): the

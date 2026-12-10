@@ -10,6 +10,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalViewConfiguration
+import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -83,7 +84,6 @@ import androidx.compose.ui.unit.dp
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
 import com.edde746.plezy.model.FormFactor
-import com.edde746.plezy.playback.TrackKind
 import com.edde746.plezy.presentation.player.DelayState
 import com.edde746.plezy.presentation.player.MovableBarButton
 import com.edde746.plezy.presentation.player.OptionChoice

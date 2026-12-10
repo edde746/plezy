@@ -5,11 +5,11 @@ import com.edde746.plezy.input.InputEvent
 import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.input.PlayerCommand
-import com.edde746.plezy.playback.Chapter
-import com.edde746.plezy.playback.SkipKind
-import com.edde746.plezy.playback.SkipSegment
 import com.edde746.plezy.playback.session.NextEpisode
 import com.edde746.plezy.playback.session.SkipModes
+import dev.edde746.mpv.engine.Chapter
+import dev.edde746.mpv.engine.SkipKind
+import dev.edde746.mpv.engine.SkipSegment
 import kotlinx.coroutines.flow.update
 import kotlin.test.Test
 import kotlin.test.assertEquals

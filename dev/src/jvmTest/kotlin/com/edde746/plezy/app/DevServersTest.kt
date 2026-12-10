@@ -7,7 +7,6 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.model.ServerId
-import com.edde746.plezy.music.engine.AudioPlayer
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.presentation.player.PlayerConfig
 import com.edde746.plezy.presentation.settings.DeviceFeatures
@@ -18,6 +17,7 @@ import com.edde746.plezy.secrets.SecretStore
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.cast.CastItem
 import com.edde746.plezy.presentation.cast.CastLinkStatus
+import dev.edde746.mpv.engine.AudioPlayer
 import kotlinx.coroutines.flow.first
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine

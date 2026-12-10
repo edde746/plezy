@@ -1,7 +1,7 @@
 package com.edde746.plezy.presentation.player
 
 import com.edde746.plezy.input.PlayerCommand
-import com.edde746.plezy.playback.Chapter
+import dev.edde746.mpv.engine.Chapter
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

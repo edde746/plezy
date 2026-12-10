@@ -72,7 +72,6 @@ import com.edde746.plezy.ui.navigation.clipToNavigation
 import com.edde746.plezy.ui.navigation.rememberNavigationClearance
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.ui.platform.LocalLayoutDirection
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
 import com.edde746.plezy.ui.theme.PlezyDimens
