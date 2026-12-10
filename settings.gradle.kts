@@ -1,6 +1,20 @@
 pluginManagement {
     includeBuild("gradle/build-logic")
     repositories {
+        // Until the libraries' first release on Maven Central: dev.edde746's libraries and plugins from a local Maven
+        // folder they are published to (-Pplezy.libsRepo or PLEZY_LIBS_REPO, else Maven Local). Remove once they are on Central.
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "libraries"
+                    url = uri(
+                        providers.gradleProperty("plezy.libsRepo").orElse(providers.environmentVariable("PLEZY_LIBS_REPO"))
+                            .getOrElse(System.getProperty("user.home") + "/.m2/repository"),
+                    )
+                }
+            }
+            filter { includeGroupAndSubgroups("dev.edde746") }
+        }
         google()
         mavenCentral()
         gradlePluginPortal()
@@ -36,6 +50,19 @@ check(mpvAarVerified.containsMatchIn(providers.fileContents(layout.rootDirectory
 
 dependencyResolutionManagement {
     repositories {
+        // Until the libraries' first release on Maven Central: the same local folder as the plugins above.
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "libraries"
+                    url = uri(
+                        providers.gradleProperty("plezy.libsRepo").orElse(providers.environmentVariable("PLEZY_LIBS_REPO"))
+                            .getOrElse(System.getProperty("user.home") + "/.m2/repository"),
+                    )
+                }
+            }
+            filter { includeGroupAndSubgroups("dev.edde746") }
+        }
         google()
         mavenCentral()
         exclusiveContent {

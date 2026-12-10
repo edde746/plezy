@@ -47,7 +47,7 @@ CI runs these on every pull request; all must pass before a change is merged.
 
 1. **Shared, Android and desktop:**
    ```bash
-   ./gradlew :build-logic:test :shared:jvmTest :shared:licenseTest :dev:jvmTest \
+   ./gradlew :shared:jvmTest :shared:licenseTest :dev:jvmTest \
      :shared:verifyCommonMainPlezyDatabaseMigration :ui-compose:jvmTest :app-android:assembleDebug \
      :app-android:lintDebug :app-android:testDebugUnitTest :mpv-android:testDebugUnitTest :mpv-jvm:test :app-desktop:test
    ```
@@ -87,7 +87,7 @@ Update a production image only through a reviewed change:
 ## Internationalization (i18n)
 
 Strings live in `shared/i18n/<locale>.i18n.json`, in slang's JSON layout; `en.i18n.json` is the base and defines every
-key. build-logic's `plezy.strings` plugin generates the Kotlin accessors (`T`) from them on every build of `shared`,
+key. The [kmp-kit](https://github.com/edde746/kmp-kit) `dev.edde746.strings` plugin generates the Kotlin accessors (`T`) from them on every build of `shared`,
 and fails the build on a malformed file, naming the file, line and key.
 
 ### Adding New Strings

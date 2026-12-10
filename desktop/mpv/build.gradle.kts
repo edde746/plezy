@@ -6,7 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.kotlin.compose)
-    id("plezy.mpv-artifacts")
+    alias(libs.plugins.edde746.mpv.artifacts)
 }
 
 kotlin { jvmToolchain(25) }
@@ -19,7 +19,11 @@ val mpvVariant = when (val arch = System.getProperty("os.arch")) {
     "aarch64", "arm64" -> "aarch64"
     else -> throw GradleException("No libmpv artifact for os.arch=$arch")
 }
-mpvArtifacts { group.set(mpvGroup) }
+mpvArtifacts {
+    group.set(mpvGroup)
+    // apple/project.yml's MPVKit revision must equal the lock's apple commit: Xcode reads only the first.
+    applePinFile.set(layout.settingsDirectory.file("apple/project.yml"))
+}
 val fetchNatives = "fetchMpv" + mpvVariant.split('_').joinToString("") { it.replaceFirstChar(Char::uppercase) }
 val mpvDir = layout.buildDirectory.dir("mpv/$mpvVariant")
 

@@ -18,6 +18,10 @@ androidx-activity = "1.13.0"
 androidx-core = "1.17.0"
 jetbrains-lifecycle = "2.11.0"
 androidx-test-runner = "1.7.0"
+# The shared libraries' Gradle plugins: kmp-kit's strings generator (https://github.com/edde746/kmp-kit) and
+# mpv-build's libmpv artifacts (https://github.com/edde746/mpv-build).
+edde746-kit = "0.1.0"
+edde746-mpv = "0.1.0"
 
 # Slices add their own versions under their marker (keeps parallel merges apart).
 # -- addons --
@@ -163,6 +167,8 @@ android-test = { id = "com.android.test", version.ref = "agp" }
 androidx-baselineprofile = { id = "androidx.baselineprofile", version.ref = "benchmark" }
 skie = { id = "co.touchlab.skie", version.ref = "skie" }
 sentry-android = { id = "io.sentry.android.gradle", version.ref = "sentry-android-gradle" }
+edde746-strings = { id = "dev.edde746.strings", version.ref = "edde746-kit" }
+edde746-mpv-artifacts = { id = "dev.edde746.mpv-artifacts", version.ref = "edde746-mpv" }
 
 # -- addons --
 

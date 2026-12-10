@@ -8,11 +8,23 @@ import plezy.buildlogic.GenerateChapterMarkerModel
 import plezy.buildlogic.GenerateRegistrations
 
 plugins {
-    id("plezy.strings")
+    id("plezy.tasks")
+    alias(libs.plugins.edde746.strings)
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.kmp.library) apply false
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.sqldelight)
+}
+
+// `T` and the other string accessors, generated from i18n/<locale>.i18n.json with English the base, into the package
+// of their runtime (LocaleTable.kt, PluralRule.kt). The Apple apps' InfoPlist.strings carry the local network prompt's
+// purpose (generateInfoPlistStrings).
+strings {
+    sourceDir.set(layout.projectDirectory.dir("i18n"))
+    packageName.set("com.edde746.plezy.strings")
+    objectName.set("T")
+    baseLocale.set("en")
+    infoPlistKeys.put("NSLocalNetworkUsageDescription", "app.localNetworkUsage")
 }
 
 // SKIE only does work for Apple frameworks, which only build on macOS. :dev applies it the same way for Debug's
@@ -97,7 +109,7 @@ kotlin {
     }
 
     sourceSets {
-        // `T` and the other string accessors, generated from shared/i18n/*.i18n.json (build-logic's plezy.strings).
+        // `T` and the other string accessors (the strings block above).
         // As a task-backed source directory it makes every compilation of commonMain depend on the generator.
         commonMain { kotlin.srcDir(tasks.named("generateStrings")) }
         commonMain.dependencies {

@@ -136,7 +136,7 @@ targetTemplates:
       # does not need it, and a Mac without an Android SDK can still build.
       #
       # The same Gradle run writes <locale>.lproj/InfoPlist.strings, the Info.plist's purpose strings in every language
-      # (build-logic's generateInfoPlistStrings, from shared/i18n), which the phase copies into the app's resources.
+      # (the dev.edde746.strings plugin's generateInfoPlistStrings, from shared/i18n), which the phase copies into the app's resources.
       - name: Build PlezyKit (Kotlin)
         basedOnDependencyAnalysis: false
         showEnvVars: false
@@ -145,7 +145,7 @@ targetTemplates:
           cd "$SRCROOT/.."
           ./gradlew ":$PLEZY_KIT_MODULE:embedAndSignAppleFrameworkForXcode" :shared:generateInfoPlistStrings -Pplezy.android=false
           mkdir -p "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
-          ditto shared/build/generated/plezy/strings/apple "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          ditto shared/build/generated/strings/apple "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
     postBuildScripts:
       # The licence texts About shows: the app's groups of the repository's licenses/ (licenses/apps.json) in its
       # resources' licenses/, which license-texts.py checks after copying, so a build without one of them fails, and
