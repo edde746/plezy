@@ -21,8 +21,8 @@ import com.edde746.plezy.presentation.settings.SettingNumberRow
 import com.edde746.plezy.presentation.settings.SettingTextRow
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.components.OverlayHostBox
-import com.edde746.plezy.ui.focus.FocusVisibility
-import com.edde746.plezy.ui.focus.LocalFocusVisibility
+import dev.edde746.focus.FocusVisibility
+import dev.edde746.focus.LocalFocusVisibility
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals

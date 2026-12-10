@@ -38,7 +38,7 @@ import com.edde746.plezy.presentation.seerr.SeerrSignInMethod
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.focus.LocalKeyboardWaitsForSelect
-import com.edde746.plezy.ui.focus.arrowKeyFocus
+import dev.edde746.focus.arrowKeyFocus
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test
 

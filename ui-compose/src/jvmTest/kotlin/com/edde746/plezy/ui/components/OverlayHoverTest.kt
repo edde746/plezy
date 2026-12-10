@@ -24,8 +24,8 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
-import com.edde746.plezy.ui.focus.FocusVisibility
-import com.edde746.plezy.ui.focus.LocalFocusVisibility
+import dev.edde746.focus.FocusVisibility
+import dev.edde746.focus.LocalFocusVisibility
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.theme.Oled
 import com.edde746.plezy.ui.theme.PlezyTheme

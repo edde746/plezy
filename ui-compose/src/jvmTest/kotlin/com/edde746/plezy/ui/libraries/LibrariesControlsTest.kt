@@ -52,7 +52,7 @@ import com.edde746.plezy.presentation.libraries.LibraryTab
 import com.edde746.plezy.presentation.libraries.alphaLetterDown
 import com.edde746.plezy.ui.TvFrame
 import com.edde746.plezy.ui.components.BooleanFilterRow
-import com.edde746.plezy.ui.focus.rememberFocusMemory
+import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.movieCard
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.TvSafeVertical

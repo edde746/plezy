@@ -1,5 +1,8 @@
 package com.edde746.plezy.ui.components
 
+import dev.edde746.focus.HitTarget
+import dev.edde746.focus.rememberHitTarget
+import dev.edde746.focus.overlayOpener
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.combinedClickable
@@ -74,9 +77,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.edde746.plezy.ui.focus.focusGrowth
-import com.edde746.plezy.ui.focus.focusInset
-import com.edde746.plezy.ui.focus.isFocusVisible
+import dev.edde746.focus.focusGrowth
+import dev.edde746.focus.focusInset
+import dev.edde746.focus.isFocusVisible
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens

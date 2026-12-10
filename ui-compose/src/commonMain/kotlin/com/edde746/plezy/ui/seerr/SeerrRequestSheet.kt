@@ -42,7 +42,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
-import com.edde746.plezy.ui.focus.FocusInto
+import dev.edde746.focus.FocusInto
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.presentation.navigation.Route

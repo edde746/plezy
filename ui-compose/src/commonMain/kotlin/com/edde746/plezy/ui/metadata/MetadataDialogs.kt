@@ -65,9 +65,9 @@ import com.edde746.plezy.ui.components.PlezyIconButton
 import com.edde746.plezy.ui.components.PlezySheet
 import com.edde746.plezy.ui.components.SheetOption
 import com.edde746.plezy.ui.components.groupShape
-import com.edde746.plezy.ui.focus.inViewAboveKeyboard
+import dev.edde746.focus.inViewAboveKeyboard
 import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
-import com.edde746.plezy.ui.focus.remoteLeavesField
+import dev.edde746.focus.remoteLeavesField
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
 import kotlin.math.floor
@@ -212,7 +212,7 @@ fun TagEditDialog(store: TagEditStore, onSave: () -> Unit, onCancel: () -> Unit,
                         else -> false
                     }
                 }
-                .remoteLeavesField(text)
+                .remoteLeavesField(text, keyboard)
                 .inViewAboveKeyboard()
                 .layoutProbe("metadata.tags.field"),
         )

@@ -64,11 +64,11 @@ import com.edde746.plezy.ui.components.RowGroup
 import com.edde746.plezy.ui.components.TextAndTrailing
 import com.edde746.plezy.ui.components.TextFieldDialog
 import com.edde746.plezy.ui.components.groupShape
-import com.edde746.plezy.ui.focus.OnTextChange
-import com.edde746.plezy.ui.focus.focusGrowth
-import com.edde746.plezy.ui.focus.inViewAboveKeyboard
+import dev.edde746.focus.OnTextChange
+import dev.edde746.focus.focusGrowth
+import dev.edde746.focus.inViewAboveKeyboard
 import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
-import com.edde746.plezy.ui.focus.remoteLeavesField
+import dev.edde746.focus.remoteLeavesField
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.PlezyColors
 
@@ -271,7 +271,7 @@ private fun HexField(hex: String, modifier: Modifier, onColor: (Color) -> Unit) 
         },
         textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii),
-        modifier = modifier.then(keyboard.modifier).remoteLeavesField(text).inViewAboveKeyboard().layoutProbe("settings.color.hex"),
+        modifier = modifier.then(keyboard.modifier).remoteLeavesField(text, keyboard).inViewAboveKeyboard().layoutProbe("settings.color.hex"),
     )
     OnTextChange(text) { typed -> if (typed.length == 6) onColor(parseHex(typed)) }
 }

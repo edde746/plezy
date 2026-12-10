@@ -102,7 +102,7 @@ import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.components.ButtonStyle
 import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.components.beyond
-import com.edde746.plezy.ui.focus.isFocusVisible
+import dev.edde746.focus.isFocusVisible
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.PlezyColors

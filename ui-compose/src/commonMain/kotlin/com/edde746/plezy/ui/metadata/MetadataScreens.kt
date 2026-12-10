@@ -86,11 +86,11 @@ import com.edde746.plezy.ui.components.SystemBackHandler
 import com.edde746.plezy.ui.components.TextFieldDialog
 import com.edde746.plezy.ui.components.contentColumn
 import com.edde746.plezy.ui.components.groupShape
-import com.edde746.plezy.ui.focus.RestoreFocus
-import com.edde746.plezy.ui.focus.rememberFocus
-import com.edde746.plezy.ui.focus.rememberFocusMemory
+import dev.edde746.focus.RestoreFocus
+import dev.edde746.focus.rememberFocus
+import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
-import com.edde746.plezy.ui.focus.remoteLeavesField
+import dev.edde746.focus.remoteLeavesField
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.probe.layoutProbe
@@ -332,7 +332,7 @@ internal fun PlexMatchScreen(app: AppSession, route: Route.PlexMatch) {
                                 else -> false
                             }
                         }
-                        .remoteLeavesField(name).layoutProbe("metadata.match.name"),
+                        .remoteLeavesField(name, keyboard).layoutProbe("metadata.match.name"),
                 )
                 OutlinedTextField(
                     state = year,
@@ -351,7 +351,7 @@ internal fun PlexMatchScreen(app: AppSession, route: Route.PlexMatch) {
                                 else -> false
                             }
                         }
-                        .remoteLeavesField(year).layoutProbe("metadata.match.year"),
+                        .remoteLeavesField(year, keyboard).layoutProbe("metadata.match.year"),
                 )
             }
             PlezyButton(

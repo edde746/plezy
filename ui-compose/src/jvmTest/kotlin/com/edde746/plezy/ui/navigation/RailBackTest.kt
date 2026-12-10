@@ -34,7 +34,7 @@ import com.edde746.plezy.ui.adaptive.AdaptiveLayout
 import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.components.SystemBackHandler
 import com.edde746.plezy.ui.components.backOnKeyUp
-import com.edde746.plezy.ui.focus.arrowKeyFocus
+import dev.edde746.focus.arrowKeyFocus
 import com.edde746.plezy.ui.probe.FocusedProbe
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
 import com.edde746.plezy.ui.probe.layoutProbe

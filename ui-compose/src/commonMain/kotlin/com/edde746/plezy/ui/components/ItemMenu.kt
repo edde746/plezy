@@ -1,5 +1,6 @@
 package com.edde746.plezy.ui.components
 
+import dev.edde746.focus.FocusOpener
 import androidx.collection.intListOf
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
@@ -107,7 +108,7 @@ import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.LocalWindowSize
 import com.edde746.plezy.ui.focus.StayInViewSpec
-import com.edde746.plezy.ui.focus.arrowKeyFocus
+import dev.edde746.focus.arrowKeyFocus
 import com.edde746.plezy.ui.focus.desktopApp
 import com.edde746.plezy.ui.focus.focusReach
 import com.edde746.plezy.ui.icons.PlezyIcons

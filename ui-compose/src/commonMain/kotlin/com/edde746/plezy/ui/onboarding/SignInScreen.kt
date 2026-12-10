@@ -61,7 +61,7 @@ import com.edde746.plezy.ui.components.PlezyIconButton
 import com.edde746.plezy.ui.components.QrCodeImage
 import com.edde746.plezy.ui.components.SystemBackHandler
 import com.edde746.plezy.ui.components.qrSize
-import com.edde746.plezy.ui.focus.FocusInto
+import dev.edde746.focus.FocusInto
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens

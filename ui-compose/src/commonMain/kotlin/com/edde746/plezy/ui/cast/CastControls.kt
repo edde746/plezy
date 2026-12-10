@@ -55,7 +55,7 @@ import com.edde746.plezy.ui.components.PlezySheet
 import com.edde746.plezy.ui.components.PlezySurface
 import com.edde746.plezy.ui.components.RowGroup
 import com.edde746.plezy.ui.components.groupShape
-import com.edde746.plezy.ui.focus.sliderKeys
+import dev.edde746.focus.sliderKeys
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.probe.layoutProbe

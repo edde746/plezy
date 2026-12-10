@@ -28,7 +28,7 @@ import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.presentation.theme.AppearanceSettings
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
-import com.edde746.plezy.ui.focus.rememberFocusMemory
+import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.playlists.PlaylistFocusTest.Companion.PLAYLIST
 import com.edde746.plezy.ui.playlists.PlaylistFocusTest.Companion.SERVER
 import com.edde746.plezy.ui.playlists.PlaylistFocusTest.Companion.playlistServer

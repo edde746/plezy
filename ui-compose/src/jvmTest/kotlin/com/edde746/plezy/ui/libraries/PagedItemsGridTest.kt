@@ -32,7 +32,7 @@ import com.edde746.plezy.settings.ViewMode
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.TvFrame
 import com.edde746.plezy.ui.card
-import com.edde746.plezy.ui.focus.rememberFocusMemory
+import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.movieCard
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -1,5 +1,12 @@
 package com.edde746.plezy.ui.focus
 
+import dev.edde746.focus.LocalFocusHost
+import dev.edde746.focus.focusGate
+import dev.edde746.focus.rememberFocus
+import dev.edde746.focus.RestoreFocus
+import dev.edde746.focus.rememberFocusMemory
+import dev.edde746.focus.LocalScreenFocus
+import dev.edde746.focus.ScreenFocus
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
@@ -24,7 +31,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.edde746.plezy.ui.components.LocalOverlayHost
-import com.edde746.plezy.ui.components.LocalOverlayOpeners
+import dev.edde746.focus.LocalOverlayOpeners
 import com.edde746.plezy.ui.components.ModalOverlay
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.components.ShelfRow
@@ -199,8 +206,8 @@ class FocusHomeTest {
         setContent {
             PlezyTheme {
                 OverlayHostBox {
-                    val app = LocalOverlayHost.current?.appFocus
-                    SideEffect { app?.handOffs?.add(Unit) }
+                    val host = LocalFocusHost.current
+                    SideEffect { host?.startHandOff(Unit) }
                     val screen = remember { ScreenFocus { true } }
                     Box(screen.modifier) {
                         CompositionLocalProvider(LocalScreenFocus provides screen) {

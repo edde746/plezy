@@ -88,9 +88,9 @@ import com.edde746.plezy.ui.components.SectionedItemMenu
 import com.edde746.plezy.ui.components.SheetOption
 import com.edde746.plezy.ui.components.TextFieldDialog
 import com.edde746.plezy.ui.components.TimedToast
-import com.edde746.plezy.ui.focus.OnTextChange
+import dev.edde746.focus.OnTextChange
 import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
-import com.edde746.plezy.ui.focus.remoteLeavesField
+import dev.edde746.focus.remoteLeavesField
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.icons.watchedIcon
 import com.edde746.plezy.ui.probe.layoutProbe
@@ -332,7 +332,7 @@ private fun PickerPrompt(prompt: MenuPrompt.Picker, menu: MediaMenu) {
                             .onPreviewKeyEvent { event ->
                                 event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && focusManager.moveFocus(FocusDirection.Down)
                             }
-                            .remoteLeavesField(filter)
+                            .remoteLeavesField(filter, keyboard)
                             .layoutProbe("menu.picker.filter"),
                     )
                 }

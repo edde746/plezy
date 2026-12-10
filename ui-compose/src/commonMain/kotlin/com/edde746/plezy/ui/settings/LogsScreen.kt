@@ -46,9 +46,9 @@ import com.edde746.plezy.ui.components.EmptyState
 import com.edde746.plezy.ui.components.IconButtonStyle
 import com.edde746.plezy.ui.components.PlezyIconButton
 import com.edde746.plezy.ui.components.use24HourClock
-import com.edde746.plezy.ui.focus.RestoreFocus
-import com.edde746.plezy.ui.focus.rememberFocus
-import com.edde746.plezy.ui.focus.rememberFocusMemory
+import dev.edde746.focus.RestoreFocus
+import dev.edde746.focus.rememberFocus
+import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.theme.PlezyColors

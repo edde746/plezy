@@ -48,8 +48,8 @@ import com.edde746.plezy.ui.adaptive.largeFontScale
 import com.edde746.plezy.ui.components.ArtworkProgress
 import com.edde746.plezy.ui.components.ArtworkRow
 import com.edde746.plezy.ui.components.RowInset
-import com.edde746.plezy.ui.components.overlayOpener
-import com.edde746.plezy.ui.focus.isFocusVisible
+import dev.edde746.focus.overlayOpener
+import dev.edde746.focus.isFocusVisible
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.theme.LocalPlezyColors

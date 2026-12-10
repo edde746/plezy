@@ -23,8 +23,8 @@ import com.edde746.plezy.ui.components.ErrorState
 import com.edde746.plezy.ui.components.LoadingState
 import com.edde746.plezy.ui.components.MediaGrid
 import com.edde746.plezy.ui.components.ScreenHeader
-import com.edde746.plezy.ui.focus.FocusMemory
-import com.edde746.plezy.ui.focus.rememberFocus
+import dev.edde746.focus.FocusMemory
+import dev.edde746.focus.rememberFocus
 import com.edde746.plezy.ui.navigation.statusBarOverlap
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalAppearance

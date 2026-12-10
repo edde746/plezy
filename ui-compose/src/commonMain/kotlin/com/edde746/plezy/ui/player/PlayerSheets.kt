@@ -68,10 +68,10 @@ import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.music.EqualizerIcon
 import com.edde746.plezy.ui.menu.FileInfoContent
-import com.edde746.plezy.ui.focus.OnTextChange
+import dev.edde746.focus.OnTextChange
 import com.edde746.plezy.ui.focus.focusReach
 import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
-import com.edde746.plezy.ui.focus.remoteLeavesField
+import dev.edde746.focus.remoteLeavesField
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
@@ -457,7 +457,7 @@ internal fun SubtitleSearchSheet(search: SubtitleSearchState?, initial: FocusReq
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             onKeyboardAction = { searchTitle(now = true) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)
-                .then(keyboard.modifier).remoteLeavesField(query).layoutProbe("player.search.title"),
+                .then(keyboard.modifier).remoteLeavesField(query, keyboard).layoutProbe("player.search.title"),
         )
         when {
             search.searching -> SheetSpinner()

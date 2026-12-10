@@ -13,7 +13,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.TvFrame
-import com.edde746.plezy.ui.focus.rememberFocusMemory
+import dev.edde746.focus.rememberFocusMemory
 import kotlin.test.Test
 import kotlin.test.assertTrue
 

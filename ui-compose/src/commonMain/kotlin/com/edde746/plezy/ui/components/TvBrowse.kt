@@ -23,7 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import com.edde746.plezy.image.Artwork
 import com.edde746.plezy.presentation.browse.BackdropRotation
 import com.edde746.plezy.ui.app.LocalPlezyPlatform
-import com.edde746.plezy.ui.focus.LocalScreenFocus
+import dev.edde746.focus.LocalScreenFocus
 import com.edde746.plezy.ui.image.LocalArtworkDisplay
 import com.edde746.plezy.ui.image.RemoteImage
 import kotlinx.coroutines.launch

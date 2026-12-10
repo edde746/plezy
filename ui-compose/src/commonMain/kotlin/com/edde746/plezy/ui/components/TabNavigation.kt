@@ -11,7 +11,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import com.edde746.plezy.input.TabNavigation
 import com.edde746.plezy.input.TabScreen
-import com.edde746.plezy.ui.focus.LocalScreenFocus
+import dev.edde746.focus.LocalScreenFocus
 
 /**
  * A controller's shoulder buttons (L1 and R1: Android's own key events, the desktop's from its gamepad bridge) for the
