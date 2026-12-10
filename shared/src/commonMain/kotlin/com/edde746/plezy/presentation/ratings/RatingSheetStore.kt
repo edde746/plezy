@@ -7,9 +7,9 @@ import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.trackers.ItemRatings
 import com.edde746.plezy.trackers.RatingAccount
-import com.edde746.plezy.trackers.RatingTarget
-import com.edde746.plezy.trackers.TrackerException
-import com.edde746.plezy.trackers.TrackerService
+import dev.edde746.trackers.RatingTarget
+import dev.edde746.trackers.TrackerException
+import dev.edde746.trackers.TrackerService
 import com.edde746.plezy.trackers.UserRatings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -380,6 +380,7 @@ class RatingSheetStore internal constructor(
             TrackerService.MDBLIST -> T.services.names.mdblist
             TrackerService.MYANIMELIST -> T.services.names.mal
             TrackerService.ANILIST -> T.services.names.anilist
+            else -> service.id
         }
     }
 }

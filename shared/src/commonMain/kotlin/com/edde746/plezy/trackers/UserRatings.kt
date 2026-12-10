@@ -2,6 +2,9 @@ package com.edde746.plezy.trackers
 
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.model.MediaItem
+import dev.edde746.trackers.Rating
+import dev.edde746.trackers.RatingTarget
+import dev.edde746.trackers.TrackerService
 import kotlinx.coroutines.flow.first
 
 /** A connected tracker the user rates a title at, with the account it is signed in as. */

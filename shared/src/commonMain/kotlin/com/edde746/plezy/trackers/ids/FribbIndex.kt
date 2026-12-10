@@ -1,7 +1,7 @@
 package com.edde746.plezy.trackers.ids
 
 import com.edde746.plezy.model.ImdbId
-import com.edde746.plezy.trackers.AnimeIds
+import dev.edde746.trackers.AnimeIds
 
 /**
  * One row of Fribb's `anime-list-mini.json` (https://github.com/Fribb/anime-lists): an anime list entry (AniDB,

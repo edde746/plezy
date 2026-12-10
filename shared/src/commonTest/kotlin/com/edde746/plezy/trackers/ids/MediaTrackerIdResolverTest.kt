@@ -5,7 +5,7 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
-import com.edde746.plezy.trackers.RatingKind
+import dev.edde746.trackers.RatingKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

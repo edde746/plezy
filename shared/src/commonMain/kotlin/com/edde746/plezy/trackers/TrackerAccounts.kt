@@ -4,8 +4,24 @@ import com.edde746.plezy.data.tracker.TrackerAccount
 import com.edde746.plezy.data.tracker.TrackerAccountRepository
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.profiles.profileUserScope
-import com.edde746.plezy.trackers.ratings.TrackerRatingsProvider
-import com.edde746.plezy.trackers.ratings.TrackerRatingsSource
+import dev.edde746.trackers.ratings.TrackerRatingsProvider
+import dev.edde746.trackers.ratings.TrackerRatingsSource
+import dev.edde746.trackers.DeviceCodeGrant
+import dev.edde746.trackers.DeviceCodePoller
+import dev.edde746.trackers.DevicePoll
+import dev.edde746.trackers.OAuthRelay
+import dev.edde746.trackers.RelayStart
+import dev.edde746.trackers.TokenRefresher
+import dev.edde746.trackers.Tracker
+import dev.edde746.trackers.TrackerCredentials
+import dev.edde746.trackers.TrackerException
+import dev.edde746.trackers.TrackerProvider
+import dev.edde746.trackers.TrackerService
+import dev.edde746.trackers.TrackerSession
+import dev.edde746.trackers.TrackerSignIn
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Clock
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
@@ -22,9 +38,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.cancellation.CancellationException
-import kotlin.time.Clock
-import kotlin.time.TimeSource
 
 /** What the user acts on while an account connects: a code to enter (or scan), or a link to open (or scan). */
 sealed interface SignInPrompt {
@@ -139,7 +152,7 @@ class TrackerAccounts internal constructor(
      * already. Cancelling the caller gives up as well.
      *
      * @throws TrackerException the service or the relay failed (a [TrackerException.SignIn] when it refused), or the
-     *   secret store couldn't keep the session ([TrackerException.SecretStore]).
+     *   secret store couldn't keep the session ([TrackerException.Credentials]).
      */
     @Throws(TrackerException::class, CancellationException::class)
     suspend fun signIn(profileId: String, service: TrackerService, prompt: (SignInPrompt) -> Unit): TrackerAccount? =
@@ -166,7 +179,7 @@ class TrackerAccounts internal constructor(
      * Keeps a signed-in [session] as the profile's [service] connection, replacing any previous one (whose queued
      * writes are dropped), then replays the profile's queued writes.
      *
-     * @throws TrackerException.SecretStore when the secret store couldn't keep the session; nothing is connected then.
+     * @throws TrackerException.Credentials when the secret store couldn't keep the session; nothing is connected then.
      */
     suspend fun connect(profileId: String, service: TrackerService, session: TrackerSession): TrackerAccount {
         val account = mutations.withLock { keep(profileId, service, session, keepQueuedWrites = false) }
@@ -179,7 +192,7 @@ class TrackerAccounts internal constructor(
      * Disconnects [service] from the profile: cancels its sign-in in flight, drops the connection, its queued writes
      * and its session, then revokes the session at the service (best effort, where the service can).
      *
-     * @throws TrackerException.SecretStore when the secret store couldn't delete the session: the connection is gone
+     * @throws TrackerException.Credentials when the secret store couldn't delete the session: the connection is gone
      *   then, and the cleanup of unused sessions tries again.
      */
     suspend fun disconnect(profileId: String, service: TrackerService) {
@@ -190,7 +203,7 @@ class TrackerAccounts internal constructor(
             repository.disconnect(profileId, service)
             val stored = try {
                 tokens.load(scope, service)
-            } catch (e: TrackerException.SecretStore) {
+            } catch (e: TrackerException.Credentials) {
                 Log.w(TAG) { "${service.id} session unreadable, nothing to revoke" }
                 null
             }
@@ -211,7 +224,7 @@ class TrackerAccounts internal constructor(
      * that has them, the same instance as long as its sign-in lasts.
      */
     internal fun ratingsSources(profileId: String): Flow<List<TrackerRatingsSource>> = bindings(profileId).map { list ->
-        list.sortedBy { it.service.ordinal }.mapNotNull { it.ratings }
+        list.sortedBy { TrackerService.entries.indexOf(it.service) }.mapNotNull { it.ratings }
     }
 
     /** Clears the sessions no connection uses any more: a connection gone takes its session with it. */
@@ -325,7 +338,8 @@ class TrackerAccounts internal constructor(
             }
             is TrackerSignIn.Relay -> {
                 val relay = relay ?: throw TrackerException.SignIn(service, "no OAuth relay configured")
-                val start = relay.start(service)
+                // Plezy's relay sends the user back to no browser of this device: the link is opened or scanned.
+                val start = relay.start(service, redirectUri = null)
                 prompt(SignInPrompt.Link(start))
                 val result = relay.poll(service, start.session) ?: run {
                     Log.i(TAG) { "${service.id} sign-in declined" }
@@ -377,7 +391,7 @@ class TrackerAccounts internal constructor(
         val provider = providers[account.service] ?: return false
         val stored = try {
             tokens.load(profileUserScope(profileId), account.service)
-        } catch (e: TrackerException.SecretStore) {
+        } catch (e: TrackerException.Credentials) {
             Log.w(TAG) { "${account.service.id} session unreadable, not offering a reconnect" }
             return false
         }
@@ -398,7 +412,7 @@ class TrackerAccounts internal constructor(
             bindings[key]?.takeIf { it.connectedAt == account.connectedAt }?.let { return@withLock it }
             val stored = try {
                 tokens.load(scope, account.service)
-            } catch (e: TrackerException.SecretStore) {
+            } catch (e: TrackerException.Credentials) {
                 Log.w(TAG) { "${account.service.id} session unreadable, not connected for now" }
                 return@withLock null
             }
@@ -496,7 +510,7 @@ class TrackerAccounts internal constructor(
                 if (repository.account(scope, service)?.connectedAt != connectedAt) return
                 try {
                     tokens.save(scope, service, StoredSession(connectedAt, session))
-                } catch (e: TrackerException.SecretStore) {
+                } catch (e: TrackerException.Credentials) {
                     unsaved = true
                     Log.w(TAG) { "${service.id} refreshed session not kept, held until it can be" }
                 }

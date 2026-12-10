@@ -2,14 +2,14 @@ package com.edde746.plezy.catalog.trakt
 
 import com.edde746.plezy.catalog.CatalogItemIds
 import com.edde746.plezy.model.ExternalIds
-import com.edde746.plezy.trackers.TrackerService
-import com.edde746.plezy.trackers.client.Answer
-import com.edde746.plezy.trackers.client.FakeCredentials
-import com.edde746.plezy.trackers.client.Recorded
-import com.edde746.plezy.trackers.client.ScriptedService
-import com.edde746.plezy.trackers.client.json
-import com.edde746.plezy.trackers.client.parse
-import com.edde746.plezy.trackers.trakt.TraktApi
+import dev.edde746.trackers.TrackerService
+import com.edde746.plezy.trackers.Answer
+import com.edde746.plezy.trackers.FakeCredentials
+import com.edde746.plezy.trackers.Recorded
+import com.edde746.plezy.trackers.ScriptedService
+import com.edde746.plezy.trackers.json
+import com.edde746.plezy.trackers.parse
+import dev.edde746.trackers.trakt.TraktProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -45,7 +45,7 @@ class TraktCatalogClientTest {
 
     private fun TestScope.client(answer: (Recorded) -> Answer): Pair<TraktCatalogClient, ScriptedService> {
         val service = ScriptedService(this, answer)
-        val api = TraktApi(service.http(TrackerService.TRAKT), FakeCredentials(TrackerService.TRAKT), mapOf("trakt-api-version" to "2"))
+        val api = TraktProvider(service.setup(), "client-id").client(FakeCredentials(TrackerService.TRAKT))
         return TraktCatalogClient(api) to service
     }
 

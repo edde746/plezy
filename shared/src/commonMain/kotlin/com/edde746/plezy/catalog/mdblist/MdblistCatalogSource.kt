@@ -11,12 +11,15 @@ import com.edde746.plezy.catalog.WatchlistKeyPage
 import com.edde746.plezy.catalog.parseCatalogInstant
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
-import com.edde746.plezy.trackers.client.flexibleDouble
-import com.edde746.plezy.trackers.client.flexibleInt
-import com.edde746.plezy.trackers.client.obj
-import com.edde746.plezy.trackers.client.objects
-import com.edde746.plezy.trackers.client.string
-import com.edde746.plezy.trackers.mdblist.MdblistApi
+import com.edde746.plezy.catalog.body
+import com.edde746.plezy.catalog.flexibleDouble
+import com.edde746.plezy.catalog.flexibleInt
+import com.edde746.plezy.catalog.obj
+import com.edde746.plezy.catalog.objects
+import com.edde746.plezy.catalog.string
+import dev.edde746.trackers.ApiBody
+import dev.edde746.trackers.TrackerApiClient
+import dev.edde746.trackers.TrackerService
 import io.ktor.http.encodeURLParameter
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -29,10 +32,10 @@ import kotlinx.serialization.json.put
 
 /**
  * The Explore source backed by the MDBList account: its watchlist (the only row) and title search. MDBList has no
- * detail endpoint, so a detail is the item itself. Requests go out as the account behind [api], whose session
- * the tracker owns.
+ * detail endpoint, so a detail is the item itself. Requests go out as the account behind [api] (the library's account
+ * client), whose session the tracker owns.
  */
-class MdblistCatalogSource internal constructor(private val api: MdblistApi) : CatalogWatchlistMachinery() {
+class MdblistCatalogSource internal constructor(private val api: TrackerApiClient) : CatalogWatchlistMachinery() {
 
     override val id: CatalogSourceId get() = CatalogSourceId.MDBLIST
 
@@ -58,7 +61,7 @@ class MdblistCatalogSource internal constructor(private val api: MdblistApi) : C
     override suspend fun search(query: String, limit: Int): List<CatalogItem> {
         val trimmed = query.trim()
         if (trimmed.isEmpty() || limit <= 0) return emptyList()
-        val response = api.get("/search/any?query=${trimmed.encodeURLParameter()}&limit=$limit").json()
+        val response = api.get("/search/any", "query=${trimmed.encodeURLParameter()}&limit=$limit").body(TrackerService.MDBLIST)
         return response.obj?.get("search").objects
             .mapNotNull { entry -> kindFor(entry["type"].string)?.let { itemFor(entry, it) } }
             .take(limit)
@@ -87,7 +90,7 @@ class MdblistCatalogSource internal constructor(private val api: MdblistApi) : C
         }
         require(entry.isNotEmpty()) { "MDBList watchlist mutation requires an external id" }
         val body = buildJsonObject { put(if (kind == MediaKind.SHOW) "shows" else "movies", JsonArray(listOf(entry))) }
-        api.post(if (add) "/watchlist/items/add" else "/watchlist/items/remove", body)
+        api.post(if (add) "/watchlist/items/add" else "/watchlist/items/remove", ApiBody.json(body))
     }
 
     override fun dispose() = disposeWatchlistMachinery()
@@ -104,7 +107,8 @@ class MdblistCatalogSource internal constructor(private val api: MdblistApi) : C
         val normalizedLimit = limit.coerceAtLeast(1)
         val offset = (normalizedPage - 1) * normalizedLimit
         val offsetParam = if (offset > 0) "&offset=$offset" else ""
-        val response = api.get("/watchlist/items?limit=$normalizedLimit$offsetParam&append_to_response=genres,poster,description").json().obj
+        val response = api.get("/watchlist/items", "limit=$normalizedLimit$offsetParam&append_to_response=genres,poster,description")
+            .body(TrackerService.MDBLIST).obj
         return WatchlistEnvelope(
             movies = response?.get("movies"),
             shows = response?.get("shows"),

@@ -3,7 +3,7 @@ package com.edde746.plezy.presentation.trackers
 import com.edde746.plezy.presentation.settings.trailingValueOf
 import com.edde746.plezy.presentation.settings.valueSubtitleOf
 import com.edde746.plezy.settings.TrackerLibraryFilterMode
-import com.edde746.plezy.trackers.TrackerService
+import dev.edde746.trackers.TrackerService
 
 /**
  * Settings > Services and the screens under it: the hub's rows, the connect dialog while a sign-in waits, the

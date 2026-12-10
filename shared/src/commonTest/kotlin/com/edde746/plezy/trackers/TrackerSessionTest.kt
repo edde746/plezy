@@ -1,11 +1,9 @@
 package com.edde746.plezy.trackers
 
 import com.edde746.plezy.secrets.MemorySecretStore
-import com.edde746.plezy.trackers.client.TokenAnswers
-import com.edde746.plezy.trackers.client.parse
-import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
+import dev.edde746.trackers.TrackerService
+import dev.edde746.trackers.TrackerSession
+import dev.edde746.trackers.simkl.SimklProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -13,6 +11,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 
 /**
  * A tracker session as this device keeps it: the five snake_case keys the earlier releases stored, a five-minute
@@ -86,33 +87,50 @@ class TrackerSessionTest {
         assertNull(load(TrackerService.TRAKT, """{"refresh_token":"rt","expires_at":2000,"created_at":1000}"""))
     }
 
+    /**
+     * Sessions exactly as Plezy stored them before it used the library: every key written, an absent one as null. Each
+     * loads whole, so no connection is signed out by the switch.
+     */
     @Test
-    fun aTokenAnswerBecomesASessionAndOneWithoutARefreshTokenOrExpiryFails() {
-        val trakt = TokenAnswers.session(
-            TrackerService.TRAKT,
-            parse("""{"access_token":"trakt-at","refresh_token":"trakt-rt","expires_in":1000,"created_at":1000}""").jsonObject,
-            nowEpochSeconds = 5,
-            refreshable = true,
-        )
-        assertEquals(TrackerSession("trakt-at", "trakt-rt", 2000, null, 1000), trakt)
+    fun sessionsPlezyStoredBeforeTheLibraryLoadWhole() = runTest {
+        val secrets = MemorySecretStore()
+        val store = TrackerTokenStore(secrets)
+        suspend fun stored(service: TrackerService, blob: String): StoredSession? {
+            secrets.put(TrackerTokenStore.key("p", service), blob.encodeToByteArray())
+            return store.load("p", service)
+        }
 
-        val simkl = TokenAnswers.session(
-            TrackerService.SIMKL,
-            parse("""{"access_token":"simkl_at_new","refresh_token":"simkl_rt_new","expires_in":604800,"token_type":"Bearer","scope":"media:read media:write"}""").jsonObject,
-            nowEpochSeconds = 1000,
-            refreshable = true,
+        assertEquals(
+            StoredSession(1714000000000, TrackerSession("trakt-at", "trakt-rt", 1714600000, "alex", 1714000000)),
+            stored(
+                TrackerService.TRAKT,
+                """{"connectedAt":1714000000000,"session":{"access_token":"trakt-at","refresh_token":"trakt-rt",""" +
+                    """"expires_at":1714600000,"username":"alex","created_at":1714000000}}""",
+            ),
         )
-        assertEquals(TrackerSession("simkl_at_new", "simkl_rt_new", 1000 + 604800, null, 1000), simkl, "created now when the answer names no time")
+        assertEquals(
+            StoredSession(2, TrackerSession("anilist-at", null, 1745000000, null, 1714000000)),
+            stored(
+                TrackerService.ANILIST,
+                """{"connectedAt":2,"session":{"access_token":"anilist-at","refresh_token":null,"expires_at":1745000000,""" +
+                    """"username":null,"created_at":1714000000}}""",
+            ),
+        )
+    }
 
-        val missing = assertFailsWith<TrackerException.Auth> {
-            TokenAnswers.session(TrackerService.SIMKL, parse("""{"access_token":"simkl_at_new","expires_in":604800}""").jsonObject, 1000, refreshable = true)
-        }
-        assertTrue(missing.permanent)
-        assertFailsWith<TrackerException.SignIn> {
-            TokenAnswers.signInSession(TrackerService.MDBLIST, parse("""{"access_token":"at","refresh_token":"","expires_in":1}""").jsonObject, 1000)
-        }
-        assertFailsWith<TrackerException.SignIn>("no expiry: never refreshed ahead") {
-            TokenAnswers.signInSession(TrackerService.TRAKT, parse("""{"access_token":"at","refresh_token":"rt"}""").jsonObject, 1000)
-        }
+    /** A Simkl session signed in before AUTH V2 stays connected, and the library offers its reconnect. */
+    @Test
+    fun aSimklV1SessionStaysConnectedAsLegacy() = runTest {
+        val secrets = MemorySecretStore()
+        secrets.put(
+            TrackerTokenStore.key("p", TrackerService.SIMKL),
+            """{"connectedAt":3,"session":{"access_token":"0f9e8d7c6b5a","refresh_token":null,"expires_at":null,"username":"carol","created_at":1600000000}}"""
+                .encodeToByteArray(),
+        )
+        val session = assertNotNull(TrackerTokenStore(secrets).load("p", TrackerService.SIMKL)).session
+        assertEquals(TrackerSession("0f9e8d7c6b5a", null, null, "carol", 1600000000), session)
+        val simkl = SimklProvider(ScriptedService(this) { json("{}") }.setup(), "client-id", legacyClientId = "legacy-client-id")
+        assertTrue(simkl.isLegacy(session))
+        assertFalse(simkl.isLegacy(TrackerSession("simkl_at_x", "simkl_rt_x", 2000, null, 1000)))
     }
 }

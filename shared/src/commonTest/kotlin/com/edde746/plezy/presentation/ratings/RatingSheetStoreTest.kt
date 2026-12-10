@@ -10,13 +10,13 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerCapabilities
 import com.edde746.plezy.strings.T
-import com.edde746.plezy.trackers.AnimeIds
-import com.edde746.plezy.trackers.RatingKind
-import com.edde746.plezy.trackers.RatingTarget
+import dev.edde746.trackers.AnimeIds
+import dev.edde746.trackers.RatingKind
+import dev.edde746.trackers.RatingTarget
 import com.edde746.plezy.trackers.ResolvedIds
 import com.edde746.plezy.trackers.TrackerFixture
 import com.edde746.plezy.trackers.TrackerIdResolver
-import com.edde746.plezy.trackers.TrackerService
+import dev.edde746.trackers.TrackerService
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -66,7 +66,7 @@ private class RatingServer(capabilities: ServerCapabilities) :
 /** The rating sheet: its rows, the trackers' scores loading into them, and how changes save. */
 class RatingSheetStoreTest {
     private val movie = MediaItem(id = "movie-1", backend = BackendKind.PLEX, kind = MediaKind.MOVIE, userRating = 6.0)
-    private val target = RatingTarget(RatingKind.MOVIE, ExternalIds(imdb = "tt1"), AnimeIds(mal = 5, anilist = 5))
+    private val target = RatingTarget(RatingKind.MOVIE, dev.edde746.trackers.ExternalIds(imdb = "tt1"), AnimeIds(mal = 5, anilist = 5))
     private val resolver = SheetResolver { target }
     private val server = RatingServer(ServerCapabilities.PLEX)
     private val serverChanges = mutableListOf<Double>()

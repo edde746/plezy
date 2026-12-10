@@ -2,18 +2,73 @@ package com.edde746.plezy.trackers
 
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.secrets.SecretStore
+import dev.edde746.trackers.TrackerException
+import dev.edde746.trackers.TrackerService
+import dev.edde746.trackers.TrackerSession
+import dev.edde746.trackers.simkl.SimklProvider
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 
 /**
  * A connection's session as this device keeps it. [connectedAt] names the sign-in it belongs to
- * ([com.edde746.plezy.data.tracker.TrackerAccount.connectedAt]).
+ * ([com.edde746.plezy.data.tracker.TrackerAccount.connectedAt]); [session] is kept in the session JSON every release
+ * wrote ([StoredSessionSerializer]).
  */
 @Serializable
-internal data class StoredSession(val connectedAt: Long, val session: TrackerSession) {
+internal data class StoredSession(
+    val connectedAt: Long,
+    @Serializable(with = StoredSessionSerializer::class) val session: TrackerSession,
+) {
     override fun toString(): String = "StoredSession(connectedAt=$connectedAt, $session)"
+}
+
+/**
+ * A session as this device stores it: JSON with the keys `access_token`, `refresh_token`, `expires_at`, `username` and
+ * `created_at`, every one written (an absent value as null), as every earlier release wrote it.
+ */
+internal object StoredSessionSerializer : KSerializer<TrackerSession> {
+    @Serializable
+    @SerialName("TrackerSession")
+    private class Stored(
+        @SerialName("access_token") val accessToken: String,
+        @SerialName("refresh_token") val refreshToken: String? = null,
+        @SerialName("expires_at") val expiresAt: Long? = null,
+        @SerialName("username") val username: String? = null,
+        @SerialName("created_at") val createdAt: Long,
+    )
+
+    override val descriptor: SerialDescriptor = Stored.serializer().descriptor
+
+    override fun serialize(encoder: Encoder, value: TrackerSession) = encoder.encodeSerializableValue(
+        Stored.serializer(),
+        Stored(value.accessToken, value.refreshToken, value.expiresAt, value.username, value.createdAt),
+    )
+
+    override fun deserialize(decoder: Decoder): TrackerSession = decoder.decodeSerializableValue(Stored.serializer())
+        .let { TrackerSession(it.accessToken, it.refreshToken, it.expiresAt, it.username, it.createdAt) }
+}
+
+/**
+ * Whether a kept session has what [service]'s sessions always have: MyAnimeList, Trakt and MDBList a refresh token
+ * and an expiry, AniList an expiry, Simkl's AUTH V2 sessions both and its legacy (V1) ones neither. A session
+ * without them could never be renewed, so the store treats it as absent and the user signs in again. A service this
+ * build doesn't know has none.
+ */
+internal fun TrackerSession.isValidFor(service: TrackerService): Boolean {
+    val refreshable = !refreshToken.isNullOrEmpty()
+    return when (service) {
+        TrackerService.MYANIMELIST, TrackerService.TRAKT, TrackerService.MDBLIST -> refreshable && expiresAt != null
+        TrackerService.ANILIST -> expiresAt != null
+        TrackerService.SIMKL -> !SimklProvider.isV2AccessToken(accessToken) || (refreshable && expiresAt != null)
+        else -> false
+    }
 }
 
 /**
@@ -26,14 +81,14 @@ internal data class StoredSession(val connectedAt: Long, val session: TrackerSes
  * its keys), so sessions whose connection is gone can be cleared.
  *
  * The store's own failures (Android's Keystore or a failed `commit()`, a Keychain status, libsecret, Credential
- * Manager) come out of [load], [save] and [clear] as [TrackerException.SecretStore]s: they say nothing about a write,
- * so it stays queued with its attempts, and a list shows its error. [stored] throws the store's failure as it is: only
- * the cleanup of unused sessions lists them, and it logs it.
+ * Manager) come out of [load], [save] and [clear] as [TrackerException.Credentials] with the store's failure as their
+ * cause: they say nothing about a write, so it stays queued with its attempts, and a list shows its error. [stored]
+ * throws the store's failure as it is: only the cleanup of unused sessions lists them, and it logs it.
  */
 internal class TrackerTokenStore(private val secrets: SecretStore) {
     /**
      * The stored session, or `null` when there is none, it no longer decodes, or it lacks what [service]'s sessions
-     * always have ([TrackerSession.isValidFor]): a broken session is a clean sign-in again, never one that can't renew.
+     * always have ([isValidFor]): a broken session is a clean sign-in again, never one that can't renew.
      */
     suspend fun load(scope: String, service: TrackerService): StoredSession? {
         val bytes = guarded(service, "read") { secrets.get(key(scope, service)) } ?: return null
@@ -89,7 +144,7 @@ internal class TrackerTokenStore(private val secrets: SecretStore) {
         throw e
     } catch (e: Exception) {
         Log.e(TAG, e) { "the secret store's $operation of the ${service.id} session failed" }
-        throw TrackerException.SecretStore(service, e)
+        throw TrackerException.Credentials(service, e)
     }
 
     /** [profileId] names the scope: the field name is the earlier builds'. */

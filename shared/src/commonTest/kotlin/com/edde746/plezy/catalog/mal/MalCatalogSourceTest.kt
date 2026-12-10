@@ -18,14 +18,14 @@ import com.edde746.plezy.catalog.yourNameMovie
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.ExternalSeasonRef
 import com.edde746.plezy.model.MediaKind
-import com.edde746.plezy.trackers.TrackerService
-import com.edde746.plezy.trackers.client.Answer
-import com.edde746.plezy.trackers.client.FakeCredentials
-import com.edde746.plezy.trackers.client.Recorded
-import com.edde746.plezy.trackers.client.ScriptedService
-import com.edde746.plezy.trackers.client.json
+import dev.edde746.trackers.TrackerService
+import com.edde746.plezy.trackers.Answer
+import com.edde746.plezy.trackers.FakeCredentials
+import com.edde746.plezy.trackers.Recorded
+import com.edde746.plezy.trackers.ScriptedService
+import com.edde746.plezy.trackers.json
 import com.edde746.plezy.trackers.ids.FribbRow
-import com.edde746.plezy.trackers.mal.MalProvider
+import dev.edde746.trackers.mal.MalProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -120,7 +120,7 @@ class MalCatalogSourceTest {
         val service = ScriptedService(scope) { request -> handlers.removeFirstOrNull()?.invoke(request) ?: page(listOf(aot, yourName)) }
         val mappings = FixedAnimeMappings(rows)
         val source = MalCatalogSource(
-            MalProvider(service.http(TrackerService.MYANIMELIST), "client-id") { 0L }.api(FakeCredentials(TrackerService.MYANIMELIST)),
+            MalProvider(service.setup(), "client-id").client(FakeCredentials(TrackerService.MYANIMELIST)),
             mappings,
         )
         val requests get() = service.requests

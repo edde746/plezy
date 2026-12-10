@@ -1,14 +1,14 @@
 package com.edde746.plezy.trackers.relay
 
-import com.edde746.plezy.trackers.MAX_APP_ANSWER_BYTES
-import com.edde746.plezy.trackers.RelayResult
-import com.edde746.plezy.trackers.RelayStart
-import com.edde746.plezy.trackers.TrackerException
-import com.edde746.plezy.trackers.TrackerService
-import com.edde746.plezy.trackers.client.Answer
-import com.edde746.plezy.trackers.client.ScriptedService
-import com.edde746.plezy.trackers.client.json
-import com.edde746.plezy.trackers.client.parse
+import dev.edde746.trackers.TrackerSetup
+import dev.edde746.trackers.RelayResult
+import dev.edde746.trackers.RelayStart
+import dev.edde746.trackers.TrackerException
+import dev.edde746.trackers.TrackerService
+import com.edde746.plezy.trackers.Answer
+import com.edde746.plezy.trackers.ScriptedService
+import com.edde746.plezy.trackers.json
+import com.edde746.plezy.trackers.parse
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
@@ -35,7 +35,7 @@ class OAuthRelayClientTest {
     private val service = TrackerService.MYANIMELIST
 
     private fun TestScope.relay(scripted: ScriptedService) =
-        OAuthRelayClient(scripted.client, "https://relay.example/", testScheduler.timeSource, MAX_APP_ANSWER_BYTES)
+        OAuthRelayClient(scripted.client, "https://relay.example/", testScheduler.timeSource, TrackerSetup.DEFAULT_MAX_BODY_BYTES)
 
     private val rejected = """{"access_token":"fint-access-Q7w9","refresh_token":"fint-refresh-R8x0"}"""
 
@@ -44,20 +44,20 @@ class OAuthRelayClientTest {
         val scripted = ScriptedService(this) {
             json("""{"session":"poll-secret","url":"https://relay.example/auth/mal?state=abc","expiresIn":600}""")
         }
-        assertEquals(RelayStart("poll-secret", "https://relay.example/auth/mal?state=abc"), relay(scripted).start(service))
+        assertEquals(RelayStart("poll-secret", "https://relay.example/auth/mal?state=abc"), relay(scripted).start(service, redirectUri = null))
         val request = scripted.requests.single()
         assertEquals("POST", request.method)
         assertEquals("https://relay.example/auth/start", request.url.toString())
         assertEquals(parse("""{"service":"mal"}"""), parse(request.body))
         assertEquals("application/json", request.contentType)
 
-        relay(scripted).start(TrackerService.ANILIST)
+        relay(scripted).start(TrackerService.ANILIST, redirectUri = null)
         assertEquals(parse("""{"service":"anilist"}"""), parse(scripted.requests.last().body))
     }
 
     @Test
     fun aRefusedStartFailsWithItsStatusOnly() = runTest {
-        val failure = assertFailsWith<TrackerException.SignIn> { relay(ScriptedService(this) { Answer(502, rejected) }).start(service) }
+        val failure = assertFailsWith<TrackerException.SignIn> { relay(ScriptedService(this) { Answer(502, rejected) }).start(service, redirectUri = null) }
         assertEquals("mal: sign-in failed, OAuth relay start failed: HTTP 502", failure.message)
     }
 

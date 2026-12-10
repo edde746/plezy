@@ -19,7 +19,7 @@ import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.settings.SettingToggleRow
 import com.edde746.plezy.presentation.trackers.TrackerToggle
-import com.edde746.plezy.trackers.TrackerService
+import dev.edde746.trackers.TrackerService
 import com.edde746.plezy.ui.components.ConfirmDialog
 import com.edde746.plezy.ui.components.GroupRow
 import com.edde746.plezy.ui.components.PlezyChip

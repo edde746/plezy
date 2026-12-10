@@ -6,13 +6,14 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
-import com.edde746.plezy.trackers.AnimeIds
-import com.edde746.plezy.trackers.RatingKind
-import com.edde746.plezy.trackers.RatingTarget
+import dev.edde746.trackers.AnimeIds
+import dev.edde746.trackers.RatingKind
+import dev.edde746.trackers.RatingTarget
 import com.edde746.plezy.trackers.ResolvedIds
 import com.edde746.plezy.trackers.TrackerIdResolver
 import com.edde746.plezy.trackers.TrackerIdResolverFactory
-import com.edde746.plezy.trackers.TrackerService
+import com.edde746.plezy.trackers.toTrackerIds
+import dev.edde746.trackers.TrackerService
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -31,7 +32,7 @@ private class ServerIdsResolver(private val backend: MediaBackend, private val n
         val wanted = needsAnimeIds()
         animeWanted += wanted
         val kind = if (item.kind == MediaKind.MOVIE) RatingKind.MOVIE else RatingKind.SHOW
-        return RatingTarget(kind, backend.fetchExternalIds(item.id), anime?.takeIf { wanted })
+        return RatingTarget(kind, backend.fetchExternalIds(item.id).toTrackerIds(), anime?.takeIf { wanted })
     }
 
     override suspend fun resolveForMovie(movie: MediaItem): ResolvedIds? = error("not a rating")

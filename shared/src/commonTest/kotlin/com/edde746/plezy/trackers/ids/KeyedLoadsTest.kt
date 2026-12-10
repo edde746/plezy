@@ -1,4 +1,4 @@
-package com.edde746.plezy.trackers.client
+package com.edde746.plezy.trackers.ids
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

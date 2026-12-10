@@ -1,16 +1,18 @@
 package com.edde746.plezy.trackers
 
-import com.edde746.plezy.trackers.TrackerService.ANILIST
-import com.edde746.plezy.trackers.TrackerService.MYANIMELIST
-import com.edde746.plezy.trackers.TrackerService.SIMKL
-import com.edde746.plezy.trackers.TrackerService.TRAKT
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.JsonObject
+import dev.edde746.trackers.TrackerService.Companion.ANILIST
+import dev.edde746.trackers.TrackerService.Companion.MYANIMELIST
+import dev.edde746.trackers.TrackerService.Companion.SIMKL
+import dev.edde746.trackers.TrackerService.Companion.TRAKT
+import dev.edde746.trackers.DeviceCodeGrant
+import dev.edde746.trackers.DevicePoll
+import dev.edde746.trackers.OAuthRelay
+import dev.edde746.trackers.RelayResult
+import dev.edde746.trackers.RelayStart
+import dev.edde746.trackers.TokenRefresher
+import dev.edde746.trackers.TrackerException
+import dev.edde746.trackers.TrackerService
+import dev.edde746.trackers.TrackerSession
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -22,6 +24,13 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
 
 /**
  * Connections held on this device: a sign-in keeps the service's session in the secret store, each connection
@@ -310,7 +319,7 @@ class TrackerAccountsTest {
     @Test
     fun aDeviceCodeSignInKeepsTheServicesSessionWithTheAccountsName() = runTest {
         val f = fixture()
-        val signIn = FakeDeviceCode(this, listOf(DevicePoll.Pending, DevicePoll.SlowDown, DevicePoll.Pending, approved), grant)
+        val signIn = FakeDeviceCode(this, listOf(DevicePoll.Pending, DevicePoll.SlowDown(), DevicePoll.Pending, approved), grant)
         f.providers.getValue(TRAKT).deviceCode = signIn
         val prompts = mutableListOf<SignInPrompt>()
         val account = async { f.hub.accounts.signIn(f.profileId, TRAKT) { prompts += it } }
@@ -560,7 +569,7 @@ class TrackerAccountsTest {
         val second = async { f.hub.accounts.signIn(f.profileId, SIMKL) {} }
         f.advance(60.seconds)
         assertNull(second.await())
-        assertEquals(4, unanswered.polls.size, "polled until the code's 20 s were up")
+        assertEquals(3, unanswered.polls.size, "polled every 5 s until the code's 20 s were up")
         assertEquals(emptyList(), f.hub.accounts.accounts(f.profileId))
         assertTrue(f.store.memory.entries.isEmpty())
     }
