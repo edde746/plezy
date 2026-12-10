@@ -842,11 +842,12 @@ private class DesktopApp(
     /**
      * Exits with [code] as the earlier releases did, the window gone first so the exit reads as instant: hidden at once
      * (its place saved before), or under Wayland, where hiding destroys the surface a playback's video plane hangs on,
-     * taken down once no plane is left. Then the playback ends and its last reports go out to the server, and the
-     * trackers hear the stop ([RootSession.shutdown], [AppSession.shutdownForExit]); the engine terminates on its own
-     * thread (the display restore is queued), mpv and the display are waited for, and the rest closes. However far that
-     * gets, the process ends [EXIT_DEADLINE] after the close: a step that hangs (the network, the database) never keeps
-     * it alive.
+     * minimized and taken down once no plane is left. A window an engine isn't RELEASED from (pending, or abandoned on a
+     * native call) is never disposed: it stays until the exit. Then the playback ends and its last reports go out to the
+     * server, and the trackers hear the stop ([RootSession.shutdown], [AppSession.shutdownForExit]); the engine
+     * terminates on its own thread (the display restore is queued), mpv and the display are waited for, and the rest
+     * closes. However far that gets, the process ends [EXIT_DEADLINE] after the close: a step that hangs (the network,
+     * the database) never keeps it alive.
      */
     fun close(code: Int) {
         if (!closing.compareAndSet(false, true)) return
@@ -860,7 +861,10 @@ private class DesktopApp(
         val plane = WaylandSession.active && engines.any { it.awaitReleased(Duration.ZERO) != ReleaseOutcome.RELEASED }
         onUiThread {
             when {
-                WaylandSession.active -> if (!plane) window.dispose()
+                // A Wayland window whose video plane isn't released yet stays displayable and showing: hiding or
+                // disposing it destroys the wl_surface the plane is attached to. Minimized, it keeps the surface.
+                WaylandSession.active -> if (plane) window.extendedState = Frame.ICONIFIED else window.dispose()
+                // Elsewhere hiding keeps the native window, which an engine not yet released may still draw into.
                 else -> {
                     placement?.saveOnClose()
                     window.isVisible = false
@@ -881,8 +885,9 @@ private class DesktopApp(
             val start = System.nanoTime()
             val outcomes = engines.map { it.awaitReleased(TERMINATE_BUDGET) }
             val released = outcomes.all { it == ReleaseOutcome.RELEASED }
-            if (!released) System.err.println("plezy: mpv did not terminate within $TERMINATE_BUDGET (${outcomes.joinToString()}); the window is kept")
-            // A video output still on the window (pending, or abandoned on a native call) keeps it: it may still draw.
+            if (!released) System.err.println("plezy: mpv did not terminate within $TERMINATE_BUDGET (${outcomes.joinToString()}); the window is kept until the exit")
+            // Disposed only once every engine is RELEASED: a pending or abandoned video output (a native call that never
+            // returned) may still draw into the window, so it stays for the rest of the process.
             if (plane && released) SwingUtilities.invokeAndWait(window::dispose)
             displayMatching?.close()
             mediaControls?.close()
@@ -892,8 +897,8 @@ private class DesktopApp(
             test?.event("released", mapOf("terminated" to released, "engines" to playbacks, "ms" to (System.nanoTime() - start) / 1_000_000))
             test?.finish(if (released) "ok" else "terminate-timeout")
             // Gone before the exit (a plane's window already is): under Wayland the toolkit's shutdown would dispose it
-            // off the UI thread, which Compose's Swing panel refuses.
-            if (!plane) SwingUtilities.invokeAndWait(window::dispose)
+            // off the UI thread, which Compose's Swing panel refuses. Not while an engine isn't released (Windows).
+            if (!plane && released) SwingUtilities.invokeAndWait(window::dispose)
             network.close()
             boot.close()
             instance?.close()
