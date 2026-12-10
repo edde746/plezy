@@ -56,7 +56,7 @@ internal interface TestLaunch {
      */
     val gamepadStates: XInputReader? get() = null
 
-    /** This process is the app of its data directory ([SingleInstance]): the launch starts its own work. */
+    /** This process is the app of its data directory ([SingleInstance][dev.edde746.desktop.SingleInstance]): the launch starts its own work. */
     fun start()
 
     /** The start reached milestone [name] (its first time counts). */

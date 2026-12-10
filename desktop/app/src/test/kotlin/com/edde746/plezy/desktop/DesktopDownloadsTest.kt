@@ -1,7 +1,7 @@
 package com.edde746.plezy.desktop
 
-import com.edde746.plezy.desktop.windows.WindowsKnownFolders
 import com.edde746.plezy.downloads.BaseDirectory
+import dev.edde746.desktop.windows.WindowsKnownFolders
 import io.ktor.client.HttpClient
 import java.io.File
 import java.nio.file.Files

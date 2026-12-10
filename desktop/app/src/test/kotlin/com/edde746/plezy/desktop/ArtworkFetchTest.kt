@@ -1,4 +1,4 @@
-package com.edde746.plezy.desktop.windows
+package com.edde746.plezy.desktop
 
 import com.edde746.plezy.net.PlezyHttpClient
 import com.sun.net.httpserver.HttpServer
@@ -10,7 +10,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertNull
 
-class ThumbnailFetchTest {
+class ArtworkFetchTest {
     private val image = Random(3).nextBytes(40_000)
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
     private val http = PlezyHttpClient.create("test")
@@ -41,13 +41,17 @@ class ThumbnailFetchTest {
 
     @Test
     fun `the artwork comes through the app client with its token in the query`() = runBlocking {
-        assertContentEquals(image, fetchThumbnail(http, "$base/photo/:/transcode?url=%2Fart&X-Plex-Token=secret"))
+        assertContentEquals(image, fetchArtwork(http, "$base/photo/:/transcode?url=%2Fart&X-Plex-Token=secret", MAX_BYTES))
     }
 
     @Test
     fun `a failed or empty answer and one over the limit give no thumbnail`() = runBlocking {
-        assertNull(fetchThumbnail(http, "$base/missing"))
-        assertNull(fetchThumbnail(http, "$base/empty"))
-        assertNull(fetchThumbnail(http, "$base/photo/:/transcode", maxBytes = image.size - 1))
+        assertNull(fetchArtwork(http, "$base/missing", MAX_BYTES))
+        assertNull(fetchArtwork(http, "$base/empty", MAX_BYTES))
+        assertNull(fetchArtwork(http, "$base/photo/:/transcode", maxBytes = image.size - 1))
+    }
+
+    private companion object {
+        const val MAX_BYTES = 8 shl 20
     }
 }

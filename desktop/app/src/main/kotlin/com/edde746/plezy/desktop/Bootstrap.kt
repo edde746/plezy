@@ -7,15 +7,15 @@ import com.edde746.plezy.app.Startup
 import com.edde746.plezy.app.SystemInputs
 import com.edde746.plezy.crash.ReleaseChannel
 import com.edde746.plezy.data.DatabaseFactory
-import com.edde746.plezy.desktop.linux.systemLanguages
 import com.edde746.plezy.desktop.secrets.desktopSecretStore
-import com.edde746.plezy.desktop.windows.WindowsLocale
 import com.edde746.plezy.downloads.BaseDirectory
 import com.edde746.plezy.downloads.DownloadStoragePlatform
 import com.edde746.plezy.importer.EarlierReleaseLocations
 import com.edde746.plezy.importer.desktop
 import com.edde746.plezy.secrets.SecretStore
 import com.edde746.plezy.supporter.SupporterPlatform
+import dev.edde746.desktop.linux.LinuxLocale
+import dev.edde746.desktop.windows.WindowsLocale
 import java.io.File
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -38,7 +38,7 @@ internal object Bootstrap {
     fun reportSystemInputs() {
         val windows = System.getProperty("os.name").startsWith("Windows")
         SystemInputs.report(
-            languages = if (windows) WindowsLocale.preferredLanguages() else systemLanguages(System.getenv(), Locale.getDefault()),
+            languages = if (windows) WindowsLocale.preferredLanguages() else LinuxLocale.preferredLanguages(),
             region = if (windows) WindowsLocale.region() else Locale.getDefault(Locale.Category.FORMAT).country.takeIf { it.isNotEmpty() },
             captions = false,
             audioDescriptions = false,

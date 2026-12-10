@@ -170,7 +170,7 @@ internal class TestReport(private val path: Path) : ExternalPlayersObserver {
 
     /**
      * Starts the journal at [path] (replacing an earlier run's), with the JVM's start and the milestones marked so far,
-     * and the sampling. Called once this process is the app ([com.edde746.plezy.desktop.SingleInstance]): a later
+     * and the sampling. Called once this process is the app ([dev.edde746.desktop.SingleInstance]): a later
      * start that hands its link over must not touch the running app's journal.
      */
     @Synchronized fun start() {

@@ -10,7 +10,7 @@ import kotlin.io.path.invariantSeparatorsPathString
 /**
  * Registers Plezy with the OS as the app that opens `plezy://` links, where no package did: the OS then starts the app
  * with the link as its last argument ([Cli.link]), and a start while Plezy runs hands it to the running app
- * ([SingleInstance]).
+ * ([SingleInstance][dev.edde746.desktop.SingleInstance]).
  *
  * The packages register the scheme themselves: the MSIX in its manifest, the Windows installer in the registry, the
  * Linux packages (deb, rpm, pacman, AppImage, Flatpak) in their desktop file. What is left is a copy of the app image
