@@ -16,8 +16,9 @@ import dev.edde746.mpv.engine.android.MpvPlayerEngine
 
 /**
  * The library's mpv engine ([mpv]) as Plezy plays with it: built from the playback's [settings], and recording what
- * plays in [PlaybackDiagnostics] for the next launch's exit report: the file it opened, the audio state it applied and
- * its state as it changes. [extraOptions] and [events] are a debug launch's.
+ * plays in [PlaybackDiagnostics] for the next launch's exit report: the playback from its load's start, so a crash
+ * while mpv opens the file names it, the audio state it applied and its state as it changes. [extraOptions] and
+ * [events] are a debug launch's.
  */
 class PlezyMpvEngine private constructor(
     val mpv: MpvPlayerEngine,
@@ -58,12 +59,15 @@ class PlezyMpvEngine private constructor(
         diagnostics.released()
     }
 
-    private companion object {
-        /** [events], and the file opened and audio state applied into [diagnostics]. */
-        fun diagnosed(events: MpvEngineEvents, diagnostics: PlaybackDiagnostics) = object : MpvEngineEvents by events {
-            override fun onFileOpened(loadId: Long) {
+    internal companion object {
+        /**
+         * [events], and into [diagnostics] the playback as its load starts ([MpvEngineEvents.onLoad], before mpv opens
+         * the file) and the audio state the engine applied.
+         */
+        internal fun diagnosed(events: MpvEngineEvents, diagnostics: PlaybackDiagnostics): MpvEngineEvents = object : MpvEngineEvents by events {
+            override fun onLoad() {
                 diagnostics.opened()
-                events.onFileOpened(loadId)
+                events.onLoad()
             }
 
             override fun onAudioState(state: AudioState) {
@@ -72,7 +76,7 @@ class PlezyMpvEngine private constructor(
             }
         }
 
-        fun engineOptions(
+        private fun engineOptions(
             settings: DeviceSettings,
             tv: Boolean,
             subtitleFonts: AndroidSubtitleFonts?,
