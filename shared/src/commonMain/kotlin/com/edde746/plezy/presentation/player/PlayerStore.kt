@@ -699,12 +699,16 @@ class PlayerStore(
     }
 
     /**
-     * Anything the viewer does on the player stops an automatic skip's countdown, but never one to the next episode (up
-     * next's, or credits counting down to it in its place): only dismissing it does ([dismissPrompt]).
+     * Anything the viewer does on the player stops a prompt's countdown: an automatic skip's, and up next's for the rest
+     * of the file, as for credits counting down to the next episode in its place.
      */
     private fun interruptPrompt() {
-        if (!skip.counting || skip.segment?.let(::playsNextEpisode) == true) return
-        update { skip.interrupt() }
+        val nextEpisodeCountdown = upNext.counting || skip.counting && skip.segment?.let(::playsNextEpisode) == true
+        if (!skip.counting && !nextEpisodeCountdown) return
+        update {
+            skip.interrupt()
+            if (nextEpisodeCountdown) upNext.interrupt()
+        }
     }
 
     private fun handleInput(event: InputEvent): Boolean = when (event) {
