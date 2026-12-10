@@ -1,6 +1,7 @@
 import AppKit
 import OSLog
 import AVFoundation
+import MpvEngine
 import QuartzCore
 import SwiftUI
 import PlezyKit
@@ -24,7 +25,7 @@ final class VideoSurface: NSView {
     /// The shared policy's latest plan for this playback.
     private var plan: OutputPlan?
     /// The format of the video, since the engine presented it.
-    private var format: DisplayFormat?
+    private var format: MpvDisplayFormat?
     /// The layer is in the picture in picture window.
     private var layerLent = false
     /// The playback ended: the layers are hidden for good.
@@ -72,7 +73,7 @@ final class VideoSurface: NSView {
 
     /// EDR on the display layer as the plan has the video (`showDynamicRange`), ready at once; the video's first frame
     /// is up, so picture in picture can start.
-    func present(_ format: DisplayFormat, completion: @escaping @Sendable () -> Void) {
+    func present(_ format: MpvDisplayFormat, completion: @escaping @Sendable () -> Void) {
         self.format = format
         showDynamicRange()
         pictureInPicture.videoShown(width: format.width, height: format.height)
@@ -118,13 +119,13 @@ final class VideoSurface: NSView {
     /// macOS tone-maps HDR frames to SDR. Before the first plan and format nothing changes.
     private func showDynamicRange() {
         guard let plan, let format else { return }
-        sampleBufferLayer.showExtendedDynamicRange(plan.hdrOutput && format.extendsDynamicRange)
+        MpvDisplayLayer.showExtendedDynamicRange(sampleBufferLayer, plan.hdrOutput && format.extendsDynamicRange, logger: displayLogger)
     }
 
     /// Shows the picture with `fit` and `zoom` (the player's `VideoLayout`, from the engine) on the
     /// display layer, as iOS's surface does (`AVSampleBufferDisplayLayer.show`), the view clipping it only while zoomed.
     func show(fit: VideoFit, zoom: Double, stretchX: Double, stretchY: Double) {
-        sampleBufferLayer.show(fit: fit, zoom: zoom, stretchX: stretchX, stretchY: stretchY) { clipsToBounds = $0 }
+        MpvDisplayLayer.show(sampleBufferLayer, gravity: fit.gravity, zoom: zoom, stretchX: stretchX, stretchY: stretchY, logger: displayLogger) { clipsToBounds = $0 }
     }
 
     /// Hides the video while nobody sees it (`ApplePlayback`: the window out of sight, the screens asleep), as the view
@@ -204,7 +205,7 @@ final class VideoSurface: NSView {
     private func updateSampleBufferLayer() {
         guard !layerLent else { return }
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
-        sampleBufferLayer.place(in: bounds, scale: scale)
+        MpvDisplayLayer.place(sampleBufferLayer, in: bounds, scale: scale)
     }
 
     private func withoutAnimation(_ changes: () -> Void) {

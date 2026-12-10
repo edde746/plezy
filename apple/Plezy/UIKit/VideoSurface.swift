@@ -1,5 +1,6 @@
 import AVFoundation
 import OSLog
+import MpvEngine
 import SwiftUI
 import PlezyKit
 import UIKit
@@ -45,7 +46,7 @@ final class VideoSurface: UIView {
     /// The shared policy's latest plan for this playback; nil until the device settings are read.
     private var plan: OutputPlan?
     /// The format of the video on the surface, since the engine presented it.
-    private var format: DisplayFormat?
+    private var format: MpvDisplayFormat?
     #if os(iOS)
     /// The dynamic range the display layer shows the video in (EDR on for an HDR one), since a plan showed it.
     private var shownRange: DynamicRange?
@@ -142,7 +143,7 @@ final class VideoSurface: UIView {
 
     /// Sets the screen up for `format` and calls `completion` once it is ready to show it (the engine starts the file
     /// then). On iOS picture in picture reads the layer again, the video being up.
-    func present(_ format: DisplayFormat, completion: @escaping @Sendable () -> Void) {
+    func present(_ format: MpvDisplayFormat, completion: @escaping @Sendable () -> Void) {
         self.format = format
         #if os(iOS)
         pictureInPicture.videoShown()
@@ -161,7 +162,7 @@ final class VideoSurface: UIView {
         format = nil
         #if os(iOS)
         shownRange = nil
-        displayLayer.showExtendedDynamicRange(false)
+        MpvDisplayLayer.showExtendedDynamicRange(displayLayer, false, logger: displayLogger)
         #endif
         onOutputRangeChange?()
     }
@@ -229,7 +230,7 @@ final class VideoSurface: UIView {
     /// Shows the picture with `fit` and `zoom` (the player's `VideoLayout`, from the engine) on the display layer
     /// (`AVSampleBufferDisplayLayer.show`), the container clipping it only while zoomed.
     func show(fit: VideoFit, zoom: Double, stretchX: Double, stretchY: Double) {
-        displayLayer.show(fit: fit, zoom: zoom, stretchX: stretchX, stretchY: stretchY) { content.clipsToBounds = $0 }
+        MpvDisplayLayer.show(displayLayer, gravity: fit.gravity, zoom: zoom, stretchX: stretchX, stretchY: stretchY, logger: displayLogger) { content.clipsToBounds = $0 }
     }
 
     /// `format` as the plan has it. tvOS: `AVDisplayManager` criteria for the video as the shared `AppleDisplayCriteria`
@@ -238,7 +239,7 @@ final class VideoSurface: UIView {
     /// own Match Content setting allows. Ready once the display has settled for them, plus the display switch delay;
     /// before the surface is in a window, once it is (`didMoveToWindow`). iOS: EDR on the display layer for a video
     /// whose peak is above SDR white where the plan presents HDR, ready at once. Before the first plan nothing changes.
-    private func show(_ format: DisplayFormat, completion: @escaping @Sendable () -> Void) {
+    private func show(_ format: MpvDisplayFormat, completion: @escaping @Sendable () -> Void) {
         guard let plan else { return completion() }
         #if os(tvOS)
         guard let window else { return waitingForWindow.append(completion) }
@@ -259,8 +260,8 @@ final class VideoSurface: UIView {
         onOutputRangeChange?()
         #else
         let extended = plan.hdrOutput && format.extendsDynamicRange
-        shownRange = extended ? format.dynamicRange : .sdr
-        displayLayer.showExtendedDynamicRange(extended)
+        shownRange = extended ? format.dynamicRange.kotlin : .sdr
+        MpvDisplayLayer.showExtendedDynamicRange(displayLayer, extended, logger: displayLogger)
         onOutputRangeChange?()
         completion()
         #endif
@@ -325,7 +326,7 @@ private final class VideoContent: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        displayLayer.place(in: bounds, scale: window?.screen.nativeScale ?? traitCollection.displayScale)
+        MpvDisplayLayer.place(displayLayer, in: bounds, scale: window?.screen.nativeScale ?? traitCollection.displayScale)
     }
 
     /// Another window may be on another screen, of another scale.

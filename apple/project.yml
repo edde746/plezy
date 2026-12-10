@@ -51,10 +51,11 @@ settings:
 
 packages:
   # MPVKit is mpv-build's Apple distribution: libmpv, FFmpeg and libass as XCFrameworks, and in its resource bundle
-  # (MPVKit__MPVKit.bundle, which the apps embed) the licence texts of every component it links.
+  # (MPVKit__MPVKit.bundle, which the apps embed) the licence texts of every component it links. Its MpvEngine product
+  # is the Swift engine over libmpv (MpvCore, MpvValue, the display layer and format) Plezy's player runs on.
   MPVKit:
     url: https://github.com/edde746/mpv-build
-    revision: e5dac97857aa1ea4d4acbbd9d5ba28fc405ff52e # mpv-build pin
+    revision: cebaf5c6462644188c77b9c6dc312eb2497b6328 # mpv-build pin
   # Image loading and caching for posters and backgrounds: image loading is native, not in the shared core.
   Nuke:
     url: https://github.com/kean/Nuke
@@ -119,6 +120,8 @@ targetTemplates:
     dependencies:
       - package: MPVKit
         product: MPVKit
+      - package: MPVKit
+        product: MpvEngine
       - package: Nuke
         product: Nuke
       - package: Nuke
@@ -192,13 +195,13 @@ targets:
       - path: ../android/app/src/main/assets/app_icons
         type: folder
       # The subtitle fonts, Go Noto Current and its Hangul companion (MpvPlayerEngine.swift, subtitleFontDirectory),
-      # shared with Android: a folder reference, so the bundle keeps subtitle-fonts/, mpv's sub-fonts-dir. Their SIL
+      # shared with the desktop app (Android takes mpv-engine-android's copy): a folder reference, so the bundle keeps subtitle-fonts/, mpv's sub-fonts-dir. Their SIL
       # OFL 1.1 licence is among the licence texts (licenses/subtitle-font).
-      - path: ../android/mpv/src/main/assets/subtitle-fonts
+      - path: ../desktop/app/src/main/resources/subtitle-fonts
         type: folder
       # The video shader presets' GLSL files, shared with Android and the desktop: a folder reference, so the bundle
       # keeps shaders/<preset family>/<file> (ApplePlatform's shaderFiles).
-      - path: ../android/mpv/src/main/assets/shaders
+      - path: ../android/app/src/main/assets/shaders
         type: folder
     settings:
       base:
@@ -234,9 +237,9 @@ targets:
       - path: ../android/app/src/main/assets/app_icons
         type: folder
       # As the iOS app's.
-      - path: ../android/mpv/src/main/assets/subtitle-fonts
+      - path: ../desktop/app/src/main/resources/subtitle-fonts
         type: folder
-      - path: ../android/mpv/src/main/assets/shaders
+      - path: ../android/app/src/main/assets/shaders
         type: folder
       # The Top Shelf's App Group and payload key, where the app writes the shelf (TopShelfPublisher).
       - TopShelf/TopShelfContent.swift
@@ -294,9 +297,9 @@ targets:
       - Plezy/Debug
       - AppIcon.icon
       # As the iOS app's.
-      - path: ../android/mpv/src/main/assets/subtitle-fonts
+      - path: ../desktop/app/src/main/resources/subtitle-fonts
         type: folder
-      - path: ../android/mpv/src/main/assets/shaders
+      - path: ../android/app/src/main/assets/shaders
         type: folder
     # Added to the template's MPVKit, Nuke and Sentry.
     dependencies:
