@@ -1,19 +1,38 @@
 pluginManagement {
     includeBuild("gradle/build-logic")
     repositories {
-        // Until the libraries' first release on Maven Central: dev.edde746's libraries and plugins from a local Maven
-        // folder they are published to (-Pplezy.libsRepo or PLEZY_LIBS_REPO, else Maven Local). Remove once they are on Central.
+        // Until the libraries' first release on Maven Central: kmp-kit's and mpv-build's artifacts from the local Maven
+        // folders they are published to (-Pplezy.kitRepo or PLEZY_KIT_REPO, -Pplezy.mpvRepo or PLEZY_MPV_REPO; else
+        // Maven Local). Remove both once they are on Central.
         exclusiveContent {
             forRepository {
                 maven {
-                    name = "libraries"
+                    name = "kmpKit"
                     url = uri(
-                        providers.gradleProperty("plezy.libsRepo").orElse(providers.environmentVariable("PLEZY_LIBS_REPO"))
+                        providers.gradleProperty("plezy.kitRepo").orElse(providers.environmentVariable("PLEZY_KIT_REPO"))
                             .getOrElse(System.getProperty("user.home") + "/.m2/repository"),
                     )
                 }
             }
-            filter { includeGroupAndSubgroups("dev.edde746") }
+            filter {
+                includeGroup("dev.edde746.strings")
+                includeModuleByRegex("dev\\.edde746", "strings.*|trackers.*|desktop-platform.*|compose-focus.*")
+            }
+        }
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "mpvBuild"
+                    url = uri(
+                        providers.gradleProperty("plezy.mpvRepo").orElse(providers.environmentVariable("PLEZY_MPV_REPO"))
+                            .getOrElse(System.getProperty("user.home") + "/.m2/repository"),
+                    )
+                }
+            }
+            filter {
+                includeGroup("dev.edde746.mpv-artifacts")
+                includeModuleByRegex("dev\\.edde746", "mpv-.*")
+            }
         }
         google()
         mavenCentral()
@@ -50,18 +69,30 @@ check(mpvAarVerified.containsMatchIn(providers.fileContents(layout.rootDirectory
 
 dependencyResolutionManagement {
     repositories {
-        // Until the libraries' first release on Maven Central: the same local folder as the plugins above.
+        // Until the libraries' first release on Maven Central: the same local folders as the plugins above.
         exclusiveContent {
             forRepository {
                 maven {
-                    name = "libraries"
+                    name = "kmpKit"
                     url = uri(
-                        providers.gradleProperty("plezy.libsRepo").orElse(providers.environmentVariable("PLEZY_LIBS_REPO"))
+                        providers.gradleProperty("plezy.kitRepo").orElse(providers.environmentVariable("PLEZY_KIT_REPO"))
                             .getOrElse(System.getProperty("user.home") + "/.m2/repository"),
                     )
                 }
             }
-            filter { includeGroupAndSubgroups("dev.edde746") }
+            filter { includeModuleByRegex("dev\\.edde746", "strings.*|trackers.*|desktop-platform.*|compose-focus.*") }
+        }
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "mpvBuild"
+                    url = uri(
+                        providers.gradleProperty("plezy.mpvRepo").orElse(providers.environmentVariable("PLEZY_MPV_REPO"))
+                            .getOrElse(System.getProperty("user.home") + "/.m2/repository"),
+                    )
+                }
+            }
+            filter { includeModuleByRegex("dev\\.edde746", "mpv-.*") }
         }
         google()
         mavenCentral()
