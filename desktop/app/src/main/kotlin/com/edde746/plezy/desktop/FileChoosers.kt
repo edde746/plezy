@@ -87,17 +87,21 @@ private fun read(file: File, opened: (name: String, text: String) -> Unit, faile
  * its own: its name and bytes to [opened], else [failed], on the AWT event thread; nothing when cancelled.
  */
 internal fun openImageFile(parent: Window, opened: (name: String, bytes: ByteArray) -> Unit, failed: () -> Unit) =
-    openBytes(parent, failed) { file, bytes -> opened(file.name, bytes) }
+    openBytes(parent, null, failed) { file, bytes -> opened(file.name, bytes) }
 
 /**
- * Shows the open dialog for a font (Subtitle Styling's Add Font File…), then reads the chosen file on a thread of its
- * own: its bytes to [opened], else [failed], on the AWT event thread; nothing when cancelled.
+ * Shows the open dialog for a font (Subtitle Styling's Add Font File…), listing TrueType and OpenType files, then reads
+ * the chosen file on a thread of its own: its bytes to [opened], else [failed], on the AWT event thread; nothing when
+ * cancelled.
  */
 internal fun openFontFile(parent: Window, opened: (bytes: ByteArray) -> Unit, failed: () -> Unit) =
-    openBytes(parent, failed) { _, bytes -> opened(bytes) }
+    openBytes(parent, FileType("TrueType, OpenType", listOf("ttf", "otf")), failed) { _, bytes -> opened(bytes) }
 
-/** The open dialog; the chosen file's bytes ([readBytes]) to [opened], else [failed]. */
-private fun openBytes(parent: Window, failed: () -> Unit, opened: (File, ByteArray) -> Unit) =
+/**
+ * The open dialog listing [type]'s files (every file for `null`); the chosen file's bytes ([readBytes]) to [opened],
+ * else [failed].
+ */
+private fun openBytes(parent: Window, type: FileType?, failed: () -> Unit, opened: (File, ByteArray) -> Unit) =
     dialogs.chooseOpenFile(
         parent,
         answered = { file ->
@@ -109,6 +113,7 @@ private fun openBytes(parent: Window, failed: () -> Unit, opened: (File, ByteArr
             }
         },
         failed = { failed() },
+        type = type,
     )
 
 /**
