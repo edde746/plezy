@@ -417,13 +417,14 @@ class DownloadManagerService internal constructor(
 
     /**
      * Stored paths of older releases may carry a doubled base-directory prefix or be absolute inside the app's
-     * storage: they are made relative once (setting `download_paths_normalized_version` 2).
+     * storage: they are made relative once (setting `download_paths_normalized_version` 2). Absolute paths outside it
+     * (a custom download folder) and URIs are kept.
      */
     private suspend fun normalizeStoredPaths() {
         if (settings.value(AppSettings.downloadPathsNormalizedVersion) >= 2) return
         suspend fun normalize(stored: String): String {
             var normalized = storage.toRelativePath(stored)
-            if (normalized == stored) {
+            if (normalized == stored && !LocalPath.isAbsolute(stored) && "://" !in stored) {
                 val idx = stored.indexOf("downloads/")
                 if (idx > 0) normalized = stored.substring(idx)
             }
