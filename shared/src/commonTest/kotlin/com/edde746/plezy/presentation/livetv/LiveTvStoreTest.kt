@@ -246,6 +246,43 @@ class LiveTvStoreTest {
     }
 
     @Test
+    fun onlyTheStoresAChangeTouchesAreWrittenAndAFailedOneAloneRollsBack() = runTest {
+        val plex = ScreenLiveTv(serverId = "server-a", storeKey = "plex:account").apply {
+            liveTv.favoritePersistenceMode = FavoriteChannelPersistenceMode.SHARED_FULL_LIST
+        }
+        val jellyfin = ScreenLiveTv(serverId = "server-c", storeKey = "jellyfin:c")
+        val screen = screen(plex, jellyfin, favoritesOnly = false)
+        plex.favorites.complete(emptyList())
+        runCurrent()
+        jellyfin.favorites.complete(emptyList())
+        runCurrent()
+        val plexChannel = screen.tabs.guide.displayed.single { it.key == "channel-a" }
+        val jellyfinChannel = screen.tabs.guide.displayed.single { it.key == "channel-server-c" }
+
+        screen.store.toggleFavorite(jellyfinChannel)
+        runCurrent()
+        assertEquals(emptyList(), plex.writes, "the Plex list did not change")
+        assertEquals(listOf(listOf("channel-server-c")), jellyfin.writes.map { w -> w.map { it.id } })
+
+        plex.writeFailures += IllegalStateException("plex.tv write failed")
+        screen.store.toggleFavorite(plexChannel)
+        screen.store.toggleFavorite(jellyfinChannel)
+        runCurrent()
+        assertEquals(listOf(listOf("channel-a")), plex.writes.map { w -> w.map { it.id } })
+        assertEquals(listOf(listOf("channel-server-c"), emptyList()), jellyfin.writes.map { w -> w.map { it.id } })
+        assertEquals(emptySet(), screen.state.favoriteChannelKeys, "the Plex star goes back, the Jellyfin removal stays")
+        assertEquals(LiveTvMessage(T.liveTv.favoritesUpdateFailed, isError = true), screen.state.message)
+
+        // Only the store that failed is written again.
+        screen.store.messageShown()
+        screen.store.toggleFavorite(plexChannel)
+        runCurrent()
+        assertEquals(listOf(listOf("channel-a"), listOf("channel-a")), plex.writes.map { w -> w.map { it.id } })
+        assertEquals(2, jellyfin.writes.size)
+        assertEquals(setOf(plexChannel.scopeKey), screen.state.favoriteChannelKeys)
+    }
+
+    @Test
     fun aStarChangesAtOnceAndTheWritesRunOneAtATime() = runTest {
         val liveTv = ScreenLiveTv(channelKeys = listOf("channel-a", "channel-b"))
         val screen = screen(liveTv, favoritesOnly = false)
