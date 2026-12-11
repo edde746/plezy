@@ -113,6 +113,49 @@ class PlaybackSessionReloadTest {
     }
 
     @Test
+    fun aSwitchTheServerAnswersWithAnotherStrictVersionGoesBackToTheFileBefore() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            backend.initialize = { options ->
+                val stream = SessionBackend.streamOf(options)
+                if (options.qualityPreset == TranscodeQualityPreset.P720_2MBPS) stream.copy(selectedMediaIndex = 0, selectedMediaSourceId = "v1080") else stream
+            }
+            play(movie(backend = BackendKind.JELLYFIN)) { it.copy(mediaIndex = 1, mediaSourceId = "v4k", strictMediaSelection = true) }
+            open(600.0)
+            at(60.0)
+            val loads = engine.loads.map { it.url }
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            idle()
+            assertEquals(loads, engine.loads.map { it.url }, "the switch opened nothing")
+            with(session.info.value) {
+                assertNull(failure, "the file before plays on")
+                assertNotNull(notice, "the failure says so")
+            }
+            assertEquals(false, engine.pauses.last(), "the file before plays on")
+        }
+    }
+
+    @Test
+    fun aSwitchToASourceWithoutAFileGoesBackToTheFileBefore() = runTest {
+        with(rig()) {
+            backend.initialize = { options ->
+                val stream = SessionBackend.streamOf(options)
+                if (options.qualityPreset == TranscodeQualityPreset.P720_2MBPS) stream.copy(videoUrl = null) else stream
+            }
+            play(movie())
+            open(600.0)
+            at(60.0)
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            idle()
+            assertEquals(listOf("https://srv/m1/v1080"), engine.loads.map { it.url }, "the switch opened nothing")
+            with(session.info.value) {
+                assertNull(failure, "the file before plays on")
+                assertNotNull(notice, "the failure says so")
+            }
+            assertEquals(false, engine.pauses.last(), "the file before plays on")
+        }
+    }
+
+    @Test
     fun aNextEpisodeShowsItsTitleAtOnceAndEndsTheOldSessionBeforeItResolves() = runTest {
         with(rig(BackendKind.JELLYFIN)) {
             val first = episode("e1", 1)

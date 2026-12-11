@@ -370,7 +370,7 @@ class PlaybackSession(
                 quality = prepared.startup
                 register()
                 // A watch-together room starts the file itself, once everyone is ready.
-                open(prepared.target.copy(autoStart = prepared.target.autoStart && !roomOwnsStart()), prepared.context)
+                open(prepared.target.copy(autoStart = prepared.target.autoStart && !roomOwnsStart()), prepared.context)?.let(::fail)
             }
         }
     }
@@ -402,13 +402,14 @@ class PlaybackSession(
 
     /**
      * Opens [context]'s file for [target]: the source is committed, the engine loads at the target's position (the open
-     * part's time for a stacked item), and the tracks, reports and extras of the file follow.
+     * part's time for a stacked item), and the tracks, reports and extras of the file follow. Returns why nothing was
+     * committed when [context] has no file for [target], else null.
      */
-    private suspend fun open(target: Target, context: PlaybackContext, rollback: Rollback? = null) {
+    private suspend fun open(target: Target, context: PlaybackContext, rollback: Rollback? = null): PlaybackFailure.Server? {
         val result = context.result
         val strictMismatch = target.strict && (result.selectedMediaIndex != target.mediaIndex || target.mediaSourceId != null && result.selectedMediaSourceId != target.mediaSourceId)
-        if (strictMismatch) return fail(PlaybackFailure.Server(PlaybackFailureReason.NO_PLAYABLE_SOURCE, T.messages.playbackFailed))
-        val url = result.videoUrl ?: return fail(PlaybackFailure.Server(PlaybackFailureReason.NO_PLAYABLE_SOURCE, T.messages.fileInfoNotAvailable))
+        if (strictMismatch) return PlaybackFailure.Server(PlaybackFailureReason.NO_PLAYABLE_SOURCE, T.messages.playbackFailed)
+        val url = result.videoUrl ?: return PlaybackFailure.Server(PlaybackFailureReason.NO_PLAYABLE_SOURCE, T.messages.fileInfoNotAvailable)
         // The file replaced is no longer the way back for the one before it.
         file?.let { f -> f.rollback?.let(::release); f.rollback = null }
         val previous = current
@@ -557,6 +558,7 @@ class PlaybackSession(
             scope.launch { loadExtras(playing) }
             adjacentLoad = scope.launch { loadAdjacent(playing) }
         }
+        return null
     }
 
     private fun progressTracker(playing: Playing, file: EngineFile): PlaybackProgressTracker {
@@ -1602,7 +1604,14 @@ class PlaybackSession(
             }
             val asked = pausedDuringReload?.takeUnless { roomOwnsStart() }
             reload.opening = true
-            open(if (asked == null) target else target.copy(autoStart = !asked), context, back)
+            val unopened = open(if (asked == null) target else target.copy(autoStart = !asked), context, back)
+            if (unopened != null) {
+                Log.w(TAG) { "the $reason found no file to open" }
+                reloadFailure = unopened.reason
+                rollBack(back, unopened.message)
+                reload.outcome.complete(ReloadOutcome.FAILED)
+                return@launch
+            }
             reload.outcome.complete(ReloadOutcome.OPENED)
         }
         transition = reload.job
