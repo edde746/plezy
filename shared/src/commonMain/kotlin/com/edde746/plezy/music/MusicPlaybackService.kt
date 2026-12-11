@@ -432,7 +432,7 @@ class MusicPlaybackService(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "Music source resolve failed for ${track.id}" }
-                if (current()) handlePlaybackFailure(e)
+                if (current()) handlePlaybackFailure(e, play)
                 return
             }
             if (!current() || this.player !== player) return
@@ -447,7 +447,7 @@ class MusicPlaybackService(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "Music open failed for ${track.id}" }
-                if (current()) handlePlaybackFailure(e)
+                if (current()) handlePlaybackFailure(e, play)
                 return
             }
             if (!current() || this.player !== player) return
@@ -761,10 +761,11 @@ class MusicPlaybackService(
     private fun onPlayerError(message: String) {
         if (status == MusicPlaybackStatus.IDLE || status == MusicPlaybackStatus.ERROR) return
         Log.w(TAG) { "Music player error: $message" }
-        handlePlaybackFailure(PlaybackException(T.messages.playbackFailed))
+        handlePlaybackFailure(PlaybackException(T.messages.playbackFailed), play = status != MusicPlaybackStatus.PAUSED)
     }
 
-    private fun handlePlaybackFailure(error: Throwable) {
+    /** Skips the failed track, playing the next one when [play] (a paused session stays paused), or parks on it. */
+    private fun handlePlaybackFailure(error: Throwable, play: Boolean) {
         mutableErrors.tryEmit(error)
         consecutiveFailures++
         val next = queue.nextIndex(manual = true)
@@ -772,7 +773,7 @@ class MusicPlaybackService(
             spawn { parkOnFailure() }
             return
         }
-        spawn { advanceTo(next) }
+        spawn { advanceTo(next, play) }
     }
 
     /**

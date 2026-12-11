@@ -760,6 +760,18 @@ class MusicPlaybackServiceTest {
     }
 
     @Test
+    fun anEnqueueWhileIdleWhoseFirstTrackFailsParksPausedOnTheNextOne() = musicTest {
+        val h = MusicHarness(this)
+        h.resolver.failingIds += t2.id
+        h.service.addToEnd(listOf(t2, t3))
+        h.pump()
+
+        assertEquals("t3", h.state.currentTrack?.id)
+        assertEquals(MusicPlaybackStatus.PAUSED, h.state.status)
+        assertFalse(h.player.state.playing)
+    }
+
+    @Test
     fun stopClearsTheSessionAndPublishes() = musicTest {
         val h = MusicHarness(this)
         h.playTracks(listOf(t1, t2))
