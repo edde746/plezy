@@ -164,6 +164,28 @@ class DownloadManagerServiceDeletionTest {
         assertFalse(result.cacheDeleted)
     }
 
+    @Test
+    fun `cancelling a stacked download deletes the files it already wrote`() = runTest {
+        val h = newHarness()
+        val first = LocalPath.join(h.root.support, "downloads", "srv", "item-1", "video.mkv")
+        val second = LocalPath.join(h.root.support, "downloads", "srv", "item-1", "video - part2.mkv")
+        val third = LocalPath.join(h.root.support, "downloads", "srv", "item-1", "video - part3.mkv")
+        writeFile(first, "part 1")
+        writeFile(second, "part 2")
+        writeFile("$third.part", "part 3 so far")
+        h.data.insertDownload("srv", "item-1", status = com.edde746.plezy.data.downloads.DownloadedMediaStatus.DOWNLOADING)
+        h.library.resetDownloadParts("srv:item-1", 2)
+        h.library.updateVideoFilePath("srv:item-1", first, stampDownloadedAt = false)
+        h.library.updateAdditionalPartPath("srv:item-1", 1, second, stampDownloadedAt = false)
+        val manager = h.manager()
+
+        manager.cancelAndRemoveDownload("srv:item-1")
+
+        assertFalse(exists(first))
+        assertFalse(exists(second))
+        assertNull(h.library.getDownloadedMedia("srv:item-1"))
+    }
+
     private data class ContainerDeletionResult(
         val rowDeleted: Boolean,
         val cacheDeleted: Boolean,

@@ -2086,10 +2086,10 @@ class DownloadManagerService internal constructor(
         database.removeFromQueue(globalKey)
     }
 
-    /** Cancels the download, then deletes its row and reconciles its storage grant. */
+    /** Cancels the download, then deletes it with every file it wrote ([deleteDownload]). */
     suspend fun cancelAndRemoveDownload(globalKey: String) {
         cancelDownload(globalKey)
-        ledger.deleteDownloadRowAndRelease(globalKey)
+        deleteDownload(globalKey)
     }
 
     /**
