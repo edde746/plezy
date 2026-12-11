@@ -339,6 +339,7 @@ class PlaybackProgressTracker(
         pausedSinceServerTermination = false
         serverTerminationStop = null
         resetReportSession()
+        stopProgressNotified = false
     }
 
     fun dispose() {
