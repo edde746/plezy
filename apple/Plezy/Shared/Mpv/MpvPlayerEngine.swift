@@ -946,10 +946,19 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
 
     /// mpv refused a value of `load` or its loadfile: the load fails with mpv's reason, then the file mpv plays on is
     /// current again (`MpvLifecycle.keepOutgoing`), and the load's start gate lets go, mpv's pause the viewer's latest.
+    /// The outgoing file's events held meanwhile count now, in mpv's order, each as `handle` takes its true answer: a
+    /// start is of that load's file, a first frame lets a seek's target go.
     private func refuse(_ load: Int64, _ message: String, kind: EngineErrorKind) {
         fail(message, kind: kind)
-        // The outgoing file's held events are left unhandled until KeptEvents has its release shape.
-        _ = lifecycle.keepOutgoing()
+        let kept = lifecycle.keepOutgoing()
+        for event in kept.events {
+            if event == .started {
+                startedLoad = KotlinLong(value: kept.loadId)
+            } else if event == .firstFrame {
+                seekTarget = nil
+            }
+            // `.opened`: a file's open takes nothing past the lifecycle's own.
+        }
         if gate?.load == load { openGate(load) } else { publish() }
     }
 
