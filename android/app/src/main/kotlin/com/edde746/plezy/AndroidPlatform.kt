@@ -121,7 +121,10 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
     /** Every new engine's events by name (`load`, `loadfile`, `playing`, `terminate`). Only a debug launch's perf marks set them. */
     var mpvEvents: ((String) -> Unit)? = null
 
-    /** An engine's events: libmpv loaded ([NativeModuleCache]) and the debug launch's [mpvEvents]. */
+    /**
+     * The events of every engine and of the music player (which tells only [MpvEngineEvents.onStarted]): libmpv loaded
+     * ([NativeModuleCache]) and the debug launch's [mpvEvents].
+     */
     private val engineEvents = object : MpvEngineEvents {
         override fun onStarted() = NativeModuleCache.invalidate()
         override fun onLoad() { mpvEvents?.invoke("load") }
@@ -310,8 +313,12 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
         }
     }
 
-    /** The music player; a debug launch's mpv options ([mpvOptions], a test run's `ao=null`) apply to it too. */
-    override fun createMusicAudioPlayer(): AudioPlayer = androidAudioPlayer(context, AndroidEngineOptions { extraOptions = mpvOptions; log = MpvLog.engine })
+    /**
+     * The music player; a debug launch's mpv options ([mpvOptions], a test run's `ao=null`) apply to it too. It may be
+     * the process's first mpv, so it tells [engineEvents] that libmpv loaded as the engines do.
+     */
+    override fun createMusicAudioPlayer(): AudioPlayer =
+        androidAudioPlayer(context, AndroidEngineOptions { extraOptions = mpvOptions; log = MpvLog.engine; events = engineEvents })
 
 
     override fun deviceFeatures(): DeviceFeatures = DeviceOutput.features(context, isTelevision)
