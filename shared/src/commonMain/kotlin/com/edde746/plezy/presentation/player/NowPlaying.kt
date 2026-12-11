@@ -155,6 +155,15 @@ sealed interface MediaCommand {
     /** Play at [speed] (the OS's playback rate control), when [NowPlaying.canSetSpeed]. */
     data class SetSpeed(val speed: Double) : MediaCommand
 
+    /**
+     * Another remote's fast forward ([forward]) or rewind held down (Apple's seek commands), up again with [EndScan]: a
+     * video scans that way while it is held ([PlayerCommand.Scan]).
+     */
+    data class Scan(val forward: Boolean) : MediaCommand
+
+    /** The fast forward or rewind that began a [Scan] came up. */
+    data object EndScan : MediaCommand
+
     /** Play the next episode, when [NowPlaying.canSkipNext]. */
     data object Next : MediaCommand
 
@@ -241,6 +250,8 @@ class MediaControls internal constructor(
                 MediaCommand.SystemResume -> PlayerCommand.SystemResume
                 is MediaCommand.SeekTo -> PlayerCommand.SeekTo(command.seconds)
                 is MediaCommand.SeekBy -> PlayerCommand.Skip(forward = command.seconds >= 0)
+                is MediaCommand.Scan -> PlayerCommand.Scan(command.forward)
+                MediaCommand.EndScan -> PlayerCommand.EndScan
                 // A live stream's speed doesn't change, nor a guest's: a stray request does nothing.
                 is MediaCommand.SetSpeed -> if (nowPlaying?.canSetSpeed == true) PlayerCommand.SetSpeed(command.speed) else return
                 MediaCommand.Next -> PlayerCommand.NextEpisode

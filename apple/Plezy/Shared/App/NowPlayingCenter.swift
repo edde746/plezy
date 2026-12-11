@@ -85,6 +85,11 @@ final class NowPlayingCenter: @preconcurrency MediaControlsHost {
         center.nextTrackCommand.isEnabled = nowPlaying.canSkipNext
         center.changePlaybackRateCommand.isEnabled = nowPlaying.canSetSpeed && !speeds.isEmpty
         center.previousTrackCommand.isEnabled = nowPlaying.canSkipPrevious
+        #if os(tvOS)
+        // Another remote's fast forward or rewind held: a video's scan while it is held.
+        center.seekForwardCommand.isEnabled = nowPlaying.canSeek && !music
+        center.seekBackwardCommand.isEnabled = nowPlaying.canSeek && !music
+        #endif
         #if !os(macOS)
         if music {
             let audio = musicAudio ?? MusicAudioSession { [weak self] command in self?.deliver(command) }
@@ -146,6 +151,10 @@ final class NowPlayingCenter: @preconcurrency MediaControlsHost {
         add(center.skipBackwardCommand) { event in
             MediaCommandSeekBy(seconds: -((event as? MPSkipIntervalCommandEvent)?.interval ?? 0))
         }
+        #if os(tvOS)
+        add(center.seekForwardCommand) { event in Self.scan(event, forward: true) }
+        add(center.seekBackwardCommand) { event in Self.scan(event, forward: false) }
+        #endif
         add(center.changePlaybackPositionCommand) { event in
             (event as? MPChangePlaybackPositionCommandEvent).map { MediaCommandSeekTo(seconds: $0.positionTime) }
         }
@@ -154,6 +163,14 @@ final class NowPlayingCenter: @preconcurrency MediaControlsHost {
             (event as? MPChangePlaybackRateCommandEvent).map { MediaCommandSetSpeed(speed: Double($0.playbackRate)) }
         }
     }
+
+    #if os(tvOS)
+    /// A held fast forward or rewind going down (a scan that way) or coming up (its end).
+    private nonisolated static func scan(_ event: MPRemoteCommandEvent, forward: Bool) -> (any MediaCommand)? {
+        guard let seek = event as? MPSeekCommandEvent else { return nil }
+        return seek.type == .beginSeeking ? MediaCommandScan(forward: forward) : MediaCommandEndScan.shared
+    }
+    #endif
 
     /// Routes `command` to the playback's handler as what `translate` makes of its event. MediaPlayer doesn't promise
     /// the thread it calls targets on: the event is read there, the handler runs on the main actor.

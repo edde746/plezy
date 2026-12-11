@@ -852,8 +852,8 @@ class MusicPlaybackService(
             MediaCommand.TogglePause -> spawn { togglePlayPause() }
             is MediaCommand.SeekTo -> spawn { seek(command.seconds.seconds) }
             is MediaCommand.SeekBy -> spawn { seekRelative(command.seconds.seconds) }
-            // Music plays at normal speed, and never offers the speed ([NowPlaying.canSetSpeed]).
-            is MediaCommand.SetSpeed -> Unit
+            // Music plays at normal speed, and never offers the speed ([NowPlaying.canSetSpeed]) nor a video's scan.
+            is MediaCommand.SetSpeed, is MediaCommand.Scan, MediaCommand.EndScan -> Unit
             MediaCommand.Next -> if (playbackAllowed()) spawn { next() }
             MediaCommand.Previous -> if (playbackAllowed()) spawn { previous() }
             MediaCommand.Stop -> spawn { stop() }

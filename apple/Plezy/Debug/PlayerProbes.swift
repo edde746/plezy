@@ -170,7 +170,8 @@ private struct TimelineProbes: View {
 /// `lastOsd=<text|none>`, the last message shown, which a test reads after the message's second and a half has gone;
 /// `episodes=<previous on|off>/<next on|off>|none`, the episode buttons' state (on tvOS an off one stays focusable, so
 /// the tree can't tell); `sourceSubtitles=<count>`, the server's subtitles the subtitle menu lists while it transcodes
-/// (`PlayerUiState.sourceSubtitleTracks`, Off counted; 0: the player's own tracks).
+/// (`PlayerUiState.sourceSubtitleTracks`, Off counted; 0: the player's own tracks); `scan=<forward|back><rate label>|none`,
+/// a running fast forward or rewind (`PlayerUiState.scan`: `forward`, `back2`).
 private struct PlayerStateProbe: View {
     let state: PlayerUiState
     @State private var lastOsd: String?
@@ -184,6 +185,7 @@ private struct PlayerStateProbe: View {
             + "; item=\(state.title) \(state.subtitle ?? "")"
             + "; episodes=\(state.episodes.map { "\($0.previous ? "on" : "off")/\($0.next ? "on" : "off")" } ?? "none")"
             + "; sourceSubtitles=\(state.sourceSubtitleTracks.count)"
+            + "; scan=\(state.scan.map { "\($0.forward ? "forward" : "back")\($0.label ?? "")" } ?? "none")"
         Group {
             #if os(tvOS)
             // With what the focus system has focused (its accessibility identifier, else its class), for the remote's

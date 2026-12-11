@@ -140,6 +140,16 @@ sealed interface PlayerCommand {
     data object CancelScrub : PlayerCommand
 
     /**
+     * Continuous fast forward ([forward]) or rewind, as Apple TV's player runs it: the first starts it; while it runs,
+     * one the same way takes the next rate and one the other way the rate before, and past either end the video plays on
+     * normally from where the scan reached.
+     */
+    data class Scan(val forward: Boolean) : PlayerCommand
+
+    /** Ends a scan: the video plays on normally from where it reached. */
+    data object EndScan : PlayerCommand
+
+    /**
      * A mouse rests over the seek bar at [fraction] (0–1) of its length, or left it (null): the bar's tooltip shows
      * the time there and its thumbnail (`TimelineState.hover`). Seeks nothing.
      */
@@ -400,6 +410,7 @@ val PlayerCommand.seeks: Boolean
         is PlayerCommand.SeekTo,
         is PlayerCommand.SeekToFraction,
         is PlayerCommand.ScrubTo,
+        is PlayerCommand.Scan,
         PlayerCommand.CommitScrub,
         PlayerCommand.NextChapter,
         PlayerCommand.PreviousChapter,
@@ -413,6 +424,7 @@ val PlayerCommand.seeks: Boolean
         PlayerCommand.SystemPause,
         PlayerCommand.SystemResume,
         PlayerCommand.CancelScrub,
+        PlayerCommand.EndScan,
         is PlayerCommand.HoverTimeline,
         is PlayerCommand.AdjustVolume,
         is PlayerCommand.SetVolume,
@@ -509,6 +521,8 @@ val PlayerCommand.seeksLive: Boolean
         PlayerCommand.SystemResume,
         is PlayerCommand.SeekTo,
         PlayerCommand.CancelScrub,
+        is PlayerCommand.Scan,
+        PlayerCommand.EndScan,
         is PlayerCommand.HoverTimeline,
         is PlayerCommand.AdjustVolume,
         is PlayerCommand.SetVolume,
@@ -633,6 +647,7 @@ val PlayerCommand.roomControl: RoomControl
         is PlayerCommand.SeekTo,
         is PlayerCommand.SeekToFraction,
         is PlayerCommand.ScrubTo,
+        is PlayerCommand.Scan,
         PlayerCommand.CommitScrub,
         PlayerCommand.NextChapter,
         PlayerCommand.PreviousChapter,
@@ -644,6 +659,7 @@ val PlayerCommand.roomControl: RoomControl
         PlayerCommand.SystemPause,
         PlayerCommand.SystemResume,
         PlayerCommand.CancelScrub,
+        PlayerCommand.EndScan,
         is PlayerCommand.HoverTimeline,
         is PlayerCommand.AdjustVolume,
         is PlayerCommand.SetVolume,

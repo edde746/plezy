@@ -32,11 +32,12 @@ struct VideoLayerButtonStyle: ButtonStyle {
 
 /// The Siri Remote's touch surface and its left and right clicks, as the system player takes them (Apple TV's
 /// "Control video playback"):
-/// - Left and right, the clickpad ring's or a click on the touch surface's edge, skip back and forward by the seek step
-///   while the video or the timeline has focus (`skips`), through the store's keymap: the press as it goes down, a held
-///   press repeating until it comes up (`KeyRepeat`), which the store's seek gathers and speeds up while held, its
-///   release seeking. UIKit reports a press's start and end only, so a recognizer on the window watches them without
-///   ever taking them.
+/// - Left and right, the clickpad ring's or a click on the touch surface's edge, while the video or the timeline has
+///   focus (`skips`): a click skips back or forward by the seek step through the store's keymap as it comes up; a press
+///   held as long as UIKit's long press (0.5 s) starts a continuous rewind or fast forward (`PlayerCommand.Scan`), which
+///   runs on after it comes up, as the system player's does; while one runs a click steps its rate (the store's
+///   keymap). UIKit reports a press's start and end only, so a recognizer on the window watches them without ever
+///   taking them.
 /// - A finger resting on the surface's left or right edge (`RemoteSurface.edge`, from the remote's absolute place on
 ///   the surface, which only GameController reports) hints the skip a click there makes (`onEdge`).
 /// - A horizontal swipe with the controls down brings them up; with the timeline focused (`scrubs`) it drags along the
@@ -137,9 +138,9 @@ struct RemoteSwipe: UIViewRepresentable {
         var skips = false
         var onEdge: ((Bool?) -> Void)?
         private let swipe = SurfaceSwipe()
-        /// The arrow held down that the store took, repeating while it is held.
+        /// The arrow down, from its press until it comes up or, held, starts a scan.
         private var held: InputKey?
-        private let repeater = KeyRepeat(delayMillis: KeyRepeat.companion.ARROW_DELAY_MILLIS, intervalMillis: KeyRepeat.companion.ARROW_INTERVAL_MILLIS)
+        private var holding: Task<Void, Never>?
         private var edge: Bool?
         private var remotes: [GCMicroGamepad] = []
         private var connections: NSObjectProtocol?
@@ -189,7 +190,8 @@ struct RemoteSwipe: UIViewRepresentable {
             openPanel(state: store.state.value, store: store)
         }
 
-        /// A press makes the touch under it a click; left and right skip while the video or the timeline has focus.
+        /// A press makes the touch under it a click; left and right skip or scan while the video or the timeline has
+        /// focus.
         private func press(_ type: UIPress.PressType, down: Bool) {
             if down { swipe.click() }
             let key: InputKey
@@ -199,38 +201,24 @@ struct RemoteSwipe: UIViewRepresentable {
             default: return
             }
             if down {
-                guard skips, let store else { return }
-                if let held {
-                    stopRepeating()
-                    _ = store.onInput(event: InputEventKeyUp(key: held))
-                }
-                if store.onInput(event: InputEventKeyDown(key: key, modifiers: KeyModifiers.companion.NONE, repeat: false, source: .remote)) {
-                    startRepeating(key)
+                guard skips else { return }
+                held = key
+                holding?.cancel()
+                holding = Task { [weak self] in
+                    try? await Task.sleep(for: Self.longPress)
+                    guard !Task.isCancelled, let self, held == key else { return }
+                    held = nil
+                    store?.dispatch(command: PlayerCommandScan(forward: key == .right))
                 }
             } else if held == key {
-                stopRepeating()
-                _ = store?.onInput(event: InputEventKeyUp(key: key))
+                held = nil
+                holding?.cancel()
+                if let store { RemotePress.send(key, to: store) }
             }
         }
 
-        /// Repeats a held arrow (`KeyRepeat`'s arrow timing: the focus engine repeats no move for it) until it comes up.
-        private func startRepeating(_ key: InputKey) {
-            held = key
-            repeater.hold { [weak self] in
-                // Run on the main thread (the repeat's main scope).
-                MainActor.assumeIsolated { self?.repeatHeld() }
-            }
-        }
-
-        private func repeatHeld() {
-            guard let held, let store else { return stopRepeating() }
-            _ = store.onInput(event: InputEventKeyDown(key: held, modifiers: KeyModifiers.companion.NONE, repeat: true, source: .remote))
-        }
-
-        private func stopRepeating() {
-            repeater.stop()
-            held = nil
-        }
+        /// UIKit's long press (`UILongPressGestureRecognizer.minimumPressDuration`'s default).
+        private static let longPress = Duration.milliseconds(500)
 
         /// The Siri Remotes (micro gamepads) report where the finger is on the surface while the player shows, there
         /// and as they connect.
@@ -268,8 +256,8 @@ struct RemoteSwipe: UIViewRepresentable {
             remotes = []
             if let connections { NotificationCenter.default.removeObserver(connections) }
             connections = nil
-            if let held { _ = store?.onInput(event: InputEventKeyUp(key: held)) }
-            stopRepeating()
+            held = nil
+            holding?.cancel()
         }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {

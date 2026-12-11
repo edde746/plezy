@@ -192,7 +192,14 @@ private struct TVTimeline: View {
                     if let text = scrub?.position ?? (state.mode == .liveWindow ? nil : now.position) {
                         Text(text)
                     }
-                    if state.paused, scrub == nil {
+                    // A scan running: its arrow, with its rate past the first, as the system player shows it, in the
+                    // paused symbol's place (the video stands paused under it).
+                    if let scan = state.scan {
+                        HStack(spacing: 2) {
+                            Image(systemName: scan.forward ? "forward.fill" : "backward.fill")
+                            if let label = scan.label { Text(verbatim: label) }
+                        }
+                    } else if state.paused, scrub == nil {
                         Image(systemName: "pause.circle")
                     }
                 }

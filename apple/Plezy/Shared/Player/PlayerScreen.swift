@@ -411,11 +411,15 @@ private struct PlayerInputLayer: View {
             .buttonStyle(VideoLayerButtonStyle())
             .disabled(state.controlsVisible || state.remoteHeld)
             .focused(focus, equals: .video)
-            // Left and right skip through `RemoteSwipe`, which sees them held; they move no focus from the video.
+            // Left and right skip through `RemoteSwipe`, which sees them held; they move no focus from the video. Down
+            // opens the panel across the bottom on its first tab, as Down opens the system player's info panel; with
+            // no tab it brings the controls up, as Up does.
             .onMoveCommand { direction in
                 switch direction {
                 case .up: RemotePress.send(.up, to: store)
-                case .down: RemotePress.send(.down, to: store)
+                case .down:
+                    let now = store.state.value
+                    if PlayerTVPanel.tabs(now).isEmpty { RemotePress.send(.down, to: store) } else { openPanel(state: now, store: store) }
                 default: break
                 }
             }
