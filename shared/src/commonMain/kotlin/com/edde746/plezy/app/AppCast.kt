@@ -426,10 +426,15 @@ internal class AppCast(
                 setMusicServer(null)
                 throw CastLoadException(CastFailure.PLAYBACK_FAILED, "The music didn't start")
             }
+            if (music.state.value.status == MusicPlaybackStatus.ERROR) {
+                music.stop()
+                setMusicServer(null)
+                throw CastLoadException(CastFailure.PLAYBACK_FAILED, "The music didn't start")
+            }
             musicRevision = revision
             fun now(state: com.edde746.plezy.music.MusicState, position: kotlin.time.Duration): CastState? {
                 val track = state.currentTrack
-                if (music.queueSessionRevision != revision || track == null || state.status == MusicPlaybackStatus.IDLE) return null
+                if (music.queueSessionRevision != revision || track == null || state.status == MusicPlaybackStatus.IDLE || state.status == MusicPlaybackStatus.ERROR) return null
                 return CastState(
                     kind = CastMediaKind.MUSIC,
                     title = track.title.orEmpty(),

@@ -13,6 +13,8 @@ import com.edde746.plezy.jellyfin.FakeResponse
 import com.edde746.plezy.jellyfin.JellyfinTestServer
 import com.edde746.plezy.jellyfin.RecordedRequest
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.music.MusicPlayContextKind
+import com.edde746.plezy.music.MusicPlaybackStatus
 import com.edde746.plezy.playback.session.PlaybackSession
 import com.edde746.plezy.presentation.cast.CastDeviceKind
 import kotlinx.coroutines.CompletableDeferred
@@ -73,6 +75,19 @@ class AppCastReceiverTest {
     }
 
     @Test
+    fun `a music cast whose track fails to start tells the sender it failed and ends the session`() = runTest {
+        val app = AppSession(testGraph(http = server.http), platform)
+        val sender = link(app.castReceiver)
+
+        sender.send(CastMessage.Load(access("a"), CastItem.Music(listOf("track-1"), 0, "Mix", MusicPlayContextKind.TRACKS)))
+        val answer = sender.incoming.first { it is CastMessage.Failed || (it as? CastMessage.State)?.state != null }
+        runCurrent()
+
+        assertEquals(CastMessage.Failed(CastFailure.PLAYBACK_FAILED), answer)
+        assertEquals(MusicPlaybackStatus.IDLE, app.music.state.value.status)
+    }
+
+    @Test
     fun `a late answer to a cast another cast took over is never stored`() = runTest {
         val graph = testGraph(http = server.http)
         val app = AppSession(graph, platform)
@@ -114,6 +129,7 @@ class AppCastReceiverTest {
         return when (request.path) {
             "/Users/Me", "/Users/user-$name" -> FakeResponse(200, """{"Id":"user-$name","Name":"$name","Policy":{"IsAdministrator":false}}""")
             "/Items/movie-1" -> FakeResponse(200, MOVIE)
+            "/Items/track-1" -> FakeResponse(200, TRACK)
             "/Items/movie-1/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
             else -> FakeResponse(404)
         }
@@ -124,5 +140,8 @@ class AppCastReceiverTest {
         const val SOURCES = """[{"Id":"src-1","Name":"720p","Container":"mkv","SupportsDirectPlay":true,"MediaStreams":[{"Index":0,"Type":"Video","Height":720}]},""" +
             """{"Id":"src-2","Name":"360p","Container":"mkv","SupportsDirectPlay":true,"MediaStreams":[{"Index":0,"Type":"Video","Height":360}]}]"""
         const val MOVIE = """{"Id":"movie-1","Type":"Movie","Name":"Two Versions","ProductionYear":2026,"MediaSources":$SOURCES}"""
+
+        /** A track whose playback info the server refuses (404), so its start fails. */
+        const val TRACK = """{"Id":"track-1","Type":"Audio","Name":"Unplayable","IsFolder":false}"""
     }
 }

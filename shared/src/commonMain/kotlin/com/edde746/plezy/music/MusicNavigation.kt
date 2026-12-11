@@ -17,7 +17,10 @@ import kotlin.coroutines.cancellation.CancellationException
 private const val TAG = "MusicNavigation"
 private const val PLAYLIST_PAGE_SIZE = 200
 
-/** Plays [tracks] from [startIndex] ([offline]: their downloaded copies only); true when a track is current afterwards (a failed start leaves none). */
+/**
+ * Plays [tracks] from [startIndex] ([offline]: their downloaded copies only); true when a track is current afterwards,
+ * which a start that failed for good also leaves, parked with [MusicPlaybackStatus.ERROR].
+ */
 suspend fun MusicPlayback.playTracks(
     tracks: List<MediaItem>,
     startIndex: Int? = null,
