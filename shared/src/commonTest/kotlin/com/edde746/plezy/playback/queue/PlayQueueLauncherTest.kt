@@ -60,7 +60,7 @@ class PlayQueueLauncherTest {
         """{"MediaContainer":{"playQueueID":73,"playQueueVersion":1,"playQueueSelectedItemID":$selected,""" +
             """"playQueueShuffled":${if (shuffled) 1 else 0},"playQueueTotalCount":${entries.size},"Metadata":[${entries.joinToString(",")}]}}"""
 
-    private val plexPlaylist = MediaPlaylist(id = "12", backend = BackendKind.PLEX, title = "Playlist", playlistType = "video")
+    private val plexPlaylist = MediaPlaylist(id = "12", backend = BackendKind.PLEX, title = "Playlist", playlistType = "video", serverId = TEST_SERVER_ID)
 
     // Guards.
 
@@ -104,14 +104,24 @@ class PlayQueueLauncherTest {
     }
 
     @Test
-    fun aLibraryShuffleNeverFallsBackToAnotherServer() = runTest {
-        val library = MediaLibrary(id = "2", backend = BackendKind.PLEX, title = "Movies", kind = MediaKind.MOVIE, serverId = "elsewhere")
+    fun aListOnAnUnavailableServerNeverFallsBackToAnotherServer() = runTest {
+        val launcher = launcher(plex { jsonResponse(queueJson(entry("m"))) })
+        val elsewhere = "elsewhere"
+        val launches = listOf(
+            launcher.launchShuffledLibrary(MediaLibrary(id = "2", backend = BackendKind.PLEX, title = "Movies", kind = MediaKind.MOVIE, serverId = elsewhere)),
+            launcher.launchCollection(MediaItem(id = "c", backend = BackendKind.PLEX, kind = MediaKind.COLLECTION, serverId = elsewhere), shuffle = false),
+            launcher.launchPlaylist(plexPlaylist.copy(serverId = elsewhere), shuffle = false),
+            launcher.launchShuffledShow(MediaItem(id = "show", backend = BackendKind.PLEX, kind = MediaKind.SHOW, serverId = elsewhere)),
+            launcher.launchFolder(MediaItem(id = "f", backend = BackendKind.PLEX, kind = MediaKind.FOLDER, serverId = elsewhere, backendFolderKey = "/library/sections/1/folder"), shuffle = false),
+        )
 
-        val result = launcher(plex { jsonResponse(queueJson(entry("m"))) }).launchShuffledLibrary(library).await()
-
-        assertIs<PlayQueueResult.Error>(result)
-        assertEquals(T.errors.noClientAvailable, result.message)
+        for (launch in launches) {
+            val result = launch.await()
+            assertIs<PlayQueueResult.Error>(result)
+            assertEquals(T.errors.noClientAvailable, result.message)
+        }
         assertTrue(requests.isEmpty())
+        assertTrue(played.isEmpty())
     }
 
     @Test

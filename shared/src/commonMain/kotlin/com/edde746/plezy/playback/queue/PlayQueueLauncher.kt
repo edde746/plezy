@@ -54,7 +54,7 @@ class PlayQueueLauncher(
         if (collection.backend.usesMediaBrowserApi) {
             return launchLocal(title, collection.serverId, collection.id) { it.buildCollectionQueue(collection, shuffle, startItem) }
         }
-        return launchPlex(title, collection.serverId, fallback = true) { client ->
+        return launchPlex(title, collection.serverId) { client ->
             val selectedKey = selectedKey(shuffle, startItem)
             val created = client.createPlayQueue(
                 uri = client.buildFolderUri("/library/collections/${collection.id}"),
@@ -82,7 +82,7 @@ class PlayQueueLauncher(
         if (playlist.backend.usesMediaBrowserApi) {
             return launchLocal(title, playlist.serverId, playlist.id) { it.buildPlaylistQueue(playlist, shuffle, startIndex) }
         }
-        return launchPlex(title, playlist.serverId, fallback = true) { client ->
+        return launchPlex(title, playlist.serverId) { client ->
             val created = client.refetchIfEmpty(client.createPlayQueue(playlistId = playlist.id.toInt(), type = VIDEO, shuffle = shuffle.flag), null, null)
             if (shuffle || startIndex == null || startIndex <= 0 || created.items.isNullOrEmpty()) return@launchPlex publishAndPlay(client, created, playlist.id, shuffle, null, null)
             // Walks the entries after the first up to the start, reading on from the last one returned: a long queue
@@ -113,7 +113,7 @@ class PlayQueueLauncher(
             val seriesId = if (metadata.kind == MediaKind.SHOW) metadata.id else metadata.parentId
             return launchLocal(title, metadata.serverId, seriesId.orEmpty()) { it.buildShuffledShowQueue(metadata) }
         }
-        return launchPlex(title, metadata.serverId, fallback = true) { client ->
+        return launchPlex(title, metadata.serverId) { client ->
             val showKey = if (metadata.kind == MediaKind.SHOW) metadata.id else metadata.parentId ?: throw IllegalStateException("Season is missing parentRatingKey")
             val queue = client.createShowPlayQueue(
                 showRatingKey = showKey,
@@ -123,7 +123,7 @@ class PlayQueueLauncher(
             )
             publishAndPlay(
                 client, queue, showKey, shuffle = true, metadata.libraryId, metadata.libraryTitle,
-                stampServer = metadata.serverId ?: client.serverId.value, stampServerName = metadata.serverName,
+                stampServer = client.serverId.value, stampServerName = metadata.serverName,
             )
         }
     }
@@ -135,7 +135,7 @@ class PlayQueueLauncher(
             return launchLocal(title, folder.serverId, folder.id) { it.buildFolderQueue(folder, shuffle) }
         }
         val folderKey = folder.backendFolderKey ?: return failed(title, IllegalArgumentException("Folder is missing its backend folder key"))
-        return launchPlex(title, folder.serverId, fallback = true) { client ->
+        return launchPlex(title, folder.serverId) { client ->
             val created = client.createPlayQueue(
                 uri = client.buildFolderUri(folderKey),
                 type = VIDEO,
@@ -149,16 +149,15 @@ class PlayQueueLauncher(
     }
 
     /**
-     * Plays the videos of [library] shuffled, through its own server only: a section id means nothing on another one.
-     * Plex queues the whole section (the server expands shows to their episodes); Jellyfin and Emby draw
-     * [JellyfinSequentialLauncher.LIBRARY_SHUFFLE_QUEUE_SIZE] random videos.
+     * Plays the videos of [library] shuffled. Plex queues the whole section (the server expands shows to their
+     * episodes); Jellyfin and Emby draw [JellyfinSequentialLauncher.LIBRARY_SHUFFLE_QUEUE_SIZE] random videos.
      */
     fun launchShuffledLibrary(library: MediaLibrary): PlayQueueLaunch {
         val title = T.common.shuffle
         if (library.backend.usesMediaBrowserApi) {
             return launchLocal(title, library.serverId, library.id) { it.buildShuffledLibraryQueue(library) }
         }
-        return launchPlex(title, library.serverId, fallback = false) { client ->
+        return launchPlex(title, library.serverId) { client ->
             val created = client.createPlayQueue(
                 uri = client.buildFolderUri("/library/sections/${library.id}/all"),
                 type = VIDEO,
@@ -172,13 +171,12 @@ class PlayQueueLauncher(
     }
 
     /**
-     * A Plex launch through the client of [serverId]; with [fallback], the first online Plex server's when that one
-     * isn't there. No Plex server at all fails the launch with "No client available".
+     * A Plex launch through the client of [serverId] only: Plex ids mean nothing on another server. Without it the
+     * launch fails with "No client available".
      */
-    private fun launchPlex(title: String, serverId: String?, fallback: Boolean, work: suspend PlayQueueLaunch.(PlexClient) -> PlayQueueResult) =
+    private fun launchPlex(title: String, serverId: String?, work: suspend PlayQueueLaunch.(PlexClient) -> PlayQueueResult) =
         PlayQueueLaunch(title, scope) {
-            val own = ServerId.tryParse(serverId)?.let(servers::client) as? PlexClient
-            val client = own ?: servers.onlineClients.values.takeIf { fallback }?.firstNotNullOfOrNull { it as? PlexClient }
+            val client = ServerId.tryParse(serverId)?.let(servers::client) as? PlexClient
             if (client == null) PlayQueueResult.Error(IllegalStateException("No Plex client for server $serverId"), T.errors.noClientAvailable) else work(client)
         }
 
