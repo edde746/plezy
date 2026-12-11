@@ -114,12 +114,12 @@ class MusicPlaylistStore internal constructor(
         load()
     }
 
-    fun play() = play(shuffle = false, start = null)
+    fun play() = play(shuffle = false, startIndex = null)
 
-    fun shuffle() = play(shuffle = true, start = null)
+    fun shuffle() = play(shuffle = true, startIndex = null)
 
     fun playFrom(index: Int) {
-        tracks.getOrNull(index)?.let { play(shuffle = false, start = it) }
+        if (index in tracks.indices) play(shuffle = false, startIndex = index)
     }
 
     /** The track at [index], for its item menu. */
@@ -311,7 +311,7 @@ class MusicPlaylistStore internal constructor(
     private suspend fun fetchTracks(backend: MediaBackend): List<MediaItem> =
         drainPages(PAGE_SIZE) { start, size -> backend.fetchPlaylistPage(route.id, start, size) }
 
-    private fun play(shuffle: Boolean, start: MediaItem?) {
+    private fun play(shuffle: Boolean, startIndex: Int?) {
         val playlist = playlist ?: return
         val backend = backend ?: return
         if (tracks.isEmpty()) return screens.message(T.messages.noItemsAvailable)
@@ -320,7 +320,7 @@ class MusicPlaylistStore internal constructor(
                 backend = backend,
                 playlist = playlist,
                 shuffle = shuffle,
-                startTrack = start,
+                startIndex = startIndex,
                 preloadedItems = tracks,
                 onError = { screens.message(localizedLoadErrorMessage(it, playlist.title), error = true) },
             )

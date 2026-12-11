@@ -243,8 +243,8 @@ class MusicHarness(
 
     fun pump() = test.runCurrent()
 
-    suspend fun playTracks(tracks: List<MediaItem>, startTrack: MediaItem? = null, shuffle: Boolean = false) {
-        service.playFromList(tracks, startTrack, MusicPlayContext("Test", MusicPlayContextKind.ALBUM), shuffle)
+    suspend fun playTracks(tracks: List<MediaItem>, startIndex: Int? = null, shuffle: Boolean = false) {
+        service.playFromList(tracks, startIndex, MusicPlayContext("Test", MusicPlayContextKind.ALBUM), shuffle)
         pump()
     }
 }

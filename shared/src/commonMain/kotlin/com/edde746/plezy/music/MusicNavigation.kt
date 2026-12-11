@@ -17,15 +17,15 @@ import kotlin.coroutines.cancellation.CancellationException
 private const val TAG = "MusicNavigation"
 private const val PLAYLIST_PAGE_SIZE = 200
 
-/** Plays [tracks] ([offline]: their downloaded copies only); true when a track is current afterwards (a failed start leaves none). */
+/** Plays [tracks] from [startIndex] ([offline]: their downloaded copies only); true when a track is current afterwards (a failed start leaves none). */
 suspend fun MusicPlayback.playTracks(
     tracks: List<MediaItem>,
-    startTrack: MediaItem? = null,
+    startIndex: Int? = null,
     playContext: MusicPlayContext,
     shuffle: Boolean = false,
     offline: Boolean = false,
 ): Boolean {
-    playFromList(tracks, startTrack, playContext, shuffle, offline = offline)
+    playFromList(tracks, startIndex, playContext, shuffle, offline = offline)
     return state.value.currentTrack != null
 }
 
@@ -43,7 +43,7 @@ suspend fun MusicPlayback.playFetchedTracks(
     picked: MediaItem? = null,
     onError: ((Throwable) -> Unit)? = null,
     onEmpty: (() -> Unit)? = null,
-    startTrack: MediaItem? = null,
+    startIndex: Int? = null,
     shuffle: Boolean = false,
 ): Boolean {
     val intent = beginPlayIntent(MusicPendingPlay(playContext.title, picked))
@@ -63,18 +63,18 @@ suspend fun MusicPlayback.playFetchedTracks(
             onEmpty()
             return false
         }
-        return playTracks(tracks, startTrack, playContext, shuffle)
+        return playTracks(tracks, startIndex, playContext, shuffle)
     } finally {
         endPlayIntent(intent)
     }
 }
 
-/** Plays the audio [playlist] (every page of it, or [preloadedItems] when the caller holds them all). */
+/** Plays the audio [playlist] (every page of it, or [preloadedItems] when the caller holds them all) from [startIndex]. */
 suspend fun MusicPlayback.playAudioPlaylist(
     backend: MediaBackend,
     playlist: MediaPlaylist,
     shuffle: Boolean = false,
-    startTrack: MediaItem? = null,
+    startIndex: Int? = null,
     preloadedItems: List<MediaItem>? = null,
     onError: ((Throwable) -> Unit)? = null,
     onEmpty: (() -> Unit)? = null,
@@ -83,7 +83,7 @@ suspend fun MusicPlayback.playAudioPlaylist(
     playContext = MusicPlayContext(playlist.title, MusicPlayContextKind.PLAYLIST),
     onError = onError,
     onEmpty = onEmpty,
-    startTrack = startTrack,
+    startIndex = startIndex,
     shuffle = shuffle,
 )
 
@@ -99,9 +99,9 @@ suspend fun MusicPlayback.playTrackWithAlbumContext(track: MediaItem, backend: M
         if (albumId != null && backend != null) {
             try {
                 val tracks = backend.fetchAlbumTracks(albumId)
-                val start = tracks.firstOrNull { it.id == track.id }
+                val start = tracks.indexOfFirst { it.id == track.id }
                 if (!isPlayIntentCurrent(intent)) return false
-                if (start != null) {
+                if (start >= 0) {
                     return playTracks(tracks, start, MusicPlayContext(track.albumTitle ?: "", MusicPlayContextKind.ALBUM))
                 }
             } catch (e: CancellationException) {

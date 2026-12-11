@@ -303,23 +303,22 @@ class MusicPlaybackService(
      */
     var castsTo: ((tracks: List<MediaItem>, start: Int, context: MusicPlayContext, shuffle: Boolean) -> Boolean)? = null
 
-    private fun castElsewhere(tracks: List<MediaItem>, startTrack: MediaItem?, context: MusicPlayContext, shuffle: Boolean): Boolean {
+    private fun castElsewhere(tracks: List<MediaItem>, startIndex: Int?, context: MusicPlayContext, shuffle: Boolean): Boolean {
         if (tracks.isEmpty()) return false
-        val start = startTrack?.let { start -> tracks.indexOfFirst { it.globalKey == start.globalKey } }?.takeIf { it >= 0 } ?: 0
-        return castsTo?.invoke(tracks, start, context, shuffle) == true
+        return castsTo?.invoke(tracks, startIndex?.takeIf { it in tracks.indices } ?: 0, context, shuffle) == true
     }
 
     override suspend fun playFromList(
         tracks: List<MediaItem>,
-        startTrack: MediaItem?,
+        startIndex: Int?,
         playContext: MusicPlayContext,
         shuffle: Boolean,
         initialPosition: Duration?,
         offline: Boolean,
     ) {
         beginPlayIntent()
-        if (!offline && castElsewhere(tracks, startTrack, playContext, shuffle)) return
-        startQueue(tracks, startTrack, playContext, shuffle, autoplay = true, initialPosition, offline)
+        if (!offline && castElsewhere(tracks, startIndex, playContext, shuffle)) return
+        startQueue(tracks, startIndex, playContext, shuffle, autoplay = true, initialPosition, offline)
     }
 
     override suspend fun playInstantMix(seed: MediaItem): InstantMixOutcome {
@@ -352,7 +351,7 @@ class MusicPlaybackService(
 
     private suspend fun startQueue(
         tracks: List<MediaItem>,
-        startTrack: MediaItem?,
+        startIndex: Int?,
         context: MusicPlayContext,
         shuffle: Boolean,
         autoplay: Boolean,
@@ -368,8 +367,7 @@ class MusicPlaybackService(
         invalidateArmRequests()
         finalizeCurrentTrack()
         // No start track means none has to play first, so a shuffle randomizes the head too.
-        val startIndex = startTrack?.let { start -> tracks.indexOfFirst { it.globalKey == start.globalKey }.takeIf { it >= 0 } }
-        queue.load(tracks, startIndex, shuffle)
+        queue.load(tracks, startIndex?.takeIf { it in tracks.indices }, shuffle)
         playContext = context
         queueOffline = offline
         consecutiveFailures = 0

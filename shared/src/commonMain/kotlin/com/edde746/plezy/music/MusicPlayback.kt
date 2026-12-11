@@ -113,13 +113,13 @@ interface MusicPlayback {
     val queueSessionRevision: Int
 
     /**
-     * Starts a queue from [tracks] at [startTrack] (matched by global key; one not in the list is ignored). [shuffle]
-     * plays [startTrack] first and shuffles the rest after it; without one the whole list shuffles. Empty: nothing.
-     * [offline] plays downloaded copies only.
+     * Starts a queue from [tracks] at [startIndex] (one outside the list is ignored). [shuffle] plays the start track
+     * first and shuffles the rest after it; without one the whole list shuffles. Empty: nothing. [offline] plays
+     * downloaded copies only.
      */
     suspend fun playFromList(
         tracks: List<MediaItem>,
-        startTrack: MediaItem? = null,
+        startIndex: Int? = null,
         playContext: MusicPlayContext,
         shuffle: Boolean = false,
         initialPosition: Duration? = null,

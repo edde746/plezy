@@ -65,7 +65,7 @@ class MusicPlaybackServiceTest {
     @Test
     fun anExplicitStartTrackStillAnchorsTheShuffledQueue() = musicTest {
         val h = MusicHarness(this, random = LowestRandom)
-        h.playTracks(playlist, startTrack = playlist[3], shuffle = true)
+        h.playTracks(playlist, startIndex = 3, shuffle = true)
 
         assertEquals("p3", h.state.currentTrack?.id)
         assertEquals("p3", h.state.queue.first().id)
@@ -73,9 +73,18 @@ class MusicPlaybackServiceTest {
     }
 
     @Test
-    fun aStartTrackAbsentFromTheListDropsTheAnchorRatherThanPinningTheFirstTrack() = musicTest {
+    fun aTrackListedTwiceStartsAtTheGivenEntry() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1, t2, t1, t3), startIndex = 2)
+
+        assertEquals(2, h.state.currentIndex)
+        assertEquals(urlFor(t3), h.player.armed?.uri)
+    }
+
+    @Test
+    fun aStartIndexOutsideTheListDropsTheAnchorRatherThanPinningTheFirstTrack() = musicTest {
         val h = MusicHarness(this, random = LowestRandom)
-        h.playTracks(playlist, startTrack = track("not-in-list"), shuffle = true)
+        h.playTracks(playlist, startIndex = playlist.size, shuffle = true)
 
         assertNotEquals("p0", h.state.currentTrack?.id)
         assertEquals(playlist.ids().toSet(), h.ids.toSet())
@@ -1306,7 +1315,7 @@ class MusicPlaybackServiceTest {
     private suspend fun TestScope.playedAndPausedAt42(data: com.edde746.plezy.data.LocalData) {
         val first = MusicHarness(this, data = data, sessionStore = store(data))
         first.pump()
-        first.playTracks(listOf(t1, t2, t3), startTrack = t2)
+        first.playTracks(listOf(t1, t2, t3), startIndex = 1)
         first.player.setPosition(42.seconds)
         first.service.pause()
         first.pump()
@@ -1665,16 +1674,6 @@ class MusicPlaybackServiceTest {
     }
 
     @Test
-    fun theStartTrackIsMatchedByServerAndIdNotByIdAlone() = musicTest {
-        val h = MusicHarness(this)
-        h.playTracks(listOf(t1, t2), startTrack = track("t2", serverId = "other"))
-        assertEquals("t1", h.state.currentTrack?.id)
-
-        h.playTracks(listOf(t1, t2), startTrack = track("t2"))
-        assertEquals("t2", h.state.currentTrack?.id)
-    }
-
-    @Test
     fun aNewQueueSavesItsWholeSnapshotAtTheTopAndDropsAPendingResume() = musicTest {
         val data = restoreData()
         seedParkedSession(data, listOf(t1), position = 30.seconds)
@@ -1682,7 +1681,7 @@ class MusicPlaybackServiceTest {
         h.pump()
         assertEquals(30.seconds, h.service.position.value)
 
-        h.service.playFromList(listOf(t1, t2, t3), t1, MusicPlayContext("Mixtape", MusicPlayContextKind.PLAYLIST))
+        h.service.playFromList(listOf(t1, t2, t3), 0, MusicPlayContext("Mixtape", MusicPlayContextKind.PLAYLIST))
         h.pump()
 
         assertEquals(listOf<Duration?>(null), h.player.openStarts, "the restored offset belongs to the restored session")
@@ -1805,7 +1804,7 @@ class MusicPlaybackServiceTest {
     fun aPlayedOutQueueSavesItsLastTrackAtTheTop() = musicTest {
         val data = restoreData()
         val h = MusicHarness(this, data = data, sessionStore = store(data))
-        h.playTracks(listOf(t1, t2), startTrack = t2)
+        h.playTracks(listOf(t1, t2), startIndex = 1)
         h.player.setPosition(100.seconds)
         h.pump()
         assertEquals(100.seconds, store(data).load()?.position)

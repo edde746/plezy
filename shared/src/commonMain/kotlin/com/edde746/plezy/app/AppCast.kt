@@ -400,21 +400,23 @@ internal class AppCast(
         }
 
         private suspend fun playMusic(item: CastItem.Music, server: MediaBackend, senderName: String) {
-            val tracks = try {
+            val fetched = try {
                 coroutineScope {
-                    item.trackIds.chunked(MUSIC_FETCHES).flatMap { chunk -> chunk.map { id -> async { server.fetchItem(id) } }.awaitAll() }.filterNotNull()
+                    item.trackIds.chunked(MUSIC_FETCHES).flatMap { chunk -> chunk.map { id -> async { server.fetchItem(id) } }.awaitAll() }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 throw CastLoadException(CastFailure.PLAYBACK_FAILED, "Couldn't fetch the tracks", e)
             }
+            val tracks = fetched.filterNotNull()
             if (tracks.isEmpty()) throw CastLoadException(CastFailure.PLAYBACK_FAILED, "No track to play")
-            val startId = item.trackIds.getOrNull(item.startIndex)
+            // The start's place among the tracks that loaded.
+            val start = fetched.getOrNull(item.startIndex)?.let { fetched.subList(0, item.startIndex).count { it != null } }
             setMusicServer(server)
             music.playFromList(
                 tracks,
-                tracks.firstOrNull { it.id == startId },
+                start,
                 MusicPlayContext(item.title, item.context),
                 item.shuffle,
                 initialPosition = item.startMs?.milliseconds,

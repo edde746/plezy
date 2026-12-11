@@ -1184,7 +1184,8 @@ class AppSession(
                 val client = ServerId.tryParse(playlist.serverId)?.let(servers.manager::client)
                     ?: error("No client for ${playlist.serverId}")
                 val tracks = client.fetchAllPlaylistItems(playlist.id)
-                if (tracks.isNotEmpty()) musicScreens.playTracks(tracks, MusicPlayContext(playlist.title, MusicPlayContextKind.PLAYLIST), start, shuffle)
+                val startIndex = start?.let { start -> tracks.indexOfFirst { it.id == start.id && it.playlistItemId == start.playlistItemId } }?.takeIf { it >= 0 }
+                if (tracks.isNotEmpty()) musicScreens.playTracks(tracks, MusicPlayContext(playlist.title, MusicPlayContextKind.PLAYLIST), startIndex, shuffle)
                 tracks.isNotEmpty()
             },
             playExternal = if (externalPlayers == null) null else { item -> playExternally(externalPlayers, item) },
