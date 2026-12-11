@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Rect
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.app.RootScreen
 import com.edde746.plezy.app.RootSession
+import com.edde746.plezy.desktop.MpvLibrary
 import com.edde746.plezy.desktop.WindowProbe
 import com.edde746.plezy.desktop.players.ExternalPlayersObserver
 import com.edde746.plezy.log.Log
@@ -390,7 +391,8 @@ internal class TestReport(private val path: Path) : ExternalPlayersObserver {
         "vendor" to System.getProperty("java.vm.vendor"),
         "interopBlending" to System.getProperty("compose.interop.blending"),
         "uiScale" to DesktopWindow.uiScale,
-        "mpvLibrary" to runCatching { MpvNatives.library.toString() }.getOrNull(),
+        // Selected as the engines select it first: reading the library fixes the process's choice.
+        "mpvLibrary" to runCatching { MpvLibrary.select(); MpvNatives.library.toString() }.getOrNull(),
         // Under Wayland the app is a native Wayland client (sun.awt.wl.WLToolkit), elsewhere an X11 or Windows one.
         "awtToolkit" to Toolkit.getDefaultToolkit().javaClass.name,
         "waylandSession" to WaylandSession.active,
