@@ -48,6 +48,8 @@ import kotlin.time.Instant
  * Main thread only; [close] when the screen goes (the tab stores are their owner's to close).
  *
  * @param favoritesOnly whether the favourites filter starts on (the "Default to favourite channels" setting).
+ * @param loadFavoriteOrder this device's order of the favourites across servers, by stable key ([saveFavoriteOrder]
+ *   stores it after a move): each server keeps only its own favourites' order.
  * @param use24HourClock whether search results show times on a 24-hour clock (the platform's setting).
  * @param utcOffset the local UTC offset, in seconds, at an epoch millisecond.
  */
@@ -57,6 +59,8 @@ class LiveTvStore(
     private val whatsOn: LiveTvWhatsOnTab,
     private val recordings: LiveTvRecordingsTab,
     favoritesOnly: Boolean,
+    private val loadFavoriteOrder: suspend () -> List<String>,
+    private val saveFavoriteOrder: suspend (List<String>) -> Unit,
     parentScope: CoroutineScope,
     use24HourClock: Boolean,
     private val now: () -> Instant = { Clock.System.now() },
@@ -107,6 +111,9 @@ class LiveTvStore(
     private var search: SearchSession? = null
     private var searchGeneration = 0
     private var reorder: List<FavoriteChannel>? = null
+
+    // A move waiting for its save, which then stores the order on the device.
+    private var reordered = false
 
     private var pushedGuide: Triple<List<LiveTvChannel>, Set<String>, Boolean>? = null
 
@@ -281,7 +288,10 @@ class LiveTvStore(
         list.add(to, list.removeAt(from))
         reorder = list
         publish()
-        enqueueFavoriteMutation { favorites = list }
+        enqueueFavoriteMutation {
+            favorites = list
+            reordered = true
+        }
     }
 
     /** Removes the favourite at [index] and saves; removing the last closes the sheet. */
@@ -529,12 +539,13 @@ class LiveTvStore(
             if (storeKey != null && storeKey in failed && seen.add(favorite.stableKey)) merged += favorite
         }
 
+        val ordered = inDeviceOrder(merged, loadFavoriteOrder())
         if (generation != favoritesGeneration) return
         scopeByEntry = scopes
         storeBySource.clear()
         storeBySource.putAll(stores)
-        favorites = merged
-        savedFavorites = merged
+        favorites = ordered
+        savedFavorites = ordered
         favoritesLoaded = failed.isEmpty() || succeeded.isNotEmpty() || merged.isNotEmpty()
         favoritesWritable = failed.isEmpty()
         publish()
@@ -593,10 +604,21 @@ class LiveTvStore(
                 favorites = stored
                 if (reorder != null) reorder = stored
             }
+            if (reordered) {
+                reordered = false
+                saveFavoriteOrder(stored.map { it.stableKey })
+            }
         }
         if (failed.isEmpty()) return
         message = LiveTvMessage(T.liveTv.favoritesUpdateFailed, isError = true)
         publish()
+    }
+
+    /** [favorites] in the device's [order]: the listed ones first, the rest after them in the servers' order. */
+    private fun inDeviceOrder(favorites: List<FavoriteChannel>, order: List<String>): List<FavoriteChannel> {
+        if (order.isEmpty()) return favorites
+        val rank = order.withIndex().associate { (index, key) -> key to index }
+        return favorites.sortedBy { rank[it.stableKey] ?: order.size }
     }
 
     /**

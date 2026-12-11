@@ -54,6 +54,9 @@ object ProfileSettings {
     /** Whether the profile's servers offered Live TV the last time they answered: the chrome's start until they answer again. */
     val liveTvOffered = ProfileSetting<Boolean?>("live_tv_offered", null, Boolean.serializer().nullable)
 
+    /** The Live TV favourites' order on this device, by stable key: servers keep only their own favourites' order. */
+    val liveTvFavoriteOrder = ProfileSetting<List<String>?>("live_tv_favorite_order", null, ListSerializer(String.serializer()).nullable)
+
     /**
      * Home's library chips as the profile's servers last answered, in their order: the chip row's and its loading
      * shelves' start until they answer again.
