@@ -1125,8 +1125,8 @@ class PlaybackSession(
     override fun selectQuality(preset: TranscodeQualityPreset) {
         val playing = current ?: return
         if (closed || reloading == null && preset == playing.target.quality) return
-        quality = (quality ?: StartupQuality(preset, explicit = true)).picked(preset)
-        reload(switchBase(playing).copy(quality = preset, forceTranscode = false), "quality switch") { it.copy(quality = it.quality?.copy(selected = preset)) }
+        val picked = (quality ?: StartupQuality(preset, explicit = true)).picked(preset)
+        reload(switchBase(playing).copy(quality = preset, forceTranscode = false), "quality switch", picked = picked) { it.copy(quality = it.quality?.copy(selected = preset)) }
     }
 
     override fun selectSourceTrack(kind: TrackKind, id: Int?) {
@@ -1542,13 +1542,14 @@ class PlaybackSession(
      * reload still resolving is replaced ([ReloadOutcome.SUPERSEDED]): this one goes back, if it fails, to the file
      * before both. One already opening its file, or a subtitle switch, is waited for. A pause or play asked for meanwhile
      * is how the new file opens (unless a room starts it). A resolve that fails, or a load the engine refuses, rolls back
-     * to the old file ([rollBack]).
+     * to the old file ([rollBack]), with the quality preference before [picked].
      */
     private fun reload(
         target: Target,
         reason: String,
         showError: Boolean = true,
         restoreFailure: PlaybackFailure? = null,
+        picked: StartupQuality? = null,
         shows: (SessionInfo) -> SessionInfo = { it },
     ): Deferred<ReloadOutcome> {
         if (closed || current == null) return CompletableDeferred(ReloadOutcome.REJECTED)
@@ -1570,10 +1571,11 @@ class PlaybackSession(
             val fileBefore = file
             val back = reload.carried?.copy(showError = showError, restoreFailure = restoreFailure) ?: Rollback(
                 playing = previous, file = fileBefore, info = mutableInfo.value, key = mutablePlayingKey.value, gate = firstFrame.snapshot(),
-                request = request, opened = mutableOpened.value, adjacency = adjacency, tracker = tracker, trackManager = trackManager,
-                fatal = fatal, wasPlaying = isPlaying(), showError = showError, restoreFailure = restoreFailure,
+                request = request, quality = quality, opened = mutableOpened.value, adjacency = adjacency, tracker = tracker,
+                trackManager = trackManager, fatal = fatal, wasPlaying = isPlaying(), showError = showError, restoreFailure = restoreFailure,
             )
             reload.back = back
+            if (picked != null) quality = picked
             Log.i(TAG) { "reloading in place: $reason" }
             output.setPaused(true)
             if (target.itemChanged) mutablePlayingKey.value = target.item.globalKey
@@ -1638,6 +1640,7 @@ class PlaybackSession(
         current = back.playing
         file = back.file
         request = back.request
+        quality = back.quality
         tracker = back.tracker
         trackManager = back.trackManager
         adjacency = back.adjacency
@@ -2100,6 +2103,7 @@ class PlaybackSession(
         val key: String?,
         val gate: FirstFrameGate.Snapshot,
         val request: PlayRequest.Item?,
+        val quality: StartupQuality?,
         val opened: OpenedFile?,
         val adjacency: AdjacentEpisodes,
         val tracker: PlaybackProgressTracker?,

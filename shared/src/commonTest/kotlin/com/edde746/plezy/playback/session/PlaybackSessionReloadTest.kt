@@ -113,6 +113,29 @@ class PlaybackSessionReloadTest {
     }
 
     @Test
+    fun aQualitySwitchThatFailsLeavesTheNextEpisodeAtTheQualityBefore() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            val first = episode("e1", 1)
+            backend.episodes = listOf(first, episode("e2", 2))
+            play(first)
+            open(1200.0)
+            at(600.0)
+            idle()
+            val before = backend.initializations.single().qualityPreset
+            backend.initialize = { options ->
+                if (options.qualityPreset == TranscodeQualityPreset.P720_2MBPS) throw MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_ERROR, "unreachable")
+                SessionBackend.streamOf(options)
+            }
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            idle()
+            session.playNextEpisode()
+            idle()
+            assertEquals("e2", backend.initializations.last().metadata.id)
+            assertEquals(before, backend.initializations.last().qualityPreset)
+        }
+    }
+
+    @Test
     fun aSwitchTheServerAnswersWithAnotherStrictVersionGoesBackToTheFileBefore() = runTest {
         with(rig(BackendKind.JELLYFIN)) {
             backend.initialize = { options ->
