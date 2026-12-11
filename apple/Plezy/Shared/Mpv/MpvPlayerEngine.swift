@@ -948,7 +948,8 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     /// current again (`MpvLifecycle.keepOutgoing`), and the load's start gate lets go, mpv's pause the viewer's latest.
     private func refuse(_ load: Int64, _ message: String, kind: EngineErrorKind) {
         fail(message, kind: kind)
-        lifecycle.keepOutgoing()
+        // The outgoing file's held events are left unhandled until KeptEvents has its release shape.
+        _ = lifecycle.keepOutgoing()
         if gate?.load == load { openGate(load) } else { publish() }
     }
 
