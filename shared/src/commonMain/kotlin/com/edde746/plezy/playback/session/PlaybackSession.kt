@@ -407,7 +407,9 @@ class PlaybackSession(
      */
     private suspend fun open(target: Target, context: PlaybackContext, rollback: Rollback? = null): PlaybackFailure.Server? {
         val result = context.result
-        val strictMismatch = target.strict && (result.selectedMediaIndex != target.mediaIndex || target.mediaSourceId != null && result.selectedMediaSourceId != target.mediaSourceId)
+        // Plex names the version it chose by its index alone: the version at that index is its source.
+        val selectedSourceId = result.selectedMediaSourceId ?: result.selectedVersion?.id
+        val strictMismatch = target.strict && (result.selectedMediaIndex != target.mediaIndex || target.mediaSourceId != null && selectedSourceId != target.mediaSourceId)
         if (strictMismatch) return PlaybackFailure.Server(PlaybackFailureReason.NO_PLAYABLE_SOURCE, T.messages.playbackFailed)
         val url = result.videoUrl ?: return PlaybackFailure.Server(PlaybackFailureReason.NO_PLAYABLE_SOURCE, T.messages.fileInfoNotAvailable)
         // The file replaced is no longer the way back for the one before it.

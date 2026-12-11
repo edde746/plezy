@@ -158,6 +158,20 @@ class PlaybackSessionReloadTest {
     }
 
     @Test
+    fun aPlexVersionSwitchOfAStrictPlayOpensTheVersionTheServerChoseByIndex() = runTest {
+        with(rig()) {
+            backend.initialize = { SessionBackend.streamOf(it).copy(selectedMediaSourceId = null) }
+            play(movie()) { it.copy(mediaIndex = 0, mediaSourceId = "v1080", strictMediaSelection = true) }
+            open(600.0)
+            at(60.0)
+            session.selectVersion(1)
+            idle()
+            assertEquals(listOf("https://srv/m1/v1080", "https://srv/m1/v4k"), engine.loads.map { it.url })
+            assertNull(session.info.value.failure)
+        }
+    }
+
+    @Test
     fun aSwitchToASourceWithoutAFileGoesBackToTheFileBefore() = runTest {
         with(rig()) {
             backend.initialize = { options ->
