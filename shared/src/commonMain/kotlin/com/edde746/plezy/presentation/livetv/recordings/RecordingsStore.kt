@@ -286,7 +286,7 @@ class RecordingsStore(
         val operation = grab.operation
         val program = operation.program
         val status = operation.status ?: "scheduled"
-        val recording = status == "grabbing"
+        val recording = status == "grabbing" || status == "recording"
         val failed = status == "error"
         val begins = program?.beginsAt
         val timeText = if (begins == null) {
