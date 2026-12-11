@@ -196,39 +196,7 @@ class MediaItemTest {
         assertNull(show.leafWatchFraction)
     }
 
-    // heroArtCandidates
-
-    @Test
-    fun nearSquareContainersPreferSquareArtBeforeWideCoverArt() {
-        assertEquals(listOf("/square", "/art"), movie(artPath = "/art", backgroundSquarePath = "/square").heroArtCandidates(1.0))
-    }
-
-    @Test
-    fun nearSquareContainersFallBackToWideCoverArtWhenSquareArtIsMissing() {
-        assertEquals(listOf("/art"), movie(artPath = "/art").heroArtCandidates(1.0))
-    }
-
-    @Test
-    fun wideContainersPreferWideCoverArtBeforeSquareArt() {
-        assertEquals(listOf("/art", "/square"), movie(artPath = "/art", backgroundSquarePath = "/square").heroArtCandidates(16.0 / 9))
-    }
-
-    @Test
-    fun episodesPreferShowArtBeforeEpisodeArtForWideHeroContainers() {
-        val episode = MediaItem(
-            id = "e1",
-            backend = BackendKind.PLEX,
-            kind = MediaKind.EPISODE,
-            title = "Episode",
-            grandparentTitle = "Show",
-            grandparentArtPath = "/show-art",
-            artPath = "/episode-art",
-            backgroundSquarePath = "/square",
-            serverId = "s1",
-        )
-        assertEquals(listOf("/show-art", "/episode-art", "/square"), episode.heroArtCandidates(16.0 / 9))
-        assertEquals(listOf("/square", "/show-art", "/episode-art"), episode.heroArtCandidates(1.0))
-    }
+    // heroBackdropPaths
 
     @Test
     fun jellyfinMoviesExposeEveryBackdropInDisplayOrder() {
@@ -239,7 +207,6 @@ class MediaItemTest {
             backgroundSquarePath = "/square",
         )
         assertEquals(listOf("/art-0", "/art-1", "/art-2"), movie.heroBackdropPaths)
-        assertEquals(listOf("/art-0", "/art-1", "/art-2", "/square"), movie.heroArtCandidates(16.0 / 9))
     }
 
     @Test
@@ -254,7 +221,6 @@ class MediaItemTest {
             grandparentBackdropPaths = listOf("/show-0", "/show-1", "/show-2"),
         )
         assertEquals(listOf("/show-0", "/show-1", "/show-2"), episode.heroBackdropPaths)
-        assertEquals(listOf("/show-0", "/show-1", "/show-2", "/episode-0", "/episode-1"), episode.heroArtCandidates(16.0 / 9))
     }
 
     @Test
@@ -268,7 +234,6 @@ class MediaItemTest {
             backgroundSquarePath = "/square",
         )
         assertEquals(listOf("/show-0", "/show-1"), season.heroBackdropPaths)
-        assertEquals(listOf("/show-0", "/show-1", "/square"), season.heroArtCandidates(16.0 / 9))
     }
 
     @Test
@@ -284,8 +249,6 @@ class MediaItemTest {
             backgroundSquarePath = "/square",
         )
         assertEquals(listOf("/season-0", "/season-1"), season.heroBackdropPaths)
-        assertEquals(listOf("/season-0", "/season-1", "/show-0", "/square"), season.heroArtCandidates(16.0 / 9))
-        assertEquals(listOf("/square", "/season-0", "/season-1", "/show-0"), season.heroArtCandidates(1.0))
     }
 
     @Test
@@ -299,55 +262,6 @@ class MediaItemTest {
     fun resolvedBackdropsIgnoreEmptyValues() {
         assertEquals(emptyList(), movie(artPath = "", backdropPaths = emptyList()).resolvedBackdropPaths)
         assertEquals(listOf("/gp"), item(MediaKind.EPISODE).copy(grandparentArtPath = "/gp", grandparentBackdropPaths = emptyList()).resolvedGrandparentBackdropPaths)
-    }
-
-    // heroRotationPaths
-
-    private fun displayOrder(item: MediaItem, aspect: Double): List<String> {
-        val rotation = item.heroRotationPaths(aspect)
-        val candidates = item.heroArtCandidates(aspect)
-        return rotation + candidates.filter { it !in rotation }
-    }
-
-    @Test
-    fun nearSquareContainersHoldOnSquareArtInsteadOfRotatingBackdrops() {
-        val movie = movie(backend = BackendKind.JELLYFIN, artPath = "/art-0", backdropPaths = listOf("/art-0", "/art-1"), backgroundSquarePath = "/square")
-        assertEquals(listOf("/square"), movie.heroRotationPaths(1.0))
-    }
-
-    @Test
-    fun nearSquareContainersRotateBackdropsWhenThereIsNoSquareArt() {
-        val movie = movie(backend = BackendKind.JELLYFIN, artPath = "/art-0", backdropPaths = listOf("/art-0", "/art-1"))
-        assertEquals(listOf("/art-0", "/art-1"), movie.heroRotationPaths(1.0))
-    }
-
-    @Test
-    fun wideContainersRotateBackdropsAndLeaveSquareArtBehindThem() {
-        val movie = movie(backend = BackendKind.JELLYFIN, artPath = "/art-0", backdropPaths = listOf("/art-0", "/art-1"), backgroundSquarePath = "/square")
-        assertEquals(listOf("/art-0", "/art-1"), movie.heroRotationPaths(16.0 / 9))
-    }
-
-    @Test
-    fun rotationBeforeFallbackReproducesTheCandidateOrderAtEveryAspect() {
-        val episode = MediaItem(
-            id = "e-order",
-            backend = BackendKind.JELLYFIN,
-            kind = MediaKind.EPISODE,
-            artPath = "/episode-0",
-            backdropPaths = listOf("/episode-0", "/episode-1"),
-            grandparentArtPath = "/show-0",
-            grandparentBackdropPaths = listOf("/show-0", "/show-1"),
-            backgroundSquarePath = "/square",
-            serverId = "s1",
-        )
-        val seasonWithOwn = episode.copy(id = "s-order", kind = MediaKind.SEASON, artPath = "/season-0", backdropPaths = listOf("/season-0", "/season-1"))
-        val seasonInheriting = seasonWithOwn.copy(artPath = null, backdropPaths = null)
-
-        for (item in listOf(episode, seasonWithOwn, seasonInheriting)) {
-            for (aspect in listOf(0.75, 1.0, 1.38, 1.39, 16.0 / 9, 2.4)) {
-                assertEquals(item.heroArtCandidates(aspect), displayOrder(item, aspect), "${item.id} (${item.resolvedBackdropPaths.size} own) at aspect $aspect")
-            }
-        }
     }
 
     // isPartiallyWatched

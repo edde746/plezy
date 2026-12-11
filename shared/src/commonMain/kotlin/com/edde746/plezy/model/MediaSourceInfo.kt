@@ -170,39 +170,6 @@ data class MediaChapter(
             }
             return chapters
         }
-
-        /**
-         * The index of the chapter containing [position] (start-inclusive, end-exclusive), or null. A missing end is
-         * the next chapter's start; the final chapter without an end runs on forever.
-         */
-        fun indexAtPosition(position: Duration, chapters: List<MediaChapter>): Int? {
-            val positionMs = position.inWholeMilliseconds
-            for (i in chapters.indices) {
-                val chapter = chapters[i]
-                val startMs = chapter.startTimeOffset ?: 0L
-                val endMs = chapter.endTimeOffset
-                    ?: if (i < chapters.size - 1) chapters[i + 1].startTimeOffset ?: 0L else Long.MAX_VALUE
-                if (positionMs in startMs until endMs) return i
-            }
-            return null
-        }
-
-        /**
-         * The chapter next/previous traversal lands on. Forward: the first chapter starting strictly after [position].
-         * Backward: the last chapter [position] is more than [previousRestartThreshold] into, so a press early in a
-         * chapter goes to the one before it.
-         */
-        fun seekTargetIndex(
-            position: Duration,
-            chapters: List<MediaChapter>,
-            forward: Boolean,
-            previousRestartThreshold: Duration = 3.seconds,
-        ): Int? {
-            val positionMs = position.inWholeMilliseconds
-            if (forward) return chapters.indexOfFirst { (it.startTimeOffset ?: 0L) > positionMs }.takeIf { it >= 0 }
-            val thresholdMs = previousRestartThreshold.inWholeMilliseconds
-            return chapters.indexOfLast { positionMs > (it.startTimeOffset ?: 0L) + thresholdMs }.takeIf { it >= 0 }
-        }
     }
 }
 
@@ -211,9 +178,6 @@ data class MediaMarker(val id: Int, val type: String, val startTimeOffset: Long,
     val endTime: Duration get() = endTimeOffset.milliseconds
 
     val isCredits: Boolean get() = type == CREDITS
-
-    /** Start-inclusive, end-exclusive. */
-    fun containsPosition(position: Duration): Boolean = position.inWholeMilliseconds.let { it >= startTimeOffset && it < endTimeOffset }
 
     companion object {
         const val INTRO = "intro"

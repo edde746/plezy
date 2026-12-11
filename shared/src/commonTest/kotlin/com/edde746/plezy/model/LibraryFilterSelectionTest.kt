@@ -34,7 +34,8 @@ class LibraryFilterSelectionTest {
             yearFrom,
             LibraryFilter("contentRating", listOf("R"), LibraryFilterOperator.IS_NOT),
         )
-        assertEquals(selection, decodeLibraryFilterSelection(encodeLibraryFilterSelection(selection)))
+        val encoded = kotlinx.serialization.json.JsonArray(selection.map { it.toStorageJson() }).toString()
+        assertEquals(selection, decodeLibraryFilterSelection(encoded))
     }
 
     @Test

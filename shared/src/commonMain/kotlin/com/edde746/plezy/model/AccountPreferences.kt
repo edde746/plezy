@@ -81,18 +81,6 @@ enum class AccountPreferenceKey(val valueKind: AccountPreferenceValueKind) {
      * custom prefs and sent per request as `EnableRewatching`.
      */
     REWATCHING_IN_NEXT_UP(AccountPreferenceValueKind.BOOLEAN),
-    ;
-
-    /** Whether the server applies this preference itself; false means the client must honour it. */
-    val appliedByServer: Boolean
-        get() = when (this) {
-            PREFERRED_AUDIO_LANGUAGE, AUTO_SELECT_AUDIO, PREFERRED_SUBTITLE_LANGUAGE, SUBTITLE_MODE,
-            DISPLAY_MISSING_EPISODES, HIDE_PLAYED_IN_LATEST, DISPLAY_COLLECTIONS_VIEW,
-            -> true
-            REMEMBER_AUDIO_SELECTIONS, REMEMBER_SUBTITLE_SELECTIONS, AUTO_PLAY_NEXT_EPISODE, WATCHED_INDICATOR,
-            MEDIA_REVIEWS_VISIBILITY, SUBTITLE_ACCESSIBILITY, FORCED_SUBTITLES, REWATCHING_IN_NEXT_UP,
-            -> false
-        }
 }
 
 /** Which item types get a watched badge (Plex `watchedIndicator`). */
@@ -239,8 +227,6 @@ class AccountPreferencesPatch(values: Map<AccountPreferenceKey, Any?>) {
     operator fun get(key: AccountPreferenceKey): Any? = values[key]
 
     fun boolAt(key: AccountPreferenceKey): Boolean? = values[key] as Boolean?
-
-    fun languageAt(key: AccountPreferenceKey): String? = values[key] as String?
 
     /** [other]'s values win on overlapping keys. */
     fun merge(other: AccountPreferencesPatch): AccountPreferencesPatch = AccountPreferencesPatch(values + other.values)

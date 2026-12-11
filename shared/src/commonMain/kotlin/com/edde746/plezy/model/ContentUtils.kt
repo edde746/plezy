@@ -14,29 +14,6 @@ object ContentTypes {
     const val CLIP = "clip"
 }
 
-/** The icon a library row shows; each platform maps it onto its own symbol. */
-enum class LibraryIconKind {
-    MOVIE,
-    TV,
-    MUSIC_NOTE,
-    PHOTO,
-    SHARE,
-    FOLDER,
-    ;
-
-    companion object {
-        /** The icon for a library [type] (case-insensitive): mixed libraries share, unknown types are folders. */
-        fun forLibraryType(type: String): LibraryIconKind = when (type.lowercase()) {
-            ContentTypes.MOVIE -> MOVIE
-            ContentTypes.SHOW -> TV
-            ContentTypes.ARTIST -> MUSIC_NOTE
-            "photo" -> PHOTO
-            "mixed" -> SHARE
-            else -> FOLDER
-        }
-    }
-}
-
 private val COUNTRY_PREFIX = Regex("^[a-z]{2,3}/(.+)$", RegexOption.IGNORE_CASE)
 
 /** A content rating without its country prefix (`gb/15` → `15`, `deu/16` → `16`); empty for null or empty. */

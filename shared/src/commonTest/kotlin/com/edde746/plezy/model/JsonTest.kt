@@ -52,15 +52,6 @@ class JsonTest {
     }
 
     @Test
-    fun flexibleIntOrZeroDefaultsUnsupportedValuesToZero() {
-        assertEquals(3, flexibleIntOrZero(p(3.9)))
-        assertEquals(42, flexibleIntOrZero(p("42")))
-        assertEquals(0, flexibleIntOrZero(null))
-        assertEquals(0, flexibleIntOrZero(p("bad")))
-        assertEquals(0, flexibleIntOrZero(p(true)))
-    }
-
-    @Test
     fun stringOrEmptyStringifiesValuesAndDefaultsNull() {
         assertEquals("value", stringOrEmpty(p("value")))
         assertEquals("42", stringOrEmpty(p(42)))
@@ -142,29 +133,6 @@ class JsonTest {
         assertEquals(emptyList(), flexibleList(arr()))
     }
 
-    @Test
-    fun flexibleStringListKeepsStringsOnly() {
-        assertEquals(listOf("tt1", "tt3"), flexibleStringList(arr(p("tt1"), p(2), p("tt3"), JsonNull)))
-        assertEquals(listOf("tt1"), flexibleStringList(p("tt1")))
-        assertNull(flexibleStringList(null))
-        assertNull(flexibleStringList(arr()))
-        assertNull(flexibleStringList(arr(p(1), p(2), p(3))))
-    }
-
-    @Test
-    fun flexibleCsvStringListSplitsTrimsAndDropsEmpties() {
-        assertEquals(listOf("en", "sv"), flexibleCsvStringList(arr(p("en"), p("sv"))))
-        assertEquals(listOf("en"), flexibleCsvStringList(p("en")))
-        assertEquals(listOf("en", "sv"), flexibleCsvStringList(p("en,sv")))
-        assertEquals(listOf("en", "sv", "fr"), flexibleCsvStringList(p("en, sv , ,fr")))
-        assertNull(flexibleCsvStringList(p(",")))
-        assertNull(flexibleCsvStringList(p("")))
-        assertEquals(listOf("en", "sv", "fr"), flexibleCsvStringList(arr(p("en,sv"), p("fr"))))
-        assertEquals(listOf("en"), flexibleCsvStringList(arr(p(1), p("en"))))
-        assertNull(flexibleCsvStringList(null))
-        assertNull(flexibleCsvStringList(arr()))
-    }
-
     private fun parseId(json: JsonObject): String = (json["id"] as JsonPrimitive).also { require(it.isString) }.content
 
     @Test
@@ -195,7 +163,5 @@ class JsonTest {
     fun firstNonBlankSkipsBlanksAndTrims() {
         assertEquals("x", firstNonBlank(listOf(null, "  ", " x ", "y")))
         assertNull(firstNonBlank(listOf(null, "")))
-        assertNull(nullIfEmptyList(emptyList<Int>()))
-        assertEquals(listOf(1), nullIfEmptyList(listOf(1)))
     }
 }

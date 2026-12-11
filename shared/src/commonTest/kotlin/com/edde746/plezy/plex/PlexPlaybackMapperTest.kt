@@ -301,17 +301,17 @@ class PlexPlaybackMapperTest {
         assertEquals(true, version.optimizedForStreaming)
         assertEquals(false, version.has64bitOffsets)
 
-        val video = part.streamsOfKind(MediaStreamKind.VIDEO).single()
+        val video = part.streams.filter { it.kind == MediaStreamKind.VIDEO }.single()
         assertEquals(24.0, video.frameRate)
         assertEquals(8, video.bitDepth)
         assertEquals("bt709", video.colorSpace)
 
-        val audio = part.streamsOfKind(MediaStreamKind.AUDIO).single()
+        val audio = part.streams.filter { it.kind == MediaStreamKind.AUDIO }.single()
         assertEquals("301", audio.id)
         assertEquals(true, audio.isSelected)
         assertEquals("stereo", audio.channelLayout)
 
-        val subtitle = part.streamsOfKind(MediaStreamKind.SUBTITLE).single()
+        val subtitle = part.streams.filter { it.kind == MediaStreamKind.SUBTITLE }.single()
         assertEquals("401", subtitle.id)
         assertEquals(true, subtitle.isExternal)
     }
@@ -331,7 +331,7 @@ class PlexPlaybackMapperTest {
         )
         val part = assertNotNull(info).versions.single().parts.single()
         assertEquals("/media/movie.mp4", part.filePath)
-        val subtitles = part.streamsOfKind(MediaStreamKind.SUBTITLE)
+        val subtitles = part.streams.filter { it.kind == MediaStreamKind.SUBTITLE }
         assertEquals(listOf(null, "cea-608", "402"), subtitles.map { it.id })
         assertEquals(listOf(1, 2, 3), subtitles.map { it.ordinal })
     }

@@ -39,9 +39,6 @@ fun List<LibraryFilter>.withField(field: String, clauses: List<LibraryFilter>): 
     return result
 }
 
-/** The selection as stored: a JSON list of storage clauses. */
-fun encodeLibraryFilterSelection(filters: List<LibraryFilter>): String = JsonArray(filters.map { it.toStorageJson() }).toString()
-
 /**
  * A stored selection; invalid clauses are dropped. Also reads the pre-clause form, a flat `{"genre": "42,43"}` map of
  * equality filters, so filters saved by older builds survive. Unreadable JSON reads as no filters (logged).

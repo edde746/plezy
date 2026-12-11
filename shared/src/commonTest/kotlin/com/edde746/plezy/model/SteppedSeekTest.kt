@@ -233,35 +233,4 @@ class SteppedSeekTest {
         assertEquals(2.minutes + 10.seconds, seeks.last())
         accumulator.dispose()
     }
-
-    @Test
-    fun rebindingToAnotherPlayerDropsTheOldPinAndItsStream() = runTest {
-        var abandonments = 0
-        val oldPlayer = jumps()
-        val newPlayer = jumps()
-        val accumulator = DebouncedSeekAccumulator(
-            backgroundScope, { 20.seconds }, { 10.minutes }, {},
-            onBurstAbandoned = { abandonments++ }, playheadJumps = oldPlayer,
-        )
-
-        accumulator.seekBy(10.seconds)
-        accumulator.attachPlayheadJumps(newPlayer)
-        runCurrent()
-
-        assertEquals(0, oldPlayer.subscriptionCount.value)
-        assertNull(accumulator.pendingPosition, "the pin described the retired player, whose echo will never arrive")
-        assertEquals(1, abandonments, "the burst was dropped, so its running total is stale too")
-
-        // A late event from the retired player doesn't reach the accumulator.
-        accumulator.seekBy(10.seconds)
-        oldPlayer.tryEmit(4.minutes)
-        runCurrent()
-        assertNotNull(accumulator.pendingPosition)
-        assertEquals(1, abandonments)
-
-        emit(newPlayer, 6.minutes)
-        assertNull(accumulator.pendingPosition, "the new player is what it listens to now")
-        assertEquals(2, abandonments)
-        accumulator.dispose()
-    }
 }

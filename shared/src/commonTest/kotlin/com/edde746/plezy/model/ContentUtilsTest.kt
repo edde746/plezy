@@ -85,16 +85,6 @@ class ContentUtilsTest {
     }
 
     @Test
-    fun libraryIconNormalizesTypeAndFallsBackToFolder() {
-        assertEquals(LibraryIconKind.MOVIE, LibraryIconKind.forLibraryType("MOVIE"))
-        assertEquals(LibraryIconKind.TV, LibraryIconKind.forLibraryType("show"))
-        assertEquals(LibraryIconKind.MUSIC_NOTE, LibraryIconKind.forLibraryType("artist"))
-        assertEquals(LibraryIconKind.PHOTO, LibraryIconKind.forLibraryType("photo"))
-        assertEquals(LibraryIconKind.SHARE, LibraryIconKind.forLibraryType("mixed"))
-        assertEquals(LibraryIconKind.FOLDER, LibraryIconKind.forLibraryType("unknown"))
-    }
-
-    @Test
     fun catalogStandInsAreRecognizedByTheirRawKey() {
         val plain = episode()
         assertFalse(plain.isCatalogItem)

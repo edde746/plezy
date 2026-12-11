@@ -26,23 +26,6 @@ class AccountPreferencesTest {
     }
 
     @Test
-    fun appliedByServer() {
-        val applied = AccountPreferenceKey.entries.filter { it.appliedByServer }.toSet()
-        assertEquals(
-            setOf(
-                AccountPreferenceKey.PREFERRED_AUDIO_LANGUAGE,
-                AccountPreferenceKey.AUTO_SELECT_AUDIO,
-                AccountPreferenceKey.PREFERRED_SUBTITLE_LANGUAGE,
-                AccountPreferenceKey.SUBTITLE_MODE,
-                AccountPreferenceKey.DISPLAY_MISSING_EPISODES,
-                AccountPreferenceKey.HIDE_PLAYED_IN_LATEST,
-                AccountPreferenceKey.DISPLAY_COLLECTIONS_VIEW,
-            ),
-            applied,
-        )
-    }
-
-    @Test
     fun plexIntValuesRoundTrip() {
         assertEquals(WatchedIndicatorScope.SHOWS, WatchedIndicatorScope.fromPlexValue(3))
         assertEquals(MediaReviewsVisibility.NOBODY, MediaReviewsVisibility.fromPlexValue(3))
@@ -62,7 +45,7 @@ class AccountPreferencesTest {
         }
         val cleared = AccountPreferencesPatch.of(AccountPreferenceKey.PREFERRED_AUDIO_LANGUAGE, null)
         assertTrue(AccountPreferenceKey.PREFERRED_AUDIO_LANGUAGE in cleared)
-        assertNull(cleared.languageAt(AccountPreferenceKey.PREFERRED_AUDIO_LANGUAGE))
+        assertNull(cleared[AccountPreferenceKey.PREFERRED_AUDIO_LANGUAGE])
     }
 
     @Test
@@ -71,7 +54,7 @@ class AccountPreferencesTest {
             mapOf(AccountPreferenceKey.AUTO_SELECT_AUDIO to true, AccountPreferenceKey.PREFERRED_AUDIO_LANGUAGE to "en"),
         ).merge(AccountPreferencesPatch.of(AccountPreferenceKey.AUTO_SELECT_AUDIO, false))
         assertEquals(false, merged.boolAt(AccountPreferenceKey.AUTO_SELECT_AUDIO))
-        assertEquals("en", merged.languageAt(AccountPreferenceKey.PREFERRED_AUDIO_LANGUAGE))
+        assertEquals("en", merged[AccountPreferenceKey.PREFERRED_AUDIO_LANGUAGE])
     }
 
     @Test

@@ -4,9 +4,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 
-/** Container aspect ratio below which a hero prefers square background art over a cropped 16:9 backdrop. */
-private const val SQUARE_HERO_ASPECT_RATIO = 1.39
-
 /** Which artwork an episode card shows. */
 enum class EpisodePosterMode { SERIES_POSTER, SEASON_POSTER, EPISODE_THUMBNAIL }
 
@@ -311,26 +308,6 @@ data class MediaItem(
             if (kind == MediaKind.EPISODE) return resolvedGrandparentBackdropPaths.ifEmpty { resolvedBackdropPaths }
             return resolvedBackdropPaths.ifEmpty { resolvedGrandparentBackdropPaths }
         }
-
-    /** The backdrops a hero rotates through: a near-square container holds still on the square art when there is one. */
-    fun heroRotationPaths(containerAspectRatio: Double): List<String> {
-        if (containerAspectRatio < SQUARE_HERO_ASPECT_RATIO && !backgroundSquarePath.isNullOrEmpty()) return listOf(backgroundSquarePath)
-        return heroBackdropPaths
-    }
-
-    /** Hero art in preference order for a container of [containerAspectRatio]; blanks and duplicates dropped. */
-    fun heroArtCandidates(containerAspectRatio: Double): List<String> {
-        val own = resolvedBackdropPaths
-        val inherited = resolvedGrandparentBackdropPaths
-        val nearSquare = containerAspectRatio < SQUARE_HERO_ASPECT_RATIO
-        val preferred: List<String?> = when {
-            kind == MediaKind.EPISODE && nearSquare -> listOf(backgroundSquarePath) + inherited + own
-            kind == MediaKind.EPISODE -> inherited + own + backgroundSquarePath
-            nearSquare -> listOf(backgroundSquarePath) + own + inherited
-            else -> own + inherited + backgroundSquarePath
-        }
-        return preferred.filterNotNull().filter { it.isNotEmpty() }.distinct()
-    }
 
     val isShow: Boolean get() = kind == MediaKind.SHOW
     val isMovie: Boolean get() = kind == MediaKind.MOVIE

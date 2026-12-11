@@ -126,13 +126,6 @@ class MediaFileInfoTest {
     }
 
     @Test
-    fun streamsOfKindFilters() {
-        val video = MediaStreamDetails(kind = MediaStreamKind.VIDEO, ordinal = 1)
-        val part = MediaFilePart(streams = listOf(video, stream()))
-        assertEquals(listOf(video), part.streamsOfKind(MediaStreamKind.VIDEO))
-    }
-
-    @Test
     fun dolbyVisionProfileFallsBackToTitle() {
         assertEquals("Dolby Vision Profile 8.1", MediaDolbyVisionInfo(title = "Dolby Vision Profile 8.1").profileFormatted)
         assertTrue(MediaDolbyVisionInfo().isEmpty)

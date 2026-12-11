@@ -49,9 +49,6 @@ enum class InputKey {
     MEDIA_PLAY_PAUSE, MEDIA_PLAY, MEDIA_PAUSE, MEDIA_STOP, MEDIA_NEXT, MEDIA_PREVIOUS, MEDIA_FAST_FORWARD, MEDIA_REWIND,
     ;
 
-    /** 0–9 for a digit key, otherwise null. */
-    val digitValue: Int? get() = (ordinal - DIGIT_0.ordinal).takeIf { it in 0..9 }
-
     companion object {
         /** The digit key for [value] (0–9). */
         fun digit(value: Int): InputKey {

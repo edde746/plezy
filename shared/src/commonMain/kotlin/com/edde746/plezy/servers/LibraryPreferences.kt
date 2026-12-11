@@ -19,12 +19,6 @@ interface LibraryPreferences {
     suspend fun hiddenLibraries(profileId: String? = null): Set<String>
 
     suspend fun setHiddenLibraries(keys: Set<String>, profileId: String? = null)
-
-    /**
-     * Drops [serverId]'s entries (see [withoutServer]) from the order and hidden lists of every profile scope and
-     * the legacy unscoped slots, so re-adding the server later doesn't revive old choices.
-     */
-    suspend fun removeServerEverywhere(serverId: ServerId)
 }
 
 /** These global keys without those of libraries on [serverId]. */
