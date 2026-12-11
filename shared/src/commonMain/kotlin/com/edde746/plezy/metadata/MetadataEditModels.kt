@@ -3,7 +3,6 @@ package com.edde746.plezy.metadata
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.strings.T
-import kotlinx.serialization.json.JsonObject
 
 /** How the editor edits a field, and what its value is: text (`String`), a date (`YYYY-MM-DD`), a tag list, a choice. */
 enum class MetadataFieldType { TEXT, MULTILINE_TEXT, DATE, STRING_LIST, CHOICE, ARTWORK }
@@ -54,14 +53,13 @@ data class ArtworkOption(
 /**
  * An item being edited: its values by field id (a `String`, a `List<String>` or null) beside the values the server
  * holds ([originalValues]), which a successful save replaces. [sourceItem] is the item the editor opened, [currentItem]
- * the server's latest copy. [raw] is the MediaBrowser item DTO a save posts back whole.
+ * the server's latest copy.
  */
 data class MetadataDraft(
     val sourceItem: MediaItem,
     val currentItem: MediaItem,
     val values: Map<String, Any?>,
     val originalValues: Map<String, Any?> = values,
-    val raw: JsonObject? = null,
 ) {
     fun text(id: String): String? = values[id] as? String
 
