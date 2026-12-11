@@ -42,6 +42,7 @@ struct RemoteImage<Placeholder: View>: View {
     var onResult: ((ArtworkOutcome) -> Void)?
 
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.artworkPointScale) private var artworkPointScale
     @Environment(\.formFactor) private var formFactor
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.visualEffects) private var visualEffects
@@ -87,6 +88,12 @@ struct RemoteImage<Placeholder: View>: View {
     /// The frame in points: `size`, else as measured.
     private var frame: CGSize { size ?? measured }
 
+    /// The frame after any interface scaling, in screen points. The display's own pixel ratio
+    /// and the server's TV resolution policy still apply to this size.
+    private var screenFrame: CGSize {
+        frame.applying(CGAffineTransform(scaleX: artworkPointScale, y: artworkPointScale))
+    }
+
     /// Without `size`, the frame measured as it is laid out (`measured`).
     @ViewBuilder
     private var measuring: some View {
@@ -108,13 +115,13 @@ struct RemoteImage<Placeholder: View>: View {
     private func address() -> URL? {
         guard let artwork, ArtworkResize.drawable(pixels) else { return nil }
         let display = ArtworkScreen.display(scale: displayScale, tv: formFactor == .tv, visualEffects: visualEffects)
-        let url = artwork.url(width: Double(frame.width), height: Double(frame.height), display: display)
+        let url = artwork.url(width: Double(screenFrame.width), height: Double(screenFrame.height), display: display)
         return url.hasPrefix("/") ? URL(fileURLWithPath: url) : URL(string: url)
     }
 
     /// The frame's size in pixels on this display.
     private var pixels: CGSize {
-        CGSize(width: (frame.width * displayScale).rounded(), height: (frame.height * displayScale).rounded())
+        CGSize(width: (screenFrame.width * displayScale).rounded(), height: (screenFrame.height * displayScale).rounded())
     }
 
     private func imageRequest(_ url: URL) -> ImageRequest {
@@ -243,6 +250,9 @@ enum ArtworkPrefetch {
 }
 
 extension EnvironmentValues {
+    /// Screen points per layout point in this artwork's view. Set inside a scaled tvOS surface.
+    @Entry var artworkPointScale: CGFloat = 1
+
     /// The user's visual effects choice (`Appearance.visualEffects`), the tier artwork is fetched in (`RemoteImage`).
     @Entry var visualEffects: VisualEffects = .auto
     /// The reduced visual effects tier: `ArtworkScreen.display`'s for `visualEffects` (the shell sets both). Focus loses

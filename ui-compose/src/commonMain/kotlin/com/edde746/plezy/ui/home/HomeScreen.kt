@@ -113,6 +113,7 @@ import com.edde746.plezy.ui.focus.rememberFocusMemory
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.image.BACKDROP_BLUR
 import com.edde746.plezy.ui.image.BACKDROP_SCALE
+import com.edde746.plezy.ui.image.artworkDensity
 import com.edde746.plezy.ui.image.LocalArtworkDisplay
 import com.edde746.plezy.ui.image.SizedArtwork
 import com.edde746.plezy.ui.image.blurred
@@ -129,7 +130,6 @@ import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.probe.perfMark
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
-import com.edde746.plezy.ui.theme.TvSafeVertical
 import com.edde746.plezy.ui.watch.WatchTogetherShortcut
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -234,7 +234,7 @@ internal fun HomeContent(
         val navigation = rememberShelfNavigation(list)
         val platformScroll = LocalBringIntoViewSpec.current
         // On TV a shelf counts as in view only above the overscan-safe band along the bottom edge.
-        val safeBottom = with(LocalDensity.current) { (if (dimens.focusGrows) TvSafeVertical else 0.dp).toPx() }
+        val safeBottom = with(LocalDensity.current) { dimens.tvSafeVertical.toPx() }
         val stayInView = remember(platformScroll, safeBottom) { StayInViewSpec(platformScroll, after = safeBottom) }
         val failed = state.failedServers != null
         val keys = remember(continueWatching, loading, failed, hubs) {
@@ -275,7 +275,7 @@ internal fun HomeContent(
                 LazyColumn(
                     state = list,
                     modifier = Modifier.fillMaxSize().then(navigation.modifier).layoutProbe("home.list", reportsFocus = false),
-                    contentPadding = PaddingValues(top = (if (dimens.focusGrows) 24.dp else 12.dp) + statusBarOverlap, bottom = maxOf(dimens.sectionSpacing, if (dimens.focusGrows) TvSafeVertical else 0.dp)),
+                    contentPadding = PaddingValues(top = (if (dimens.focusGrows) dimens.tvVerticalInset(24.dp) else 12.dp) + statusBarOverlap, bottom = maxOf(dimens.sectionSpacing, dimens.tvSafeVertical)),
                     verticalArrangement = Arrangement.spacedBy(dimens.shelfSpacing),
                 ) {
                     when {
@@ -429,7 +429,7 @@ internal fun Backdrop(card: () -> MediaCardUi?) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val context = LocalPlatformContext.current
     val display = LocalArtworkDisplay.current
-    val density = LocalDensity.current.density
+    val density = artworkDensity
     var area by remember { mutableStateOf(IntSize.Zero) }
     Box(
         Modifier
@@ -443,7 +443,7 @@ internal fun Backdrop(card: () -> MediaCardUi?) {
     ) {
         if (area != IntSize.Zero) {
             CyclingBackdrop(shown?.id, art, Modifier.fillMaxSize(), fill = Color.Transparent) { artwork, layer, onResult ->
-                val request = remember(artwork, area, background, rtl) {
+                val request = remember(artwork, area, background, rtl, display, density) {
                     ImageRequest.Builder(context)
                         .data(SizedArtwork(artwork, display, density))
                         .size(area.width / BACKDROP_SCALE, area.height / BACKDROP_SCALE)

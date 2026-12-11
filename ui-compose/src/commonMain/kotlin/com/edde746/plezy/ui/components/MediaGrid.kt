@@ -50,6 +50,7 @@ import com.edde746.plezy.presentation.layout.GridLayout
 import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.icons.PlezyIcons
+import com.edde746.plezy.ui.image.artworkDensity
 import com.edde746.plezy.ui.image.LocalArtworkDisplay
 import com.edde746.plezy.ui.image.prefetchImage
 import com.edde746.plezy.ui.probe.layoutProbe
@@ -253,9 +254,9 @@ private fun LazyGridItemInfo.cell(): Int? = (key as? String)?.let { key ->
 private fun PrefetchPosters(grid: LazyGridState, card: (Int) -> MediaCardUi?, shape: CardShape) {
     val context = LocalPlatformContext.current
     val display = LocalArtworkDisplay.current
-    val density = LocalDensity.current.density
+    val density = artworkDensity
     val cards by rememberUpdatedState(card)
-    LaunchedEffect(grid, shape) {
+    LaunchedEffect(grid, shape, display, density, LocalDensity.current.density) {
         // The rows ahead's posters asked for, by key, done or not.
         val asked = HashMap<String, Disposable>()
         try {

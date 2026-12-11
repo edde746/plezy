@@ -21,7 +21,7 @@ extension View {
         if size.coversScreen {
             statePresentation(isPresented) { base, shown in
                 base.fullScreenCover(isPresented: shown, onDismiss: onDismiss) {
-                    content().background(Palette.background)
+                    content().tvInterfaceScaled().background(Palette.background)
                 }
             }
         } else {

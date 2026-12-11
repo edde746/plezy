@@ -1,5 +1,6 @@
 package com.edde746.plezy.presentation.settings
 
+import com.edde746.plezy.app.DevicePlatform
 import com.edde746.plezy.data.settings.DeviceSettingsRepository
 import com.edde746.plezy.model.EpisodePosterMode
 import com.edde746.plezy.presentation.theme.AppTheme
@@ -36,7 +37,7 @@ internal class AppearancePage(
                 AppSettings.themeMode, AppSettings.customThemePalette, AppSettings.visualEffects, AppSettings.viewMode,
                 AppSettings.libraryDensity, AppSettings.gridSpacing, AppSettings.episodePosterMode, AppSettings.showEpisodeNumberOnCards,
                 AppSettings.showSeasonPostersOnTabs, AppSettings.hideSpoilers, AppSettings.showWatchedIndicators, AppSettings.tvFullCardLayout,
-                AppSettings.focusGlow, AppSettings.continueWatchingAction,
+                AppSettings.focusGlow, AppSettings.continueWatchingAction, AppSettings.tvUiScalePercent,
                 AppSettings.episodeAction, AppSettings.useGlobalHubs, AppSettings.showServerNameOnHubs, AppSettings.showExploreTab,
                 AppSettings.alwaysKeepSidebarOpen, AppSettings.groupLibrariesByServer, AppSettings.showNavBarLabels,
                 AppSettings.showUnwatchedCount, AppSettings.liveTvDefaultFavorites,
@@ -54,6 +55,16 @@ internal class AppearancePage(
         val theme = AppTheme.resolve(value(AppSettings.themeMode), custom, unlocked, tv).mode
         val display = listOfNotNull(
             rows.page(THEME, T.settings.theme, null, SettingIcon.PALETTE, SettingsPageId.THEME, valueLabel = themeLabel(theme)),
+            if (DevicePlatform.supportsTvInterfaceScale(facts.os)) {
+                val range = AppSettings.TV_UI_SCALE_PERCENT_RANGE
+                val percent = value(AppSettings.tvUiScalePercent)
+                rows.slider(
+                    AppSettings.tvUiScalePercent.key, T.settings.interfaceScale, percent.toDouble(),
+                    range.first.toDouble(), range.last.toDouble(), steps = (range.last - range.first) / AppSettings.TV_UI_SCALE_PERCENT_STEP,
+                    valueLabel = "$percent%", startLabel = "${range.first}%", endLabel = "${range.last}%",
+                    icon = SettingIcon.SPACING,
+                ) { write(AppSettings.tvUiScalePercent, kotlin.math.round(it).toInt()) }
+            } else null,
             if (facts.appIconsSupported) rows.slot(APP_ICON, SettingSlot.APP_ICON) else null,
             if (facts.android) {
                 rows.choice(

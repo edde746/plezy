@@ -179,6 +179,7 @@ struct CastTabPage: View {
     var body: some View {
         NavigationStack {
             CastControlsForm(cast: cast)
+                .tvInterfaceScaled()
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("cast.tab")

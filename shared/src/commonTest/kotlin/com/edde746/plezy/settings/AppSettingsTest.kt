@@ -34,6 +34,23 @@ class AppSettingsTest {
     }
 
     @Test
+    fun androidTvScaleUsesFivePercentStopsOnWriteAndOnRead() = runTest {
+        val scale = AppSettings.tvUiScalePercent
+        assertEquals(100, settings.value(scale))
+        for (percent in 50..150 step 5) {
+            settings.set(scale, percent)
+            assertEquals(percent.toString(), data.storedJson(scale.key))
+            assertEquals(percent, settings.value(scale))
+        }
+        settings.set(scale, 113)
+        assertEquals("115", data.storedJson(scale.key))
+        for ((stored, expected) in listOf("-100" to 50, "112" to 110, "250" to 150, "null" to 100)) {
+            data.store(scale.key, stored)
+            assertEquals(expected, settings.value(scale))
+        }
+    }
+
+    @Test
     fun cellularQualityFollowsTheDefaultUntilSetAndPersistsByName() = runTest {
         assertNull(settings.value(AppSettings.cellularQualityPreset))
         settings.set(AppSettings.cellularQualityPreset, TranscodeQualityPreset.P720_2MBPS)

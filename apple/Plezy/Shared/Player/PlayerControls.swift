@@ -96,6 +96,8 @@ struct PlayerOverlay: View {
     /// The copies of the window's buttons in full screen, which set the title row's height there (`DesktopTitleBar`).
     @Environment(\.playerWindowButtons) private var windowButtons
     #elseif os(tvOS)
+    @Environment(\.tvInterfaceScale) private var layoutScale
+    @State private var titleTop: CGFloat?
     /// The top of the transport bar's buttons (global), which a menu opens above.
     @State private var buttonsTop: CGFloat?
     /// The menu buttons' frames (global), by the tab each opens (`PlayerMenuButtonFrames`).
@@ -121,26 +123,56 @@ struct PlayerOverlay: View {
     @Environment(\.dynamicTypeSize) private var textSize
     #endif
 
+    #if !os(tvOS)
+    private let layoutScale: CGFloat = 1
+    #endif
+
     var body: some View {
+        #if os(tvOS)
+        GeometryReader { proxy in
+            hud(bottomPadding: (44 - proxy.safeAreaInsets.bottom) / layoutScale)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .tvInterfaceScaled()
+        }
+        .background {
+            ZStack {
+                if state.centre is PlayerCentreError { Color.black.ignoresSafeArea() }
+                if state.controlsVisible, PlayerPanelTab(state)?.isPanelTab != true {
+                    PlayerScrim(titleTop: titleTop)
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: state.controlsVisible)
+            .animation(.easeOut(duration: 0.25), value: PlayerPanelTab(state))
+        }
+        #else
+        hud(bottomPadding: 0)
+        #endif
+    }
+
+    private func hud(bottomPadding: CGFloat) -> some View {
         let store = playback.store
         let reportControlsTop: (CGFloat) -> Void = { top in
             controlsTop = top
             onControlsTop(top)
         }
-        ZStack {
+        return ZStack {
+            #if !os(tvOS)
             // The error is full screen: the player black behind it from edge to edge, under the controls left with it
             // (`PlayerErrorPanel`).
             if state.centre is PlayerCentreError {
                 Color.black.ignoresSafeArea()
             }
+            #endif
             #if os(tvOS)
             let tab = PlayerPanelTab(state)
             // The panel across the bottom takes the transport bar's place, as AVKit's info panel does.
             if !(tab?.isPanelTab ?? false) {
-                TVControls(playback: playback, state: state, focus: focus, onControlsTop: reportControlsTop) { buttonsTop = $0 }
+                TVControls(playback: playback, state: state, focus: focus, bottomPadding: bottomPadding,
+                           onTitleTop: { titleTop = $0 }, onControlsTop: reportControlsTop) { buttonsTop = $0 }
             }
             if let tab {
-                PlayerTVPanel(tab: tab, state: state, store: store, focus: focus)
+                PlayerTVPanel(tab: tab, state: state, store: store, focus: focus,
+                              panelWidth: PlayerMetrics.panelWidth / layoutScale)
                     .playbackInfoObstacle()
                     .padding(.trailing, menuTrailing(tab))
                     .padding(.bottom, tab.isPanelTab ? 0 : menuBottom)
@@ -204,7 +236,7 @@ struct PlayerOverlay: View {
                 PlayerTransportFlash(flash: flash).allowsHitTesting(false)
             }
             if let badge = state.skipBadge {
-                PlayerSkipBadge(badge: badge, width: bounds.width).allowsHitTesting(false)
+                PlayerSkipBadge(badge: badge, width: bounds.width / layoutScale).allowsHitTesting(false)
             }
             #if os(tvOS)
             if let restingEdge, state.skipBadge == nil, state.canSeek, focus.wrappedValue == .video || focus.wrappedValue == .scrub {
@@ -330,7 +362,7 @@ struct PlayerOverlay: View {
     /// A menu's distance from the overlay's bottom: AVKit's, 24 pt above the buttons.
     private var menuBottom: CGFloat {
         guard let buttonsTop, bounds.maxY > buttonsTop else { return PlayerMetrics.overlayGap }
-        return bounds.maxY - buttonsTop + PlayerMetrics.overlayGap
+        return (bounds.maxY - buttonsTop) / layoutScale + PlayerMetrics.overlayGap
     }
 
     /// A menu's trailing edge on its button's, as AVKit's: its button's distance in from the row's trailing end (the
@@ -338,8 +370,8 @@ struct PlayerOverlay: View {
     private func menuTrailing(_ tab: PlayerPanelTab) -> CGFloat {
         guard let button = menuButtons[tab] else { return 0 }
         let frames = menuButtons.values
-        if layoutDirection == .rightToLeft { return button.minX - (frames.map(\.minX).min() ?? button.minX) }
-        return (frames.map(\.maxX).max() ?? button.maxX) - button.maxX
+        if layoutDirection == .rightToLeft { return (button.minX - (frames.map(\.minX).min() ?? button.minX)) / layoutScale }
+        return ((frames.map(\.maxX).max() ?? button.maxX) - button.maxX) / layoutScale
     }
     #endif
 
@@ -476,7 +508,7 @@ struct PlayerOverlay: View {
     /// (the controls' own distance from the safe area's bottom).
     private var cornerBottom: CGFloat {
         guard playbackControlsUp, let top = controlsTop, bounds.maxY > top else { return PlayerMetrics.cornerInset }
-        return bounds.maxY - top + PlayerMetrics.overlayGap
+        return (bounds.maxY - top) / layoutScale + PlayerMetrics.overlayGap
     }
 
     /// The corner's distance from the overlay's trailing side: on the Mac with the controls up, the control bar's,

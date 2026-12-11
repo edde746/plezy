@@ -22,6 +22,7 @@ struct TrailingPanel<Content: View>: View {
                 .padding(.leading, TrailingPanelInsets.leading)
                 .frame(width: 740)
                 .frame(maxHeight: .infinity, alignment: .top)
+                .tvInterfaceScaled()
                 .background(Palette.surfaceContainerLow)
         }
         .background(Palette.scrim.opacity(0.6))

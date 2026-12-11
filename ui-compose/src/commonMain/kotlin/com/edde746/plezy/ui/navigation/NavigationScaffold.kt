@@ -132,7 +132,6 @@ import com.edde746.plezy.ui.image.effectMillis
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
-import com.edde746.plezy.ui.theme.TvSafeVertical
 
 /** The width of the rail on tablets, phones held sideways and desktop. */
 private val RailWidth = 80.dp
@@ -838,7 +837,7 @@ private fun TvSideNavigation(
                 }
                 .fillMaxHeight()
                 .drawBehind { drawRect(background, alpha = opacity.value) }
-                .padding(horizontal = 12.dp, vertical = TvSafeVertical)
+                .padding(horizontal = 12.dp, vertical = LocalPlezyDimens.current.tvSafeVertical)
                 .onFocusChanged {
                     open = it.hasFocus
                     nav.focused = it.hasFocus
@@ -848,7 +847,7 @@ private fun TvSideNavigation(
         ) {
             Spacer(Modifier.height(if (footer != null) FooterHeight else 0.dp))
             Column(
-                Modifier.weight(1f).fillMaxWidth(),
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
             ) {
                 val entered = selected ?: destinations.first()

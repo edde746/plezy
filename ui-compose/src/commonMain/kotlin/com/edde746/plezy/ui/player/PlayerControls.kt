@@ -181,10 +181,11 @@ internal class PlayerMetrics(
 @Composable
 internal fun rememberPlayerMetrics(): PlayerMetrics {
     val layout = LocalWindowLayout.current
-    val edge = LocalPlezyDimens.current.screenPadding
-    return remember(layout.formFactor, edge) {
+    val dimens = LocalPlezyDimens.current
+    val edge = dimens.screenPadding
+    return remember(layout.formFactor, dimens) {
         if (layout.formFactor == FormFactor.TV) {
-            PlayerMetrics(tv = true, edge = edge, vertical = 28.dp, button = 48.dp, icon = 28.dp, playButton = 56.dp, playIcon = 36.dp, gap = 8.dp, timeline = 40.dp)
+            PlayerMetrics(tv = true, edge = edge, vertical = dimens.tvVerticalInset(28.dp), button = 48.dp, icon = 28.dp, playButton = 56.dp, playIcon = 36.dp, gap = 8.dp, timeline = 40.dp)
         } else {
             PlayerMetrics(tv = false, edge = edge, vertical = 12.dp, button = 40.dp, icon = 24.dp, playButton = 48.dp, playIcon = 32.dp, gap = 2.dp, timeline = 32.dp)
         }

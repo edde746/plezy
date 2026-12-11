@@ -37,6 +37,9 @@ struct SessionShell: View {
 
     var body: some View {
         AppShell(app: app)
+            #if os(tvOS)
+            .environment(\.tvInterfaceScale, CGFloat(app.appearance.state.uiScale))
+            #endif
             .id(ShellIdentity(app: ObjectIdentifier(app), profileSession: app.profileSession.state.intValue))
     }
 }

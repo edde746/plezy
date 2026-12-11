@@ -1,17 +1,29 @@
 package com.edde746.plezy.ui.image
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.image.Artwork
+import com.edde746.plezy.image.ArtworkCache
+import com.edde746.plezy.image.ArtworkDisplay
+import com.edde746.plezy.image.ImageKind
 import com.edde746.plezy.image.ImageMemoryBudget
 import com.edde746.plezy.ui.colourAt
 import io.ktor.client.HttpClient
@@ -30,6 +42,7 @@ import coil3.ImageLoader
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
+import java.lang.reflect.Proxy
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -68,6 +81,43 @@ class RemoteImageTest {
     /** The app's loader over [server], caching in the test's folder. */
     private fun loader(server: HttpClient = http) =
         artworkImageLoader(PlatformContext.INSTANCE, server, reduced = false, ImageMemoryBudget(800, 100L shl 20), (root / "artwork").toFile()).also { loaders += it }
+
+    @Test
+    fun `a bounded TV poster uses one physical transcode bucket at every interface scale`() = runComposeUiTest {
+        val app = loader()
+        SingletonImageLoader.setUnsafe(app)
+        val server = Proxy.newProxyInstance(MediaBackend::class.java.classLoader, arrayOf(MediaBackend::class.java)) { _, method, args ->
+            when (method.name) {
+                "thumbnailUrl" -> "https://srv/poster?width=${args[1]}&height=${args[2]}"
+                "hashCode" -> 1
+                else -> if (method.name.startsWith("getServerId")) "server" else error("unexpected backend call: ${method.name}")
+            }
+        } as MediaBackend
+        val poster = Artwork.of(server, "/poster", ImageKind.POSTER)!!
+        var scale by mutableStateOf(1f)
+        var loaded = 0
+        var measured = IntSize.Zero
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                Box(Modifier.requiredSize(120.dp, 180.dp)) {
+                    CompositionLocalProvider(
+                        LocalDensity provides Density(2f * scale),
+                        LocalArtworkDensity provides 2f,
+                        LocalArtworkDisplay provides ArtworkDisplay(pixelRatio = 2.0, reduced = true),
+                    ) {
+                        RemoteImage(poster, null, Modifier.fillMaxSize().onSizeChanged { measured = it }, onResult = { _, ok -> if (ok) loaded++ })
+                    }
+                }
+            }
+        }
+        for ((index, factor) in listOf(1f, 0.5f, 1.5f).withIndex()) {
+            scale = factor
+            waitUntil { loaded > index }
+            assertEquals(IntSize(240, 360), measured)
+            assertEquals(setOf(ArtworkCache.key("https://srv/poster?width=240&height=360")), app.memoryCache!!.keys.map { it.key }.toSet(), "scale $factor")
+            assertEquals(1, served.get(), "scale $factor missed the cached poster")
+        }
+    }
 
     /** A server that lost a poster for a moment (a proxy's 404) and has it again: the poster loads when next asked for. */
     @Test

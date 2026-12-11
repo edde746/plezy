@@ -2,6 +2,7 @@ package com.edde746.plezy.ui.image
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -137,7 +138,7 @@ fun RemoteImage(
             // The loader crossfades by default (for its other images); this one shows at once.
             val context = LocalPlatformContext.current
             val display = LocalArtworkDisplay.current
-            val density = LocalDensity.current.density
+            val density = artworkDensity
             val sized = remember(shown, display, density) { SizedArtwork(shown, display, density) }
             val ink = logo?.let { logoInk(LocalPlezyColors.current.palette) }
             val request = remember(sized, context, blur, ink, logo) {
@@ -153,30 +154,33 @@ fun RemoteImage(
                     .placeholderMemoryCacheKey(LoadedImageKeys[sized, transformations])
                     .build()
             }
-            AsyncImage(
-                model = request,
-                contentDescription = contentDescription,
-                modifier = Modifier.matchParentSize(),
-                alignment = alignment,
-                contentScale = contentScale,
-                onState = {
-                    loaded = it is AsyncImagePainter.State.Success || it is AsyncImagePainter.State.Loading && it.painter != null
-                    opaque = it is AsyncImagePainter.State.Success && it.result.image.opaque
-                    if (it is AsyncImagePainter.State.Success) {
-                        onResult?.invoke(shown, true)
-                        if (onAspect != null) {
-                            val image = it.result.image
-                            if (image.width > 0 && image.height > 0) onAspect(image.width.toFloat() / image.height)
+            // A layout density change can resize the slot even when its artwork density stays the same.
+            key(LocalDensity.current.density) {
+                AsyncImage(
+                    model = request,
+                    contentDescription = contentDescription,
+                    modifier = Modifier.matchParentSize(),
+                    alignment = alignment,
+                    contentScale = contentScale,
+                    onState = {
+                        loaded = it is AsyncImagePainter.State.Success || it is AsyncImagePainter.State.Loading && it.painter != null
+                        opaque = it is AsyncImagePainter.State.Success && it.result.image.opaque
+                        if (it is AsyncImagePainter.State.Success) {
+                            onResult?.invoke(shown, true)
+                            if (onAspect != null) {
+                                val image = it.result.image
+                                if (image.width > 0 && image.height > 0) onAspect(image.width.toFloat() / image.height)
+                            }
                         }
-                    }
-                    if (it is AsyncImagePainter.State.Error) {
-                        onResult?.invoke(shown, false)
-                        // The artwork failed and a fallback is left to try; otherwise (the fallback itself, with or
-                        // without artwork before it) nothing is left.
-                        if (shown == artwork && fallbackArtwork != null && fallbackArtwork != artwork) failed = true else gone = true
-                    }
-                },
-            )
+                        if (it is AsyncImagePainter.State.Error) {
+                            onResult?.invoke(shown, false)
+                            // The artwork failed and a fallback is left to try; otherwise (the fallback itself, with or
+                            // without artwork before it) nothing is left.
+                            if (shown == artwork && fallbackArtwork != null && fallbackArtwork != artwork) failed = true else gone = true
+                        }
+                    },
+                )
+            }
         }
     }
 }

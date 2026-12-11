@@ -144,7 +144,9 @@ struct AppShell: View {
             .modifier(PadShellTop())
             #elseif os(tvOS)
             .safeAreaInset(edge: .top, spacing: 0) {
-                if TopLevelDestination.companion.selectedIn(backStack: screens) != nil { ShellNoticeLine(app: app) }
+                if TopLevelDestination.companion.selectedIn(backStack: screens) != nil {
+                    ShellNoticeLine(app: app).tvInterfaceScaled()
+                }
             }
             // The remote's Play/Pause that no screen takes (the player and the guide take their own) pauses the music or
             // plays it again, on Now Playing too; without music it does nothing.
@@ -164,6 +166,9 @@ struct AppShell: View {
                     .environment(\.musicChrome, music)
                     .environment(\.cast, app.cast)
                     .castNotice(app.cast, shown: true)
+                    #if os(tvOS)
+                    .tvInterfaceScaled()
+                    #endif
                     .formFactorEnvironment(tv: appearance.tv)
                     .environment(\.visualEffects, appearance.visualEffects)
                     .environment(\.reducedEffects, reduced)
@@ -207,7 +212,11 @@ struct AppShell: View {
             .modifier(ShellMessages(app: app, music: music, toasts: toasts, covered: covered))
             // Casting: the receiver's pairing question over everything, the sender's control sheet (from the cast bar)
             // and its notices, while no cover is up over the shell (the player's and Now Playing's show their own).
+            #if os(tvOS)
+            .castReceiverPrompt(app.cast, interfaceScale: CGFloat(appearance.uiScale))
+            #else
             .castReceiverPrompt(app.cast)
+            #endif
             .castControls(app.cast, presenting: !covered && !playerShown)
             .castNotice(app.cast, shown: !covered && !playerShown, in: toasts)
             .environment(\.cast, app.cast)
@@ -284,7 +293,12 @@ struct AppShell: View {
     @ViewBuilder
     private func pickerOverPlayer(_ route: (any Route)?) -> some View {
         if let route {
-            NavigationStack { RouteView(app: app, route: route) }
+            NavigationStack {
+                RouteView(app: app, route: route)
+                    #if os(tvOS)
+                    .tvInterfaceScaled()
+                    #endif
+            }
                 .background(Palette.background.ignoresSafeArea())
                 .pinPrompt(pinInPlayerCover(route) ? app.pin.state : nil, prompter: app.session.onboarding.pin)
         }
@@ -552,6 +566,7 @@ struct AppShell: View {
             if music.state.state.railItem {
                 Tab(value: ShellTab.nowPlaying) {
                     NowPlayingTabPage(music: music)
+                        .tvInterfaceScaled()
                 } label: {
                     Label(T.shared.music.nowPlaying, systemImage: "waveform")
                 }

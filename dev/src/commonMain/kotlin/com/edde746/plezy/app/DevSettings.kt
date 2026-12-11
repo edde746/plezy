@@ -401,7 +401,7 @@ private val APPEARANCE_KEYS: List<String> = listOf(
     AppSettings.showExploreTab, AppSettings.startupSection, AppSettings.gridSpacing, AppSettings.libraryDensity, AppSettings.viewMode,
     AppSettings.episodePosterMode, AppSettings.tvFullCardLayout, AppSettings.focusGlow,
     AppSettings.showHeroSection, AppSettings.showSeasonPostersOnTabs, AppSettings.showWatchedIndicators, AppSettings.hideSpoilers,
-    AppSettings.continueWatchingAction, AppSettings.episodeAction, AppSettings.visualEffects,
+    AppSettings.continueWatchingAction, AppSettings.episodeAction, AppSettings.visualEffects, AppSettings.tvUiScalePercent,
 ).map { it.key }
 
 /**
@@ -424,6 +424,9 @@ private fun appearanceSetting(key: String, value: String, spec: String): DevSett
         AppSettings.showExploreTab.key -> flag(AppSettings.showExploreTab)
         AppSettings.startupSection.key -> DevSetting.Value(AppSettings.startupSection, named(StartupSection.entries), value)
         AppSettings.gridSpacing.key -> DevSetting.Value(AppSettings.gridSpacing, named(GridSpacing.entries), value)
+        AppSettings.tvUiScalePercent.key -> DevSetting.Value(
+            AppSettings.tvUiScalePercent, value.toIntOrNull() ?: throw IllegalArgumentException("$key takes an integer, got '$spec'"), value,
+        )
         AppSettings.libraryDensity.key -> DevSetting.Value(
             AppSettings.libraryDensity,
             value.toIntOrNull()?.takeIf { it in 1..5 } ?: throw IllegalArgumentException("$key takes 1 to 5, got '$spec'"),

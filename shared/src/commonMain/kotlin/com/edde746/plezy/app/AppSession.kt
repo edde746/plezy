@@ -302,8 +302,8 @@ class AppSession(
 
     /** The theme, the effective form factor (Force TV mode), the card settings and whether this is a car's display. */
     val appearance: StateFlow<Appearance> = combine(storedAppearance, supporter.unlocked) { stored, unlocked ->
-        Appearance.of(stored, platform.formFactor, unlocked, platform.automotive)
-    }.stateIn(scope, SharingStarted.Eagerly, Appearance.of(storedAppearance.value, platform.formFactor, supporter.unlocked.value, platform.automotive))
+        Appearance.of(stored, platform, unlocked)
+    }.stateIn(scope, SharingStarted.Eagerly, Appearance.of(storedAppearance.value, platform, supporter.unlocked.value))
 
     init {
         scope.launch {

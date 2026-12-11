@@ -66,6 +66,42 @@ class AppearancePageTest {
     }
 
     @Test
+    fun tvDevicesOfferTheInterfaceScaleAndWriteTheSelectedStop() = runTest {
+        for (platform in listOf(
+            SettingsPlatform(os = "Android", isTv = true, formFactor = FormFactor.TV),
+            SettingsPlatform(os = "tvOS", isTv = true, formFactor = FormFactor.TV, appleTv = true),
+        )) {
+            val fixture = settingsFixture(platform)
+            val scale = AppSettings.tvUiScalePercent
+            val page = fixture.page(SettingsPageId.APPEARANCE)
+            val slider = page.rowOf<SettingSliderRow>(scale.key)
+            assertEquals("100%", slider.valueLabel)
+            assertEquals(50.0, slider.min)
+            assertEquals(150.0, slider.max)
+            assertEquals(20, slider.steps)
+            page.store.setSlider(scale.key, 75.0)
+            runCurrent()
+            assertEquals(75, fixture.data.deviceSettings.value(scale))
+            assertEquals("75%", page.rowOf<SettingSliderRow>(scale.key).valueLabel)
+        }
+    }
+
+    @Test
+    fun theScaleRowStaysHiddenOnOtherDevicesEvenInTvMode() = runTest {
+        for (platform in listOf(
+            SettingsPlatform(os = "Android", formFactor = FormFactor.HANDHELD),
+            SettingsPlatform(os = "iOS", formFactor = FormFactor.HANDHELD),
+            SettingsPlatform(os = "Linux"),
+        )) {
+            val fixture = settingsFixture(platform)
+            fixture.data.deviceSettings.set(AppSettings.forceTvMode, true)
+            val page = fixture.page(SettingsPageId.APPEARANCE)
+            assertTrue(page.has(Appearance.TV_FULL_CARDS))
+            assertFalse(page.has(AppSettings.tvUiScalePercent.key))
+        }
+    }
+
+    @Test
     fun navigationRowsShowOnlyWhereTheUiHonoursThem() = runTest {
         fun TestScope.rows(platform: SettingsPlatform): Set<String> {
             val page = settingsFixture(platform).page(SettingsPageId.APPEARANCE)
