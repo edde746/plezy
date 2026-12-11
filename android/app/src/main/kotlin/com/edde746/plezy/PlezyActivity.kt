@@ -63,6 +63,9 @@ import kotlinx.coroutines.launch
  * the process ([ProcessNetwork], [PlezyApplication]), not from here.
  */
 class PlezyActivity : ComponentActivity() {
+    internal var menuModeId = 0
+        private set
+
     private val plezy: PlezyApplication get() = application as PlezyApplication
     private var launch: TestLaunch? = null
     private var product: ProductApp? = null
@@ -97,6 +100,23 @@ class PlezyActivity : ComponentActivity() {
         }
         val plezy = plezy
         plezy.platform.activity = this
+        if (plezy.platform.isTelevision) {
+            @Suppress("DEPRECATION")
+            val display = windowManager.defaultDisplay
+            val current = display.mode
+            // Keep the menu at the display's resolution. Avoid a rate switch on a TV already at 60 Hz or above.
+            menuModeId = if (current.refreshRate >= 59f) current.modeId else display.supportedModes
+                .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight && it.refreshRate >= 50f }
+                .minByOrNull { kotlin.math.abs(it.refreshRate - 60f) }?.modeId ?: 0
+            val modes = display.supportedModes
+            val savedMenu = savedInstanceState?.getInt("plezy.menuMode")
+            if (savedMenu != null && modes.any { it.modeId == savedMenu }) menuModeId = savedMenu
+            // A live playback survives activity recreation. A new process opens Home with its menu rate.
+            val lastMode = if (plezy.drewFirstFrame) savedInstanceState?.getInt("plezy.windowMode", menuModeId) ?: menuModeId else menuModeId
+            if (lastMode != 0 && display.supportedModes.any { it.modeId == lastMode }) {
+                window.attributes = window.attributes.apply { preferredDisplayModeId = lastMode }
+            }
+        }
         // Before the activity starts: an external player's or the document picker's result reaches the launcher this
         // activity registers, also one started from an activity this one replaces.
         plezy.platform.externalPlayers.attach(this)
@@ -298,6 +318,12 @@ class PlezyActivity : ComponentActivity() {
                 "heightDp" to newConfig.screenHeightDp,
             ),
         )
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("plezy.menuMode", menuModeId)
+        outState.putInt("plezy.windowMode", window.attributes.preferredDisplayModeId)
     }
 
     override fun onDestroy() {

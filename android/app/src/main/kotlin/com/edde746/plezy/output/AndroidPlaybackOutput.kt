@@ -41,7 +41,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
  *   ([switchesBeforeOpen]), and for any other file while mpv holds its decoder ([holdDecoder]), since a decoder made
  *   before the switch can stay bound to the old mode.
  *
- * [restore] (the playback ended) lets go of a hold and hands the window's mode back to the system: at once, or
+ * [restore] (the playback ended) lets go of a hold and restores the menu's display mode: at once, or
  * [HDR_EXIT_MS] later when the playback showed HDR, so the display leaves HDR (with the video Surface) before it
  * renegotiates the mode, two quick steps where together they can take a sink chain many seconds. A mode switch of a
  * later playback cancels that pending restore. Main thread.
@@ -50,6 +50,7 @@ internal class AndroidPlaybackOutput(
     context: Context,
     private val engine: MpvPlayerEngine,
     private val window: () -> Window?,
+    private val menuMode: () -> Int,
     private val switching: (Boolean) -> Unit,
 ) : PlaybackOutputHost {
     private val context = context.applicationContext
@@ -128,11 +129,11 @@ internal class AndroidPlaybackOutput(
             applyPassthrough()
         }
         val target = plan.mode
+        cancelPendingRestore()
         if (target == null) {
-            requestMode(0)
+            requestMode(menuMode())
             return
         }
-        cancelPendingRestore()
         val start = shown.value
         if (target.id == start?.id) {
             Log.i(TAG, "The display already shows mode ${target.id}: pinned")
@@ -173,7 +174,7 @@ internal class AndroidPlaybackOutput(
         handler.removeCallbacks(suppressionOver)
         suppression.clear()
         release()
-        restoreMode(window(), afterHdr = hdrShown)
+        restoreMode(window(), menuMode(), afterHdr = hdrShown)
         if (routeWatched) {
             audio.unregisterAudioDeviceCallback(route)
             routeWatched = false
@@ -235,16 +236,16 @@ internal class AndroidPlaybackOutput(
             pendingRestore = null
         }
 
-        /** Hands [window]'s mode back to the system, [HDR_EXIT_MS] later [afterHdr]; nothing when no mode was asked for. */
-        fun restoreMode(window: Window?, afterHdr: Boolean) {
+        /** Restore the browsing window's mode, allowing HDR to leave before changing the HDMI refresh rate. */
+        fun restoreMode(window: Window?, menuMode: Int, afterHdr: Boolean) {
             cancelPendingRestore()
-            if (window == null || window.attributes.preferredDisplayModeId == 0) return
+            if (window == null || window.attributes.preferredDisplayModeId == menuMode) return
             val restore = Runnable {
                 pendingRestore = null
                 val attributes = window.attributes
-                attributes.preferredDisplayModeId = 0
+                attributes.preferredDisplayModeId = menuMode
                 window.attributes = attributes
-                Log.i(TAG, "Preferred display mode: the system's")
+                Log.i(TAG, "Restored menu display mode: $menuMode")
             }
             if (afterHdr) {
                 pendingRestore = restore
