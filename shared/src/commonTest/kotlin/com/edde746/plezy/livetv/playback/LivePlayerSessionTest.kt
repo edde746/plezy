@@ -232,6 +232,23 @@ class LivePlayerSessionTest {
     }
 
     @Test
+    fun aZapMovesWhatPlaysOnToTheChannelTunedOnceItsStreamPlays() = runTest {
+        val rig = Rig(this)
+        rig.session
+        runCurrent()
+        assertEquals("ch-1", rig.session.playing.channel.key)
+
+        rig.session.playNextEpisode()
+        runCurrent()
+        with(rig.session.playing) {
+            assertEquals("ch-2", channel.key)
+            assertEquals("ch-2", item.id)
+            assertEquals(ServerId("srv-1"), serverId)
+            assertEquals("dvr-1", dvrKey)
+        }
+    }
+
+    @Test
     fun aZapDuringTheStartIsRefusedRatherThanTunedBesideIt() = runTest {
         val rig = Rig(this)
         val tune = CompletableDeferred<LiveTvPlaybackSession?>()

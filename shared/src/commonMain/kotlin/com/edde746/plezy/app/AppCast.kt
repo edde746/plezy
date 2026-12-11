@@ -31,6 +31,7 @@ import com.edde746.plezy.jellyfin.JellyfinConnection
 import com.edde746.plezy.livetv.LiveTvStartPosition
 import com.edde746.plezy.livetv.liveTvLaunch
 import com.edde746.plezy.livetv.LiveTvLaunchResult
+import com.edde746.plezy.livetv.playback.LivePlayerSession
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.FormFactor
@@ -530,7 +531,11 @@ internal class AppCast(
                         )
                         (opened?.item?.serverId ?: request.serverId.value) to video
                     }
-                    is PlayRequest.Live -> request.launch.serverId.value to liveItem(request)
+                    is PlayRequest.Live -> {
+                        // The channel playing now (a zap moved on from the launch's), else the launch's.
+                        val live = (active.session as? LivePlayerSession)?.let { request.copy(launch = it.playing) } ?: request
+                        live.launch.serverId.value to liveItem(live)
+                    }
                     is PlayRequest.Url -> null
                 }
             }
