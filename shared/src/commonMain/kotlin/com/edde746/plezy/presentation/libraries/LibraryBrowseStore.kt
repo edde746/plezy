@@ -162,6 +162,7 @@ class LibraryBrowseStore(
     /** Drags and flings begun so far: a live refresh's anchor jump stands down when one began while it fetched. */
     private var scrollStarts = 0
     private var rangeJob: Job? = null
+    private var groupingJob: Job? = null
     private var folderTree: FolderTree? = null
 
     /** The newest full load (a reload, not an items reload): what the filters loading meanwhile belong to. */
@@ -487,7 +488,8 @@ class LibraryBrowseStore(
     fun setGrouping(grouping: BrowseGrouping) {
         val previous = mutableState.value.grouping
         if (grouping == previous) return
-        scope.launch {
+        groupingJob?.cancel()
+        groupingJob = scope.launch {
             prefs.setGrouping(library.globalKey, grouping.key)
             if (grouping == BrowseGrouping.FOLDERS || previous == BrowseGrouping.FOLDERS) {
                 // The grouping chip names the pick at once; the rest of the options stay until the reload's come.
