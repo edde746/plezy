@@ -138,7 +138,8 @@ class ActivePlayback internal constructor(
  * same way ([holdForProfilePick]).
  *
  * @param scope the app's: each playback runs in a child of it, cancelled as the playback ends.
- * @param notify shows a message over the app ([AppSession.notify]): why a playback that left the player stopped.
+ * @param notify shows a message over the app ([AppSession.notify]), an error when it says so: why a playback that left
+ *   the player stopped, or why the external player didn't start.
  * @param playExternally plays a server's item, as a play asked for it ([PlayRequest.Item]), in the external player.
  * @param car the vehicle's restrictions, shared with the music session (one observer of the car service).
  * @param accountPreferences the active profile's account preferences: track defaults, and Jellyfin's memory of picks.
@@ -151,7 +152,7 @@ internal class PlaybackController(
     private val platform: AppPlatform,
     private val navigator: PlezyNavigator,
     private val scope: CoroutineScope,
-    private val notify: (String) -> Unit,
+    private val notify: (text: String, isError: Boolean) -> Unit,
     private val externalPlayers: ExternalPlayerService? = null,
     private val playExternally: (suspend (MediaItem, PlayRequest.Item) -> ExternalLaunchOutcome)? = null,
     private val car: () -> CarUxRestrictions? = { null },
@@ -360,10 +361,10 @@ internal class PlaybackController(
 
     /**
      * Hands [request]'s video to the external player while `use_external_player` is on ([ExternalPlayerService.launch]);
-     * false when it didn't start, and the video plays here. A URL's video starts where the link says, as video links do
-     * (`t=<seconds>` in its fragment or its query); a server's item at the request's start, else its resume point
-     * ([playExternally]). Live TV, a cast's item ([access]) and a watch-together room's file always play here, where
-     * they can be followed.
+     * false when it didn't start, which an error over the app says why, and the video plays here. A URL's video starts
+     * where the link says, as video links do (`t=<seconds>` in its fragment or its query); a server's item at the
+     * request's start, else its resume point ([playExternally]). Live TV, a cast's item ([access]) and a watch-together
+     * room's file always play here, where they can be followed.
      */
     private suspend fun handOff(request: PlayRequest, access: MediaBackend?): Boolean {
         val players = externalPlayers ?: return false
@@ -392,6 +393,7 @@ internal class PlaybackController(
             ExternalLaunchOutcome.Launched -> true
             is ExternalLaunchOutcome.NotLaunched -> {
                 Log.w(TAG) { "The external player didn't start (${outcome.message}): playing here" }
+                outcome.message?.let { notify(it, true) }
                 false
             }
         }
@@ -512,7 +514,7 @@ internal class PlaybackController(
                 foreground = graph.foreground,
                 tv = platform.formFactor == FormFactor.TV,
                 leave = { notice ->
-                    notice?.let(notify)
+                    notice?.let { notify(it, false) }
                     close()
                 },
                 playbackAllowed = ::playbackAllowed,

@@ -24,6 +24,7 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.session.PlayRequest
+import com.edde746.plezy.presentation.browse.MenuMessage
 import com.edde746.plezy.presentation.browse.UNWATCH
 import com.edde746.plezy.presentation.browse.WATCH
 import com.edde746.plezy.presentation.explore.FakeCatalogSource
@@ -420,6 +421,31 @@ class AppServersTest {
         val launch = launched.await()
         assertEquals("Heat", launch.title)
         assertTrue("movie-1" in launch.url, launch.url)
+        app.close()
+    }
+
+    @Test
+    fun anItemTheExternalPlayerDidNotStartSaysWhyAndPlaysHere() = runTest {
+        val tried = CompletableDeferred<Unit>()
+        val launcher = object : ExternalPlayerLauncher {
+            override val platform = ExternalPlayerPlatform.ANDROID
+            override val probe = FakeProbe(everything = true)
+
+            override suspend fun launch(launch: ExternalPlayerLaunch, ended: (ExternalPlaybackResult) -> Unit): ExternalLaunchStatus {
+                tried.complete(Unit)
+                return ExternalLaunchStatus.FAILED
+            }
+        }
+        val app = appWithJellyfin(platform = FakeAppPlatform(externalPlayers = launcher))
+        app.graph.data.deviceSettings.set(AppSettings.useExternalPlayer, true)
+        val movie = MediaItem("movie-1", BackendKind.JELLYFIN, MediaKind.MOVIE, title = "Heat", serverId = "machine-1")
+
+        app.play(PlayRequest.Item(ServerId("machine-1"), movie.id, movie))
+
+        tried.await()
+        runCurrent()
+        assertEquals(MenuMessage(T.externalPlayer.launchFailed, isError = true), app.notice.value)
+        assertEquals(PlayRequest.Item(ServerId("machine-1"), movie.id, movie), app.player.filterNotNull().first().request)
         app.close()
     }
 
