@@ -498,7 +498,10 @@ internal class WatchTogether(
         return released
     }
 
-    /** The user is [away] for [reason] (or back): the room stops waiting for them meanwhile, and catches up on return. */
+    /**
+     * The user is [away] for [reason] (or back): the room stops waiting for them meanwhile, and catches up on return,
+     * opening its file when it changed meanwhile.
+     */
     fun setAway(reason: WatchAway, away: Boolean) {
         val wasAway = isAway
         if (away) this.away += reason else this.away -= reason
@@ -510,7 +513,10 @@ internal class WatchTogether(
                 if (open != null) party.detachPlayer(open.adapter)
                 attached = false
             }
-            open != null -> playerOpened(open.adapter, open.shareable, roomLaunch = false)
+            open != null -> {
+                playerOpened(open.adapter, open.shareable, roomLaunch = false)
+                openChoice()
+            }
         }
         publish()
     }
