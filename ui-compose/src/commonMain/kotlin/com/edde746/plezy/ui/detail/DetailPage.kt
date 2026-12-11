@@ -204,7 +204,7 @@ internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Fo
         if (state.episodes != null) {
             if (state.seasons.isNotEmpty()) {
                 item(key = "seasons") {
-                    SeasonChips(state, focus, intents.store::selectSeason, intents.openSeasonMenu, nameStart = dimens.screenPadding, Modifier.padding(top = dimens.sectionSpacing, bottom = 4.dp))
+                    SeasonChips(state, focus, intents.store::selectSeason, intents.openSeasonMenu, inset = dimens.screenPadding, Modifier.padding(top = dimens.sectionSpacing, bottom = 4.dp))
                 }
             } else {
                 item(key = "episodes.title") { SectionTitle(T.libraries.groupings.episodes, section.padding(top = dimens.sectionSpacing, bottom = dimens.shelfHeaderGap)) }
@@ -388,7 +388,7 @@ private fun EpisodesPane(state: MediaDetailUiState, focus: FocusMemory, intents:
     InitialDetailFocus(state, list, focus, firstRow = 0)
     Column(modifier) {
         if (state.seasons.isNotEmpty()) {
-            SeasonChips(state, focus, intents.store::selectSeason, intents.openSeasonMenu, nameStart = RowInset, Modifier.padding(bottom = 4.dp))
+            SeasonChips(state, focus, intents.store::selectSeason, intents.openSeasonMenu, inset = RowInset, Modifier.padding(bottom = 4.dp))
         } else {
             SectionTitle(T.libraries.groupings.episodes, Modifier.padding(horizontal = RowInset).padding(bottom = dimens.shelfHeaderGap))
         }

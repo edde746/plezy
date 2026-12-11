@@ -309,7 +309,7 @@ struct DetailTvPage: View {
                 default:
                     if state.seasons.count > 1 {
                         DetailSeasonChips(
-                            seasons: state.seasons, selected: Int(state.selectedSeason), nameStart: sides,
+                            seasons: state.seasons, selected: Int(state.selectedSeason), inset: sides,
                             onMenu: { store.openSeasonMenu($0, in: menu) }, focus: $focus
                         ) {
                             store.selectSeason(index: Int32($0))
@@ -343,20 +343,23 @@ struct DetailTvPage: View {
                                     ProgressView().frame(width: dimens.cardWidth(.wide) / 2)
                                 }
                             }
-                            .padding(.horizontal, sides)
                             .padding(.top, dimens.headingGap - Self.headerGap)
                             .padding(.bottom, dimens.focusRoom)
                         }
+                        // Margins, not padding: a card scrolled to sits at the row's content inset, in line with the
+                        // season chips.
+                        .contentMargins(.horizontal, sides, for: .scrollContent)
                         .scrollClipDisabled()
                         .shelfFocusSection()
                         // Moving down into the row lands on the episode the route names, else the on-deck one, else the
-                        // first; the row opens scrolled to it.
+                        // first; the row opens with the episode before it at its start, so that one shows whole.
                         .defaultFocus($focus, initialEpisode(in: list).map { Self.episodePrefix + $0 }, priority: .userInitiated)
                         .task(id: "\(state.selectedSeason)-\(initialEpisode(in: list) ?? "")") {
-                            guard let initial = initialEpisode(in: list) else { return }
+                            guard let initial = initialEpisode(in: list),
+                                  let index = list.rows.firstIndex(where: { $0.id == initial }) else { return }
                             // Once the row has laid its cards out.
                             try? await Task.sleep(for: .milliseconds(100))
-                            reader.scrollTo(initial, anchor: .leading)
+                            reader.scrollTo(list.rows[max(index - 1, 0)].id, anchor: .leading)
                         }
                     }
                 }

@@ -152,7 +152,7 @@ private struct FactsLine: Layout {
     }
 }
 
-/// A show's or season's episodes: the season chips (a show's, `DetailSeasonChips`, the first name starting where the
+/// A show's or season's episodes: the season chips (a show's, `DetailSeasonChips`, the first chip starting where the
 /// rows' thumbnails do), then the selected season's
 /// episodes (`DetailEpisodeRow`), each part's spinner, error with Retry or empty text in its place. Reaching the last
 /// row loads the next page; its failure shows Retry at the tail. For a deep link's first focus the chips scroll to as
@@ -194,7 +194,7 @@ struct DetailEpisodesSection: View {
                     DetailSectionEmpty(message: T.shared.messages.noSeasonsFound)
                 default:
                     DetailSeasonChips(
-                        seasons: state.seasons, selected: Int(state.selectedSeason), nameStart: DetailMetrics.rowInset,
+                        seasons: state.seasons, selected: Int(state.selectedSeason), inset: DetailMetrics.rowInset,
                         onMenu: { store.openSeasonMenu($0, in: menu) }, focus: focus
                     ) {
                         store.selectSeason(index: Int32($0))
@@ -764,13 +764,14 @@ struct DetailSectionEmpty: View {
 /// a check marks a watched season and a ring of its watched share a partly watched one (`SeasonRing`), which VoiceOver
 /// reads as the chip's value. A chip selects its season (on tvOS as focus lands on it, so passing through the row
 /// lands on the selected chip and the next season is one Right); its menu (a long press, a right click, a held Select)
-/// is the season's shared menu (`onMenu`, by season id: mark watched, download, delete). `nameStart` is where the first
-/// name starts from the row's leading edge. The row opens scrolled to show the selected chip; on the Mac in the row's
+/// is the season's shared menu (`onMenu`, by season id: mark watched, download, delete). `inset` is the row's content
+/// inset: the first chip starts that far from the row's leading edge, in line with the page's content, and the last ends
+/// that far from its trailing one. The row opens scrolled to show the selected chip; on the Mac in the row's
 /// middle, clear of the fades and scroll buttons at its ends (`SideScroll`), the seasons before and after it in sight.
 struct DetailSeasonChips: View {
     let seasons: [SeasonTabUi]
     let selected: Int
-    var nameStart: CGFloat = 0
+    var inset: CGFloat = 0
     var onMenu: ((String) -> Void)?
     var focus: FocusState<String?>.Binding?
     let onSelect: (Int) -> Void
@@ -778,7 +779,6 @@ struct DetailSeasonChips: View {
     @Environment(\.formFactor) private var formFactor
 
     var body: some View {
-        let inset = ChipMetrics.inset(formFactor)
         ScrollViewReader { proxy in
             SideScroll {
                 HStack(spacing: formFactor == .tv ? 8 : 4) {
@@ -787,7 +787,7 @@ struct DetailSeasonChips: View {
                             .id(index)
                     }
                 }
-                .padding(.horizontal, max(nameStart - inset, 0))
+                .padding(.horizontal, inset)
                 .padding(.vertical, 4)
             }
             .scrollClipDisabled()

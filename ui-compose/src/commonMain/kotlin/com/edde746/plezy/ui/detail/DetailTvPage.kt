@@ -231,7 +231,7 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
                                 focus,
                                 store::selectSeason,
                                 intents.openSeasonMenu,
-                                nameStart = side,
+                                inset = side,
                                 modifier = Modifier.padding(top = dimens.sectionSpacing).stopAt(EPISODES_STOP).heroBack(intents),
                                 up = { focus.focus(PLAY_KEY) },
                             )
