@@ -79,13 +79,14 @@ class ExternalPlayerServiceTest {
     /** Every result the services recorded, as they recorded it. */
     private val seen = mutableListOf<ExternalPlaybackEnded>()
 
-    /** A service in the process [process] (the test's by default; cancel it to kill the process). */
+    /** A service in the process [process] (the test's by default; cancel it to kill the process), [profile] active. */
     private fun TestScope.service(
         launcher: FakeLauncher,
         data: LocalData = data(),
         process: CoroutineScope = backgroundScope,
-        backends: suspend (String) -> MediaBackend? = { null },
-    ) = ExternalPlayerService(launcher, data.deviceSettings, process, backends, { seen += it }, clock)
+        profile: () -> String? = { null },
+        backends: suspend (serverId: String, profileId: String?) -> MediaBackend? = { _, _ -> null },
+    ) = ExternalPlayerService(launcher, data.deviceSettings, process, profile, backends, { seen += it }, clock)
 
     private fun movie(durationMs: Long? = null, viewOffsetMs: Long? = null) = MediaItem(
         id = "item-1", backend = BackendKind.PLEX, kind = MediaKind.MOVIE, title = " Inception ", year = 2010,
@@ -411,7 +412,7 @@ class ExternalPlayerServiceTest {
         // A new process: the launch is no longer in memory.
         server.items = { id -> item.copy(id = id, title = "Fetched") }
         val launcher = FakeLauncher(ExternalPlayerPlatform.ANDROID)
-        val restarted = service(launcher, data) { id -> server.takeIf { id == "srv" } }
+        val restarted = service(launcher, data) { id, _ -> server.takeIf { id == "srv" } }
         launcher.unclaimed(ExternalPlaybackResult(600_000, 2_400_000))
         runCurrent()
 
@@ -442,20 +443,63 @@ class ExternalPlayerServiceTest {
         // The result reaches a new process, which is killed while the server is still offline.
         val launcher = FakeLauncher(ExternalPlayerPlatform.ANDROID)
         val process = CoroutineScope(backgroundScope.coroutineContext + Job())
-        service(launcher, data, process) { awaitCancellation() }
+        service(launcher, data, process) { _, _ -> awaitCancellation() }
         launcher.unclaimed(ExternalPlaybackResult(600_000, 5_400_000))
         runCurrent()
         process.cancel()
         assertTrue(seen.isEmpty())
 
         // The next process records it once its server answers, and only once.
-        service(FakeLauncher(ExternalPlayerPlatform.ANDROID), data) { id -> server.takeIf { id == "srv" } }
+        service(FakeLauncher(ExternalPlayerPlatform.ANDROID), data) { id, _ -> server.takeIf { id == "srv" } }
         runCurrent()
         assertEquals(ExternalPlaybackResult(600_000, 5_400_000), seen.single().result)
         assertEquals(server, seen.single().backend)
-        service(FakeLauncher(ExternalPlayerPlatform.ANDROID), data) { id -> server.takeIf { id == "srv" } }
+        service(FakeLauncher(ExternalPlayerPlatform.ANDROID), data) { id, _ -> server.takeIf { id == "srv" } }
         runCurrent()
         assertEquals(1, seen.size)
+        data.close()
+    }
+
+    @Test
+    fun aResultAfterARestartIsReportedThroughTheServerOfTheProfileThatLaunched() = runTest {
+        val data = data()
+        var active: String? = "anna"
+        val item = movie(durationMs = 5_400_000).copy(serverId = "srv")
+        service(FakeLauncher(ExternalPlayerPlatform.ANDROID), data, profile = { active }).launch(item, Server(ExternalPlaybackTarget("http://srv/v.mkv")))
+        runCurrent()
+
+        // Ben is active when the result comes after a restart: it waits for Anna's server.
+        active = "ben"
+        val asked = mutableListOf<Pair<String, String?>>()
+        val launcher = FakeLauncher(ExternalPlayerPlatform.ANDROID)
+        service(launcher, data, profile = { active }) { id, profileId ->
+            asked += id to profileId
+            awaitCancellation()
+        }
+        launcher.unclaimed(ExternalPlaybackResult(600_000, 5_400_000))
+        runCurrent()
+        assertEquals(listOf<Pair<String, String?>>("srv" to "anna"), asked)
+        assertTrue(seen.isEmpty())
+        data.close()
+    }
+
+    @Test
+    fun aResultComingAfterAProfileSwitchIsReportedThroughTheServerOfTheProfileThatLaunched() = runTest {
+        val data = data()
+        var active: String? = "anna"
+        val asked = mutableListOf<Pair<String, String?>>()
+        val launcher = FakeLauncher(ExternalPlayerPlatform.ANDROID)
+        val service = service(launcher, data, profile = { active }) { id, profileId ->
+            asked += id to profileId
+            awaitCancellation()
+        }
+        service.launch(movie(durationMs = 5_400_000).copy(serverId = "srv"), Server(ExternalPlaybackTarget("http://srv/v.mkv")))
+
+        active = "ben"
+        launcher.finish(ExternalPlaybackResult(600_000, 5_400_000))
+        runCurrent()
+        assertEquals(listOf<Pair<String, String?>>("srv" to "anna"), asked)
+        assertTrue(seen.isEmpty())
         data.close()
     }
 

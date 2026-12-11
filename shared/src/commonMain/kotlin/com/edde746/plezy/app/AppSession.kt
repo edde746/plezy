@@ -899,10 +899,12 @@ class AppSession(
      * null where the platform has none.
      */
     val externalPlayers: ExternalPlayerService? = platform.externalPlayers?.let {
-        // A result reported after a restart waits for its server to come online.
-        val online: suspend (String) -> MediaBackend? = { id ->
+        // A result reported after a restart or a profile switch waits for its launch's profile, and its server online.
+        val online: suspend (String, String?) -> MediaBackend? = { id, profileId ->
             ServerId.tryParse(id)?.let { serverId ->
-                servers.store.state.first { serverId in it.onlineServerIds }
+                combine(servers.profiles.active, servers.store.state) { profile, state ->
+                    (profileId == null || profile?.id == profileId) && serverId in state.onlineServerIds
+                }.first { it }
                 servers.store.client(serverId)
             }
         }
@@ -916,7 +918,7 @@ class AppSession(
                 ended.result, ended.item, ended.backend, servers.watchStates, trackerMarks, scope, offlineQueue, ended.mediaSourceId, ended.partTimeline,
             )
         }
-        ExternalPlayerService(it, graph.data.deviceSettings, scope, online, record, graph.clock)
+        ExternalPlayerService(it, graph.data.deviceSettings, scope, { servers.profiles.active.value?.id }, online, record, graph.clock)
     }
 
     /**
