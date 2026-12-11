@@ -1755,6 +1755,24 @@ class MusicPlaybackServiceTest {
     }
 
     @Test
+    fun aCallerCancelledWhileItsStartResolvesStillOpensTheNewTrack() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1))
+        val resolve = h.resolver.gateNextResolve(t2.id)
+        val caller = launch { h.playTracks(listOf(t2, t3)) }
+        runCurrent()
+        assertEquals(MusicPlaybackStatus.LOADING, h.state.status)
+
+        caller.cancel()
+        resolve.release()
+        h.pump()
+
+        assertEquals(listOf(urlFor(t1), urlFor(t2)), h.player.openedUris)
+        assertEquals("t2", h.state.currentTrack?.id)
+        assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
+    }
+
+    @Test
     fun anInstantMixWithoutItsServerOrWithAFailedFetchThrowsAndLeavesTheErrorsStreamAlone() = musicTest {
         val h = MusicHarness(this)
         val errors = mutableListOf<Throwable>()

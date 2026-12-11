@@ -349,6 +349,7 @@ class MusicPlaybackService(
         }
     }
 
+    /** Replaces the queue and opens its start in the session: a caller that goes away mid-open only stops waiting. */
     private suspend fun startQueue(
         tracks: List<MediaItem>,
         startIndex: Int?,
@@ -359,6 +360,20 @@ class MusicPlaybackService(
         offline: Boolean = false,
     ): Boolean {
         if (tracks.isEmpty() || disposed) return false
+        return session.async(start = CoroutineStart.UNDISPATCHED) {
+            commitAndOpen(tracks, startIndex, context, shuffle, autoplay, initialPosition, offline)
+        }.await()
+    }
+
+    private suspend fun commitAndOpen(
+        tracks: List<MediaItem>,
+        startIndex: Int?,
+        context: MusicPlayContext,
+        shuffle: Boolean,
+        autoplay: Boolean,
+        initialPosition: Duration?,
+        offline: Boolean,
+    ): Boolean {
         val intent = beginPlayIntent()
         queueRevision++
         // A new queue is a new decision: the car's claim on what it stopped must not make parking start this one.
