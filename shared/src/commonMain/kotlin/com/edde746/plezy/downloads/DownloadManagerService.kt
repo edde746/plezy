@@ -2092,7 +2092,10 @@ class DownloadManagerService internal constructor(
         ledger.deleteDownloadRowAndRelease(globalKey)
     }
 
-    /** Deletes a download (a container: each of its downloaded leaves) with its files, cached metadata and row. */
+    /**
+     * Deletes a download (a container: each of its downloaded leaves) with its files, cached metadata and row. A file
+     * that stays fails it before the row goes, so a retry finds the download.
+     */
     suspend fun deleteDownload(globalKey: String) = withCancellation(globalKey, "delete download") {
         val parsed = parseGlobalKey(globalKey)
         if (parsed == null) {

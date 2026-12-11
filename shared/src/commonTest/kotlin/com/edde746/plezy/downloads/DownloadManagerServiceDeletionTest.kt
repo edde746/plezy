@@ -98,6 +98,7 @@ class DownloadManagerServiceDeletionTest {
         val thumbnailDeleted: Boolean,
         val subtitlesDeleted: Boolean,
         val progressItems: List<Int>,
+        val failed: Boolean,
     )
 
     private suspend fun runEpisodeDeletion(saf: Boolean, failVideoDeletion: Boolean = false): DeletionResult {
@@ -130,7 +131,7 @@ class DownloadManagerServiceDeletionTest {
         val manager = h.manager(safStorage = fake)
         val progress = EventLog(h.scope, manager.deletionProgressStream)
 
-        manager.deleteDownload(globalKey)
+        val failed = runCatching { manager.deleteDownload(globalKey) }.isFailure
         h.idle()
 
         return DeletionResult(
@@ -140,6 +141,7 @@ class DownloadManagerServiceDeletionTest {
             thumbnailDeleted = !exists(thumbnail),
             subtitlesDeleted = !exists(subtitles),
             progressItems = progress.events.map { it.currentItem },
+            failed = failed,
         )
     }
 
@@ -149,12 +151,17 @@ class DownloadManagerServiceDeletionTest {
         val saf = runEpisodeDeletion(saf = true)
 
         assertEquals(filesystem, saf)
-        assertEquals(DeletionResult(true, true, true, true, true, listOf(0, 1)), filesystem)
+        assertEquals(DeletionResult(true, true, true, true, true, listOf(0, 1), failed = false), filesystem)
     }
 
     @Test
-    fun `SAF deletion failure still cleans sidecars and cache and database state`() = runTest {
-        assertEquals(DeletionResult(true, true, false, true, true, listOf(0, 1)), runEpisodeDeletion(saf = true, failVideoDeletion = true))
+    fun `a refused SAF video deletion fails and keeps the row and cache for a retry`() = runTest {
+        val result = runEpisodeDeletion(saf = true, failVideoDeletion = true)
+
+        assertTrue(result.failed)
+        assertFalse(result.videoDeleted)
+        assertFalse(result.rowDeleted)
+        assertFalse(result.cacheDeleted)
     }
 
     private data class ContainerDeletionResult(
