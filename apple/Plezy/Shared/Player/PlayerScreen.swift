@@ -49,6 +49,8 @@ struct PlayerScreen: View {
     /// The video surface's frame and the top of the bottom controls, in global coordinates.
     @State private var surfaceFrame = CGRect.zero
     @State private var controlsTop: CGFloat?
+    /// Apple TV: the edge of the remote's touch surface a finger rests on, right (true) or left (`RemoteSwipe`).
+    @State private var restingEdge: Bool?
     #if os(tvOS)
     /// The layers focus last followed.
     @State private var focusContext: PlayerFocusContext?
@@ -115,7 +117,7 @@ struct PlayerScreen: View {
                 .environment(\.layoutDirection, .leftToRight)
             #endif
             if controlsDrawn {
-                PlayerOverlay(playback: playback, state: state, focus: $focus) { controlsTop = $0 }
+                PlayerOverlay(playback: playback, state: state, focus: $focus, restingEdge: restingEdge) { controlsTop = $0 }
                     #if os(macOS)
                     .environment(\.playerWindowButtons, windowButtons)
                     #endif
@@ -187,7 +189,9 @@ struct PlayerScreen: View {
             if !RemotePress.send(.back, to: store) { store.dispatch(command: PlayerCommandBack.shared) }
         }
         .background {
-            RemoteSwipe(store: store, scrubs: swipeScrubs(state), opensPanel: swipeOpensPanel(state))
+            RemoteSwipe(store: store, scrubs: swipeScrubs(state), opensPanel: swipeOpensPanel(state), skips: focus == .video || focus == .scrub) {
+                restingEdge = $0
+            }
         }
         .onPreferenceChange(PlayerMenuButtonFrames.self) { menuButtons = Set($0.keys) }
         // After the update that changed the layers, once the views that take focus exist.
@@ -355,8 +359,9 @@ struct PlayerScreen: View {
     }
 
     #if os(tvOS)
-    /// A swipe scrubs while the video has the remote (the controls down) or the timeline has focus, and nothing else
-    /// holds it (`PlayerUiState.remoteHeld`); never while this device can't seek (`canSeek`: live, a guest of a
+    /// A horizontal swipe brings the controls up while the video has the remote (the controls down), and drags along the
+    /// timeline while it has focus, as the system player scrubs once its transport bar shows; only while nothing else
+    /// holds the remote (`PlayerUiState.remoteHeld`) and this device can seek (`canSeek`: not live, nor a guest of a
     /// host-only room).
     private func swipeScrubs(_ state: PlayerUiState) -> Bool {
         guard state.canSeek, !state.remoteHeld else { return false }
@@ -406,13 +411,12 @@ private struct PlayerInputLayer: View {
             .buttonStyle(VideoLayerButtonStyle())
             .disabled(state.controlsVisible || state.remoteHeld)
             .focused(focus, equals: .video)
+            // Left and right skip through `RemoteSwipe`, which sees them held; they move no focus from the video.
             .onMoveCommand { direction in
                 switch direction {
                 case .up: RemotePress.send(.up, to: store)
                 case .down: RemotePress.send(.down, to: store)
-                case .left: RemotePress.send(.left, to: store)
-                case .right: RemotePress.send(.right, to: store)
-                @unknown default: break
+                default: break
                 }
             }
             .accessibilityLabel(state.title)

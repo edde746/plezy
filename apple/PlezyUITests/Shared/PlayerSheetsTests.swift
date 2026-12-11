@@ -682,6 +682,44 @@ final class PlayerSheetsTests: PlezyUITestCase {
         }
     }
 
+    /// Left and right on the remote skip back and forward by the seek step (10 s), as the system player's clicks do:
+    /// paused with the controls down (the video has the remote) and with them up (the timeline has it), one step per
+    /// press, never to a chapter's start (`PLEZY_PLAY` is an episode with chapters at 15 s and 75 s, played from its
+    /// start); held, left goes back much further than a press, until it is let go.
+    func testRemoteLeftAndRightSkipTheSeekStepAndHeldScan() throws {
+        try openPlaying()
+        XCUIRemote.shared.press(.playPause)
+        if !enginePlays(false) { return fail("Play/Pause doesn't pause: \(stateReading)") }
+        XCUIRemote.shared.press(.menu)
+        if !waitUntil(3, { self.state("controls") == "false" }) { return fail("Back doesn't take the controls down: \(stateReading)") }
+        guard let start = enginePosition(), start < 10 else { return fail("the paused video stands past 10 s: \(stateReading)") }
+        let steps: [(XCUIRemote.Button, Double, String)] = [
+            (.right, 10, "Right"), (.right, 20, "Right again"), (.right, 30, "Right a third time"), (.left, 20, "Left"),
+        ]
+        for (button, offset, name) in steps {
+            XCUIRemote.shared.press(button)
+            if !waitUntil(4, { abs((self.enginePosition() ?? -100) - (start + offset)) < 1.5 }) {
+                fail("\(name) with the controls down: the video stands at \(enginePosition() ?? -1) s, not \(start + offset) s: \(stateReading)")
+            }
+        }
+        // The controls up, the timeline focused: a press skips the same step.
+        XCUIRemote.shared.press(.up)
+        if !waitUntil(3, { self.state("controls") == "true" && self.focusedId == "player.scrub" }) {
+            return fail("Up doesn't bring the controls up on the timeline: \(stateReading)")
+        }
+        XCUIRemote.shared.press(.right)
+        if !waitUntil(4, { abs((self.enginePosition() ?? -100) - (start + 30)) < 1.5 }) {
+            fail("Right on the timeline: the video stands at \(enginePosition() ?? -1) s, not \(start + 30) s: \(stateReading)")
+        }
+        if focusedId != "player.scrub" { fail("Right moved focus off the timeline to \(focusedId)") }
+        // Held, left scans back: past two presses' steps by the time it is let go (or the intro's skip button, coming up
+        // as the scan reaches the intro, takes focus off the timeline).
+        XCUIRemote.shared.press(.left, forDuration: 2)
+        if !waitUntil(4, { (self.enginePosition() ?? 100) < start + 10 - 0.5 }) {
+            fail("Left held 2 s moved the video to \(enginePosition() ?? -1) s from \(start + 30) s: \(stateReading)")
+        }
+    }
+
     /// Previous, focused, restarts what plays past its first seconds ("Restart"); back at the start of the queue's first
     /// item it turns off (dimmed, "Previous episode") and on again as "Restart" 3 s later, and focus stays on it all the
     /// while: an off episode button stays focusable, so the focus engine doesn't move focus to the timeline and on to

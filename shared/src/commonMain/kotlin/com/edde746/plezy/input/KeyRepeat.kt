@@ -8,7 +8,8 @@ import kotlinx.coroutines.launch
 
 /**
  * A held key's or button's repeat where the platform repeats nothing itself: the Apple TV remote's arrow held on a
- * number spinner ([ARROW_DELAY_MILLIS], [ARROW_INTERVAL_MILLIS]), a delay's − or + held ([HOLD_DELAY_MILLIS],
+ * number spinner or on the player's video or timeline ([ARROW_DELAY_MILLIS], [ARROW_INTERVAL_MILLIS]), a delay's − or
+ * + held ([HOLD_DELAY_MILLIS],
  * [HOLD_INTERVAL_MILLIS]). The press acts once by itself; [hold], from that press on, runs the action after
  * [delayMillis] and every [intervalMillis] after that, until [stop] or another [hold].
  */

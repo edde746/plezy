@@ -100,6 +100,18 @@ class ScrubTest {
     }
 
     @Test
+    fun playPauseDuringAScrubPlaysFromThePreview() = playerTest {
+        playing(position = 100.0, duration = 600.0)
+        dispatch(PlayerCommand.Pause)
+        engine.echo = false
+        dispatch(PlayerCommand.ScrubTo(0.5))
+        dispatch(PlayerCommand.TogglePause)
+        assertNull(timeline.scrub)
+        assertEquals(listOf(300.0 to true), engine.seeks, "the drag's own seek, which the release keeps")
+        assertEquals(listOf(true, false), engine.paused)
+    }
+
+    @Test
     fun inAWatchTogetherRoomOnlyTheReleaseSeeks() = playerTest {
         playing(position = 100.0, duration = 600.0)
         val watch = FakeWatch(canControl = true, canChangeEpisode = true)

@@ -70,6 +70,9 @@ struct PlayerOverlay: View {
     let playback: PlayerModel
     let state: PlayerUiState
     let focus: FocusState<PlayerFocus?>.Binding
+    /// Apple TV: the edge of the remote's touch surface a finger rests on, right (true) or left, whose skip it hints
+    /// while left and right skip (the video or the timeline has focus).
+    let restingEdge: Bool?
     /// The top of the bottom controls in global coordinates, as they lay out (the subtitle lift).
     let onControlsTop: (CGFloat) -> Void
 
@@ -203,6 +206,11 @@ struct PlayerOverlay: View {
             if let badge = state.skipBadge {
                 PlayerSkipBadge(badge: badge, width: bounds.width).allowsHitTesting(false)
             }
+            #if os(tvOS)
+            if let restingEdge, state.skipBadge == nil, state.canSeek, focus.wrappedValue == .video || focus.wrappedValue == .scrub {
+                PlayerSkipHint(forward: restingEdge, seconds: Int(state.seekSeconds), width: bounds.width).allowsHitTesting(false)
+            }
+            #endif
             if state.osd != nil || state.heldSpeed != nil || loadingTextAtTop != nil {
                 #if os(iOS)
                 ViewThatFits(in: .horizontal) {

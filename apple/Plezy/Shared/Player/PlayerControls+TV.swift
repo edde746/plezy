@@ -8,7 +8,7 @@ import PlezyKit
 /// the bottom up, the timeline with its times under it (`TVTimeline`), and over it the episode line and the title on the
 /// left, the buttons on the right, their bottoms level: the room pill, the previous and the next episode (for an episode
 /// of a series), then the menus (`PlayerMenuBar`). The timeline takes focus when the controls come up: Select plays or
-/// pauses, left and right on the click-pad scrub (the store's keymap), up reaches the buttons (a disabled episode button
+/// pauses, left and right skip by the seek step (`RemoteSwipe`), up reaches the buttons (a disabled episode button
 /// takes no focus, and one that turns off under focus hands it to the timeline: `PlayerFocus.target`). While a menu is
 /// open the bar stays out of focus's way; as it closes, focus goes back to the button that opened it
 /// (`PlayerFocus.panelOpener`), as AVKit's does. Live, no timeline: play/pause in its place takes focus as it would,
@@ -119,7 +119,7 @@ struct TVControls: View {
 /// playhead only the paused symbol and a scrub's preview (`−0:40`, `LIVE`); the window's start gives way to those. While
 /// scrubbing the playhead and the elapsed time are the preview's, and above the playhead its offset and its chapter. The
 /// bar is a focusable button: Select commits a scrub or, with none, plays or pauses (the bar is named by that action);
-/// left and right on the click-pad scrub through the store's keymap; Down, with no scrub, opens the panel across the
+/// left and right skip by the seek step (`RemoteSwipe`), a swipe scrubs; Down, with no scrub, opens the panel across the
 /// bottom (`openPanel`). The time left carries the clock time the video ends at (`−0:15 · 21:43`). The
 /// times and the paused symbol sit outside the
 /// button: a button whose label held them, changing as it played, reported no focus that came to it after a change (an
@@ -166,13 +166,9 @@ private struct TVTimeline: View {
             }
             .buttonStyle(VideoLayerButtonStyle())
             .focused(focus, equals: .scrub)
+            // Left and right skip through `RemoteSwipe`, which sees them held; they move no focus from the bar.
             .onMoveCommand { direction in
-                switch direction {
-                case .left: RemotePress.send(.left, to: store)
-                case .right: RemotePress.send(.right, to: store)
-                case .down where scrub == nil: openPanel(state: state, store: store)
-                default: break
-                }
+                if direction == .down, scrub == nil { openPanel(state: state, store: store) }
             }
             .accessibilityLabel(state.playPauseLabel)
             .accessibilityValue(now.positionLabel)

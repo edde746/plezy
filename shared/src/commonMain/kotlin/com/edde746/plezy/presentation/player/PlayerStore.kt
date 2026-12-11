@@ -1221,6 +1221,11 @@ class PlayerStore(
             return
         }
         if (info.live && command.seeks && (rewindWindow() == null || !command.seeksLive)) return
+        // Play/Pause during a scrub plays from the preview, as Apple TV's player does after a swipe.
+        if (scrubber.active && !system && (command == PlayerCommand.TogglePause || command == PlayerCommand.Play)) {
+            commitScrub()
+            return execute(PlayerCommand.Play)
+        }
         // A car that forbids video while driving: a play goes nowhere, and Play/Pause pauses.
         if (!host.playbackAllowed && command.resumes()) {
             setPaused(true)
