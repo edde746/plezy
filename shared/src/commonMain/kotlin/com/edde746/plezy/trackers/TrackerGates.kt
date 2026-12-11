@@ -3,6 +3,7 @@ package com.edde746.plezy.trackers
 import com.edde746.plezy.data.settings.DeviceSettingsRepository
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.isLibraryAllowedForTracker
+import dev.edde746.trackers.TrackerService
 
 /**
  * The device-wide switches that decide whether a connected tracker gets a write: each service's scrobble toggle

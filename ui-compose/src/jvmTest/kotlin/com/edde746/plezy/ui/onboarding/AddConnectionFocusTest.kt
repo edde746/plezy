@@ -22,7 +22,7 @@ import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.onboarding.AddConnectionOption
 import com.edde746.plezy.ui.TvFrame
 import com.edde746.plezy.ui.components.PlezyButton
-import com.edde746.plezy.ui.focus.FocusInto
+import dev.edde746.focus.FocusInto
 import kotlin.test.Test
 
 /**

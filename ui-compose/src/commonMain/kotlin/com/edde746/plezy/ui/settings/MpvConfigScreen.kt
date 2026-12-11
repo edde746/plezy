@@ -51,10 +51,10 @@ import com.edde746.plezy.ui.components.IconButtonStyle
 import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.components.PlezyIconButton
 import com.edde746.plezy.ui.components.SystemBackHandler
-import com.edde746.plezy.ui.focus.OnTextChange
-import com.edde746.plezy.ui.focus.inViewAboveKeyboard
+import dev.edde746.focus.OnTextChange
+import dev.edde746.focus.inViewAboveKeyboard
 import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
-import com.edde746.plezy.ui.focus.remoteLeavesField
+import dev.edde746.focus.remoteLeavesField
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.PlezyColors
@@ -228,7 +228,7 @@ private fun ConfigLine(index: Int, line: String, store: MpvConfigStore, focusNow
             placeholder = { Text(T.mpvConfig.lineHint, fontFamily = FontFamily.Monospace) },
             textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-            modifier = Modifier.weight(1f).focusRequester(focus).then(keyboard.modifier).remoteLeavesField(field).inViewAboveKeyboard().layoutProbe("settings.mpv.line.$index"),
+            modifier = Modifier.weight(1f).focusRequester(focus).then(keyboard.modifier).remoteLeavesField(field, keyboard).inViewAboveKeyboard().layoutProbe("settings.mpv.line.$index"),
         )
         PlezyIconButton(PlezyIcons.Close, T.mpvConfig.removeLine, { store.removeLine(index) }, Modifier.layoutProbe("settings.mpv.line.$index.remove"), style = IconButtonStyle.PLAIN)
     }

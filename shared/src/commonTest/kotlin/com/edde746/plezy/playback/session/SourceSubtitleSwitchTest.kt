@@ -5,7 +5,7 @@ import com.edde746.plezy.backend.SubtitlePreference
 import com.edde746.plezy.backend.SubtitleSidecar
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.model.MediaSubtitleTrack
-import com.edde746.plezy.playback.TrackKind
+import dev.edde746.mpv.engine.TrackKind
 import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope

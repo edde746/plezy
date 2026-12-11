@@ -1,5 +1,9 @@
 package com.edde746.plezy.ui.focus
 
+import dev.edde746.focus.ownsArrows
+import dev.edde746.focus.trackFocusVisibility
+import dev.edde746.focus.LocalFocusVisibility
+import dev.edde746.focus.FocusVisibility
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -136,7 +140,8 @@ class InputModeTest {
         setContent {
             PlezyTheme {
                 CompositionLocalProvider(LocalFocusVisibility provides visibility) {
-                    Column(Modifier.size(400.dp).trackFocusVisibility(visibility, tv)) {
+                    // As PlezyApp tracks it: on the desktop the cursor hides while focus shows, and moving it hides focus.
+                    Column(Modifier.size(400.dp).trackFocusVisibility(visibility, tv, hidesCursor = true)) {
                         PlezyButton("First", { clicks++ }, Modifier.focusRequester(first))
                         // The player's video: the element itself takes focus.
                         Box(

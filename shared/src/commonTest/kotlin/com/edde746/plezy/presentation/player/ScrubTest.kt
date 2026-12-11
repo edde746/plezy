@@ -6,7 +6,7 @@ import com.edde746.plezy.input.InputEvent
 import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.input.PlayerCommand
-import com.edde746.plezy.playback.Chapter
+import dev.edde746.mpv.engine.Chapter
 import kotlinx.coroutines.flow.update
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -97,6 +97,18 @@ class ScrubTest {
         assertNull(timeline.scrub)
         advance(1.seconds)
         assertEquals(listOf(540.0 to true, 100.0 to true), engine.seeks)
+    }
+
+    @Test
+    fun playPauseDuringAScrubPlaysFromThePreview() = playerTest {
+        playing(position = 100.0, duration = 600.0)
+        dispatch(PlayerCommand.Pause)
+        engine.echo = false
+        dispatch(PlayerCommand.ScrubTo(0.5))
+        dispatch(PlayerCommand.TogglePause)
+        assertNull(timeline.scrub)
+        assertEquals(listOf(300.0 to true), engine.seeks, "the drag's own seek, which the release keeps")
+        assertEquals(listOf(true, false), engine.paused)
     }
 
     @Test

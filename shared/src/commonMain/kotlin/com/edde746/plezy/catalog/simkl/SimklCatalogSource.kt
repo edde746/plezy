@@ -26,8 +26,10 @@ import com.edde746.plezy.model.CountryCodes
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaRatingSource
-import com.edde746.plezy.trackers.client.objects
-import com.edde746.plezy.trackers.simkl.SimklApi
+import com.edde746.plezy.catalog.body
+import com.edde746.plezy.catalog.objects
+import dev.edde746.trackers.ApiBody
+import dev.edde746.trackers.SimklApiClient
 import io.ktor.http.encodeURLParameter
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -39,6 +41,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonArray
@@ -54,10 +57,12 @@ import kotlinx.serialization.json.put
  * library items resolve without an anime mapping.
  *
  * Simkl asks for visible attribution wherever the CDN trending data is shown; the source switcher's name and logo
- * supply it.
+ * supply it. Requests go out as the account behind [api] (the library's account client); [publicData] reads the CDN
+ * ([dev.edde746.trackers.simkl.SimklProvider.publicData]).
  */
 class SimklCatalogSource internal constructor(
-    private val api: SimklApi,
+    private val api: SimklApiClient,
+    private val publicData: suspend (path: String) -> JsonElement,
     private val timeSource: TimeSource = TimeSource.Monotonic,
 ) : CatalogWatchlistMachinery() {
 
@@ -147,15 +152,14 @@ class SimklCatalogSource internal constructor(
      * and must not sign the account out.
      */
     private suspend fun fetchTrending(type: SimklCatalogType): List<CatalogItem> {
-        val response = api.data("/discover/trending/${type.path}/week_100.json")
-        val items = response.json().objects.map(SimklTrendingItem::parse).filter { it.ids.hasAny }
+        val items = publicData("/discover/trending/${type.path}/week_100.json").objects.map(SimklTrendingItem::parse).filter { it.ids.hasAny }
         remember(type, items.map { it.ids })
         return items.map { trendingItem(it, type) }
     }
 
     /** `/{type}/best/watched`: the most watched titles, counted over the past month. */
     private suspend fun fetchBest(type: SimklCatalogType): List<CatalogItem> {
-        val items = api.get("/${type.path}/best/watched").json().objects.map(SimklBestItem::parse).filter { it.ids.hasAny }
+        val items = api.get("/${type.path}/best/watched").body(api.service).objects.map(SimklBestItem::parse).filter { it.ids.hasAny }
         remember(type, items.map { it.ids })
         return items.map { bestItem(it, type) }
     }
@@ -190,7 +194,7 @@ class SimklCatalogSource internal constructor(
         }
         if (!owner) return load.await()
         try {
-            val items = SimklAllItems.parse(api.get("/sync/all-items/all/plantowatch", "extended=full").json())
+            val items = SimklAllItems.parse(api.get("/sync/all-items/all/plantowatch", "extended=full").body(api.service))
             lock.withLock {
                 if (generation == allItemsGeneration) allItemsCache = items
                 if (allItemsLoad === load) allItemsLoad = null
@@ -213,7 +217,7 @@ class SimklCatalogSource internal constructor(
             types.map { type ->
                 async {
                     api.get("/search/${type.searchPath}", "q=${trimmed.encodeURLParameter()}&page=1&limit=$perType&extended=full")
-                        .json().objects.map(SimklSearchResult::parse).filter { it.ids.hasAny }
+                        .body(api.service).objects.map(SimklSearchResult::parse).filter { it.ids.hasAny }
                 }
             }.awaitAll()
         }
@@ -228,7 +232,7 @@ class SimklCatalogSource internal constructor(
     override suspend fun fetchDetail(item: CatalogItem, castLimit: Int, relatedLimit: Int): CatalogDetail {
         val simklId = item.ids.simkl ?: return CatalogDetail(item)
         val type = detailTypeFor(item, simklId)
-        val body = api.record("/${type.detailPath}/$simklId").json() as? JsonObject ?: return CatalogDetail(item)
+        val body = api.record("/${type.detailPath}/$simklId").body(api.service) as? JsonObject ?: return CatalogDetail(item)
         val detail = SimklDetail.parse(body)
         val recommendations = if (relatedLimit > 0) detail.recommendations.take(relatedLimit).filter { it.ids.hasAny } else emptyList()
         val related = recommendations.map { recommendation ->
@@ -276,7 +280,7 @@ class SimklCatalogSource internal constructor(
         val bucket = if (kind == MediaKind.SHOW) "shows" else "movies"
         val mutationIds = SimklIds.from(ids).toJson()
         if (add) {
-            api.post("/sync/add-to-list", mutationBody(bucket) { put("to", "plantowatch"); put("ids", mutationIds) })
+            api.post("/sync/add-to-list", ApiBody.json(mutationBody(bucket) { put("to", "plantowatch"); put("ids", mutationIds) }))
         } else {
             // Simkl has no remove-from-list call: a bare-ids history removal drops the title from the library, watch
             // history included, which for a Plan to Watch entry is the documented removal. A title that has moved on
@@ -288,7 +292,7 @@ class SimklCatalogSource internal constructor(
                 reloadWatchlistSnapshot()
                 return
             }
-            api.post("/sync/history/remove", mutationBody(bucket) { put("ids", mutationIds) })
+            api.post("/sync/history/remove", ApiBody.json(mutationBody(bucket) { put("ids", mutationIds) }))
         }
         lock.withLock { invalidateWatchlistCache() }
     }

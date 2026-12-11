@@ -22,8 +22,6 @@ import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
 import com.edde746.plezy.model.FormFactor
-import com.edde746.plezy.playback.AudioChannels
-import com.edde746.plezy.playback.VideoFit
 import com.edde746.plezy.presentation.player.DelayState
 import com.edde746.plezy.presentation.player.EpisodeButtons
 import com.edde746.plezy.presentation.player.ErrorAction
@@ -48,10 +46,12 @@ import com.edde746.plezy.ui.app.LocalPlezyPlatform
 import com.edde746.plezy.ui.app.PlezyPlatform
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.focus.LocalKeyboardWaitsForSelect
-import com.edde746.plezy.ui.focus.arrowKeyFocus
+import dev.edde746.focus.arrowKeyFocus
 import com.edde746.plezy.ui.probe.LayoutProbe
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
 import com.edde746.plezy.ui.theme.PlezyTheme
+import dev.edde746.mpv.engine.AudioChannels
+import dev.edde746.mpv.engine.VideoFit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.max

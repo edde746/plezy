@@ -5,7 +5,7 @@ package com.edde746.plezy.watch
  * commands, which act on the player without going back through the room (none of them may be routed to the party).
  */
 internal interface RoomPlayer {
-    /** The engine's load the player reports ([com.edde746.plezy.playback.EngineState.loadId]). */
+    /** The engine's load the player reports ([dev.edde746.mpv.engine.EngineState.loadId]). */
     val loadId: Long
 
     /** The position in the open file. */

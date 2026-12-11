@@ -137,7 +137,7 @@ import com.edde746.plezy.ui.components.PlezySurface
 import com.edde746.plezy.ui.components.SystemBackHandler
 import com.edde746.plezy.ui.components.isContextMenuKey
 import com.edde746.plezy.ui.components.menuGestures
-import com.edde746.plezy.ui.components.overlayOpener
+import dev.edde746.focus.overlayOpener
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.image.LogoRecolour
 import com.edde746.plezy.ui.image.RemoteImage

@@ -1,15 +1,19 @@
+@file:OptIn(ExperimentalObjCName::class)
+
 package com.edde746.plezy.data.settings
 
+import kotlin.experimental.ExperimentalObjCName
+import kotlin.native.ObjCName
 import com.edde746.plezy.data.Db
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.playback.players.ExternalPlayerService
 import com.edde746.plezy.playback.players.PendingExternalLaunch
+import dev.edde746.mpv.engine.AudioChannels
+import dev.edde746.mpv.engine.CustomShader
 import kotlinx.serialization.json.Json
 import com.edde746.plezy.data.Tx
 import com.edde746.plezy.data.db.Device_setting
 import com.edde746.plezy.model.FormFactor
-import com.edde746.plezy.playback.AudioChannels
-import com.edde746.plezy.playback.CustomShader
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.DeinterlaceMode
 import com.edde746.plezy.settings.HdrSdrConversion
@@ -23,6 +27,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.builtins.serializer
+import dev.edde746.mpv.engine.DolbyVisionConversion as EngineDolbyVisionConversion
 
 /**
  * A setting of this device only: never synced, [default] while unset. A stored value that doesn't decode is logged
@@ -43,8 +48,12 @@ abstract class DeviceSetting<T>(val key: String, val default: T, internal val se
         DeviceSetting<PendingExternalLaunch?>("externalPlayer.pendingLaunch", null, PendingExternalLaunch.serializer().nullable)
 }
 
-/** What the decoder makes of Dolby Vision Profile 7 ([AppSettings.dvConversionMode]); [wire] is the engines' name. */
+/**
+ * What the decoder makes of Dolby Vision Profile 7 ([AppSettings.dvConversionMode]); [wire] is the engines' name.
+ * Swift sees it as `DolbyVisionConversionSetting`, leaving `DolbyVisionConversion` to the engine's type ([engine]).
+ */
 @Serializable
+@ObjCName("DolbyVisionConversionSetting")
 enum class DolbyVisionConversion(val wire: String) {
     /** The engine's choice for the device's decoders. */
     @SerialName("auto")
@@ -61,6 +70,16 @@ enum class DolbyVisionConversion(val wire: String) {
     /** The HDR10 base layer, the Dolby Vision data stripped. */
     @SerialName("hevcStrip")
     HEVC_STRIP("hevc_strip"),
+    ;
+
+    /** The engine's mode ([dev.edde746.mpv.engine.PlayerEngine.setDolbyVisionConversion]). */
+    val engine: EngineDolbyVisionConversion
+        get() = when (this) {
+            AUTO -> EngineDolbyVisionConversion.AUTO
+            DISABLED -> EngineDolbyVisionConversion.DISABLED
+            DV81 -> EngineDolbyVisionConversion.DV81
+            HEVC_STRIP -> EngineDolbyVisionConversion.HEVC_STRIP
+        }
 }
 
 /**

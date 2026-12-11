@@ -1,5 +1,6 @@
 package com.edde746.plezy.ui.components
 
+import dev.edde746.focus.overlayOpener
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -16,7 +17,7 @@ import com.edde746.plezy.presentation.browse.FailedArtwork
 import com.edde746.plezy.presentation.browse.primaryArtwork
 import com.edde746.plezy.presentation.browse.retryArtwork
 import com.edde746.plezy.presentation.navigation.Route
-import com.edde746.plezy.ui.focus.isFocusVisible
+import dev.edde746.focus.isFocusVisible
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
@@ -76,7 +77,7 @@ import com.edde746.plezy.presentation.browse.MediaCardUi
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.largeFontScale
-import com.edde746.plezy.ui.focus.focusRing
+import dev.edde746.focus.focusRing
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.theme.LocalPlezyDimens

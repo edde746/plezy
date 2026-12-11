@@ -46,11 +46,11 @@ import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.components.PlezyChip
 import com.edde746.plezy.ui.components.PlezyIconButton
 import com.edde746.plezy.ui.components.PlezySurface
-import com.edde746.plezy.ui.focus.RestoreFocus
-import com.edde746.plezy.ui.focus.rememberFocus
-import com.edde746.plezy.ui.focus.rememberFocusMemory
+import dev.edde746.focus.RestoreFocus
+import dev.edde746.focus.rememberFocus
+import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
-import com.edde746.plezy.ui.focus.remoteLeavesField
+import dev.edde746.focus.remoteLeavesField
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.PlezyColors
@@ -155,7 +155,7 @@ private fun AddCustomPlayerDialog(state: ExternalPlayerUiState, onAdd: (String, 
             placeholder = { Text(T.externalPlayer.playerNameHint) },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             onKeyboardAction = { valueFocus.requestFocus() },
-            modifier = Modifier.fillMaxWidth().focusRequester(nameFocus).then(keyboard.modifier).remoteLeavesField(name).layoutProbe("settings.external.name"),
+            modifier = Modifier.fillMaxWidth().focusRequester(nameFocus).then(keyboard.modifier).remoteLeavesField(name, keyboard).layoutProbe("settings.external.name"),
         )
         if (state.customTypes.size > 1) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -171,7 +171,7 @@ private fun AddCustomPlayerDialog(state: ExternalPlayerUiState, onAdd: (String, 
             label = { Text(typeLabel) },
             placeholder = { Text(state.customValueHint[type].orEmpty()) },
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
-            modifier = Modifier.fillMaxWidth().focusRequester(valueFocus).then(keyboard.modifier).remoteLeavesField(value).layoutProbe("settings.external.value"),
+            modifier = Modifier.fillMaxWidth().focusRequester(valueFocus).then(keyboard.modifier).remoteLeavesField(value, keyboard).layoutProbe("settings.external.value"),
         )
         OverlayActions {
             PlezyButton(T.common.cancel, onDismiss, style = ButtonStyle.TEXT)

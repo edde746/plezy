@@ -1,17 +1,17 @@
 package com.edde746.plezy.presentation.player
 
 import com.edde746.plezy.format.formatByteSize
-import com.edde746.plezy.playback.AudioDevice
-import com.edde746.plezy.playback.AudioRendering
-import com.edde746.plezy.playback.DolbyVisionRoute
-import com.edde746.plezy.playback.DynamicRange
-import com.edde746.plezy.playback.EngineState
-import com.edde746.plezy.playback.PlaybackStats
-import com.edde746.plezy.playback.Track
-import com.edde746.plezy.playback.TrackKind
-import com.edde746.plezy.playback.VideoInfo
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.strings.isolate
+import dev.edde746.mpv.engine.AudioDevice
+import dev.edde746.mpv.engine.AudioRendering
+import dev.edde746.mpv.engine.DolbyVisionRoute
+import dev.edde746.mpv.engine.DynamicRange
+import dev.edde746.mpv.engine.EngineState
+import dev.edde746.mpv.engine.PlaybackStats
+import dev.edde746.mpv.engine.Track
+import dev.edde746.mpv.engine.TrackKind
+import dev.edde746.mpv.engine.VideoInfo
 import kotlin.math.abs
 import kotlin.math.roundToLong
 

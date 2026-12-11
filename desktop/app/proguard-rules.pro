@@ -6,6 +6,14 @@
 # Plezy's own code, whole: it reaches much by name (FFM upcalls through MethodHandles, D-Bus interfaces, AWT and
 # Skiko internals by reflection), and the harness launcher, which runs on these jars, calls into all of it.
 -keep class com.edde746.plezy.** { *; }
+# kmp-kit's desktop-platform, whole for the same reasons: FFM upcalls, D-Bus interfaces and exported objects (MPRIS),
+# AWT internals by reflection.
+-keep class dev.edde746.desktop.** { *; }
+# mpv-build's engine (mpv-engine-core and -desktop), whole: it finds its FFM upcalls (mpv's callbacks, the Wayland
+# dispatcher) through MethodHandles by name. None of mpv-build's or kmp-kit's jars ships consumer rules; kmp-kit's
+# trackers and compose-focus find nothing by name, and their serializers are kotlinx.serialization's, which Compose's
+# rules keep.
+-keep class dev.edde746.mpv.** { *; }
 
 # Fields that atomicfu's and the JDK's field updaters find by name.
 -keepclassmembers class * {

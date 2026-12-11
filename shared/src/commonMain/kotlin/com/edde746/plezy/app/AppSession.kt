@@ -191,13 +191,13 @@ import com.edde746.plezy.trackers.TrackerHub
 import com.edde746.plezy.strings.Locales
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.trackers.TrackerBinding
-import com.edde746.plezy.trackers.Rating
-import com.edde746.plezy.trackers.TrackerService
-import com.edde746.plezy.trackers.anilist.AnilistProvider
-import com.edde746.plezy.trackers.mal.MalProvider
-import com.edde746.plezy.trackers.mdblist.MdblistProvider
-import com.edde746.plezy.trackers.simkl.SimklProvider
-import com.edde746.plezy.trackers.trakt.TraktProvider
+import dev.edde746.trackers.Rating
+import dev.edde746.trackers.TrackerService
+import dev.edde746.trackers.anilist.AnilistProvider
+import dev.edde746.trackers.mal.MalProvider
+import dev.edde746.trackers.mdblist.MdblistProvider
+import dev.edde746.trackers.simkl.SimklProvider
+import dev.edde746.trackers.trakt.TraktProvider
 import com.edde746.plezy.servers.TrackerWatchMarks
 import com.edde746.plezy.supporter.AppIcons
 import com.edde746.plezy.supporter.Supporter
@@ -828,16 +828,16 @@ class AppSession(
         )
     }
 
-    /** A tracker account's catalog, over the account's own api so it shares the account's session. */
+    /** A tracker account's catalog, over the library's account client so it shares the account's session. */
     private fun trackerCatalogSource(binding: TrackerBinding): CatalogSource {
         val provider = binding.provider
         val fribb = FribbIndexSource { graph.animeMappings.indexes().fribb }
         return when (provider) {
-            is TraktProvider -> TraktCatalogSource(provider.api(binding.credentials))
-            is SimklProvider -> SimklCatalogSource(provider.api(binding.credentials))
-            is MdblistProvider -> MdblistCatalogSource(provider.api(binding.credentials))
-            is MalProvider -> MalCatalogSource(provider.api(binding.credentials), fribb)
-            is AnilistProvider -> AnilistCatalogSource(provider.api(binding.credentials), fribb)
+            is TraktProvider -> TraktCatalogSource(provider.client(binding.credentials))
+            is SimklProvider -> SimklCatalogSource(provider.client(binding.credentials), provider::publicData)
+            is MdblistProvider -> MdblistCatalogSource(provider.client(binding.credentials))
+            is MalProvider -> MalCatalogSource(provider.client(binding.credentials), fribb)
+            is AnilistProvider -> AnilistCatalogSource(provider.client(binding.credentials), fribb)
             else -> error("${binding.service.id} has no catalog source")
         }
     }

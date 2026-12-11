@@ -1,5 +1,6 @@
 package com.edde746.plezy.ui.navigation
 
+import com.edde746.plezy.strings.InterfaceLocale
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -115,7 +116,7 @@ class NavigationBarLabelsTest {
         val cut = mutableListOf<String>()
         try {
             for (language in interfaceLanguages) {
-                T.locale = language
+                InterfaceLocale.show(language)
                 for ((width, height) in listOf(411 to 891, 891 to 411)) runComposeUiTest {
                     setContent {
                         PlezyTheme {
@@ -141,7 +142,7 @@ class NavigationBarLabelsTest {
                 }
             }
         } finally {
-            T.locale = "en"
+            InterfaceLocale.show("en")
         }
         assertTrue(cut.isEmpty(), cut.joinToString("\n"))
     }
@@ -152,7 +153,7 @@ class NavigationBarLabelsTest {
      */
     @Test
     fun aLabelTooLongAtItsSmallestSizeEndsInAnEllipsis() {
-        T.locale = "de"
+        InterfaceLocale.show("de")
         try {
             runComposeUiTest {
                 // The "…"'s advance, unrounded: a measured size's whole pixels overstate it by up to one.
@@ -170,7 +171,7 @@ class NavigationBarLabelsTest {
                 )
             }
         } finally {
-            T.locale = "en"
+            InterfaceLocale.show("en")
         }
     }
 
@@ -181,7 +182,7 @@ class NavigationBarLabelsTest {
      */
     @Test
     fun theBarsLabelsShareOneSize() {
-        T.locale = "de"
+        InterfaceLocale.show("de")
         val wrong = mutableListOf<String>()
         try {
             for (fontScale in listOf(1f, 2f)) runComposeUiTest {
@@ -209,7 +210,7 @@ class NavigationBarLabelsTest {
                 if (fontScale == 2f && sizes.values.any { abs(it - NavigationLabelMin.value) > 0.3f }) wrong += "at font scale 2 the labels aren't at the floor: $read"
             }
         } finally {
-            T.locale = "en"
+            InterfaceLocale.show("en")
         }
         assertTrue(wrong.isEmpty(), wrong.joinToString("\n"))
     }

@@ -23,8 +23,9 @@ import kotlin.time.TimeSource
  *
  * What differs stays with the owners: how long it shows by itself and how often its fill moves on, which countdowns
  * there are and how long (the skip's from the profile's auto-skip delay, up next's seconds from the profile, cut to what
- * is left to play), what ends one early (the end of the file plays the next episode at once), what interrupts one (any
- * input a skip's, until the playback leaves the segment; nothing up next's) and how long a dismissal lasts.
+ * is left to play), what ends one early (the end of the file plays the next episode at once), how long an interruption
+ * lasts (a skip's until the playback leaves the segment, up next's for the rest of the file) and how long a dismissal
+ * lasts.
  *
  * [onTimer] runs when the show window closes and [onStep] at each wake-up of the ticker; the store publishes from both.
  */

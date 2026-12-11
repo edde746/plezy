@@ -4,7 +4,7 @@ import com.edde746.plezy.data.Db
 import com.edde746.plezy.data.db.SelectConnections
 import com.edde746.plezy.data.db.Tracker_account
 import com.edde746.plezy.profiles.profileUserScope
-import com.edde746.plezy.trackers.TrackerService
+import dev.edde746.trackers.TrackerService
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 

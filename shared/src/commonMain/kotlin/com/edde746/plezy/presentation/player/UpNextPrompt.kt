@@ -10,11 +10,11 @@ import kotlin.time.TimeSource
 /**
  * Up next as a [PromptButton]. It comes up from a start point the store gives (the credits, or the countdown's length
  * before the end): counting down the profile's seconds of played time to the next episode with auto-play on, plain
- * without. Nothing the viewer does on the player stops the countdown, the controls coming up included: with auto-play
- * on, the end of the file always plays the next episode. Only dismissing it ([dismiss]) cancels the auto-play for the
- * rest of the file: it hides, and at the end it comes back plain, for the viewer to start the next episode or not; past
- * its start point again it comes up plain too. Once played ([finish]) it stays quiet until the position is back before
- * the start point: a seek back, or the next file ([reset]).
+ * without. Any input while it counts, or while the skip button counts down to the next episode in its place
+ * ([interrupt]), cancels the auto-play for the rest of the file: the countdown stops, the plain button stays, and from
+ * then on it comes up plain. Dismissing it ([dismiss]) cancels the auto-play too: it hides, and at the end it comes
+ * back plain, for the viewer to start the next episode or not. Once played ([finish]) it stays quiet until the
+ * position is back before the start point: a seek back, or the next file ([reset]).
  *
  * [onTimer] runs when the show window closes and [onStep] at each wake-up of the countdown's ticker; the store publishes
  * from both.
@@ -23,7 +23,7 @@ internal class UpNextPrompt(scope: CoroutineScope, timeSource: TimeSource, onTim
     private val button = PromptButton(scope, timeSource, SHOW_SECONDS.seconds, STEP_MILLIS.milliseconds, onTimer, onStep)
     private var phase = Phase.ARMED
 
-    /** The viewer dismissed it in this file: no auto-play of the next episode. */
+    /** The viewer stopped its countdown or dismissed it in this file: no auto-play of the next episode. */
     private var cancelled = false
 
     /** It shows again for a next episode that failed to start ([offerAgain]): the end doesn't play it at once. */
@@ -92,6 +92,12 @@ internal class UpNextPrompt(scope: CoroutineScope, timeSource: TimeSource, onTim
 
     /** At a wake-up of the countdown's ticker; true when it ran out and the next episode should play now. */
     fun step(): Boolean = button.step()
+
+    /** The viewer did something on the player: no auto-play of the next episode for the rest of the file. */
+    fun interrupt() {
+        cancelled = true
+        button.interrupt()
+    }
 
     /** The viewer dismissed it: hidden, and no auto-play of the next episode for the rest of the file. */
     fun dismiss() {

@@ -6,18 +6,21 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.settings.AppSettings
-import com.edde746.plezy.trackers.TrackerService.MDBLIST
-import com.edde746.plezy.trackers.TrackerService.MYANIMELIST
-import com.edde746.plezy.trackers.TrackerService.SIMKL
-import com.edde746.plezy.trackers.TrackerService.TRAKT
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.runTest
+import dev.edde746.trackers.TrackerService.Companion.MDBLIST
+import dev.edde746.trackers.TrackerService.Companion.MYANIMELIST
+import dev.edde746.trackers.TrackerService.Companion.SIMKL
+import dev.edde746.trackers.TrackerService.Companion.TRAKT
+import dev.edde746.trackers.TrackerException
+import dev.edde746.trackers.TrackerService
+import dev.edde746.trackers.TrackerSession
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
 
 /**
  * Playback as the trackers follow it: live reports to Trakt, Simkl and MDBList within each service's policy, the

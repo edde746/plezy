@@ -45,7 +45,7 @@ import com.edde746.plezy.ui.card
 import com.edde746.plezy.ui.components.ItemMenu
 import com.edde746.plezy.ui.components.ItemMenuEntry
 import com.edde746.plezy.ui.components.PlezyChip
-import com.edde746.plezy.ui.focus.rememberFocus
+import dev.edde746.focus.rememberFocus
 import com.edde746.plezy.ui.movieCard
 import coil3.SingletonImageLoader
 import kotlin.test.AfterTest

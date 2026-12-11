@@ -55,11 +55,11 @@ import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.components.RowGroup
 import com.edde746.plezy.ui.components.ScreenHeader
 import com.edde746.plezy.ui.components.contentColumn
-import com.edde746.plezy.ui.focus.FocusInto
-import com.edde746.plezy.ui.focus.OnTextChange
-import com.edde746.plezy.ui.focus.inViewAboveKeyboard
+import dev.edde746.focus.FocusInto
+import dev.edde746.focus.OnTextChange
+import dev.edde746.focus.inViewAboveKeyboard
 import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
-import com.edde746.plezy.ui.focus.remoteLeavesField
+import dev.edde746.focus.remoteLeavesField
 import com.edde746.plezy.ui.probe.layoutProbe
 import androidx.compose.foundation.layout.widthIn
 import com.edde746.plezy.ui.settings.SettingsItem
@@ -248,7 +248,7 @@ private fun Field(
                 else -> false
             }
         }
-        .remoteLeavesField(state)
+        .remoteLeavesField(state, keyboard)
         .inViewAboveKeyboard()
         .layoutProbe(probe)
     val options = KeyboardOptions(

@@ -2,13 +2,13 @@ package com.edde746.plezy.catalog.simkl
 
 import com.edde746.plezy.catalog.CatalogItemIds
 import com.edde746.plezy.catalog.youTubeTrailerUrl
-import com.edde746.plezy.trackers.client.flexibleDouble
-import com.edde746.plezy.trackers.client.flexibleInt
-import com.edde746.plezy.trackers.client.flexibleLong
-import com.edde746.plezy.trackers.client.obj
-import com.edde746.plezy.trackers.client.objects
-import com.edde746.plezy.trackers.client.putIfNotNull
-import com.edde746.plezy.trackers.client.string
+import com.edde746.plezy.catalog.flexibleDouble
+import com.edde746.plezy.catalog.flexibleInt
+import com.edde746.plezy.catalog.flexibleLong
+import com.edde746.plezy.catalog.obj
+import com.edde746.plezy.catalog.objects
+import com.edde746.plezy.catalog.putIfNotNull
+import com.edde746.plezy.catalog.string
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull

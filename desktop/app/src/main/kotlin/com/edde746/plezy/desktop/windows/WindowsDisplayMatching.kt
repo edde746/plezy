@@ -1,7 +1,8 @@
 package com.edde746.plezy.desktop.windows
 
+import com.edde746.plezy.desktop.windowsDisplayChanges
 import com.edde746.plezy.log.Log
-import com.edde746.plezy.mpv.MpvPlayerEngine
+import dev.edde746.mpv.engine.jvm.MpvPlayerEngine
 import com.edde746.plezy.playback.output.DisplayInfo
 import com.edde746.plezy.playback.output.DisplayMode
 import com.edde746.plezy.playback.output.DisplayRestore
@@ -26,7 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * Before each switch the original it replaces is persisted ([DisplayRecovery], in the registry), so what a process
  * that died mid-playback left switched is put back at the next start and at every display change
- * ([WindowsDisplayChanges]); a switch this process still holds is skipped there.
+ * ([WindowsDisplayChanges][dev.edde746.desktop.windows.WindowsDisplayChanges]); a switch this process still holds is skipped there.
  *
  * One `display` thread does the switching and the recovery, in order (a switch blocks for a moment), so a playback
  * reads the display only after the one before it has restored it; the playback's read waits for that without blocking
@@ -69,10 +70,12 @@ internal class WindowsDisplayMatching(
     /** The latest plan's hold: an earlier plan's (cancelled) end doesn't release a later one's. */
     private val holds = AtomicInteger()
 
+    /** A display change (a mode or HDR switch made elsewhere, a display plugged in) runs the recovery. */
+    private val changes = windowsDisplayChanges(onChange = { post("recovery") { recover() } })
+
     init {
         Runtime.getRuntime().addShutdownHook(shutdownHook)
         post("recovery") { recover() }
-        WindowsDisplayChanges { post("recovery") { recover() } }
     }
 
     /**
@@ -127,6 +130,7 @@ internal class WindowsDisplayMatching(
     /** Puts the display back as it was before a playback switched it (the app is closing), then stops the thread. */
     override fun close() {
         if (thread.isShutdown) return
+        changes?.close()
         runCatching { Runtime.getRuntime().removeShutdownHook(shutdownHook) }
         post("restore") { restoreDisplay(null) }
         thread.shutdown()

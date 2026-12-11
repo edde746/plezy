@@ -10,10 +10,13 @@ import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.profiles.profileUserScope
 import com.edde746.plezy.settings.ProfileSetting
 import com.edde746.plezy.settings.ProfileSettings
-import com.edde746.plezy.trackers.AnimeIds
-import com.edde746.plezy.trackers.TrackerContext
-import com.edde746.plezy.trackers.TrackerMediaKind
-import com.edde746.plezy.trackers.TrackerService
+import com.edde746.plezy.trackers.TrackedItem
+import com.edde746.plezy.trackers.TrackedItemSerializer
+import com.edde746.plezy.trackers.toTrackerIds
+import com.edde746.plezy.trackers.trackerContext
+import dev.edde746.trackers.AnimeIds
+import dev.edde746.trackers.TrackerMediaKind
+import dev.edde746.trackers.TrackerService
 import kotlin.time.Instant
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -35,7 +38,7 @@ data class QueuedTrackerWrite(
     /** The remote row the write changes; the queue keeps one write per key. */
     val coalesceKey: String,
     /** The item, exactly as the failed write had it: a replay doesn't resolve it again. */
-    val context: TrackerContext,
+    val item: TrackedItem,
     /** A watched write, or with `false` its removal. */
     val watched: Boolean,
     /** For series-progress services: the progress the write claims; `null` for history writes and removals. */
@@ -47,7 +50,7 @@ data class QueuedTrackerWrite(
 )
 
 /** A write to queue ([TrackerWriteQueue.enqueue]), as [QueuedTrackerWrite] describes its fields. */
-data class TrackerWriteRequest(val coalesceKey: String, val context: TrackerContext, val watched: Boolean, val progressClaim: Long?)
+data class TrackerWriteRequest(val coalesceKey: String, val item: TrackedItem, val watched: Boolean, val progressClaim: Long?)
 
 /**
  * The persisted retry queue for failed tracker watched and unwatched writes, per profile scope ([profileUserScope]: a
@@ -101,7 +104,7 @@ class TrackerWriteQueue internal constructor(private val db: Db) {
             val account = q.trackerQueries.selectAccount(scope, service.id).executeAsOneOrNull()
             if (account?.connected_at != connectedAt) return@write 0
             writes.count { write ->
-                insert(scope, service, write.coalesceKey, write.context, write.watched, write.progressClaim, watchedAt, attempts = 0)
+                insert(scope, service, write.coalesceKey, write.item, write.watched, write.progressClaim, watchedAt, attempts = 0)
             }
         }
 
@@ -179,7 +182,7 @@ class TrackerWriteQueue internal constructor(private val db: Db) {
             }
             val watchedAtNow = now()
             for (item in items) {
-                insert(scope, item.service, item.coalesceKey, item.context, item.watched, item.progressClaim, item.watchedAt ?: watchedAtNow, item.attempts)
+                insert(scope, item.service, item.coalesceKey, item.item, item.watched, item.progressClaim, item.watchedAt ?: watchedAtNow, item.attempts)
             }
             Log.i(TAG) { "${items.size} queued tracker write(s) of an earlier release imported" }
         }
@@ -193,7 +196,7 @@ class TrackerWriteQueue internal constructor(private val db: Db) {
         scope: String,
         service: TrackerService,
         key: String,
-        context: TrackerContext,
+        item: TrackedItem,
         watched: Boolean,
         progressClaim: Long?,
         watchedAt: Long,
@@ -204,7 +207,7 @@ class TrackerWriteQueue internal constructor(private val db: Db) {
         if (progressClaim != null && queuedClaim != null && queuedClaim > progressClaim) return false
         q.trackerQueries.deleteQueuedByKey(scope, service.id, key)
         q.trackerQueries.insertQueued(
-            scope, service.id, key, watched, contentJson.encodeToString(TrackerContext.serializer(), context),
+            scope, service.id, key, watched, contentJson.encodeToString(TrackedItemSerializer, item),
             progressClaim, watchedAt, attempts.toLong(),
         )
         return true
@@ -217,7 +220,7 @@ class TrackerWriteQueue internal constructor(private val db: Db) {
     private class ImportedWrite(
         val service: TrackerService,
         val coalesceKey: String,
-        val context: TrackerContext,
+        val item: TrackedItem,
         val watched: Boolean,
         val progressClaim: Long?,
         val watchedAt: Long?,
@@ -230,7 +233,10 @@ class TrackerWriteQueue internal constructor(private val db: Db) {
 
         private const val TAG = "trackers"
 
-        /** The context's JSON in `context_json`: fields a later build added are skipped. */
+        /**
+         * The item's JSON in `context_json` ([TrackedItemSerializer]): fields a later build added, or an earlier one
+         * kept, are skipped.
+         */
         private val contentJson = Json { ignoreUnknownKeys = true }
 
         /**
@@ -245,7 +251,7 @@ class TrackerWriteQueue internal constructor(private val db: Db) {
             id = id,
             service = service,
             coalesceKey = coalesce_key,
-            context = contentJson.decodeFromString(TrackerContext.serializer(), context_json),
+            item = contentJson.decodeFromString(TrackedItemSerializer, context_json),
             watched = watched,
             progressClaim = progress_claim,
             watchedAt = watched_at,
@@ -262,7 +268,7 @@ class TrackerWriteQueue internal constructor(private val db: Db) {
             return ImportedWrite(
                 service = service,
                 coalesceKey = json.getValue("coalesceKey").jsonPrimitive.content,
-                context = earlierContext(json.getValue("ctx").jsonObject),
+                item = earlierItem(json.getValue("ctx").jsonObject),
                 watched = json.getValue("watched").jsonPrimitive.boolean,
                 progressClaim = json.number("progressClaim")?.toLong(),
                 watchedAt = epochMillis(json.getValue("watchedAtIso").jsonPrimitive.content),
@@ -274,19 +280,19 @@ class TrackerWriteQueue internal constructor(private val db: Db) {
          * An earlier release's context: `{external{imdb,tmdb,tvdb,anidb}, anime{mal,anilist,simkl}?, isMovie, ratingKey,
          * libraryGlobalKey?, season?, episodeNumber?, animeProgress?}`.
          */
-        private fun earlierContext(json: JsonObject): TrackerContext {
+        private fun earlierItem(json: JsonObject): TrackedItem {
             val anime = json["anime"]?.takeUnless { it is JsonNull }?.jsonObject
             val movie = json.getValue("isMovie").jsonPrimitive.boolean
-            return TrackerContext(
+            val context = trackerContext(
+                ratingKey = json.getValue("ratingKey").jsonPrimitive.content,
                 kind = if (movie) TrackerMediaKind.MOVIE else TrackerMediaKind.EPISODE,
-                ids = externalIds(json.getValue("external").jsonObject),
+                ids = externalIds(json.getValue("external").jsonObject).toTrackerIds(),
                 anime = anime?.let { AnimeIds(mal = it.number("mal"), anilist = it.number("anilist"), simkl = it.number("simkl")) },
                 season = json.number("season"),
                 episode = json.number("episodeNumber"),
                 animeProgress = json.number("animeProgress"),
-                ratingKey = json.getValue("ratingKey").jsonPrimitive.content,
-                libraryGlobalKey = json.string("libraryGlobalKey"),
             )
+            return TrackedItem(context, json.string("libraryGlobalKey"))
         }
 
         /**
@@ -297,20 +303,19 @@ class TrackerWriteQueue internal constructor(private val db: Db) {
         private fun legacyTraktWrite(json: JsonObject): ImportedWrite? {
             val ids = externalIds(json.getValue("ids").jsonObject)
             val movie = json.string("kind") == "movie"
-            val context = TrackerContext(
+            val context = trackerContext(
+                ratingKey = json.getValue("ratingKey").jsonPrimitive.content,
                 kind = if (movie) TrackerMediaKind.MOVIE else TrackerMediaKind.EPISODE,
-                ids = ids,
+                ids = ids.toTrackerIds(),
                 season = if (movie) null else requireNotNull(json.number("season")) { "episode without a season" },
                 episode = if (movie) null else requireNotNull(json.number("number")) { "episode without a number" },
-                ratingKey = json.getValue("ratingKey").jsonPrimitive.content,
-                libraryGlobalKey = json.string("libraryGlobalKey"),
             )
             val row = ids.rowIdentity() ?: return null
             val coordinate = if (movie) "movie" else "s${context.season}e${context.episode}"
             return ImportedWrite(
                 service = TrackerService.TRAKT,
                 coalesceKey = "${TrackerService.TRAKT.id}|$coordinate|$row",
-                context = context,
+                item = TrackedItem(context, json.string("libraryGlobalKey")),
                 watched = json.string("op") == "add",
                 progressClaim = null,
                 watchedAt = epochMillis(json.getValue("watchedAtIso").jsonPrimitive.content),

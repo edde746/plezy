@@ -12,7 +12,7 @@ enum class FailureCause {
 
     /**
      * mpv opened the stream but couldn't read its format or start decoding it, before its first frame
-     * ([com.edde746.plezy.playback.mpv.OpenFailureLog]).
+     * ([dev.edde746.mpv.engine.OpenFailureLog]).
      */
     STREAM_INIT,
 
@@ -63,8 +63,9 @@ enum class PlaybackFailureAction {
  * What [cause] and the HTTP statuses latched on this open ([fatalHttpStatuses]: 403, 404, 500, 509 seen in the engine's
  * log) mean. An audio output failure comes first: nothing about the stream helps a dead output. On demand, 403 outranks
  * the rest (until the server lets this account stream, what it says about the file is moot); 500 and 509 (Plex's
- * "insufficient bandwidth" for a direct play) are the server's limit, live too; 404 the file unreadable; the 503
- * watchdog's cause the server busy. Live TV rides 403, 404 and 503 out on its
+ * "insufficient bandwidth" for a direct play) are the server's limit, live too; 404 the file unreadable (a transcode
+ * that played and then answers 404 lost its server session instead, and the session reopens it without asking here);
+ * the 503 watchdog's cause the server busy. Live TV rides 403, 404 and 503 out on its
  * ladder ([MAX_LIVE_FALLBACK_LEVEL] rungs; a running retry owns the error), since a segment that rolled off or a
  * transcode restarting answers that way mid-stream. A stream that never decoded is [PlaybackFailureAction.UNPLAYABLE]
  * on demand. Everything else is [PlaybackFailureAction.FATAL].

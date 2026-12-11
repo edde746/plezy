@@ -1,18 +1,22 @@
 package com.edde746.plezy.trackers
 
 import com.edde746.plezy.model.ExternalIds
-import com.edde746.plezy.trackers.client.FakeCredentials
+import dev.edde746.trackers.Rating
+import dev.edde746.trackers.RatingKind
+import dev.edde746.trackers.RatingTarget
+import dev.edde746.trackers.TrackerException
+import dev.edde746.trackers.TrackerService
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 
 /** Which services a build offers follows from the registrations it carries; none is half-offered. */
 class TrackerProvidersTest {
@@ -57,6 +61,6 @@ class TrackerProvidersTest {
             }
         }
         val trakt = trackerProviders(http, TrackerConfig(traktClientId = "trakt-id"), "1.0").single().tracker(FakeCredentials(TrackerService.TRAKT)) as Rating
-        assertFailsWith<TrackerException.Network> { trakt.rating(RatingTarget(RatingKind.MOVIE, ExternalIds(imdb = "tt0111161"))) }
+        assertFailsWith<TrackerException.Network> { trakt.rating(RatingTarget(RatingKind.MOVIE, dev.edde746.trackers.ExternalIds(imdb = "tt0111161"))) }
     }
 }

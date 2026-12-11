@@ -3,10 +3,10 @@ package com.edde746.plezy.playback.session
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.playback.PlaybackFailure
-import com.edde746.plezy.playback.TrackKind
 import com.edde746.plezy.playback.report.PlaybackProgressTracker
 import com.edde746.plezy.playback.report.ReportKind
 import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent

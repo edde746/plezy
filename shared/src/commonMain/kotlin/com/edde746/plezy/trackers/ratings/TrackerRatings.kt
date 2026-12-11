@@ -5,9 +5,11 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaRatingSource
-import com.edde746.plezy.trackers.TrackerException
 import com.edde746.plezy.trackers.TrackerIdResolverFactory
-import com.edde746.plezy.trackers.TrackerService
+import dev.edde746.trackers.TrackerException
+import dev.edde746.trackers.TrackerService
+import dev.edde746.trackers.ratings.RatingTitle
+import dev.edde746.trackers.ratings.TrackerRatingsSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
@@ -78,9 +80,9 @@ class TrackerRatings internal constructor(
             } ?: return@flow
             val ids = TitleIds.of(target.ids, target.anime)
             emitAll(
-                load(connected) { source ->
+                load(connected, movie) { source ->
                     // Titles outside an anime list aren't asked of it.
-                    if (source.needsAnimeIds && ids.mal == null && ids.anilist == null) null else RatingTitle(movie, ids)
+                    if (source.needsAnimeIds && ids.mal == null && ids.anilist == null) null else ids
                 },
             )
         }
@@ -105,30 +107,31 @@ class TrackerRatings internal constructor(
         val ownKey = ownService?.let(::communityRatingKey)
         return flow {
             val connected = sources(profileId).first().filter { ownKey == null || it.service != ownService }
-            emitAll(load(connected) { source -> RatingTitle(movie, ids.mergedWith(resolveIds(source.service) ?: TitleIds())) })
+            emitAll(load(connected, movie) { source -> ids.mergedWith(resolveIds(source.service) ?: TitleIds()) })
         }.map { ratings -> ratings.filter { it.source != ownKey } }
     }
 
     /**
-     * The merged scores of [sources] for the title [titleFor] names in each one's ids; `null` (or no id at all) leaves
-     * that tracker out.
+     * The merged scores of [sources] for the title (a film when [movie], else a show) [idsFor] names in each one's ids;
+     * `null` (or no id at all) leaves that tracker out.
      */
     internal fun load(
         sources: List<TrackerRatingsSource>,
-        titleFor: suspend (TrackerRatingsSource) -> RatingTitle?,
+        movie: Boolean,
+        idsFor: suspend (TrackerRatingsSource) -> TitleIds?,
     ): Flow<List<MediaRatingSource>> = channelFlow {
         for (source in sources) {
             launch {
-                val ratings = answer(source, titleFor)
+                val ratings = answer(source, movie, idsFor)
                 if (ratings.isNotEmpty()) send(RatingsAnswer(source.service, ratings))
             }
         }
     }.runningFold(emptyList<RatingsAnswer>()) { answers, answer -> answers + answer }.drop(1).map(::mergeCommunityRatings)
 
-    private suspend fun answer(source: TrackerRatingsSource, titleFor: suspend (TrackerRatingsSource) -> RatingTitle?): List<MediaRatingSource> =
+    private suspend fun answer(source: TrackerRatingsSource, movie: Boolean, idsFor: suspend (TrackerRatingsSource) -> TitleIds?): List<MediaRatingSource> =
         try {
-            val title = titleFor(source)
-            if (title == null || !title.ids.hasAny) emptyList() else cached(source, title)
+            val ids = idsFor(source)
+            if (ids == null || !ids.hasAny) emptyList() else cached(source, ids.ratingTitle(movie))
         } catch (e: CancellationException) {
             throw e
         } catch (e: TrackerException) {
@@ -165,7 +168,7 @@ class TrackerRatings internal constructor(
                 }
             }
             try {
-                val ratings = source.ratings(title)
+                val ratings = source.ratings(title).mapNotNull { it.toMediaRating() }
                 lock.withLock {
                     loads.remove(key)
                     cache[key] = Entry(ratings, timeSource.markNow())

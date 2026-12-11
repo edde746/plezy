@@ -9,7 +9,7 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.model.PlaybackExtras
-import com.edde746.plezy.playback.ChapterMarkerClassifier
+import dev.edde746.mpv.engine.ChapterMarkerClassifier
 import com.edde746.plezy.plex.firstObject
 import com.edde746.plezy.plex.mediaContainer
 import com.edde746.plezy.plex.plexApplyCreditsDetectionPreference

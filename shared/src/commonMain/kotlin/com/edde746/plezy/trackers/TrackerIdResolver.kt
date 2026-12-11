@@ -3,6 +3,8 @@ package com.edde746.plezy.trackers
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaItem
+import dev.edde746.trackers.AnimeIds
+import dev.edde746.trackers.RatingTarget
 
 /**
  * What the [TrackerIdResolver] found for an item.

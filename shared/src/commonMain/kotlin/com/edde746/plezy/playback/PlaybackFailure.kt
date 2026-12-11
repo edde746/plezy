@@ -3,6 +3,8 @@ package com.edde746.plezy.playback
 import com.edde746.plezy.backend.PlaybackFailureReason
 import com.edde746.plezy.log.Redactor
 import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.EngineError
+import dev.edde746.mpv.engine.EngineErrorKind
 
 /**
  * Why the current video can't play: what the playback session surfaces and the player store words. No variant holds a

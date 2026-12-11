@@ -2,6 +2,8 @@ package com.edde746.plezy.playback
 
 import com.edde746.plezy.data.settings.SubtitleAppearance
 import com.edde746.plezy.settings.SubAssOverride
+import dev.edde746.mpv.engine.SubtitleFrame
+import dev.edde746.mpv.engine.SubtitleStyle
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -26,12 +28,11 @@ class SubtitleStyleTest {
                 "sub-border-style" to "outline-and-shadow",
                 "sub-shadow-offset" to "0",
                 "sub-ass-override" to "yes",
-                "sub-ass-video-aspect-override" to "1",
             ),
             properties(default),
         )
-        assertEquals(100.0, SubtitleStyle.DEFAULT.position(0.0, SubtitleFrame.SCREEN, srt), "mpv's own place")
-        assertEquals(true, SubtitleStyle.DEFAULT.useMargins)
+        assertEquals(100.0, SubtitleStyle.of(default).position(0.0, SubtitleFrame.SCREEN, srt), "mpv's own place")
+        assertEquals(true, SubtitleStyle.of(default).useMargins)
     }
 
     @Test
@@ -78,8 +79,8 @@ class SubtitleStyleTest {
         val lowered = SubtitleStyle.of(default.copy(position = 130))
         assertEquals(130.0, lowered.position(0.0, screen, srt), "below their own place without controls")
         assertEquals(75.0, lowered.position(0.25, screen, srt), "above the controls while they show")
-        assertEquals(150.0, SubtitleStyle.of(default.copy(position = 400)).subPos.toDouble(), "mpv's range")
-        assertEquals(75.0, SubtitleStyle.DEFAULT.position(0.25, screen, srt))
+        assertEquals(150.0, SubtitleStyle.of(default.copy(position = 400)).position(0.0, screen, srt), "mpv's range")
+        assertEquals(75.0, SubtitleStyle.of(default).position(0.25, screen, srt))
     }
 
     @Test
@@ -110,14 +111,14 @@ class SubtitleStyleTest {
         // with a 1080 px band in its middle.
         val ipad = SubtitleFrame.picture(2064.0, 258.0, 258.0)
         val phone = SubtitleFrame.picture(2400.0, 660.0, 660.0)
-        assertEquals(100.0, SubtitleStyle.DEFAULT.position(0.12, ipad, srt), "controls in the band below: no jump")
-        assertEquals(100.0, SubtitleStyle.DEFAULT.position(0.25, phone, "ass"), "controls in the band below: no jump")
+        assertEquals(100.0, SubtitleStyle.of(default).position(0.12, ipad, srt), "controls in the band below: no jump")
+        assertEquals(100.0, SubtitleStyle.of(default).position(0.25, phone, "ass"), "controls in the band below: no jump")
         // Controls reaching 361.2 px up cover the picture's bottom 103.2 px: a fifteenth of its 1548 px.
         assertEquals(1.0 / 15, ipad.lift(0.175), 1e-9)
-        assertEquals(100.0 * (1 - 1.0 / 15), SubtitleStyle.DEFAULT.position(0.175, ipad, srt), 1e-9)
+        assertEquals(100.0 * (1 - 1.0 / 15), SubtitleStyle.of(default).position(0.175, ipad, srt), 1e-9)
         // A picture filling the height (a phone in landscape): the controls' share as on the screen.
         val filled = SubtitleFrame.picture(1080.0, 0.0, 0.0)
-        assertEquals(SubtitleStyle.DEFAULT.position(0.25, SubtitleFrame.SCREEN, srt), SubtitleStyle.DEFAULT.position(0.25, filled, srt))
+        assertEquals(SubtitleStyle.of(default).position(0.25, SubtitleFrame.SCREEN, srt), SubtitleStyle.of(default).position(0.25, filled, srt))
         val raised = SubtitleStyle.of(default.copy(position = 90))
         assertEquals(90.0, raised.position(0.12, ipad, srt), "controls in the band: the style's place")
         assertEquals(90.0, raised.position(0.175, ipad, srt), "a fifteenth is less than the style's tenth")
@@ -130,7 +131,7 @@ class SubtitleStyleTest {
         // share of the shorter picture.
         val topOnly = SubtitleFrame.picture(2000.0, 500.0, 0.0)
         assertEquals(0.2 / 1.5, topOnly.lift(0.1), 1e-9)
-        assertEquals(100.0 * (1 - 0.2 / 1.5), SubtitleStyle.DEFAULT.position(0.1, topOnly, srt), 1e-9)
+        assertEquals(100.0 * (1 - 0.2 / 1.5), SubtitleStyle.of(default).position(0.1, topOnly, srt), 1e-9)
         // A picture zoomed past the surface's bottom edge (negative band): its bottom 100 px are off the surface.
         assertEquals(0.3, SubtitleFrame.picture(1000.0, -100.0, -100.0).lift(0.26), 1e-9)
         // No output size yet: the whole surface.

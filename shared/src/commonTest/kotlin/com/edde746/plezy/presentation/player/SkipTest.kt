@@ -5,11 +5,11 @@ import com.edde746.plezy.input.InputEvent
 import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.input.PlayerCommand
-import com.edde746.plezy.playback.Chapter
-import com.edde746.plezy.playback.SkipKind
-import com.edde746.plezy.playback.SkipSegment
 import com.edde746.plezy.playback.session.NextEpisode
 import com.edde746.plezy.playback.session.SkipModes
+import dev.edde746.mpv.engine.Chapter
+import dev.edde746.mpv.engine.SkipKind
+import dev.edde746.mpv.engine.SkipSegment
 import kotlinx.coroutines.flow.update
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -414,15 +414,19 @@ class SkipTest {
     }
 
     @Test
-    fun theCreditsCountdownToTheNextEpisodeKeepsCountingThroughInput() = playerTest {
+    fun stoppingTheCreditsCountdownLeavesThePlainUpNextButtonAndNoSecondCountdown() = playerTest {
         modes(credits = SkipMode.AUTO)
         sessionInfo { it.copy(nextEpisode = next) }
         clipAt(44.0)
         advance(1.seconds)
         input(InputEvent.PointerMove)
-        assertTrue(state.controlsVisible)
-        assertEquals(upNext(progress = 1f / 3, secondsLeft = 2), state.prompt)
-        advance(2.seconds)
+        assertEquals(upNext(progress = null), state.prompt)
+        advance(30.seconds)
+        assertEquals(0, session.nextEpisodes, "auto-play cancelled for the file")
+        engineState { it.copy(positionSeconds = 60.0, eof = true, paused = true) }
+        assertEquals(0, session.nextEpisodes)
+        assertEquals(upNext(progress = null, withControls = true), state.prompt)
+        dispatch(state.prompt!!.command)
         assertEquals(1, session.nextEpisodes)
         assertTrue(engine.seeks.isEmpty())
     }

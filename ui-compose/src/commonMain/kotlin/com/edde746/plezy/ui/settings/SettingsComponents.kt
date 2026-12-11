@@ -48,14 +48,14 @@ import com.edde746.plezy.ui.components.GroupGap
 import com.edde746.plezy.ui.components.GroupHeader
 import com.edde746.plezy.ui.components.GroupSpacing
 import com.edde746.plezy.ui.components.GroupRow
-import com.edde746.plezy.ui.components.HitTarget
+import dev.edde746.focus.HitTarget
 import com.edde746.plezy.ui.components.RowCheckbox
 import com.edde746.plezy.ui.components.RowSwitch
 import com.edde746.plezy.ui.components.TextAndTrailing
 import com.edde746.plezy.ui.components.PlezyToggleSurface
 import com.edde746.plezy.ui.components.contentColumn
 import com.edde746.plezy.ui.components.groupShape
-import com.edde746.plezy.ui.components.rememberHitTarget
+import dev.edde746.focus.rememberHitTarget
 import com.edde746.plezy.ui.components.reorderHandle
 import com.edde746.plezy.ui.focus.focusReach
 import com.edde746.plezy.ui.icons.PlezyIcons

@@ -20,11 +20,11 @@ import com.edde746.plezy.livetv.liveTvChannelItem
 import com.edde746.plezy.model.MediaSubtitleTrack
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.PlaybackFailure
-import com.edde746.plezy.playback.PlaybackOptions
-import com.edde746.plezy.playback.TrackKind
 import com.edde746.plezy.playback.session.ScriptedEngine
 import com.edde746.plezy.servers.LiveTvServerEntry
 import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.PlaybackOptions
+import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -679,6 +679,6 @@ class LivePlayerSessionTest {
 
     private companion object {
         const val NOW = 1_800_000_000L
-        val OPTIONS = PlaybackOptions(hwdec = "no", demuxerMaxBytes = 1, demuxerMaxBackBytes = 1)
+        val OPTIONS = PlaybackOptions(hwdec = "no", demuxerMaxBytes = 1, demuxerMaxBackBytes = 1, cacheAutomatic = false)
     }
 }

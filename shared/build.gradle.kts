@@ -4,15 +4,27 @@ import com.android.build.api.dsl.KotlinMultiplatformAndroidLibraryTarget
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
 import org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType
-import plezy.buildlogic.GenerateChapterMarkerModel
 import plezy.buildlogic.GenerateRegistrations
 
 plugins {
-    id("plezy.strings")
+    id("plezy.tasks")
+    alias(libs.plugins.edde746.strings)
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.kmp.library) apply false
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.sqldelight)
+}
+
+// `T` and the other string accessors with their runtime (`Locales`), generated from i18n/<locale>.i18n.json with English
+// the base into commonMain; a key Swift can't take as it is (`copy`) is read as `<key>Text` there. The Apple apps'
+// InfoPlist.strings carry the local network prompt's purpose (generateInfoPlistStrings).
+strings {
+    sourceDir.set(layout.projectDirectory.dir("i18n"))
+    packageName.set("com.edde746.plezy.strings")
+    objectName.set("T")
+    baseLocale.set("en")
+    infoPlistKeys.put("NSLocalNetworkUsageDescription", "app.localNetworkUsage")
+    swiftNames.set(true)
 }
 
 // SKIE only does work for Apple frameworks, which only build on macOS. :dev applies it the same way for Debug's
@@ -93,14 +105,18 @@ kotlin {
             isStatic = true
             // Explicit, or Kotlin/Native warns on every link that it cannot infer one.
             binaryOption("bundleId", "com.edde746.plezy.PlezyKit")
+            // The engine API the Swift engine implements (PlayerEngine, EngineState, …), under its own names.
+            export(libs.edde746.mpv.engine.core)
         }
     }
 
     sourceSets {
-        // `T` and the other string accessors, generated from shared/i18n/*.i18n.json (build-logic's plezy.strings).
-        // As a task-backed source directory it makes every compilation of commonMain depend on the generator.
-        commonMain { kotlin.srcDir(tasks.named("generateStrings")) }
         commonMain.dependencies {
+            // The tracker services' clients (kmp-kit); its types (TrackerService, …) are in Plezy's own API.
+            api(libs.edde746.trackers)
+            // mpv-build's engine API (dev.edde746.mpv.engine): what every platform's engine implements, mpv's state and
+            // options; the playback session drives it.
+            api(libs.edde746.mpv.engine.core)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.atomicfu)
             implementation(libs.kotlinx.serialization.json)
@@ -304,16 +320,6 @@ tasks.matching { it.name == "verifyCommonMainPlezyDatabaseMigration" }.configure
     onlyIf("a release snapshot (databases/<N>.db) exists") { snapshots.listFiles { file -> file.extension == "db" }?.isNotEmpty() == true }
 }
 
-// -- playback: the chapter marker model --
-// src/commonMain/models/chapter_marker_model.bin (playback/ChapterMarkerClassifier) becomes one generated Kotlin source
-// in commonMain as base64 string constants of at most 60 000 characters (under the JVM's 64 KiB constant limit), so
-// every app ships the same bytes with no platform resource API.
-val generateChapterMarkerModel = tasks.register<GenerateChapterMarkerModel>("generateChapterMarkerModel") {
-    model.set(layout.projectDirectory.file("src/commonMain/models/chapter_marker_model.bin"))
-    output.set(layout.buildDirectory.dir("generated/plezy/chapterMarkerModel/commonMain/kotlin"))
-}
-kotlin.sourceSets.commonMain { kotlin.srcDir(generateChapterMarkerModel) }
-
 // The generated database code is data's implementation detail, so it is made internal: the Apple framework then
 // exports the repositories only, not every query class and row type (the generated `Profile` row would otherwise
 // take data.profile.Profile's Swift name). SQLDelight has no visibility option; this runs as part of its task, so
@@ -354,10 +360,12 @@ kotlin {
 // The licence checks run on their own (`licenseTest`, part of `check`) from src/jvmLicenseTest, as they need other
 // projects' and mpv-build's outputs that jvmTest doesn't: ThirdPartyLicenseFilesTest
 // finds every in-app notice's licence texts in the groups of licenses/ each app ships (licenses/apps.json) and in the
-// licenses/ of mpv-build's artefacts (mpv-android's AAR; mpv-jvm's libmpv artifact, this host's desktop's: Windows'
+// licenses/ of mpv-build's artefacts (mpv-android's AAR; app-desktop's libmpv artifact, this host's desktop's: Windows'
 // on Windows, Linux's elsewhere), and the licence files the Android build's libraries carry (its shippedLicenseFiles)
 // among the APK's; ThirdPartyNoticesCoverageTest finds a notice for every module each app ships (the apps'
-// shippedModules, Apple's framework's libraries) and every package the Apple apps link (apple/project.yml).
+// shippedModules, Apple's framework's libraries) and every package the Apple apps link (apple/project.yml);
+// MpvBuildLockTest finds mpv-build.lock.json's Android AAR (whose symbols tools/upload_symbols.sh uploads) to be the
+// one the app ships.
 val licenseTestCompilation = kotlin.jvm().compilations.create("licenseTest") {
     associateWith(kotlin.jvm().compilations.getByName("main"))
     defaultSourceSet.dependencies {
@@ -373,11 +381,11 @@ val mpvNativesPath = configurations.resolvable("mpvNativesPath") {
     attributes { attribute(Usage.USAGE_ATTRIBUTE, objects.named("plezy-mpv-natives")) }
 }
 dependencies {
-    add(mpvArtefacts.name, project.extra["mpv.aar"] as String)
-    add(mpvNatives.name, project(":mpv-jvm"))
+    add(mpvArtefacts.name, "dev.edde746:mpv-android:${libs.versions.edde746.mpv.get()}@aar")
+    add(mpvNatives.name, project(":app-desktop"))
 }
 val licenseTest = tasks.register<Test>("licenseTest") {
-    description = "Checks the apps' third-party notices against the licence texts and modules they ship."
+    description = "Checks the apps' third-party notices against the licence texts and modules they ship, and the mpv-build lock's Android AAR."
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     testClassesDirs = licenseTestCompilation.output.classesDirs
     classpath = licenseTestCompilation.output.allOutputs + licenseTestCompilation.runtimeDependencyFiles
@@ -395,6 +403,9 @@ val licenseTest = tasks.register<Test>("licenseTest") {
     val licensesDir = rootProject.file("licenses")
     inputs.dir(licensesDir).withPropertyName("licenses").withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("plezy.licensesDir", licensesDir.absolutePath)
+    val mpvLock = rootProject.file("mpv-build.lock.json")
+    inputs.file(mpvLock).withPropertyName("mpvLock").withPathSensitivity(PathSensitivity.NONE)
+    systemProperty("plezy.mpvLock", mpvLock.absolutePath)
     for ((app, path) in listOfNotNull("desktop" to ":app-desktop", ("android" to ":app-android").takeIf { androidEnabled })) {
         val modules = project(path).layout.buildDirectory.file("shipped-modules.txt").get().asFile
         dependsOn("$path:shippedModules")

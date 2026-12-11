@@ -2,10 +2,11 @@ package com.edde746.plezy
 
 import androidx.test.platform.app.InstrumentationRegistry
 import com.edde746.plezy.data.settings.DeviceSettings
-import com.edde746.plezy.mpv.MpvPlayerEngine
-import com.edde746.plezy.playback.HardwareDecoder
-import com.edde746.plezy.playback.LoadRequest
-import com.edde746.plezy.playback.PlaybackOptions
+import dev.edde746.mpv.engine.android.MpvEngineEvents
+import com.edde746.plezy.playback.of
+import dev.edde746.mpv.engine.HardwareDecoder
+import dev.edde746.mpv.engine.LoadRequest
+import dev.edde746.mpv.engine.PlaybackOptions
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -30,12 +31,12 @@ class MpvReachabilityTest {
         file.outputStream().use { it.write(silentWav(seconds = 10)) }
         val playing = CountDownLatch(1)
         val terminating = CountDownLatch(1)
-        val events: (String) -> Unit = { event ->
-            if (event == "playing") playing.countDown()
-            if (event == "terminate") terminating.countDown()
+        val events = object : MpvEngineEvents {
+            override fun onPlaying() = playing.countDown()
+            override fun onTerminate() = terminating.countDown()
         }
         val settings = DeviceSettings.DEFAULT
-        val engine = MpvPlayerEngine(context, Collections.singletonMap("ao", "null"), events, settings)
+        val engine = PlezyMpvEngine(context, settings, tv = false, subtitleFonts = null, Collections.singletonMap("ao", "null"), events)
         try {
             engine.load(LoadRequest(url = file.path, options = PlaybackOptions.of(settings, HardwareDecoder.ANDROID)))
             assertTrue("mpv's first playback restart never reached Kotlin", playing.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))

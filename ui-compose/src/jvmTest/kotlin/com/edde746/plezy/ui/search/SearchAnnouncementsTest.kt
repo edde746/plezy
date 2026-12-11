@@ -29,7 +29,7 @@ import com.edde746.plezy.presentation.search.SearchStore
 import com.edde746.plezy.servers.SearchAggregationResult
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
-import com.edde746.plezy.ui.focus.rememberFocusMemory
+import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

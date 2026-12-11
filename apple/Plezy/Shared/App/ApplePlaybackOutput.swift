@@ -84,7 +84,7 @@ final class ApplePlaybackOutput: @preconcurrency PlaybackOutputHost {
     /// passthrough and its Dolby Vision conversion.
     private func follow(_ plan: OutputPlan) {
         engine.setAudioPassthrough(plan.audioPassthrough)
-        engine.setDolbyVisionConversion(mode: plan.dolbyVisionConversion)
+        engine.setDolbyVisionConversion(mode: plan.dolbyVisionConversion.engine)
     }
 
     func restore() {

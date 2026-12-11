@@ -7,7 +7,7 @@ import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.PlaybackFailure
-import com.edde746.plezy.playback.TrackKind
+import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent

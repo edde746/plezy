@@ -26,27 +26,9 @@ import com.edde746.plezy.input.seeksLive
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.formatMediaTargetLabel
-import com.edde746.plezy.playback.AudioChannels
-import com.edde746.plezy.playback.Chapter
 import com.edde746.plezy.playback.AmbientLightingController
-import com.edde746.plezy.playback.CustomShader
-import com.edde746.plezy.playback.Downmix
-import com.edde746.plezy.playback.DynamicRange
-import com.edde746.plezy.playback.EngineState
 import com.edde746.plezy.playback.PlaybackFailure
-import com.edde746.plezy.playback.PlayerEngine
-import com.edde746.plezy.playback.ShaderFile
-import com.edde746.plezy.playback.ShaderFiles
-import com.edde746.plezy.playback.ShaderPreset
-import com.edde746.plezy.playback.files
-import com.edde746.plezy.playback.runsCustomShaders
-import com.edde746.plezy.playback.runsOn
-import com.edde746.plezy.playback.SkipSegment
-import com.edde746.plezy.playback.SkipSegments
-import com.edde746.plezy.playback.Track
-import com.edde746.plezy.playback.TrackKind
-import com.edde746.plezy.playback.VideoFit
-import com.edde746.plezy.playback.VideoLayout
+import com.edde746.plezy.playback.PlayerZoom
 import com.edde746.plezy.playback.queue.shouldRestartBeforePreviousItem
 import com.edde746.plezy.playback.session.ExternalSubtitle
 import com.edde746.plezy.playback.session.LiveWindow
@@ -62,6 +44,24 @@ import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.strings.isolate
 import com.edde746.plezy.watch.RoomPlayer
+import dev.edde746.mpv.engine.AudioChannels
+import dev.edde746.mpv.engine.Chapter
+import dev.edde746.mpv.engine.CustomShader
+import dev.edde746.mpv.engine.Downmix
+import dev.edde746.mpv.engine.DynamicRange
+import dev.edde746.mpv.engine.EngineState
+import dev.edde746.mpv.engine.PlayerEngine
+import dev.edde746.mpv.engine.ShaderFile
+import dev.edde746.mpv.engine.ShaderFiles
+import dev.edde746.mpv.engine.ShaderPreset
+import dev.edde746.mpv.engine.SkipSegment
+import dev.edde746.mpv.engine.SkipSegments
+import dev.edde746.mpv.engine.Track
+import dev.edde746.mpv.engine.TrackKind
+import dev.edde746.mpv.engine.VideoFit
+import dev.edde746.mpv.engine.VideoLayout
+import dev.edde746.mpv.engine.files
+import dev.edde746.mpv.engine.runsOn
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -267,6 +267,8 @@ class PlayerStore(
     // The video seeks along a drag ([Scrubber]) as it would with a release there, but tells nothing: no progress report,
     // no room; the release's seek does.
     private val scrubber = Scrubber(scope, seek = { engine.seek(it, exact = true) }, commit = ::onScrubCommitted)
+    /** Apple TV's continuous fast forward and rewind ([PlayerCommand.Scan]); reaching either end plays on from there. */
+    private val scan = RateScan(scope, step = { update { engine.seek(it, exact = false) } }, finished = { endScan(play = true) })
     /** Where a mouse rests over the seek bar, a fraction of its length ([PlayerCommand.HoverTimeline]); null off it. */
     private var hoverFraction: Double? = null
     /**
@@ -699,12 +701,16 @@ class PlayerStore(
     }
 
     /**
-     * Anything the viewer does on the player stops an automatic skip's countdown, but never one to the next episode (up
-     * next's, or credits counting down to it in its place): only dismissing it does ([dismissPrompt]).
+     * Anything the viewer does on the player stops a prompt's countdown: an automatic skip's, and up next's for the rest
+     * of the file, as for credits counting down to the next episode in its place.
      */
     private fun interruptPrompt() {
-        if (!skip.counting || skip.segment?.let(::playsNextEpisode) == true) return
-        update { skip.interrupt() }
+        val nextEpisodeCountdown = upNext.counting || skip.counting && skip.segment?.let(::playsNextEpisode) == true
+        if (!skip.counting && !nextEpisodeCountdown) return
+        update {
+            skip.interrupt()
+            if (nextEpisodeCountdown) upNext.interrupt()
+        }
     }
 
     private fun handleInput(event: InputEvent): Boolean = when (event) {
@@ -906,6 +912,12 @@ class PlayerStore(
             }
         }
         val visible = controlsVisible()
+        // A scan running: left and right step its rate, Select plays on from where it reached, as Apple TV's player does.
+        if (scan.active && (key == InputKey.LEFT || key == InputKey.RIGHT || key == InputKey.SELECT)) {
+            if (!event.repeat) if (key == InputKey.SELECT) endScan(play = true) else execute(PlayerCommand.Scan(forward = key == InputKey.RIGHT))
+            consumedKeys += key
+            return true
+        }
         PlayerKeys.skipDirection(key)?.let { forward ->
             // Consumed whole, repeats and all: one press is one step however long it is held.
             if (visible) chrome.restartAutoHide()
@@ -1121,6 +1133,36 @@ class PlayerStore(
     }
 
     /**
+     * A long press of the remote's left or right, or another remote's fast forward or rewind ([RateScan]): starts a scan
+     * that way, the video paused under it and the controls up to show its rate; while one runs, steps its rate, past
+     * either end of the rates playing on from where it reached. In a room that drives playback, where each seek would be
+     * everyone's, a skip of the seek step instead.
+     */
+    private fun scanBy(forward: Boolean) {
+        if (!keySeekable()) return
+        if (watch?.routesControls == true) return keySeek(if (forward) seekSeconds else -seekSeconds)
+        if (scan.active) {
+            if (scan.press(forward)) update {} else endScan(play = true)
+            return
+        }
+        val from = displayPosition()
+        update {
+            burst.cancel()
+            scrubber.end()
+            scan.start(forward, from, seekDuration())
+            show()
+        }
+        setPaused(true)
+    }
+
+    /** Ends the scan where it reached, the video playing on from there ([play]) or paused there. */
+    private fun endScan(play: Boolean) {
+        val at = scan.stop() ?: return
+        update { seekTo(at) }
+        setPaused(!play)
+    }
+
+    /**
      * A remote's or keyboard's fast forward, rewind, next or previous track: the next or previous chapter, named in
      * the OSD, without the controls; without chapters a seek step with the badge. Nothing at the start going back,
      * or past the last chapter going forward.
@@ -1217,6 +1259,15 @@ class PlayerStore(
             return
         }
         if (info.live && command.seeks && (rewindWindow() == null || !command.seeksLive)) return
+        // Play/Pause during a scan plays on from where it reached (Pause holds it there), and during a scrub from the
+        // preview, as Apple TV's player does.
+        if (scan.active && !system && (command == PlayerCommand.TogglePause || command == PlayerCommand.Play || command == PlayerCommand.Pause)) {
+            return endScan(play = command != PlayerCommand.Pause)
+        }
+        if (scrubber.active && !system && (command == PlayerCommand.TogglePause || command == PlayerCommand.Play)) {
+            commitScrub()
+            return execute(PlayerCommand.Play)
+        }
         // A car that forbids video while driving: a play goes nowhere, and Play/Pause pauses.
         if (!host.playbackAllowed && command.resumes()) {
             setPaused(true)
@@ -1263,6 +1314,8 @@ class PlayerStore(
             is PlayerCommand.ScrubTo -> scrubTo(command.fraction)
             PlayerCommand.CommitScrub -> commitScrub()
             PlayerCommand.CancelScrub -> update { scrubber.cancel() }
+            is PlayerCommand.Scan -> scanBy(command.forward)
+            PlayerCommand.EndScan -> endScan(play = true)
             is PlayerCommand.HoverTimeline -> update {
                 hoverFraction = command.fraction?.coerceIn(0.0, 1.0)
                 if (hoverFraction == null) hoverPreview = null
@@ -1331,8 +1384,8 @@ class PlayerStore(
                 closePage(PlayerMenu.VIDEO_FIT)
             }
             is PlayerCommand.SetZoom -> setZoom(command.zoom)
-            PlayerCommand.ZoomIn -> setZoom(zoom + VideoLayout.ZOOM_STEP)
-            PlayerCommand.ZoomOut -> setZoom(zoom - VideoLayout.ZOOM_STEP)
+            PlayerCommand.ZoomIn -> setZoom(zoom + PlayerZoom.STEP)
+            PlayerCommand.ZoomOut -> setZoom(zoom - PlayerZoom.STEP)
             PlayerCommand.ResetZoom -> setZoom(1.0)
             is PlayerCommand.SetShaderPreset -> if (shaderFiles != null) update {
                 shader = runnable(ShaderPreset.of(command.id, customShaders))
@@ -1734,6 +1787,7 @@ class PlayerStore(
         if (ui == null && menu == PlayerMenu.WATCH_TOGETHER) menu = null
         if (ui?.canControl == false) {
             scrubber.end()
+            scan.stop()
             burst.cancel()
             // The room's speed is no longer this device's to give back: the hold ends where it is.
             heldSpeedFrom = null
@@ -1761,6 +1815,7 @@ class PlayerStore(
         when {
             lock != null -> host.close()
             scrubber.active -> update { scrubber.cancel() }
+            scan.active -> endScan(play = true)
             menu == PlayerMenu.WATCH_TOGETHER && watchFromOptions -> update { menu = PlayerMenu.OPTIONS }
             menu?.back != null -> update { menu = menu?.back }
             menu != null -> update { menu = null }
@@ -1908,11 +1963,8 @@ class PlayerStore(
         return if (preset.runsOn(renderer)) preset else ShaderPreset.Off
     }
 
-    /** The Shaders page imports: the device has file dialogs and its renderer runs imported shaders. */
-    private fun importsCustomShaders(): Boolean {
-        val renderer = shaderFiles?.renderer ?: return false
-        return importsShaders && renderer.runsCustomShaders
-    }
+    /** The Shaders page imports: the device has file dialogs and runs shaders (every renderer runs imported ones). */
+    private fun importsCustomShaders(): Boolean = shaderFiles != null && importsShaders
 
     /** Forgets the imported shader [id] and deletes its copy; the shaders go off if it was running. */
     private fun deleteShader(files: ShaderFiles, id: String) {
@@ -2211,7 +2263,7 @@ class PlayerStore(
      * The position the controls show and seek from: the engine's in the file; live with a window ([rewindWindow]),
      * its place in the window, from 0 at the window's start to [LiveWindow.windowSeconds] at the live edge.
      */
-    private fun displayPosition(): Double = burst.target ?: pendingSeek ?: playedPosition()
+    private fun displayPosition(): Double = burst.target ?: scan.at ?: pendingSeek ?: playedPosition()
 
     private fun playedPosition(): Double {
         val window = rewindWindow() ?: return engineState.positionSeconds
@@ -2239,8 +2291,9 @@ class PlayerStore(
     private fun seekTo(seconds: Double, engineSeek: Boolean = true): Double {
         val duration = seekDuration()
         val target = seekTarget(seconds)
-        // A seek elsewhere supersedes a key burst's target; the burst's own has left it already.
+        // A seek elsewhere supersedes a key burst's target and a scan; the burst's own has left it already.
         burst.cancel()
+        scan.stop()
         pendingSeek = target
         pendingSeekJob?.cancel()
         pendingSeekJob = scope.launch {
@@ -2315,7 +2368,7 @@ class PlayerStore(
             menu != null && menu != PlayerMenu.CONTENT_STRIP || sleep.asking != null || info.failure != null || info.connectionLost ||
                 assistiveTechnology,
         )
-        holdIf(ChromeHold.SCRUB, scrubber.active)
+        holdIf(ChromeHold.SCRUB, scrubber.active || scan.active)
         val delay = when {
             strip && directional() -> STRIP_HIDE_DELAY
             config.profile == InputProfile.TOUCH || directional() -> TOUCH_HIDE_DELAY
@@ -2838,6 +2891,7 @@ class PlayerStore(
         // ids are other tracks). A live rewind's reopen is the same file, its window kept.
         if (old.loaded && !new.loaded && rewindWindow() == null) {
             scrubber.end()
+            scan.stop()
             hoverPreview = null
             burst.cancel()
             clearPendingSeek()
@@ -2892,6 +2946,7 @@ class PlayerStore(
         }
         if (failed) {
             scrubber.end()
+            scan.stop()
             burst.cancel()
             menu = null
         }
@@ -3035,6 +3090,7 @@ class PlayerStore(
                 else -> engineState.loaded && duration > 0
             },
             scrubbing = scrubber.preview != null,
+            scan = if (scan.active) ScanRate(scan.forward, scan.label) else null,
             menu = menu,
             audioTracks = audioItems(TrackKey(engineState.tracks, selectedTrack(TrackKind.AUDIO), null, locale)),
             subtitleTracks = subtitleItems(TrackKey(engineState.tracks, selectedTrack(TrackKind.SUBTITLE), selectedSecondSubtitle(), locale)),

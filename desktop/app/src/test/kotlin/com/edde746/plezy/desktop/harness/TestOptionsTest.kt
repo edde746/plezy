@@ -6,7 +6,7 @@ import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.data.settings.DeviceSettings
 import com.edde746.plezy.desktop.Cli
 import com.edde746.plezy.desktop.engineOptions
-import com.edde746.plezy.mpv.MpvEngineOptions
+import dev.edde746.mpv.engine.jvm.MpvEngineOptions
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals

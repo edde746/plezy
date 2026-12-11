@@ -22,6 +22,10 @@ import androidx.compose.ui.unit.dp
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyDimens
+import com.edde746.plezy.ui.focus.plezyFocusLook
+import com.edde746.plezy.ui.focus.primaryInputOf
+import dev.edde746.focus.LocalFocusLook
+import dev.edde746.focus.LocalPrimaryInput
 
 /** Material 3 window width classes: under 600 dp, under 840 dp, and wider. */
 enum class WidthClass {
@@ -109,8 +113,10 @@ fun AdaptiveLayout(formFactor: FormFactor, modifier: Modifier = Modifier, device
             LocalWindowSize provides size,
             LocalPlezyDimens provides dimens,
             LocalViewConfiguration provides configuration,
+            LocalPrimaryInput provides primaryInputOf(formFactor),
         ) {
-            content()
+            // How focus looks with these dimens.
+            CompositionLocalProvider(LocalFocusLook provides plezyFocusLook(), content = content)
         }
     }
 }

@@ -18,7 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import com.edde746.plezy.playback.AudioChannels as Channels
+import dev.edde746.mpv.engine.AudioChannels as Channels
 
 /**
  * Settings → Video Playback: which rows show (ExoPlayer or mpv, the channel limit, normalization,

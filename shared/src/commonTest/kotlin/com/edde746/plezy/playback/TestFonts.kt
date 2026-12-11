@@ -1,5 +1,12 @@
 package com.edde746.plezy.playback
 
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemTemporaryDirectory
+import kotlin.uuid.Uuid
+
+/** A folder of its own for a test's imported fonts, under the system's temporary folder. */
+internal fun testFontsDirectory(): String = Path(SystemTemporaryDirectory, "plezy-test-fonts-${Uuid.random()}").toString()
+
 /** One record of a test font's `name` table: platform, language, name id, text (UTF-16, or Latin-1 on the Macintosh platform). */
 internal data class TestName(val platform: Int, val language: Int, val id: Int, val text: String)
 

@@ -112,8 +112,8 @@ import com.edde746.plezy.ui.components.LocalBackPress
 import com.edde746.plezy.ui.components.SystemBackHandler
 import com.edde746.plezy.ui.components.appArea
 import com.edde746.plezy.ui.components.beyond
-import com.edde746.plezy.ui.focus.focusHome
-import com.edde746.plezy.ui.focus.ownsArrows
+import dev.edde746.focus.focusHome
+import dev.edde746.focus.ownsArrows
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.probe.perfMark
 import com.edde746.plezy.ui.theme.OnVideoTheme
@@ -256,8 +256,8 @@ fun PlayerScreen(
             }
             // Hover, observed before any control handles it: over the controls they stay up. A mouse resting on the
             // player gets a move of Compose's own when what lies under it changes (a control appearing there): only a
-            // move to somewhere else than where the mouse was is the viewer's (any input stops an automatic skip's
-            // countdown). A hover's previousPosition is no help: Compose keeps none for a pointer that isn't down.
+            // move to somewhere else than where the mouse was is the viewer's (any input stops a prompt's countdown). A
+            // hover's previousPosition is no help: Compose keeps none for a pointer that isn't down.
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     var at = Offset.Unspecified

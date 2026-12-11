@@ -22,8 +22,6 @@ import com.edde746.plezy.app.SystemInputs
 import com.edde746.plezy.data.DatabaseFactory
 import com.edde746.plezy.data.settings.DeviceSettings
 import com.edde746.plezy.model.FormFactor
-import com.edde746.plezy.music.engine.AudioPlayer
-import com.edde746.plezy.playback.PlayerEngine
 import com.edde746.plezy.presentation.player.PlayerConfig
 import com.edde746.plezy.presentation.settings.DeviceFeatures
 import com.edde746.plezy.settings.AppSettings
@@ -34,6 +32,8 @@ import com.edde746.plezy.ui.app.SaveResult
 import com.edde746.plezy.updates.Installation
 import com.edde746.plezy.updates.ReleaseUpdate
 import com.edde746.plezy.updates.Updater
+import dev.edde746.mpv.engine.AudioPlayer
+import dev.edde746.mpv.engine.PlayerEngine
 import java.io.IOException
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList

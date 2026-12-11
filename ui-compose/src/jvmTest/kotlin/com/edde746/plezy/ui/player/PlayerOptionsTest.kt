@@ -24,11 +24,11 @@ import androidx.navigationevent.NavigationEventDispatcher
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
 import com.edde746.plezy.model.FormFactor
-import com.edde746.plezy.playback.AudioChannels
 import com.edde746.plezy.presentation.player.StillWatchingState
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.probe.LayoutProbe
 import com.edde746.plezy.ui.theme.onVideoColors
+import dev.edde746.mpv.engine.AudioChannels
 import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals

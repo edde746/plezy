@@ -17,8 +17,8 @@ import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.detail.PagedGridScreen
 import com.edde746.plezy.ui.detail.PersonHeader
 import com.edde746.plezy.ui.detail.firstCardKey
-import com.edde746.plezy.ui.focus.RestoreFocus
-import com.edde746.plezy.ui.focus.rememberFocusMemory
+import dev.edde746.focus.RestoreFocus
+import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.components.rowCardWidth
 

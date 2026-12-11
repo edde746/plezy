@@ -55,20 +55,10 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.media.AndroidMediaControls
 import com.edde746.plezy.media.AndroidMusicSystem
 import com.edde746.plezy.model.FormFactor
-import com.edde746.plezy.mpv.AndroidSubtitleFonts
-import com.edde746.plezy.mpv.MpvPlayerEngine
-import com.edde746.plezy.mpv.MpvVideoView
-import com.edde746.plezy.mpv.androidAudioPlayer
-import com.edde746.plezy.music.engine.AudioPlayer
 import com.edde746.plezy.net.WebUrl
 import com.edde746.plezy.output.AndroidPlaybackOutput
 import com.edde746.plezy.output.DeviceOutput
-import com.edde746.plezy.playback.BundledShaders
-import com.edde746.plezy.playback.HardwareDecoder
-import com.edde746.plezy.playback.PlayerEngine
-import com.edde746.plezy.playback.ShaderDirectories
-import com.edde746.plezy.playback.ShaderFiles
-import com.edde746.plezy.playback.ShaderRenderer
+import com.edde746.plezy.playback.mpv.MpvLog
 import com.edde746.plezy.playback.output.PlaybackOutputHost
 import com.edde746.plezy.playback.output.VideoCapabilities
 import com.edde746.plezy.players.AndroidPlayerApps
@@ -84,6 +74,18 @@ import com.edde746.plezy.ui.app.PlezyPlatform
 import com.edde746.plezy.ui.updates.PlatformUpdates
 import com.edde746.plezy.updates.Installation
 import com.edde746.plezy.watchnext.WatchNext
+import dev.edde746.mpv.engine.AudioPlayer
+import dev.edde746.mpv.engine.BundledShaders
+import dev.edde746.mpv.engine.HardwareDecoder
+import dev.edde746.mpv.engine.PlayerEngine
+import dev.edde746.mpv.engine.ShaderDirectories
+import dev.edde746.mpv.engine.ShaderFiles
+import dev.edde746.mpv.engine.ShaderRenderer
+import dev.edde746.mpv.engine.android.AndroidEngineOptions
+import dev.edde746.mpv.engine.android.AndroidSubtitleFonts
+import dev.edde746.mpv.engine.android.MpvEngineEvents
+import dev.edde746.mpv.engine.android.MpvVideoView
+import dev.edde746.mpv.engine.android.androidAudioPlayer
 import java.io.File
 import kotlin.concurrent.thread
 import kotlin.time.Duration
@@ -116,8 +118,20 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
     /** More mpv options for every engine, applied last. Only debug launches set them (test runs pass `ao=null`). */
     var mpvOptions: Map<String, String> = emptyMap()
 
-    /** Every new engine's events (`MpvPlayerEngine`'s `events`). Only a debug launch's perf marks set them. */
+    /** Every new engine's events by name (`load`, `loadfile`, `playing`, `terminate`). Only a debug launch's perf marks set them. */
     var mpvEvents: ((String) -> Unit)? = null
+
+    /**
+     * The events of every engine and of the music player (which tells only [MpvEngineEvents.onStarted]): libmpv loaded
+     * ([NativeModuleCache]) and the debug launch's [mpvEvents].
+     */
+    private val engineEvents = object : MpvEngineEvents {
+        override fun onStarted() = NativeModuleCache.invalidate()
+        override fun onLoad() { mpvEvents?.invoke("load") }
+        override fun onLoadfile() { mpvEvents?.invoke("loadfile") }
+        override fun onPlaying() { mpvEvents?.invoke("playing") }
+        override fun onTerminate() { mpvEvents?.invoke("terminate") }
+    }
 
     override val formFactor: FormFactor = if (isTelevision(this.context)) FormFactor.TV else FormFactor.HANDHELD
 
@@ -277,12 +291,13 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
     override val castDiscovery = NsdCastDiscovery(this.context)
 
     /** The subtitles' fonts: the system's, and the imported ones on phones and tablets (a TV has no file picker). */
-    override val subtitleFonts = AndroidSubtitleFonts(this.context, importing = !isTelevision)
+    override val subtitleFonts = AndroidSubtitleFonts(this.context, if (isTelevision) null else File(this.context.filesDir, IMPORTED_FONTS))
 
     override fun createPlayback(settings: DeviceSettings): PlatformPlayback {
-        val mpv = MpvPlayerEngine(context, mpvOptions, mpvEvents, settings, isTelevision, subtitleFonts)
+        val plezy = PlezyMpvEngine(context, settings, isTelevision, subtitleFonts, mpvOptions, engineEvents)
+        val mpv = plezy.mpv
         return object : PlatformPlayback {
-            override val engine: PlayerEngine = mpv
+            override val engine: PlayerEngine = plezy
             override val hardwareDecoder = HardwareDecoder.ANDROID
             override val runsAmbientLighting = true
             override val mediaControls: MediaControlsHost = this@AndroidPlatform.mediaControls
@@ -298,8 +313,12 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
         }
     }
 
-    /** The music player; a debug launch's mpv options ([mpvOptions], a test run's `ao=null`) apply to it too. */
-    override fun createMusicAudioPlayer(): AudioPlayer = androidAudioPlayer(context, mpvOptions)
+    /**
+     * The music player; a debug launch's mpv options ([mpvOptions], a test run's `ao=null`) apply to it too. It may be
+     * the process's first mpv, so it tells [engineEvents] that libmpv loaded as the engines do.
+     */
+    override fun createMusicAudioPlayer(): AudioPlayer =
+        androidAudioPlayer(context, AndroidEngineOptions { extraOptions = mpvOptions; log = MpvLog.engine; events = engineEvents })
 
 
     override fun deviceFeatures(): DeviceFeatures = DeviceOutput.features(context, isTelevision)
@@ -347,7 +366,7 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
             AndroidView(
                 factory = {
                     MpvVideoView(it).apply {
-                        setEngine(engine as MpvPlayerEngine)
+                        setEngine((engine as PlezyMpvEngine).mpv)
                         onPictureChanged = { width, height -> activityPictureInPicture?.onPicture(width, height) { pictureBoundsInWindow() } }
                     }
                 },
@@ -563,6 +582,9 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
 
     private companion object {
         const val TAG = "AndroidPlatform"
+
+        /** Where the viewer's imported subtitle fonts are kept, in the app's files. */
+        const val IMPORTED_FONTS = "subtitle_fonts"
 
         /** Total memory at or under which the device counts as low-end: below 3 GB Shield-class devices. */
         const val LOW_END_MEMORY_BYTES = 2252L * 1024 * 1024

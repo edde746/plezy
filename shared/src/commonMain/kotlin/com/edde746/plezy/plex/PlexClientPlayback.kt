@@ -40,7 +40,7 @@ import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.model.findSourceAudioTrackForIntent
 import com.edde746.plezy.model.findSourceTrackForIntent
 import com.edde746.plezy.net.UriComponent
-import com.edde746.plezy.playback.ChapterMarkerClassifier
+import dev.edde746.mpv.engine.ChapterMarkerClassifier
 import com.edde746.plezy.playback.tracks.SourceSubtitleChoice
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException

@@ -4,8 +4,8 @@ import com.edde746.plezy.model.MediaDisplayColorTags
 import com.edde746.plezy.model.MediaDisplayColorType
 import com.edde746.plezy.model.MediaStreamKind
 import com.edde746.plezy.model.MediaVideoRange
-import com.edde746.plezy.playback.SkipKind
 import com.edde746.plezy.playback.session.PlaybackSession
+import dev.edde746.mpv.engine.SkipKind
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals

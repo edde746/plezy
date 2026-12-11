@@ -1,4 +1,5 @@
 #if os(tvOS)
+import MpvEngine
 import PlezyKit
 import SwiftUI
 import UIKit
@@ -47,11 +48,11 @@ final class DisplayCriteriaRun {
                 primaries: "bt.2020", colorMatrix: "bt.2020-ncl"
             )
         }
-        await step("sdr23976") { surface.present(DisplayFormat(video: sdr, doviLevel: nil), completion: $0) }
-        await step("hdr10") { surface.present(DisplayFormat(video: hdr10, doviLevel: nil), completion: $0) }
-        await step("dvP7") { surface.present(DisplayFormat(video: dolbyVision(7), doviLevel: 6), completion: $0) }
-        await step("dvP8") { surface.present(DisplayFormat(video: dolbyVision(8), doviLevel: 6), completion: $0) }
-        await step("dvP8again") { surface.present(DisplayFormat(video: dolbyVision(8), doviLevel: 6), completion: $0) }
+        await step("sdr23976") { surface.present(MpvDisplayFormat(video: sdr, doviLevel: nil), completion: $0) }
+        await step("hdr10") { surface.present(MpvDisplayFormat(video: hdr10, doviLevel: nil), completion: $0) }
+        await step("dvP7") { surface.present(MpvDisplayFormat(video: dolbyVision(7), doviLevel: 6), completion: $0) }
+        await step("dvP8") { surface.present(MpvDisplayFormat(video: dolbyVision(8), doviLevel: 6), completion: $0) }
+        await step("dvP8again") { surface.present(MpvDisplayFormat(video: dolbyVision(8), doviLevel: 6), completion: $0) }
         await step("hdrOff") { surface.apply(Self.plan(hdrOutput: false), completion: $0) }
         surface.endPlayback()
         // The end clears a main-queue turn later.

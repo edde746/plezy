@@ -13,42 +13,10 @@ plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
-// mpv-build's mpv-android library (libmpv, FFmpeg and the JNI glue with its Kotlin API, one AAR), pinned in
-// mpv-build.lock.json: its key is the version :mpv-android depends on, and its sha256 the one Gradle's dependency
-// verification checks (gradle/verification-metadata.xml, which tools/set_native_revision.sh writes with the lock).
-// Gradle fetches it from the GitHub release through an Ivy repository: no metadata, no authentication. The repository
-// is the AAR's own release (the publish run's that built it) when the lock names one, else the android group's.
-@Suppress("UNCHECKED_CAST")
-val mpvLock = groovy.json.JsonSlurper().parseText(providers.fileContents(layout.rootDirectory.file("mpv-build.lock.json")).asText.get())
-    as Map<String, Map<String, Map<String, Any>>>
-val mpvAndroid = mpvLock.getValue("artifacts")["android"]
-    ?: throw GradleException("mpv-build.lock.json has no android group; run tools/set_native_revision.sh")
-@Suppress("UNCHECKED_CAST")
-val mpvAar = mpvAndroid.getValue("aar") as Map<String, String>
-val mpvAarKey = Regex.escape(mpvAar.getValue("key"))
-val mpvAarVerified = Regex(
-    """<component group="edde746" name="mpv-android" version="$mpvAarKey">\s*<artifact name="mpv-android-$mpvAarKey\.aar">""" +
-        """\s*<sha256 value="${Regex.escape(mpvAar.getValue("checksum"))}"""",
-)
-check(mpvAarVerified.containsMatchIn(providers.fileContents(layout.rootDirectory.file("gradle/verification-metadata.xml")).asText.get())) {
-    "gradle/verification-metadata.xml doesn't check mpv-android against mpv-build.lock.json's key and sha256; run tools/set_native_revision.sh"
-}
-
 dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        exclusiveContent {
-            forRepository {
-                ivy {
-                    name = "mpv-build"
-                    url = uri(mpvAar["assetBase"] ?: mpvAndroid.getValue("assetBase") as String)
-                    patternLayout { artifact("[artifact]-[revision].[ext]") }
-                    metadataSources { artifact() }
-                }
-            }
-            filter { includeModule("edde746", "mpv-android") }
-        }
     }
 }
 
@@ -81,17 +49,14 @@ gradle.beforeProject {
     extensions.extraProperties["plezy.version"] = marketingVersion
     extensions.extraProperties["plezy.build"] = buildNumber.toInt()
     extensions.extraProperties["plezy.flavor"] = flavor.uppercase()
-    extensions.extraProperties["mpv.aar"] = "edde746:mpv-android:${mpvAar.getValue("key")}@aar"
 }
 
 // The Android and desktop modules live in android/ and desktop/ under project names of their own, which name their
 // outputs (app-android-debug.apk, ...).
-include(":shared", ":dev", ":ui-compose", ":mpv-jvm", ":app-desktop")
-project(":mpv-jvm").projectDir = file("desktop/mpv")
+include(":shared", ":dev", ":ui-compose", ":app-desktop")
 project(":app-desktop").projectDir = file("desktop/app")
 if (androidEnabled) {
-    include(":mpv-android", ":app-android", ":baselineprofile")
-    project(":mpv-android").projectDir = file("android/mpv")
+    include(":app-android", ":baselineprofile")
     project(":app-android").projectDir = file("android/app")
     project(":baselineprofile").projectDir = file("android/baselineprofile")
 }

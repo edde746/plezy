@@ -1,13 +1,27 @@
 package com.edde746.plezy.playback.mpv
 
 import com.edde746.plezy.data.settings.DeviceSettings
+import dev.edde746.mpv.engine.MpvState
+import dev.edde746.mpv.engine.MpvUserConfig
 
 /**
  * What a video engine's mpv takes from this device's settings as it starts, one table for every engine. The engine
  * sets [properties] and the stored audio output ([preferredAudioDevice]) once mpv runs, before the user's mpv.conf
- * (`MpvUserConfig`), so a line there wins; then [volumeMax] and the opening [volume], which the app keeps.
+ * ([userConfig]), so a line there wins; then [volumeMax] and the opening [volume], which the app keeps.
  */
 object MpvStartup {
+    /**
+     * The user's mpv.conf ([DeviceSettings.mpvConfigText]) for an engine: mpv reads it after the engine's own options,
+     * and its lines win over the app's later writes ([MpvUserConfig]). `hdr-enabled` and `hdr-tone-mapping` lines are
+     * left out, with a warning: they are the player's HDR settings, not mpv options.
+     */
+    fun userConfig(settings: DeviceSettings): MpvUserConfig = MpvUserConfig.of(settings.mpvConfigText, APP_SETTINGS, MpvLog.engine)
+
+    /** The names of the user's mpv.conf that are the player's own settings, each with why its line is skipped. */
+    val APP_SETTINGS: Map<String, String> = listOf("hdr-enabled", "hdr-tone-mapping").associateWith {
+        "it is the player's HDR setting, not an mpv option: set it in the player's HDR settings"
+    }
+
     /**
      * The settings' properties, in their order: `msg-level` ([msgLevel]) and, on a [desktop], `screenshot-directory`,
      * the user's Pictures.
@@ -31,10 +45,11 @@ object MpvStartup {
      * JSON) has an entry of that name; null for `auto` and for a device not there now (unplugged: the system's choice
      * plays).
      */
-    fun preferredAudioDevice(settings: DeviceSettings, deviceList: String?): String? {
-        val stored = settings.audioOutputDevice.takeIf { it.isNotEmpty() && it != AUTO } ?: return null
-        return stored.takeIf { MpvState.audioDevices(deviceList).any { device -> device.name == it } }
-    }
+    fun preferredAudioDevice(settings: DeviceSettings, deviceList: String?): String? =
+        storedAudioDevice(settings)?.takeIf { stored -> MpvState.audioDevices(deviceList).any { it.name == stored } }
+
+    /** The stored audio output ([DeviceSettings.audioOutputDevice]); null for `auto`, the system's choice. */
+    fun storedAudioDevice(settings: DeviceSettings): String? = settings.audioOutputDevice.takeIf { it.isNotEmpty() && it != AUTO }
 
     /** mpv's `volume-max`: the `max_volume` setting. */
     fun volumeMax(settings: DeviceSettings): Double = settings.maxVolume.toDouble()

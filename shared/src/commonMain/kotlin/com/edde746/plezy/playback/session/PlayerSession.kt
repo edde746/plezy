@@ -6,11 +6,11 @@ import com.edde746.plezy.data.settings.SkipMode
 import com.edde746.plezy.input.VideoClickAction
 import com.edde746.plezy.model.MediaFileInfo
 import com.edde746.plezy.model.MediaItem
-import com.edde746.plezy.playback.EngineState
 import com.edde746.plezy.playback.PlaybackFailure
-import com.edde746.plezy.playback.SkipKind
-import com.edde746.plezy.playback.SkipSegment
-import com.edde746.plezy.playback.TrackKind
+import dev.edde746.mpv.engine.EngineState
+import dev.edde746.mpv.engine.SkipKind
+import dev.edde746.mpv.engine.SkipSegment
+import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.time.DurationUnit
 import kotlin.time.TimeMark

@@ -1,10 +1,11 @@
 package com.edde746.plezy.data
 
 import com.edde746.plezy.data.tracker.TrackerWriteRequest
-import com.edde746.plezy.model.ExternalIds
-import com.edde746.plezy.trackers.TrackerContext
-import com.edde746.plezy.trackers.TrackerMediaKind
-import com.edde746.plezy.trackers.TrackerService
+import com.edde746.plezy.trackers.TrackedItem
+import com.edde746.plezy.trackers.trackerContext
+import dev.edde746.trackers.ExternalIds
+import dev.edde746.trackers.TrackerMediaKind
+import dev.edde746.trackers.TrackerService
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -34,7 +35,7 @@ class TrackerRepositoryTest {
         data.trackerAccounts.connect(profile, service, "alex", ++signIns).connectedAt
 
     private fun write(key: String, watched: Boolean = true, claim: Long? = null) =
-        TrackerWriteRequest(key, TrackerContext(TrackerMediaKind.MOVIE, ExternalIds("tt1")), watched, claim)
+        TrackerWriteRequest(key, TrackedItem(trackerContext("1", TrackerMediaKind.MOVIE, ExternalIds("tt1"), null, null, null, null), null), watched, claim)
 
     private suspend fun enqueue(service: TrackerService, key: String, watched: Boolean, claim: Long? = null, at: Long = 1, profile: String = p): Int {
         val binding = data.trackerAccounts.account(profile, service)?.connectedAt ?: connected(service, profile)

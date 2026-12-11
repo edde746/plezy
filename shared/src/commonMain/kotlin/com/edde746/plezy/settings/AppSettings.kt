@@ -12,11 +12,11 @@ import com.edde746.plezy.model.EpisodePosterMode
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.PlaybackExtras
 import com.edde746.plezy.model.SpecialsOrdering
-import com.edde746.plezy.playback.AudioChannels
-import com.edde746.plezy.playback.CustomShader
-import com.edde746.plezy.playback.ShaderPreset
-import com.edde746.plezy.playback.VideoFit
-import com.edde746.plezy.trackers.TrackerService
+import dev.edde746.mpv.engine.AudioChannels
+import dev.edde746.mpv.engine.CustomShader
+import dev.edde746.mpv.engine.ShaderPreset
+import dev.edde746.mpv.engine.VideoFit
+import dev.edde746.trackers.TrackerService
 import com.edde746.plezy.watch.WatchPartyRelays
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer

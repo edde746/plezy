@@ -115,8 +115,8 @@ import com.edde746.plezy.ui.components.SectionTitle
 import com.edde746.plezy.ui.components.ShelfRow
 import com.edde746.plezy.ui.components.TimedToast
 import com.edde746.plezy.ui.components.fadeStops
-import com.edde746.plezy.ui.focus.FocusInto
-import com.edde746.plezy.ui.focus.focusRing
+import dev.edde746.focus.FocusInto
+import dev.edde746.focus.focusRing
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.image.LogoRecolour
 import com.edde746.plezy.ui.image.RemoteImage

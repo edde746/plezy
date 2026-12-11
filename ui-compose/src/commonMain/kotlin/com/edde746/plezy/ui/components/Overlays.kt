@@ -123,12 +123,12 @@ import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.WidthClass
 import com.edde746.plezy.ui.adaptive.WindowLayout
-import com.edde746.plezy.ui.focus.AppFocus
-import com.edde746.plezy.ui.focus.FocusMemory
 import com.edde746.plezy.ui.focus.desktopApp
-import com.edde746.plezy.ui.focus.ScreenFocus
-import com.edde746.plezy.ui.focus.focusHomeGroup
-import com.edde746.plezy.ui.focus.focusEntry
+import dev.edde746.focus.FocusHost
+import dev.edde746.focus.FocusHostBox
+import dev.edde746.focus.FocusOpener
+import dev.edde746.focus.focusHomeGroup
+import dev.edde746.focus.focusEntry
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.ColorsTheme
@@ -146,7 +146,8 @@ import kotlinx.coroutines.launch
  * screens ([TopOverlay]) are drawn over them.
  *
  * Focus an overlay held goes back, once it closes, to the control that had focus as it opened ([opener]), or, when that
- * control is gone, to the control nearest its place on its screen; never to the navigation ([closed]).
+ * control is gone, to the control nearest its place on its screen; never to the navigation ([closed]): compose-focus's
+ * [FocusHost], which a dialog or sheet covers ([entries]) and a [TopOverlay] holds while it has focus ([topHasFocus]).
  */
 internal class OverlayHost {
     val entries = mutableStateListOf<@Composable () -> Unit>()
@@ -166,119 +167,17 @@ internal class OverlayHost {
      */
     var mouseBack: (() -> Unit)? = null
 
-    /**
-     * The app under the overlays, focus's last way back to it ([home]). Its focus restorer finds only the child of the
-     * app that had focus, one level deep: an element inside a group of its own (a scrolling column) isn't found again,
-     * and focus goes to the app's first element, the navigation. The restorer is there only while no overlay is open:
-     * it sends any focus coming into the app to the child it kept, and focus passes through the app while one is open
-     * (Android drops focus on the navigation, the window's first element, as the focused control in a sheet leaves:
-     * Remove rating going with the score), which it would keep, sending the opener's focus there as the overlay closes.
-     * So an overlay that closes with its opener gone and no screen on view able to take focus leaves focus on the app's
-     * first element, the navigation, not on the part of the app the restorer had kept.
-     */
-    val contentFocus = FocusRequester()
-
-    /** The [FocusMemory]s composed in the app ([rememberFocusMemory]): the screens' elements focus can go back to. */
-    val memories = mutableListOf<FocusMemory>()
-
-    /** The screens composed in the app ([ScreenFocus]): the one on view takes focus no opener gets back ([home]). */
-    val screens = mutableListOf<ScreenFocus>()
-
-    /** Whether anything in the app or its overlays has focus ([com.edde746.plezy.ui.focus.focusHome]). */
-    val appFocus = AppFocus()
-
     /** The shoulder buttons' tab switching: the screens with top tabs register with it ([TabNavigationEffect]). */
     val shoulderKeys = ShoulderKeys(TabNavigation())
 
-    /** The control ([overlayOpener]) that has focus, while one has; focus arriving at one ends a pending [follow]. */
-    var focusedControl: OpenerNode? = null
-        set(value) {
-            field = value
-            if (value != null) leaving = null
-        }
+    /** The focus of the app and its overlays. */
+    val focus = FocusHost(covered = { entries.isNotEmpty() }, overlayFocused = { topHasFocus })
 
-    /**
-     * The control an overlay gave focus back to ([FocusOpener]) while it keeps it: gone with it (the action the overlay
-     * confirmed replaced it after the overlay closed: Disconnect turning into Connect once the server answers), it
-     * hands focus to the control taking its place ([left]).
-     */
-    var returned: OpenerNode? = null
+    /** Where focus goes back to from an overlay opening now ([FocusHost.opener]). */
+    fun opener(): FocusOpener? = focus.opener()
 
-    /** Holds focus between an overlay leaving and focus going back ([closed]). */
-    val holder = FocusHolder()
-
-    /** The opener of the overlay that closed last, until [settle] has given focus back. */
-    private var closing: FocusOpener? = null
-
-    /** Counts the overlays that closed: each has [settle] run a frame later. */
-    var closings by mutableIntStateOf(0)
-        private set
-
-    /** The place of the [returned] control that left with focus, until [follow] has moved focus on. */
-    private var leaving: ControlPlace? = null
-
-    /**
-     * Where focus goes back to from an overlay opening now: the element that has focus, by its key where a screen's
-     * [FocusMemory] knows it, and as the control it is ([overlayOpener]); null when focus is on neither (the
-     * navigation, nothing).
-     */
-    fun opener(): FocusOpener? {
-        val memory = memories.firstOrNull { it.focusedKey != null }
-        val control = focusedControl
-        if (memory == null && control == null) return null
-        return FocusOpener(memory, memory?.focusedKey, control, control?.currentPlace())
-    }
-
-    /**
-     * An overlay opened from [opener] has closed; [held]: it had focus. Focus leaves it at once, while its focused
-     * control is still there to leave (once that control is gone, the platform puts focus on the window's first
-     * control, the navigation): to the opener if it can take it now, else to the [holder]. A frame later, once the
-     * screens under it have changed with what closed it (Trakt's Connect enabled again as its dialog closes, or turned
-     * into Disconnect as Trakt connects), [settle] gives focus back.
-     */
-    fun closed(opener: FocusOpener?, held: Boolean) {
-        closing = opener
-        if (held && opener?.exact(this) != true) holder.take()
-        closings++
-    }
-
-    /**
-     * [closed]'s second half. Focus that is in no screen (the [holder] kept it, or the overlay had let it go as it slid
-     * away and nothing took it) goes to the opener, else (gone) to its screen's place for it or the control nearest its
-     * place, else to the screen on view ([home]); focus something took meanwhile (the next screen) stays. While an
-     * overlay is still open (one a menu opened over) focus goes back to an opener in it, else that overlay takes it
-     * back itself.
-     */
-    fun settle(contentFocused: Boolean) {
-        val opener = closing
-        closing = null
-        if (entries.isNotEmpty() || topHasFocus) {
-            if (holder.held) opener?.exact(this)
-            return
-        }
-        if (!contentFocused && opener?.restore(this) != true) home()
-    }
-
-    /** The [returned] control at [place] left with focus: the surface that takes the drop [follow]s it. */
-    fun left(place: ControlPlace) {
-        leaving = place
-    }
-
-    /**
-     * Focus to the control nearest the place of the [returned] control that left with it, unless an overlay has opened
-     * since; true if it moved. Asked first by the surface that takes the drop ([com.edde746.plezy.ui.focus.focusHome]),
-     * once what replaced the control is laid out.
-     */
-    fun follow(): Boolean {
-        val place = leaving ?: return false
-        leaving = null
-        if (entries.isNotEmpty() || topHasFocus) return false
-        returned = place.nearest() ?: return false
-        return true
-    }
-
-    /** Focus to the screen on view (its remembered element, else its first), else through the app's restorer. */
-    private fun home(): Boolean = screens.firstOrNull { it.onView() }?.home() == true || contentFocus.requestFocus()
+    /** An overlay opened from [opener] has closed; [held]: it had focus ([FocusHost.closed]). */
+    fun closed(opener: FocusOpener?, held: Boolean) = focus.closed(opener, held)
 }
 
 internal val LocalOverlayHost = staticCompositionLocalOf<OverlayHost?> { null }
@@ -296,35 +195,20 @@ internal fun OverlayHostBox(modifier: Modifier = Modifier, content: @Composable 
     val host = remember { OverlayHost() }
     val backPress = remember { BackPress() }
     val heldSelect = remember { HeldSelect() }
-    val contentFocused = remember { booleanArrayOf(false) }
-    Box(
-        modifier.then(host.appFocus.modifier).onPreviewKeyEvent(heldSelect::watch).onKeyEvent(host.shoulderKeys::onKey)
-            .pointerInput(host) { mouseBackButton { host.mouseBack?.invoke() } },
-    ) {
-        CompositionLocalProvider(LocalOverlayHost provides host, LocalBackPress provides backPress, LocalHeldSelect provides heldSelect) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .then(if (host.entries.isEmpty()) Modifier else Modifier.clearAndSetSemantics { })
-                    .onFocusChanged { contentFocused[0] = it.hasFocus }
-                    .focusRequester(host.contentFocus)
-                    .then(if (host.entries.isEmpty()) Modifier.focusRestorer() else Modifier)
-                    .focusGroup(),
-            ) { content() }
-            Box(host.holder.modifier)
-            for ((index, entry) in host.entries.withIndex()) {
-                key(entry) {
-                    Box(if (index == host.entries.lastIndex) Modifier else Modifier.clearAndSetSemantics { }) { entry() }
+    CompositionLocalProvider(LocalOverlayHost provides host, LocalBackPress provides backPress, LocalHeldSelect provides heldSelect) {
+        FocusHostBox(
+            host.focus,
+            modifier.onPreviewKeyEvent(heldSelect::watch).onKeyEvent(host.shoulderKeys::onKey)
+                .pointerInput(host) { mouseBackButton { host.mouseBack?.invoke() } },
+            overlays = {
+                for ((index, entry) in host.entries.withIndex()) {
+                    key(entry) {
+                        Box(if (index == host.entries.lastIndex) Modifier else Modifier.clearAndSetSemantics { }) { entry() }
+                    }
                 }
-            }
-            for (top in host.tops) key(top) { top() }
-        }
-    }
-    LaunchedEffect(host.closings) {
-        if (host.closings == 0) return@LaunchedEffect
-        // After the overlay has left the layout, and the screens under it have changed with what closed it.
-        withFrameNanos { }
-        host.settle(contentFocused[0])
+                for (top in host.tops) key(top) { top() }
+            },
+        ) { content() }
     }
 }
 

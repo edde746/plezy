@@ -49,8 +49,8 @@ import com.edde746.plezy.ui.components.PlezyIconButton
 import com.edde746.plezy.ui.components.TimedToast
 import com.edde746.plezy.ui.components.rowCardWidth
 import com.edde746.plezy.presentation.layout.CardShape
-import com.edde746.plezy.ui.focus.RestoreFocus
-import com.edde746.plezy.ui.focus.rememberFocusMemory
+import dev.edde746.focus.RestoreFocus
+import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.image.LocalArtworkDisplay

@@ -43,8 +43,8 @@ import com.edde746.plezy.presentation.onboarding.ProfileTileUi
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.components.PlezyButton
-import com.edde746.plezy.ui.focus.FocusInto
-import com.edde746.plezy.ui.focus.arrowKeyFocus
+import dev.edde746.focus.FocusInto
+import dev.edde746.focus.arrowKeyFocus
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test

@@ -6,11 +6,12 @@ import com.edde746.plezy.data.settings.DeviceSettings
 import com.edde746.plezy.data.settings.DolbyVisionConversion
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.FormFactor
-import com.edde746.plezy.playback.EngineState
-import com.edde746.plezy.playback.PlayerEngine
-import com.edde746.plezy.playback.ServerStream
-import com.edde746.plezy.playback.VideoInfo
 import com.edde746.plezy.servers.childScope
+import dev.edde746.mpv.engine.DecoderHold
+import dev.edde746.mpv.engine.EngineState
+import dev.edde746.mpv.engine.PlayerEngine
+import dev.edde746.mpv.engine.ServerStream
+import dev.edde746.mpv.engine.VideoInfo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -52,7 +53,7 @@ interface PlaybackOutputHost {
      * (the engine's hold); at once where nothing switches. Each plan is complete ([OutputPlan]): what it leaves at its
      * default (no [OutputPlan.mode], no [OutputPlan.enableHdr]) goes back to how it was before the playback, if an
      * earlier plan changed it. The engine's HDR output follows [OutputPlan.hdrOutput]
-     * ([com.edde746.plezy.playback.PlayerEngine.setHdrOutput], [awaitHdrOutput]); the result is whether the engine took
+     * ([dev.edde746.mpv.engine.PlayerEngine.setHdrOutput], [awaitHdrOutput]); the result is whether the engine took
      * it. Cancelled when a newer plan replaces it: the hold it took goes with it.
      */
     suspend fun apply(plan: OutputPlan): Boolean
@@ -77,18 +78,6 @@ interface PlaybackOutputHost {
      * during a playback also restores on its way out.
      */
     fun restore()
-}
-
-/** A hold on the next opened file's video decoder ([PlaybackOutputHost.holdDecoder]). */
-interface DecoderHold {
-    /**
-     * The held file's video as its container declares it (rate, size; SDR) once the engine reached the hold; null when
-     * nothing was held: no video track, the open failed or was superseded, the engine went away.
-     */
-    suspend fun video(): VideoInfo?
-
-    /** Lets the held decoder open; before the hold was reached, cancels it, so it can't hold a later file instead. */
-    fun release()
 }
 
 /** [PlayerEngine.setHdrOutput], returning once the engine answered whether it took [enabled]. */

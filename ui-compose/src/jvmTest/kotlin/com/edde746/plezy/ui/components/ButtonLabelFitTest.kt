@@ -1,5 +1,6 @@
 package com.edde746.plezy.ui.components
 
+import com.edde746.plezy.strings.InterfaceLocale
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -29,12 +30,12 @@ import kotlin.test.assertTrue
 class ButtonLabelFitTest {
     @BeforeTest
     fun german() {
-        T.locale = "de"
+        InterfaceLocale.show("de")
     }
 
     @AfterTest
     fun english() {
-        T.locale = "en"
+        InterfaceLocale.show("en")
     }
 
     @Test

@@ -2,10 +2,10 @@ package com.edde746.plezy.catalog.anilist
 
 import com.edde746.plezy.catalog.youTubeTrailerUrl
 import com.edde746.plezy.model.CalendarDate
-import com.edde746.plezy.trackers.client.arr
-import com.edde746.plezy.trackers.client.flexibleInt
-import com.edde746.plezy.trackers.client.obj
-import com.edde746.plezy.trackers.client.string
+import com.edde746.plezy.catalog.arr
+import com.edde746.plezy.catalog.flexibleInt
+import com.edde746.plezy.catalog.obj
+import com.edde746.plezy.catalog.string
 import kotlin.time.Instant
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject

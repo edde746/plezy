@@ -1,7 +1,7 @@
 package com.edde746.plezy.desktop.linux
 
 import com.edde746.plezy.desktop.SystemAccessibility
-import com.edde746.plezy.mpv.WaylandSession
+import dev.edde746.mpv.engine.jvm.WaylandSession
 import org.freedesktop.dbus.annotations.DBusInterfaceName
 import org.freedesktop.dbus.connections.impl.DBusConnectionBuilder
 import org.freedesktop.dbus.exceptions.DBusException
@@ -40,7 +40,7 @@ internal object LinuxAccessibility {
      *   off (KDE Plasma keeps it in step with its own); else KDE Plasma's animation speed at instant
      *   (`AnimationDurationFactor` 0);
      * - the text scale: GNOME's `text-scaling-factor` under Wayland; under X11 the desktop's `Xft.dpi`, which the
-     *   window's scale follows ([com.edde746.plezy.mpv.DesktopWindow.uiScale]), holds it already.
+     *   window's scale follows ([dev.edde746.desktop.DesktopWindow.uiScale]), holds it already.
      */
     internal fun of(settings: Map<String, Map<String, Variant<*>>>, wayland: Boolean): SystemAccessibility {
         fun value(namespace: String, key: String): Any? = settings[namespace]?.get(key)?.value

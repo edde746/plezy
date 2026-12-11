@@ -10,9 +10,6 @@ import com.edde746.plezy.settings.DeinterlaceMode
 import com.edde746.plezy.settings.SubAssOverride
 import com.edde746.plezy.settings.SubtitleRenderResolution
 import com.edde746.plezy.model.EpisodePosterMode
-import com.edde746.plezy.playback.AudioChannels
-import com.edde746.plezy.playback.ShaderPreset
-import com.edde746.plezy.playback.VideoFit
 import com.edde746.plezy.playback.players.KnownPlayers
 import com.edde746.plezy.settings.AppLocale
 import com.edde746.plezy.settings.AppSettings
@@ -26,6 +23,9 @@ import com.edde746.plezy.settings.EpisodeAction
 import com.edde746.plezy.settings.ViewMode
 import com.edde746.plezy.settings.VisualEffects
 import com.edde746.plezy.watch.WatchPartyRelays
+import dev.edde746.mpv.engine.AudioChannels
+import dev.edde746.mpv.engine.ShaderPreset
+import dev.edde746.mpv.engine.VideoFit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException

@@ -653,12 +653,12 @@ final class PlayerSheetsTests: PlezyUITestCase {
         playPauseToggles("once the controls went down")
     }
 
-    /// Once the controls went down by themselves, the remote brings them back, time after time: Up and Down (the video
-    /// playing on), Select, which pauses it too, and Up again after Play/Pause played on and paused and played with
-    /// the controls down.
+    /// Once the controls went down by themselves, the remote brings them back, time after time: Up (the video playing
+    /// on), Select, which pauses it too, and Up again after Play/Pause played on and paused and played with the controls
+    /// down.
     func testRemoteBringsTheControlsBackAfterTheyHide() throws {
         try openPlaying()
-        let presses: [(XCUIRemote.Button, String)] = [(.up, "Up"), (.up, "Up"), (.up, "Up"), (.down, "Down"), (.select, "Select")]
+        let presses: [(XCUIRemote.Button, String)] = [(.up, "Up"), (.up, "Up"), (.up, "Up"), (.select, "Select")]
         for (cycle, (button, name)) in presses.enumerated() {
             if !waitUntil(20, { self.state("controls") == "false" }) {
                 return fail("cycle \(cycle): the controls never went down: \(stateReading)")
@@ -680,6 +680,66 @@ final class PlayerSheetsTests: PlezyUITestCase {
         if !waitUntil(3, { self.state("controls") == "true" }) {
             fail("Up after Play/Pause and the controls going down doesn't bring them back: \(stateReading)")
         }
+    }
+
+    /// Left and right on the remote skip back and forward by the seek step (10 s), as the system player's clicks do:
+    /// paused with the controls down (the video has the remote) and with them up (the timeline has it), one step per
+    /// press, never to a chapter's start (`PLEZY_PLAY` is an episode with chapters at 15 s and 75 s, played from its
+    /// start); held, left goes back much further than a press, until it is let go.
+    func testRemoteLeftAndRightSkipTheSeekStepAndHeldScan() throws {
+        try openPlaying()
+        XCUIRemote.shared.press(.playPause)
+        if !enginePlays(false) { return fail("Play/Pause doesn't pause: \(stateReading)") }
+        XCUIRemote.shared.press(.menu)
+        if !waitUntil(3, { self.state("controls") == "false" }) { return fail("Back doesn't take the controls down: \(stateReading)") }
+        guard let start = enginePosition(), start < 10 else { return fail("the paused video stands past 10 s: \(stateReading)") }
+        let steps: [(XCUIRemote.Button, Double, String)] = [
+            (.right, 10, "Right"), (.right, 20, "Right again"), (.right, 30, "Right a third time"), (.left, 20, "Left"),
+        ]
+        for (button, offset, name) in steps {
+            XCUIRemote.shared.press(button)
+            if !waitUntil(4, { abs((self.enginePosition() ?? -100) - (start + offset)) < 1.5 }) {
+                fail("\(name) with the controls down: the video stands at \(enginePosition() ?? -1) s, not \(start + offset) s: \(stateReading)")
+            }
+        }
+        // The controls up, the timeline focused: a press skips the same step.
+        XCUIRemote.shared.press(.up)
+        if !waitUntil(3, { self.state("controls") == "true" && self.focusedId == "player.scrub" }) {
+            return fail("Up doesn't bring the controls up on the timeline: \(stateReading)")
+        }
+        XCUIRemote.shared.press(.right)
+        if !waitUntil(4, { abs((self.enginePosition() ?? -100) - (start + 30)) < 1.5 }) {
+            fail("Right on the timeline: the video stands at \(enginePosition() ?? -1) s, not \(start + 30) s: \(stateReading)")
+        }
+        if focusedId != "player.scrub" { fail("Right moved focus off the timeline to \(focusedId)") }
+        // Held, right fast-forwards (the scan at its first rate) and runs on after it is let go; a click steps its rate,
+        // and Play/Pause plays on from where it reached, as the system player's do.
+        XCUIRemote.shared.press(.right, forDuration: 1)
+        if !waitUntil(2, { self.state("scan") == "forward" }) { return fail("Right held 1 s scans nothing: \(stateReading)") }
+        let released = enginePosition() ?? 0
+        if !waitUntil(3, { (self.enginePosition() ?? 0) > released + 3 }) {
+            fail("the scan stood still once Right came up, at \(enginePosition() ?? -1) s: \(stateReading)")
+        }
+        XCUIRemote.shared.press(.right)
+        if !waitUntil(2, { self.state("scan") == "forward2" }) { fail("a click during the scan doesn't take its next rate: \(stateReading)") }
+        XCUIRemote.shared.press(.playPause)
+        if !waitUntil(2, { self.state("scan") == "none" }) { return fail("Play/Pause doesn't end the scan: \(stateReading)") }
+        if !enginePlays(true) { fail("the video doesn't play on after the scan: \(stateReading)") }
+        if (enginePosition() ?? 0) < start + 36 { fail("the video plays from \(enginePosition() ?? -1) s, not past the scan's start \(start + 30) s") }
+    }
+
+    /// Down with the controls down opens the panel across the bottom on its first tab (the episode's chapters), as Down
+    /// opens the system player's info panel; Back closes it.
+    func testRemoteDownOpensThePanelWithTheControlsDown() throws {
+        try openPlaying()
+        // Up, then down by themselves, as the other remote tests start: a Down within the player's first seconds brought
+        // the controls up instead (the panel's fallback while it has no tab).
+        raiseControls()
+        if !waitUntil(20, { self.state("controls") == "false" }) { return fail("the controls never went down: \(stateReading)") }
+        XCUIRemote.shared.press(.down)
+        if !waitUntil(3, { self.state("menu") != "none" }) { return fail("Down with the controls down opens no panel: \(stateReading)") }
+        XCUIRemote.shared.press(.menu)
+        if !waitUntil(3, { self.state("menu") == "none" }) { fail("Back doesn't close the panel: \(stateReading)") }
     }
 
     /// Previous, focused, restarts what plays past its first seconds ("Restart"); back at the start of the queue's first

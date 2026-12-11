@@ -155,7 +155,7 @@ android {
     packaging {
         resources.excludes += "DebugProbesKt.bin"
     }
-    // Lint reads the project modules' Android code too (shared, ui-compose, mpv-android), so an API call newer than
+    // Lint reads the project modules' Android code too (shared, ui-compose), so an API call newer than
     // minSdk there, or a Compose check's error in ui-compose, fails lintDebug and lintRelease as it does in the app's
     // own code.
     lint {
@@ -192,7 +192,8 @@ sentry {
 
 dependencies {
     implementation(project(":ui-compose"))
-    implementation(project(":mpv-android"))
+    // mpv-build's Android engine (dev.edde746.mpv.engine.android) over its mpv-android AAR: libmpv, FFmpeg, the JNI glue.
+    implementation(libs.edde746.mpv.engine.android)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.browser)
@@ -325,7 +326,7 @@ abstract class CheckLicenseTexts : DefaultTask() {
             zip.entries().asSequence().filter { !it.isDirectory && it.name.startsWith("assets/licenses/") }
                 .map { it.name.removePrefix("assets/licenses/") to it.crc }.toList()
         }
-        if (carried.isEmpty()) throw GradleException("${library.name} has no licence texts in assets/licenses/ (mpv-build.lock.json's pin)")
+        if (carried.isEmpty()) throw GradleException("${library.name} has no licence texts in assets/licenses/ (mpv-build's version in gradle/libs.versions.toml)")
         val texts = carried + groups.files.flatMap { group ->
             group.walk().filter { it.isFile }.map { it.relativeTo(group).invariantSeparatorsPath to CRC32().apply { update(it.readBytes()) }.value }.toList()
         }
@@ -344,7 +345,7 @@ abstract class CheckLicenseTexts : DefaultTask() {
 
 val mpvAar = configurations.dependencyScope("mpvAar")
 val mpvAarFile = configurations.resolvable("mpvAarFile") { extendsFrom(mpvAar.get()) }
-dependencies { add(mpvAar.name, project.extra["mpv.aar"] as String) }
+dependencies { add(mpvAar.name, "dev.edde746:mpv-android:${libs.versions.edde746.mpv.get()}@aar") }
 
 // A per-ABI APK's versionCode thousands (onVariants, below; the scheme at the top).
 val abiThousands = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86_64" to 4)

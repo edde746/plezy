@@ -50,7 +50,7 @@ import com.edde746.plezy.presentation.player.FileInfoVersion
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.components.TimedToast
 import com.edde746.plezy.ui.components.use24HourClock
-import com.edde746.plezy.ui.focus.isFocusVisible
+import dev.edde746.focus.isFocusVisible
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens

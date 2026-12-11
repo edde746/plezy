@@ -14,7 +14,7 @@ import UIKit
 extension ApplePlatform {
     /// The device settings this device offers: hardware decoding; HDR output where the screen can show HDR; audio
     /// passthrough on every one: the system's own decoder takes Dolby Digital (Plus) whatever the route,
-    /// decoding it for a route that doesn't, so nothing is detected (`MpvPlayerEngine.passthroughCodecs`). The
+    /// decoding it for a route that doesn't, so nothing is detected (`MpvAppleOutput.passthroughCodecs`). The
     /// frame-rate switch only on a Mac
     /// with a screen whose current resolution comes with more than one refresh rate (any screen, since the window can
     /// move; `DisplayModeSwitch`): tvOS asks the TV for every video's rate and its own Match Content setting decides, and
@@ -36,7 +36,7 @@ extension ApplePlatform {
         )
     }
 
-    /// What passthrough hands the encoded audio to here (`MpvPlayerEngine.audioOutput`): the system's Dolby decoder
+    /// What passthrough hands the encoded audio to here (`MpvAppleOutput.audioOutput`): the system's Dolby decoder
     /// everywhere, and from iOS and tvOS 26 TrueHD Atmos and DTS:X as spatial audio.
     private static var passthroughTarget: PassthroughTarget {
         #if !os(macOS)

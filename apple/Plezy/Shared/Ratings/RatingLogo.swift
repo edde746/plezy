@@ -21,7 +21,7 @@ struct RatingLogo: View {
 
 /// `service`'s mark, `size` square, in the foreground style: a rating sheet's row, a Services list's entry.
 struct TrackerLogo: View {
-    let service: TrackerService
+    let service: TrackersTrackerService
     var size: CGFloat = 20
 
     var body: some View {

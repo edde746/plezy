@@ -3,9 +3,9 @@ package com.edde746.plezy.playback.output
 import com.edde746.plezy.data.settings.DeviceSettings
 import com.edde746.plezy.data.settings.DolbyVisionConversion
 import com.edde746.plezy.model.FormFactor
-import com.edde746.plezy.playback.DynamicRange
-import com.edde746.plezy.playback.ServerStream
-import com.edde746.plezy.playback.VideoInfo
+import dev.edde746.mpv.engine.DynamicRange
+import dev.edde746.mpv.engine.ServerStream
+import dev.edde746.mpv.engine.VideoInfo
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -61,7 +61,7 @@ data class DisplayInfo(
  *   detects which) without decoding them.
  * @param dolbyVisionConversion what the decoder makes of Dolby Vision Profile 7 (the Dolby Vision conversion setting, or
  *   a development build's player page in its place), from the next decoder the engine opens
- *   ([com.edde746.plezy.playback.PlayerEngine.setDolbyVisionConversion]); on Apple TV also what the TV is asked for.
+ *   ([dev.edde746.mpv.engine.PlayerEngine.setDolbyVisionConversion]); on Apple TV also what the TV is asked for.
  */
 data class OutputPlan(
     val frameRate: Double?,

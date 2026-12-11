@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Size
@@ -74,10 +75,10 @@ import com.edde746.plezy.ui.components.HubRow
 import com.edde746.plezy.ui.components.RowInset
 import com.edde746.plezy.ui.components.SectionTitle
 import com.edde746.plezy.ui.components.fadeStops
-import com.edde746.plezy.ui.focus.FocusMemory
+import dev.edde746.focus.FocusMemory
 import com.edde746.plezy.ui.focus.StayInViewSpec
 import com.edde746.plezy.ui.focus.focusReach
-import com.edde746.plezy.ui.focus.rememberFocus
+import dev.edde746.focus.rememberFocus
 import com.edde746.plezy.ui.navigation.NavigationBackdrop
 import com.edde746.plezy.ui.navigation.ScrollEdgeScrim
 import com.edde746.plezy.ui.navigation.extendStart
@@ -431,7 +432,8 @@ private fun Headline(
     val alignment = if (centred) Alignment.CenterHorizontally else Alignment.Start
     val scope = rememberCoroutineScope()
     val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
-    val play = focus.requester(PLAY_KEY)
+    // Play's own requester, which the overview's Up goes to.
+    val play = remember { FocusRequester() }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(HeadlineGap), horizontalAlignment = alignment) {
         TitleArt(hero, centred, titleBox, titleModifier.widthIn(max = textWidth))
         if (!state.actionsReady) return@Column
@@ -442,6 +444,7 @@ private fun Headline(
         DetailActions(
             state,
             focus,
+            play,
             intents,
             Modifier.onFocusChanged { if (it.hasFocus && keyboard) scope.launch { scrollToTop() } },
         )
@@ -467,7 +470,7 @@ private fun Headline(
  * `detail.actions`.
  */
 @Composable
-private fun DetailActions(state: MediaDetailUiState, focus: FocusMemory, intents: DetailIntents, modifier: Modifier) {
+private fun DetailActions(state: MediaDetailUiState, focus: FocusMemory, play: FocusRequester, intents: DetailIntents, modifier: Modifier) {
     val offered = offeredActions(state, intents)
     val actions = state.actions
     ActionRow(
@@ -479,7 +482,7 @@ private fun DetailActions(state: MediaDetailUiState, focus: FocusMemory, intents
             if (actions.more) MoreButton(intents, actions.onRow(shown), Modifier.rememberFocus(focus, "more"))
         },
     ) {
-        PlaySplitButton(actions, intents.store, focus)
+        PlaySplitButton(actions, intents.store, focus, play)
         if (!castInTopBar) CastButton(Modifier.rememberFocus(focus, "cast"), overPicture = true)
     }
 }

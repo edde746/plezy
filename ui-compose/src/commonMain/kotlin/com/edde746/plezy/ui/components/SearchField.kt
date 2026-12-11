@@ -51,9 +51,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowSize
-import com.edde746.plezy.ui.focus.OnTextChange
+import dev.edde746.focus.OnTextChange
 import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
-import com.edde746.plezy.ui.focus.remoteLeavesField
+import dev.edde746.focus.remoteLeavesField
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.navigation.LocalKeyboardHeight
 import com.edde746.plezy.ui.navigation.LocalSideNavigation
@@ -155,7 +155,7 @@ internal fun SearchField(
                             else -> false
                         }
                     }
-                    .remoteLeavesField(field)
+                    .remoteLeavesField(field, keyboard)
                     .layoutProbe(probe),
                 placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(PlezyIcons.Search, contentDescription = null) },

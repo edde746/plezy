@@ -26,8 +26,8 @@ import com.edde746.plezy.settings.ThemeMode
 import com.edde746.plezy.settings.TrackerLibraryFilterMode
 import com.edde746.plezy.settings.ViewMode
 import com.edde746.plezy.trackers.FailingSecretStore
-import com.edde746.plezy.trackers.TrackerService
-import com.edde746.plezy.trackers.TrackerSession
+import dev.edde746.trackers.TrackerService
+import dev.edde746.trackers.TrackerSession
 import com.edde746.plezy.trackers.TrackerTokenStore
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json

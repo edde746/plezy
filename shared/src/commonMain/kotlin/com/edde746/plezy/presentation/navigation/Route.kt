@@ -8,7 +8,7 @@ import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaLibrary
 import com.edde746.plezy.strings.T
-import com.edde746.plezy.trackers.TrackerService
+import dev.edde746.trackers.TrackerService
 
 /**
  * The screens of the running app, as back-stack entries ([PlezyNavigator]). Plain values: a screen's store is built

@@ -3,14 +3,14 @@
     "notices": [
       "Kotlin"
     ],
-    "version": "2.4.10",
+    "version": "2.4.21",
     "files": {
-      "license/LICENSE.txt": "https://raw.githubusercontent.com/JetBrains/kotlin/v2.4.10/license/LICENSE.txt",
-      "license/NOTICE.txt": "https://raw.githubusercontent.com/JetBrains/kotlin/v2.4.10/license/NOTICE.txt",
-      "license/third_party/boost_LICENSE.txt": "https://raw.githubusercontent.com/JetBrains/kotlin/v2.4.10/license/third_party/boost_LICENSE.txt",
-      "license/third_party/guava_license.txt": "https://raw.githubusercontent.com/JetBrains/kotlin/v2.4.10/license/third_party/guava_license.txt",
-      "license/third_party/gwt_license.txt": "https://raw.githubusercontent.com/JetBrains/kotlin/v2.4.10/license/third_party/gwt_license.txt",
-      "license/third_party/threetenbp_license.txt": "https://raw.githubusercontent.com/JetBrains/kotlin/v2.4.10/license/third_party/threetenbp_license.txt"
+      "license/LICENSE.txt": "https://raw.githubusercontent.com/JetBrains/kotlin/v2.4.21/license/LICENSE.txt",
+      "license/NOTICE.txt": "https://raw.githubusercontent.com/JetBrains/kotlin/v2.4.21/license/NOTICE.txt",
+      "license/third_party/boost_LICENSE.txt": "https://raw.githubusercontent.com/JetBrains/kotlin/v2.4.21/license/third_party/boost_LICENSE.txt",
+      "license/third_party/guava_license.txt": "https://raw.githubusercontent.com/JetBrains/kotlin/v2.4.21/license/third_party/guava_license.txt",
+      "license/third_party/gwt_license.txt": "https://raw.githubusercontent.com/JetBrains/kotlin/v2.4.21/license/third_party/gwt_license.txt",
+      "license/third_party/threetenbp_license.txt": "https://raw.githubusercontent.com/JetBrains/kotlin/v2.4.21/license/third_party/threetenbp_license.txt"
     }
   },
   "common/kotlinx.coroutines": {
@@ -684,9 +684,9 @@
     "notices": [
       "SKIE"
     ],
-    "version": "0.10.14",
+    "version": "0.10.16",
     "files": {
-      "LICENSE": "https://raw.githubusercontent.com/touchlab/SKIE/0.10.14/LICENSE"
+      "LICENSE": "https://raw.githubusercontent.com/touchlab/SKIE/0.10.16/LICENSE"
     }
   },
   "apple/sqliter": {

@@ -11,9 +11,7 @@ import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.Lyrics
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.ServerId
-import com.edde746.plezy.music.engine.AudioEvent
-import com.edde746.plezy.music.engine.AudioMedia
-import com.edde746.plezy.music.engine.AudioPlayer
+import com.edde746.plezy.playback.mpv.mpvHeaders
 import com.edde746.plezy.playback.report.OfflineProgressQueue
 import com.edde746.plezy.playback.report.PlaybackProgressTracker
 import com.edde746.plezy.playback.report.PlaybackReportState
@@ -33,6 +31,9 @@ import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.WatchStateNotifier
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.AudioEvent
+import dev.edde746.mpv.engine.AudioMedia
+import dev.edde746.mpv.engine.AudioPlayer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -428,7 +429,7 @@ class MusicPlaybackService(
             // A restored session's first open resumes at the persisted playhead; any other open discards it.
             val resumeAt = initialPosition ?: consumePendingResume(track)
             try {
-                player.open(AudioMedia(source.url, source.headers, resumeAt), shouldPlay)
+                player.open(AudioMedia(source.url, mpvHeaders(source.headers), resumeAt), shouldPlay)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -508,7 +509,7 @@ class MusicPlaybackService(
         if (!isCurrentArmRequest(player, generation, armRequest)) return
         val arm = ArmedTrack(target, source)
         armed = arm
-        if (!trySetNext(player, AudioMedia(source.url, source.headers)) && armed === arm) {
+        if (!trySetNext(player, AudioMedia(source.url, mpvHeaders(source.headers))) && armed === arm) {
             // Nothing armed natively: the confirmed completion must advance instead of waiting for a transition.
             armed = null
         }
@@ -852,8 +853,8 @@ class MusicPlaybackService(
             MediaCommand.TogglePause -> spawn { togglePlayPause() }
             is MediaCommand.SeekTo -> spawn { seek(command.seconds.seconds) }
             is MediaCommand.SeekBy -> spawn { seekRelative(command.seconds.seconds) }
-            // Music plays at normal speed, and never offers the speed ([NowPlaying.canSetSpeed]).
-            is MediaCommand.SetSpeed -> Unit
+            // Music plays at normal speed, and never offers the speed ([NowPlaying.canSetSpeed]) nor a video's scan.
+            is MediaCommand.SetSpeed, is MediaCommand.Scan, MediaCommand.EndScan -> Unit
             MediaCommand.Next -> if (playbackAllowed()) spawn { next() }
             MediaCommand.Previous -> if (playbackAllowed()) spawn { previous() }
             MediaCommand.Stop -> spawn { stop() }

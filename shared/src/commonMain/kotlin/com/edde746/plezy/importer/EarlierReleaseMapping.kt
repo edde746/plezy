@@ -47,8 +47,8 @@ import com.edde746.plezy.settings.ProfileSettings
 import com.edde746.plezy.settings.ServerSetting
 import com.edde746.plezy.settings.ServerSettings
 import com.edde746.plezy.trackers.StoredSession
-import com.edde746.plezy.trackers.TrackerService
-import com.edde746.plezy.trackers.TrackerSession
+import dev.edde746.trackers.TrackerService
+import dev.edde746.trackers.TrackerSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
@@ -601,6 +601,7 @@ private fun trackerSessionOf(service: TrackerService, raw: String): TrackerSessi
         TrackerService.MYANIMELIST, TrackerService.TRAKT, TrackerService.MDBLIST -> session.refreshable()
         TrackerService.ANILIST -> session.expiresAt != null
         TrackerService.SIMKL -> !session.accessToken.startsWith(SIMKL_V2_TOKEN_PREFIX) || session.refreshable()
+        else -> false
     }
     if (!loads) {
         Log.w(TAG) { "a ${service.id} session the earlier release wouldn't load isn't imported" }

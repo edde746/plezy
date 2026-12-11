@@ -2,19 +2,16 @@ package com.edde746.plezy.trackers
 
 import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.settings.AppSettings
-import com.edde746.plezy.trackers.client.Answer
-import com.edde746.plezy.trackers.client.Recorded
-import com.edde746.plezy.trackers.client.ScriptedService
-import com.edde746.plezy.trackers.client.json
-import com.edde746.plezy.trackers.client.parse
-import com.edde746.plezy.trackers.mdblist.MdblistProvider
-import com.edde746.plezy.trackers.simkl.SimklProvider
-import com.edde746.plezy.trackers.trakt.TraktProvider
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.runTest
+import dev.edde746.trackers.mdblist.MdblistProvider
+import dev.edde746.trackers.simkl.SimklProvider
+import dev.edde746.trackers.trakt.TraktProvider
+import dev.edde746.trackers.TrackerService
+import dev.edde746.trackers.TrackerSession
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
 
 /**
  * Playback through the services' own clients against their scripted APIs: which endpoints one playback reaches, so
@@ -31,11 +28,11 @@ class TrackerServicesPlaybackTest {
 
     /** One service's real client against [service], connected; the media server's threshold is [thresholdPercent]. */
     private suspend fun TestScope.connected(name: TrackerService, service: ScriptedService, thresholdPercent: Int): TrackerFixture {
-        val http = service.http(name)
+        val setup = service.setup()
         val provider = when (name) {
-            TrackerService.TRAKT -> TraktProvider(http, "client-id", "client-secret") { now }
-            TrackerService.SIMKL -> SimklProvider(http, "client-id", "legacy-client-id", "2.26.0") { now }
-            else -> MdblistProvider(http, "client-id") { now }
+            TrackerService.TRAKT -> TraktProvider(setup, "client-id", "client-secret")
+            TrackerService.SIMKL -> SimklProvider(setup, "client-id", "legacy-client-id")
+            else -> MdblistProvider(setup, "client-id")
         }
         val f = TrackerFixture(this, services = emptyList(), realProviders = listOf(provider)).also { fixtures += it }
         f.backend.rule = WatchedRule.Plex(thresholdPercent = thresholdPercent)

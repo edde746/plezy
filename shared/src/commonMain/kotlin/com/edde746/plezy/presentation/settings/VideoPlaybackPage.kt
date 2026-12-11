@@ -7,7 +7,6 @@ import com.edde746.plezy.data.settings.DeviceSettingsRepository
 import com.edde746.plezy.data.settings.DolbyVisionConversion
 import com.edde746.plezy.data.settings.SkipMode
 import com.edde746.plezy.model.SpecialsOrdering
-import com.edde746.plezy.playback.AudioChannels
 import com.edde746.plezy.playback.players.KnownPlayers
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.DeinterlaceMode
@@ -16,6 +15,7 @@ import com.edde746.plezy.settings.HdrToneMapping
 import com.edde746.plezy.settings.PlayerSettingScope
 import com.edde746.plezy.settings.ScopedPlayerPrefs
 import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.AudioChannels
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch

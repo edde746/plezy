@@ -28,12 +28,16 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.CalendarDate
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
-import com.edde746.plezy.trackers.TrackerException
-import com.edde746.plezy.trackers.client.obj
-import com.edde746.plezy.trackers.client.objects
-import com.edde746.plezy.trackers.client.string
+import com.edde746.plezy.catalog.bodyObject
+import com.edde746.plezy.catalog.obj
+import com.edde746.plezy.catalog.objects
+import com.edde746.plezy.catalog.string
 import com.edde746.plezy.trackers.ids.FribbRow
-import com.edde746.plezy.trackers.mal.MalApi
+import dev.edde746.trackers.ApiBody
+import dev.edde746.trackers.ApiResponse
+import dev.edde746.trackers.TrackerApiClient
+import dev.edde746.trackers.TrackerException
+import dev.edde746.trackers.TrackerService
 import io.ktor.http.Parameters
 import io.ktor.http.formUrlEncode
 import kotlin.coroutines.cancellation.CancellationException
@@ -50,7 +54,7 @@ import kotlinx.coroutines.coroutineScope
  * [resolveItemIds].
  */
 internal class MalCatalogSource(
-    private val api: MalApi,
+    private val api: TrackerApiClient,
     private val mappings: FribbIndexSource,
 ) : CatalogWatchlistMachinery() {
 
@@ -156,7 +160,7 @@ internal class MalCatalogSource(
     override suspend fun performWatchlistMutation(kind: MediaKind, ids: CatalogItemIds, add: Boolean) {
         val malId = checkNotNull(ids.mal)
         if (add) {
-            api.put("/anime/$malId/my_list_status", listOf("status" to PLAN_TO_WATCH))
+            api.put("/anime/$malId/my_list_status", ApiBody.form(listOf("status" to PLAN_TO_WATCH)))
             return
         }
         // MAL can only delete the whole list entry (progress, score, dates and rewatches with it), so remove it only
@@ -196,22 +200,29 @@ internal class MalCatalogSource(
             if (page > 1) append("offset", ((page - 1) * limit).toString())
             append("fields", CATALOG_FIELDS)
         }.formUrlEncode()
-        return MalPage.fromJson(api.get("$path?$query").jsonObject())
+        return MalPage.fromJson(api.get(path, query).bodyObject(TrackerService.MYANIMELIST))
     }
 
     private suspend fun animeDetail(malId: Int, relatedLimit: Int): MalAnimeDetail =
-        MalAnimeDetail.fromJson(api.get("/anime/$malId?fields=$DETAIL_FIELDS").jsonObject(), relatedLimit)
+        MalAnimeDetail.fromJson(api.get("/anime/$malId", "fields=$DETAIL_FIELDS").bodyObject(TrackerService.MYANIMELIST), relatedLimit)
 
     /** Characters, main roles first; nameless ones dropped. */
     private suspend fun characters(malId: Int, limit: Int): List<CatalogCastMember> =
-        api.get("/anime/$malId/characters?limit=$limit&fields=$CHARACTER_FIELDS").jsonObject()["data"].objects
+        api.get("/anime/$malId/characters", "limit=$limit&fields=$CHARACTER_FIELDS").bodyObject(TrackerService.MYANIMELIST)["data"].objects
             .map(MalCharacter::fromEntry)
             .filter { it.name.isNotEmpty() }
             .map { CatalogCastMember(name = it.name, secondary = it.role, imageUrl = it.imageUrl) }
 
     /** The viewer's list status of [malId] (`plan_to_watch`, `watching`, ...), null when it is not on their list. */
     private suspend fun listStatus(malId: Int): String? =
-        api.getOrNull("/anime/$malId?fields=my_list_status")?.json().obj?.get("my_list_status").obj?.get("status").string
+        getOrNull("/anime/$malId", "fields=my_list_status")?.json.obj?.get("my_list_status").obj?.get("status").string
+
+    /** `GET` that answers `null` for a 404 (an id MyAnimeList doesn't know). */
+    private suspend fun getOrNull(path: String, query: String): ApiResponse? = try {
+        api.get(path, query)
+    } catch (e: TrackerException.Api) {
+        if (e.status == 404) null else throw e
+    }
 
     private suspend fun <T> isolated(what: String, load: suspend () -> T): T? = try {
         load()

@@ -148,11 +148,11 @@ import com.edde746.plezy.ui.components.aspectRatio
 import com.edde746.plezy.ui.components.dropdownChipWidths
 import com.edde746.plezy.ui.components.menuGestures
 import com.edde746.plezy.ui.components.rowArtworkWidth
-import com.edde746.plezy.ui.focus.FocusMemory
-import com.edde746.plezy.ui.focus.RestoreFocus
-import com.edde746.plezy.ui.focus.rememberFocus
+import dev.edde746.focus.FocusMemory
+import dev.edde746.focus.RestoreFocus
+import dev.edde746.focus.rememberFocus
 import com.edde746.plezy.ui.focus.focusReach
-import com.edde746.plezy.ui.focus.rememberFocusMemory
+import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.image.LocalArtworkDisplay
 import com.edde746.plezy.ui.image.RemoteImage

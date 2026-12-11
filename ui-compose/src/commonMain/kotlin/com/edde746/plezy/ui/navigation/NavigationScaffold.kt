@@ -119,13 +119,13 @@ import com.edde746.plezy.presentation.probeName
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.LocalWindowSize
 import com.edde746.plezy.ui.adaptive.NavigationKind
-import com.edde746.plezy.ui.components.LocalOverlayOpeners
+import dev.edde746.focus.LocalOverlayOpeners
 import com.edde746.plezy.ui.components.PlezySurface
 import com.edde746.plezy.ui.components.SystemBackHandler
 import com.edde746.plezy.ui.components.appArea
 import com.edde746.plezy.ui.components.fadeStops
-import com.edde746.plezy.ui.focus.focusEntry
-import com.edde746.plezy.ui.focus.isFocusVisible
+import dev.edde746.focus.focusEntry
+import dev.edde746.focus.isFocusVisible
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.image.effectMillis

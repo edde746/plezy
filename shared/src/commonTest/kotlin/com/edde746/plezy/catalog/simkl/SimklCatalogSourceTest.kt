@@ -8,15 +8,15 @@ import com.edde746.plezy.catalog.CatalogRowId
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
-import com.edde746.plezy.trackers.TrackerException
-import com.edde746.plezy.trackers.TrackerService
-import com.edde746.plezy.trackers.client.Answer
-import com.edde746.plezy.trackers.client.FakeCredentials
-import com.edde746.plezy.trackers.client.Recorded
-import com.edde746.plezy.trackers.client.ScriptedService
-import com.edde746.plezy.trackers.client.json
-import com.edde746.plezy.trackers.client.parse
-import com.edde746.plezy.trackers.simkl.SimklProvider
+import dev.edde746.trackers.TrackerException
+import dev.edde746.trackers.TrackerService
+import com.edde746.plezy.trackers.Answer
+import com.edde746.plezy.trackers.FakeCredentials
+import com.edde746.plezy.trackers.Recorded
+import com.edde746.plezy.trackers.ScriptedService
+import com.edde746.plezy.trackers.json
+import com.edde746.plezy.trackers.parse
+import dev.edde746.trackers.simkl.SimklProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -46,8 +46,10 @@ class SimklCatalogSourceTest {
 
     private fun TestScope.source(answer: (Recorded) -> Answer): Pair<ScriptedService, SimklCatalogSource> {
         val service = ScriptedService(this, answer)
+        val simkl = SimklProvider(service.setup(), "client-id")
         return service to SimklCatalogSource(
-            SimklProvider(service.http(TrackerService.SIMKL), "client-id", "client-id", "2.26.0", Duration.ZERO) { 0L }.api(credentials),
+            simkl.client(credentials),
+            simkl::publicData,
             clock,
         )
     }

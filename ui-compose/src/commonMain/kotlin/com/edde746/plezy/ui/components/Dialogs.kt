@@ -33,9 +33,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.strings.T
-import com.edde746.plezy.ui.focus.inViewAboveKeyboard
+import dev.edde746.focus.inViewAboveKeyboard
 import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
-import com.edde746.plezy.ui.focus.remoteLeavesField
+import dev.edde746.focus.remoteLeavesField
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.PlezyColors
 
@@ -152,7 +152,7 @@ fun TextFieldDialog(
                         else -> false
                     }
                 }
-                .remoteLeavesField(state)
+                .remoteLeavesField(state, keyboard)
                 .inViewAboveKeyboard()
                 .layoutProbe(fieldProbe),
         )

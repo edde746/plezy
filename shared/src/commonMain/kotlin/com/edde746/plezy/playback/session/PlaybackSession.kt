@@ -26,20 +26,10 @@ import com.edde746.plezy.model.MediaVersionPreference
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.formatEpisodeCode
 import com.edde746.plezy.model.formatEpisodeLabel
-import com.edde746.plezy.playback.EngineError
-import com.edde746.plezy.playback.EngineErrorKind
-import com.edde746.plezy.playback.EngineState
-import com.edde746.plezy.playback.HardwareDecoder
-import com.edde746.plezy.playback.LoadRequest
 import com.edde746.plezy.playback.PlaybackFailure
-import com.edde746.plezy.playback.PlaybackOptions
-import com.edde746.plezy.playback.PlayerEngine
-import com.edde746.plezy.playback.PlayerEngineListener
-import com.edde746.plezy.playback.ServerStream
-import com.edde746.plezy.playback.SkipKind
-import com.edde746.plezy.playback.SkipSegment
-import com.edde746.plezy.playback.SubtitleStyle
-import com.edde746.plezy.playback.TrackKind
+import com.edde746.plezy.playback.follow
+import com.edde746.plezy.playback.mpv.mpvHeaders
+import com.edde746.plezy.playback.of
 import com.edde746.plezy.playback.queue.AdjacentEpisodes
 import com.edde746.plezy.playback.queue.EpisodeCarry
 import com.edde746.plezy.playback.queue.EpisodeQueue
@@ -51,6 +41,19 @@ import com.edde746.plezy.playback.report.markSameFileSiblingsWatched
 import com.edde746.plezy.playback.source.PlaybackContext
 import com.edde746.plezy.playback.source.PlaybackReportingMode
 import com.edde746.plezy.playback.source.PlaybackSource
+import dev.edde746.mpv.engine.EngineError
+import dev.edde746.mpv.engine.EngineErrorKind
+import dev.edde746.mpv.engine.EngineState
+import dev.edde746.mpv.engine.HardwareDecoder
+import dev.edde746.mpv.engine.LoadRequest
+import dev.edde746.mpv.engine.PlaybackOptions
+import dev.edde746.mpv.engine.PlayerEngine
+import dev.edde746.mpv.engine.PlayerEngineListener
+import dev.edde746.mpv.engine.ServerStream
+import dev.edde746.mpv.engine.SkipKind
+import dev.edde746.mpv.engine.SkipSegment
+import dev.edde746.mpv.engine.SubtitleStyle
+import dev.edde746.mpv.engine.TrackKind
 import com.edde746.plezy.playback.source.QualityChoice as StartupQuality
 import com.edde746.plezy.playback.source.resolveOpenResumePosition
 import com.edde746.plezy.playback.source.transcodedCopyFileInfo
@@ -138,7 +141,8 @@ import kotlin.time.Duration.Companion.seconds
  *   load the engine refuses (it plays on the old file), rolls back to the file playing. A next item that failed to
  *   open from the end on a server that didn't answer ([SessionInfo.nextFailures]) is offered again.
  * - The end of the file: an end short of the duration on a stream is the stream dying ([SpuriousEofRecovery]), which
- *   reloads at the position (twice) and then shows the failure; a stacked item's part opens the next part; the real
+ *   reloads at the position (twice) and then shows the failure, as does a transcode that played and then answers 404
+ *   (its server session is gone, [followLostTranscode]); a stacked item's part opens the next part; the real
  *   end reports stopped at the duration once ([CompletionLatch]) and tells the sleep timer. With nothing to play next
  *   (the queue's end, no queue) the video [SessionInfo.ended]; a queue that couldn't be read is read once more, and
  *   if it still can't be, the viewer is told and the player stays.
@@ -463,7 +467,7 @@ class PlaybackSession(
                 url = url,
                 options = options,
                 title = titleOf(context.item),
-                headers = context.streamHeaders.orEmpty(),
+                headers = mpvHeaders(context.streamHeaders.orEmpty()),
                 startSeconds = startAt,
                 server = context.serverStream,
             ),
@@ -611,6 +615,9 @@ class PlaybackSession(
             if (lastLoadId == 0L && !closed) mutableEngineState.value = reported
             return
         }
+        // A transcode whose server session is gone plays nothing more of the video: its skips, end and errors aren't the
+        // video's, which stays where it was until it reopens.
+        if (file.transcodeLost) return
         if (!reported.eof) file.viewerPlaying = !reported.paused
         followOpen(file, reported)
         val error = reported.error
@@ -646,6 +653,7 @@ class PlaybackSession(
      */
     private fun followOpen(file: EngineFile, state: EngineState) {
         val status = state.httpErrorStatus
+        if (status == 404 && file.rendered) followLostTranscode(file)
         if (status != null && status in FATAL_PLAYBACK_HTTP_STATUSES) file.latchedStatuses += status
         if (state.playbackRestarts > file.restarts) {
             file.restarts = state.playbackRestarts
@@ -661,6 +669,20 @@ class PlaybackSession(
             file.outcome.onProgress()
         }
         if (state.error != null) file.outcome.onFailed()
+    }
+
+    /**
+     * A transcode that played and then answers 404 lost its session on the server: Plex ends a transcode nobody asked
+     * about for three minutes (a paused app the system suspended), and Jellyfin and Emby end idle ones too. FFmpeg's hls
+     * demuxer would skip each missing segment to the playlist's end, which then plays as the video's end. The video
+     * reopens at the position instead, a new transcode, as a dying stream does ([SpuriousEofRecovery.onStreamDied]).
+     */
+    private fun followLostTranscode(file: EngineFile) {
+        val playing = file.playing
+        if (file.transcodeLost || !playing.result.isTranscoding || playing.context.usesLocalMedia || transition != null) return
+        file.transcodeLost = true
+        Log.w(TAG) { "the transcode answered 404: its server session is gone" }
+        eofRecovery.onStreamDied(millis(currentItemSeconds()), serverStopped = tracker?.stoppedByServer == true)
     }
 
     private fun onFirstFrame(file: EngineFile, state: EngineState) {
@@ -1801,7 +1823,7 @@ class PlaybackSession(
      * whether it still answers ([MediaBackend.checkHealth]): one that doesn't shows the wait as a lost connection
      * ([SessionInfo.connectionLost]) until the stream plays again. The probe's failure reaches the app's servers
      * ([com.edde746.plezy.servers.MultiServerManager] confirms it), and the server back online there reloads the stream
-     * ([followServers]) unless its own reconnects ([com.edde746.plezy.playback.mpv.MpvLoad]) brought it back first.
+     * ([followServers]) unless its own reconnects ([dev.edde746.mpv.engine.MpvLoad]) brought it back first.
      */
     private fun followStall(file: EngineFile, state: EngineState) {
         val backend = file.playing.backend?.takeUnless { file.playing.context.usesLocalMedia }
@@ -2053,6 +2075,9 @@ class PlaybackSession(
         val latchedStatuses = mutableSetOf<Int>()
         var endJudged = false
         var endIntercepted = false
+
+        /** A transcode whose server session is gone ([followLostTranscode]). */
+        var transcodeLost = false
 
         /** What a reload replaced, kept until this file's first frame: the way back when the engine refuses its load. */
         var rollback: Rollback? = null

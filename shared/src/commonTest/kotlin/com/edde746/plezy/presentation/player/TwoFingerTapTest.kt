@@ -3,7 +3,7 @@ package com.edde746.plezy.presentation.player
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
 import com.edde746.plezy.input.TouchPhase
-import com.edde746.plezy.playback.VideoLayout
+import dev.edde746.mpv.engine.VideoLayout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

@@ -7,13 +7,13 @@ import com.edde746.plezy.data.inMemoryDatabase
 import com.edde746.plezy.downloads.ObservedDriver
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.model.ServerId
-import com.edde746.plezy.playback.DynamicRange
-import com.edde746.plezy.playback.VideoInfo
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.profiles.LocalProfile
 import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.settings.AppSettings
+import dev.edde746.mpv.engine.DynamicRange
+import dev.edde746.mpv.engine.VideoInfo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first

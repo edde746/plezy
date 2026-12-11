@@ -56,20 +56,13 @@ struct PlayerSkipBadge: View {
     @State private var shown = false
 
     var body: some View {
-        Label {
-            Text(badge.label).monospacedDigit()
-        } icon: {
-            Image(systemName: badge.forward ? "forward.fill" : "backward.fill")
+        SkipCapsule(forward: badge.forward, width: width) {
+            Label {
+                Text(badge.label).monospacedDigit()
+            } icon: {
+                Image(systemName: badge.forward ? "forward.fill" : "backward.fill")
+            }
         }
-        .labelStyle(.titleAndIcon)
-        .environment(\.layoutDirection, badge.forward ? .rightToLeft : .leftToRight)
-        .font(.headline)
-        .padding(.horizontal, 18)
-        .padding(.vertical, 8)
-        .playerGlass(in: Capsule())
-        .padding(.horizontal, CGFloat(SkipBadge.companion.inset(width: Float(width), tv: Self.tv)))
-        .frame(maxWidth: .infinity, alignment: badge.forward ? .trailing : .leading)
-        .environment(\.layoutDirection, .leftToRight)
         .opacity(shown ? 1 : 0)
         .task(id: badge.serial) {
             withAnimation(.easeOut(duration: 0.15)) { shown = true }
@@ -78,11 +71,53 @@ struct PlayerSkipBadge: View {
         }
         .accessibilityHidden(true)
     }
+}
+
+#if os(tvOS)
+/// A finger resting on the remote's left or right edge: the skip a click there makes, the seek step beside the arrow
+/// circling that way, where the seek badge shows, as Apple TV's player hints it; the badge takes its place as it skips.
+struct PlayerSkipHint: View {
+    let forward: Bool
+    let seconds: Int
+    let width: CGFloat
+
+    var body: some View {
+        SkipCapsule(forward: forward, width: width) {
+            Label {
+                Text(verbatim: "\(seconds)").monospacedDigit()
+            } icon: {
+                Image(systemName: forward ? "goforward" : "gobackward")
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+#endif
+
+/// The seek badge's capsule: `label` on the side the seek goes, its icon outward, inset from that side by
+/// `SkipBadge.inset`.
+private struct SkipCapsule<Content: View>: View {
+    let forward: Bool
+    let width: CGFloat
+    @ViewBuilder let label: Content
+
+    var body: some View {
+        label
+            .labelStyle(.titleAndIcon)
+            .environment(\.layoutDirection, forward ? .rightToLeft : .leftToRight)
+            .font(.headline)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 8)
+            .playerGlass(in: Capsule())
+            .padding(.horizontal, CGFloat(SkipBadge.companion.inset(width: Float(width), tv: Self.tv)))
+            .frame(maxWidth: .infinity, alignment: forward ? .trailing : .leading)
+            .environment(\.layoutDirection, .leftToRight)
+    }
 
     #if os(tvOS)
-    private static let tv = true
+    private static var tv: Bool { true }
     #else
-    private static let tv = false
+    private static var tv: Bool { false }
     #endif
 }
 

@@ -3,6 +3,10 @@ package com.edde746.plezy.playback
 import com.edde746.plezy.data.settings.DeviceSettings
 import com.edde746.plezy.data.settings.SubtitleAppearance
 import com.edde746.plezy.settings.SubAssOverride
+import dev.edde746.mpv.engine.CaptionEdge
+import dev.edde746.mpv.engine.SubtitleFrame
+import dev.edde746.mpv.engine.SubtitleStyle
+import dev.edde746.mpv.engine.SystemCaptionStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -53,7 +57,7 @@ class SystemCaptionStyleTest {
         val placed = default.copy(position = 80, assOverride = SubAssOverride.FORCE, useMargins = false)
         val style = SubtitleStyle.of(placed, yellowOnBlack)
         assertEquals("#FFFFFF00", style.color)
-        assertEquals(80, style.subPos)
+        assertEquals(80.0, style.position(0.0, SubtitleFrame.SCREEN, "subrip"))
         assertEquals("force", style.assOverride)
         assertEquals(false, style.useMargins)
     }
@@ -69,7 +73,7 @@ class SystemCaptionStyleTest {
         assertEquals("Go Noto Current-Regular", style["sub-font"])
         val clear = properties(default, SystemCaptionStyle(backgroundColor = 0x00FF0000))
         assertEquals("outline-and-shadow", clear["sub-border-style"], "a background of alpha 0 draws none")
-        assertEquals("10", properties(default, SystemCaptionStyle(textScale = 0.25))["sub-font-size"])
+        assertEquals("9.5", properties(default, SystemCaptionStyle(textScale = 0.25))["sub-font-size"])
     }
 
     @Test
@@ -95,7 +99,7 @@ class SystemCaptionStyleTest {
         val settings = MutableStateFlow(DeviceSettings.DEFAULT)
         val styles = SubtitleStyle.follow(settings)
         SystemMediaAccessibility.reportCaptionStyle(yellowOnBlack)
-        assertEquals(SubtitleStyle.DEFAULT, styles.first(), "captions off")
+        assertEquals(SubtitleStyle.of(default), styles.first(), "captions off")
         SystemMediaAccessibility.report(captions = true, audioDescriptions = false)
         assertEquals("#FFFFFF00", styles.first().color)
         SystemMediaAccessibility.reportCaptionStyle(yellowOnBlack.copy(textColor = 0xFF00FFFF.toInt()))

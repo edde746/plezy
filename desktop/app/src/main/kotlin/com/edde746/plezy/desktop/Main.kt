@@ -32,38 +32,22 @@ import com.edde746.plezy.crash.crashReports
 import com.edde746.plezy.data.DatabaseFactory
 import com.edde746.plezy.data.settings.DeviceSettings
 import com.edde746.plezy.desktop.discord.DesktopDiscordPresence
-import com.edde746.plezy.desktop.linux.LinuxDisplayAwake
 import com.edde746.plezy.desktop.linux.LinuxJoysticks
-import com.edde746.plezy.desktop.linux.LinuxMediaControls
 import com.edde746.plezy.desktop.linux.LinuxPlaybackOutput
 import com.edde746.plezy.desktop.linux.LinuxAccessibility
 import com.edde746.plezy.desktop.linux.PipeWirePassthrough
 import com.edde746.plezy.desktop.players.DesktopPlayerApps
 import com.edde746.plezy.desktop.players.DesktopSystem
 import com.edde746.plezy.desktop.updates.desktopUpdates
-import com.edde746.plezy.desktop.windows.WindowsDisplayAwake
-import com.edde746.plezy.desktop.windows.WindowsDisplayChanges
 import com.edde746.plezy.desktop.windows.XInputGamepads
 import com.edde746.plezy.desktop.windows.WindowsDisplayMatching
-import com.edde746.plezy.desktop.windows.WindowsMediaControls
 import com.edde746.plezy.desktop.windows.WindowCloak
 import com.edde746.plezy.desktop.windows.WindowsWindowPlacement
 import com.edde746.plezy.desktop.windows.WindowsAccessibility
 import com.edde746.plezy.image.ArtworkDevice
 import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.model.FormFactor
-import com.edde746.plezy.mpv.DesktopWindow
-import com.edde746.plezy.mpv.MpvPlayerEngine
-import com.edde746.plezy.mpv.MpvVideoSurface
-import com.edde746.plezy.mpv.WaylandSession
-import com.edde746.plezy.mpv.WaylandWindow
-import com.edde746.plezy.mpv.desktopAudioPlayer
-import com.edde746.plezy.music.engine.AudioPlayer
-import com.edde746.plezy.playback.BundledShaders
-import com.edde746.plezy.playback.PlayerEngine
-import com.edde746.plezy.playback.ShaderDirectories
-import com.edde746.plezy.playback.ShaderRenderer
-import com.edde746.plezy.playback.SubtitleFonts
+import com.edde746.plezy.playback.mpv.MpvStartup
 import com.edde746.plezy.playback.output.PlaybackOutputHost
 import com.edde746.plezy.playback.players.ExternalPlayerLauncher
 import com.edde746.plezy.presentation.player.BuildDiscordConfig
@@ -88,7 +72,27 @@ import com.edde746.plezy.ui.crash.SentryReports
 import com.edde746.plezy.ui.image.ImageMemory
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
 import com.edde746.plezy.ui.theme.PlezyTheme
+import dev.edde746.desktop.DesktopWindow
+import dev.edde746.mpv.engine.AudioPlayer
+import dev.edde746.mpv.engine.BundledShaders
+import dev.edde746.mpv.engine.PlayerEngine
+import dev.edde746.mpv.engine.ShaderDirectories
+import dev.edde746.mpv.engine.ShaderRenderer
+import dev.edde746.mpv.engine.SubtitleFonts
+import dev.edde746.mpv.engine.jvm.MpvPlayerEngine
+import dev.edde746.mpv.engine.jvm.MpvVideoSurface
+import dev.edde746.mpv.engine.jvm.ReleaseOutcome
+import dev.edde746.mpv.engine.jvm.WaylandSession
+import dev.edde746.mpv.engine.jvm.WaylandWindow
+import dev.edde746.mpv.engine.jvm.desktopAudioPlayer
 import io.sentry.Sentry
+import dev.edde746.desktop.DesktopNetwork
+import dev.edde746.desktop.DisplayAwake
+import dev.edde746.desktop.SingleInstance
+import dev.edde746.desktop.linux.LinuxDisplayAwake
+import dev.edde746.desktop.linux.LinuxMediaControls
+import dev.edde746.desktop.windows.WindowsDisplayAwake
+import dev.edde746.desktop.windows.WindowsMediaControls
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import java.awt.Color
@@ -167,7 +171,7 @@ internal fun runApp(cli: Cli, test: TestLaunch?) {
     // launch. A test session without a data directory has a database of its own in memory: any number run side by side.
     val instance = (test?.dataDir?.toAbsolutePath() ?: DatabaseFactory.defaultDirectory().takeUnless { session != null })?.let { directory ->
         try {
-            SingleInstance.claim(directory, cli.link) ?: exitProcess(0)
+            SingleInstance.claim(directory, cli.link, appName = "Plezy", linkScheme = "plezy:", log = desktopLog) ?: exitProcess(0)
         } catch (e: IOException) {
             System.err.println("plezy: ${e.message}")
             exitProcess(1)
@@ -257,7 +261,7 @@ private fun startCore(cli: Cli, test: TestLaunch?, instance: SingleInstance?, st
         }
     }
     // Online or not, for the offline states and the downloads; the shared core hears it on the UI thread.
-    val network = DesktopNetwork { online -> SwingUtilities.invokeLater { boot.onNetworkChanged(online, metered = false) } }
+    val network = DesktopNetwork({ online -> SwingUtilities.invokeLater { boot.onNetworkChanged(online, metered = false) } }, desktopLog)
     network.start()
 
     val app = DesktopApp(cli, test, boot, network, startup, instance, window())
@@ -366,7 +370,7 @@ private const val FIRST_FRAME_WAIT_MS = 1000
 
 /** Compose's content of the app's window, whichever of the two it is ([createWindow]). */
 private fun JFrame.setContent(content: @Composable () -> Unit): Unit = when (this) {
-    is WaylandWindow -> compose.setContent(content)
+    is WaylandWindow -> setContent(content)
     is ComposeWindow -> setContent { content() }
     else -> error("not the app's window: ${javaClass.name}")
 }
@@ -432,7 +436,8 @@ private fun JFrame.paintTheme(palette: Palette) {
     background = Color(palette.bg.toInt(), true)
     contentPane.background = background
     repaint()
-    DesktopWindow.useChrome(palette.isDark)
+    DesktopWindow.useChrome(palette.isDark, desktopLog)
+    WaylandSession.useChrome(palette.isDark)
 }
 
 /**
@@ -467,13 +472,12 @@ private class DesktopApp(
     private var app: AppSession? = null
 
     private val mediaControls: DesktopMediaControls? = when {
-        isWindows -> WindowsMediaControls(boot.graph.http, { (window as ComposeWindow).windowHandle }) { command ->
-            test?.event("mediaCommand", mapOf("command" to command.toString()))
-        }
-        isLinux -> LinuxMediaControls(raise = { window.toFront(); window.requestFocus() }) { command ->
-            test?.event("mediaCommand", mapOf("command" to command.toString()))
-        }
+        isWindows -> WindowsMediaControls(artworkLoader(boot.graph.http), { (window as ComposeWindow).windowHandle }, log = desktopLog)
+        // MPRIS as `org.mpris.MediaPlayer2.com.edde746.plezy`, the desktop entry's id.
+        isLinux -> LinuxMediaControls("com.edde746.plezy", "Plezy", artworkLoader(boot.graph.http), raise = { window.toFront(); window.requestFocus() }, log = desktopLog)
         else -> null
+    }?.let { session ->
+        DesktopMediaControls(session) { command -> test?.event("mediaCommand", mapOf("command" to command.toString())) }
     }
 
     /**
@@ -491,7 +495,7 @@ private class DesktopApp(
      * ([TestSession.discordApplicationId]); none without one: Settings offers no Discord switch and nothing connects.
      */
     private val discord = test?.session.let { if (it != null) it.discordApplicationId else BuildDiscordConfig.config.applicationId }
-        ?.let { DesktopDiscordPresence.system(isWindows, it) }
+        ?.let(::DesktopDiscordPresence)
 
     /**
      * The device settings this desktop offers: hardware decoding everywhere; HDR where the display under the window
@@ -558,12 +562,14 @@ private class DesktopApp(
         override val reducedMotion: Boolean get() = accessibility.reducedMotion
 
         override fun createPlayback(settings: DeviceSettings): PlatformPlayback {
-            engines.removeIf { it.awaitReleased(Duration.ZERO) }
+            engines.removeIf { it.awaitReleased(Duration.ZERO) == ReleaseOutcome.RELEASED }
             playbacks++
             // Every playback gets its own engine; a later one logs next to the first (each starts its log file anew).
             val log = cli.mpvLog?.let { if (playbacks == 1) it else it.resolveSibling("${it.fileName.toString().substringBeforeLast('.')}-$playbacks.log") }
-            val options = engineOptions(cli, test?.session, log, shaderCache, settings, this@DesktopApp.subtitleFonts.directory)
-            val mpv = MpvPlayerEngine(if (isLinux) options.copy(passthroughCodecs = PipeWirePassthrough::codecs) else options)
+            MpvLibrary.select()
+            val fonts = this@DesktopApp.subtitleFonts.mpvDirectory()
+            val mpv = MpvPlayerEngine(engineOptions(cli, test?.session, log, shaderCache, settings, fonts, if (isLinux) PipeWirePassthrough::codecs else null))
+            mpv.setVolume(MpvStartup.volume(settings))
             // Linux's video plane: who tone-maps HDR shown as HDR (the HDR tone mapping setting).
             if (isLinux) mpv.setHdrToneMapping(settings.hdrToneMapping == HdrToneMapping.PLAYER)
             engines += mpv
@@ -582,8 +588,10 @@ private class DesktopApp(
         }
 
         /** The music player; the launch's mpv options (`--mpv-opt`, a test run's `mute=yes`) apply to it too. */
-        override fun createMusicAudioPlayer(): AudioPlayer =
-            desktopAudioPlayer(engineOptions(cli, test?.session, null, null, DeviceSettings.DEFAULT).extraOptions)
+        override fun createMusicAudioPlayer(): AudioPlayer {
+            MpvLibrary.select()
+            return desktopAudioPlayer(engineOptions(cli, test?.session, null, null, DeviceSettings.DEFAULT))
+        }
 
         @Composable
         override fun VideoSurface(engine: PlayerEngine, modifier: Modifier) = MpvVideoSurface(engine as MpvPlayerEngine, window, modifier)
@@ -612,14 +620,14 @@ private class DesktopApp(
         override val isFullscreen: Boolean get() = desktop.isFullscreen
 
         override fun setFullscreen(fullscreen: Boolean) {
-            val before = desktop.frameRect()
+            val before = WindowProbe.frameRect(window, desktop.isFullscreen)
             val changes = fullscreen != desktop.isFullscreen
             if (changes) placement?.fullscreenChanging(entering = fullscreen)
             desktop.setFullscreen(fullscreen)
             if (changes) placement?.fullscreenChanged()
             test?.event(
                 "fullscreen",
-                mapOf("fullscreen" to desktop.isFullscreen, "frameBefore" to before, "frameAfter" to desktop.frameRect(), "monitor" to desktop.monitorRect()),
+                mapOf("fullscreen" to desktop.isFullscreen, "frameBefore" to before, "frameAfter" to WindowProbe.frameRect(window, desktop.isFullscreen), "monitor" to WindowProbe.monitorRect(window)),
             )
         }
 
@@ -646,12 +654,12 @@ private class DesktopApp(
          * imported ones in custom_shaders/ beside the database (where the earlier releases kept them), ambient
          * lighting's in the data directory's cache; a test session without a data directory, whose database is in
          * memory, uses a temporary folder. Windows renders through libplacebo (`gpu-next`), Linux through mpv's OpenGL
-         * renderer (the render API), whose failing compute shaders abort libmpv.
+         * renderer on the video plane's OpenGL ES context (the render API), whose failing compute shaders abort libmpv.
          */
         override val shaderFiles = System.getProperty("compose.application.resources.dir")?.let { resources ->
             val data = test?.dataDir ?: DatabaseFactory.defaultDirectory().takeUnless { test?.session != null }
                 ?: Files.createTempDirectory("plezy-shaders")
-            val renderer = if (isWindows) ShaderRenderer.LIBPLACEBO else ShaderRenderer.OPENGL
+            val renderer = if (isWindows) ShaderRenderer.LIBPLACEBO else ShaderRenderer.OPENGL_ES
             ShaderDirectories(
                 renderer,
                 BundledShaders.Directory(Path.of(resources, "shaders").toString()),
@@ -687,15 +695,14 @@ private class DesktopApp(
     }
 
     private val displayMatching = if (isWindows) WindowsDisplayMatching({ (window as ComposeWindow).windowHandle }) { name, detail -> test?.event(name, detail) } else null
-    private val displayAwake: DesktopDisplayAwake? = when {
+    private val displayAwake: DisplayAwake? = when {
         isWindows -> WindowsDisplayAwake()
-        isLinux -> LinuxDisplayAwake()
+        isLinux -> LinuxDisplayAwake("Plezy", "Playing a video", desktopLog)
         else -> null
     }
 
     /** Windows: a wake from sleep reloads the playing engine's audio output ([MpvPlayerEngine.onSystemResume]). */
-    @Suppress("unused") // Kept for its listener thread.
-    private val powerEvents = if (isWindows) WindowsDisplayChanges(onResume = { engines.forEach(MpvPlayerEngine::onSystemResume) }) else null
+    private val powerEvents = if (isWindows) windowsDisplayChanges(onResume = { engines.forEach(MpvPlayerEngine::onSystemResume) }) else null
 
     /** Windows: the window's place, saved as it changes (a test launch's only when it asks). */
     private val placement = if (isWindows && (test == null || test.windowPlacement)) {
@@ -835,11 +842,12 @@ private class DesktopApp(
     /**
      * Exits with [code] as the earlier releases did, the window gone first so the exit reads as instant: hidden at once
      * (its place saved before), or under Wayland, where hiding destroys the surface a playback's video plane hangs on,
-     * taken down once no plane is left. Then the playback ends and its last reports go out to the server, and the
-     * trackers hear the stop ([RootSession.shutdown], [AppSession.shutdownForExit]); the engine terminates on its own
-     * thread (the display restore is queued), mpv and the display are waited for, and the rest closes. However far that
-     * gets, the process ends [EXIT_DEADLINE] after the close: a step that hangs (the network, the database) never keeps
-     * it alive.
+     * minimized and taken down once no plane is left. A window an engine isn't RELEASED from (pending, or abandoned on a
+     * native call) is never disposed: it stays until the exit. Then the playback ends and its last reports go out to the
+     * server, and the trackers hear the stop ([RootSession.shutdown], [AppSession.shutdownForExit]); the engine
+     * terminates on its own thread (the display restore is queued), mpv and the display are waited for, and the rest
+     * closes. However far that gets, the process ends [EXIT_DEADLINE] after the close: a step that hangs (the network,
+     * the database) never keeps it alive.
      */
     fun close(code: Int) {
         if (!closing.compareAndSet(false, true)) return
@@ -850,10 +858,13 @@ private class DesktopApp(
             test?.finish("exit-deadline")
             Runtime.getRuntime().halt(code)
         }, "shutdown-deadline").apply { isDaemon = true; start() }
-        val plane = WaylandSession.active && engines.any { !it.awaitReleased(Duration.ZERO) }
+        val plane = WaylandSession.active && engines.any { it.awaitReleased(Duration.ZERO) != ReleaseOutcome.RELEASED }
         onUiThread {
             when {
-                WaylandSession.active -> if (!plane) window.dispose()
+                // A Wayland window whose video plane isn't released yet stays displayable and showing: hiding or
+                // disposing it destroys the wl_surface the plane is attached to. Minimized, it keeps the surface.
+                WaylandSession.active -> if (plane) window.extendedState = Frame.ICONIFIED else window.dispose()
+                // Elsewhere hiding keeps the native window, which an engine not yet released may still draw into.
                 else -> {
                     placement?.saveOnClose()
                     window.isVisible = false
@@ -872,18 +883,22 @@ private class DesktopApp(
             }
             app?.close()
             val start = System.nanoTime()
-            val released = engines.all { it.awaitReleased(TERMINATE_BUDGET) }
-            if (!released) System.err.println("plezy: mpv did not terminate within $TERMINATE_BUDGET")
-            if (plane) SwingUtilities.invokeAndWait(window::dispose)
+            val outcomes = engines.map { it.awaitReleased(TERMINATE_BUDGET) }
+            val released = outcomes.all { it == ReleaseOutcome.RELEASED }
+            if (!released) System.err.println("plezy: mpv did not terminate within $TERMINATE_BUDGET (${outcomes.joinToString()}); the window is kept until the exit")
+            // Disposed only once every engine is RELEASED: a pending or abandoned video output (a native call that never
+            // returned) may still draw into the window, so it stays for the rest of the process.
+            if (plane && released) SwingUtilities.invokeAndWait(window::dispose)
             displayMatching?.close()
             mediaControls?.close()
             discord?.close()
             displayAwake?.close()
+            powerEvents?.close()
             test?.event("released", mapOf("terminated" to released, "engines" to playbacks, "ms" to (System.nanoTime() - start) / 1_000_000))
             test?.finish(if (released) "ok" else "terminate-timeout")
             // Gone before the exit (a plane's window already is): under Wayland the toolkit's shutdown would dispose it
-            // off the UI thread, which Compose's Swing panel refuses.
-            if (!plane) SwingUtilities.invokeAndWait(window::dispose)
+            // off the UI thread, which Compose's Swing panel refuses. Not while an engine isn't released (Windows).
+            if (!plane && released) SwingUtilities.invokeAndWait(window::dispose)
             network.close()
             boot.close()
             instance?.close()

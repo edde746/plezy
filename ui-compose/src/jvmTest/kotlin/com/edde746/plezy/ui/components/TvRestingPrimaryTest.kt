@@ -27,8 +27,8 @@ import com.edde746.plezy.presentation.theme.AppTheme
 import com.edde746.plezy.presentation.theme.Palette
 import com.edde746.plezy.settings.ThemeMode
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
-import com.edde746.plezy.ui.focus.FocusVisibility
-import com.edde746.plezy.ui.focus.LocalFocusVisibility
+import dev.edde746.focus.FocusVisibility
+import dev.edde746.focus.LocalFocusVisibility
 import com.edde746.plezy.ui.theme.Oled
 import com.edde746.plezy.ui.theme.PlezyColorSet
 import com.edde746.plezy.ui.theme.PlezyTheme

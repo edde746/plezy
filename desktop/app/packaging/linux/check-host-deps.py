@@ -43,7 +43,7 @@ BASELINE = ("linux-vdso.so", "ld-linux", "libc.so", "libm.so", "libpthread.so", 
             "libresolv.so", "libnss_")
 
 # Loaded by name at run time (dlopen, or the JDK's FFM SymbolLookup.libraryLookup): libsecret and GLib
-# (LibsecretStore), EGL, wayland-egl, wayland-client and X11 (mpv-jvm's video plane and window code), and JetBrains
+# (LibsecretStore), EGL, wayland-egl, wayland-client and X11 (mpv-engine-desktop's video plane, kmp-kit's window code), and JetBrains
 # Runtime's: fontconfig (its font manager) and, in an X11 session, XRandR (its display modes).
 DLOPENED = (
     "libsecret-1.so.0",
