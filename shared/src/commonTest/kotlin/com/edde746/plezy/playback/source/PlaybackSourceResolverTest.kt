@@ -484,11 +484,36 @@ class PlaybackSourceResolverTest {
         downloads.add(FakeDownloads.Copy("srv-1", "movie-1", listOf("/downloads/movie-1.mkv"), subtitles = listOf("/downloads/movie-1_subs/2.srt")))
         putPlex("srv-1", "movie-1", plexMetadataEnvelope(subtitle = true))
         val item = testItem("movie-1", "srv-1")
-        val video = downloads.resolve(ServerId("srv-1"), "movie-1", 0, null, allowAnyVersion = false, partIndex = 0)!!
 
-        val sidecars = resolver().downloadedSubtitles(item, video, client = null)
+        val download = resolver().externalPlayerDownload(item, client = null, mediaIndex = null, mediaSourceId = null, position = null)!!
 
-        assertEquals(listOf("file:///downloads/movie-1_subs/2.srt"), sidecars.map { it.track.url })
-        assertEquals("English (SRT)", sidecars.single().track.title)
+        assertEquals("/downloads/movie-1.mkv", download.video.path)
+        assertNull(download.partTimeline)
+        assertEquals(listOf("file:///downloads/movie-1_subs/2.srt"), download.subtitles.map { it.track.url })
+        assertEquals("English (SRT)", download.subtitles.single().track.title)
+    }
+
+    @Test
+    fun anExternalPlayerGetsTheFileOfAStackedDownloadHoldingTheResumePoint() = runTest {
+        downloads.add(FakeDownloads.Copy("srv-1", "movie-1", listOf("content://offline/movie-1", "content://offline/movie-1 - part2")))
+        putPlex("srv-1", "movie-1", STACKED_ENVELOPE)
+        val item = testItem("movie-1", "srv-1")
+
+        val second = resolver().externalPlayerDownload(item, client = null, mediaIndex = null, mediaSourceId = null, position = 55.minutes)!!
+        assertEquals("content://offline/movie-1 - part2", second.video.path)
+        assertEquals(1, second.partTimeline?.currentIndex)
+        assertEquals(50.minutes, second.partTimeline?.current?.start)
+
+        val first = resolver().externalPlayerDownload(item, client = null, mediaIndex = null, mediaSourceId = null, position = 10.minutes)!!
+        assertEquals("content://offline/movie-1", first.video.path)
+        assertEquals(0, first.partTimeline?.currentIndex)
+    }
+
+    @Test
+    fun anExternalPlayerStreamsAStackedItemWhoseFileHoldingTheResumePointIsNotDownloaded() = runTest {
+        downloads.add(FakeDownloads.Copy("srv-1", "movie-1", listOf("content://offline/movie-1")))
+        putPlex("srv-1", "movie-1", STACKED_ENVELOPE)
+
+        assertNull(resolver().externalPlayerDownload(testItem("movie-1", "srv-1"), client = null, mediaIndex = null, mediaSourceId = null, position = 55.minutes))
     }
 }

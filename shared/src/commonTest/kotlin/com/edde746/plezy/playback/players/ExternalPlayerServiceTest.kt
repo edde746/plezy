@@ -11,7 +11,6 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaPart
 import com.edde746.plezy.model.MediaPartTimeline
-import com.edde746.plezy.model.MediaVersion
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.CustomPlayerType
 import com.edde746.plezy.settings.ExternalPlayerChoice
@@ -78,9 +77,9 @@ class ExternalPlayerServiceTest {
     private fun TestScope.service(launcher: FakeLauncher, data: LocalData = data(), backends: suspend (String) -> MediaBackend? = { null }) =
         ExternalPlayerService(launcher, data.deviceSettings, backgroundScope, backends, clock)
 
-    private fun movie(durationMs: Long? = null, viewOffsetMs: Long? = null, versions: List<MediaVersion>? = null) = MediaItem(
+    private fun movie(durationMs: Long? = null, viewOffsetMs: Long? = null) = MediaItem(
         id = "item-1", backend = BackendKind.PLEX, kind = MediaKind.MOVIE, title = " Inception ", year = 2010,
-        durationMs = durationMs, viewOffsetMs = viewOffsetMs, mediaVersions = versions,
+        durationMs = durationMs, viewOffsetMs = viewOffsetMs,
     )
 
     private fun episode(title: String? = null, season: Int? = null, index: Int? = null) = MediaItem(
@@ -163,24 +162,25 @@ class ExternalPlayerServiceTest {
     }
 
     @Test
-    fun aDownloadPlaysItsFileWithItsSavedSubtitlesAsPathsOnItsFirstFilesClock() = runTest {
+    fun aDownloadPlaysItsFileWithItsSavedSubtitlesAsPathsOnThatFilesClock() = runTest {
         val data = data()
         val launcher = FakeLauncher(ExternalPlayerPlatform.ANDROID)
         val service = service(launcher, data)
         val seen = ended(service)
-        val item = movie(viewOffsetMs = 60.minutes.inWholeMilliseconds, versions = listOf(MediaVersion(id = "v", parts = stacked)))
+        val item = movie(viewOffsetMs = 60.minutes.inWholeMilliseconds)
         service.launch(
-            item, backend = null, videoUrl = "file:///data/downloads/Movie.mkv",
+            item, backend = null, videoUrl = "file:///data/downloads/Movie - part2.mkv",
             downloadedSubtitles = listOf(SubtitleSidecar("file:///data/downloads/Movie_subs/401%20en.srt")),
+            videoTimeline = MediaPartTimeline.fromParts(stacked, 1),
         )
 
         val launch = launcher.launches.single()
-        assertEquals("file:///data/downloads/Movie.mkv", launch.url)
+        assertEquals("file:///data/downloads/Movie - part2.mkv", launch.url)
         assertEquals(listOf(ExternalPlayerSubtitle("/data/downloads/Movie_subs/401 en.srt", null, enabled = false)), launch.subtitles)
-        // Minute 60 isn't in the first file.
-        assertEquals(0, launch.startPositionMs)
+        // Minute 60 is minute 10 of the second file.
+        assertEquals(10.minutes.inWholeMilliseconds, launch.startPositionMs)
         launcher.finish(ExternalPlaybackResult(null, null, completed = true))
-        assertEquals(0, seen.single().partTimeline?.currentIndex)
+        assertEquals(1, seen.single().partTimeline?.currentIndex)
         data.close()
     }
 

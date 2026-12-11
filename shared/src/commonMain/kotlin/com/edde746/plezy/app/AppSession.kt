@@ -227,6 +227,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import com.edde746.plezy.presentation.metadata.MetadataEditDeps
 import com.edde746.plezy.presentation.metadata.MetadataEditing
@@ -1195,18 +1196,22 @@ class AppSession(
     )
 
     /**
-     * Plays [item] in the selected external player: the active profile's download of it from its file (with the
-     * subtitles saved beside it), else the stream its server resolves. The message to show when it didn't start.
+     * Plays [item] in the selected external player: the active profile's download of it from the file holding its
+     * resume point (with the subtitles saved beside it), else the stream its server resolves. The message to show when
+     * it didn't start.
      */
     private suspend fun playExternally(players: ExternalPlayerService, item: MediaItem): String? {
         val serverId = ServerId.tryParse(item.serverId)
         val client = serverId?.let(servers.manager::client)
         if (serverId != null && downloads != null && downloads.controller.getCompletedDownload(buildGlobalKey(serverId, item.id)) != null) {
-            val video = downloads.videoSource.resolve(serverId, item.id, mediaIndex = null, mediaSourceId = null, allowAnyVersion = false)
-            if (video != null) {
-                val resolver = PlaybackSourceResolver(servers.manager.playbackServers(), downloads.videoSource, servers.cachedPlaybackMetadata)
-                val subtitles = resolver.downloadedSubtitles(item, video, client).map { it.track }
-                val outcome = players.launch(item, client, video.mediaIndex, video.mediaSourceId, fileUrl(video.path), subtitles)
+            val resolver = PlaybackSourceResolver(servers.manager.playbackServers(), downloads.videoSource, servers.cachedPlaybackMetadata)
+            val resume = item.viewOffsetMs?.takeIf { it > 0 }?.milliseconds
+            val download = resolver.externalPlayerDownload(item, client, mediaIndex = null, mediaSourceId = null, position = resume)
+            if (download != null) {
+                val video = download.video
+                val outcome = players.launch(
+                    item, client, video.mediaIndex, video.mediaSourceId, fileUrl(video.path), download.subtitles.map { it.track }, download.partTimeline,
+                )
                 return (outcome as? ExternalLaunchOutcome.NotLaunched)?.message
             }
         }

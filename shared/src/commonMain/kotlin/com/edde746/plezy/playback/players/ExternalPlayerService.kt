@@ -188,8 +188,9 @@ class ExternalPlayerService(
 
     /**
      * Plays [item] in the selected external player: a download's file [videoUrl] (with the [downloadedSubtitles] saved
-     * beside it, handed to Android players), or else the stream [backend] resolves for it. The player starts at the
-     * resume point, on the handed-over file's clock for an item stacked across files.
+     * beside it, handed to Android players, and for one file of several the [videoTimeline] placing it on the item), or
+     * else the stream [backend] resolves for it. The player starts at the resume point, on the handed-over file's clock
+     * for an item stacked across files.
      */
     suspend fun launch(
         item: MediaItem,
@@ -198,6 +199,7 @@ class ExternalPlayerService(
         mediaSourceId: String? = null,
         videoUrl: String? = null,
         downloadedSubtitles: List<SubtitleSidecar> = emptyList(),
+        videoTimeline: MediaPartTimeline? = null,
     ): ExternalLaunchOutcome {
         try {
             val resume = item.viewOffsetMs?.takeIf { it > 0 }?.milliseconds
@@ -207,8 +209,7 @@ class ExternalPlayerService(
             if (videoUrl != null) {
                 url = videoUrl
                 subtitles = downloadedSubtitles
-                // A download is handed over as its first file.
-                partTimeline = item.mediaVersions?.getOrNull(mediaIndex)?.let { MediaPartTimeline.fromParts(it.parts) }
+                partTimeline = videoTimeline
             } else if (backend != null) {
                 val target = backend.resolveExternalPlayback(item, mediaIndex, mediaSourceId, resume)
                 if (target == null || target.url.isEmpty()) return ExternalLaunchOutcome.NotLaunched(T.messages.fileInfoNotAvailable)
