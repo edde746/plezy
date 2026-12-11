@@ -1,5 +1,6 @@
 package com.edde746.plezy.settings
 
+import com.edde746.plezy.input.ShortcutAction
 import com.edde746.plezy.strings.T
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject

@@ -140,7 +140,7 @@ class AlbumStore internal constructor(private val screens: MusicScreens, private
         val album = album
         val downloads = screens.downloads
         val visible = album != null && downloads != null && backend != null && detailDownloadVisible(offline, downloadsSupported = true)
-        mutableState.update { it.copy(download = if (visible) downloads!!.buttonSpec(album!!) else null) }
+        mutableState.update { it.copy(download = if (visible) downloads.buttonSpec(album) else null) }
     }
 
     private fun playAll(shuffle: Boolean) {

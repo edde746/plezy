@@ -292,7 +292,7 @@ class PlaylistDetailStore(
     /** Loads the pages after the first, one after another, until all are in or one fails. */
     private fun loadRest() {
         moreJob = scope.launch {
-            while (pages.loadMore()) Unit
+            while (pages.loadMore()) { /* keep paging until exhausted */ }
         }
     }
 

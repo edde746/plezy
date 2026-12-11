@@ -2,7 +2,7 @@ package com.edde746.plezy.plex.tv
 
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.plex.PlexConnection
-import com.edde746.plezy.plex.PlexHomeUser
+import com.edde746.plezy.profiles.PlexHomeUser
 import com.edde746.plezy.plex.PlexServer
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json

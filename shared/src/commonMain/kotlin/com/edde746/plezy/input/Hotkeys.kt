@@ -1,5 +1,6 @@
 package com.edde746.plezy.input
 
+import com.edde746.plezy.settings.Hotkeys as SettingsHotkeys
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -113,7 +114,7 @@ class Hotkeys(private val bindings: Map<ShortcutAction, Hotkey?>, private val un
                 val keyText = (entry["key"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
                 val modifierNames = (entry["modifiers"] as? JsonArray ?: continue)
                     .mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
-                val usage = keyText.toLongOrNull(16) ?: legacyUsage(keyText) ?: continue
+                val usage = SettingsHotkeys.parseKey(keyText) ?: continue
                 val modifiers = KeyModifiers(
                     shift = "shift" in modifierNames,
                     ctrl = "control" in modifierNames,
@@ -124,37 +125,6 @@ class Hotkeys(private val bindings: Map<ShortcutAction, Hotkey?>, private val un
                 if (action != null) result[action] = hotkey else hotkey?.let(unknown::add)
             }
             return Hotkeys(result, unknown)
-        }
-
-        private val LEGACY_NAMES: List<Pair<String, InputKey>> = buildList {
-            add("space" to InputKey.SPACE)
-            add("backspace" to InputKey.BACKSPACE)
-            add("enter" to InputKey.SELECT)
-            add("escape" to InputKey.ESCAPE)
-            add("tab" to InputKey.TAB)
-            add("arrowleft" to InputKey.LEFT)
-            add("arrowup" to InputKey.UP)
-            add("arrowright" to InputKey.RIGHT)
-            add("arrowdown" to InputKey.DOWN)
-            add("home" to InputKey.HOME)
-            add("end" to InputKey.END)
-            add("pageup" to InputKey.PAGE_UP)
-            add("pagedown" to InputKey.PAGE_DOWN)
-            add("equal" to InputKey.PLUS)
-            add("minus" to InputKey.MINUS)
-            // Two-digit function keys first: "f1" is in "f10".
-            for (n in 12 downTo 1) add("f$n" to InputKey.entries[InputKey.F1.ordinal + n - 1])
-            for (n in 0..9) add("digit$n" to InputKey.digit(n))
-            for (i in 0..25) add("key${'a' + i}" to InputKey.letter(i))
-        }
-
-        private val DEBUG_USAGE = Regex("""usbhidusage: "0x([0-9a-f]+)"""")
-
-        /** The HID usage an earlier release's key name stands for: by the usage it carries, else by its name. */
-        private fun legacyUsage(text: String): Long? {
-            val normalized = text.lowercase()
-            DEBUG_USAGE.find(normalized)?.let { return it.groupValues[1].toLongOrNull(16) }
-            return LEGACY_NAMES.firstOrNull { normalized.contains(it.first) }?.second?.let(HidUsage::of)
         }
     }
 }
