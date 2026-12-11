@@ -7,6 +7,7 @@ import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.db.SqlPreparedStatement
 import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.backend.MediaBackend
+import com.edde746.plezy.data.downloads.DownloadedMediaStatus
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
@@ -189,6 +190,24 @@ internal class ControllerHarness(
 
         suspend fun create(downloader: NativeDownloader? = FakeNativeDownloader(), activeProfileId: String? = "test-profile"): ControllerHarness =
             ControllerHarness(DmsHarness.create(), downloader, activeProfileId).also { it.controller.ensureInitialized() }
+
+        /** A harness holding the downloaded [movie], whose video is a storage-access document that refuses deletion. */
+        suspend fun withUndeletableMovie(movie: MediaItem, status: DownloadedMediaStatus): ControllerHarness {
+            val dms = DmsHarness.create()
+            val downloader = FakeNativeDownloader()
+            val documents = DocumentTreeFake(failDeletes = setOf(DocumentTreeFake.CONTAINER_VIDEO_URI))
+            documents.addContainer(dms.storage, movie)
+            val h = ControllerHarness(dms, downloader, managerOf = { servers ->
+                dms.manager(clientResolver = { id, _ -> servers.client(id) }, downloader = downloader, safStorage = documents)
+            })
+            h.controller.ensureInitialized()
+            // No chapters cached: the deletion's only failure is the refused document.
+            h.servers.register(ChapterExtrasBackend(emptyMap()), online = false)
+            h.seed(downloads = mapOf(movie.globalKey to DownloadProgress(movie.globalKey, status)), metadata = mapOf(movie.globalKey to movie))
+            dms.library.updateVideoFilePath(movie.globalKey, DocumentTreeFake.CONTAINER_VIDEO_URI)
+            dms.putPlexMetadata(movie.serverId!!, movie.id, plexFields("ratingKey" to movie.id, "type" to "movie", "title" to movie.title))
+            return h
+        }
     }
 }
 

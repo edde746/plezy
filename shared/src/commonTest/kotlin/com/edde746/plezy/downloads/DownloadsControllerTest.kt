@@ -441,6 +441,21 @@ class DownloadsControllerTest {
     }
 
     @Test
+    fun aCancelWhoseFilesCannotBeDeletedLeavesNoDeletionProgress() = runTest {
+        val h = ControllerHarness.withUndeletableMovie(movie("m"), DOWNLOADING).also { harness = it }
+        val progress = EventLog(h.dms.scope, h.manager.deletionProgressStream)
+
+        val failure = withContext(h.dms.main) { runCatching { h.controller.cancelDownload("srv:m") } }.exceptionOrNull()
+        assertTrue(failure is IllegalStateException, "the refused document fails the cancel: $failure")
+        // The controller hears the deletion's progress on the main thread, after the cancel returned.
+        withContext(h.dms.main) {}
+
+        assertTrue(progress.events.isNotEmpty(), "the deletion reported progress")
+        assertNull(h.controller.getDeletionProgress("srv:m"))
+        assertNotNull(h.dms.library.getDownloadedMedia("srv:m"), "the download stays for a retry")
+    }
+
+    @Test
     fun cancelDownloadIsANoOpWhenTheDownloadIsAbsent() = runTest {
         val c = harness().controller
         val before = c.changeCount()

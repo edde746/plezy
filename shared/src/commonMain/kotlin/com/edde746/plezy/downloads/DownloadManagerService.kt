@@ -2115,7 +2115,13 @@ class DownloadManagerService internal constructor(
         val children = deleter.containerChildren(item, serverId)
         val totalItems = children?.size ?: 1
         emitDeletionProgress(DeletionProgress(globalKey, item.displayTitle, 0, totalItems))
-        deleter.deleteMediaFiles(serverId, ratingKey, record, item, children)
+        try {
+            deleter.deleteMediaFiles(serverId, ratingKey, record, item, children)
+        } catch (e: Throwable) {
+            // The progress ends with the deletion, failed or not.
+            emitDeletionProgress(DeletionProgress(globalKey, item.displayTitle, totalItems, totalItems))
+            throw e
+        }
         metadata.deleteForItemByServer(serverId, ratingKey, clientScopeId)
         ledger.deleteDownloadRowAndRelease(globalKey)
         emitDeletionProgress(DeletionProgress(globalKey, item.displayTitle, totalItems, totalItems))

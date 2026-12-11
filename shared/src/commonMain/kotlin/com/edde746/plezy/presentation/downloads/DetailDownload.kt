@@ -148,8 +148,7 @@ class DetailDownload(
                 if (retrying) {
                     retry(item, client, fallbackVersions)
                 } else {
-                    deletion.deleteWithProgress(globalKey)
-                    DownloadFeedback(T.downloads.downloadDeleted, isError = false)
+                    deletion.deleteWithProgress(globalKey) ?: DownloadFeedback(T.downloads.downloadDeleted, isError = false)
                 }
             }
             DownloadedMediaStatus.PARTIAL -> {
@@ -230,8 +229,7 @@ class DetailDownload(
         dialogs.confirm(
             DownloadDialog.Confirm(T.downloads.deleteDownload, T.downloads.deleteConfirm(title = item.displayTitle), T.common.delete, destructive = true),
         ) ?: return null
-        deletion.deleteWithProgress(item.globalKey)
-        return DownloadFeedback(T.downloads.downloadDeleted, isError = false)
+        return deletion.deleteWithProgress(item.globalKey) ?: DownloadFeedback(T.downloads.downloadDeleted, isError = false)
     }
 
     /** A synced item's actions: edit the rule, remove it, or delete the download (and the rule). */
@@ -255,8 +253,7 @@ class DetailDownload(
                     DownloadDialog.Confirm(T.downloads.deleteDownload, T.downloads.deleteConfirm(title = item.displayTitle), T.common.delete, destructive = true),
                 ) ?: return null
                 controller.deleteSyncRule(ruleKey)
-                deletion.deleteWithProgress(item.globalKey)
-                DownloadFeedback(T.downloads.downloadDeleted, isError = false)
+                deletion.deleteWithProgress(item.globalKey) ?: DownloadFeedback(T.downloads.downloadDeleted, isError = false)
             }
         }
     }
