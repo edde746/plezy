@@ -94,6 +94,16 @@ class OfflineWatchRepository internal constructor(private val db: Db) : OfflineW
     }
 
     /**
+     * Drops every queued action of the item in the profile and client scope: a mark the server acknowledged directly is
+     * newer than all of them, and replaying one would undo it.
+     */
+    override suspend fun deleteActions(profileId: String?, serverId: ServerId, clientScopeId: String?, itemId: String): Int = db.write {
+        val stale = itemActions(buildGlobalKey(serverId, itemId), profileId, clientScopeId).map { it.id }
+        if (stale.isNotEmpty()) q.offlineWatchQueries.deleteByIds(stale)
+        stale.size
+    }
+
+    /**
      * The actions of each of [globalKeys] that has any, newest revision first (then the later row), only [profileId]'s
      * when given. A key in [clientScopeIdsByGlobalKey] keeps only the actions made in its scope there (an empty scope
      * is the same as none).

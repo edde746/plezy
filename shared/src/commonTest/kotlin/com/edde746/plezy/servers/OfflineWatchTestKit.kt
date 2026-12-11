@@ -106,6 +106,13 @@ internal class InMemoryOfflineWatchQueue : OfflineWatchQueue {
         return before - rows.size
     }
 
+    override suspend fun deleteActions(profileId: String?, serverId: ServerId, clientScopeId: String?, itemId: String): Int {
+        val globalKey = buildGlobalKey(serverId, itemId)
+        val before = rows.size
+        rows.removeAll { it.isSameItem(profileId, globalKey, clientScopeId) }
+        return before - rows.size
+    }
+
     override suspend fun actionsForKeys(
         globalKeys: Set<String>,
         profileId: String?,

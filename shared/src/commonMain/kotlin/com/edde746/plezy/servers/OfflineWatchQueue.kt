@@ -80,6 +80,9 @@ interface OfflineWatchQueue {
      */
     suspend fun deleteProgress(profileId: String?, serverId: ServerId, clientScopeId: String?, itemId: String, beforeRevision: Long?): Int
 
+    /** Deletes every action of the same item, marks and progress alike. Returns how many were deleted. */
+    suspend fun deleteActions(profileId: String?, serverId: ServerId, clientScopeId: String?, itemId: String): Int
+
     /**
      * The actions of [globalKeys], newest revision first (then highest row id). [profileId] non-null: only that profile's
      * (a null profile id matches nothing then). A key present in [clientScopeIdsByGlobalKey] keeps only actions whose

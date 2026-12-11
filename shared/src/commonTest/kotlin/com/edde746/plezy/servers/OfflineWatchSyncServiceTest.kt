@@ -544,18 +544,41 @@ class OfflineWatchSyncServiceTest {
     }
 
     @Test
-    fun otherItemsAndQueuedManualMarksAreLeftAlone() = runTest {
+    fun otherItemsAreLeftAlone() = runTest {
         val svc = service()
         svc.queueProgressUpdate(srv, "42", viewOffsetMs = 50_000, durationMs = 100_000)
         svc.queueProgressUpdate(srv, "43", viewOffsetMs = 50_000, durationMs = 100_000)
         svc.queueMarkWatched(srv, "44")
 
-        notifier.notifyWatched(movie("42"))
+        notifier.notifyWatched(movie("42"), serverAcknowledged = true)
         runCurrent()
 
         assertNull(queue.latest("srv:42"))
         assertEquals(OfflineWatchActionType.PROGRESS, queue.latest("srv:43")?.type)
         assertEquals(OfflineWatchActionType.WATCHED, queue.latest("srv:44")?.type)
+    }
+
+    @Test
+    fun anAcknowledgedOnlineMarkDropsAnOlderQueuedOppositeMark() = runTest {
+        val svc = service()
+        svc.queueMarkUnwatched(srv, "42")
+
+        notifier.notifyWatched(movie("42"), serverAcknowledged = true)
+        runCurrent()
+
+        assertNull(queue.latest("srv:42"), "replaying the older unwatched mark would undo the online one")
+    }
+
+    @Test
+    fun anActionQueuedAfterAnAcknowledgedOnlineMarkStays() = runTest {
+        val svc = service()
+        notifier.notifyWatched(movie("42"), serverAcknowledged = true)
+        runCurrent()
+
+        svc.queueMarkUnwatched(srv, "42")
+        runCurrent()
+
+        assertEquals(OfflineWatchActionType.UNWATCHED, queue.latest("srv:42")?.type)
     }
 
     @Test

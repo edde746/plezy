@@ -107,7 +107,7 @@ class OfflineWatchSyncService(
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             notifier.events.collect { event ->
                 if (event.changeType == WatchStateChangeType.WATCHED || event.changeType == WatchStateChangeType.UNWATCHED) {
-                    discardQueuedProgress(event.serverId, event.itemId, beforeRevision = event.patchId?.offlineRevision)
+                    discardSuperseded(event)
                 }
             }
         }
@@ -668,17 +668,26 @@ class OfflineWatchSyncService(
 
     /**
      * A terminal mark landed, so progress still queued for the item would rewrite the resume position the mark
-     * cleared (on MediaBrowser pinning it to Continue Watching). For an offline mark only progress older than
+     * cleared (on MediaBrowser pinning it to Continue Watching). One the server acknowledged outside the queue also
+     * supersedes the item's queued marks: replaying one would undo it. For an offline mark only progress older than
      * its revision is stale; newer progress is a rewatch.
      */
-    private suspend fun discardQueuedProgress(serverId: ServerId, itemId: String, beforeRevision: Long?) {
+    private suspend fun discardSuperseded(event: WatchStateEvent) {
+        val serverId = event.serverId
+        val itemId = event.itemId
         try {
-            val removed = queue.deleteProgress(activeProfileId, serverId, clientScopeIdForItem(serverId, itemId), itemId, beforeRevision)
-            if (removed > 0) Log.d(TAG) { "dropped $removed superseded queued progress action(s) for $serverId:$itemId" }
+            val clientScopeId = clientScopeIdForItem(serverId, itemId)
+            val offlineRevision = event.patchId?.offlineRevision
+            val removed = if (event.serverAcknowledged && offlineRevision == null) {
+                queue.deleteActions(activeProfileId, serverId, clientScopeId, itemId)
+            } else {
+                queue.deleteProgress(activeProfileId, serverId, clientScopeId, itemId, offlineRevision)
+            }
+            if (removed > 0) Log.d(TAG) { "dropped $removed superseded queued action(s) for $serverId:$itemId" }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, e) { "failed to drop superseded queued progress for $serverId:$itemId" }
+            Log.w(TAG, e) { "failed to drop superseded queued actions for $serverId:$itemId" }
         }
     }
 
