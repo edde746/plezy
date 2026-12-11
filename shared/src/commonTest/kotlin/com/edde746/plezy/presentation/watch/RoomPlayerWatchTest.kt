@@ -643,6 +643,24 @@ class RoomPlayerWatchTest {
     }
 
     @Test
+    fun `a host stop while the app is out of sight closes the rooms player`() = runTest {
+        watchWorld {
+            val host = host()
+            val guest = guest("Ben")
+            val side = player(guest)
+            together(host, listOf(guest))
+            hostPlays(host, hostAlien)
+            until("the guest follows") { guest.watch.isFollowing && side.player.playing }
+
+            side.background.value = true
+            until("the room stops waiting for the guest") { !guest.watch.isFollowing }
+            host.watch.stopMedia()
+            until("the room media stops") { guest.state.media == null }
+            until("the player closes") { side.exits == 1 }
+        }
+    }
+
+    @Test
     fun `a released player is let go of with what it was away for and the room keeps the hosts file when another takes over`() = runTest {
         watchWorld {
             val host = host()
