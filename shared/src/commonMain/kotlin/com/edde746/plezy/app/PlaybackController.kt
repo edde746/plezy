@@ -139,6 +139,7 @@ class ActivePlayback internal constructor(
  *
  * @param scope the app's: each playback runs in a child of it, cancelled as the playback ends.
  * @param notify shows a message over the app ([AppSession.notify]): why a playback that left the player stopped.
+ * @param playExternally plays a server's item, as a play asked for it ([PlayRequest.Item]), in the external player.
  * @param car the vehicle's restrictions, shared with the music session (one observer of the car service).
  * @param accountPreferences the active profile's account preferences: track defaults, and Jellyfin's memory of picks.
  */
@@ -152,6 +153,7 @@ internal class PlaybackController(
     private val scope: CoroutineScope,
     private val notify: (String) -> Unit,
     private val externalPlayers: ExternalPlayerService? = null,
+    private val playExternally: (suspend (MediaItem, PlayRequest.Item) -> ExternalLaunchOutcome)? = null,
     private val car: () -> CarUxRestrictions? = { null },
     private val accountPreferences: AccountPreferencesController,
 ) {
@@ -317,13 +319,13 @@ internal class PlaybackController(
             val settings = graph.data.deviceSettings.settings()
             val playbackScope = scope.childScope()
             try {
+                if (handOff(request, access)) return@launch playbackScope.cancel()
                 // A server item's source resolves first, while the rest gets ready around it.
                 val environment = if (access != null) handedOverEnvironment(access) else environment
                 val launch = (request as? PlayRequest.Item)?.let { PlaybackSession.prepare(it, environment, playbackScope) }
                 // A car mustn't start video before the vehicle said whether it may (bounded by the car service's wait).
                 if (automotive) car()?.ensureResolved()
-                val handedOff = request is PlayRequest.Url && handOff(request)
-                if (closed || handedOff) return@launch playbackScope.cancel()
+                if (closed) return@launch playbackScope.cancel()
                 // The one before goes first, once its room let go of it: two engines never play at once. The fullscreen
                 // it entered stays on, and stays the player's.
                 val ownsFullscreen = mutableActive.value?.store?.ownsFullscreen == true
@@ -357,21 +359,36 @@ internal class PlaybackController(
     }
 
     /**
-     * Hands a URL's video to the external player while `use_external_player` is on ([ExternalPlayerService.launch]);
-     * false when it didn't start, and the video plays here. A start the link carries as video links do (`t=<seconds>`
-     * in its fragment or its query) is the resume point the player starts at.
+     * Hands [request]'s video to the external player while `use_external_player` is on ([ExternalPlayerService.launch]);
+     * false when it didn't start, and the video plays here. A URL's video starts where the link says, as video links do
+     * (`t=<seconds>` in its fragment or its query); a server's item at the request's start, else its resume point
+     * ([playExternally]). Live TV, a cast's item ([access]) and a watch-together room's file always play here, where
+     * they can be followed.
      */
-    private suspend fun handOff(request: PlayRequest.Url): Boolean {
+    private suspend fun handOff(request: PlayRequest, access: MediaBackend?): Boolean {
         val players = externalPlayers ?: return false
+        if (access != null || (request as? PlayRequest.Item)?.roomStart == true) return false
         if (!graph.data.deviceSettings.value(AppSettings.useExternalPlayer)) return false
-        val url = request.url.substringBefore('#')
-        val startSeconds = request.url.split('#', '?', '&').drop(1).firstNotNullOfOrNull { if (it.startsWith("t=")) it.drop(2).toDoubleOrNull() else null }
-        val name = url.substringBefore('?').substringAfterLast('/')
-        val item = MediaItem(
-            id = "url", backend = BackendKind.PLEX, kind = MediaKind.CLIP, title = name,
-            viewOffsetMs = startSeconds?.let { (it * 1000).toLong() },
-        )
-        return when (val outcome = players.launch(item, backend = null, videoUrl = url)) {
+        val outcome = when (request) {
+            is PlayRequest.Url -> {
+                val url = request.url.substringBefore('#')
+                val startSeconds = request.url.split('#', '?', '&').drop(1).firstNotNullOfOrNull { if (it.startsWith("t=")) it.drop(2).toDoubleOrNull() else null }
+                val name = url.substringBefore('?').substringAfterLast('/')
+                val item = MediaItem(
+                    id = "url", backend = BackendKind.PLEX, kind = MediaKind.CLIP, title = name,
+                    viewOffsetMs = startSeconds?.let { (it * 1000).toLong() },
+                )
+                players.launch(item, backend = null, videoUrl = url)
+            }
+            is PlayRequest.Item -> {
+                val play = playExternally ?: return false
+                // The app's plays carry their item; only a cast's and a room's come without one.
+                val item = request.item ?: return false
+                play(request.startPosition?.let { item.copy(viewOffsetMs = it.inWholeMilliseconds) } ?: item, request)
+            }
+            is PlayRequest.Live -> return false
+        }
+        return when (outcome) {
             ExternalLaunchOutcome.Launched -> true
             is ExternalLaunchOutcome.NotLaunched -> {
                 Log.w(TAG) { "The external player didn't start (${outcome.message}): playing here" }

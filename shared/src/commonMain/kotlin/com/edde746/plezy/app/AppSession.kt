@@ -931,7 +931,11 @@ class AppSession(
     /** The playbacks; internal for tests. */
     internal val playbacks = PlaybackController(
         graph, servers, downloads?.videoSource ?: NoDownloadedVideos, downloadedItems::downloadedEpisodesForShow, platform, navigator, scope, ::notify,
-        externalPlayers, car = { music.car },
+        externalPlayers,
+        playExternally = externalPlayers?.let { players ->
+            { item, request -> playExternally(players, item, request.mediaIndex, request.mediaSourceId, request.strictMediaSelection) }
+        },
+        car = { music.car },
         accountPreferences = accountPreferences,
     )
 
@@ -1183,7 +1187,7 @@ class AppSession(
                 if (tracks.isNotEmpty()) musicScreens.playTracks(tracks, MusicPlayContext(playlist.title, MusicPlayContextKind.PLAYLIST), startIndex, shuffle)
                 tracks.isNotEmpty()
             },
-            playExternal = if (externalPlayers == null) null else { item -> playExternally(externalPlayers, item) },
+            playExternal = if (externalPlayers == null) null else { item -> (playExternally(externalPlayers, item) as? ExternalLaunchOutcome.NotLaunched)?.message },
             savedVersion = { item -> versionPreferences.saved(item)?.resolveIndex(item.mediaVersions.orEmpty()) },
             currentQuality = { playbacks.defaultQuality() },
             continueWatchingCopiesOf = { mutableDiscover.value.continueWatchingCopiesOf(it) },
@@ -1192,26 +1196,33 @@ class AppSession(
 
     /**
      * Plays [item] in the selected external player: the active profile's download of it from the file holding its
-     * resume point (with the subtitles saved beside it), else the stream its server resolves. The message to show when
-     * it didn't start.
+     * resume point (with the subtitles saved beside it), else the stream its server resolves for version [mediaIndex]
+     * ([mediaSourceId]). A download of another version than that plays unless [strictVersion].
      */
-    private suspend fun playExternally(players: ExternalPlayerService, item: MediaItem): String? {
+    private suspend fun playExternally(
+        players: ExternalPlayerService,
+        item: MediaItem,
+        mediaIndex: Int = 0,
+        mediaSourceId: String? = null,
+        strictVersion: Boolean = false,
+    ): ExternalLaunchOutcome {
         val serverId = ServerId.tryParse(item.serverId)
         val client = serverId?.let(servers.manager::client)
         if (serverId != null && downloads != null && downloads.controller.getCompletedDownload(buildGlobalKey(serverId, item.id)) != null) {
             val resolver = PlaybackSourceResolver(servers.manager.playbackServers(), downloads.videoSource, servers.cachedPlaybackMetadata)
             val resume = item.viewOffsetMs?.takeIf { it > 0 }?.milliseconds
-            val download = resolver.externalPlayerDownload(item, client, mediaIndex = null, mediaSourceId = null, position = resume)
+            val download = resolver.externalPlayerDownload(
+                item, client, mediaIndex.takeIf { strictVersion }, mediaSourceId.takeIf { strictVersion }, position = resume,
+            )
             if (download != null) {
                 val video = download.video
-                val outcome = players.launch(
+                return players.launch(
                     item, client, video.mediaIndex, video.mediaSourceId, fileUrl(video.path), download.subtitles.map { it.track }, download.partTimeline,
                 )
-                return (outcome as? ExternalLaunchOutcome.NotLaunched)?.message
             }
         }
-        if (client == null) return T.messages.errorLoading(error = T.errors.reasonUnreachable)
-        return (players.launch(item, client) as? ExternalLaunchOutcome.NotLaunched)?.message
+        if (client == null) return ExternalLaunchOutcome.NotLaunched(T.messages.errorLoading(error = T.errors.reasonUnreachable))
+        return players.launch(item, client, mediaIndex, mediaSourceId)
     }
 
     private val mutableRatingSheet = MutableStateFlow<OpenRatingSheet?>(null)
