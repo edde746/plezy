@@ -402,6 +402,48 @@ final class LibraryChoicesTests: PlezyUITestCase {
         clearFilters(unfiltered)
     }
 
+    /// A text field's page, opened again, shows the staged text, and picking another match mode keeps it (Plex's Title,
+    /// signed in to the run's `PLEX_SERVER` as its owner).
+    func testATextFilterPageOpensOnItsStagedText() throws {
+        let plex = ProcessInfo.processInfo.environment["PLEZY_PLEX_SERVER"] ?? "http://192.168.0.15:32400"
+        launchDev(arguments: ["--dev-entry", "boot", "--dev-plex", plex])
+        let qr = require("signin.qr", timeout: 60, "the sign-in's Show QR Code")
+        XCTAssertTrue(waitUntil(20) { qr.isEnabled }, "Show QR Code stays disabled")
+        qr.tap()
+        require("home.screen", timeout: 90, "Home after the Plex sign-in")
+        require("nav.libraries", "the Libraries tab").tap()
+        require("libraries.screen", timeout: 60, "Libraries")
+        steps.pickLibrary("Movies")
+        steps.showLibraryTab("browse")
+        // The server's Movies opens on its folders, which take no filters.
+        steps.openFilterMenu("libraries.grouping")
+        steps.pickOption("libraries.grouping", label: "All")
+        require("libraries.grid", timeout: 30, "the Browse grid")
+
+        openFilters()
+        let title = element("libraries.filter.title")
+        // Title lies past the yes/no fields.
+        for _ in 0..<8 where !(title.exists && title.isHittable) { element("libraries.filters.sheet").swipeUp(velocity: .slow) }
+        XCTAssertTrue(title.isHittable, "the Title field")
+        steps.press(title)
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.exists(within: 10), "the Title page's text field")
+        field.tap()
+        field.typeText("Big")
+        backButton.tap()
+        XCTAssertTrue(waitUntil(10) { title.label.contains("Big") }, "the Title row sums up the text: \(title.label)")
+
+        steps.press(title)
+        XCTAssertTrue(field.exists(within: 10), "the Title page's text field")
+        XCTAssertEqual(field.value as? String, "Big", "the page opens on the staged text")
+        shot("text filter reopened")
+        let modes = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'libraries.match.'"))
+        XCTAssertTrue(modes.element(boundBy: 1).exists(within: 5), "a second match mode")
+        modes.element(boundBy: 1).tap()
+        backButton.tap()
+        XCTAssertTrue(waitUntil(10) { title.label.contains("Big") }, "another match mode keeps the text: \(title.label)")
+    }
+
     private func openFilters() {
         steps.pressInHeader("libraries.filters", "the Filters capsule")
         XCTAssertTrue(steps.prefixed("libraries.filter.").exists(within: 10), "the filter editor")
