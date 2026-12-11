@@ -55,7 +55,7 @@ packages:
   # is the Swift engine over libmpv (MpvCore, MpvValue, the display layer and format) Plezy's player runs on.
   MPVKit:
     url: https://github.com/edde746/mpv-build
-    revision: 0d2ea973d41f26144e223336e67773b17057078a # mpv-build pin
+    revision: 6c1828dee17b3f7bd0d6cc465c1e25016895ae3d # mpv-build pin
   # Image loading and caching for posters and backgrounds: image loading is native, not in the shared core.
   Nuke:
     url: https://github.com/kean/Nuke
