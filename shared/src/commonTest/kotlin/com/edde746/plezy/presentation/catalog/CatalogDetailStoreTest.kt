@@ -702,6 +702,30 @@ class CatalogDetailStoreTest {
     }
 
     @Test
+    fun pressesAfterTheAccountIsReplacedDuringAChangeGoToTheNewAccount() = runTest {
+        val source = FakeCatalogSource()
+        val gate = CompletableDeferred<Unit>()
+        source.addGate = gate
+        val harness = DetailHarness(this, source)
+        runCurrent()
+
+        harness.store.toggleWatchlist()
+        runCurrent()
+        val replaced = FakeCatalogSource()
+        harness.sources.value = CatalogSourcesState(connected = listOf(replaced))
+        runCurrent()
+        harness.store.toggleWatchlist()
+        harness.store.toggleWatchlist()
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(1, source.addCalls)
+        assertEquals(0, source.removeCalls)
+        assertEquals(1, replaced.addCalls)
+        assertEquals(CatalogWatchlistAction(true, T.explore.removeFromWatchlist), harness.state.watchlist)
+    }
+
+    @Test
     fun aFailedWatchlistChangeSaysSo() = runTest {
         val source = FakeCatalogSource()
         source.addFailure = IllegalStateException("rejected")

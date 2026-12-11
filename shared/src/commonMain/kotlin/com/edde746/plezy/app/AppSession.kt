@@ -1239,6 +1239,7 @@ class AppSession(
                     detail.menuItem()
                 },
                 catalog.watchlistCandidates,
+                catalog.state.map { it.watchlistCapableSources },
                 servers.manager.client(route.serverId),
                 scope,
                 // An item this session already found no connected source holds gets no place.

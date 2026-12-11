@@ -219,7 +219,8 @@ class CatalogDetailStore internal constructor(
 
     /**
      * Adds the item to its watchlist or removes it, as the button shows it now. While membership is unknown the change
-     * waits for it to load (still unknown: it is sent as asked); during a change it moves where the change ends.
+     * waits for it to load (still unknown: it is sent as asked); during a change it moves where the change ends. Each
+     * request goes through the watchlist source bound when it is sent: after a rebind, the new one's.
      */
     fun toggleWatchlist() {
         val source = watchlistSource ?: return
@@ -232,13 +233,20 @@ class CatalogDetailStore internal constructor(
             try {
                 // The change goes ahead when the screen is left meanwhile.
                 withContext(NonCancellable) {
-                    if (source.isOnWatchlist(current.kind, current.ids) == null) source.ensureWatchlistLoaded()
+                    var bound: CatalogSource? = null
                     var applied: Boolean? = null
                     while (true) {
                         val target = wantedOnWatchlist ?: break
+                        val now = watchlistSource ?: break
+                        if (now !== bound) {
+                            bound = now
+                            applied = null
+                            if (now.isOnWatchlist(current.kind, current.ids) == null) now.ensureWatchlistLoaded()
+                            continue
+                        }
                         if (target == applied) break
-                        if ((source.isOnWatchlist(current.kind, current.ids) ?: !target) != target) {
-                            if (target) source.addToWatchlist(current.kind, current.ids) else source.removeFromWatchlist(current.kind, current.ids)
+                        if ((now.isOnWatchlist(current.kind, current.ids) ?: !target) != target) {
+                            if (target) now.addToWatchlist(current.kind, current.ids) else now.removeFromWatchlist(current.kind, current.ids)
                         }
                         applied = target
                     }
