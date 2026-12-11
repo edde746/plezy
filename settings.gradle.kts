@@ -1,24 +1,6 @@
 pluginManagement {
     includeBuild("gradle/build-logic")
     repositories {
-        // Until mpv-build's first release on Maven Central: its artifacts from the local Maven folder they are
-        // published to (-Pplezy.mpvRepo or PLEZY_MPV_REPO; else Maven Local). Remove it once they are on Central.
-        // kmp-kit's (the strings plugin among them) come from Central.
-        exclusiveContent {
-            forRepository {
-                maven {
-                    name = "mpvBuild"
-                    url = uri(
-                        providers.gradleProperty("plezy.mpvRepo").orElse(providers.environmentVariable("PLEZY_MPV_REPO"))
-                            .getOrElse(System.getProperty("user.home") + "/.m2/repository"),
-                    )
-                }
-            }
-            filter {
-                includeGroup("dev.edde746.mpv-artifacts")
-                includeModuleByRegex("dev\\.edde746", "mpv-.*")
-            }
-        }
         google()
         mavenCentral()
         gradlePluginPortal()
@@ -33,19 +15,6 @@ plugins {
 
 dependencyResolutionManagement {
     repositories {
-        // Until mpv-build's first release on Maven Central: the same local folder as the plugins above.
-        exclusiveContent {
-            forRepository {
-                maven {
-                    name = "mpvBuild"
-                    url = uri(
-                        providers.gradleProperty("plezy.mpvRepo").orElse(providers.environmentVariable("PLEZY_MPV_REPO"))
-                            .getOrElse(System.getProperty("user.home") + "/.m2/repository"),
-                    )
-                }
-            }
-            filter { includeModuleByRegex("dev\\.edde746", "mpv-.*") }
-        }
         google()
         mavenCentral()
     }
