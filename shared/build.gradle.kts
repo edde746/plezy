@@ -363,7 +363,9 @@ kotlin {
 // licenses/ of mpv-build's artefacts (mpv-android's AAR; app-desktop's libmpv artifact, this host's desktop's: Windows'
 // on Windows, Linux's elsewhere), and the licence files the Android build's libraries carry (its shippedLicenseFiles)
 // among the APK's; ThirdPartyNoticesCoverageTest finds a notice for every module each app ships (the apps'
-// shippedModules, Apple's framework's libraries) and every package the Apple apps link (apple/project.yml).
+// shippedModules, Apple's framework's libraries) and every package the Apple apps link (apple/project.yml);
+// MpvBuildLockTest finds mpv-build.lock.json's Android AAR (whose symbols tools/upload_symbols.sh uploads) to be the
+// one the app ships.
 val licenseTestCompilation = kotlin.jvm().compilations.create("licenseTest") {
     associateWith(kotlin.jvm().compilations.getByName("main"))
     defaultSourceSet.dependencies {
@@ -383,7 +385,7 @@ dependencies {
     add(mpvNatives.name, project(":app-desktop"))
 }
 val licenseTest = tasks.register<Test>("licenseTest") {
-    description = "Checks the apps' third-party notices against the licence texts and modules they ship."
+    description = "Checks the apps' third-party notices against the licence texts and modules they ship, and the mpv-build lock's Android AAR."
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     testClassesDirs = licenseTestCompilation.output.classesDirs
     classpath = licenseTestCompilation.output.allOutputs + licenseTestCompilation.runtimeDependencyFiles
@@ -401,6 +403,9 @@ val licenseTest = tasks.register<Test>("licenseTest") {
     val licensesDir = rootProject.file("licenses")
     inputs.dir(licensesDir).withPropertyName("licenses").withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("plezy.licensesDir", licensesDir.absolutePath)
+    val mpvLock = rootProject.file("mpv-build.lock.json")
+    inputs.file(mpvLock).withPropertyName("mpvLock").withPathSensitivity(PathSensitivity.NONE)
+    systemProperty("plezy.mpvLock", mpvLock.absolutePath)
     for ((app, path) in listOfNotNull("desktop" to ":app-desktop", ("android" to ":app-android").takeIf { androidEnabled })) {
         val modules = project(path).layout.buildDirectory.file("shipped-modules.txt").get().asFile
         dependsOn("$path:shippedModules")
