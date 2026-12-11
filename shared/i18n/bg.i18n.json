@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Сканирайте този QR код, за да влезете",
     "waitingForAuth": "Изчакване на удостоверяване...\nВлезте от браузъра си.",
     "useBrowser": "Използвай браузър",
-    "or": "или",
     "connectToMediaBrowser": "Свържи се с ${product}",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Използвай Quick Connect",
@@ -73,8 +72,6 @@
     "clear": "Изчисти",
     "reset": "Нулирай",
     "later": "По-късно",
-    "submit": "Изпрати",
-    "confirm": "Потвърди",
     "retry": "Опитай отново",
     "logout": "Изход",
     "unknown": "Неизвестно",
@@ -87,7 +84,6 @@
     "shuffle": "Разбъркай",
     "addTo": "Добави към…",
     "createNew": "Създай нов",
-    "connect": "Свържи",
     "disconnect": "Прекъсни връзката",
     "play": "Пусни",
     "pause": "Пауза",
@@ -106,8 +102,6 @@
     "reconnect": "Свържи отново",
     "viewAll": "Виж всички",
     "loading": "Зареждане…",
-    "fullscreen": "На цял екран",
-    "exitFullscreen": "Изход от цял екран",
     "pressBackAgainToExit": "Натиснете Назад отново, за да излезете",
     "ratingSource": {
       "critic": "Критици",
@@ -141,10 +135,8 @@
     }
   },
   "screens": {
-    "licenses": "Лицензи",
     "switchProfile": "Смяна на профил",
     "subtitleStyling": "Стил на субтитрите",
-    "mpvConfig": "mpv.conf",
     "logs": "Логове"
   },
   "update": {
@@ -384,7 +376,6 @@
     "autoRemoveWatchedDownloadsDescription": "Изтеглянето се изтрива, след като бъде изгледано, но никога по време на възпроизвеждане",
     "cellularDownloadBlocked": "Изтеглянията през мобилни данни са блокирани. Използвайте Wi-Fi или променете настройката.",
     "maxVolume": "Максимална сила на звука",
-    "maxVolumeDescription": "Позволи усилване на звука над 100% за тихи медии",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
     "discordRichPresenceDescription": "Показвай какво гледаш в Discord. Постерът му се качва на сървъра на Plezy и е публичен до 3 часа.",
@@ -501,8 +492,7 @@
     "playerScopeOff": "Не запазвай",
     "playerScopeGlobal": "Навсякъде",
     "playerScopeLibrary": "По библиотека",
-    "playerScopeTitle": "По сериал или филм",
-    "cancel": "Отказ"
+    "playerScopeTitle": "По сериал или филм"
   },
   "themeEditor": {
     "builtIn": "Вградени",
@@ -795,8 +785,6 @@
     "audioLabel": "Аудио",
     "subtitlesLabel": "Субтитри",
     "addTime": "+${amount}${unit}",
-    "letterbox": "Черни ленти",
-    "stretch": "Разтегни",
     "lockRotation": "Заключи завъртането",
     "unlockRotation": "Отключи завъртането",
     "timerActive": "Таймерът е активен",
@@ -804,11 +792,6 @@
     "sleepTimerStopAtHeader": "Спиране при",
     "sleepTimerDurationHeader": "Таймер",
     "playbackWillPauseAtEnd": "Възпроизвеждането ще спре в края на това видео",
-    "stillWatching": "Още ли гледате?",
-    "continueWatching": "Продължи",
-    "autoPlayNext": "Автоматично пусни следващото",
-    "playNext": "Пусни следващото",
-    "playButton": "Пусни",
     "playbackPaused": "На пауза",
     "playbackResumed": "Възпроизвежда се",
     "showPlaybackControls": "Покажи контролите за възпроизвеждане",
@@ -845,8 +828,6 @@
     "endsAt": "Свършва в ${time}",
     "pipActive": "Възпроизвеждане в режим картина в картината",
     "pipFailed": "Режимът картина в картината не успя да стартира",
-    "screenshotSaved": "Екранната снимка е запазена",
-    "screenshotFailed": "Екранната снимка не можа да бъде направена",
     "pipErrors": {
       "androidVersion": "Изисква Android 8.0 или по-нова версия",
       "iosVersion": "Изисква iOS 15.0 или по-нова версия",
@@ -869,7 +850,6 @@
     "subtitleDownloadedNotApplied": "Субтитрите са изтеглени, но не можаха да бъдат избрани",
     "subtitleDownloadFailed": "Неуспешно изтегляне на субтитър",
     "subtitleDownloadTimedOut": "Субтитърът не се появи навреме. Изтеглянето може да е неуспешно",
-    "nextEpisode": "Следващ епизод",
     "subtitleTrack": "Пътечка ${n}",
     "subtitleFile": "Субтитри ${name}",
     "forcedTrack": "${label} (Принудителни)"
@@ -1285,7 +1265,6 @@
     "noCollections": "Няма колекции в тази библиотека",
     "noGenres": "Няма жанрове в тази библиотека",
     "noFoldersFound": "Не са намерени папки",
-    "folders": "папки",
     "tabs": {
       "recommended": "Препоръчани",
       "browse": "Преглед",
@@ -1642,7 +1621,6 @@
       "openOn": "Отвори в ${site}",
       "trailerUnavailable": "Трейлърът не можа да се отвори на това устройство",
       "linkUnavailable": "Връзката не можа да се отвори на това устройство",
-      "crew": "Екип",
       "ratings": "Оценки",
       "schedule": "Програма",
       "recommendedByUsers": {
@@ -1768,7 +1746,6 @@
     "channelSwitchFailed": "Каналът не можа да бъде сменен: ${reason}"
   },
   "collections": {
-    "title": "Колекции",
     "collection": "Колекция",
     "empty": "Колекцията е празна",
     "deleteCollection": "Изтрий колекция",
@@ -2203,7 +2180,6 @@
     "notificationPaused": "Изтеглянето е на пауза",
     "notification": {
       "channel": "Изтегляния",
-      "title": "Изтегля се ${title}",
       "progress": "${percent}%",
       "preparing": "Подготвя се изтеглянето…",
       "waiting": "Изчакване на Wi-Fi",
@@ -2648,8 +2624,6 @@
     "menu": {
       "audio": "Аудио",
       "subtitles": "Субтитри",
-      "subtitleDelay": "Закъснение на субтитрите",
-      "audioDelay": "Закъснение на звука",
       "moreSubtitles": "Още субтитри",
       "reset": "Нулирай",
       "subtitleDelayEarlier": "Закъснение на субтитрите: по-рано",

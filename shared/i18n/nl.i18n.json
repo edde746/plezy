@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Scan deze QR-code om in te loggen",
     "waitingForAuth": "Wachten op authenticatie...\nMeld je aan via je browser.",
     "useBrowser": "Gebruik browser",
-    "or": "of",
     "connectToMediaBrowser": "Verbinding maken met ${product}",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Quick Connect gebruiken",
@@ -73,8 +72,6 @@
     "clear": "Wissen",
     "reset": "Resetten",
     "later": "Later",
-    "submit": "Verzenden",
-    "confirm": "Bevestigen",
     "retry": "Opnieuw proberen",
     "logout": "Uitloggen",
     "unknown": "Onbekend",
@@ -87,7 +84,6 @@
     "shuffle": "Willekeurig",
     "addTo": "Toevoegen aan…",
     "createNew": "Nieuw aanmaken",
-    "connect": "Verbinden",
     "disconnect": "Verbinding verbreken",
     "play": "Afspelen",
     "pause": "Pauzeren",
@@ -106,8 +102,6 @@
     "reconnect": "Opnieuw verbinden",
     "viewAll": "Alles weergeven",
     "loading": "Laden…",
-    "fullscreen": "Volledig scherm",
-    "exitFullscreen": "Volledig scherm verlaten",
     "pressBackAgainToExit": "Druk nogmaals op terug om af te sluiten",
     "ratingSource": {
       "critic": "Critici",
@@ -141,10 +135,8 @@
     }
   },
   "screens": {
-    "licenses": "Licenties",
     "switchProfile": "Wissel van profiel",
     "subtitleStyling": "Ondertitelopmaak",
-    "mpvConfig": "mpv.conf",
     "logs": "Logbestanden"
   },
   "update": {
@@ -384,7 +376,6 @@
     "autoRemoveWatchedDownloadsDescription": "Een download wordt verwijderd zodra hij is bekeken, nooit tijdens het afspelen",
     "cellularDownloadBlocked": "Downloads via een mobiel netwerk zijn geblokkeerd. Gebruik wifi of wijzig de instelling.",
     "maxVolume": "Maximaal volume",
-    "maxVolumeDescription": "Volume boven 100% toestaan voor stille media",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
     "discordRichPresenceDescription": "Toon op Discord wat je kijkt. De poster wordt geüpload naar de server van Plezy en is maximaal 3 uur openbaar.",
@@ -501,8 +492,7 @@
     "playerScopeOff": "Niet opslaan",
     "playerScopeGlobal": "Overal",
     "playerScopeLibrary": "Per bibliotheek",
-    "playerScopeTitle": "Per serie of film",
-    "cancel": "Annuleren"
+    "playerScopeTitle": "Per serie of film"
   },
   "themeEditor": {
     "builtIn": "Ingebouwd",
@@ -795,8 +785,6 @@
     "audioLabel": "Audio",
     "subtitlesLabel": "Ondertitels",
     "addTime": "+${amount}${unit}",
-    "letterbox": "Letterbox",
-    "stretch": "Uitrekken",
     "lockRotation": "Rotatie vergrendelen",
     "unlockRotation": "Rotatie ontgrendelen",
     "timerActive": "Timer actief",
@@ -804,11 +792,6 @@
     "sleepTimerStopAtHeader": "Stoppen bij",
     "sleepTimerDurationHeader": "Timer",
     "playbackWillPauseAtEnd": "Afspelen wordt gepauzeerd aan het einde van deze video",
-    "stillWatching": "Kijk je nog?",
-    "continueWatching": "Doorgaan",
-    "autoPlayNext": "Volgende automatisch afspelen",
-    "playNext": "Volgende afspelen",
-    "playButton": "Afspelen",
     "playbackPaused": "Gepauzeerd",
     "playbackResumed": "Afspelen",
     "showPlaybackControls": "Afspeelbediening tonen",
@@ -845,8 +828,6 @@
     "endsAt": "Eindigt om ${time}",
     "pipActive": "Afspelen in beeld-in-beeld",
     "pipFailed": "Beeld-in-beeld kon niet worden gestart",
-    "screenshotSaved": "Schermafbeelding opgeslagen",
-    "screenshotFailed": "Schermafbeelding maken mislukt",
     "pipErrors": {
       "androidVersion": "Vereist Android 8.0 of nieuwer",
       "iosVersion": "Vereist iOS 15.0 of nieuwer",
@@ -869,7 +850,6 @@
     "subtitleDownloadedNotApplied": "De ondertiteling is gedownload, maar kon niet worden geselecteerd",
     "subtitleDownloadFailed": "Ondertitel downloaden mislukt",
     "subtitleDownloadTimedOut": "De ondertiteling verscheen niet op tijd. Het downloaden is mogelijk mislukt",
-    "nextEpisode": "Volgende aflevering",
     "subtitleTrack": "Spoor ${n}",
     "subtitleFile": "Ondertitel ${name}",
     "forcedTrack": "${label} (Geforceerd)"
@@ -1285,7 +1265,6 @@
     "noCollections": "Geen collecties in deze bibliotheek",
     "noGenres": "Geen genres in deze bibliotheek",
     "noFoldersFound": "Geen mappen gevonden",
-    "folders": "mappen",
     "tabs": {
       "recommended": "Aanbevolen",
       "browse": "Bladeren",
@@ -1628,7 +1607,6 @@
       "openOn": "Openen op ${site}",
       "trailerUnavailable": "Kan de trailer niet openen op dit apparaat",
       "linkUnavailable": "Kan de link niet openen op dit apparaat",
-      "crew": "Crew",
       "ratings": "Beoordelingen",
       "schedule": "Uitzendschema",
       "recommendedByUsers": {
@@ -1752,7 +1730,6 @@
     "channelSwitchFailed": "Kon niet van kanaal wisselen: ${reason}"
   },
   "collections": {
-    "title": "Collecties",
     "collection": "Collectie",
     "empty": "Collectie is leeg",
     "deleteCollection": "Collectie verwijderen",
@@ -2186,7 +2163,6 @@
     "notificationPaused": "Download gepauzeerd",
     "notification": {
       "channel": "Downloads",
-      "title": "${title} wordt gedownload",
       "progress": "${percent}%",
       "preparing": "Download voorbereiden…",
       "waiting": "Wachten op Wi-Fi",
@@ -2629,8 +2605,6 @@
     "menu": {
       "audio": "Audio",
       "subtitles": "Ondertiteling",
-      "subtitleDelay": "Ondertitelvertraging",
-      "audioDelay": "Audiovertraging",
       "moreSubtitles": "Meer ondertitels",
       "reset": "Resetten",
       "subtitleDelayEarlier": "Ondertitelvertraging: eerder",

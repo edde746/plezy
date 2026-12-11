@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Zeskanuj ten kod QR, aby się zalogować",
     "waitingForAuth": "Oczekiwanie na uwierzytelnienie...\nZaloguj się w przeglądarce.",
     "useBrowser": "Użyj przeglądarki",
-    "or": "lub",
     "connectToMediaBrowser": "Połącz z ${product}",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Użyj Quick Connect",
@@ -73,8 +72,6 @@
     "clear": "Wyczyść",
     "reset": "Resetuj",
     "later": "Później",
-    "submit": "Wyślij",
-    "confirm": "Potwierdź",
     "retry": "Ponów",
     "logout": "Wyloguj",
     "unknown": "Nieznane",
@@ -87,7 +84,6 @@
     "shuffle": "Losowo",
     "addTo": "Dodaj do…",
     "createNew": "Utwórz",
-    "connect": "Połącz",
     "disconnect": "Rozłącz",
     "play": "Odtwórz",
     "pause": "Pauza",
@@ -106,8 +102,6 @@
     "reconnect": "Połącz ponownie",
     "viewAll": "Pokaż wszystko",
     "loading": "Ładowanie…",
-    "fullscreen": "Pełny ekran",
-    "exitFullscreen": "Wyjdź z pełnego ekranu",
     "pressBackAgainToExit": "Naciśnij ponownie przycisk Wstecz, aby wyjść",
     "ratingSource": {
       "critic": "Krytycy",
@@ -141,10 +135,8 @@
     }
   },
   "screens": {
-    "licenses": "Licencje",
     "switchProfile": "Zmień profil",
     "subtitleStyling": "Styl napisów",
-    "mpvConfig": "mpv.conf",
     "logs": "Logi"
   },
   "update": {
@@ -388,7 +380,6 @@
     "autoRemoveWatchedDownloadsDescription": "Pobrany plik jest usuwany po obejrzeniu, nigdy podczas odtwarzania",
     "cellularDownloadBlocked": "Pobieranie przez sieć komórkową jest zablokowane. Użyj Wi-Fi lub zmień ustawienie.",
     "maxVolume": "Maksymalna głośność",
-    "maxVolumeDescription": "Pozwól na wzmocnienie głośności powyżej 100% dla cichych multimediów",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
     "discordRichPresenceDescription": "Pokazuj na Discordzie, co oglądasz. Jego plakat jest przesyłany na serwer Plezy i jest publiczny przez maksymalnie 3 godziny.",
@@ -505,8 +496,7 @@
     "playerScopeOff": "Nie zapisuj",
     "playerScopeGlobal": "Wszędzie",
     "playerScopeLibrary": "Na bibliotekę",
-    "playerScopeTitle": "Na serial lub film",
-    "cancel": "Anuluj"
+    "playerScopeTitle": "Na serial lub film"
   },
   "themeEditor": {
     "builtIn": "Wbudowane",
@@ -805,8 +795,6 @@
     "audioLabel": "Audio",
     "subtitlesLabel": "Napisy",
     "addTime": "+${amount}${unit}",
-    "letterbox": "Pasy wokół obrazu",
-    "stretch": "Rozciągnij",
     "lockRotation": "Zablokuj obrót",
     "unlockRotation": "Odblokuj obrót",
     "timerActive": "Wyłącznik aktywny",
@@ -814,11 +802,6 @@
     "sleepTimerStopAtHeader": "Zatrzymaj o",
     "sleepTimerDurationHeader": "Minutnik",
     "playbackWillPauseAtEnd": "Odtwarzanie zatrzyma się na końcu tego wideo",
-    "stillWatching": "Nadal oglądasz?",
-    "continueWatching": "Kontynuuj",
-    "autoPlayNext": "Automatycznie odtwórz następny",
-    "playNext": "Odtwórz następny",
-    "playButton": "Odtwórz",
     "playbackPaused": "Wstrzymano",
     "playbackResumed": "Odtwarzanie",
     "showPlaybackControls": "Pokaż elementy sterujące odtwarzaniem",
@@ -855,8 +838,6 @@
     "endsAt": "Kończy się o ${time}",
     "pipActive": "Odtwarzanie w trybie obraz w obrazie",
     "pipFailed": "Nie udało się uruchomić trybu obraz w obrazie",
-    "screenshotSaved": "Zrzut ekranu zapisany",
-    "screenshotFailed": "Nie udało się zrobić zrzutu ekranu",
     "pipErrors": {
       "androidVersion": "Wymaga Androida 8.0 lub nowszego",
       "iosVersion": "Wymaga iOS 15.0 lub nowszego",
@@ -879,7 +860,6 @@
     "subtitleDownloadedNotApplied": "Napisy zostały pobrane, ale nie można ich było wybrać",
     "subtitleDownloadFailed": "Nie udało się pobrać napisów",
     "subtitleDownloadTimedOut": "Napisy nie pojawiły się na czas. Pobieranie mogło się nie udać",
-    "nextEpisode": "Następny odcinek",
     "subtitleTrack": "Ścieżka ${n}",
     "subtitleFile": "Napisy ${name}",
     "forcedTrack": "${label} (wymuszone)"
@@ -1303,7 +1283,6 @@
     "noCollections": "Brak kolekcji w tej bibliotece",
     "noGenres": "Brak gatunków w tej bibliotece",
     "noFoldersFound": "Nie znaleziono folderów",
-    "folders": "foldery",
     "tabs": {
       "recommended": "Polecane",
       "browse": "Przeglądaj",
@@ -1652,7 +1631,6 @@
       "openOn": "Otwórz na ${site}",
       "trailerUnavailable": "Nie udało się otworzyć zwiastuna na tym urządzeniu",
       "linkUnavailable": "Nie udało się otworzyć linku na tym urządzeniu",
-      "crew": "Obsada i ekipa",
       "ratings": "Oceny",
       "schedule": "Harmonogram",
       "recommendedByUsers": {
@@ -1780,7 +1758,6 @@
     "channelSwitchFailed": "Nie udało się przełączyć kanału: ${reason}"
   },
   "collections": {
-    "title": "Kolekcje",
     "collection": "Kolekcja",
     "empty": "Kolekcja jest pusta",
     "deleteCollection": "Usuń kolekcję",
@@ -2233,7 +2210,6 @@
     "notificationPaused": "Pobieranie wstrzymane",
     "notification": {
       "channel": "Pobieranie",
-      "title": "Pobieranie: ${title}",
       "progress": "${percent}%",
       "preparing": "Przygotowywanie pobierania…",
       "waiting": "Oczekiwanie na Wi-Fi",
@@ -2680,8 +2656,6 @@
     "menu": {
       "audio": "Dźwięk",
       "subtitles": "Napisy",
-      "subtitleDelay": "Opóźnienie napisów",
-      "audioDelay": "Opóźnienie dźwięku",
       "moreSubtitles": "Więcej napisów",
       "reset": "Resetuj",
       "subtitleDelayEarlier": "Opóźnienie napisów: wcześniej",

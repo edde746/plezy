@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Scanne diesen QR-Code, um dich anzumelden",
     "waitingForAuth": "Warte auf die Authentifizierung …\nMelde dich über deinen Browser an.",
     "useBrowser": "Browser verwenden",
-    "or": "oder",
     "connectToMediaBrowser": "Mit ${product} verbinden",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Quick Connect verwenden",
@@ -73,8 +72,6 @@
     "clear": "Leeren",
     "reset": "Zurücksetzen",
     "later": "Später",
-    "submit": "Senden",
-    "confirm": "Bestätigen",
     "retry": "Erneut versuchen",
     "logout": "Abmelden",
     "unknown": "Unbekannt",
@@ -87,7 +84,6 @@
     "shuffle": "Zufallswiedergabe",
     "addTo": "Hinzufügen zu …",
     "createNew": "Neu erstellen",
-    "connect": "Verbinden",
     "disconnect": "Trennen",
     "play": "Abspielen",
     "pause": "Pause",
@@ -106,8 +102,6 @@
     "reconnect": "Erneut verbinden",
     "viewAll": "Alle anzeigen",
     "loading": "Wird geladen …",
-    "fullscreen": "Vollbild",
-    "exitFullscreen": "Vollbild verlassen",
     "pressBackAgainToExit": "Zum Beenden erneut Zurück drücken",
     "ratingSource": {
       "critic": "Kritiker",
@@ -141,10 +135,8 @@
     }
   },
   "screens": {
-    "licenses": "Lizenzen",
     "switchProfile": "Profil wechseln",
     "subtitleStyling": "Untertitel-Stil",
-    "mpvConfig": "mpv.conf",
     "logs": "Protokolle"
   },
   "update": {
@@ -384,7 +376,6 @@
     "autoRemoveWatchedDownloadsDescription": "Ein Download wird gelöscht, sobald er gesehen wurde – nie während der Wiedergabe",
     "cellularDownloadBlocked": "Downloads über das Mobilfunknetz sind blockiert. Nutze WLAN oder ändere die Einstellung.",
     "maxVolume": "Maximale Lautstärke",
-    "maxVolumeDescription": "Lautstärkeanhebung über 100 % für leise Medien erlauben",
     "maxVolumePercent": "${percent} %",
     "discordRichPresence": "Discord Rich Presence",
     "discordRichPresenceDescription": "Zeige auf Discord, was du gerade schaust. Das Poster wird auf den Plezy-Server hochgeladen und ist bis zu 3 Stunden öffentlich.",
@@ -501,8 +492,7 @@
     "playerScopeOff": "Nicht speichern",
     "playerScopeGlobal": "Überall",
     "playerScopeLibrary": "Pro Bibliothek",
-    "playerScopeTitle": "Pro Serie oder Film",
-    "cancel": "Abbrechen"
+    "playerScopeTitle": "Pro Serie oder Film"
   },
   "themeEditor": {
     "builtIn": "Integriert",
@@ -795,8 +785,6 @@
     "audioLabel": "Audio",
     "subtitlesLabel": "Untertitel",
     "addTime": "+${amount}${unit}",
-    "letterbox": "Letterbox",
-    "stretch": "Strecken",
     "lockRotation": "Rotation sperren",
     "unlockRotation": "Rotation entsperren",
     "timerActive": "Schlaftimer aktiv",
@@ -804,11 +792,6 @@
     "sleepTimerStopAtHeader": "Beenden bei",
     "sleepTimerDurationHeader": "Timer",
     "playbackWillPauseAtEnd": "Wiedergabe wird am Ende dieses Videos pausiert",
-    "stillWatching": "Schaust du noch?",
-    "continueWatching": "Weiter",
-    "autoPlayNext": "Nächstes automatisch abspielen",
-    "playNext": "Nächstes abspielen",
-    "playButton": "Abspielen",
     "playbackPaused": "Pausiert",
     "playbackResumed": "Wird abgespielt",
     "showPlaybackControls": "Wiedergabesteuerung anzeigen",
@@ -845,8 +828,6 @@
     "endsAt": "Endet um ${time}",
     "pipActive": "Wiedergabe im Bild-in-Bild-Modus",
     "pipFailed": "Bild-in-Bild konnte nicht gestartet werden",
-    "screenshotSaved": "Screenshot gespeichert",
-    "screenshotFailed": "Screenshot konnte nicht aufgenommen werden",
     "pipErrors": {
       "androidVersion": "Erfordert Android 8.0 oder neuer",
       "iosVersion": "Erfordert iOS 15.0 oder neuer",
@@ -869,7 +850,6 @@
     "subtitleDownloadedNotApplied": "Der Untertitel wurde heruntergeladen, konnte aber nicht ausgewählt werden",
     "subtitleDownloadFailed": "Untertitel konnte nicht heruntergeladen werden",
     "subtitleDownloadTimedOut": "Der Untertitel ist nicht rechtzeitig erschienen. Der Download ist möglicherweise fehlgeschlagen",
-    "nextEpisode": "Nächste Episode",
     "subtitleTrack": "Spur ${n}",
     "subtitleFile": "Untertitel ${name}",
     "forcedTrack": "${label} (Erzwungen)"
@@ -1285,7 +1265,6 @@
     "noCollections": "Keine Sammlungen in dieser Mediathek",
     "noGenres": "Keine Genres in dieser Mediathek",
     "noFoldersFound": "Keine Ordner gefunden",
-    "folders": "Ordner",
     "tabs": {
       "recommended": "Empfohlen",
       "browse": "Durchsuchen",
@@ -1631,7 +1610,6 @@
       "openOn": "Auf ${site} öffnen",
       "trailerUnavailable": "Der Trailer konnte auf diesem Gerät nicht geöffnet werden",
       "linkUnavailable": "Der Link konnte auf diesem Gerät nicht geöffnet werden",
-      "crew": "Crew",
       "ratings": "Bewertungen",
       "schedule": "Sendetermine",
       "recommendedByUsers": {
@@ -1755,7 +1733,6 @@
     "channelSwitchFailed": "Sender konnte nicht gewechselt werden: ${reason}"
   },
   "collections": {
-    "title": "Sammlungen",
     "collection": "Sammlung",
     "empty": "Sammlung ist leer",
     "deleteCollection": "Sammlung löschen",
@@ -2189,7 +2166,6 @@
     "notificationPaused": "Download pausiert",
     "notification": {
       "channel": "Downloads",
-      "title": "${title} wird heruntergeladen",
       "progress": "${percent} %",
       "preparing": "Download wird vorbereitet …",
       "waiting": "Warten auf Wi-Fi",
@@ -2632,8 +2608,6 @@
     "menu": {
       "audio": "Audio",
       "subtitles": "Untertitel",
-      "subtitleDelay": "Untertitelversatz",
-      "audioDelay": "Audioversatz",
       "moreSubtitles": "Weitere Untertitel",
       "reset": "Zurücksetzen",
       "subtitleDelayEarlier": "Untertitelversatz: früher",

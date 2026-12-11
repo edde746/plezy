@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Giriş yapmak için bu QR kodunu tarayın",
     "waitingForAuth": "Doğrulama bekleniyor...\nTarayıcınızdan giriş yapın.",
     "useBrowser": "Tarayıcı kullan",
-    "or": "veya",
     "connectToMediaBrowser": "${product} ile Bağlan",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Hızlı Bağlantıyı Kullan",
@@ -73,8 +72,6 @@
     "clear": "Temizle",
     "reset": "Sıfırla",
     "later": "Daha Sonra",
-    "submit": "Gönder",
-    "confirm": "Onayla",
     "retry": "Tekrar Dene",
     "logout": "Çıkış Yap",
     "unknown": "Bilinmiyor",
@@ -87,7 +84,6 @@
     "shuffle": "Karıştır",
     "addTo": "Ekle…",
     "createNew": "Yeni Oluştur",
-    "connect": "Bağlan",
     "disconnect": "Bağlantıyı Kes",
     "play": "Oynat",
     "pause": "Duraklat",
@@ -106,8 +102,6 @@
     "reconnect": "Yeniden Bağlan",
     "viewAll": "Tümünü Gör",
     "loading": "Yükleniyor…",
-    "fullscreen": "Tam Ekran",
-    "exitFullscreen": "Tam Ekrandan Çık",
     "pressBackAgainToExit": "Çıkmak için tekrar geri tuşuna basın",
     "ratingSource": {
       "critic": "Eleştirmenler",
@@ -141,10 +135,8 @@
     }
   },
   "screens": {
-    "licenses": "Lisanslar",
     "switchProfile": "Profil Değiştir",
     "subtitleStyling": "Altyazı Biçimlendirmesi",
-    "mpvConfig": "mpv.conf",
     "logs": "Günlükler"
   },
   "update": {
@@ -384,7 +376,6 @@
     "autoRemoveWatchedDownloadsDescription": "Bir indirme izlendikten sonra silinir, oynatılırken asla silinmez",
     "cellularDownloadBlocked": "Hücresel veride indirmeler engellendi. Wi-Fi kullanın veya ayarı değiştirin.",
     "maxVolume": "Maksimum Ses",
-    "maxVolumeDescription": "Kısık sesli medyalar için %100'ün üzerinde ses yükseltmeye izin ver",
     "maxVolumePercent": "%${percent}",
     "discordRichPresence": "Discord Rich Presence",
     "discordRichPresenceDescription": "İzlediğiniz içeriği Discord'da gösterin. Afişi Plezy sunucusuna yüklenir ve 3 saate kadar herkese açık kalır.",
@@ -501,8 +492,7 @@
     "playerScopeOff": "Kaydetme",
     "playerScopeGlobal": "Her yerde",
     "playerScopeLibrary": "Kitaplık başına",
-    "playerScopeTitle": "Dizi veya film başına",
-    "cancel": "İptal"
+    "playerScopeTitle": "Dizi veya film başına"
   },
   "themeEditor": {
     "builtIn": "Yerleşik",
@@ -795,8 +785,6 @@
     "audioLabel": "Ses",
     "subtitlesLabel": "Altyazı",
     "addTime": "+${amount}${unit}",
-    "letterbox": "Geniş Ekran (Letterbox)",
-    "stretch": "Uzat",
     "lockRotation": "Döndürmeyi kilitle",
     "unlockRotation": "Döndürme kilidini aç",
     "timerActive": "Zamanlayıcı Aktif",
@@ -804,11 +792,6 @@
     "sleepTimerStopAtHeader": "Durma zamanı",
     "sleepTimerDurationHeader": "Zamanlayıcı",
     "playbackWillPauseAtEnd": "Oynatma bu videonun sonunda duraklatılacak",
-    "stillWatching": "Hâlâ izliyor musunuz?",
-    "continueWatching": "Devam Et",
-    "autoPlayNext": "Sonrakini Otomatik Oynat",
-    "playNext": "Sonrakini Oynat",
-    "playButton": "Oynat",
     "playbackPaused": "Duraklatıldı",
     "playbackResumed": "Oynatılıyor",
     "showPlaybackControls": "Oynatma kontrollerini göster",
@@ -845,8 +828,6 @@
     "endsAt": "Bitiş saati: ${time}",
     "pipActive": "Pencere İçinde Pencere modunda oynatılıyor",
     "pipFailed": "Pencere içinde pencere modu başlatılamadı",
-    "screenshotSaved": "Ekran görüntüsü kaydedildi",
-    "screenshotFailed": "Ekran görüntüsü alınamadı",
     "pipErrors": {
       "androidVersion": "Android 8.0 veya daha yenisini gerektirir",
       "iosVersion": "iOS 15.0 veya daha yenisini gerektirir",
@@ -869,7 +850,6 @@
     "subtitleDownloadedNotApplied": "Altyazı indirildi ancak seçilemedi",
     "subtitleDownloadFailed": "Altyazı indirilemedi",
     "subtitleDownloadTimedOut": "Altyazı zamanında görünmedi. İndirme başarısız olmuş olabilir",
-    "nextEpisode": "Sonraki bölüm",
     "subtitleTrack": "Parça ${n}",
     "subtitleFile": "Altyazı ${name}",
     "forcedTrack": "${label} (Zorunlu)"
@@ -1285,7 +1265,6 @@
     "noCollections": "Bu kitaplıkta koleksiyon yok",
     "noGenres": "Bu kitaplıkta tür yok",
     "noFoldersFound": "Klasör bulunamadı",
-    "folders": "klasörler",
     "tabs": {
       "recommended": "Önerilenler",
       "browse": "Göz At",
@@ -1628,7 +1607,6 @@
       "openOn": "${site}'de aç",
       "trailerUnavailable": "Bu cihazda fragman açılamadı",
       "linkUnavailable": "Bu cihazda bağlantı açılamadı",
-      "crew": "Ekip",
       "ratings": "Puanlar",
       "schedule": "Yayın takvimi",
       "recommendedByUsers": {
@@ -1752,7 +1730,6 @@
     "channelSwitchFailed": "Kanal değiştirilemedi: ${reason}"
   },
   "collections": {
-    "title": "Koleksiyonlar",
     "collection": "Koleksiyon",
     "empty": "Koleksiyon boş",
     "deleteCollection": "Koleksiyonu Sil",
@@ -2186,7 +2163,6 @@
     "notificationPaused": "İndirme duraklatıldı",
     "notification": {
       "channel": "İndirmeler",
-      "title": "${title} indiriliyor",
       "progress": "%${percent}",
       "preparing": "İndirme hazırlanıyor…",
       "waiting": "Wi-Fi bekleniyor",
@@ -2629,8 +2605,6 @@
     "menu": {
       "audio": "Ses",
       "subtitles": "Altyazılar",
-      "subtitleDelay": "Altyazı gecikmesi",
-      "audioDelay": "Ses gecikmesi",
       "moreSubtitles": "Diğer altyazılar",
       "reset": "Sıfırla",
       "subtitleDelayEarlier": "Altyazı gecikmesi: daha erken",

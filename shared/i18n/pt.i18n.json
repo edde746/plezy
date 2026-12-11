@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Leia este código QR para entrar",
     "waitingForAuth": "Aguardando autenticação...\nEntre pelo navegador.",
     "useBrowser": "Usar navegador",
-    "or": "ou",
     "connectToMediaBrowser": "Conectar ao ${product}",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Usar Quick Connect",
@@ -73,8 +72,6 @@
     "clear": "Limpar",
     "reset": "Redefinir",
     "later": "Depois",
-    "submit": "Enviar",
-    "confirm": "Confirmar",
     "retry": "Tentar novamente",
     "logout": "Sair",
     "unknown": "Desconhecido",
@@ -87,7 +84,6 @@
     "shuffle": "Aleatório",
     "addTo": "Adicionar a…",
     "createNew": "Criar novo",
-    "connect": "Conectar",
     "disconnect": "Desconectar",
     "play": "Reproduzir",
     "pause": "Pausar",
@@ -106,8 +102,6 @@
     "reconnect": "Reconectar",
     "viewAll": "Ver tudo",
     "loading": "Carregando…",
-    "fullscreen": "Tela cheia",
-    "exitFullscreen": "Sair da tela cheia",
     "pressBackAgainToExit": "Pressione voltar novamente para sair",
     "ratingSource": {
       "critic": "Críticos",
@@ -141,10 +135,8 @@
     }
   },
   "screens": {
-    "licenses": "Licenças",
     "switchProfile": "Trocar Perfil",
     "subtitleStyling": "Estilo de Legendas",
-    "mpvConfig": "mpv.conf",
     "logs": "Logs"
   },
   "update": {
@@ -386,7 +378,6 @@
     "autoRemoveWatchedDownloadsDescription": "Um download é excluído depois de assistido, nunca durante a reprodução",
     "cellularDownloadBlocked": "Os downloads estão bloqueados nos dados móveis. Use Wi-Fi ou altere a configuração.",
     "maxVolume": "Volume Máximo",
-    "maxVolumeDescription": "Permitir aumento de volume acima de 100% para mídias silenciosas",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
     "discordRichPresenceDescription": "Mostre no Discord o que você está assistindo. O pôster é enviado ao servidor do Plezy e fica público por até 3 horas.",
@@ -503,8 +494,7 @@
     "playerScopeOff": "Não salvar",
     "playerScopeGlobal": "Em todos os lugares",
     "playerScopeLibrary": "Por biblioteca",
-    "playerScopeTitle": "Por série ou filme",
-    "cancel": "Cancelar"
+    "playerScopeTitle": "Por série ou filme"
   },
   "themeEditor": {
     "builtIn": "Integrados",
@@ -797,8 +787,6 @@
     "audioLabel": "Áudio",
     "subtitlesLabel": "Legendas",
     "addTime": "+${amount}${unit}",
-    "letterbox": "Letterbox",
-    "stretch": "Esticar",
     "lockRotation": "Travar rotação",
     "unlockRotation": "Destravar rotação",
     "timerActive": "Temporizador ativo",
@@ -806,11 +794,6 @@
     "sleepTimerStopAtHeader": "Parar em",
     "sleepTimerDurationHeader": "Temporizador",
     "playbackWillPauseAtEnd": "A reprodução pausará no final deste vídeo",
-    "stillWatching": "Ainda assistindo?",
-    "continueWatching": "Continuar",
-    "autoPlayNext": "Reproduzir Próximo Automaticamente",
-    "playNext": "Reproduzir Próximo",
-    "playButton": "Reproduzir",
     "playbackPaused": "Pausado",
     "playbackResumed": "Reproduzindo",
     "showPlaybackControls": "Mostrar controles de reprodução",
@@ -847,8 +830,6 @@
     "endsAt": "Termina às ${time}",
     "pipActive": "Reproduzindo em Picture-in-Picture",
     "pipFailed": "Falha ao iniciar picture-in-picture",
-    "screenshotSaved": "Captura de tela salva",
-    "screenshotFailed": "Não foi possível fazer a captura de tela",
     "pipErrors": {
       "androidVersion": "Requer Android 8.0 ou superior",
       "iosVersion": "Requer iOS 15.0 ou superior",
@@ -871,7 +852,6 @@
     "subtitleDownloadedNotApplied": "A legenda foi baixada, mas não foi possível selecioná-la",
     "subtitleDownloadFailed": "Falha ao baixar legenda",
     "subtitleDownloadTimedOut": "A legenda não apareceu a tempo. O download pode ter falhado",
-    "nextEpisode": "Próximo episódio",
     "subtitleTrack": "Faixa ${n}",
     "subtitleFile": "Legenda ${name}",
     "forcedTrack": "${label} (Forçada)"
@@ -1293,7 +1273,6 @@
     "noCollections": "Nenhuma coleção nesta biblioteca",
     "noGenres": "Nenhum gênero nesta biblioteca",
     "noFoldersFound": "Nenhuma pasta encontrada",
-    "folders": "pastas",
     "tabs": {
       "recommended": "Recomendados",
       "browse": "Navegar",
@@ -1657,7 +1636,6 @@
       "openOn": "Abrir em ${site}",
       "trailerUnavailable": "Não foi possível abrir o trailer neste dispositivo",
       "linkUnavailable": "Não foi possível abrir o link neste dispositivo",
-      "crew": "Equipe",
       "ratings": "Avaliações",
       "schedule": "Programação",
       "recommendedByUsers": {
@@ -1784,7 +1762,6 @@
     "channelSwitchFailed": "Não foi possível trocar de canal: ${reason}"
   },
   "collections": {
-    "title": "Coleções",
     "collection": "Coleção",
     "empty": "A coleção está vazia",
     "deleteCollection": "Excluir Coleção",
@@ -2228,7 +2205,6 @@
     "notificationPaused": "Download pausado",
     "notification": {
       "channel": "Downloads",
-      "title": "Baixando ${title}",
       "progress": "${percent}%",
       "preparing": "Preparando download…",
       "waiting": "Aguardando Wi-Fi",
@@ -2675,8 +2651,6 @@
     "menu": {
       "audio": "Áudio",
       "subtitles": "Legendas",
-      "subtitleDelay": "Atraso das legendas",
-      "audioDelay": "Atraso do áudio",
       "moreSubtitles": "Mais legendas",
       "reset": "Redefinir",
       "subtitleDelayEarlier": "Atraso das legendas: adiantar",

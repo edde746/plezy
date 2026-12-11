@@ -53,7 +53,6 @@
     "scanQRToSignIn": "扫描二维码登录",
     "waitingForAuth": "正在等待身份验证…\n请在浏览器中登录。",
     "useBrowser": "使用浏览器",
-    "or": "或",
     "connectToMediaBrowser": "连接到 ${product}",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "使用 Quick Connect",
@@ -73,8 +72,6 @@
     "clear": "清除",
     "reset": "重置",
     "later": "稍后",
-    "submit": "提交",
-    "confirm": "确认",
     "retry": "重试",
     "logout": "退出登录",
     "unknown": "未知",
@@ -87,7 +84,6 @@
     "shuffle": "随机播放",
     "addTo": "添加到…",
     "createNew": "新建",
-    "connect": "连接",
     "disconnect": "断开连接",
     "play": "播放",
     "pause": "暂停",
@@ -106,8 +102,6 @@
     "reconnect": "重新连接",
     "viewAll": "查看全部",
     "loading": "加载中…",
-    "fullscreen": "全屏",
-    "exitFullscreen": "退出全屏",
     "pressBackAgainToExit": "再按一次返回键退出",
     "ratingSource": {
       "critic": "影评人",
@@ -141,10 +135,8 @@
     }
   },
   "screens": {
-    "licenses": "许可证",
     "switchProfile": "切换用户",
     "subtitleStyling": "字幕样式",
-    "mpvConfig": "mpv.conf",
     "logs": "日志"
   },
   "update": {
@@ -382,7 +374,6 @@
     "autoRemoveWatchedDownloadsDescription": "下载在看完后删除，播放时绝不删除",
     "cellularDownloadBlocked": "已阻止通过移动网络下载。请连接 Wi-Fi 或更改设置。",
     "maxVolume": "最大音量",
-    "maxVolumeDescription": "允许音量超过 100%，以便播放音量较低的内容",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord 动态状态",
     "discordRichPresenceDescription": "在 Discord 上显示你正在观看的内容。其海报会上传到 Plezy 的服务器，并公开最长 3 小时。",
@@ -499,8 +490,7 @@
     "playerScopeOff": "不保存",
     "playerScopeGlobal": "所有位置",
     "playerScopeLibrary": "按媒体库",
-    "playerScopeTitle": "按剧集或电影",
-    "cancel": "取消"
+    "playerScopeTitle": "按剧集或电影"
   },
   "themeEditor": {
     "builtIn": "内置",
@@ -790,8 +780,6 @@
     "audioLabel": "音频",
     "subtitlesLabel": "字幕",
     "addTime": "+${amount}${unit}",
-    "letterbox": "黑边模式",
-    "stretch": "拉伸",
     "lockRotation": "锁定旋转",
     "unlockRotation": "解锁旋转",
     "timerActive": "定时器已激活",
@@ -799,11 +787,6 @@
     "sleepTimerStopAtHeader": "停止于",
     "sleepTimerDurationHeader": "定时器",
     "playbackWillPauseAtEnd": "播放将在此视频结束时暂停",
-    "stillWatching": "还在看吗？",
-    "continueWatching": "继续",
-    "autoPlayNext": "自动播放下一集",
-    "playNext": "播放下一集",
-    "playButton": "播放",
     "playbackPaused": "已暂停",
     "playbackResumed": "正在播放",
     "showPlaybackControls": "显示播放控制项",
@@ -840,8 +823,6 @@
     "endsAt": "结束时间：${time}",
     "pipActive": "正在以画中画模式播放",
     "pipFailed": "画中画启动失败",
-    "screenshotSaved": "截图已保存",
-    "screenshotFailed": "无法截图",
     "pipErrors": {
       "androidVersion": "需要 Android 8.0 或更高版本",
       "iosVersion": "需要 iOS 15.0 或更高版本",
@@ -864,7 +845,6 @@
     "subtitleDownloadedNotApplied": "字幕已下载，但无法选择",
     "subtitleDownloadFailed": "字幕下载失败",
     "subtitleDownloadTimedOut": "字幕未及时出现，下载可能已失败",
-    "nextEpisode": "下一集",
     "subtitleTrack": "轨道 ${n}",
     "subtitleFile": "字幕 ${name}",
     "forcedTrack": "${label}（强制）"
@@ -1273,7 +1253,6 @@
     "noCollections": "此媒体库中没有合集",
     "noGenres": "此媒体库中没有类型",
     "noFoldersFound": "未找到文件夹",
-    "folders": "文件夹",
     "tabs": {
       "recommended": "推荐",
       "browse": "浏览",
@@ -1607,7 +1586,6 @@
       "openOn": "在 ${site} 打开",
       "trailerUnavailable": "无法在此设备上打开预告片",
       "linkUnavailable": "无法在此设备上打开链接",
-      "crew": "演职人员",
       "ratings": "评分",
       "schedule": "播出时间",
       "recommendedByUsers": {
@@ -1729,7 +1707,6 @@
     "channelSwitchFailed": "无法切换频道：${reason}"
   },
   "collections": {
-    "title": "合集",
     "collection": "合集",
     "empty": "合集为空",
     "deleteCollection": "删除合集",
@@ -2150,7 +2127,6 @@
     "notificationPaused": "下载已暂停",
     "notification": {
       "channel": "下载",
-      "title": "正在下载 ${title}",
       "progress": "${percent}%",
       "preparing": "正在准备下载…",
       "waiting": "等待 Wi-Fi",
@@ -2591,8 +2567,6 @@
     "menu": {
       "audio": "音频",
       "subtitles": "字幕",
-      "subtitleDelay": "字幕延迟",
-      "audioDelay": "音频延迟",
       "moreSubtitles": "更多字幕",
       "reset": "重置",
       "subtitleDelayEarlier": "字幕延迟：提前",

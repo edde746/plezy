@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Kirish uchun ushbu QR kodni skanerlang",
     "waitingForAuth": "Tasdiqlanish kutilmoqda...\nBrauzeringizdan kiring.",
     "useBrowser": "Brauzerdan foydalanish",
-    "or": "yoki",
     "connectToMediaBrowser": "${product}ga ulanish",
     "quickConnect": "Tezkor ulanish",
     "useQuickConnect": "Tezkor ulanishdan foydalanish",
@@ -73,8 +72,6 @@
     "clear": "Tozalash",
     "reset": "Qayta oʻrnatish",
     "later": "Keyinroq",
-    "submit": "Yuborish",
-    "confirm": "Tasdiqlash",
     "retry": "Qaytadan urinish",
     "logout": "Chiqish",
     "unknown": "Nomaʼlum",
@@ -87,7 +84,6 @@
     "shuffle": "Aralashtirish",
     "addTo": "Qoʻshish…",
     "createNew": "Yangi yaratish",
-    "connect": "Ulanish",
     "disconnect": "Uzilish",
     "play": "Ijro etish",
     "pause": "Pauza",
@@ -106,8 +102,6 @@
     "reconnect": "Qayta ulanish",
     "viewAll": "Barchasini koʻrish",
     "loading": "Yuklanmoqda…",
-    "fullscreen": "Toʻliq ekran",
-    "exitFullscreen": "Toʻliq ekrandan chiqish",
     "pressBackAgainToExit": "Chiqish uchun orqaga tugmasini yana bir bor bosing",
     "ratingSource": {
       "critic": "Tanqidchilar",
@@ -141,10 +135,8 @@
     }
   },
   "screens": {
-    "licenses": "Litsenziyalar",
     "switchProfile": "Profilni almashtirish",
     "subtitleStyling": "Subtitr sozlamalari",
-    "mpvConfig": "mpv.conf",
     "logs": "Jurnallar"
   },
   "update": {
@@ -384,7 +376,6 @@
     "autoRemoveWatchedDownloadsDescription": "Yuklama koʻrib boʻlingach oʻchiriladi, ijro etilayotganda hech qachon",
     "cellularDownloadBlocked": "Mobil tarmoqda yuklash taqiqlangan. Wi-Fi-dan foydalaning yoki sozlamani oʻzgartiring.",
     "maxVolume": "Maksimal ovoz",
-    "maxVolumeDescription": "Pastroq ovozli videolar uchun ovozni 100%-dan oshirishga ruxsat berish",
     "maxVolumePercent": "%${percent}",
     "discordRichPresence": "Discord Rich Presence",
     "discordRichPresenceDescription": "Discordda nima tomosha qilayotganingizni koʻrsating. Uning posteri Plezy serveriga yuklanadi va 3 soatgacha hamma uchun ochiq boʻladi.",
@@ -501,8 +492,7 @@
     "playerScopeOff": "Saqlamaslik",
     "playerScopeGlobal": "Hamma joyda",
     "playerScopeLibrary": "Kutubxona boʻyicha",
-    "playerScopeTitle": "Serial yoki film boʻyicha",
-    "cancel": "Bekor qilish"
+    "playerScopeTitle": "Serial yoki film boʻyicha"
   },
   "themeEditor": {
     "builtIn": "Oʻrnatilgan",
@@ -795,8 +785,6 @@
     "audioLabel": "Ovoz",
     "subtitlesLabel": "Subtitr",
     "addTime": "+${amount}${unit}",
-    "letterbox": "Keng ekran (Letterbox)",
-    "stretch": "Choʻzish",
     "lockRotation": "Aylanishni qulflash",
     "unlockRotation": "Aylanish qulfini ochish",
     "timerActive": "Taymer faol",
@@ -804,11 +792,6 @@
     "sleepTimerStopAtHeader": "Toʻxtash vaqti",
     "sleepTimerDurationHeader": "Taymer",
     "playbackWillPauseAtEnd": "Ijro ushbu videoning oxirida toʻxtatiladi",
-    "stillWatching": "Hali ham tomosha qilyapsizmi?",
-    "continueWatching": "Davom ettirish",
-    "autoPlayNext": "Keyingisini avtomatik ijro etish",
-    "playNext": "Keyingisini ijro etish",
-    "playButton": "Ijro etish",
     "playbackPaused": "Pauza",
     "playbackResumed": "Ijro etilmoqda",
     "showPlaybackControls": "Boshqaruv tugmalarini koʻrsatish",
@@ -845,8 +828,6 @@
     "endsAt": "Tugash vaqti: ${time}",
     "pipActive": "Rasm ichida rasm rejimida ijro etilmoqda",
     "pipFailed": "PiP rejimini ishga tushirishda xatolik",
-    "screenshotSaved": "Ekran tasviri saqlandi",
-    "screenshotFailed": "Ekran tasvirini olib boʻlmadi",
     "pipErrors": {
       "androidVersion": "Android 8.0 yoki undan yangisi talab qilinadi",
       "iosVersion": "iOS 15.0 yoki undan yangisi talab qilinadi",
@@ -869,7 +850,6 @@
     "subtitleDownloadedNotApplied": "Subtitr yuklab olindi, lekin qoʻllanilmadi",
     "subtitleDownloadFailed": "Subtitrni yuklab boʻlmadi",
     "subtitleDownloadTimedOut": "Subtitr oʻz vaqtida paydo boʻlmadi. Yuklab olish muvaffaqiyatsiz boʻlgan boʻlishi mumkin",
-    "nextEpisode": "Keyingi qism",
     "subtitleTrack": "Yoʻlak ${n}",
     "subtitleFile": "Subtitr ${name}",
     "forcedTrack": "${label} (Majburiy)"
@@ -1285,7 +1265,6 @@
     "noCollections": "Ushbu kutubxonada toʻplamlar yoʻq",
     "noGenres": "Bu kutubxonada janrlar yoʻq",
     "noFoldersFound": "Jildlar topilmadi",
-    "folders": "jildlar",
     "tabs": {
       "recommended": "Tavsiya etilganlar",
       "browse": "Koʻrib chiqish",
@@ -1628,7 +1607,6 @@
       "openOn": "${site} da ochish",
       "trailerUnavailable": "Bu qurilmada treylerni ochib boʻlmadi",
       "linkUnavailable": "Bu qurilmada havolani ochib boʻlmadi",
-      "crew": "Jamoa",
       "ratings": "Baholar",
       "schedule": "Jadval",
       "recommendedByUsers": {
@@ -1752,7 +1730,6 @@
     "channelSwitchFailed": "Kanalni almashtirib boʻlmadi: ${reason}"
   },
   "collections": {
-    "title": "Toʻplamlar",
     "collection": "Toʻplam",
     "empty": "Toʻplam boʻsh",
     "deleteCollection": "Toʻplamni oʻchirish",
@@ -2186,7 +2163,6 @@
     "notificationPaused": "Yuklash toʻxtatib turildi",
     "notification": {
       "channel": "Yuklamalar",
-      "title": "${title} yuklab olinmoqda",
       "progress": "${percent}%",
       "preparing": "Yuklash tayyorlanmoqda…",
       "waiting": "Wi-Fi kutilmoqda",
@@ -2629,8 +2605,6 @@
     "menu": {
       "audio": "Audio",
       "subtitles": "Subtitrlar",
-      "subtitleDelay": "Subtitr kechikishi",
-      "audioDelay": "Audio kechikishi",
       "moreSubtitles": "Yana subtitrlar",
       "reset": "Qayta oʻrnatish",
       "subtitleDelayEarlier": "Subtitr kechikishi: ertaroq",

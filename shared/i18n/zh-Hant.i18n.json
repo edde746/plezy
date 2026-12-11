@@ -53,7 +53,6 @@
     "scanQRToSignIn": "掃描此 QR 碼以登入",
     "waitingForAuth": "正在等待驗證…\n請在瀏覽器中登入。",
     "useBrowser": "使用瀏覽器",
-    "or": "或",
     "connectToMediaBrowser": "連線至 ${product}",
     "quickConnect": "快速連線（Quick Connect）",
     "useQuickConnect": "使用快速連線（Quick Connect）",
@@ -73,8 +72,6 @@
     "clear": "清除",
     "reset": "重設",
     "later": "稍後",
-    "submit": "送出",
-    "confirm": "確認",
     "retry": "重試",
     "logout": "登出",
     "unknown": "未知",
@@ -87,7 +84,6 @@
     "shuffle": "隨機播放",
     "addTo": "新增至…",
     "createNew": "新增",
-    "connect": "連線",
     "disconnect": "中斷連線",
     "play": "播放",
     "pause": "暫停",
@@ -106,8 +102,6 @@
     "reconnect": "重新連線",
     "viewAll": "查看全部",
     "loading": "載入中…",
-    "fullscreen": "全螢幕",
-    "exitFullscreen": "退出全螢幕",
     "pressBackAgainToExit": "再按一次返回以退出",
     "ratingSource": {
       "critic": "影評人",
@@ -141,10 +135,8 @@
     }
   },
   "screens": {
-    "licenses": "授權條款",
     "switchProfile": "切換使用者",
     "subtitleStyling": "字幕樣式",
-    "mpvConfig": "mpv.conf 設定",
     "logs": "日誌"
   },
   "update": {
@@ -382,7 +374,6 @@
     "autoRemoveWatchedDownloadsDescription": "下載內容在看完後刪除，播放中絕不刪除",
     "cellularDownloadBlocked": "使用行動網路時無法下載。請改用 Wi-Fi 或變更設定。",
     "maxVolume": "最大音量",
-    "maxVolumeDescription": "允許音量調大至 100% 以上，以適應聲音過小的媒體",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord 狀態整合（Rich Presence）",
     "discordRichPresenceDescription": "在 Discord 上顯示你正在觀看的內容。其海報會上傳到 Plezy 的伺服器，並公開最多 3 小時。",
@@ -499,8 +490,7 @@
     "playerScopeOff": "不要儲存",
     "playerScopeGlobal": "全部",
     "playerScopeLibrary": "依媒體庫",
-    "playerScopeTitle": "依影集或電影",
-    "cancel": "取消"
+    "playerScopeTitle": "依影集或電影"
   },
   "themeEditor": {
     "builtIn": "內建",
@@ -790,8 +780,6 @@
     "audioLabel": "音訊",
     "subtitlesLabel": "字幕",
     "addTime": "+${amount} ${unit}",
-    "letterbox": "信箱模式（Letterbox）",
-    "stretch": "拉伸",
     "lockRotation": "鎖定旋轉",
     "unlockRotation": "解除鎖定旋轉",
     "timerActive": "計時器已啟動",
@@ -799,11 +787,6 @@
     "sleepTimerStopAtHeader": "停止於",
     "sleepTimerDurationHeader": "計時器",
     "playbackWillPauseAtEnd": "播放將在此影片結束時暫停",
-    "stillWatching": "您還在觀看嗎？",
-    "continueWatching": "繼續播放",
-    "autoPlayNext": "自動播放下一集",
-    "playNext": "播放下一集",
-    "playButton": "播放",
     "playbackPaused": "已暫停",
     "playbackResumed": "播放中",
     "showPlaybackControls": "顯示播放控制項",
@@ -840,8 +823,6 @@
     "endsAt": "預計 ${time} 結束",
     "pipActive": "正在以子母畫面模式播放",
     "pipFailed": "啟動子母畫面失敗",
-    "screenshotSaved": "螢幕截圖已儲存",
-    "screenshotFailed": "無法擷取螢幕截圖",
     "pipErrors": {
       "androidVersion": "需要 Android 8.0 或更高版本",
       "iosVersion": "需要 iOS 15.0 或更高版本",
@@ -864,7 +845,6 @@
     "subtitleDownloadedNotApplied": "字幕已下載，但無法套用",
     "subtitleDownloadFailed": "字幕下載失敗",
     "subtitleDownloadTimedOut": "字幕未及時出現，下載可能已失敗",
-    "nextEpisode": "下一集",
     "subtitleTrack": "字幕軌 ${n}",
     "subtitleFile": "字幕 ${name}",
     "forcedTrack": "${label}（強制）"
@@ -1273,7 +1253,6 @@
     "noCollections": "此媒體庫中沒有收藏集",
     "noGenres": "此媒體庫沒有類型",
     "noFoldersFound": "找不到資料夾",
-    "folders": "資料夾",
     "tabs": {
       "recommended": "推薦",
       "browse": "瀏覽",
@@ -1607,7 +1586,6 @@
       "openOn": "在 ${site} 開啟",
       "trailerUnavailable": "無法在這部裝置上開啟預告片",
       "linkUnavailable": "無法在這部裝置上開啟連結",
-      "crew": "幕後團隊",
       "ratings": "評分",
       "schedule": "播出時間",
       "recommendedByUsers": {
@@ -1729,7 +1707,6 @@
     "channelSwitchFailed": "無法切換頻道：${reason}"
   },
   "collections": {
-    "title": "收藏集",
     "collection": "收藏集",
     "empty": "收藏集為空",
     "deleteCollection": "刪除收藏集",
@@ -2150,7 +2127,6 @@
     "notificationPaused": "下載已暫停",
     "notification": {
       "channel": "下載",
-      "title": "正在下載 ${title}",
       "progress": "${percent}%",
       "preparing": "正在準備下載…",
       "waiting": "等待 Wi-Fi",
@@ -2591,8 +2567,6 @@
     "menu": {
       "audio": "音訊",
       "subtitles": "字幕",
-      "subtitleDelay": "字幕延遲",
-      "audioDelay": "音訊延遲",
       "moreSubtitles": "更多字幕",
       "reset": "重設",
       "subtitleDelayEarlier": "字幕延遲：提前",

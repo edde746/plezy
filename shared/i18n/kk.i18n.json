@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Кіру үшін осы QR кодты сканерлеңіз",
     "waitingForAuth": "Растау күтілуде...\nБраузеріңізден кіріңіз.",
     "useBrowser": "Браузерді пайдалану",
-    "or": "немесе",
     "connectToMediaBrowser": "${product} қосылу",
     "quickConnect": "Жылдам қосылу",
     "useQuickConnect": "Жылдам қосылуды пайдалану",
@@ -73,8 +72,6 @@
     "clear": "Тазалау",
     "reset": "Қалпына келтіру",
     "later": "Кейінірек",
-    "submit": "Жіберу",
-    "confirm": "Растау",
     "retry": "Қайталау",
     "logout": "Шығу",
     "unknown": "Белгісіз",
@@ -87,7 +84,6 @@
     "shuffle": "Араластыру",
     "addTo": "Қосу…",
     "createNew": "Жаңасын жасау",
-    "connect": "Қосылу",
     "disconnect": "Ажырату",
     "play": "Ойнату",
     "pause": "Кідірту",
@@ -106,8 +102,6 @@
     "reconnect": "Қайта қосылу",
     "viewAll": "Барлығын көру",
     "loading": "Жүктелуде…",
-    "fullscreen": "Толық экран",
-    "exitFullscreen": "Толық экраннан шығу",
     "pressBackAgainToExit": "Шығу үшін артқа түймесін қайтадан басыңыз",
     "ratingSource": {
       "critic": "Сыншылар",
@@ -141,10 +135,8 @@
     }
   },
   "screens": {
-    "licenses": "Лицензиялар",
     "switchProfile": "Профильді ауыстыру",
     "subtitleStyling": "Субтитр баптаулары",
-    "mpvConfig": "mpv.conf",
     "logs": "Журналдар"
   },
   "update": {
@@ -384,7 +376,6 @@
     "autoRemoveWatchedDownloadsDescription": "Жүктеу көрілгеннен кейін өшіріледі, ойнатылып жатқанда ешқашан",
     "cellularDownloadBlocked": "Мобильді желіде жүктеу бұғатталған. Wi-Fi пайдаланыңыз немесе параметрді өзгертіңіз.",
     "maxVolume": "Максималды дыбыс",
-    "maxVolumeDescription": "Ақырын видеолар үшін дыбысты 100%-дан асыруға рұқсат беру",
     "maxVolumePercent": "%${percent}",
     "discordRichPresence": "Discord Rich Presence",
     "discordRichPresenceDescription": "Discord-та не көріп жатқаныңызды көрсетіңіз. Оның постері Plezy серверіне жүктеледі және 3 сағатқа дейін көпшілікке ашық болады.",
@@ -501,8 +492,7 @@
     "playerScopeOff": "Сақтамау",
     "playerScopeGlobal": "Барлық жерде",
     "playerScopeLibrary": "Кітапхана бойынша",
-    "playerScopeTitle": "Сериал немесе фильм бойынша",
-    "cancel": "Бас тарту"
+    "playerScopeTitle": "Сериал немесе фильм бойынша"
   },
   "themeEditor": {
     "builtIn": "Кірістірілген",
@@ -795,8 +785,6 @@
     "audioLabel": "Дыбыс",
     "subtitlesLabel": "Субтитр",
     "addTime": "+${amount}${unit}",
-    "letterbox": "Кең экран (Letterbox)",
-    "stretch": "Созу",
     "lockRotation": "Бұрылысты бұғаттау",
     "unlockRotation": "Бұрылысты бұғаттаудан шығару",
     "timerActive": "Таймер белсенді",
@@ -804,11 +792,6 @@
     "sleepTimerStopAtHeader": "Тоқтату уақыты",
     "sleepTimerDurationHeader": "Таймер",
     "playbackWillPauseAtEnd": "Ойнату осы видеоның соңында кідіртіледі",
-    "stillWatching": "Әлі де көріп отырсыз ба?",
-    "continueWatching": "Жалғастыру",
-    "autoPlayNext": "Келесіні автоматты ойнату",
-    "playNext": "Келесіні ойнату",
-    "playButton": "Ойнату",
     "playbackPaused": "Кідіртілді",
     "playbackResumed": "Ойнатылуда",
     "showPlaybackControls": "Басқару элементтерін көрсету",
@@ -845,8 +828,6 @@
     "endsAt": "Аяқталу уақыты: ${time}",
     "pipActive": "Суреттегі сурет режимінде ойнатылуда",
     "pipFailed": "PiP режимін іске қосу қатесі",
-    "screenshotSaved": "Экран суреті сақталды",
-    "screenshotFailed": "Экран суретін түсіру мүмкін болмады",
     "pipErrors": {
       "androidVersion": "Android 8.0 немесе жаңалауы қажет",
       "iosVersion": "iOS 15.0 немесе жаңалауы қажет",
@@ -869,7 +850,6 @@
     "subtitleDownloadedNotApplied": "Субтитр жүктелді, бірақ қолданылмады",
     "subtitleDownloadFailed": "Субтитрді жүктеу мүмкін болмады",
     "subtitleDownloadTimedOut": "Субтитр уақытында пайда болмады. Жүктеу сәтсіз болуы мүмкін",
-    "nextEpisode": "Келесі бөлім",
     "subtitleTrack": "Жол ${n}",
     "subtitleFile": "Субтитр ${name}",
     "forcedTrack": "${label} (Мәжбүрлі)"
@@ -1285,7 +1265,6 @@
     "noCollections": "Бұл кітапханада топтамалар жоқ",
     "noGenres": "Бұл кітапханада жанрлар жоқ",
     "noFoldersFound": "Қапшықтар табылмады",
-    "folders": "қапшықтар",
     "tabs": {
       "recommended": "Ұсынылатындар",
       "browse": "Шолу",
@@ -1628,7 +1607,6 @@
       "openOn": "${site} сайтында ашу",
       "trailerUnavailable": "Бұл құрылғыда трейлер ашылмады",
       "linkUnavailable": "Бұл құрылғыда сілтеме ашылмады",
-      "crew": "Ұжым",
       "ratings": "Бағалаулар",
       "schedule": "Кесте",
       "recommendedByUsers": {
@@ -1752,7 +1730,6 @@
     "channelSwitchFailed": "Арнаны ауыстыру мүмкін болмады: ${reason}"
   },
   "collections": {
-    "title": "Топтамалар",
     "collection": "Топтама",
     "empty": "Топтама бос",
     "deleteCollection": "Топтаманы өшіру",
@@ -2186,7 +2163,6 @@
     "notificationPaused": "Жүктеу кідіртілді",
     "notification": {
       "channel": "Жүктеулер",
-      "title": "${title} жүктелуде",
       "progress": "${percent}%",
       "preparing": "Жүктеу дайындалуда…",
       "waiting": "Wi-Fi күтілуде",
@@ -2629,8 +2605,6 @@
     "menu": {
       "audio": "Аудио",
       "subtitles": "Субтитрлер",
-      "subtitleDelay": "Субтитр кідірісі",
-      "audioDelay": "Аудио кідірісі",
       "moreSubtitles": "Қосымша субтитрлер",
       "reset": "Қалпына келтіру",
       "subtitleDelayEarlier": "Субтитр кідірісі: ертерек",

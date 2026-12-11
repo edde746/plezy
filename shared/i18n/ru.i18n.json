@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Отсканируйте QR-код для входа",
     "waitingForAuth": "Ожидание аутентификации...\nВыполните вход в браузере.",
     "useBrowser": "Использовать браузер",
-    "or": "или",
     "connectToMediaBrowser": "Подключиться к ${product}",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Использовать Quick Connect",
@@ -73,8 +72,6 @@
     "clear": "Очистить",
     "reset": "Сбросить",
     "later": "Позже",
-    "submit": "Отправить",
-    "confirm": "Подтвердить",
     "retry": "Повторить",
     "logout": "Выйти",
     "unknown": "Неизвестно",
@@ -87,7 +84,6 @@
     "shuffle": "Перемешать",
     "addTo": "Добавить в…",
     "createNew": "Создать новый",
-    "connect": "Подключить",
     "disconnect": "Отключить",
     "play": "Воспроизвести",
     "pause": "Пауза",
@@ -106,8 +102,6 @@
     "reconnect": "Переподключить",
     "viewAll": "Показать все",
     "loading": "Загрузка…",
-    "fullscreen": "Полноэкранный режим",
-    "exitFullscreen": "Выйти из полноэкранного режима",
     "pressBackAgainToExit": "Нажмите ещё раз для выхода",
     "ratingSource": {
       "critic": "Критики",
@@ -141,10 +135,8 @@
     }
   },
   "screens": {
-    "licenses": "Лицензии",
     "switchProfile": "Сменить профиль",
     "subtitleStyling": "Стиль субтитров",
-    "mpvConfig": "mpv.conf",
     "logs": "Логи"
   },
   "update": {
@@ -382,7 +374,6 @@
     "autoRemoveWatchedDownloadsDescription": "Загрузка удаляется после просмотра, но никогда во время воспроизведения",
     "cellularDownloadBlocked": "Загрузки через мобильную сеть заблокированы. Используйте Wi-Fi или измените настройку.",
     "maxVolume": "Максимальная громкость",
-    "maxVolumeDescription": "Разрешить усиление громкости выше 100% для тихих медиа",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
     "discordRichPresenceDescription": "Показывайте в Discord, что вы смотрите. Постер загружается на сервер Plezy и остаётся общедоступным до 3 часов.",
@@ -499,8 +490,7 @@
     "playerScopeOff": "Не сохранять",
     "playerScopeGlobal": "Везде",
     "playerScopeLibrary": "Для библиотеки",
-    "playerScopeTitle": "Для сериала или фильма",
-    "cancel": "Отмена"
+    "playerScopeTitle": "Для сериала или фильма"
   },
   "themeEditor": {
     "builtIn": "Встроенные",
@@ -799,8 +789,6 @@
     "audioLabel": "Аудио",
     "subtitlesLabel": "Субтитры",
     "addTime": "+${amount}${unit}",
-    "letterbox": "Вписать в экран",
-    "stretch": "Растянуть",
     "lockRotation": "Заблокировать поворот",
     "unlockRotation": "Разблокировать поворот",
     "timerActive": "Таймер активен",
@@ -808,11 +796,6 @@
     "sleepTimerStopAtHeader": "Остановить на",
     "sleepTimerDurationHeader": "Таймер",
     "playbackWillPauseAtEnd": "Воспроизведение будет приостановлено в конце этого видео",
-    "stillWatching": "Всё ещё смотрите?",
-    "continueWatching": "Продолжить",
-    "autoPlayNext": "Автовоспроизведение следующего",
-    "playNext": "Следующее",
-    "playButton": "Воспроизвести",
     "playbackPaused": "На паузе",
     "playbackResumed": "Воспроизведение",
     "showPlaybackControls": "Показать элементы управления воспроизведением",
@@ -849,8 +832,6 @@
     "endsAt": "Закончится в ${time}",
     "pipActive": "Воспроизводится в режиме «картинка в картинке»",
     "pipFailed": "Не удалось запустить режим «картинка в картинке»",
-    "screenshotSaved": "Снимок экрана сохранён",
-    "screenshotFailed": "Не удалось сделать снимок экрана",
     "pipErrors": {
       "androidVersion": "Требуется Android 8.0 или новее",
       "iosVersion": "Требуется iOS 15.0 или новее",
@@ -873,7 +854,6 @@
     "subtitleDownloadedNotApplied": "Субтитры загружены, но их не удалось выбрать",
     "subtitleDownloadFailed": "Не удалось загрузить субтитры",
     "subtitleDownloadTimedOut": "Субтитры не появились вовремя. Возможно, загрузка не удалась",
-    "nextEpisode": "Следующий эпизод",
     "subtitleTrack": "Дорожка ${n}",
     "subtitleFile": "Субтитры ${name}",
     "forcedTrack": "${label} (принудительная)"
@@ -1303,7 +1283,6 @@
     "noCollections": "В этой библиотеке нет коллекций",
     "noGenres": "В этой библиотеке нет жанров",
     "noFoldersFound": "Папки не найдены",
-    "folders": "папки",
     "tabs": {
       "recommended": "Рекомендуемые",
       "browse": "Обзор",
@@ -1652,7 +1631,6 @@
       "openOn": "Открыть на ${site}",
       "trailerUnavailable": "Не удалось открыть трейлер на этом устройстве",
       "linkUnavailable": "Не удалось открыть ссылку на этом устройстве",
-      "crew": "Съёмочная группа",
       "ratings": "Рейтинги",
       "schedule": "Расписание",
       "recommendedByUsers": {
@@ -1780,7 +1758,6 @@
     "channelSwitchFailed": "Не удалось переключить канал: ${reason}"
   },
   "collections": {
-    "title": "Коллекции",
     "collection": "Коллекция",
     "empty": "Коллекция пуста",
     "deleteCollection": "Удалить коллекцию",
@@ -2242,7 +2219,6 @@
     "notificationPaused": "Загрузка приостановлена",
     "notification": {
       "channel": "Загрузки",
-      "title": "Скачивание: ${title}",
       "progress": "${percent}%",
       "preparing": "Подготовка к скачиванию…",
       "waiting": "Ожидание Wi-Fi",
@@ -2689,8 +2665,6 @@
     "menu": {
       "audio": "Аудио",
       "subtitles": "Субтитры",
-      "subtitleDelay": "Задержка субтитров",
-      "audioDelay": "Задержка аудио",
       "moreSubtitles": "Другие субтитры",
       "reset": "Сбросить",
       "subtitleDelayEarlier": "Задержка субтитров: раньше",

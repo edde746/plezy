@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Naskenujte tento QR kód a přihlaste se",
     "waitingForAuth": "Čekání na ověření...\nPřihlaste se ve svém prohlížeči.",
     "useBrowser": "Použít prohlížeč",
-    "or": "nebo",
     "connectToMediaBrowser": "Připojit k ${product}",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Použít Quick Connect",
@@ -73,8 +72,6 @@
     "clear": "Vymazat",
     "reset": "Obnovit výchozí",
     "later": "Později",
-    "submit": "Odeslat",
-    "confirm": "Potvrdit",
     "retry": "Zkusit znovu",
     "logout": "Odhlásit se",
     "unknown": "Neznámé",
@@ -87,7 +84,6 @@
     "shuffle": "Náhodně",
     "addTo": "Přidat do…",
     "createNew": "Vytvořit",
-    "connect": "Připojit",
     "disconnect": "Odpojit",
     "play": "Přehrát",
     "pause": "Pozastavit",
@@ -106,8 +102,6 @@
     "reconnect": "Znovu připojit",
     "viewAll": "Zobrazit vše",
     "loading": "Načítání…",
-    "fullscreen": "Celá obrazovka",
-    "exitFullscreen": "Ukončit celou obrazovku",
     "pressBackAgainToExit": "Dalším stisknutím tlačítka Zpět aplikaci ukončíte",
     "ratingSource": {
       "critic": "Kritici",
@@ -141,10 +135,8 @@
     }
   },
   "screens": {
-    "licenses": "Licence",
     "switchProfile": "Přepnout profil",
     "subtitleStyling": "Styl titulků",
-    "mpvConfig": "mpv.conf",
     "logs": "Protokoly"
   },
   "update": {
@@ -382,7 +374,6 @@
     "autoRemoveWatchedDownloadsDescription": "Stažení se smaže po zhlédnutí, nikdy ne během přehrávání",
     "cellularDownloadBlocked": "Stahování přes mobilní data je zablokované. Použijte Wi-Fi nebo změňte nastavení.",
     "maxVolume": "Maximální hlasitost",
-    "maxVolumeDescription": "Umožní zesílení hlasitosti nad 100 % u tichých médií",
     "maxVolumePercent": "${percent} %",
     "discordRichPresence": "Discord Rich Presence",
     "discordRichPresenceDescription": "Zobrazte na Discordu, co sledujete. Jeho plakát se nahraje na server Plezy a je veřejný až 3 hodiny.",
@@ -499,8 +490,7 @@
     "playerScopeOff": "Neukládat",
     "playerScopeGlobal": "Všude",
     "playerScopeLibrary": "Pro každou knihovnu",
-    "playerScopeTitle": "Pro každý seriál nebo film",
-    "cancel": "Zrušit"
+    "playerScopeTitle": "Pro každý seriál nebo film"
   },
   "themeEditor": {
     "builtIn": "Vestavěné",
@@ -799,8 +789,6 @@
     "audioLabel": "Zvuk",
     "subtitlesLabel": "Titulky",
     "addTime": "+${amount}${unit}",
-    "letterbox": "Letterbox",
-    "stretch": "Roztáhnout",
     "lockRotation": "Zamknout otáčení",
     "unlockRotation": "Odemknout otáčení",
     "timerActive": "Časovač je aktivní",
@@ -808,11 +796,6 @@
     "sleepTimerStopAtHeader": "Zastavit v",
     "sleepTimerDurationHeader": "Časovač",
     "playbackWillPauseAtEnd": "Přehrávání se pozastaví na konci tohoto videa",
-    "stillWatching": "Stále se díváte?",
-    "continueWatching": "Pokračovat",
-    "autoPlayNext": "Automaticky přehrát další",
-    "playNext": "Přehrát další",
-    "playButton": "Přehrát",
     "playbackPaused": "Pozastaveno",
     "playbackResumed": "Přehrává se",
     "showPlaybackControls": "Zobrazit ovládací prvky přehrávání",
@@ -849,8 +832,6 @@
     "endsAt": "Skončí v ${time}",
     "pipActive": "Přehrává se v režimu obraz v obraze",
     "pipFailed": "Režim obraz v obraze se nepodařilo spustit",
-    "screenshotSaved": "Snímek obrazovky byl uložen",
-    "screenshotFailed": "Snímek obrazovky se nepodařilo pořídit",
     "pipErrors": {
       "androidVersion": "Vyžaduje Android 8.0 nebo novější",
       "iosVersion": "Vyžaduje iOS 15.0 nebo novější",
@@ -873,7 +854,6 @@
     "subtitleDownloadedNotApplied": "Titulky byly staženy, ale nepodařilo se je vybrat",
     "subtitleDownloadFailed": "Titulky se nepodařilo stáhnout",
     "subtitleDownloadTimedOut": "Titulky se včas neobjevily. Stahování se možná nezdařilo",
-    "nextEpisode": "Další epizoda",
     "subtitleTrack": "Stopa ${n}",
     "subtitleFile": "Titulky ${name}",
     "forcedTrack": "${label} (vynucené)"
@@ -1288,7 +1268,6 @@
     "noCollections": "V této knihovně nejsou žádné kolekce",
     "noGenres": "V této knihovně nejsou žádné žánry",
     "noFoldersFound": "Nebyly nalezeny žádné složky",
-    "folders": "složky",
     "tabs": {
       "recommended": "Doporučené",
       "browse": "Procházet",
@@ -1637,7 +1616,6 @@
       "openOn": "Otevřít na ${site}",
       "trailerUnavailable": "Upoutávku se na tomto zařízení nepodařilo otevřít",
       "linkUnavailable": "Tento odkaz se na tomto zařízení nepodařilo otevřít",
-      "crew": "Štáb",
       "ratings": "Hodnocení",
       "schedule": "Program",
       "recommendedByUsers": {
@@ -1765,7 +1743,6 @@
     "channelSwitchFailed": "Kanál se nepodařilo přepnout: ${reason}"
   },
   "collections": {
-    "title": "Kolekce",
     "collection": "Kolekce",
     "empty": "Kolekce je prázdná",
     "deleteCollection": "Smazat kolekci",
@@ -2206,7 +2183,6 @@
     "notificationPaused": "Stahování pozastaveno",
     "notification": {
       "channel": "Stažené",
-      "title": "Stahování: ${title}",
       "progress": "${percent} %",
       "preparing": "Příprava stahování…",
       "waiting": "Čekání na Wi-Fi",
@@ -2650,8 +2626,6 @@
     "menu": {
       "audio": "Zvuk",
       "subtitles": "Titulky",
-      "subtitleDelay": "Zpoždění titulků",
-      "audioDelay": "Zpoždění zvuku",
       "moreSubtitles": "Další titulky",
       "reset": "Obnovit výchozí",
       "subtitleDelayEarlier": "Zpoždění titulků: dříve",
