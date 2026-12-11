@@ -56,7 +56,8 @@ import kotlinx.coroutines.launch
  *
  * A playing video goes to picture-in-picture on Home ([PictureInPicture]); the activity stays started there, so the
  * surfaces and the playback carry on. The player's window follows its rotation lock and hides the system bars ([PlayerOrientation]). A
- * `plezy://` link opens the app (or comes to the running one) and goes to the product's root ([openLink]). An external
+ * `plezy://` link opens the app (or comes to the running one) and goes to the product's root ([openLink]), once one
+ * starts: a link that comes while the startup failure screen shows goes to the product its Retry builds. An external
  * player a play hands off to reports back as an activity result ([com.edde746.plezy.players.AndroidPlayerApps]). The
  * network and the system's settings reach the shared cores from
  * the process ([ProcessNetwork], [PlezyApplication]), not from here.
@@ -70,6 +71,9 @@ class PlezyActivity : ComponentActivity() {
 
     /** The user left since the last start (Home, Recents, Back at the root): a picked launcher icon applies as it stops. */
     private var userLeaving = false
+
+    /** A link that came while the product couldn't start, kept across the recreation the failure screen's Retry makes. */
+    private var pendingLink: String? = null
 
     /** The shared core on screen: the product's, or a debug launch's dev session once it is built. */
     private val boot: AppBootstrap? get() = product?.boot ?: launch?.boot
@@ -140,8 +144,13 @@ class PlezyActivity : ComponentActivity() {
                 boot.graph.data.deviceSettings.observe(AppSettings.rotationLocked).collect { playerOrientation?.rotationLockChanged(it) }
             }
         }
-        // A link that launched the app; not again when the activity is recreated or relaunched from Recents.
-        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) openLink(intent)
+        // A link that launched the app; not again when the activity is recreated or relaunched from Recents, except one
+        // the product couldn't take yet.
+        if (savedInstanceState == null) {
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) openLink(intent)
+        } else {
+            savedInstanceState.getString(PENDING_LINK)?.let(::openUrl)
+        }
 
         setContent {
             InterceptPlatformTextInput(UnaskedFocusActions) {
@@ -190,16 +199,31 @@ class PlezyActivity : ComponentActivity() {
         openLink(intent)
     }
 
-    /**
-     * A `plezy://` link [intent] views (the manifest's intent filter), handed over unchanged to the product's root
-     * ([com.edde746.plezy.app.RootSession.openUrl]), or to a dev session's app ([com.edde746.plezy.app.AppSession.links]).
-     */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        pendingLink?.let { outState.putString(PENDING_LINK, it) }
+    }
+
+    /** The `plezy://` link [intent] views (the manifest's intent filter), if any, to [openUrl]. */
     private fun openLink(intent: Intent?) {
         if (intent?.action != Intent.ACTION_VIEW) return
         val url = intent.dataString ?: return
-        if (!url.startsWith("plezy:", ignoreCase = true)) return
+        if (url.startsWith("plezy:", ignoreCase = true)) openUrl(url)
+    }
+
+    /**
+     * Hands [url] over unchanged to the product's root ([com.edde746.plezy.app.RootSession.openUrl]), or to a dev
+     * session's app ([com.edde746.plezy.app.AppSession.links]); with neither (the product failed to start), it waits
+     * for the product the failure screen's Retry builds ([pendingLink]).
+     */
+    private fun openUrl(url: String) {
         val product = product
-        if (product != null) product.root.openUrl(url) else launch?.devApp?.links?.open(url)
+        val launch = launch
+        when {
+            product != null -> product.root.openUrl(url)
+            launch?.dev == true -> launch.devApp?.links?.open(url)
+            else -> pendingLink = url
+        }
     }
 
     /**
@@ -291,5 +315,9 @@ class PlezyActivity : ComponentActivity() {
             if (plezy.testLaunch === launch) plezy.testLaunch = null
         }
         super.onDestroy()
+    }
+
+    private companion object {
+        const val PENDING_LINK = "plezy.pendingLink"
     }
 }
