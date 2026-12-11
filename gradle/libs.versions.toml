@@ -20,7 +20,7 @@ jetbrains-lifecycle = "2.11.0"
 androidx-test-runner = "1.7.0"
 # The shared libraries (https://github.com/edde746/kmp-kit: desktop-platform, trackers, compose-focus and the strings
 # generator; https://github.com/edde746/mpv-build: mpv's engines and the libmpv artifacts plugin).
-edde746-kit = "0.1.0"
+edde746-kit = "0.1.1"
 edde746-mpv = "0.1.0"
 
 # Slices add their own versions under their marker (keeps parallel merges apart).
