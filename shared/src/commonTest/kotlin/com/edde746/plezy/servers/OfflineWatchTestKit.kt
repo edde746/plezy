@@ -129,7 +129,7 @@ internal class InMemoryOfflineWatchQueue : OfflineWatchQueue {
     override suspend fun pendingActions(profileId: String): List<OfflineWatchAction> =
         rows.filter { it.profileId == profileId }.sortedWith(compareBy<OfflineWatchAction> { it.createdAt }.thenBy { it.rowId })
 
-    override suspend fun pendingCount(profileId: String?, maxSyncAttempts: Int): Int =
+    fun pendingCount(profileId: String?, maxSyncAttempts: Int): Int =
         rows.count { (profileId == null || it.profileId == profileId) && it.syncAttempts < maxSyncAttempts }
 
     override suspend fun deleteIfUnchanged(rowId: Long, revision: Long): Boolean = rows.removeAll { it.rowId == rowId && it.updatedAt == revision }

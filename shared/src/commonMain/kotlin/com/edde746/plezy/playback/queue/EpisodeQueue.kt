@@ -35,14 +35,13 @@ data class AdjacentEpisodes(
     val next: MediaItem? = null,
     val previous: MediaItem? = null,
     val nextStatus: QueueNavigationStatus,
-    val previousStatus: QueueNavigationStatus,
 ) {
     companion object {
         /** No queue applies: a standalone movie, live TV. */
-        val UNAVAILABLE = AdjacentEpisodes(nextStatus = QueueNavigationStatus.UNAVAILABLE, previousStatus = QueueNavigationStatus.UNAVAILABLE)
+        val UNAVAILABLE = AdjacentEpisodes(nextStatus = QueueNavigationStatus.UNAVAILABLE)
 
         /** The queue could not be built or read. */
-        val FAILED = AdjacentEpisodes(nextStatus = QueueNavigationStatus.FAILED, previousStatus = QueueNavigationStatus.FAILED)
+        val FAILED = AdjacentEpisodes(nextStatus = QueueNavigationStatus.FAILED)
     }
 }
 
@@ -154,7 +153,7 @@ class EpisodeQueue(
             } else {
                 val next = playbackState.getNextEpisode(item.id, playedPartId)
                 val previous = playbackState.getPreviousEpisode(item.id, playedPartId)
-                AdjacentEpisodes(next.item, previous.item, next.status.orFailed(), previous.status.orFailed())
+                AdjacentEpisodes(next.item, previous.item, next.status.orFailed())
             }
         }
     } catch (e: CancellationException) {
@@ -289,7 +288,7 @@ class EpisodeQueue(
             if (index == -1) return AdjacentEpisodes.FAILED
             val next = nextEpisodeSkippingSameFile(sorted, index)
             val previous = previousEpisodeSkippingSameFile(sorted, index)
-            return AdjacentEpisodes(next, previous, next.status(), previous.status())
+            return AdjacentEpisodes(next, previous, next.status())
         }
 
         private fun MediaItem?.status() = if (this == null) QueueNavigationStatus.BOUNDARY else QueueNavigationStatus.FOUND

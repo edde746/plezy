@@ -9,11 +9,8 @@ import com.edde746.plezy.model.MediaItem
  */
 internal data class WatchedMark(val item: MediaItem, val backend: MediaBackend, val watched: Boolean)
 
-/**
- * Where a video is: milliseconds; [durationMillis] is 0 while unknown, and [creditsStartMillis] is where its credits
- * to the end start when its chapters say (a player app reports none).
- */
-data class TrackedPosition(val positionMillis: Long, val durationMillis: Long, val creditsStartMillis: Long? = null)
+/** Where a video is: milliseconds; [durationMillis] is 0 while unknown. */
+data class TrackedPosition(val positionMillis: Long, val durationMillis: Long)
 
 /**
  * A video's life in one producer of playbacks (the player, a player app's hand-off), as the tracker coordinator

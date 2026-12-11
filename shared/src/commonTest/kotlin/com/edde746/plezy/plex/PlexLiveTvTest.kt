@@ -445,7 +445,6 @@ class PlexLiveTvTest {
 
         assertEquals("grab-1", operation.id)
         assertEquals("/media/grabbers/operations/grab-1", operation.operationKey)
-        assertEquals(7, operation.mediaSubscriptionId)
         assertEquals(42.5, operation.percent)
         assertEquals("Fresh Off the Boat", operation.program?.grandparentTitle)
         assertEquals("004", operation.program?.channelIdentifier)

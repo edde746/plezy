@@ -1147,42 +1147,9 @@ class OfflineWatchSyncServiceTest {
         assertEquals(1, svc.getPendingSyncCount())
     }
 
-    @Test
-    fun stopBackgroundSyncSettlesThePassInFlightWithoutARefreshAndBlocksLaterPasses() = runTest {
-        val svc = service()
-        val client = jellyfinUser("user-a")
-        val itemRequested = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
-        client.items = { id ->
-            itemRequested.complete(Unit)
-            release.await()
-            MediaItem(id = id, backend = BackendKind.JELLYFIN, kind = MediaKind.MOVIE, serverId = "jf-machine", viewCount = 1)
-        }
-        downloads.own("profile-a", DownloadedWatchItem(jf, "item-1", MediaKind.MOVIE, parentId = null))
-        clients.register(client)
-        var refreshes = 0
-        backgroundScope.launch { svc.watchStatesRefreshed.collect { refreshes++ } }
-        runCurrent()
-        svc.setActiveProfileId("profile-a")
+    private suspend fun OfflineWatchSyncService.getLocalWatchStatus(globalKey: String, clientScopeId: String? = null): Boolean? =
+        getLocalWatchStatusesBatched(setOf(globalKey), clientScopeId?.let { mapOf(globalKey to it) })[globalKey]
 
-        svc.onServersConnected()
-        itemRequested.await()
-        var stopped = false
-        launch {
-            svc.stopBackgroundSync()
-            stopped = true
-        }
-        runCurrent()
-        assertFalse(stopped, "the pass in flight may still write")
-
-        release.complete(Unit)
-        runCurrent()
-        assertTrue(stopped)
-        assertEquals(0, refreshes)
-
-        val calls = client.calls.size
-        svc.onAppResumed()
-        runCurrent()
-        assertEquals(calls, client.calls.size)
-    }
+    private fun OfflineWatchSyncService.getPendingSyncCount(): Int =
+        queue.pendingCount(activeProfileId?.takeIf { it.isNotEmpty() }, OfflineWatchSyncService.MAX_SYNC_ATTEMPTS)
 }

@@ -38,9 +38,6 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
-/** One server settling during a profile bind: the startup splash ticks it off. */
-data class ConnectProgress(val serverId: ServerId, val online: Boolean)
-
 /**
  * Every media server the app is connected to, Plex and MediaBrowser (Jellyfin, Emby) alike: one client per server id,
  * each server's online status and refusal (401 [HealthStatus.AUTH_ERROR], 403 [HealthStatus.ACCESS_DENIED]), the
@@ -119,7 +116,6 @@ class MultiServerManager(
     private var offlineRetries: Job? = null
 
     private val statusEvents = ClosableEvents<Map<ServerId, Boolean>>()
-    private val progressEvents = ClosableEvents<ConnectProgress>()
     private val visibilityEvents = ClosableEvents<Unit>()
 
     /**
@@ -127,9 +123,6 @@ class MultiServerManager(
      * removal, and an empty map on disconnect. Completes on [dispose] and [shutdown].
      */
     val statusUpdates: Flow<Map<ServerId, Boolean>> = statusEvents.flow
-
-    /** Each server as it settles during [refreshTokensForProfile]; [statusUpdates] still emits once per bind. */
-    val connectProgress: Flow<ConnectProgress> = progressEvents.flow
 
     /** Emits when [visibleServerIds] changes. */
     val visibilityChanges: Flow<Unit> = visibilityEvents.flow
@@ -299,7 +292,7 @@ class MultiServerManager(
      * Binds [account]'s servers to [profileId], every server in parallel, their plex.tv calls running as [user] (the
      * profile's Home user; the account itself by default). A Plex client that is online or refused moves to the new
      * token and scope in place; any other server gets a new client on the first of its endpoints to answer, however
-     * slowly, and fails once its race found none. Each server reports on [connectProgress]; one status snapshot
+     * slowly, and fails once its race found none. One status snapshot
      * follows. A bind superseded by a newer one for the same account, or by a disconnect, commits nothing and returns
      * empty.
      *
@@ -351,7 +344,6 @@ class MultiServerManager(
                 refused.remove(serverId)
                 serverStatus[serverId] = true
                 bound += serverId
-                progressEvents.emit(ConnectProgress(serverId, online = true))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -359,7 +351,6 @@ class MultiServerManager(
                 Log.e(TAG, e) { "Failed to refresh ${server.name} for the profile" }
                 serverStatus[serverId] = false
                 markRefusal(serverId, e)
-                progressEvents.emit(ConnectProgress(serverId, online = false))
             }
             return
         }
@@ -382,7 +373,6 @@ class MultiServerManager(
             refused.remove(serverId)
             bound += serverId
             syncRelayEscape(serverId)
-            progressEvents.emit(ConnectProgress(serverId, online = true))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -390,7 +380,6 @@ class MultiServerManager(
             Log.e(TAG, e) { "Failed to connect ${server.name}" }
             serverStatus[serverId] = false
             markRefusal(serverId, e)
-            progressEvents.emit(ConnectProgress(serverId, online = false))
         }
     }
 
@@ -1224,7 +1213,6 @@ class MultiServerManager(
 
     private fun closeFlows() {
         statusEvents.close()
-        progressEvents.close()
         visibilityEvents.close()
     }
 

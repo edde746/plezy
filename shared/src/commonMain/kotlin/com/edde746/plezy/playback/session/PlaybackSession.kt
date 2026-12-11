@@ -155,9 +155,6 @@ import kotlin.time.Duration.Companion.seconds
  * - A server stream that starts waiting for data while it plays asks its server once whether it answers, and tells a
  *   lost connection when it doesn't ([followStall]); its server back online reloads it at the position ([followServers]).
  *
- * [leave] leaves the player (pops its route, which closes the session): how a stop from outside the player leaves it
- * ([VideoSessions.stopVideoAndExit]).
- *
  * Call everything on the main thread; the engine may call its listener from any thread.
  */
 class PlaybackSession(
@@ -165,7 +162,6 @@ class PlaybackSession(
     private val hardwareDecoder: HardwareDecoder,
     private val env: PlaybackEnvironment,
     parentScope: CoroutineScope,
-    private val leave: () -> Unit,
 ) : PlayerSession {
     private val output = engine
     private val scope = parentScope.childScope()
@@ -380,22 +376,11 @@ class PlaybackSession(
         return resolveSource(env, ids, target, client, offline, downloadOutranksQuality, audioPreference?.toPreference(), subtitlePreference?.toPreference())
     }
 
-    /**
-     * Registers as the app's video, once: stopping it from outside closes the session, and a stop that leaves the
-     * player pops it and waits for the last reports.
-     */
+    /** Registers as the app's video, once: stopping it from outside closes the session. */
     private fun register() {
         if (registered) return
         registered = true
-        env.videoSessions.register(
-            this,
-            shutdown = { close() },
-            stopAndExit = {
-                leave()
-                retirement?.await()
-                closed
-            },
-        )
+        env.videoSessions.register(this, shutdown = { close() })
     }
 
     // Opening
@@ -1951,12 +1936,12 @@ class PlaybackSession(
 
     /** Where trackers are told [state] is: [state] is the engine's, in the open part's time. */
     private fun trackedAt(state: EngineState, file: EngineFile): TrackedPosition =
-        TrackedPosition(millis(itemSeconds(state.positionSeconds, file)), millis(itemDuration(state, file)), segmentsCreditsStart())
+        TrackedPosition(millis(itemSeconds(state.positionSeconds, file)), millis(itemDuration(state, file)))
 
     /** Where trackers are told the video is now: the published state, already in the item's time. */
     private fun trackedNow(file: EngineFile): TrackedPosition {
         val state = mutableEngineState.value
-        return TrackedPosition(millis(state.positionSeconds), millis(itemDuration(state, file)), segmentsCreditsStart())
+        return TrackedPosition(millis(state.positionSeconds), millis(itemDuration(state, file)))
     }
 
     /** Tells trackers [item] started at [at]; nothing while they follow a video already, or without trackers. */

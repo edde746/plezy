@@ -99,9 +99,6 @@ internal class AnimeMappings(
     override suspend fun lookup(movie: Boolean, anidb: Int?, tvdb: Int?, tmdb: Int?, imdb: String?): List<FribbRow> =
         indexes().fribb.lookup(movie, anidb, tvdb, tmdb, imdb)
 
-    /** The row of MyAnimeList entry [malId]: Explore matches a catalog entry back to library external ids. */
-    internal suspend fun lookupByMal(malId: Int): FribbRow? = indexes().fribb.byMal(malId)
-
     override suspend fun lookupEpisode(tvdbId: Int?, tmdbId: Int?, season: Int?, episode: Int?): AnimeEpisodeMatch? =
         indexes().animeLists.lookupEpisode(tvdbId, tmdbId, season, episode)
 

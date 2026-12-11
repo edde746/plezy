@@ -26,9 +26,6 @@ class JellyfinTrickplay private constructor(
         return tile
     }
 
-    /** The tile showing [timeMs], without prefetching; null when disposed or the manifest is degenerate. */
-    fun tileAt(timeMs: Long): ScrubFrame.SheetTile? = locate(timeMs)?.second
-
     private fun locate(timeMs: Long): Pair<Int, ScrubFrame.SheetTile>? {
         if (disposed || info.thumbnailCount <= 0 || info.interval <= 0) return null
         val tilesPerSheet = info.tileWidth * info.tileHeight

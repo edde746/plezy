@@ -44,7 +44,6 @@ class EpisodeQueueTest {
         val result = queue().loadAdjacent(jfMovie("42"))
 
         assertEquals(QueueNavigationStatus.UNAVAILABLE, result.nextStatus)
-        assertEquals(QueueNavigationStatus.UNAVAILABLE, result.previousStatus)
         assertNull(result.next)
         assertNull(result.previous)
         assertFalse(playback.isQueueActive)
@@ -67,7 +66,6 @@ class EpisodeQueueTest {
         assertEquals(1, playback.currentPlayQueueItemId)
         assertEquals(listOf(previous, current, next), playback.loadedItems)
         assertEquals(QueueNavigationStatus.FOUND, result.nextStatus)
-        assertEquals(QueueNavigationStatus.FOUND, result.previousStatus)
         assertSame(next, result.next)
         assertSame(previous, result.previous)
     }
@@ -117,7 +115,6 @@ class EpisodeQueueTest {
         assertEquals(1002, playback.currentPlayQueueItemId)
         assertEquals(listOf(previous, current, next), playback.loadedItems)
         assertEquals(QueueNavigationStatus.FOUND, result.nextStatus)
-        assertEquals(QueueNavigationStatus.FOUND, result.previousStatus)
         assertSame(next, result.next)
         assertSame(previous, result.previous)
     }
@@ -138,7 +135,6 @@ class EpisodeQueueTest {
         assertEquals(1, playback.currentPlayQueueItemId)
         assertEquals(listOf(queuedPrevious, queuedCurrent), playback.loadedItems)
         assertEquals(QueueNavigationStatus.FAILED, result.nextStatus)
-        assertEquals(QueueNavigationStatus.FAILED, result.previousStatus)
         assertNull(result.next)
         assertNull(result.previous)
     }
@@ -521,7 +517,6 @@ class EpisodeQueueTest {
 
         val opened = queue.play(plexShowEpisode("s1e10"))
         assertNull(opened.previous)
-        assertEquals(QueueNavigationStatus.BOUNDARY, opened.previousStatus)
         assertEquals("s0e1", opened.next?.id)
 
         val special = queue.play(opened.next!!, opened = false)
@@ -597,7 +592,6 @@ class EpisodeQueueTest {
             val queue = queue(server)
             val opened = queue.play(episodes.getValue("s1e1"), showPlay = showPlay)
             assertNull(opened.previous, "showPlay=$showPlay")
-            assertEquals(QueueNavigationStatus.BOUNDARY, opened.previousStatus)
             assertEquals(listOf("s1e1", "s1e2", "s1e3", "s2e1", "s2e2"), playback.loadedItems.map { it.id })
         }
 
@@ -632,7 +626,6 @@ class EpisodeQueueTest {
         val episodes = maestroEpisodes(server)
         val opened = queue.play(episodes.getValue("s1e1"), showPlay = true)
         assertNull(opened.previous)
-        assertEquals(QueueNavigationStatus.BOUNDARY, opened.previousStatus)
 
         val next = queue.play(opened.next!!, opened = false)
         assertEquals("s1e2", opened.next?.id)

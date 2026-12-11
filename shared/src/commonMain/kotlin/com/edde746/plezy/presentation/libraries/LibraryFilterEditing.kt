@@ -35,13 +35,6 @@ fun withBooleanFilter(filters: List<LibraryFilter>, field: String, state: Boolea
         },
     )
 
-/** The state Select moves a boolean row to: Any → Yes → No → Any (Any ↔ Yes without exclusion). */
-fun nextBooleanFilterState(state: BooleanFilterState, supportsExclusion: Boolean): BooleanFilterState = when (state) {
-    BooleanFilterState.ANY -> BooleanFilterState.YES
-    BooleanFilterState.YES -> if (supportsExclusion) BooleanFilterState.NO else BooleanFilterState.ANY
-    BooleanFilterState.NO -> BooleanFilterState.ANY
-}
-
 /** The values selected for a value-list [field] (one clause, its values ORed). */
 fun selectedFilterValues(filters: List<LibraryFilter>, field: String): List<String> = filters.clausesFor(field).firstOrNull()?.values.orEmpty()
 

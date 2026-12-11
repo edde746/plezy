@@ -123,11 +123,6 @@ class DownloadStorageService(
     /** The absolute directory relative download paths are anchored to, read fresh (it moves with the app). */
     fun baseAppDirectoryPath(): String = platform.baseDirectoryPath()
 
-    fun isUsingCustomPath(): Boolean = customDownloadPath != null
-
-    /** The custom folder (path or tree URI) when set, else the downloads directory. */
-    fun getCurrentDownloadPathDisplay(): String = customDownloadPath ?: getDownloadsDirectory()
-
     /** Whether files can be written in [directory]: creates it, then writes and deletes `.write_test_<ms>`. */
     fun isDirectoryWritable(directory: String): Boolean = try {
         fileSystem.createDirectories(Path(directory))
@@ -192,8 +187,6 @@ class DownloadStorageService(
     /** [getArtworkPathSync] after resolving the artwork directory. */
     fun getArtworkPathFromThumb(serverId: ServerId, thumbPath: String): String =
         LocalPath.join(getArtworkDirectory(), "${md5Hex("$serverId:$thumbPath")}.jpg")
-
-    fun artworkExists(serverId: ServerId, thumbPath: String): Boolean = fileSystem.exists(Path(getArtworkPathFromThumb(serverId, thumbPath)))
 
     /**
      * The scrub previews saved with [ratingKey]'s download on [serverId], whatever the download location:

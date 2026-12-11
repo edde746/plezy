@@ -234,8 +234,8 @@ data class QueueEntry(
  *   support can't be seeked in either, but its duration stays put, and a still image has no duration and its position
  *   stays put), latched for the file. Nothing seeks outside [liveWindow], nothing about the position is saved, and no
  *   credits, skip or up next show.
- * @param liveWindow the live file's rewind window, read from its HLS playlist: set while the playlist reaches at least
- *   [LiveWindow.MIN_SECONDS] back and hasn't ended (`#EXT-X-ENDLIST`), from the file's first frame; null otherwise.
+ * @param liveWindow the live file's rewind window, read from its HLS playlist: set while the playlist reaches far enough
+ *   back and hasn't ended (`#EXT-X-ENDLIST`), from the file's first frame; null otherwise.
  * @param versions the video's versions; [versionIndex] the one playing. Fewer than two: nothing to choose.
  * @param quality the quality column; null where there is nothing to choose (no transcoding, live, a download).
  * @param transcoding the server transcodes the video playing.
@@ -351,9 +351,6 @@ data class LiveWindow(
     fun atEdge(behindSeconds: Double): Boolean = behindSeconds <= EDGE_SEGMENTS * segmentSeconds
 
     companion object {
-        /** The shortest window that rewinds: a playlist that reaches less far back plays as live without one. */
-        const val MIN_SECONDS = 30.0
-
         const val EDGE_SEGMENTS = 4
     }
 }

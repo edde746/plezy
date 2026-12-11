@@ -258,10 +258,6 @@ class BackgroundWorkDiagnosticsService(
         scope.launch { refresh() }
     }
 
-    fun unbindActivitySource(source: () -> DownloadActivitySnapshot) {
-        if (activitySource === source) activitySource = null
-    }
-
     private fun startObserving() {
         if (observing != null || !isSupported || closed) return
         observing = scope.launch {

@@ -34,18 +34,6 @@ fun devTrackerRedirect(baseUrl: String): ClientPlugin<Unit> {
     }
 }
 
-/**
- * The tracker service's [url] at the fake tracker server at [baseUrl], as [devTrackerRedirect] sends it there.
- *
- * @throws IllegalArgumentException when [url]'s host is no tracker service's.
- */
-@Throws(IllegalArgumentException::class)
-fun devTrackerUrl(baseUrl: String, url: String): String {
-    val builder = URLBuilder(url)
-    require(builder.toDevTracker(Url(baseUrl))) { "$url is no tracker service's" }
-    return builder.buildString()
-}
-
 /** Points this URL at the fake tracker [server], under its service's prefix there; false when its host is no service's. */
 private fun URLBuilder.toDevTracker(server: Url): Boolean {
     val prefix = DEV_TRACKER_HOSTS[host] ?: return false

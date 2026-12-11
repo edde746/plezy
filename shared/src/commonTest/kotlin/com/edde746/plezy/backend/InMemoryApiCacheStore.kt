@@ -32,10 +32,6 @@ class InMemoryApiCacheStore(private val now: () -> Long = { Clock.System.now().t
         rows[key] = ApiCacheRow(key, data.toString(), now(), pinned = rows[key]?.pinned ?: false)
     }
 
-    override suspend fun deleteForServer(cacheServerId: String) {
-        rows.keys.removeAll { it.startsWith("$cacheServerId:") }
-    }
-
     override suspend fun delete(cacheServerId: String, endpoint: String) {
         rows.remove(key(cacheServerId, endpoint))
     }

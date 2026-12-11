@@ -187,7 +187,7 @@ class SettingsStores internal constructor(
 
     /** The store of the row page [id] ([SettingsPageId.rows]); [arg] its subject (an account's key). */
     fun page(id: SettingsPageId, arg: String? = null): SettingsPageStore = when (id) {
-        SettingsPageId.HUB -> HubPage(graph, platform, session, factsFlow, updates, scope, session.servicesSummary)
+        SettingsPageId.HUB -> HubPage(graph, session, factsFlow, updates, scope, session.servicesSummary)
         SettingsPageId.GENERAL -> GeneralPage(graph.data.deviceSettings, session, factsFlow, scope)
         SettingsPageId.APPEARANCE -> AppearancePage(graph.data.deviceSettings, session, factsFlow, scope)
         SettingsPageId.VIDEO_PLAYBACK -> VideoPlaybackPage(graph.data.deviceSettings, factsFlow, scope)

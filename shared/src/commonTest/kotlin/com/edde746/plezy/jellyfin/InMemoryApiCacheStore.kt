@@ -24,8 +24,6 @@ class InMemoryApiCacheStore(var now: () -> Long = { 0L }) : ApiCacheStore {
         rows[k] = ApiCacheRow(k, data.toString(), now(), rows[k]?.pinned ?: false)
     }
 
-    override suspend fun deleteForServer(cacheServerId: String) { rows.keys.removeAll { it.startsWith("$cacheServerId:") } }
-
     override suspend fun delete(cacheServerId: String, endpoint: String) { rows.remove(key(cacheServerId, endpoint)) }
 
     override suspend fun pin(cacheServerId: String, endpoint: String) {

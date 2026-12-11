@@ -97,9 +97,6 @@ interface OfflineWatchQueue {
     /** [profileId]'s actions in queue order (oldest created first). */
     suspend fun pendingActions(profileId: String): List<OfflineWatchAction>
 
-    /** Actions below [maxSyncAttempts] attempts; only [profileId]'s when given. */
-    suspend fun pendingCount(profileId: String?, maxSyncAttempts: Int): Int
-
     /** Deletes the row if it still has [revision]; whether it did. */
     suspend fun deleteIfUnchanged(rowId: Long, revision: Long): Boolean
 

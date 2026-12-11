@@ -86,7 +86,7 @@ class AnimeMappingsTest {
         assertEquals(emptyList(), requests, "nothing is downloaded before a lookup")
 
         val first = async { mappings.bebop() }
-        val second = async { mappings.lookupByMal(1)?.anidb }
+        val second = async { mappings.indexes().fribb.byMal(1)?.anidb }
         assertEquals(1 to 23, first.await() to second.await())
         assertEquals(listOf<String?>(null), requests)
         assertTrue(SystemFileSystem.exists(file))

@@ -65,7 +65,6 @@ data class HomeScreenItem(
     val durationMillis: Long,
     val positionMillis: Long,
     val lastEngagedMillis: Long,
-    val seriesTitle: String?,
     val seasonNumber: Int?,
     val episodeNumber: Int?,
 ) {

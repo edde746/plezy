@@ -40,9 +40,6 @@ SELECT * FROM api_cache WHERE instr(cache_key, :prefix) = 1 ORDER BY cache_key;
 delete:
 DELETE FROM api_cache WHERE cache_key = ?;
 
-deleteByPrefix:
-DELETE FROM api_cache WHERE instr(cache_key, :prefix) = 1;
-
 deleteUnpinned:
 DELETE FROM api_cache WHERE pinned = 0;
 

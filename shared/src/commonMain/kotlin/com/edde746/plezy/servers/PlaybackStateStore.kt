@@ -47,9 +47,6 @@ data class PlaybackQueueState(
     val contextKey: String? = null,
     val isQueueMode: Boolean = false,
 ) {
-    /** Whether playlist/collection mode is on. */
-    val isPlaylistActive: Boolean get() = isQueueMode
-
     val isQueueActive: Boolean get() = playQueueId != null && isQueueMode
 }
 
@@ -67,7 +64,6 @@ class PlaybackStateStore {
 
     val isQueueActive: Boolean get() = current.isQueueActive
     val isShuffleActive: Boolean get() = current.isShuffled
-    val isPlaylistActive: Boolean get() = current.isQueueMode
     val shuffleContextKey: String? get() = current.contextKey
     val playQueueId: Int? get() = current.playQueueId
     val currentPlayQueueItemId: Int? get() = current.currentPlayQueueItemId

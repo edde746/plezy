@@ -132,15 +132,6 @@ class OfflineWatchRepository internal constructor(private val db: Db) : OfflineW
     override suspend fun pendingActions(profileId: String): List<OfflineWatchAction> =
         db.read { offlineWatchQueries.selectPendingForProfile(profileId).executeAsList() }.map { it.toModel() }
 
-    /** How many actions are queued and tried fewer than [maxSyncAttempts] times, or only [profileId]'s. */
-    override suspend fun pendingCount(profileId: String?, maxSyncAttempts: Int): Int = db.read {
-        if (profileId == null) {
-            offlineWatchQueries.countPending(maxSyncAttempts.toLong())
-        } else {
-            offlineWatchQueries.countPendingForProfile(profileId, maxSyncAttempts.toLong())
-        }.executeAsOne().toInt()
-    }
-
     /** Deletes the action if it still has [revision]; returns whether it did. */
     override suspend fun deleteIfUnchanged(rowId: Long, revision: Long): Boolean = db.write {
         if (q.offlineWatchQueries.selectById(rowId).executeAsOneOrNull()?.updated_at != revision) return@write false

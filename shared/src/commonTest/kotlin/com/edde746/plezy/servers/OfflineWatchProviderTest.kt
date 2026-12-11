@@ -95,7 +95,7 @@ class OfflineWatchProviderTest {
         provider.markAsWatched(ServerId("srv"), "50")
         runCurrent()
 
-        assertEquals(true, sync.getLocalWatchStatus("srv:50"))
+        assertEquals(true, sync.getLocalWatchStatusesBatched(setOf("srv:50"))["srv:50"])
         val row = queue.rows.single()
         val event = events.single()
         assertEquals(WatchStateChangeType.WATCHED, event.changeType)
@@ -111,7 +111,7 @@ class OfflineWatchProviderTest {
         provider.markAsUnwatched(ServerId("srv"), "60")
         runCurrent()
 
-        assertEquals(false, sync.getLocalWatchStatus("srv:60"))
+        assertEquals(false, sync.getLocalWatchStatusesBatched(setOf("srv:60"))["srv:60"])
         val event = events.single()
         assertEquals(WatchStateChangeType.UNWATCHED, event.changeType)
         assertTrue(event.parentChain.isEmpty(), "no downloaded metadata: a minimal event")

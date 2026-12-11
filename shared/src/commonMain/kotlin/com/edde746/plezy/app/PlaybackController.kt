@@ -499,7 +499,7 @@ internal class PlaybackController(
                 scope,
                 playbackAllowed = ::playbackAllowed,
             )
-            is PlayRequest.Item -> PlaybackSession(playback.engine, playback.hardwareDecoder, environment, scope, close)
+            is PlayRequest.Item -> PlaybackSession(playback.engine, playback.hardwareDecoder, environment, scope)
             is PlayRequest.Live -> LivePlayerSession(
                 engine = playback.engine,
                 launch = request.launch,

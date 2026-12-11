@@ -19,10 +19,10 @@ import kotlinx.coroutines.coroutineScope
 enum class ExternalPlayerPlatform { ANDROID, IOS, TVOS, MACOS, WINDOWS, LINUX }
 
 /**
- * A player Plezy knows ([KnownPlayers]): its stored [id] (`selected_external_player`'s), its [name], the platforms it
- * is offered on and its icon's asset name ([icon]: `vlc.svg`, `infuse.png`; null for the system default).
+ * A player Plezy knows ([KnownPlayers]): its stored [id] (`selected_external_player`'s), its [name] and the platforms
+ * it is offered on.
  */
-data class KnownPlayer(val id: String, val name: String, val platforms: Set<ExternalPlayerPlatform>, val icon: String? = null) {
+data class KnownPlayer(val id: String, val name: String, val platforms: Set<ExternalPlayerPlatform>) {
     fun availableOn(platform: ExternalPlayerPlatform): Boolean = platform in platforms
 
     /** This player as `selected_external_player` stores it. */
@@ -124,15 +124,15 @@ object KnownPlayers {
     /** Every known player, in the order the settings list them. */
     val all: List<KnownPlayer> = listOf(
         systemDefault,
-        KnownPlayer("vlc", "VLC", setOf(ANDROID, IOS, TVOS, MACOS, LINUX, WINDOWS), "vlc.svg"),
-        KnownPlayer("mpv", "mpv", setOf(ANDROID, MACOS, LINUX, WINDOWS), "mpv.svg"),
-        KnownPlayer("iina", "IINA", setOf(MACOS), "iina.png"),
-        KnownPlayer("mx_player", "MX Player", setOf(ANDROID), "mx_player.svg"),
-        KnownPlayer("just_player", "Just Player", setOf(ANDROID), "just_player.png"),
-        KnownPlayer("infuse", "Infuse", setOf(IOS, TVOS), "infuse.png"),
-        KnownPlayer("outplayer", "Outplayer", setOf(IOS), "outplayer.png"),
-        KnownPlayer("potplayer", "PotPlayer", setOf(WINDOWS), "potplayer.png"),
-        KnownPlayer("celluloid", "Celluloid", setOf(LINUX), "celluloid.svg"),
+        KnownPlayer("vlc", "VLC", setOf(ANDROID, IOS, TVOS, MACOS, LINUX, WINDOWS)),
+        KnownPlayer("mpv", "mpv", setOf(ANDROID, MACOS, LINUX, WINDOWS)),
+        KnownPlayer("iina", "IINA", setOf(MACOS)),
+        KnownPlayer("mx_player", "MX Player", setOf(ANDROID)),
+        KnownPlayer("just_player", "Just Player", setOf(ANDROID)),
+        KnownPlayer("infuse", "Infuse", setOf(IOS, TVOS)),
+        KnownPlayer("outplayer", "Outplayer", setOf(IOS)),
+        KnownPlayer("potplayer", "PotPlayer", setOf(WINDOWS)),
+        KnownPlayer("celluloid", "Celluloid", setOf(LINUX)),
     )
 
     fun findById(id: String): KnownPlayer? = all.firstOrNull { it.id == id }

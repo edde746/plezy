@@ -89,7 +89,6 @@ class AddMediaBrowserStore(
         ),
     )
     private var endpoint: JellyfinEndpointRaceResult? = null
-    private var work: Job? = null
     private var quickConnect: Job? = null
 
     val state: StateFlow<AddMediaBrowserUiState> = mutableState.asStateFlow()
@@ -251,7 +250,7 @@ class AddMediaBrowserStore(
     /** Runs [block] with the form busy; a failure shows as [errorText] of it. */
     private fun run(errorText: (Exception) -> String, block: suspend () -> Unit) {
         mutableState.value = mutableState.value.copy(busy = true, error = null)
-        work = scope.launch {
+        scope.launch {
             try {
                 block()
             } catch (e: CancellationException) {

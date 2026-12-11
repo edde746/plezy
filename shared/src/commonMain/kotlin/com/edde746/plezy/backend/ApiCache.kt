@@ -18,9 +18,6 @@ interface ApiCacheStore {
     /** Upserts the row, stamping it written now. */
     suspend fun put(cacheServerId: String, endpoint: String, data: JsonObject)
 
-    /** Removes every row of [cacheServerId] (`"{cacheServerId}:%"`). */
-    suspend fun deleteForServer(cacheServerId: String)
-
     suspend fun delete(cacheServerId: String, endpoint: String)
 
     suspend fun pin(cacheServerId: String, endpoint: String)

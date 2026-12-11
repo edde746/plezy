@@ -29,7 +29,6 @@ data class DownloadProgress(
     /** [progress] as a fraction, 0–1. */
     val progressPercent: Double get() = progress / 100.0
     val hasArtworkPaths: Boolean get() = thumbPath != null
-    val hasError: Boolean get() = errorMessage != null
 
     /** [speed] as "512 B/s", "1.5 KB/s", "2.3 MB/s", in the current language's units and notation. */
     val speedFormatted: String

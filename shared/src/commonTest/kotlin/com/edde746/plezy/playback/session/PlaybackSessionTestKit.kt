@@ -312,13 +312,7 @@ internal class SessionRig(scope: TestScope, val backend: SessionBackend = Sessio
         },
         meteredNetwork = { metered },
     )
-    /** How often the session left the player; [onLeave] is what leaving does (the app's route pop closes the session). */
-    var left = 0
-    var onLeave: () -> Unit = {}
-    val session = PlaybackSession(engine, HardwareDecoder.APPLE, env, scope.backgroundScope) {
-        left++
-        onLeave()
-    }
+    val session = PlaybackSession(engine, HardwareDecoder.APPLE, env, scope.backgroundScope)
 
     /** Plays [item] and lets the session resolve and load it. */
     fun TestScope.play(item: MediaItem, request: (PlayRequest.Item) -> PlayRequest.Item = { it }) {

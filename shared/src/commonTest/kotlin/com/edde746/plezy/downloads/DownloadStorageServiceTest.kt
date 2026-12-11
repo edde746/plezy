@@ -79,7 +79,6 @@ class DownloadStorageServiceTest {
         val directory = storage.getDownloadsDirectory()
         assertTrue(isDirectory(directory))
         assertEquals(join(support, "downloads"), directory)
-        assertFalse(storage.isUsingCustomPath())
     }
 
     @Test
@@ -90,8 +89,6 @@ class DownloadStorageServiceTest {
         val storage = initialized()
 
         assertEquals(custom, storage.getDownloadsDirectory())
-        assertTrue(storage.isUsingCustomPath())
-        assertEquals(custom, storage.getCurrentDownloadPathDisplay())
     }
 
     @Test
@@ -117,14 +114,13 @@ class DownloadStorageServiceTest {
     @Test
     fun refreshCustomPathPicksUpSettingsChanges() = runTest {
         val storage = initialized()
-        assertFalse(storage.isUsingCustomPath())
+        assertEquals(join(support, "downloads"), storage.getDownloadsDirectory())
 
         val custom = root.path("after-refresh")
         SystemFileSystem.createDirectories(Path(custom))
         settings.setCustomDownloadPath(custom)
         storage.refreshCustomPath()
 
-        assertTrue(storage.isUsingCustomPath())
         assertEquals(custom, storage.getDownloadsDirectory())
     }
 
@@ -198,15 +194,6 @@ class DownloadStorageServiceTest {
             storage.getArtworkPathFromThumb(ServerId("srv"), "/library/metadata/9/thumb"),
             storage.getArtworkPathSync(ServerId("srv"), "/library/metadata/9/thumb"),
         )
-    }
-
-    @Test
-    fun artworkExistsReflectsOnDiskState() = runTest {
-        val storage = initialized()
-        assertFalse(storage.artworkExists(ServerId("srv"), "/thumb/1"))
-
-        writeFile(storage.getArtworkPathFromThumb(ServerId("srv"), "/thumb/1"), "fake-artwork")
-        assertTrue(storage.artworkExists(ServerId("srv"), "/thumb/1"))
     }
 
     // Backup exclusion

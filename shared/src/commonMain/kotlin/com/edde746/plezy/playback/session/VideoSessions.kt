@@ -20,17 +20,14 @@ import kotlinx.coroutines.joinAll
 class VideoSessions {
     private var owner: Any? = null
     private var shutdown: (suspend () -> Unit)? = null
-    private var exit: (suspend () -> Boolean)? = null
     private val retirements = LinkedHashSet<Deferred<Unit>>()
 
     /**
-     * [owner] plays video from now on: [shutdown] stops it and waits for its last reports, [stopAndExit] also leaves the
-     * player (false: it couldn't). Replaces any registration.
+     * [owner] plays video from now on: [shutdown] stops it and waits for its last reports. Replaces any registration.
      */
-    fun register(owner: Any, shutdown: suspend () -> Unit, stopAndExit: (suspend () -> Boolean)? = null) {
+    fun register(owner: Any, shutdown: suspend () -> Unit) {
         this.owner = owner
         this.shutdown = shutdown
-        exit = stopAndExit
     }
 
     /**
@@ -41,7 +38,6 @@ class VideoSessions {
         if (this.owner === owner) {
             this.owner = null
             shutdown = null
-            exit = null
         }
         if (retirement == null || !retirements.add(retirement)) return
         retirement.invokeOnCompletion { failure ->
@@ -60,17 +56,6 @@ class VideoSessions {
     /** Waits for the sessions that ended: every pending retirement, however it ends. */
     suspend fun awaitRetirements() {
         retirements.toList().joinAll()
-    }
-
-    /**
-     * Stops the video and leaves the player, waiting for every pending retirement: true when the player left, or no
-     * session was registered; false when the session couldn't leave.
-     */
-    suspend fun stopVideoAndExit(): Boolean = coroutineScope {
-        var exited = shutdown == null
-        val leave = exit?.let { stop -> async { exited = stop() } }
-        (retirements.toList() + listOfNotNull(leave)).awaitAll()
-        exited
     }
 
     private companion object {

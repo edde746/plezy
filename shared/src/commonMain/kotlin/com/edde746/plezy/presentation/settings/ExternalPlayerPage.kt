@@ -151,7 +151,6 @@ class ExternalPlayerPage internal constructor(
             ExternalPlayerRowUi(
                 id = player.id,
                 name = if (systemDefault) T.externalPlayer.systemDefault else player.name,
-                iconAsset = player.icon,
                 selected = !selected.isCustom && player.id == selectedId,
                 systemDefault = systemDefault,
             )
@@ -160,7 +159,7 @@ class ExternalPlayerPage internal constructor(
         return ExternalPlayerUiState(
             enabled = AppSettings.useExternalPlayerOn(useExternal, facts.supportsExternalPlayers),
             players = known,
-            custom = custom.map { ExternalPlayerRowUi(it.id, it.name, null, selected = selected.isCustom && it.id == selectedId, systemDefault = false) },
+            custom = custom.map { ExternalPlayerRowUi(it.id, it.name, selected = selected.isCustom && it.id == selectedId, systemDefault = false) },
             customTypes = types.mapIndexed { i, type -> SettingChoiceOption(typeId(type), typeLabel(type), selected = i == 0) },
             customValueHint = types.associate { typeId(it) to hintOf(it) },
         )

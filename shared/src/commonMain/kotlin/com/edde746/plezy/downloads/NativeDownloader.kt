@@ -90,7 +90,6 @@ data class TaskStatusUpdate(
     val task: DownloadTask,
     val status: TaskStatus,
     val exception: TaskException? = null,
-    val responseStatusCode: Int? = null,
 )
 
 /**

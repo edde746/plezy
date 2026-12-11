@@ -45,10 +45,6 @@ class DownloadArtworkService(
         return storage.getArtworkPathSync(serverId, artworkStorageKey(pathOrUrl))?.takeIf { fileSystem.exists(Path(it)) }
     }
 
-    /** Whether [pathOrUrl]'s artwork file exists and is artwork. */
-    suspend fun existsUsable(serverId: ServerId, pathOrUrl: String): Boolean =
-        withContext(io) { isUsableArtworkFile(localPath(serverId, pathOrUrl)) }
-
     /** Saves every artwork [backend] names for [metadata]; true when every image is saved. */
     suspend fun ensureArtworkForMetadata(metadata: MediaItem, backend: MediaBackend): Boolean {
         val serverId = ServerId.tryParse(metadata.serverId) ?: return false
