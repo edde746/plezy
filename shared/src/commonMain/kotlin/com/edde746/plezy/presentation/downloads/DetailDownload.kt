@@ -11,6 +11,7 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaVersion
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.strings.T
+import kotlin.coroutines.cancellation.CancellationException
 
 /** The detail download button's symbol; each UI maps it to its icon. [DOWNLOADED]: the whole item is on the device. */
 enum class DownloadButtonIcon { SPINNER, QUEUED, PROGRESS, PAUSED, FAILED, CANCELLED, SYNC, SYNC_DISABLED, PARTIAL, DOWNLOAD, DOWNLOADED }
@@ -184,7 +185,13 @@ class DetailDownload(
         if (!warning.confirmBeforeDownload()) return null
         return controller.whileQueueing(item.globalKey) {
             val versionConfig = actions.resolveDownloadVersion(item, client, fallbackVersions) ?: return@whileQueueing null
-            controller.deleteDownload(item.globalKey)
+            try {
+                controller.deleteDownload(item.globalKey)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return@whileQueueing deletionFailed(item.globalKey, e)
+            }
             try {
                 controller.queueDownload(item, client, versionConfig)
                 DownloadFeedback(T.downloads.downloadQueued, isError = false)

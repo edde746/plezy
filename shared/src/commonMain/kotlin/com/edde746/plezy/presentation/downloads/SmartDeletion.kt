@@ -1,6 +1,5 @@
 package com.edde746.plezy.presentation.downloads
 
-import com.edde746.plezy.backend.localizedErrorReason
 import com.edde746.plezy.downloads.DeletionProgress
 import com.edde746.plezy.downloads.DownloadFeedback
 import com.edde746.plezy.downloads.DownloadsController
@@ -64,7 +63,7 @@ class SmartDeletion(private val controller: DownloadsController, private val del
 /** The error message of a deletion of [globalKey] that failed with [e]; the download stays for a retry. */
 internal fun deletionFailed(globalKey: String, e: Exception): DownloadFeedback {
     Log.e(TAG, e) { "Deleting $globalKey failed" }
-    return DownloadFeedback(T.messages.errorLoading(error = localizedErrorReason(e)), isError = true)
+    return DownloadFeedback(T.mediaMenu.mediaFailedToDelete, isError = true)
 }
 
 private const val TAG = "SmartDeletion"

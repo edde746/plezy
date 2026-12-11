@@ -195,7 +195,7 @@ class DownloadsStoreTest {
         store.dialogs.confirm()
         val message = store.state.first { it.message != null }.message
 
-        assertEquals(true, message?.isError)
+        assertEquals(DownloadFeedback(T.mediaMenu.mediaFailedToDelete, isError = true), message)
         assertNotNull(h.dms.library.getDownloadedMedia(movie.globalKey))
         assertTrue(movie.globalKey in h.controller.downloads)
     }
