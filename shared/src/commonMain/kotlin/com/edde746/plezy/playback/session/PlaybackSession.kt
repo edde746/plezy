@@ -2241,12 +2241,16 @@ class PlaybackSession(
             // Only a shuffle whose queue holds the item: a queue left from an earlier play is not this one's.
             val shuffleFromStart = found.shuffleActive && env.playbackState.isItemInActiveQueue(item) &&
                 env.settings.value(AppSettings.shuffleStartsFromBeginning)
+            // A play that names no version plays the one saved for the item or its series, as its detail screen shows.
+            val namesVersion = request.offline || request.strictMediaSelection || request.mediaIndex != 0 ||
+                request.mediaSourceId != null || request.preferredVersionSignature != null
+            val saved = if (namesVersion) null else MediaVersionPreferences(env.settings).saved(item)
             val target = Target(
                 item = item,
                 backend = backend,
-                mediaIndex = request.mediaIndex,
+                mediaIndex = saved?.let { it.resolveIndex(item.mediaVersions.orEmpty()) ?: 0 } ?: request.mediaIndex,
                 mediaSourceId = request.mediaSourceId,
-                versionSignature = request.preferredVersionSignature,
+                versionSignature = saved?.signature ?: request.preferredVersionSignature,
                 quality = startup.preset,
                 audioStreamId = request.audioStreamId,
                 startPosition = resolveOpenResumePosition(request.startPosition, shuffleFromStart, viewOffsetMs = item.viewOffsetMs),

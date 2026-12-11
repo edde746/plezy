@@ -24,6 +24,7 @@ import com.edde746.plezy.model.MediaMarker
 import com.edde746.plezy.model.MediaPart
 import com.edde746.plezy.model.MediaPartTimeline
 import com.edde746.plezy.model.MediaSourceInfo
+import com.edde746.plezy.model.MediaVersionPreference
 import com.edde746.plezy.model.PlaybackExtras
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.SpecialsOrdering
@@ -1854,6 +1855,19 @@ class PlaybackSessionTest {
             play(movie())
             assertEquals(listOf(0), opened)
             assertEquals(1, engine.loads.size)
+        }
+    }
+
+    @Test
+    fun aPlayThatNamesNoVersionPlaysTheVersionSavedForTheSeries() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            val first = episode("e1", 1).copy(mediaVersions = SessionBackend.VERSIONS)
+            MediaVersionPreferences(settings).save(first, MediaVersionPreference.forVersion(SessionBackend.VERSIONS[1], 1))
+            play(episode("e2", 2).copy(mediaVersions = SessionBackend.VERSIONS))
+            with(backend.initializations.single()) {
+                assertEquals(1, selectedMediaIndex)
+                assertEquals(SessionBackend.VERSIONS[1].signature, preferredVersionSignature)
+            }
         }
     }
 
