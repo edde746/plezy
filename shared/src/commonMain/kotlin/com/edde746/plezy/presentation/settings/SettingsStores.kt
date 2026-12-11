@@ -164,7 +164,7 @@ class SettingsStores internal constructor(
     parentScope: CoroutineScope,
     private val updates: AppUpdates? = platform.installation?.let { AppUpdates(graph, it) },
     private val externalPlayers: ExternalPlayerService? =
-        platform.externalPlayers?.let { ExternalPlayerService(it, graph.data.deviceSettings, parentScope, { null }, graph.clock) },
+        platform.externalPlayers?.let { ExternalPlayerService(it, graph.data.deviceSettings, parentScope, { null }, {}, graph.clock) },
 ) {
     private val scope = parentScope.childScope()
     private val features by lazy { platform.deviceFeatures() }

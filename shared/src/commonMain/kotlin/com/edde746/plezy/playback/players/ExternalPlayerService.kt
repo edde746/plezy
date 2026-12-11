@@ -17,9 +17,6 @@ import com.edde746.plezy.settings.ExternalPlayerChoice
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -37,6 +34,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * part of an item stacked across files), null when unknown. [completed]: the player says it played to the end.
  * [error]: it says playback failed; nothing should be reported then.
  */
+@Serializable
 data class ExternalPlaybackResult(
     val positionMs: Long?,
     val durationMs: Long?,
@@ -62,7 +60,8 @@ data class ExternalPlaybackEnded(
  * still reported when the app's process was killed while the player played: the launch's [id] (an x-callback
  * session's), the [playerId], the item ([itemId] on [serverId], its [backend] id, [kind] id and [durationMs]), the
  * [mediaSourceId], an item stacked across files' [parts] (their ids and durations) with the handed-over [currentPart],
- * and when it was launched ([launchedAtMs], epoch milliseconds).
+ * when it was launched ([launchedAtMs], epoch milliseconds), and once it came, the player's [result], kept until it is
+ * recorded.
  */
 @Serializable
 data class PendingExternalLaunch(
@@ -77,6 +76,7 @@ data class PendingExternalLaunch(
     val parts: List<PendingExternalPart> = emptyList(),
     val currentPart: Int = 0,
     val launchedAtMs: Long,
+    val result: ExternalPlaybackResult? = null,
 )
 
 /** One file of a [PendingExternalLaunch]'s item stacked across files. */
@@ -145,30 +145,28 @@ sealed interface ExternalLaunchOutcome {
 
 /**
  * Plays items in the external player of `selected_external_player` ([AppSettings.selectedExternalPlayer]) through the
- * platform's [launcher], and reports where each launch's player stopped on [ended]. One per running app.
+ * platform's [launcher], and hands where each launch's player stopped to [record]. One per running app.
  *
  * Off Android, players launched through x-callback-url ([KnownPlayers.launchesWithCallback]) get return links
  * `plezy://external-player/{success|cancel|error}/<session>`; the app hands every link it is opened with to
  * [handleCallbackUrl]. Only the latest launch can call back: a new launch replaces it, and each link is used once.
  *
- * Each launch that reports back is persisted ([PendingExternalLaunch]) until its result comes. A result that finds no
- * launch in memory (the process was killed while the player played) is reported for the persisted one, launched in the
- * last [PENDING_LIFETIME], with the item fetched again from its server ([backends], by the item's server id, which may
- * wait for the server to come online; the persisted fields alone without one, a download's).
+ * Each launch that reports back is persisted ([PendingExternalLaunch]) until its result is recorded, the result kept
+ * with it meanwhile: a process killed before recording it (while it waits for its server) leaves it to the next start
+ * to record. A result that finds no launch in memory (the process was killed while the player played) is reported for
+ * the persisted one, launched in the last [PENDING_LIFETIME], with the item fetched again from its server ([backends],
+ * by the item's server id, which may wait for the server to come online; the persisted fields alone without one, a
+ * download's).
  */
 class ExternalPlayerService(
     private val launcher: ExternalPlayerLauncher,
     private val settings: DeviceSettingsRepository,
     private val scope: CoroutineScope,
     private val backends: suspend (serverId: String) -> MediaBackend?,
+    private val record: suspend (ExternalPlaybackEnded) -> Unit,
     private val clock: Clock = Clock.System,
 ) {
     val platform: ExternalPlayerPlatform get() = launcher.platform
-
-    private val endedResults = Channel<ExternalPlaybackEnded>(Channel.UNLIMITED)
-
-    /** Each launch's result, once its player reported it. One collector. */
-    val ended: Flow<ExternalPlaybackEnded> = endedResults.receiveAsFlow()
 
     private val detection = Mutex()
     private var detected: List<KnownPlayer>? = null
@@ -176,6 +174,13 @@ class ExternalPlayerService(
 
     init {
         launcher.onUnclaimedResult { result -> scope.launch { reportPersisted(null, result) } }
+        // A result an earlier process got but didn't get to record.
+        scope.launch {
+            val launch = settings.value(DeviceSetting.PendingExternalPlayerLaunch)
+            val result = launch?.result ?: return@launch
+            Log.i(TAG) { "recording launch ${launch.id}, whose result an earlier process got" }
+            recordPersisted(launch, result)
+        }
     }
 
     /**
@@ -315,24 +320,32 @@ class ExternalPlayerService(
     }
 
     /**
-     * Reports [result] for the persisted launch: [id]'s, or for [id] null whichever is persisted. Returns whether there
-     * was one (launched in the last [PENDING_LIFETIME]); the report follows once its server is known.
+     * Reports [result] for the persisted launch: [id]'s, or for [id] null whichever is persisted, while it awaits its
+     * result. Returns whether there was one (launched in the last [PENDING_LIFETIME]); the result is kept with it, and
+     * the report follows once its server is known.
      */
     private suspend fun reportPersisted(id: String?, result: (PendingExternalLaunch) -> ExternalPlaybackResult): Boolean {
         val launch = settings.value(DeviceSetting.PendingExternalPlayerLaunch)
-        if (launch == null || (id != null && launch.id != id)) {
-            Log.w(TAG) { "a result came for launch $id, but ${launch?.id} is persisted; ignoring" }
+        if (launch == null || (id != null && launch.id != id) || launch.result != null) {
+            Log.w(TAG) { "a result came for launch $id, but ${launch?.id} is persisted (its result ${launch?.result}); ignoring" }
             return false
         }
-        forget(launch.id)
         if (clock.now().toEpochMilliseconds() - launch.launchedAtMs > PENDING_LIFETIME.inWholeMilliseconds) {
+            forget(launch.id)
             Log.w(TAG) { "a result came for launch ${launch.id}, launched over $PENDING_LIFETIME ago; ignoring" }
             return false
         }
         val ended = result(launch)
+        settings.set(DeviceSetting.PendingExternalPlayerLaunch, launch.copy(result = ended))
         Log.i(TAG) { "reporting launch ${launch.id} after a restart" }
-        scope.launch { report(null, restoredEnded(launch, ended)) }
+        scope.launch { recordPersisted(launch, ended) }
         return true
+    }
+
+    /** Records the persisted [launch]'s [result] ([restoredEnded]), then drops the launch. */
+    private suspend fun recordPersisted(launch: PendingExternalLaunch, result: ExternalPlaybackResult) {
+        record(restoredEnded(launch, result))
+        forget(launch.id)
     }
 
     private suspend fun reportPersisted(id: String?, result: ExternalPlaybackResult): Boolean = reportPersisted(id) { result }
@@ -402,11 +415,14 @@ class ExternalPlayerService(
         return result
     }
 
-    /** Reports [ended]; [id], the launch's, is dropped from the persisted launch (null: already dropped). */
-    private fun report(id: String?, ended: ExternalPlaybackEnded) {
+    /** Records [ended], launch [id]'s result, kept with the persisted launch until it is recorded. */
+    private fun report(id: String, ended: ExternalPlaybackEnded) {
         Log.i(TAG) { "${ended.item.id} ended in the external player: ${ended.result}" }
-        endedResults.trySend(ended)
-        if (id != null) scope.launch { forget(id) }
+        scope.launch {
+            settings.update(DeviceSetting.PendingExternalPlayerLaunch) { if (it?.id == id) it.copy(result = ended.result) else it }
+            record(ended)
+            forget(id)
+        }
     }
 
     private class CallbackSession(

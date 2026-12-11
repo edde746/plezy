@@ -44,6 +44,7 @@ import com.edde746.plezy.playback.queue.PlayQueueLauncher
 import com.edde746.plezy.playback.report.OfflineProgressQueue
 import com.edde746.plezy.playback.report.reportExternalPlayback
 import com.edde746.plezy.playback.players.ExternalLaunchOutcome
+import com.edde746.plezy.playback.players.ExternalPlaybackEnded
 import com.edde746.plezy.playback.players.ExternalPlayerService
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.playback.source.PlaybackServers
@@ -905,25 +906,17 @@ class AppSession(
                 servers.store.client(serverId)
             }
         }
-        ExternalPlayerService(it, graph.data.deviceSettings, scope, online, graph.clock)
-    }
-
-    init {
-        // Where each external playback stopped goes to its server (or the offline queue) for the session's lifetime.
-        externalPlayers?.let { players ->
-            val offlineQueue = OfflineProgressQueue { serverId, itemId, viewOffsetMs, durationMs ->
-                servers.offlineWatchSync.queueProgressUpdate(serverId, itemId, viewOffsetMs, durationMs)
-            }
-            val trackerMarks = graph.trackers.watchMarks { servers.profiles.active.value?.id }
-            scope.launch {
-                players.ended.collect { ended ->
-                    reportExternalPlayback(
-                        ended.result, ended.item, ended.backend, servers.watchStates, trackerMarks, scope, offlineQueue,
-                        ended.mediaSourceId, ended.partTimeline,
-                    )
-                }
-            }
+        // Where each external playback stopped goes to its server (or the offline queue).
+        val offlineQueue = OfflineProgressQueue { serverId, itemId, viewOffsetMs, durationMs ->
+            servers.offlineWatchSync.queueProgressUpdate(serverId, itemId, viewOffsetMs, durationMs)
         }
+        val trackerMarks = graph.trackers.watchMarks { servers.profiles.active.value?.id }
+        val record: suspend (ExternalPlaybackEnded) -> Unit = { ended ->
+            reportExternalPlayback(
+                ended.result, ended.item, ended.backend, servers.watchStates, trackerMarks, scope, offlineQueue, ended.mediaSourceId, ended.partTimeline,
+            )
+        }
+        ExternalPlayerService(it, graph.data.deviceSettings, scope, online, record, graph.clock)
     }
 
     /**
