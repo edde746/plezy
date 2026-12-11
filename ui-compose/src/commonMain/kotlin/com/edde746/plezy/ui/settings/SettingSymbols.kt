@@ -8,8 +8,6 @@ import com.edde746.plezy.ui.icons.materialSymbol
 /** The Material Symbol (rounded, weight 400) a settings row leads with. */
 internal val SettingIcon.vector: ImageVector
     get() = when (this) {
-        SettingIcon.VOLUNTEER_ACTIVISM -> SettingSymbols.VolunteerActivism
-        SettingIcon.FAVORITE -> SettingSymbols.Favorite
         SettingIcon.TUNE -> SettingSymbols.Tune
         SettingIcon.PALETTE -> SettingSymbols.Palette
         SettingIcon.PLAY_CIRCLE -> SettingSymbols.PlayCircle
@@ -21,7 +19,6 @@ internal val SettingIcon.vector: ImageVector
         SettingIcon.FOLDER -> SettingSymbols.Folder
         SettingIcon.WIFI -> SettingSymbols.Wifi
         SettingIcon.DELETE_SWEEP -> SettingSymbols.DeleteSweep
-        SettingIcon.BATTERY -> SettingSymbols.Battery
         SettingIcon.KEYBOARD -> SettingSymbols.Keyboard
         SettingIcon.GAMEPAD -> SettingSymbols.Gamepad
         SettingIcon.PHONE_ANDROID -> SettingSymbols.PhoneAndroid
@@ -67,9 +64,7 @@ internal val SettingIcon.vector: ImageVector
         SettingIcon.SKIP_NEXT -> SettingSymbols.SkipNext
         SettingIcon.SHUFFLE -> SettingSymbols.Shuffle
         SettingIcon.BOOKMARK -> SettingSymbols.Bookmark
-        SettingIcon.SWIPE -> SettingSymbols.Swipe
         SettingIcon.ZOOM -> SettingSymbols.Zoom
-        SettingIcon.TOUCH -> SettingSymbols.Touch
         SettingIcon.CODE -> SettingSymbols.Code
         SettingIcon.OPEN_IN_NEW -> SettingSymbols.OpenInNew
         SettingIcon.SAVE -> SettingSymbols.Save
@@ -83,7 +78,6 @@ internal val SettingIcon.vector: ImageVector
         SettingIcon.MOVIE -> SettingSymbols.Movie
         SettingIcon.MUSIC -> SettingSymbols.Music
         SettingIcon.LIVE_TV -> SettingSymbols.LiveTv
-        SettingIcon.SCOPE -> SettingSymbols.Scope
         SettingIcon.SHADER -> SettingSymbols.Shader
         SettingIcon.ASPECT -> SettingSymbols.Aspect
         SettingIcon.SYNC_OFFSET -> SettingSymbols.SyncOffset
@@ -97,7 +91,6 @@ internal val SettingIcon.vector: ImageVector
         SettingIcon.MOUSE -> SettingSymbols.Mouse
         SettingIcon.EXIT_FULLSCREEN -> SettingSymbols.ExitFullscreen
         SettingIcon.ADD -> SettingSymbols.Add
-        SettingIcon.REMOVE -> SettingSymbols.Remove
         SettingIcon.SHOW_CHART -> SettingSymbols.ShowChart
         SettingIcon.LOGOUT -> PlezyIcons.Logout
         SettingIcon.REPLAY_10 -> SettingSymbols.Replay10
@@ -125,26 +118,6 @@ internal val SettingIcon.vector: ImageVector
  * viewport, built on first use.
  */
 internal object SettingSymbols {
-    val VolunteerActivism by materialSymbol(
-        "m562-110 248-78q0-20-15.5-34T758-235H549q-16 1-31.5-2t-30.5-8l-66-20q-12-4-18-16t-2-24q4-12 15.28-18t23.72-1l6" +
-        "4 21q11 4 22.5 6t22.5 2h56q2 0 0 0 0-21-14-36.5T557-355l-218-83h-84v238l307 90Zm-13 57-294-84q-2 27-22.5 42T19" +
-        "5-80h-95q-24.75 0-42.37-17.63Q40-115.25 40-140v-298q0-24.75 17.63-42.38Q75.25-498 100-498h238q5.33 0 10.67 1 5" +
-        ".33 1 10.33 3l218 82q42 16 66.5 46t24.5 71h90q50.83 0 86.42 37Q880-221 880-170q0 11-5.5 20T859-138L583-53q-8.1" +
-        "7 2-17.09 2Q557-51 549-53Zm-449-87h94v-298h-94v298Zm524-344.5q-11-4.5-20-12.5L482-616q-29.32-27.74-49.66-61.49" +
-        "Q412-711.24 412-751q0-53 35-91t87-38q34 0 62 17.5t50 43.5q22-26 50-43.5t62-17.5q52 0 87 38t35 91q0 39.66-20.5 " +
-        "73.33T810-616L688-497q-9 8-19.81 12.5-10.82 4.5-22 4.5-11.19 0-22.19-4.5Zm22-54.5 120-119q20.12-19.85 37.06-42" +
-        ".32T820-751q0-28-17.5-48.5T758-820q-20 0-37 11t-30 27l-21.66 27.14Q660.38-744 646.19-744q-14.19 0-23.26-10.86L" +
-        "601-782q-13-16-30-27t-37-11q-27 0-44.5 20.5T472-751q0 28.21 16.94 50.68T526-658l120 119Zm0-188Z",
-    )
-
-    val Favorite by materialSymbol(
-        "M458.19-144Q447-148 439-156l-53-49Q262-320 171-424.5T80-643q0-90.15 60.5-150.58Q201-854 290-854q51 0 101 24.5t" +
-        "89 80.5q44-56 91-80.5t99-24.5q89 0 149.5 60.42Q880-733.15 880-643q0 114-91 218.5T574-205l-53 49q-8.25 8.38-19." +
-        "12 12.19Q491-140 480.19-140q-10.8 0-22-4ZM454-683q-27-49-71-80t-93-31q-66 0-108 42.5t-42 108.93q0 57.57 38.88 " +
-        "121.22 38.88 63.66 93 123.5Q326-338 384-286.5q58 51.5 96 86.5 38-34 96-86t112-112.5q54-60.5 93-124.19T820-643q" +
-        "0-66-42.5-108.5T670-794q-50 0-93.5 30.5T504-683q-5 8-11 11.5t-14 3.5q-8 0-14.5-3.5T454-683Zm26 186Z",
-    )
-
     val Tune by materialSymbol(
         "M435.5-128.63Q427-137.25 427-150v-165q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 2" +
         "1.38v53h323q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H487v52q0 12.75-8.68 2" +
@@ -250,12 +223,6 @@ internal object SettingSymbols {
         "21.37-8.5h175q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H630Zm0-184q-12.75 0" +
         "-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h220q12.75 0 21.38 8.68 8.62 8.67 8.62 21" +
         ".5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H630Zm-445-77v415h265v-415H185Z",
-    )
-
-    val Battery by materialSymbol(
-        "M310-80q-12.75 0-21.37-8.63Q280-97.25 280-110v-676q0-12.75 8.63-21.38Q297.25-816 310-816h90v-34q0-12.75 8.63-2" +
-        "1.38Q417.25-880 430-880h100q12.75 0 21.38 8.62Q560-862.75 560-850v34h90q12.75 0 21.38 8.62Q680-798.75 680-786v" +
-        "676q0 12.75-8.62 21.37Q662.75-80 650-80H310Z",
     )
 
     val Keyboard by materialSymbol(
@@ -699,19 +666,6 @@ internal object SettingSymbols {
         "24Q706-143 676-156l-196-84Zm0-64 220 93v-574H260v574l220-93Zm0-481H260h440-220Z",
     )
 
-    val Swipe by materialSymbol(
-        "M291.5-842.5Q202-805 127-740h113q8 0 14 6t6 14q0 8-6 14t-14 6H110q-12.75 0-21.37-8.63Q80-717.25 80-730v-130q0-" +
-        "8 6-14t14-6q8 0 14 6t6 14v73q78-62 169-97.5T480-920q100 0 191 35.5T840-787v-73q0-8 6-14t14-6q8 0 14 6t6 14v130" +
-        "q0 12.75-8.62 21.37Q862.75-700 850-700H720q-8 0-14-6t-6-14q0-8 6-14t14-6h113q-75-65-164.5-102.5T480-880q-99 0-" +
-        "188.5 37.5ZM470-80q-21.88 0-41.94-8T392-112L202-302q-8-8-9-19t5-20l1-1q11-16 28.5-22.5T264-366l96 26v-340q0-12" +
-        ".75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v381q0 15-12 24t-26 5l-86-23 139.18 13" +
-        "9.18Q442-147 451.13-143.5q9.13 3.5 18.87 3.5h170q42 0 71-29t29-71v-180q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 " +
-        "12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v180q0 66-47 113T640-80H470Zm68.5-481.38q8.5 8.63 8.5 21.38v140q0 12.75-8" +
-        ".68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-140q0-12.75 8.68-21.38 8.67-8.62 21.5-8.6" +
-        "2 12.82 0 21.32 8.62Zm126 40q8.5 8.63 8.5 21.38v100q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-" +
-        "8.5-8.62-8.5-21.37v-100q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62ZM578-265Z",
-    )
-
     val Zoom by materialSymbol(
         "M346-556h-52q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h52v-51q0-12.75 8.68" +
         "-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v51h51q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 " +
@@ -720,17 +674,6 @@ internal object SettingSymbols {
         "2-542 618-502q-14 40-42 75l242 240q9 8.56 9 21.78T818-143q-9 9-22.22 9-13.22 0-21.78-9L533-384q-30 26-69.96 40" +
         ".5Q423.08-329 378-329Zm-1-60q81.25 0 138.13-57.5Q572-504 572-585t-56.87-138.5Q458.25-781 377-781q-82.08 0-139." +
         "54 57.5Q180-666 180-585t57.46 138.5Q294.92-389 377-389Z",
-    )
-
-    val Touch by materialSymbol(
-        "M445-80q-29 0-56-12t-45-35L143-383q-7-9-7-20t8-19l4-4q14-15 34.5-18.5T221-438l99 53v-365q0-12.75 8.68-21.38 8." +
-        "67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v415q0 17-14.5 25.5t-29.5.5l-100-53 156 198q10 12 23.76" +
-        " 18 13.76 6 29.24 6h205q38 0 64-26t26-64v-170q0-25.5-17.25-42.75T680-460H490q-12.75 0-21.37-8.68-8.63-8.67-8.6" +
-        "3-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h190q50 0 85 35t35 85v170q0 63-43.5 106.5T650-80H445Zm43-250Zm-16." +
-        "7-320q-13.3 0-21.8-8.63-8.5-8.62-8.5-21.37 0-1.5 4-15 7-12 11-26t4-29.48Q460-796 427.88-828q-32.12-32-78-32T27" +
-        "2-827.92q-32 32.09-32 77.92 0 15 4 29t11 26q2 3 3 6.5t1 8.5q0 12.75-8.58 21.37-8.58 8.63-21.84 8.63-8.58 0-15." +
-        "58-4t-11.17-11.84Q191-685 185.5-706.25q-5.5-21.25-5.5-44.2 0-70.55 49.5-120.05T350-920q71 0 120.5 49.5T520-750" +
-        ".31q0 22.99-5.7 44.28-5.71 21.29-16.3 40.03-4 8-11.04 12-7.05 4-15.66 4Z",
     )
 
     val Code by materialSymbol(
@@ -841,14 +784,6 @@ internal object SettingSymbols {
         "37Q612.75-120 600-120H360q-12.75 0-21.37-8.63Q330-137.25 330-150v-50H140Zm0-60h680v-520H140v520Zm0 0v-520 520Z",
     )
 
-    val Scope by materialSymbol(
-        "M324-111.5Q251-143 197-197t-85.5-127Q80-397 80-480t31.5-156Q143-709 197-763t127-85.5Q397-880 480-880t156 31.5Q" +
-        "709-817 763-763t85.5 127Q880-563 880-480t-31.5 156Q817-251 763-197t-127 85.5Q563-80 480-80t-156-31.5ZM437-141v" +
-        "-82q-35 0-59-26t-24-61v-44L149-559q-5 20-7 39.5t-2 39.5q0 130 84.5 227T437-141Zm294-108q44-48 66.5-107.5T820-4" +
-        "80q0-106-58-192.5T607-799v18q0 35-24 61t-59 26h-87v87q0 17-13.5 28T393-568h-83v88h258q17 0 28 13t11 30v127h43q" +
-        "29 0 51 17t30 44Z",
-    )
-
     val Shader by materialSymbol(
         "M380-80q-24 0-42-18t-18-42v-440q0-24 18-42t42-18h440q24 0 42 18t18 42v440q0 24-18 42t-42 18H380Zm0-60h440v-440" +
         "H380v440Zm-180-76v-484q0-24 18-42t42-18h484q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5" +
@@ -950,11 +885,6 @@ internal object SettingSymbols {
         "68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v220h220q12.75 0 21.38 8.68 8.62 8.67 8.62 2" +
         "1.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H510v220q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8." +
         "5-8.62-8.5-21.37v-220Z",
-    )
-
-    val Remove by materialSymbol(
-        "M230-450q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h500q12.75 0 21.38 8.68 " +
-        "8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H230Z",
     )
 
     val Delete by materialSymbol(

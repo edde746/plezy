@@ -4,8 +4,6 @@ extension SettingIcon {
     /// The SF Symbol drawn for the row icon the store names after a Material icon.
     var systemImage: String {
         switch self {
-        case .volunteerActivism: "hand.raised"
-        case .favorite: "heart"
         case .tune: "gearshape"
         case .palette: "paintpalette"
         case .playCircle: "play.circle"
@@ -17,7 +15,6 @@ extension SettingIcon {
         case .folder: "folder"
         case .wifi: "wifi"
         case .deleteSweep: "trash"
-        case .battery: "battery.100"
         case .keyboard: "keyboard"
         case .gamepad: "gamecontroller"
         case .phoneAndroid: "iphone"
@@ -63,9 +60,7 @@ extension SettingIcon {
         case .skipNext: "forward.end"
         case .shuffle: "shuffle"
         case .bookmark: "bookmark"
-        case .swipe: "hand.draw"
         case .zoom: "plus.magnifyingglass"
-        case .touch: "hand.tap"
         case .code: "chevron.left.forwardslash.chevron.right"
         case .openInNew: "arrow.up.right.square"
         case .save: "square.and.arrow.down"
@@ -79,7 +74,6 @@ extension SettingIcon {
         case .movie: "film"
         case .music: "music.note"
         case .liveTv: "tv.and.mediabox"
-        case .scope: "scope"
         case .shader: "camera.filters"
         case .aspect: "aspectratio"
         case .syncOffset: "clock.arrow.2.circlepath"
@@ -93,7 +87,6 @@ extension SettingIcon {
         case .mouse: "computermouse"
         case .exitFullscreen: "arrow.down.right.and.arrow.up.left"
         case .add: "plus"
-        case .remove: "minus"
         case .showChart: "chart.xyaxis.line"
         case .logout: "rectangle.portrait.and.arrow.right"
         case .replay10: "gobackward.10"

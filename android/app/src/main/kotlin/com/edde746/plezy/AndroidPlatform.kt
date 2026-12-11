@@ -471,15 +471,6 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
         clipboard.setPrimaryClip(clip)
     }
 
-    /** Phones and tablets have the system's share sheet; TVs have none to speak of (the room's QR code serves there). */
-    override val canShare: Boolean get() = !isTelevision
-
-    override fun share(text: String) {
-        val activity = activity ?: return
-        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-        start(activity, Intent.createChooser(send, null))
-    }
-
     /** The document picker ([saveFile], [openFile]); its answers come back to [PlezyActivity]. */
     val files: AndroidFiles = AndroidFiles(this.context)
 

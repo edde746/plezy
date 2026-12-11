@@ -45,7 +45,6 @@ enum PlayerMetrics {
     static let errorActionSpacing: CGFloat = 24
     static let errorMaxWidth: CGFloat = 1000
     static let errorStackedWidth: CGFloat = 640
-    static let promptActionSpacing: CGFloat = 24
     static let promptRadius: CGFloat = 40
     static let promptMaxWidth: CGFloat = 1000
     /// The panel across the bottom (`PlayerTVPanel`): its padding across, and its width, 1798 pt, its glass a little
@@ -94,7 +93,6 @@ enum PlayerMetrics {
     static let errorActionSpacing: CGFloat = 10
     static let errorMaxWidth: CGFloat = 560
     static let errorStackedWidth: CGFloat = 280
-    static let promptActionSpacing: CGFloat = 10
     static let promptRadius: CGFloat = 22
     static let promptMaxWidth: CGFloat = 560
     /// The volume slider's width (`VolumeControl`), and half its mini knob: where its track starts and ends inside it.
@@ -147,7 +145,6 @@ enum PlayerMetrics {
     static let errorMaxWidth: CGFloat = 460
     /// The error's buttons one above the other (an upright iPhone), each as wide as the others.
     static let errorStackedWidth: CGFloat = 300
-    static let promptActionSpacing: CGFloat = 10
     static let promptRadius: CGFloat = 22
     static let promptMaxWidth: CGFloat = 560
     /// iOS and iPadOS 26 draw the player in clear glass (`playerGlass`); before 26, the thin material.
