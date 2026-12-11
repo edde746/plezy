@@ -559,6 +559,23 @@ class KeysStoreTest {
     }
 
     @Test
+    fun aSubtitleSeekTellsTheRoomWhereItLanded() = playerTest {
+        playing()
+        val watch = FakeWatch(canControl = true, canChangeEpisode = false)
+        store.attachWatch(watch)
+        advance(0.seconds)
+        press(InputKey.RIGHT, KeyModifiers(ctrl = true))
+        assertEquals(listOf(true), engine.subtitleSeeks)
+        assertTrue(watch.seeks.isEmpty(), "the engine picks the line: nothing has landed yet")
+
+        engineState { it.copy(positionSeconds = 112.5, playbackRestarts = it.playbackRestarts + 1) }
+        assertEquals(listOf(112.5), watch.seeks)
+
+        engineState { it.copy(positionSeconds = 130.0, playbackRestarts = it.playbackRestarts + 1) }
+        assertEquals(listOf(112.5), watch.seeks, "a later restart is not this seek")
+    }
+
+    @Test
     fun aGuestsPlaybackShortcutsAreRefusedWithTheRoomsReason() = playerTest {
         playing()
         store.attachWatch(FakeWatch(canControl = false, canChangeEpisode = false))

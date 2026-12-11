@@ -281,6 +281,8 @@ class PlayerStore(
 
     private var pendingSeek: Double? = null
     private var pendingSeekJob: Job? = null
+    /** The engine's restarts when it took the viewer's subtitle seek: the room hears where the next one lands. */
+    private var subtitleSeekRestarts: Int? = null
     /** A burst of key seeks gathered into one ([SeekBurst]): its target is the position the timeline shows meanwhile. */
     private val burst = SeekBurst(scope) { target -> seekFromControls(target, showControls = false) }
     /** The navigation each held Back, Escape or Backspace stands for: it acts as the key comes up. */
@@ -1339,7 +1341,10 @@ class PlayerStore(
             PlayerCommand.CycleAudio -> cycleAudio()
             PlayerCommand.CycleSubtitles -> cycleSubtitles()
             PlayerCommand.ToggleSubtitles -> toggleSubtitles()
-            is PlayerCommand.SubtitleSeek -> if (engineState.loaded) engine.subtitleSeek(command.forward)
+            is PlayerCommand.SubtitleSeek -> if (engineState.loaded) {
+                subtitleSeekRestarts = engineState.playbackRestarts
+                engine.subtitleSeek(command.forward)
+            }
             PlayerCommand.Screenshot -> if (engineState.loaded) engine.screenshot { saved ->
                 scope.launch { update { if (saved) showOsd(T.player.osd.screenshotSaved, OsdIcon.SCREENSHOT) else showOsd(T.player.osd.screenshotFailed) } }
             }
@@ -2291,9 +2296,11 @@ class PlayerStore(
     private fun seekTo(seconds: Double, engineSeek: Boolean = true): Double {
         val duration = seekDuration()
         val target = seekTarget(seconds)
-        // A seek elsewhere supersedes a key burst's target and a scan; the burst's own has left it already.
+        // A seek elsewhere supersedes a key burst's target, a scan and a subtitle seek; the burst's own has left it
+        // already.
         burst.cancel()
         scan.stop()
+        subtitleSeekRestarts = null
         pendingSeek = target
         pendingSeekJob?.cancel()
         pendingSeekJob = scope.launch {
@@ -2887,6 +2894,12 @@ class PlayerStore(
         pendingSeek?.let { target ->
             if (abs(playedPosition() - target) < settledSeconds()) clearPendingSeek()
         }
+        subtitleSeekRestarts?.let { restarts ->
+            if (new.playbackRestarts > restarts) {
+                subtitleSeekRestarts = null
+                watch?.onLocalSeek(new.positionSeconds)
+            }
+        }
         // A new file: nothing about the old one carries over, not even a track choice still on its way (the new file's
         // ids are other tracks). A live rewind's reopen is the same file, its window kept.
         if (old.loaded && !new.loaded && rewindWindow() == null) {
@@ -2895,6 +2908,7 @@ class PlayerStore(
             hoverPreview = null
             burst.cancel()
             clearPendingSeek()
+            subtitleSeekRestarts = null
             audioTrack.clear()
             subtitleTrack.clear()
             secondSubtitleTrack.clear()
