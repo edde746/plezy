@@ -85,7 +85,7 @@ class PlaylistDetailStore(
     private val playlistId: String,
     private val cardOptions: () -> CardOptions,
     private val fresh: (List<MediaItem>) -> Flow<List<MediaItem>> = { flowOf(it) },
-    private val play: (MediaPlaylist, shuffle: Boolean, start: MediaItem?) -> Unit,
+    private val play: (MediaPlaylist, shuffle: Boolean, startIndex: Int?) -> Unit,
     private val delete: (MediaPlaylist, onDeleted: () -> Unit) -> Unit,
     private val openMenu: (MediaItem) -> Unit,
     private val back: () -> Unit,
@@ -161,8 +161,8 @@ class PlaylistDetailStore(
     /** Plays the playlist from the row at [index]. */
     fun playFrom(index: Int) {
         val metadata = playlist ?: return
-        val item = items.value.getOrNull(index) ?: return
-        play(metadata, false, item)
+        if (index !in items.value.indices) return
+        play(metadata, false, index)
     }
 
     /** Opens the item menu of the row at [index]. */

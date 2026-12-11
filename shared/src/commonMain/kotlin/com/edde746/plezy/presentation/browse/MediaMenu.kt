@@ -102,7 +102,7 @@ class MediaMenu(
     private val launchQueue: (QueueLaunch) -> PlayQueueLaunch,
     private val scope: CoroutineScope,
     private val providers: List<MenuEntryProvider> = emptyList(),
-    private val playAudioPlaylist: (suspend (MediaPlaylist, shuffle: Boolean, start: MediaItem?) -> Boolean)? = null,
+    private val playAudioPlaylist: (suspend (MediaPlaylist, shuffle: Boolean, startIndex: Int?) -> Boolean)? = null,
     private val playExternal: (suspend (MediaItem) -> String?)? = null,
     private val deletePermissionTimeout: Duration = MediaServerTimeouts.DELETE_PERMISSION_PROBE,
     /** The version Play plays of an item (its saved choice, an index of its versions), null for the first. */
@@ -237,14 +237,14 @@ class MediaMenu(
     }
 
     /**
-     * Plays [playlist] as its menu's Play and Shuffle do, from [start] (its first item when null), behind the same
-     * loading prompt; an audio playlist in the music player.
+     * Plays [playlist] as its menu's Play and Shuffle do, from the entry at [startIndex] (its first when null), behind
+     * the same loading prompt; an audio playlist in the music player.
      */
-    fun play(playlist: MediaPlaylist, shuffle: Boolean, start: MediaItem? = null) {
+    fun play(playlist: MediaPlaylist, shuffle: Boolean, startIndex: Int? = null) {
         // Held from the start, the music player's included: a second tap while it starts says so and plays nothing.
         runAction("play") {
             claimPrompts()
-            playPlaylist(playlist, shuffle, start)
+            playPlaylist(playlist, shuffle, startIndex)
         }
     }
 
@@ -523,16 +523,16 @@ class MediaMenu(
     }
 
     /**
-     * Plays [playlist] from [start] (the first item when null): an audio playlist in the music player, saying so when it
-     * has no tracks.
+     * Plays [playlist] from the entry at [startIndex] (the first when null): an audio playlist in the music player,
+     * saying so when it has no tracks.
      */
-    private suspend fun playPlaylist(playlist: MediaPlaylist, shuffle: Boolean, start: MediaItem?) {
+    private suspend fun playPlaylist(playlist: MediaPlaylist, shuffle: Boolean, startIndex: Int?) {
         if (playlist.playlistType == AUDIO) {
             val music = playAudioPlaylist ?: return show(T.messages.musicNotSupported, isError = true)
-            if (!music(playlist, shuffle, start)) show(T.messages.failedToCreatePlayQueueNoItems, isError = true)
+            if (!music(playlist, shuffle, startIndex)) show(T.messages.failedToCreatePlayQueueNoItems, isError = true)
             return
         }
-        awaitLaunch(launchQueue(QueueLaunch.Playlist(playlist, shuffle, start)))
+        awaitLaunch(launchQueue(QueueLaunch.Playlist(playlist, shuffle, startIndex)))
     }
 
     /** Asks, then deletes [playlist] ([leaving] as the delete goes out); true when it is gone. */
@@ -962,7 +962,7 @@ class MediaMenu(
 
 /** A list play queue a menu starts ([MediaMenu]'s `launchQueue`). */
 sealed interface QueueLaunch {
-    data class Playlist(val playlist: MediaPlaylist, val shuffle: Boolean, val start: MediaItem? = null) : QueueLaunch
+    data class Playlist(val playlist: MediaPlaylist, val shuffle: Boolean, val startIndex: Int? = null) : QueueLaunch
 
     data class Collection(val collection: MediaItem, val shuffle: Boolean) : QueueLaunch
 

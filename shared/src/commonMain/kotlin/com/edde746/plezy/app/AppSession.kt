@@ -1171,7 +1171,7 @@ class AppSession(
             play = ::play,
             launchQueue = { launch ->
                 when (launch) {
-                    is QueueLaunch.Playlist -> playQueues.launchPlaylist(launch.playlist, launch.shuffle, launch.start)
+                    is QueueLaunch.Playlist -> playQueues.launchPlaylist(launch.playlist, launch.shuffle, launch.startIndex)
                     is QueueLaunch.Collection -> playQueues.launchCollection(launch.collection, launch.shuffle)
                     is QueueLaunch.ShuffledShow -> playQueues.launchShuffledShow(launch.item)
                 }
@@ -1180,11 +1180,10 @@ class AppSession(
             providers = listOf(MusicMenuEntries { musicScreens }) + downloads?.let { downloads ->
                 listOf(MenuSlot.DOWNLOADS, MenuSlot.LIST_DOWNLOADS).map { DownloadMenuEntries(downloads.controller, downloads.detail, servers.manager::client, it) }
             }.orEmpty() + trackerMenuEntries() + MetadataMenuEntries { metadata },
-            playAudioPlaylist = { playlist, shuffle, start ->
+            playAudioPlaylist = { playlist, shuffle, startIndex ->
                 val client = ServerId.tryParse(playlist.serverId)?.let(servers.manager::client)
                     ?: error("No client for ${playlist.serverId}")
                 val tracks = client.fetchAllPlaylistItems(playlist.id)
-                val startIndex = start?.let { start -> tracks.indexOfFirst { it.id == start.id && it.playlistItemId == start.playlistItemId } }?.takeIf { it >= 0 }
                 if (tracks.isNotEmpty()) musicScreens.playTracks(tracks, MusicPlayContext(playlist.title, MusicPlayContextKind.PLAYLIST), startIndex, shuffle)
                 tracks.isNotEmpty()
             },

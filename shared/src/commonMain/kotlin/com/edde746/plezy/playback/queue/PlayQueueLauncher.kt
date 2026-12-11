@@ -72,17 +72,31 @@ class PlayQueueLauncher(
         }
     }
 
-    /** Plays a playlist, shuffled or in order; [startItem] starts an in-order launch at that item instead of the first. */
-    fun launchPlaylist(playlist: MediaPlaylist, shuffle: Boolean, startItem: MediaItem? = null): PlayQueueLaunch {
+    /**
+     * Plays a playlist, shuffled or in order; [startIndex] starts an in-order launch at that entry instead of the first.
+     * Plex selects a start by its item key, which can't tell a repeated entry from its first copy, so the queue starts
+     * at the top and the entry is reached by its position.
+     */
+    fun launchPlaylist(playlist: MediaPlaylist, shuffle: Boolean, startIndex: Int? = null): PlayQueueLaunch {
         val title = titleFor(shuffle)
         if (playlist.backend.usesMediaBrowserApi) {
-            return launchLocal(title, playlist.serverId, playlist.id) { it.buildPlaylistQueue(playlist, shuffle, startItem) }
+            return launchLocal(title, playlist.serverId, playlist.id) { it.buildPlaylistQueue(playlist, shuffle, startIndex) }
         }
         return launchPlex(title, playlist.serverId, fallback = true) { client ->
-            val selectedKey = selectedKey(shuffle, startItem)
-            val created = client.createPlayQueue(playlistId = playlist.id.toInt(), type = VIDEO, key = selectedKey, shuffle = shuffle.flag)
-            val queue = client.refetchIfEmpty(created, null, null)
-            publishAndPlay(client, queue, playlist.id, shuffle, null, null, selected = if (selectedKey != null) queue.selectedItem else null)
+            val created = client.refetchIfEmpty(client.createPlayQueue(playlistId = playlist.id.toInt(), type = VIDEO, shuffle = shuffle.flag), null, null)
+            if (shuffle || startIndex == null || startIndex <= 0 || created.items.isNullOrEmpty()) return@launchPlex publishAndPlay(client, created, playlist.id, shuffle, null, null)
+            // Walks the entries after the first up to the start, reading on from the last one returned: a long queue
+            // still filling on the server answers fewer than asked. Then the window around the start.
+            var start = created.selectedItemId ?: throw IllegalStateException("Plex play queue ${created.id} has no selected entry")
+            var remaining = startIndex
+            while (remaining > 0) {
+                val read = client.getPlayQueue(created.id, center = start.toString(), window = remaining, includeBefore = 0)?.items.orEmpty().take(remaining)
+                start = read.lastOrNull()?.playQueueItemId ?: throw IllegalStateException("Plex play queue ${created.id} has no entry $startIndex")
+                remaining -= read.size
+            }
+            val queue = client.getPlayQueue(created.id, center = start.toString())
+                ?: throw IllegalStateException("Plex play queue ${created.id} couldn't be read around entry $startIndex")
+            publishAndPlay(client, queue, playlist.id, shuffle, null, null, selected = queue.items?.firstOrNull { it.playQueueItemId == start })
         }
     }
 

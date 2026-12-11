@@ -40,17 +40,18 @@ class JellyfinSequentialLauncher(
         random = random,
     )
 
-    /** Every playlist item in playlist order; [startItem] positions the cursor when not shuffling. */
-    suspend fun buildPlaylistQueue(playlist: MediaPlaylist, shuffle: Boolean, startItem: MediaItem? = null): LocalQueueLaunch {
+    /** Every playlist item in playlist order; the entry at [startIndex] is the cursor when not shuffling. */
+    suspend fun buildPlaylistQueue(playlist: MediaPlaylist, shuffle: Boolean, startIndex: Int? = null): LocalQueueLaunch {
         requireServerId(playlist.serverId)
         val items = drainPages(PLAYLIST_PAGE_SIZE) { start, size -> fetchPlaylistPage(playlist.id, start, size) }
-        return build(playlist.id, shuffle, items, startItem)
+        return build(playlist.id, shuffle, items, startIndex)
     }
 
     /** A collection's playable descendants (movies and episodes, never series containers). */
     suspend fun buildCollectionQueue(collection: MediaItem, shuffle: Boolean, startItem: MediaItem? = null): LocalQueueLaunch {
         requireServerId(collection.serverId)
-        return build(collection.id, shuffle, fetchPlayableDescendants(collection.id), startItem)
+        val items = fetchPlayableDescendants(collection.id)
+        return build(collection.id, shuffle, items, startItem?.let { start -> items.indexOfFirst { it.id == start.id } })
     }
 
     /** A folder's video descendants, stamped with the folder's server and library; music-only folders are empty. */
@@ -92,12 +93,12 @@ class JellyfinSequentialLauncher(
         return build(library.id, shuffle = true, items)
     }
 
-    private suspend fun build(contextKey: String, shuffle: Boolean, fetched: List<MediaItem>, startItem: MediaItem? = null): LocalQueueLaunch {
+    private suspend fun build(contextKey: String, shuffle: Boolean, fetched: List<MediaItem>, startIndex: Int? = null): LocalQueueLaunch {
         currentCoroutineContext().ensureActive()
         if (fetched.isEmpty()) throw EmptyPlayQueueException()
         val items = if (shuffle) fetched.shuffled(random) else fetched
-        val startIndex = if (shuffle || startItem == null) 0 else items.indexOfFirst { it.id == startItem.id }.coerceAtLeast(0)
-        return LocalQueueLaunch("$QUEUE_ID_PREFIX$contextKey", LocalPlayQueue(items, startIndex, shuffle))
+        val start = if (shuffle) 0 else startIndex?.takeIf { it in items.indices } ?: 0
+        return LocalQueueLaunch("$QUEUE_ID_PREFIX$contextKey", LocalPlayQueue(items, start, shuffle))
     }
 
     private fun requireServerId(serverId: String?): String = requireNotNull(serverId) { "Item is missing serverId" }

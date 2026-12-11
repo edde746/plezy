@@ -135,6 +135,44 @@ class PlayQueueLauncherTest {
     }
 
     @Test
+    fun aPlexPlaylistEntryListedTwiceStartsAtTheTappedEntry() = runTest {
+        val all = arrayOf(entry("a", 41), entry("b", 42), entry("a", 43), entry("c", 44))
+        val client = plex { request ->
+            when (request.url.parameters["center"]) {
+                null -> jsonResponse(queueJson(*all))
+                "41" -> jsonResponse(queueJson(all[1], all[2]))
+                else -> jsonResponse(queueJson(*all, selected = 43))
+            }
+        }
+
+        val result = launcher(client).launchPlaylist(plexPlaylist, shuffle = false, startIndex = 2).await()
+
+        assertEquals(PlayQueueResult.Success, result)
+        assertEquals(43, played.single().first.playQueueItemId)
+        assertEquals(43, playback.currentPlayQueueItemId)
+    }
+
+    @Test
+    fun aPlexPlaylistStartReadsOnWhileTheServerAnswersShortWindows() = runTest {
+        val ids = listOf("a", "b", "c", "d", "e", "a", "f")
+        val all = ids.mapIndexed { at, id -> entry(id, 41 + at) }
+        val client = plex { request ->
+            val center = request.url.parameters["center"]?.toInt()
+            when {
+                center == null -> jsonResponse(queueJson(*all.toTypedArray()))
+                // A queue still filling: at most two entries past the center.
+                request.url.parameters["includeBefore"] == "0" -> jsonResponse(queueJson(*all.drop(center - 41 + 1).take(2).toTypedArray()))
+                else -> jsonResponse(queueJson(*all.toTypedArray(), selected = center))
+            }
+        }
+
+        val result = launcher(client).launchPlaylist(plexPlaylist, shuffle = false, startIndex = 5).await()
+
+        assertEquals(PlayQueueResult.Success, result)
+        assertEquals(46, played.single().first.playQueueItemId)
+    }
+
+    @Test
     fun noPlexServerAtAllFailsWithNoClientAvailable() = runTest {
         val result = launcher().launchPlaylist(plexPlaylist, shuffle = false).await()
 
@@ -335,7 +373,7 @@ class PlayQueueLauncherTest {
         val source = MediaBrowserSource(playlist = items)
 
         val result = launcher(SeriesBackend(), mediaBrowserQueues = { source.launcher() })
-            .launchPlaylist(jfPlaylist, shuffle = false, startItem = items[1]).await()
+            .launchPlaylist(jfPlaylist, shuffle = false, startIndex = 1).await()
 
         assertEquals(PlayQueueResult.Success, result)
         assertEquals(items, playback.loadedItems)

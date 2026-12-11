@@ -26,7 +26,7 @@ import kotlin.test.assertTrue
 
 class PlaylistDetailStoreTest {
     private val server = PlaylistBackend()
-    private val plays = mutableListOf<Pair<Boolean, String?>>()
+    private val plays = mutableListOf<Pair<Boolean, Int?>>()
     private val messages = mutableListOf<Pair<String, Boolean>>()
     private var deletedThenBack = 0
 
@@ -87,7 +87,7 @@ class PlaylistDetailStoreTest {
         store.playFrom(2)
 
         assertEquals(3, store.state.value.rows.size)
-        assertEquals(listOf<Pair<Boolean, String?>>(false to "e-3"), plays)
+        assertEquals(listOf<Pair<Boolean, Int?>>(false to 2), plays)
     }
 
     @Test
@@ -316,7 +316,7 @@ class PlaylistDetailStoreTest {
         client = server,
         playlistId = "pl-1",
         cardOptions = { CardOptions() },
-        play = { _, shuffle, start -> plays += shuffle to start?.id },
+        play = { _, shuffle, startIndex -> plays += shuffle to startIndex },
         delete = { _, onDeleted -> onDeleted() },
         openMenu = { },
         back = { deletedThenBack++ },
