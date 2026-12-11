@@ -16,6 +16,7 @@ import com.edde746.plezy.jellyfin.params
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.AccountPreferences
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.LocalPlayQueue
 import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.model.MediaChapter
 import com.edde746.plezy.model.MediaDisplayCriteria
@@ -1660,6 +1661,16 @@ class PlaybackSessionTest {
             gate.complete(Unit)
             idle()
             assertEquals("Episode 2", session.info.value.nextEpisode?.title)
+        }
+    }
+
+    @Test
+    fun aShuffleLeftFromAnotherPlayDoesNotStartAMovieOutsideItsQueueOver() = runTest {
+        with(rig()) {
+            settings.set(AppSettings.shuffleStartsFromBeginning, true)
+            playbackState.setPlaybackFromLocalQueue(LocalPlayQueue(listOf(episode("e1", 1), episode("e2", 2)), currentIndex = 0, shuffled = true))
+            play(movie(viewOffsetMs = 60_000))
+            assertEquals(60.seconds, backend.initializations.single().startPosition)
         }
     }
 

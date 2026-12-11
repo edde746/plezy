@@ -2238,7 +2238,9 @@ class PlaybackSession(
                 cellularDefault = env.settings.value(AppSettings.cellularQualityPreset),
                 generalDefault = env.settings.value(AppSettings.defaultQualityPreset),
             )
-            val shuffleFromStart = found.shuffleActive && env.settings.value(AppSettings.shuffleStartsFromBeginning)
+            // Only a shuffle whose queue holds the item: a queue left from an earlier play is not this one's.
+            val shuffleFromStart = found.shuffleActive && env.playbackState.isItemInActiveQueue(item) &&
+                env.settings.value(AppSettings.shuffleStartsFromBeginning)
             val target = Target(
                 item = item,
                 backend = backend,
