@@ -1,7 +1,14 @@
+@font-face {
+  font-family: Inter;
+  src: url('/fonts/inter-latin-variable.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
 
-  /* Match the app's mono Material 3 theme. */
   --color-bg: #0e0f12;
   --color-surface: #15171c;
   --color-surface-high: #1d1f25;
@@ -9,25 +16,26 @@
   --color-surface-hover: #2b2e35;
   --color-border: rgb(237 237 237 / 0.12);
   --color-text: #ededed;
-  --color-text-muted: rgb(237 237 237 / 0.6);
-  --color-text-subtle: rgb(237 237 237 / 0.4);
+  --color-text-muted: rgb(237 237 237 / 0.7);
+  --color-text-subtle: rgb(237 237 237 / 0.6);
   --color-brand: #ff7652;
-  --color-accent: var(--color-brand);
-  --color-accent-dim: #b9573b;
   --color-on-primary: #0e0f12;
+  --shadow-card: 0 2px 4px #0004, 0 16px 36px -14px #0009;
+  --raised-surface: linear-gradient(165deg, #ffffff0f, transparent 56%, #0002);
+  --raised-shadow: inset 0 1px 1px #ffffff21, inset 0 -2px 3px #0003,
+    0 2px 4px #0003, 0 9px 20px -8px #0009;
+  --sky: radial-gradient(ellipse at 86% 60%, #ff765214, transparent 56%),
+    radial-gradient(ellipse at 12% 40%, #ff76520c, transparent 60%),
+    var(--color-bg);
 
-  --radius-xs: 0.3125rem;
-  --radius-sm: 0.5rem;
-  --radius-md: 0.75rem;
-  --radius-lg: 1.25rem;
-  --radius-xl: 2.25rem;
+  --radius-md: 0.875rem;
+  --radius-lg: 1.5rem;
+  --radius-xl: clamp(1.5rem, 4vw, 2rem);
   --radius-full: 999px;
-  --radius-pill: 1.5rem;
-  --group-gap: 0.1875rem;
+  --radius-pill: var(--radius-full);
 
-  --space: 0.75rem;
-  --page-width: 76rem;
-  --page-gutter: clamp(1rem, 4vw, 2rem);
+  --page-width: 74rem;
+  --page-gutter: clamp(1.25rem, 5vw, 2.5rem);
 
   --motion-fast: 120ms;
   --motion-normal: 200ms;
@@ -35,8 +43,8 @@
   --motion-expressive: 350ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 
-  --font-display: "Avenir Next", "Segoe UI Variable Display", "SF Pro Display", ui-sans-serif, system-ui, sans-serif;
-  --font-body: "Inter", "Segoe UI Variable Text", "SF Pro Text", ui-sans-serif, system-ui, sans-serif;
+  --font-body: Inter, "Segoe UI Variable Text", "SF Pro Text", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-body);
   --font-utility: ui-monospace, "SFMono-Regular", "Cascadia Code", monospace;
 }
 
@@ -58,7 +66,7 @@ ul {
 
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: 6rem;
+  scroll-padding-top: 1.5rem;
   background: var(--color-bg);
   color: var(--color-text);
 }
@@ -68,6 +76,7 @@ body {
   min-height: 100vh;
   overflow-x: hidden;
   font-family: var(--font-body);
+  letter-spacing: -0.02em;
   line-height: 1.5;
   background: var(--color-bg);
   -webkit-font-smoothing: antialiased;
@@ -91,8 +100,8 @@ button {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-text);
-  outline-offset: 2px;
+  outline: 2px solid var(--color-brand);
+  outline-offset: 4px;
 }
 
 @media (forced-colors: active) {
@@ -107,6 +116,7 @@ textarea,
 select {
   font: inherit;
   color: inherit;
+  letter-spacing: inherit;
 }
 
 button {
@@ -145,16 +155,13 @@ ul {
   list-style: none;
 }
 
-.flat-card {
-  background: var(--color-surface);
-}
-
 .centered-page {
   display: flex;
   min-height: 100dvh;
   align-items: center;
   justify-content: center;
   padding: var(--page-gutter);
+  background: var(--sky);
 }
 
 .centered-card {
@@ -165,6 +172,8 @@ ul {
   border-radius: var(--radius-xl);
   padding: clamp(2rem, 8vw, 4rem);
   background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-card);
   text-align: center;
 }
 
@@ -176,7 +185,9 @@ ul {
   justify-content: center;
   margin-bottom: 2rem;
   border-radius: var(--radius-lg);
-  background: var(--color-surface-highest);
+  background: var(--color-surface-high);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-card);
 }
 
 .card-logo img {
@@ -184,33 +195,43 @@ ul {
   height: 2.5rem;
 }
 
-/* Pill action; use .btn-pill--icon for a leading icon. */
 .btn-pill {
   display: inline-flex;
-  min-height: 3rem;
+  min-height: 3.375rem;
   align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  border: 1px solid transparent;
   border-radius: var(--radius-pill);
-  padding-inline: 1.25rem;
+  padding-inline: 1.625rem;
   color: var(--color-on-primary);
-  background: var(--color-text);
-  font-size: 0.8125rem;
-  font-weight: 700;
-  transition:
-    border-radius var(--motion-expressive) var(--ease-standard),
-    background-color var(--motion-fast) var(--ease-standard);
+  background: linear-gradient(170deg, #ffbe946e, transparent 52%, #cf361b40), var(--color-brand);
+  box-shadow: inset 0 1px 1px #ffffff85, inset 0 -2px 3px #b33f284d,
+    0 2px 4px #0004, 0 9px 24px -8px #ff5b305e;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  transition: background-color var(--motion-normal);
 }
 
 .btn-pill:hover,
 .btn-pill:focus-visible {
-  border-radius: var(--radius-md);
-  background: #fff;
+  background-color: #ff9476;
 }
 
-.btn-pill--icon {
-  gap: 0.625rem;
+.btn-pill--glass {
+  background: var(--raised-surface), var(--color-surface-highest);
+  box-shadow: var(--raised-shadow);
+  border-color: #ffffff0d;
+  color: var(--color-text);
 }
 
-.btn-pill--icon svg {
+.btn-pill--glass:is(:hover, :focus-visible) {
+  background-color: var(--color-surface-hover);
+}
+
+.btn-pill svg {
   width: 1.125rem;
   height: 1.125rem;
 }
@@ -219,13 +240,13 @@ ul {
 .page-section {
   width: min(100%, var(--page-width));
   margin-inline: auto;
-  padding: clamp(4rem, 9vw, 8rem) var(--page-gutter);
+  padding: clamp(4rem, 8vw, 7rem) var(--page-gutter);
 }
 
 /* Section that bleeds past the page grid. */
 .bleed-section {
   overflow: hidden;
-  padding-block: clamp(4rem, 9vw, 8rem);
+  padding-block: clamp(4rem, 8vw, 7rem);
 }
 
 @keyframes fade-in-up {

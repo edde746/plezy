@@ -37,7 +37,7 @@
           href={store.url}
           target="_blank"
           rel="noopener noreferrer"
-          class="btn-pill btn-pill--icon"
+          class="btn-pill"
         >
           {#if store.id === "app-store"}
             <AppleIcon />

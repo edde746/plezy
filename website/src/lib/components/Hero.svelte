@@ -1,241 +1,258 @@
 <script lang="ts">
-  import DownloadButtons from "./DownloadButtons.svelte";
-  import Logo from "./Logo.svelte";
-  import homeImage from '$lib/assets/screenshots/phone-home.png?enhanced';
-  import libraryImage from '$lib/assets/screenshots/phone-library.png?enhanced';
+  import Logo from './Logo.svelte';
+  import Showcase from './Showcase.svelte';
+  import GitHubIcon from '~icons/simple-icons/github';
+  import ArrowUpRight from '~icons/lucide/arrow-up-right';
+  import Download from '~icons/lucide/download';
+  import Images from '~icons/lucide/images';
+  import Menu from '~icons/lucide/menu';
+
+  const links = ['Features', 'Screenshots', 'Reviews', 'FAQ'];
+  let mobileNav: HTMLElement;
 </script>
 
-<section id="home" class="hero-section">
-  <div class="hero-shell">
-    <div class="hero-grid">
-      <div class="hero-copy">
-        <div class="brand-row fade-in">
-          <span class="brand-logo"><Logo /></span>
-          <span>Plezy</span>
-        </div>
+<section id="home">
+  <div class="light" aria-hidden="true">
+    <svg viewBox="0 0 1600 800" preserveAspectRatio="none" fill="none">
+      <defs>
+        <linearGradient id="beam" x1="0" y1="0" x2="0.16" y2="0.72">
+          <stop stop-color="#fff" stop-opacity=".86" />
+          <stop offset=".07" stop-color="#fff" stop-opacity=".37" />
+          <stop offset=".35" stop-color="#fff" stop-opacity=".08" />
+          <stop offset="1" stop-color="#fff" stop-opacity="0" />
+        </linearGradient>
+        <linearGradient id="ribbon" x1="0" x2="1" y1="0" y2="0.2">
+          <stop stop-color="#fff" stop-opacity=".81" />
+          <stop offset=".4" stop-color="#fff" stop-opacity=".16" />
+          <stop offset=".66" stop-color="#fff" stop-opacity=".1" />
+          <stop offset="1" stop-color="#fff" stop-opacity=".75" />
+        </linearGradient>
+        <linearGradient id="horizon" x1="0" y1="0" x2="0" y2="1">
+          <stop stop-color="#fff" stop-opacity=".56" />
+          <stop offset=".55" stop-color="#fff" stop-opacity="0" />
+        </linearGradient>
+      </defs>
+      <path d="M-15 80C300 550 1190 555 1615 0V800H-15Z" fill="url(#beam)" />
+      <path d="M-15 315C415 685 1300 470 1615 135V800H-15Z" fill="url(#ribbon)" opacity=".46" />
+      <path d="M-15 302C500 680 1340 456 1615 140" stroke="url(#ribbon)" />
+      <path d="M-15 474C465 660 1185 706 1615 348V800H-15Z" fill="url(#horizon)" />
+      <path d="M-15 498C440 685 1225 660 1615 365" stroke="url(#ribbon)" />
+    </svg>
+  </div>
 
-        <h1 class="hero-title fade-in" style="animation-delay: 60ms;">
-          A beautiful client for <span>Plex &amp; Jellyfin</span>
-        </h1>
-        <p class="hero-description fade-in" style="animation-delay: 120ms;">
-          Stream your media library with HDR, Dolby Vision, offline downloads, and an experience built for every
-          screen.
-        </p>
+  <header>
+    <a class="brand" href="#home"><Logo />Plezy</a>
+    <nav aria-label="Main">
+      {#each links as label}
+        <a href="#{label.toLowerCase()}">{label}</a>
+      {/each}
+    </nav>
+    <div class="tools">
+      <a class="github btn-pill btn-pill--glass" href="https://github.com/edde746/plezy" target="_blank" rel="noopener noreferrer">
+        <GitHubIcon aria-hidden="true" />GitHub<ArrowUpRight aria-hidden="true" />
+      </a>
+      <button class="menu" aria-label="Open navigation" popovertarget="mobile-nav"><Menu /></button>
+      <nav id="mobile-nav" aria-label="Mobile" popover="auto" bind:this={mobileNav}>
+        {#each links as label}
+          <a href="#{label.toLowerCase()}" onclick={() => mobileNav.hidePopover()}>{label}</a>
+        {/each}
+      </nav>
+    </div>
+  </header>
 
-        <div id="download" class="download-area fade-in" style="animation-delay: 180ms;">
-          <DownloadButtons />
-        </div>
-      </div>
-
-      <div class="hero-visual fade-in" style="animation-delay: 240ms;">
-        <div class="shape-field" aria-hidden="true">
-          <svg
-            class="hero-shape arch-shape"
-            viewBox="0 0 1 1"
-            preserveAspectRatio="none"
-            data-material-shape="Arch"
-          >
-            <path
-              d="M0.146447 0.146447C0.236929 0.055964 0.361929 0 0.5 0C0.776142 0 1 0.223858 1 0.5C1 0.619526 1 0.739052 1 0.858579C1 0.936684 0.936683 1 0.858579 1C0.619526 1 0.380474 1 0.141421 1C0.063317 1 0 0.936683 0 0.858579C0 0.739052 0 0.619526 0 0.5C0 0.361929 0.055964 0.236929 0.146447 0.146447Z"
-            />
-          </svg>
-          <svg
-            class="hero-shape cookie-shape"
-            viewBox="0 0 1 1"
-            data-material-shape="Cookie6Sided"
-          >
-            <path
-              d="M0.716525 0.8729C0.699648 0.882624 0.683956 0.894405 0.669829 0.908026C0.669329 0.908507 0.66883 0.908989 0.66833 0.90947C0.574432 1 0.425694 0.999869 0.331956 0.909174C0.303749 0.881883 0.269272 0.861938 0.231554 0.851089C0.230887 0.850897 0.23022 0.850705 0.229553 0.850514C0.104204 0.81446 0.029948 0.685584 0.061623 0.559056C0.071154 0.520984 0.071189 0.481153 0.061725 0.443063C0.061558 0.44239 0.06139 0.441717 0.061223 0.441043C0.029771 0.31446 0.104254 0.185715 0.229667 0.149882C0.267404 0.1391 0.301917 0.119215 0.330171 0.091974C0.330671 0.091493 0.33117 0.091011 0.331669 0.09053C0.425568 0 0.574306 0.000131 0.668044 0.090826C0.696251 0.118116 0.730728 0.138062 0.768446 0.148911C0.769113 0.149103 0.76978 0.149294 0.770446 0.149486C0.895796 0.18554 0.970052 0.314416 0.938377 0.440944C0.928846 0.479016 0.928811 0.518847 0.938275 0.556937C0.938442 0.55761 0.93861 0.558283 0.938777 0.558957C0.970229 0.685539 0.895746 0.814285 0.770333 0.850118C0.751464 0.855509 0.733402 0.863176 0.716525 0.8729Z"
-            />
-          </svg>
-          <svg
-            class="hero-shape diamond-shape"
-            viewBox="0 0 1 1"
-            data-material-shape="Diamond"
-          >
-            <path
-              d="M0.5 1C0.472713 1 0.445426 0.992561 0.421304 0.977684C0.398028 0.963329 0.371729 0.929255 0.319131 0.861106C0.252 0.774128 0.184869 0.68715 0.117738 0.600171C0.073881 0.543348 0.073881 0.46409 0.117738 0.407267C0.184869 0.320289 0.252 0.233311 0.319131 0.146333C0.371729 0.078184 0.398028 0.044109 0.421304 0.029754C0.469549 0 0.530451 0 0.578696 0.029754C0.601972 0.044109 0.628271 0.078184 0.680869 0.146333C0.748 0.233311 0.815131 0.320289 0.882262 0.407267C0.926119 0.46409 0.926119 0.543348 0.882262 0.600171C0.815131 0.68715 0.748 0.774128 0.680869 0.861106C0.628271 0.929255 0.601972 0.963329 0.578696 0.977684C0.554573 0.992561 0.527287 1 0.5 1Z"
-            />
-          </svg>
-        </div>
-        <div class="phone secondary-phone">
-          <enhanced:img
-            src={libraryImage}
-            alt="Plezy library screen on phone"
-            class="phone-image"
-            loading="eager"
-            sizes="(min-width: 1024px) 250px, (min-width: 640px) 34vw, 42vw"
-          />
-        </div>
-        <div class="phone primary-phone">
-          <enhanced:img
-            src={homeImage}
-            alt="Plezy home screen on phone"
-            class="phone-image"
-            fetchpriority="high"
-            sizes="(min-width: 1024px) 280px, (min-width: 640px) 38vw, 48vw"
-          />
-        </div>
-      </div>
+  <div class="hero-copy">
+    <h1>One player. <span>Every screen.</span></h1>
+    <p>A beautiful, open-source player for
+      <span class="services"><strong>
+        <svg aria-hidden="true" viewBox="0 0 13 20"><path d="M0 0h6.6L13 10 6.6 20H0l6.3-10Z" fill="#eba213" /></svg>Plex</strong>
+        and <strong>
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <linearGradient id="jellyfin-gradient" x1="0" y1="0" x2="1" y2="1">
+              <stop stop-color="#be6afa"/><stop offset="1" stop-color="#00a3db"/>
+            </linearGradient>
+            <path fill="url(#jellyfin-gradient)" fill-rule="evenodd" d="M12 .4C8.7.4-1.4 18.3.2 21.4c1.6 3.1 22 3.1 23.6 0C25.4 18.3 15.3.4 12 .4ZM12 5c2.1 0 8.8 12 7.8 14-1 2-14.6 2-15.6 0S9.9 5 12 5Zm0 4.4c-1 0-4.4 6-3.9 7 .5 1 7.3 1 7.8 0s-2.9-7-3.9-7Z"/>
+          </svg>Jellyfin</strong>.</span>
+    </p>
+    <div class="actions">
+      <a href="#download" class="btn-pill"><Download aria-hidden="true" />Download Plezy</a>
+      <a href="#screenshots" class="btn-pill btn-pill--glass"><Images aria-hidden="true" />Screenshots</a>
     </div>
   </div>
+  <Showcase />
 </section>
 
 <style>
-  .hero-section {
-    overflow-x: clip;
-    padding-inline: var(--page-gutter);
+  #home {
+    position: relative;
+    isolation: isolate;
+    padding-bottom: clamp(2.5rem, 6vw, 5rem);
+    overflow: clip;
   }
 
-  .hero-shell {
-    width: min(100%, var(--page-width));
-    margin-inline: auto;
-    padding-block: clamp(3rem, 8vw, 7rem) clamp(5rem, 10vw, 9rem);
+  .light {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(ellipse 56% 55% at 50% 14%, var(--color-bg) 30%, transparent),
+      radial-gradient(ellipse 53% 46% at 12% 61%, #ff765233, transparent),
+      radial-gradient(ellipse 56% 46% at 89% 62%, #ed613832, transparent);
+    mask-image: linear-gradient(black 0% 71%, transparent 98%);
   }
 
-  .hero-grid {
-    display: grid;
+  .light svg {
+    position: absolute;
+    bottom: 1%;
+    width: 100%;
+    height: 83%;
+    opacity: .14;
+  }
+
+  header, .brand, .tools, .actions, header > nav {
+    display: flex;
     align-items: center;
-    gap: clamp(4rem, 9vw, 8rem);
+  }
+
+  header {
+    width: min(100%, 80rem);
+    padding: 1.5rem var(--page-gutter);
+    margin-inline: auto;
+    justify-content: space-between;
+  }
+
+  .brand {
+    gap: .55rem;
+    font-weight: 740;
+    font-size: 1.7rem;
+    letter-spacing: -.055em;
+  }
+
+  .brand :global(img) {
+    width: 1.85rem;
+  }
+
+  header > nav {
+    gap: clamp(1.5rem, 3.1vw, 2.8rem);
+    color: var(--color-text-muted);
+    font-size: .925rem;
+    font-weight: 540;
+    letter-spacing: -.024em;
+  }
+
+  nav a {
+    padding-block: .6rem;
+    transition: color var(--motion-normal);
+  }
+
+  nav a:hover, nav a:focus-visible { color: var(--color-brand); }
+
+  .github {
+    min-height: 2.55rem;
+    padding-inline: 1.05rem .875rem;
+    gap: .48rem;
+    font-size: .875rem;
+  }
+
+  .github :global(svg:last-child) {
+    width: .975rem;
+    color: var(--color-text-muted);
+  }
+
+  .menu { display: none; }
+
+  #mobile-nav {
+    inset: 4.4rem 1rem auto auto;
+    width: min(16rem, 90vw);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-high);
+    padding: .5rem;
+    box-shadow: var(--shadow-card);
+    color: var(--color-text);
+  }
+
+  #mobile-nav a {
+    display: block;
+    padding: .875rem 1rem;
+    font-weight: 600;
   }
 
   .hero-copy {
-    min-width: 0;
+    padding: clamp(2rem, 10vh - 3.25rem, 5rem) 1rem clamp(2.5rem, 8vh - 1.4rem, 5rem);
+    text-align: center;
   }
 
-  .brand-row {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    margin-bottom: clamp(2rem, 5vw, 3rem);
-    font-family: var(--font-display);
-    font-size: 1.125rem;
-    font-weight: 700;
+  h1 {
+    font-size: clamp(3rem, 6.25vw, 5.85rem);
+    font-weight: 715;
+    line-height: 1.06;
+    letter-spacing: -.061em;
+    word-spacing: .035em;
   }
 
-  .brand-logo :global(img) {
-    width: 2.25rem;
-    height: 2.25rem;
+  h1 span {
+    color: var(--color-brand);
+    background: linear-gradient(108deg, #ffab84, var(--color-brand) 56%, #f56545);
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    padding-right: .04em;
+    white-space: nowrap;
   }
 
-  .hero-title {
-    max-width: 10ch;
-    font-family: var(--font-display);
-    font-size: clamp(3rem, 10vw, 5.75rem);
-    font-weight: 700;
-    letter-spacing: -0.055em;
-    line-height: 0.98;
-    text-wrap: balance;
-  }
-
-  .hero-title span {
+  p {
+    margin: 1.25rem auto 0;
+    font-size: clamp(1.1rem, 1.6vw, 1.4rem);
+    letter-spacing: -.029em;
+    line-height: 1.55;
     color: var(--color-text-muted);
   }
 
-  .hero-description {
-    max-width: 31rem;
-    margin-top: 1.5rem;
-    color: var(--color-text-muted);
-    font-size: clamp(1rem, 2vw, 1.125rem);
-    line-height: 1.65;
+  .services, strong { white-space: nowrap; }
+
+  strong { font-weight: 620; color: var(--color-text); }
+
+  p svg {
+    display: inline-block;
+    height: .93em;
+    vertical-align: -.1em;
+    margin: 0 .2em 0 .08em;
   }
 
-  .download-area {
-    margin-top: 2rem;
-    scroll-margin-top: 2rem;
-  }
-
-  .hero-visual {
-    position: relative;
-    isolation: isolate;
-    display: flex;
-    width: min(100%, 35rem);
-    align-items: flex-start;
+  .actions {
     justify-content: center;
-    gap: clamp(0.5rem, 2vw, 1.25rem);
-    margin-inline: auto;
-    padding: 0.5rem 0 2.5rem;
+    gap: .875rem;
+    margin-top: 1.875rem;
   }
 
-  .shape-field {
-    position: absolute;
-    z-index: 0;
-    inset: -1.5rem -1.5rem -1rem;
-    pointer-events: none;
+  @media (max-height: 800px) and (min-width: 760px) {
+    header { padding-block: 1.125rem; }
+    .hero-copy { padding-block: 1.625rem 2.4rem; }
+    p { margin-top: .875rem; }
+    .actions { margin-top: 1.25rem; }
   }
 
-  .hero-shape {
-    position: absolute;
-    display: block;
-    fill: currentColor;
-    opacity: 0.82;
+  @media (max-width: 759px) {
+    header { padding-block: 1.15rem; }
+    header > nav { display: none; }
+    .tools { gap: .75rem; }
+    .menu { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; }
+    .menu :global(svg) { width: 1.4rem; height: 1.4rem; }
+    .hero-copy { padding-block: clamp(2rem, 5vh, 3rem) 3rem; }
+    h1 { font-size: clamp(2.7rem, 11.6vw, 4.6rem); line-height: 1.025; }
+    h1 span { display: block; }
+    p { max-width: 19em; font-size: clamp(1rem, 3.8vw, 1.19rem); margin-top: 1.1rem; }
+    .services { display: block; }
+    .actions { margin-top: 1.5rem; gap: .6rem; }
+    .actions .btn-pill { min-height: 3rem; padding-inline: clamp(.85rem, 4vw, 1.5rem); font-size: .9rem; gap: .45rem; }
+    .light svg { height: 59%; }
   }
 
-  .arch-shape {
-    top: -4%;
-    right: -12%;
-    width: 78%;
-    height: 96%;
-    color: var(--color-surface-high);
-    transform: rotate(4deg);
+  @media (max-width: 365px) {
+    .actions .btn-pill { font-size: .83rem; padding-inline: .75rem; }
+    .actions a:last-child :global(svg) { display: none; }
   }
 
-  .cookie-shape {
-    top: 6%;
-    left: -10%;
-    width: clamp(11rem, 32vw, 17rem);
-    color: color-mix(in srgb, var(--color-brand) 10%, var(--color-surface-high));
-    transform: rotate(-10deg);
-  }
-
-  .diamond-shape {
-    bottom: -8%;
-    left: -10%;
-    width: clamp(10rem, 28vw, 15rem);
-    aspect-ratio: 1;
-    color: var(--color-surface-highest);
-    transform: rotate(-18deg);
-  }
-
-
-  .phone {
-    position: relative;
-    z-index: 1;
-    min-width: 0;
-    overflow: hidden;
-    border-radius: clamp(1.75rem, 4vw, 2.75rem);
-    background: #000;
-  }
-
-  .secondary-phone {
-    width: 44%;
-    margin-top: clamp(3rem, 8vw, 6rem);
-    transform: rotate(-2.5deg);
-  }
-
-  .primary-phone {
-    width: 50%;
-    transform: rotate(2deg);
-  }
-
-  .phone :global(picture),
-  .phone-image {
-    display: block;
-    width: 100%;
-    height: auto;
-  }
-
-  .fade-in {
-    animation: fade-in-up var(--motion-expressive) var(--ease-standard) both;
-  }
-
-  @media (min-width: 960px) {
-    .hero-grid {
-      grid-template-columns: minmax(28rem, 1fr) minmax(28rem, 0.9fr);
-    }
-
-    .hero-visual {
-      justify-self: end;
-    }
+  @media (forced-colors: active) {
+    h1 span { -webkit-text-fill-color: CanvasText; }
   }
 </style>
