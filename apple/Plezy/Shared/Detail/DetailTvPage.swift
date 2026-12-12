@@ -11,7 +11,9 @@ import PlezyKit
 /// focus the hero, Play and the track status follow that episode (`MediaDetailStore.focusEpisode`); focus the user
 /// moves anywhere else gives them back to the item, focus something over the page takes (a held Select's menu, a sheet)
 /// leaves them as they are. Selecting the information
-/// block opens the details sheet (`DetailInfoSheet`).
+/// block opens the details sheet (`DetailInfoSheet`). On Apple TV the page rests at its top while the hero or the season
+/// chips have focus, and with the episode row's foot at the screen's bottom while an episode card has it, the hero's
+/// logo whole above (`rest`, `EpisodeRowStop`); under the episode row the focus engine scrolls it.
 struct DetailTvPage: View {
     let state: MediaDetailUiState
     let hero: DetailHeroUi
@@ -25,6 +27,11 @@ struct DetailTvPage: View {
     /// The information block's key in `focus`; an episode card's is `detail.episode.<id>`.
     private static let infoKey = "detail.info"
     private static let episodePrefix = "detail.episode."
+    /// The page's scroll anchors (`rest`): the hero, at the page's top, and the episode row.
+    private static let heroId = "detail.hero"
+    private static let episodeRowId = "detail.episodeRow"
+    /// The page's content, where `episodeRow` is measured.
+    private static let pageSpace = "detail.page"
 
     @FocusState private var focus: String?
     /// What on the page last had focus: an overlay (the menu, a sheet) takes focus off the page, and once it goes
@@ -34,6 +41,8 @@ struct DetailTvPage: View {
     /// item it showed meanwhile, wherever the system puts focus on the way.
     @State private var returning: String?
     @State private var showingDetails = false
+    /// The episode row's frame in the page's content while it shows (Apple TV).
+    @State private var episodeRow: CGRect?
     /// The user's moves of focus (`FocusRestore.userMoves`) as the page appeared or an overlay closed: the first focus
     /// and focus coming back are given until the user moves.
     @State private var moves = 0
@@ -56,32 +65,40 @@ struct DetailTvPage: View {
             ZStack(alignment: .topLeading) {
                 backdrop
                     .frame(width: proxy.size.width, height: proxy.size.height)
-                ScrollView(.vertical) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        foreground(scale: scale, tvScale: tvScale)
-                            .frame(maxWidth: width * 0.55, alignment: .leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, sides)
-                            // The hero's bottom sits at 60 % of the screen; a taller block grows down from the
-                            // title-safe area's top (60 pt) rather than up past it.
-                            .padding(.top, 60)
-                            .frame(minHeight: proxy.size.height * 0.6, alignment: .bottomLeading)
-                        // Under the hero's block, not in it: the block grows up from the 60 % line, so the notice would
-                        // lift the title it comes under.
-                        if state.actionsReady, let loadError = state.loadError {
-                            DetailLoadError(message: loadError, store: store, alignment: .leading)
+                ScrollViewReader { scroller in
+                    ScrollView(.vertical) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            foreground(scale: scale, tvScale: tvScale)
+                                .frame(maxWidth: width * 0.55, alignment: .leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, sides)
-                                .padding(.top, 16 * scale)
+                                // The hero's bottom sits at 60 % of the screen; a taller block grows down from the
+                                // title-safe area's top (60 pt) rather than up past it.
+                                .padding(.top, 60)
+                                .frame(minHeight: proxy.size.height * 0.6, alignment: .bottomLeading)
+                                .id(Self.heroId)
+                            // Under the hero's block, not in it: the block grows up from the 60 % line, so the notice
+                            // would lift the title it comes under.
+                            if state.actionsReady, let loadError = state.loadError {
+                                DetailLoadError(message: loadError, store: store, alignment: .leading)
+                                    .padding(.horizontal, sides)
+                                    .padding(.top, 16 * scale)
+                            }
+                            if state.ready {
+                                rails(sides: sides)
+                                    .padding(.top, 16 * scale)
+                                    .padding(.bottom, 32 * scale)
+                            }
                         }
-                        if state.ready {
-                            rails(sides: sides)
-                                .padding(.top, 16 * scale)
-                                .padding(.bottom, 32 * scale)
-                        }
+                        .coordinateSpace(.named(Self.pageSpace))
                     }
+                    .scrollIndicators(.hidden)
+                    .scrollClipDisabled()
+                    #if os(tvOS)
+                    .scrollTargetBehavior(EpisodeRowStop(row: episodeRow))
+                    .onChange(of: focus) { _, key in rest(scroller, focus: key) }
+                    #endif
                 }
-                .scrollIndicators(.hidden)
-                .scrollClipDisabled()
             }
         }
         .ignoresSafeArea()
@@ -237,6 +254,24 @@ struct DetailTvPage: View {
         #endif
     }
 
+    #if os(tvOS)
+    /// Scrolls the page to where it rests for focus on `key`: its top for the hero's and the season chips' keys, the
+    /// episode row's foot at the screen's bottom for an episode card's, which is where `EpisodeRowStop` holds the focus
+    /// engine's own scrolls too; this brings the page there where the engine doesn't scroll (focus coming up from the
+    /// rows under the episodes). Focus on no key (those rows, or none on the page) leaves the page where the focus
+    /// engine puts it.
+    private func rest(_ scroller: ScrollViewProxy, focus key: String?) {
+        guard let key else { return }
+        withAnimation {
+            if Self.episodeId(key) != nil {
+                scroller.scrollTo(Self.episodeRowId, anchor: .bottom)
+            } else {
+                scroller.scrollTo(Self.heroId, anchor: .top)
+            }
+        }
+    }
+    #endif
+
     /// The episode id of an episode card's focus key; nil for any other key.
     private static func episodeId(_ key: String) -> String? {
         key.hasPrefix(episodePrefix) ? String(key.dropFirst(episodePrefix.count)) : nil
@@ -350,6 +385,11 @@ struct DetailTvPage: View {
                         // season chips.
                         .contentMargins(.horizontal, sides, for: .scrollContent)
                         .scrollClipDisabled()
+                        .id(Self.episodeRowId)
+                        #if os(tvOS)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.pageSpace)) } action: { episodeRow = $0 }
+                        .onDisappear { episodeRow = nil }
+                        #endif
                         .shelfFocusSection()
                         // Moving down into the row lands on the episode the route names, else the on-deck one, else the
                         // first; the row opens with the episode before it at its start, so that one shows whole.
@@ -422,6 +462,25 @@ private struct DetailTvEpisodeCard: View {
 private extension String {
     func ifEmpty(_ fallback: String) -> String { isEmpty ? fallback : self }
 }
+
+#if os(tvOS)
+/// The TV detail page's scroll while its episode row shows (`row`, its frame in the page's content). The focus engine
+/// scrolls a card it focuses to a sixth of the screen over the screen's bottom, past the place where the row's foot
+/// meets the screen's bottom, and the hero's logo above went off the top. A target past that place by less than the
+/// row's height (the engine's, for a card of the row) stops there; one further on (to the rows under the episodes, whose
+/// cards lie more than that below) is left as it is.
+private struct EpisodeRowStop: ScrollTargetBehavior {
+    let row: CGRect?
+
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        guard let row else { return }
+        let stop = max(row.maxY - context.containerSize.height, 0)
+        if target.rect.minY > stop, target.rect.minY < stop + row.height {
+            target.rect.origin.y = stop
+        }
+    }
+}
+#endif
 
 /// The TV hero's information block as one button: no look of its own; focused, a light fill (the text colour at the
 /// focus fill's alpha) with `radius` corners around it, without growing. Only focus that comes to it while `lit` lights

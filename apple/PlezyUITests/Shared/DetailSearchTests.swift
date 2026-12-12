@@ -132,13 +132,15 @@ final class DetailSearchTests: PlezyUITestCase {
     }
 
     #if os(tvOS)
-    /// The hero follows the focused episode and gives the show back once focus leaves the episodes; Up from the actions
-    /// reaches the information block, whose Select opens the details sheet.
+    /// The hero follows the focused episode and gives the show back once focus leaves the episodes; the page keeps the
+    /// hero's block and the focused card whole on screen meanwhile, and is back at its top as focus is back on the
+    /// actions. Up from the actions reaches the information block, whose Select opens the details sheet.
     func testTvHeroFollowsEpisodeAndOpensDetails() {
         openDetail(of: Self.show)
         let info = require("detail.info", "the show's information block")
         requireFocus("detail.play", "Play has focus once the detail shows")
         let showInfo = info.label
+        let top = info.frame.minY
         moveFocus(prefix: "detail.episode.", with: .down, "Down moves focus from the actions to the episodes")
         let card = focused.label
         let title = card.split(separator: ".", maxSplits: 1).last.map { $0.trimmingCharacters(in: .whitespaces) } ?? card
@@ -148,10 +150,17 @@ final class DetailSearchTests: PlezyUITestCase {
         // Settle: the hero's artwork comes in before its screenshot.
         Thread.sleep(forTimeInterval: 2)
         shot("tv hero follows episode")
+        let screen = app.frame
+        if info.frame.minY < screen.minY || focused.frame.maxY > screen.maxY {
+            fail("the hero's block (\(info.frame)) or the focused card (\(focused.frame)) runs off the screen \(screen)")
+        }
         // Up lands on the action row's button nearest above, not always Play (through the season tabs between).
         let actions = ["detail.play", "detail.versions", "detail.castTo", "detail.trailer", "detail.shuffle", "detail.watched", "detail.more"]
         moveFocus(ids: actions, with: .up, "Up moves focus from the episodes back to the actions")
         if !waitUntil(10, { info.label == showInfo }) { fail("the hero keeps the episode after focus left it: \(info.label)") }
+        if !waitUntil(5, { abs(info.frame.minY - top) < 1 }) {
+            fail("the page isn't back at its top with focus on the actions: the hero's block is at \(info.frame.minY), was \(top)")
+        }
         press(.up)
         // The block's focus doesn't show in XCUITest's hasFocus: its Select opening the sheet shows Up reached it.
         shot("tv hero information focused")
