@@ -288,17 +288,6 @@ class TrackerWriteQueueTest {
         assertEquals(emptyList(), f.data.trackerWriteQueue.pending("p2"))
     }
 
-    @Test
-    fun aPurgeDropsOneServicesRowsSoNothingReplaysAndLeavesTheOthers() = runTest {
-        val f = fixture(TRAKT, SIMKL)
-        f.queue(TRAKT, episodeWrite(TRAKT, 1))
-        f.queue(SIMKL, episodeWrite(SIMKL, 1))
-        f.hub.purgeWriteQueue(f.profileId, TRAKT)
-        assertEquals(listOf("simkl simkl|s1e1|imdb=$show watched=true attempts=0"), f.queued())
-        f.replay()
-        assertEquals(emptyList(), f.calls(TRAKT))
-    }
-
     // Direct writes and the queue
 
     @Test

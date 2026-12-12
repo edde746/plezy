@@ -228,12 +228,6 @@ class TrackerCoordinator internal constructor(
         done.await()
     }
 
-    /** Drops [service]'s queued writes, kept and unsaved alike: its account was disconnected or its session died. */
-    internal suspend fun purgeWrites(service: TrackerService) {
-        unsaved.removeAll { it.service == service }
-        queue.removeService(profileId, service)
-    }
-
     internal fun close() = scope.cancel()
 
     // Playback
