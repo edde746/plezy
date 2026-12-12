@@ -17,6 +17,6 @@
 // release tag while it is set; the other platforms show MARKETING_VERSION alone.
 // Plain `KEY = value` lines only (`KEY =` for an empty value): Gradle (settings.gradle.kts) and the workflow read this
 // file too.
-MARKETING_VERSION = 2.26.0
-CURRENT_PROJECT_VERSION = 160
-VERSION_PRERELEASE =
+MARKETING_VERSION = 3.0.0
+CURRENT_PROJECT_VERSION = 207
+VERSION_PRERELEASE = beta.8
