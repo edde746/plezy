@@ -239,6 +239,8 @@
     "showSeasonPostersOnTabsDescription": "Visa affischen för varje säsong ovanför dess flik",
     "tvFullCardLayout": "Heltäckande TV-kort",
     "tvFullCardLayoutDescription": "Använd TV-kort med enbart bild och skådespelarnamn ovanpå",
+    "showHomeArtwork": "Visa bild på startsidan",
+    "showHomeArtworkDescription": "Visa den valda titelns bild, logotyp och sammanfattning ovanför den första raden",
     "visualEffects": "Visuella effekter",
     "visualEffectsAuto": "Automatiskt",
     "visualEffectsAutoDescription": "Minska effekterna automatiskt på enheter med begränsad prestanda",

@@ -239,6 +239,8 @@
     "showSeasonPostersOnTabsDescription": "Show each season's poster above its tab",
     "tvFullCardLayout": "Full TV Cards",
     "tvFullCardLayoutDescription": "Use image-only TV cards with actor names overlaid",
+    "showHomeArtwork": "Show Artwork on Home",
+    "showHomeArtworkDescription": "Show the focused title's artwork, logo and summary above the first row",
     "visualEffects": "Visual Effects",
     "visualEffectsAuto": "Auto",
     "visualEffectsAutoDescription": "Reduce effects automatically on low-power devices",

@@ -239,6 +239,8 @@
     "showSeasonPostersOnTabsDescription": "Her sezonun afişini sekmesinin üzerinde göster",
     "tvFullCardLayout": "Tam TV Kartları",
     "tvFullCardLayoutDescription": "Oyuncu isimleri üzerinde katmanlanmış yalnızca görsel içeren TV kartları kullan",
+    "showHomeArtwork": "Ana Sayfada Görseli Göster",
+    "showHomeArtworkDescription": "Seçili içeriğin görselini, logosunu ve özetini ilk satırın üzerinde göster",
     "visualEffects": "Görsel Efektler",
     "visualEffectsAuto": "Otomatik",
     "visualEffectsAutoDescription": "Düşük güçlü cihazlarda efektleri otomatik olarak azalt",

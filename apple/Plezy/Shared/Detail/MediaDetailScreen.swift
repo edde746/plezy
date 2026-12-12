@@ -687,7 +687,8 @@ enum HeroScrim {
 /// The item's clear logo, fitted in `maxWidth` × `maxHeight`; without one (or when it fails) its title in bold, shrinking
 /// to fit three lines.
 struct DetailTitleArt: View {
-    let hero: DetailHeroUi
+    let name: String
+    let logo: Artwork?
     let centered: Bool
     let maxWidth: CGFloat
     let maxHeight: CGFloat
@@ -697,7 +698,7 @@ struct DetailTitleArt: View {
     @ScaledMetric(relativeTo: .largeTitle) private var scale: CGFloat = 1
 
     var body: some View {
-        let title = Text(hero.title)
+        let title = Text(name)
             .font(.system(size: fontSize * scale, weight: .bold))
             .foregroundStyle(Palette.onBackground)
             .multilineTextAlignment(centered ? .center : .leading)
@@ -705,13 +706,13 @@ struct DetailTitleArt: View {
             .minimumScaleFactor(0.6)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("detail.title")
-        if let logo = hero.logo {
+        if let logo {
             RemoteImage(artwork: logo, contentMode: .fit, alignment: centered ? .bottom : .bottomLeading, logo: .title) { failed in
                 if failed { title.frame(maxHeight: .infinity, alignment: .bottom) }
             }
             .frame(maxWidth: maxWidth, minHeight: maxHeight / 2, maxHeight: maxHeight)
             .accessibilityElement()
-            .accessibilityLabel(hero.title)
+            .accessibilityLabel(name)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("detail.title")
         } else {

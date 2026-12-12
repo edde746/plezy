@@ -36,6 +36,7 @@ data class AppearanceSettings(
     val tvFullCardLayout: Boolean = false,
     val focusGlow: Boolean = true,
     val showHeroSection: Boolean = true,
+    val showHomeArtwork: Boolean = false,
     val visualEffects: VisualEffects = VisualEffects.AUTO,
     /** Null: never chosen, the car's default ([AppSettings.automotiveUiScale]). */
     val automotiveUiScale: Double? = null,
@@ -46,6 +47,7 @@ data class AppearanceSettings(
             AppSettings.alwaysKeepSidebarOpen, AppSettings.showExploreTab, AppSettings.startupSection, AppSettings.gridSpacing,
             AppSettings.libraryDensity, AppSettings.viewMode, AppSettings.episodePosterMode, AppSettings.tvFullCardLayout,
             AppSettings.focusGlow, AppSettings.showHeroSection, AppSettings.visualEffects, AppSettings.automotiveUiScale,
+            AppSettings.showHomeArtwork,
         )
 
         /** The stored settings now and after every change. */
@@ -72,6 +74,7 @@ data class AppearanceSettings(
             showHeroSection = values[13] as Boolean,
             visualEffects = values[14] as VisualEffects,
             automotiveUiScale = values[15] as Double?,
+            showHomeArtwork = values[16] as Boolean,
         )
     }
 }
@@ -91,6 +94,7 @@ data class Appearance(
     val tvFullCardLayout: Boolean,
     val focusGlow: Boolean,
     val showHeroSection: Boolean,
+    val showHomeArtwork: Boolean,
     val showNavBarLabels: Boolean,
     val alwaysKeepSidebarOpen: Boolean,
     /** The visual effects tier the user picked; Auto leaves it to the hardware (`ArtworkDisplay.of`). */
@@ -123,6 +127,7 @@ data class Appearance(
                 tvFullCardLayout = settings.tvFullCardLayout,
                 focusGlow = settings.focusGlow,
                 showHeroSection = settings.showHeroSection,
+                showHomeArtwork = settings.showHomeArtwork,
                 showNavBarLabels = settings.showNavBarLabels,
                 alwaysKeepSidebarOpen = settings.alwaysKeepSidebarOpen,
                 visualEffects = settings.visualEffects,

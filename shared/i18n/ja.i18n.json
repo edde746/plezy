@@ -239,6 +239,8 @@
     "showSeasonPostersOnTabsDescription": "各シーズンのポスターをタブの上に表示します",
     "tvFullCardLayout": "フルTVカード",
     "tvFullCardLayoutDescription": "TVカードを画像のみで表示し、出演者名を重ねて表示します",
+    "showHomeArtwork": "ホームにアートワークを表示",
+    "showHomeArtworkDescription": "選択中の作品のアートワーク、ロゴ、あらすじを最初の列の上に表示します",
     "visualEffects": "視覚効果",
     "visualEffectsAuto": "自動",
     "visualEffectsAutoDescription": "低性能なデバイスでは効果を自動的に減らします",

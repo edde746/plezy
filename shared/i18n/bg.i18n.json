@@ -239,6 +239,8 @@
     "showSeasonPostersOnTabsDescription": "Показвай постера на всеки сезон над неговия таб",
     "tvFullCardLayout": "Пълни телевизионни карти",
     "tvFullCardLayoutDescription": "Използвай телевизионни карти само с изображения и насложени имена на актьорите",
+    "showHomeArtwork": "Показване на изображение в началния екран",
+    "showHomeArtworkDescription": "Показва изображението, логото и резюмето на избраното заглавие над първия ред",
     "visualEffects": "Визуални ефекти",
     "visualEffectsAuto": "Автоматично",
     "visualEffectsAutoDescription": "Автоматично намалявай ефектите на по-слаби устройства",

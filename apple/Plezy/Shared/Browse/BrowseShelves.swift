@@ -158,10 +158,12 @@ extension AppModel {
 /// width, so no edge competes with the cards over it) and faint (30 %), fading into the background towards the bottom
 /// and the leading edge so the content stays readable over it. It follows focus once focus rests (a remote held down
 /// doesn't load every image), the next item's first background fading in over the last once loaded. Behind the top of
-/// Home on tvOS and wide windows, and of a collection.
+/// Home on tvOS and wide windows, and of a collection. `clear`: sharp, at full strength and down the whole screen, behind
+/// Home's artwork header (`HomeArtworkHeader`).
 struct Backdrop: View {
     let key: String?
     let backdrops: [Artwork]
+    var clear = false
 
     @State private var shown: Shown?
 
@@ -171,9 +173,9 @@ struct Backdrop: View {
                 if let shown {
                     CyclingBackdrop(key: shown.key, backdrops: shown.backdrops, alignment: .topTrailing)
                         .frame(width: geometry.size.width, height: geometry.size.height)
-                        .blur(radius: geometry.size.width * 0.03, opaque: true)
+                        .blur(radius: clear ? 0 : geometry.size.width * 0.03, opaque: true)
                         .clipped()
-                        .opacity(0.3)
+                        .opacity(clear ? 1 : 0.3)
                 }
                 LinearGradient(
                     stops: [.init(color: Palette.background.opacity(0), location: 0.3), .init(color: Palette.background, location: 1)],
@@ -181,13 +183,13 @@ struct Backdrop: View {
                     endPoint: .bottom
                 )
                 LinearGradient(
-                    stops: [.init(color: Palette.background, location: 0), .init(color: Palette.background.opacity(0), location: 0.55)],
+                    stops: [.init(color: Palette.background, location: 0), .init(color: Palette.background.opacity(0), location: clear ? 0.8 : 0.55)],
                     startPoint: .leading,
                     endPoint: .trailing
                 )
             }
         }
-        .containerRelativeFrame(.vertical) { height, _ in height * 0.7 }
+        .containerRelativeFrame(.vertical) { height, _ in height * (clear ? 1 : 0.7) }
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .task(id: Shown(key: key, backdrops: backdrops)) {

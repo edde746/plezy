@@ -239,6 +239,8 @@
     "showSeasonPostersOnTabsDescription": "Har bir mavsum posterini oʻz boʻlimida koʻrsatish",
     "tvFullCardLayout": "Toʻliq TV kartochkalari",
     "tvFullCardLayoutDescription": "Aktyor ismlari ustiga yozilgan, faqat rasmdan iborat TV kartochkalaridan foydalanish",
+    "showHomeArtwork": "Bosh sahifada rasmni koʻrsatish",
+    "showHomeArtworkDescription": "Tanlangan nomning rasmi, logotipi va tavsifini birinchi qator ustida koʻrsatish",
     "visualEffects": "Vizual effektlar",
     "visualEffectsAuto": "Avtomatik",
     "visualEffectsAutoDescription": "Kuchsiz qurilmalarda effektlarni avtomatik kamaytirish",

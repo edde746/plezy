@@ -239,6 +239,8 @@
     "showSeasonPostersOnTabsDescription": "각 시즌 포스터를 탭 위에 표시",
     "tvFullCardLayout": "전체 TV 카드",
     "tvFullCardLayoutDescription": "TV 카드에 이미지만 표시하고 배우 이름을 오버레이로 표시",
+    "showHomeArtwork": "홈에 아트워크 표시",
+    "showHomeArtworkDescription": "선택한 작품의 아트워크, 로고, 줄거리를 첫 번째 줄 위에 표시",
     "visualEffects": "시각 효과",
     "visualEffectsAuto": "자동",
     "visualEffectsAutoDescription": "저전력 기기에서 효과를 자동으로 줄입니다",

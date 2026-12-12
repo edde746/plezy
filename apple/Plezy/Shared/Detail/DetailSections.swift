@@ -22,7 +22,7 @@ struct DetailHeadline: View {
         let textAlignment: TextAlignment = centred ? .center : .leading
         VStack(alignment: alignment, spacing: 14) {
             VStack(alignment: alignment, spacing: 4) {
-                DetailTitleArt(hero: hero, centered: centred, maxWidth: logoWidth, maxHeight: centred ? 140 : 180, fontSize: 34)
+                DetailTitleArt(name: hero.title, logo: hero.logo, centered: centred, maxWidth: logoWidth, maxHeight: centred ? 140 : 180, fontSize: 34)
                     .anchorPreference(key: DetailTitleFrame.self, value: .bounds) { $0 }
                 if let episodeTitle = hero.episodeTitle {
                     Text(episodeTitle)

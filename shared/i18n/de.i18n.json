@@ -239,6 +239,8 @@
     "showSeasonPostersOnTabsDescription": "Poster jeder Staffel über ihrem Tab anzeigen",
     "tvFullCardLayout": "Vollflächige TV-Karten",
     "tvFullCardLayoutDescription": "TV-Karten nur mit Bild verwenden und Darstellernamen einblenden",
+    "showHomeArtwork": "Titelbild auf der Startseite anzeigen",
+    "showHomeArtworkDescription": "Bild, Logo und Beschreibung des ausgewählten Titels über der ersten Reihe anzeigen",
     "visualEffects": "Visuelle Effekte",
     "visualEffectsAuto": "Automatisch",
     "visualEffectsAutoDescription": "Effekte auf leistungsschwachen Geräten automatisch reduzieren",

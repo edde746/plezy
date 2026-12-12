@@ -239,6 +239,8 @@
     "showSeasonPostersOnTabsDescription": "Vis hver sesongs plakat over fanen",
     "tvFullCardLayout": "Heldekkende TV-kort",
     "tvFullCardLayoutDescription": "Bruk TV-kort med bare bilder og skuespillernavn lagt over",
+    "showHomeArtwork": "Vis bilde på startskjermen",
+    "showHomeArtworkDescription": "Vis bildet, logoen og sammendraget for den valgte tittelen over den første raden",
     "visualEffects": "Visuelle effekter",
     "visualEffectsAuto": "Automatisk",
     "visualEffectsAutoDescription": "Reduser effekter automatisk på enheter med lavt strømforbruk",

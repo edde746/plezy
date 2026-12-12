@@ -239,6 +239,8 @@
     "showSeasonPostersOnTabsDescription": "Mostra il poster di ogni stagione sopra la sua scheda",
     "tvFullCardLayout": "Schede TV a tutta immagine",
     "tvFullCardLayoutDescription": "Usa schede TV con la sola immagine e i nomi degli attori sovrapposti",
+    "showHomeArtwork": "Mostra immagine nella Home",
+    "showHomeArtworkDescription": "Mostra l’immagine, il logo e la trama del titolo selezionato sopra la prima riga",
     "visualEffects": "Effetti visivi",
     "visualEffectsAuto": "Automatico",
     "visualEffectsAutoDescription": "Riduci automaticamente gli effetti sui dispositivi a basso consumo",

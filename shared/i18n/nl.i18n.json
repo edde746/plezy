@@ -239,6 +239,8 @@
     "showSeasonPostersOnTabsDescription": "Toon de poster van elk seizoen boven het tabblad",
     "tvFullCardLayout": "Volledige tv-kaarten",
     "tvFullCardLayoutDescription": "Gebruik tv-kaarten met alleen afbeeldingen en namen van acteurs als overlay",
+    "showHomeArtwork": "Afbeelding op startscherm tonen",
+    "showHomeArtworkDescription": "Toon de afbeelding, het logo en de samenvatting van de geselecteerde titel boven de eerste rij",
     "visualEffects": "Visuele effecten",
     "visualEffectsAuto": "Automatisch",
     "visualEffectsAutoDescription": "Effecten automatisch verminderen op apparaten met laag vermogen",

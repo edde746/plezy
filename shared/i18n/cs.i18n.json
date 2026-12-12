@@ -239,6 +239,8 @@
     "showSeasonPostersOnTabsDescription": "Zobrazí plakát každé sezóny nad její záložkou",
     "tvFullCardLayout": "Plné karty pro TV",
     "tvFullCardLayoutDescription": "Použije karty pro TV pouze s obrázkem a překrytými jmény herců",
+    "showHomeArtwork": "Zobrazit obrázek na domovské obrazovce",
+    "showHomeArtworkDescription": "Zobrazí obrázek, logo a popis vybraného titulu nad první řadou",
     "visualEffects": "Vizuální efekty",
     "visualEffectsAuto": "Automaticky",
     "visualEffectsAutoDescription": "Na zařízeních s nízkým výkonem automaticky omezí efekty",

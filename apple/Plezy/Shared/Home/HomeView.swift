@@ -10,7 +10,9 @@ import PlezyKit
 /// The shortcuts stay above them in every state, their row's place kept until it shows whole. A card opens its item
 /// (Continue Watching's play directly, asking first which copy when the row merged several); its menu is the item's
 /// (`MediaMenu`); a hub with more opens its View all from its heading's link or its last card (`HubShelf`). On Apple TV
-/// and wide windows the focused item's backgrounds fade in and turn behind the top of the page (`Backdrop`).
+/// and wide windows the focused item's backgrounds fade in and turn behind the top of the page (`Backdrop`). With Show
+/// Artwork on Home (Apple TV, off at first) they show sharp, and the focused item's logo, facts and summary stand above
+/// the first shelf (`HomeArtworkHeader`).
 ///
 /// Focus: on Apple TV the first card (Continue Watching's, else the first hub's) takes focus once Home has one, held
 /// while Home loads, unless the user moved focus while Home was on top (the tab bar, a shortcut): a first focus asked
@@ -51,7 +53,7 @@ struct HomeView: View {
                 .background(alignment: .top) {
                     if formFactor != .compact {
                         // Its backgrounds, else its own artwork unless blurred (a spoiler), else none.
-                        Backdrop(key: backdropCard?.id, backdrops: backdropCard.map { $0.backdrops.isEmpty ? [$0.blurred ? nil : $0.artwork].compactMap { $0 } : $0.backdrops } ?? [])
+                        Backdrop(key: backdropCard?.id, backdrops: backdropCard.map { $0.backdrops.isEmpty ? [$0.blurred ? nil : $0.artwork].compactMap { $0 } : $0.backdrops } ?? [], clear: showsArtwork)
                     }
                 }
                 #if !os(tvOS)
@@ -97,9 +99,21 @@ struct HomeView: View {
         }
     }
 
+    /// Show Artwork on Home, Apple TV's alone: elsewhere a settings file may bring it, with no row to turn it off.
+    private var showsArtwork: Bool {
+        #if os(tvOS)
+        app.appearance.state.showHomeArtwork
+        #else
+        false
+        #endif
+    }
+
     private func page(state: HomeUiState, store: HomeStore) -> some View {
         ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: dimens.sectionSpacing) {
+                if showsArtwork, state.load == .loading || state.load == .content {
+                    HomeArtworkHeader(card: backdropCard ?? state.rows.first?.items.first)
+                }
                 if let continueWatching = state.continueWatching {
                     shelf(continueWatching, store: store)
                 } else if state.load == .loading {
@@ -190,6 +204,44 @@ struct HomeView: View {
         lastFocus = target
         // Focus away (the app in the background, the card gone): the restore puts it back, never off the tab bar.
         if focus != nil { focus = target }
+    }
+}
+
+/// The focused item (`card`) above Home's first shelf: its logo or title, its facts and three lines of its summary, over
+/// its artwork (`Backdrop`). It follows focus once focus rests, as the artwork does, and keeps its height whatever the
+/// item has, so the shelves stay put. Identifier `home.artwork`.
+private struct HomeArtworkHeader: View {
+    let card: MediaCardUi?
+
+    @State private var shown: MediaCardUi?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let card = shown ?? card {
+                DetailTitleArt(name: card.title, logo: card.logo, centered: false, maxWidth: 700, maxHeight: 180, fontSize: 64)
+                if let metadata = card.metadata {
+                    Text(metadata)
+                        .font(.headline)
+                        .foregroundStyle(Palette.onBackground)
+                        .lineLimit(1)
+                }
+                if let summary = card.summary {
+                    Text(summary)
+                        .font(.body)
+                        .foregroundStyle(Palette.onBackdropVariant)
+                        .lineLimit(3)
+                }
+            }
+        }
+        .frame(width: 880, height: 380, alignment: .bottomLeading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([(shown ?? card)?.title, (shown ?? card)?.metadata, (shown ?? card)?.summary].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityIdentifier("home.artwork")
+        .task(id: card) {
+            if shown != nil { try? await Task.sleep(for: .milliseconds(350)) }
+            guard !Task.isCancelled else { return }
+            shown = card
+        }
     }
 }
 

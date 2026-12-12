@@ -239,6 +239,8 @@
     "showSeasonPostersOnTabsDescription": "在每季标签上方显示该季海报",
     "tvFullCardLayout": "完整电视卡片",
     "tvFullCardLayoutDescription": "使用仅显示图片的电视卡片，并在图片上叠加演员姓名",
+    "showHomeArtwork": "在首页显示剧照",
+    "showHomeArtworkDescription": "在第一行上方显示所选影片的剧照、徽标和简介",
     "visualEffects": "视觉效果",
     "visualEffectsAuto": "自动",
     "visualEffectsAutoDescription": "在性能较低的设备上自动减少效果",

@@ -239,6 +239,8 @@
     "showSeasonPostersOnTabsDescription": "Megjeleníti az egyes évadok borítóját a fülük felett",
     "tvFullCardLayout": "Teljes TV-kártyák",
     "tvFullCardLayoutDescription": "Csak képet tartalmazó TV-kártyák használata, rájuk helyezett színésznevekkel",
+    "showHomeArtwork": "Kép megjelenítése a kezdőlapon",
+    "showHomeArtworkDescription": "A kijelölt cím képének, logójának és leírásának megjelenítése az első sor felett",
     "visualEffects": "Vizuális effektek",
     "visualEffectsAuto": "Automatikus",
     "visualEffectsAutoDescription": "Effektek automatikus csökkentése alacsony teljesítményű eszközökön",

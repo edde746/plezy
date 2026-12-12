@@ -239,6 +239,8 @@
     "showSeasonPostersOnTabsDescription": "Показывать постер каждого сезона над его вкладкой",
     "tvFullCardLayout": "Полноформатные ТВ-карточки",
     "tvFullCardLayoutDescription": "Использовать ТВ-карточки только с изображением и наложенными именами актёров",
+    "showHomeArtwork": "Показывать изображение на главной",
+    "showHomeArtworkDescription": "Показывать изображение, логотип и описание выбранного элемента над первым рядом",
     "visualEffects": "Визуальные эффекты",
     "visualEffectsAuto": "Автоматически",
     "visualEffectsAutoDescription": "Автоматически уменьшать эффекты на маломощных устройствах",

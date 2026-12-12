@@ -239,6 +239,8 @@
     "showSeasonPostersOnTabsDescription": "Hər mövsümün posterini öz bölməsinin üstündə göstər",
     "tvFullCardLayout": "Tam TV kartları",
     "tvFullCardLayoutDescription": "Aktyor adları üstündə olan yalnız şəkil tərkibli TV kartları istifadə et",
+    "showHomeArtwork": "Ana səhifədə təsviri göstər",
+    "showHomeArtworkDescription": "Seçilmiş başlığın təsvirini, loqosunu və xülasəsini birinci sıranın üstündə göstər",
     "visualEffects": "Vizual effektlər",
     "visualEffectsAuto": "Avtomatik",
     "visualEffectsAutoDescription": "Zəif cihazlarda effektləri avtomatik olaraq azalt",
