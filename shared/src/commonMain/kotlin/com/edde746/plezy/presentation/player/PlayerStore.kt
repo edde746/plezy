@@ -97,9 +97,9 @@ import kotlin.time.TimeSource
  * [onTimelineFocusChanged], [onFullscreenChanged]).
  *
  * - The controls hide by themselves as [PlayerChrome] has it: 5 s after the last input on a touch screen and with a
- *   remote driving the player ([PlayerChoices.playerNavigation], on for TV), 3 s with a mouse; while paused too, but
- *   with a remote. Picture in picture, a menu or the content strip, a scrub, a pointer pressed on them, a failure,
- *   loading (no first frame) and an assistive technology that moves through them one at a time
+ *   remote driving the player ([PlayerChoices.playerNavigation], on for TV and in Force TV mode), 3 s with a mouse;
+ *   while paused too, but with a remote. Picture in picture, a menu or the content strip, a scrub, a pointer pressed
+ *   on them, a failure, loading (no first frame) and an assistive technology that moves through them one at a time
  *   ([onAssistiveTechnologyChanged]) keep them up; the end of the file shows them.
  * - Keys ([onKey]): Back, Escape and Backspace act as they come up; a remote's left and right seek with the controls
  *   down and on a focused timeline, accelerating while held, one seek per press or hold ([SeekBurst]), up and down
@@ -299,6 +299,7 @@ class PlayerStore(
     private var seekSeconds = 10.0
     private var longSeekSeconds = 30.0
     private var playerNavigation: Boolean? = null
+    private var forceTvMode = false
     private var hotkeys = Hotkeys.DEFAULT
     /** The timeline's [TimelineState.motion], and the position it moves on from ([playheadMotion]). */
     private var motion: PlayheadMotion? = null
@@ -1094,8 +1095,8 @@ class PlayerStore(
         }
     }
 
-    /** The D-pad drives the player: the setting, on by default on TV. */
-    private fun directional(): Boolean = playerNavigation ?: (config.profile == InputProfile.TV)
+    /** The D-pad drives the player: the setting, on by default on TV and in Force TV mode. */
+    private fun directional(): Boolean = playerNavigation ?: (config.profile == InputProfile.TV || forceTvMode)
 
     private fun canControl(): Boolean = watchUi?.canControl != false
 
@@ -2814,6 +2815,7 @@ class PlayerStore(
         seekSeconds = choices.seekSeconds.toDouble()
         longSeekSeconds = choices.longSeekSeconds.toDouble()
         playerNavigation = choices.playerNavigation
+        forceTvMode = choices.forceTvMode
         hotkeys = choices.hotkeys
         val shadersBefore = customShaders
         customShaders = choices.customShaders

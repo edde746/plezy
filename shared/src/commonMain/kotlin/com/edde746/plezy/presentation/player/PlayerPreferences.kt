@@ -122,8 +122,10 @@ data class PlayerChoices(
     val longSeekSeconds: Int = 30,
     /**
      * The D-pad drives the player (seeks with the controls down, keeps paused controls up): the setting, null while
-     * unset (on for TV, off elsewhere).
+     * unset (on for TV and in [forceTvMode], off elsewhere).
      */
     val playerNavigation: Boolean? = null,
+    /** Force TV mode: the device is used as a TV, so the D-pad drives the player unless [playerNavigation] is off. */
+    val forceTvMode: Boolean = false,
     val hotkeys: Hotkeys = Hotkeys.DEFAULT,
 )

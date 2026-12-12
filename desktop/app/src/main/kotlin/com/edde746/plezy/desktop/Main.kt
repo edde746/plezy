@@ -36,6 +36,7 @@ import com.edde746.plezy.desktop.linux.LinuxJoysticks
 import com.edde746.plezy.desktop.linux.LinuxPlaybackOutput
 import com.edde746.plezy.desktop.linux.LinuxAccessibility
 import com.edde746.plezy.desktop.linux.PipeWirePassthrough
+import com.edde746.plezy.desktop.linux.installRemoteBack
 import com.edde746.plezy.desktop.players.DesktopPlayerApps
 import com.edde746.plezy.desktop.players.DesktopSystem
 import com.edde746.plezy.desktop.updates.desktopUpdates
@@ -198,6 +199,8 @@ internal fun runApp(cli: Cli, test: TestLaunch?) {
     // that address on the aborting thread, and HotSpot reports faults, never SIGABRT, so no handler code of ours runs
     // inside the abort.
     if (isWindows || isLinux) NativeAborts.install(windows = isWindows)
+    // A remote's Back key is the app's Back.
+    if (isLinux) installRemoteBack()
     // The product's portable copy opens plezy:// links from now on (the packages register them themselves).
     if (session == null) Thread(LinkRegistration::register, "link-registration").apply { isDaemon = true }.start()
     if (isLinux && !System.getProperty("java.vm.vendor").orEmpty().contains("JetBrains")) {
