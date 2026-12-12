@@ -140,6 +140,8 @@ internal abstract class RowPageStore(
 
     override fun checkNumber(id: String, text: String): String? = handler(handlers.numberChecks, id)?.invoke(text)
 
+    override fun numberChoices(id: String): List<SettingChoiceOption> = handler(handlers.numberChoices, id)?.invoke().orEmpty()
+
     override fun setSlider(id: String, value: Double) {
         handler(handlers.sliders, id)?.invoke(value)
     }
@@ -195,6 +197,7 @@ internal abstract class RowPageStore(
         val choices = HashMap<String, (String) -> Unit>()
         val numbers = HashMap<String, (String) -> String?>()
         val numberChecks = HashMap<String, (String) -> String?>()
+        val numberChoices = HashMap<String, () -> List<SettingChoiceOption>>()
         val sliders = HashMap<String, (Double) -> Unit>()
         val checklists = HashMap<String, (List<String>) -> Unit>()
         val texts = HashMap<String, (String) -> String?>()
@@ -270,6 +273,9 @@ internal abstract class RowPageStore(
                 }
             }
             handlers.numberChecks[id] = check
+            handlers.numberChoices[id] = {
+                numberChoiceValues(min, max, current).map { SettingChoiceOption(it.toString(), valueLabel(it), selected = it == current) }
+            }
             handlers.numbers[id] = { text ->
                 check(text) ?: run {
                     val typed = text.trim().toInt()

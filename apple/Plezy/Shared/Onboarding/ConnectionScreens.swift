@@ -34,6 +34,7 @@ struct AddConnectionScreen: View {
             }
         }
         .settingsForm()
+        .settingsSidePane()
         .pageTitle(title)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("addconnection.screen")
@@ -84,6 +85,7 @@ struct BorrowConnectionScreen: View {
                         }
                     }
                     .settingsForm(idle: state.busy)
+                    .settingsSidePane()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -114,7 +116,7 @@ struct EditConnectionScreen: View {
                             .disabled(state.busy)
                     }
                 } header: {
-                    Text(T.shared.addServer.serverUrls)
+                    SettingsSectionHeader(T.shared.addServer.serverUrls)
                 } footer: {
                     Text(state.intro)
                 }
@@ -132,6 +134,7 @@ struct EditConnectionScreen: View {
                 }
             }
             .settingsForm(idle: state.busy)
+            .settingsSidePane()
             .pageTitle(state.title)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("editconnection.screen")
@@ -233,7 +236,7 @@ struct AddMediaBrowserScreen: View {
                     Text(urlError).font(.footnote).foregroundStyle(Palette.error).announcing(urlError)
                 }
             } header: {
-                Text(add.serverUrls)
+                SettingsSectionHeader(add.serverUrls)
             } footer: {
                 if state.server == nil { Text(add.serverUrlsHelper) }
             }
@@ -314,7 +317,7 @@ struct AddMediaBrowserScreen: View {
                 }
             }
             if state.server == nil && searches {
-                Section(add.localMediaBrowserServers(product: product)) {
+                Section {
                     if state.discovering {
                         ProgressLine(text: add.searchingLocalMediaBrowserServers(product: product))
                     } else if state.localServers.isEmpty {
@@ -337,10 +340,13 @@ struct AddMediaBrowserScreen: View {
                             store.useLocalServer(server: server)
                         }
                     }
+                } header: {
+                    SettingsSectionHeader(add.localMediaBrowserServers(product: product))
                 }
             }
         }
         .settingsForm()
+        .settingsSidePane()
     }
 
     /// Quick Connect waiting for approval, a device-code page: the instructions, the code (`CodeText`), its progress

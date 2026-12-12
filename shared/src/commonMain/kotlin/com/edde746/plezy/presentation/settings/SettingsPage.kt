@@ -147,6 +147,12 @@ interface SettingsPageStore {
      */
     fun checkNumber(id: String, text: String): String?
 
+    /**
+     * A number row's values as a list to pick from ([numberChoiceValues]), each labelled as the row shows it and with
+     * the number as its id, which [setNumber] takes: Apple TV's in place of typing.
+     */
+    fun numberChoices(id: String): List<SettingChoiceOption>
+
     fun setSlider(id: String, value: Double)
 
     fun setChecked(id: String, checkedIds: List<String>)

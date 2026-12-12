@@ -72,7 +72,7 @@ struct TrackerSettingsView: View {
                     }
                 }
             }
-            Section(settings.behaviorTitle) {
+            Section {
                 ForEach(settings.toggles, id: \.toggle) { toggle in
                     SettingsToggleRow(title: toggle.title, subtitle: toggle.subtitle, checked: toggle.on, id: "trackerSettings.toggle.\(toggle.toggle.idSuffix)") {
                         store.setToggle(service: service, toggle: toggle.toggle, on: $0)
@@ -84,6 +84,8 @@ struct TrackerSettingsView: View {
                 ) {
                     app.navigator.navigate(route: RouteTrackerLibraryFilter(service: service))
                 }
+            } header: {
+                SettingsSectionHeader(settings.behaviorTitle)
             }
             Section {
                 Button(role: .destructive) { confirming = true } label: {
@@ -95,6 +97,7 @@ struct TrackerSettingsView: View {
             }
         }
         .settingsForm()
+        .settingsSidePane()
         .pageTitle(settings.title)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trackerSettings.screen")
@@ -179,10 +182,12 @@ struct LibraryFilterView: View {
                     .accessibilityIdentifier("libraryFilter.mode")
                 }
             } header: {
+                #if !os(tvOS)
                 Text(filter.hint).textCase(nil)
+                #endif
             }
             ForEach(Array(filter.groups.enumerated()), id: \.offset) { _, group in
-                Section(group.title) {
+                Section {
                     ForEach(group.libraries, id: \.globalKey) { library in
                         SettingsToggleRow(title: library.title, subtitle: nil, checked: library.on, id: "libraryFilter.library.\(library.globalKey)") {
                             store.setLibraryFiltered(service: service, globalKey: library.globalKey, on: $0)
@@ -191,10 +196,13 @@ struct LibraryFilterView: View {
                     if group.libraries.isEmpty, let empty = filter.empty {
                         Text(empty).mutedForeground()
                     }
+                } header: {
+                    SettingsSectionHeader(group.title)
                 }
             }
         }
         .settingsForm()
+        .settingsSidePane(about: filter.hint)
         .pageTitle(filter.title)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("libraryFilter.screen")

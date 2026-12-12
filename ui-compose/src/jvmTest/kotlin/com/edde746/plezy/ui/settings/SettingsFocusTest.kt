@@ -34,6 +34,7 @@ import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.settings.LogEntryUi
 import com.edde746.plezy.presentation.settings.LogsStore
 import com.edde746.plezy.presentation.settings.LogsUiState
+import com.edde746.plezy.presentation.settings.SettingChoiceOption
 import com.edde746.plezy.presentation.settings.SettingLinkRow
 import com.edde746.plezy.presentation.settings.SettingRow
 import com.edde746.plezy.presentation.settings.SettingSlot
@@ -195,6 +196,7 @@ class SettingsFocusTest {
         override fun choose(id: String, optionId: String) = Unit
         override fun setNumber(id: String, text: String): String? = null
         override fun checkNumber(id: String, text: String): String? = null
+        override fun numberChoices(id: String) = emptyList<SettingChoiceOption>()
         override fun setSlider(id: String, value: Double) = Unit
         override fun setChecked(id: String, checkedIds: List<String>) = Unit
         override fun submitText(id: String, text: String): String? = null

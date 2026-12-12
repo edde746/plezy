@@ -136,10 +136,14 @@ final class SettingsStoreModel<Store, State> {
 
 /// A settings page's frame: the hub's title as its navigation title, for Back's menu (the hub's form shows it at its
 /// top on iPhone and iPad, `settingsTitleInContent`, and on the Mac; before iOS 18 iPhone's bar shows it large; Apple
-/// TV's tab bar names the hub), a pushed page's in the navigation bar. `id` is the page's accessibility identifier.
+/// TV's tab bar names the hub), a pushed page's in the navigation bar. On Apple TV the page sits beside the side pane
+/// (`settingsSidePane`), but for one of long texts (`pane` false). `id` is the page's accessibility identifier.
 struct SettingsPageFrame<Content: View>: View {
     let title: String
     var hub = false
+    var pane = true
+    /// What the side pane says while the focused row has nothing to say.
+    var about: String?
     let id: String
     @ViewBuilder let content: () -> Content
 
@@ -147,9 +151,11 @@ struct SettingsPageFrame<Content: View>: View {
         Group {
             if hub {
                 content()
+                    .settingsSidePane()
                     .navigationTitle(title)
             } else {
                 content()
+                    .settingsSidePane(shown: pane, about: about)
                     .pageTitle(title)
             }
         }
@@ -209,7 +215,7 @@ private struct SettingsRowsContent: View {
         let state = model.state.state
         let store = model.store
         let groups = shownGroups(state)
-        SettingsPageFrame(title: state.title, hub: page == .hub, id: page.probe) {
+        SettingsPageFrame(title: state.title, hub: page == .hub, about: page == .about ? nil : state.header, id: page.probe) {
             if state.loading {
                 LoadingStateView()
             } else if let empty = state.empty {
@@ -235,7 +241,7 @@ private struct SettingsRowsContent: View {
                     }
                     #endif
                     if page == .hub { SettingsProfileSection(app: app) }
-                    if let header = state.header {
+                    if let header = state.header, !showsHeaderInPane {
                         Section {
                             if page == .about { AboutHeader(header: header) } else { SettingsNote(text: header) }
                         }
@@ -248,7 +254,7 @@ private struct SettingsRowsContent: View {
                                     .focused($focused, equals: row.id)
                             }
                         } header: {
-                            if let header = shown.group.header { Text(header) }
+                            if let header = shown.group.header { SettingsSectionHeader(header) }
                         } footer: {
                             // What every row of the group does, said once.
                             if let footer = shown.group.footer {
@@ -283,6 +289,15 @@ private struct SettingsRowsContent: View {
             let target = model.lastFocused ?? groups.first?.rows.first?.id
             await FocusRestore.restore($focused, to: target, hold: 0.5, replacing: model.lastFocused != nil)
         }
+        #endif
+    }
+
+    /// Apple TV: the side pane says a page's header, but About's, which heads its form.
+    private var showsHeaderInPane: Bool {
+        #if os(tvOS)
+        page != .about
+        #else
+        false
         #endif
     }
 
@@ -326,6 +341,7 @@ private struct SettingsProfileSection: View {
     let app: AppModel
 
     @Environment(\.formFactor) private var formFactor
+    @Environment(\.settingsBesidePane) private var besidePane
     @State private var offlineChoice = false
 
     init(app: AppModel) {
@@ -335,7 +351,7 @@ private struct SettingsProfileSection: View {
     var body: some View {
         let state = app.userMenu.state
         let name = state.active?.name ?? T.shared.profiles.sectionTitle
-        let avatarSize: CGFloat = formFactor == .tv ? 72 : 44
+        let avatarSize: CGFloat = 44
         let offline = app.shell.state.offline
         Section {
             Button { if offline { offlineChoice = true } else { openPicker() } } label: {
@@ -343,16 +359,17 @@ private struct SettingsProfileSection: View {
                     ProfileAvatar(name: name, url: state.active?.avatarUrl, size: avatarSize).offlineMark(offline, side: avatarSize)
                     VStack(alignment: .leading, spacing: 2) {
                         title(name, locked: state.active?.locked == true)
-                        Text(T.shared.screens.switchProfile).font(.footnote).mutedForeground()
+                        if !besidePane { Text(T.shared.screens.switchProfile).font(.footnote).mutedForeground() }
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    if besidePane { Text(T.shared.screens.switchProfile).mutedForeground() }
                     Image(systemName: "chevron.forward")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.tertiary)
                         .accessibilityHidden(true)
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, besidePane ? 0 : 4)
                 .contentShape(Rectangle())
             }
             .formRowButtonStyle()
@@ -390,7 +407,7 @@ private struct SettingsProfileSection: View {
 
     private func title(_ name: String, locked: Bool) -> some View {
         HStack(spacing: 6) {
-            Text(name).font(.headline).lineLimit(formFactor == .tv ? 1 : nil)
+            Text(name).font(besidePane ? .body : .headline).lineLimit(formFactor == .tv ? 1 : nil)
             if locked {
                 Image(systemName: "lock.fill").font(.footnote).mutedForeground()
             }

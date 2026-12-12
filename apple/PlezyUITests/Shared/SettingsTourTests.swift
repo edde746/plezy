@@ -560,14 +560,16 @@ final class SettingsTourTests: PlezyUITestCase {
         XCUIRemote.shared.press(.select)
         require("settings.page.appearance", "Appearance")
         XCTAssertTrue(focus("settings.row.library_density"), "Library Density focused")
-        let value = element("settings.row.library_density").value as? String
-        // Presses paced so the focus engine takes each one.
-        for _ in 0..<4 { XCUIRemote.shared.press(.left); Thread.sleep(forTimeInterval: 0.4) }
-        _ = waitUntil(2) { element("settings.row.library_density").value as? String != value }
-        if element("settings.row.library_density").value as? String == value {
-            // Presses paced so the focus engine takes each one.
-            for _ in 0..<4 { XCUIRemote.shared.press(.right); Thread.sleep(forTimeInterval: 0.4) }
-        }
+        let value = element("settings.row.library_density").label
+        XCUIRemote.shared.press(.select)
+        let smallest = "settings.row.library_density.option.0"
+        let largest = "settings.row.library_density.option.4"
+        require(smallest, "Library Density's values")
+        let target = element(smallest).isSelected ? largest : smallest
+        XCTAssertTrue(focus(target, presses: 5), "\(target) focused")
+        XCUIRemote.shared.press(.select)
+        _ = element(target).waitForNonExistence(timeout: 5)
+        XCTAssertTrue(waitUntil(5) { element("settings.row.library_density").label != value }, "the row shows the new density")
         #else
         press(reveal("settings.row.appearance"))
         require("settings.page.appearance", "Appearance")
@@ -578,7 +580,9 @@ final class SettingsTourTests: PlezyUITestCase {
         _ = waitUntil(2) { slider.value as? String != value }
         if slider.value as? String == value { slider.adjust(toNormalizedSliderPosition: 1) }
         #endif
+        #if !os(tvOS)
         _ = waitUntil(5) { element("settings.row.library_density").value as? String != value }
+        #endif
         shot("\(platform) settings density changed")
         #if os(macOS)
         pressNav(require(libraryRow, "the sidebar's \(libraryRow)"))
@@ -710,6 +714,34 @@ final class SettingsTourTests: PlezyUITestCase {
     // MARK: Apple TV
 
     #if os(tvOS)
+    /// The hub's side pane says what the focused row does, the row a page opened from has focus and its words again
+    /// after Back, and Up from the top goes back to the tab bar. Needs no server.
+    func testSidePaneFollowsFocus() {
+        launchDev(arguments: ["--dev-open", "settings"])
+        require("settings.row.general", timeout: 60, "the hub's General row")
+        let description = element("settings.pane.description")
+        func says(_ text: String, _ what: String) {
+            XCTAssertTrue(waitUntil(5) { description.label == text }, "\(what): the pane says '\(description.label)'")
+        }
+        XCTAssertTrue(focus("settings.row.general"), "General focused")
+        says("Language and startup", "General")
+        XCTAssertTrue(focus("settings.row.debug_logging"), "Debug Logging focused")
+        says("Enable detailed logging for troubleshooting", "Debug Logging")
+        XCTAssertTrue(focus("settings.row.view_logs"), "View Logs focused")
+        XCUIRemote.shared.press(.select)
+        require("settings.page.logs", "the logs page")
+        XCUIRemote.shared.press(.menu)
+        require("settings.screen", "the hub after Back")
+        XCTAssertTrue(waitUntil(5) { focused("settings.row.view_logs") }, "focus back on View Logs")
+        says("View application logs", "View Logs after Back")
+        shot("tv settings side pane")
+        // Presses paced so the focus engine takes each one; the hub has fewer rows than these.
+        for _ in 0..<20 { XCUIRemote.shared.press(.up); Thread.sleep(forTimeInterval: 0.2) }
+        XCTAssertFalse(focused("settings.profile.switch"), "Up from the top row reaches the tab bar")
+        XCUIRemote.shared.press(.down)
+        XCTAssertTrue(waitUntil(5) { focused("settings.profile.switch") || focused("settings.row.general") || focused("settings.row.supporter") }, "Down from the tab bar reaches the page")
+    }
+
     /// The hub and its pages through the remote: each page opened from its row, shot, and left with Menu, after which
     /// the row that opened it has focus again.
     private func tourTv() {
@@ -742,12 +774,12 @@ final class SettingsTourTests: PlezyUITestCase {
                 tvOpen(row: "settings.row.subtitle_styling", page: "settings.page.subtitle_styling", shot: "subtitle styling")
                 if focus("settings.row.seek_time_small") {
                     XCUIRemote.shared.press(.select)
-                    require("settings.number.spinner", "the number dialog")
+                    require("settings.row.seek_time_small.option.10", "the number's values")
                     // The dialog's presentation ends with nothing to wait on before the shot.
                     Thread.sleep(forTimeInterval: 1)
-                    shot("tv settings number dialog")
+                    shot("tv settings number values")
                     XCUIRemote.shared.press(.menu)
-                    _ = element("settings.number.spinner").waitForNonExistence(timeout: 5)
+                    _ = element("settings.row.seek_time_small.option.10").waitForNonExistence(timeout: 5)
                 }
             } else if name == "about" {
                 tvOpen(row: "settings.row.licenses", page: "settings.page.licenses", shot: "licenses")
@@ -758,6 +790,58 @@ final class SettingsTourTests: PlezyUITestCase {
             XCTAssertTrue(focused(row), "focus back on \(row) after its page")
         }
         shot("tv settings hub focus restored")
+    }
+
+    /// Every page that opens without a server sits beside the side pane, but for the logs and a licence's text, which
+    /// take the screen's width; a setting's values open beside it too, each saying what it does. Each page is shot.
+    func testEveryPageHasTheSidePane() {
+        launchDev(arguments: ["--dev-open", "settings"])
+        require("settings.row.general", timeout: 60, "the hub's General row")
+        visitTv("settings.row.general", "settings.page.general")
+        visitTv("settings.row.appearance", "settings.page.appearance") {
+            self.visitTv("settings.row.theme", "settings.page.theme") {
+                // Offered with the Supporter perks alone.
+                if self.element("settings.theme.custom").exists { self.visitTv("settings.theme.custom", "settings.page.custom_theme") }
+            }
+        }
+        visitTv("settings.row.playback", "settings.page.video_playback") {
+            self.visitTv("settings.row.mpv_config", "settings.page.mpv_config")
+            self.visitTv("settings.row.subtitle_styling", "settings.page.subtitle_styling") {
+                self.visitTv("settings.row.subtitle_font", "settings.page.subtitle_font")
+            }
+            XCTAssertTrue(self.focus("settings.row.deinterlace_mode"), "Deinterlacing focused")
+            XCUIRemote.shared.press(.select)
+            let film = "settings.row.deinterlace_mode.option.FILM"
+            self.require(film, "Deinterlacing's values")
+            XCTAssertTrue(self.focus(film, presses: 5), "Film focused")
+            let says = { self.app.staticTexts["Restores film frames, as on NTSC DVDs. Live TV uses Video"].exists }
+            XCTAssertTrue(waitUntil(5, says), "the pane says what Film does")
+            self.shot("tv pane deinterlacing values")
+            XCUIRemote.shared.press(.menu)
+            _ = self.element(film).waitForNonExistence(timeout: 5)
+        }
+        visitTv("settings.row.view_logs", "settings.page.logs", pane: false)
+        visitTv("settings.row.about", "settings.page.about") {
+            self.visitTv("settings.row.licenses", "settings.page.licenses") {
+                self.visitTv("settings.licenses.0", "settings.page.license", pane: false)
+            }
+        }
+    }
+
+    /// Opens `page` from `row`, checks whether it has the side pane, shoots it, runs `inside`, then goes Back to `row`.
+    private func visitTv(_ row: String, _ page: String, pane: Bool = true, inside: () -> Void = {}) {
+        XCTAssertTrue(focus(row), "\(row) focused")
+        XCUIRemote.shared.press(.select)
+        let opened = require(page, "the page \(row) opens")
+        // The page's transition ends with nothing to wait on before the shot.
+        Thread.sleep(forTimeInterval: 1.5)
+        let description = opened.descendants(matching: .any).matching(identifier: "settings.pane.description")
+        XCTAssertEqual(description.count > 0, pane, "\(page) beside the side pane")
+        shot("tv pane \(page)")
+        inside()
+        XCUIRemote.shared.press(.menu)
+        _ = element(page).waitForNonExistence(timeout: 5)
+        XCTAssertTrue(waitUntil(5) { focused(row) }, "focus back on \(row)")
     }
 
     /// Theme, then where offered the custom theme editor (a page here) and its first colour's panel, each shot; Menu
@@ -803,47 +887,47 @@ final class SettingsTourTests: PlezyUITestCase {
         _ = element(page).waitForNonExistence(timeout: 5)
     }
 
-    /// The number dialog opens on its value, which Left and Right step, and a held Right keeps stepping (after
-    /// 400 ms, every 100 ms), its range hint readable under it; Select moves to Save, which stores the value the row
-    /// then shows.
-    func testNumberDialogStepsWithTheRemote() {
-        open("settings", screen: "settings.screen")
-        XCTAssertTrue(focus("settings.row.playback"), "Video Playback focused")
+    /// A number opens a list of its values, focus on the stored one however far down it is; Select on another stores it,
+    /// and the row shows it. Library Density, a slider elsewhere, opens one too. Needs no server.
+    func testNumbersOpenAListOfValues() {
+        launchDev(arguments: ["--dev-open", "settings"])
+        require("settings.row.playback", timeout: 60, "the hub's Video Playback row")
+        visitTv("settings.row.playback", "settings.page.video_playback") {
+            self.pickTv("settings.row.max_volume", from: "100", to: "105")
+            self.pickTv("settings.row.seek_time_small", from: "10", to: "15")
+            self.visitTv("settings.row.subtitle_styling", "settings.page.subtitle_styling") {
+                self.pickTv("settings.row.subtitle_position", from: "100", to: "105")
+            }
+        }
+        visitTv("settings.row.appearance", "settings.page.appearance") {
+            self.pickTv("settings.row.library_density", from: "2", to: "3", shows: "4")
+        }
+    }
+
+    /// Opens `row`'s values, checks focus starts on option `from`, moves down to `to` and picks it; the row then shows
+    /// `shows` (`to` unless given).
+    private func pickTv(_ row: String, from: String, to: String, shows: String? = nil) {
+        XCTAssertTrue(focus(row), "\(row) focused")
         XCUIRemote.shared.press(.select)
-        require("settings.page.video_playback", "Video Playback")
-        XCTAssertTrue(focus("settings.row.seek_time_small"), "Small Skip Duration focused")
+        require("\(row).option.\(from)", "\(row)'s stored value in the list")
+        XCTAssertTrue(waitUntil(5) { focused("\(row).option.\(from)") }, "focus on the stored value \(from)")
+        shot("tv values \(row)")
+        XCUIRemote.shared.press(.down)
+        XCTAssertTrue(waitUntil(5) { focused("\(row).option.\(to)") }, "Down moves to \(to)")
         XCUIRemote.shared.press(.select)
-        let spinner = require("settings.number.spinner", "the number dialog")
-        _ = waitUntil(5) { focused("settings.number.spinner") }
-        XCTAssertTrue(focused("settings.number.spinner"), "the value focused as the dialog opens")
-        requireReadable(require("settings.number.hint", "the dialog's range hint"), "the range hint")
-        let start = Int((spinner.value as? String ?? "").prefix { $0.isNumber }) ?? -1
-        // Presses paced so the focus engine takes each one.
-        for _ in 0..<3 { XCUIRemote.shared.press(.right); Thread.sleep(forTimeInterval: 0.4) }
-        XCUIRemote.shared.press(.left)
-        _ = waitUntil(5) { (Int((spinner.value as? String ?? "").prefix { $0.isNumber }) ?? -1) == start + 2 }
-        let stepped = Int((spinner.value as? String ?? "").prefix { $0.isNumber }) ?? -1
-        XCTAssertEqual(stepped, start + 2, "three Rights and a Left step the value by 2 from \(start)")
-        shot("tv settings number stepped")
-        // Held 1.5 s: the press's step, then one at 400 ms and every 100 ms after: about 12. The simulator's remote
-        // holds as the hardware's does as far as the app sees (a press begun and ended), not its timing.
-        XCUIRemote.shared.press(.right, forDuration: 1.5)
-        // The steps the hold made are counted once they have all landed.
-        Thread.sleep(forTimeInterval: 0.6)
-        let held = Int((spinner.value as? String ?? "").prefix { $0.isNumber }) ?? -1
-        XCTAssertGreaterThanOrEqual(held, stepped + 6, "holding Right 1.5 s keeps stepping from \(stepped)")
-        XCTAssertLessThanOrEqual(held, stepped + 16, "holding Right 1.5 s steps at most every 100 ms from \(stepped)")
-        shot("tv settings number held")
-        XCUIRemote.shared.press(.select)
-        _ = waitUntil(5) { focused("settings.number.save") }
-        XCTAssertTrue(focused("settings.number.save"), "Select on the value moves to Save")
-        XCUIRemote.shared.press(.select)
-        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: spinner)
-        XCTAssertEqual(XCTWaiter.wait(for: [gone], timeout: 10), .completed, "Save closes the dialog")
-        let row = element("settings.row.seek_time_small")
-        let shows = expectation(for: NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "\(held)", "\(held)"), evaluatedWith: row)
-        XCTAssertEqual(XCTWaiter.wait(for: [shows], timeout: 10), .completed, "the row shows \(held): \(row.label)")
-        shot("tv settings number saved")
+        _ = element("\(row).option.\(to)").waitForNonExistence(timeout: 5)
+        XCTAssertTrue(waitUntil(5) { element(row).label.contains(shows ?? to) }, "\(row) shows \(shows ?? to): \(element(row).label)")
+        XCTAssertTrue(waitUntil(5) { focused(row) }, "focus back on \(row)")
+    }
+
+    /// The Supporter sheet, Add connection and the server form it opens sit beside the side pane. Needs no server.
+    func testSupporterAndAddConnectionHaveTheSidePane() {
+        launchDev(arguments: ["--dev-open", "settings", "--dev-supporter", "iap"])
+        require("settings.supporter", timeout: 60, "the hub's Theme & Icon Pack row")
+        visitTv("settings.supporter", "supporter.sheet")
+        visitTv("settings.row.add_connection", "addconnection.screen") {
+            self.visitTv("addconnection.option.1", "addserver.screen")
+        }
     }
 
     /// Add line in the mpv.conf editor puts focus in the new line's field, ready for Select's keyboard; Right
