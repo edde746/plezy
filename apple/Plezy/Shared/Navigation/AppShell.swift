@@ -21,7 +21,7 @@ import PlezyKit
 /// - Mac: the window's sidebar (`NavigationSplitView`, `Sidebar`) with the destinations, the libraries and the running
 ///   profile at its bottom, whose menu holds Settings (no row of its own), which Always Keep Sidebar Open keeps shown;
 ///   the toolbar is compact (the window's `unifiedCompact` style) and holds navigation only.
-/// - Apple TV: the top tab bar.
+/// - Apple TV: the top tab bar, its tabs names alone but the last, Search, the magnifying glass alone.
 ///
 /// A stack with no top-level destination (the sign-in, the required profile picker, a `--dev-open` start on another
 /// screen) shows its screens without the chrome: the root switch between signing in and the running app. Offline, the
@@ -517,8 +517,13 @@ struct AppShell: View {
         let held = profileHeld(shell)
         let sidebarOnly = sidebarOnly(shell)
         let selection = selectionBinding(shell, screens: screens)
-        // The search role's tab is declared last (`destinationTab`).
-        let searchLast = searchRole != nil && shell.destinations.contains(.search) && !held.contains(.search)
+        // The search role's tab is declared last (`destinationTab`), as Apple TV's is, the bar's trailing end.
+        #if os(tvOS)
+        let searchAtEnd = true
+        #else
+        let searchAtEnd = searchRole != nil
+        #endif
+        let searchLast = searchAtEnd && shell.destinations.contains(.search) && !held.contains(.search)
         return TabView(selection: selection) {
             ForEach(shell.destinations.filter { !held.contains($0) && !(searchLast && $0 == .search) }, id: \.self) { destination in
                 destinationTab(destination, role: nil, shell: shell, screens: screens, host: host, held: held, sidebarOnly: sidebarOnly)
@@ -535,22 +540,13 @@ struct AppShell: View {
                 .accessibilityValue(Text(shell.offline ? T.shared.downloads.syncRuleOffline : ""))
             }
             #endif
-            if searchLast {
-                destinationTab(.search, role: searchRole, shell: shell, screens: screens, host: host, held: held, sidebarOnly: sidebarOnly)
-            }
-            #if os(iOS)
-            // iPad's sidebar alone: iPhone's bar leaves what it has no place for to the profile's tab.
-            if let libraries, shell.destinations.contains(.libraries), UIDevice.current.userInterfaceIdiom == .pad {
-                librarySections(libraries.state.state, shell: shell, screens: screens, host: host)
-            }
-            #endif
             #if os(tvOS)
             // A TV has no mini-player: while music plays, a Now Playing tab, whose page opens Now Playing.
             if music.state.state.railItem {
                 Tab(value: ShellTab.nowPlaying) {
                     NowPlayingTabPage(music: music)
                 } label: {
-                    Label(T.shared.music.nowPlaying, systemImage: "waveform")
+                    Text(T.shared.music.nowPlaying)
                 }
                 .accessibilityIdentifier("nav.nowPlaying")
             }
@@ -559,9 +555,18 @@ struct AppShell: View {
                 Tab(value: ShellTab.casting) {
                     CastTabPage(cast: app.cast)
                 } label: {
-                    Label(T.shared.cast.title, systemImage: castSymbol(casting: true))
+                    Text(T.shared.cast.title)
                 }
                 .accessibilityIdentifier("nav.casting")
+            }
+            #endif
+            if searchLast {
+                destinationTab(.search, role: searchRole, shell: shell, screens: screens, host: host, held: held, sidebarOnly: sidebarOnly)
+            }
+            #if os(iOS)
+            // iPad's sidebar alone: iPhone's bar leaves what it has no place for to the profile's tab.
+            if let libraries, shell.destinations.contains(.libraries), UIDevice.current.userInterfaceIdiom == .pad {
+                librarySections(libraries.state.state, shell: shell, screens: screens, host: host)
             }
             #endif
         }
@@ -677,12 +682,15 @@ struct AppShell: View {
         Tab(value: ShellTab.destination(destination), role: role) {
             tabPage(destination, shell: shell, screens: screens, host: host, tab: .destination(destination), held: held)
         } label: {
+            #if os(tvOS)
+            if destination == .search {
+                Image(systemName: destination.systemImage).accessibilityLabel(destination.label)
+            } else {
+                Text(destination.label)
+            }
+            #else
             Label(destination.label, systemImage: destination.systemImage)
-                #if os(tvOS)
-                // One colour, which the focused tab's white turns dark: Live TV's `tv` draws its screen in a second
-                // layer otherwise, left white.
-                .symbolRenderingMode(.monochrome)
-                #endif
+            #endif
         }
         .accessibilityIdentifier(destination.accessibilityId)
         #if os(iOS)

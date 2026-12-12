@@ -588,11 +588,13 @@ class PlezyUITestCase: XCTestCase {
             : CGRect(x: bar.maxX, y: window.minY, width: window.maxX - bar.maxX, height: window.height)
     }
 
-    /// The identifier of the tabs' last destination: Settings', on iPhone the running profile's tab and on the Mac the
-    /// sidebar's profile, whose menus hold Settings.
+    /// The identifier of the tabs' last destination: Settings', on Apple TV Search's, on iPhone the running profile's
+    /// tab and on the Mac the sidebar's profile, whose menus hold Settings.
     var lastTab: String {
         #if os(macOS)
         return "nav.profile"
+        #elseif os(tvOS)
+        return "nav.search"
         #else
         #if os(iOS)
         if UIDevice.current.userInterfaceIdiom == .phone { return "nav.profile" }

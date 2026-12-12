@@ -51,7 +51,11 @@ struct HomeView: View {
                 .background(alignment: .top) {
                     if formFactor != .compact {
                         // Its backgrounds, else its own artwork unless blurred (a spoiler), else none.
-                        Backdrop(key: backdropCard?.id, backdrops: backdropCard.map { $0.backdrops.isEmpty ? [$0.blurred ? nil : $0.artwork].compactMap { $0 } : $0.backdrops } ?? [])
+                        Backdrop(
+                            key: backdropCard?.id,
+                            backdrops: backdropCard.map { $0.backdrops.isEmpty ? [$0.blurred ? nil : $0.artwork].compactMap { $0 } : $0.backdrops } ?? [],
+                            underTabBar: formFactor == .tv
+                        )
                     }
                 }
                 #if !os(tvOS)
