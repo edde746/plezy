@@ -158,10 +158,13 @@ extension AppModel {
 /// width, so no edge competes with the cards over it) and faint (30 %), fading into the background towards the bottom
 /// and the leading edge so the content stays readable over it. It follows focus once focus rests (a remote held down
 /// doesn't load every image), the next item's first background fading in over the last once loaded. Behind the top of
-/// Home on tvOS and wide windows, and of a collection.
+/// Home on tvOS and wide windows, and of a collection. Under Apple TV's tab bar (`underTabBar`, Home) it is stronger
+/// (55 %) and less blurred, and fades towards the leading edge only below the bar, so the bar's glass has a picture to
+/// show.
 struct Backdrop: View {
     let key: String?
     let backdrops: [Artwork]
+    var underTabBar = false
 
     @State private var shown: Shown?
 
@@ -171,9 +174,9 @@ struct Backdrop: View {
                 if let shown {
                     CyclingBackdrop(key: shown.key, backdrops: shown.backdrops, alignment: .topTrailing)
                         .frame(width: geometry.size.width, height: geometry.size.height)
-                        .blur(radius: geometry.size.width * 0.03, opaque: true)
+                        .blur(radius: geometry.size.width * (underTabBar ? 0.015 : 0.03), opaque: true)
                         .clipped()
-                        .opacity(0.3)
+                        .opacity(underTabBar ? 0.55 : 0.3)
                 }
                 LinearGradient(
                     stops: [.init(color: Palette.background.opacity(0), location: 0.3), .init(color: Palette.background, location: 1)],
@@ -185,6 +188,14 @@ struct Backdrop: View {
                     startPoint: .leading,
                     endPoint: .trailing
                 )
+                // The bar ends at 15 % of the height, the first row's heading starts at 25 %.
+                .mask {
+                    LinearGradient(
+                        stops: [.init(color: .black.opacity(underTabBar ? 0 : 1), location: 0.12), .init(color: .black, location: 0.28)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
             }
         }
         .containerRelativeFrame(.vertical) { height, _ in height * 0.7 }
