@@ -951,7 +951,8 @@
     "removeFontMessage": "${name} 将从应用中删除。使用该字体的字幕会恢复为默认字体。",
     "notAFont": "此文件不是 TrueType 或 OpenType 字体",
     "fontMissing": "此设备上没有",
-    "fontFootnote": "字体缺少的字符(例如中文、日文或韩文)会以默认字体显示。"
+    "fontFootnote": "字体缺少的字符(例如中文、日文或韩文)会以默认字体显示。",
+    "previewText": "观看时,字幕会以这种样式显示。"
   },
   "mpvConfig": {
     "title": "mpv 配置",

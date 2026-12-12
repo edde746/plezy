@@ -969,7 +969,8 @@
     "removeFontMessage": "${name} zostanie usunięta z aplikacji. Napisy z tą czcionką wrócą do czcionki domyślnej.",
     "notAFont": "Ten plik nie jest czcionką TrueType ani OpenType",
     "fontMissing": "Brak na tym urządzeniu",
-    "fontFootnote": "Znaki, których brakuje w czcionce, np. chińskie, japońskie lub koreańskie, są rysowane czcionką domyślną."
+    "fontFootnote": "Znaki, których brakuje w czcionce, np. chińskie, japońskie lub koreańskie, są rysowane czcionką domyślną.",
+    "previewText": "Tak będą wyglądać napisy podczas oglądania."
   },
   "mpvConfig": {
     "title": "mpv.conf",

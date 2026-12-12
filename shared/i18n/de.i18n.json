@@ -957,7 +957,8 @@
     "removeFontMessage": "${name} wird aus der App gelöscht. Untertitel in dieser Schriftart verwenden wieder die Standardschriftart.",
     "notAFont": "Diese Datei ist keine TrueType- oder OpenType-Schriftart",
     "fontMissing": "Nicht auf diesem Gerät",
-    "fontFootnote": "Zeichen, die einer Schriftart fehlen, etwa Chinesisch, Japanisch oder Koreanisch, werden in der Standardschriftart dargestellt."
+    "fontFootnote": "Zeichen, die einer Schriftart fehlen, etwa Chinesisch, Japanisch oder Koreanisch, werden in der Standardschriftart dargestellt.",
+    "previewText": "So sehen die Untertitel beim Anschauen aus."
   },
   "mpvConfig": {
     "title": "mpv-Konfiguration",

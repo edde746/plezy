@@ -957,7 +957,8 @@
     "removeFontMessage": "${name} uygulamadan silinir. Bu yazı tipiyle ayarlanan altyazılar varsayılan yazı tipine döner.",
     "notAFont": "Bu dosya bir TrueType veya OpenType yazı tipi değil",
     "fontMissing": "Bu cihazda yok",
-    "fontFootnote": "Bir yazı tipinde bulunmayan karakterler (Çince, Japonca veya Korece gibi) varsayılan yazı tipiyle çizilir."
+    "fontFootnote": "Bir yazı tipinde bulunmayan karakterler (Çince, Japonca veya Korece gibi) varsayılan yazı tipiyle çizilir.",
+    "previewText": "Altyazılar izlerken böyle görünecek."
   },
   "mpvConfig": {
     "title": "mpv.conf",

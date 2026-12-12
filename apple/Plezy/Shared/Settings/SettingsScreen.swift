@@ -21,8 +21,13 @@ struct SettingsScreen: View {
         let page = pageRoute?.page ?? .hub
         let arg = pageRoute?.arg
         switch page {
-        case .hub, .general, .appearance, .videoPlayback, .subtitleStyling, .subtitleFont, .about, .accountPreferences:
+        case .hub, .general, .appearance, .videoPlayback, .about, .accountPreferences:
             SettingsRowsPage(app: app, route: route, page: page, arg: arg)
+        case .subtitleStyling, .subtitleFont:
+            SettingsRowsPage(app: app, route: route, page: page, arg: arg)
+                #if os(tvOS)
+                .modifier(PreviewsSubtitles(app: app))
+                #endif
         case .theme:
             ThemePickerScreen(app: app, route: route)
         case .customTheme:

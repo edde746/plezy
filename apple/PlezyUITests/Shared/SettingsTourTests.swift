@@ -904,6 +904,42 @@ final class SettingsTourTests: PlezyUITestCase {
         }
     }
 
+    /// Subtitle Styling, its lists of values and its Font page show the subtitles' preview in the side pane, shot in
+    /// the default look and in a changed one to look at by eye. Needs no server.
+    func testSubtitleStylingShowsThePreview() {
+        let styled = [
+            "subtitle_font_size=60", "subtitle_text_color=#FFEB3B", "subtitle_bold=true", "subtitle_italic=true",
+            "subtitle_background_opacity=60", "subtitle_position=50",
+        ]
+        for (name, settings) in [("default", []), ("styled", styled)] {
+            launchDev(settings: settings, arguments: ["--dev-open", "settings"])
+            require("settings.row.playback", timeout: 60, "the hub's Video Playback row")
+            XCTAssertFalse(element("settings.subtitles.preview").exists, "the hub keeps the app's icon")
+            visitTv("settings.row.playback", "settings.page.video_playback") {
+                self.visitTv("settings.row.subtitle_styling", "settings.page.subtitle_styling") {
+                    self.require("settings.subtitles.preview", "Subtitle Styling's preview")
+                    self.shot("tv subtitle preview \(name)")
+                    XCTAssertTrue(focus("settings.row.subtitle_font_size"), "Font Size focused")
+                    XCUIRemote.shared.press(.select)
+                    let size = name == "styled" ? "60" : "38"
+                    self.require("settings.row.subtitle_font_size.option.\(size)", "Font Size's values")
+                    XCTAssertTrue(element("settings.subtitles.preview").exists, "the preview beside Font Size's values")
+                    Thread.sleep(forTimeInterval: 1)
+                    self.shot("tv subtitle preview \(name) values")
+                    XCUIRemote.shared.press(.down)
+                    Thread.sleep(forTimeInterval: 0.5)
+                    XCUIRemote.shared.press(.select)
+                    _ = waitUntil(5) { focused("settings.row.subtitle_font_size") }
+                    self.shot("tv subtitle preview \(name) next size")
+                    self.visitTv("settings.row.subtitle_font", "settings.page.subtitle_font") {
+                        self.require("settings.subtitles.preview", "the Font page's preview")
+                    }
+                }
+            }
+            app.terminate()
+        }
+    }
+
     /// Opens `row`'s values, checks focus starts on option `from`, moves down to `to` and picks it; the row then shows
     /// `shows` (`to` unless given).
     private func pickTv(_ row: String, from: String, to: String, shows: String? = nil) {

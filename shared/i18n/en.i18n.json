@@ -957,7 +957,8 @@
     "removeFontMessage": "${name} is deleted from the app. Subtitles set in it go back to the default font.",
     "notAFont": "This file isn't a TrueType or OpenType font",
     "fontMissing": "Not on this device",
-    "fontFootnote": "Characters a font lacks, such as Chinese, Japanese or Korean, are drawn in the default font."
+    "fontFootnote": "Characters a font lacks, such as Chinese, Japanese or Korean, are drawn in the default font.",
+    "previewText": "This is how subtitles will look while you watch."
   },
   "mpvConfig": {
     "title": "mpv.conf",

@@ -2,6 +2,9 @@ import CoreText
 import Foundation
 import os
 import PlezyKit
+#if os(tvOS)
+import UIKit
+#endif
 
 private let log = Logger(subsystem: "com.edde746.plezy", category: "player")
 
@@ -42,6 +45,31 @@ final class AppleSubtitleFonts: SubtitleFonts {
         }
         return FontFaces.shared.drawable(tables: Set(tags))
     }
+
+    #if os(tvOS)
+    /// The app's own subtitle font, which mpv reads from its folder, made known to UIKit on first use.
+    private static let bundledRegistered: Void = {
+        guard let url = Bundle.main.url(forResource: "go-noto-current-regular", withExtension: "ttf", subdirectory: "subtitle-fonts") else { return }
+        CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+    }()
+
+    /// `family` for drawing a subtitle in the app's own UI, its ascent and descent together `height` tall, which is what
+    /// libass sizes a font by. Bold and italic are the family's own faces; without them the italic is slanted, as libass
+    /// does, and the bold is left to the caller (the font's traits lack it).
+    static func font(family: String, height: CGFloat, bold: Bool, italic: Bool) -> UIFont {
+        _ = bundledRegistered
+        var traits: UIFontDescriptor.SymbolicTraits = []
+        if bold { traits.insert(.traitBold) }
+        if italic { traits.insert(.traitItalic) }
+        let regular = UIFontDescriptor(fontAttributes: [.family: family])
+        var probe = UIFont(descriptor: regular.withSymbolicTraits(traits) ?? regular, size: 100)
+        if probe.familyName != family || !probe.fontDescriptor.symbolicTraits.isSuperset(of: traits) {
+            let slant = CGAffineTransform(a: 1, b: 0, c: italic ? 0.2 : 0, d: 1, tx: 0, ty: 0)
+            probe = UIFont(descriptor: regular.withMatrix(slant), size: 100)
+        }
+        return probe.withSize(100 * height / (probe.ascender - probe.descender))
+    }
+    #endif
 
     /// The imported fonts' folder.
     static let importedDirectory: String = appFolder(.applicationSupportDirectory) + "/subtitle_fonts"

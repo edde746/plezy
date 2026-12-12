@@ -959,7 +959,8 @@
     "removeFontMessage": "${name} é eliminado da app. As legendas definidas com ele voltam ao tipo de letra predefinido.",
     "notAFont": "Este ficheiro não é um tipo de letra TrueType ou OpenType",
     "fontMissing": "Não está neste dispositivo",
-    "fontFootnote": "Os carateres que um tipo de letra não tem, como chinês, japonês ou coreano, são desenhados com o tipo de letra predefinido."
+    "fontFootnote": "Os carateres que um tipo de letra não tem, como chinês, japonês ou coreano, são desenhados com o tipo de letra predefinido.",
+    "previewText": "É assim que as legendas vão aparecer durante a reprodução."
   },
   "mpvConfig": {
     "title": "mpv.conf",

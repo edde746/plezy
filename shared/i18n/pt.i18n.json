@@ -959,7 +959,8 @@
     "removeFontMessage": "${name} é excluída do app. As legendas definidas com ela voltam à fonte padrão.",
     "notAFont": "Este arquivo não é uma fonte TrueType ou OpenType",
     "fontMissing": "Não está neste dispositivo",
-    "fontFootnote": "Caracteres que uma fonte não tem, como chinês, japonês ou coreano, são desenhados com a fonte padrão."
+    "fontFootnote": "Caracteres que uma fonte não tem, como chinês, japonês ou coreano, são desenhados com a fonte padrão.",
+    "previewText": "É assim que as legendas vão aparecer durante a reprodução."
   },
   "mpvConfig": {
     "title": "mpv.conf",

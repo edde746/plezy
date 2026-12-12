@@ -957,7 +957,8 @@
     "removeFontMessage": "${name} tətbiqdən silinir. Bu şriftlə göstərilən altyazılar defolt şrifta qayıdır.",
     "notAFont": "Bu fayl TrueType və ya OpenType şrifti deyil",
     "fontMissing": "Bu cihazda yoxdur",
-    "fontFootnote": "Şriftdə olmayan simvollar, məsələn çin, yapon və ya koreya, defolt şriftlə çəkilir."
+    "fontFootnote": "Şriftdə olmayan simvollar, məsələn çin, yapon və ya koreya, defolt şriftlə çəkilir.",
+    "previewText": "Film və serial izləyərkən altyazılar belə görünəcək."
   },
   "mpvConfig": {
     "title": "mpv.conf",

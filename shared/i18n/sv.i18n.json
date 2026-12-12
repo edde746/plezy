@@ -957,7 +957,8 @@
     "removeFontMessage": "${name} tas bort från appen. Undertexter som använder det går tillbaka till standardteckensnittet.",
     "notAFont": "Den här filen är inte ett TrueType- eller OpenType-teckensnitt",
     "fontMissing": "Finns inte på den här enheten",
-    "fontFootnote": "Tecken som ett teckensnitt saknar, till exempel kinesiska, japanska eller koreanska, ritas i standardteckensnittet."
+    "fontFootnote": "Tecken som ett teckensnitt saknar, till exempel kinesiska, japanska eller koreanska, ritas i standardteckensnittet.",
+    "previewText": "Så här ser undertexterna ut när du tittar."
   },
   "mpvConfig": {
     "title": "mpv.conf",

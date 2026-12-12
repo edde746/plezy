@@ -8,6 +8,7 @@ import com.edde746.plezy.cast.CastPeerInfo
 import com.edde746.plezy.model.AccountPreferenceTarget
 import com.edde746.plezy.model.AccountPreferencesSource
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.playback.follow
 import com.edde746.plezy.playback.players.ExternalPlayerService
 import com.edde746.plezy.profiles.Profile
 import com.edde746.plezy.servers.childScope
@@ -17,13 +18,16 @@ import com.edde746.plezy.servers.LibrariesLoadState
 import com.edde746.plezy.servers.LibrariesState
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.updates.AppUpdates
+import dev.edde746.mpv.engine.SubtitleStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
@@ -180,6 +184,11 @@ class SettingsStores internal constructor(
     val facts: SettingsFacts get() = mutableFacts.value
 
     internal val factsFlow: StateFlow<SettingsFacts> get() = mutableFacts.asStateFlow()
+
+    /** How the player draws plain-text subtitles now ([SubtitleStyle.follow]): Subtitle Styling's preview. */
+    val subtitleStyle: StateFlow<SubtitleStyle> by lazy {
+        SubtitleStyle.follow(graph.data.deviceSettings.observe()).stateIn(scope, SharingStarted.Eagerly, SubtitleStyle.DEFAULT)
+    }
 
     init {
         scope.launch { graph.data.deviceSettings.observe(AppSettings.forceTvMode).collect { forceTv.value = it } }

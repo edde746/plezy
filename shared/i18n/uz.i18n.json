@@ -957,7 +957,8 @@
     "removeFontMessage": "${name} ilovadan oʻchiriladi. Shu shrift bilan sozlangan taglavhalar standart shriftga qaytadi.",
     "notAFont": "Bu fayl TrueType yoki OpenType shrifti emas",
     "fontMissing": "Bu qurilmada yoʻq",
-    "fontFootnote": "Shriftda yoʻq belgilar, masalan xitoy, yapon yoki koreys, standart shrift bilan chiziladi."
+    "fontFootnote": "Shriftda yoʻq belgilar, masalan xitoy, yapon yoki koreys, standart shrift bilan chiziladi.",
+    "previewText": "Tomosha paytida subtitrlar shunday koʻrinadi."
   },
   "mpvConfig": {
     "title": "mpv.conf",

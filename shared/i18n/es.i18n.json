@@ -959,7 +959,8 @@
     "removeFontMessage": "${name} se elimina de la app. Los subtítulos que la usen volverán a la fuente predeterminada.",
     "notAFont": "Este archivo no es una fuente TrueType u OpenType",
     "fontMissing": "No está en este dispositivo",
-    "fontFootnote": "Los caracteres que le faltan a una fuente, como chino, japonés o coreano, se dibujan con la fuente predeterminada."
+    "fontFootnote": "Los caracteres que le faltan a una fuente, como chino, japonés o coreano, se dibujan con la fuente predeterminada.",
+    "previewText": "Así se verán los subtítulos durante la reproducción."
   },
   "mpvConfig": {
     "title": "Configuración de mpv",

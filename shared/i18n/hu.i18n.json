@@ -957,7 +957,8 @@
     "removeFontMessage": "A(z) ${name} törlődik az alkalmazásból. Az ezzel beállított feliratok visszaállnak az alapértelmezett betűtípusra.",
     "notAFont": "Ez a fájl nem TrueType vagy OpenType betűtípus",
     "fontMissing": "Nincs ezen az eszközön",
-    "fontFootnote": "A betűtípusból hiányzó karaktereket, például kínai, japán vagy koreai karaktereket az alapértelmezett betűtípussal rajzolja ki."
+    "fontFootnote": "A betűtípusból hiányzó karaktereket, például kínai, japán vagy koreai karaktereket az alapértelmezett betűtípussal rajzolja ki.",
+    "previewText": "Így néznek majd ki a feliratok lejátszás közben."
   },
   "mpvConfig": {
     "title": "mpv.conf",

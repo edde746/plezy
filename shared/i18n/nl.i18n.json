@@ -957,7 +957,8 @@
     "removeFontMessage": "${name} wordt uit de app verwijderd. Ondertitels in dit lettertype gaan terug naar het standaardlettertype.",
     "notAFont": "Dit bestand is geen TrueType- of OpenType-lettertype",
     "fontMissing": "Niet op dit apparaat",
-    "fontFootnote": "Tekens die een lettertype mist, zoals Chinees, Japans of Koreaans, worden getekend in het standaardlettertype."
+    "fontFootnote": "Tekens die een lettertype mist, zoals Chinees, Japans of Koreaans, worden getekend in het standaardlettertype.",
+    "previewText": "Zo zien de ondertitels eruit tijdens het kijken."
   },
   "mpvConfig": {
     "title": "mpv.conf",

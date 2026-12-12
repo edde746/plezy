@@ -165,13 +165,11 @@ extension View {
     /// tvOS's own Settings lays its pages out; `about` shows while the row has none. Elsewhere, or not `shown`, the page
     /// alone.
     func settingsSidePane(shown: Bool = true, about: String? = nil) -> some View {
-        settingsSidePane(shown: shown, about: about) {
-            let shape = RoundedRectangle(cornerRadius: 80, style: .continuous)
-            PlezyLogo(size: 220)
-                .frame(width: 360, height: 360)
-                .background(Color(rgb: 0x1A1412), in: shape)
-                .overlay { shape.strokeBorder(.white.opacity(0.12)) }
-        }
+        #if os(tvOS)
+        settingsSidePane(shown: shown, about: about) { SettingsPaneArtwork() }
+        #else
+        self
+        #endif
     }
 
     /// `settingsSidePane` with `artwork` in the icon's place.
@@ -196,6 +194,23 @@ extension View {
 }
 
 #if os(tvOS)
+/// The app's icon, or the subtitles' preview on the pages that style them (`previewedSubtitles`).
+private struct SettingsPaneArtwork: View {
+    @Environment(\.previewedSubtitles) private var subtitles
+
+    var body: some View {
+        if let subtitles {
+            SubtitlePreview(style: subtitles.state)
+        } else {
+            let shape = RoundedRectangle(cornerRadius: 80, style: .continuous)
+            PlezyLogo(size: 220)
+                .frame(width: 360, height: 360)
+                .background(Color(rgb: 0x1A1412), in: shape)
+                .overlay { shape.strokeBorder(.white.opacity(0.12)) }
+        }
+    }
+}
+
 private struct SettingsSidePane<Artwork: View>: ViewModifier {
     let about: String?
     let artwork: Artwork

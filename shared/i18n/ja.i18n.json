@@ -951,7 +951,8 @@
     "removeFontMessage": "${name} をアプリから削除します。このフォントを使っている字幕はデフォルトのフォントに戻ります。",
     "notAFont": "このファイルは TrueType または OpenType フォントではありません",
     "fontMissing": "このデバイスにありません",
-    "fontFootnote": "フォントにない文字(中国語、日本語、韓国語など)はデフォルトのフォントで表示されます。"
+    "fontFootnote": "フォントにない文字(中国語、日本語、韓国語など)はデフォルトのフォントで表示されます。",
+    "previewText": "再生中の字幕はこのように表示されます。"
   },
   "mpvConfig": {
     "title": "mpv.conf",

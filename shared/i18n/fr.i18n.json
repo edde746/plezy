@@ -959,7 +959,8 @@
     "removeFontMessage": "${name} est supprimée de l'app. Les sous-titres qui l'utilisent reviennent à la police par défaut.",
     "notAFont": "Ce fichier n'est pas une police TrueType ou OpenType",
     "fontMissing": "Absente de cet appareil",
-    "fontFootnote": "Les caractères absents d'une police, comme le chinois, le japonais ou le coréen, sont affichés avec la police par défaut."
+    "fontFootnote": "Les caractères absents d'une police, comme le chinois, le japonais ou le coréen, sont affichés avec la police par défaut.",
+    "previewText": "Voici à quoi ressembleront les sous-titres pendant la lecture."
   },
   "mpvConfig": {
     "title": "Configuration mpv",

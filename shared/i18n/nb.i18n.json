@@ -957,7 +957,8 @@
     "removeFontMessage": "${name} slettes fra appen. Undertekster som bruker den, går tilbake til standard skrifttype.",
     "notAFont": "Denne filen er ikke en TrueType- eller OpenType-skrifttype",
     "fontMissing": "Ikke på denne enheten",
-    "fontFootnote": "Tegn som en skrifttype mangler, for eksempel kinesisk, japansk eller koreansk, tegnes med standard skrifttype."
+    "fontFootnote": "Tegn som en skrifttype mangler, for eksempel kinesisk, japansk eller koreansk, tegnes med standard skrifttype.",
+    "previewText": "Slik ser undertekstene ut mens du ser på."
   },
   "mpvConfig": {
     "title": "mpv.conf",

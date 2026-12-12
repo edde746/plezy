@@ -963,7 +963,8 @@
     "removeFontMessage": "${name} bude z aplikace smazáno. Titulky v něm nastavené se vrátí k výchozímu písmu.",
     "notAFont": "Tento soubor není písmo TrueType ani OpenType",
     "fontMissing": "Není v tomto zařízení",
-    "fontFootnote": "Znaky, které písmo neobsahuje, například čínské, japonské nebo korejské, se vykreslí výchozím písmem."
+    "fontFootnote": "Znaky, které písmo neobsahuje, například čínské, japonské nebo korejské, se vykreslí výchozím písmem.",
+    "previewText": "Takhle budou při sledování vypadat titulky."
   },
   "mpvConfig": {
     "title": "mpv.conf",
