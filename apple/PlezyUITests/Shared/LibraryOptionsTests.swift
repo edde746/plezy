@@ -1501,24 +1501,6 @@ private struct ServerAdmin: Sendable {
 
     /// `method` `path` waited for: its JSON answer (empty for none; an array as `list`), nil when it failed.
     private static func call(_ base: String, _ token: String?, _ method: String, _ path: String, _ body: [String: Any]?) -> [String: Any]? {
-        var request = URLRequest(url: URL(string: base + path)!, timeoutInterval: 15)
-        request.httpMethod = method
-        request.setValue("MediaBrowser Client=\"Plezy UI tests\", Device=\"ui-tests\", DeviceId=\"plezy-ui-tests-libraries\", Version=\"1\"", forHTTPHeaderField: "X-Emby-Authorization")
-        if let token { request.setValue(token, forHTTPHeaderField: "X-Emby-Token") }
-        if let body {
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        }
-        let done = DispatchSemaphore(value: 0)
-        nonisolated(unsafe) var answer: [String: Any]?
-        URLSession.shared.dataTask(with: request) { data, response, _ in
-            if let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) {
-                let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) }
-                answer = (json as? [Any]).map { ["list": $0] } ?? json as? [String: Any] ?? [:]
-            }
-            done.signal()
-        }.resume()
-        done.wait()
-        return answer
+        try? MediaBrowserTestAccount.call(method, base + path, client: MediaBrowserTestAccount.makeClient("plezy-ui-tests-libraries"), token: token, body: body, wrapArray: true)
     }
 }

@@ -437,7 +437,7 @@ class CastTestCase: PlezyUITestCase {
     }
 
     #if os(tvOS)
-    func press(_ button: XCUIRemote.Button) {
+    @nonobjc func press(_ button: XCUIRemote.Button) {
         XCUIRemote.shared.press(button)
         // Paces presses: the focus engine drops or coalesces presses that come too close together.
         Thread.sleep(forTimeInterval: 0.6)

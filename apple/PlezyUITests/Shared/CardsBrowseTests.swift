@@ -278,24 +278,7 @@ final class CardsBrowseTests: PlezyUITestCase {
 
     /// `method` `url` on the test server, waited for; its JSON answer (an empty one for none), nil when it failed.
     private func jellyfin(_ method: String, _ url: String, client: String, token: String?, body: [String: Any]?) -> [String: Any]? {
-        var request = URLRequest(url: URL(string: url)!, timeoutInterval: 15)
-        request.httpMethod = method
-        request.setValue(client, forHTTPHeaderField: "X-Emby-Authorization")
-        if let token { request.setValue(token, forHTTPHeaderField: "X-Emby-Token") }
-        if let body {
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        }
-        let done = expectation(description: "\(method) \(url)")
-        nonisolated(unsafe) var answer: [String: Any]?
-        URLSession.shared.dataTask(with: request) { data, response, _ in
-            if let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) {
-                answer = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
-            }
-            done.fulfill()
-        }.resume()
-        wait(for: [done], timeout: 20)
-        return answer
+        try? MediaBrowserTestAccount.call(method, url, client: client, token: token, body: body)
     }
     #endif
 

@@ -94,12 +94,8 @@ final class OfflineCollectionTests: PlezyUITestCase {
         sleep(1)
     }
 
-    private func press(_ element: XCUIElement) {
-        #if os(macOS)
-        element.click()
-        #else
-        element.tap()
-        #endif
+    override func press(_ element: XCUIElement) {
+        super.press(element)
         sleep(1)
     }
 

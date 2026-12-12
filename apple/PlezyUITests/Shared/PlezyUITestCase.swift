@@ -993,6 +993,15 @@ class PlezyUITestCase: XCTestCase {
         }
     }
 
+    /// Clicks `element` on macOS, taps it on iOS.
+    func press(_ element: XCUIElement) {
+        #if os(macOS)
+        element.click()
+        #elseif os(iOS)
+        element.tap()
+        #endif
+    }
+
     /// Fails the test with `message`, keeping a screenshot and the app's element tree for the run's report. On the Mac
     /// the message counts the crash alerts closed during the test (`crashAlertsClosed`): each took the front from the
     /// app as it came up.

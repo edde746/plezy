@@ -47,12 +47,5 @@ final class SyncRuleFailureTests: PlezyUITestCase {
         if !screen.exists { fail("Sync rules doesn't open from Downloads") }
     }
 
-    private func press(_ element: XCUIElement) {
-        #if os(macOS)
-        element.click()
-        #else
-        element.tap()
-        #endif
-    }
 }
 #endif

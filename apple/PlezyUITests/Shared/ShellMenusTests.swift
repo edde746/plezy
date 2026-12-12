@@ -282,14 +282,12 @@ final class ShellMenusTests: PlezyUITestCase {
 
     // MARK: - Helpers
 
-    private func press(_ element: XCUIElement) {
-        #if os(macOS)
-        element.click()
-        #elseif os(tvOS)
+    override func press(_ element: XCUIElement) {
+        #if os(tvOS)
         focus(element)
         XCUIRemote.shared.press(.select)
         #else
-        element.tap()
+        super.press(element)
         #endif
     }
 

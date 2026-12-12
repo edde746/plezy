@@ -356,13 +356,6 @@ final class SubtitleFontTests: PlezyUITestCase {
         return focusedElement.exists && focusedElement.descendants(matching: .any).matching(identifier: id).count > 0
     }
     #else
-    private func press(_ target: XCUIElement) {
-        #if os(macOS)
-        target.click()
-        #else
-        target.tap()
-        #endif
-    }
 
     /// `id` scrolled into view (down, then up), or as it is when it never shows.
     private func reveal(_ id: String) -> XCUIElement {

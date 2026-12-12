@@ -389,13 +389,6 @@ final class DownloadsTests: PlezyUITestCase {
     }
 
     /// Taps `element` on touch, clicks it on the Mac.
-    private func press(_ element: XCUIElement) {
-        #if os(macOS)
-        element.click()
-        #else
-        element.tap()
-        #endif
-    }
 
     /// The Manage tree's row titled `title`.
     private func row(_ title: String) -> XCUIElement {

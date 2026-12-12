@@ -229,13 +229,6 @@ final class ActionRowTests: PlezyUITestCase {
     }
 
     /// Taps or clicks `element`.
-    private func press(_ element: XCUIElement) {
-        #if os(macOS)
-        element.click()
-        #elseif os(iOS)
-        element.tap()
-        #endif
-    }
 
     /// Presses `target`: a tap or a click; on Apple TV focus walked to it (each press the way it lies from the focused
     /// element, out of the tab bar first), then Select.

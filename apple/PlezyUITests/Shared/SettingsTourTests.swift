@@ -1069,13 +1069,6 @@ final class SettingsTourTests: PlezyUITestCase {
         Thread.sleep(forTimeInterval: 1)
     }
 
-    private func press(_ target: XCUIElement) {
-        #if os(macOS)
-        target.click()
-        #else
-        target.tap()
-        #endif
-    }
 
     /// Picks a destination of the chrome. The Mac's rail opens under the pointer with taller items than collapsed: the
     /// pointer rests on the item first, and the click finds it where the open rail moved it.

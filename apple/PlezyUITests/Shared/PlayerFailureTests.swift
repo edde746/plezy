@@ -38,17 +38,15 @@ final class PlayerFailureTests: PlezyUITestCase {
         probe.label.isEmpty ? (probe.value as? String ?? "") : probe.label
     }
 
-    private func press(_ button: XCUIElement) {
+    override func press(_ button: XCUIElement) {
         #if os(tvOS)
         let deadline = Date().addingTimeInterval(5)
         while !button.hasFocus, Date() < deadline {
             XCUIRemote.shared.press(.right)
         }
         XCUIRemote.shared.press(.select)
-        #elseif os(macOS)
-        button.click()
         #else
-        button.tap()
+        super.press(button)
         #endif
     }
 }
