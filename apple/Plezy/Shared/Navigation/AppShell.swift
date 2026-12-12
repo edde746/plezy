@@ -238,12 +238,7 @@ struct AppShell: View {
             #if os(macOS)
             .overlay {
                 if playerShown, let playback {
-                    PlayerScreen(playback: playback).id(ObjectIdentifier(playback))
-                        .disabled(overPlayer != nil)
-                        .castPlayerPicker(app.cast)
-                        .castNotice(app.cast, shown: true)
-                        // The overlay is outside the shell's environment: its cast button and "Casting from" line.
-                        .environment(\.cast, app.cast)
+                    playerContent(playback, overPlayer: overPlayer)
                     pickerOverPlayer(overPlayer)
                 }
             }
@@ -251,13 +246,7 @@ struct AppShell: View {
             .fullScreenCover(isPresented: playerBinding) {
                 ZStack {
                     Palette.background.ignoresSafeArea()
-                    if let playback {
-                        PlayerScreen(playback: playback).id(ObjectIdentifier(playback))
-                            .disabled(overPlayer != nil)
-                            .castPlayerPicker(app.cast)
-                            .castNotice(app.cast, shown: true)
-                            .environment(\.cast, app.cast)
-                    }
+                    if let playback { playerContent(playback, overPlayer: overPlayer) }
                     pickerOverPlayer(overPlayer)
                         .formFactorEnvironment(tv: appearance.tv)
                         .environment(\.visualEffects, appearance.visualEffects)
@@ -278,6 +267,14 @@ struct AppShell: View {
                 }
             }
             #endif
+    }
+
+    private func playerContent(_ playback: PlayerModel, overPlayer: (any Route)?) -> some View {
+        PlayerScreen(playback: playback).id(ObjectIdentifier(playback))
+            .disabled(overPlayer != nil)
+            .castPlayerPicker(app.cast)
+            .castNotice(app.cast, shown: true)
+            .environment(\.cast, app.cast)
     }
 
     /// The required profile picker over the player (`BackStackLayout.overPlayer`), in a stack of its own for its Back.

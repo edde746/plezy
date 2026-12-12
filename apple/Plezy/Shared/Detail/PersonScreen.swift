@@ -14,8 +14,6 @@ struct PersonScreen: View {
     let app: AppModel
 
     @State private var model: StoreModel<PersonStore, PersonUiState>?
-    @Environment(\.dimens) private var dimens
-    @Environment(\.screenSides) private var screenSides
 
     init(app: AppModel, route: RoutePerson) {
         self.app = app
@@ -25,68 +23,106 @@ struct PersonScreen: View {
     var body: some View {
         if let model {
             let state = model.state.state
-            Group {
-                if state.settled {
-                    page(model, state)
-                } else {
-                    // Nothing laid out until the details and the titles are in: the page shows whole, where it stays.
-                    LoadingStateView().accessibilityIdentifier("person.loading")
-                }
-            }
-            #if os(iOS)
-            // The bar names the page once the header has scrolled under it, beside the vertical bar never (`titleBand`).
-            .navigationTitle(state.name)
-            .inlineNavigationTitle()
-            #else
-            .pageTitle(state.name, inContent: true)
-            #endif
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("person.screen")
+            PersonPageView(
+                app: app,
+                id: "person",
+                settled: state.settled,
+                name: state.name,
+                subtitle: state.characterName,
+                image: state.image,
+                facts: state.facts,
+                biography: state.biography,
+                titleCount: state.titleCount,
+                grid: { _ in state.grid },
+                onOpen: { card in if let route = model.store.routeFor(cardId: card.id) { app.navigator.navigate(route: route) } },
+                onMenu: { card in
+                    if let item = model.store.item(cardId: card.id) {
+                        app.session.mediaActions.menu.open(
+                            item: item,
+                            place: MenuPlace(continueWatching: false, collectionId: nil, seriesId: nil, albumId: nil, artistId: nil),
+                            extras: [],
+                            playTrailer: nil,
+                            onRow: []
+                        )
+                    }
+                },
+                onReach: { model.store.ensureLoaded(index: Int32($0)) },
+                onRetry: model.store.retry
+            )
             .task { await model.state.observe() }
         }
     }
+}
 
-    private func page(_ model: StoreModel<PersonStore, PersonUiState>, _ state: PersonUiState) -> some View {
+/// Shared layout for `PersonScreen` (library) and `SeerrPersonScreen` (catalog).
+struct PersonPageView: View {
+    let app: AppModel
+    let id: String
+    let settled: Bool
+    let name: String
+    let subtitle: String?
+    let image: Artwork?
+    let facts: [InfoRowUi]
+    let biography: String?
+    let titleCount: String?
+    let grid: (Bool) -> PagedGridUi
+    let onOpen: (MediaCardUi) -> Void
+    var onMenu: ((MediaCardUi) -> Void)? = nil
+    let onReach: (Int) -> Void
+    let onRetry: () -> Void
+
+    @Environment(\.dimens) private var dimens
+    @Environment(\.screenSides) private var screenSides
+
+    var body: some View {
+        Group {
+            if settled {
+                page
+            } else {
+                LoadingStateView().accessibilityIdentifier("\(id).loading")
+            }
+        }
+        #if os(iOS)
+        // The bar names the page once the header has scrolled under it, beside the vertical bar never (`titleBand`).
+        .navigationTitle(name)
+        .inlineNavigationTitle()
+        #else
+        .pageTitle(name, inContent: true)
+        #endif
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("\(id).screen")
+    }
+
+    private var page: some View {
         let appearance = app.appearance.state
         return GeometryReader { proxy in
             let unit = dimens.unit
             let tv = appearance.tv
             let sides = screenSides.leading
-            let width = proxy.size.width - 2 * sides
-            let cells = dimens.grid(width: width, shape: .poster, appearance: appearance)
+            let cells = dimens.grid(width: proxy.size.width - 2 * sides, shape: .poster, appearance: appearance)
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 16 * unit) {
-                    PersonHeader(image: state.image, name: state.name, subtitle: state.characterName, id: "person")
-                    if !state.facts.isEmpty {
-                        DetailInformation(rows: state.facts)
+                    PersonHeader(image: image, name: name, subtitle: subtitle, id: id)
+                    if !facts.isEmpty {
+                        DetailInformation(rows: facts)
                     }
-                    if let biography = state.biography {
-                        DetailOverview(text: biography, id: "person.biography")
+                    if let biography {
+                        DetailOverview(text: biography, id: "\(id).biography")
                     }
-                    if let count = state.titleCount {
+                    if let count = titleCount {
                         Text(count)
                             .font(.title3.weight(.semibold))
                             .foregroundStyle(Palette.onBackground)
                             .accessibilityAddTraits(.isHeader)
-                            .accessibilityIdentifier("person.count")
+                            .accessibilityIdentifier("\(id).count")
                     }
                     PagedGrid(
-                        grid: state.grid, shape: .poster, cells: cells, emptyMessage: T.shared.discover.noContentAvailable,
+                        grid: grid(tv), shape: .poster, cells: cells, emptyMessage: T.shared.discover.noContentAvailable,
                         caption: !(tv && appearance.tvFullCardLayout),
-                        onOpen: { card in if let route = model.store.routeFor(cardId: card.id) { app.navigator.navigate(route: route) } },
-                        onMenu: { card in
-                            if let item = model.store.item(cardId: card.id) {
-                                app.session.mediaActions.menu.open(
-                                    item: item,
-                                    place: MenuPlace(continueWatching: false, collectionId: nil, seriesId: nil, albumId: nil, artistId: nil),
-                                    extras: [],
-                                    playTrailer: nil,
-                                    onRow: []
-                                )
-                            }
-                        },
-                        onReach: { model.store.ensureLoaded(index: Int32($0)) },
-                        onRetry: model.store.retry
+                        onOpen: onOpen,
+                        onMenu: onMenu,
+                        onReach: onReach,
+                        onRetry: onRetry
                     )
                 }
                 .padding(.horizontal, sides)
@@ -94,7 +130,7 @@ struct PersonScreen: View {
             }
             .scrollIndicators(.hidden)
             #if os(iOS)
-            .titleBand(state.name, top: proxy.safeAreaInsets.top)
+            .titleBand(name, top: proxy.safeAreaInsets.top)
             #endif
         }
     }

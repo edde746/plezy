@@ -334,14 +334,7 @@ struct DetailTvPage: View {
                 railHeader(season ?? T.shared.libraries.groupings.episodes, sides: sides)
             }
             if state.kind == .show {
-                switch state.seasonsLoad {
-                case .loading:
-                    DetailSectionSpinner()
-                case .error:
-                    DetailSectionError(message: T.shared.messages.seasonsLoadFailed, onRetry: store.retrySeasons)
-                case .empty:
-                    DetailSectionEmpty(message: T.shared.messages.noSeasonsFound)
-                default:
+                DetailSectionLoad(state.seasonsLoad, error: T.shared.messages.seasonsLoadFailed, empty: T.shared.messages.noSeasonsFound, onRetry: store.retrySeasons) {
                     if state.seasons.count > 1 {
                         DetailSeasonChips(
                             seasons: state.seasons, selected: Int(state.selectedSeason), inset: sides,
@@ -353,14 +346,7 @@ struct DetailTvPage: View {
                 }
             }
             if let list = state.episodes {
-                switch list.load {
-                case .loading:
-                    DetailSectionSpinner()
-                case .error:
-                    DetailSectionError(message: T.shared.messages.episodesLoadFailed, onRetry: store.retryEpisodes)
-                case .empty:
-                    DetailSectionEmpty(message: T.shared.messages.noEpisodesFound)
-                default:
+                DetailSectionLoad(list.load, error: T.shared.messages.episodesLoadFailed, empty: T.shared.messages.noEpisodesFound, onRetry: store.retryEpisodes) {
                     ScrollViewReader { reader in
                         SideScroll {
                             LazyHStack(alignment: .top, spacing: dimens.gutter) {

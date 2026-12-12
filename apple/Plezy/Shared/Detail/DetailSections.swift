@@ -185,14 +185,7 @@ struct DetailEpisodesSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if state.kind == .show, state.seasonsLoad != .content || !state.seasons.isEmpty {
-                switch state.seasonsLoad {
-                case .loading:
-                    DetailSectionSpinner()
-                case .error:
-                    DetailSectionError(message: T.shared.messages.seasonsLoadFailed, onRetry: store.retrySeasons)
-                case .empty:
-                    DetailSectionEmpty(message: T.shared.messages.noSeasonsFound)
-                default:
+                DetailSectionLoad(state.seasonsLoad, error: T.shared.messages.seasonsLoadFailed, empty: T.shared.messages.noSeasonsFound, onRetry: store.retrySeasons) {
                     DetailSeasonChips(
                         seasons: state.seasons, selected: Int(state.selectedSeason), inset: DetailMetrics.rowInset,
                         onMenu: { store.openSeasonMenu($0, in: menu) }, focus: focus
@@ -227,14 +220,7 @@ struct DetailEpisodesSection: View {
     @ViewBuilder
     private var episodes: some View {
         if let list = state.episodes {
-            switch list.load {
-            case .loading:
-                DetailSectionSpinner()
-            case .error:
-                DetailSectionError(message: T.shared.messages.episodesLoadFailed, onRetry: store.retryEpisodes)
-            case .empty:
-                DetailSectionEmpty(message: T.shared.messages.noEpisodesFound)
-            default:
+            DetailSectionLoad(list.load, error: T.shared.messages.episodesLoadFailed, empty: T.shared.messages.noEpisodesFound, onRetry: store.retryEpisodes) {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(list.rows, id: \.id) { row in
                         episodeRow(row)
@@ -1071,6 +1057,31 @@ struct DetailExtrasRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("detail.extras")
+    }
+}
+
+struct DetailSectionLoad<Content: View>: View {
+    let load: SectionLoad
+    let error: String
+    let empty: String
+    let onRetry: () -> Void
+    @ViewBuilder let content: () -> Content
+
+    init(_ load: SectionLoad, error: String, empty: String, onRetry: @escaping () -> Void, @ViewBuilder content: @escaping () -> Content) {
+        self.load = load
+        self.error = error
+        self.empty = empty
+        self.onRetry = onRetry
+        self.content = content
+    }
+
+    var body: some View {
+        switch load {
+        case .loading: DetailSectionSpinner()
+        case .error: DetailSectionError(message: error, onRetry: onRetry)
+        case .empty: DetailSectionEmpty(message: empty)
+        default: content()
+        }
     }
 }
 
