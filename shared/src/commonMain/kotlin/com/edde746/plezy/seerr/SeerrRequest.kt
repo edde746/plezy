@@ -53,7 +53,8 @@ data class SeerrRequest(
 data class SeerrRequestSeason(val seasonNumber: Int)
 
 /**
- * The body of `POST /request`. The advanced fields need `REQUEST_ADVANCED`, [is4k] the 4K permissions.
+ * The body of `POST /request`. The advanced fields need `REQUEST_ADVANCED` or `MANAGE_REQUESTS`, [is4k] the 4K
+ * permissions.
  *
  * @param mediaType `movie` or `tv`.
  * @param mediaId the TMDB id.

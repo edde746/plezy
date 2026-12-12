@@ -310,6 +310,43 @@ class SeerrRequestStoreTest {
     }
 
     @Test
+    fun manageRequestsWithoutTheAdvancedBitOffersTheDestinationPickersAsSeerrDoes() = runTest {
+        // Seerr's permission editor shows Advanced Requests granted under Manage Requests while the mask holds only
+        // MANAGE_REQUESTS; its request dialog and its request route take the overrides from either permission.
+        var posted: JsonObject? = null
+        val main = radarrServer(0, "Radarr Main", profileId = 4)
+        val sheet = Sheet(this, SeerrPermission.REQUEST or SeerrPermission.MANAGE_REQUESTS, MediaKind.MOVIE, 550) { request ->
+            when (request.path) {
+                "/api/v1/settings/public" -> json(settings())
+                "/api/v1/movie/550" -> json(fightClub)
+                "/api/v1/service/radarr" -> json("[$main]")
+                "/api/v1/service/radarr/0" -> json(
+                    """{"server":$main,"profiles":[{"id":4,"name":"HD-1080p"},{"id":5,"name":"Ultra-HD"}],
+                    "rootFolders":[{"id":1,"path":"/movies"},{"id":2,"path":"/movies-uhd"}]}""",
+                )
+                "/api/v1/request" -> {
+                    posted = request.bodyJson()
+                    json("""{"id":11,"status":1}""", 201)
+                }
+                else -> fail("unexpected request ${request.path}")
+            }
+        }
+
+        val form = sheet.settled()
+        assertEquals(listOf("HD-1080p (Default)", "Ultra-HD"), form.picker(SeerrPickerKind.QUALITY_PROFILE)?.options?.map { it.label })
+        assertEquals(listOf("/movies (Default)", "/movies-uhd"), form.picker(SeerrPickerKind.ROOT_FOLDER)?.options?.map { it.label })
+
+        sheet.store.select(SeerrPickerKind.QUALITY_PROFILE, 5)
+        sheet.store.select(SeerrPickerKind.ROOT_FOLDER, 2)
+        sheet.submitAndClose()
+        assertEquals(
+            jsonObject("""{"mediaType":"movie","mediaId":550,"is4k":false,"serverId":0,"profileId":5,"rootFolder":"/movies-uhd"}"""),
+            posted,
+        )
+        sheet.store.release()
+    }
+
+    @Test
     fun permissionChangesWhileOpenReshapeAndThenCloseTheSheet() = runTest {
         var permissions = SeerrPermission.REQUEST
         val main = radarrServer(0, "Radarr Main")
