@@ -138,17 +138,6 @@ class TrackerWriteQueue internal constructor(private val db: Db) {
     }
 
     /**
-     * Drops every write of [service] queued for the profile, so none replays through the account that connects next
-     * (a disconnect, a session found dead). Returns how many were dropped.
-     */
-    suspend fun removeService(profileId: String, service: TrackerService): Int = db.write {
-        val scope = profileUserScope(profileId)
-        val count = q.trackerQueries.selectQueued(scope).executeAsList().count { it.service == service.id }
-        q.trackerQueries.deleteQueuedForService(scope, service.id)
-        count
-    }.also { if (it > 0) Log.i(TAG) { "${service.id}: dropped $it queued write(s) on disconnect" } }
-
-    /**
      * Moves the writes Plezy's earlier releases left queued for the profile (imported as [ProfileSettings.trackerWriteQueue],
      * and Trakt's older [ProfileSettings.traktSyncQueue]) into this queue, then removes both settings, in one
      * transaction. A queue that doesn't read is kept aside as [ProfileSettings.trackerWriteQueueCorrupt]; Trakt's older

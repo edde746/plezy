@@ -8,7 +8,7 @@ import com.edde746.plezy.model.AccountPreferencesPatch
 import com.edde746.plezy.model.AccountPreferencesSource
 import com.edde746.plezy.model.AccountRef
 import com.edde746.plezy.model.BackendKind
-import com.edde746.plezy.plex.PlexHomeUser
+import com.edde746.plezy.profiles.PlexHomeUser
 import com.edde746.plezy.plex.tv.PlexAccountConnection
 import com.edde746.plezy.profiles.LocalProfile
 import com.edde746.plezy.profiles.PlexHomeProfile

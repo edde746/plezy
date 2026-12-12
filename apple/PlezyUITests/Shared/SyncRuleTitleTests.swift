@@ -76,12 +76,5 @@ final class SyncRuleTitleTests: PlezyUITestCase {
         }
     }
 
-    private func press(_ element: XCUIElement) {
-        #if os(macOS)
-        element.click()
-        #else
-        element.tap()
-        #endif
-    }
 }
 #endif

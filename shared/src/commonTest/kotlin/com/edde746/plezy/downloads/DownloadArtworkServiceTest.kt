@@ -97,7 +97,7 @@ class DownloadArtworkServiceTest {
             val file = service.localPath(server, raw)
             assertEquals(name, Path(file).name, raw)
             writeFile(file, "image")
-            assertTrue(service.existsUsable(server, raw), raw)
+            assertEquals(file, service.localPathSync(server, raw), raw)
         }
     }
 
@@ -126,7 +126,6 @@ class DownloadArtworkServiceTest {
 
         assertTrue(service.downloadSingleArtwork(server, DownloadArtworkSpec(artworkStorageKey(raw), "https://example.test/logo.png")))
         assertContentEquals("valid image bytes".encodeToByteArray(), read(file))
-        assertTrue(service.existsUsable(server, raw))
     }
 
     @Test
@@ -137,8 +136,8 @@ class DownloadArtworkServiceTest {
 
         assertFalse(missing.ensureArtworkSpecs(server, listOf(DownloadArtworkSpec("/missing.jpg", "https://example.test/missing.jpg"))))
         assertFalse(invalid.ensureArtworkSpecs(server, listOf(DownloadArtworkSpec("/invalid.jpg", "https://example.test/invalid.jpg"))))
-        assertFalse(missing.existsUsable(server, "/missing.jpg"))
-        assertFalse(invalid.existsUsable(server, "/invalid.jpg"))
+        assertFalse(exists(missing.localPath(server, "/missing.jpg")))
+        assertFalse(exists(invalid.localPath(server, "/invalid.jpg")))
         assertFalse(exists(missing.localPath(server, "/missing.jpg") + ".download"), "no partial file is left")
     }
 
@@ -170,6 +169,6 @@ class DownloadArtworkServiceTest {
 
         assertEquals(listOf(true, true), listOf(first, second).awaitAll())
         assertEquals(1, mock.requests.size)
-        assertTrue(service.existsUsable(server, raw))
+        assertContentEquals("valid image bytes".encodeToByteArray(), read(service.localPath(server, raw)))
     }
 }

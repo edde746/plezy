@@ -105,6 +105,13 @@ class JellyfinSequentialLauncherTest {
     }
 
     @Test
+    fun aPlaylistEntryListedTwiceStartsAtTheTappedEntry() = runTest {
+        val items = listOf(ep("a"), ep("b"), ep("a"), ep("c"))
+        val launch = FakeSource(playlist = items).launcher().buildPlaylistQueue(playlist, shuffle = false, startIndex = 2)
+        assertEquals(2, launch.queue.currentIndex)
+    }
+
+    @Test
     fun startItemWithNoMatchFallsBackToHead() = runTest {
         val launch = FakeSource(playable = listOf(ep("a"), ep("b"))).launcher().buildCollectionQueue(collection, shuffle = false, startItem = ep("missing"))
         assertEquals(0, launch.queue.currentIndex)

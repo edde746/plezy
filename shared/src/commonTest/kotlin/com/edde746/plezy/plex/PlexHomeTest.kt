@@ -1,5 +1,6 @@
 package com.edde746.plezy.plex
 
+import com.edde746.plezy.profiles.PlexHomeUser
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
@@ -39,7 +40,7 @@ class PlexHomeTest {
     @Test
     fun `display name prefers a non blank friendly name then title else unknown`() {
         assertEquals("Friend", PlexHomeUser(id = 1, uuid = "u", title = "T", friendlyName = "Friend").displayName)
-        assertNull(PlexHomeUser(id = 1, uuid = "u", title = " ").displayName)
+        assertEquals("", PlexHomeUser(id = 1, uuid = "u", title = " ").displayName)
     }
 
     @Test

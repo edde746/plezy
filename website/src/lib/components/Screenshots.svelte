@@ -6,6 +6,7 @@
   import TvIcon from '~icons/heroicons/tv-solid';
   import ChevronLeftIcon from '~icons/heroicons/chevron-left-solid';
   import ChevronRightIcon from '~icons/heroicons/chevron-right-solid';
+  import Close from '~icons/lucide/x';
 
   import phoneHomeImage from '$lib/assets/screenshots/phone-home.png?enhanced';
   import phoneLibraryImage from '$lib/assets/screenshots/phone-library.png?enhanced';
@@ -23,68 +24,86 @@
   import tvLibraryImage from '$lib/assets/screenshots/tv-library.png?enhanced';
   import tvMdImage from '$lib/assets/screenshots/tv-md.png?enhanced';
   import tvPlayerImage from '$lib/assets/screenshots/tv-player.png?enhanced';
+  import androidHome from '$lib/assets/screenshots/android-home.png?enhanced';
+  import androidLibrary from '$lib/assets/screenshots/android-library.png?enhanced';
+  import androidMd from '$lib/assets/screenshots/android-md.png?enhanced';
+  import androidSearch from '$lib/assets/screenshots/android-search.png?enhanced';
+  import windowsHome from '$lib/assets/screenshots/windows-home.png?enhanced';
+  import windowsLibrary from '$lib/assets/screenshots/windows-library.png?enhanced';
+  import windowsMd from '$lib/assets/screenshots/windows-md.png?enhanced';
+  import windowsPlayer from '$lib/assets/screenshots/windows-player.png?enhanced';
+  import androidTvHome from '$lib/assets/screenshots/android-tv-home.png?enhanced';
+  import androidTvLibrary from '$lib/assets/screenshots/android-tv-library.png?enhanced';
+  import androidTvMd from '$lib/assets/screenshots/android-tv-md.png?enhanced';
+  import androidTvPlayer from '$lib/assets/screenshots/android-tv-player.png?enhanced';
 
   type DeviceType = 'phone' | 'tablet' | 'desktop' | 'tv';
   type DeviceIconComponent = typeof DevicePhoneIcon | typeof DeviceTabletIcon | typeof DesktopIcon | typeof TvIcon;
+
+  type Shot = { image: typeof phoneHomeImage; alt: string };
+
+  function platform(name: string, series: string, images: [Shot['image'], Shot['image'], Shot['image'], Shot['image']], lastView: string) {
+    return {
+      name,
+      shots: [
+        { image: images[0], alt: `Continue Watching and recently added titles on ${name}` },
+        { image: images[1], alt: `Movie library on ${name}` },
+        { image: images[2], alt: `${series} episodes and details on ${name}` },
+        { image: images[3], alt: `${lastView} on ${name}` },
+      ],
+    };
+  }
 
   const devices: {
     id: DeviceType;
     icon: DeviceIconComponent;
     label: string;
     sizes: string;
-    shots: { image: typeof phoneHomeImage; alt: string }[];
+    platforms: { name: string; shots: Shot[] }[];
   }[] = [
     {
       id: 'phone',
       icon: DevicePhoneIcon,
       label: 'Phone',
-      sizes: '(min-width: 1024px) 214px, 187px',
-      shots: [
-        { image: phoneHomeImage, alt: 'Plezy home screen' },
-        { image: phoneLibraryImage, alt: 'Plezy library view' },
-        { image: phoneMdImage, alt: 'Plezy media details' },
-        { image: phoneSearchImage, alt: 'Plezy search' },
+      sizes: 'min(50vw, 214px)',
+      platforms: [
+        platform('iPhone', 'Severance', [phoneHomeImage, phoneLibraryImage, phoneMdImage, phoneSearchImage], 'Movie search results'),
+        platform('Android', 'Severance', [androidHome, androidLibrary, androidMd, androidSearch], 'Movie search results'),
       ],
     },
     {
       id: 'tablet',
       icon: DeviceTabletIcon,
       label: 'Tablet',
-      sizes: '(min-width: 1024px) 768px, 672px',
-      shots: [
-        { image: tabletHomeImage, alt: 'Plezy on tablet - home' },
-        { image: tabletLibraryImage, alt: 'Plezy on tablet - library' },
-        { image: tabletMdImage, alt: 'Plezy on tablet - media details' },
-        { image: tabletPlayerImage, alt: 'Plezy on tablet - video player' },
+      sizes: 'min(81vw, 768px)',
+      platforms: [
+        platform('iPad', 'Frieren', [tabletHomeImage, tabletLibraryImage, tabletMdImage, tabletPlayerImage], 'Video player'),
       ],
     },
     {
       id: 'desktop',
       icon: DesktopIcon,
       label: 'Desktop',
-      sizes: '(min-width: 1024px) 768px, 672px',
-      shots: [
-        { image: desktopHomeImage, alt: 'Plezy on desktop - home' },
-        { image: desktopLibraryImage, alt: 'Plezy on desktop - library' },
-        { image: desktopMdImage, alt: 'Plezy on desktop - media details' },
-        { image: desktopPlayerImage, alt: 'Plezy on desktop - video player' },
+      sizes: 'min(81vw, 768px)',
+      platforms: [
+        platform('macOS', 'Chernobyl', [desktopHomeImage, desktopLibraryImage, desktopMdImage, desktopPlayerImage], 'Video player'),
+        platform('Windows', 'Chernobyl', [windowsHome, windowsLibrary, windowsMd, windowsPlayer], 'Video player'),
       ],
     },
     {
       id: 'tv',
       icon: TvIcon,
       label: 'TV',
-      sizes: '(min-width: 1024px) 854px, 747px',
-      shots: [
-        { image: tvHomeImage, alt: 'Plezy on TV - home' },
-        { image: tvLibraryImage, alt: 'Plezy on TV - library' },
-        { image: tvMdImage, alt: 'Plezy on TV - media details' },
-        { image: tvPlayerImage, alt: 'Plezy on TV - video player' },
+      sizes: 'min(81vw, 854px)',
+      platforms: [
+        platform('Apple TV', 'Curb Your Enthusiasm', [tvHomeImage, tvLibraryImage, tvMdImage, tvPlayerImage], 'Video player'),
+        platform('Android TV', 'Curb Your Enthusiasm', [androidTvHome, androidTvLibrary, androidTvMd, androidTvPlayer], 'Video player'),
       ],
     },
   ];
 
   let active: DeviceType = $state('phone');
+  const selected = $state({ phone: 0, tablet: 0, desktop: 0, tv: 0 });
   let loaded: Record<DeviceType, boolean> = $state({
     phone: true,
     tablet: false,
@@ -95,6 +114,14 @@
   let canScrollLeft = $state(false);
   let canScrollRight = $state(false);
   let intendedScrollLeft: number | undefined;
+  let viewer: HTMLDialogElement;
+  let previewIndex = $state<number | null>(null);
+  const platforms = $derived(devices.find(device => device.id === active)!.platforms);
+  const shots = $derived(platforms[selected[active]].shots);
+
+  function changePreview(step: number) {
+    if (previewIndex !== null) previewIndex = (previewIndex + step + shots.length) % shots.length;
+  }
 
   function selectDevice(device: DeviceType) {
     loaded[device] = true;
@@ -102,12 +129,13 @@
   }
   function updateScrollState() {
     if (!scrollContainer) return;
-    if (intendedScrollLeft !== undefined && Math.abs(scrollContainer.scrollLeft - intendedScrollLeft) < 2) {
+    const { scrollLeft, scrollWidth, clientWidth } = scrollContainer;
+    if (intendedScrollLeft !== undefined && Math.abs(scrollLeft - intendedScrollLeft) < 2) {
       intendedScrollLeft = undefined;
     }
-
-    canScrollLeft = scrollContainer.scrollLeft > 10;
-    canScrollRight = scrollContainer.scrollLeft < scrollContainer.scrollWidth - scrollContainer.clientWidth - 10;
+    const position = intendedScrollLeft ?? scrollLeft;
+    canScrollLeft = position > 1;
+    canScrollRight = position < scrollWidth - clientWidth - 1;
   }
 
   function scroll(dir: 'left' | 'right') {
@@ -129,8 +157,7 @@
       : targets.filter((left) => left < base - tolerance && left <= maxScroll + tolerance).at(-1) ?? 0;
 
     intendedScrollLeft = target;
-    canScrollLeft = target > 10;
-    canScrollRight = target < maxScroll - 10;
+    updateScrollState();
     scrollContainer.scrollTo({ left: target });
   }
 
@@ -142,18 +169,20 @@
     intendedScrollLeft = undefined;
     scrollContainer = el ?? undefined;
 
-    if (el) {
-      // Double rAF waits for layout after the DOM update.
-      const raf = requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          if (currentActive === active && el === scrollContainer) updateScrollState();
-        });
-      });
-      return () => cancelAnimationFrame(raf);
-    } else {
-      canScrollLeft = false;
-      canScrollRight = false;
+    if (!el) return;
+    function syncPosition() {
+      intendedScrollLeft = undefined;
+      updateScrollState();
     }
+    const observer = new ResizeObserver(syncPosition);
+    observer.observe(el);
+    el.addEventListener('pointerdown', syncPosition);
+    el.addEventListener('wheel', syncPosition, { passive: true });
+    return () => {
+      observer.disconnect();
+      el.removeEventListener('pointerdown', syncPosition);
+      el.removeEventListener('wheel', syncPosition);
+    };
   });
 </script>
 
@@ -161,11 +190,15 @@
   <div class="screenshots-header">
     <SectionHeader
       label="Preview"
-      heading="Designed with care"
+      heading="A closer look."
       description="An experience that feels right at home on every device."
       descriptionGap="2rem"
     >
-      <div class="screenshot-controls">
+      <div class="screenshot-controls" class:fits={!canScrollLeft && !canScrollRight}>
+        <button type="button" class="scroll-arrow" aria-label="Scroll screenshots left"
+          onclick={() => scroll('left')} disabled={!canScrollLeft}>
+          <ChevronLeftIcon />
+        </button>
         <div class="device-tabs" role="group" aria-label="Screenshot device">
           {#each devices as device}
             {@const DeviceIcon = device.icon}
@@ -184,28 +217,23 @@
           {/each}
         </div>
 
-        <div class="scroll-arrows">
-          <button
-            type="button"
-            aria-label="Scroll screenshots left"
-            onclick={() => scroll('left')}
-            disabled={!canScrollLeft}
-            class="scroll-arrow"
-            class:enabled={canScrollLeft}
-          >
-            <ChevronLeftIcon />
-          </button>
-          <button
-            type="button"
-            aria-label="Scroll screenshots right"
-            onclick={() => scroll('right')}
-            disabled={!canScrollRight}
-            class="scroll-arrow"
-            class:enabled={canScrollRight}
-          >
-            <ChevronRightIcon />
-          </button>
-        </div>
+        <button type="button" class="scroll-arrow" aria-label="Scroll screenshots right"
+          onclick={() => scroll('right')} disabled={!canScrollRight}>
+          <ChevronRightIcon />
+        </button>
+      </div>
+      <div class="platforms" role="group" aria-label="Screenshot platform">
+        {#if platforms.length === 1}
+          <span>{platforms[0].name}</span>
+        {:else}
+          {#each platforms as variant, index}
+            <button type="button" aria-pressed={selected[active] === index}
+              aria-controls={`screenshots-${active}-panel`}
+              onclick={() => selected[active] = index}>
+              {variant.name}
+            </button>
+          {/each}
+        {/if}
       </div>
     </SectionHeader>
   </div>
@@ -217,24 +245,32 @@
         role="region"
         aria-label={`${device.label} screenshots`}
         aria-hidden={active !== device.id}
-        class="screenshot-strip scrollbar-hide content-pad"
+        inert={active !== device.id}
+        class="screenshot-strip {device.id}"
         class:panel-active={active === device.id}
         onscroll={() => {
           if (active === device.id) updateScrollState();
         }}
       >
         {#if loaded[device.id]}
-          {#each device.shots as shot}
+          {#each device.platforms[selected[device.id]].shots as shot, index (shot.image)}
             <div class="screenshot-item">
-              <div class={`screenshot-frame ${device.id}-frame`}>
+              <button
+                type="button"
+                class="screenshot-frame"
+                aria-label={`Enlarge ${shot.alt}`}
+                onclick={() => {
+                  previewIndex = index;
+                  viewer.showModal();
+                }}
+              >
                 <enhanced:img
                   src={shot.image}
                   alt={shot.alt}
                   loading="lazy"
-                  class="screenshot-image"
                   sizes={device.sizes}
                 />
-              </div>
+              </button>
             </div>
           {/each}
         {/if}
@@ -243,206 +279,169 @@
   </div>
 </section>
 
+<dialog bind:this={viewer} aria-label="Screenshot preview" onclose={() => previewIndex = null}
+  onkeydown={(event) => {
+    if (event.key === 'ArrowLeft') changePreview(-1);
+    if (event.key === 'ArrowRight') changePreview(1);
+  }}>
+  <button class="close" aria-label="Close preview" onclick={() => viewer.close()}><Close /></button>
+  {#if previewIndex !== null}
+    {@const preview = shots[previewIndex]}
+    <enhanced:img src={preview.image} alt={preview.alt} sizes="95vw" />
+    <div class="viewer-controls">
+      <button aria-label="Previous screenshot" onclick={() => changePreview(-1)}><ChevronLeftIcon /></button>
+      <span aria-live="polite">{previewIndex + 1} / {shots.length}</span>
+      <button aria-label="Next screenshot" onclick={() => changePreview(1)}><ChevronRightIcon /></button>
+    </div>
+  {/if}
+</dialog>
+
 <style>
-  .screenshots-header {
-    max-width: 64rem;
-    margin-inline: auto;
-    margin-bottom: clamp(2rem, 5vw, 3.5rem);
-    padding-inline: 1.5rem;
+  #screenshots {
+    background: linear-gradient(var(--color-bg), transparent 42%, var(--color-bg)), var(--sky);
+    padding-block: 2rem;
   }
 
-  .screenshot-controls {
+  .screenshots-header { margin: auto; padding-inline: var(--page-gutter); }
+
+  .screenshot-controls, .device-tabs, .device-button, .scroll-arrow, .viewer-controls {
     display: flex;
-    align-items: center;
-    gap: 0.75rem;
-  }
-
-  .device-tabs {
-    display: flex;
-    width: fit-content;
-    max-width: 100%;
-    gap: var(--group-gap);
-    overflow-x: auto;
-    border-radius: var(--radius-full);
-    padding: 0.25rem;
-    background: var(--color-surface);
-    scrollbar-width: none;
-  }
-
-  .device-tabs::-webkit-scrollbar {
-    display: none;
-  }
-
-  .device-button {
-    display: flex;
-    min-height: 2.75rem;
-    flex-shrink: 0;
     align-items: center;
     justify-content: center;
-    gap: 0.5rem;
+  }
+
+  .screenshot-controls { gap: .75rem; }
+  /* Keep the device picker centered when all four screenshots fit. */
+  .fits .scroll-arrow { visibility: hidden; }
+  .device-tabs {
+    gap: .2rem;
+    border-radius: var(--radius-full);
+    padding: .25rem;
+    background: var(--color-surface);
+    box-shadow: inset 0 2px 4px #0005, 0 1px 1px #ffffff10;
+  }
+
+  .device-button, .scroll-arrow {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+    gap: .45rem;
+    padding-inline: 1rem;
     border-radius: var(--radius-pill);
-    padding-inline: 0.875rem;
     color: var(--color-text-muted);
-    font-size: 0.8125rem;
-    font-weight: 700;
-    transition:
-      border-radius var(--motion-expressive) var(--ease-standard),
-      color var(--motion-fast) var(--ease-standard),
-      background-color var(--motion-fast) var(--ease-standard);
+    font-size: .9rem;
+    font-weight: 600;
+    transition: color .2s, background-color .2s;
   }
 
-  .device-button:not(.active):hover,
-  .device-button:not(.active):focus-visible {
-    color: var(--color-text);
-    background: rgb(237 237 237 / 0.12);
-  }
-
-  .device-button.active {
-    color: var(--color-on-primary);
-    background: var(--color-text);
-  }
-
-  .device-button.active:hover,
-  .device-button.active:focus-visible {
-    border-radius: var(--radius-md);
-    background: #fff;
-  }
-
-  .device-button :global(svg),
-  .scroll-arrow :global(svg) {
-    width: 1.125rem;
-    height: 1.125rem;
-  }
-
-  .device-label {
-    display: none;
-  }
-
-  .scroll-arrows {
-    display: none;
-    align-items: center;
-    gap: var(--group-gap);
-    margin-left: auto;
-  }
-
-  .scroll-arrow {
-    display: flex;
+  .scroll-arrow, dialog button {
+    display: grid;
+    place-items: center;
     width: 2.75rem;
     height: 2.75rem;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-pill);
-    color: var(--color-text-subtle);
-    background: var(--color-surface);
-    transition:
-      border-radius var(--motion-expressive) var(--ease-standard),
-      color var(--motion-fast) var(--ease-standard),
-      background-color var(--motion-fast) var(--ease-standard);
-  }
-
-  .scroll-arrow.enabled {
+    padding: 0;
+    border-radius: 50%;
+    background: var(--raised-surface), var(--color-surface-highest);
+    box-shadow: var(--raised-shadow);
     color: var(--color-text);
   }
 
-  .scroll-arrow.enabled:hover,
-  .scroll-arrow.enabled:focus-visible {
-    border-radius: var(--radius-md);
-    background: var(--color-surface-highest);
+  .scroll-arrow:disabled { opacity: .35; }
+  .device-button.active {
+    background-image: linear-gradient(170deg, #ffffff40, transparent 60%);
+    box-shadow: inset 0 1px 1px #fff5, 0 2px 4px #0005;
   }
+  .device-button:not(.active):hover { background: var(--color-surface-hover); }
+  .scroll-arrow:enabled:hover, dialog button:hover, .device-button.active {
+    color: var(--color-on-primary);
+    background-color: var(--color-brand);
+  }
+  .screenshot-controls :global(svg), dialog :global(svg) { width: 1.15rem; height: 1.15rem; }
 
-  .screenshot-panels {
-    position: relative;
-    min-height: calc(420px + 1rem);
+  .platforms {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 1.5rem;
+    margin-top: .75rem;
+    color: var(--color-text-muted);
+    font-size: .9rem;
+    font-weight: 580;
+  }
+  .platforms button, .platforms span { line-height: 2.75rem; }
+  .platforms button:hover { color: var(--color-text); }
+  .platforms button[aria-pressed='true'] {
+    color: var(--color-brand);
+    text-decoration: underline;
+    text-underline-offset: .45rem;
+    text-decoration-thickness: 2px;
   }
 
   .screenshot-strip {
-    position: absolute;
-    top: 0;
-    left: 0;
-    display: flex;
-    width: 100%;
-    gap: 1.25rem;
+    --frame: min(81vw, 48rem);
+    --inset: calc((100% - var(--frame)) / 2);
+    display: none;
+    gap: 1.5rem;
     overflow-x: auto;
     scroll-behavior: smooth;
-    padding-bottom: 1rem;
-    opacity: 0;
-    pointer-events: none;
     scroll-snap-type: x mandatory;
-    transition: opacity var(--motion-normal) var(--ease-standard);
-  }
-
-  .screenshot-strip.panel-active {
-    position: relative;
-    z-index: 1;
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  .screenshot-item {
-    height: 420px;
-    flex-shrink: 0;
-    scroll-snap-align: start;
-  }
-
-  .screenshot-frame {
-    height: 100%;
-    overflow: hidden;
-  }
-
-  .phone-frame {
-    border-radius: 2rem;
-  }
-
-  .tablet-frame {
-    border-radius: 1rem;
-  }
-
-  .desktop-frame,
-  .tv-frame {
-    border-radius: 0.75rem;
-  }
-
-  .screenshot-image {
-    display: block;
-    width: auto;
-    height: 100%;
-    object-fit: contain;
-  }
-
-  .content-pad {
-    padding-left: max(1.5rem, calc((100vw - 64rem) / 2 + 1.5rem));
-    padding-right: 1.5rem;
-    scroll-padding-left: max(1.5rem, calc((100vw - 64rem) / 2 + 1.5rem));
-  }
-
-  .scrollbar-hide {
-    -ms-overflow-style: none;
+    padding: 1.5rem var(--inset) clamp(2rem, 5vw, 3.75rem);
+    scroll-padding-inline: var(--inset);
     scrollbar-width: none;
   }
 
-  .scrollbar-hide::-webkit-scrollbar {
-    display: none;
+  .screenshot-strip.tv { --frame: min(81vw, 53.33rem); }
+  .screenshot-strip.phone {
+    --frame: min(50vw, 13.375rem);
+    --inset: max(var(--page-gutter), (100% - 58rem) / 2);
   }
 
-  @media (min-width: 560px) {
-    .device-label {
-      display: inline;
-    }
+  .panel-active { display: flex; }
+  .screenshot-item { flex: 0 0 var(--frame); min-width: 0; scroll-snap-align: start; }
+
+  .screenshot-frame {
+    display: block;
+    width: 100%;
+    overflow: hidden;
+    cursor: zoom-in;
+    border-radius: clamp(.55rem, 1.5vw, 1.125rem);
   }
 
-  @media (min-width: 768px) {
-    .scroll-arrows {
-      display: flex;
-    }
+  .phone .screenshot-frame { border-radius: min(7vw, 2rem); }
+  .tv .screenshot-frame { border-radius: .2rem; }
+  .screenshot-frame :global(img) { width: 100%; }
+
+  dialog {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 4rem 2vw;
+    border: 0;
+    color: var(--color-text);
+    background: transparent;
   }
 
-  @media (min-width: 1024px) {
-    .screenshot-panels {
-      min-height: calc(500px + 1rem);
-    }
+  dialog[open] { display: grid; place-items: center; overscroll-behavior: contain; }
+  dialog::backdrop { background: #08090bf5; }
+  dialog :global(img) { max-height: calc(100dvh - 8rem); width: auto; }
+  .close { position: absolute; top: .65rem; right: 1rem; }
+  .viewer-controls {
+    position: absolute;
+    inset: auto 0 .6rem;
+    gap: 1.25rem;
+    font-variant-numeric: tabular-nums;
+  }
 
-    .screenshot-item {
-      height: 500px;
-    }
+  @media (max-width: 670px) {
+    .device-button { padding-inline: 0; }
+    .device-label { display: none; }
+    .screenshot-controls { gap: .5rem; }
+    .screenshots-header { padding-inline: .5rem; }
+  }
+
+  @media (max-width: 359px) {
+    .screenshot-controls { gap: .25rem; }
+    .device-tabs { gap: 0; }
   }
 </style>

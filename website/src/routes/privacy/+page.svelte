@@ -9,6 +9,7 @@
 
 <PageMetadata {title} {description} {url} />
 
+<main class="policy">
 <article class="privacy-article">
   <a href="/" class="back-link">
     <span class="back-logo"><Logo /></span>
@@ -146,8 +147,12 @@
     </section>
   </div>
 </article>
+</main>
 
 <style>
+  .policy {
+    background: linear-gradient(transparent, var(--color-bg) 36rem), var(--sky);
+  }
   .privacy-article {
     width: min(100%, 48rem);
     margin-inline: auto;
@@ -164,6 +169,8 @@
     padding-inline: 0.875rem;
     color: var(--color-text-muted);
     background: var(--color-surface);
+    box-shadow: var(--shadow-card);
+    border: 1px solid var(--color-border);
     font-size: 0.8125rem;
     font-weight: 700;
     transition:
@@ -205,7 +212,9 @@
   }
 
   .prose > section + section {
-    margin-top: 3rem;
+    margin-top: 2.25rem;
+    padding-top: 2.25rem;
+    border-top: 1px solid var(--color-border);
   }
 
   .prose h2 {
@@ -223,7 +232,7 @@
   }
 
   .prose a {
-    color: var(--color-text);
+    color: var(--color-brand);
     text-decoration: underline;
     text-decoration-color: var(--color-text-subtle);
     text-underline-offset: 0.2em;

@@ -352,15 +352,4 @@ class LibraryPrefsTest {
         assertEquals(listOf("srv-b:legacy"), prefs.libraryOrder())
         assertEquals(setOf("srv-b:legacy"), prefs.hiddenLibraries())
     }
-
-    @Test
-    fun resettingAPreferenceOfTheActiveProfileAlsoRemovesTheUnscopedValue() = runTest {
-        data.store("library_sort_sec-1", "\"titleSort\"")
-        activate("local-user-1")
-
-        prefs.resetPreference("sec-1", LibraryPreference.SORT, "local-user-1")
-
-        assertNull(prefs.sort("sec-1"))
-        assertNull(data.storedJson("library_sort_sec-1"))
-    }
 }

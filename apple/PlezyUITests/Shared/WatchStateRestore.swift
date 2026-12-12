@@ -99,26 +99,12 @@ enum WatchStateRestore {
 
         /// `method` `path` on the server, waited for; its JSON answer (an empty one for none), nil when it failed.
         private static func call(_ base: String, _ path: String, method: String, token: String?, body: Data?) -> [String: Any]? {
-            guard let url = URL(string: base + path) else { return nil }
-            var request = URLRequest(url: url, timeoutInterval: 15)
-            request.httpMethod = method
-            var auth = #"MediaBrowser Client="Plezy UI tests", Device="ui-tests", DeviceId="plezy-ui-tests-watch-state", Version="1""#
-            if let token { auth += #", Token="\#(token)""# }
-            request.setValue(auth, forHTTPHeaderField: "Authorization")
-            if let body {
-                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                request.httpBody = body
-            }
-            let done = DispatchSemaphore(value: 0)
-            nonisolated(unsafe) var answer: [String: Any]?
-            URLSession.shared.dataTask(with: request) { data, response, _ in
-                if let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) {
-                    answer = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
-                }
-                done.signal()
-            }.resume()
-            done.wait()
-            return answer
+            let payload = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            return try? MediaBrowserTestAccount.call(
+                method, base + path,
+                client: MediaBrowserTestAccount.makeClient("plezy-ui-tests-watch-state"),
+                token: token, body: payload
+            )
         }
     }
 }

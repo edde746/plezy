@@ -4,9 +4,6 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.UriPermission
-import android.graphics.Bitmap
-import android.graphics.Point
-import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
@@ -15,7 +12,6 @@ import com.edde746.plezy.log.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * [SafStorageOperations] over Android's documents provider ([DocumentsContract]). A tree URI and a document URI inside
@@ -79,13 +75,6 @@ class AndroidSafStorage(private val context: Context) : SafStorageOperations {
         true
     }
 
-    /** Whether a persisted grant covers [uri] with the access asked for. */
-    suspend fun hasPersistedPermission(uri: String, checkRead: Boolean = true, checkWrite: Boolean = false): Boolean =
-        withContext(Dispatchers.IO) {
-            val permission = resolvePermission(Uri.parse(uri)) ?: return@withContext false
-            (!checkRead || permission.isReadPermission) && (!checkWrite || permission.isWritePermission)
-        }
-
     /**
      * Keeps read and write access to a tree the directory picker returned ([openDirectoryIntent]) across restarts,
      * and returns the URI of its root document, the form a custom download folder is stored in.
@@ -94,25 +83,6 @@ class AndroidSafStorage(private val context: Context) : SafStorageOperations {
         resolver.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         return directoryUri(treeUri).toString()
     }
-
-    /**
-     * Saves a [width]×[height] thumbnail of the document [uri] to [destPath]: a video's frame ([extractVideoFrame]),
-     * else the provider's thumbnail. False when the document has no type or no thumbnail.
-     */
-    suspend fun saveThumbnailToFile(uri: String, width: Int, height: Int, destPath: String, png: Boolean = false, quality: Int = if (png) 100 else 80): Boolean =
-        withContext(Dispatchers.IO) {
-            val document = Uri.parse(uri)
-            val mime = queryString(document, Document.COLUMN_MIME_TYPE) ?: return@withContext false
-            val bitmap = if (mime.startsWith("video/")) {
-                extractVideoFrame(context, document, width, height)
-            } else {
-                DocumentsContract.getDocumentThumbnail(resolver, document, Point(width, height), null)
-            } ?: return@withContext false
-            File(destPath).outputStream().use { out ->
-                bitmap.compress(if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, quality, out)
-            }
-            true
-        }
 
     /** Runs a provider call off the main thread; a failure is logged and answered with [failed]. */
     private suspend fun <T> attempt(operation: String, failed: T, block: () -> T): T = withContext(Dispatchers.IO) {
@@ -238,19 +208,4 @@ class AndroidSafStorage(private val context: Context) : SafStorageOperations {
             addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
-}
-
-/**
- * A [width]×[height] frame of the video [uri] near its start (the closest sync frame; the unscaled first frame before
- * Android 8.1), or null when it has none. The retriever is always released.
- */
-fun extractVideoFrame(context: Context, uri: Uri, width: Int, height: Int, retriever: MediaMetadataRetriever = MediaMetadataRetriever()): Bitmap? = try {
-    retriever.setDataSource(context, uri)
-    if (Build.VERSION.SDK_INT >= 27) {
-        retriever.getScaledFrameAtTime(-1, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, width, height)
-    } else {
-        retriever.frameAtTime
-    }
-} finally {
-    retriever.release()
 }

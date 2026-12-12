@@ -77,14 +77,6 @@ class DebouncedSeekAccumulator(
         cancel()
     }
 
-    /** Listens to another player's jumps after the owner swapped players; the old player's pin is retired. */
-    fun attachPlayheadJumps(playheadJumps: Flow<Duration?>?) {
-        if (disposed) return
-        jumpJob?.cancel()
-        jumpJob = collect(playheadJumps)
-        cancel()
-    }
-
     /**
      * Adds a relative step and (re)arms the debounce. Returns the displacement applied to the pending target: [delta]
      * less what the `[0, duration]` clamp swallowed, so a readout never promises more than the playhead travels.

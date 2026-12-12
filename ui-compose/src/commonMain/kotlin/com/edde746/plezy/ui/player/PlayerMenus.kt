@@ -602,7 +602,7 @@ private val PlayerOptionId.icon
  * are ours.
  */
 @Composable
-private fun OptionRow(option: PlayerOption, onClick: () -> Unit, modifier: Modifier, chevron: Boolean = true) {
+private fun OptionSurface(onClick: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) {
     PlezySurface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().heightIn(min = LocalPlezyDimens.current.controlHeight),
@@ -610,7 +610,12 @@ private fun OptionRow(option: PlayerOption, onClick: () -> Unit, modifier: Modif
         color = Color.Transparent,
         contentAlignment = Alignment.CenterStart,
         grows = false,
-    ) {
+    ) { content() }
+}
+
+@Composable
+private fun OptionRow(option: PlayerOption, onClick: () -> Unit, modifier: Modifier, chevron: Boolean = true) {
+    OptionSurface(onClick, modifier) {
         ValueLine(option.id.icon, option.label, chevron) {
             if (option.adjusted) AdjustedMark("player.option.${option.id.probeName}.adjusted")
             val content = LocalContentColor.current
@@ -681,16 +686,7 @@ private fun AdjustedMark(probe: String) {
 /** An action: its icon and label; the whole row does it. */
 @Composable
 private fun OptionAction(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier) {
-    PlezySurface(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth().heightIn(min = LocalPlezyDimens.current.controlHeight),
-        shape = MaterialTheme.shapes.medium,
-        color = Color.Transparent,
-        contentAlignment = Alignment.CenterStart,
-        grows = false,
-    ) {
-        OptionLine(icon, label, adjustedProbe = null) {}
-    }
+    OptionSurface(onClick, modifier) { OptionLine(icon, label, adjustedProbe = null) {} }
 }
 
 /** A switch: its icon and label, and the switch (marked when [adjustedProbe] is set); the whole row flips it. */
@@ -972,14 +968,7 @@ internal fun Modifier.menuItem(index: Int, focused: Boolean, initial: FocusReque
  */
 @Composable
 internal fun PageEntry(icon: ImageVector?, label: String, value: String, modifier: Modifier, onClick: () -> Unit) {
-    PlezySurface(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth().heightIn(min = LocalPlezyDimens.current.controlHeight),
-        shape = MaterialTheme.shapes.medium,
-        color = Color.Transparent,
-        contentAlignment = Alignment.CenterStart,
-        grows = false,
-    ) {
+    OptionSurface(onClick, modifier) {
         ValueLine(icon, label, chevron = true) {
             Text(
                 value,

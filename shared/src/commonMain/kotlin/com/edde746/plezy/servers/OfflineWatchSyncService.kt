@@ -83,7 +83,8 @@ class OfflineWatchSyncService(
      */
     val unsyncedCount: StateFlow<Int> = _unsyncedCount.asStateFlow()
 
-    private var activeProfileId: String? = null
+    internal var activeProfileId: String? = null
+        private set
     private var availableProfileCount: Int? = null
 
     /** Bumped on every profile change, so in-flight work notices its profile is gone even after A → B → A. */
@@ -101,13 +102,12 @@ class OfflineWatchSyncService(
     private var bidirectionalPassGeneration: Int? = null
     private var bidirectionalPassServers: Set<ServerId> = emptySet()
     private var rerunRequested = false
-    private var backgroundSyncStopped = false
 
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             notifier.events.collect { event ->
                 if (event.changeType == WatchStateChangeType.WATCHED || event.changeType == WatchStateChangeType.UNWATCHED) {
-                    discardQueuedProgress(event.serverId, event.itemId, beforeRevision = event.patchId?.offlineRevision)
+                    discardSuperseded(event)
                 }
             }
         }
@@ -185,14 +185,10 @@ class OfflineWatchSyncService(
     }
 
     /**
-     * The local watch status of [globalKey] from queued actions: true for a watched mark or threshold-crossing
-     * progress, false for an unwatched mark, null otherwise (use the server's). [clientScopeId] defaults to the active
-     * client's scope.
+     * The local watch status of [globalKeys] from queued actions in one read: true for a watched mark or
+     * threshold-crossing progress, false for an unwatched mark, null otherwise (use the server's). Every requested
+     * key is in the result; [clientScopeIdsByGlobalKey] defaults to the active client's scope.
      */
-    suspend fun getLocalWatchStatus(globalKey: String, clientScopeId: String? = null): Boolean? =
-        localSnapshot(globalKey, clientScopeId).isWatched
-
-    /** [getLocalWatchStatus] for many keys in one read; every requested key is in the result. */
     suspend fun getLocalWatchStatusesBatched(
         globalKeys: Set<String>,
         clientScopeIdsByGlobalKey: Map<String, String?>? = null,
@@ -206,23 +202,9 @@ class OfflineWatchSyncService(
         return globalKeys.associateWith { WatchStateSnapshot.fromActions(actions[it].orEmpty()).isWatched }
     }
 
-    private suspend fun localSnapshot(globalKey: String, clientScopeId: String?): WatchStateSnapshot {
-        adoptLegacyActionsForActiveProfile()
-        val expectedScope = clientScopeId ?: activeScopeForGlobalKey(globalKey)
-        val scopes = if (expectedScope != null) mapOf(globalKey to expectedScope) else emptyMap()
-        val actions = queue.actionsForKeys(setOf(globalKey), activeProfileId, scopes)
-        return WatchStateSnapshot.fromActions(actions[globalKey].orEmpty())
-    }
-
-    /** Queued actions still under [MAX_SYNC_ATTEMPTS], the active profile's when one is set. */
-    suspend fun getPendingSyncCount(): Int {
-        adoptLegacyActionsForActiveProfile()
-        return queue.pendingCount(activeProfileId?.takeIf { it.isNotEmpty() }, MAX_SYNC_ATTEMPTS)
-    }
-
     /**
      * Replays the active profile's queued actions; one push at a time. Without an active profile nothing replays: the
-     * bound clients could be another user's. A profile change or [stopBackgroundSync] mid-pass leaves the rest queued;
+     * bound clients could be another user's. A profile change mid-pass leaves the rest queued;
      * a profile change mid-action stops it before its next write or acknowledgment, leaving it queued without spending
      * an attempt. An action whose server is unbound, offline, or timed out or dropped the connection in this pass waits
      * without spending an attempt. One past [MAX_SYNC_ATTEMPTS] stays queued and counts in [unsyncedCount]. A replayed
@@ -283,7 +265,6 @@ class OfflineWatchSyncService(
         val unreachable = mutableSetOf<ServerId>()
         var failure: String? = null
         for (action in pending) {
-            if (backgroundSyncStopped) break
             if (!pass.isCurrent()) {
                 Log.i(TAG) { "active profile changed mid-sync, requeueing remaining watch actions" }
                 break
@@ -462,9 +443,9 @@ class OfflineWatchSyncService(
             val marks = trackers.forProfile(profileId)
             var stopped = false
             fun isStale(): Boolean {
-                if (!stopped && (backgroundSyncStopped || generation != profileGeneration)) {
+                if (!stopped && generation != profileGeneration) {
                     stopped = true
-                    Log.i(TAG) { if (generation != profileGeneration) "active profile changed mid-pull, stopping" else "watch-state pull stopped" }
+                    Log.i(TAG) { "active profile changed mid-pull, stopping" }
                 }
                 return stopped
             }
@@ -604,15 +585,6 @@ class OfflineWatchSyncService(
         launchBidirectionalSync(force = false)
     }
 
-    /**
-     * Stops background sync for good: no trigger starts another pass and the one in flight stops at its next step.
-     * Returns once that pass settled, so the database can close after it.
-     */
-    suspend fun stopBackgroundSync() {
-        backgroundSyncStopped = true
-        bidirectionalPass?.await()
-    }
-
     private fun launchBidirectionalSync(force: Boolean) {
         scope.launch { performBidirectionalSync(force) }
     }
@@ -623,7 +595,6 @@ class OfflineWatchSyncService(
      * settles when the pass is a previous profile's or a server came online after it started (its actions were skipped).
      */
     private suspend fun performBidirectionalSync(force: Boolean) {
-        if (backgroundSyncStopped) return
         if (bidirectionalPass != null) {
             if (bidirectionalPassGeneration != profileGeneration || !bidirectionalPassServers.containsAll(clients.onlineClients.keys)) {
                 rerunRequested = true
@@ -643,7 +614,6 @@ class OfflineWatchSyncService(
         bidirectionalPassServers = online
         try {
             syncPendingItems()
-            if (backgroundSyncStopped) return
             val last = lastPull
             if (!force && last != null && last.elapsedNow() < minSyncInterval && lastPullServers.containsAll(online)) {
                 Log.d(TAG) { "skipping server pull: last one ${last.elapsedNow()} ago" }
@@ -668,17 +638,26 @@ class OfflineWatchSyncService(
 
     /**
      * A terminal mark landed, so progress still queued for the item would rewrite the resume position the mark
-     * cleared (on MediaBrowser pinning it to Continue Watching). For an offline mark only progress older than
+     * cleared (on MediaBrowser pinning it to Continue Watching). One the server acknowledged outside the queue also
+     * supersedes the item's queued marks: replaying one would undo it. For an offline mark only progress older than
      * its revision is stale; newer progress is a rewatch.
      */
-    private suspend fun discardQueuedProgress(serverId: ServerId, itemId: String, beforeRevision: Long?) {
+    private suspend fun discardSuperseded(event: WatchStateEvent) {
+        val serverId = event.serverId
+        val itemId = event.itemId
         try {
-            val removed = queue.deleteProgress(activeProfileId, serverId, clientScopeIdForItem(serverId, itemId), itemId, beforeRevision)
-            if (removed > 0) Log.d(TAG) { "dropped $removed superseded queued progress action(s) for $serverId:$itemId" }
+            val clientScopeId = clientScopeIdForItem(serverId, itemId)
+            val offlineRevision = event.patchId?.offlineRevision
+            val removed = if (event.serverAcknowledged && offlineRevision == null) {
+                queue.deleteActions(activeProfileId, serverId, clientScopeId, itemId)
+            } else {
+                queue.deleteProgress(activeProfileId, serverId, clientScopeId, itemId, offlineRevision)
+            }
+            if (removed > 0) Log.d(TAG) { "dropped $removed superseded queued action(s) for $serverId:$itemId" }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, e) { "failed to drop superseded queued progress for $serverId:$itemId" }
+            Log.w(TAG, e) { "failed to drop superseded queued actions for $serverId:$itemId" }
         }
     }
 

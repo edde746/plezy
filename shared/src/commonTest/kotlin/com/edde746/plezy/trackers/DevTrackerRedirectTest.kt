@@ -42,10 +42,4 @@ class DevTrackerRedirectTest {
         assertEquals("https://plex.tv/api/v2/user", sent("https://plex.tv/api/v2/user"))
         assertEquals("https://trakt.tv/activate", sent("https://trakt.tv/activate"))
     }
-
-    @Test
-    fun aServiceUrlMapsToTheFake() {
-        assertEquals("http://h:1/base/relay/auth/start", devTrackerUrl("http://h:1/base/", "https://ice.plezy.app/auth/start"))
-        assertFailsWith<IllegalArgumentException> { devTrackerUrl("http://h:1", "https://example.com/x") }
-    }
 }

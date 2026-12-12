@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Scan this QR code to sign in",
     "waitingForAuth": "Waiting for authentication...\nSign in from your browser.",
     "useBrowser": "Use browser",
-    "or": "or",
     "connectToMediaBrowser": "Connect to ${product}",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Use Quick Connect",
@@ -73,8 +72,6 @@
     "clear": "Clear",
     "reset": "Reset",
     "later": "Later",
-    "submit": "Submit",
-    "confirm": "Confirm",
     "retry": "Retry",
     "logout": "Log out",
     "unknown": "Unknown",
@@ -87,7 +84,6 @@
     "shuffle": "Shuffle",
     "addTo": "Add to…",
     "createNew": "Create new",
-    "connect": "Connect",
     "disconnect": "Disconnect",
     "play": "Play",
     "pause": "Pause",
@@ -106,8 +102,6 @@
     "reconnect": "Reconnect",
     "viewAll": "View All",
     "loading": "Loading…",
-    "fullscreen": "Fullscreen",
-    "exitFullscreen": "Exit fullscreen",
     "pressBackAgainToExit": "Press back again to exit",
     "ratingSource": {
       "critic": "Critics",
@@ -141,10 +135,8 @@
     }
   },
   "screens": {
-    "licenses": "Licenses",
     "switchProfile": "Switch Profile",
     "subtitleStyling": "Subtitle Styling",
-    "mpvConfig": "mpv.conf",
     "logs": "Logs"
   },
   "update": {
@@ -384,7 +376,6 @@
     "autoRemoveWatchedDownloadsDescription": "A download is deleted once it's watched, never while it plays",
     "cellularDownloadBlocked": "Downloads are blocked on cellular. Use Wi-Fi or change the setting.",
     "maxVolume": "Maximum Volume",
-    "maxVolumeDescription": "Allow volume boost above 100% for quiet media",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
     "discordRichPresenceDescription": "Show what you're watching on Discord. Its poster is uploaded to Plezy's server and is public for up to 3 hours.",
@@ -501,8 +492,7 @@
     "playerScopeOff": "Don't save",
     "playerScopeGlobal": "Everywhere",
     "playerScopeLibrary": "Per library",
-    "playerScopeTitle": "Per show or movie",
-    "cancel": "Cancel"
+    "playerScopeTitle": "Per show or movie"
   },
   "themeEditor": {
     "builtIn": "Built-in",
@@ -795,8 +785,6 @@
     "audioLabel": "Audio",
     "subtitlesLabel": "Subtitles",
     "addTime": "+${amount}${unit}",
-    "letterbox": "Letterbox",
-    "stretch": "Stretch",
     "lockRotation": "Lock rotation",
     "unlockRotation": "Unlock rotation",
     "timerActive": "Timer Active",
@@ -804,11 +792,6 @@
     "sleepTimerStopAtHeader": "Stop at",
     "sleepTimerDurationHeader": "Timer",
     "playbackWillPauseAtEnd": "Playback will pause at the end of this video",
-    "stillWatching": "Still watching?",
-    "continueWatching": "Continue",
-    "autoPlayNext": "Auto-Play Next",
-    "playNext": "Play Next",
-    "playButton": "Play",
     "playbackPaused": "Paused",
     "playbackResumed": "Playing",
     "showPlaybackControls": "Show playback controls",
@@ -845,8 +828,6 @@
     "endsAt": "Ends at ${time}",
     "pipActive": "Playing in Picture-in-Picture",
     "pipFailed": "Picture-in-picture failed to start",
-    "screenshotSaved": "Screenshot saved",
-    "screenshotFailed": "Couldn't take a screenshot",
     "pipErrors": {
       "androidVersion": "Requires Android 8.0 or newer",
       "iosVersion": "Requires iOS 15.0 or newer",
@@ -869,7 +850,6 @@
     "subtitleDownloadedNotApplied": "Subtitle downloaded, but it could not be selected",
     "subtitleDownloadFailed": "Failed to download subtitle",
     "subtitleDownloadTimedOut": "The subtitle didn't appear in time. The download may have failed",
-    "nextEpisode": "Next Episode",
     "subtitleTrack": "Track ${n}",
     "subtitleFile": "Subtitle ${name}",
     "forcedTrack": "${label} (Forced)"
@@ -1285,7 +1265,6 @@
     "noCollections": "No collections in this library",
     "noGenres": "No genres in this library",
     "noFoldersFound": "No folders found",
-    "folders": "folders",
     "tabs": {
       "recommended": "Recommended",
       "browse": "Browse",
@@ -1628,7 +1607,6 @@
       "openOn": "Open on ${site}",
       "trailerUnavailable": "Couldn't open the trailer on this device",
       "linkUnavailable": "Couldn't open this link on this device",
-      "crew": "Crew",
       "ratings": "Ratings",
       "schedule": "Schedule",
       "recommendedByUsers": {
@@ -1752,7 +1730,6 @@
     "channelSwitchFailed": "Couldn't switch channel: ${reason}"
   },
   "collections": {
-    "title": "Collections",
     "collection": "Collection",
     "empty": "Collection is empty",
     "deleteCollection": "Delete Collection",
@@ -2186,7 +2163,6 @@
     "notificationPaused": "Download paused",
     "notification": {
       "channel": "Downloads",
-      "title": "Downloading ${title}",
       "progress": "${percent}%",
       "preparing": "Preparing download…",
       "waiting": "Waiting for Wi-Fi",
@@ -2629,8 +2605,6 @@
     "menu": {
       "audio": "Audio",
       "subtitles": "Subtitles",
-      "subtitleDelay": "Subtitle delay",
-      "audioDelay": "Audio delay",
       "moreSubtitles": "More subtitles",
       "reset": "Reset",
       "subtitleDelayEarlier": "Subtitle delay: earlier",

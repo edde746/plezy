@@ -56,9 +56,14 @@ class BrowseBackend(serverId: String = "s1", backend: BackendKind = BackendKind.
         return LibraryPage(items.drop(query.offset).take(query.limit), items.size, query.offset)
     }
 
+    /** Holds the sort fetch of a library type open; [sortsByType] answers a type with its own list. */
+    val sortGates = mutableMapOf<String?, CompletableDeferred<Unit>>()
+    val sortsByType = mutableMapOf<String?, List<MediaSort>>()
+
     override suspend fun fetchSortOptions(libraryId: String, libraryType: String?): List<MediaSort> {
         sortTypes += libraryType
-        return sorts
+        sortGates[libraryType]?.await()
+        return sortsByType[libraryType] ?: sorts
     }
 
     /** Holds the filter fetch open; [filtersFailure] fails it. */

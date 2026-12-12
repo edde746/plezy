@@ -1843,60 +1843,42 @@ class DownloadsController internal constructor(
     private fun statusSnapshot(): Map<String, DownloadedMediaStatus> = downloadsMap.filterKeys(::owns).mapValues { it.value.status }
 
     /** Runs every rule of the active profile ([force] bypasses the cooldown); the rules that queued something. */
-    suspend fun executeSyncRules(force: Boolean = false): List<SyncRuleResult> {
+    suspend fun executeSyncRules(force: Boolean = false): List<SyncRuleResult> = runSyncRules(singleKey = null, force = force)
+
+    /** Runs one rule now (after adding to its list), bypassing the cooldown. */
+    suspend fun executeSyncRuleFor(globalKey: String): SyncRuleResult? = runSyncRules(singleKey = globalKey, force = true).firstOrNull()
+
+    private suspend fun runSyncRules(singleKey: String?, force: Boolean): List<SyncRuleResult> {
         if (!manager.downloadsSupported || syncRuleCleanupInProgress) return emptyList()
         val profileId = activeProfileId
         if (profileId.isNullOrEmpty()) return emptyList()
         val ownership = captureQueueOwnership()
-        if (syncRulesMap.isEmpty()) return emptyList()
+        if (singleKey == null && syncRulesMap.isEmpty() || singleKey != null && singleKey !in syncRulesMap) return emptyList()
         // Before the executor: a stopped pass sends no requests and doesn't restart the cooldown.
         if (manager.queueBlockedByStorageFailure) {
-            Log.d(TAG) { "Skipping sync rules: downloads stopped for storage" }
+            Log.d(TAG) { "Skipping ${singleKey?.let { "sync rule $it" } ?: "sync rules"}: downloads stopped for storage" }
             return emptyList()
         }
         val context = RelatedMetadataContext()
-        val results = syncRuleExecutor.executeSyncRules(
-            profileId,
-            servers,
-            statusSnapshot(),
-            metadataMap.toMap(),
-            associateDownload = { rule, key -> associateSyncRuleDownload(rule, key, ownership) },
-            // A profile switch mid-pass stops queueing; what is queued is claimed for the rule's owner.
-            queueSingleDownload = { item, client, config ->
-                isCurrent(ownership) &&
-                    queueSingleDownload(item, client, ownership, config.mediaIndex, config, context, config.quality, automatic = true)
-            },
-            isOffline = isOffline,
-            force = force,
-        )
-        return results.filter { it.queuedCount > 0 }
-    }
-
-    /** Runs one rule now (after adding to its list), bypassing the cooldown. */
-    suspend fun executeSyncRuleFor(globalKey: String): SyncRuleResult? {
-        if (!manager.downloadsSupported || syncRuleCleanupInProgress) return null
-        val profileId = activeProfileId
-        if (profileId.isNullOrEmpty()) return null
-        val ownership = captureQueueOwnership()
-        if (globalKey !in syncRulesMap) return null
-        if (manager.queueBlockedByStorageFailure) {
-            Log.d(TAG) { "Skipping sync rule $globalKey: downloads stopped for storage" }
-            return null
+        val associate: AssociateSyncRuleDownload = { rule, key -> associateSyncRuleDownload(rule, key, ownership) }
+        // A profile switch mid-pass stops queueing; what is queued is claimed for the rule's owner.
+        val queueSingle: QueueSyncRuleDownload = { item, client, config ->
+            isCurrent(ownership) &&
+                queueSingleDownload(item, client, ownership, config.mediaIndex, config, context, config.quality, automatic = true)
         }
-        val context = RelatedMetadataContext()
-        return syncRuleExecutor.executeSingleRule(
-            profileId,
-            globalKey,
-            servers,
-            statusSnapshot(),
-            metadataMap.toMap(),
-            associateDownload = { rule, key -> associateSyncRuleDownload(rule, key, ownership) },
-            queueSingleDownload = { item, client, config ->
-                isCurrent(ownership) &&
-                    queueSingleDownload(item, client, ownership, config.mediaIndex, config, context, config.quality, automatic = true)
-            },
-            isOffline = isOffline,
-        )
+        return if (singleKey != null) {
+            listOfNotNull(
+                syncRuleExecutor.executeSingleRule(
+                    profileId, singleKey, servers, statusSnapshot(), metadataMap.toMap(),
+                    associateDownload = associate, queueSingleDownload = queueSingle, isOffline = isOffline,
+                ),
+            )
+        } else {
+            syncRuleExecutor.executeSyncRules(
+                profileId, servers, statusSnapshot(), metadataMap.toMap(),
+                associateDownload = associate, queueSingleDownload = queueSingle, isOffline = isOffline, force = force,
+            ).filter { it.queuedCount > 0 }
+        }
     }
 
     // endregion

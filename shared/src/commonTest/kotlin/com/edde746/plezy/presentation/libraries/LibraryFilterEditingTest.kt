@@ -16,12 +16,10 @@ class LibraryFilterEditingTest {
     private val genre = MediaFilter("genre", "Genre", MediaFilterType.STRING, key = "/library/sections/1/genre")
 
     @Test
-    fun aBooleanFieldCyclesAnyYesNoInPlace() {
+    fun aBooleanFieldSetsYesNoAndAnyInPlace() {
         var filters = listOf(LibraryFilter("genre", listOf("1")))
-        var state = BooleanFilterState.ANY
         val seen = mutableListOf<BooleanFilterState>()
-        repeat(3) {
-            state = nextBooleanFilterState(state, supportsExclusion = true)
+        for (state in listOf(BooleanFilterState.YES, BooleanFilterState.NO, BooleanFilterState.ANY)) {
             filters = withBooleanFilter(filters, "unwatched", state)
             seen += booleanFilterState(filters, "unwatched")
         }
@@ -31,7 +29,6 @@ class LibraryFilterEditingTest {
             listOf(LibraryFilter("unwatched", listOf("1"), LibraryFilterOperator.IS_NOT)),
             withBooleanFilter(emptyList(), "unwatched", BooleanFilterState.NO),
         )
-        assertEquals(BooleanFilterState.ANY, nextBooleanFilterState(BooleanFilterState.YES, supportsExclusion = false))
     }
 
     @Test

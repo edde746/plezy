@@ -21,13 +21,6 @@ class MediaBrowserDialectTest {
         assertEquals(it, it.backend.dialect)
     }
 
-    @Test fun fromIdOrJellyfinToleratesLegacyRows() {
-        assertEquals(MediaBrowserDialect.JELLYFIN, MediaBrowserDialect.fromIdOrJellyfin(null))
-        assertEquals(MediaBrowserDialect.JELLYFIN, MediaBrowserDialect.fromIdOrJellyfin(""))
-        assertEquals(MediaBrowserDialect.JELLYFIN, MediaBrowserDialect.fromIdOrJellyfin("nonsense"))
-        assertEquals(MediaBrowserDialect.EMBY, MediaBrowserDialect.fromIdOrJellyfin("emby"))
-    }
-
     @Test fun detectsJellyfinByProductName() =
         assertEquals(MediaBrowserDialect.JELLYFIN, MediaBrowserDialect.detectFromPublicSystemInfo("Jellyfin Server", false))
 

@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Scan denne QR-kode for at logge ind",
     "waitingForAuth": "Venter på godkendelse...\nLog ind fra din browser.",
     "useBrowser": "Brug browseren",
-    "or": "eller",
     "connectToMediaBrowser": "Opret forbindelse til ${product}",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Brug Quick Connect",
@@ -73,8 +72,6 @@
     "clear": "Ryd",
     "reset": "Nulstil",
     "later": "Senere",
-    "submit": "Indsend",
-    "confirm": "Bekræft",
     "retry": "Prøv igen",
     "logout": "Log ud",
     "unknown": "Ukendt",
@@ -87,7 +84,6 @@
     "shuffle": "Bland",
     "addTo": "Tilføj til…",
     "createNew": "Opret ny",
-    "connect": "Forbind",
     "disconnect": "Afbryd",
     "play": "Afspil",
     "pause": "Pause",
@@ -106,8 +102,6 @@
     "reconnect": "Genopret forbindelse",
     "viewAll": "Vis alle",
     "loading": "Indlæser…",
-    "fullscreen": "Fuldskærm",
-    "exitFullscreen": "Forlad fuldskærm",
     "pressBackAgainToExit": "Tryk på tilbage igen for at afslutte",
     "ratingSource": {
       "critic": "Anmeldere",
@@ -141,10 +135,8 @@
     }
   },
   "screens": {
-    "licenses": "Licenser",
     "switchProfile": "Skift profil",
     "subtitleStyling": "Undertekststil",
-    "mpvConfig": "mpv.conf",
     "logs": "Logfiler"
   },
   "update": {
@@ -384,7 +376,6 @@
     "autoRemoveWatchedDownloadsDescription": "En download slettes, når den er set, aldrig mens den afspilles",
     "cellularDownloadBlocked": "Downloads er blokeret på mobilnettet. Brug Wi-Fi, eller skift indstillingen.",
     "maxVolume": "Maksimal lydstyrke",
-    "maxVolumeDescription": "Tillad lydstyrkeforstærkning over 100 % for stille medier",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
     "discordRichPresenceDescription": "Vis, hvad du ser, på Discord. Plakaten uploades til Plezys server og er offentlig i op til 3 timer.",
@@ -501,8 +492,7 @@
     "playerScopeOff": "Gem ikke",
     "playerScopeGlobal": "Overalt",
     "playerScopeLibrary": "Pr. bibliotek",
-    "playerScopeTitle": "Pr. serie eller film",
-    "cancel": "Annuller"
+    "playerScopeTitle": "Pr. serie eller film"
   },
   "themeEditor": {
     "builtIn": "Indbygget",
@@ -795,8 +785,6 @@
     "audioLabel": "Lyd",
     "subtitlesLabel": "Undertekster",
     "addTime": "+${amount}${unit}",
-    "letterbox": "Letterbox",
-    "stretch": "Stræk",
     "lockRotation": "Lås rotation",
     "unlockRotation": "Lås rotation op",
     "timerActive": "Timer aktiv",
@@ -804,11 +792,6 @@
     "sleepTimerStopAtHeader": "Stop ved",
     "sleepTimerDurationHeader": "Varighed",
     "playbackWillPauseAtEnd": "Afspilningen sættes på pause ved slutningen af denne video",
-    "stillWatching": "Ser du stadig?",
-    "continueWatching": "Fortsæt",
-    "autoPlayNext": "Afspil næste automatisk",
-    "playNext": "Afspil næste",
-    "playButton": "Afspil",
     "playbackPaused": "Pauseret",
     "playbackResumed": "Afspiller",
     "showPlaybackControls": "Vis afspilningsknapper",
@@ -845,8 +828,6 @@
     "endsAt": "Slutter kl. ${time}",
     "pipActive": "Afspiller i billede-i-billede",
     "pipFailed": "Billede-i-billede kunne ikke starte",
-    "screenshotSaved": "Skærmbillede gemt",
-    "screenshotFailed": "Kunne ikke tage et skærmbillede",
     "pipErrors": {
       "androidVersion": "Kræver Android 8.0 eller nyere",
       "iosVersion": "Kræver iOS 15.0 eller nyere",
@@ -869,7 +850,6 @@
     "subtitleDownloadedNotApplied": "Underteksten blev downloadet, men kunne ikke vælges",
     "subtitleDownloadFailed": "Kunne ikke downloade undertekst",
     "subtitleDownloadTimedOut": "Underteksten dukkede ikke op i tide. Downloaden er muligvis mislykkedes",
-    "nextEpisode": "Næste episode",
     "subtitleTrack": "Spor ${n}",
     "subtitleFile": "Undertekst ${name}",
     "forcedTrack": "${label} (tvunget)"
@@ -1285,7 +1265,6 @@
     "noCollections": "Ingen samlinger i dette bibliotek",
     "noGenres": "Ingen genrer i dette bibliotek",
     "noFoldersFound": "Ingen mapper fundet",
-    "folders": "mapper",
     "tabs": {
       "recommended": "Anbefalet",
       "browse": "Gennemse",
@@ -1628,7 +1607,6 @@
       "openOn": "Åbn på ${site}",
       "trailerUnavailable": "Kunne ikke åbne traileren på denne enhed",
       "linkUnavailable": "Kunne ikke åbne linket på denne enhed",
-      "crew": "Stab",
       "ratings": "Bedømmelser",
       "schedule": "Program",
       "recommendedByUsers": {
@@ -1752,7 +1730,6 @@
     "channelSwitchFailed": "Kunne ikke skifte kanal: ${reason}"
   },
   "collections": {
-    "title": "Samlinger",
     "collection": "Samling",
     "empty": "Samlingen er tom",
     "deleteCollection": "Slet samling",
@@ -2186,7 +2163,6 @@
     "notificationPaused": "Download sat på pause",
     "notification": {
       "channel": "Downloads",
-      "title": "Downloader ${title}",
       "progress": "${percent}%",
       "preparing": "Forbereder download…",
       "waiting": "Venter på Wi-Fi",
@@ -2629,8 +2605,6 @@
     "menu": {
       "audio": "Lyd",
       "subtitles": "Undertekster",
-      "subtitleDelay": "Undertekstforsinkelse",
-      "audioDelay": "Lydforsinkelse",
       "moreSubtitles": "Flere undertekster",
       "reset": "Nulstil",
       "subtitleDelayEarlier": "Undertekstforsinkelse: tidligere",

@@ -107,7 +107,7 @@ data class ExternalPlayerUiState(
     val customValueHint: Map<String, String>,
 )
 
-data class ExternalPlayerRowUi(val id: String, val name: String, val iconAsset: String?, val selected: Boolean, val systemDefault: Boolean)
+data class ExternalPlayerRowUi(val id: String, val name: String, val selected: Boolean, val systemDefault: Boolean)
 
 /** Keyboard shortcuts ([KeyboardShortcutsPage]): one row per action in default order. */
 data class KeyboardShortcutsUiState(val rows: List<ShortcutRowUi>)

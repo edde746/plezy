@@ -6,55 +6,49 @@
     label,
     heading,
     description,
-    headingWidth = '12ch',
-    descriptionGap = 'clamp(2.5rem, 6vw, 4.5rem)',
+    descriptionGap = 'clamp(2rem, 4vw, 3.25rem)',
     children,
   }: {
     label: string;
     heading: string;
     description: string;
-    /** CSS max-width for the heading. */
-    headingWidth?: string;
-    /** Gap below the description. */
     descriptionGap?: string;
     children?: Snippet;
   } = $props();
 </script>
 
 <ScrollReveal>
-  <p class="section-label">{label}</p>
-  <h2 class="section-heading" style="max-width: {headingWidth};">{heading}</h2>
-  <p class="section-description" style="margin-bottom: {descriptionGap};">{description}</p>
+  <div class="heading" style:margin-bottom={descriptionGap}>
+    <p class="eyebrow">{label}</p>
+    <h2>{heading}</h2>
+    <p class="description">{description}</p>
+  </div>
   {@render children?.()}
 </ScrollReveal>
 
 <style>
-  .section-label {
-    width: fit-content;
-    margin-bottom: 1rem;
-    border-radius: var(--radius-full);
-    padding: 0.5rem 0.875rem;
-    color: var(--color-text-muted);
-    background: var(--color-surface);
-    font-size: 0.75rem;
-    font-weight: 700;
-    letter-spacing: 0.03em;
+  .heading { text-align: center; text-wrap: balance; }
+
+  .eyebrow {
+    margin-bottom: .9rem;
+    color: var(--color-brand);
+    font-size: .875rem;
+    font-weight: 660;
+    letter-spacing: -.01em;
   }
 
-  .section-heading {
-    margin-bottom: 1rem;
-    font-family: var(--font-display);
-    font-size: clamp(2.5rem, 7vw, 4.75rem);
-    font-weight: 700;
-    letter-spacing: -0.045em;
-    line-height: 1;
-    text-wrap: balance;
+  h2 {
+    font-size: clamp(2.15rem, 4.65vw, 3.9rem);
+    font-weight: 680;
+    letter-spacing: -.064em;
+    line-height: 1.075;
   }
 
-  .section-description {
-    max-width: 34rem;
+  .description {
+    margin-top: 1rem;
     color: var(--color-text-muted);
-    font-size: clamp(1rem, 2vw, 1.125rem);
-    line-height: 1.7;
+    font-size: clamp(1rem, 1.65vw, 1.17rem);
+    letter-spacing: -.025em;
+    line-height: 1.5;
   }
 </style>

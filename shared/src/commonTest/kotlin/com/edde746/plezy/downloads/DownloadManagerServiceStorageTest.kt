@@ -65,8 +65,8 @@ class DownloadManagerServiceSafGrantTest {
         )
         val ledger = ledger(fake, location)
 
-        ledger.claimDownloadSafRoot("srv:first", "content://picked-a")
-        ledger.claimDownloadSafRoot("srv:second", "content://picked-a")
+        ledger.serialize { ledger.replaceDownloadSafRootClaim("srv:first", checkNotNull(fake.resolvePersistedPermissionUri("content://picked-a"))) }
+        ledger.serialize { ledger.replaceDownloadSafRootClaim("srv:second", checkNotNull(fake.resolvePersistedPermissionUri("content://picked-a"))) }
         ledger.setDownloadLocation("content://picked-b", "saf", null)
         assertTrue(fake.releaseCalls.isEmpty())
 
@@ -106,7 +106,11 @@ class DownloadManagerServiceSafGrantTest {
         )
         val ledger = ledger(fake, location)
 
-        val claim = async { ledger.claimDownloadSafRoot("srv:item", "content://task-a") }
+        val claim = async {
+            ledger.serialize {
+                ledger.replaceDownloadSafRootClaim("srv:item", checkNotNull(fake.resolvePersistedPermissionUri("content://task-a")))
+            }
+        }
         claimEntered.await()
         val rootSwitch = async { ledger.setDownloadLocation("content://picked-b", "saf", null) }
         runCurrent()
@@ -119,7 +123,7 @@ class DownloadManagerServiceSafGrantTest {
         assertEquals("content://root-a", harness.library.getDownloadedMedia("srv:item")?.saf_root_uri)
         assertTrue(fake.releaseCalls.isEmpty())
 
-        ledger.claimDownloadSafRoot("srv:item", "content://picked-b")
+        ledger.serialize { ledger.replaceDownloadSafRootClaim("srv:item", checkNotNull(fake.resolvePersistedPermissionUri("content://picked-b"))) }
         assertEquals("content://root-b", harness.library.getDownloadedMedia("srv:item")?.saf_root_uri)
         assertEquals(listOf("content://root-a"), fake.releaseCalls)
     }

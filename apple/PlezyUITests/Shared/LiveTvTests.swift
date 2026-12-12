@@ -1015,47 +1015,10 @@ private struct JellyfinApi: Sendable {
         try Self.call(url, token, method, path, body: nil)
     }
 
-    private static let deviceId = "plezy-ui-tests-\(UUID().uuidString)"
+    private static let client = MediaBrowserTestAccount.makeClient()
 
     /// One request, waited for: the tests' steps are synchronous.
     private static func call(_ url: String, _ token: String?, _ method: String, _ path: String, body: [String: String]?) throws -> [String: Any]? {
-        guard let endpoint = URL(string: url + path) else { throw Failure(description: "bad url \(url + path)") }
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = method
-        // A device of its own: the server ends a device's older session as it signs in again, and runs on other
-        // devices sign in at the same time.
-        var auth = #"MediaBrowser Client="PlezyUITests", Device="PlezyUITests", DeviceId="\#(deviceId)", Version="1""#
-        if let token { auth += #", Token="\#(token)""# }
-        request.setValue(auth, forHTTPHeaderField: "Authorization")
-        if let body {
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        }
-        let reply = Reply()
-        URLSession.shared.dataTask(with: request) { data, response, error in
-            reply.finish(data, response, error)
-        }.resume()
-        reply.done.wait()
-        if let error = reply.error { throw error }
-        let data = reply.data ?? Data()
-        let response = reply.response
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else { throw Failure(description: "\(method) \(path): \(status)") }
-        return data.isEmpty ? nil : try JSONSerialization.jsonObject(with: data) as? [String: Any]
-    }
-}
-
-/// A request's reply, handed from URLSession's queue to the test waiting on `done`.
-private final class Reply: @unchecked Sendable {
-    let done = DispatchSemaphore(value: 0)
-    private(set) var data: Data?
-    private(set) var response: URLResponse?
-    private(set) var error: Error?
-
-    func finish(_ data: Data?, _ response: URLResponse?, _ error: Error?) {
-        self.data = data
-        self.response = response
-        self.error = error
-        done.signal()
+        try MediaBrowserTestAccount.call(method, url + path, client: client, token: token, body: body)
     }
 }

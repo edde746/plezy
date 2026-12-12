@@ -98,6 +98,7 @@ class DownloadManagerServiceDeletionTest {
         val thumbnailDeleted: Boolean,
         val subtitlesDeleted: Boolean,
         val progressItems: List<Int>,
+        val failed: Boolean,
     )
 
     private suspend fun runEpisodeDeletion(saf: Boolean, failVideoDeletion: Boolean = false): DeletionResult {
@@ -130,7 +131,7 @@ class DownloadManagerServiceDeletionTest {
         val manager = h.manager(safStorage = fake)
         val progress = EventLog(h.scope, manager.deletionProgressStream)
 
-        manager.deleteDownload(globalKey)
+        val failed = runCatching { manager.deleteDownload(globalKey) }.isFailure
         h.idle()
 
         return DeletionResult(
@@ -140,6 +141,7 @@ class DownloadManagerServiceDeletionTest {
             thumbnailDeleted = !exists(thumbnail),
             subtitlesDeleted = !exists(subtitles),
             progressItems = progress.events.map { it.currentItem },
+            failed = failed,
         )
     }
 
@@ -149,12 +151,39 @@ class DownloadManagerServiceDeletionTest {
         val saf = runEpisodeDeletion(saf = true)
 
         assertEquals(filesystem, saf)
-        assertEquals(DeletionResult(true, true, true, true, true, listOf(0, 1)), filesystem)
+        assertEquals(DeletionResult(true, true, true, true, true, listOf(0, 1), failed = false), filesystem)
     }
 
     @Test
-    fun `SAF deletion failure still cleans sidecars and cache and database state`() = runTest {
-        assertEquals(DeletionResult(true, true, false, true, true, listOf(0, 1)), runEpisodeDeletion(saf = true, failVideoDeletion = true))
+    fun `a refused SAF video deletion fails and keeps the row and cache for a retry`() = runTest {
+        val result = runEpisodeDeletion(saf = true, failVideoDeletion = true)
+
+        assertTrue(result.failed)
+        assertFalse(result.videoDeleted)
+        assertFalse(result.rowDeleted)
+        assertFalse(result.cacheDeleted)
+    }
+
+    @Test
+    fun `cancelling a stacked download deletes the files it already wrote`() = runTest {
+        val h = newHarness()
+        val first = LocalPath.join(h.root.support, "downloads", "srv", "item-1", "video.mkv")
+        val second = LocalPath.join(h.root.support, "downloads", "srv", "item-1", "video - part2.mkv")
+        val third = LocalPath.join(h.root.support, "downloads", "srv", "item-1", "video - part3.mkv")
+        writeFile(first, "part 1")
+        writeFile(second, "part 2")
+        writeFile("$third.part", "part 3 so far")
+        h.data.insertDownload("srv", "item-1", status = com.edde746.plezy.data.downloads.DownloadedMediaStatus.DOWNLOADING)
+        h.library.resetDownloadParts("srv:item-1", 2)
+        h.library.updateVideoFilePath("srv:item-1", first, stampDownloadedAt = false)
+        h.library.updateAdditionalPartPath("srv:item-1", 1, second, stampDownloadedAt = false)
+        val manager = h.manager()
+
+        manager.cancelAndRemoveDownload("srv:item-1")
+
+        assertFalse(exists(first))
+        assertFalse(exists(second))
+        assertNull(h.library.getDownloadedMedia("srv:item-1"))
     }
 
     private data class ContainerDeletionResult(

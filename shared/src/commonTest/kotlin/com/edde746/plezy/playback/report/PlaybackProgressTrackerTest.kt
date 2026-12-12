@@ -1113,6 +1113,24 @@ class PlaybackProgressTrackerTest {
     }
 
     @Test
+    fun aResumedSessionEmitsItsOwnStoppedProgressEvent() = runTest {
+        val backend = ReportingBackend()
+        val player = player(30)
+        val tracker = tracker(backend, player)
+        val recorder = NotifierRecorder(this, notifier)
+
+        tracker.sendProgress(PlaybackReportState.STOPPED)
+        runCurrent()
+        tracker.resumeAfterStoppedReport()
+        player.position = 40.seconds
+        tracker.sendProgress(PlaybackReportState.STOPPED)
+        runCurrent()
+
+        val progress = recorder.events.filter { it.itemId == "42" && it.changeType == WatchStateChangeType.PROGRESS_UPDATE }
+        assertEquals(listOf(30000L, 40000L), progress.map { it.viewOffset })
+    }
+
+    @Test
     fun doesNotEmitOnStoppedAtPositionZero() = runTest {
         val backend = ReportingBackend()
         val tracker = tracker(backend, player(0), item = testItem(id = "no-watch"))

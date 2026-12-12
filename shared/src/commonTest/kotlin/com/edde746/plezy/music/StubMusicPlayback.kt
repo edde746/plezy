@@ -35,7 +35,7 @@ open class StubMusicPlayback : MusicPlayback {
 
     override suspend fun playFromList(
         tracks: List<MediaItem>,
-        startTrack: MediaItem?,
+        startIndex: Int?,
         playContext: MusicPlayContext,
         shuffle: Boolean,
         initialPosition: Duration?,
@@ -43,8 +43,8 @@ open class StubMusicPlayback : MusicPlayback {
     ) {
         beginPlayIntent()
         if (tracks.isEmpty()) return
-        played += Triple(tracks.map { it.id }, startTrack?.id, playContext)
-        state.value = MusicState(status = MusicPlaybackStatus.PLAYING, currentTrack = startTrack ?: tracks.first(), queue = tracks)
+        played += Triple(tracks.map { it.id }, startIndex?.let { tracks[it].id }, playContext)
+        state.value = MusicState(status = MusicPlaybackStatus.PLAYING, currentTrack = tracks[startIndex ?: 0], queue = tracks)
     }
 
     override suspend fun playInstantMix(seed: MediaItem): InstantMixOutcome = InstantMixOutcome.STARTED

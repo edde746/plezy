@@ -23,6 +23,7 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
+	<link rel="preload" href="/fonts/inter-latin-variable.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
 	{@html `<script type="application/ld+json">${JSON.stringify(siteSchema)}</script>`}
 	{@html `<script type="application/ld+json">${JSON.stringify(orgSchema)}</script>`}
 </svelte:head>

@@ -595,13 +595,11 @@ final class TrackersTests: PlezyUITestCase {
     #endif
 
     /// A tap or a click; on Apple TV Select on what has focus.
-    private func press(_ target: XCUIElement) {
-        #if os(macOS)
-        target.click()
-        #elseif os(tvOS)
+    override func press(_ target: XCUIElement) {
+        #if os(tvOS)
         XCUIRemote.shared.press(.select)
         #else
-        target.tap()
+        super.press(target)
         #endif
     }
 

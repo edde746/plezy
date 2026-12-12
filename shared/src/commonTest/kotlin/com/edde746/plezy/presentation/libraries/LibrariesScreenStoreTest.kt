@@ -1606,6 +1606,28 @@ class LibraryBrowseStoreTest {
     }
 
     @Test
+    fun aSlowSortFetchOfAnEarlierGroupingNeverReplacesTheCurrentGroupingsSorts() = runTest {
+        val music = lib("music", MediaKind.ARTIST)
+        val h = Harness(this, listOf(music)).start()
+        val store = browse(h, music)
+        val albumSorts = listOf(MediaSort("AlbumOnly", "Album"))
+        val trackSorts = listOf(MediaSort("TrackOnly", "Track"))
+        h.backend.sortsByType[MediaKind.ALBUM.id] = albumSorts
+        h.backend.sortsByType[MediaKind.TRACK.id] = trackSorts
+        val albums = CompletableDeferred<Unit>()
+        h.backend.sortGates[MediaKind.ALBUM.id] = albums
+        store.setGrouping(BrowseGrouping.ALBUMS)
+        settle()
+        store.setGrouping(BrowseGrouping.TRACKS)
+        settle()
+        albums.complete(Unit)
+        settle()
+        assertEquals(BrowseGrouping.TRACKS, store.state.value.grouping)
+        assertEquals(trackSorts, store.state.value.sorts)
+        assertEquals(MediaKind.TRACK, h.backend.queries.last().kind)
+    }
+
+    @Test
     fun pickingTheCurrentSortAgainCommitsNothing() = runTest {
         val h = Harness(this, listOf(movies)).start()
         h.prefs.setSort(movies.globalKey, "DateCreated", descending = true)

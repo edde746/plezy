@@ -23,7 +23,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 
-/** The per-library choices [LibraryPrefs.resetPreference] resets, with their keys' prefix. */
+/** The per-library choice families and their keys' prefix. */
 enum class LibraryPreference(internal val prefix: String) {
     FILTERS("library_filters_"),
     SORT("library_sort_"),
@@ -108,10 +108,6 @@ class LibraryPrefs internal constructor(private val db: Db) : LibraryPreferences
     override suspend fun setLibraryOrder(keys: List<String>, profileId: String?) =
         db.write { put(scopeFor(profileId), LIBRARY_ORDER, stringArray(keys)) }
 
-    /** Removes [profileId]'s [preference] for [sectionId], and the unscoped one when [profileId] is active. */
-    suspend fun resetPreference(sectionId: String, preference: LibraryPreference, profileId: String) =
-        db.write { resetScoped(preference.prefix + sectionId, profileId) }
-
     /** Clears the active profile's library choices and the unscoped ones (signing out). */
     suspend fun clearAll() = db.write {
         for (scope in setOf(activeScope(), null)) {
@@ -136,8 +132,6 @@ class LibraryPrefs internal constructor(private val db: Db) : LibraryPreferences
         val scopes = q.deviceSettingQueries.selectAllProfileSettings().executeAsList().map { it.profile_scope }.toSet()
         for (scope in scopes) clearServer(scope, serverId)
     }
-
-    override suspend fun removeServerEverywhere(serverId: ServerId) = clearForServerEverywhere(serverId.value)
 
     // A scope of null is the unscoped settings (device_setting under the bare key).
 
@@ -194,12 +188,6 @@ class LibraryPrefs internal constructor(private val db: Db) : LibraryPreferences
         put(scope, key, encode?.invoke(legacy) ?: stored)
         delete(null, key)
         return legacy
-    }
-
-    /** A reset mustn't let the unscoped value come back by adoption: it goes too while [profileId] is active. */
-    private fun Tx.resetScoped(key: String, profileId: String) {
-        if (readSetting(AppSettings.activeAppProfileId) == profileId) delete(null, key)
-        delete(profileUserScope(profileId), key)
     }
 
     private fun Tx.clearServer(scope: String?, serverId: String) {

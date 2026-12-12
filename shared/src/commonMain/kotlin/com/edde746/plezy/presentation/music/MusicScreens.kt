@@ -160,12 +160,12 @@ class MusicScreens(
     internal suspend fun playTracks(
         tracks: List<MediaItem>,
         context: MusicPlayContext,
-        startTrack: MediaItem? = null,
+        startIndex: Int? = null,
         shuffle: Boolean = false,
         offline: Boolean = false,
     ) {
         if (tracks.isEmpty()) return message(T.messages.noItemsAvailable)
-        started(playback.playTracks(tracks, startTrack, context, shuffle, offline))
+        started(playback.playTracks(tracks, startIndex, context, shuffle, offline))
     }
 
     /**
@@ -185,7 +185,7 @@ class MusicScreens(
         } else {
             MusicPlayContext(T.downloads.title, MusicPlayContextKind.TRACKS)
         }
-        scope.launch { playTracks(tracks, context, startTrack = start, offline = true) }
+        scope.launch { playTracks(tracks, context, startIndex = index, offline = true) }
     }
 
     /**

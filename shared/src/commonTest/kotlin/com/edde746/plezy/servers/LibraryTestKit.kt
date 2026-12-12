@@ -26,11 +26,6 @@ class FakeLibraryPreferences : LibraryPreferences {
     override suspend fun setHiddenLibraries(keys: Set<String>, profileId: String?) {
         hidden["${prefix(profileId)}hidden_libraries"] = keys
     }
-
-    override suspend fun removeServerEverywhere(serverId: ServerId) {
-        for (key in orders.keys.toList()) orders[key] = orders.getValue(key).withoutServer(serverId)
-        for (key in hidden.keys.toList()) hidden[key] = hidden.getValue(key).withoutServer(serverId).toSet()
-    }
 }
 
 fun serverLib(serverId: String, id: String, title: String) =

@@ -273,7 +273,6 @@ class BackgroundWorkDiagnosticsServiceTest {
 
         assertEquals(1, probe.calls.count { it == "getBackgroundWorkSignals" })
         assertTrue(service.status.value.isBlocked)
-        service.unbindActivitySource(source)
         service.close()
     }
 
@@ -452,7 +451,6 @@ class BackgroundWorkDiagnosticsServiceTest {
 
         assertTrue(detector.isStalled, "progress after resume must not be credited to the background window")
         assertTrue(BackgroundWorkReason.OEM_UNKNOWN in service.status.value.reasons)
-        service.unbindActivitySource(source)
         service.close()
     }
 

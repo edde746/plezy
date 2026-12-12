@@ -52,7 +52,7 @@ class WatchNextTest {
     private fun item(id: String, poster: String) = HomeScreenItem(
         contentId = "plezy_srv_$id", kind = MediaKind.MOVIE, title = "Movie $id", episodeTitle = null, description = null,
         posterSource = poster, durationMillis = 2_900_000, positionMillis = 600_000, lastEngagedMillis = 1_000,
-        seriesTitle = null, seasonNumber = null, episodeNumber = null,
+        seasonNumber = null, episodeNumber = null,
     )
 
     @Test

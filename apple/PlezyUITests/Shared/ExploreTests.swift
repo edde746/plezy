@@ -367,13 +367,11 @@ final class ExploreTests: PlezyUITestCase {
         return card
     }
 
-    private func press(_ target: XCUIElement) {
-        #if os(macOS)
-        target.click()
-        #elseif os(iOS)
-        target.tap()
-        #else
+    override func press(_ target: XCUIElement) {
+        #if os(tvOS)
         activate(target)
+        #else
+        super.press(target)
         #endif
     }
 

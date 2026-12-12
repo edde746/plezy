@@ -28,15 +28,12 @@ class OperationTimeoutException(val operation: String, val timeLimit: Duration) 
 // Distinguishes a block that returned null from a timeout.
 private class Settled<T>(val value: T)
 
-/** [block]'s result, or [OperationTimeoutException] naming [operation] once [timeLimit] passes (the block is cancelled). */
-suspend fun <T> namedTimeout(timeLimit: Duration, operation: String, block: suspend () -> T): T =
-    (withTimeoutOrNull(timeLimit) { Settled(block()) } ?: throw OperationTimeoutException(operation, timeLimit)).value
-
 /**
- * Like [namedTimeout], but the work runs on in [scope] when the caller stops waiting (at [timeLimit], or because the
- * caller was cancelled): a value that still arrives is handed to [releaseLate]. For work whose success allocates
- * something only the result can name (a connected client, a tuner a live tune opened), which would otherwise belong to
- * nobody. Late failures, [releaseLate]'s included, are logged at debug and dropped.
+ * [block]'s result, or [OperationTimeoutException] naming [operation] once [timeLimit] passes: the work runs on in
+ * [scope] when the caller stops waiting (at [timeLimit], or because the caller was cancelled), and a value that still
+ * arrives is handed to [releaseLate]. For work whose success allocates something only the result can name (a connected
+ * client, a tuner a live tune opened), which would otherwise belong to nobody. Late failures, [releaseLate]'s included,
+ * are logged at debug and dropped.
  */
 suspend fun <T> timeoutReleasingLate(
     timeLimit: Duration,

@@ -17,6 +17,7 @@ import com.edde746.plezy.model.MediaFileInfo
 import com.edde746.plezy.model.MediaFileVersion
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.MediaPartTimeline
 import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.model.PlaybackExtras
 import com.edde746.plezy.model.ServerId
@@ -26,6 +27,13 @@ import io.ktor.http.Url
 import io.ktor.http.encodeURLPath
 import kotlinx.coroutines.CancellationException
 import kotlin.math.roundToInt
+import kotlin.time.Duration
+
+/**
+ * A download as an external player gets it ([PlaybackSourceResolver.externalPlayerDownload]): its file [video], the
+ * [partTimeline] placing that file on the item when it is one of several, and the [subtitles] saved beside it.
+ */
+data class ExternalPlayerDownload(val video: DownloadedVideo, val partTimeline: MediaPartTimeline?, val subtitles: List<PlaybackSubtitleSidecar>)
 
 /** The servers a playback may use, as [MultiServerManager] knows them. */
 interface PlaybackServers {
@@ -160,15 +168,9 @@ class PlaybackSourceResolver(
         options: PlaybackInitializationOptions,
         offlineOnly: Boolean,
     ): PlaybackInitializationResult? {
-        val mediaInfo = cachedMetadata.mediaSourceInfo(item.backend, cacheServerId(first, client), item.id, first.mediaIndex, options.startPosition)
-        val partIndex = mediaInfo?.partTimeline?.currentIndex ?: 0
-        val video = if (partIndex > 0) {
-            downloaded(first.serverId, item.id, first.mediaIndex, first.mediaSourceId, allowAnyVersion = true, partIndex = partIndex)
-        } else {
-            first
-        }
+        val (video, mediaInfo) = fileAt(item, first, client, options.startPosition)
         if (video == null) {
-            Log.w(TAG) { "Downloaded copy of ${item.id} has no file for part ${partIndex + 1}" }
+            Log.w(TAG) { "Downloaded copy of ${item.id} has no file for part ${(mediaInfo?.partTimeline?.currentIndex ?: 0) + 1}" }
             if (offlineOnly) throw downloadUnavailable()
             return null
         }
@@ -203,13 +205,32 @@ class PlaybackSourceResolver(
     }
 
     /**
-     * The sidecar subtitles saved with the downloaded [video] of [item], labelled from the cached media info: what an
-     * external player gets beside the local file. [client] is the server's live client, if any, whose cache scope
-     * holds the media info.
+     * [item]'s download as an external player gets it, picked as offline playback picks it: of version [mediaIndex]
+     * ([mediaSourceId]; both null: whichever is downloaded), the file holding [position], with the sidecar subtitles
+     * saved beside it labelled from the cached media info. Null when it isn't downloaded or that file isn't on disk.
+     * [client] is the server's live client, if any, whose cache scope holds the media info.
      */
-    suspend fun downloadedSubtitles(item: MediaItem, video: DownloadedVideo, client: MediaBackend?): List<PlaybackSubtitleSidecar> {
-        val mediaInfo = cachedMetadata.mediaSourceInfo(item.backend, cacheServerId(video, client), item.id, video.mediaIndex)
-        return downloadedSubtitleSidecars(downloads.sidecarSubtitles(video, item), mediaInfo)
+    suspend fun externalPlayerDownload(item: MediaItem, client: MediaBackend?, mediaIndex: Int?, mediaSourceId: String?, position: Duration?): ExternalPlayerDownload? {
+        val serverId = ServerId.tryParse(item.serverId) ?: return null
+        val first = downloaded(serverId, item.id, mediaIndex, mediaSourceId, allowAnyVersion = false) ?: return null
+        val (video, mediaInfo) = fileAt(item, first, client, position)
+        if (video == null) return null
+        return ExternalPlayerDownload(video, mediaInfo?.partTimeline, downloadedSubtitleSidecars(downloads.sidecarSubtitles(video, item), mediaInfo))
+    }
+
+    /**
+     * The file of [first]'s download that holds [position] (the first file without one), with the cached media info
+     * placing it on the item; the file is null when that one isn't on disk.
+     */
+    private suspend fun fileAt(item: MediaItem, first: DownloadedVideo, client: MediaBackend?, position: Duration?): Pair<DownloadedVideo?, MediaSourceInfo?> {
+        val mediaInfo = cachedMetadata.mediaSourceInfo(item.backend, cacheServerId(first, client), item.id, first.mediaIndex, position)
+        val partIndex = mediaInfo?.partTimeline?.currentIndex ?: 0
+        val video = if (partIndex > 0) {
+            downloaded(first.serverId, item.id, first.mediaIndex, first.mediaSourceId, allowAnyVersion = true, partIndex = partIndex)
+        } else {
+            first
+        }
+        return video to mediaInfo
     }
 
     /** The cached media info lives under the live client's scope, else the download's, else the server's. */

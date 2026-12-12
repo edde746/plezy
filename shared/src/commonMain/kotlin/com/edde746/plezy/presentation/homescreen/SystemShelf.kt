@@ -99,7 +99,6 @@ class SystemShelf(private val homeScreen: HomeScreen?, private val now: () -> Lo
             durationMillis = durationMs ?: 0,
             positionMillis = viewOffsetMs ?: 0,
             lastEngagedMillis = lastViewedAt?.let { it * 1000 } ?: now(),
-            seriesTitle = grandparentTitle,
             seasonNumber = parentIndex,
             episodeNumber = index,
         )

@@ -93,8 +93,8 @@ class AlbumStore internal constructor(private val screens: MusicScreens, private
 
     /** A track row tapped: the album plays from it. */
     fun playFrom(index: Int) {
-        val track = tracks.getOrNull(index) ?: return
-        scope.launch { screens.playTracks(tracks, context(), startTrack = track, offline = offline) }
+        if (index !in tracks.indices) return
+        scope.launch { screens.playTracks(tracks, context(), startIndex = index, offline = offline) }
     }
 
     /** The mix outlives this screen, as its pending card does. */
@@ -140,7 +140,7 @@ class AlbumStore internal constructor(private val screens: MusicScreens, private
         val album = album
         val downloads = screens.downloads
         val visible = album != null && downloads != null && backend != null && detailDownloadVisible(offline, downloadsSupported = true)
-        mutableState.update { it.copy(download = if (visible) downloads!!.buttonSpec(album!!) else null) }
+        mutableState.update { it.copy(download = if (visible) downloads.buttonSpec(album) else null) }
     }
 
     private fun playAll(shuffle: Boolean) {

@@ -186,7 +186,7 @@ class PlayerSheetsTest {
             tracks.copy(menu = PlayerMenu.AUDIO)
         }
         onNode(row("Japanese")).assertExists()
-        onNodeWithText(T.player.menu.audioDelay).assertExists()
+        onNodeWithText(T.videoSettings.audioSync).assertExists()
         onNodeWithText(T.settings.audioChannelLimitStereo).assertExists()
         runOnIdle {
             val delay = bounds.getValue("player.menu.delay")

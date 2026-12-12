@@ -1989,7 +1989,7 @@ class MediaMenuTest {
     private fun TestScope.menu(
         providers: List<MenuEntryProvider> = emptyList(),
         launchQueue: (QueueLaunch) -> PlayQueueLaunch = { throw AssertionError("no queue launch expected") },
-        playAudioPlaylist: (suspend (MediaPlaylist, Boolean, MediaItem?) -> Boolean)? = null,
+        playAudioPlaylist: (suspend (MediaPlaylist, Boolean, Int?) -> Boolean)? = null,
         playExternal: (suspend (MediaItem) -> String?)? = null,
         savedVersion: (suspend (MediaItem) -> Int?)? = null,
         currentQuality: (suspend () -> TranscodeQualityPreset)? = null,

@@ -59,7 +59,6 @@ class PlaybackStateStoreTest {
     fun `starts in idle state with no queue`() {
         val p = PlaybackStateStore()
         assertFalse(p.isQueueActive)
-        assertFalse(p.isPlaylistActive)
         assertFalse(p.isShuffleActive)
         assertNull(p.playQueueId)
         assertNull(p.currentPlayQueueItemId)
@@ -78,7 +77,6 @@ class PlaybackStateStoreTest {
         assertEquals(42, p.playQueueId)
         assertEquals(1002, p.currentPlayQueueItemId)
         assertTrue(p.isShuffleActive)
-        assertTrue(p.isPlaylistActive)
         assertTrue(p.isQueueActive)
         assertEquals("show-key", p.shuffleContextKey)
         assertEquals(3, p.loadedItems.size)
@@ -117,7 +115,6 @@ class PlaybackStateStoreTest {
 
         p.clearShuffle()
         assertFalse(p.isQueueActive)
-        assertFalse(p.isPlaylistActive)
         assertFalse(p.isShuffleActive)
         assertNull(p.playQueueId)
         assertNull(p.currentPlayQueueItemId)

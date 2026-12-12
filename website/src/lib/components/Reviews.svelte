@@ -1,13 +1,9 @@
 <script lang="ts">
-  import ScrollReveal from "./ScrollReveal.svelte";
-  import SectionHeader from "./SectionHeader.svelte";
   import AppleIcon from "~icons/simple-icons/apple";
   import GooglePlayIcon from "~icons/simple-icons/googleplay";
   import RedditIcon from "~icons/fa6-brands/reddit-alien";
   import ArrowUpIcon from "~icons/heroicons/arrow-up-solid";
   import StarIcon from "~icons/heroicons/star-solid";
-  import ChevronLeftIcon from "~icons/heroicons/chevron-left-solid";
-  import ChevronRightIcon from "~icons/heroicons/chevron-right-solid";
 
   type SourceIcon = typeof AppleIcon | typeof GooglePlayIcon | typeof RedditIcon;
 
@@ -19,29 +15,10 @@
     upvotes?: number;
   };
 
-  const row1: Review[] = [
+  const reviews: Review[] = [
     {
-      text: "Impressively way better than the official Plex client!",
-      name: "Adam P.",
-      source: "Play Store",
-      icon: GooglePlayIcon,
-    },
-    {
-      text: "Really works better than the native plex app. If the developer keeps going this can be a killer app",
-      name: "Mr. Wick 03",
-      source: "App Store",
-      icon: AppleIcon,
-    },
-    {
-      text: "Holy shit. This comment just made me install it and give it a shot. I've never had a video open so fast. It was amazing.",
-      name: "u/Khatib",
-      source: "Reddit",
-      icon: RedditIcon,
-      upvotes: 69,
-    },
-    {
-      text: "Clean UI, great performance, and things ACTUALLY WORK. Scrubbing through a video takes no time at all, turning on subtitles takes maybe .5s, starting episodes is near instant. Incredible work.",
-      name: "Frank the Tank uwu",
+      text: "This app is absolutely beautiful. It's clean and smooth. A real professional feel to it. Much better than the official Plex app.",
+      name: "Mr Kinxy",
       source: "App Store",
       icon: AppleIcon,
     },
@@ -50,6 +27,25 @@
       name: "Chris R.",
       source: "Play Store",
       icon: GooglePlayIcon,
+    },
+    {
+      text: "Replaced the official Plex client with your app and WOW! Even Infuse didn't feel this smooth while also looking nice! Great work!!",
+      name: "u/mustbeSaransh",
+      source: "Reddit",
+      icon: RedditIcon,
+      upvotes: 50,
+    },
+    {
+      text: "Clean UI, great performance, and things ACTUALLY WORK. Scrubbing through a video takes no time at all, turning on subtitles takes maybe .5s, starting episodes is near instant. Incredible work.",
+      name: "Frank the Tank uwu",
+      source: "App Store",
+      icon: AppleIcon,
+    },
+    {
+      text: "Really works better than the native plex app. If the developer keeps going this can be a killer app",
+      name: "Mr. Wick 03",
+      source: "App Store",
+      icon: AppleIcon,
     },
     {
       text: "It's leap years ahead of Plex's slow and horrible UI. Fast, responsive, and just works. 10/10",
@@ -64,20 +60,17 @@
       icon: GooglePlayIcon,
     },
     {
-      text: "This app is absolutely beautiful. It's clean and smooth. A real professional feel to it. Much better than the official Plex app.",
-      name: "Mr Kinxy",
-      source: "App Store",
-      icon: AppleIcon,
+      text: "Impressively way better than the official Plex client!",
+      name: "Adam P.",
+      source: "Play Store",
+      icon: GooglePlayIcon,
     },
-  ];
-
-  const row2: Review[] = [
     {
-      text: "Replaced the official Plex client with your app and WOW! Even Infuse didn't feel this smooth while also looking nice! Great work!!",
-      name: "u/mustbeSaransh",
+      text: "Holy shit. This comment just made me install it and give it a shot. I've never had a video open so fast. It was amazing.",
+      name: "u/Khatib",
       source: "Reddit",
       icon: RedditIcon,
-      upvotes: 50,
+      upvotes: 69,
     },
     {
       text: "Design and theme are much better. Love having the buffer size setting. Clean and intuitive. Single developer app that is consistently updated, thank you for your hard work.",
@@ -123,392 +116,139 @@
     },
   ];
 
-  const featuredReviews = [row1[3]!, row2[0]!, row2[4]!, row1[5]!];
-  const featuredReviewSet = new Set(featuredReviews);
-  const supportingReviews = [...row1, ...row2].filter((review) => !featuredReviewSet.has(review));
+  const sources = ['All', 'App Store', 'Play Store', 'Reddit'];
+  const shades = ['#e68b5c', '#9c81ed', '#f47279', '#62aaa9', '#7796ea', '#d791c7'];
 
-  let featuredIndex = $state(0);
-  let carouselHovered = $state(false);
-  let carouselFocused = $state(false);
-  let prefersReducedMotion = $state(false);
+  let source = $state('All');
+  let expanded = $state(false);
+  const filtered = $derived(source === 'All' ? reviews : reviews.filter(r => r.source === source));
 
-  const featuredReview = $derived(featuredReviews[featuredIndex]!);
-  const carouselPaused = $derived(carouselHovered || carouselFocused || prefersReducedMotion);
-
-  function showReview(index: number) {
-    featuredIndex = (index + featuredReviews.length) % featuredReviews.length;
+  function initials(name: string) {
+    return name.replace(/^u\//, '').split(' ').slice(0, 2).map(word => word[0]).join('').toUpperCase();
   }
-
-  function previousReview() {
-    showReview(featuredIndex - 1);
-  }
-
-  function nextReview() {
-    showReview(featuredIndex + 1);
-  }
-
-  function handleCarouselFocusOut(event: FocusEvent) {
-    const currentTarget = event.currentTarget;
-    carouselFocused =
-      currentTarget instanceof HTMLElement &&
-      event.relatedTarget instanceof Node &&
-      currentTarget.contains(event.relatedTarget);
-  }
-
-  $effect(() => {
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const updatePreference = () => {
-      prefersReducedMotion = media.matches;
-    };
-
-    updatePreference();
-    media.addEventListener("change", updatePreference);
-    return () => media.removeEventListener("change", updatePreference);
-  });
-
-  $effect(() => {
-    const currentIndex = featuredIndex;
-    if (carouselPaused) return;
-
-    const timeout = window.setTimeout(() => {
-      showReview(currentIndex + 1);
-    }, 8000);
-
-    return () => window.clearTimeout(timeout);
-  });
 </script>
 
-<section id="reviews" class="bleed-section">
-  <div class="reviews-header">
-    <SectionHeader
-      label="Reviews"
-      heading="Loved by users"
-      description="See what people are saying about their experience with Plezy."
-      descriptionGap="0"
-    />
+{#snippet rating(review: Review)}
+  {#if review.upvotes}
+    <span class="votes" aria-label="{review.upvotes} upvotes"><ArrowUpIcon />{review.upvotes}</span>
+  {:else}
+    <span class="stars" role="img" aria-label="5 out of 5 stars">
+      {#each [1, 2, 3, 4, 5] as _}<StarIcon aria-hidden="true" />{/each}
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet author(review: Review, index: number)}
+  {@const SourceIcon = review.icon}
+  <div class="author">
+    <span class="avatar" style:--tone={shades[index % shades.length]} aria-hidden="true">{initials(review.name)}</span>
+    <div>
+      <strong>{review.name}</strong>
+      <span class="source"><SourceIcon aria-hidden="true" />{review.source}</span>
+    </div>
   </div>
+{/snippet}
 
-  <div class="featured-wrap">
-    <ScrollReveal>
-      <article
-        class="featured-review"
-        aria-label="Featured user reviews"
-        aria-roledescription="carousel"
-        onpointerenter={() => carouselHovered = true}
-        onpointerleave={() => carouselHovered = false}
-        onfocusin={() => carouselFocused = true}
-        onfocusout={handleCarouselFocusOut}
-      >
-        <div class="featured-top">
-          {#if featuredReview.source === "Reddit"}
-            <div class="upvote">
-              <ArrowUpIcon />
-              <span>{featuredReview.upvotes}</span>
-            </div>
-          {:else}
-            <div class="stars" role="img" aria-label="5 out of 5 stars">
-              {#each Array(5) as _}
-                <StarIcon aria-hidden="true" />
-              {/each}
-            </div>
-          {/if}
-
-          <div class="carousel-controls">
-            <button type="button" class="carousel-arrow" onclick={previousReview} aria-label="Previous featured review">
-              <ChevronLeftIcon />
-            </button>
-            <div class="carousel-dots" role="group" aria-label="Choose featured review">
-              {#each featuredReviews as _, index}
-                <button
-                  type="button"
-                  class="carousel-dot"
-                  class:active={featuredIndex === index}
-                  onclick={() => showReview(index)}
-                  aria-label={`Show featured review ${index + 1}`}
-                  aria-current={featuredIndex === index ? "true" : undefined}
-                ></button>
-              {/each}
-            </div>
-            <button type="button" class="carousel-arrow" onclick={nextReview} aria-label="Next featured review">
-              <ChevronRightIcon />
-            </button>
-          </div>
-        </div>
-
-        <div class="featured-slide" aria-live={carouselPaused ? "polite" : "off"}>
-          {#key featuredIndex}
-            {@const FeaturedSourceIcon = featuredReview.icon}
-            <div class="featured-content">
-              <blockquote>"{featuredReview.text}"</blockquote>
-              <div class="review-footer">
-                <span class="review-name">{featuredReview.name}</span>
-                <div class="review-source">
-                  <FeaturedSourceIcon />
-                  <span>{featuredReview.source}</span>
-                </div>
-              </div>
-            </div>
-          {/key}
-        </div>
-      </article>
-    </ScrollReveal>
+<section id="reviews" class="page-section" aria-label="User reviews">
+  <div class="heading">
+    <div>
+      <p class="eyebrow">Reviews</p>
+      <h2>What viewers say.</h2>
+    </div>
+    <div class="filters" role="group" aria-label="Filter by review source">
+      {#each sources as name}
+        <button aria-pressed={source === name} onclick={() => { source = name; expanded = false; }}>
+          {name}
+        </button>
+      {/each}
+    </div>
   </div>
-
-  <div class="review-strip content-pad" role="list" aria-label="More user reviews">
-    {#each supportingReviews as review}
-      {@const SourceIcon = review.icon}
-      <article class="review-card" role="listitem">
-        {#if review.source === "Reddit"}
-          <div class="upvote">
-            <ArrowUpIcon />
-            <span>{review.upvotes}</span>
-          </div>
-        {:else}
-          <div class="stars" role="img" aria-label="5 out of 5 stars">
-            {#each Array(5) as _}
-              <StarIcon aria-hidden="true" />
-            {/each}
-          </div>
-        {/if}
-        <p class="review-text">"{review.text}"</p>
-        <div class="review-footer">
-          <span class="review-name">{review.name}</span>
-          <div class="review-source">
-            <SourceIcon />
-            <span>{review.source}</span>
-          </div>
+  <div class="wall" aria-live="polite">
+    {#each expanded ? filtered : filtered.slice(0, 6) as review (review.name)}
+      <article class="card">
+        <div class="byline">
+          {@render author(review, reviews.indexOf(review))}
+          {@render rating(review)}
         </div>
+        <blockquote>{review.text}</blockquote>
       </article>
     {/each}
   </div>
+  {#if filtered.length > 6}
+    <button class="btn-pill btn-pill--glass more" aria-expanded={expanded}
+      onclick={() => expanded = !expanded}>{expanded ? 'Show fewer reviews' : `Show all ${filtered.length} reviews`}</button>
+  {/if}
 </section>
 
 <style>
-  .reviews-header,
-  .featured-wrap {
-    width: min(100%, var(--page-width));
-    margin-inline: auto;
-    padding-inline: var(--page-gutter);
-  }
-
-  .reviews-header {
-    margin-bottom: clamp(2rem, 5vw, 3.5rem);
-  }
-
-  .featured-review {
-    display: flex;
-    min-height: clamp(22rem, 42vw, 31rem);
-    flex-direction: column;
-    justify-content: space-between;
-    border-radius: var(--radius-xl);
-    padding: clamp(1.5rem, 6vw, 4rem);
-    background: var(--color-surface);
-  }
-
-  .featured-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-  }
-
-  .featured-top .upvote {
-    margin-bottom: 0;
-  }
-
-  .carousel-controls,
-  .carousel-dots {
+  #reviews { padding-top: clamp(2rem, 5vw, 4.5rem); }
+  .filters, .author, .stars, .votes, .source {
     display: flex;
     align-items: center;
   }
-
-  .carousel-controls {
-    gap: 0.375rem;
-  }
-
-  .carousel-dots {
-    gap: 0.375rem;
-    padding-inline: 0.25rem;
-  }
-
-  .carousel-arrow,
-  .carousel-dot {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-full);
-    color: var(--color-text-muted);
-    background: var(--color-surface-highest);
-    transition:
-      color var(--motion-fast) var(--ease-standard),
-      background-color var(--motion-fast) var(--ease-standard);
-  }
-
-  .carousel-arrow {
-    width: 2.25rem;
-    height: 2.25rem;
-  }
-
-  .carousel-arrow :global(svg) {
-    width: 1rem;
-    height: 1rem;
-  }
-
-  .carousel-dot {
-    width: 0.5rem;
-    height: 0.5rem;
-    padding: 0;
-    background: var(--color-text-subtle);
-  }
-
-  .carousel-dot.active {
-    background: var(--color-text);
-  }
-
-  .carousel-arrow:hover,
-  .carousel-arrow:focus-visible,
-  .carousel-dot:hover,
-  .carousel-dot:focus-visible {
-    color: var(--color-text);
-    background: rgb(237 237 237 / 0.18);
-  }
-
-  .carousel-dot:focus-visible {
-    box-shadow: 0 0 0 0.25rem rgb(237 237 237 / 0.12);
-  }
-
-  .featured-slide {
+  .filters button {
     display: grid;
-    flex: 1;
+    place-items: center;
+    padding: .65rem 1rem;
+    border-radius: 999px;
+    font-weight: 580;
+    font-size: .88rem;
+    color: var(--color-text-muted);
   }
-
-  .featured-content {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    animation: featured-review-enter var(--motion-normal) var(--ease-standard) both;
-  }
-
-  @keyframes featured-review-enter {
-    from {
-      opacity: 0;
-      transform: translateY(0.5rem);
-    }
-
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
-
-  .featured-review blockquote {
-    max-width: 24ch;
-    margin: 2rem 0;
-    font-family: var(--font-display);
-    font-size: clamp(1.75rem, 4.5vw, 3.25rem);
-    font-weight: 700;
-    letter-spacing: -0.035em;
-    line-height: 1.15;
-  }
-
-  .review-strip {
-    display: flex;
-    gap: 1rem;
-    margin-top: 1rem;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    scrollbar-width: none;
-  }
-
-  .review-strip::-webkit-scrollbar {
-    display: none;
-  }
-
-  .review-card {
-    display: flex;
-    width: min(82vw, 20rem);
-    min-height: 14rem;
-    flex-shrink: 0;
-    flex-direction: column;
-    border-radius: var(--radius-lg);
-    padding: 1.5rem;
-    background: var(--color-surface-high);
-    scroll-snap-align: start;
-  }
-
-  .review-card:nth-child(3n) {
-    background: var(--color-surface);
-  }
-
-  .upvote,
-  .stars,
-  .review-footer,
-  .review-source {
+  .filters button:hover { color: var(--color-text); }
+  .heading, .byline {
     display: flex;
     align-items: center;
-  }
-
-  .upvote {
-    width: fit-content;
-    gap: 0.375rem;
-    margin-bottom: 1.25rem;
-    border-radius: var(--radius-full);
-    padding: 0.375rem 0.625rem;
-    color: #ff9a7d;
-    background: rgb(255 118 82 / 0.14);
-    font-size: 0.75rem;
-    font-weight: 800;
-  }
-
-  .upvote :global(svg) {
-    width: 0.875rem;
-    height: 0.875rem;
-  }
-
-  .stars {
-    gap: 0.125rem;
-    color: var(--color-brand);
-  }
-
-  .review-card .stars {
-    margin-bottom: 1.25rem;
-  }
-
-  .stars :global(svg),
-  .review-source :global(svg) {
-    width: 0.875rem;
-    height: 0.875rem;
-  }
-
-  .review-text {
-    flex: 1;
-    margin-bottom: 1.5rem;
-    color: var(--color-text-muted);
-    font-size: 0.9375rem;
-    line-height: 1.65;
-  }
-
-  .review-footer {
     justify-content: space-between;
-    gap: 1rem;
+    gap: .75rem;
   }
-
-  .review-name {
-    font-size: 0.8125rem;
-    font-weight: 700;
-  }
-
-  .review-source {
+  .heading { align-items: end; flex-wrap: wrap; margin-bottom: clamp(1.75rem, 4vw, 3rem); gap: 1.5rem; }
+  h2 { font-size: clamp(2.25rem, 4vw, 3.5rem); letter-spacing: -.06em; font-weight: 660; line-height: 1.08; text-wrap: balance; }
+  .eyebrow { color: var(--color-brand); font-size: .9rem; font-weight: 650; letter-spacing: -.01em; margin-bottom: .85rem; }
+  .stars, .votes { color: var(--color-brand); gap: .08em; }
+  .stars :global(svg), .votes :global(svg), .source :global(svg) { width: 1em; height: 1em; }
+  .votes { font-size: .88em; font-weight: 700; }
+  .author { gap: .75rem; min-width: 0; }
+  .avatar {
+    display: grid;
+    place-items: center;
+    width: 2.6rem;
+    aspect-ratio: 1;
     flex-shrink: 0;
-    gap: 0.375rem;
-    color: var(--color-text-subtle);
-    font-size: 0.6875rem;
-    font-weight: 600;
+    border-radius: 50%;
+    font-size: .9rem;
+    font-weight: 680;
+    color: #14151a;
+    background: linear-gradient(140deg, #fff7, transparent 70%), var(--tone);
+    box-shadow: inset 0 1px 2px #fff5, 0 3px 9px #0003;
   }
+  .author strong { display: block; font-size: .95rem; line-height: 1.3; font-weight: 640; overflow-wrap: anywhere; }
+  .source { gap: .35rem; margin-top: .22rem; font-size: .76rem; color: var(--color-text-subtle); }
 
-  .content-pad {
-    padding-left: max(var(--page-gutter), calc((100vw - var(--page-width)) / 2 + var(--page-gutter)));
-    padding-right: var(--page-gutter);
-    scroll-padding-left: max(var(--page-gutter), calc((100vw - var(--page-width)) / 2 + var(--page-gutter)));
+  .filters { gap: .1rem; flex-wrap: wrap; }
+  .filters button[aria-pressed='true'] {
+    background: var(--raised-surface), var(--color-surface-highest);
+    box-shadow: var(--raised-shadow);
+    color: var(--color-text);
+  }
+  .wall { columns: 3; column-gap: 1.1rem; }
+  .card {
+    break-inside: avoid;
+    padding: clamp(1.2rem, 2vw, 1.65rem);
+    margin-bottom: 1.1rem;
+    border-radius: var(--radius-lg);
+    background: var(--raised-surface), var(--color-surface);
+    box-shadow: inset 0 1px 1px #ffffff18, var(--shadow-card);
+  }
+  .byline { flex-wrap: wrap; font-size: .9rem; }
+  .card blockquote { margin: 1.25rem 0 0; line-height: 1.65; color: #dbdce0; text-wrap: pretty; }
+  .more { margin: 1.5rem auto 0; display: flex; font-size: .92rem; }
+
+  @media (max-width: 980px) {
+    .wall { columns: 2; }
+  }
+  @media (max-width: 680px) {
+    .wall { columns: 1; }
+    .filters button { padding: .7rem .62rem; font-size: .82rem; }
   }
 </style>

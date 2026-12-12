@@ -53,8 +53,6 @@ fun flexibleLong(v: JsonElement?): Long? {
 /** A number (truncated) or a numeric string as an Int; null otherwise. */
 fun flexibleInt(v: JsonElement?): Int? = flexibleLong(v)?.toInt()
 
-fun flexibleIntOrZero(v: JsonElement?): Int = flexibleInt(v) ?: 0
-
 /** A number or a numeric string as a Double; null otherwise. */
 fun flexibleDouble(v: JsonElement?): Double? {
     val p = v.primitive ?: return null
@@ -120,19 +118,6 @@ fun <T> parseFlexibleJsonObject(value: JsonElement?, parse: (JsonObject) -> T): 
     }
 }
 
-/** The strings of one string or a list (other elements dropped); null when none remain. */
-fun flexibleStringList(v: JsonElement?): List<String>? =
-    flexibleList(v)?.mapNotNull { it.asStringOrNull }?.takeIf { it.isNotEmpty() }
-
-/**
- * Like [flexibleStringList], but each string is also split at commas, parts trimmed and blanks dropped. The Plex
- * account API sends profile language lists as CSV strings or as arrays.
- */
-fun flexibleCsvStringList(v: JsonElement?): List<String>? =
-    flexibleStringList(v)
-        ?.flatMap { s -> s.split(',').map { it.trim() }.filter { it.isNotEmpty() } }
-        ?.takeIf { it.isNotEmpty() }
-
 /**
  * The strings of a JSON array; null when [raw] isn't one. With [mapKey], object elements contribute that field. With
  * [stringify], any non-null value is printed as a string; without, non-strings are dropped. [nullIfEmpty] turns an
@@ -147,8 +132,6 @@ fun stringListFromRaw(raw: JsonElement?, mapKey: String? = null, stringify: Bool
     if (result.isEmpty() && nullIfEmpty) return null
     return result
 }
-
-fun <T> nullIfEmptyList(values: List<T>): List<T>? = values.ifEmpty { null }
 
 /**
  * The first value not blank after trimming, trimmed. TMDB answers an untranslated field with an empty string rather

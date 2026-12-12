@@ -12,7 +12,6 @@ class MediaHubsTest {
     fun recognizesPlexInProgressHubsAsContinueWatchingRows() {
         val hub = hub("/hubs/sections/1", identifier = "movie.inprogress.1")
         assertTrue(hub.isContinueWatchingHub)
-        assertTrue(hub.usesContinueWatchingAction)
     }
 
     @Test
@@ -20,33 +19,20 @@ class MediaHubsTest {
         val hub = hub("library.lib-99.continue")
         val homeHub = hub("home.continue")
         assertTrue(hub.isContinueWatchingHub)
-        assertTrue(hub.usesContinueWatchingAction)
         assertTrue(homeHub.isContinueWatchingHub)
-        assertTrue(homeHub.usesContinueWatchingAction)
     }
 
     @Test
     fun recognizesSyntheticHomeContinueWatchingHub() {
         val hub = hub("continue_watching", identifier = "_continue_watching_")
         assertTrue(hub.isContinueWatchingHub)
-        assertTrue(hub.usesContinueWatchingAction)
     }
 
     @Test
-    fun usesContinueWatchingActionForNextUpWithoutRemovalSemantics() {
-        val hub = hub("library.lib-99.nextup")
-        val homeHub = hub("home.nextup")
-        assertFalse(hub.isContinueWatchingHub)
-        assertTrue(hub.usesContinueWatchingAction)
-        assertFalse(homeHub.isContinueWatchingHub)
-        assertTrue(homeHub.usesContinueWatchingAction)
-    }
-
-    @Test
-    fun usesContinueWatchingActionForPlexOnDeckWithoutRemovalSemantics() {
-        val hub = hub("/hubs/sections/1", identifier = "tv.ondeck.1")
-        assertFalse(hub.isContinueWatchingHub)
-        assertTrue(hub.usesContinueWatchingAction)
+    fun nextUpAndOnDeckAreNotContinueWatchingHubs() {
+        assertFalse(hub("library.lib-99.nextup").isContinueWatchingHub)
+        assertFalse(hub("home.nextup").isContinueWatchingHub)
+        assertFalse(hub("/hubs/sections/1", identifier = "tv.ondeck.1").isContinueWatchingHub)
     }
 
     @Test
@@ -54,9 +40,7 @@ class MediaHubsTest {
         val recent = hub("library.lib-99.recent")
         val libraryNamedNextUp = hub("library.nextup.recent")
         assertFalse(recent.isContinueWatchingHub)
-        assertFalse(recent.usesContinueWatchingAction)
         assertFalse(libraryNamedNextUp.isContinueWatchingHub)
-        assertFalse(libraryNamedNextUp.usesContinueWatchingAction)
     }
 
     // sortMediaHubsByLibraryOrder

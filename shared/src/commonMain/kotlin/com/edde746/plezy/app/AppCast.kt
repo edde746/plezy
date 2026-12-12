@@ -31,6 +31,7 @@ import com.edde746.plezy.jellyfin.JellyfinConnection
 import com.edde746.plezy.livetv.LiveTvStartPosition
 import com.edde746.plezy.livetv.liveTvLaunch
 import com.edde746.plezy.livetv.LiveTvLaunchResult
+import com.edde746.plezy.livetv.playback.LivePlayerSession
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.FormFactor
@@ -399,21 +400,23 @@ internal class AppCast(
         }
 
         private suspend fun playMusic(item: CastItem.Music, server: MediaBackend, senderName: String) {
-            val tracks = try {
+            val fetched = try {
                 coroutineScope {
-                    item.trackIds.chunked(MUSIC_FETCHES).flatMap { chunk -> chunk.map { id -> async { server.fetchItem(id) } }.awaitAll() }.filterNotNull()
+                    item.trackIds.chunked(MUSIC_FETCHES).flatMap { chunk -> chunk.map { id -> async { server.fetchItem(id) } }.awaitAll() }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 throw CastLoadException(CastFailure.PLAYBACK_FAILED, "Couldn't fetch the tracks", e)
             }
+            val tracks = fetched.filterNotNull()
             if (tracks.isEmpty()) throw CastLoadException(CastFailure.PLAYBACK_FAILED, "No track to play")
-            val startId = item.trackIds.getOrNull(item.startIndex)
+            // The start's place among the tracks that loaded.
+            val start = fetched.getOrNull(item.startIndex)?.let { fetched.subList(0, item.startIndex).count { it != null } }
             setMusicServer(server)
             music.playFromList(
                 tracks,
-                tracks.firstOrNull { it.id == startId },
+                start,
                 MusicPlayContext(item.title, item.context),
                 item.shuffle,
                 initialPosition = item.startMs?.milliseconds,
@@ -423,10 +426,15 @@ internal class AppCast(
                 setMusicServer(null)
                 throw CastLoadException(CastFailure.PLAYBACK_FAILED, "The music didn't start")
             }
+            if (music.state.value.status == MusicPlaybackStatus.ERROR) {
+                music.stop()
+                setMusicServer(null)
+                throw CastLoadException(CastFailure.PLAYBACK_FAILED, "The music didn't start")
+            }
             musicRevision = revision
             fun now(state: com.edde746.plezy.music.MusicState, position: kotlin.time.Duration): CastState? {
                 val track = state.currentTrack
-                if (music.queueSessionRevision != revision || track == null || state.status == MusicPlaybackStatus.IDLE) return null
+                if (music.queueSessionRevision != revision || track == null || state.status == MusicPlaybackStatus.IDLE || state.status == MusicPlaybackStatus.ERROR) return null
                 return CastState(
                     kind = CastMediaKind.MUSIC,
                     title = track.title.orEmpty(),
@@ -530,7 +538,11 @@ internal class AppCast(
                         )
                         (opened?.item?.serverId ?: request.serverId.value) to video
                     }
-                    is PlayRequest.Live -> request.launch.serverId.value to liveItem(request)
+                    is PlayRequest.Live -> {
+                        // The channel playing now (a zap moved on from the launch's), else the launch's.
+                        val live = (active.session as? LivePlayerSession)?.let { request.copy(launch = it.playing) } ?: request
+                        live.launch.serverId.value to liveItem(live)
+                    }
                     is PlayRequest.Url -> null
                 }
             }

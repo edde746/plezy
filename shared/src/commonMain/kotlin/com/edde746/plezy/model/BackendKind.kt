@@ -64,7 +64,6 @@ enum class MediaBrowserDialect(val id: String, val productName: String) {
     /** Emby sends LibraryChanged only after `POST /Sessions/Capabilities/Full`. */
     val requiresSessionCapabilitiesForLibraryEvents: Boolean get() = isEmby
     val supportsQuickConnect: Boolean get() = isJellyfin
-    val supportsTrickplay: Boolean get() = isJellyfin
     val supportsMediaSegments: Boolean get() = isJellyfin
 
     /** Never lead the codec list with AV1 on Emby. */
@@ -83,7 +82,6 @@ enum class MediaBrowserDialect(val id: String, val productName: String) {
 
     /** Emby keeps `MinResumePct` and its kin per library (`LibraryOptions`); Jellyfin server-wide (`/System/Configuration`). */
     val keepsResumeRulesPerLibrary: Boolean get() = isEmby
-    val persistsTrackSelectionsViaAccountFlags: Boolean get() = isJellyfin
     val playlistsFilterByMediaType: Boolean get() = isJellyfin
     val searchesPeopleThroughItems: Boolean get() = isEmby
     val searchesMovieLibrariesByMediaType: Boolean get() = isEmby
@@ -94,9 +92,6 @@ enum class MediaBrowserDialect(val id: String, val productName: String) {
 
         fun fromId(id: String): MediaBrowserDialect =
             entries.firstOrNull { it.id == id } ?: throw IllegalArgumentException("Unknown MediaBrowserDialect id: $id")
-
-        /** Anything but `emby`, missing included, is Jellyfin: rows from before Emby support carry no dialect. */
-        fun fromIdOrJellyfin(id: Any?): MediaBrowserDialect = if (id == "emby") EMBY else JELLYFIN
 
         /**
          * The dialect `/System/Info/Public` reveals: a ProductName naming either wins; else an Emby-only

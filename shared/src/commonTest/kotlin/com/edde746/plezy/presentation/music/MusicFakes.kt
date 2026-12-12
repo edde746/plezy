@@ -106,7 +106,7 @@ class FakeMusicPlayback : MusicPlayback {
 
     override suspend fun playFromList(
         tracks: List<MediaItem>,
-        startTrack: MediaItem?,
+        startIndex: Int?,
         playContext: MusicPlayContext,
         shuffle: Boolean,
         initialPosition: Duration?,
@@ -114,10 +114,10 @@ class FakeMusicPlayback : MusicPlayback {
     ) {
         beginPlayIntent()
         if (tracks.isEmpty()) return
-        played += Triple(tracks.map { it.id }, startTrack?.id, playContext)
+        played += Triple(tracks.map { it.id }, startIndex?.let { tracks[it].id }, playContext)
         offlinePlays += offline
         if (shuffle) shuffledPlays++
-        playing(startTrack ?: tracks.first(), playContext, tracks)
+        playing(tracks[startIndex ?: 0], playContext, tracks, startIndex ?: 0)
     }
 
     override suspend fun playInstantMix(seed: MediaItem): InstantMixOutcome {

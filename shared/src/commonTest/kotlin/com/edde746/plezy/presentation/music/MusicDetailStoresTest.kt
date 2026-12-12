@@ -321,6 +321,17 @@ class MusicDetailStoresTest {
     }
 
     @Test
+    fun aTrackListedTwiceInAPlaylistPlaysFromTheTappedRow() = test { h, backend ->
+        backend.playlistMeta = MediaPlaylist("pl", BackendKind.PLEX, "Road Trip", "audio")
+        val (a, b, c) = multiDisc
+        backend.playlistItems = listOf(a, b, a, c)
+        val store = h.playlist()
+        store.playFrom(2)
+        assertEquals(2, h.playback.state.value.currentIndex)
+        store.close()
+    }
+
+    @Test
     fun playAndShuffleQueueTheWholeAudioPlaylistAsAPlaylist() = test { h, backend ->
         backend.playlistMeta = MediaPlaylist("pl", BackendKind.PLEX, "Road Trip", "audio")
         backend.playlistItems = multiDisc

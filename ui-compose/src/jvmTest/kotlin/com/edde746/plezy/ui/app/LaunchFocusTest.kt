@@ -131,7 +131,7 @@ class LaunchFocusTest {
         onNode(button(title)).captureToImage().toAwtImage().let { it.getRGB(0, 0, it.width, it.height, null, 0, it.width) }
 
     /** The platform as far as the app's frame reaches it: its form factor. [CarScaleTest] frames the app in it too. */
-    internal class TestPlatform(override val formFactor: FormFactor) : PlezyPlatform {
+    internal open class TestPlatform(override val formFactor: FormFactor) : PlezyPlatform {
         override val appleTv = false
         override val playerConfig: PlayerConfig get() = error("the test plays nothing")
         override val device: DeviceIdentity get() = error("the test names no device")

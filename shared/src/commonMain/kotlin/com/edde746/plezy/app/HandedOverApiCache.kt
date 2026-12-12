@@ -32,10 +32,6 @@ internal class HandedOverApiCache(private val clock: Clock) : ApiCacheStore {
         rows[key] = Row(data, clock.now().toEpochMilliseconds(), rows[key]?.pinned ?: false)
     }
 
-    override suspend fun deleteForServer(cacheServerId: String) {
-        lock.withLock { rows.keys.removeAll { it.startsWith("$cacheServerId:") } }
-    }
-
     override suspend fun delete(cacheServerId: String, endpoint: String) {
         lock.withLock { rows.remove(key(cacheServerId, endpoint)) }
     }

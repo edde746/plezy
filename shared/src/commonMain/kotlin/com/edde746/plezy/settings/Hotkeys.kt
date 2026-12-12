@@ -1,5 +1,7 @@
 package com.edde746.plezy.settings
 
+import com.edde746.plezy.input.HidUsage
+import com.edde746.plezy.input.ShortcutAction
 import com.edde746.plezy.strings.T
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -29,77 +31,49 @@ enum class HotkeyModifier(val id: String) {
  */
 data class Hotkey(val key: Long, val modifiers: Set<HotkeyModifier> = emptySet())
 
-/**
- * Every action the video player's keyboard shortcuts trigger, in the order Settings lists them, each with the id
- * `keyboard_hotkeys` stores it under and the shortcut it has until the user assigns another.
- */
-enum class ShortcutAction(val id: String, val defaultHotkey: Hotkey) {
-    PLAY_PAUSE("play_pause", Hotkey(HidKeys.SPACE)),
-    VOLUME_UP("volume_up", Hotkey(HidKeys.ARROW_UP)),
-    VOLUME_DOWN("volume_down", Hotkey(HidKeys.ARROW_DOWN)),
-    SEEK_FORWARD("seek_forward", Hotkey(HidKeys.ARROW_RIGHT)),
-    SEEK_BACKWARD("seek_backward", Hotkey(HidKeys.ARROW_LEFT)),
-    SEEK_FORWARD_LARGE("seek_forward_large", Hotkey(HidKeys.ARROW_RIGHT, setOf(HotkeyModifier.SHIFT))),
-    SEEK_BACKWARD_LARGE("seek_backward_large", Hotkey(HidKeys.ARROW_LEFT, setOf(HotkeyModifier.SHIFT))),
-    FULLSCREEN_TOGGLE("fullscreen_toggle", Hotkey(HidKeys.letter('f'))),
-    MUTE_TOGGLE("mute_toggle", Hotkey(HidKeys.letter('m'))),
-    SUBTITLE_TOGGLE("subtitle_toggle", Hotkey(HidKeys.letter('s'))),
-    AUDIO_TRACK_NEXT("audio_track_next", Hotkey(HidKeys.letter('a'))),
-    SUBTITLE_TRACK_NEXT("subtitle_track_next", Hotkey(HidKeys.letter('s'), setOf(HotkeyModifier.SHIFT))),
-    CHAPTER_NEXT("chapter_next", Hotkey(HidKeys.letter('n'))),
-    CHAPTER_PREVIOUS("chapter_previous", Hotkey(HidKeys.letter('p'))),
-    EPISODE_NEXT("episode_next", Hotkey(HidKeys.letter('n'), setOf(HotkeyModifier.SHIFT))),
-    EPISODE_PREVIOUS("episode_previous", Hotkey(HidKeys.letter('p'), setOf(HotkeyModifier.SHIFT))),
-    SPEED_INCREASE("speed_increase", Hotkey(HidKeys.EQUAL)),
-    SPEED_DECREASE("speed_decrease", Hotkey(HidKeys.MINUS)),
-    SPEED_RESET("speed_reset", Hotkey(HidKeys.letter('r'))),
-    ZOOM_IN("zoom_in", Hotkey(HidKeys.EQUAL, setOf(HotkeyModifier.ALT))),
-    ZOOM_OUT("zoom_out", Hotkey(HidKeys.MINUS, setOf(HotkeyModifier.ALT))),
-    ZOOM_RESET("zoom_reset", Hotkey(HidKeys.BACKSPACE, setOf(HotkeyModifier.ALT))),
-    SUB_SEEK_NEXT("sub_seek_next", Hotkey(HidKeys.ARROW_RIGHT, setOf(HotkeyModifier.CONTROL))),
-    SUB_SEEK_PREV("sub_seek_prev", Hotkey(HidKeys.ARROW_LEFT, setOf(HotkeyModifier.CONTROL))),
-    SHADER_TOGGLE("shader_toggle", Hotkey(HidKeys.letter('g'))),
-    SKIP_MARKER("skip_marker", Hotkey(HidKeys.ENTER)),
-    SCREENSHOT("screenshot", Hotkey(HidKeys.letter('s'), setOf(HotkeyModifier.CONTROL))),
-    ;
+/** The action's default shortcut in the USB HID form `keyboard_hotkeys` stores. */
+val ShortcutAction.defaultHotkey: Hotkey
+    get() = Hotkey(
+        key = checkNotNull(HidUsage.of(default.key)),
+        modifiers = buildSet {
+            if (default.modifiers.shift) add(HotkeyModifier.SHIFT)
+            if (default.modifiers.ctrl) add(HotkeyModifier.CONTROL)
+            if (default.modifiers.alt) add(HotkeyModifier.ALT)
+            if (default.modifiers.meta) add(HotkeyModifier.META)
+        },
+    )
 
-    /** The action's name as Settings lists it; the seek actions name their steps ([seekSmall], [seekLarge] seconds). */
-    fun label(seekSmall: Int, seekLarge: Int): String {
-        val actions = T.hotkeys.actions
-        return when (this) {
-            PLAY_PAUSE -> actions.playPause
-            VOLUME_UP -> actions.volumeUp
-            VOLUME_DOWN -> actions.volumeDown
-            SEEK_FORWARD -> actions.seekForward(seekSmall.toString())
-            SEEK_BACKWARD -> actions.seekBackward(seekSmall.toString())
-            SEEK_FORWARD_LARGE -> actions.seekForward(seekLarge.toString())
-            SEEK_BACKWARD_LARGE -> actions.seekBackward(seekLarge.toString())
-            FULLSCREEN_TOGGLE -> actions.fullscreenToggle
-            MUTE_TOGGLE -> actions.muteToggle
-            SUBTITLE_TOGGLE -> actions.subtitleToggle
-            AUDIO_TRACK_NEXT -> actions.audioTrackNext
-            SUBTITLE_TRACK_NEXT -> actions.subtitleTrackNext
-            CHAPTER_NEXT -> actions.chapterNext
-            CHAPTER_PREVIOUS -> actions.chapterPrevious
-            EPISODE_NEXT -> actions.episodeNext
-            EPISODE_PREVIOUS -> actions.episodePrevious
-            SPEED_INCREASE -> actions.speedIncrease
-            SPEED_DECREASE -> actions.speedDecrease
-            SPEED_RESET -> actions.speedReset
-            ZOOM_IN -> actions.zoomIn
-            ZOOM_OUT -> actions.zoomOut
-            ZOOM_RESET -> actions.zoomReset
-            SUB_SEEK_NEXT -> actions.subSeekNext
-            SUB_SEEK_PREV -> actions.subSeekPrev
-            SHADER_TOGGLE -> actions.shaderToggle
-            SKIP_MARKER -> actions.skipMarker
-            SCREENSHOT -> actions.screenshot
-        }
-    }
-
-    companion object {
-        /** The action stored under [id]; null for one this build doesn't know (a retired action). */
-        fun fromId(id: String): ShortcutAction? = entries.firstOrNull { it.id == id }
+/** The action's name as Settings lists it; the seek actions name their steps ([seekSmall], [seekLarge] seconds). */
+fun ShortcutAction.label(seekSmall: Int, seekLarge: Int): String {
+    val actions = T.hotkeys.actions
+    return when (this) {
+        ShortcutAction.PLAY_PAUSE -> actions.playPause
+        ShortcutAction.VOLUME_UP -> actions.volumeUp
+        ShortcutAction.VOLUME_DOWN -> actions.volumeDown
+        ShortcutAction.SEEK_FORWARD -> actions.seekForward(seekSmall.toString())
+        ShortcutAction.SEEK_BACKWARD -> actions.seekBackward(seekSmall.toString())
+        ShortcutAction.SEEK_FORWARD_LARGE -> actions.seekForward(seekLarge.toString())
+        ShortcutAction.SEEK_BACKWARD_LARGE -> actions.seekBackward(seekLarge.toString())
+        ShortcutAction.FULLSCREEN_TOGGLE -> actions.fullscreenToggle
+        ShortcutAction.MUTE_TOGGLE -> actions.muteToggle
+        ShortcutAction.SUBTITLE_TOGGLE -> actions.subtitleToggle
+        ShortcutAction.AUDIO_TRACK_NEXT -> actions.audioTrackNext
+        ShortcutAction.SUBTITLE_TRACK_NEXT -> actions.subtitleTrackNext
+        ShortcutAction.CHAPTER_NEXT -> actions.chapterNext
+        ShortcutAction.CHAPTER_PREVIOUS -> actions.chapterPrevious
+        ShortcutAction.EPISODE_NEXT -> actions.episodeNext
+        ShortcutAction.EPISODE_PREVIOUS -> actions.episodePrevious
+        ShortcutAction.SPEED_INCREASE -> actions.speedIncrease
+        ShortcutAction.SPEED_DECREASE -> actions.speedDecrease
+        ShortcutAction.SPEED_RESET -> actions.speedReset
+        ShortcutAction.ZOOM_IN -> actions.zoomIn
+        ShortcutAction.ZOOM_OUT -> actions.zoomOut
+        ShortcutAction.ZOOM_RESET -> actions.zoomReset
+        ShortcutAction.SUB_SEEK_NEXT -> actions.subSeekNext
+        ShortcutAction.SUB_SEEK_PREV -> actions.subSeekPrev
+        ShortcutAction.SHADER_TOGGLE -> actions.shaderToggle
+        ShortcutAction.SKIP_MARKER -> actions.skipMarker
+        ShortcutAction.SCREENSHOT -> actions.screenshot
     }
 }
 

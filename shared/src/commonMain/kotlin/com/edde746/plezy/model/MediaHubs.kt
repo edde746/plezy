@@ -6,12 +6,6 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 /** The user's resumable Continue Watching row, by its id or identifier (Plex `*.inprogress.*`, Jellyfin `*.continue`). */
 val MediaHub.isContinueWatchingHub: Boolean get() = anySemanticKey(continueWatchingKeys)
 
-/**
- * Selecting an item honours the Continue Watching action preference. Broader than [isContinueWatchingHub]: Next Up
- * and On Deck rows share the activation preference without the remove-from-Continue-Watching menu.
- */
-val MediaHub.usesContinueWatchingAction: Boolean get() = isContinueWatchingHub || anySemanticKey(continueWatchingActionKeys)
-
 private fun MediaHub.anySemanticKey(matches: KeyMemo): Boolean = matches(id) || (identifier != null && matches(identifier))
 
 private val hubKeySeparators = Regex("[^a-z0-9]+")
@@ -23,11 +17,6 @@ private fun hubKeyTokens(rawKey: String): List<String> = rawKey.lowercase().spli
 private val continueWatchingKeys = KeyMemo { rawKey ->
     val tokens = hubKeyTokens(rawKey)
     rawKey.lowercase().replace(hubKeySeparators, "") == "continuewatching" || "inprogress" in tokens || tokens.lastOrNull() == "continue"
-}
-
-private val continueWatchingActionKeys = KeyMemo { rawKey ->
-    val tokens = hubKeyTokens(rawKey)
-    tokens.lastOrNull() == "nextup" || "ondeck" in tokens
 }
 
 /** A per-key memo of [compute], safe to read from any thread. */

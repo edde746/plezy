@@ -1,7 +1,8 @@
 package com.edde746.plezy.presentation.settings
 
-/** How far this device's time zone is ahead of UTC at [epochMillis], in milliseconds (daylight saving included). */
-internal expect fun localUtcOffsetMillis(epochMillis: Long): Long
+import com.edde746.plezy.presentation.livetv.localUtcOffsetSeconds
+
+private fun localUtcOffsetMillis(epochMillis: Long): Long = localUtcOffsetSeconds(epochMillis) * 1000L
 
 /** [epochMillis] as the device's local wall clock, `HH:MM:SS.mmm`: a log record's time. */
 internal fun localTimeOfDay(epochMillis: Long): String {

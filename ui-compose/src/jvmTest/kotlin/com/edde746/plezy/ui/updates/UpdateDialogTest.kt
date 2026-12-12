@@ -15,27 +15,17 @@ import androidx.compose.ui.unit.dp
 import com.edde746.plezy.app.AppBootstrap
 import com.edde746.plezy.app.AppGraph
 import com.edde746.plezy.app.BuildFlavor
-import com.edde746.plezy.app.BundledText
-import com.edde746.plezy.app.DeviceIdentity
-import com.edde746.plezy.app.PlatformPlayback
 import com.edde746.plezy.app.SystemInputs
 import com.edde746.plezy.data.DatabaseFactory
-import com.edde746.plezy.data.settings.DeviceSettings
 import com.edde746.plezy.model.FormFactor
-import com.edde746.plezy.presentation.player.PlayerConfig
-import com.edde746.plezy.presentation.settings.DeviceFeatures
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.ui.TestMain
+import com.edde746.plezy.ui.app.LaunchFocusTest
 import com.edde746.plezy.ui.app.PlezyFrame
-import com.edde746.plezy.ui.app.PlezyPlatform
-import com.edde746.plezy.ui.app.SaveResult
 import com.edde746.plezy.updates.Installation
 import com.edde746.plezy.updates.ReleaseUpdate
 import com.edde746.plezy.updates.Updater
-import dev.edde746.mpv.engine.AudioPlayer
-import dev.edde746.mpv.engine.PlayerEngine
 import java.io.IOException
-import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -230,44 +220,13 @@ class UpdateDialogTest {
     }
 
     /** The platform as far as the dialog reaches it: the links it opens. */
-    private class TestPlatform : PlezyPlatform {
+    private class TestPlatform : LaunchFocusTest.TestPlatform(FormFactor.DESKTOP) {
         /** Written on the UI thread, read on the test's. */
         val opened = CopyOnWriteArrayList<String>()
-
-        override val formFactor = FormFactor.DESKTOP
-
-        override val appleTv = false
-
-        override val device: DeviceIdentity get() = error("the test names no device")
-
-        override val artworkCacheDirectory = File(System.getProperty("java.io.tmpdir"), "plezy-test-artwork")
-
-        override val playerConfig: PlayerConfig get() = error("the test plays nothing")
-
-        override fun createPlayback(settings: DeviceSettings): PlatformPlayback = error("the test plays nothing")
-
-        override fun createMusicAudioPlayer(): AudioPlayer = error("the test plays nothing")
-
-        override fun setFullscreen(fullscreen: Boolean) = Unit
 
         override fun openUrl(url: String): Boolean {
             opened += url
             return true
         }
-
-        override fun setClipboardText(text: String, sensitive: Boolean) = Unit
-
-        override fun deviceFeatures(): DeviceFeatures = error("the test reads no device")
-
-        override fun bundledTexts(folder: String): List<BundledText> = error("the test reads no device")
-
-        override fun exit() = Unit
-
-        @Composable
-        override fun VideoSurface(engine: PlayerEngine, modifier: Modifier) = Unit
-
-        override fun saveFile(fileName: String, text: String, done: (SaveResult) -> Unit) = Unit
-
-        override fun openFile(opened: (name: String, text: String) -> Unit, failed: () -> Unit) = Unit
     }
 }

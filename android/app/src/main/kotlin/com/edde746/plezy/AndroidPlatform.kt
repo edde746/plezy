@@ -236,7 +236,7 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
                 accessibility.isTouchExplorationEnabled,
                 accessibility.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK).map {
                     AssistiveService(
-                        tool = Build.VERSION.SDK_INT < 31 || it.isAccessibilityTool,
+                        tool = if (Build.VERSION.SDK_INT >= 31) it.isAccessibilityTool else null,
                         speaks = it.feedbackType and SPOKEN_FEEDBACK != 0,
                         followsContent = it.eventTypes and CONTENT_EVENTS != 0,
                     )
@@ -471,15 +471,6 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
         clipboard.setPrimaryClip(clip)
     }
 
-    /** Phones and tablets have the system's share sheet; TVs have none to speak of (the room's QR code serves there). */
-    override val canShare: Boolean get() = !isTelevision
-
-    override fun share(text: String) {
-        val activity = activity ?: return
-        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-        start(activity, Intent.createChooser(send, null))
-    }
-
     /** The document picker ([saveFile], [openFile]); its answers come back to [PlezyActivity]. */
     val files: AndroidFiles = AndroidFiles(this.context)
 
@@ -639,19 +630,26 @@ private val BROWSER_PROBE: Intent by lazy { Intent(Intent.ACTION_VIEW, Uri.parse
 internal fun isTvStub(packageName: String): Boolean = packageName.endsWith(".frameworkpackagestubs")
 
 /**
- * An enabled accessibility service as [assistsThroughControls] weighs it: an accessibility tool ([tool]; before Android
- * 12, which has no such mark, every service counts as one), whether it speaks or gives braille ([speaks]), whether it
+ * An enabled accessibility service as [assistsThroughControls] weighs it: whether it is marked an accessibility tool
+ * ([tool]; null before Android 12, which has no such mark), whether it speaks or gives braille ([speaks]), whether it
  * follows the screen's content as it scrolls or changes ([followsContent]).
  */
-internal class AssistiveService(val tool: Boolean, val speaks: Boolean, val followsContent: Boolean)
+internal class AssistiveService(val tool: Boolean?, val speaks: Boolean, val followsContent: Boolean)
 
 /**
  * Whether someone moves through the controls one at a time, at their own pace: touch exploration is on (TalkBack), or
  * an accessibility tool speaks the screen or follows its content (Switch Access, Voice Access scan or label what is on
- * screen). A password manager or launcher that watches the screen is no accessibility tool.
+ * screen). A password manager, launcher or button remapper that watches the screen is no accessibility tool. Before
+ * Android 12 nothing tells such an app from a tool, so only a service that speaks counts there.
  */
 internal fun assistsThroughControls(touchExploration: Boolean, services: List<AssistiveService>): Boolean =
-    touchExploration || services.any { it.tool && (it.speaks || it.followsContent) }
+    touchExploration || services.any {
+        when (it.tool) {
+            null -> it.speaks
+            true -> it.speaks || it.followsContent
+            false -> false
+        }
+    }
 
 private const val SPOKEN_FEEDBACK = AccessibilityServiceInfo.FEEDBACK_SPOKEN or AccessibilityServiceInfo.FEEDBACK_BRAILLE
 

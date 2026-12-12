@@ -1,285 +1,183 @@
 <script lang="ts">
-  import AppleIcon from "~icons/simple-icons/apple";
-  import GooglePlayIcon from "~icons/simple-icons/googleplay";
-  import LinuxIcon from "~icons/devicon-plain/linux";
-  import AmazonIcon from "~icons/cib/amazon";
-  import ChevronDownIcon from "~icons/heroicons/chevron-down-solid";
-  import WindowsIcon from "./WindowsIcon.svelte";
+  import AppleIcon from '~icons/simple-icons/apple';
+  import GooglePlayIcon from '~icons/simple-icons/googleplay';
+  import LinuxIcon from '~icons/devicon-plain/linux';
+  import AmazonIcon from '~icons/cib/amazon';
+  import ChevronDown from '~icons/lucide/chevron-down';
+  import WindowsIcon from './WindowsIcon.svelte';
   import {
     AMAZON_URL,
     linuxArchitectures,
     MICROSOFT_STORE_URL,
     releaseAsset,
     storeOptions,
-  } from "$lib/content/downloads";
+  } from '$lib/content/downloads';
 
-  const componentId = $props.id();
-  const linuxPanelId = `${componentId}-linux-downloads`;
-  let linuxOpen = $state(false);
+  const downloads = [
+    { ...storeOptions.ios, icon: AppleIcon, detail: 'iOS, iPadOS, tvOS' },
+    { ...storeOptions.android, icon: GooglePlayIcon, detail: 'Android & TV' },
+    { label: 'Fire TV', url: AMAZON_URL, icon: AmazonIcon, detail: 'Amazon Appstore' },
+    { label: 'Windows', url: MICROSOFT_STORE_URL, icon: WindowsIcon, detail: 'Microsoft Store' },
+    { label: 'macOS', url: releaseAsset('plezy-macos.dmg'), icon: AppleIcon, detail: 'Download .dmg', direct: true },
+  ];
+
+  let linuxControl: HTMLDivElement;
+  let linuxButton: HTMLButtonElement;
+  let pinned = $state(false);
   let hovered = $state(false);
-  let showDropdown = $derived(linuxOpen || hovered);
+  const open = $derived(pinned || hovered);
 
-  function hoverDisclosure(node: HTMLElement) {
-    const update = (event: PointerEvent) => {
-      if (event.pointerType === 'mouse') hovered = event.type === 'pointerenter';
-    };
-    node.addEventListener('pointerenter', update);
-    node.addEventListener('pointerleave', update);
-    return {
-      destroy() {
-        node.removeEventListener('pointerenter', update);
-        node.removeEventListener('pointerleave', update);
-      },
-    };
+  function close() {
+    pinned = false;
+    hovered = false;
+  }
+
+  function closeOutside(event: Event) {
+    if (open && event.target instanceof Node && !linuxControl.contains(event.target)) close();
   }
 </script>
 
-<svelte:window onclick={() => { linuxOpen = false; }} />
+<svelte:window
+  onclick={closeOutside}
+  onfocusin={closeOutside}
+  onkeydown={(event) => {
+    if (open && event.key === 'Escape') {
+      if (linuxControl.contains(document.activeElement)) linuxButton.focus();
+      close();
+    }
+  }}
+/>
 
-<div class="download-buttons">
-  <div class="store-buttons">
-    <a
-      href={storeOptions.ios.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      class="store-button"
+<section class="page-section" id="download" aria-labelledby="download-title">
+  <h2 id="download-title">Download Plezy</h2>
+  <div class="downloads">
+    {#each downloads as download}
+      {@const Icon = download.icon}
+      <a class="platform" href={download.url} target={download.direct ? undefined : '_blank'} rel="noopener noreferrer">
+        <Icon />
+        <strong>{download.label}</strong>
+        <span>{download.detail}</span>
+      </a>
+    {/each}
+    <div class="linux" role="group" aria-label="Linux packages" bind:this={linuxControl}
+      onpointerenter={(event) => { hovered = event.pointerType === 'mouse'; }}
+      onpointerleave={() => { hovered = false; }}
     >
-      <AppleIcon />
-      App Store
-    </a>
-
-    <a
-      href={storeOptions.android.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      class="store-button"
-    >
-      <GooglePlayIcon />
-      Google Play
-    </a>
-
-    <a
-      href={AMAZON_URL}
-      target="_blank"
-      rel="noopener noreferrer"
-      class="store-button"
-    >
-      <AmazonIcon />
-      Fire TV
-    </a>
-  </div>
-
-  <div class="desktop-buttons">
-    <a
-      href={MICROSOFT_STORE_URL}
-      target="_blank"
-      rel="noopener noreferrer"
-      class="desktop-button"
-    >
-      <WindowsIcon />
-      Windows
-    </a>
-
-    <a
-      href={releaseAsset("plezy-macos.dmg")}
-      class="desktop-button"
-    >
-      <AppleIcon />
-      macOS
-    </a>
-
-    <div class="linux-control" use:hoverDisclosure>
       <button
         type="button"
-        onclick={(e) => { e.stopPropagation(); linuxOpen = !linuxOpen; }}
-        aria-expanded={showDropdown}
-        aria-controls={linuxPanelId}
-        class="desktop-button linux-button"
-        class:active={showDropdown}
+        class="platform"
+        bind:this={linuxButton}
+        aria-expanded={open}
+        aria-controls="linux-downloads"
+        onclick={() => { if (pinned) close(); else pinned = true; }}
       >
         <LinuxIcon />
-        Linux
-        <span class="chevron" class:open={showDropdown}>
-          <ChevronDownIcon />
-        </span>
+        <strong>Linux <ChevronDown aria-hidden="true" /></strong>
+        <span>x64 &amp; ARM64</span>
       </button>
-
-      <div
-        id={linuxPanelId}
-        class="linux-menu"
-        class:open={showDropdown}
-        aria-hidden={!showDropdown}
-        inert={!showDropdown}
-      >
-        {#each linuxArchitectures as arch, i}
-          {#if i > 0}
-            <div class="linux-separator" aria-hidden="true"></div>
-          {/if}
-          <div class="linux-arch-label">{arch.label}</div>
-          {#each arch.formats as format}
-            <a href={format.url} onclick={() => { linuxOpen = false; }} class="linux-menu-item">
-              {format.label}
-            </a>
+      <div id="linux-downloads" hidden={!open}>
+        <div class="packages">
+          {#each linuxArchitectures as arch}
+            <div>
+              <h3>{arch.label}</h3>
+              {#each arch.formats as format}
+                <a href={format.url} onclick={close}>{format.label}</a>
+              {/each}
+            </div>
           {/each}
-        {/each}
+        </div>
       </div>
     </div>
   </div>
-</div>
+  <p>One-time purchase on the App Store and Google Play. Free on <a href="https://github.com/edde746/plezy/releases/latest" target="_blank" rel="noopener noreferrer">GitHub</a>.</p>
+</section>
 
 <style>
-  .download-buttons {
+  #download {
+    text-align: center;
+    padding-block: 1.5rem clamp(3rem, 7vw, 6rem);
+  }
+
+  h2 {
+    margin-bottom: 1.75rem;
+    font-size: clamp(1.7rem, 3vw, 2.45rem);
+    font-weight: 670;
+    letter-spacing: -.055em;
+  }
+
+  .downloads {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: clamp(.55rem, 1vw, 1rem);
+  }
+
+  .platform {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
-  }
-
-  .store-buttons,
-  .desktop-buttons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-  }
-
-  .store-button,
-  .desktop-button {
-    display: inline-flex;
-    min-height: 2.875rem;
+    width: 100%;
     align-items: center;
     justify-content: center;
-    gap: 0.625rem;
-    border-radius: var(--radius-pill);
-    padding-inline: 1rem;
-    font-size: 0.8125rem;
-    font-weight: 700;
-    line-height: 1;
-    transition:
-      border-radius var(--motion-expressive) var(--ease-standard),
-      color var(--motion-fast) var(--ease-standard),
-      background-color var(--motion-fast) var(--ease-standard);
+    background: radial-gradient(ellipse at 50% 0, #ffffff09, transparent 70%),
+      var(--raised-surface), var(--color-surface-high);
+    box-shadow: var(--raised-shadow);
+    padding: 1.5rem .3rem;
+    border-radius: 1.25rem;
+    transition: color .2s, background-color .2s;
   }
 
-  .store-button {
-    color: var(--color-on-primary);
-    background: var(--color-text);
+  .platform:hover, .platform:focus-visible, .platform[aria-expanded='true'] {
+    color: var(--color-brand);
+    background-color: var(--color-surface-hover);
   }
 
-  .store-button:hover,
-  .store-button:focus-visible {
-    border-radius: var(--radius-md);
-    background: #fff;
+  .platform > :global(svg) {
+    width: 1.7rem;
+    height: 1.7rem;
+    margin-bottom: .8rem;
+    filter: drop-shadow(0 2px 3px #0006);
   }
+  strong { display: flex; align-items: center; gap: .35rem; font-size: 1rem; font-weight: 630; }
+  strong :global(svg) { width: .9rem; height: .9rem; }
+  .platform span { margin-top: .15rem; color: var(--color-text-muted); font-size: .79rem; }
 
-  .store-button :global(svg) {
-    width: 1.125rem;
-    height: 1.125rem;
-  }
-
-  .desktop-button {
-    color: var(--color-text-muted);
-    background: var(--color-surface-highest);
-  }
-
-  .desktop-button:hover,
-  .desktop-button:focus-visible,
-  .linux-button.active {
-    color: var(--color-text);
-    background: var(--color-surface-hover);
-  }
-
-  .desktop-button:hover,
-  .desktop-button:focus-visible {
-    border-radius: var(--radius-md);
-  }
-
-  .desktop-button :global(svg) {
-    width: 0.9375rem;
-    height: 0.9375rem;
-  }
-
-  .linux-control {
-    position: relative;
-  }
-
-  .chevron {
-    width: 0.75rem;
-    height: 0.75rem;
-    transition: transform var(--motion-normal) var(--ease-standard);
-  }
-
-  .chevron.open {
-    transform: rotate(180deg);
-  }
-
-  .chevron :global(svg) {
-    width: 0.75rem;
-    height: 0.75rem;
-  }
-
-  .linux-menu {
+  .linux { position: relative; }
+  #linux-downloads {
     position: absolute;
-    bottom: calc(100% + 0.5rem);
+    top: 100%;
     right: 0;
-    z-index: 10;
-    width: min(16rem, calc(100vw - 2rem));
-    overflow: hidden;
-    border-radius: var(--radius-lg);
-    padding: 0.375rem;
-    background: var(--color-surface-highest);
-    opacity: 0;
-    visibility: hidden;
-    transform: translateY(0.5rem);
-    transition:
-      opacity var(--motion-normal) var(--ease-standard),
-      transform var(--motion-normal) var(--ease-standard),
-      visibility var(--motion-normal) var(--ease-standard);
+    z-index: 2;
+    width: min(27rem, calc(100vw - 2 * var(--page-gutter)));
+    padding-top: .5rem;
   }
 
-  .linux-menu.open {
-    opacity: 1;
-    visibility: visible;
-    transform: translateY(0);
+  .packages {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .5rem;
+    border-radius: 1.2rem;
+    background: var(--color-surface-high);
+    border: 1px solid var(--color-border);
+    padding: .8rem;
+    font-size: .85rem;
+    text-align: left;
+    box-shadow: var(--shadow-card);
   }
 
-  .linux-separator {
-    height: var(--group-gap);
-    margin-block: 0.375rem;
-    background: var(--color-border);
+  h3 { font-size: .875rem; padding: .5rem; }
+  .packages a { display: block; padding: .65rem .5rem; border-radius: .6rem; color: var(--color-text-muted); }
+  .packages a:hover, .packages a:focus-visible { background: var(--color-surface-hover); color: var(--color-brand); }
+
+  p { color: var(--color-text-subtle); margin: 1.5rem auto 0; font-size: .875rem; text-wrap: balance; }
+  p a { color: var(--color-brand); text-decoration: underline; text-underline-offset: .15em; }
+
+  @media (max-width: 860px) {
+    .downloads { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
 
-  .linux-arch-label {
-    padding: 0.625rem 0.75rem 0.375rem;
-    color: var(--color-text-subtle);
-    font-family: var(--font-utility);
-    font-size: 0.6875rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-
-  .linux-menu-item {
-    display: block;
-    border-radius: var(--radius-md);
-    padding: 0.625rem 0.75rem;
-    color: var(--color-text-muted);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    line-height: 1.25rem;
-    transition:
-      color var(--motion-fast) var(--ease-standard),
-      background-color var(--motion-fast) var(--ease-standard);
-  }
-
-  .linux-menu-item:hover,
-  .linux-menu-item:focus-visible {
-    color: var(--color-text);
-    background: rgb(237 237 237 / 0.12);
-  }
-
-  @media (max-width: 460px) {
-    .store-button,
-    .desktop-button {
-      flex: 1 1 auto;
-    }
+  @media (max-width: 510px) {
+    .downloads { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .platform { padding-block: 1.15rem; }
+    .packages { font-size: .8rem; padding: .4rem; }
+    .packages a { padding-inline: .35rem; }
   }
 </style>

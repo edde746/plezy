@@ -21,7 +21,6 @@ import kotlinx.serialization.json.intOrNull
 /** One recording, scheduled or running (`MediaGrabOperation`). Its airing is [metadata] (`Metadata`, else `Video`). */
 data class MediaGrabOperation(
     val id: String,
-    val mediaSubscriptionId: Int? = null,
     val mediaIndex: Int? = null,
     val key: String? = null,
     val grabberIdentifier: String? = null,
@@ -44,7 +43,6 @@ data class MediaGrabOperation(
     companion object {
         fun fromJson(json: JsonObject): MediaGrabOperation = MediaGrabOperation(
             id = readStringField(json, "id") ?: "",
-            mediaSubscriptionId = flexibleInt(json["mediaSubscriptionID"]),
             mediaIndex = flexibleInt(json["mediaIndex"]),
             key = json.string("key"),
             grabberIdentifier = json.string("grabberIdentifier"),

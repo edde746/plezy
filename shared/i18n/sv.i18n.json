@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Skanna QR-koden för att logga in",
     "waitingForAuth": "Väntar på autentisering...\nLogga in från din webbläsare.",
     "useBrowser": "Använd webbläsare",
-    "or": "eller",
     "connectToMediaBrowser": "Anslut till ${product}",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Använd Quick Connect",
@@ -73,8 +72,6 @@
     "clear": "Rensa",
     "reset": "Återställ",
     "later": "Senare",
-    "submit": "Skicka",
-    "confirm": "Bekräfta",
     "retry": "Försök igen",
     "logout": "Logga ut",
     "unknown": "Okänd",
@@ -87,7 +84,6 @@
     "shuffle": "Blanda",
     "addTo": "Lägg till i…",
     "createNew": "Skapa ny",
-    "connect": "Anslut",
     "disconnect": "Koppla från",
     "play": "Spela",
     "pause": "Pausa",
@@ -106,8 +102,6 @@
     "reconnect": "Återanslut",
     "viewAll": "Visa alla",
     "loading": "Laddar…",
-    "fullscreen": "Helskärm",
-    "exitFullscreen": "Avsluta helskärm",
     "pressBackAgainToExit": "Tryck bakåt igen för att avsluta",
     "ratingSource": {
       "critic": "Kritiker",
@@ -141,10 +135,8 @@
     }
   },
   "screens": {
-    "licenses": "Licenser",
     "switchProfile": "Byt profil",
     "subtitleStyling": "Utseende för undertexter",
-    "mpvConfig": "mpv.conf",
     "logs": "Loggar"
   },
   "update": {
@@ -384,7 +376,6 @@
     "autoRemoveWatchedDownloadsDescription": "En nedladdning raderas när den har setts, aldrig medan den spelas",
     "cellularDownloadBlocked": "Nedladdningar blockeras via mobilnätet. Använd wifi eller ändra inställningen.",
     "maxVolume": "Maxvolym",
-    "maxVolumeDescription": "Tillåt att volymen höjs över 100 % för innehåll med låg ljudnivå",
     "maxVolumePercent": "${percent} %",
     "discordRichPresence": "Discord Rich Presence",
     "discordRichPresenceDescription": "Visa vad du tittar på i Discord. Affischen laddas upp till Plezys server och är offentlig i upp till 3 timmar.",
@@ -501,8 +492,7 @@
     "playerScopeOff": "Spara inte",
     "playerScopeGlobal": "Överallt",
     "playerScopeLibrary": "Per bibliotek",
-    "playerScopeTitle": "Per serie eller film",
-    "cancel": "Avbryt"
+    "playerScopeTitle": "Per serie eller film"
   },
   "themeEditor": {
     "builtIn": "Inbyggda",
@@ -795,8 +785,6 @@
     "audioLabel": "Ljud",
     "subtitlesLabel": "Undertexter",
     "addTime": "+${amount}${unit}",
-    "letterbox": "Brevlådeformat",
-    "stretch": "Sträck ut",
     "lockRotation": "Lås skärmrotationen",
     "unlockRotation": "Lås upp skärmrotationen",
     "timerActive": "Timer aktiv",
@@ -804,11 +792,6 @@
     "sleepTimerStopAtHeader": "Stoppa vid",
     "sleepTimerDurationHeader": "Timer",
     "playbackWillPauseAtEnd": "Uppspelningen pausas i slutet av denna video",
-    "stillWatching": "Tittar du fortfarande?",
-    "continueWatching": "Fortsätt",
-    "autoPlayNext": "Spela nästa automatiskt",
-    "playNext": "Spela nästa",
-    "playButton": "Spela",
     "playbackPaused": "Pausad",
     "playbackResumed": "Spelar",
     "showPlaybackControls": "Visa uppspelningskontroller",
@@ -845,8 +828,6 @@
     "endsAt": "Slutar kl. ${time}",
     "pipActive": "Spelas upp i bild-i-bild",
     "pipFailed": "Bild-i-bild kunde inte starta",
-    "screenshotSaved": "Skärmbild sparad",
-    "screenshotFailed": "Kunde inte ta skärmbild",
     "pipErrors": {
       "androidVersion": "Kräver Android 8.0 eller nyare",
       "iosVersion": "Kräver iOS 15.0 eller nyare",
@@ -869,7 +850,6 @@
     "subtitleDownloadedNotApplied": "Undertexten laddades ned men kunde inte väljas",
     "subtitleDownloadFailed": "Det gick inte att ladda ned undertexten",
     "subtitleDownloadTimedOut": "Undertexten dök inte upp i tid. Nedladdningen kan ha misslyckats",
-    "nextEpisode": "Nästa avsnitt",
     "subtitleTrack": "Spår ${n}",
     "subtitleFile": "Undertext ${name}",
     "forcedTrack": "${label} (Forcerad)"
@@ -1285,7 +1265,6 @@
     "noCollections": "Inga samlingar i det här biblioteket",
     "noGenres": "Inga genrer i det här biblioteket",
     "noFoldersFound": "Inga mappar hittades",
-    "folders": "mappar",
     "tabs": {
       "recommended": "Rekommenderat",
       "browse": "Bläddra",
@@ -1628,7 +1607,6 @@
       "openOn": "Öppna på ${site}",
       "trailerUnavailable": "Det gick inte att öppna trailern på den här enheten",
       "linkUnavailable": "Det gick inte att öppna länken på den här enheten",
-      "crew": "Besättning",
       "ratings": "Betyg",
       "schedule": "Schema",
       "recommendedByUsers": {
@@ -1752,7 +1730,6 @@
     "channelSwitchFailed": "Det gick inte att byta kanal: ${reason}"
   },
   "collections": {
-    "title": "Samlingar",
     "collection": "Samling",
     "empty": "Samlingen är tom",
     "deleteCollection": "Ta bort samling",
@@ -2186,7 +2163,6 @@
     "notificationPaused": "Nedladdningen har pausats",
     "notification": {
       "channel": "Nedladdningar",
-      "title": "Laddar ned ${title}",
       "progress": "${percent} %",
       "preparing": "Förbereder nedladdning…",
       "waiting": "Väntar på Wi-Fi",
@@ -2629,8 +2605,6 @@
     "menu": {
       "audio": "Ljud",
       "subtitles": "Undertexter",
-      "subtitleDelay": "Undertextfördröjning",
-      "audioDelay": "Ljudfördröjning",
       "moreSubtitles": "Fler undertexter",
       "reset": "Återställ",
       "subtitleDelayEarlier": "Undertextfördröjning: tidigare",

@@ -90,7 +90,6 @@ class TopShelfPayloadTest {
         durationMillis = duration,
         positionMillis = position,
         lastEngagedMillis = 0,
-        seriesTitle = null,
         seasonNumber = season,
         episodeNumber = episode,
     )

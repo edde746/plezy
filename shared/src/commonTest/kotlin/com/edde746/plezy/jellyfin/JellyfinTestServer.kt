@@ -1,5 +1,6 @@
 package com.edde746.plezy.jellyfin
 
+import com.edde746.plezy.backend.InMemoryApiCacheStore
 import com.edde746.plezy.data.livetv.FavoriteChannel
 import com.edde746.plezy.model.MediaBrowserDialect
 import io.ktor.client.HttpClient
@@ -80,7 +81,7 @@ class JellyfinTestServer(
         createdAt = 0,
     )
 
-    val store = InMemoryApiCacheStore()
+    val store = InMemoryApiCacheStore(now = { 0L })
 
     /** A core of [dialect] whose client's calls run on [requests] (in place by default). */
     fun core(dialect: MediaBrowserDialect = MediaBrowserDialect.JELLYFIN, requests: CoroutineContext = EmptyCoroutineContext) =

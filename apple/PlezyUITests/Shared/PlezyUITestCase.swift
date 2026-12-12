@@ -993,6 +993,43 @@ class PlezyUITestCase: XCTestCase {
         }
     }
 
+    /// Clicks `element` on macOS, taps it on iOS.
+    func press(_ element: XCUIElement) {
+        #if os(macOS)
+        element.click()
+        #elseif os(iOS)
+        element.tap()
+        #endif
+    }
+
+    #if os(tvOS)
+    /// Moves focus with the remote until `id` has it: down first, then up; false when it never does.
+    @discardableResult
+    func focus(_ id: String, presses: Int = 60) -> Bool {
+        for direction in [XCUIRemote.Button.down, .up] {
+            for _ in 0..<presses {
+                if focused(id) { return true }
+                XCUIRemote.shared.press(direction)
+                _ = waitUntil(0.25) { focused(id) }
+            }
+        }
+        if focused(id) { return true }
+        let tree = XCTAttachment(string: app.debugDescription)
+        tree.name = "element tree: no focus on \(id)"
+        tree.lifetime = .keepAlways
+        add(tree)
+        return false
+    }
+
+    /// Whether the element `id` has focus, or the focused element holds it (a form's row: its cell takes focus).
+    func focused(_ id: String) -> Bool {
+        let all = app.descendants(matching: .any)
+        if all.matching(NSPredicate(format: "identifier == %@ AND hasFocus == true", id)).count > 0 { return true }
+        let focusedElement = all.matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        return focusedElement.exists && focusedElement.descendants(matching: .any).matching(identifier: id).count > 0
+    }
+    #endif
+
     /// Fails the test with `message`, keeping a screenshot and the app's element tree for the run's report. On the Mac
     /// the message counts the crash alerts closed during the test (`crashAlertsClosed`): each took the front from the
     /// app as it came up.

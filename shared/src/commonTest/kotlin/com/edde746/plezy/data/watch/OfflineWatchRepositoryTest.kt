@@ -254,26 +254,14 @@ class OfflineWatchRepositoryTest {
     }
 
     @Test
-    fun pendingCountCountsActionsStillToRetry() = runTest {
-        assertEquals(0, watch.pendingCount(profileId = null, maxSyncAttempts = 5))
-        val first = mark(WATCHED, itemId = "1")
-        mark(UNWATCHED, itemId = "2", profileId = null)
-        assertEquals(2, watch.pendingCount(profileId = null, maxSyncAttempts = 5))
-        assertEquals(1, watch.pendingCount(profileId = p, maxSyncAttempts = 5))
-        watch.recordFailedAttemptIfUnchanged(first.rowId, first.revision, "boom")
-        assertEquals(1, watch.pendingCount(profileId = null, maxSyncAttempts = 1))
-        assertEquals(0, watch.pendingCount(profileId = p, maxSyncAttempts = 1))
-    }
-
-    @Test
     fun aProfilesActionsGoWithItAndClearAllEmptiesTheQueue() = runTest {
         mark(WATCHED, itemId = "1")
         mark(WATCHED, itemId = "2", profileId = "p2")
         mark(UNWATCHED, itemId = "3", profileId = null)
         watch.deleteForProfile(p)
-        assertEquals(0, watch.pendingCount(profileId = p, maxSyncAttempts = 5))
-        assertEquals(2, watch.pendingCount(profileId = null, maxSyncAttempts = 5))
+        assertTrue(watch.pendingActions(p).isEmpty())
+        assertEquals(listOf("2"), watch.pendingActions("p2").map { it.itemId })
         watch.clearAll()
-        assertEquals(0, watch.pendingCount(profileId = null, maxSyncAttempts = 5))
+        assertTrue(watch.pendingActions("p2").isEmpty())
     }
 }

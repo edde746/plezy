@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -230,33 +231,43 @@ class LibrariesControlsTest {
         onAllNodes(hasText("•")).assertCountEquals(rows.count { it.size > 1 } - 1)
     }
 
+    private fun ComposeUiTest.showEmptyAlphabetGrid(
+        currentLetter: () -> String?,
+        onLetter: (String) -> Int?,
+        filterLetter: () -> String? = { null },
+        onClearLetter: () -> Unit = {},
+        empty: (@Composable () -> Unit)? = null,
+    ) = setContent {
+        TvFrame {
+            val memory = rememberFocusMemory()
+            val focus = remember { LibrariesFocus(memory) }
+            Box(Modifier.size(900.dp, 600.dp)) {
+                PagedItemsGrid(
+                    tab = LibraryTab.BROWSE,
+                    focus = focus,
+                    total = 0,
+                    card = { null },
+                    shape = CardShape.POSTER,
+                    appearance = LocalAppearance.current,
+                    onMissing = {},
+                    onClick = {},
+                    onLongClick = {},
+                    letters = ABC,
+                    currentLetter = currentLetter(),
+                    onLetter = onLetter,
+                    filterLetter = filterLetter(),
+                    onClearLetter = onClearLetter,
+                    empty = empty,
+                )
+            }
+        }
+    }
+
     /** A letter that leaves nothing to show (Jellyfin, Emby) keeps the bar beside the message, so the letter can be cleared. */
     @Test
     fun aLetterThatLeavesNothingKeepsTheBarBesideTheMessage() = runComposeUiTest {
         val picks = mutableStateListOf<String>()
-        setContent {
-            TvFrame {
-                val memory = rememberFocusMemory()
-                val focus = remember { LibrariesFocus(memory) }
-                Box(Modifier.size(900.dp, 600.dp)) {
-                    PagedItemsGrid(
-                        tab = LibraryTab.BROWSE,
-                        focus = focus,
-                        total = 0,
-                        card = { null },
-                        shape = CardShape.POSTER,
-                        appearance = LocalAppearance.current,
-                        onMissing = {},
-                        onClick = {},
-                        onLongClick = {},
-                        letters = ABC,
-                        currentLetter = "Q",
-                        onLetter = { picks += it; null },
-                        empty = { Text("No titles start with Q") },
-                    )
-                }
-            }
-        }
+        showEmptyAlphabetGrid(currentLetter = { "Q" }, onLetter = { picks += it; null }) { Text("No titles start with Q") }
         onNodeWithText("No titles start with Q").assertIsDisplayed()
         onNodeWithContentDescription("Alphabet navigation").assertIsDisplayed()
         // The marked letter is one button named by its letter, selected.
@@ -269,30 +280,12 @@ class LibrariesControlsTest {
     fun theLetterFilterOverTheGridLeavesTheBarInPlace() = runComposeUiTest {
         var filtered by mutableStateOf<String?>(null)
         var cleared = 0
-        setContent {
-            TvFrame {
-                val memory = rememberFocusMemory()
-                val focus = remember { LibrariesFocus(memory) }
-                Box(Modifier.size(900.dp, 600.dp)) {
-                    PagedItemsGrid(
-                        tab = LibraryTab.BROWSE,
-                        focus = focus,
-                        total = 0,
-                        card = { null },
-                        shape = CardShape.POSTER,
-                        appearance = LocalAppearance.current,
-                        onMissing = {},
-                        onClick = {},
-                        onLongClick = {},
-                        letters = ABC,
-                        currentLetter = filtered,
-                        onLetter = { filtered = it; null },
-                        filterLetter = filtered,
-                        onClearLetter = { cleared++; filtered = null },
-                    )
-                }
-            }
-        }
+        showEmptyAlphabetGrid(
+            currentLetter = { filtered },
+            onLetter = { filtered = it; null },
+            filterLetter = { filtered },
+            onClearLetter = { cleared++; filtered = null },
+        )
         val bar = onNodeWithContentDescription("Alphabet navigation").getUnclippedBoundsInRoot()
         val ends = listOf("A", "Z").map { onNodeWithText(it).getUnclippedBoundsInRoot() }
         filtered = "M"

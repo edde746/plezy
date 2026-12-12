@@ -28,14 +28,14 @@
 <section id="faq" class="page-section">
   <SectionHeader
     label="FAQ"
-    heading="Common questions"
+    heading="Common questions."
     description="Everything you need to know about Plezy."
   />
 
   <div class="faq-list">
     {#each faqs as faq, i}
       <ScrollReveal delay={i * 50} class="faq-row">
-        <div id={faq.id} class="flat-card faq-card">
+        <div id={faq.id} class="faq-card">
           <button
             type="button"
             class="faq-toggle"
@@ -72,78 +72,53 @@
 </section>
 
 <style>
-  .faq-list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--group-gap);
+  #faq {
+    max-width: 58rem;
+    padding-top: clamp(2rem, 5vw, 4rem);
   }
 
   .faq-card {
-    overflow: hidden;
-    border-radius: var(--radius-xs);
-    background: var(--color-surface);
-    transition: background-color var(--motion-normal) var(--ease-standard);
+    border-top: 1px solid var(--color-border);
   }
 
-  .faq-card:has(.faq-toggle[aria-expanded="true"]) {
-    background: var(--color-surface-high);
-  }
-
-  :global(.faq-row:first-child) .faq-card {
-    border-radius: var(--radius-lg) var(--radius-lg) var(--radius-xs) var(--radius-xs);
-  }
-
-  :global(.faq-row:last-child) .faq-card {
-    border-radius: var(--radius-xs) var(--radius-xs) var(--radius-lg) var(--radius-lg);
-  }
+  .faq-list { border-bottom: 1px solid var(--color-border); }
 
   .faq-toggle {
     display: flex;
     width: 100%;
-    min-height: 4.5rem;
+    min-height: 5rem;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    padding: 0.75rem 1rem 0.75rem clamp(1rem, 4vw, 1.5rem);
-    border-radius: inherit;
+    padding-block: 1rem;
     text-align: left;
-    transition: background-color var(--motion-fast) var(--ease-standard);
+    transition: color .2s;
   }
 
-  .faq-toggle:not([aria-expanded="true"]):hover {
-    background: rgb(237 237 237 / 0.08);
-  }
-
-  .faq-toggle:focus-visible {
-    background: rgb(237 237 237 / 0.14);
-    outline-offset: -2px;
-  }
+  .faq-toggle:hover, .faq-toggle[aria-expanded="true"] { color: var(--color-brand); }
 
   .faq-question {
-    font-family: var(--font-display);
-    font-size: clamp(0.9375rem, 2vw, 1.0625rem);
-    font-weight: 700;
-    letter-spacing: -0.01em;
+    font-size: clamp(1rem, 2vw, 1.19rem);
+    font-weight: 590;
+    letter-spacing: -.025em;
   }
 
   .faq-icon {
-    display: flex;
-    width: 2.5rem;
-    height: 2.5rem;
+    display: grid;
+    place-items: center;
+    width: 2.125rem;
+    height: 2.125rem;
     flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
     border-radius: var(--radius-full);
-    color: var(--color-text);
-    background: rgb(237 237 237 / 0.1);
-    transition:
-      border-radius var(--motion-normal) var(--ease-standard),
-      background-color var(--motion-fast) var(--ease-standard);
+    color: var(--color-brand);
+    background: var(--raised-surface), var(--color-surface-high);
+    box-shadow: var(--raised-shadow);
+    transition: color .2s, background-color .2s;
   }
 
   .faq-toggle[aria-expanded="true"] .faq-icon {
-    border-radius: var(--radius-md);
-    background: rgb(237 237 237 / 0.16);
+    background-color: var(--color-brand);
+    color: var(--color-on-primary);
   }
 
   .faq-icon :global(svg) {
@@ -168,14 +143,15 @@
 
   .faq-answer-content {
     max-width: 50rem;
-    padding: 0 clamp(1rem, 4vw, 1.5rem) 1.5rem;
+    padding: 0 1rem 1.75rem 0;
     color: var(--color-text-muted);
-    font-size: 0.875rem;
+    font-size: 1rem;
+    overflow-wrap: anywhere;
     line-height: 1.7;
   }
 
   .faq-answer-content :global(a) {
-    color: var(--color-text);
+    color: var(--color-brand);
     text-decoration: underline;
     text-decoration-color: var(--color-text-subtle);
     text-underline-offset: 0.2em;

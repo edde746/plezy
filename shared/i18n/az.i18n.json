@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Daxil olmaq üçün bu QR kodu skan edin",
     "waitingForAuth": "Təsdiqləmə gözlənilir...\nSəyahətçinizdən (brauzer) daxil olun.",
     "useBrowser": "Səyahətçini istifadə et",
-    "or": "və ya",
     "connectToMediaBrowser": "${product}-a qoşul",
     "quickConnect": "Sürətli Qoşulma",
     "useQuickConnect": "Sürətli Qoşulmanı istifadə et",
@@ -73,8 +72,6 @@
     "clear": "Təmizlə",
     "reset": "Sıfırla",
     "later": "Sonra",
-    "submit": "Göndər",
-    "confirm": "Təsdiqlə",
     "retry": "Təzədən cəhd et",
     "logout": "Çıxış et",
     "unknown": "Məlum deyil",
@@ -87,7 +84,6 @@
     "shuffle": "Qarışdır",
     "addTo": "Əlavə et…",
     "createNew": "Yenisini yarat",
-    "connect": "Qoşul",
     "disconnect": "Əlaqəni kəs",
     "play": "Oynat",
     "pause": "Fasilə",
@@ -106,8 +102,6 @@
     "reconnect": "Yenidən qoşul",
     "viewAll": "Hamısına bax",
     "loading": "Yüklənir…",
-    "fullscreen": "Tam ekran",
-    "exitFullscreen": "Tam ekrandan çıx",
     "pressBackAgainToExit": "Çıxmaq üçün geri düyməsinə bir daha basın",
     "ratingSource": {
       "critic": "Tənqidçilər",
@@ -141,10 +135,8 @@
     }
   },
   "screens": {
-    "licenses": "Lisenziyalar",
     "switchProfile": "Profili dəyiş",
     "subtitleStyling": "Altyazı tənzimləmələri",
-    "mpvConfig": "mpv.conf",
     "logs": "Jurnallar"
   },
   "update": {
@@ -384,7 +376,6 @@
     "autoRemoveWatchedDownloadsDescription": "Yükləmə baxıldıqdan sonra silinir, oynadılarkən heç vaxt",
     "cellularDownloadBlocked": "Mobil şəbəkədə yükləmələr bloklanıb. Wi-Fi istifadə edin və ya tənzimləməni dəyişin.",
     "maxVolume": "Maksimal səs",
-    "maxVolumeDescription": "Sakit videolar üçün səsin 100%-dən yuxarı qalxmasına icazə ver",
     "maxVolumePercent": "%${percent}",
     "discordRichPresence": "Discord Rich Presence",
     "discordRichPresenceDescription": "Discord-da nə izlədiyinizi göstərin. Afişası Plezy serverinə yüklənir və 3 saata qədər hamıya açıq olur.",
@@ -501,8 +492,7 @@
     "playerScopeOff": "Saxlama",
     "playerScopeGlobal": "Hər yerdə",
     "playerScopeLibrary": "Kitabxana üzrə",
-    "playerScopeTitle": "Serial və ya film üzrə",
-    "cancel": "Ləğv et"
+    "playerScopeTitle": "Serial və ya film üzrə"
   },
   "themeEditor": {
     "builtIn": "Daxili",
@@ -795,8 +785,6 @@
     "audioLabel": "Səs",
     "subtitlesLabel": "Altyazı",
     "addTime": "+${amount}${unit}",
-    "letterbox": "Geniş ekran (Letterbox)",
-    "stretch": "Gərmək",
     "lockRotation": "Dönməni kilidlə",
     "unlockRotation": "Dönmə kilidini aç",
     "timerActive": "Taymer aktivdir",
@@ -804,11 +792,6 @@
     "sleepTimerStopAtHeader": "Dayanma vaxtı",
     "sleepTimerDurationHeader": "Taymer",
     "playbackWillPauseAtEnd": "Oynatma bu videonun sonunda fasilə olunacaq",
-    "stillWatching": "Hələ də baxırsınız?",
-    "continueWatching": "Davam et",
-    "autoPlayNext": "Növbətini avtomatik oynat",
-    "playNext": "Növbətini oynat",
-    "playButton": "Oynat",
     "playbackPaused": "Fasilədə",
     "playbackResumed": "Oynadılır",
     "showPlaybackControls": "Oynatma idarəetmələrini göstər",
@@ -845,8 +828,6 @@
     "endsAt": "Bitiş vaxtı: ${time}",
     "pipActive": "Pəncərə daxilində pəncərə rejimində oynadılır",
     "pipFailed": "PiP rejimi başladılarkən xəta",
-    "screenshotSaved": "Ekran şəkli yadda saxlanıldı",
-    "screenshotFailed": "Ekran şəkli çəkilə bilmədi",
     "pipErrors": {
       "androidVersion": "Android 8.0 və ya daha yenisini tələb edir",
       "iosVersion": "iOS 15.0 və ya daha yenisini tələb edir",
@@ -869,7 +850,6 @@
     "subtitleDownloadedNotApplied": "Altyazı yükləndi, lakin seçilə bilmədi",
     "subtitleDownloadFailed": "Altyazı yüklənə bilmədi",
     "subtitleDownloadTimedOut": "Altyazı vaxtında görünmədi. Yükləmə uğursuz olmuş ola bilər",
-    "nextEpisode": "Növbəti seriya",
     "subtitleTrack": "Zolaq ${n}",
     "subtitleFile": "Altyazı ${name}",
     "forcedTrack": "${label} (Məcburi)"
@@ -1285,7 +1265,6 @@
     "noCollections": "Bu kitabxanada kolleksiya yoxdur",
     "noGenres": "Bu kitabxanada janr yoxdur",
     "noFoldersFound": "Qovluq tapılmadı",
-    "folders": "qovluqlar",
     "tabs": {
       "recommended": "Tövsiyə olunanlar",
       "browse": "Baxış",
@@ -1628,7 +1607,6 @@
       "openOn": "${site} saytında aç",
       "trailerUnavailable": "Bu cihazda treyler açıla bilmədi",
       "linkUnavailable": "Bu cihazda bu keçid açıla bilmədi",
-      "crew": "Heyət",
       "ratings": "Reytinq",
       "schedule": "Cədvəl",
       "recommendedByUsers": {
@@ -1752,7 +1730,6 @@
     "channelSwitchFailed": "Kanal dəyişdirilə bilmədi: ${reason}"
   },
   "collections": {
-    "title": "Kolleksiyalar",
     "collection": "Kolleksiya",
     "empty": "Kolleksiya boşdur",
     "deleteCollection": "Kolleksiyanı sil",
@@ -2186,7 +2163,6 @@
     "notificationPaused": "Yükləmə dayandırıldı",
     "notification": {
       "channel": "Yükləmələr",
-      "title": "${title} yüklənir",
       "progress": "%${percent}",
       "preparing": "Yükləmə hazırlanır…",
       "waiting": "Wi-Fi gözlənilir",
@@ -2629,8 +2605,6 @@
     "menu": {
       "audio": "Səs",
       "subtitles": "Altyazılar",
-      "subtitleDelay": "Altyazı ləngiməsi",
-      "audioDelay": "Səs ləngiməsi",
       "moreSubtitles": "Başqa altyazılar",
       "reset": "Sıfırla",
       "subtitleDelayEarlier": "Altyazı ləngiməsi: daha əvvəl",

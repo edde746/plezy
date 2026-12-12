@@ -91,23 +91,7 @@ class SearchAnnouncementsTest {
     /** Search's body over a store whose searches wait for [answer]. */
     private fun searching(steps: ComposeUiTest.(SearchStore) -> Unit) = runComposeUiTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-        val store = SearchStore(
-            SearchDeps(
-                search = { query, _ -> found(answer.await(), query) },
-                hiddenLibrariesReady = {},
-                hiddenLibraryKeys = { emptySet() },
-                hiddenLibraryChanges = emptyFlow(),
-                client = { null },
-                serverCount = { 1 },
-                libraryLabel = { null },
-                cardOptions = { CardOptions() },
-                open = {},
-                menu = {},
-                watchStates = emptyFlow(),
-                fetchItem = { _, _ -> null },
-            ),
-            scope,
-        )
+        val store = SearchStore(testSearchDeps { query, _ -> found(answer.await(), query) }, scope)
         val list = LazyListState()
         try {
             setContent {
@@ -134,3 +118,18 @@ class SearchAnnouncementsTest {
 
     private val silent = SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription)
 }
+
+internal fun testSearchDeps(search: suspend (String, Set<String>) -> SearchAggregationResult) = SearchDeps(
+    search = search,
+    hiddenLibrariesReady = {},
+    hiddenLibraryKeys = { emptySet() },
+    hiddenLibraryChanges = emptyFlow(),
+    client = { null },
+    serverCount = { 1 },
+    libraryLabel = { null },
+    cardOptions = { CardOptions() },
+    open = {},
+    menu = {},
+    watchStates = emptyFlow(),
+    fetchItem = { _, _ -> null },
+)

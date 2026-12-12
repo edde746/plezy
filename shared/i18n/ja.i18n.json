@@ -53,7 +53,6 @@
     "scanQRToSignIn": "このQRコードをスキャンしてサインイン",
     "waitingForAuth": "認証を待っています…\nブラウザでサインインしてください。",
     "useBrowser": "ブラウザを使用",
-    "or": "または",
     "connectToMediaBrowser": "${product}に接続",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Quick Connect を使う",
@@ -73,8 +72,6 @@
     "clear": "クリア",
     "reset": "リセット",
     "later": "後で",
-    "submit": "送信",
-    "confirm": "確認",
     "retry": "再試行",
     "logout": "ログアウト",
     "unknown": "不明",
@@ -87,7 +84,6 @@
     "shuffle": "シャッフル",
     "addTo": "追加先…",
     "createNew": "新規作成",
-    "connect": "接続",
     "disconnect": "切断",
     "play": "再生",
     "pause": "一時停止",
@@ -106,8 +102,6 @@
     "reconnect": "再接続",
     "viewAll": "すべて表示",
     "loading": "読み込み中…",
-    "fullscreen": "フルスクリーン",
-    "exitFullscreen": "フルスクリーンを終了",
     "pressBackAgainToExit": "もう一度押すと終了します",
     "ratingSource": {
       "critic": "批評家",
@@ -141,10 +135,8 @@
     }
   },
   "screens": {
-    "licenses": "ライセンス",
     "switchProfile": "プロフィール切替",
     "subtitleStyling": "字幕スタイル",
-    "mpvConfig": "mpv.conf",
     "logs": "ログ"
   },
   "update": {
@@ -382,7 +374,6 @@
     "autoRemoveWatchedDownloadsDescription": "視聴し終えたダウンロードを削除します。再生中に削除されることはありません",
     "cellularDownloadBlocked": "モバイルデータ通信中はダウンロードできません。Wi-Fiを使用するか、設定を変更してください。",
     "maxVolume": "最大音量",
-    "maxVolumeDescription": "静かなメディアに対して100%以上の音量ブーストを許可",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
     "discordRichPresenceDescription": "視聴中の作品をDiscordに表示します。そのポスターはPlezyのサーバーにアップロードされ、最大3時間公開されます。",
@@ -499,8 +490,7 @@
     "playerScopeOff": "保存しない",
     "playerScopeGlobal": "すべて",
     "playerScopeLibrary": "ライブラリごと",
-    "playerScopeTitle": "作品ごと",
-    "cancel": "キャンセル"
+    "playerScopeTitle": "作品ごと"
   },
   "themeEditor": {
     "builtIn": "標準",
@@ -790,8 +780,6 @@
     "audioLabel": "音声",
     "subtitlesLabel": "字幕",
     "addTime": "+${amount}${unit}",
-    "letterbox": "レターボックス",
-    "stretch": "引き延ばす",
     "lockRotation": "回転をロック",
     "unlockRotation": "回転のロックを解除",
     "timerActive": "タイマー動作中",
@@ -799,11 +787,6 @@
     "sleepTimerStopAtHeader": "停止のタイミング",
     "sleepTimerDurationHeader": "タイマー",
     "playbackWillPauseAtEnd": "再生はこの動画の最後に一時停止します",
-    "stillWatching": "まだ視聴中ですか？",
-    "continueWatching": "続ける",
-    "autoPlayNext": "次を自動再生",
-    "playNext": "次を再生",
-    "playButton": "再生",
     "playbackPaused": "一時停止中",
     "playbackResumed": "再生中",
     "showPlaybackControls": "再生コントロールを表示",
@@ -840,8 +823,6 @@
     "endsAt": "${time}に終了",
     "pipActive": "ピクチャーインピクチャーで再生中",
     "pipFailed": "ピクチャーインピクチャーの開始に失敗しました",
-    "screenshotSaved": "スクリーンショットを保存しました",
-    "screenshotFailed": "スクリーンショットを撮影できませんでした",
     "pipErrors": {
       "androidVersion": "Android 8.0以降が必要です",
       "iosVersion": "iOS 15.0以降が必要です",
@@ -864,7 +845,6 @@
     "subtitleDownloadedNotApplied": "字幕はダウンロードされましたが、選択できませんでした",
     "subtitleDownloadFailed": "字幕のダウンロードに失敗しました",
     "subtitleDownloadTimedOut": "字幕が時間内に追加されませんでした。ダウンロードに失敗した可能性があります",
-    "nextEpisode": "次のエピソード",
     "subtitleTrack": "トラック${n}",
     "subtitleFile": "字幕${name}",
     "forcedTrack": "${label}（強制）"
@@ -1273,7 +1253,6 @@
     "noCollections": "このライブラリにコレクションがありません",
     "noGenres": "このライブラリにはジャンルがありません",
     "noFoldersFound": "フォルダが見つかりません",
-    "folders": "フォルダ",
     "tabs": {
       "recommended": "おすすめ",
       "browse": "ブラウズ",
@@ -1607,7 +1586,6 @@
       "openOn": "${site}で開く",
       "trailerUnavailable": "この端末では予告編を開けませんでした",
       "linkUnavailable": "この端末ではリンクを開けませんでした",
-      "crew": "スタッフ",
       "ratings": "評価",
       "schedule": "放送予定",
       "recommendedByUsers": {
@@ -1729,7 +1707,6 @@
     "channelSwitchFailed": "チャンネルを切り替えられませんでした: ${reason}"
   },
   "collections": {
-    "title": "コレクション",
     "collection": "コレクション",
     "empty": "コレクションは空です",
     "deleteCollection": "コレクションを削除",
@@ -2150,7 +2127,6 @@
     "notificationPaused": "ダウンロードを一時停止しました",
     "notification": {
       "channel": "ダウンロード",
-      "title": "${title}をダウンロード中",
       "progress": "${percent}%",
       "preparing": "ダウンロードを準備しています…",
       "waiting": "Wi-Fi接続待ち",
@@ -2591,8 +2567,6 @@
     "menu": {
       "audio": "音声",
       "subtitles": "字幕",
-      "subtitleDelay": "字幕の遅延",
-      "audioDelay": "音声の遅延",
       "moreSubtitles": "その他の字幕",
       "reset": "リセット",
       "subtitleDelayEarlier": "字幕の遅延：早める",

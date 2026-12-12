@@ -87,26 +87,6 @@ class ApiCacheRepositoryTest {
     }
 
     @Test
-    fun deletingAServersRowsLeavesItsScopesAndLookalikeIds() = runTest {
-        val profileScope = PlexProfileScopeId.of(ServerId("srv"), "p1").value
-        for (server in listOf("srv", profileScope, "srv2", "s_v", "SRV")) cache.put(server, "/a", body(server))
-        cache.deleteForServer("s_v")
-        assertNull(cache.get("s_v", "/a"))
-        assertEquals(body("srv"), cache.get("srv", "/a"), "an underscore is no wildcard")
-
-        cache.deleteForServer("srv")
-        assertNull(cache.get("srv", "/a"))
-        assertEquals(body(profileScope), cache.get(profileScope, "/a"))
-        assertEquals(body("srv2"), cache.get("srv2", "/a"))
-        assertEquals(body("SRV"), cache.get("SRV", "/a"), "ids differ in letter case")
-
-        // Every scope of a server shares the `{serverId}/` prefix.
-        cache.deleteByPrefix("srv/")
-        assertNull(cache.get(profileScope, "/a"))
-        assertEquals(body("srv2"), cache.get("srv2", "/a"))
-    }
-
-    @Test
     fun pinnedRowsListsOnePrefixOrAll() = runTest {
         cache.put("srv", "/library/metadata/1", body("1"))
         cache.put("srv", "/library/metadata/2", body("2"))

@@ -7,7 +7,8 @@ import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.Hotkey
 import com.edde746.plezy.settings.HotkeyModifier
 import com.edde746.plezy.settings.Hotkeys
-import com.edde746.plezy.settings.ShortcutAction
+import com.edde746.plezy.input.ShortcutAction
+import com.edde746.plezy.settings.label
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope

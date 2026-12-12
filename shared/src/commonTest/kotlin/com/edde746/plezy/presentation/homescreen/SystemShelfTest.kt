@@ -136,7 +136,6 @@ class SystemShelfTest {
         val item = home.published.single().items.single()
         assertEquals("Show", item.title)
         assertEquals("Finale", item.episodeTitle)
-        assertEquals("Show", item.seriesTitle)
         assertEquals(2, item.seasonNumber)
         assertEquals(5, item.episodeNumber)
         assertTrue(item.isEpisode)

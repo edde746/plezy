@@ -155,9 +155,6 @@ import kotlin.time.Duration.Companion.seconds
  * - A server stream that starts waiting for data while it plays asks its server once whether it answers, and tells a
  *   lost connection when it doesn't ([followStall]); its server back online reloads it at the position ([followServers]).
  *
- * [leave] leaves the player (pops its route, which closes the session): how a stop from outside the player leaves it
- * ([VideoSessions.stopVideoAndExit]).
- *
  * Call everything on the main thread; the engine may call its listener from any thread.
  */
 class PlaybackSession(
@@ -165,7 +162,6 @@ class PlaybackSession(
     private val hardwareDecoder: HardwareDecoder,
     private val env: PlaybackEnvironment,
     parentScope: CoroutineScope,
-    private val leave: () -> Unit,
 ) : PlayerSession {
     private val output = engine
     private val scope = parentScope.childScope()
@@ -370,7 +366,7 @@ class PlaybackSession(
                 quality = prepared.startup
                 register()
                 // A watch-together room starts the file itself, once everyone is ready.
-                open(prepared.target.copy(autoStart = prepared.target.autoStart && !roomOwnsStart()), prepared.context)
+                open(prepared.target.copy(autoStart = prepared.target.autoStart && !roomOwnsStart()), prepared.context)?.let(::fail)
             }
         }
     }
@@ -380,35 +376,27 @@ class PlaybackSession(
         return resolveSource(env, ids, target, client, offline, downloadOutranksQuality, audioPreference?.toPreference(), subtitlePreference?.toPreference())
     }
 
-    /**
-     * Registers as the app's video, once: stopping it from outside closes the session, and a stop that leaves the
-     * player pops it and waits for the last reports.
-     */
+    /** Registers as the app's video, once: stopping it from outside closes the session. */
     private fun register() {
         if (registered) return
         registered = true
-        env.videoSessions.register(
-            this,
-            shutdown = { close() },
-            stopAndExit = {
-                leave()
-                retirement?.await()
-                closed
-            },
-        )
+        env.videoSessions.register(this, shutdown = { close() })
     }
 
     // Opening
 
     /**
      * Opens [context]'s file for [target]: the source is committed, the engine loads at the target's position (the open
-     * part's time for a stacked item), and the tracks, reports and extras of the file follow.
+     * part's time for a stacked item), and the tracks, reports and extras of the file follow. Returns why nothing was
+     * committed when [context] has no file for [target], else null.
      */
-    private suspend fun open(target: Target, context: PlaybackContext, rollback: Rollback? = null) {
+    private suspend fun open(target: Target, context: PlaybackContext, rollback: Rollback? = null): PlaybackFailure.Server? {
         val result = context.result
-        val strictMismatch = target.strict && (result.selectedMediaIndex != target.mediaIndex || target.mediaSourceId != null && result.selectedMediaSourceId != target.mediaSourceId)
-        if (strictMismatch) return fail(PlaybackFailure.Server(PlaybackFailureReason.NO_PLAYABLE_SOURCE, T.messages.playbackFailed))
-        val url = result.videoUrl ?: return fail(PlaybackFailure.Server(PlaybackFailureReason.NO_PLAYABLE_SOURCE, T.messages.fileInfoNotAvailable))
+        // Plex names the version it chose by its index alone: the version at that index is its source.
+        val selectedSourceId = result.selectedMediaSourceId ?: result.selectedVersion?.id
+        val strictMismatch = target.strict && (result.selectedMediaIndex != target.mediaIndex || target.mediaSourceId != null && selectedSourceId != target.mediaSourceId)
+        if (strictMismatch) return PlaybackFailure.Server(PlaybackFailureReason.NO_PLAYABLE_SOURCE, T.messages.playbackFailed)
+        val url = result.videoUrl ?: return PlaybackFailure.Server(PlaybackFailureReason.NO_PLAYABLE_SOURCE, T.messages.fileInfoNotAvailable)
         // The file replaced is no longer the way back for the one before it.
         file?.let { f -> f.rollback?.let(::release); f.rollback = null }
         val previous = current
@@ -557,6 +545,7 @@ class PlaybackSession(
             scope.launch { loadExtras(playing) }
             adjacentLoad = scope.launch { loadAdjacent(playing) }
         }
+        return null
     }
 
     private fun progressTracker(playing: Playing, file: EngineFile): PlaybackProgressTracker {
@@ -1123,8 +1112,8 @@ class PlaybackSession(
     override fun selectQuality(preset: TranscodeQualityPreset) {
         val playing = current ?: return
         if (closed || reloading == null && preset == playing.target.quality) return
-        quality = (quality ?: StartupQuality(preset, explicit = true)).picked(preset)
-        reload(switchBase(playing).copy(quality = preset, forceTranscode = false), "quality switch") { it.copy(quality = it.quality?.copy(selected = preset)) }
+        val picked = (quality ?: StartupQuality(preset, explicit = true)).picked(preset)
+        reload(switchBase(playing).copy(quality = preset, forceTranscode = false), "quality switch", picked = picked) { it.copy(quality = it.quality?.copy(selected = preset)) }
     }
 
     override fun selectSourceTrack(kind: TrackKind, id: Int?) {
@@ -1540,13 +1529,14 @@ class PlaybackSession(
      * reload still resolving is replaced ([ReloadOutcome.SUPERSEDED]): this one goes back, if it fails, to the file
      * before both. One already opening its file, or a subtitle switch, is waited for. A pause or play asked for meanwhile
      * is how the new file opens (unless a room starts it). A resolve that fails, or a load the engine refuses, rolls back
-     * to the old file ([rollBack]).
+     * to the old file ([rollBack]), with the quality preference before [picked].
      */
     private fun reload(
         target: Target,
         reason: String,
         showError: Boolean = true,
         restoreFailure: PlaybackFailure? = null,
+        picked: StartupQuality? = null,
         shows: (SessionInfo) -> SessionInfo = { it },
     ): Deferred<ReloadOutcome> {
         if (closed || current == null) return CompletableDeferred(ReloadOutcome.REJECTED)
@@ -1568,10 +1558,11 @@ class PlaybackSession(
             val fileBefore = file
             val back = reload.carried?.copy(showError = showError, restoreFailure = restoreFailure) ?: Rollback(
                 playing = previous, file = fileBefore, info = mutableInfo.value, key = mutablePlayingKey.value, gate = firstFrame.snapshot(),
-                request = request, opened = mutableOpened.value, adjacency = adjacency, tracker = tracker, trackManager = trackManager,
-                fatal = fatal, wasPlaying = isPlaying(), showError = showError, restoreFailure = restoreFailure,
+                request = request, quality = quality, opened = mutableOpened.value, adjacency = adjacency, tracker = tracker,
+                trackManager = trackManager, fatal = fatal, wasPlaying = isPlaying(), showError = showError, restoreFailure = restoreFailure,
             )
             reload.back = back
+            if (picked != null) quality = picked
             Log.i(TAG) { "reloading in place: $reason" }
             output.setPaused(true)
             if (target.itemChanged) mutablePlayingKey.value = target.item.globalKey
@@ -1602,7 +1593,14 @@ class PlaybackSession(
             }
             val asked = pausedDuringReload?.takeUnless { roomOwnsStart() }
             reload.opening = true
-            open(if (asked == null) target else target.copy(autoStart = !asked), context, back)
+            val unopened = open(if (asked == null) target else target.copy(autoStart = !asked), context, back)
+            if (unopened != null) {
+                Log.w(TAG) { "the $reason found no file to open" }
+                reloadFailure = unopened.reason
+                rollBack(back, unopened.message)
+                reload.outcome.complete(ReloadOutcome.FAILED)
+                return@launch
+            }
             reload.outcome.complete(ReloadOutcome.OPENED)
         }
         transition = reload.job
@@ -1629,6 +1627,7 @@ class PlaybackSession(
         current = back.playing
         file = back.file
         request = back.request
+        quality = back.quality
         tracker = back.tracker
         trackManager = back.trackManager
         adjacency = back.adjacency
@@ -1937,12 +1936,12 @@ class PlaybackSession(
 
     /** Where trackers are told [state] is: [state] is the engine's, in the open part's time. */
     private fun trackedAt(state: EngineState, file: EngineFile): TrackedPosition =
-        TrackedPosition(millis(itemSeconds(state.positionSeconds, file)), millis(itemDuration(state, file)), segmentsCreditsStart())
+        TrackedPosition(millis(itemSeconds(state.positionSeconds, file)), millis(itemDuration(state, file)))
 
     /** Where trackers are told the video is now: the published state, already in the item's time. */
     private fun trackedNow(file: EngineFile): TrackedPosition {
         val state = mutableEngineState.value
-        return TrackedPosition(millis(state.positionSeconds), millis(itemDuration(state, file)), segmentsCreditsStart())
+        return TrackedPosition(millis(state.positionSeconds), millis(itemDuration(state, file)))
     }
 
     /** Tells trackers [item] started at [at]; nothing while they follow a video already, or without trackers. */
@@ -2091,6 +2090,7 @@ class PlaybackSession(
         val key: String?,
         val gate: FirstFrameGate.Snapshot,
         val request: PlayRequest.Item?,
+        val quality: StartupQuality?,
         val opened: OpenedFile?,
         val adjacency: AdjacentEpisodes,
         val tracker: PlaybackProgressTracker?,
@@ -2223,13 +2223,19 @@ class PlaybackSession(
                 cellularDefault = env.settings.value(AppSettings.cellularQualityPreset),
                 generalDefault = env.settings.value(AppSettings.defaultQualityPreset),
             )
-            val shuffleFromStart = found.shuffleActive && env.settings.value(AppSettings.shuffleStartsFromBeginning)
+            // Only a shuffle whose queue holds the item: a queue left from an earlier play is not this one's.
+            val shuffleFromStart = found.shuffleActive && env.playbackState.isItemInActiveQueue(item) &&
+                env.settings.value(AppSettings.shuffleStartsFromBeginning)
+            // A play that names no version plays the one saved for the item or its series, as its detail screen shows.
+            val namesVersion = request.offline || request.strictMediaSelection || request.mediaIndex != 0 ||
+                request.mediaSourceId != null || request.preferredVersionSignature != null
+            val saved = if (namesVersion) null else MediaVersionPreferences(env.settings).saved(item)
             val target = Target(
                 item = item,
                 backend = backend,
-                mediaIndex = request.mediaIndex,
+                mediaIndex = saved?.let { it.resolveIndex(item.mediaVersions.orEmpty()) ?: 0 } ?: request.mediaIndex,
                 mediaSourceId = request.mediaSourceId,
-                versionSignature = request.preferredVersionSignature,
+                versionSignature = saved?.signature ?: request.preferredVersionSignature,
                 quality = startup.preset,
                 audioStreamId = request.audioStreamId,
                 startPosition = resolveOpenResumePosition(request.startPosition, shuffleFromStart, viewOffsetMs = item.viewOffsetMs),

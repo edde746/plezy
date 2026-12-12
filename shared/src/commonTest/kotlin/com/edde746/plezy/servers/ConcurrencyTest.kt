@@ -23,27 +23,6 @@ import kotlin.time.Duration.Companion.seconds
 
 class ConcurrencyTest {
     @Test
-    fun aNamedTimeoutNamesTheOperation() = runTest {
-        val error = assertFailsWith<OperationTimeoutException> {
-            namedTimeout(10.milliseconds, "fetchThing") { awaitCancellation() }
-        }
-        assertTrue(error.message!!.contains("fetchThing"))
-        assertTrue(error.message!!.contains("timed out"))
-        assertEquals(10.milliseconds, error.timeLimit)
-    }
-
-    @Test
-    fun aNamedTimeoutPassesAValueInTimeThrough() = runTest {
-        assertEquals(42, namedTimeout(1.seconds, "fast") { 42 })
-        assertNull(namedTimeout(1.seconds, "nothing") { null })
-    }
-
-    @Test
-    fun aNamedTimeoutPropagatesOtherErrorsUnchanged() = runTest {
-        assertFailsWith<IllegalStateException> { namedTimeout(1.seconds, "op") { throw IllegalStateException("boom") } }
-    }
-
-    @Test
     fun aValueArrivingAfterTheTimeoutIsReleased() = runTest {
         val released = mutableListOf<String>()
         val gate = CompletableDeferred<Unit>()

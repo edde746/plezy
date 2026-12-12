@@ -17,7 +17,7 @@ class WatchNextRowsTest {
     ) = HomeScreenItem(
         contentId = "plezy_srv_$id", kind = kind, title = "Show $id", episodeTitle = "Episode $id", description = "About $id",
         posterSource = "https://media.invalid/$id.jpg?token=secret", durationMillis = durationMillis, positionMillis = positionMillis,
-        lastEngagedMillis = engaged, seriesTitle = "Show $id", seasonNumber = 1, episodeNumber = 2,
+        lastEngagedMillis = engaged, seasonNumber = 1, episodeNumber = 2,
     )
 
     private fun program(item: HomeScreenItem, owner: String = ALICE, poster: String? = "content://art/${item.contentId}") =

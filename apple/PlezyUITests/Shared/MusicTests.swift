@@ -50,7 +50,7 @@ final class MusicTests: PlezyUITestCase {
     #if !os(tvOS)
     /// Taps `element` on touch, clicks it on the Mac: at its frame's centre, as the right-click catcher over a card or a
     /// track row (`mediaMenuTrigger`) hides its activation point.
-    private func press(_ element: XCUIElement) {
+    override func press(_ element: XCUIElement) {
         #if os(macOS)
         element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         #else

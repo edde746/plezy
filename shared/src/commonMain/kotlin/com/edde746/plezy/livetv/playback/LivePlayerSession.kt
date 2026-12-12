@@ -14,6 +14,7 @@ import com.edde746.plezy.livetv.LiveTvLaunch
 import com.edde746.plezy.livetv.LiveTvPlaybackSession
 import com.edde746.plezy.livetv.LiveTvProgram
 import com.edde746.plezy.livetv.LiveTvStartPosition
+import com.edde746.plezy.livetv.liveTvChannelItem
 import com.edde746.plezy.livetv.liveTvProgramMatchesChannel
 import com.edde746.plezy.livetv.liveTvServerFor
 import com.edde746.plezy.log.Log
@@ -151,7 +152,11 @@ class LivePlayerSession(
     )
 
     private var channelIndex = launch.channelIndex
-    private var channel: LiveTvChannel = launch.channel
+
+    /** What plays now: the launch, moved on to the channel a zap tuned and its server once that stream plays. */
+    var playing: LiveTvLaunch = launch
+        private set
+    private val channel: LiveTvChannel get() = playing.channel
 
     /** The programme airing on [channel] as last read ([followProgram]); null while none is known. */
     private var airing: LiveTvProgram? = null
@@ -207,7 +212,7 @@ class LivePlayerSession(
             val replacement = live.beginReplacement()
             var committed = false
             try {
-                val session = startSession(channel) ?: throw PlaybackException(T.liveTv.failedToStartChannel, PlaybackFailureReason.SERVER_UNAVAILABLE)
+                val session = tuning(channel)?.let { startSession(it) } ?: throw PlaybackException(T.liveTv.failedToStartChannel, PlaybackFailureReason.SERVER_UNAVAILABLE)
                 if (!owns(lease, Transition.STARTING)) {
                     discard(session)
                     return@launch
@@ -291,17 +296,27 @@ class LivePlayerSession(
         onStreamError(SimulatedHttpError.of(status))
     }
 
-    /** Tunes [channel] on the server it belongs to. */
-    private suspend fun startSession(channel: LiveTvChannel): LiveTvPlaybackSession? {
+    /** The launch moved on to [channel], on the server it belongs to; null without one. */
+    private fun tuning(channel: LiveTvChannel): LiveTvLaunch? {
         val server = liveTvServerFor(servers(), channel) ?: run {
             Log.w(TAG) { "no live TV server for ${channel.displayName}" }
             return null
         }
-        val backend = client(server.serverId) ?: run {
-            Log.w(TAG) { "live TV server ${server.serverId.value} is not connected" }
+        return launch.copy(
+            serverId = server.serverId,
+            dvrKey = server.dvrKey,
+            channel = channel,
+            item = liveTvChannelItem(channel, launch.item.backend, server.serverId.value),
+        )
+    }
+
+    /** Tunes [tuned]'s channel on its server. */
+    private suspend fun startSession(tuned: LiveTvLaunch): LiveTvPlaybackSession? {
+        val backend = client(tuned.serverId) ?: run {
+            Log.w(TAG) { "live TV server ${tuned.serverId.value} is not connected" }
             return null
         }
-        return backend.liveTv.startPlayback(channel.key, server.dvrKey, quality())
+        return backend.liveTv.startPlayback(tuned.channel.key, tuned.dvrKey, quality())
     }
 
     /**
@@ -555,8 +570,9 @@ class LivePlayerSession(
             var committed = false
             var session: LiveTvPlaybackSession? = null
             try {
-                session = startSession(target)
-                if (session == null) {
+                val tuned = tuning(target)
+                session = tuned?.let { startSession(it) }
+                if (tuned == null || session == null) {
                     notice(T.liveTv.failedToStartChannel)
                     return@launch
                 }
@@ -586,7 +602,7 @@ class LivePlayerSession(
                 live.fallbackLevel = 0
                 committed = true
                 channelIndex = index
-                channel = target
+                playing = tuned
                 publishChannel()
                 startHeartbeat()
             } catch (cancelled: CancellationException) {

@@ -68,7 +68,6 @@ import com.edde746.plezy.presentation.libraries.booleanFilterState
 import com.edde746.plezy.presentation.libraries.filterFieldSummary
 import com.edde746.plezy.presentation.libraries.filterValueMatches
 import com.edde746.plezy.presentation.libraries.isFilterExcluded
-import com.edde746.plezy.presentation.libraries.nextBooleanFilterState
 import com.edde746.plezy.presentation.libraries.numberBound
 import com.edde746.plezy.presentation.libraries.relativeDateLabel
 import com.edde746.plezy.presentation.libraries.selectedFilterValues

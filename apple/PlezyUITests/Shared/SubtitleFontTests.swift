@@ -336,33 +336,7 @@ final class SubtitleFontTests: PlezyUITestCase {
         Thread.sleep(forTimeInterval: 1)
     }
 
-    #if os(tvOS)
-    /// Moves the focus down, then up, until `id` has it.
-    private func focus(_ id: String, presses: Int = 60) -> Bool {
-        for direction in [XCUIRemote.Button.down, .up] {
-            for _ in 0..<presses {
-                if focused(id) { return true }
-                XCUIRemote.shared.press(direction)
-                _ = waitUntil(0.25) { self.focused(id) }
-            }
-        }
-        return focused(id)
-    }
-
-    private func focused(_ id: String) -> Bool {
-        let all = app.descendants(matching: .any)
-        if all.matching(NSPredicate(format: "identifier == %@ AND hasFocus == true", id)).count > 0 { return true }
-        let focusedElement = all.matching(NSPredicate(format: "hasFocus == true")).firstMatch
-        return focusedElement.exists && focusedElement.descendants(matching: .any).matching(identifier: id).count > 0
-    }
-    #else
-    private func press(_ target: XCUIElement) {
-        #if os(macOS)
-        target.click()
-        #else
-        target.tap()
-        #endif
-    }
+    #if !os(tvOS)
 
     /// `id` scrolled into view (down, then up), or as it is when it never shows.
     private func reveal(_ id: String) -> XCUIElement {

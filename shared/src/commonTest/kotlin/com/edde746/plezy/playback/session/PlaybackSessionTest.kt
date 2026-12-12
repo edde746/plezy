@@ -16,6 +16,7 @@ import com.edde746.plezy.jellyfin.params
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.AccountPreferences
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.LocalPlayQueue
 import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.model.MediaChapter
 import com.edde746.plezy.model.MediaDisplayCriteria
@@ -23,6 +24,7 @@ import com.edde746.plezy.model.MediaMarker
 import com.edde746.plezy.model.MediaPart
 import com.edde746.plezy.model.MediaPartTimeline
 import com.edde746.plezy.model.MediaSourceInfo
+import com.edde746.plezy.model.MediaVersionPreference
 import com.edde746.plezy.model.PlaybackExtras
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.SpecialsOrdering
@@ -1664,6 +1666,16 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun aShuffleLeftFromAnotherPlayDoesNotStartAMovieOutsideItsQueueOver() = runTest {
+        with(rig()) {
+            settings.set(AppSettings.shuffleStartsFromBeginning, true)
+            playbackState.setPlaybackFromLocalQueue(LocalPlayQueue(listOf(episode("e1", 1), episode("e2", 2)), currentIndex = 0, shuffled = true))
+            play(movie(viewOffsetMs = 60_000))
+            assertEquals(60.seconds, backend.initializations.single().startPosition)
+        }
+    }
+
+    @Test
     fun anEpisodeOpenedOnItsOwnKeepsTheSeriesQueueItsLookupBuilt() = runTest {
         with(rig(BackendKind.EMBY)) {
             val series = listOf(episode("e1", 1, BackendKind.EMBY), episode("e2", 2, BackendKind.EMBY), episode("e3", 3, BackendKind.EMBY))
@@ -1843,6 +1855,19 @@ class PlaybackSessionTest {
             play(movie())
             assertEquals(listOf(0), opened)
             assertEquals(1, engine.loads.size)
+        }
+    }
+
+    @Test
+    fun aPlayThatNamesNoVersionPlaysTheVersionSavedForTheSeries() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            val first = episode("e1", 1).copy(mediaVersions = SessionBackend.VERSIONS)
+            MediaVersionPreferences(settings).save(first, MediaVersionPreference.forVersion(SessionBackend.VERSIONS[1], 1))
+            play(episode("e2", 2).copy(mediaVersions = SessionBackend.VERSIONS))
+            with(backend.initializations.single()) {
+                assertEquals(1, selectedMediaIndex)
+                assertEquals(SessionBackend.VERSIONS[1].signature, preferredVersionSignature)
+            }
         }
     }
 

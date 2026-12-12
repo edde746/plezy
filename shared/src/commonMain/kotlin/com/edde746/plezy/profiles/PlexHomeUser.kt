@@ -1,16 +1,13 @@
 package com.edde746.plezy.profiles
 
+import com.edde746.plezy.plex.flexBool
+import com.edde746.plezy.plex.flexLong
+import com.edde746.plezy.plex.scalarString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /**
@@ -24,7 +21,7 @@ data class PlexHomeUser(
     val username: String? = null,
     val email: String? = null,
     val friendlyName: String? = null,
-    val thumb: String,
+    val thumb: String = "",
     val hasPassword: Boolean = false,
     val restricted: Boolean = false,
     val updatedAt: Long? = null,
@@ -59,19 +56,19 @@ data class PlexHomeUser(
          * `"true"`, and a missing or unreadable field reads as empty, zero or false.
          */
         fun fromJson(json: JsonObject): PlexHomeUser = PlexHomeUser(
-            id = json["id"].flexibleLong() ?: 0,
-            uuid = json["uuid"].flexibleString() ?: "",
-            title = json["title"].flexibleString() ?: "",
-            username = json["username"].flexibleString(),
-            email = json["email"].flexibleString(),
-            friendlyName = json["friendlyName"].flexibleString(),
-            thumb = json["thumb"].flexibleString() ?: "",
-            hasPassword = json["hasPassword"].flexibleBool(),
-            restricted = json["restricted"].flexibleBool(),
-            updatedAt = json["updatedAt"].flexibleLong(),
-            admin = json["admin"].flexibleBool(),
-            guest = json["guest"].flexibleBool(),
-            protected = json["protected"].flexibleBool(),
+            id = json["id"].flexLong() ?: 0,
+            uuid = json["uuid"].scalarString().orEmpty(),
+            title = json["title"].scalarString().orEmpty(),
+            username = json["username"].scalarString(),
+            email = json["email"].scalarString(),
+            friendlyName = json["friendlyName"].scalarString(),
+            thumb = json["thumb"].scalarString().orEmpty(),
+            hasPassword = json["hasPassword"].flexBool(),
+            restricted = json["restricted"].flexBool(),
+            updatedAt = json["updatedAt"].flexLong(),
+            admin = json["admin"].flexBool(),
+            guest = json["guest"].flexBool(),
+            protected = json["protected"].flexBool(),
         )
     }
 }
@@ -90,24 +87,4 @@ fun decodePlexHomeUsers(raw: String): List<PlexHomeUser> {
     val decoded = Json.parseToJsonElement(raw)
     require(decoded is JsonArray) { "The Plex Home users cache is not a list" }
     return decodePlexHomeUsers(decoded)
-}
-
-private fun JsonElement?.flexibleString(): String? = when (this) {
-    null, JsonNull -> null
-    is JsonPrimitive -> content
-    else -> toString()
-}
-
-private fun JsonElement?.flexibleLong(): Long? {
-    val primitive = this as? JsonPrimitive ?: return null
-    if (primitive is JsonNull) return null
-    if (primitive.isString) return primitive.content.toLongOrNull()
-    return primitive.longOrNull ?: primitive.doubleOrNull?.toLong()
-}
-
-private fun JsonElement?.flexibleBool(): Boolean {
-    val primitive = this as? JsonPrimitive ?: return false
-    if (primitive is JsonNull) return false
-    if (primitive.isString) return primitive.content == "1" || primitive.content.lowercase() == "true"
-    return primitive.booleanOrNull ?: (primitive.longOrNull == 1L)
 }

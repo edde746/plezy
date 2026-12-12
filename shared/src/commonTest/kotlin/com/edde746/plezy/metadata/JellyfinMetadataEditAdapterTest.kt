@@ -16,6 +16,7 @@ import com.edde746.plezy.model.MediaKind
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -161,7 +162,6 @@ class JellyfinMetadataEditAdapterTest {
         assertEquals("img", people[1]["PrimaryImageTag"]!!.jsonPrimitive.content)
         assertEquals("[{\"Name\":\"Studio A\",\"Id\":\"s1\"}]", dto["Studios"].toString())
         assertEquals("[\"kids\"]", dto["Tags"].toString())
-        assertEquals(saved.raw, dto)
     }
 
     @Test
@@ -176,6 +176,20 @@ class JellyfinMetadataEditAdapterTest {
         val posted = posted(server)
         assertEquals("New summary", posted["Overview"]!!.jsonPrimitive.content)
         assertEquals("[\"Drama\",\"Comedy\"]", posted["Genres"].toString())
+    }
+
+    @Test
+    fun `a save whose fresh read fails posts nothing`() = runTest {
+        var status = 200
+        val base = mbServer()
+        val server = JellyfinTestServer { req -> if (req.method == "GET" && req.path.matches(Regex("(/Users/user-1)?/Items/item-1"))) FakeResponse(status, if (status == 200) MB_DTO else "") else base.handler(req) }
+        val adapter = JellyfinMetadataEditAdapter(mbClient(server, data))
+        val draft = adapter.load(mbItem()).with("summary", "New summary")
+        status = 500
+        assertFails { adapter.save(draft) }
+        status = 404
+        assertNull(adapter.save(draft))
+        assertTrue(server.requests.none { it.method == "POST" })
     }
 
     @Test

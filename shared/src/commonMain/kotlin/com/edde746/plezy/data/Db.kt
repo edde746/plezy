@@ -32,7 +32,7 @@ import kotlin.coroutines.CoroutineContext
  *
  * Writes run one at a time ([write]): each is a read-modify-write transaction, and SQLite can't upgrade two
  * concurrent read transactions to writes without failing one of them. Reads and query flows run concurrently. Every
- * read ([read]) and query flow ([observeList], [observeOneOrNull], [observeOne]) is read again when it finds the
+ * read ([read]) and query flow ([observeList], [observeOneOrNull]) is read again when it finds the
  * database busy ([readAgain]); any other failure goes to its caller. Each of them uses the driver through [useDriver],
  * so [close] waits for the ones running.
  *
@@ -88,9 +88,6 @@ internal class Db(
 
     /** [query]'s row or null, now and after every change to its tables; a read that finds the database busy runs again. */
     fun <T : Any> observeOneOrNull(query: Query<T>): Flow<T?> = query.asFlow().map { useDriver { it.executeAsOneOrNull() } }.busyRetried()
-
-    /** [query]'s one row, now and after every change to its tables; a read that finds the database busy runs again. */
-    fun <T : Any> observeOne(query: Query<T>): Flow<T> = query.asFlow().map { useDriver { it.executeAsOne() } }.busyRetried()
 
     /**
      * [block], which uses the driver, on [io]; [close] waits for it to finish. Once [close] has begun, [block] doesn't

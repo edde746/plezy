@@ -228,6 +228,21 @@ class DownloadManagerServiceRecoveryTest {
     }
 
     @Test
+    fun `startup keeps an absolute path outside app storage that contains a downloads folder`() = runTest {
+        val manager = managerFor()
+        val external = LocalPath.join(LocalPath.join(harness.root.support, "..", "Media"), "downloads/Movies/M/M.mkv")
+        val relative = "storage/downloads/Movies/N/N.mkv"
+        seedRow(COMPLETED, videoFilePath = external)
+        harness.data.insertDownload("srv", "item-2", status = COMPLETED)
+        harness.library.updateVideoFilePath("srv:item-2", relative, stampDownloadedAt = false)
+
+        manager.recoverInterruptedDownloads()
+
+        assertEquals(external, harness.library.getDownloadedMedia("srv:item-1")!!.video_file_path)
+        assertEquals("downloads/Movies/N/N.mkv", harness.library.getDownloadedMedia("srv:item-2")!!.video_file_path)
+    }
+
+    @Test
     fun `startup takes the token out of stored artwork keys and keeps their artwork`() = runTest {
         val manager = managerFor()
         val server = ServerId("srv")

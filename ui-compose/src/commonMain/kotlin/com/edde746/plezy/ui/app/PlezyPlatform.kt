@@ -74,12 +74,6 @@ interface PlezyPlatform : AppPlatform {
      */
     val artworkCacheDirectory: File
 
-    /** The platform has a share sheet ([share]): Android phones and tablets; not TV or desktop. */
-    val canShare: Boolean get() = false
-
-    /** Opens the platform's share sheet with [text] (a watch-together invite); nothing where [canShare] is false. */
-    fun share(text: String) {}
-
     /**
      * Shows the system's save dialog for a JSON file, [fileName] proposed, writes [text] into the chosen file as UTF-8
      * off the main thread, then reports how it went to [done] on the main thread. Only where [hasFileDialogs] is true.

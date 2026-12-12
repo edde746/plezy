@@ -44,6 +44,7 @@ import com.edde746.plezy.playback.queue.PlayQueueLauncher
 import com.edde746.plezy.playback.report.OfflineProgressQueue
 import com.edde746.plezy.playback.report.reportExternalPlayback
 import com.edde746.plezy.playback.players.ExternalLaunchOutcome
+import com.edde746.plezy.playback.players.ExternalPlaybackEnded
 import com.edde746.plezy.playback.players.ExternalPlayerService
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.playback.source.PlaybackServers
@@ -227,6 +228,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import com.edde746.plezy.presentation.metadata.MetadataEditDeps
 import com.edde746.plezy.presentation.metadata.MetadataEditing
@@ -657,6 +659,12 @@ class AppSession(
                 openShowSchedule = { title, serverId -> navigator.navigate(Route.LiveTvShowSchedule(title, serverId.value)) },
                 appForeground = graph.foreground,
                 favoritesOnly = liveTvDefaultFavorites.value,
+                loadFavoriteOrder = {
+                    profiles.active.value?.let { graph.data.profileSettings.value(profileUserScope(it.id), ProfileSettings.liveTvFavoriteOrder) }.orEmpty()
+                },
+                saveFavoriteOrder = { order ->
+                    profiles.active.value?.let { graph.data.profileSettings.set(profileUserScope(it.id), ProfileSettings.liveTvFavoriteOrder, order) }
+                },
                 isTv = appearance.value.tv || platform.appleTv,
                 use24HourClock = use24HourClock,
                 parentScope = scope,
@@ -897,32 +905,26 @@ class AppSession(
      * null where the platform has none.
      */
     val externalPlayers: ExternalPlayerService? = platform.externalPlayers?.let {
-        // A result reported after a restart waits for its server to come online.
-        val online: suspend (String) -> MediaBackend? = { id ->
+        // A result reported after a restart or a profile switch waits for its launch's profile, and its server online.
+        val online: suspend (String, String?) -> MediaBackend? = { id, profileId ->
             ServerId.tryParse(id)?.let { serverId ->
-                servers.store.state.first { serverId in it.onlineServerIds }
+                combine(servers.profiles.active, servers.store.state) { profile, state ->
+                    (profileId == null || profile?.id == profileId) && serverId in state.onlineServerIds
+                }.first { it }
                 servers.store.client(serverId)
             }
         }
-        ExternalPlayerService(it, graph.data.deviceSettings, scope, online, graph.clock)
-    }
-
-    init {
-        // Where each external playback stopped goes to its server (or the offline queue) for the session's lifetime.
-        externalPlayers?.let { players ->
-            val offlineQueue = OfflineProgressQueue { serverId, itemId, viewOffsetMs, durationMs ->
-                servers.offlineWatchSync.queueProgressUpdate(serverId, itemId, viewOffsetMs, durationMs)
-            }
-            val trackerMarks = graph.trackers.watchMarks { servers.profiles.active.value?.id }
-            scope.launch {
-                players.ended.collect { ended ->
-                    reportExternalPlayback(
-                        ended.result, ended.item, ended.backend, servers.watchStates, trackerMarks, scope, offlineQueue,
-                        ended.mediaSourceId, ended.partTimeline,
-                    )
-                }
-            }
+        // Where each external playback stopped goes to its server (or the offline queue).
+        val offlineQueue = OfflineProgressQueue { serverId, itemId, viewOffsetMs, durationMs ->
+            servers.offlineWatchSync.queueProgressUpdate(serverId, itemId, viewOffsetMs, durationMs)
         }
+        val trackerMarks = graph.trackers.watchMarks { servers.profiles.active.value?.id }
+        val record: suspend (ExternalPlaybackEnded) -> Unit = { ended ->
+            reportExternalPlayback(
+                ended.result, ended.item, ended.backend, servers.watchStates, trackerMarks, scope, offlineQueue, ended.mediaSourceId, ended.partTimeline,
+            )
+        }
+        ExternalPlayerService(it, graph.data.deviceSettings, scope, { servers.profiles.active.value?.id }, online, record, graph.clock)
     }
 
     /**
@@ -935,7 +937,11 @@ class AppSession(
     /** The playbacks; internal for tests. */
     internal val playbacks = PlaybackController(
         graph, servers, downloads?.videoSource ?: NoDownloadedVideos, downloadedItems::downloadedEpisodesForShow, platform, navigator, scope, ::notify,
-        externalPlayers, car = { music.car },
+        externalPlayers,
+        playExternally = externalPlayers?.let { players ->
+            { item, request -> playExternally(players, item, request.mediaIndex, request.mediaSourceId, request.strictMediaSelection) }
+        },
+        car = { music.car },
         accountPreferences = accountPreferences,
     )
 
@@ -1171,7 +1177,7 @@ class AppSession(
             play = ::play,
             launchQueue = { launch ->
                 when (launch) {
-                    is QueueLaunch.Playlist -> playQueues.launchPlaylist(launch.playlist, launch.shuffle, launch.start)
+                    is QueueLaunch.Playlist -> playQueues.launchPlaylist(launch.playlist, launch.shuffle, launch.startIndex)
                     is QueueLaunch.Collection -> playQueues.launchCollection(launch.collection, launch.shuffle)
                     is QueueLaunch.ShuffledShow -> playQueues.launchShuffledShow(launch.item)
                 }
@@ -1180,14 +1186,14 @@ class AppSession(
             providers = listOf(MusicMenuEntries { musicScreens }) + downloads?.let { downloads ->
                 listOf(MenuSlot.DOWNLOADS, MenuSlot.LIST_DOWNLOADS).map { DownloadMenuEntries(downloads.controller, downloads.detail, servers.manager::client, it) }
             }.orEmpty() + trackerMenuEntries() + MetadataMenuEntries { metadata },
-            playAudioPlaylist = { playlist, shuffle, start ->
+            playAudioPlaylist = { playlist, shuffle, startIndex ->
                 val client = ServerId.tryParse(playlist.serverId)?.let(servers.manager::client)
                     ?: error("No client for ${playlist.serverId}")
                 val tracks = client.fetchAllPlaylistItems(playlist.id)
-                if (tracks.isNotEmpty()) musicScreens.playTracks(tracks, MusicPlayContext(playlist.title, MusicPlayContextKind.PLAYLIST), start, shuffle)
+                if (tracks.isNotEmpty()) musicScreens.playTracks(tracks, MusicPlayContext(playlist.title, MusicPlayContextKind.PLAYLIST), startIndex, shuffle)
                 tracks.isNotEmpty()
             },
-            playExternal = if (externalPlayers == null) null else { item -> playExternally(externalPlayers, item) },
+            playExternal = if (externalPlayers == null) null else { item -> (playExternally(externalPlayers, item) as? ExternalLaunchOutcome.NotLaunched)?.message },
             savedVersion = { item -> versionPreferences.saved(item)?.resolveIndex(item.mediaVersions.orEmpty()) },
             currentQuality = { playbacks.defaultQuality() },
             continueWatchingCopiesOf = { mutableDiscover.value.continueWatchingCopiesOf(it) },
@@ -1195,23 +1201,34 @@ class AppSession(
     )
 
     /**
-     * Plays [item] in the selected external player: the active profile's download of it from its file (with the
-     * subtitles saved beside it), else the stream its server resolves. The message to show when it didn't start.
+     * Plays [item] in the selected external player: the active profile's download of it from the file holding its
+     * resume point (with the subtitles saved beside it), else the stream its server resolves for version [mediaIndex]
+     * ([mediaSourceId]). A download of another version than that plays unless [strictVersion].
      */
-    private suspend fun playExternally(players: ExternalPlayerService, item: MediaItem): String? {
+    private suspend fun playExternally(
+        players: ExternalPlayerService,
+        item: MediaItem,
+        mediaIndex: Int = 0,
+        mediaSourceId: String? = null,
+        strictVersion: Boolean = false,
+    ): ExternalLaunchOutcome {
         val serverId = ServerId.tryParse(item.serverId)
         val client = serverId?.let(servers.manager::client)
         if (serverId != null && downloads != null && downloads.controller.getCompletedDownload(buildGlobalKey(serverId, item.id)) != null) {
-            val video = downloads.videoSource.resolve(serverId, item.id, mediaIndex = null, mediaSourceId = null, allowAnyVersion = false)
-            if (video != null) {
-                val resolver = PlaybackSourceResolver(servers.manager.playbackServers(), downloads.videoSource, servers.cachedPlaybackMetadata)
-                val subtitles = resolver.downloadedSubtitles(item, video, client).map { it.track }
-                val outcome = players.launch(item, client, video.mediaIndex, video.mediaSourceId, fileUrl(video.path), subtitles)
-                return (outcome as? ExternalLaunchOutcome.NotLaunched)?.message
+            val resolver = PlaybackSourceResolver(servers.manager.playbackServers(), downloads.videoSource, servers.cachedPlaybackMetadata)
+            val resume = item.viewOffsetMs?.takeIf { it > 0 }?.milliseconds
+            val download = resolver.externalPlayerDownload(
+                item, client, mediaIndex.takeIf { strictVersion }, mediaSourceId.takeIf { strictVersion }, position = resume,
+            )
+            if (download != null) {
+                val video = download.video
+                return players.launch(
+                    item, client, video.mediaIndex, video.mediaSourceId, fileUrl(video.path), download.subtitles.map { it.track }, download.partTimeline,
+                )
             }
         }
-        if (client == null) return T.messages.errorLoading(error = T.errors.reasonUnreachable)
-        return (players.launch(item, client) as? ExternalLaunchOutcome.NotLaunched)?.message
+        if (client == null) return ExternalLaunchOutcome.NotLaunched(T.messages.errorLoading(error = T.errors.reasonUnreachable))
+        return players.launch(item, client, mediaIndex, mediaSourceId)
     }
 
     private val mutableRatingSheet = MutableStateFlow<OpenRatingSheet?>(null)
@@ -1239,6 +1256,7 @@ class AppSession(
                     detail.menuItem()
                 },
                 catalog.watchlistCandidates,
+                catalog.state.map { it.watchlistCapableSources },
                 servers.manager.client(route.serverId),
                 scope,
                 // An item this session already found no connected source holds gets no place.

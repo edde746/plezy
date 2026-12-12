@@ -286,6 +286,19 @@ class RecordingsStoreTest {
         assertNotNull(store.state.value.ruleMenu)
     }
 
+    @Test
+    fun aGrabWithTheRecordingStatusShowsAsRecording() = runTest {
+        val server = Server("server-a")
+        server.liveTv.scheduled = { listOf(grab("now", NOW - 600, status = "recording")) }
+        server.liveTv.rules = { _, _ -> emptyList() }
+        val store = store(server)
+        runCurrent()
+
+        val row = lists(store).grabs.single()
+        assertEquals(true, row.recording)
+        assertEquals(T.liveTv.recordingInProgress, row.pill)
+    }
+
     private fun grab(title: String, beginsAt: Long, status: String = "scheduled", key: String? = null) = MediaGrabOperation(
         id = "op-$title",
         key = key,

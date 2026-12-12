@@ -3,7 +3,6 @@ package com.edde746.plezy.presentation.settings
 import com.edde746.plezy.cast.CastPeerInfo
 import com.edde746.plezy.presentation.cast.CastDeviceKind
 import com.edde746.plezy.app.AppGraph
-import com.edde746.plezy.app.AppPlatform
 import com.edde746.plezy.app.DevicePlatform
 import com.edde746.plezy.data.settings.DeviceSetting
 import com.edde746.plezy.log.Log
@@ -36,7 +35,6 @@ import kotlinx.coroutines.launch
  */
 internal class HubPage(
     private val graph: AppGraph,
-    private val platform: AppPlatform,
     private val session: SettingsSession,
     private val facts: StateFlow<SettingsFacts>,
     private val updates: AppUpdates?,

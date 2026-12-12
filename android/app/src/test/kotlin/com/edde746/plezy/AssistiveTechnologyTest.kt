@@ -27,6 +27,13 @@ class AssistiveTechnologyTest {
     }
 
     @Test
+    fun beforeAndroid12OnlyAServiceThatSpeaksKeepsThemUp() {
+        val remapper = AssistiveService(tool = null, speaks = false, followsContent = true)
+        assertFalse(assistsThroughControls(touchExploration = false, services = listOf(remapper)))
+        assertTrue(assistsThroughControls(touchExploration = false, services = listOf(AssistiveService(tool = null, speaks = true, followsContent = false))))
+    }
+
+    @Test
     fun noServiceListedDoesNot() {
         assertFalse(assistsThroughControls(touchExploration = false, services = emptyList()))
     }

@@ -1,833 +1,379 @@
 <script lang="ts">
-  import ScrollReveal from "./ScrollReveal.svelte";
-  import SectionHeader from "./SectionHeader.svelte";
-  import AppleIcon from "~icons/simple-icons/apple";
-  import GooglePlayIcon from "~icons/simple-icons/googleplay";
-  import LinuxIcon from "~icons/devicon-plain/linux";
-  import AniListIcon from "~icons/simple-icons/anilist";
-  import MyAnimeListIcon from "~icons/simple-icons/myanimelist";
-  import SimklIcon from "~icons/simple-icons/simkl";
-  import TraktIcon from "~icons/simple-icons/trakt";
-  import WindowsIcon from "./WindowsIcon.svelte";
-  import ArrowDownTrayIcon from "~icons/heroicons/arrow-down-tray-solid";
-  import PlayIcon from "~icons/heroicons/play-solid";
-  import UserIcon from "~icons/heroicons/user-solid";
+  import SectionHeader from './SectionHeader.svelte';
+  import Trakt from '~icons/simple-icons/trakt';
+  import Simkl from '~icons/simple-icons/simkl';
+  import Anilist from '~icons/simple-icons/anilist';
+  import MyAnimeList from '~icons/simple-icons/myanimelist';
+  import Check from '~icons/lucide/check';
+  import Download from '~icons/lucide/arrow-down';
+  import Skip from '~icons/lucide/skip-forward';
+
+  const wave = [8, 13, 27, 21, 33, 54, 31, 24, 15, 20, 34, 20, 39, 57, 72, 52, 27, 39, 19, 30, 43, 61, 43, 50, 37, 24, 14, 21, 11, 28, 17, 36, 57, 38, 21, 12, 27, 39, 17, 26, 13, 8];
 </script>
 
 <section id="features" class="page-section">
   <SectionHeader
     label="Features"
-    heading="Everything you need to stream"
-    description="Built for people who care about quality as much as convenience."
-    headingWidth="13ch"
+    heading="Everything you need to stream."
+    description="From picking a movie to picking up where you left off."
   />
 
-  <div class="bento-grid">
-    <ScrollReveal class="bento-codec">
-      <div class="flat-card feature-card codec-card">
-        <div class="card-content">
-          <h3 class="card-title large">Wide Codec Support</h3>
-          <p class="card-copy codec-copy">
-            Play without transcoding. Your server does less work — you get better quality.
-          </p>
+  <div class="bento">
+    <article class="codecs">
+      <div class="copy">
+        <h3>Direct play</h3>
+        <p>Play video and audio in their original quality, without transcoding.</p>
+      </div>
+      <div class="files" role="img" aria-label="Supported codecs include HEVC, AV1 and FLAC">
+        <div class="file video">
+          <svg viewBox="0 0 48 36" fill="none" stroke="currentColor" stroke-width="3">
+            <rect x="3" y="3" width="42" height="30" rx="4" />
+            <path d="M12 3v30M36 3v30M3 13h9M3 23h9M36 13h9M36 23h9M12 18h24" />
+          </svg>
+          HEVC
         </div>
-        <div class="codec-scatter" aria-hidden="true">
-          <span class="featured" style="--x: 2%; --y: 2%; --r: -5deg;">HEVC</span>
-          <span class="bright" style="--x: 27%; --y: 0%; --r: 4deg;">AV1</span>
-          <span style="--x: 50%; --y: 2%; --r: -2deg;">H.264</span>
-          <span style="--x: 79%; --y: 1%; --r: 3deg;">VP9</span>
-          <span class="featured" style="--x: 0%; --y: 30%; --r: -3deg;">TrueHD</span>
-          <span style="--x: 21%; --y: 29%; --r: 2deg;">EAC3</span>
-          <span style="--x: 39%; --y: 30%; --r: -4deg;">DTS</span>
-          <span style="--x: 54%; --y: 29%; --r: 3deg;">FLAC</span>
-          <span style="--x: 69%; --y: 31%; --r: -2deg;">OPUS</span>
-          <span style="--x: 86%; --y: 30%; --r: 4deg;">AAC</span>
-          <span class="bright" style="--x: 5%; --y: 59%; --r: -3deg;">MPEG-4</span>
-          <span style="--x: 33%; --y: 58%; --r: 2deg;">ALAC</span>
-          <span style="--x: 53%; --y: 60%; --r: -4deg;">MPEG-2</span>
-          <span style="--x: 82%; --y: 59%; --r: 3deg;">VC-1</span>
-          <span style="--x: 1%; --y: 88%; --r: -2deg;">AC3</span>
-          <span style="--x: 18%; --y: 87%; --r: 4deg;">PCM</span>
-          <span style="--x: 34%; --y: 89%; --r: -3deg;">Vorbis</span>
-          <span style="--x: 57%; --y: 87%; --r: 2deg;">MP3</span>
-          <span style="--x: 72%; --y: 89%; --r: -4deg;">WMA</span>
-          <span style="--x: 87%; --y: 87%; --r: 3deg;">VP8</span>
+        <div class="file audio">
+          <svg viewBox="0 0 48 36" stroke="currentColor" stroke-width="4" stroke-linecap="round">
+            <path d="M4 16v4M12 9v18M20 3v30M28 12v12M36 7v22M44 15v6" />
+          </svg>
+          FLAC
+        </div>
+        <div class="file play">
+          <svg viewBox="0 0 48 36" fill="currentColor">
+            <path d="M11 5Q11 0 16 2L40 15Q45 18 40 21L16 34Q11 36 11 31Z" />
+          </svg>
+          AV1
         </div>
       </div>
-    </ScrollReveal>
+    </article>
 
-    <ScrollReveal delay={50} class="bento-hdr">
-      <div class="flat-card feature-card hdr-card">
-        <div class="hdr-orb" aria-hidden="true"></div>
-        <p class="card-eyebrow">Display</p>
-        <div class="card-bottom">
-          <p class="hdr-title">
-            HDR10+
-          </p>
-          <p class="hdr-subtitle">Dolby Vision</p>
-        </div>
-      </div>
-    </ScrollReveal>
+    <article class="display">
+      <div class="optics" aria-hidden="true"><div class="lens"></div></div>
+      <h3>HDR10+<span>Dolby Vision</span></h3>
+    </article>
 
-    <ScrollReveal delay={100} class="bento-sub">
-      <div class="flat-card feature-card sub-card">
-        <div class="subtitle-lines" aria-hidden="true">
-          <div class="subtitle-line wide"></div>
-          <div class="subtitle-line short"></div>
-        </div>
-        <div>
-          <p class="card-title">Subtitles</p>
-          <p class="card-caption">SSA/ASS &middot; SRT &middot; PGS</p>
-        </div>
+    <article class="offline">
+      <h3>Offline downloads</h3>
+      <p>Take an episode or a whole season.</p>
+      <div class="art queue" aria-hidden="true">
+        {#each ['01', '02'] as episode, i}
+          <div class="episode">
+            <div class="poster"><span>{episode}</span></div>
+            <div class="info">Episode {episode}<div class="progress"></div></div>
+            <div class="status">{#if i === 0}<Check />{:else}<Download />{/if}</div>
+          </div>
+        {/each}
       </div>
-    </ScrollReveal>
+    </article>
 
-    <ScrollReveal delay={80} class="bento-cross">
-      <div class="flat-card feature-card cross-card">
-        <p class="card-title with-gap">Cross-Platform</p>
-        <div class="platform-list">
-          <div class="platform-row">
-            <div class="platform-icon-box">
-              <AppleIcon />
-            </div>
-            <span>iOS &middot; macOS &middot; tvOS</span>
-          </div>
-          <div class="platform-row">
-            <div class="platform-icon-box">
-              <GooglePlayIcon />
-            </div>
-            <span>Android</span>
-          </div>
-          <div class="platform-row">
-            <div class="platform-icon-box">
-              <WindowsIcon />
-            </div>
-            <span>Windows</span>
-          </div>
-          <div class="platform-row">
-            <div class="platform-icon-box">
-              <LinuxIcon />
-            </div>
-            <span>Linux</span>
-          </div>
-        </div>
+    <article class="together">
+      <div>
+        <h3>Watch Together</h3>
+        <p>In sync, even on different servers.</p>
       </div>
-    </ScrollReveal>
+      <div class="art party" aria-hidden="true">
+        <svg viewBox="0 0 260 130" fill="none" stroke-width="3.5" stroke-linecap="round">
+          <path d="M45 65v11q0 12 12 12h146q12 0 12-12V65M130 74v37" stroke="#ff9976" stroke-width="2"/>
+          <g stroke="#17171b">
+            <g transform="rotate(-10 45 42)">
+              <circle cx="45" cy="42" r="29" fill="#ffb97a"/>
+              <path d="M36 37v6m18-6v6m-15 7q6 7 12 0"/>
+              <path d="M13 44v-4a32 32 0 0 1 64 0v4" stroke="#ffdfc5"/>
+              <rect x="9" y="38" width="10" height="18" rx="5" fill="#ffe7cc"/><rect x="71" y="38" width="10" height="18" rx="5" fill="#ffe7cc"/>
+            </g>
+            <circle cx="130" cy="38" r="36" fill="#ff7857"/>
+            <path d="M102 32h56m-53 0a11 11 0 0 0 22 0zm28 0a11 11 0 0 0 22 0z" fill="#17171b"/>
+            <path d="M119 51q11 12 22 0"/>
+            <g transform="rotate(12 215 42)">
+              <circle cx="215" cy="42" r="29" fill="#e4c6ff"/>
+              <path d="M201 40q4-8 9 0m10 0q4-8 9 0m-23 8q9 19 18 0z" fill="#17171b"/>
+            </g>
+          </g>
+          <path d="M8 115H252" stroke="#ffffff30" stroke-width="6"/><path d="M8 115H130" stroke="#ff7652" stroke-width="6"/>
+          <circle cx="130" cy="115" r="8" fill="#fff"/>
+        </svg>
+      </div>
+    </article>
 
-    <ScrollReveal delay={150} class="bento-offline">
-      <div class="flat-card feature-card offline-card">
-        <div>
-          <p class="card-title">Offline</p>
-          <p class="card-caption">Download &amp; watch anywhere</p>
-        </div>
-        <div class="offline-ready" aria-hidden="true">
-          <span class="offline-progress"><span></span></span>
-          <div class="offline-download-icon">
-            <ArrowDownTrayIcon />
-          </div>
-        </div>
+    <article class="subtitles">
+      <h3>Subtitles</h3>
+      <p>Styled SSA/ASS, SRT and PGS.</p>
+      <div class="art sea" aria-hidden="true">
+        <svg viewBox="0 0 360 160" preserveAspectRatio="none">
+          <path fill="#433954" d="M0 65Q48 92 137 70T290 70T390 65V160H0Z"/>
+          <path fill="#2a2a3f" d="M0 74Q44 66 137 87T312 84L360 70V160H0Z"/>
+          <path fill="#fbb391" d="M153 75h55l-20 3h-21zm12 8h39l-25 3h-26zm-19 10h65l-16 3h-31z"/>
+          <path fill="#1c1d2c" d="M0 101Q80 125 172 110T360 100V160H0Z"/>
+        </svg>
+        <span>[waves crashing]</span>
       </div>
-    </ScrollReveal>
+    </article>
 
-    <ScrollReveal delay={180} class="bento-watch">
-      <div class="flat-card feature-card watch-card">
-        <div>
-          <p class="card-title">Watch Together</p>
-          <p class="card-caption">Perfectly synced playback</p>
-        </div>
-        <div class="watch-sync" aria-hidden="true">
-          <div class="sync-stage">
-            <div class="sync-avatars">
-              <span class="sync-avatar avatar-a"><UserIcon /></span>
-              <span class="sync-avatar avatar-b"><UserIcon /></span>
-              <span class="sync-avatar avatar-c"><UserIcon /></span>
-            </div>
-            <div class="sync-timelines">
-              <span class="sync-track"><span></span></span>
-              <span class="sync-track"><span></span></span>
-              <span class="sync-track"><span></span></span>
-              <span class="sync-cursor"><PlayIcon /></span>
-            </div>
-          </div>
+    <article class="playback">
+      <div>
+        <h3>Playback controls</h3>
+        <p>Skip intros, jump to chapters and seek with gestures.</p>
+      </div>
+      <div class="art timeline" aria-hidden="true">
+        <span><Skip /> Skip intro</span>
+        <div class="wave">
+          {#each wave as height}<i style:height="{height}%"></i>{/each}
         </div>
       </div>
-    </ScrollReveal>
+    </article>
 
-    <ScrollReveal delay={210} class="bento-trackers">
-      <div class="flat-card feature-card tracker-card">
-        <div class="tracker-copy">
-          <p class="card-title">Tracker Sync</p>
-          <p class="card-caption">Progress, ratings, and watch history</p>
-        </div>
-        <div class="tracker-grid" aria-label="Supported trackers">
-          <div class="tracker-pill trakt">
-            <TraktIcon />
-            <span>Trakt</span>
-          </div>
-          <div class="tracker-pill mal">
-            <MyAnimeListIcon />
-            <span>MAL</span>
-          </div>
-          <div class="tracker-pill anilist">
-            <AniListIcon />
-            <span>AniList</span>
-          </div>
-          <div class="tracker-pill simkl">
-            <SimklIcon />
-            <span>Simkl</span>
-          </div>
-        </div>
+    <article class="tracking">
+      <h3>Tracker sync</h3>
+      <div class="network" role="img" aria-label="Sync progress, ratings and watch history with Trakt, AniList, MyAnimeList and Simkl">
+        <span><Trakt /></span><span><Anilist /></span>
+        <span><MyAnimeList /></span><span><Simkl /></span>
       </div>
-    </ScrollReveal>
-
-    <ScrollReveal delay={270} class="bento-more">
-      <div class="flat-card feature-card more-card">
-        <div>
-          <p class="card-title">& much more</p>
-          <p class="more-description">
-            Skip intros, chapter support, gestures, and new features added regularly.
-          </p>
-        </div>
-        <div class="dot-row" aria-hidden="true">
-          <div class="dot strong"></div>
-          <div class="dot medium"></div>
-          <div class="dot faint"></div>
-        </div>
-      </div>
-    </ScrollReveal>
+    </article>
   </div>
 </section>
 
 <style>
-  .bento-grid {
+  #features { padding-top: clamp(2.5rem, 5vw, 4rem); }
+  .bento {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--group-gap);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-areas:
+      'codecs   codecs   hdr'
+      'offline  party    hdr'
+      'offline  tracking subtitles'
+      'playback playback subtitles';
+    grid-template-rows: minmax(15rem, auto);
+    grid-auto-rows: minmax(clamp(8.7rem, 12vw, 9.6rem), auto);
+    gap: clamp(.6rem, 1.1vw, .9rem);
   }
-
-  .bento-grid :global(.scroll-reveal) {
-    height: 100%;
-  }
-
-  .feature-card {
-    height: 100%;
-    border-radius: var(--radius-xs);
-    background: var(--color-surface);
-  }
-
-  .codec-card,
-  .hdr-card,
-  .tracker-card {
+  article {
+    --pad: clamp(1.2rem, 2vw, 1.65rem);
     position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
     overflow: hidden;
+    text-align: center;
+    padding: var(--pad);
+    border-radius: clamp(1.25rem, 2.2vw, 1.8rem);
+    background: linear-gradient(155deg, var(--color-surface-high), var(--color-surface));
+    box-shadow: inset 0 1px 1px #ffffff12, var(--shadow-card);
   }
+  h3 { font-size: clamp(1.38rem, 2vw, 1.7rem); line-height: 1.08; font-weight: 690; letter-spacing: -.05em; }
+  p { color: var(--color-text-muted); margin: .55rem 0 0; font-size: .93rem; text-wrap: balance; line-height: 1.4; }
+  .art { position: relative; display: grid; place-items: center; }
 
-  .codec-card,
-  .hdr-card,
-  .sub-card,
-  .offline-card,
-  .watch-card,
-  .tracker-card {
+  .codecs {
+    grid-area: codecs;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-evenly;
+    gap: 1rem;
+    background:
+      radial-gradient(ellipse at 75% 100%, #99443970, transparent 56%),
+      linear-gradient(120deg, #24252e, #1d1b25 60%, #302329);
+  }
+  .copy { max-width: 17rem; text-align: left; }
+  .copy h3 { font-size: clamp(2rem, 3.6vw, 3.25rem); }
+  .copy p { font-size: 1rem; line-height: 1.5; text-wrap: pretty; }
+  .files {
+    container-type: inline-size;
+    position: relative;
+    flex: none;
+    width: min(49%, 21rem);
+    aspect-ratio: 1.9;
+    color: white;
+  }
+  .file {
+    position: absolute;
+    bottom: 8%;
+    width: 34%;
+    aspect-ratio: 4 / 5;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    align-items: center;
+    justify-content: flex-end;
+    padding-bottom: 5%;
+    gap: 3cqw;
+    font-size: 5.4cqw;
+    font-weight: 720;
+    letter-spacing: -.035em;
+    border-radius: 4cqw 10cqw 4cqw 4cqw;
+    background: linear-gradient(155deg, var(--light), var(--dark));
+    box-shadow: inset 0 2px 2px #fff8, inset 0 -3px 4px #0002, 0 3cqw 6cqw #08071466;
+    text-shadow: 0 1px 3px #0003;
   }
-
-  .codec-card {
-    min-height: 20.5rem;
-    padding: clamp(1.5rem, 4vw, 1.75rem);
-    isolation: isolate;
-  }
-
-  .hdr-card,
-  .sub-card,
-  .cross-card,
-  .offline-card,
-  .watch-card,
-  .tracker-card {
-    min-height: 10rem;
-    padding: clamp(1.25rem, 3vw, 1.75rem);
-  }
-  .offline-card,
-  .watch-card {
-    padding: 1.25rem;
-  }
-
-  .hdr-card,
-  .cross-card,
-  .watch-card {
-    background: var(--color-surface-high);
-  }
-
-  .sub-card,
-  .offline-card {
-    background: var(--color-surface-highest);
-  }
-
-  .cross-card {
-    display: flex;
-    flex-direction: column;
-    min-height: 20.5rem;
-  }
-
-  .tracker-card {
-    gap: 1.5rem;
-  }
-
-  .card-content {
-    position: relative;
-    z-index: 1;
-  }
-
-  .card-title {
-    font-family: var(--font-display);
-    font-size: 1.0625rem;
-    font-weight: 700;
-    letter-spacing: -0.015em;
-    line-height: 1.35;
-  }
-
-  .card-title.large {
-    max-width: 10ch;
-    margin-bottom: 0.75rem;
-    font-size: clamp(1.75rem, 4vw, 2.75rem);
-    line-height: 1;
-  }
-
-  .card-title.with-gap {
-    margin-bottom: 1.5rem;
-  }
-
-  .card-copy {
-    color: var(--color-text-muted);
-    font-size: 0.875rem;
-    line-height: 1.65;
-  }
-
-  .codec-copy {
-    max-width: 19rem;
-  }
-
-  .card-eyebrow {
-    position: relative;
-    z-index: 1;
-    color: var(--color-text-subtle);
-    font-family: var(--font-utility);
-    font-size: 0.6875rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-  }
-
-  .card-bottom,
-  .platform-list {
-    margin-top: auto;
-  }
-
-  .hdr-orb {
+  .file::after {
+    content: '';
     position: absolute;
-    top: -2rem;
-    right: -1.5rem;
-    width: 8rem;
-    height: 8rem;
-    border-radius: 45% 55% 52% 48%;
-    background: rgb(237 237 237 / 0.08);
-    transform: rotate(20deg);
+    top: 0;
+    right: 0;
+    width: 10cqw;
+    height: 10cqw;
+    border-radius: 0 100% 0 38%;
+    background: linear-gradient(45deg, #ffffffc9, #ffffff52);
+    box-shadow: -1px 2px 4px #0002;
   }
+  .file svg { width: 41%; filter: drop-shadow(0 1px 2px #0002); }
+  .video { --light: #a7bcff; --dark: #4854ad; left: 3%; transform: rotate(-15deg); }
+  .audio { --light: #d3a8fa; --dark: #9250a5; right: 3%; transform: rotate(15deg); }
+  .play { --light: #ffba80; --dark: #ed5737; left: 33%; bottom: 16%; transform: scale(1.07); }
 
-  .hdr-title {
-    position: relative;
-    font-family: var(--font-display);
-    font-size: clamp(2rem, 5vw, 3rem);
-    font-weight: 700;
-    letter-spacing: -0.04em;
-    line-height: 1;
-  }
-
-  .hdr-subtitle {
-    position: relative;
-    margin-top: 0.375rem;
-    color: var(--color-text-muted);
-    font-size: 0.8125rem;
-  }
-
-  .subtitle-lines {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    margin-bottom: 1rem;
-  }
-
-  .subtitle-line {
-    height: 0.5rem;
-    border-radius: var(--radius-full);
-    background: rgb(237 237 237 / 0.16);
-  }
-
-  .subtitle-line.wide {
-    width: 78%;
-  }
-
-  .subtitle-line.short {
-    width: 52%;
-    opacity: 0.65;
-  }
-
-  .card-caption {
-    margin-top: 0.375rem;
-    color: var(--color-text-muted);
-    font-size: 0.75rem;
-    line-height: 1.35;
-  }
-
-  .platform-list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--group-gap);
-  }
-
-  .platform-row {
-    display: flex;
-    min-height: 3.25rem;
-    align-items: center;
-    gap: 0.75rem;
-    border-radius: var(--radius-xs);
-    padding: 0.5rem 0.75rem;
-    color: var(--color-text-muted);
-    background: rgb(237 237 237 / 0.07);
-    font-size: 0.8125rem;
-    font-weight: 600;
-  }
-
-  .platform-row:first-child {
-    border-radius: var(--radius-md) var(--radius-md) var(--radius-xs) var(--radius-xs);
-  }
-
-  .platform-row:last-child {
-    border-radius: var(--radius-xs) var(--radius-xs) var(--radius-md) var(--radius-md);
-  }
-
-  .platform-icon-box {
-    display: flex;
-    width: 2rem;
-    height: 2rem;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-full);
-    color: var(--color-text);
-    background: rgb(237 237 237 / 0.1);
-  }
-
-  .platform-icon-box :global(svg) {
-    width: 0.9375rem;
-    height: 0.9375rem;
-  }
-
-  .offline-ready {
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    gap: 0.75rem;
-    margin-top: 0.75rem;
-  }
-
-  .offline-progress {
-    height: 0.625rem;
-    flex: 1 1 auto;
-    overflow: hidden;
-    border-radius: var(--radius-full);
-    background: rgb(237 237 237 / 0.12);
-  }
-
-  .offline-progress > span {
-    display: block;
-    width: 76%;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--color-brand);
-  }
-
-  .offline-download-icon {
-    display: flex;
-    width: 2.75rem;
-    height: 2.75rem;
-    flex: 0 0 auto;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-full);
-    color: var(--color-bg);
-    background: var(--color-text);
-  }
-
-  .offline-download-icon :global(svg) {
-    width: 1.1rem;
-    height: 1.1rem;
-  }
-
-  .watch-card .card-caption {
-    white-space: nowrap;
-  }
-
-  .watch-sync {
-    margin-top: 0.75rem;
-  }
-
-  .sync-stage {
-    display: grid;
-    grid-template-columns: 1.1rem minmax(0, 1fr);
-    gap: 0.45rem;
-  }
-
-  .sync-avatars,
-  .sync-timelines {
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-  }
-
-  .sync-timelines {
-    position: relative;
-  }
-
-  .sync-avatar {
-    display: flex;
-    width: 1.1rem;
-    height: 1.1rem;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-full);
-    font-size: 0.5rem;
-    font-weight: 800;
-  }
-  .sync-avatar :global(svg) {
-    width: 0.6rem;
-    height: 0.6rem;
-  }
-
-  .avatar-a {
-    color: #ffb39d;
-    background: #633326;
-  }
-
-  .avatar-b {
-    color: #b9d8ff;
-    background: #293d59;
-  }
-
-  .avatar-c {
-    color: #b5e6c8;
-    background: #294638;
-  }
-
-  .sync-track {
-    position: relative;
-    height: 1.1rem;
-  }
-
-  .sync-track::before,
-  .sync-track > span {
+  .display { grid-area: hdr; isolation: isolate; min-height: 16rem; }
+  .optics {
     position: absolute;
-    top: 50%;
-    left: 0;
-    height: 0.25rem;
-    border-radius: var(--radius-full);
-    content: "";
-    transform: translateY(-50%);
-  }
-
-  .sync-track::before {
-    width: 100%;
-    background: rgb(237 237 237 / 0.12);
-  }
-
-  .sync-track > span {
-    width: 63%;
-    background: color-mix(in srgb, var(--color-brand) 62%, var(--color-text-muted));
-  }
-
-  .sync-cursor {
-    position: absolute;
-    top: -0.15rem;
-    bottom: -0.15rem;
-    left: 63%;
-    width: 1px;
-    background: var(--color-brand);
-  }
-
-  .sync-cursor :global(svg) {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    box-sizing: border-box;
-    width: 1.1rem;
-    height: 1.1rem;
-    border-radius: var(--radius-full);
-    padding: 0.3rem;
-    color: var(--color-bg);
-    background: var(--color-brand);
-    transform: translate(-50%, -50%);
-  }
-
-
-  .tracker-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--group-gap);
-  }
-
-  .tracker-pill {
-    display: flex;
-    min-width: 0;
-    min-height: 2.75rem;
-    align-items: center;
-    gap: 0.5rem;
-    border-radius: var(--radius-xs);
-    padding: 0.625rem 0.75rem;
-    background: rgb(237 237 237 / 0.07);
-    font-size: 0.75rem;
-    font-weight: 700;
-  }
-
-  .tracker-pill:nth-child(1) {
-    border-radius: var(--radius-md) var(--radius-xs) var(--radius-xs) var(--radius-xs);
-  }
-
-  .tracker-pill:nth-child(2) {
-    border-radius: var(--radius-xs) var(--radius-md) var(--radius-xs) var(--radius-xs);
-  }
-
-  .tracker-pill:nth-child(3) {
-    border-radius: var(--radius-xs) var(--radius-xs) var(--radius-xs) var(--radius-md);
-  }
-
-  .tracker-pill:nth-child(4) {
-    border-radius: var(--radius-xs) var(--radius-xs) var(--radius-md) var(--radius-xs);
-  }
-
-  .tracker-pill :global(svg) {
-    width: 1rem;
-    height: 1rem;
-    flex-shrink: 0;
-  }
-
-  .tracker-pill.trakt {
-    color: #ff6b70;
-  }
-
-  .tracker-pill.mal {
-    color: #8caeff;
-  }
-
-  .tracker-pill.anilist {
-    color: #6bcbff;
-  }
-
-  .tracker-pill.simkl {
-    color: var(--color-text);
-  }
-
-  .more-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1.5rem;
-    min-height: 7rem;
-    padding: 1.5rem clamp(1.5rem, 4vw, 2.5rem);
-  }
-
-  .more-description {
-    max-width: 34rem;
-    margin-top: 0.375rem;
-    color: var(--color-text-muted);
-    font-size: 0.75rem;
-    line-height: 1.45;
-  }
-
-  .dot-row {
-    display: flex;
-    gap: 0.375rem;
-  }
-
-  .dot {
-    width: 0.5rem;
-    height: 0.5rem;
-    border-radius: var(--radius-full);
-    background: var(--color-text);
-  }
-
-  .dot.medium {
-    opacity: 0.55;
-  }
-
-  .dot.faint {
-    opacity: 0.25;
-  }
-
-  .codec-card::after {
-    position: absolute;
-    right: -5rem;
-    bottom: -7rem;
+    inset: 0;
+    container-type: size;
     z-index: -1;
-    width: 16rem;
-    height: 16rem;
-    border-radius: var(--radius-full);
-    background: var(--color-surface-high);
-    content: "";
+    display: grid;
+    place-items: center;
+    grid-template: 100% / 100%;
   }
-
-  .codec-scatter {
+  .lens, .lens::before, .lens::after {
     position: relative;
-    z-index: 1;
-    height: 7rem;
-    margin-top: 0.75rem;
+    border-radius: 50%;
+    box-shadow: inset 2px 3px 9px #fff9, inset -12px -15px 32px #ffae7966, 0 4px 44px #38102999;
   }
+  .lens {
+    /* Cover the full tile diagonal at any aspect ratio. */
+    width: 145cqmax;
+    width: calc(hypot(100cqw, 100cqh) + 2px);
+    aspect-ratio: 1;
+    background: conic-gradient(from 25deg, #ff876c, #ffe9a3, #fc5b33, #c44a84, #ffddff, #f5693c, #612d63, #ffb785, #ff876c);
+  }
+  .lens::before, .lens::after { content: ''; position: absolute; }
+  .lens::before { inset: 8%; background: linear-gradient(40deg, #ff9a5c, #9f2944 54%, #fdbcff); }
+  .lens::after { inset: 19%; background: linear-gradient(45deg, #dc5089, #642134 50%, #fc6745); }
+  .display h3 { color: white; font-size: clamp(2.8rem, 5vw, 4.1rem); letter-spacing: -.07em; line-height: 1; text-shadow: 0 0 1.2rem #ff735f70; }
+  .display h3 span { display: block; margin-top: .5rem; font-size: .5em; letter-spacing: -.05em; }
 
-  .codec-scatter > span {
-    position: absolute;
-    top: var(--y);
-    left: var(--x);
+  .offline { grid-area: offline; background: radial-gradient(ellipse at bottom, #304054, transparent 78%), #191c24; }
+  .queue { gap: .6rem; margin-top: 1.55rem; }
+  .episode {
     display: flex;
-    min-height: 1.5rem;
     align-items: center;
-    justify-content: center;
-    border-radius: var(--radius-full);
-    padding: 0.25rem 0.65rem;
-    color: var(--color-text-muted);
-    background: var(--color-surface-high);
-    font-family: var(--font-utility);
-    font-size: clamp(0.5625rem, 1.5vw, 0.6875rem);
-    font-weight: 750;
-    letter-spacing: 0.015em;
-    transform: rotate(var(--r));
+    gap: .8rem;
+    width: min(100%, 18rem);
+    padding: .6rem .9rem .6rem .6rem;
+    background: var(--color-surface-hover);
+    border-radius: 1rem;
+    box-shadow: var(--shadow-card);
   }
-
-  .codec-scatter > .featured {
-    color: var(--color-brand);
-    background: color-mix(in srgb, var(--color-brand) 11%, var(--color-surface-highest));
+  .poster {
+    display: grid;
+    place-items: center;
+    width: 3.65rem;
+    height: 2.65rem;
+    border-radius: .65rem;
+    background: linear-gradient(140deg, #ffbf78, #db5e44 58%, #642238);
     font-weight: 800;
+    font-size: 1.55rem;
+    letter-spacing: -.07em;
+    color: white;
+  }
+  .episode + .episode .poster { background: linear-gradient(135deg, #8ca9e9, #735992 58%, #482b48); }
+  .info { flex: 1; font-weight: 600; font-size: .8rem; text-align: left; }
+  .progress { height: 4px; background: var(--color-brand); border-radius: 4px; margin-top: .45rem; }
+  .episode + .episode .progress { background: linear-gradient(to right, var(--color-brand) 56%, #fff2 56%); }
+  .status { display: grid; place-items: center; border-radius: 50%; width: 1.55rem; height: 1.55rem; background: var(--color-brand); color: var(--color-bg); }
+  .episode + .episode .status { background: #ffffff10; color: var(--color-text); }
+  .status :global(svg) { width: 1rem; height: 1rem; stroke-width: 3; }
+  .together, .playback {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    text-align: left;
+  }
+  .together { grid-area: party; background: linear-gradient(135deg, #241f2b, #39252a); }
+  .together h3 { font-size: clamp(1.2rem, 1.8vw, 1.5rem); }
+  .together p, .playback p { text-wrap: pretty; }
+  .party { flex: 0 0 44%; }
+  .party svg { width: 100%; }
+  .subtitles {
+    grid-area: subtitles;
+    justify-content: flex-start;
+    padding-top: 2rem;
+    background: radial-gradient(ellipse at 50% 80%, #fa8356 6%, #ac5460 36%, transparent 76%), #262036;
+  }
+  .subtitles p { color: #ffe4df; }
+  .sea {
+    position: absolute;
+    inset: 40% 0 0;
+    background: radial-gradient(circle at 50% 46%, #ffebbf 0 2.6rem, transparent 2.65rem);
+  }
+  .sea svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .sea span { position: relative; top: 24%; background: #090a0dce; border-radius: .3rem; padding: .16rem .6rem; font-size: 1.05rem; font-weight: 620; }
+
+  .playback { grid-area: playback; background: radial-gradient(ellipse at 68% 120%, #733b2c88, transparent 76%), var(--color-surface-high); }
+  .playback p { max-width: 16rem; }
+  .timeline { flex: 0 0 54%; }
+  .timeline span { display: flex; align-items: center; gap: .4rem; font-size: .8rem; font-weight: 630; background: var(--color-text); color: var(--color-bg); padding: .4rem .8rem; border-radius: 2rem; }
+  .wave { width: 100%; height: 4.3rem; display: flex; align-items: center; justify-content: space-between; }
+  .wave i { width: 1.15%; background: var(--color-brand); border-radius: 1rem; }
+  .wave i:nth-child(n+22) { background: #ffffff38; }
+  .wave::before { content: ''; position: absolute; left: 50%; height: 3.5rem; width: 2px; background: var(--color-text); }
+  .tracking { grid-area: tracking; }
+  .network { display: flex; align-items: center; justify-content: center; gap: .7rem; margin-top: 1rem; }
+  .network span {
+    display: grid;
+    place-items: center;
+    width: 2.8rem;
+    height: 2.8rem;
+    font-size: 1.5rem;
+    border-radius: 28%;
+    background: linear-gradient(170deg, #393b43, #24262d);
+    box-shadow: inset 0 1px 1px #ffffff26, inset 0 -3px 4px #0001, 0 5px 13px #0004;
   }
 
-  .codec-scatter > .bright {
-    color: var(--color-text);
-    background: var(--color-surface-highest);
-    font-weight: 800;
+  @media (max-width: 960px) {
+    .bento {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-areas:
+        'codecs codecs'
+        'hdr party'
+        'hdr tracking'
+        'offline subtitles'
+        'playback playback';
+      grid-template-rows: auto;
+      grid-auto-rows: auto;
+    }
+    .subtitles { min-height: 17rem; }
+    .display h3 { font-size: 6.8vw; }
   }
-
-  .bento-grid :global(.bento-codec),
-  .bento-grid :global(.bento-cross),
-  .bento-grid :global(.bento-offline),
-  .bento-grid :global(.bento-watch),
-  .bento-grid :global(.bento-trackers),
-  .bento-grid :global(.bento-more) {
-    grid-column: 1 / -1;
-  }
-
-  .bento-grid :global(.bento-hdr) {
-    grid-column: 1;
-  }
-
-  .bento-grid :global(.bento-sub) {
-    grid-column: 2;
-  }
-
-  :global(.bento-codec) .feature-card {
-    border-radius: var(--radius-xl) var(--radius-xl) var(--radius-xs) var(--radius-xs);
-  }
-
-  :global(.bento-more) .feature-card {
-    border-radius: var(--radius-xs) var(--radius-xs) var(--radius-xl) var(--radius-xl);
-  }
-
-  @media (max-width: 719px) {
-    .offline-card,
-    .watch-card {
-      height: 10rem;
-      min-height: 10rem;
+  @media (max-width: 680px) {
+    .bento {
+      grid-template-areas:
+        'codecs codecs'
+        'hdr subtitles'
+        'party party'
+        'offline offline'
+        'tracking playback';
     }
-  }
-
-  @media (min-width: 720px) {
-    .bento-grid {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+    .codecs {
+      flex-direction: column;
+      gap: 1.5rem;
+      padding-block: 1.75rem;
+      background: radial-gradient(ellipse at bottom, #99443970, transparent 68%), #212029;
     }
-
-    .bento-grid :global(.bento-codec) {
-      grid-column: 1 / 3;
-      grid-row: 1 / 3;
+    .copy { text-align: center; max-width: 21rem; }
+    .copy p { font-size: .93rem; text-wrap: balance; }
+    .files { width: min(96%, 18rem); }
+    .party { max-width: 12rem; }
+    .display, .subtitles, .tracking, .playback {
+      padding: 1.15rem .6rem;
+      min-height: clamp(11.5rem, 49vw, 14rem);
     }
-
-    .bento-grid :global(.bento-hdr) {
-      grid-column: 3;
-      grid-row: 1;
-    }
-
-    .bento-grid :global(.bento-sub) {
-      grid-column: 3;
-      grid-row: 2;
-    }
-
-    .bento-grid :global(.bento-cross) {
-      grid-column: 4;
-      grid-row: 1 / 3;
-    }
-
-    .bento-grid :global(.bento-offline) {
-      grid-column: 1;
-      grid-row: 3;
-    }
-
-    .bento-grid :global(.bento-watch) {
-      grid-column: 2;
-      grid-row: 3;
-    }
-
-    .bento-grid :global(.bento-trackers) {
-      grid-column: 3 / 5;
-      grid-row: 3;
-    }
-
-    .bento-grid :global(.bento-more) {
-      grid-column: 1 / 5;
-      grid-row: 4;
-    }
-
-    :global(.bento-codec) .feature-card {
-      border-radius: var(--radius-xl) var(--radius-xs) var(--radius-xs) var(--radius-xs);
-    }
-
-    :global(.bento-hdr) .feature-card,
-    :global(.bento-sub) .feature-card {
-      border-radius: var(--radius-xs);
-    }
-
-    :global(.bento-cross) .feature-card {
-      border-radius: var(--radius-xs) var(--radius-xl) var(--radius-xs) var(--radius-xs);
-    }
-
-    :global(.bento-offline) .feature-card {
-      border-radius: var(--radius-xs);
-    }
-
-    :global(.bento-watch) .feature-card {
-      border-radius: var(--radius-xs);
-    }
-
-    :global(.bento-trackers) .feature-card {
-      border-radius: var(--radius-xs);
-    }
-
-    .tracker-card {
-      flex-direction: row;
-      align-items: center;
-    }
-
-    .tracker-copy {
-      flex: 1 1 40%;
-    }
-
-    .tracker-grid {
-      flex: 1 1 60%;
-    }
+    .display h3 { font-size: 8.3vw; }
+    .subtitles h3, .tracking h3, .playback h3 { font-size: clamp(1.05rem, 4.6vw, 1.4rem); }
+    .subtitles p, .playback p { font-size: .8rem; line-height: 1.25; }
+    .sea { top: 45%; background-image: radial-gradient(circle at 50% 46%, #ffebbf 0 1.5rem, transparent 1.55rem); }
+    .sea span { font-size: .78rem; padding-inline: .35rem; }
+    .network { display: grid; grid-template-columns: auto auto; }
+    .playback { flex-direction: column; gap: .75rem; justify-content: center; text-align: center; }
+    .timeline { flex-basis: auto; width: 100%; }
+    .timeline span { font-size: .7rem; }
+    .wave { height: 2.4rem; }
+    .wave::before { height: 2rem; }
   }
 </style>

@@ -114,13 +114,6 @@ final class LanguageSwitchTests: PlezyUITestCase {
         #endif
     }
 
-    private func press(_ element: XCUIElement) {
-        #if os(macOS)
-        element.click()
-        #else
-        element.tap()
-        #endif
-    }
     #endif
 
     /// English picked on a British device keeps the British formats: an episode's air date reads 2 Feb 2026, not

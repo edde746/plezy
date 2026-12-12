@@ -81,7 +81,6 @@ struct LiveTvScreenView: View {
 
     @Environment(\.formFactor) private var formFactor
     @Environment(\.screenSides) private var sides
-    @Environment(\.dimens) private var dimens
     @FocusState private var field: LiveTvField?
     /// Bumped to put focus on the guide's first channel.
     @State private var guideEntry = 0

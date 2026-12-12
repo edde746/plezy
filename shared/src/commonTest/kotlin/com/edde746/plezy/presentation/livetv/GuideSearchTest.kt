@@ -62,7 +62,7 @@ class GuideSearchTest {
             listOf(client),
         )
         val tabs = FakeTabs(backgroundScope)
-        val store = LiveTvStore(servers, tabs.guide, tabs.whatsOn, tabs.recordings, false, backgroundScope, use24HourClock = true, now = { now })
+        val store = LiveTvStore(servers, tabs.guide, tabs.whatsOn, tabs.recordings, false, { emptyList() }, {}, backgroundScope, use24HourClock = true, now = { now })
         runCurrent()
         store.perform(LiveTvAction.SEARCH)
         runCurrent()

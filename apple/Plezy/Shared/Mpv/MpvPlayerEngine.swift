@@ -976,7 +976,10 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         case .fileLoaded:
             _ = lifecycle.fileLoadedOf(load: startedLoad)
         case .playbackRestart:
-            if lifecycle.playbackRestartOf(load: startedLoad) { seekTarget = nil }
+            // A frame after the load's first or after a seek: the true answer is the first alone, the count each.
+            let restarts = lifecycle.state.playbackRestarts
+            _ = lifecycle.playbackRestartOf(load: startedLoad)
+            if lifecycle.state.playbackRestarts != restarts { seekTarget = nil }
         case let .endFile(end):
             endFile(end)
         case let .logMessage(message):

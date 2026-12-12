@@ -14,11 +14,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import com.edde746.plezy.ui.components.ButtonStyle
 import com.edde746.plezy.ui.components.IconButtonStyle
 import com.edde746.plezy.ui.components.PlezyButton
@@ -87,6 +82,7 @@ import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.playlists.EditHandles
 import com.edde746.plezy.ui.playlists.EditRowGap
+import com.edde746.plezy.ui.playlists.ReorderHandleButton
 import com.edde746.plezy.ui.playlists.editRowFrame
 import com.edde746.plezy.ui.playlists.FollowMovingRow
 
@@ -376,37 +372,14 @@ private fun MusicEditRow(
     handle: Modifier,
     row: @Composable RowScope.() -> Unit,
 ) {
-    val handleFocus = remember { FocusRequester() }
-    handles.Register(index, handleFocus)
     Row(
         modifier.fillMaxWidth().editRowFrame(editing = true, moving),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(EditRowGap),
     ) {
-        PlezyIconButton(
-            if (moving) PlezyIcons.SwapVert else PlezyIcons.DragIndicator,
-            T.libraries.dragToReorderNamed(label),
-            {
-                if (moving) {
-                    store.confirmMove()
-                } else {
-                    store.startMove(index)
-                    handleFocus.requestFocus()
-                }
-            },
-            handle
-                .focusRequester(handleFocus)
-                .onPreviewKeyEvent { event ->
-                    if (!moving || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (event.key) {
-                        Key.DirectionUp -> store.step(-1).let { true }
-                        Key.DirectionDown -> store.step(1).let { true }
-                        else -> false
-                    }
-                }
-                .layoutProbe("music.track.$index.handle"),
-            style = IconButtonStyle.PLAIN,
-            enabled = editable || moving,
+        ReorderHandleButton(
+            index, label, moving, editable || moving, handles, "music.track.$index.handle", handle,
+            { store.startMove(index) }, store::confirmMove, store::step,
         )
         row()
         // Beside the row rather than inside it, so Right from the row reaches it.

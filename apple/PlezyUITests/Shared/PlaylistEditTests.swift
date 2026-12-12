@@ -401,74 +401,33 @@ final class PlaylistEditTests: PlezyUITestCase {
 /// A new account on a Jellyfin test server, added by the spec's administrator, with playlists of its own made through
 /// the server's API. `remove()` deletes those playlists still in the account's own listing, by Id, then the account.
 final class PlaylistTestAccount {
-    struct Failure: LocalizedError, CustomStringConvertible {
-        let description: String
-        var errorDescription: String? { description }
-    }
+    typealias Failure = MediaBrowserTestAccount.Failure
 
-    /// The account's `--dev-server` spec.
-    let spec: String
-    private let base: String
-    private let adminToken: String
-    private let token: String
-    private let user: String
+    var spec: String { account.spec }
+    private let account: MediaBrowserTestAccount
     /// The Ids of the playlists `makePlaylist` made.
     private var made: [String] = []
 
-    private init(spec: String, base: String, adminToken: String, token: String, user: String) {
-        self.spec = spec
-        self.base = base
-        self.adminToken = adminToken
-        self.token = token
-        self.user = user
-    }
-    private static let client = "MediaBrowser Client=\"Plezy UI tests\", Device=\"ui-tests\", DeviceId=\"plezy-ui-tests-\(UUID().uuidString)\", Version=\"1\""
+    private init(_ account: MediaBrowserTestAccount) { self.account = account }
 
     static func create(on server: String) throws -> PlaylistTestAccount {
-        guard let equals = server.firstIndex(of: "="), let at = server.lastIndex(of: "@") else {
-            throw Failure(description: "no <kind>=<user>:<password>@<url> in \(server)")
-        }
-        let kind = String(server[..<equals])
-        guard kind == "jellyfin" else { throw XCTSkip("\(kind): the playlists are made through Jellyfin's API") }
-        let credentials = server[server.index(after: equals)..<at].split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
-        let base = String(server[server.index(after: at)...])
-        let admin = try call("POST", "\(base)/Users/AuthenticateByName", token: nil, body: ["Username": credentials[0], "Pw": credentials.count > 1 ? credentials[1] : ""])
-        guard let adminToken = admin["AccessToken"] as? String else { throw Failure(description: "the administrator's sign-in answered no token") }
-        let name = "ui-tests-\(UUID().uuidString.prefix(8).lowercased())"
-        let made = try call("POST", "\(base)/Users/New", token: adminToken, body: ["Name": name])
-        guard let user = made["Id"] as? String else { throw Failure(description: "the new account came without an Id") }
-        let auth: [String: Any]
-        do {
-            auth = try call("POST", "\(base)/Users/AuthenticateByName", token: nil, body: ["Username": name, "Pw": ""])
-        } catch {
-            _ = try? call("DELETE", "\(base)/Users/\(user)", token: adminToken, body: nil)
-            throw error
-        }
-        guard let token = auth["AccessToken"] as? String else {
-            _ = try? call("DELETE", "\(base)/Users/\(user)", token: adminToken, body: nil)
-            throw Failure(description: "the new account's sign-in answered no token")
-        }
-        do {
-            try FreshAccountWatchState.blank(kind: kind, base: base, user: user) { try call($0, $1, token: token, body: $2) }
-        } catch {
-            _ = try? call("DELETE", "\(base)/Users/\(user)", token: adminToken, body: nil)
-            throw error
-        }
-        return PlaylistTestAccount(spec: "\(kind)=\(name):@\(base)", base: base, adminToken: adminToken, token: token, user: user)
+        try PlaylistTestAccount(MediaBrowserTestAccount.create(on: server, allowedKinds: ["jellyfin"]) {
+            "\($0): the playlists are made through Jellyfin's API"
+        })
     }
 
     /// The playlists it made that its listing still has, then the account, by Id.
     func remove() throws {
         for playlist in try playlists() where made.contains(playlist) {
-            _ = try Self.call("DELETE", "\(base)/Items/\(playlist)", token: token, body: nil)
+            _ = try account.call("DELETE", "/Items/\(playlist)")
         }
-        _ = try Self.call("DELETE", "\(base)/Users/\(user)", token: adminToken, body: nil)
+        try account.remove()
     }
 
     /// A playlist of the account's own, of the first four tracks (`audio`) or movies and episodes of the server; its Id.
     func makePlaylist(audio: Bool) throws -> String {
         let types = audio ? "Audio" : "Movie,Episode"
-        let found = try Self.call("GET", "\(base)/Users/\(user)/Items?Recursive=true&IncludeItemTypes=\(types)&SortBy=SortName&Limit=4", token: token, body: nil)
+        let found = try account.call("GET", "/Users/\(account.user)/Items?Recursive=true&IncludeItemTypes=\(types)&SortBy=SortName&Limit=4")
         let ids = ((found["Items"] as? [[String: Any]]) ?? []).compactMap { $0["Id"] as? String }
         guard ids.count == 4 else { throw Failure(description: "the test server has \(ids.count) \(types) items, not 4") }
         return try makePlaylist(audio ? "Edit Test Tracks" : "Edit Test Videos", ids: ids, mediaType: audio ? "Audio" : "Video")
@@ -479,7 +438,7 @@ final class PlaylistTestAccount {
     func makeVideoPlaylist(_ name: String, of titles: [String], type: String = "Movie") throws -> String {
         let ids = try titles.map { title in
             let term = title.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? title
-            let found = try Self.call("GET", "\(base)/Users/\(user)/Items?Recursive=true&IncludeItemTypes=\(type)&SearchTerm=\(term)", token: token, body: nil)
+            let found = try account.call("GET", "/Users/\(account.user)/Items?Recursive=true&IncludeItemTypes=\(type)&SearchTerm=\(term)")
             let match = ((found["Items"] as? [[String: Any]]) ?? []).first { $0["Name"] as? String == title }
             guard let id = match?["Id"] as? String else { throw Failure(description: "the test server has no \(type.lowercased()) \(title)") }
             return id
@@ -488,7 +447,7 @@ final class PlaylistTestAccount {
     }
 
     private func makePlaylist(_ name: String, ids: [String], mediaType: String) throws -> String {
-        let answer = try Self.call("POST", "\(base)/Playlists", token: token, body: ["Name": name, "Ids": ids, "UserId": user, "MediaType": mediaType])
+        let answer = try account.call("POST", "/Playlists", body: ["Name": name, "Ids": ids, "UserId": account.user, "MediaType": mediaType])
         guard let id = answer["Id"] as? String else { throw Failure(description: "the new playlist came without an Id") }
         made.append(id)
         return id
@@ -496,35 +455,13 @@ final class PlaylistTestAccount {
 
     /// The Ids of the playlist's items, in its order.
     func items(of playlist: String) throws -> [String] {
-        let found = try Self.call("GET", "\(base)/Playlists/\(playlist)/Items?userId=\(user)", token: token, body: nil)
+        let found = try account.call("GET", "/Playlists/\(playlist)/Items?userId=\(account.user)")
         return ((found["Items"] as? [[String: Any]]) ?? []).compactMap { $0["Id"] as? String }
     }
 
     /// The Ids of the playlists in the account's own listing.
     func playlists() throws -> [String] {
-        let found = try Self.call("GET", "\(base)/Users/\(user)/Items?Recursive=true&IncludeItemTypes=Playlist", token: token, body: nil)
+        let found = try account.call("GET", "/Users/\(account.user)/Items?Recursive=true&IncludeItemTypes=Playlist")
         return ((found["Items"] as? [[String: Any]]) ?? []).compactMap { $0["Id"] as? String }
-    }
-
-    private static func call(_ method: String, _ url: String, token: String?, body: [String: Any]?) throws -> [String: Any] {
-        var request = URLRequest(url: URL(string: url)!, timeoutInterval: 15)
-        request.httpMethod = method
-        request.setValue(client, forHTTPHeaderField: "X-Emby-Authorization")
-        if let token { request.setValue(token, forHTTPHeaderField: "X-Emby-Token") }
-        if let body {
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        }
-        let done = DispatchSemaphore(value: 0)
-        nonisolated(unsafe) var answer: Result<[String: Any], any Error> = .failure(Failure(description: "\(method) \(url) never answered"))
-        URLSession.shared.dataTask(with: request) { data, response, error in
-            defer { done.signal() }
-            if let error { answer = .failure(error); return }
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            guard (200..<300).contains(status) else { answer = .failure(Failure(description: "\(method) \(url) answered \(status)")); return }
-            answer = .success(data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:])
-        }.resume()
-        done.wait()
-        return try answer.get()
     }
 }

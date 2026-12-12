@@ -142,17 +142,6 @@ internal class SafGrantLedger(
         }
     }
 
-    suspend fun claimDownloadSafRoot(globalKey: String, uri: String) {
-        serialize {
-            val root = safStorage.resolvePersistedPermissionUri(uri) ?: throw IllegalStateException("SAF root claim could not be canonicalized")
-            replaceDownloadSafRootClaim(globalKey, root)
-        }
-    }
-
-    suspend fun clearDownloadSafRoot(globalKey: String) {
-        serialize { replaceDownloadSafRootClaim(globalKey, null) }
-    }
-
     /**
      * Records on each row the canonical root it is stored under (the live document task's directory, the row's root, or
      * its first document's), then releases the persisted grants nothing holds. Any root that can't be resolved defers
@@ -196,8 +185,6 @@ internal class SafGrantLedger(
             }
         }
     }
-
-    suspend fun readLocation(): DownloadLocationSnapshot = location.read()
 
     companion object {
         const val FILE = DownloadStorageService.PATH_TYPE_FILE

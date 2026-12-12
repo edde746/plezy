@@ -149,37 +149,4 @@ class PlaybackSessionBackgroundTest {
             assertEquals(T.messages.playbackFailed, failure.message)
         }
     }
-
-    @Test
-    fun `a stop from outside leaves the player and waits for the last reports`() = runTest {
-        with(rig()) {
-            // Leaving pops the player's route, which closes the session.
-            onLeave = { session.close() }
-            play(movie())
-            open(600.0)
-            at(120.0)
-            idle()
-            val exit = backgroundScope.async { videoSessions.stopVideoAndExit() }
-            runCurrent()
-            idle()
-            assertEquals(1, left)
-            assertTrue(exit.await())
-            assertEquals("stopped", backend.states.last())
-            assertEquals(120_000, backend.reports.last().positionMs)
-            assertTrue(engine.released)
-        }
-    }
-
-    @Test
-    fun `a stop from outside that couldnt leave the player says so`() = runTest {
-        with(rig()) {
-            play(movie())
-            open(600.0)
-            idle()
-            val exit = backgroundScope.async { videoSessions.stopVideoAndExit() }
-            runCurrent()
-            assertEquals(1, left)
-            assertFalse(exit.await())
-        }
-    }
 }

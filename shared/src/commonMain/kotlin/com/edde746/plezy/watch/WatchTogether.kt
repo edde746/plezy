@@ -498,7 +498,10 @@ internal class WatchTogether(
         return released
     }
 
-    /** The user is [away] for [reason] (or back): the room stops waiting for them meanwhile, and catches up on return. */
+    /**
+     * The user is [away] for [reason] (or back): the room stops waiting for them meanwhile, and catches up on return,
+     * opening its file when it changed meanwhile.
+     */
     fun setAway(reason: WatchAway, away: Boolean) {
         val wasAway = isAway
         if (away) this.away += reason else this.away -= reason
@@ -510,7 +513,10 @@ internal class WatchTogether(
                 if (open != null) party.detachPlayer(open.adapter)
                 attached = false
             }
-            open != null -> playerOpened(open.adapter, open.shareable, roomLaunch = false)
+            open != null -> {
+                playerOpened(open.adapter, open.shareable, roomLaunch = false)
+                openChoice()
+            }
         }
         publish()
     }
@@ -571,15 +577,16 @@ internal class WatchTogether(
 
     private fun onState(next: PartyState<WatchCopy>) {
         val previous = partyState
-        val wasFollowing = isFollowing
+        val roomFile = previous.choice?.ref
+        val hadRoomFile = roomFile != null && player?.adapter?.copy == roomFile
         partyState = next
         if (next.connection != previous.connection) {
             val reason = if (next.connection == Connection.ENDED) " (${next.endReason})" else ""
             Log.i(TAG) { "connection ${next.connection}$reason" }
         }
         if (next.connection == Connection.ENDED || next.room?.phase != Phase.PLAYING) playBlocked = false
-        // The room stopped the media this guest was watching with it.
-        if (wasFollowing && previous.media != null && next.media == null && next.connection == Connection.CONNECTED && !next.isHost) {
+        // The room stopped the media this guest has open, followed or away from it.
+        if (hadRoomFile && previous.media != null && next.media == null && next.connection == Connection.CONNECTED && !next.isHost) {
             playerHooks?.exitPlayer?.invoke()
         }
         openChoice()

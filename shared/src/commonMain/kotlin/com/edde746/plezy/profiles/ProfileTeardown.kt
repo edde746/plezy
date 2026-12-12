@@ -3,6 +3,7 @@ package com.edde746.plezy.profiles
 import com.edde746.plezy.data.LocalData
 import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.data.connections.StoredConnection
+import com.edde746.plezy.data.settings.DeviceSetting
 import com.edde746.plezy.jellyfin.JellyfinAuthService
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaBrowserDialect
@@ -53,12 +54,14 @@ class ProfileTeardown(
 
     /**
      * Deletes the local profile [profileId] and what it owns: its sync rules, download collections, queued watch
-     * actions, music session, bindings (and the Jellyfin/Emby connections only it used), recency and settings.
+     * actions, external player launch awaiting its result, music session, bindings (and the Jellyfin/Emby connections
+     * only it used), recency and settings.
      */
     suspend fun deleteLocalProfile(profileId: String) {
         localData.syncRules.deleteForProfile(profileId)
         localData.downloadCollections.deleteForProfile(profileId)
         localData.offlineWatch.deleteForProfile(profileId)
+        forgetExternalLaunch(profileId)
         localData.musicSessions.deleteForProfile(profileId)
         removeAllProfileConnections(profileId)
         localData.profiles.remove(profileId)
@@ -135,9 +138,15 @@ class ProfileTeardown(
             localData.syncRules.deleteForProfile(profileId)
             localData.downloadCollections.deleteForProfile(profileId)
             localData.offlineWatch.deleteForProfile(profileId)
+            forgetExternalLaunch(profileId)
             localData.musicSessions.deleteForProfile(profileId)
         }
         return removal
+    }
+
+    /** Drops the external player launch awaiting its result ([DeviceSetting.PendingExternalPlayerLaunch]) of [profileId]. */
+    private suspend fun forgetExternalLaunch(profileId: String) {
+        localData.deviceSettings.update(DeviceSetting.PendingExternalPlayerLaunch) { if (it?.profileId == profileId) null else it }
     }
 
     /** The bindings, connection and profile part of [signOutPlexAccount]. */
@@ -157,9 +166,9 @@ class ProfileTeardown(
     /**
      * Logs out of everything: the client identifier and library preferences, download owners (the downloads stay for
      * the next profile), every binding, profile, connection (a Jellyfin/Emby one signed out at its server), cached Home
-     * user list, the active profile, recency, every profile's settings, queued watch actions, sync rules, download
-     * collections, every server's remembered endpoint, the earlier releases' server order and the cached server answers
-     * that aren't pinned for downloads. The device's other settings stay.
+     * user list, the active profile, recency, every profile's settings, queued watch actions, the external player launch
+     * awaiting its result, sync rules, download collections, every server's remembered endpoint, the earlier releases'
+     * server order and the cached server answers that aren't pinned for downloads. The device's other settings stay.
      */
     suspend fun logOutAll() {
         val mediaBrowser = connections.list().filter { it.kind.usesMediaBrowserApi }
@@ -175,6 +184,7 @@ class ProfileTeardown(
         identity.clearAllProfileLastUsed()
         localData.profileSettings.removeAllScopes()
         localData.offlineWatch.clearAll()
+        localData.deviceSettings.set(DeviceSetting.PendingExternalPlayerLaunch, null)
         localData.syncRules.clearAll()
         localData.downloadCollections.clearAll()
         localData.apiCache.clearVolatile()

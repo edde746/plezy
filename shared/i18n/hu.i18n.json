@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Olvasd be ezt a QR-kódot a bejelentkezéshez",
     "waitingForAuth": "Várakozás a hitelesítésre...\nJelentkezz be a böngésződben.",
     "useBrowser": "Böngésző használata",
-    "or": "vagy",
     "connectToMediaBrowser": "Csatlakozás a(z) ${product} szolgáltatáshoz",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Quick Connect használata",
@@ -73,8 +72,6 @@
     "clear": "Törlés",
     "reset": "Visszaállítás",
     "later": "Később",
-    "submit": "Beküldés",
-    "confirm": "Megerősítés",
     "retry": "Újra",
     "logout": "Kijelentkezés",
     "unknown": "Ismeretlen",
@@ -87,7 +84,6 @@
     "shuffle": "Véletlenszerű lejátszás",
     "addTo": "Hozzáadás…",
     "createNew": "Új létrehozása",
-    "connect": "Csatlakozás",
     "disconnect": "Kapcsolat bontása",
     "play": "Lejátszás",
     "pause": "Szünet",
@@ -106,8 +102,6 @@
     "reconnect": "Újracsatlakozás",
     "viewAll": "Összes megtekintése",
     "loading": "Betöltés…",
-    "fullscreen": "Teljes képernyő",
-    "exitFullscreen": "Kilépés a teljes képernyőből",
     "pressBackAgainToExit": "A kilépéshez nyomd meg újra a Vissza gombot",
     "ratingSource": {
       "critic": "Kritikusok",
@@ -141,10 +135,8 @@
     }
   },
   "screens": {
-    "licenses": "Licencek",
     "switchProfile": "Profilváltás",
     "subtitleStyling": "Feliratok stílusa",
-    "mpvConfig": "mpv.conf",
     "logs": "Naplók"
   },
   "update": {
@@ -384,7 +376,6 @@
     "autoRemoveWatchedDownloadsDescription": "A letöltés a megtekintése után törlődik, lejátszás közben soha",
     "cellularDownloadBlocked": "A letöltések mobilhálózaton le vannak tiltva. Használj Wi-Fi-t, vagy módosítsd a beállítást.",
     "maxVolume": "Maximális hangerő",
-    "maxVolumeDescription": "A hangerő 100% fölé emelésének engedélyezése halk tartalmak esetén",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
     "discordRichPresenceDescription": "Mutasd meg a Discordon, mit nézel. A borítója felkerül a Plezy szerverére, és legfeljebb 3 óráig nyilvános.",
@@ -501,8 +492,7 @@
     "playerScopeOff": "Ne mentse",
     "playerScopeGlobal": "Mindenhol",
     "playerScopeLibrary": "Könyvtáronként",
-    "playerScopeTitle": "Sorozatonként vagy filmenként",
-    "cancel": "Mégse"
+    "playerScopeTitle": "Sorozatonként vagy filmenként"
   },
   "themeEditor": {
     "builtIn": "Beépített",
@@ -795,8 +785,6 @@
     "audioLabel": "Hang",
     "subtitlesLabel": "Feliratok",
     "addTime": "+${amount}${unit}",
-    "letterbox": "Fekete sávok",
-    "stretch": "Nyújtás",
     "lockRotation": "Forgatás zárolása",
     "unlockRotation": "Forgatás feloldása",
     "timerActive": "Időzítő aktív",
@@ -804,11 +792,6 @@
     "sleepTimerStopAtHeader": "Leállítás ekkor",
     "sleepTimerDurationHeader": "Időzítő",
     "playbackWillPauseAtEnd": "A lejátszás szünetel a videó végén",
-    "stillWatching": "Még nézed?",
-    "continueWatching": "Folytatás",
-    "autoPlayNext": "Következő automatikus lejátszása",
-    "playNext": "Következő lejátszása",
-    "playButton": "Lejátszás",
     "playbackPaused": "Szüneteltetve",
     "playbackResumed": "Lejátszás",
     "showPlaybackControls": "Lejátszásvezérlők megjelenítése",
@@ -845,8 +828,6 @@
     "endsAt": "Vége: ${time}",
     "pipActive": "Lejátszás kép a képben módban",
     "pipFailed": "Nem sikerült elindítani a kép a képben módot",
-    "screenshotSaved": "Képernyőkép elmentve",
-    "screenshotFailed": "Nem sikerült képernyőképet készíteni",
     "pipErrors": {
       "androidVersion": "Android 8.0 vagy újabb szükséges",
       "iosVersion": "iOS 15.0 vagy újabb szükséges",
@@ -869,7 +850,6 @@
     "subtitleDownloadedNotApplied": "Felirat letöltve, de nem sikerült kiválasztani",
     "subtitleDownloadFailed": "Nem sikerült a felirat letöltése",
     "subtitleDownloadTimedOut": "A felirat nem jelent meg időben. Lehet, hogy a letöltés nem sikerült",
-    "nextEpisode": "Következő epizód",
     "subtitleTrack": "${n}. sáv",
     "subtitleFile": "${name} felirat",
     "forcedTrack": "${label} (kényszerített)"
@@ -1285,7 +1265,6 @@
     "noCollections": "Nincsenek gyűjtemények ebben a könyvtárban",
     "noGenres": "Nincsenek műfajok ebben a könyvtárban",
     "noFoldersFound": "Nem találhatók mappák",
-    "folders": "mappák",
     "tabs": {
       "recommended": "Ajánlott",
       "browse": "Böngészés",
@@ -1628,7 +1607,6 @@
       "openOn": "Megnyitás itt: ${site}",
       "trailerUnavailable": "Ezen az eszközön nem sikerült megnyitni az előzetest",
       "linkUnavailable": "Ezen az eszközön nem sikerült megnyitni a hivatkozást",
-      "crew": "Stáb",
       "ratings": "Értékelések",
       "schedule": "Műsorrend",
       "recommendedByUsers": {
@@ -1752,7 +1730,6 @@
     "channelSwitchFailed": "Nem sikerült csatornát váltani: ${reason}"
   },
   "collections": {
-    "title": "Gyűjtemények",
     "collection": "Gyűjtemény",
     "empty": "A gyűjtemény üres",
     "deleteCollection": "Gyűjtemény törlése",
@@ -2186,7 +2163,6 @@
     "notificationPaused": "Letöltés szüneteltetve",
     "notification": {
       "channel": "Letöltések",
-      "title": "${title} letöltése",
       "progress": "${percent}%",
       "preparing": "Letöltés előkészítése…",
       "waiting": "Várakozás Wi-Fi-re",
@@ -2629,8 +2605,6 @@
     "menu": {
       "audio": "Hang",
       "subtitles": "Feliratok",
-      "subtitleDelay": "Felirat késleltetése",
-      "audioDelay": "Hang késleltetése",
       "moreSubtitles": "További feliratok",
       "reset": "Visszaállítás",
       "subtitleDelayEarlier": "Felirat késleltetése: korábban",

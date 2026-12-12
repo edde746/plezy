@@ -49,13 +49,6 @@ SELECT * FROM offline_watch_progress ORDER BY created_at, id;
 selectPendingForProfile:
 SELECT * FROM offline_watch_progress WHERE profile_id = ? ORDER BY created_at, id;
 
--- The actions tried fewer than :maxSyncAttempts times.
-countPending:
-SELECT COUNT(*) FROM offline_watch_progress WHERE sync_attempts < :maxSyncAttempts;
-
-countPendingForProfile:
-SELECT COUNT(*) FROM offline_watch_progress WHERE profile_id = :profileId AND sync_attempts < :maxSyncAttempts;
-
 -- Newest first: the latest revision, the latest row among equal revisions.
 selectForKeys:
 SELECT * FROM offline_watch_progress WHERE global_key IN ? ORDER BY updated_at DESC, id DESC;

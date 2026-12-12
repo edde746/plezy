@@ -43,19 +43,15 @@ class VideoSessionsTest {
         sessions.unregister(old, retirement)
 
         val shutdown = async { sessions.shutdownVideo() }
-        val stop = async { sessions.stopVideoAndExit() }
         runCurrent()
         assertFalse(shutdown.isCompleted)
-        assertFalse(stop.isCompleted)
         report.complete(Unit)
         runCurrent()
         assertFalse(shutdown.isCompleted)
-        assertFalse(stop.isCompleted)
 
         nativeDisposal.complete(Unit)
         shutdown.await()
-        assertTrue(stop.await())
-        assertTrue(sessions.stopVideoAndExit())
+        sessions.shutdownVideo()
     }
 
     @Test
@@ -63,29 +59,23 @@ class VideoSessionsTest {
         val retirement = CompletableDeferred<Unit>()
         val activeStopped = CompletableDeferred<Unit>()
         var activeStops = 0
-        var activeExits = 0
         sessions.register(old, {})
         sessions.unregister(old, retirement)
-        sessions.register(active, { activeStops++; activeStopped.await() }, stopAndExit = { activeExits++; false })
+        sessions.register(active, { activeStops++; activeStopped.await() })
         sessions.unregister(old, retirement)
 
         val shutdown = async { sessions.shutdownVideo() }
-        val stop = async { sessions.stopVideoAndExit() }
         activeStopped.complete(Unit)
         runCurrent()
-        assertEquals(1 to 1, activeStops to activeExits)
+        assertEquals(1, activeStops)
         assertFalse(shutdown.isCompleted)
-        assertFalse(stop.isCompleted)
 
         retirement.complete(Unit)
         shutdown.await()
-        assertFalse(stop.await())
         sessions.unregister(old)
-        assertFalse(sessions.stopVideoAndExit())
-        assertEquals(2, activeExits)
         sessions.unregister(active)
-        assertTrue(sessions.stopVideoAndExit())
-        assertEquals(2, activeExits)
+        sessions.shutdownVideo()
+        assertEquals(1, activeStops)
     }
 
     @Test
@@ -114,13 +104,10 @@ class VideoSessionsTest {
         sessions.unregister(old, retirement)
 
         val shutdown = async { runCatching { sessions.shutdownVideo() }.exceptionOrNull() }
-        val stop = async { runCatching { sessions.stopVideoAndExit() }.exceptionOrNull() }
         runCurrent()
         retirement.completeExceptionally(failure)
         assertEquals(failure.message, shutdown.await()?.message)
-        assertEquals(failure.message, stop.await()?.message)
         sessions.shutdownVideo()
-        assertTrue(sessions.stopVideoAndExit())
     }
 
     @Test
@@ -129,7 +116,7 @@ class VideoSessionsTest {
         sessions.register(old, {})
         sessions.unregister(old, retirement)
         retirement.completeExceptionally(IllegalStateException("retirement failed after the player left"))
-        assertTrue(sessions.stopVideoAndExit())
+        sessions.shutdownVideo()
         assertFailsWith<IllegalStateException> { retirement.await() }
     }
 }

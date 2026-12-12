@@ -475,6 +475,15 @@ class DiscoverStore(
             pending += fetchedOnDeck.observedItems
             observedServers += fetchedOnDeck.succeededServerIds
             if (closed) return
+            fun finishOnDeck(items: List<MediaItem>, copies: Map<String, List<MediaItem>>) {
+                commitOnDeck(items, copies)
+                missing += fetchedOnDeck.failedServerIds
+                expectedCommit++
+                onDeckLoad = DiscoverLoad.LOADED
+                loadedOnDeckServerIds = fetchedOnDeck.authoritative()
+                shelfToken = onDeck
+                publish()
+            }
             if (fetchedOnDeck.succeededServerIds.isEmpty() && onDeck.isNotEmpty()) {
                 Log.w(TAG) { "Continue Watching failed on every server; keeping the rows shown" }
                 onDeckLoad = DiscoverLoad.LOADED
@@ -488,13 +497,7 @@ class DiscoverStore(
                 Log.d(TAG) { "Continue Watching failed on every server with nothing shown; waiting for the hubs" }
                 onDeckFailedEverywhere = true
             } else {
-                commitOnDeck(fetchedOnDeck.items, fetchedOnDeck.copies)
-                missing += fetchedOnDeck.failedServerIds
-                expectedCommit++
-                onDeckLoad = DiscoverLoad.LOADED
-                loadedOnDeckServerIds = fetchedOnDeck.authoritative()
-                shelfToken = onDeck
-                publish()
+                finishOnDeck(fetchedOnDeck.items, fetchedOnDeck.copies)
             }
 
             val fetchedHubs = hubsFetch.await()
@@ -526,13 +529,7 @@ class DiscoverStore(
             }
             if (onDeckFailedEverywhere) {
                 // Continue Watching failed everywhere while the hubs came in: an empty row beside them.
-                commitOnDeck(emptyList(), emptyMap())
-                missing += fetchedOnDeck.failedServerIds
-                expectedCommit++
-                onDeckLoad = DiscoverLoad.LOADED
-                loadedOnDeckServerIds = fetchedOnDeck.authoritative()
-                shelfToken = onDeck
-                publish()
+                finishOnDeck(emptyList(), emptyMap())
             }
 
             val sorted = withoutPlaybackHubs(fetchedHubs.hubs).toMutableList()

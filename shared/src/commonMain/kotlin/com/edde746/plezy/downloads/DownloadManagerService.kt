@@ -417,13 +417,14 @@ class DownloadManagerService internal constructor(
 
     /**
      * Stored paths of older releases may carry a doubled base-directory prefix or be absolute inside the app's
-     * storage: they are made relative once (setting `download_paths_normalized_version` 2).
+     * storage: they are made relative once (setting `download_paths_normalized_version` 2). Absolute paths outside it
+     * (a custom download folder) and URIs are kept.
      */
     private suspend fun normalizeStoredPaths() {
         if (settings.value(AppSettings.downloadPathsNormalizedVersion) >= 2) return
         suspend fun normalize(stored: String): String {
             var normalized = storage.toRelativePath(stored)
-            if (normalized == stored) {
+            if (normalized == stored && !LocalPath.isAbsolute(stored) && "://" !in stored) {
                 val idx = stored.indexOf("downloads/")
                 if (idx > 0) normalized = stored.substring(idx)
             }
@@ -2085,13 +2086,16 @@ class DownloadManagerService internal constructor(
         database.removeFromQueue(globalKey)
     }
 
-    /** Cancels the download, then deletes its row and reconciles its storage grant. */
+    /** Cancels the download, then deletes it with every file it wrote ([deleteDownload]). */
     suspend fun cancelAndRemoveDownload(globalKey: String) {
         cancelDownload(globalKey)
-        ledger.deleteDownloadRowAndRelease(globalKey)
+        deleteDownload(globalKey)
     }
 
-    /** Deletes a download (a container: each of its downloaded leaves) with its files, cached metadata and row. */
+    /**
+     * Deletes a download (a container: each of its downloaded leaves) with its files, cached metadata and row. A file
+     * that stays fails it before the row goes, so a retry finds the download.
+     */
     suspend fun deleteDownload(globalKey: String) = withCancellation(globalKey, "delete download") {
         val parsed = parseGlobalKey(globalKey)
         if (parsed == null) {
@@ -2111,7 +2115,13 @@ class DownloadManagerService internal constructor(
         val children = deleter.containerChildren(item, serverId)
         val totalItems = children?.size ?: 1
         emitDeletionProgress(DeletionProgress(globalKey, item.displayTitle, 0, totalItems))
-        deleter.deleteMediaFiles(serverId, ratingKey, record, item, children)
+        try {
+            deleter.deleteMediaFiles(serverId, ratingKey, record, item, children)
+        } catch (e: Throwable) {
+            // The progress ends with the deletion, failed or not.
+            emitDeletionProgress(DeletionProgress(globalKey, item.displayTitle, totalItems, totalItems))
+            throw e
+        }
         metadata.deleteForItemByServer(serverId, ratingKey, clientScopeId)
         ledger.deleteDownloadRowAndRelease(globalKey)
         emitDeletionProgress(DeletionProgress(globalKey, item.displayTitle, totalItems, totalItems))

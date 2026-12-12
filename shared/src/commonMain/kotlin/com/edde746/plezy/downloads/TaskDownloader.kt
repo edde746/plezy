@@ -501,7 +501,7 @@ class TaskDownloader internal constructor(
                         if (++restarts > MAX_RESTARTS) return Outcome.Failed(TaskException.Resume("the server can't continue the file"), retryable = true)
                         stored = startOver(stored, part)
                     }
-                    else -> return Outcome.Failed(TaskException.HttpResponse(result.status, "HTTP ${result.status}"), retryable = true, httpStatus = result.status)
+                    else -> return Outcome.Failed(TaskException.HttpResponse(result.status, "HTTP ${result.status}"), retryable = true)
                 }
                 TransferResult.Changed -> {
                     Log.i(TAG) { "task $id: the server's file changed; starting over" }
@@ -572,7 +572,7 @@ class TaskDownloader internal constructor(
             }
             outcome == Outcome.NotFound -> {
                 withContext(io) { deletePart(stored) }
-                report(update(stored.copy(status = TaskStatus.NOT_FOUND, exception = TaskException.HttpResponse(NOT_FOUND, "HTTP $NOT_FOUND"))), NOT_FOUND)
+                report(update(stored.copy(status = TaskStatus.NOT_FOUND, exception = TaskException.HttpResponse(NOT_FOUND, "HTTP $NOT_FOUND"))))
             }
             outcome == Outcome.Storage -> {
                 // The task's own partial file goes, so the refusal frees what it took; no retry refills the volume.
@@ -609,7 +609,7 @@ class TaskDownloader internal constructor(
         }
         // The partial file stays for a retry of the task ([enqueue]).
         Log.i(TAG) { "task $id failed: ${outcome.exception::class.simpleName} ${outcome.exception.description}" }
-        report(update(stored.copy(status = TaskStatus.FAILED, exception = outcome.exception)), outcome.httpStatus)
+        report(update(stored.copy(status = TaskStatus.FAILED, exception = outcome.exception)))
     }
 
     private suspend fun cancel(id: String) {
@@ -654,8 +654,8 @@ class TaskDownloader internal constructor(
         if (stored.validator != validator) update(stored.copy(validator = validator))
     }
 
-    private fun report(stored: StoredTask, httpStatus: Int? = null) {
-        callbacks?.onStatus(TaskStatusUpdate(stored.task, stored.status, stored.exception.takeIf { stored.status == TaskStatus.FAILED || stored.status == TaskStatus.NOT_FOUND }, httpStatus))
+    private fun report(stored: StoredTask) {
+        callbacks?.onStatus(TaskStatusUpdate(stored.task, stored.status, stored.exception.takeIf { stored.status == TaskStatus.FAILED || stored.status == TaskStatus.NOT_FOUND }))
         notify(stored)
     }
 
@@ -783,7 +783,7 @@ class TaskDownloader internal constructor(
         data class Complete(val bytes: Long) : Outcome
 
         /** [unanswered]: the server gave no answer while the network allowed the task (a [TransferResult.Network]). */
-        data class Failed(val exception: TaskException, val retryable: Boolean, val httpStatus: Int? = null, val unanswered: Boolean = false) : Outcome
+        data class Failed(val exception: TaskException, val retryable: Boolean, val unanswered: Boolean = false) : Outcome
 
         data object NotFound : Outcome
 

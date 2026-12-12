@@ -53,7 +53,6 @@
     "scanQRToSignIn": "로그인하려면 이 QR 코드를 스캔하세요",
     "waitingForAuth": "인증 대기 중...\n브라우저에서 로그인하세요.",
     "useBrowser": "브라우저 사용",
-    "or": "또는",
     "connectToMediaBrowser": "${product}에 연결",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Quick Connect 사용",
@@ -73,8 +72,6 @@
     "clear": "지우기",
     "reset": "초기화",
     "later": "나중에",
-    "submit": "제출",
-    "confirm": "확인",
     "retry": "재시도",
     "logout": "로그아웃",
     "unknown": "알 수 없는",
@@ -87,7 +84,6 @@
     "shuffle": "무작위 재생",
     "addTo": "추가하기…",
     "createNew": "새로 만들기",
-    "connect": "연결",
     "disconnect": "연결 해제",
     "play": "재생",
     "pause": "일시정지",
@@ -106,8 +102,6 @@
     "reconnect": "다시 연결",
     "viewAll": "모두 보기",
     "loading": "로딩 중…",
-    "fullscreen": "전체 화면",
-    "exitFullscreen": "전체 화면 종료",
     "pressBackAgainToExit": "한 번 더 누르면 종료됩니다",
     "ratingSource": {
       "critic": "평론가",
@@ -141,10 +135,8 @@
     }
   },
   "screens": {
-    "licenses": "라이선스",
     "switchProfile": "프로필 전환",
     "subtitleStyling": "자막 스타일 설정",
-    "mpvConfig": "mpv.conf",
     "logs": "로그"
   },
   "update": {
@@ -382,7 +374,6 @@
     "autoRemoveWatchedDownloadsDescription": "다운로드는 시청을 마치면 삭제되며, 재생 중에는 삭제되지 않습니다",
     "cellularDownloadBlocked": "셀룰러에서는 다운로드가 차단됩니다. Wi-Fi를 사용하거나 설정을 변경하세요.",
     "maxVolume": "최대 볼륨",
-    "maxVolumeDescription": "음량이 작은 콘텐츠를 위해 100% 이상의 볼륨을 허용합니다",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
     "discordRichPresenceDescription": "시청 중인 콘텐츠를 Discord에 표시합니다. 포스터는 Plezy 서버에 업로드되며 최대 3시간 동안 공개됩니다.",
@@ -499,8 +490,7 @@
     "playerScopeOff": "저장하지 않음",
     "playerScopeGlobal": "모든 곳",
     "playerScopeLibrary": "라이브러리별",
-    "playerScopeTitle": "시리즈 또는 영화별",
-    "cancel": "취소"
+    "playerScopeTitle": "시리즈 또는 영화별"
   },
   "themeEditor": {
     "builtIn": "기본 제공",
@@ -790,8 +780,6 @@
     "audioLabel": "오디오",
     "subtitlesLabel": "자막",
     "addTime": "+${amount}${unit}",
-    "letterbox": "레터박스 모드",
-    "stretch": "확장",
     "lockRotation": "회전 잠금",
     "unlockRotation": "회전 잠금 해제",
     "timerActive": "타이머 활성화됨",
@@ -799,11 +787,6 @@
     "sleepTimerStopAtHeader": "정지 시점",
     "sleepTimerDurationHeader": "타이머",
     "playbackWillPauseAtEnd": "재생이 이 비디오의 끝에서 일시 중지됩니다",
-    "stillWatching": "아직 시청 중이신가요?",
-    "continueWatching": "계속",
-    "autoPlayNext": "다음 자동 재생",
-    "playNext": "다음 재생",
-    "playButton": "재생",
     "playbackPaused": "일시정지됨",
     "playbackResumed": "재생 중",
     "showPlaybackControls": "재생 컨트롤 표시",
@@ -840,8 +823,6 @@
     "endsAt": "${time}에 종료",
     "pipActive": "화면 속 화면으로 재생 중",
     "pipFailed": "화면 속 화면 모드를 시작할 수 없습니다",
-    "screenshotSaved": "스크린샷 저장됨",
-    "screenshotFailed": "스크린샷을 찍지 못했습니다",
     "pipErrors": {
       "androidVersion": "Android 8.0 이상이 필요합니다",
       "iosVersion": "iOS 15.0 이상이 필요합니다",
@@ -864,7 +845,6 @@
     "subtitleDownloadedNotApplied": "자막을 다운로드했지만 선택할 수 없습니다",
     "subtitleDownloadFailed": "자막 다운로드에 실패했습니다",
     "subtitleDownloadTimedOut": "자막이 제시간에 나타나지 않았습니다. 다운로드에 실패했을 수 있습니다",
-    "nextEpisode": "다음 에피소드",
     "subtitleTrack": "트랙 ${n}",
     "subtitleFile": "자막 ${name}",
     "forcedTrack": "${label} (강제)"
@@ -1273,7 +1253,6 @@
     "noCollections": "이 미디어 라이브러리에는 컬렉션이 없습니다",
     "noGenres": "이 라이브러리에 장르가 없습니다",
     "noFoldersFound": "폴더를 찾을 수 없습니다",
-    "folders": "폴더",
     "tabs": {
       "recommended": "추천",
       "browse": "찾아보기",
@@ -1607,7 +1586,6 @@
       "openOn": "${site}에서 열기",
       "trailerUnavailable": "이 기기에서 예고편을 열 수 없습니다",
       "linkUnavailable": "이 기기에서 링크를 열 수 없습니다",
-      "crew": "제작진",
       "ratings": "평점",
       "schedule": "방영 일정",
       "recommendedByUsers": {
@@ -1729,7 +1707,6 @@
     "channelSwitchFailed": "채널을 전환하지 못했습니다: ${reason}"
   },
   "collections": {
-    "title": "컬렉션",
     "collection": "컬렉션",
     "empty": "컬렉션이 비어 있습니다",
     "deleteCollection": "컬렉션 삭제",
@@ -2150,7 +2127,6 @@
     "notificationPaused": "다운로드 일시 중지",
     "notification": {
       "channel": "다운로드",
-      "title": "${title} 다운로드 중",
       "progress": "${percent}%",
       "preparing": "다운로드 준비 중…",
       "waiting": "Wi-Fi 대기 중",
@@ -2591,8 +2567,6 @@
     "menu": {
       "audio": "오디오",
       "subtitles": "자막",
-      "subtitleDelay": "자막 싱크",
-      "audioDelay": "오디오 싱크",
       "moreSubtitles": "더 많은 자막",
       "reset": "재설정",
       "subtitleDelayEarlier": "자막 싱크: 빠르게",

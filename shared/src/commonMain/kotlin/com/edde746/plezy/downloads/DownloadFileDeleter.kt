@@ -36,7 +36,10 @@ internal class DownloadFileDeleter(
         else -> null
     }
 
-    /** Deletes the files of [ratingKey] from the loaded [record], [item] and container [children]. */
+    /**
+     * Deletes the files of [ratingKey] from the loaded [record], [item] and container [children]. Throws when a media
+     * file stays: the caller keeps the record so a retry finds it.
+     */
     suspend fun deleteMediaFiles(
         serverId: ServerId,
         ratingKey: String,
@@ -44,7 +47,7 @@ internal class DownloadFileDeleter(
         item: MediaItem?,
         children: List<Downloaded_media>? = null,
     ) {
-        guarded("Error deleting files") {
+        run deletion@{
             val scopeId = record?.client_scope_id
             if (item == null) {
                 if (record != null && record.storedPartPaths.isNotEmpty()) {
@@ -52,7 +55,7 @@ internal class DownloadFileDeleter(
                 } else {
                     Log.w(TAG) { "Cannot delete: no metadata for ${buildGlobalKey(serverId, ratingKey)}" }
                 }
-                return@guarded
+                return@deletion
             }
             when (item.kind) {
                 MediaKind.EPISODE -> deleteEpisodeFiles(item, serverId, scopeId)
@@ -168,30 +171,26 @@ internal class DownloadFileDeleter(
         skipStorageVideoAndParents: Boolean = false,
         batchRatingKeys: Set<String> = emptySet(),
     ) {
-        guarded("Error deleting ${storageLabel()}episode files") {
-            val showYear = episode.grandparentId?.let { metadata.lookup(serverId, it, clientScopeId) }?.year
-            val storageDeletion = deleteEpisodeStorageVideo(episode, showYear, skipStorageVideoAndParents)
-            files.deleteIfExists(storage.getEpisodeThumbnailPath(episode, showYear), "episode thumbnail")
-            val subsDir = storage.getEpisodeSubtitlesDirectory(episode, showYear)
-            if (files.deleteRecursively(subsDir)) Log.i(TAG) { "Deleted episode subtitles: $subsDir" }
-            deleteChapterThumbnails(serverId, episode.id, clientScopeId, batchRatingKeys)
-            if (!skipStorageVideoAndParents) {
-                cleanupEpisodeStorageParents(episode, showYear, storageDeletion)
-                ensureDbFileDeleted(serverId, episode.id)
-            }
+        val showYear = episode.grandparentId?.let { metadata.lookup(serverId, it, clientScopeId) }?.year
+        val storageDeletion = deleteEpisodeStorageVideo(episode, showYear, skipStorageVideoAndParents)
+        files.deleteIfExists(storage.getEpisodeThumbnailPath(episode, showYear), "episode thumbnail")
+        val subsDir = storage.getEpisodeSubtitlesDirectory(episode, showYear)
+        if (files.deleteRecursively(subsDir)) Log.i(TAG) { "Deleted episode subtitles: $subsDir" }
+        deleteChapterThumbnails(serverId, episode.id, clientScopeId, batchRatingKeys)
+        if (!skipStorageVideoAndParents) {
+            cleanupEpisodeStorageParents(episode, showYear, storageDeletion)
+            ensureDbFileDeleted(serverId, episode.id)
         }
     }
 
     private suspend fun deleteEpisodeContainerFiles(container: MediaItem, serverId: ServerId, episodes: List<Downloaded_media>, clientScopeId: String?) {
         val isSeason = container.kind == MediaKind.SEASON
         val label = if (isSeason) "season" else "show"
-        guarded("Error deleting ${storageLabel()}$label files") {
-            // The season folder sits under the show's year-qualified folder: resolve it before any episode row goes.
-            val showYear = if (isSeason) container.parentId?.let { metadata.lookup(serverId, it, clientScopeId) }?.year else null
-            Log.d(TAG) { "Deleting ${episodes.size} episodes in $label ${container.id}" }
-            deleteEpisodesInCollection(episodes, serverId, clientScopeId, container.id, container.displayTitle)
-            if (isSeason) deleteSeasonStorageDirectory(container, showYear) else pruneStorageDirectory(storage.getShowSafPathComponents(container, null))
-        }
+        // The season folder sits under the show's year-qualified folder: resolve it before any episode row goes.
+        val showYear = if (isSeason) container.parentId?.let { metadata.lookup(serverId, it, clientScopeId) }?.year else null
+        Log.d(TAG) { "Deleting ${episodes.size} episodes in $label ${container.id}" }
+        deleteEpisodesInCollection(episodes, serverId, clientScopeId, container.id, container.displayTitle)
+        if (isSeason) deleteSeasonStorageDirectory(container, showYear) else pruneStorageDirectory(storage.getShowSafPathComponents(container, null))
     }
 
     private suspend fun deleteEpisodesInCollection(
@@ -255,12 +254,10 @@ internal class DownloadFileDeleter(
     // Movies
 
     private suspend fun deleteMovieFiles(movie: MediaItem, serverId: ServerId, clientScopeId: String?) {
-        guarded("Error deleting ${storageLabel()}movie files") {
-            deleteMovieStorageVideo(movie)
-            deleteChapterThumbnails(serverId, movie.id, clientScopeId)
-            ensureDbFileDeleted(serverId, movie.id)
-            pruneStorageDirectory(storage.getMovieSafPathComponents(movie))
-        }
+        deleteMovieStorageVideo(movie)
+        deleteChapterThumbnails(serverId, movie.id, clientScopeId)
+        ensureDbFileDeleted(serverId, movie.id)
+        pruneStorageDirectory(storage.getMovieSafPathComponents(movie))
     }
 
     /**
@@ -321,8 +318,8 @@ internal class DownloadFileDeleter(
             val withoutExt = template.substring(0, template.lastIndexOf('.'))
             deleteFilesystemPartFiles(withoutExt)
             findFileWithAnyExtension(withoutExt)?.let { actual ->
-                files.deleteIfExists(actual, "episode video")
-                files.deleteIfExists("$actual.part", "partial download")
+                deleteMediaFile(actual, "episode video")
+                deleteMediaFile("$actual.part", "partial download")
             }
         }
         return EpisodeStorageDeletion(null, null)
@@ -374,44 +371,40 @@ internal class DownloadFileDeleter(
 
     /** After the deletion by metadata, makes sure the files the row records are gone too. */
     private suspend fun ensureDbFileDeleted(serverId: ServerId, ratingKey: String) {
-        guarded("Safety net deletion failed", warn = true) {
-            val record = database.getDownloadedMedia(buildGlobalKey(serverId, ratingKey)) ?: return@guarded
-            deleteAdditionalPartFiles(record)
-            val storedPath = record.video_file_path ?: return@guarded
-            if (isVideoPathSharedWithOtherDownload(record, storedPath)) return@guarded
-            if (storage.isSafUri(storedPath)) {
-                if (safStorage.exists(storedPath, isDir = false)) {
-                    Log.w(TAG) { "Safety net: SAF video still exists after metadata deletion, deleting: $storedPath" }
-                    safStorage.delete(storedPath, isDir = false)
-                }
-                return@guarded
+        val record = database.getDownloadedMedia(buildGlobalKey(serverId, ratingKey)) ?: return
+        deleteAdditionalPartFiles(record)
+        val storedPath = record.video_file_path ?: return
+        if (isVideoPathSharedWithOtherDownload(record, storedPath)) return
+        if (storage.isSafUri(storedPath)) {
+            if (safStorage.exists(storedPath, isDir = false)) {
+                Log.w(TAG) { "Safety net: SAF video still exists after metadata deletion, deleting: $storedPath" }
+                tryDeleteSaf(storedPath, isDir = false, description = "SAF video file")
             }
-            val videoPath = storage.ensureAbsolutePath(storedPath)
-            if (files.exists(videoPath)) Log.w(TAG) { "Safety net: video still exists after metadata deletion, deleting: $videoPath" }
-            deleteFilesystemVideoAssets(videoPath, withThumbnail = record.type == MediaKind.EPISODE.id)
+            return
         }
+        val videoPath = storage.ensureAbsolutePath(storedPath)
+        if (files.exists(videoPath)) Log.w(TAG) { "Safety net: video still exists after metadata deletion, deleting: $videoPath" }
+        deleteFilesystemVideoAssets(videoPath, withThumbnail = record.type == MediaKind.EPISODE.id)
     }
 
     // Shared helpers
 
     /** Deletes the files [record] stores (another download's file stays), and its thumbnail when [deleteThumb]. */
     suspend fun deleteByFilePath(record: Downloaded_media, deleteThumb: Boolean = true) {
-        guarded("Error in fallback deletion") {
-            val storedPath = record.video_file_path
-            if (storedPath != null && !isVideoPathSharedWithOtherDownload(record, storedPath)) {
-                if (storage.isSafUri(storedPath)) {
-                    tryDeleteSaf(storedPath, isDir = false, description = "SAF video file")
-                } else {
-                    deleteFilesystemVideoAssets(storage.ensureAbsolutePath(storedPath), withThumbnail = record.type == MediaKind.EPISODE.id)
-                }
+        val storedPath = record.video_file_path
+        if (storedPath != null && !isVideoPathSharedWithOtherDownload(record, storedPath)) {
+            if (storage.isSafUri(storedPath)) {
+                tryDeleteSaf(storedPath, isDir = false, description = "SAF video file")
+            } else {
+                deleteFilesystemVideoAssets(storage.ensureAbsolutePath(storedPath), withThumbnail = record.type == MediaKind.EPISODE.id)
             }
-            deleteAdditionalPartFiles(record)
-            // thumb_path is the server's artwork path; the stored blob is named after it.
-            val thumb = record.thumb_path
-            if (deleteThumb && thumb != null) {
-                parseGlobalKey(record.global_key)?.let { (serverId, _) ->
-                    files.deleteIfExists(storage.getArtworkPathFromThumb(serverId, thumb), "thumbnail")
-                }
+        }
+        deleteAdditionalPartFiles(record)
+        // thumb_path is the server's artwork path; the stored blob is named after it.
+        val thumb = record.thumb_path
+        if (deleteThumb && thumb != null) {
+            parseGlobalKey(record.global_key)?.let { (serverId, _) ->
+                files.deleteIfExists(storage.getArtworkPathFromThumb(serverId, thumb), "thumbnail")
             }
         }
     }
@@ -431,8 +424,8 @@ internal class DownloadFileDeleter(
 
     /** Deletes a file and the sidecars derived from its path, then the folders that leaves empty. */
     private suspend fun deleteFilesystemVideoAssets(videoPath: String, withThumbnail: Boolean = false) {
-        files.deleteIfExists(videoPath, "video file")
-        files.deleteIfExists("$videoPath.part", "partial download")
+        deleteMediaFile(videoPath, "video file")
+        deleteMediaFile("$videoPath.part", "partial download")
         if (withThumbnail) files.deleteIfExists(LocalPath.withoutExtension(videoPath) + ".jpg", "episode thumbnail")
         val subsPath = storage.sidecarSubtitlesDirectoryPath(videoPath)
         if (files.deleteRecursively(subsPath)) Log.i(TAG) { "Deleted subtitles: $subsPath" }
@@ -447,8 +440,8 @@ internal class DownloadFileDeleter(
             val name = LocalPath.basename(path)
             if (!files.isFile(path) || extensionOf(name) !in VIDEO_EXTENSIONS) continue
             if (!storage.isPartFileBaseName(firstBaseName, LocalPath.withoutExtension(name))) continue
-            files.deleteIfExists(path, "stacked video file")
-            files.deleteIfExists("$path.part", "partial download")
+            deleteMediaFile(path, "stacked video file")
+            deleteMediaFile("$path.part", "partial download")
             val subs = storage.sidecarSubtitlesDirectoryPath(path)
             if (files.deleteRecursively(subs)) Log.i(TAG) { "Deleted subtitles: $subs" }
         }
@@ -491,8 +484,18 @@ internal class DownloadFileDeleter(
         return empty
     }
 
+    /** Deletes the document at [uri]; throws when it stays. */
     private suspend fun tryDeleteSaf(uri: String, isDir: Boolean, description: String) {
-        if (safStorage.delete(uri, isDir)) Log.i(TAG) { "Deleted $description: $uri" }
+        if (safStorage.delete(uri, isDir)) {
+            Log.i(TAG) { "Deleted $description: $uri" }
+        } else {
+            check(!safStorage.exists(uri, isDir)) { "Could not delete $description: $uri" }
+        }
+    }
+
+    /** Deletes the file at [path] if it exists; throws when it stays. */
+    private suspend fun deleteMediaFile(path: String, description: String) {
+        if (!files.deleteIfExists(path, description)) check(!files.exists(path)) { "Could not delete $description: $path" }
     }
 
     /** Deletes [dirUri] and the document folders below it that hold no files, deepest first. True when it is gone. */
@@ -529,8 +532,6 @@ internal class DownloadFileDeleter(
             }
         }
     }
-
-    private fun storageLabel(): String = if (storage.isUsingSaf) "SAF " else ""
 
     /** Runs a best-effort deletion step: a failure is logged, the deletion goes on. */
     private suspend fun guarded(message: String, warn: Boolean = false, block: suspend () -> Unit) {

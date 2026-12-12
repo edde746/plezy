@@ -36,12 +36,15 @@ import com.edde746.plezy.servers.WatchStateNotifier
 import com.edde746.plezy.servers.WatchedThresholdSource
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 
 class DownloadsStoreTest {
@@ -179,6 +182,22 @@ class DownloadsStoreTest {
             runCurrent()
             assertEquals(DownloadFeedback(unreachable, isError = true), store.state.value.message, title)
         }
+    }
+
+    @Test
+    fun aDeleteRefusedByStorageSaysSoAndKeepsTheRow() = runTest {
+        val movie = testMediaItem("m", MediaKind.MOVIE, "srv", title = "Kept Movie")
+        val h = ControllerHarness.withUndeletableMovie(movie, COMPLETED).also { harness = it }
+        val store = store(h)
+
+        store.perform(store.state.value.tree.single { it.node.title == "Kept Movie" }.node, DownloadRowAction.DELETE)
+        runCurrent()
+        store.dialogs.confirm()
+        val message = store.state.first { it.message != null }.message
+
+        assertEquals(DownloadFeedback(T.mediaMenu.mediaFailedToDelete, isError = true), message)
+        assertNotNull(h.dms.library.getDownloadedMedia(movie.globalKey))
+        assertTrue(movie.globalKey in h.controller.downloads)
     }
 
     @Test

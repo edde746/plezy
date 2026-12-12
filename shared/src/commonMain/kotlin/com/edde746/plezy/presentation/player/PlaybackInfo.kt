@@ -137,12 +137,12 @@ internal object PlaybackInfo {
         return buildList {
             (audio?.codec ?: track?.codec)?.let { add(InfoRow(info.codec, CodecNames.audio(it, track?.codecProfile))) }
             val channels = if (passthrough) {
-                CodecNames.channelLayout(null, stats?.sourceChannelCount ?: track?.channels)
+                CodecNames.channelLayout(null, stats.sourceChannelCount ?: track?.channels)
             } else {
                 CodecNames.channelLayout(stats?.channelLayout, audio?.channels ?: track?.channels)
             }
             channels?.let { add(InfoRow(info.channels, it)) }
-            val sampleRate = if (passthrough) stats?.sourceSampleRate else audio?.sampleRate
+            val sampleRate = if (passthrough) stats.sourceSampleRate else audio?.sampleRate
             sampleRate?.takeIf { it > 0 }?.let { add(InfoRow(info.sampleRate, info.kilohertz(PlayerText.decimal(it / 1000.0, 0, 1)))) }
             stats?.let { add(InfoRow(info.bitrate, it.audioBitrate?.let(::bitrate) ?: UNKNOWN)) }
             track?.let { add(InfoRow(info.track, TrackLabels.name(it, state.tracks, locale), freeText = true)) }

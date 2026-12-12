@@ -133,8 +133,6 @@ data class MediaFilePart(
             val separator = if ('\\' in path) '\\' else '/'
             return path.split(separator).lastOrNull { it.isNotEmpty() } ?: path
         }
-
-    fun streamsOfKind(kind: MediaStreamKind): List<MediaStreamDetails> = streams.filter { it.kind == kind }
 }
 
 /** Embedded attachment (Jellyfin `MediaAttachments`). */

@@ -27,19 +27,19 @@ class JellyfinTrickplayTest {
     @Test fun nullOnEmptyManifest() = assertNull(JellyfinTrickplay.create(emptyMap(), sheetUrl = url(null)))
 
     @Test fun picksSmallestWidthAtLeastTarget() =
-        assertEquals(160, make(mapOf(120 to info(120), 160 to info(160), 320 to info(320))).tileAt(0)!!.tileWidth)
+        assertEquals(160, make(mapOf(120 to info(120), 160 to info(160), 320 to info(320))).frameAt(0.milliseconds)!!.tileWidth)
 
-    @Test fun fallsBackToLargestWidth() = assertEquals(120, make(mapOf(80 to info(80), 120 to info(120))).tileAt(0)!!.tileWidth)
+    @Test fun fallsBackToLargestWidth() = assertEquals(120, make(mapOf(80 to info(80), 120 to info(120))).frameAt(0.milliseconds)!!.tileWidth)
 
     @Test fun indexMath() {
         val svc = make()
-        assertEquals(Triple(0, 0, "320/0.jpg"), svc.tileAt(0)!!.cell())
-        assertEquals(Triple(9, 9, "320/0.jpg"), svc.tileAt(99_000)!!.cell())
-        val rolled = svc.tileAt(100_000)!!
+        assertEquals(Triple(0, 0, "320/0.jpg"), svc.frameAt(0.milliseconds)!!.cell())
+        assertEquals(Triple(9, 9, "320/0.jpg"), svc.frameAt(99_000.milliseconds)!!.cell())
+        val rolled = svc.frameAt(100_000.milliseconds)!!
         assertEquals(Triple(0, 0, "320/1.jpg"), rolled.cell())
         assertEquals(10 to 10, rolled.sheetColumns to rolled.sheetRows)
-        assertEquals(Triple(9, 4, "320/2.jpg"), svc.tileAt(249_000)!!.cell())
-        assertEquals(Triple(9, 4, "320/2.jpg"), svc.tileAt(10_000_000)!!.cell())
+        assertEquals(Triple(9, 4, "320/2.jpg"), svc.frameAt(249_000.milliseconds)!!.cell())
+        assertEquals(Triple(9, 4, "320/2.jpg"), svc.frameAt(10_000_000.milliseconds)!!.cell())
     }
 
     @Test fun disposeEndsAvailability() {
@@ -51,7 +51,7 @@ class JellyfinTrickplayTest {
     }
 
     @Test fun paddedLastSheetReportsFullGrid() {
-        val tile = make(mapOf(320 to info(tileWidth = 4, tileHeight = 4, thumbnailCount = 17))).tileAt(16_000)!!
+        val tile = make(mapOf(320 to info(tileWidth = 4, tileHeight = 4, thumbnailCount = 17))).frameAt(16_000.milliseconds)!!
         assertEquals(Triple(0, 0, "320/1.jpg"), tile.cell())
         assertEquals(4 to 4, tile.sheetColumns to tile.sheetRows)
     }
@@ -93,7 +93,6 @@ class JellyfinTrickplayTest {
     @Test fun aManifestWithoutIntervalCountOrTilesHasNoFrame() {
         for (degenerate in listOf(info(interval = 0), info(thumbnailCount = 0), info(tileWidth = 0), info(tileHeight = 0))) {
             val svc = make(mapOf(320 to degenerate))
-            assertNull(svc.tileAt(5_000), "$degenerate")
             assertNull(svc.frameAt(5.seconds), "$degenerate")
         }
     }

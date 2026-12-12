@@ -5,6 +5,7 @@ import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.data.connections.StoredConnection
 import com.edde746.plezy.data.downloads.SyncRuleTarget
 import com.edde746.plezy.data.music.MusicSession
+import com.edde746.plezy.data.settings.DeviceSetting
 import com.edde746.plezy.data.testData
 import com.edde746.plezy.jellyfin.JellyfinAuthService
 import com.edde746.plezy.jellyfin.JellyfinDeviceIdentity
@@ -12,6 +13,7 @@ import com.edde746.plezy.jellyfin.VirtualTime
 import com.edde746.plezy.jellyfin.fakeHttp
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.playback.players.PendingExternalLaunch
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.servers.OfflineWatchActionType
 import com.edde746.plezy.settings.AppSettings
@@ -360,6 +362,21 @@ class ProfileTeardownTest {
 
         assertEquals(rows(false), rowsOf("local-1"))
         assertEquals(rows(true), rowsOf("local-2"))
+    }
+
+    @Test
+    fun deletingAProfileDropsTheExternalPlayerLaunchAwaitingItsResultAndNoOtherProfiles() = runTest {
+        for (id in listOf("local-1", "local-2")) data.profiles.upsert(LocalProfile(id, "Me", createdAt = 1))
+        fun launch(profileId: String) =
+            PendingExternalLaunch("l1", "vlc", "42", "srv", "plex", "movie", null, null, launchedAtMs = 1, profileId = profileId)
+
+        data.deviceSettings.set(DeviceSetting.PendingExternalPlayerLaunch, launch("local-2"))
+        teardown.deleteLocalProfile("local-1")
+        assertEquals(launch("local-2"), data.deviceSettings.value(DeviceSetting.PendingExternalPlayerLaunch))
+
+        data.deviceSettings.set(DeviceSetting.PendingExternalPlayerLaunch, launch("local-1"))
+        teardown.deleteLocalProfile("local-1")
+        assertNull(data.deviceSettings.value(DeviceSetting.PendingExternalPlayerLaunch))
     }
 
     @Test

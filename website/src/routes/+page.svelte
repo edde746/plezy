@@ -1,5 +1,6 @@
 <script lang="ts">
   import Hero from '$lib/components/Hero.svelte';
+  import DownloadButtons from '$lib/components/DownloadButtons.svelte';
   import Features from '$lib/components/Features.svelte';
   import Screenshots from '$lib/components/Screenshots.svelte';
   import Reviews from '$lib/components/Reviews.svelte';
@@ -57,9 +58,12 @@
   {@html `<script type="application/ld+json">${JSON.stringify(faqSchema)}</script>`}
 </svelte:head>
 
-<Hero />
-<Features />
-<Screenshots />
-<Reviews />
-<FAQ />
+<main>
+  <Hero />
+  <DownloadButtons />
+  <Features />
+  <Screenshots />
+  <Reviews />
+  <FAQ />
+</main>
 <Footer />

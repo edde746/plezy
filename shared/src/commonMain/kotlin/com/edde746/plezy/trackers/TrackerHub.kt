@@ -12,7 +12,6 @@ import com.edde746.plezy.servers.TrackerWatchMarks
 import com.edde746.plezy.trackers.ratings.TrackerRatings
 import dev.edde746.trackers.OAuthRelay
 import dev.edde746.trackers.TrackerProvider
-import dev.edde746.trackers.TrackerService
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
@@ -150,20 +149,6 @@ class TrackerHub internal constructor(
         override fun onVideoStopped(at: TrackedPosition) {
             current?.onVideoStopped(at)
             current = null
-        }
-    }
-
-    /**
-     * Drops [service]'s queued writes of the profile, so none replays through the account that connects next (a
-     * disconnect, a session found dead). Never throws: a purge that fails is logged.
-     */
-    suspend fun purgeWriteQueue(profileId: String, service: TrackerService) {
-        try {
-            coordinators[profileUserScope(profileId)]?.purgeWrites(service) ?: queue.removeService(profileId, service)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, e) { "${service.id}: write queue purge failed" }
         }
     }
 

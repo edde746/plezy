@@ -13,6 +13,7 @@ import com.edde746.plezy.presentation.trackers.DetailWatchlistUi
 import com.edde746.plezy.presentation.trackers.WatchlistSourceOption
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -24,12 +25,21 @@ class DetailWatchlistStoreTest {
     private val server = FakeMediaBackend("s1").apply { externalIds = { ExternalIds(imdb = "tt1") } }
     private val movie = mediaItem("m1", MediaKind.MOVIE)
     private val trakt = WatchlistSource(CatalogSourceId.TRAKT)
-    private var sources: List<CatalogSource> = listOf(trakt)
+    private val sources = MutableStateFlow<List<CatalogSource>>(listOf(trakt))
+    private var candidates = LibraryWatchlistCandidates { sources.value }
 
     private fun TestScope.store(item: MediaItem = movie): DetailWatchlistStore = pending { item }.also { runCurrent() }
 
-    private fun TestScope.pending(item: suspend () -> MediaItem?): DetailWatchlistStore =
-        DetailWatchlistStore(item, LibraryWatchlistCandidates { sources }, server, backgroundScope, reserved = true)
+    private fun TestScope.pending(item: suspend () -> MediaItem?): DetailWatchlistStore {
+        candidates = LibraryWatchlistCandidates { sources.value }
+        return DetailWatchlistStore(item, candidates, sources, server, backgroundScope, reserved = true)
+    }
+
+    /** The accounts bound now are [bound], as the catalog sources rebind: the candidates are forgotten first. */
+    private fun rebind(vararg bound: CatalogSource) {
+        candidates.invalidate()
+        sources.value = bound.toList()
+    }
 
     /** The kept place of an item no source can hold. */
     private val none = DetailWatchlistUi(onWatchlist = null, label = T.explore.addToWatchlist, enabled = false)
@@ -40,7 +50,7 @@ class DetailWatchlistStoreTest {
         assertNull(store(mediaItem("a", MediaKind.ALBUM)).state.value)
         server.externalIds = { ExternalIds() }
         assertEquals(none, store().state.value)
-        sources = emptyList()
+        sources.value = emptyList()
         server.externalIds = { ExternalIds(imdb = "tt1") }
         assertEquals(none, store().state.value)
     }
@@ -188,7 +198,7 @@ class DetailWatchlistStoreTest {
     @Test
     fun severalCandidatesOpenTheChooserAndTogglePerSource() = runTest {
         val mdblist = WatchlistSource(CatalogSourceId.MDBLIST, mutableSetOf("tt1"))
-        sources = listOf(trakt, mdblist)
+        sources.value = listOf(trakt, mdblist)
         val store = store()
         assertEquals(true, store.state.value?.onWatchlist, "on any source's watchlist")
         store.press()
@@ -214,7 +224,7 @@ class DetailWatchlistStoreTest {
     @Test
     fun severalCandidatesListTheirSourcesAheadAndToggleOneByIndex() = runTest {
         val mdblist = WatchlistSource(CatalogSourceId.MDBLIST, mutableSetOf("tt1"))
-        sources = listOf(trakt, mdblist)
+        sources.value = listOf(trakt, mdblist)
         val store = store()
         assertEquals(
             listOf(
@@ -244,5 +254,42 @@ class DetailWatchlistStoreTest {
         store.press()
         runCurrent()
         assertEquals(listOf("add tt1"), trakt.mutations, "the failed change no longer blocks the next")
+    }
+
+    @Test
+    fun theButtonFollowsAReplacedOrDisconnectedAccount() = runTest {
+        val store = store()
+        assertEquals(false, store.state.value?.onWatchlist)
+        val replaced = WatchlistSource(CatalogSourceId.TRAKT, mutableSetOf("tt1"))
+        rebind(replaced)
+        runCurrent()
+        assertEquals(true, store.state.value?.onWatchlist, "the new account's watchlist")
+        store.press()
+        runCurrent()
+        assertEquals(listOf("remove tt1"), replaced.mutations)
+        assertEquals(emptyList(), trakt.mutations)
+        rebind()
+        runCurrent()
+        assertEquals(none, store.state.value)
+    }
+
+    @Test
+    fun pressesAfterTheAccountIsReplacedDuringAChangeGoToTheNewAccount() = runTest {
+        val store = store()
+        val held = CompletableDeferred<Unit>()
+        trakt.holding = held
+        store.press()
+        runCurrent()
+        assertEquals(listOf("add tt1"), trakt.mutations)
+        val replaced = WatchlistSource(CatalogSourceId.TRAKT)
+        rebind(replaced)
+        runCurrent()
+        store.press()
+        store.press()
+        held.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("add tt1"), trakt.mutations)
+        assertEquals(listOf("add tt1"), replaced.mutations)
+        assertEquals(true, store.state.value?.onWatchlist)
     }
 }

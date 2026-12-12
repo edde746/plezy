@@ -5,7 +5,7 @@ import com.edde746.plezy.settings.HidKeys
 import com.edde746.plezy.settings.Hotkey
 import com.edde746.plezy.settings.HotkeyModifier
 import com.edde746.plezy.settings.Hotkeys
-import com.edde746.plezy.settings.ShortcutAction
+import com.edde746.plezy.input.ShortcutAction
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.presentation.MainProbe
 import com.edde746.plezy.testmain.MainSwitch

@@ -113,7 +113,7 @@ class ProfileServices(
         connections,
         bindings,
         identity,
-        fetchHomeUsers = { token -> plexAuth().getHomeUsers(token).users.map { PlexHomeUser.fromJson(it.toJson()) } },
+        fetchHomeUsers = { token -> plexAuth().getHomeUsers(token).users },
         scope = scope,
     )
     private val provider = ActiveProfileProvider(data.profiles, connections, identity, plexHome, scope, clock)

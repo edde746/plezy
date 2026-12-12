@@ -63,6 +63,7 @@ import dev.edde746.focus.rememberFocus
 import com.edde746.plezy.ui.focus.tvRow
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.image.RemoteImage
+import com.edde746.plezy.ui.navigation.clipToNavigation
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
@@ -73,7 +74,8 @@ import kotlin.math.roundToInt
  * A show's seasons as a row of chips (`detail.season.<i>`; harness name of the row `detail.seasons`) on every layout:
  * the TV page, the one-column page and the episodes' column beside the details. The row opens with the selected
  * season's chip in view, clear of the row's edge fades ([scrollRowFade]: the season before it shows in the fade), its
- * first name at [nameStart] from the row's start edge. A chip selects its season: off TV a
+ * first chip [inset] from the row's start edge and its last [inset] from its end, in line with the page's content;
+ * scrolled-away chips end at the rail's or the TV column's edge. A chip selects its season: off TV a
  * tap, a click or Select, and Left and Right on a focused chip move to the neighbour and select it; on TV (a D-pad) as
  * focus moves onto it, so the next season is one Right, and a move into the row from above or below lands on the
  * selected chip ([tvRow]), Up going where [up] puts focus. Each season's menu (a long press, a held Select, a right
@@ -86,7 +88,7 @@ internal fun SeasonChips(
     focus: FocusMemory,
     onSelect: (Int) -> Unit,
     onMenu: (String) -> Unit,
-    nameStart: Dp,
+    inset: Dp,
     modifier: Modifier = Modifier,
     up: (FocusEnterExitScope.() -> Unit)? = null,
 ) {
@@ -95,15 +97,16 @@ internal fun SeasonChips(
     val selected = state.selectedSeason
     val list = rememberLazyListState()
     // The selected chip clear of the edge fades, past the row's own padding.
-    val room = with(LocalDensity.current) { (scrollRowFade() - (nameStart - ChipInset)).coerceAtLeast(0.dp).roundToPx() }
+    val room = with(LocalDensity.current) { (scrollRowFade() - inset).coerceAtLeast(0.dp).roundToPx() }
     LaunchedEffect(Unit) { list.showWhole(selected, room) }
     ScrollRow(
         state = list,
         modifier = modifier
             .fillMaxWidth()
+            .clipToNavigation()
             .layoutProbe("detail.seasons", reportsFocus = false)
             .tvRow(up = up) { focus.focus(seasonFocusKey(seasons[state.selectedSeason].id)) },
-        contentPadding = PaddingValues(horizontal = nameStart - ChipInset, vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = inset, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
@@ -260,7 +263,7 @@ private const val UNSELECTED_ALPHA = 0.65f
 /** How strong a season ring's track is against the chip's content colour. */
 private const val RING_TRACK_ALPHA = 0.25f
 
-/** How far a chip's focus fill reaches past its name; the first name lines up with what it sits over. */
+/** How far a chip's fill reaches past its name. */
 private val ChipInset = 12.dp
 
 /** The widest a chip's name gets before it is cut short. */

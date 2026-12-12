@@ -60,7 +60,7 @@ class PlayQueueLauncherTest {
         """{"MediaContainer":{"playQueueID":73,"playQueueVersion":1,"playQueueSelectedItemID":$selected,""" +
             """"playQueueShuffled":${if (shuffled) 1 else 0},"playQueueTotalCount":${entries.size},"Metadata":[${entries.joinToString(",")}]}}"""
 
-    private val plexPlaylist = MediaPlaylist(id = "12", backend = BackendKind.PLEX, title = "Playlist", playlistType = "video")
+    private val plexPlaylist = MediaPlaylist(id = "12", backend = BackendKind.PLEX, title = "Playlist", playlistType = "video", serverId = TEST_SERVER_ID)
 
     // Guards.
 
@@ -104,14 +104,24 @@ class PlayQueueLauncherTest {
     }
 
     @Test
-    fun aLibraryShuffleNeverFallsBackToAnotherServer() = runTest {
-        val library = MediaLibrary(id = "2", backend = BackendKind.PLEX, title = "Movies", kind = MediaKind.MOVIE, serverId = "elsewhere")
+    fun aListOnAnUnavailableServerNeverFallsBackToAnotherServer() = runTest {
+        val launcher = launcher(plex { jsonResponse(queueJson(entry("m"))) })
+        val elsewhere = "elsewhere"
+        val launches = listOf(
+            launcher.launchShuffledLibrary(MediaLibrary(id = "2", backend = BackendKind.PLEX, title = "Movies", kind = MediaKind.MOVIE, serverId = elsewhere)),
+            launcher.launchCollection(MediaItem(id = "c", backend = BackendKind.PLEX, kind = MediaKind.COLLECTION, serverId = elsewhere), shuffle = false),
+            launcher.launchPlaylist(plexPlaylist.copy(serverId = elsewhere), shuffle = false),
+            launcher.launchShuffledShow(MediaItem(id = "show", backend = BackendKind.PLEX, kind = MediaKind.SHOW, serverId = elsewhere)),
+            launcher.launchFolder(MediaItem(id = "f", backend = BackendKind.PLEX, kind = MediaKind.FOLDER, serverId = elsewhere, backendFolderKey = "/library/sections/1/folder"), shuffle = false),
+        )
 
-        val result = launcher(plex { jsonResponse(queueJson(entry("m"))) }).launchShuffledLibrary(library).await()
-
-        assertIs<PlayQueueResult.Error>(result)
-        assertEquals(T.errors.noClientAvailable, result.message)
+        for (launch in launches) {
+            val result = launch.await()
+            assertIs<PlayQueueResult.Error>(result)
+            assertEquals(T.errors.noClientAvailable, result.message)
+        }
         assertTrue(requests.isEmpty())
+        assertTrue(played.isEmpty())
     }
 
     @Test
@@ -132,6 +142,44 @@ class PlayQueueLauncherTest {
         assertTrue(played.single().second, "the item's watch state is resolved again")
         assertEquals("12", requests.single().params["playlistID"])
         assertEquals("video", requests.single().params["type"])
+    }
+
+    @Test
+    fun aPlexPlaylistEntryListedTwiceStartsAtTheTappedEntry() = runTest {
+        val all = arrayOf(entry("a", 41), entry("b", 42), entry("a", 43), entry("c", 44))
+        val client = plex { request ->
+            when (request.url.parameters["center"]) {
+                null -> jsonResponse(queueJson(*all))
+                "41" -> jsonResponse(queueJson(all[1], all[2]))
+                else -> jsonResponse(queueJson(*all, selected = 43))
+            }
+        }
+
+        val result = launcher(client).launchPlaylist(plexPlaylist, shuffle = false, startIndex = 2).await()
+
+        assertEquals(PlayQueueResult.Success, result)
+        assertEquals(43, played.single().first.playQueueItemId)
+        assertEquals(43, playback.currentPlayQueueItemId)
+    }
+
+    @Test
+    fun aPlexPlaylistStartReadsOnWhileTheServerAnswersShortWindows() = runTest {
+        val ids = listOf("a", "b", "c", "d", "e", "a", "f")
+        val all = ids.mapIndexed { at, id -> entry(id, 41 + at) }
+        val client = plex { request ->
+            val center = request.url.parameters["center"]?.toInt()
+            when {
+                center == null -> jsonResponse(queueJson(*all.toTypedArray()))
+                // A queue still filling: at most two entries past the center.
+                request.url.parameters["includeBefore"] == "0" -> jsonResponse(queueJson(*all.drop(center - 41 + 1).take(2).toTypedArray()))
+                else -> jsonResponse(queueJson(*all.toTypedArray(), selected = center))
+            }
+        }
+
+        val result = launcher(client).launchPlaylist(plexPlaylist, shuffle = false, startIndex = 5).await()
+
+        assertEquals(PlayQueueResult.Success, result)
+        assertEquals(46, played.single().first.playQueueItemId)
     }
 
     @Test
@@ -335,7 +383,7 @@ class PlayQueueLauncherTest {
         val source = MediaBrowserSource(playlist = items)
 
         val result = launcher(SeriesBackend(), mediaBrowserQueues = { source.launcher() })
-            .launchPlaylist(jfPlaylist, shuffle = false, startItem = items[1]).await()
+            .launchPlaylist(jfPlaylist, shuffle = false, startIndex = 1).await()
 
         assertEquals(PlayQueueResult.Success, result)
         assertEquals(items, playback.loadedItems)

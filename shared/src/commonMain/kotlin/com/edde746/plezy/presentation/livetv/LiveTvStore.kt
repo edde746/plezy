@@ -48,6 +48,8 @@ import kotlin.time.Instant
  * Main thread only; [close] when the screen goes (the tab stores are their owner's to close).
  *
  * @param favoritesOnly whether the favourites filter starts on (the "Default to favourite channels" setting).
+ * @param loadFavoriteOrder this device's order of the favourites across servers, by stable key ([saveFavoriteOrder]
+ *   stores it after a move): each server keeps only its own favourites' order.
  * @param use24HourClock whether search results show times on a 24-hour clock (the platform's setting).
  * @param utcOffset the local UTC offset, in seconds, at an epoch millisecond.
  */
@@ -57,6 +59,8 @@ class LiveTvStore(
     private val whatsOn: LiveTvWhatsOnTab,
     private val recordings: LiveTvRecordingsTab,
     favoritesOnly: Boolean,
+    private val loadFavoriteOrder: suspend () -> List<String>,
+    private val saveFavoriteOrder: suspend (List<String>) -> Unit,
     parentScope: CoroutineScope,
     use24HourClock: Boolean,
     private val now: () -> Instant = { Clock.System.now() },
@@ -107,6 +111,9 @@ class LiveTvStore(
     private var search: SearchSession? = null
     private var searchGeneration = 0
     private var reorder: List<FavoriteChannel>? = null
+
+    // A move waiting for its save, which then stores the order on the device.
+    private var reordered = false
 
     private var pushedGuide: Triple<List<LiveTvChannel>, Set<String>, Boolean>? = null
 
@@ -281,7 +288,10 @@ class LiveTvStore(
         list.add(to, list.removeAt(from))
         reorder = list
         publish()
-        enqueueFavoriteMutation { favorites = list }
+        enqueueFavoriteMutation {
+            favorites = list
+            reordered = true
+        }
     }
 
     /** Removes the favourite at [index] and saves; removing the last closes the sheet. */
@@ -529,12 +539,13 @@ class LiveTvStore(
             if (storeKey != null && storeKey in failed && seen.add(favorite.stableKey)) merged += favorite
         }
 
+        val ordered = inDeviceOrder(merged, loadFavoriteOrder())
         if (generation != favoritesGeneration) return
         scopeByEntry = scopes
         storeBySource.clear()
         storeBySource.putAll(stores)
-        favorites = merged
-        savedFavorites = merged
+        favorites = ordered
+        savedFavorites = ordered
         favoritesLoaded = failed.isEmpty() || succeeded.isNotEmpty() || merged.isNotEmpty()
         favoritesWritable = failed.isEmpty()
         publish()
@@ -576,48 +587,74 @@ class LiveTvStore(
     }
 
     /**
-     * Writes the favourites as they are now, unless an earlier save already wrote them. A failed write puts back what
-     * the servers have and says so; when a change came meanwhile, the next save writes it with this one instead.
+     * Writes the favourites as they are now, unless an earlier save already wrote them. A failed store's write puts
+     * back what that store has and says so; the stores that took theirs keep them. When a change came meanwhile, the
+     * next save writes it with this one instead.
      */
     private suspend fun saveFavorites() {
         val list = favorites
-        if (list === savedFavorites) return
+        val saved = savedFavorites
+        if (list === saved) return
         val generation = favoritesGeneration
-        try {
-            persistFavorites(list)
-            if (generation == favoritesGeneration) savedFavorites = list
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, e) { "Failed to update favorite channels" }
-            if (generation == favoritesGeneration) {
-                if (favorites !== list) return
-                favorites = savedFavorites
-                if (reorder != null) reorder = savedFavorites
+        val failed = persistFavorites(list, saved)
+        if (generation == favoritesGeneration) {
+            val stored = if (failed.isEmpty()) list else storedFavorites(list, saved, failed)
+            savedFavorites = stored
+            if (failed.isNotEmpty() && favorites === list) {
+                favorites = stored
+                if (reorder != null) reorder = stored
             }
-            message = LiveTvMessage(T.liveTv.favoritesUpdateFailed, isError = true)
-            publish()
+            if (reordered) {
+                reordered = false
+                saveFavoriteOrder(stored.map { it.stableKey })
+            }
         }
+        if (failed.isEmpty()) return
+        message = LiveTvMessage(T.liveTv.favoritesUpdateFailed, isError = true)
+        publish()
     }
 
-    /** Writes each store once: a shared store gets all its favourites, a per-server one only that server's. */
-    private suspend fun persistFavorites(favorites: List<FavoriteChannel>) {
+    /** [favorites] in the device's [order]: the listed ones first, the rest after them in the servers' order. */
+    private fun inDeviceOrder(favorites: List<FavoriteChannel>, order: List<String>): List<FavoriteChannel> {
+        if (order.isEmpty()) return favorites
+        val rank = order.withIndex().associate { (index, key) -> key to index }
+        return favorites.sortedBy { rank[it.stableKey] ?: order.size }
+    }
+
+    /**
+     * What the stores hold after a save of [list] over [saved] that the [failed] stores refused: [saved]'s order, a
+     * failed store's favourites as they were, every other store's taken from [list] in its order (the ones it added last).
+     */
+    private fun storedFavorites(list: List<FavoriteChannel>, saved: List<FavoriteChannel>, failed: Set<String>): List<FavoriteChannel> {
+        fun refused(favorite: FavoriteChannel) = storeBySource[favorite.source] in failed
+        val taken = list.filterNot(::refused).iterator()
+        val stored = mutableListOf<FavoriteChannel>()
+        for (favorite in saved) {
+            if (refused(favorite)) stored += favorite else if (taken.hasNext()) stored += taken.next()
+        }
+        while (taken.hasNext()) stored += taken.next()
+        return stored
+    }
+
+    /**
+     * Writes each store whose favourites differ from [saved], once: a shared store gets all its favourites, a
+     * per-server one only that server's. Returns the stores whose write failed.
+     */
+    private suspend fun persistFavorites(favorites: List<FavoriteChannel>, saved: List<FavoriteChannel>): Set<String> {
         val byStore = favorites.groupBy { storeBySource[it.source] }
+        val savedByStore = saved.groupBy { storeBySource[it.source] }
         val written = HashSet<String>()
-        val writes = mutableListOf<suspend () -> Unit>()
+        val writes = mutableListOf<Pair<String, suspend () -> Unit>>()
         for (entry in servers.entries) {
             val client = servers.client(entry.serverId) ?: continue
             val scope = scopeByEntry[entryKey(entry)] ?: continue
             if (!written.add(scope.storeKey)) continue
-            val inStore = byStore[scope.storeKey].orEmpty()
-            val list = when (scope.mode) {
-                FavoriteChannelPersistenceMode.SHARED_FULL_LIST -> inStore
-                FavoriteChannelPersistenceMode.SERVER_SLICE -> inStore.filter { it.source == scope.source }
-            }
-            writes += { client.liveTv.setFavoriteChannels(list) }
+            val list = scope.stored(byStore[scope.storeKey].orEmpty())
+            if (list == scope.stored(savedByStore[scope.storeKey].orEmpty())) continue
+            writes += scope.storeKey to { client.liveTv.setFavoriteChannels(list) }
         }
-        val failures = coroutineScope {
-            writes.map { write ->
+        return coroutineScope {
+            writes.map { (storeKey, write) ->
                 async {
                     try {
                         write()
@@ -625,12 +662,18 @@ class LiveTvStore(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        e
+                        Log.e(TAG, e) { "Failed to update favorite channels for $storeKey" }
+                        storeKey
                     }
                 }
-            }.awaitAll().filterNotNull()
+            }.awaitAll().filterNotNullTo(HashSet())
         }
-        failures.firstOrNull()?.let { throw it }
+    }
+
+    /** What [scope]'s store holds of its favourites [inStore]: all of a shared store's, a per-server store's own slice. */
+    private fun FavoriteScope.stored(inStore: List<FavoriteChannel>): List<FavoriteChannel> = when (mode) {
+        FavoriteChannelPersistenceMode.SHARED_FULL_LIST -> inStore
+        FavoriteChannelPersistenceMode.SERVER_SLICE -> inStore.filter { it.source == source }
     }
 
     private fun scopeFor(channel: LiveTvChannel): FavoriteScope? = entryByChannel[channel.scopeKey]?.let { scopeByEntry[it] }

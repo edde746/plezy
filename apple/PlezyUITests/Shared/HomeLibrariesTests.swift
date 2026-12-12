@@ -1504,24 +1504,6 @@ struct WatchRecords {
 
     /// `method` `url`, waited for: its JSON answer (empty for none); an error unless it answered 2xx.
     private static func call(_ method: String, _ url: String, client: String, token: String?, body: [String: Any]?) throws -> [String: Any] {
-        var request = URLRequest(url: URL(string: url)!, timeoutInterval: 15)
-        request.httpMethod = method
-        request.setValue(client, forHTTPHeaderField: "X-Emby-Authorization")
-        if let token { request.setValue(token, forHTTPHeaderField: "X-Emby-Token") }
-        if let body {
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        }
-        let done = DispatchSemaphore(value: 0)
-        nonisolated(unsafe) var answer: Result<[String: Any], any Error> = .failure(Failure(description: "\(method) \(url) never answered"))
-        URLSession.shared.dataTask(with: request) { data, response, error in
-            defer { done.signal() }
-            if let error { answer = .failure(error); return }
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            guard (200..<300).contains(status) else { answer = .failure(Failure(description: "\(method) \(url) answered \(status)")); return }
-            answer = .success(data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:])
-        }.resume()
-        done.wait()
-        return try answer.get()
+        try MediaBrowserTestAccount.call(method, url, client: client, token: token, body: body)
     }
 }

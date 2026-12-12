@@ -103,10 +103,6 @@ data class DeviceSettings(
     val volumeSwipe: Boolean,
     /** [AppSettings.gesturePinchToZoom]. */
     val pinchToZoom: Boolean,
-    /** [AppSettings.watchPartyRelayUrl]. */
-    val watchRelay: String?,
-    /** [AppSettings.downloadOnWifiOnly]. */
-    val downloadWifiOnly: Boolean,
     /** [AppSettings.enableDiscordRpc]. */
     val discordPresence: Boolean = false,
     /** [AppSettings.crashReporting]. */
@@ -183,8 +179,6 @@ data class DeviceSettings(
                 brightnessSwipe = AppSettings.gestureBrightnessSwipe.value(),
                 volumeSwipe = AppSettings.gestureVolumeSwipe.value(),
                 pinchToZoom = AppSettings.gesturePinchToZoom.value(),
-                watchRelay = AppSettings.watchPartyRelayUrl.value(),
-                downloadWifiOnly = AppSettings.downloadOnWifiOnly.value(),
                 discordPresence = AppSettings.enableDiscordRpc.value(),
                 crashReports = AppSettings.crashReporting.value(),
                 customShaders = AppSettings.customShaderPresets.value(),

@@ -8,6 +8,7 @@ import com.edde746.plezy.livetv.FavoriteChannelPersistenceMode
 import com.edde746.plezy.livetv.LiveTvChannel
 import com.edde746.plezy.livetv.LiveTvDvr
 import com.edde746.plezy.livetv.scopeKey
+import com.edde746.plezy.livetv.stableKey
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.servers.LiveTvServerEntry
 import com.edde746.plezy.strings.T
@@ -38,15 +39,86 @@ class LiveTvStoreTest {
         vararg liveTvs: ScreenLiveTv = arrayOf(ScreenLiveTv()),
         entries: List<LiveTvServerEntry> = liveTvs.map(::entryFor),
         favoritesOnly: Boolean = true,
+        order: FavoriteOrderOnDevice = FavoriteOrderOnDevice(),
     ): Screen {
         val servers = FakeLiveTvServers(entries, liveTvs.map { it.client })
         val tabs = FakeTabs(backgroundScope)
-        val store = LiveTvStore(servers, tabs.guide, tabs.whatsOn, tabs.recordings, favoritesOnly, backgroundScope, use24HourClock = true)
+        val store = LiveTvStore(
+            servers, tabs.guide, tabs.whatsOn, tabs.recordings, favoritesOnly, { order.keys }, { order.keys = it }, backgroundScope,
+            use24HourClock = true,
+        )
         runCurrent()
         return Screen(store, tabs, servers)
     }
 
     private fun favoriteA() = FavoriteChannel(source = "server://server-a/provider-a", id = "channel-a")
+
+    /** The favourites' order a device keeps across launches. */
+    private class FavoriteOrderOnDevice(var keys: List<String> = emptyList())
+
+    private fun favoriteOn(server: String, id: String) = FavoriteChannel(source = "server://$server/provider-${server.removePrefix("server-")}", id = id)
+
+    /** A Plex server (an account's whole list) and a Jellyfin one, each with two channels. */
+    private fun twoServers() = arrayOf(
+        ScreenLiveTv(serverId = "server-a", storeKey = "plex:account", channelKeys = listOf("a1", "a2")).apply {
+            liveTv.favoritePersistenceMode = FavoriteChannelPersistenceMode.SHARED_FULL_LIST
+        },
+        ScreenLiveTv(serverId = "server-c", storeKey = "jellyfin:c", channelKeys = listOf("c1", "c2")),
+    )
+
+    /** A screen over [twoServers] whose Plex account and Jellyfin server answer these favourites. */
+    private fun TestScope.loaded(order: FavoriteOrderOnDevice, plex: List<FavoriteChannel>, jellyfin: List<FavoriteChannel>): Screen {
+        val (a, c) = twoServers()
+        val screen = screen(a, c, order = order)
+        a.favorites.complete(plex)
+        runCurrent()
+        c.favorites.complete(jellyfin)
+        runCurrent()
+        return screen
+    }
+
+    @Test
+    fun anInterleavedOrderAcrossServersSurvivesAReload() = runTest {
+        val order = FavoriteOrderOnDevice()
+        val plex = listOf(favoriteOn("server-a", "a1"), favoriteOn("server-a", "a2"))
+        val jellyfin = listOf(favoriteOn("server-c", "c1"))
+        val first = loaded(order, plex, jellyfin)
+        first.store.openReorder()
+        first.store.moveFavorite(2, 1)
+        runCurrent()
+        assertEquals(listOf("a1", "c1", "a2"), first.guideKeys)
+
+        val relaunched = loaded(order, plex, jellyfin)
+
+        assertEquals(listOf("a1", "c1", "a2"), relaunched.guideKeys)
+        relaunched.store.openReorder()
+        assertEquals(listOf("a1", "c1", "a2").map { "Unique Channel $it" }, relaunched.state.reorder!!.rows.map { it.title })
+    }
+
+    @Test
+    fun aFavoriteAddedOnAnotherDeviceFollowsTheOrderedOnes() = runTest {
+        val order = FavoriteOrderOnDevice(listOf("a2", "c1", "a1").map { favoriteKeyOf(it) })
+
+        val screen = loaded(order, listOf(favoriteOn("server-a", "a1"), favoriteOn("server-a", "a2")), listOf(favoriteOn("server-c", "c2"), favoriteOn("server-c", "c1")))
+
+        assertEquals(listOf("a2", "c1", "a1", "c2"), screen.guideKeys)
+    }
+
+    @Test
+    fun anUnfavoritedChannelLeavesTheOrder() = runTest {
+        val order = FavoriteOrderOnDevice(listOf("c1", "a2", "a1").map { favoriteKeyOf(it) })
+
+        val screen = loaded(order, listOf(favoriteOn("server-a", "a1")), listOf(favoriteOn("server-c", "c1")))
+        assertEquals(listOf("c1", "a1"), screen.guideKeys)
+
+        screen.store.openReorder()
+        screen.store.moveFavorite(1, 0)
+        runCurrent()
+        assertEquals(listOf("a1", "c1").map { favoriteKeyOf(it) }, order.keys)
+    }
+
+    private fun favoriteKeyOf(channel: String): String =
+        favoriteOn(if (channel.startsWith("a")) "server-a" else "server-c", channel).stableKey
 
     @Test
     fun loadedEmptyFavoritesShowTheEmptyStateAndShowAllRestoresTheChannels() = runTest {
@@ -243,6 +315,43 @@ class LiveTvStoreTest {
         assertEquals(listOf(listOf("channel-server-b", "channel-a")), plexA.writes.map { w -> w.map { it.id } })
         assertEquals(emptyList(), plexB.writes)
         assertEquals(listOf(listOf("channel-server-c")), jellyfin.writes.map { w -> w.map { it.id } })
+    }
+
+    @Test
+    fun onlyTheStoresAChangeTouchesAreWrittenAndAFailedOneAloneRollsBack() = runTest {
+        val plex = ScreenLiveTv(serverId = "server-a", storeKey = "plex:account").apply {
+            liveTv.favoritePersistenceMode = FavoriteChannelPersistenceMode.SHARED_FULL_LIST
+        }
+        val jellyfin = ScreenLiveTv(serverId = "server-c", storeKey = "jellyfin:c")
+        val screen = screen(plex, jellyfin, favoritesOnly = false)
+        plex.favorites.complete(emptyList())
+        runCurrent()
+        jellyfin.favorites.complete(emptyList())
+        runCurrent()
+        val plexChannel = screen.tabs.guide.displayed.single { it.key == "channel-a" }
+        val jellyfinChannel = screen.tabs.guide.displayed.single { it.key == "channel-server-c" }
+
+        screen.store.toggleFavorite(jellyfinChannel)
+        runCurrent()
+        assertEquals(emptyList(), plex.writes, "the Plex list did not change")
+        assertEquals(listOf(listOf("channel-server-c")), jellyfin.writes.map { w -> w.map { it.id } })
+
+        plex.writeFailures += IllegalStateException("plex.tv write failed")
+        screen.store.toggleFavorite(plexChannel)
+        screen.store.toggleFavorite(jellyfinChannel)
+        runCurrent()
+        assertEquals(listOf(listOf("channel-a")), plex.writes.map { w -> w.map { it.id } })
+        assertEquals(listOf(listOf("channel-server-c"), emptyList()), jellyfin.writes.map { w -> w.map { it.id } })
+        assertEquals(emptySet(), screen.state.favoriteChannelKeys, "the Plex star goes back, the Jellyfin removal stays")
+        assertEquals(LiveTvMessage(T.liveTv.favoritesUpdateFailed, isError = true), screen.state.message)
+
+        // Only the store that failed is written again.
+        screen.store.messageShown()
+        screen.store.toggleFavorite(plexChannel)
+        runCurrent()
+        assertEquals(listOf(listOf("channel-a"), listOf("channel-a")), plex.writes.map { w -> w.map { it.id } })
+        assertEquals(2, jellyfin.writes.size)
+        assertEquals(setOf(plexChannel.scopeKey), screen.state.favoriteChannelKeys)
     }
 
     @Test

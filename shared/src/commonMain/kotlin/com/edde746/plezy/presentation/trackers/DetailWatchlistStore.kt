@@ -1,6 +1,7 @@
 package com.edde746.plezy.presentation.trackers
 
 import com.edde746.plezy.backend.MediaBackend
+import com.edde746.plezy.catalog.CatalogSource
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.matching.LibraryWatchlistCandidates
 import com.edde746.plezy.catalog.matching.WatchlistCandidate
@@ -13,9 +14,13 @@ import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,10 +68,14 @@ internal fun watchlistSourceOption(source: CatalogSourceId, member: Boolean?): W
  * arriving fill the place in, and an item no source turns out to hold keeps it, disabled (a press made before then
  * says no watchlist matched). When looking the candidates up failed the button stays enabled: a press looks them up
  * again and is applied once they are (a press made before then says the lookup failed).
+ *
+ * [sources] are the connected watchlist sources: when they change the candidates are looked up again, those of a source
+ * no longer bound dropped at once, and a change in progress sends each of its requests through the source bound then.
  */
 class DetailWatchlistStore internal constructor(
     item: suspend () -> MediaItem?,
     private val candidates: LibraryWatchlistCandidates,
+    sources: Flow<List<CatalogSource>>,
     private val client: MediaBackend?,
     parentScope: CoroutineScope,
     reserved: Boolean,
@@ -91,7 +100,10 @@ class DetailWatchlistStore internal constructor(
     private var waiting = false
 
     /** The membership each pressed source ends at, while its change runs or waits. */
-    private val wanted = mutableMapOf<WatchlistCandidate, Boolean>()
+    private val wanted = mutableMapOf<CatalogSourceId, Boolean>()
+
+    /** Advanced by a press that looks the candidates up again. */
+    private val retries = MutableStateFlow(0)
 
     val state: StateFlow<DetailWatchlistUi?> = mutableState.asStateFlow()
 
@@ -101,7 +113,11 @@ class DetailWatchlistStore internal constructor(
             if (loaded != null && loaded.kind != MediaKind.MOVIE && loaded.kind != MediaKind.SHOW) return@launch
             loaded?.let { kind = it.kind }
             loadedItem = loaded
-            resolve()
+            combine(sources.distinctUntilChanged(), retries) { bound, _ -> bound }.collectLatest { bound ->
+                found = found.filter { it.source in bound }
+                chooser = chooser?.filter { it.source in bound }
+                resolve()
+            }
         }
     }
 
@@ -116,7 +132,7 @@ class DetailWatchlistStore internal constructor(
                 resolved = false
                 waiting = true
                 publish()
-                scope.launch { resolve() }
+                retries.value++
             }
             !resolved -> {
                 waiting = !waiting
@@ -191,30 +207,39 @@ class DetailWatchlistStore internal constructor(
      * change first waits for an unknown membership to load (unknown after that: the change is sent as asked).
      */
     private fun want(candidate: WatchlistCandidate, add: Boolean) {
-        val running = candidate in wanted
-        wanted[candidate] = add
+        val id = candidate.source.id
+        val running = id in wanted
+        wanted[id] = add
         publish()
         if (running) return
         scope.launch {
             try {
                 // The change goes ahead when the screen is left meanwhile.
                 withContext(NonCancellable) {
-                    if (candidate.isMember() == null) candidate.source.ensureWatchlistLoaded()
+                    var bound: WatchlistCandidate? = null
                     var applied: Boolean? = null
                     while (true) {
-                        val target = wanted.getValue(candidate)
+                        // Each request goes through the source bound now; none while it is being looked up or gone.
+                        val current = found.firstOrNull { it.source.id == id } ?: break
+                        if (current != bound) {
+                            bound = current
+                            applied = null
+                            if (current.isMember() == null) current.source.ensureWatchlistLoaded()
+                            continue
+                        }
+                        val target = wanted.getValue(id)
                         if (target == applied) break
-                        if ((candidate.isMember() ?: !target) != target) candidates.mutateWatchlistMembership(kind, candidate, target)
+                        if ((current.isMember() ?: !target) != target) candidates.mutateWatchlistMembership(kind, current, target)
                         applied = target
                     }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, e) { "Watchlist change on ${candidate.source.id.id} failed" }
+                Log.w(TAG, e) { "Watchlist change on ${id.id} failed" }
                 message = T.explore.watchlistUpdateFailed
             } finally {
-                wanted.remove(candidate)
+                wanted.remove(id)
                 publish()
             }
         }
@@ -242,14 +267,14 @@ class DetailWatchlistStore internal constructor(
             chooser = chooser?.map { it.option() },
             message = message,
             sources = found.takeIf { it.size > 1 }?.map { it.option() },
-            busy = wanted.keys.any { it.isMember() == null },
+            busy = found.any { it.source.id in wanted && it.isMember() == null },
         )
     }
 
     private fun WatchlistCandidate.option(): WatchlistSourceOption = watchlistSourceOption(source.id, shown())
 
     /** The membership the button shows: where a press asked it to end, else the source's. */
-    private fun WatchlistCandidate.shown(): Boolean? = wanted[this] ?: isMember()
+    private fun WatchlistCandidate.shown(): Boolean? = wanted[source.id] ?: isMember()
 
     private fun WatchlistCandidate.isMember(): Boolean? = source.isOnWatchlist(kind, ids)
 

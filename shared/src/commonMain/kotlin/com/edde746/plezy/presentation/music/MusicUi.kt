@@ -52,7 +52,7 @@ internal fun MediaItem.toTrackUi(backend: MediaBackend?): MusicTrackUi = MusicTr
  */
 fun playingFromTitle(track: MediaItem, context: MusicPlayContext?): String? {
     val followsAlbum = context == null || context.kind == MusicPlayContextKind.ALBUM || context.kind == MusicPlayContextKind.TRACKS
-    val title = (if (followsAlbum) track.albumTitle else context?.title)?.trim()
+    val title = (if (followsAlbum) track.albumTitle else context.title)?.trim()
     if (title.isNullOrEmpty()) return null
     val year = track.albumYear
     return if (followsAlbum && year != null) bulleted(listOf(title, year.toString())) else title

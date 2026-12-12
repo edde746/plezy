@@ -52,14 +52,6 @@ class ApiCacheRepository internal constructor(private val db: Db) : ApiCacheStor
         }
     }
 
-    /** Removes every row of [cacheServerId]: its keys start with `"{cacheServerId}:"`, nothing else's do. */
-    override suspend fun deleteForServer(cacheServerId: String) = deleteByPrefix("$cacheServerId:")
-
-    /** Removes every row whose key starts with [prefix], compared character for character (no wildcards). */
-    suspend fun deleteByPrefix(prefix: String) {
-        db.write { q.apiCacheQueries.deleteByPrefix(prefix) }
-    }
-
     override suspend fun delete(cacheServerId: String, endpoint: String) {
         db.write { q.apiCacheQueries.delete(key(cacheServerId, endpoint)) }
     }

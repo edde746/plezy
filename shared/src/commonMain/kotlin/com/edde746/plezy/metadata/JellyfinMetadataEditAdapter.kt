@@ -2,11 +2,9 @@ package com.edde746.plezy.metadata
 
 import com.edde746.plezy.jellyfin.JellyfinClient
 import com.edde746.plezy.jellyfin.JellyfinMetadataEditDto
-import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.strings.T
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -21,7 +19,7 @@ class JellyfinMetadataEditAdapter(override val client: JellyfinClient) : Metadat
         val raw = client.fetchEditableMetadataItem(item.id)
             ?: throw IllegalStateException("Editable MediaBrowser metadata item is unavailable")
         val values = JellyfinMetadataEditDto.readValues(raw, item) + artworkValues(item)
-        return MetadataDraft(sourceItem = item, currentItem = item, values = values, raw = raw)
+        return MetadataDraft(sourceItem = item, currentItem = item, values = values)
     }
 
     override fun schema(draft: MetadataDraft): List<MetadataSection> {
@@ -36,25 +34,17 @@ class JellyfinMetadataEditAdapter(override val client: JellyfinClient) : Metadat
 
     /**
      * `POST /Items/{id}` with the changed fields applied to a fresh read of the DTO, so server-side changes made while
-     * the editor was open survive; the DTO read at load stands in when that read fails.
+     * the editor was open survive. Without that read nothing is posted: the whole DTO would revert them.
      */
     override suspend fun save(draft: MetadataDraft): MetadataDraft? {
-        val loaded = draft.raw ?: return null
-        val raw = try {
-            client.fetchEditableMetadataItem(draft.sourceItem.id)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, e) { "Editable metadata re-read failed; saving over the loaded DTO" }
-            null
-        } ?: loaded
+        val raw = client.fetchEditableMetadataItem(draft.sourceItem.id) ?: return null
         val changes = buildMap {
             for (id in SCALARS) if (draft.fieldChanged(id)) put(id, draft.text(id))
             for (id in LISTS) if (!metadataStringListEquals(draft.values[id], draft.originalValues[id])) put(id, draft.list(id))
         }
         val dto = JellyfinMetadataEditDto.applyEdits(raw, changes, client.dialect.metadataWritesUseNamePairLists)
         if (!client.updateMetadataItem(draft.sourceItem.id, dto)) return null
-        return draft.copy(raw = dto).accepted()
+        return draft.accepted()
     }
 
     /** The server-wide `Tags` (labels) or `Genres`; no request for other fields. */
@@ -118,7 +108,6 @@ class JellyfinMetadataEditAdapter(override val client: JellyfinClient) : Metadat
     private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     private companion object {
-        const val TAG = "JellyfinMetadataEdit"
         val SCALARS = listOf("title", "titleSort", "originalTitle", "originallyAvailableAt", "contentRating", "summary", "tagline")
         val LISTS = listOf("studio", "genre", "country", "label", "director", "writer", "producer")
     }

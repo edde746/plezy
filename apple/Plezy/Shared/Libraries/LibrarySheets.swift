@@ -499,12 +499,21 @@ private struct TextValuePage: View {
     let field: MediaFilter
     @Binding var staged: [LibraryFilter]
 
-    @State private var text = ""
+    @State private var text: String
     @State private var from = ""
     @State private var to = ""
     @State private var picked: LibraryFilterOperator?
 
     private typealias Edit = LibraryFilterEditingKt
+
+    /// Opens on the field's staged text and match mode.
+    init(field: MediaFilter, staged: Binding<[LibraryFilter]>) {
+        self.field = field
+        _staged = staged
+        let clause = staged.wrappedValue.first { $0.field == field.filter }
+        _text = State(initialValue: clause?.values.first ?? "")
+        _picked = State(initialValue: clause?.op)
+    }
 
     var body: some View {
         let mode = picked ?? Edit.textMatchModes(filter: field).first!

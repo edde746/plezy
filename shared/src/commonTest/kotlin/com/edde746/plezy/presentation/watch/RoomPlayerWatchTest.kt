@@ -13,6 +13,7 @@ import com.edde746.plezy.watch.WatchLabels
 import com.edde746.plezy.watch.WatchWorld
 import com.edde746.plezy.watch.alien
 import com.edde746.plezy.watch.copyOf
+import com.edde746.plezy.watch.guestAlien
 import com.edde746.plezy.watch.hostAlien
 import com.edde746.plezy.watch.lookup
 import com.edde746.plezy.watch.watchWorld
@@ -611,6 +612,51 @@ class RoomPlayerWatchTest {
 
             side.background.value = false
             until("the room catches the guest up") { guest.watch.isFollowing }
+        }
+    }
+
+    @Test
+    fun `an app out of sight while the host moves on opens the rooms new file on return`() = runTest {
+        watchWorld {
+            val guestAliens = alien("g-aliens", "guest-nas", durationMs = ALIENS_MS, version = "g-a").copy(title = "Aliens", year = 1986)
+            guestAnswer = { query -> lookup(listOf(guestAlien, guestAliens).filter { it.title == query.title }, succeeded = setOf("guest-nas")) }
+            val host = host()
+            val guest = guest("Ben")
+            val side = player(guest)
+            together(host, listOf(guest))
+            hostPlays(host, hostAlien)
+            until("the guest follows") { guest.watch.isFollowing && side.player.playing }
+
+            side.background.value = true
+            until("the room stops waiting for the guest") { !guest.watch.isFollowing }
+            hostPlays(host, hostAliens)
+            until("the room plays Aliens") { guest.state.roomCopy?.ref == copyOf(guestAliens) }
+            runFor(1_000)
+            assertEquals(listOf(copyOf(guestAlien)), side.opens, "nothing opens while away")
+
+            // The return itself opens the room's file, not a later change in the room.
+            side.background.value = false
+            runFor(0)
+            assertEquals(listOf(copyOf(guestAlien), copyOf(guestAliens)), side.opens)
+            until("the guest follows Aliens") { guest.watch.isFollowing && side.watch.openCopy == copyOf(guestAliens) }
+        }
+    }
+
+    @Test
+    fun `a host stop while the app is out of sight closes the rooms player`() = runTest {
+        watchWorld {
+            val host = host()
+            val guest = guest("Ben")
+            val side = player(guest)
+            together(host, listOf(guest))
+            hostPlays(host, hostAlien)
+            until("the guest follows") { guest.watch.isFollowing && side.player.playing }
+
+            side.background.value = true
+            until("the room stops waiting for the guest") { !guest.watch.isFollowing }
+            host.watch.stopMedia()
+            until("the room media stops") { guest.state.media == null }
+            until("the player closes") { side.exits == 1 }
         }
     }
 

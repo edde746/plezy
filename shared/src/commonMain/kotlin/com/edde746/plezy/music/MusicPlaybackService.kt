@@ -303,23 +303,22 @@ class MusicPlaybackService(
      */
     var castsTo: ((tracks: List<MediaItem>, start: Int, context: MusicPlayContext, shuffle: Boolean) -> Boolean)? = null
 
-    private fun castElsewhere(tracks: List<MediaItem>, startTrack: MediaItem?, context: MusicPlayContext, shuffle: Boolean): Boolean {
+    private fun castElsewhere(tracks: List<MediaItem>, startIndex: Int?, context: MusicPlayContext, shuffle: Boolean): Boolean {
         if (tracks.isEmpty()) return false
-        val start = startTrack?.let { start -> tracks.indexOfFirst { it.globalKey == start.globalKey } }?.takeIf { it >= 0 } ?: 0
-        return castsTo?.invoke(tracks, start, context, shuffle) == true
+        return castsTo?.invoke(tracks, startIndex?.takeIf { it in tracks.indices } ?: 0, context, shuffle) == true
     }
 
     override suspend fun playFromList(
         tracks: List<MediaItem>,
-        startTrack: MediaItem?,
+        startIndex: Int?,
         playContext: MusicPlayContext,
         shuffle: Boolean,
         initialPosition: Duration?,
         offline: Boolean,
     ) {
         beginPlayIntent()
-        if (!offline && castElsewhere(tracks, startTrack, playContext, shuffle)) return
-        startQueue(tracks, startTrack, playContext, shuffle, autoplay = true, initialPosition, offline)
+        if (!offline && castElsewhere(tracks, startIndex, playContext, shuffle)) return
+        startQueue(tracks, startIndex, playContext, shuffle, autoplay = true, initialPosition, offline)
     }
 
     override suspend fun playInstantMix(seed: MediaItem): InstantMixOutcome {
@@ -350,9 +349,10 @@ class MusicPlaybackService(
         }
     }
 
+    /** Replaces the queue and opens its start in the session: a caller that goes away mid-open only stops waiting. */
     private suspend fun startQueue(
         tracks: List<MediaItem>,
-        startTrack: MediaItem?,
+        startIndex: Int?,
         context: MusicPlayContext,
         shuffle: Boolean,
         autoplay: Boolean,
@@ -360,6 +360,20 @@ class MusicPlaybackService(
         offline: Boolean = false,
     ): Boolean {
         if (tracks.isEmpty() || disposed) return false
+        return session.async(start = CoroutineStart.UNDISPATCHED) {
+            commitAndOpen(tracks, startIndex, context, shuffle, autoplay, initialPosition, offline)
+        }.await()
+    }
+
+    private suspend fun commitAndOpen(
+        tracks: List<MediaItem>,
+        startIndex: Int?,
+        context: MusicPlayContext,
+        shuffle: Boolean,
+        autoplay: Boolean,
+        initialPosition: Duration?,
+        offline: Boolean,
+    ): Boolean {
         val intent = beginPlayIntent()
         queueRevision++
         // A new queue is a new decision: the car's claim on what it stopped must not make parking start this one.
@@ -368,8 +382,7 @@ class MusicPlaybackService(
         invalidateArmRequests()
         finalizeCurrentTrack()
         // No start track means none has to play first, so a shuffle randomizes the head too.
-        val startIndex = startTrack?.let { start -> tracks.indexOfFirst { it.globalKey == start.globalKey }.takeIf { it >= 0 } }
-        queue.load(tracks, startIndex, shuffle)
+        queue.load(tracks, startIndex?.takeIf { it in tracks.indices }, shuffle)
         playContext = context
         queueOffline = offline
         consecutiveFailures = 0
@@ -419,7 +432,7 @@ class MusicPlaybackService(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "Music source resolve failed for ${track.id}" }
-                if (current()) handlePlaybackFailure(e)
+                if (current()) handlePlaybackFailure(e, play)
                 return
             }
             if (!current() || this.player !== player) return
@@ -434,7 +447,7 @@ class MusicPlaybackService(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "Music open failed for ${track.id}" }
-                if (current()) handlePlaybackFailure(e)
+                if (current()) handlePlaybackFailure(e, play)
                 return
             }
             if (!current() || this.player !== player) return
@@ -748,10 +761,11 @@ class MusicPlaybackService(
     private fun onPlayerError(message: String) {
         if (status == MusicPlaybackStatus.IDLE || status == MusicPlaybackStatus.ERROR) return
         Log.w(TAG) { "Music player error: $message" }
-        handlePlaybackFailure(PlaybackException(T.messages.playbackFailed))
+        handlePlaybackFailure(PlaybackException(T.messages.playbackFailed), play = status != MusicPlaybackStatus.PAUSED)
     }
 
-    private fun handlePlaybackFailure(error: Throwable) {
+    /** Skips the failed track, playing the next one when [play] (a paused session stays paused), or parks on it. */
+    private fun handlePlaybackFailure(error: Throwable, play: Boolean) {
         mutableErrors.tryEmit(error)
         consecutiveFailures++
         val next = queue.nextIndex(manual = true)
@@ -759,7 +773,7 @@ class MusicPlaybackService(
             spawn { parkOnFailure() }
             return
         }
-        spawn { advanceTo(next) }
+        spawn { advanceTo(next, play) }
     }
 
     /**

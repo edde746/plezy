@@ -610,7 +610,7 @@ class TaskDownloaderTest {
 
         val update = h.callbacks.statuses.last()
         assertEquals(TaskStatus.NOT_FOUND, update.status)
-        assertEquals(404, update.responseStatusCode)
+        assertEquals(404, (update.exception as? TaskException.HttpResponse)?.httpResponseCode)
         h.advance(60.seconds)
         assertEquals(1, h.fakeTransport.started.size)
     }

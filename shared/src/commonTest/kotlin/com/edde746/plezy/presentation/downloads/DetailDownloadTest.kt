@@ -6,6 +6,7 @@ import com.edde746.plezy.data.downloads.DownloadedMediaStatus
 import com.edde746.plezy.data.testData
 import com.edde746.plezy.downloads.ControllerHarness
 import com.edde746.plezy.downloads.DmsHarness
+import com.edde746.plezy.downloads.DownloadFeedback
 import com.edde746.plezy.downloads.DownloadProgress
 import com.edde746.plezy.downloads.FakeBackgroundWorkProbe
 import com.edde746.plezy.downloads.FakeNativeDownloader
@@ -68,6 +69,25 @@ class DetailDownloadTest {
         assertEquals(T.downloads.downloadQueued, feedback.message, "one track queued")
         assertEquals(DownloadedMediaStatus.COMPLETED, c.getProgress("srv:t1")?.status)
         assertEquals(DownloadedMediaStatus.QUEUED, c.getProgress("srv:t2")?.status)
+    }
+
+    @Test
+    fun retryingACancelledDownloadWhoseFilesCannotBeDeletedSaysSoAndKeepsIt() = runTest {
+        val movie = testMediaItem("m", MediaKind.MOVIE, "srv", title = "Kept Movie")
+        val h = ControllerHarness.withUndeletableMovie(movie, DownloadedMediaStatus.CANCELLED).also { harness = it }
+        val c = h.controller
+        val settings = testData().deviceSettings
+        val warning = BackgroundDownloadWarning(diagnostics(FakeBackgroundWorkProbe()), settings, {}, { true }, backgroundScope)
+        val dialogs = DownloadDialogs()
+        val detail = DetailDownload(c, DownloadActions(c, dialogs, warning, settings), dialogs, warning, SmartDeletion(c))
+
+        val client = FakeMediaBackend("srv").apply { items = { movie } }
+        val feedback = async { detail.press(movie, client) }
+        dialogs.dialog.first { it is DownloadDialog.Confirm }
+        dialogs.confirm()
+
+        assertEquals(DownloadFeedback(T.mediaMenu.mediaFailedToDelete, isError = true), feedback.await())
+        assertNotNull(h.dms.library.getDownloadedMedia(movie.globalKey))
     }
 
     @Test

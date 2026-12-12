@@ -465,7 +465,6 @@ class MultiServerManagerTest {
             mapOf(first to EndpointNetworkClass.LOCAL, promoted to EndpointNetworkClass.LOCAL),
             races = listOf({ discoveries.consumeAsFlow() }),
         )
-        val progress = collected(m.connectProgress)
 
         val refresh = async { m.refreshTokensForProfile(FakePlexAccount("fresh-account", listOf(server)), "profile-a") }
         runCurrent()
@@ -479,7 +478,6 @@ class MultiServerManagerTest {
         assertSame(client, m.client(id))
         assertEquals(expectedScope.value, client.cacheServerId)
         assertTrue(m.isServerOnline(id))
-        assertTrue(ConnectProgress(id, online = true) in progress)
         assertEquals(first, h.endpoints.saved[id])
 
         val call = h.plex.calls.single()
@@ -504,7 +502,6 @@ class MultiServerManagerTest {
         val good = ServerId("good-server")
         val bad = ServerId("bad-server")
         h.plex.failingServerIds = setOf(bad)
-        val progress = collected(m.connectProgress)
         val statuses = collected(m.statusUpdates)
 
         val bound = m.refreshTokensForProfile(FakePlexAccount("mixed-account", listOf(plexServer("good-server"), plexServer("bad-server"))), "profile-a")
@@ -515,7 +512,6 @@ class MultiServerManagerTest {
         assertNull(m.client(bad))
         assertTrue(m.isServerOnline(good))
         assertFalse(m.isServerOnline(bad))
-        assertTrue(progress.containsAll(listOf(ConnectProgress(good, true), ConnectProgress(bad, false))))
         assertEquals(status("good-server" to true, "bad-server" to false), statuses.last())
         assertEquals(1, h.connectivity.subscriptionCount.value)
     }
@@ -723,15 +719,12 @@ class MultiServerManagerTest {
         val m = h.manager
         val account = FakePlexAccount("plex.account", listOf(plexServer("srv-1"), plexServer("srv-2")))
         m.refreshTokensForProfile(account, "profile-a")
-        val progress = collected(m.connectProgress)
         val statuses = collected(m.statusUpdates)
 
         val bound = m.refreshTokensForProfile(account, "profile-a")
         runCurrent()
 
         assertEquals(setOf(ServerId("srv-1"), ServerId("srv-2")), bound)
-        assertEquals(setOf(ServerId("srv-1"), ServerId("srv-2")), progress.map { it.serverId }.toSet())
-        assertTrue(progress.all { it.online })
         assertEquals(1, statuses.size, "one snapshot per bind: the first one means the first connect pass finished")
     }
 
