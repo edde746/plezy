@@ -11,9 +11,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.presentation.navigation.Route
@@ -28,7 +25,6 @@ import dev.edde746.focus.rememberFocus
 import dev.edde746.focus.rememberFocusMemory
 import dev.edde746.focus.isFocusVisible
 import com.edde746.plezy.ui.icons.PlezyIcons
-import com.edde746.plezy.ui.icons.pathNodes
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.settings.SettingToggleItem
 import com.edde746.plezy.ui.settings.SettingsIcons
@@ -101,7 +97,7 @@ fun TrackerSettingsScreen(app: AppSession, route: Route.TrackerSettings) {
                         { app.navigator.navigate(Route.TrackerLibraryFilter(route.service)) },
                         shape,
                         Modifier.rememberFocus(memory, "filter").layoutProbe("tracker.filter"),
-                        icon = TrackerIcons.FilterList,
+                        icon = PlezyIcons.FilterList,
                     )
                 },
             )
@@ -162,7 +158,7 @@ fun LibraryFilterScreen(app: AppSession, route: Route.TrackerLibraryFilter) {
                 null,
                 listOf(
                     SettingsItem("mode") { shape ->
-                        GroupRow(filter.modeTitle, null, shape = shape, icon = TrackerIcons.FilterList) {
+                        GroupRow(filter.modeTitle, null, shape = shape, icon = PlezyIcons.FilterList) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 filter.modes.forEach { mode ->
                                     PlezyChip(
@@ -201,15 +197,4 @@ fun LibraryFilterScreen(app: AppSession, route: Route.TrackerLibraryFilter) {
         }
     }
     RestoreFocus(memory, ready = true, fallback = filter.modes.first().mode.name)
-}
-
-/** Material icons (baseline, 24 dp; Apache License 2.0) of the tracker screens. */
-private object TrackerIcons {
-    val FilterList by icon("M10,18h4v-2h-4v2zM3,6v2h18V6H3zM6,13h12v-2H6v2z")
-}
-
-private fun icon(pathData: String) = lazy(LazyThreadSafetyMode.NONE) {
-    ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
-        .addPath(pathNodes(pathData), fill = SolidColor(Color.Black))
-        .build()
 }

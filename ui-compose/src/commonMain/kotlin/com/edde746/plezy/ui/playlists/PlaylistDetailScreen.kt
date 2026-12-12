@@ -331,7 +331,6 @@ private fun PlaylistRowItem(
     focus: Modifier,
     handle: Modifier,
 ) {
-    val handleFocus = remember { FocusRequester() }
     val rowFocus = remember { FocusRequester() }
     val removeFocus = remember { FocusRequester() }
     val arrows = editing && LocalWindowLayout.current.formFactor == FormFactor.TV
@@ -339,31 +338,9 @@ private fun PlaylistRowItem(
     val entry = @Composable { placement: Modifier ->
         Row(placement.fillMaxWidth().editRowFrame(editing, moving), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(EditRowGap)) {
             if (editing && !arrows) {
-                handles.Register(index, handleFocus)
-                PlezyIconButton(
-                    if (moving) PlezyIcons.SwapVert else PlezyIcons.DragIndicator,
-                    T.libraries.dragToReorderNamed(row.name),
-                    {
-                        if (moving) {
-                            store.confirmMove()
-                        } else {
-                            store.startMove(index)
-                            handleFocus.requestFocus()
-                        }
-                    },
-                    handle
-                        .focusRequester(handleFocus)
-                        .onPreviewKeyEvent { event ->
-                            if (!moving || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                            when (event.key) {
-                                Key.DirectionUp -> store.step(-1).let { true }
-                                Key.DirectionDown -> store.step(1).let { true }
-                                else -> false
-                            }
-                        }
-                        .layoutProbe("playlist.row.$index.handle"),
-                    style = IconButtonStyle.PLAIN,
-                    enabled = editable || moving,
+                ReorderHandleButton(
+                    index, row.name, moving, editable || moving, handles, "playlist.row.$index.handle", handle,
+                    { store.startMove(index) }, store::confirmMove, store::step,
                 )
             }
             EpisodeListRow(
@@ -418,3 +395,40 @@ internal val EditRowGap = 12.dp
 @Composable
 internal fun Modifier.editRowFrame(editing: Boolean, moving: Boolean): Modifier =
     if (!editing) this else (if (moving) background(PlezyColors.HoverTint, RoundedCornerShape(12.dp)) else this).padding(horizontal = 4.dp)
+
+@Composable
+internal fun ReorderHandleButton(
+    index: Int,
+    label: String,
+    moving: Boolean,
+    enabled: Boolean,
+    handles: EditHandles,
+    probe: String,
+    modifier: Modifier,
+    onStartMove: () -> Unit,
+    onConfirmMove: () -> Unit,
+    onStep: (Int) -> Unit,
+) {
+    val handleFocus = remember { FocusRequester() }
+    handles.Register(index, handleFocus)
+    PlezyIconButton(
+        if (moving) PlezyIcons.SwapVert else PlezyIcons.DragIndicator,
+        T.libraries.dragToReorderNamed(label),
+        {
+            if (moving) onConfirmMove() else { onStartMove(); handleFocus.requestFocus() }
+        },
+        modifier
+            .focusRequester(handleFocus)
+            .onPreviewKeyEvent { event ->
+                if (!moving || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (event.key) {
+                    Key.DirectionUp -> onStep(-1).let { true }
+                    Key.DirectionDown -> onStep(1).let { true }
+                    else -> false
+                }
+            }
+            .layoutProbe(probe),
+        style = IconButtonStyle.PLAIN,
+        enabled = enabled,
+    )
+}
