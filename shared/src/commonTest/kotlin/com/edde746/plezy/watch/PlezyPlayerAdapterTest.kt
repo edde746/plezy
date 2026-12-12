@@ -15,6 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -226,18 +227,42 @@ class PlezyPlayerAdapterTest {
     }
 
     @Test
-    fun waitsUntilThePlayerTakesSeeksBeforeIssuingOne() = runTest {
-        val player = FakeRoomPlayer(seekable = false)
+    fun theFilesFirstFrameIsNotTheLandingTheSeekGoesOutAfterIt() = runTest {
+        // mpv says the file can seek once it loaded it, seconds before its first frame where the file opens.
+        val player = FakeRoomPlayer(positionMs = 177_386, seekable = true).apply { emitRestartOnSeek = false }
         val adapter = adapter(player)
-        val seek = start { adapter.seek(60_000) }
+        val seek = start { adapter.seek(19_826) }
         advanceTimeBy(2_000)
         runCurrent()
-        assertEquals(emptyList(), player.commandLog, "mpv refuses a seek while it opens the file")
+        assertEquals(emptyList(), player.commandLog, "the player takes no seek before the file's first frame")
+
+        player.showFirstFrame(177_386)
+        advanceTimeBy(100)
+        runCurrent()
+        assertEquals(listOf("seek:19826"), player.commandLog)
+        assertFalse(seek.isCompleted, "the file's own first frame is not the landing")
 
         player.emitPlaybackRestart()
         advanceTimeBy(100)
         runCurrent()
-        assertEquals(listOf("seek:60000"), player.commandLog)
+        assertTrue(seek.isCompleted)
+    }
+
+    @Test
+    fun aRestartAwayFromTheTargetIsNotTheLanding() = runTest {
+        val player = FakeRoomPlayer(positionMs = 177_386, buffering = true, renderedFrame = true).apply { emitRestartOnSeek = false }
+        val adapter = adapter(player)
+        val seek = start { adapter.seek(19_826) }
+        player.positionMs = 177_386
+        player.emitPlaybackRestart()
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertFalse(seek.isCompleted, "a restart where the player was")
+
+        player.positionMs = 19_826
+        player.emitPlaybackRestart()
+        advanceTimeBy(100)
+        runCurrent()
         assertTrue(seek.isCompleted)
     }
 
@@ -273,10 +298,11 @@ class PlezyPlayerAdapterTest {
     }
 
     @Test
-    fun givesUpAtTheLandingTimeout() = runTest {
+    fun aSeekThatNeverLandsFailsAtTheLandingTimeout() = runTest {
         val player = FakeRoomPlayer(renderedFrame = true).apply { emitRestartOnSeek = false }
         val adapter = adapter(player)
-        val seek = start { adapter.seek(60_000) }
+        var failure: Throwable? = null
+        val seek = start { failure = runCatching { adapter.seek(60_000) }.exceptionOrNull() }
         player.positionMs = 0
         advanceTimeBy(PlezyPlayerAdapter.LANDING_TIMEOUT.inWholeMilliseconds - 100)
         runCurrent()
@@ -284,6 +310,7 @@ class PlezyPlayerAdapterTest {
         advanceTimeBy(200)
         runCurrent()
         assertTrue(seek.isCompleted)
+        assertIs<IllegalStateException>(failure, "the room doesn't count it as landed")
     }
 
     @Test
@@ -318,6 +345,7 @@ class PlezyPlayerAdapterTest {
         assertTrue(player.commandLog.isEmpty(), "the last file takes no seek meant for this one")
 
         player.startLoad(2)
+        player.showFirstFrame(0)
         advanceTimeBy(100)
         runCurrent()
         assertEquals(listOf("seek:60000"), player.commandLog)

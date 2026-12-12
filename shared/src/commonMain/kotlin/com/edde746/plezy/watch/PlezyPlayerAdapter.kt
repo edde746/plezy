@@ -22,8 +22,9 @@ internal data class WatchFileStart(val loadId: Long, val positionMs: Long)
  * Reads come from the player once it reports the file ([start]'s load showed its first frame); until then the file
  * reads as opening at its start, at the copy's length, not ready, so a host shares where the file opens rather than
  * where the engine still is. Commands finish when the player has done them; a seek first waits until the player takes
- * seeks in this file (mpv refuses one while it still opens the file) and then until it lands. Once [release]d, every
- * command and wait returns at once, so the party's release completes and the player can go.
+ * seeks in this file (its first frame shows) and then until it lands at its target, and throws when either doesn't come
+ * within [LANDING_TIMEOUT], so the party never counts it as landed. Once [release]d, every command and wait returns at
+ * once, so the party's release completes and the player can go.
  *
  * @param timeSource measures the landing waits; tests pass their scheduler's.
  * @param start the open of [copy]'s file the player may not report yet; null when it does.
@@ -113,14 +114,15 @@ internal class PlezyPlayerAdapter(
 
     override suspend fun seek(positionMs: Long) {
         if (!ready()) return
-        // mpv refuses a seek while it opens the file, and the file's own first frame would then pass for the landing.
-        if (!until { onFile && (player.seekable || player.renderedFrame) }) return
+        // The player takes a seek once the file shows its first frame (mpv says it can seek earlier, or still says so
+        // of the last file), and that frame would otherwise pass for the landing.
+        if (!until({ "took no seek" }) { onFile && player.renderedFrame }) return
         val restarts = player.restarts
         orReleased { player.seek(positionMs) }
         val issued = timeSource.markNow()
-        until {
-            player.restarts > restarts ||
-                (issued.elapsedNow() >= LANDING_GRACE && !player.buffering && abs(player.positionMs - positionMs) <= LANDED_WITHIN_MS)
+        until({ "didn't land the seek to $positionMs (at ${player.positionMs})" }) {
+            abs(player.positionMs - positionMs) <= LANDED_WITHIN_MS &&
+                (player.restarts > restarts || (issued.elapsedNow() >= LANDING_GRACE && !player.buffering))
         }
     }
 
@@ -145,21 +147,28 @@ internal class PlezyPlayerAdapter(
         return usable
     }
 
-    /** Polls [done] until it holds, the adapter is released or [LANDING_TIMEOUT] passes. False only when unusable. */
-    private suspend fun until(done: () -> Boolean): Boolean {
+    /**
+     * Polls [done] until it holds (true) or the adapter is released or the player gone (false). Throws, saying the
+     * player [failed], when [LANDING_TIMEOUT] passes first.
+     */
+    private suspend fun until(failed: () -> String, done: () -> Boolean): Boolean {
         val start = timeSource.markNow()
-        while (usable && !done() && start.elapsedNow() < LANDING_TIMEOUT) {
+        while (usable && !done()) {
+            check(start.elapsedNow() < LANDING_TIMEOUT) { "the player ${failed()} within $LANDING_TIMEOUT" }
             orReleased { delay(POLL) }
         }
         return usable
     }
 
     companion object {
-        /** The longest a seek waits for the player to take seeks, and then to land. */
+        /** The longest a seek waits for the player to take seeks, and then to land, before it fails. */
         val LANDING_TIMEOUT = 10.seconds
         private val POLL = 50.milliseconds
 
-        /** A position near the target counts as landed only this long after the seek, so the old one doesn't. */
+        /**
+         * Without a restart, a position near the target counts as landed only this long after the seek, so the old one
+         * doesn't.
+         */
         private val LANDING_GRACE = 300.milliseconds
         private const val LANDED_WITHIN_MS = 1000L
 
