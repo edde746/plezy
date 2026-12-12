@@ -458,8 +458,7 @@ extension SettingsToggleRow {
 /// A stepper's value on tvOS: the focusable value between two chevrons, each pointing its way along the reading
 /// direction; the remote's press towards the forward one (Right, Left in a right-to-left language) steps it up, the
 /// other down; held, the press steps again after 400 ms and every 100 ms after that (`HeldArrowRepeat`). Up and Down
-/// leave it; Select runs `onSelect`. Focused, it fills with the accent. With `focus`, the value
-/// is that focus state's element `id`. To VoiceOver the value is an adjustable element named `title` (harness name
+/// leave it. Focused, it fills with the accent. To VoiceOver the value is an adjustable element named `title` (harness name
 /// `id`), between the chevrons as buttons named for their step in the interface language: "Decrease" and "Increase",
 /// or for a `channel` (a colour's hue) "Decrease Hue" and "Increase Hue".
 struct TVStepperValue: View {
@@ -467,22 +466,18 @@ struct TVStepperValue: View {
     let value: String
     let id: String
     var channel: String?
-    var focus: FocusState<String?>.Binding?
-    var onSelect: (() -> Void)?
     let onStep: (Bool) -> Void
 
-    @FocusState private var ownFocus: Bool
+    @FocusState private var focused: Bool
     @Environment(\.layoutDirection) private var layoutDirection
-
-    private var focused: Bool {
-        focus.map { $0.wrappedValue == id } ?? ownFocus
-    }
 
     var body: some View {
         let strings = T.shared.accessibility
         HStack(spacing: 16) {
             step(up: false, systemImage: "chevron.backward", label: channel.map { strings.decreaseValue(label: $0) } ?? strings.decrease)
-            valueText
+            Text(value).lineLimit(1).monospacedDigit().frame(minWidth: 180)
+                .focusable()
+                .focused($focused)
                 .accessibilityLabel(title)
                 .accessibilityValue(value)
                 .accessibilityAdjustableAction { onStep($0 == .increment) }
@@ -504,21 +499,6 @@ struct TVStepperValue: View {
             }
         }
         .background(HeldArrowRepeat(active: focused) { right in onStep(right == (layoutDirection == .leftToRight)) })
-    }
-
-    /// The value, focusable, bound to `focus` when given, else to its own state.
-    @ViewBuilder private var valueText: some View {
-        let text = Text(value).lineLimit(1).monospacedDigit().frame(minWidth: 180).focusable()
-        if let focus {
-            selectable(text.focused(focus, equals: id))
-        } else {
-            selectable(text.focused($ownFocus))
-        }
-    }
-
-    /// `view` with Select running `onSelect`, when there is one.
-    @ViewBuilder private func selectable(_ view: some View) -> some View {
-        if let onSelect { view.onTapGesture(perform: onSelect) } else { view }
     }
 
     private func step(up: Bool, systemImage: String, label: String) -> some View {
@@ -906,28 +886,36 @@ private struct SettingChoiceList: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    ForEach(row.options, id: \.id) { option in
-                        Button { onPick(option.id) } label: {
-                            HStack(spacing: 24) {
-                                Text(option.label).frame(maxWidth: .infinity, alignment: .leading)
-                                if option.selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+            ScrollViewReader { scroll in
+                Form {
+                    Section {
+                        ForEach(row.options, id: \.id) { option in
+                            Button { onPick(option.id) } label: {
+                                HStack(spacing: 24) {
+                                    Text(option.label).frame(maxWidth: .infinity, alignment: .leading)
+                                    if option.selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+                                }
                             }
+                            .focused($focused, equals: option.id)
+                            .settingsDescription(option.subtitle)
+                            .accessibilityAddTraits(option.selected ? .isSelected : [])
+                            .accessibilityIdentifier("\(id).option.\(option.id)")
                         }
-                        .focused($focused, equals: option.id)
-                        .settingsDescription(option.subtitle)
-                        .accessibilityAddTraits(option.selected ? .isSelected : [])
-                        .accessibilityIdentifier("\(id).option.\(option.id)")
+                    } footer: {
+                        if let caption = row.caption, !pane { Text(caption) }
                     }
-                } footer: {
-                    if let caption = row.caption, !pane { Text(caption) }
+                }
+                .settingsForm()
+                .settingsSidePane(shown: pane, about: row.caption)
+                .pageTitle(row.title)
+                .defaultFocus($focused, row.options.first(where: \.selected)?.id)
+                .task {
+                    // A value far down the list has no row to focus until the list is scrolled to it.
+                    guard let selected = row.options.first(where: \.selected)?.id, focused != selected else { return }
+                    scroll.scrollTo(selected, anchor: .center)
+                    await FocusRestore.restore($focused, to: selected, replacing: true)
                 }
             }
-            .settingsForm()
-            .settingsSidePane(shown: pane, about: row.caption)
-            .pageTitle(row.title)
-            .defaultFocus($focused, row.options.first(where: \.selected)?.id)
         }
         .backAction(onClose)
     }

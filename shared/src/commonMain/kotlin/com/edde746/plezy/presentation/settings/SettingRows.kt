@@ -72,6 +72,16 @@ data class SettingChoiceRow(
     override val subtitle: String? get() = valueSubtitleOf(valueLabel, caption)
 }
 
+/**
+ * The numbers from [min] to [max] a list offers: every one of up to 80, else every one to 10 and then each fifth, with
+ * the bounds and [current], which may be between.
+ */
+internal fun numberChoiceValues(min: Int, max: Int, current: Int): List<Int> {
+    val all = min..max
+    if (all.count() <= 80) return all.toList()
+    return all.filter { it <= 10 || it % 5 == 0 || it == max || it == current || it == min }
+}
+
 /** One value of a [SettingChoiceRow]; [id] is what the store's `choose` takes. [subtitle] is the menu's second line. */
 data class SettingChoiceOption(val id: String, val label: String, val selected: Boolean, val subtitle: String? = null)
 

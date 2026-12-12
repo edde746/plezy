@@ -14,6 +14,7 @@ struct SettingRowView: View {
     let store: any SettingsPageStore
 
     @Environment(\.settingsBesidePane) private var besidePane
+    @Environment(\.locale) private var locale
 
     var body: some View {
         let probe = "settings.row.\(row.id)"
@@ -23,7 +24,13 @@ struct SettingRowView: View {
         case .settingValueRow(let valueRow):
             valueRowView(valueRow, probe: probe)
         case .settingSliderRow(let slider):
+            #if os(tvOS)
+            SettingsChoicePicker(row: sliderChoices(slider), id: probe, valueBeside: besidePane) {
+                if let division = Int($0) { store.setSlider(id: slider.id, value: slider.min + Double(division) * slider.step) }
+            }
+            #else
             SettingSliderItem(row: slider, id: probe) { store.setSlider(id: slider.id, value: $0) }
+            #endif
         case .settingColorRow(let color):
             SettingsDialogRow(title: color.title, subtitle: besidePane ? nil : color.hex, value: besidePane ? color.hex : nil, icon: color.icon, id: probe) {
                 ColorSwatch(color: SettingsHsv(hex: color.hex).color, size: 28)
@@ -37,6 +44,25 @@ struct SettingRowView: View {
         }
     }
 
+    #if os(tvOS)
+    /// tvOS has no slider: its divisions as a list of values, the ends named by the slider's labels.
+    private func sliderChoices(_ slider: SettingSliderRow) -> SettingChoiceRow {
+        let last = Int(((slider.max - slider.min) / slider.step).rounded())
+        let current = Int(((slider.value - slider.min) / slider.step).rounded())
+        return SettingChoiceRow(
+            id: slider.id, title: slider.title, caption: nil,
+            options: (0...last).map { division in
+                let number = (slider.min + Double(division) * slider.step).formatted(.number.precision(.fractionLength(0...1)).locale(locale))
+                let end = division == 0 ? slider.startLabel : division == last ? slider.endLabel : nil
+                return SettingChoiceOption(
+                    id: String(division), label: end.map { "\(number) (\($0))" } ?? number, selected: division == current, subtitle: nil
+                )
+            },
+            unselectedLabel: slider.valueLabel ?? "", enabled: true, icon: slider.icon
+        )
+    }
+    #endif
+
     /// A row that shows its setting's value: beside the title while short (`trailingValue`), else in `subtitle`. Beside
     /// the side pane, which shows no subtitle in the row, the value keeps to the title's side however long, but for a
     /// text's, which the pane shows whole.
@@ -46,10 +72,16 @@ struct SettingRowView: View {
         case .settingChoiceRow(let choice):
             SettingsChoicePicker(row: choice, id: probe, valueBeside: besidePane) { store.choose(id: choice.id, optionId: $0) }
         case .settingNumberRow(let number):
-            SettingsDialogRow(
-                title: number.title, subtitle: besidePane ? nil : number.subtitle, value: besidePane ? number.valueLabel : number.trailingValue,
-                icon: number.icon, id: probe
-            ) { close in
+            #if os(tvOS)
+            SettingsChoicePicker(
+                row: SettingChoiceRow(
+                    id: number.id, title: number.title, caption: nil, options: store.numberChoices(id: number.id),
+                    unselectedLabel: number.valueLabel, enabled: true, icon: number.icon
+                ),
+                id: probe, valueBeside: besidePane
+            ) { _ = store.setNumber(id: number.id, text: $0) }
+            #else
+            SettingsDialogRow(title: number.title, subtitle: number.subtitle, value: number.trailingValue, icon: number.icon, id: probe) { close in
                 SettingNumberSheet(
                     row: number,
                     onCheck: { store.checkNumber(id: number.id, text: $0) },
@@ -57,6 +89,7 @@ struct SettingRowView: View {
                     onClose: close
                 )
             }
+            #endif
         case .settingLinkRow(let link):
             SettingsLinkRow(
                 title: link.title,
@@ -167,15 +200,18 @@ extension SettingsDialogRow where Accessory == EmptyView {
     }
 }
 
+private extension SettingSliderRow {
+    /// One division of the slider (a twentieth of its range when it is continuous).
+    var step: Double { (max - min) / Double(steps > 0 ? steps : 20) }
+}
+
+#if !os(tvOS)
 /// A continuous setting: the row's title and value over the system's slider (every move writes), its end labels
-/// under it; on tvOS, which has no slider, the value between chevrons that Left and Right move one division
-/// (`TVStepperValue`). Harness name: `[id]` on the slider (tvOS: the value).
+/// under it. Harness name: `[id]` on the slider. tvOS, which has no slider, lists its divisions (`sliderChoices`).
 private struct SettingSliderItem: View {
     let row: SettingSliderRow
     let id: String
     let onChange: (Double) -> Void
-    @Environment(\.locale) private var locale
-    @Environment(\.settingsBesidePane) private var besidePane
 
     /// The slider follows the finger at once; the store's value, once written, replaces it.
     @State private var value: Double
@@ -187,40 +223,21 @@ private struct SettingSliderItem: View {
         _value = State(initialValue: row.value)
     }
 
-    /// One division of the slider (a twentieth of its range when it is continuous).
-    private var step: Double {
-        (row.max - row.min) / Double(row.steps > 0 ? row.steps : 20)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                if let systemImage = row.icon?.systemImage, !besidePane {
-                    #if os(tvOS)
-                    SettingsRowIcon(systemImage: systemImage, width: 48)
-                    #else
-                    SettingsRowIcon(systemImage: systemImage, width: 28)
-                    #endif
-                }
+                if let systemImage = row.icon?.systemImage { SettingsRowIcon(systemImage: systemImage, width: 28) }
                 Text(row.title)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                #if os(tvOS)
-                TVStepperValue(title: row.title, value: row.valueLabel ?? row.value.formatted(.number.precision(.fractionLength(1)).locale(locale)), id: id) { up in
-                    let next = Swift.min(Swift.max(row.value + (up ? step : -step), row.min), row.max)
-                    if next != row.value { onChange(next) }
-                }
-                #else
                 if let label = row.valueLabel {
                     Text(label)
                         .monospacedDigit()
                         .mutedForeground()
                 }
-                #endif
             }
-            #if !os(tvOS)
             Group {
                 if row.steps > 0 {
-                    Slider(value: $value, in: row.min...row.max, step: step) { Text(row.title) }
+                    Slider(value: $value, in: row.min...row.max, step: row.step) { Text(row.title) }
                 } else {
                     Slider(value: $value, in: row.min...row.max) { Text(row.title) }
                 }
@@ -231,7 +248,6 @@ private struct SettingSliderItem: View {
             .onChange(of: value) { _, moved in
                 if moved != row.value { onChange(moved) }
             }
-            #endif
             if row.startLabel != nil || row.endLabel != nil {
                 HStack {
                     Text(row.startLabel ?? "")
@@ -247,12 +263,11 @@ private struct SettingSliderItem: View {
     }
 }
 
-/// A number setting's dialog: by touch and keyboard a number field with the row's unit, focused as the dialog opens,
-/// on tvOS the value between chevrons that Left and Right step within the row's bounds, focused as the dialog opens,
-/// Select moving to Save; both show the row's hint. While typing the field shows `onCheck`'s word on the text (not a
-/// number, out of bounds) in the hint's place. Save hands the text to `onSave`: an error it returns shows under the
-/// field and the dialog stays open; none closes it. Harness names:
-/// `settings.number.<field|spinner|hint|error|save|cancel>`.
+/// A number setting's dialog: a number field with the row's unit, focused as the dialog opens, and the row's hint.
+/// While typing the field shows `onCheck`'s word on the text (not a number, out of bounds) in the hint's place. Save
+/// hands the text to `onSave`: an error it returns shows under the field and the dialog stays open; none closes it.
+/// tvOS lists the values instead (`SettingsPageStore.numberChoices`). Harness names:
+/// `settings.number.<field|hint|error|save|cancel>`.
 private struct SettingNumberSheet: View {
     let row: SettingNumberRow
     let onCheck: (String) -> String?
@@ -260,7 +275,6 @@ private struct SettingNumberSheet: View {
     let onClose: () -> Void
 
     @State private var text: String
-    @State private var value: Int32
     @State private var error: String?
     @FocusState private var focus: String?
 
@@ -270,34 +284,18 @@ private struct SettingNumberSheet: View {
         self.onSave = onSave
         self.onClose = onClose
         _text = State(initialValue: String(row.value))
-        _value = State(initialValue: Swift.min(Swift.max(row.value, row.min), row.max))
     }
 
     var body: some View {
         let save = SheetAction(title: T.shared.common.save, id: "settings.number.save") {
-            #if os(tvOS)
-            error = onSave(String(value))
-            #else
             error = onSave(text)
-            #endif
             if error == nil { onClose() }
         }
         let cancel = SheetAction(title: T.shared.common.cancel, id: "settings.number.cancel", action: onClose)
-        #if os(tvOS)
-        let first = "settings.number.spinner"
-        #else
         let first = "settings.number.field"
-        #endif
         SheetPage(title: row.title, cancel: cancel, confirm: save) {
             Form {
                 Section {
-                    #if os(tvOS)
-                    TVStepperValue(title: row.title, value: "\(value) \(row.suffix)", id: first, focus: $focus, onSelect: { focus = save.id }) { up in
-                        value = Swift.min(Swift.max(value + (up ? 1 : -1), row.min), row.max)
-                        error = nil
-                    }
-                    .frame(maxWidth: .infinity)
-                    #else
                     HStack {
                         TextField(row.title, text: $text, prompt: Text(row.hint))
                             .labelsHidden()
@@ -309,14 +307,12 @@ private struct SettingNumberSheet: View {
                             .accessibilityIdentifier(first)
                         Text(row.suffix).mutedForeground()
                     }
-                    #endif
                 } footer: {
                     if let error {
                         Text(error)
                             .foregroundStyle(Palette.error)
                             .accessibilityIdentifier("settings.number.error")
                     } else {
-                        // The theme's muted colour: the system's footer grey is barely visible on Apple TV's black.
                         Text(row.hint)
                             .foregroundStyle(Palette.onSurfaceVariant)
                             .accessibilityIdentifier("settings.number.hint")
@@ -325,17 +321,13 @@ private struct SettingNumberSheet: View {
                 SheetActionsSection(actions: [save, cancel], focus: $focus)
             }
             .settingsForm()
-            #if os(tvOS)
-            .firstFocus($focus, to: first)
-            #endif
         }
         .backAction(onClose)
         .onChange(of: text) { error = onCheck(text) }
-        #if !os(tvOS)
         .task { await FocusRestore.restore($focus, to: first) }
-        #endif
     }
 }
+#endif
 
 /// A checklist's dialog: a row per option, ticked when checked, a locked one ticked and disabled. Save hands `onSave`
 /// the ticked ids in the options' order; Cancel stores nothing. Harness names:

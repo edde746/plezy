@@ -165,13 +165,6 @@ final class VisualEffectsTests: PlezyUITestCase {
             Thread.sleep(forTimeInterval: 1.5)
         }
         require("settings.page.video_playback", "Video playback after Back")
-
-        // A number: its steps named without a channel.
-        open(row: "settings.row.seek_time_small", page: "settings.number.spinner")
-        XCTAssertTrue(labelled(strings.decrease).exists, "the step down named \(strings.decrease)")
-        XCTAssertTrue(labelled(strings.increase).exists, "the step up named \(strings.increase)")
-        XCTAssertFalse(labelled("Decrease").exists, "no English step names")
-        shot("tv number dialog")
     }
 
     /// The Bulgarian names the tvOS value controls take.
@@ -182,8 +175,6 @@ final class VisualEffectsTests: PlezyUITestCase {
         static let decreaseSaturation = "Намали Наситеност"
         static let increaseBrightness = "Увеличи Яркост"
         static let hexColor = "Шестнадесетичен цвят"
-        static let decrease = "Намали"
-        static let increase = "Увеличи"
     }
 
     /// Moves focus onto the row `row`, selects it and waits for `page` (an element of what it opens).

@@ -88,7 +88,12 @@ struct SupporterSheet: View {
                                 }
                             }
                         } header: {
+                            #if os(tvOS)
+                            // The side pane says the intro.
+                            Color.clear.frame(height: 1).id("top")
+                            #else
                             Text(strings.intro).textCase(nil).id("top")
+                            #endif
                         } footer: {
                             if let notice = ui.notice {
                                 Label(notice.message, systemImage: notice.pending ? "hourglass" : notice.failure ? "exclamationmark.circle" : "info.circle")
@@ -117,6 +122,7 @@ struct SupporterSheet: View {
                     }
                 }
                 .settingsForm()
+                .settingsSidePane(about: ui.unlocked ? nil : strings.intro)
                 // Moving up to the top button brings the intro and perks above it, which take no focus, into view.
                 .onChange(of: focus) { _, control in
                     if control == .buy || (control == .restore && !ui.buyEnabled) {

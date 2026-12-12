@@ -340,6 +340,21 @@ class VideoPlaybackPageTest {
     }
 
     @Test
+    fun numberChoicesListTheValuesWithTheStoredOneAmongThem() = runTest {
+        val (_, page) = playback()
+        val delay = page.store.numberChoices(Pb.AUTO_SKIP_DELAY)
+        assertEquals((1..30).map { it.toString() }, delay.map { it.id }, "a short range lists every value")
+        assertEquals(T.settings.secondsUnit(5), delay.single { it.selected }.label)
+
+        assertEquals((1..10).toList() + (15..120 step 5), page.store.numberChoices(Pb.SEEK_SMALL).map { it.id.toInt() })
+        assertNull(page.store.setNumber(Pb.SEEK_SMALL, "47"))
+        runCurrent()
+        val skip = page.store.numberChoices(Pb.SEEK_SMALL)
+        assertEquals("47", skip.single { it.selected }.id, "a stored value between the steps stays listed")
+        assertEquals(listOf("45", "47", "50"), skip.map { it.id }.dropWhile { it != "45" }.take(3))
+    }
+
+    @Test
     fun numberDialogRefusesTextAndOutOfRangeValuesAndStoresTheRest() = runTest {
         val (fixture, page) = playback()
         val row = page.rowOf<SettingNumberRow>(Pb.SEEK_SMALL)
