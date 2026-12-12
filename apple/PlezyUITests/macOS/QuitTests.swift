@@ -49,61 +49,39 @@ private struct Jellyfin {
         }
         let credentials = spec[spec.index(spec.startIndex, offsetBy: 9)..<at].split(separator: ":", maxSplits: 1).map(String.init)
         url = String(spec[spec.index(after: at)...])
-        let body = try JSONSerialization.data(withJSONObject: ["Username": credentials[0], "Pw": credentials.count > 1 ? credentials[1] : ""])
-        let auth = try Self.json(Self.request(url, "/Users/AuthenticateByName", method: "POST", body: body, token: nil))
+        let auth = try Self.call(url, "/Users/AuthenticateByName", method: "POST", body: ["Username": credentials[0], "Pw": credentials.count > 1 ? credentials[1] : ""], token: nil)
         token = try XCTUnwrap(auth["AccessToken"] as? String)
         userId = try XCTUnwrap((auth["User"] as? [String: Any])?["Id"] as? String)
     }
 
     func markUnplayed(_ item: String) throws {
-        _ = try Self.request(url, "/UserPlayedItems/\(item)?userId=\(userId)", method: "DELETE", body: nil, token: token)
+        _ = try Self.call(url, "/UserPlayedItems/\(item)?userId=\(userId)", method: "DELETE", body: nil, token: token)
     }
 
     /// Whether a session on the server plays [item] now.
     func playing(_ item: String) throws -> Bool {
-        let data = try Self.request(url, "/Sessions", method: "GET", body: nil, token: token)
-        let sessions = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        let sessions = try Self.call(url, "/Sessions", method: "GET", body: nil, token: token, wrapArray: true)["list"] as? [[String: Any]] ?? []
         return sessions.contains { (($0["NowPlayingItem"] as? [String: Any])?["Id"] as? String)?.lowercased() == item.lowercased() }
     }
 
     /// The resume point the server keeps for the user in [item].
     func positionSeconds(_ item: String) throws -> Double {
-        let found = try Self.json(Self.request(url, "/Items/\(item)?userId=\(userId)", method: "GET", body: nil, token: token))
+        let found = try Self.call(url, "/Items/\(item)?userId=\(userId)", method: "GET", body: nil, token: token)
         let ticks = ((found["UserData"] as? [String: Any])?["PlaybackPositionTicks"] as? NSNumber)?.doubleValue ?? 0
         return ticks / 10_000_000
     }
 
     /// [item]'s length.
     func runtimeSeconds(_ item: String) throws -> Double {
-        let found = try Self.json(Self.request(url, "/Items/\(item)?userId=\(userId)", method: "GET", body: nil, token: token))
+        let found = try Self.call(url, "/Items/\(item)?userId=\(userId)", method: "GET", body: nil, token: token)
         return ((found["RunTimeTicks"] as? NSNumber)?.doubleValue ?? 0) / 10_000_000
     }
 
-    private static func json(_ data: Data) throws -> [String: Any] {
-        try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-    }
-
-    private static func request(_ base: String, _ path: String, method: String, body: Data?, token: String?) throws -> Data {
-        var request = URLRequest(url: try XCTUnwrap(URL(string: base + path)), timeoutInterval: 15)
-        request.httpMethod = method
-        request.httpBody = body
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        var auth = #"MediaBrowser Client="PlezyUITests", Device="ui-test", DeviceId="plezy-ui-test-quit", Version="1""#
-        if let token { auth += #", Token="\#(token)""# }
-        request.setValue(auth, forHTTPHeaderField: "Authorization")
-        let done = DispatchSemaphore(value: 0)
-        var result: Result<Data, Error> = .failure(URLError(.timedOut))
-        URLSession.shared.dataTask(with: request) { data, response, error in
-            if let error {
-                result = .failure(error)
-            } else if let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
-                result = .failure(URLError(.badServerResponse, userInfo: [NSLocalizedDescriptionKey: "\(method) \(path): HTTP \(status)"]))
-            } else {
-                result = .success(data ?? Data())
-            }
-            done.signal()
-        }.resume()
-        done.wait()
-        return try result.get()
+    private static func call(_ base: String, _ path: String, method: String, body: [String: Any]?, token: String?, wrapArray: Bool = false) throws -> [String: Any] {
+        try MediaBrowserTestAccount.call(
+            method, base + path,
+            client: MediaBrowserTestAccount.makeClient("plezy-ui-test-quit"),
+            token: token, body: body, wrapArray: wrapArray
+        )
     }
 }

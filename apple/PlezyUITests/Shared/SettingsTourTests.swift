@@ -898,31 +898,6 @@ final class SettingsTourTests: PlezyUITestCase {
         XCTAssertTrue(focused("settings.row.playback"), "focus back on Video Playback")
     }
 
-    /// Moves focus with the remote until `id` has it: down first, then up; false when it never does.
-    @discardableResult
-    private func focus(_ id: String, presses: Int = 40) -> Bool {
-        for direction in [XCUIRemote.Button.down, .up] {
-            for _ in 0..<presses {
-                if focused(id) { return true }
-                XCUIRemote.shared.press(direction)
-                _ = waitUntil(0.25) { focused(id) }
-            }
-        }
-        if focused(id) { return true }
-        let tree = XCTAttachment(string: app.debugDescription)
-        tree.name = "element tree: no focus on \(id)"
-        tree.lifetime = .keepAlways
-        add(tree)
-        return false
-    }
-
-    /// Whether the element `id` has focus, or the focused element holds it (a form's row: its cell takes focus).
-    private func focused(_ id: String) -> Bool {
-        let all = app.descendants(matching: .any)
-        if all.matching(NSPredicate(format: "identifier == %@ AND hasFocus == true", id)).count > 0 { return true }
-        let focusedElement = all.matching(NSPredicate(format: "hasFocus == true")).firstMatch
-        return focusedElement.exists && focusedElement.descendants(matching: .any).matching(identifier: id).count > 0
-    }
     #endif
 
     // MARK: Helpers
