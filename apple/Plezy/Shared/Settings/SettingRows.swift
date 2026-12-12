@@ -13,6 +13,8 @@ struct SettingRowView: View {
     let row: any SettingRow
     let store: any SettingsPageStore
 
+    @Environment(\.settingsBesidePane) private var besidePane
+
     var body: some View {
         let probe = "settings.row.\(row.id)"
         switch onEnum(of: row) {
@@ -23,7 +25,7 @@ struct SettingRowView: View {
         case .settingSliderRow(let slider):
             SettingSliderItem(row: slider, id: probe) { store.setSlider(id: slider.id, value: $0) }
         case .settingColorRow(let color):
-            SettingsDialogRow(title: color.title, subtitle: color.hex, icon: color.icon, id: probe) {
+            SettingsDialogRow(title: color.title, subtitle: besidePane ? nil : color.hex, value: besidePane ? color.hex : nil, icon: color.icon, id: probe) {
                 ColorSwatch(color: SettingsHsv(hex: color.hex).color, size: 28)
             } sheet: { close in
                 SettingColorSheet(row: color, onSave: { store.setColor(id: color.id, hex: $0) }, onClose: close)
@@ -35,14 +37,19 @@ struct SettingRowView: View {
         }
     }
 
-    /// A row that shows its setting's value: beside the title while short (`trailingValue`), else in `subtitle`.
+    /// A row that shows its setting's value: beside the title while short (`trailingValue`), else in `subtitle`. Beside
+    /// the side pane, which shows no subtitle in the row, the value keeps to the title's side however long, but for a
+    /// text's, which the pane shows whole.
     @ViewBuilder
     private func valueRowView(_ row: any SettingValueRow, probe: String) -> some View {
         switch onEnum(of: row) {
         case .settingChoiceRow(let choice):
-            SettingsChoicePicker(row: choice, id: probe) { store.choose(id: choice.id, optionId: $0) }
+            SettingsChoicePicker(row: choice, id: probe, valueBeside: besidePane) { store.choose(id: choice.id, optionId: $0) }
         case .settingNumberRow(let number):
-            SettingsDialogRow(title: number.title, subtitle: number.subtitle, value: number.trailingValue, icon: number.icon, id: probe) { close in
+            SettingsDialogRow(
+                title: number.title, subtitle: besidePane ? nil : number.subtitle, value: besidePane ? number.valueLabel : number.trailingValue,
+                icon: number.icon, id: probe
+            ) { close in
                 SettingNumberSheet(
                     row: number,
                     onCheck: { store.checkNumber(id: number.id, text: $0) },
@@ -53,12 +60,12 @@ struct SettingRowView: View {
         case .settingLinkRow(let link):
             SettingsLinkRow(
                 title: link.title,
-                subtitle: link.subtitle,
-                value: link.trailingValue,
+                subtitle: besidePane ? link.caption : link.subtitle,
+                value: besidePane ? link.valueLabel : link.trailingValue,
                 systemImage: link.icon?.systemImage,
                 trailingSymbol: link.trailing == .chevron ? "chevron.forward" : link.trailing == .external ? "arrow.up.right" : nil,
                 busy: link.busy,
-                valueBeside: link.valueBeside,
+                valueBeside: besidePane || link.valueBeside,
                 destructive: link.destructive,
                 iconTint: link.accent ? SettingsColors.warning : link.destructive ? Palette.error : nil,
                 id: probe
@@ -67,7 +74,10 @@ struct SettingRowView: View {
             }
             .disabled(!link.enabled)
         case .settingChecklistRow(let checklist):
-            SettingsDialogRow(title: checklist.title, subtitle: checklist.subtitle, value: checklist.trailingValue, icon: checklist.icon, id: probe) { close in
+            SettingsDialogRow(
+                title: checklist.title, subtitle: besidePane ? checklist.caption : checklist.subtitle,
+                value: besidePane ? checklist.valueLabel : checklist.trailingValue, icon: checklist.icon, id: probe
+            ) { close in
                 SettingChecklistSheet(row: checklist, onSave: { store.setChecked(id: checklist.id, checkedIds: $0) }, onClose: close)
             }
         case .settingTextRow(let text):
@@ -134,11 +144,13 @@ struct SettingsDialogRow<Accessory: View, Sheet: View>: View {
     @ViewBuilder var accessory: () -> Accessory
     @ViewBuilder var sheet: (_ close: @escaping () -> Void) -> Sheet
 
+    @Environment(\.settingsBesidePane) private var besidePane
     @State private var open = false
 
     var body: some View {
         SettingsLinkRow(
-            title: title, subtitle: subtitle, value: value, systemImage: icon?.systemImage, id: id, action: { open = true }, accessory: accessory
+            title: title, subtitle: subtitle, value: value, systemImage: icon?.systemImage, valueBeside: besidePane, id: id,
+            action: { open = true }, accessory: accessory
         )
         .appSheet(isPresented: $open) {
             sheet { open = false }
@@ -163,6 +175,7 @@ private struct SettingSliderItem: View {
     let id: String
     let onChange: (Double) -> Void
     @Environment(\.locale) private var locale
+    @Environment(\.settingsBesidePane) private var besidePane
 
     /// The slider follows the finger at once; the store's value, once written, replaces it.
     @State private var value: Double
@@ -182,7 +195,7 @@ private struct SettingSliderItem: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                if let systemImage = row.icon?.systemImage {
+                if let systemImage = row.icon?.systemImage, !besidePane {
                     #if os(tvOS)
                     SettingsRowIcon(systemImage: systemImage, width: 48)
                     #else

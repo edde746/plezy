@@ -46,7 +46,9 @@ struct ServicesView: View {
                     }
                     SeerrServiceRowView(app: app)
                 } header: {
+                    #if !os(tvOS)
                     Text(state.subtitle).textCase(nil)
+                    #endif
                 }
                 if let discord = state.discordPresence {
                     Section(T.shared.services.integrations) {
@@ -60,6 +62,7 @@ struct ServicesView: View {
                 }
             }
             .settingsForm()
+            .settingsSidePane(about: state.subtitle)
             .pageTitle(state.title)
             .trackerConnect(app: app, route: route, model: model)
             .task { await model.state.observe() }
@@ -69,7 +72,7 @@ struct ServicesView: View {
     }
 }
 
-/// A service's row: its mark (`mark`, given its size), its name over its connection, then a
+/// A service's row: its mark (`mark`, given its size), its name over its connection (beside it by the side pane), then a
 /// spinner while it connects, else the chevron; the whole row is the button. The trackers' rows and Seerr's.
 struct ServiceRow<Mark: View>: View {
     let title: String
@@ -79,16 +82,19 @@ struct ServiceRow<Mark: View>: View {
     let action: () -> Void
     @ViewBuilder let mark: (_ size: CGFloat) -> Mark
 
+    @Environment(\.settingsBesidePane) private var besidePane
+
     var body: some View {
         Button(action: action) {
             HStack(spacing: Self.spacing) {
                 mark(Self.logoSize)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline)
-                    Text(subtitle).font(.footnote).mutedForeground()
+                    Text(title).font(besidePane ? .body : .headline).fixedSize(horizontal: besidePane, vertical: false)
+                    if !besidePane { Text(subtitle).font(.footnote).mutedForeground() }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                if besidePane { Text(subtitle).lineLimit(1).mutedForeground().layoutPriority(1) }
                 if busy {
                     ProgressView().controlSize(.small)
                 } else {

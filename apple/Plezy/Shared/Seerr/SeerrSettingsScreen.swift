@@ -31,6 +31,7 @@ struct SeerrSettingsScreen: View {
                 }
             }
             .settingsForm()
+            .settingsSidePane()
             .navigationTitle(state.title)
             .inlineNavigationTitle()
             .confirmation(

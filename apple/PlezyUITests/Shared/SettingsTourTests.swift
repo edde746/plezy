@@ -710,6 +710,34 @@ final class SettingsTourTests: PlezyUITestCase {
     // MARK: Apple TV
 
     #if os(tvOS)
+    /// The hub's side pane says what the focused row does, the row a page opened from has focus and its words again
+    /// after Back, and Up from the top goes back to the tab bar. Needs no server.
+    func testSidePaneFollowsFocus() {
+        launchDev(arguments: ["--dev-open", "settings"])
+        require("settings.row.general", timeout: 60, "the hub's General row")
+        let description = element("settings.pane.description")
+        func says(_ text: String, _ what: String) {
+            XCTAssertTrue(waitUntil(5) { description.label == text }, "\(what): the pane says '\(description.label)'")
+        }
+        XCTAssertTrue(focus("settings.row.general"), "General focused")
+        says("Language and startup", "General")
+        XCTAssertTrue(focus("settings.row.debug_logging"), "Debug Logging focused")
+        says("Enable detailed logging for troubleshooting", "Debug Logging")
+        XCTAssertTrue(focus("settings.row.view_logs"), "View Logs focused")
+        XCUIRemote.shared.press(.select)
+        require("settings.page.logs", "the logs page")
+        XCUIRemote.shared.press(.menu)
+        require("settings.screen", "the hub after Back")
+        XCTAssertTrue(waitUntil(5) { focused("settings.row.view_logs") }, "focus back on View Logs")
+        says("View application logs", "View Logs after Back")
+        shot("tv settings side pane")
+        // Presses paced so the focus engine takes each one; the hub has fewer rows than these.
+        for _ in 0..<20 { XCUIRemote.shared.press(.up); Thread.sleep(forTimeInterval: 0.2) }
+        XCTAssertFalse(focused("settings.profile.switch"), "Up from the top row reaches the tab bar")
+        XCUIRemote.shared.press(.down)
+        XCTAssertTrue(waitUntil(5) { focused("settings.profile.switch") || focused("settings.row.general") || focused("settings.row.supporter") }, "Down from the tab bar reaches the page")
+    }
+
     /// The hub and its pages through the remote: each page opened from its row, shot, and left with Menu, after which
     /// the row that opened it has focus again.
     private func tourTv() {
@@ -758,6 +786,58 @@ final class SettingsTourTests: PlezyUITestCase {
             XCTAssertTrue(focused(row), "focus back on \(row) after its page")
         }
         shot("tv settings hub focus restored")
+    }
+
+    /// Every page that opens without a server sits beside the side pane, but for the logs and a licence's text, which
+    /// take the screen's width; a setting's values open beside it too, each saying what it does. Each page is shot.
+    func testEveryPageHasTheSidePane() {
+        launchDev(arguments: ["--dev-open", "settings"])
+        require("settings.row.general", timeout: 60, "the hub's General row")
+        visitTv("settings.row.general", "settings.page.general")
+        visitTv("settings.row.appearance", "settings.page.appearance") {
+            self.visitTv("settings.row.theme", "settings.page.theme") {
+                // Offered with the Supporter perks alone.
+                if self.element("settings.theme.custom").exists { self.visitTv("settings.theme.custom", "settings.page.custom_theme") }
+            }
+        }
+        visitTv("settings.row.playback", "settings.page.video_playback") {
+            self.visitTv("settings.row.mpv_config", "settings.page.mpv_config")
+            self.visitTv("settings.row.subtitle_styling", "settings.page.subtitle_styling") {
+                self.visitTv("settings.row.subtitle_font", "settings.page.subtitle_font")
+            }
+            XCTAssertTrue(self.focus("settings.row.deinterlace_mode"), "Deinterlacing focused")
+            XCUIRemote.shared.press(.select)
+            let film = "settings.row.deinterlace_mode.option.FILM"
+            self.require(film, "Deinterlacing's values")
+            XCTAssertTrue(self.focus(film, presses: 5), "Film focused")
+            let says = { self.app.staticTexts["Restores film frames, as on NTSC DVDs. Live TV uses Video"].exists }
+            XCTAssertTrue(waitUntil(5, says), "the pane says what Film does")
+            self.shot("tv pane deinterlacing values")
+            XCUIRemote.shared.press(.menu)
+            _ = self.element(film).waitForNonExistence(timeout: 5)
+        }
+        visitTv("settings.row.view_logs", "settings.page.logs", pane: false)
+        visitTv("settings.row.about", "settings.page.about") {
+            self.visitTv("settings.row.licenses", "settings.page.licenses") {
+                self.visitTv("settings.licenses.0", "settings.page.license", pane: false)
+            }
+        }
+    }
+
+    /// Opens `page` from `row`, checks whether it has the side pane, shoots it, runs `inside`, then goes Back to `row`.
+    private func visitTv(_ row: String, _ page: String, pane: Bool = true, inside: () -> Void = {}) {
+        XCTAssertTrue(focus(row), "\(row) focused")
+        XCUIRemote.shared.press(.select)
+        let opened = require(page, "the page \(row) opens")
+        // The page's transition ends with nothing to wait on before the shot.
+        Thread.sleep(forTimeInterval: 1.5)
+        let description = opened.descendants(matching: .any).matching(identifier: "settings.pane.description")
+        XCTAssertEqual(description.count > 0, pane, "\(page) beside the side pane")
+        shot("tv pane \(page)")
+        inside()
+        XCUIRemote.shared.press(.menu)
+        _ = element(page).waitForNonExistence(timeout: 5)
+        XCTAssertTrue(waitUntil(5) { focused(row) }, "focus back on \(row)")
     }
 
     /// Theme, then where offered the custom theme editor (a page here) and its first colour's panel, each shot; Menu

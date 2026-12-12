@@ -134,6 +134,138 @@ struct SettingsRowText: View {
 extension EnvironmentValues {
     /// A settings row's subtitle is code (a pattern's value), set in a monospace face (`SettingsRowText`).
     @Entry var settingsSubtitleMonospaced = false
+
+    /// Apple TV's side pane (`settingsSidePane`) the rows sit beside, nil where there is none.
+    @Entry var settingsPane: SettingsPane?
+
+    /// The rows sit beside the side pane, which says what the focused one does (`settingsDescription`): a row shows its
+    /// title and value alone, without its icon.
+    var settingsBesidePane: Bool { settingsPane != nil }
+}
+
+/// What the side pane says: the description of the row focused, which the row itself gives (`settingsDescription`).
+@MainActor @Observable
+final class SettingsPane {
+    private(set) var description: String?
+    @ObservationIgnored private var row: UUID?
+
+    func focused(_ row: UUID, _ description: String?) {
+        self.row = row
+        self.description = description
+    }
+
+    /// `row` lost focus; the row that took it may have said so first.
+    func left(_ row: UUID) {
+        if self.row == row { focused(row, nil) }
+    }
+}
+
+extension View {
+    /// Apple TV: the page (a form) on the trailing half, beside the app's icon and the focused row's description, as
+    /// tvOS's own Settings lays its pages out; `about` shows while the row has none. Elsewhere, or not `shown`, the page
+    /// alone.
+    func settingsSidePane(shown: Bool = true, about: String? = nil) -> some View {
+        settingsSidePane(shown: shown, about: about) {
+            let shape = RoundedRectangle(cornerRadius: 80, style: .continuous)
+            PlezyLogo(size: 220)
+                .frame(width: 360, height: 360)
+                .background(Color(rgb: 0x1A1412), in: shape)
+                .overlay { shape.strokeBorder(.white.opacity(0.12)) }
+        }
+    }
+
+    /// `settingsSidePane` with `artwork` in the icon's place.
+    @ViewBuilder
+    func settingsSidePane<Artwork: View>(shown: Bool = true, about: String? = nil, @ViewBuilder artwork: () -> Artwork) -> some View {
+        #if os(tvOS)
+        if shown { modifier(SettingsSidePane(about: about, artwork: artwork())) } else { self }
+        #else
+        self
+        #endif
+    }
+
+    /// What a focusable row does: the side pane says it while the row has focus, and VoiceOver as the row's hint.
+    /// Nothing where there is no pane.
+    func settingsDescription(_ description: String?) -> some View {
+        #if os(tvOS)
+        modifier(SettingsDescription(description: description))
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(tvOS)
+private struct SettingsSidePane<Artwork: View>: ViewModifier {
+    let about: String?
+    let artwork: Artwork
+
+    @State private var pane = SettingsPane()
+
+    func body(content: Content) -> some View {
+        HStack(spacing: 80) {
+            VStack(spacing: 40) {
+                artwork
+                // Three lines are kept for it (empty text would keep none), so the icon stays in place as it changes.
+                Text(pane.description ?? about ?? " ")
+                    .font(.callout)
+                    .foregroundStyle(Palette.onBackground)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3...)
+                    .accessibilityIdentifier("settings.pane.description")
+            }
+            .frame(maxWidth: 620)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            content
+                // The first section's title starts below the 24 points a page fades in over (`pageTitle`).
+                .contentMargins(.top, 24, for: .scrollContent)
+                .environment(\.settingsPane, pane)
+                .frame(maxWidth: .infinity)
+        }
+        .background(Palette.background)
+    }
+}
+
+private struct SettingsDescription: ViewModifier {
+    let description: String?
+
+    @Environment(\.settingsPane) private var pane
+    @FocusState private var focused: Bool
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        if let pane {
+            content
+                .focused($focused)
+                .accessibilityHint(description ?? "")
+                .onChange(of: focused) { _, focused in
+                    if focused { pane.focused(id, description) } else { pane.left(id) }
+                }
+                .onChange(of: description) { if focused { pane.focused(id, description) } }
+        } else {
+            content
+        }
+    }
+}
+#endif
+
+/// A settings section's title: bold beside the side pane, as tvOS's own Settings has it, else the form's own.
+struct SettingsSectionHeader: View {
+    let title: String
+
+    @Environment(\.settingsBesidePane) private var besidePane
+
+    init(_ title: String) {
+        self.title = title
+    }
+
+    var body: some View {
+        if besidePane {
+            Text(title).fontWeight(.bold).foregroundStyle(Palette.onBackground)
+        } else {
+            Text(title)
+        }
+    }
 }
 
 /// A row's leading icon: `systemImage` in the muted colour (`mutedForeground`), or `tint` (an update waiting), `width`
@@ -176,7 +308,9 @@ struct SettingsLinkRow<Accessory: View>: View {
     let action: () -> Void
     @ViewBuilder var accessory: () -> Accessory
 
-    #if !os(tvOS)
+    #if os(tvOS)
+    @Environment(\.settingsBesidePane) private var besidePane
+    #else
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var width: CGFloat?
     #endif
@@ -185,10 +319,12 @@ struct SettingsLinkRow<Accessory: View>: View {
         Button { if !busy { action() } } label: {
             #if os(tvOS)
             HStack(spacing: 12) {
-                if let systemImage {
+                if let systemImage, !besidePane {
                     SettingsRowIcon(systemImage: systemImage, tint: iconTint, width: 48)
                 }
-                SettingsRowText(title: title, subtitle: subtitle, error: error, destructive: destructive)
+                SettingsRowText(
+                    title: title, subtitle: besidePane ? nil : subtitle, error: error, destructive: destructive && !besidePane
+                )
                     .frame(maxWidth: .infinity, alignment: .leading)
                 trailing(value: value)
             }
@@ -218,6 +354,7 @@ struct SettingsLinkRow<Accessory: View>: View {
             #endif
         }
         .formRowButtonStyle()
+        .settingsDescription(subtitle)
         .accessibilityIdentifier(id)
     }
 
@@ -278,15 +415,20 @@ struct SettingsToggleRow: View {
     var systemImage: String?
     let onChange: (Bool) -> Void
 
+    #if os(tvOS)
+    @Environment(\.settingsBesidePane) private var besidePane
+    #endif
+
     var body: some View {
         let isOn = Binding(get: { checked }, set: { onChange($0) })
         #if os(tvOS)
         Toggle(isOn: isOn) {
             HStack(spacing: 12) {
-                if let systemImage { SettingsRowIcon(systemImage: systemImage, width: 48) }
-                SettingsRowText(title: title, subtitle: subtitle)
+                if let systemImage, !besidePane { SettingsRowIcon(systemImage: systemImage, width: 48) }
+                SettingsRowText(title: title, subtitle: besidePane ? nil : subtitle)
             }
         }
+        .settingsDescription(subtitle)
         .accessibilityIdentifier(id)
         .disabled(!enabled)
         #else
@@ -483,6 +625,7 @@ struct SettingsChoicePicker: View {
 
     #if os(tvOS)
     @State private var choosing = false
+    @Environment(\.settingsBesidePane) private var besidePane
     #elseif os(iOS)
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// The width the row's text and value share, measured; nil before the first layout.
@@ -495,10 +638,10 @@ struct SettingsChoicePicker: View {
     var body: some View {
         #if os(tvOS)
         SettingsLinkRow(
-            title: row.title, subtitle: subtitle, value: trailingValue, systemImage: row.icon?.systemImage, id: id
+            title: row.title, subtitle: subtitle, value: trailingValue, systemImage: row.icon?.systemImage, valueBeside: besidePane, id: id
         ) { choosing = true }
             .appSheet(isPresented: $choosing) {
-                SettingChoiceList(row: row, id: id) { optionId in
+                SettingChoiceList(row: row, id: id, pane: besidePane) { optionId in
                     choosing = false
                     onSelect(optionId)
                 } onClose: {
@@ -750,10 +893,12 @@ typealias PlatformFont = NSFont
 
 #if os(tvOS)
 /// A setting's values as a list in a form, as tvOS's own Settings lists them: the chosen one checked and focused first;
-/// picking one closes the list, as Menu does without picking.
+/// picking one closes the list, as Menu does without picking. From a page beside the side pane the list has one too
+/// (`pane`), which says what the focused value does, or what the setting does.
 private struct SettingChoiceList: View {
     let row: SettingChoiceRow
     let id: String
+    let pane: Bool
     let onPick: (String) -> Void
     let onClose: () -> Void
 
@@ -771,14 +916,16 @@ private struct SettingChoiceList: View {
                             }
                         }
                         .focused($focused, equals: option.id)
+                        .settingsDescription(option.subtitle)
                         .accessibilityAddTraits(option.selected ? .isSelected : [])
                         .accessibilityIdentifier("\(id).option.\(option.id)")
                     }
                 } footer: {
-                    if let caption = row.caption { Text(caption) }
+                    if let caption = row.caption, !pane { Text(caption) }
                 }
             }
             .settingsForm()
+            .settingsSidePane(shown: pane, about: row.caption)
             .pageTitle(row.title)
             .defaultFocus($focused, row.options.first(where: \.selected)?.id)
         }

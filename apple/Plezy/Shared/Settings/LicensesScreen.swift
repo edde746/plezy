@@ -60,7 +60,7 @@ private struct LicenseDetail: View {
     let detail: LicenseDetailUi
 
     var body: some View {
-        SettingsPageFrame(title: detail.name, id: "settings.page.license") {
+        SettingsPageFrame(title: detail.name, pane: false, id: "settings.page.license") {
             Form {
                 Section {
                     SettingsLinkRow(

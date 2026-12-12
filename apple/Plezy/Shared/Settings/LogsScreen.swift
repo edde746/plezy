@@ -34,7 +34,7 @@ private struct LogsContent: View {
     var body: some View {
         let state = model.state.state
         let store = model.store
-        SettingsPageFrame(title: T.shared.screens.logs, id: SettingsPageId.logs.probe) {
+        SettingsPageFrame(title: T.shared.screens.logs, pane: false, id: SettingsPageId.logs.probe) {
             Form {
                 #if os(tvOS)
                 Section {
