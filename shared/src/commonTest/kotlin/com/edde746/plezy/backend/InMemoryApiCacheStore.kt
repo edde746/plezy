@@ -10,14 +10,16 @@ import kotlin.time.Duration
  * An [ApiCacheStore] in memory, keyed `"{cacheServerId}:{endpoint}"` as the database is. [now] stamps writes (epoch
  * ms); [reads] counts the lookups ([get] and [getIfFresh]) so a test can prove the cache was never consulted.
  */
-class InMemoryApiCacheStore(private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() }) : ApiCacheStore {
-    private val rows = LinkedHashMap<String, ApiCacheRow>()
+open class InMemoryApiCacheStore(var now: () -> Long = { Clock.System.now().toEpochMilliseconds() }) : ApiCacheStore {
+    val rows = LinkedHashMap<String, ApiCacheRow>()
+    var beforeGet: (suspend () -> Unit)? = null
 
     var reads = 0
         private set
 
     override suspend fun get(cacheServerId: String, endpoint: String): JsonObject? {
         reads++
+        beforeGet?.invoke()
         return rows[key(cacheServerId, endpoint)]?.let(::decode)
     }
 

@@ -1,6 +1,7 @@
 package com.edde746.plezy.jellyfin
 
 import com.edde746.plezy.backend.ApiCacheRow
+import com.edde746.plezy.backend.InMemoryApiCacheStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

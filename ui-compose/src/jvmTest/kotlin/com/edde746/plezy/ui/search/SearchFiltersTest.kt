@@ -50,22 +50,9 @@ class SearchFiltersTest {
     fun `picking a filter shows its results from the top`() = runComposeUiTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val store = SearchStore(
-            SearchDeps(
-                search = { query, _ ->
-                    SearchAggregationResult(rankSearchHits(items.map { SearchHit.Media(it) }, query, 100), items, emptyList(), setOf(server), emptySet(), emptySet())
-                },
-                hiddenLibrariesReady = {},
-                hiddenLibraryKeys = { emptySet() },
-                hiddenLibraryChanges = emptyFlow(),
-                client = { null },
-                serverCount = { 1 },
-                libraryLabel = { null },
-                cardOptions = { CardOptions() },
-                open = {},
-                menu = {},
-                watchStates = emptyFlow(),
-                fetchItem = { _, _ -> null },
-            ),
+            testSearchDeps { query, _ ->
+                SearchAggregationResult(rankSearchHits(items.map { SearchHit.Media(it) }, query, 100), items, emptyList(), setOf(server), emptySet(), emptySet())
+            },
             scope,
         )
         val list = LazyListState()
