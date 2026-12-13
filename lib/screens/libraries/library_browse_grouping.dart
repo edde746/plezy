@@ -51,7 +51,7 @@ String defaultLibraryBrowseGrouping(MediaLibrary library, {required bool canGrou
     // Home-video libraries are folder-organized on the server, so open them
     // grouped by folders like the official clients do (#966). An explicitly
     // saved grouping still wins — this is only the unset-preference fallback.
-    MediaKind.clip when canGroupByFolders => browseGroupingFolders,
+    MediaKind.clip || MediaKind.book when canGroupByFolders => browseGroupingFolders,
     _ => browseGroupingAll,
   };
 }

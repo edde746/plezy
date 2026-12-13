@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -51,6 +52,20 @@ void main() {
   test('an empty body with Content-Length zero is empty', () async {
     expect(await fetch(contentLength: 0, parts: const []), isEmpty);
   });
+
+  for (final declared in [null, 3, 10]) {
+    test('bounded download discards partial files with declared length $declared', () async {
+      final dir = await Directory.systemTemp.createTemp('book-http-');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/reader');
+      await file.writeAsBytes([42]);
+      final client = clientFor(() => http.StreamedResponse(Stream.fromIterable(chunks), 200, contentLength: declared));
+      addTearDown(client.close);
+      await expectLater(client.downloadFile('/book', file.path, maxBytes: 5), throwsA(isA<MediaServerHttpException>()));
+      expect(await file.readAsBytes(), [42]);
+      expect(await File('${file.path}.download').exists(), isFalse);
+    });
+  }
 
   // A BIF scrub preview is tens of MB; checking its size only after the whole
   // body was buffered ran 32-bit Android TV boxes out of memory.

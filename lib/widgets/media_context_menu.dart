@@ -645,9 +645,17 @@ class MediaContextMenuState extends State<MediaContextMenu> {
       if (widget.onPlayTrailer != null)
         _MenuAction(value: 'play_trailer', icon: Symbols.theaters_rounded, label: t.tooltips.playTrailer),
       if (!mediaItem.isWatched || isPartiallyWatched || hasActiveProgress)
-        _MenuAction(value: 'watch', icon: Symbols.check_circle_outline_rounded, label: t.mediaMenu.markAsWatched),
+        _MenuAction(
+          value: 'watch',
+          icon: Symbols.check_circle_outline_rounded,
+          label: mediaItem.isBook ? t.books.markRead : t.mediaMenu.markAsWatched,
+        ),
       if (mediaItem.isWatched || isPartiallyWatched || hasActiveProgress)
-        _MenuAction(value: 'unwatch', icon: Symbols.remove_circle_outline_rounded, label: t.mediaMenu.markAsUnwatched),
+        _MenuAction(
+          value: 'unwatch',
+          icon: Symbols.remove_circle_outline_rounded,
+          label: mediaItem.isBook ? t.books.markUnread : t.mediaMenu.markAsUnwatched,
+        ),
       if (widget.isInContinueWatching && menu.canRemoveFromContinueWatching)
         _MenuAction(
           value: 'remove_from_continue_watching',
@@ -1016,12 +1024,20 @@ class MediaContextMenuState extends State<MediaContextMenu> {
         _notifyRefresh(item);
       }
     } else {
-      await _executeAction(context, () async {
-        final outcome = await WatchActions.setWatched(context, item, watched: watched, offline: false);
-        // Nothing was marked: the item names no server, or its server has no
-        // client. Report that rather than a success.
-        if (outcome == WatchMarkOutcome.skipped) throw const _ItemServerUnavailable();
-      }, watched ? t.messages.markedAsWatched : t.messages.markedAsUnwatched);
+      await _executeAction(
+        context,
+        () async {
+          final outcome = await WatchActions.setWatched(context, item, watched: watched, offline: false);
+          // Nothing was marked: the item names no server, or its server has no
+          // client. Report that rather than a success.
+          if (outcome == WatchMarkOutcome.skipped) throw const _ItemServerUnavailable();
+        },
+        item.isBook
+            ? (watched ? t.books.finished : t.books.unread)
+            : watched
+            ? t.messages.markedAsWatched
+            : t.messages.markedAsUnwatched,
+      );
     }
   }
 

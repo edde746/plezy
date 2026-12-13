@@ -609,6 +609,7 @@ void main() {
         'tvshows': MediaKind.show,
         'music': MediaKind.artist,
         'photos': MediaKind.photo,
+        'books': MediaKind.book,
         'boxsets': MediaKind.collection,
       };
       for (final entry in cases.entries) {
@@ -643,10 +644,10 @@ void main() {
       }
 
       final unrecognised = JellyfinMappers.library({
-        'Id': 'view-books',
-        'Name': 'Books',
+        'Id': 'view-unknown',
+        'Name': 'Other',
         'Type': 'CollectionFolder',
-        'CollectionType': 'books',
+        'CollectionType': 'unknown-type',
       }, serverId: ServerId(_serverId))!;
       expect(unrecognised.kind, MediaKind.unknown);
       expect(unrecognised.defaultBrowseKinds, isEmpty);

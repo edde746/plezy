@@ -1,5 +1,11 @@
 import 'package:flutter/material.dart';
 import '../../media/ids.dart';
+import '../../media/book.dart';
+import '../../services/settings_service.dart';
+import '../../widgets/settings_builder.dart';
+import '../../widgets/focusable_media_card.dart';
+import '../../widgets/media_card_sliver_layout.dart';
+import '../hub_detail_screen.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../../media/media_backend.dart';
 import '../../media/media_item.dart';
@@ -293,7 +299,9 @@ class FolderTreeViewState extends State<FolderTreeView> {
 
   bool _canPlayFolder(MediaItem item) {
     if (item.backend == MediaBackend.plex) return true;
-    if (item.backend.usesMediaBrowserApi) return widget.libraryKind?.isMusic != true;
+    if (item.backend.usesMediaBrowserApi) {
+      return widget.libraryKind?.isMusic != true && widget.libraryKind != MediaKind.book;
+    }
     return false;
   }
 
@@ -301,6 +309,9 @@ class FolderTreeViewState extends State<FolderTreeView> {
     MediaServerClient client, {
     void Function(List<MediaItem> itemsSoFar)? onPage,
   }) {
+    if (widget.libraryKind == MediaKind.book && client is BookShelfClient) {
+      return (client as BookShelfClient).fetchBookShelf(widget.libraryKey, onPage: onPage);
+    }
     return client.fetchLibraryFolders(widget.libraryKey, onPage: onPage);
   }
 
@@ -363,6 +374,38 @@ class FolderTreeViewState extends State<FolderTreeView> {
       return SliverFillRemaining(
         hasScrollBody: false,
         child: EmptyStateWidget(message: t.libraries.noFoldersFound, icon: Symbols.folder_open_rounded),
+      );
+    }
+
+    if (widget.libraryKind == MediaKind.book) {
+      return SettingsBuilder(
+        prefs: const [SettingsService.viewMode, SettingsService.libraryDensity],
+        builder: (context) => MediaCardSliverLayout(
+          viewMode: SettingsService.instance.read(SettingsService.viewMode),
+          itemCount: _rootFolders.length,
+          density: SettingsService.instance.read(SettingsService.libraryDensity),
+          padding: const EdgeInsets.all(8),
+          itemBuilder: (context, position) {
+            final item = _rootFolders[position.index];
+            return FocusableMediaCard(
+              key: ValueKey(item.globalKey),
+              item: item,
+              focusNode: position.index == 0 ? widget.firstItemFocusNode : null,
+              disableScale: position.disableScale,
+              onTap: item.kind == MediaKind.folder ? () => openBookFolder(context, item) : null,
+              onNavigateUp: position.isFirstRow ? widget.onNavigateUp : null,
+              onNavigateLeft: position.isFirstColumn ? widget.onNavigateLeft : null,
+              onBack: widget.onBack,
+              onRefresh: (updated) {
+                if (mounted) {
+                  setState(() => _rootFolders = [for (final row in _rootFolders) row.id == updated.id ? updated : row]);
+                }
+                widget.onRefresh?.call(updated);
+              },
+              onListRefresh: refresh,
+            );
+          },
+        ),
       );
     }
 

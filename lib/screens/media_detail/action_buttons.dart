@@ -27,7 +27,11 @@ extension _MediaDetailActionButtons on _MediaDetailScreenState {
     final playButtonLabel = _getPlayButtonLabel(metadata);
     final playIcon = _getPlayButtonIcon(metadata);
     final playActionLabel = playIcon == Symbols.resume_rounded ? t.common.resume : t.common.play;
-    final playSemanticsLabel = playButtonLabel.isEmpty ? playActionLabel : '$playActionLabel $playButtonLabel';
+    final playSemanticsLabel = metadata.isBook
+        ? playButtonLabel
+        : playButtonLabel.isEmpty
+        ? playActionLabel
+        : '$playActionLabel $playButtonLabel';
     final playIconSize = isTv ? 22 * tvScale : 20.0;
     final playTextStyle = TextStyle(fontSize: isTv ? 17 * tvScale : 16, fontWeight: .w700);
     final playButtonIcon = AppIcon(playIcon, fill: 1, size: playIconSize);
@@ -62,6 +66,21 @@ extension _MediaDetailActionButtons on _MediaDetailScreenState {
 
     Future<void> onPlayPressed() async {
       if (!_canUseDetail) return;
+      if (metadata.isBook) {
+        final client = context.getMediaClientForItemOrNull(metadata, isOffline: widget.isOffline);
+        if (client == null || client is! BookClient) {
+          showErrorSnackBar(context, t.errors.noClientAvailable);
+          return;
+        }
+        await Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+            builder: (_) =>
+                BookReaderScreen(item: metadata, client: client as BookClient, cacheServerId: client.cacheServerId),
+          ),
+        );
+        return;
+      }
       // For TV shows, play the episode the hero describes (focused on TV,
       // otherwise on-deck); with neither, the first episode of the first season.
       if (metadata.isShow) {
@@ -292,7 +311,7 @@ extension _MediaDetailActionButtons on _MediaDetailScreenState {
           )
         : null;
 
-    final downloadAction = !widget.isOffline && !PlatformDetector.isAppleTV()
+    final downloadAction = !metadata.isBook && !widget.isOffline && !PlatformDetector.isAppleTV()
         ? FocusableAction(
             debugLabel: 'detail_download',
             onPressed: () => unawaited(_handleDownloadButtonPressed(context, metadata)),
@@ -516,7 +535,14 @@ extension _MediaDetailActionButtons on _MediaDetailScreenState {
           showAppSnackBar(context, isWatched ? t.messages.markedAsUnwatchedOffline : t.messages.markedAsWatchedOffline);
         case WatchMarkOutcome.marked:
           _watchStateChanged = true;
-          showSuccessSnackBar(context, isWatched ? t.messages.markedAsUnwatched : t.messages.markedAsWatched);
+          showSuccessSnackBar(
+            context,
+            metadata.isBook
+                ? (isWatched ? t.books.unread : t.books.finished)
+                : isWatched
+                ? t.messages.markedAsUnwatched
+                : t.messages.markedAsWatched,
+          );
         case WatchMarkOutcome.skipped:
           break;
       }
@@ -537,7 +563,11 @@ extension _MediaDetailActionButtons on _MediaDetailScreenState {
     return IconButton.filledTonal(
       onPressed: () => unawaited(_handleWatchedTogglePressed(metadata)),
       icon: AppIcon(metadata.isWatched ? Symbols.remove_done_rounded : Symbols.check_rounded, fill: 1),
-      tooltip: metadata.isWatched ? t.tooltips.markAsUnwatched : t.tooltips.markAsWatched,
+      tooltip: metadata.isBook
+          ? (metadata.isWatched ? t.books.markUnread : t.books.markRead)
+          : metadata.isWatched
+          ? t.tooltips.markAsUnwatched
+          : t.tooltips.markAsWatched,
       iconSize: PlatformDetector.isTV() ? 21 * tvScale : 20,
       style: actionButtonStyle(showFocus: showFocus),
     );

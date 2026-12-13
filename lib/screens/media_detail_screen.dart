@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 import '../media/ids.dart';
 
 import 'package:flutter/material.dart';
@@ -36,6 +37,8 @@ import '../media/primary_trailer.dart';
 import '../media/episode_collection.dart';
 import '../media/media_item_types.dart';
 import '../media/media_kind.dart';
+import '../media/book.dart';
+import 'books/book_reader_screen.dart';
 import '../media/media_source_info.dart';
 import '../media/media_rating.dart';
 import '../media/media_role.dart';
@@ -1325,7 +1328,11 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
       if (metadata.year != null) addTextChip('${metadata.year}', 0);
       if (metadata case PlexMediaItem(:final editionTitle?)) addTextChip(editionTitle, 3);
       if (metadata.contentRating != null) addTextChip(formatContentRating(metadata.contentRating!), 2);
-      if (metadata.durationMs != null) addTextChip(formatDurationTextual(metadata.durationMs!), 1);
+      if (metadata.isBook) {
+        addTextChip(metadata.bookInfo, 1);
+      } else if (metadata.durationMs != null) {
+        addTextChip(formatDurationTextual(metadata.durationMs!), 1);
+      }
       for (final label in buildMediaQualityLabels(metadata)) {
         addTextChip(label, 4);
       }
@@ -2282,6 +2289,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     required Future<T> Function(MediaServerClient client) fetch,
     required void Function(T result) apply,
     required void Function() markLoaded,
+    bool includeBooks = false,
   }) async {
     if (!_canUseDetail) return;
     void markLoadedIfLive() {
@@ -2289,7 +2297,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
       setStateIfMounted(markLoaded);
     }
 
-    if (!_metadata.isMovie && !_metadata.isShow) {
+    if (!_metadata.isMovie && !_metadata.isShow && !(includeBooks && _metadata.isBook)) {
       markLoadedIfLive();
       return;
     }
@@ -2348,7 +2356,28 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
         final serverId = _metadata.serverId;
         return serverId == null ? null : context.tryGetMediaClientForServer(ServerId(serverId));
       },
-      fetch: (client) => client.fetchRelatedHubs(_metadata.id),
+      includeBooks: true,
+      fetch: (client) async {
+        final item = _metadata;
+        if (!item.isBook) return client.fetchRelatedHubs(item.id);
+        final parent = item.parentId;
+        if (parent == null || client is! BookShelfClient) return const [];
+        final siblings = await (client as BookShelfClient).fetchBookShelf(parent);
+        final volumes = siblings.where((other) => other.isBook && other.id != item.id).toList();
+        if (volumes.isEmpty) return const [];
+        // Put the next volume within reach even near the end of a long series.
+        final next = siblings.takeWhile((other) => other.id != item.id).where((other) => other.isBook).length;
+        return [
+          MediaHub(
+            id: 'books.folder.$parent',
+            type: 'book',
+            title: t.books.inFolder,
+            items: [...volumes.skip(next), ...volumes.take(next)],
+            size: volumes.length,
+            serverId: item.serverId,
+          ),
+        ];
+      },
       apply: (relatedHubs) {
         _relatedHubs = relatedHubs;
         _relatedHubKeys = List.generate(relatedHubs.length, (_) => GlobalKey<HubSectionState>());
@@ -2886,6 +2915,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
   }
 
   IconData _getRelatedHubIcon(MediaHub hub) {
+    if (hub.type == 'book') return Symbols.auto_stories_rounded;
     final lower = hub.title.toLowerCase();
     if (lower.contains('collection')) return Symbols.video_library_rounded;
     if (lower.contains('similar')) return Symbols.auto_awesome_rounded;
@@ -3508,7 +3538,14 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
               _HeroChips.actionGap +
               _heroActionHeight +
               _heroBottomInset;
-    final headerHeight = isTv ? size.height : math.max(size.height * 0.6, heroFloor);
+    final bookHeight = _isCompactHero(size.width - viewPadding.horizontal - _heroSideInset * 2)
+        ? viewPadding.top + 490.0
+        : (size.height * .55).clamp(360.0, 488.0);
+    final headerHeight = isTv
+        ? size.height
+        : metadata.isBook
+        ? bookHeight
+        : math.max(size.height * 0.6, heroFloor);
 
     if (isTv) {
       return _buildTvDetailScreen(context, metadata, _handleMediaDetailBackKey);
@@ -3771,7 +3808,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     final spotlightTop = (size.height * 0.08).clamp(56.0 * detailScale, 110.0 * detailScale).toDouble();
     final rawRailHeight = _estimateTvDetailRailHeight(size, detailHubs);
     if (!_tvDetailRevealed && _isTvDetailReadyToReveal(metadata)) {
-      _scheduleTvDetailReveal(rawRailHeight, focusPrimaryAction: metadata.isMovie);
+      _scheduleTvDetailReveal(rawRailHeight, focusPrimaryAction: metadata.isMovie || metadata.isBook);
     }
     final stableRailHeight = _tvDetailStableRailHeight;
     final railHeight = stableRailHeight == null || rawRailHeight > stableRailHeight ? rawRailHeight : stableRailHeight;
@@ -4133,7 +4170,9 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     if (lineMetadata.contentRating != null) {
       parts.add(MetadataLineText(formatContentRating(lineMetadata.contentRating!), dropPriority: 2));
     }
-    if (lineMetadata.durationMs != null) {
+    if (lineMetadata.isBook) {
+      parts.add(MetadataLineText(lineMetadata.bookInfo, dropPriority: 1));
+    } else if (lineMetadata.durationMs != null) {
       parts.add(MetadataLineText(formatDurationTextual(lineMetadata.durationMs!), dropPriority: 1));
     }
     final episodeRatings = focusedEpisode == null
@@ -4714,6 +4753,22 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
               children: [
                 Builder(
                   builder: (context) {
+                    if (metadata.isBook && metadata.thumbPath != null) {
+                      // A cover is portrait artwork. Use a soft wash of its colors behind
+                      // the full, uncropped cover, with the usual detail-page scrim.
+                      return ClipRect(
+                        child: ImageFiltered(
+                          imageFilter: ImageFilter.blur(sigmaX: 30, sigmaY: 30, tileMode: TileMode.clamp),
+                          child: OptimizedMediaImage(
+                            client: _getArtworkMediaClient(context),
+                            imagePath: metadata.thumbPath,
+                            width: 240,
+                            height: 360,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                      );
+                    }
                     final containerAspect = size.width / artHeight;
                     final heroArtPaths = metadata.heroArtCandidates(containerAspectRatio: containerAspect);
                     if (heroArtPaths.isEmpty) return const PlaceholderContainer();
@@ -4794,8 +4849,41 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
           _heroSideInset,
           _heroBottomInset,
         ),
-        child: _buildHeroHeaderContent(context, metadata),
+        child: metadata.isBook ? _buildBookHeader(context, metadata) : _buildHeroHeaderContent(context, metadata),
       ),
+    );
+  }
+
+  Widget _buildBookHeader(BuildContext context, MediaItem book) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = _isCompactHero(constraints.maxWidth);
+        final coverHeight = compact ? 196.0 : math.min(354.0, constraints.maxHeight);
+        final cover = Container(
+          width: coverHeight * 2 / 3,
+          height: coverHeight,
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(tokens(context).radiusSm),
+            boxShadow: [
+              BoxShadow(color: Colors.black.withValues(alpha: .24), blurRadius: 18, offset: const Offset(0, 6)),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: OptimizedMediaImage(
+            client: _getArtworkMediaClient(context),
+            imagePath: book.thumbPath,
+            width: coverHeight * 2 / 3,
+            height: coverHeight,
+            fit: BoxFit.contain,
+            fallbackIcon: Symbols.menu_book_rounded,
+          ),
+        );
+        final details = Expanded(child: _buildHeroHeaderContent(context, book));
+        return compact
+            ? Column(children: [cover, const SizedBox(height: 12), details])
+            : Row(crossAxisAlignment: CrossAxisAlignment.end, children: [cover, const SizedBox(width: 28), details]);
+      },
     );
   }
 
@@ -4814,7 +4902,12 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
         // the collection page's compact header. Wider heroes keep the
         // bottom-left column: a 400px logo centred in a tablet-wide hero
         // floats, and the wide collection header is left-aligned too.
-        final centered = _isCompactHero(constraints.maxWidth);
+        final centered =
+            _isCompactHero(constraints.maxWidth) &&
+            (!metadata.isBook ||
+                _isCompactHero(
+                  MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal - 2 * _heroSideInset,
+                ));
         final blockAlignment = centered ? Alignment.bottomCenter : Alignment.bottomLeft;
         final wrapAlignment = centered ? WrapAlignment.center : WrapAlignment.start;
 
@@ -5046,6 +5139,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
   MediaItem? _showPlayEpisode() => _tvDetailFocusedEpisode.value ?? _onDeckEpisode;
 
   String _getPlayButtonLabel(MediaItem metadata) {
+    if (metadata.isBook) return metadata.hasActiveProgress ? t.books.resume : t.books.read;
     // For TV shows - use compact S1E1 format
     if (metadata.isShow) {
       final episode = _showPlayEpisode();
@@ -5067,6 +5161,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
   }
 
   IconData _getPlayButtonIcon(MediaItem metadata) {
+    if (metadata.isBook) return Symbols.menu_book_rounded;
     // For TV shows
     if (metadata.isShow) {
       final episode = _showPlayEpisode();

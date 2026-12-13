@@ -18,6 +18,7 @@ enum MediaKind {
   playlist,
   clip,
   photo,
+  book,
 
   /// Filesystem-style directory row in folder browsing (Plex `/folder`
   /// listings, Jellyfin `Folder`/`CollectionFolder` items). Not playable
@@ -44,7 +45,7 @@ enum MediaKind {
   /// Whether this container kind derives watched state from aggregate leaves.
   bool get usesLeafWatchCounts => switch (this) {
     show || season || artist || album || collection || playlist || folder => true,
-    movie || episode || track || clip || photo || unknown => false,
+    movie || episode || track || clip || photo || book || unknown => false,
   };
 
   /// Lowercase string id used when persisting or comparing legacy code paths
@@ -61,6 +62,7 @@ enum MediaKind {
     MediaKind.playlist => 'playlist',
     MediaKind.clip => 'clip',
     MediaKind.photo => 'photo',
+    MediaKind.book => 'book',
     MediaKind.folder => 'folder',
     MediaKind.unknown => 'unknown',
   };
@@ -78,6 +80,7 @@ enum MediaKind {
     MediaKind.playlist => t.common.mediaKind.playlist,
     MediaKind.clip => t.common.mediaKind.clip,
     MediaKind.photo => t.common.mediaKind.photo,
+    MediaKind.book => t.common.mediaKind.book,
     MediaKind.folder => t.common.mediaKind.folder,
     MediaKind.unknown => t.common.unknown,
   };
@@ -96,6 +99,7 @@ enum MediaKind {
       'playlist' => MediaKind.playlist,
       'clip' || 'trailer' || 'video' || 'musicvideo' => MediaKind.clip,
       'photo' => MediaKind.photo,
+      'book' => MediaKind.book,
       'folder' || 'collectionfolder' => MediaKind.folder,
       _ => MediaKind.unknown,
     };

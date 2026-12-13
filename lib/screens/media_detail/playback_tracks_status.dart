@@ -10,7 +10,7 @@ extension _MediaDetailPlaybackTracksStatus on _MediaDetailScreenState {
   /// episode for a season, the item itself otherwise. Null while a show has
   /// not resolved any episode yet.
   MediaItem? _playbackTargetItem(MediaItem metadata) {
-    if (!_canUseDetail) return null;
+    if (!_canUseDetail || metadata.isBook) return null;
     final MediaItem? target;
     if (metadata.isShow) {
       target = _showPlayEpisode();

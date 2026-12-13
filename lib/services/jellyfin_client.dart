@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 
 import '../connection/connection.dart';
+import '../media/book.dart';
 import '../media/chapter_marker_classifier.dart';
 import '../media/account_preferences.dart';
 import '../media/artist_discography.dart';
@@ -89,6 +90,7 @@ import '../mpv/mpv.dart';
 import '../utils/codec_utils.dart';
 
 part 'jellyfin_client/parts/account_preferences.dart';
+part 'jellyfin_client/parts/books.dart';
 part 'jellyfin_client/parts/browse.dart';
 part 'jellyfin_client/parts/music.dart';
 part 'jellyfin_client/parts/playback.dart';
@@ -269,6 +271,7 @@ class JellyfinClient
         MediaServerCacheMixin,
         _JellyfinClientInternals,
         _JellyfinAccountPreferencesMethods,
+        _JellyfinBookMethods,
         _JellyfinBrowseMethods,
         _JellyfinMusicMethods,
         _JellyfinPlaybackMethods,

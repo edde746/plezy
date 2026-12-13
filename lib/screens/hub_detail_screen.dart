@@ -1,6 +1,8 @@
 import 'dart:async';
 import '../media/catalog_item_ref.dart';
 import '../media/ids.dart';
+import '../media/book.dart';
+import '../media/media_kind.dart';
 
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -33,6 +35,31 @@ import 'libraries/content_state_builder.dart';
 import '../mixins/refreshable.dart';
 import '../i18n/strings.g.dart';
 import 'focusable_detail_screen_mixin.dart';
+
+/// A folder opens a normal sortable hub. Nested folders push another hub,
+/// keeping the parent's scroll and focus state on the navigation stack.
+void openBookFolder(BuildContext context, MediaItem folder) {
+  final server = folder.serverId;
+  if (server == null) return;
+  final client = context.getMediaClientForServer(ServerId(server));
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => HubDetailScreen(
+        hub: MediaHub(
+          id: 'books.folder.${folder.id}',
+          title: folder.displayTitle,
+          type: 'book',
+          serverId: server,
+          items: const [],
+          more: true,
+        ),
+        loadItems: () => client is BookShelfClient
+            ? (client as BookShelfClient).fetchBookShelf(folder.id)
+            : client.fetchFolderChildren(folder),
+      ),
+    ),
+  );
+}
 
 /// Screen to display full content of a recommendation hub
 class HubDetailScreen extends StatefulWidget {
@@ -576,6 +603,9 @@ class _HubDetailScreenState extends State<HubDetailScreen>
                             key: Key(item.globalKey),
                             focusNode: focusNode,
                             item: item,
+                            onTap: widget.hub.type == 'book' && item.kind == MediaKind.folder
+                                ? () => openBookFolder(context, item)
+                                : null,
                             disableScale: position.disableScale,
                             onRefresh: _handleItemRefresh,
                             onRemoveFromContinueWatching: widget.isInContinueWatching

@@ -43,6 +43,7 @@ class TranslationsHu extends Translations with BaseTranslations<AppLocale, Trans
 	@override late final _Translations$appIcon$hu appIcon = _Translations$appIcon$hu._(_root);
 	@override late final _Translations$auth$hu auth = _Translations$auth$hu._(_root);
 	@override late final _Translations$common$hu common = _Translations$common$hu._(_root);
+	@override late final _Translations$books$hu books = _Translations$books$hu._(_root);
 	@override late final _Translations$screens$hu screens = _Translations$screens$hu._(_root);
 	@override late final _Translations$update$hu update = _Translations$update$hu._(_root);
 	@override late final _Translations$supporter$hu supporter = _Translations$supporter$hu._(_root);
@@ -207,6 +208,44 @@ class _Translations$common$hu extends Translations$common$en {
 	@override String get url => 'URL';
 	@override String get letterKeys => 'ABC';
 	@override late final _Translations$common$mediaKind$hu mediaKind = _Translations$common$mediaKind$hu._(_root);
+}
+
+// Path: books
+class _Translations$books$hu extends Translations$books$en {
+	_Translations$books$hu._(TranslationsHu root) : this._root = root, super.internal(root);
+
+	final TranslationsHu _root; // ignore: unused_field
+
+	// Translations
+	@override String get title => 'Könyvek';
+	@override String get read => 'Olvasás';
+	@override String get resume => 'Olvasás folytatása';
+	@override String get markRead => 'Megjelölés olvasottként';
+	@override String get markUnread => 'Megjelölés olvasatlanként';
+	@override String get unread => 'Olvasatlan';
+	@override String get finished => 'Olvasott';
+	@override String page({required Object page, required Object total}) => '${page}. oldal / ${total}';
+	@override String section({required Object page, required Object total}) => '${page}. szakasz / ${total}';
+	@override String pages({required Object count}) => '${count} oldal';
+	@override String get previous => 'Előző oldal';
+	@override String get next => 'Következő oldal';
+	@override String get inFolder => 'További könyvek a mappában';
+	@override String get spread => 'Kétoldalas nézet';
+	@override String get single => 'Egyoldalas nézet';
+	@override String spreadPages({required Object first, required Object last, required Object total}) => '${first}–${last}. oldal / ${total}';
+	@override String get browsePages => 'Oldalak böngészése';
+	@override String get contents => 'Tartalom';
+	@override String get illustration => 'Illusztráció';
+	@override String get loading => 'Könyv megnyitása';
+	@override String get serif => 'Talpas betűtípus';
+	@override String get rtl => 'Olvasás jobbról balra';
+	@override String get textSize => 'Betűméret';
+	@override String get openError => 'A könyvet nem sikerült megnyitni.';
+	@override String get unsupported => 'Ez a könyvformátum nem támogatott.';
+	@override String get pageError => 'Az oldal betöltése nem sikerült.';
+	@override String get saveError => 'Az olvasási pozíció mentése nem sikerült.';
+	@override String get denied => 'A könyv olvasásához letöltési engedély szükséges.';
+	@override String get progress => 'Olvasási folyamat';
 }
 
 // Path: screens
@@ -2530,6 +2569,7 @@ class _Translations$common$mediaKind$hu extends Translations$common$mediaKind$en
 	@override String get collection => 'Gyűjtemény';
 	@override String get playlist => 'Lejátszási lista';
 	@override String get clip => 'Klip';
+	@override String get book => 'Könyv';
 	@override String get photo => 'Fénykép';
 	@override String get folder => 'Mappa';
 }
@@ -3519,8 +3559,38 @@ extension on TranslationsHu {
 			'common.mediaKind.collection' => 'Gyűjtemény',
 			'common.mediaKind.playlist' => 'Lejátszási lista',
 			'common.mediaKind.clip' => 'Klip',
+			'common.mediaKind.book' => 'Könyv',
 			'common.mediaKind.photo' => 'Fénykép',
 			'common.mediaKind.folder' => 'Mappa',
+			'books.title' => 'Könyvek',
+			'books.read' => 'Olvasás',
+			'books.resume' => 'Olvasás folytatása',
+			'books.markRead' => 'Megjelölés olvasottként',
+			'books.markUnread' => 'Megjelölés olvasatlanként',
+			'books.unread' => 'Olvasatlan',
+			'books.finished' => 'Olvasott',
+			'books.page' => ({required Object page, required Object total}) => '${page}. oldal / ${total}',
+			'books.section' => ({required Object page, required Object total}) => '${page}. szakasz / ${total}',
+			'books.pages' => ({required Object count}) => '${count} oldal',
+			'books.previous' => 'Előző oldal',
+			'books.next' => 'Következő oldal',
+			'books.inFolder' => 'További könyvek a mappában',
+			'books.spread' => 'Kétoldalas nézet',
+			'books.single' => 'Egyoldalas nézet',
+			'books.spreadPages' => ({required Object first, required Object last, required Object total}) => '${first}–${last}. oldal / ${total}',
+			'books.browsePages' => 'Oldalak böngészése',
+			'books.contents' => 'Tartalom',
+			'books.illustration' => 'Illusztráció',
+			'books.loading' => 'Könyv megnyitása',
+			'books.serif' => 'Talpas betűtípus',
+			'books.rtl' => 'Olvasás jobbról balra',
+			'books.textSize' => 'Betűméret',
+			'books.openError' => 'A könyvet nem sikerült megnyitni.',
+			'books.unsupported' => 'Ez a könyvformátum nem támogatott.',
+			'books.pageError' => 'Az oldal betöltése nem sikerült.',
+			'books.saveError' => 'Az olvasási pozíció mentése nem sikerült.',
+			'books.denied' => 'A könyv olvasásához letöltési engedély szükséges.',
+			'books.progress' => 'Olvasási folyamat',
 			'screens.licenses' => 'Licencek',
 			'screens.switchProfile' => 'Profilváltás',
 			'screens.subtitleStyling' => 'Feliratok stílusa',
@@ -3880,6 +3950,8 @@ extension on TranslationsHu {
 			'settings.rememberBrightnessLevel' => 'Fényerőszint megjegyzése',
 			'settings.rememberBrightnessLevelDescription' => 'A lejátszás az utolsó húzással beállított fényerővel indul',
 			'settings.controls' => 'Vezérlők',
+			_ => null,
+		} ?? switch (path) {
 			'settings.rememberPlayerChanges' => 'Lejátszó módosításainak megjegyzése',
 			'settings.rememberPlayerChangesDescription' => 'A lejátszás közben végzett módosítások mentési és újbóli alkalmazási helye',
 			'settings.scopePlaybackSpeed' => 'Lejátszási sebesség',
@@ -3910,8 +3982,6 @@ extension on TranslationsHu {
 			'themeEditor.slots.outline' => 'Körvonal',
 			'themeEditor.slots.text' => 'Szöveg',
 			'themeEditor.slots.textMuted' => 'Másodlagos szöveg',
-			_ => null,
-		} ?? switch (path) {
 			'themeEditor.slots.accent' => 'Kiemelőszín',
 			'themeEditor.opacity' => 'Átlátszatlanság',
 			'themeEditor.hexHint' => '#RRGGBB vagy #AARRGGBB',
@@ -4394,6 +4464,8 @@ extension on TranslationsHu {
 			'profiles.add' => 'Hozzáadás',
 			'profiles.deleteProfileButton' => 'Profil törlése',
 			'profiles.noConnectionsHint' => 'Nincsenek kapcsolatok — adj hozzá egyet a profil használatához.',
+			_ => null,
+		} ?? switch (path) {
 			'profiles.noConnections' => 'Nincsenek kapcsolatok',
 			'profiles.plexHomeAccount' => 'Plex Home-fiók',
 			'profiles.plexAccountChip' => ({required Object account}) => 'Plex-fiók: ${account}',
@@ -4424,8 +4496,6 @@ extension on TranslationsHu {
 			'profiles.pinsDontMatch' => 'A PIN-kódok nem egyeznek',
 			'profiles.tokenIdentityMismatch' => 'A Plex-profil tokenje nem a várt szerverhez tartozik',
 			'connections.sectionTitle' => 'Kapcsolatok',
-			_ => null,
-		} ?? switch (path) {
 			'connections.addConnection' => 'Kapcsolat hozzáadása',
 			'connections.addConnectionSubtitleNoProfile' => 'Jelentkezz be Plexszel, vagy csatlakoztass egy Jellyfin- vagy Emby-szervert',
 			'connections.addConnectionSubtitleScoped' => ({required Object displayName}) => 'Hozzáadás a következőhöz (${displayName}): Plex, Jellyfin, Emby vagy más profilkapcsolat',
@@ -4908,6 +4978,8 @@ extension on TranslationsHu {
 			'liveTv.manageRecording' => 'Felvétel kezelése',
 			'liveTv.cancelRecording' => 'Felvétel megszakítása',
 			'liveTv.cancelRecordingTitle' => 'Megszakítod ezt a felvételt?',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.cancelRecordingMessage' => ({required Object title}) => 'A(z) ${title} nem kerül rögzítésre.',
 			'liveTv.deleteRule' => 'Szabály törlése',
 			'liveTv.deleteRuleTitle' => 'Törlöd a felvételi szabályt?',
@@ -4938,8 +5010,6 @@ extension on TranslationsHu {
 			'liveTv.recordSettings.anyTime' => 'Felvétel bármikor',
 			'liveTv.recordSettings.skipInLibrary' => 'A könyvtárban már meglévő epizódok kihagyása',
 			'liveTv.recordSettings.keepUpTo' => 'Megtartandó epizódok',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.recordSettings.keepUpToHint' => 'A 0 minden epizódot megtart',
 			'liveTv.startingInMinutes' => ({required Object minutes}) => '${minutes} perc múlva kezdődik',
 			'liveTv.dayAtTime' => ({required Object day, required Object time}) => '${day}, ${time}',
@@ -5422,6 +5492,8 @@ extension on TranslationsHu {
 			'performanceOverlay.dvRouteBaseLayerSdr' => 'SDR-alapréteg',
 			'performanceOverlay.dvRouteReshaped' => 'RPU-átformálás (gpu-next)',
 			'performanceOverlay.p7Conversion' => 'P7-átalakítás',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.sampleRate' => 'Mintavételezési frekvencia',
 			'performanceOverlay.pixelFormat' => 'Képpontformátum',
 			'performanceOverlay.hwFormat' => 'Hardverformátum',
@@ -5452,8 +5524,6 @@ extension on TranslationsHu {
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek HW',
 			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
 			'performanceOverlay.decoderSoftware' => 'Szoftveres',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.decoderHardware' => 'Hardveres',
 			'performanceOverlay.tunnelingActive' => 'Aktív',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (${failures} sikertelen)',

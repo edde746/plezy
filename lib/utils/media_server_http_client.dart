@@ -16,6 +16,8 @@ import '../exceptions/media_server_exceptions.dart';
 // Platform-specific imports are conditional
 import 'platform_http_client_stub.dart' if (dart.library.io) 'platform_http_client_io.dart' as platform;
 
+typedef MediaByteRange = ({Uint8List bytes, int total});
+
 /// Response from [MediaServerHttpClient] requests.
 class MediaServerResponse {
   final int statusCode;
@@ -240,6 +242,49 @@ class MediaServerHttpClient {
     );
   }
 
+  /// Read exactly one bounded slice. A null start requests the final [length]
+  /// bytes. A proxy ignoring Range must not turn a page into a full download.
+  Future<MediaByteRange?> getByteRange(String url, {int? start, required int length, required AbortController abort}) {
+    if (length <= 0 || (start != null && start < 0)) throw ArgumentError('Invalid range');
+    final range = start == null ? '-$length' : '$start-${start + length - 1}';
+    return _perform<MediaByteRange?>(
+      'GET',
+      url,
+      abort: abort,
+      followRedirects: false,
+      headers: {'Range': 'bytes=$range', 'Accept-Encoding': 'identity', 'Accept': '*/*'},
+      consume: (response, scope) async {
+        final match = RegExp(
+          r'^bytes (\d+)-(\d+)/(\d+)$',
+        ).firstMatch(response.headers['content-range'] ?? response.headers['Content-Range'] ?? '');
+        final first = int.tryParse(match?[1] ?? '');
+        final last = int.tryParse(match?[2] ?? '');
+        final total = int.tryParse(match?[3] ?? '');
+        if (response.statusCode != 206 ||
+            first == null ||
+            last == null ||
+            total == null ||
+            total <= 0 ||
+            first != (start ?? (total - length).clamp(0, total)) ||
+            last != (start == null ? total - 1 : start + length - 1) ||
+            last >= total ||
+            last < first) {
+          await response.stream.listen(null).cancel();
+          if (response.statusCode < 400 || response.statusCode == 416) return null;
+          throw MediaServerHttpException(
+            type: MediaServerHttpErrorType.unknown,
+            statusCode: response.statusCode,
+            requestUri: scope.uri,
+            message: 'HTTP ${response.statusCode}',
+          );
+        }
+        final bytes = await scope.receive(_readBody(response, scope.uri, maxBytes: length));
+        scope.logResponse(response.statusCode);
+        return bytes.length == last - first + 1 ? (bytes: bytes, total: total) : null;
+      },
+    );
+  }
+
   /// Stream-download a URL directly into a file.
   Future<void> downloadFile(
     String url,
@@ -247,12 +292,16 @@ class MediaServerHttpClient {
     Map<String, String>? headers,
     Duration? timeout,
     AbortController? abort,
+    int? maxBytes,
+    bool followRedirects = true,
+    void Function(int received, int? total)? onProgress,
   }) {
     final tempFile = File('$filePath.download');
     return _perform<void>(
       'GET',
       url,
       label: 'download',
+      followRedirects: followRedirects,
       headers: headers,
       timeout: timeout,
       abort: abort,
@@ -267,7 +316,7 @@ class MediaServerHttpClient {
       },
       consume: (streamed, scope) async {
         if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
-          await streamed.stream.drain<void>();
+          await streamed.stream.listen(null).cancel();
           throw MediaServerHttpException(
             type: MediaServerHttpErrorType.unknown,
             statusCode: streamed.statusCode,
@@ -276,12 +325,26 @@ class MediaServerHttpClient {
           );
         }
 
+        final total = streamed.contentLength;
+        if (maxBytes != null && total != null && total > maxBytes) {
+          await streamed.stream.listen(null).cancel();
+          throw _bodyTooLarge(streamed.statusCode, scope.uri, maxBytes, declared: total);
+        }
         final file = File(filePath);
         await file.parent.create(recursive: true);
         if (await tempFile.exists()) await tempFile.delete();
         final sink = tempFile.openWrite();
         try {
-          await scope.receive(streamed.stream.pipe(sink));
+          var received = 0;
+          final chunks = streamed.stream.map((chunk) {
+            received += chunk.length;
+            if (maxBytes != null && received > maxBytes) {
+              throw _bodyTooLarge(streamed.statusCode, scope.uri, maxBytes);
+            }
+            onProgress?.call(received, total);
+            return chunk;
+          });
+          await scope.receive(chunks.pipe(sink));
         } finally {
           await sink.close();
         }
@@ -371,6 +434,7 @@ class MediaServerHttpClient {
     Object? body,
     Duration? timeout,
     AbortController? abort,
+    bool followRedirects = true,
     Future<void> Function()? onError,
     required Future<T> Function(http.StreamedResponse streamed, _RequestScope scope) consume,
   }) async {
@@ -384,6 +448,7 @@ class MediaServerHttpClient {
     final requestAbort = AbortController();
     _activeAborts.add(requestAbort);
     final request = http.AbortableRequest(method, uri, abortTrigger: _abortTrigger(requestAbort, abort));
+    request.followRedirects = followRedirects;
     request.headers.addAll({...defaultHeaders, ...?headers});
     _setBody(request, body);
 

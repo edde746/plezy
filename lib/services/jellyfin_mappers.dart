@@ -375,6 +375,7 @@ class JellyfinMappers {
         'musicvideos' => MediaKind.clip,
         'homevideos' => MediaKind.clip,
         'photos' => MediaKind.photo,
+        'books' => MediaKind.book,
         'boxsets' => MediaKind.collection,
         'playlists' => MediaKind.playlist,
         _ => MediaKind.unknown,

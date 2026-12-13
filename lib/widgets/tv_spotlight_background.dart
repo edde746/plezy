@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../i18n/strings.g.dart';
 import '../media/media_item.dart';
 import '../media/media_item_types.dart';
+import '../media/book.dart';
 import '../media/media_server_client.dart';
 import '../services/device_performance.dart';
 import '../utils/content_utils.dart';
@@ -346,7 +347,9 @@ class TvSpotlightBackground extends StatelessWidget {
     if (media.contentRating != null) {
       parts.add(MetadataLineText(formatContentRating(media.contentRating!), dropPriority: 2));
     }
-    if (media.durationMs != null) {
+    if (media.isBook) {
+      parts.add(MetadataLineText(media.bookInfo, dropPriority: 1));
+    } else if (media.durationMs != null) {
       parts.add(MetadataLineText(formatDurationTextual(media.durationMs!), dropPriority: 1));
     }
     if (media.isEpisode && media.originallyAvailableAt != null) {

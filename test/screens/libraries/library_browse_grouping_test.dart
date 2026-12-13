@@ -17,6 +17,13 @@ MediaLibrary _library({required MediaKind kind, bool isShared = false}) {
 
 void main() {
   group('libraryBrowseGroupingOptions', () {
+    test('books open as shelves unless the user chose the flat library', () {
+      final library = _library(kind: MediaKind.book);
+      expect(defaultLibraryBrowseGrouping(library, canGroupByFolders: true), browseGroupingFolders);
+      expect(defaultLibraryBrowseGrouping(library, canGroupByFolders: false), browseGroupingAll);
+      expect(normalizeLibraryBrowseGrouping(library, browseGroupingAll, canGroupByFolders: true), browseGroupingAll);
+    });
+
     test('movie libraries optionally include folders', () {
       final library = _library(kind: MediaKind.movie);
 

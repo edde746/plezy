@@ -338,6 +338,7 @@ class _SearchScreenState extends State<SearchScreen>
     MediaKind.artist,
     MediaKind.album,
     MediaKind.track,
+    MediaKind.book,
     MediaKind.collection,
     MediaKind.playlist,
   ];
@@ -455,6 +456,7 @@ class _SearchScreenState extends State<SearchScreen>
     MediaKind.artist => t.libraries.groupings.artists,
     MediaKind.album => t.libraries.groupings.albums,
     MediaKind.track => t.libraries.groupings.tracks,
+    MediaKind.book => t.books.title,
     MediaKind.collection => t.libraries.tabs.collections,
     MediaKind.playlist => t.libraries.tabs.playlists,
     // Unreachable: excluded from _kindFilterOrder.

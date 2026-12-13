@@ -85,6 +85,7 @@ class _FolderTreeItemState extends State<FolderTreeItem> with ContextMenuTapMixi
     }
 
     return switch (widget.item.kind) {
+      MediaKind.book => Symbols.menu_book_rounded,
       MediaKind.movie => Symbols.movie_rounded,
       MediaKind.show => Symbols.tv_rounded,
       MediaKind.season => Symbols.video_library_rounded,
@@ -201,7 +202,7 @@ class _FolderTreeItemState extends State<FolderTreeItem> with ContextMenuTapMixi
     if (item.year != null) {
       parts.add(item.year.toString());
     }
-    if (item.durationMs != null && item.durationMs! > 0) {
+    if (!item.isBook && item.durationMs != null && item.durationMs! > 0) {
       parts.add(formatDurationTextual(item.durationMs!));
     }
     if (item.rating != null) {

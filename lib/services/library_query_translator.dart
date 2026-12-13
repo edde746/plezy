@@ -279,6 +279,7 @@ class JellyfinLibraryQueryTranslator implements LibraryQueryTranslator {
       MediaKind.playlist => 'Playlist',
       MediaKind.clip => 'Video,MusicVideo',
       MediaKind.photo => 'Photo',
+      MediaKind.book => 'Book',
       _ => 'Movie,Series,Episode,Audio',
     };
   }

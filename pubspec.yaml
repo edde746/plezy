@@ -100,9 +100,10 @@ dependencies:
   openwatchparty: ^1.1.0
   # The connector passed to openwatchparty, which logs relay connect failures.
   web_socket: ^1.0.1
+  pdfrx: ^3.0.0
+  archive: ^4.7.1
 
 dev_dependencies:
-  archive: ^4.0.9
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0

@@ -118,10 +118,11 @@ const _baseEpisodeRowFields = '$_baseBrowseFields,MediaSources';
 /// TV library in ~70 ms for `Series,Episode` but takes 11–12 s once
 /// `MusicAlbum,Audio` join the list (#2581). Episodes are included so a user
 /// can find a single episode by name. A library of unknown kind (mixed
-/// content, books) keeps the broad list.
+/// content) keeps the broad list.
 String _searchItemTypesFor(MediaKind libraryKind) => switch (libraryKind) {
   MediaKind.movie => 'Movie',
   MediaKind.show => 'Series,Episode',
+  MediaKind.book => 'Book',
   // Home video and music video libraries.
   MediaKind.clip => 'Video,MusicVideo',
   _ => 'Movie,Series,Episode,MusicAlbum,Audio',
@@ -282,7 +283,7 @@ const _detailFields =
     // extra round-trip.
     'ProviderIds';
 
-mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
+mixin _JellyfinBrowseMethods on _JellyfinClientInternals implements BookShelfClient {
   // Shared endpoints and query shapes follow the official Jellyfin SDK so
   // Jellyfin requests remain unchanged. [MediaBrowserPaths] owns the measured
   // route differences: Emby 4.9.5 requires the older user-scoped spellings,
@@ -358,6 +359,8 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
     AbortController? abort,
   }) async {
     final fields = switch (query.kind) {
+      // A Book has no MediaSources or Container. Path supplies the format.
+      MediaKind.book => '$_browseFields,Path',
       MediaKind.album => _musicAlbumRowFields,
       MediaKind.track => _musicTrackRowFields,
       _ => _browseFields,
@@ -429,7 +432,9 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
         filter: MediaFilterField.unwatched,
         filterType: MediaFilterType.boolean,
         key: 'jellyfin:unwatched',
-        title: libraryKind?.isMusic == true
+        title: libraryKind == MediaKind.book
+            ? t.books.unread
+            : libraryKind?.isMusic == true
             ? t.libraries.filterCategories.unplayed
             : t.libraries.filterCategories.unwatched,
         type: 'filter',
@@ -1182,11 +1187,17 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
     );
   }
 
+  @override
+  Future<List<MediaItem>> fetchBookShelf(String parentId, {void Function(List<MediaItem>)? onPage}) =>
+      _fetchFolderChildren(parentId, books: true, onPage: onPage);
+
   Future<List<MediaItem>> _fetchFolderChildren(
     String parentId, {
+    bool books = false,
     void Function(List<MediaItem> itemsSoFar)? onPage,
   }) async {
-    final cacheKey = '/Items?ParentId=$parentId&Recursive=false&userId=${connection.userId}';
+    final cacheKey =
+        '/Items?ParentId=$parentId&Recursive=false&userId=${connection.userId}${books ? '&books=true' : ''}';
     if (isOfflineMode) {
       final cached = await cache.get(ServerId(cacheServerId), cacheKey);
       return cached == null ? const [] : _mapItems(_itemsArray(cached));
@@ -1203,12 +1214,12 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
     final foldersFuture = _pageFolderQuery(parentId, {
       'IncludeItemTypes': 'Folder,CollectionFolder',
       'EnableUserData': 'false',
-    }, _folderRowFields).then((rows) => folderRows = rows);
+    }, books ? '$_folderRowFields,ChildCount' : _folderRowFields).then((rows) => folderRows = rows);
 
     final mediaFuture = _pageFolderQuery(
       parentId,
-      {'ExcludeItemTypes': 'Folder,CollectionFolder'},
-      _folderBrowseFields,
+      books ? {'IncludeItemTypes': 'Book'} : {'ExcludeItemTypes': 'Folder,CollectionFolder'},
+      books ? '$_folderBrowseFields,Path,ParentId' : _folderBrowseFields,
       onRawPage: onPage == null
           ? null
           : (rowsSoFar) {
@@ -1527,7 +1538,7 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
               'Limit': limit.toString(),
               'IncludeItemTypes': _searchItemTypesFor(library.kind),
               'ParentId': library.id,
-              'Fields': _browseFields,
+              'Fields': library.kind == MediaKind.book ? '$_browseFields,Path' : _browseFields,
               'EnableTotalRecordCount': 'false',
               ...jellyfinImageQueryParameters,
             }, abort: abort),
@@ -1589,7 +1600,8 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
       final titleLibraries = [
         for (final library in await _searchLibraryViews(abort: abort))
           // Music and photo libraries never hold a Movie or Series.
-          if (library.kind != MediaKind.artist && library.kind != MediaKind.photo) library,
+          if (library.kind != MediaKind.artist && library.kind != MediaKind.photo && library.kind != MediaKind.book)
+            library,
       ];
       final visible = [
         for (final library in titleLibraries)
@@ -1876,7 +1888,10 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
     }
     final visible = [
       for (final library in libraries)
-        if (!excludedLibraryIds.contains(library.id) && library.kind != MediaKind.artist) library,
+        if (!excludedLibraryIds.contains(library.id) &&
+            library.kind != MediaKind.artist &&
+            library.kind != MediaKind.book)
+          library,
     ];
     const concurrency = 3;
     final resume = <MediaItem>[];
@@ -1990,6 +2005,10 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
       );
     }
 
+    if (libraryKind == MediaKind.book) {
+      return _fetchBookHubs(libraryId, libraryName, limit, includePlaybackHubs, diagnostics);
+    }
+
     // Mirror the Jellyfin web client's per-library "Suggestions" tab:
     // Continue Watching + Next Up (TV libraries) + Recently Added.
     //
@@ -2008,6 +2027,54 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
       recentTitle: t.discover.recentlyAddedIn(library: libraryName),
       diagnostics: diagnostics,
     );
+  }
+
+  // Latest can group books by parent folder, and the video resume route
+  // excludes them. Use the same recursive, pageable query for both preview
+  // and "see all" so every row opens an individual volume.
+  Map<String, String> _bookQuery(String libraryId, {required bool reading, required int offset, required int limit}) =>
+      {
+        'userId': connection.userId,
+        'ParentId': libraryId,
+        'Recursive': 'true',
+        'IncludeItemTypes': 'Book',
+        'Fields': '$_hubRowFields,Path',
+        'SortBy': reading ? 'DatePlayed' : 'DateCreated,SortName',
+        'SortOrder': reading ? 'Descending' : 'Descending,Ascending',
+        if (reading) 'Filters': 'IsResumable',
+        'StartIndex': '$offset',
+        'Limit': '$limit',
+        ...jellyfinImageQueryParameters,
+      };
+
+  Future<List<MediaHub>> _fetchBookHubs(
+    String libraryId,
+    String name,
+    int limit,
+    bool includeReading,
+    HubFetchDiagnostics? diagnostics,
+  ) async {
+    Future<MediaHub> load(bool reading) async {
+      final rows = await _safeFetchItemsArray(
+        '/Items',
+        _bookQuery(libraryId, reading: reading, offset: 0, limit: limit),
+        retry: _libraryHubRetry,
+        diagnostics: diagnostics,
+      );
+      return JellyfinMappers.syntheticHub(
+        mapItem: _libraryRowMapper(libraryId, name),
+        identifier: 'library.$libraryId.${reading ? "reading" : "books"}',
+        title: reading ? t.books.resume : t.discover.recentlyAddedIn(library: name),
+        type: 'book',
+        items: rows,
+        previewLimit: limit,
+        serverId: serverId,
+        serverName: serverName,
+      );
+    }
+
+    final hubs = await Future.wait([if (includeReading) load(true), load(false)]);
+    return hubs.where((hub) => hub.items.isNotEmpty).toList();
   }
 
   /// Latest + Continue Watching + Next Up row set shared by the home and
@@ -2227,6 +2294,16 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
     }
     final tail = hubId.split('.').last;
     switch (tail) {
+      case 'books':
+      case 'reading':
+        if (parentId == null) return LibraryPage(items: const [], totalCount: 0, offset: offset);
+        return _safeFetchMediaPage(
+          '/Items',
+          _bookQuery(parentId, reading: tail == 'reading', offset: offset, limit: pageSize),
+          offset: offset,
+          requestedSize: pageSize,
+          abort: abort,
+        );
       case 'recent':
         return _safeFetchMediaPage(
           '/Items',

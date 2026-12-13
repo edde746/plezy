@@ -34,6 +34,8 @@ class ContentTypeHelper {
         return Symbols.tv_rounded;
       case ContentTypes.artist:
         return Symbols.music_note_rounded;
+      case 'book':
+        return Symbols.menu_book_rounded;
       case 'photo':
         return Symbols.photo_rounded;
       case 'mixed':

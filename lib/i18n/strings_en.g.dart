@@ -44,6 +44,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final Translations$appIcon$en appIcon = Translations$appIcon$en.internal(_root);
 	late final Translations$auth$en auth = Translations$auth$en.internal(_root);
 	late final Translations$common$en common = Translations$common$en.internal(_root);
+	late final Translations$books$en books = Translations$books$en.internal(_root);
 	late final Translations$screens$en screens = Translations$screens$en.internal(_root);
 	late final Translations$update$en update = Translations$update$en.internal(_root);
 	late final Translations$supporter$en supporter = Translations$supporter$en.internal(_root);
@@ -362,6 +363,102 @@ class Translations$common$en {
 	String get letterKeys => 'ABC';
 
 	late final Translations$common$mediaKind$en mediaKind = Translations$common$mediaKind$en.internal(_root);
+}
+
+// Path: books
+class Translations$books$en {
+	Translations$books$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Books'
+	String get title => 'Books';
+
+	/// en: 'Read'
+	String get read => 'Read';
+
+	/// en: 'Continue reading'
+	String get resume => 'Continue reading';
+
+	/// en: 'Mark as read'
+	String get markRead => 'Mark as read';
+
+	/// en: 'Mark as unread'
+	String get markUnread => 'Mark as unread';
+
+	/// en: 'Unread'
+	String get unread => 'Unread';
+
+	/// en: 'Read'
+	String get finished => 'Read';
+
+	/// en: 'Page $page of $total'
+	String page({required Object page, required Object total}) => 'Page ${page} of ${total}';
+
+	/// en: 'Section $page of $total'
+	String section({required Object page, required Object total}) => 'Section ${page} of ${total}';
+
+	/// en: '$count pages'
+	String pages({required Object count}) => '${count} pages';
+
+	/// en: 'Previous page'
+	String get previous => 'Previous page';
+
+	/// en: 'Next page'
+	String get next => 'Next page';
+
+	/// en: 'More in this folder'
+	String get inFolder => 'More in this folder';
+
+	/// en: 'Two-page view'
+	String get spread => 'Two-page view';
+
+	/// en: 'Single-page view'
+	String get single => 'Single-page view';
+
+	/// en: 'Pages $first–$last of $total'
+	String spreadPages({required Object first, required Object last, required Object total}) => 'Pages ${first}–${last} of ${total}';
+
+	/// en: 'Browse pages'
+	String get browsePages => 'Browse pages';
+
+	/// en: 'Contents'
+	String get contents => 'Contents';
+
+	/// en: 'Illustration'
+	String get illustration => 'Illustration';
+
+	/// en: 'Opening book'
+	String get loading => 'Opening book';
+
+	/// en: 'Serif typeface'
+	String get serif => 'Serif typeface';
+
+	/// en: 'Read right to left'
+	String get rtl => 'Read right to left';
+
+	/// en: 'Text size'
+	String get textSize => 'Text size';
+
+	/// en: 'Could not open this book.'
+	String get openError => 'Could not open this book.';
+
+	/// en: 'This book format is not supported.'
+	String get unsupported => 'This book format is not supported.';
+
+	/// en: 'Could not load this page.'
+	String get pageError => 'Could not load this page.';
+
+	/// en: 'Could not save your reading position.'
+	String get saveError => 'Could not save your reading position.';
+
+	/// en: 'You need download permission to read this book.'
+	String get denied => 'You need download permission to read this book.';
+
+	/// en: 'Reading progress'
+	String get progress => 'Reading progress';
 }
 
 // Path: screens
@@ -6340,6 +6437,9 @@ class Translations$common$mediaKind$en {
 	/// en: 'Clip'
 	String get clip => 'Clip';
 
+	/// en: 'Book'
+	String get book => 'Book';
+
 	/// en: 'Photo'
 	String get photo => 'Photo';
 
@@ -8243,8 +8343,38 @@ extension on Translations {
 			'common.mediaKind.collection' => 'Collection',
 			'common.mediaKind.playlist' => 'Playlist',
 			'common.mediaKind.clip' => 'Clip',
+			'common.mediaKind.book' => 'Book',
 			'common.mediaKind.photo' => 'Photo',
 			'common.mediaKind.folder' => 'Folder',
+			'books.title' => 'Books',
+			'books.read' => 'Read',
+			'books.resume' => 'Continue reading',
+			'books.markRead' => 'Mark as read',
+			'books.markUnread' => 'Mark as unread',
+			'books.unread' => 'Unread',
+			'books.finished' => 'Read',
+			'books.page' => ({required Object page, required Object total}) => 'Page ${page} of ${total}',
+			'books.section' => ({required Object page, required Object total}) => 'Section ${page} of ${total}',
+			'books.pages' => ({required Object count}) => '${count} pages',
+			'books.previous' => 'Previous page',
+			'books.next' => 'Next page',
+			'books.inFolder' => 'More in this folder',
+			'books.spread' => 'Two-page view',
+			'books.single' => 'Single-page view',
+			'books.spreadPages' => ({required Object first, required Object last, required Object total}) => 'Pages ${first}–${last} of ${total}',
+			'books.browsePages' => 'Browse pages',
+			'books.contents' => 'Contents',
+			'books.illustration' => 'Illustration',
+			'books.loading' => 'Opening book',
+			'books.serif' => 'Serif typeface',
+			'books.rtl' => 'Read right to left',
+			'books.textSize' => 'Text size',
+			'books.openError' => 'Could not open this book.',
+			'books.unsupported' => 'This book format is not supported.',
+			'books.pageError' => 'Could not load this page.',
+			'books.saveError' => 'Could not save your reading position.',
+			'books.denied' => 'You need download permission to read this book.',
+			'books.progress' => 'Reading progress',
 			'screens.licenses' => 'Licenses',
 			'screens.switchProfile' => 'Switch Profile',
 			'screens.subtitleStyling' => 'Subtitle Styling',
@@ -8604,6 +8734,8 @@ extension on Translations {
 			'settings.rememberBrightnessLevel' => 'Remember Brightness Level',
 			'settings.rememberBrightnessLevelDescription' => 'Start playback at the brightness set by the last swipe',
 			'settings.controls' => 'Controls',
+			_ => null,
+		} ?? switch (path) {
 			'settings.rememberPlayerChanges' => 'Remember Player Changes',
 			'settings.rememberPlayerChangesDescription' => 'Where a change made during playback is saved and reapplied from',
 			'settings.scopePlaybackSpeed' => 'Playback Speed',
@@ -8634,8 +8766,6 @@ extension on Translations {
 			'themeEditor.slots.outline' => 'Outline',
 			'themeEditor.slots.text' => 'Text',
 			'themeEditor.slots.textMuted' => 'Secondary text',
-			_ => null,
-		} ?? switch (path) {
 			'themeEditor.slots.accent' => 'Accent',
 			'themeEditor.opacity' => 'Opacity',
 			'themeEditor.hexHint' => '#RRGGBB or #AARRGGBB',
@@ -9118,6 +9248,8 @@ extension on Translations {
 			'profiles.pinSet' => 'PIN set',
 			'profiles.changePin' => 'Change',
 			'profiles.removePin' => 'Remove',
+			_ => null,
+		} ?? switch (path) {
 			'profiles.connectionsLabel' => 'Connections',
 			'profiles.add' => 'Add',
 			'profiles.deleteProfileButton' => 'Delete profile',
@@ -9148,8 +9280,6 @@ extension on Translations {
 			'profiles.profileNameHint' => 'e.g. Guests, Kids, Family Room',
 			'profiles.pinProtectionOptional' => 'PIN protection (optional)',
 			'profiles.pinExplain' => '4-digit PIN required to switch profiles.',
-			_ => null,
-		} ?? switch (path) {
 			'profiles.continueButton' => 'Continue',
 			'profiles.pinsDontMatch' => 'PINs don\'t match',
 			'profiles.tokenIdentityMismatch' => 'The Plex profile token resolved to an unexpected server',
@@ -9632,6 +9762,8 @@ extension on Translations {
 			'liveTv.record' => 'Record',
 			'liveTv.recordEpisode' => 'Record Episode',
 			'liveTv.recordSeries' => 'Record Series',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.recordOptions' => 'Record Options',
 			'liveTv.saveTo' => 'Save to',
 			'liveTv.recordings' => 'Recordings',
@@ -9662,8 +9794,6 @@ extension on Translations {
 			'liveTv.guideReloadRequested' => 'Guide refresh requested',
 			'liveTv.guideReloadFailed' => 'Couldn\'t refresh the guide',
 			'liveTv.rulesProcessRequested' => 'Rule re-evaluation requested',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.rulesProcessFailed' => 'Couldn\'t re-evaluate recording rules',
 			'liveTv.recordShow' => 'Record show',
 			'liveTv.recordSettings.startEarly' => 'Start early (seconds)',
@@ -10146,6 +10276,8 @@ extension on Translations {
 			'performanceOverlay.aspect' => 'Aspect',
 			'performanceOverlay.rotation' => 'Rotation',
 			'performanceOverlay.dvSource' => 'DV Source',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.dvPath' => 'DV Path',
 			'performanceOverlay.dvRouteDecoder' => 'Dolby Vision decoder',
 			'performanceOverlay.dvRouteDecoderP81' => 'Dolby Vision decoder (P7→8.1)',
@@ -10176,8 +10308,6 @@ extension on Translations {
 			'performanceOverlay.cacheLimit' => 'Cache Limit',
 			'performanceOverlay.speed' => 'Speed',
 			'performanceOverlay.player' => 'Player',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.playMethod' => 'Play Method',
 			'performanceOverlay.memory' => 'Memory',
 			'performanceOverlay.uiFps' => 'UI FPS',

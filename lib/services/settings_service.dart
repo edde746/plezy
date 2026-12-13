@@ -650,6 +650,10 @@ class SettingsService extends BaseSharedPreferencesService {
     defaultValue: HdrToneMapping.compositor,
   );
   static const viewMode = EnumPref<ViewMode>('view_mode', values: ViewMode.values, defaultValue: ViewMode.grid);
+  static const bookTextSize = IntPref('book_text_size', defaultValue: 19);
+  static const bookSpread = BoolPref('book_spread');
+  static const bookSerif = BoolPref('book_serif');
+  static const bookRightToLeft = BoolPref('book_right_to_left');
   static const seekTimeSmall = IntPref('seek_time_small', defaultValue: 10);
   static const seekTimeLarge = IntPref('seek_time_large', defaultValue: 30);
   static const rewindOnResume = IntPref('rewind_on_resume');

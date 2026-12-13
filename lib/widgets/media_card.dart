@@ -15,6 +15,7 @@ import '../media/catalog_item_ref.dart';
 import '../media/media_item.dart';
 import '../media/media_item_types.dart';
 import '../media/media_kind.dart';
+import '../media/book.dart';
 import '../media/media_playlist.dart';
 import '../mixins/context_menu_tap_mixin.dart';
 import '../models/catalog/catalog_item.dart';
@@ -90,7 +91,8 @@ String _formatCatalogPercent(double value) {
 String _buildMediaMetadataLine(MediaItem item, {CatalogItem? catalogItem, bool compact = false}) {
   final parts = <String>[];
 
-  if (item.kind == MediaKind.collection) {
+  if (item.isBook) return item.bookInfo;
+  if (item.kind == MediaKind.collection || item.kind == MediaKind.folder) {
     final count = item.childCount ?? item.leafCount;
     if (count != null && count > 0) {
       parts.add(t.playlists.itemCount(count: count));
@@ -154,6 +156,8 @@ String mediaCardSemanticLabel(Object item) {
 
   String baseLabel;
   switch (item.kind) {
+    case MediaKind.book:
+      return [item.displayTitle, item.bookInfo, if (item.isWatched) t.books.finished].join(', ');
     case MediaKind.episode:
       final episodeInfo = item.parentIndex != null && item.index != null ? 'S${item.parentIndex} E${item.index}' : '';
       baseLabel = t.accessibility.mediaCardEpisode(title: item.displayTitle, episodeInfo: episodeInfo);
@@ -646,7 +650,35 @@ class MediaCardState extends State<MediaCard> with ContextMenuTapMixin<MediaCard
       artworkDim: widget.artworkDim,
     );
     final overlays = <Widget>[
-      if (item is MediaItem && _showsWatchedIndicator(item)) WatchedIndicator(item: item),
+      if (item is MediaItem && item.kind == MediaKind.folder)
+        Positioned(
+          top: 6,
+          right: 6,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: .76),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const AppIcon(Symbols.folder_rounded, size: 15, color: Colors.white),
+                  if (item.childCount case final count?) ...[
+                    const SizedBox(width: 4),
+                    Text(
+                      '$count',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        )
+      else if (item is MediaItem && _showsWatchedIndicator(item))
+        WatchedIndicator(item: item),
       if (badgeLabels.isNotEmpty) _CatalogBadges(labels: badgeLabels),
     ];
     return ExcludeSemantics(
@@ -1058,6 +1090,8 @@ Widget _buildPosterLoadingPlaceholder(BuildContext context, String _) {
 }
 
 IconData _mediaPosterFallbackIcon(MediaItem item) {
+  if (item.isBook) return Symbols.menu_book_rounded;
+  if (item.kind == MediaKind.folder) return Symbols.folder_rounded;
   if (item.kind == MediaKind.artist) return Symbols.artist_rounded;
   if (item.kind == MediaKind.album) return Symbols.album_rounded;
   if (item.kind == MediaKind.track) return Symbols.music_note_rounded;
@@ -1271,7 +1305,8 @@ class _MediaCardHelpers {
   }) {
     if (catalogMetadata.isNotEmpty) return catalogMetadata;
 
-    if (mi.kind == MediaKind.collection) {
+    if (mi.isBook) return mi.bookInfo;
+    if (mi.kind == MediaKind.collection || mi.kind == MediaKind.folder) {
       final count = mi.childCount ?? mi.leafCount;
       if (count != null && count > 0) return t.playlists.itemCount(count: count);
     }
