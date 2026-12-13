@@ -14,8 +14,8 @@ import UIKit
 /// (`DelayPopover`), and in the audio menu the audio settings after it (`PlayerUiState.audioOptions`, as the options
 /// menu lists its options). The chapters and the queue open their lists in a sheet (`PlayerSheets`). The store hears
 /// a menu open and close (`PlayerCommandOpenMenu`, `CloseMenu`), so the controls stay up under it. On tvOS the buttons
-/// open their menu above them (`PlayerTVPanel`), in AVKit's order and with its symbols: the app's menu (options), then
-/// Subtitles and Audio at the trailing end, each focusable as `PlayerFocus.menuButton` of its tab, where focus goes back
+/// open their menu above them (`PlayerTVPanel`), with AVKit's symbols: Subtitles and Audio first, as the most used,
+/// then Cast, and the app's menu (options), the least used, at the trailing end, each menu focusable as `PlayerFocus.menuButton` of its tab, where focus goes back
 /// as its menu closes; the chapters and the queue are tabs of the panel across the bottom there. Each button there that
 /// can take focus reports its frame under its tab (`PlayerMenuButtonFrames`): where its card opens, and whether focus
 /// can go back to it. The subtitles' symbol is struck through while the subtitle shortcut hid them
@@ -31,9 +31,10 @@ struct PlayerMenuBar: View {
     var body: some View {
         HStack(spacing: PlayerMetrics.menuSpacing) {
             #if os(tvOS)
-            options.focused(focus, equals: .menuButton(.options)).reportsFrame(.options)
             subtitles.focused(focus, equals: .menuButton(.subtitles)).reportsFrame(.subtitles)
             audio.focused(focus, equals: .menuButton(.audio)).reportsFrame(.audio)
+            CastButton(look: .player, id: "player.cast")
+            options.focused(focus, equals: .menuButton(.options)).reportsFrame(.options)
             #else
             audio
             subtitles
