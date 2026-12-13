@@ -934,6 +934,17 @@ final class SettingsTourTests: PlezyUITestCase {
                     self.visitTv("settings.row.subtitle_font", "settings.page.subtitle_font") {
                         self.require("settings.subtitles.preview", "the Font page's preview")
                     }
+                    XCTAssertTrue(focus("settings.row.subtitle_text_color"), "Text Color focused")
+                    XCUIRemote.shared.press(.select)
+                    self.require("settings.hsv.hue", "Text Color's values")
+                    XCTAssertTrue(element("settings.subtitles.preview").exists, "the preview beside Text Color")
+                    XCTAssertFalse(element("settings.color.save").exists, "no Save: each change is stored")
+                    XCTAssertTrue(focus("settings.hsv.hue"), "the hue focused")
+                    XCUIRemote.shared.press(.right)
+                    Thread.sleep(forTimeInterval: 1)
+                    self.shot("tv subtitle preview \(name) colour")
+                    XCUIRemote.shared.press(.menu)
+                    _ = waitUntil(5) { focused("settings.row.subtitle_text_color") }
                 }
             }
             app.terminate()

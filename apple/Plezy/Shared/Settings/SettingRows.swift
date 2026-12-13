@@ -472,13 +472,16 @@ struct SettingTextSheet: View {
 
 /// A colour setting's dialog: the colour beside its code, the system's colour picker (iOS, macOS) or, on tvOS, hue,
 /// saturation and brightness values that Left and Right move, and the primary swatches. Save stores `#RRGGBB` through
-/// `onSave` when the colour changed. Harness names: `settings.color.<picker|swatch.i|hue|saturation|brightness|save>`.
+/// `onSave` when the colour changed. On Apple TV, as in tvOS's own Settings, each change is stored as it is made and
+/// Menu goes back, with no Save or Cancel; from a page beside the side pane the dialog has one too, so Subtitle
+/// Styling's preview follows the colour. Harness names: `settings.color.<picker|swatch.i|save|cancel>`.
 private struct SettingColorSheet: View {
     let row: SettingColorRow
     let onSave: (String) -> Void
     let onClose: () -> Void
 
     @State private var hsv: SettingsHsv
+    @Environment(\.settingsBesidePane) private var besidePane
 
     init(row: SettingColorRow, onSave: @escaping (String) -> Void, onClose: @escaping () -> Void) {
         self.row = row
@@ -516,11 +519,15 @@ private struct SettingColorSheet: View {
                     HsvValues(hsv: $hsv, opacity: false)
                 }
                 #endif
-                SheetActionsSection(actions: [save, cancel])
             }
             .settingsForm()
+            .settingsSidePane(shown: besidePane)
         }
         .backAction(onClose)
+        #if os(tvOS)
+        // The store writes nothing for the colour it holds.
+        .onChange(of: hex) { onSave(hex) }
+        #endif
     }
 }
 
