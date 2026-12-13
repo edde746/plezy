@@ -188,6 +188,12 @@ struct PlayerScreen: View {
         .onExitCommand {
             if !RemotePress.send(.back, to: store) { store.dispatch(command: PlayerCommandBack.shared) }
         }
+        // A keyboard's Escape (the Simulator's Back among them) is no exit command: left alone, the cover's own Escape
+        // shortcut dismissed the player from anywhere.
+        .onKeyPress(.escape) {
+            if !RemotePress.send(.back, to: store) { store.dispatch(command: PlayerCommandBack.shared) }
+            return .handled
+        }
         .background {
             RemoteSwipe(store: store, scrubs: swipeScrubs(state), opensPanel: swipeOpensPanel(state), skips: focus == .video || focus == .scrub) {
                 restingEdge = $0
