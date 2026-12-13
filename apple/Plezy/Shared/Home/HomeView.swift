@@ -220,10 +220,23 @@ private struct HomeArtworkHeader: View {
             if let card = shown ?? card {
                 DetailTitleArt(name: card.title, logo: card.logo, centered: false, maxWidth: 700, maxHeight: 180, fontSize: 64)
                 if let metadata = card.metadata {
-                    Text(metadata)
-                        .font(.headline)
-                        .foregroundStyle(Palette.onBackground)
-                        .lineLimit(1)
+                    HStack(spacing: 10) {
+                        ForEach(Array(metadata.components(separatedBy: " • ").enumerated()), id: \.offset) { index, part in
+                            if index > 0 { Text("·") }
+                            if part == card.contentRating {
+                                Text(part)
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 1)
+                                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.onBackground, lineWidth: 1.5))
+                            } else {
+                                Text(part)
+                            }
+                        }
+                    }
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(Palette.onBackground)
+                    .lineLimit(1)
                 }
                 if let summary = card.summary {
                     Text(summary)

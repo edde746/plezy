@@ -35,6 +35,8 @@ data class MediaCardUi(
     val summary: String? = null,
     /** The hero's and spotlight's metadata line ("TV Show • ★ 8.4 • TV-MA • 2019"). */
     val metadata: String? = null,
+    /** [metadata]'s content rating ("TV-MA"), which Apple TV's Home artwork boxes as a badge. */
+    val contentRating: String? = null,
     /** Watched: the check badge. */
     val watched: Boolean = false,
     /** The playback progress, 0–1, while it is partly watched: the bar at the artwork's foot. */
