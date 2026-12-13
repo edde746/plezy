@@ -32,18 +32,21 @@ struct VideoLayerButtonStyle: ButtonStyle {
 
 /// The Siri Remote's touch surface and its left and right clicks, as the system player takes them (Apple TV's
 /// "Control video playback"):
-/// - Left and right, the clickpad ring's or a click on the touch surface's edge, while the video or the timeline has
-///   focus (`skips`): a click skips back or forward by the seek step through the store's keymap as it comes up; a press
-///   held as long as UIKit's long press (0.5 s) starts a continuous rewind or fast forward (`PlayerCommand.Scan`), which
-///   runs on after it comes up, as the system player's does; while one runs a click steps its rate (the store's
-///   keymap). UIKit reports a press's start and end only, so a recognizer on the window watches them without ever
-///   taking them.
+/// - Left and right, while the video or the timeline has focus (`skips`): the clickpad ring's clicks arrive as arrows;
+///   a click on the touch surface arrives as Select, and while the finger rests on its left or right edge (the zone
+///   `onEdge` hints) it stands for that edge's arrow. A click skips back or forward by the seek step through the
+///   store's keymap as it comes up; a press held as long as UIKit's long press (0.5 s) starts a continuous rewind or
+///   fast forward (`PlayerCommand.Scan`), which runs on after it comes up, as the system player's does; while one runs
+///   a click steps its rate (the store's keymap). UIKit reports a press's start and end only, so a recognizer on the
+///   window watches them; it claims (cancels for the focused view) only a Select it takes as an edge click, and every
+///   other press goes on.
 /// - A finger resting on the surface's left or right edge (`RemoteSurface.edge`, from the remote's absolute place on
 ///   the surface, which only GameController reports) hints the skip a click there makes (`onEdge`).
-/// - A horizontal swipe with the controls down brings them up; with the timeline focused (`scrubs`) it drags along the
-///   timeline once it clearly travels (`SurfaceSwipe`), the preview following the finger from where the bar stands (a
-///   swipe across the whole surface crosses the whole video), until Select or Play/Pause commits it or Back drops it, as
-///   the store's scrub does. A click while the finger is down makes the touch a click: it never scrubs.
+/// - A horizontal swipe with the controls down brings them up once it clearly travels (`SurfaceSwipe`'s dead zone); a
+///   click while the finger is down makes the touch a click and leaves them down. With the timeline focused (`scrubs`)
+///   a swipe drags along the timeline once it clearly travels, the preview following the finger from where the bar
+///   stands (a swipe across the whole surface crosses the whole video), until Select or Play/Pause commits it or Back
+///   drops it, as the store's scrub does; a click makes it a click there too: it never scrubs.
 /// - Down: the panel across the bottom on its first tab (the chapters or the queue), as Down from the timeline opens
 ///   it; nothing where it has no tab; only while `opensPanel`.
 /// Everything else stays with the focus engine.
