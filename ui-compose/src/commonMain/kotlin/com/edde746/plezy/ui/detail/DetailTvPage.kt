@@ -318,7 +318,7 @@ private const val TOP_SHARE = 0.12f
 private val TextColumnWidth = 720.dp
 
 /** The logo's largest size. */
-private val LogoBox = DpSize(480.dp, 140.dp)
+private val LogoBox = DpSize(360.dp, 105.dp)
 
 /**
  * The action row across the page ([ActionRow]): Play (with its label), the versions, then every offered round button
