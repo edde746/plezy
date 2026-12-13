@@ -482,7 +482,50 @@ class PlexServer {
   /// Priority: local > remote > relay, then IPv4 > IPv6, then HTTPS > HTTP, then lowest latency
   /// Tests both plex.direct URI and direct IP for each connection
   /// HTTPS connections are tested first, with HTTP as fallback
+  /// A race that finds no working endpoint is retried after each of
+  /// [_connectionRaceRetryDelays], with the candidates rebuilt every attempt.
   Stream<PlexConnection> findBestWorkingConnection({
+    String? preferredUri,
+    String? clientIdentifier,
+    void Function(bool)? onTranscoderCapability,
+  }) async* {
+    for (var attempt = 0; ; attempt++) {
+      var emitted = false;
+      await for (final connection in _findBestWorkingConnectionOnce(
+        preferredUri: preferredUri,
+        clientIdentifier: clientIdentifier,
+        onTranscoderCapability: onTranscoderCapability,
+      )) {
+        emitted = true;
+        yield connection;
+      }
+      if (emitted) return;
+      // An empty connection or candidate list stays empty; retrying it only
+      // stalls discovery.
+      if (connections.isEmpty || _buildPrioritizedCandidates().isEmpty) return;
+      if (attempt >= _connectionRaceRetryDelays.length) {
+        appLogger.e(
+          'Server discovery found no working endpoint after all retries',
+          error: {'server': name, 'races': attempt + 1},
+        );
+        return;
+      }
+      final delay = _connectionRaceRetryDelays[attempt];
+      appLogger.w(
+        'No working Plex server connection, retrying endpoint race',
+        error: {'retry': attempt + 1, 'delayMs': delay.inMilliseconds},
+      );
+      await Future<void>.delayed(delay);
+    }
+  }
+
+  /// Pauses before each new endpoint race after one found no working
+  /// endpoint: a server waking from sleep, or a network still coming up,
+  /// often answers seconds after the first race gave up.
+  static const _connectionRaceRetryDelays = [Duration(seconds: 2), Duration(seconds: 5), Duration(seconds: 15)];
+
+  /// One discovery pass of [findBestWorkingConnection].
+  Stream<PlexConnection> _findBestWorkingConnectionOnce({
     String? preferredUri,
     String? clientIdentifier,
     void Function(bool)? onTranscoderCapability,
