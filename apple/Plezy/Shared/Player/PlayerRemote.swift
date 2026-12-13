@@ -139,6 +139,8 @@ struct RemoteSwipe: UIViewRepresentable {
         var skips = false
         var onEdge: ((Bool?) -> Void)?
         private let swipe = SurfaceSwipe()
+        /// The swipe began with the controls down: it brings them up rather than scrubbing.
+        private var bringsControls = false
         /// The arrow down, from its press until it comes up or, held, starts a scan.
         private var held: InputKey?
         private var holding: Task<Void, Never>?
@@ -172,16 +174,19 @@ struct RemoteSwipe: UIViewRepresentable {
             guard let store, let window = recognizer.view else { return }
             switch recognizer.state {
             case .began:
-                // The controls down: the swipe brings them up, the timeline focused, and scrubs nothing.
-                guard store.state.value.controlsVisible else {
-                    store.dispatch(command: PlayerCommandShowControls.shared)
-                    return
-                }
+                bringsControls = !store.state.value.controlsVisible
                 let timeline = store.timeline.value
                 swipe.began(progress: Double(timeline.scrub?.progress ?? timeline.progress))
             case .changed:
                 let travel = Double(recognizer.translation(in: window).x / max(window.bounds.width, 1))
-                if let fraction = swipe.moved(travel: travel) {
+                guard let fraction = swipe.moved(travel: travel) else { return }
+                // The controls down: a swipe that clearly travels brings them up, the timeline focused, and scrubs
+                // nothing; the roll of a finger clicking an edge to skip never travels that far, nor past its click.
+                if bringsControls {
+                    bringsControls = false
+                    swipe.ended()
+                    store.dispatch(command: PlayerCommandShowControls.shared)
+                } else {
                     store.dispatch(command: PlayerCommandScrubTo(fraction: fraction.doubleValue))
                 }
             default:
