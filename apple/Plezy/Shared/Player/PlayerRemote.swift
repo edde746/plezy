@@ -100,16 +100,17 @@ struct RemoteSwipe: UIViewRepresentable {
         }
     }
 
-    /// Hears the remote's left, right and Select presses go down and up, and never recognizes: the presses go on to the
-    /// focused view as ever.
+    /// Hears the remote's left, right and Select presses go down and up. It recognizes only for a press `onPress` claims
+    /// as it goes down, which cancels that press for the focused view; every other press goes on to it as ever.
     final class PressWatch: UIGestureRecognizer {
-        var onPress: ((UIPress.PressType, _ down: Bool) -> Void)?
+        /// Whether the press is the watcher's (only its going down counts).
+        var onPress: ((UIPress.PressType, _ down: Bool) -> Bool)?
         private var down: Set<UIPress.PressType> = []
 
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent) {
             for press in presses {
                 down.insert(press.type)
-                onPress?(press.type, true)
+                if onPress?(press.type, true) == true, state == .possible { state = .began }
             }
         }
 
@@ -123,9 +124,9 @@ struct RemoteSwipe: UIViewRepresentable {
 
         private func lift(_ presses: Set<UIPress>) {
             for press in presses where down.remove(press.type) != nil {
-                onPress?(press.type, false)
+                _ = onPress?(press.type, false)
             }
-            if down.isEmpty { state = .failed }
+            if down.isEmpty { state = state == .possible ? .failed : .ended }
         }
     }
 
@@ -141,6 +142,8 @@ struct RemoteSwipe: UIViewRepresentable {
         /// The arrow down, from its press until it comes up or, held, starts a scan.
         private var held: InputKey?
         private var holding: Task<Void, Never>?
+        /// The arrow a Select going down on the touch surface's edge stands for, until it comes up.
+        private var edgeClick: InputKey?
         private var edge: Bool?
         private var remotes: [GCMicroGamepad] = []
         private var connections: NSObjectProtocol?
@@ -159,9 +162,10 @@ struct RemoteSwipe: UIViewRepresentable {
             down.addTarget(self, action: #selector(swipeDown(_:)))
             presses.allowedTouchTypes = []
             presses.allowedPressTypes = [UIPress.PressType.leftArrow, .rightArrow, .select].map { NSNumber(value: $0.rawValue) }
-            presses.cancelsTouchesInView = false
+            // Cancels only a press it claims (an edge click), so the focused button's Select never runs for it.
+            presses.cancelsTouchesInView = true
             presses.delegate = self
-            presses.onPress = { [weak self] type, down in self?.press(type, down: down) }
+            presses.onPress = { [weak self] type, down in self?.press(type, down: down) ?? false }
         }
 
         @objc private func pan(_ recognizer: UIPanGestureRecognizer) {
@@ -191,17 +195,26 @@ struct RemoteSwipe: UIViewRepresentable {
         }
 
         /// A press makes the touch under it a click; left and right skip or scan while the video or the timeline has
-        /// focus.
-        private func press(_ type: UIPress.PressType, down: Bool) {
+        /// focus. A click on the touch surface's edge comes as Select: it is the edge's arrow (claimed, so it neither
+        /// pauses nor plays), as the system player takes it, except while a swipe's scrub waits for Select to commit.
+        private func press(_ type: UIPress.PressType, down: Bool) -> Bool {
             if down { swipe.click() }
             let key: InputKey
             switch type {
             case .leftArrow: key = .left
             case .rightArrow: key = .right
-            default: return
+            case .select:
+                if down {
+                    guard skips, let edge, store?.timeline.value.scrub == nil else { return false }
+                    edgeClick = edge ? .right : .left
+                }
+                guard let edgeClick else { return false }
+                key = edgeClick
+                if !down { self.edgeClick = nil }
+            default: return false
             }
             if down {
-                guard skips else { return }
+                guard skips else { return false }
                 held = key
                 holding?.cancel()
                 holding = Task { [weak self] in
@@ -215,6 +228,7 @@ struct RemoteSwipe: UIViewRepresentable {
                 holding?.cancel()
                 if let store { RemotePress.send(key, to: store) }
             }
+            return type == .select
         }
 
         /// UIKit's long press (`UILongPressGestureRecognizer.minimumPressDuration`'s default).
@@ -257,6 +271,7 @@ struct RemoteSwipe: UIViewRepresentable {
             if let connections { NotificationCenter.default.removeObserver(connections) }
             connections = nil
             held = nil
+            edgeClick = nil
             holding?.cancel()
         }
 
