@@ -129,15 +129,16 @@ final class VideoSurface: UIView {
     #endif
 
     /// The shared policy decided how this playback's video shows (`OutputPlan`). A format shows by the plan's HDR
-    /// output (`show`), so a plan shows the video on the surface again only when that changes: the first plan, if the
-    /// engine presented a format before it, or the Hdr setting turned during the playback (the player's HDR switch),
-    /// which on tvOS asks the TV for the other range without reloading the video. A plan for the next file's video,
+    /// output and refresh-rate preference (`show`), so a plan shows the video on the surface again when either changes.
+    /// The first plan also shows a format the engine presented before the plan arrived. A plan for the next file's video,
     /// which comes before that file's format, leaves the screen to its `present`, rather than showing the last file's
     /// format by it. `completion` once the display is ready for the plan (on tvOS any switch it started has ended).
     func apply(_ plan: OutputPlan, completion: @escaping @Sendable () -> Void) {
         let shown = self.plan
         self.plan = plan
-        guard let format, plan.hdrOutput != shown?.hdrOutput else { return completion() }
+        guard let format, plan.hdrOutput != shown?.hdrOutput ||
+            plan.systemFrameRateMatching != shown?.systemFrameRateMatching ||
+            plan.systemCustomRefreshRate != shown?.systemCustomRefreshRate else { return completion() }
         show(format, completion: completion)
     }
 
@@ -249,7 +250,9 @@ final class VideoSurface: UIView {
             hdr: plan.hdrOutput,
             dvConversion: plan.dolbyVisionConversion,
             dolbyVisionOutput: dolbyVisionOutput,
-            availableRanges: Self.availableRanges
+            availableRanges: Self.availableRanges,
+            frameRateMatching: plan.systemFrameRateMatching,
+            customRefreshRate: plan.systemCustomRefreshRate
         )
         Self.displayCriteria.apply(
             criteria,

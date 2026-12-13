@@ -21,7 +21,11 @@ struct SettingRowView: View {
         case .settingValueRow(let valueRow):
             valueRowView(valueRow, probe: probe)
         case .settingSliderRow(let slider):
-            SettingSliderItem(row: slider, id: probe) { store.setSlider(id: slider.id, value: $0) }
+            if slider.presets.isEmpty {
+                SettingSliderItem(row: slider, id: probe) { store.setSlider(id: slider.id, value: $0) }
+            } else {
+                SettingPresetSliderItem(row: slider, id: probe, store: store)
+            }
         case .settingColorRow(let color):
             SettingsDialogRow(title: color.title, subtitle: color.hex, icon: color.icon, id: probe) {
                 ColorSwatch(color: SettingsHsv(hex: color.hex).color, size: 28)
@@ -231,6 +235,77 @@ private struct SettingSliderItem: View {
         }
         .padding(.vertical, 4)
         .onChange(of: row.value) { _, stored in value = stored }
+    }
+}
+
+private struct SettingPresetSliderItem: View {
+    let row: SettingSliderRow
+    let id: String
+    let store: any SettingsPageStore
+
+    @State private var text: String
+    @State private var position: Double
+    @FocusState private var fieldFocused: Bool
+
+    init(row: SettingSliderRow, id: String, store: any SettingsPageStore) {
+        self.row = row
+        self.id = id
+        self.store = store
+        _text = State(initialValue: row.valueLabel ?? "")
+        _position = State(initialValue: row.value)
+    }
+
+    var body: some View {
+        let error = text == row.valueLabel ? nil : store.checkNumber(id: row.id, text: text)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(row.title)
+            HStack(spacing: 12) {
+                #if os(tvOS)
+                TVStepperValue(title: row.title, value: row.valueLabel ?? "", id: id) { up in
+                    let next = Swift.min(Swift.max(position + (up ? 1 : -1), row.min), row.max)
+                    if next != position { pick(next) }
+                }
+                #else
+                Slider(value: Binding(get: { position }, set: pick), in: row.min...row.max, step: 1) { Text(row.title) }
+                    .labelsHidden()
+                    .tint(Palette.primary)
+                    .accessibilityIdentifier(id)
+                #endif
+                TextField(row.title, text: $text)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .keyboardType(.decimalPad)
+                    #endif
+                    #if os(tvOS)
+                    .frame(width: 200)
+                    #else
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 112)
+                    #endif
+                    .focused($fieldFocused)
+                    .onSubmit(commit)
+                    .accessibilityIdentifier("\(id).field")
+            }
+            if let error {
+                Text(error).font(.footnote).foregroundStyle(Palette.error)
+            }
+        }
+        .padding(.vertical, 4)
+        .onChange(of: fieldFocused) { _, focused in if !focused { commit() } }
+        .onChange(of: row.value) { _, stored in position = stored }
+        .onChange(of: row.valueLabel) { _, stored in text = stored ?? "" }
+    }
+
+    private func pick(_ index: Double) {
+        position = index
+        text = row.presets[Int(index.rounded())]
+        store.setSlider(id: row.id, value: index)
+    }
+
+    private func commit() {
+        if text != row.valueLabel {
+            _ = store.setNumber(id: row.id, text: text)
+        }
     }
 }
 

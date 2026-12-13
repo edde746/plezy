@@ -148,7 +148,9 @@ internal class AndroidPlaybackOutput(
         try {
             requestMode(target.id)
             Log.i(TAG, "Switching the display to mode ${target.id} (${target.width}x${target.height} at ${target.refreshRate} Hz) for ${plan.frameRate} fps")
-            val switched = ModeSwitch.await(shown, target, start?.id ?: NO_MODE, plan.frameRate ?: 0.0, plan.switchDelaySeconds * 1_000L)
+            val switched = ModeSwitch.await(
+                shown, target, start?.id ?: NO_MODE, plan.frameRate ?: 0.0, plan.switchDelaySeconds * 1_000L, plan.preferredRefreshRate,
+            )
             Log.i(TAG, "Display switch ${if (switched) "done" else "not taken by the display"}: mode ${shown.value?.id}")
             if (switched) engine.refreshDecoder()
         } finally {

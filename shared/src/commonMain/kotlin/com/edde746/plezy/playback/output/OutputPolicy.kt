@@ -3,6 +3,7 @@ package com.edde746.plezy.playback.output
 import com.edde746.plezy.data.settings.DeviceSettings
 import com.edde746.plezy.data.settings.DolbyVisionConversion
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.settings.FrameRateMatching
 import dev.edde746.mpv.engine.DynamicRange
 import dev.edde746.mpv.engine.ServerStream
 import dev.edde746.mpv.engine.VideoInfo
@@ -25,12 +26,14 @@ data class DisplayMode(val id: Int, val width: Int, val height: Int, val refresh
  * @param hdrSupported it can show HDR video.
  * @param hdrEnabled its HDR output is on now. Where HDR has no switch (Android turns it on per surface), the same as
  *   [hdrSupported].
+ * @param systemMatchesFrameRate the system accepts refresh-rate criteria and controls whether matching is enabled (tvOS).
  */
 data class DisplayInfo(
     val modes: List<DisplayMode>,
     val current: DisplayMode?,
     val hdrSupported: Boolean,
     val hdrEnabled: Boolean,
+    val systemMatchesFrameRate: Boolean = false,
 )
 
 /**
@@ -40,8 +43,10 @@ data class DisplayInfo(
  *
  * @param frameRate the rate the player presents the video at ([VideoInfo.fps]: the container's rate, doubled where
  *   each field becomes a frame, four fifths of it under inverse telecine); null before the video is known or when it
- *   declares none. A platform that tells the system the rate (tvOS's `AVDisplayCriteria`) does so whatever the
- *   settings.
+ *   declares none.
+ * @param preferredRefreshRate the requested display rate override for app-controlled mode switches.
+ * @param systemFrameRateMatching the mode tvOS applies to each format as the engine presents it.
+ * @param systemCustomRefreshRate tvOS's custom request, when the custom mode is selected.
  * @param mode the mode the app switches the display to itself, or null for the display's own mode. It may be the
  *   display's current mode: Android then pins it, so the system's own refresh policy can't leave it mid-playback.
  *   Android: with the MatchFrameRate setting (or, on a TV, the match resolution setting) on, the mode
@@ -72,6 +77,9 @@ data class OutputPlan(
     val switchDelaySeconds: Int,
     val audioPassthrough: Boolean,
     val dolbyVisionConversion: DolbyVisionConversion,
+    val preferredRefreshRate: Double? = null,
+    val systemFrameRateMatching: FrameRateMatching = FrameRateMatching.CONTENT,
+    val systemCustomRefreshRate: Double? = null,
 )
 
 /**
@@ -125,7 +133,8 @@ object OutputPolicy {
         if (formFactor == FormFactor.DESKTOP) return null
         val fps = frameRate?.takeIf { it.isFinite() && it > 0 && settings.matchFrameRate }
         val size = settings.matchResolution && formFactor == FormFactor.TV && width > 0 && height > 0
-        if (fps == null && !size) return null
+        val target = settings.matchFrameRate && settings.frameRateMatching.target(fps, settings.customRefreshRate) != null
+        if (fps == null && !size && !target) return null
         return VideoInfo(width = width, height = height, codec = null, fps = fps, dynamicRange = DynamicRange.SDR)
     }
 
@@ -135,18 +144,40 @@ object OutputPolicy {
      */
     fun plan(video: VideoInfo?, display: DisplayInfo?, settings: DeviceSettings, formFactor: FormFactor, fullscreen: Boolean): OutputPlan {
         val rate = video?.fps?.takeIf { it.isFinite() && it > 0 }
+        val matching = if (formFactor == FormFactor.DESKTOP) fullscreen && settings.matchRefreshRate else settings.matchFrameRate
+        val target = if (video != null && matching) {
+            settings.frameRateMatching.target(rate, settings.customRefreshRate)
+        } else {
+            null
+        }
+        val systemMatching = if (display?.systemMatchesFrameRate == true) settings.frameRateMatching else FrameRateMatching.CONTENT
         val videoHdr = video != null && video.dynamicRange != DynamicRange.SDR
         val hdrOutput = settings.hdr && display?.hdrSupported == true
         val current = display?.current
         val mode = when {
             video == null || display == null || current == null -> null
-            formFactor == FormFactor.DESKTOP -> rate?.takeIf { fullscreen && settings.matchRefreshRate }?.let { bestRefreshRate(it, current, display.modes) }
+            formFactor == FormFactor.DESKTOP -> if (matching) {
+                val preferred = target?.let {
+                    DisplayModeSelector.closestRefreshRate(it, current, display.modes.asSequence().filter { mode ->
+                        mode.width == current.width && mode.height == current.height
+                    })
+                }
+                if (preferred != null) {
+                    preferred.takeIf { it.refreshRate != current.refreshRate }
+                } else {
+                    rate?.let { bestRefreshRate(it, current, display.modes) }
+                }
+            } else {
+                null
+            }
             else -> {
                 val fps = rate.takeIf { settings.matchFrameRate } ?: 0.0
                 val matchResolution = settings.matchResolution && formFactor == FormFactor.TV
                 val width = if (matchResolution) video.width else 0
                 val height = if (matchResolution) video.height else 0
-                DisplayModeSelector.findBestMode(fps, current, display.modes, width, height, matchResolution)?.mode
+                DisplayModeSelector.findBestMode(
+                    fps, current, display.modes, width, height, matchResolution, target,
+                )?.mode
             }
         }
         return OutputPlan(
@@ -159,6 +190,9 @@ object OutputPolicy {
             switchDelaySeconds = settings.displaySwitchDelaySeconds,
             audioPassthrough = settings.audioPassthroughOn(formFactor),
             dolbyVisionConversion = settings.dvConversionMode,
+            preferredRefreshRate = target,
+            systemFrameRateMatching = systemMatching,
+            systemCustomRefreshRate = settings.customRefreshRate.takeIf { systemMatching == FrameRateMatching.CUSTOM },
         )
     }
 

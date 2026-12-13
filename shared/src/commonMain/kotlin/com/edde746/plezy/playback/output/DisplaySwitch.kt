@@ -5,6 +5,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.abs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
@@ -26,11 +27,14 @@ object ModeSwitch {
      * The display in [current] mode has landed on a switch from the mode [startId] to [target] for a video at [fps]:
      * on [target] itself, or on any mode but the start whose rate presents [fps] ([DisplayModeSelector.matchRefreshRate];
      * a TV may pick an equivalent mode). The start mode never counts, even at a multiple of [fps]: the switch exists
-     * because a better mode was picked over it. A switch for the resolution alone ([fps] 0) counts [target] only.
+     * because a better mode was picked over it. When [target] matched the requested [preferredRefreshRate], an
+     * equivalent mode must have that resolution and refresh rate. A resolution-only switch ([fps] 0) counts [target].
      */
-    fun landed(current: DisplayMode?, target: DisplayMode, startId: Int, fps: Double): Boolean = when {
+    fun landed(current: DisplayMode?, target: DisplayMode, startId: Int, fps: Double, preferredRefreshRate: Double? = null): Boolean = when {
         current == null || current.id == startId -> false
         current.id == target.id -> true
+        preferredRefreshRate != null && DisplayModeSelector.isCloseToTarget(target.refreshRate, preferredRefreshRate) ->
+            current.width == target.width && current.height == target.height && abs(current.refreshRate - target.refreshRate) < 0.005
         else -> DisplayModeSelector.matchRefreshRate(current.refreshRate, fps) != null
     }
 
@@ -40,11 +44,14 @@ object ModeSwitch {
      * false when it never landed within [SETTLE_MS] + [extraDelayMs] + [WATCHDOG_MARGIN_MS] of the request (unless it
      * is on the mode by then). Only the display's own mode changes count: anything else it reports changes nothing.
      */
-    suspend fun await(display: StateFlow<DisplayMode?>, target: DisplayMode, startId: Int, fps: Double, extraDelayMs: Long): Boolean {
-        withTimeoutOrNull(SETTLE_MS + extraDelayMs + WATCHDOG_MARGIN_MS) { display.first { landed(it, target, startId, fps) } }
-            ?: return landed(display.value, target, startId, fps)
+    suspend fun await(
+        display: StateFlow<DisplayMode?>, target: DisplayMode, startId: Int, fps: Double, extraDelayMs: Long, preferredRefreshRate: Double? = null,
+    ): Boolean {
+        fun hasLanded(mode: DisplayMode?) = landed(mode, target, startId, fps, preferredRefreshRate)
+        withTimeoutOrNull(SETTLE_MS + extraDelayMs + WATCHDOG_MARGIN_MS) { display.first(::hasLanded) }
+            ?: return hasLanded(display.value)
         delay(SETTLE_MS + extraDelayMs)
-        return landed(display.value, target, startId, fps)
+        return hasLanded(display.value)
     }
 }
 

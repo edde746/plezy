@@ -234,6 +234,8 @@ object AppSettings {
     val matchContentFrameRate = bool("match_content_frame_rate", false, R_E)
     val matchContentResolution = bool("match_content_resolution", false, R_E)
     val matchRefreshRate = bool("match_refresh_rate", false, E)
+    val frameRateMatching = setting("frame_rate_matching", FrameRateMatching.CONTENT, FrameRateMatching.serializer(), R_E)
+    val customRefreshRate = double("custom_refresh_rate", 60.0, R_E, FrameRateMatching.CUSTOM_RANGE)
     val matchDynamicRange = bool("match_dynamic_range", false, E)
 
     /** Seconds playback waits after the display switched modes. */
@@ -522,7 +524,7 @@ object AppSettings {
             rememberTrackSelections, followServerTrackSelections, showChapterMarkersOnTimeline,
             clickVideoTogglesPlayback, skipIntroMode, skipCreditsMode, forceSkipMarkerFallback, autoSkipDelay,
             introPattern, creditsPattern, showPlaybackInfo, autoHidePlaybackInfo, matchContentFrameRate,
-            matchContentResolution, matchRefreshRate, matchDynamicRange, displaySwitchDelay, dvConversionMode,
+            matchContentResolution, matchRefreshRate, frameRateMatching, customRefreshRate, matchDynamicRange, displaySwitchDelay, dvConversionMode,
             disableDolbyVision, hdrSdrConversion,
             defaultQualityPreset, cellularQualityPreset, directPlayCoveredQuality, refusedVideoCodecs,
             autoPlayNextEpisode, shuffleStartsFromBeginning, playNextCountdown, gestureBrightnessSwipe,
@@ -565,6 +567,7 @@ object AppSettings {
     fun numericBounds(setting: DeviceSetting<*>): ClosedFloatingPointRange<Double>? = when (setting.key) {
         "seek_time_small", "seek_time_large" -> 1.0..120.0
         "rewind_on_resume", "display_switch_delay" -> 0.0..10.0
+        "custom_refresh_rate" -> FrameRateMatching.CUSTOM_RANGE
         "sleep_timer_duration" -> 5.0..240.0
         "play_next_countdown" -> 0.0..30.0
         "auto_skip_delay" -> 1.0..30.0

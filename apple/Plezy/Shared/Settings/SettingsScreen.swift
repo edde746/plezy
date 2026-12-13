@@ -21,7 +21,7 @@ struct SettingsScreen: View {
         let page = pageRoute?.page ?? .hub
         let arg = pageRoute?.arg
         switch page {
-        case .hub, .general, .appearance, .videoPlayback, .subtitleStyling, .subtitleFont, .about, .accountPreferences:
+        case .hub, .general, .appearance, .videoPlayback, .frameRateMatching, .subtitleStyling, .subtitleFont, .about, .accountPreferences:
             SettingsRowsPage(app: app, route: route, page: page, arg: arg)
         case .theme:
             ThemePickerScreen(app: app, route: route)
@@ -59,6 +59,7 @@ extension SettingsPageId {
         case .general: "settings.page.general"
         case .appearance: "settings.page.appearance"
         case .videoPlayback: "settings.page.video_playback"
+        case .frameRateMatching: "settings.page.frame_rate_matching"
         case .subtitleStyling: "settings.page.subtitle_styling"
         case .subtitleFont: "settings.page.subtitle_font"
         case .about: "settings.page.about"

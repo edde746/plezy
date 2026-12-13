@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import dev.edde746.mpv.engine.AudioChannels as Channels
@@ -448,7 +449,7 @@ class VideoPlaybackPageTest {
     @Test
     fun displayMatchingRowsFollowThePlatform() = runTest {
         val (_, phone) = playback(androidPhone)
-        assertTrue(phone.has(Pb.MATCH_FRAME_RATE))
+        assertTrue(phone.has(Pb.FRAME_RATE_MATCHING))
         assertFalse(phone.has(Pb.MATCH_RESOLUTION))
         assertEquals(
             listOf(T.settings.dvConversionAuto, T.settings.dvConversionNative, T.settings.dvConversionDv81, T.settings.dvConversionHevcStrip),
@@ -458,18 +459,59 @@ class VideoPlaybackPageTest {
 
         val (_, androidTv) = playback(SettingsPlatform(os = "Android", isTv = true, formFactor = FormFactor.TV, hasFileDialogs = false))
         assertTrue(androidTv.has(Pb.MATCH_RESOLUTION))
-        assertFalse(androidTv.has(Pb.MATCH_REFRESH_RATE))
+        assertTrue(androidTv.has(Pb.FRAME_RATE_MATCHING))
 
         val (fixture, windows) = playback()
-        assertFalse(windows.has(Pb.MATCH_FRAME_RATE))
+        assertTrue(windows.has(Pb.FRAME_RATE_MATCHING))
         fixture.store { set(AppSettings.matchDynamicRange, true) }
         runCurrent()
         assertTrue(windows.has(Pb.DISPLAY_SWITCH_DELAY), "HDR switching alone waits for the display too")
         assertFalse(windows.has(Pb.DISABLE_DOLBY_VISION))
 
         val (_, linux) = playback(SettingsPlatform(os = "Linux"))
-        assertFalse(linux.has(Pb.MATCH_REFRESH_RATE))
+        assertFalse(linux.has(Pb.FRAME_RATE_MATCHING))
         assertFalse(linux.has(Pb.MATCH_DYNAMIC_RANGE))
+        assertTrue(playback(appleTv).second.has(Pb.FRAME_RATE_MATCHING))
+    }
+
+    @Test
+    fun frameRateMatchingOpensASubmenuAndSharesOneCustomValue() = runTest {
+        val (fixture, playback) = playback(androidTv)
+        playback.store.activate(Pb.FRAME_RATE_MATCHING)
+        runCurrent()
+        assertEquals(SettingsEvent.Open(SettingsPageId.FRAME_RATE_MATCHING), playback.events.last())
+        val page = fixture.page(SettingsPageId.FRAME_RATE_MATCHING)
+        val enableId = AppSettings.matchContentFrameRate.key
+        val customId = AppSettings.customRefreshRate.key
+        runCurrent()
+        assertFalse(page.rowOf<SettingToggleRow>(enableId).checked)
+        assertTrue(page.rowOf<SettingOptionRow>("content").selected)
+        assertFalse(page.has(customId))
+
+        page.store.toggle(enableId, true)
+        page.store.activate("custom")
+        runCurrent()
+        val slider = page.rowOf<SettingSliderRow>(customId)
+        val preset = slider.presets.indexOf("47.952")
+        page.store.setSlider(customId, preset.toDouble())
+        runCurrent()
+        assertEquals("47.952", page.rowOf<SettingSliderRow>(customId).valueLabel)
+        assertEquals(47.952, fixture.data.deviceSettings.value(AppSettings.customRefreshRate))
+
+        assertNull(page.store.setNumber(customId, "73,5"))
+        runCurrent()
+        assertEquals("73.5", page.rowOf<SettingSliderRow>(customId).valueLabel)
+        assertNotNull(page.store.setNumber(customId, "121"))
+        assertEquals(73.5, fixture.data.deviceSettings.value(AppSettings.customRefreshRate))
+        assertTrue(fixture.data.deviceSettings.value(AppSettings.matchContentFrameRate))
+
+        page.store.activate("double")
+        runCurrent()
+        assertTrue(page.rowOf<SettingOptionRow>("double").selected)
+        assertFalse(page.has(customId))
+        page.store.activate("custom")
+        runCurrent()
+        assertEquals("73.5", page.rowOf<SettingSliderRow>(customId).valueLabel)
     }
 
     @Test

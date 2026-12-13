@@ -94,18 +94,13 @@ internal class VideoPlaybackPage(
         val showDvConversion = facts.android && !value(AppSettings.disableDolbyVision)
         val hdr = facts.features.hdr && (facts.ios || facts.desktopOs)
         return listOfNotNull(
-            if (facts.android) {
-                rows.toggle(MATCH_FRAME_RATE, AppSettings.matchContentFrameRate, T.settings.matchContentFrameRate, T.settings.matchContentFrameRateDescription, SettingIcon.DISPLAY)
+            if (facts.android || facts.windows || facts.macos || facts.appleTv) {
+                rows.page(FRAME_RATE_MATCHING, T.settings.frameRateMatching, null, SettingIcon.DISPLAY, SettingsPageId.FRAME_RATE_MATCHING)
             } else {
                 null
             },
             if (facts.androidTv) {
                 rows.toggle(MATCH_RESOLUTION, AppSettings.matchContentResolution, T.settings.matchContentResolution, T.settings.matchContentResolutionDescription, SettingIcon.HD)
-            } else {
-                null
-            },
-            if (facts.windows || facts.macos) {
-                rows.toggle(MATCH_REFRESH_RATE, AppSettings.matchRefreshRate, T.settings.matchRefreshRate, T.settings.matchRefreshRateDescription, SettingIcon.DISPLAY)
             } else {
                 null
             },
@@ -314,9 +309,8 @@ internal class VideoPlaybackPage(
         const val MPV_CONFIG = "mpv_config"
         const val HARDWARE_DECODING = "hardware_decoding"
         const val AUTO_PIP = "auto_pip"
-        const val MATCH_FRAME_RATE = "match_content_frame_rate"
+        const val FRAME_RATE_MATCHING = "frame_rate_matching"
         const val MATCH_RESOLUTION = "match_content_resolution"
-        const val MATCH_REFRESH_RATE = "match_refresh_rate"
         const val MATCH_DYNAMIC_RANGE = "match_dynamic_range"
         const val DISPLAY_SWITCH_DELAY = "display_switch_delay"
         const val HDR = "enable_hdr"

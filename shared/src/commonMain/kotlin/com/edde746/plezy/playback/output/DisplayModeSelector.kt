@@ -151,6 +151,15 @@ object DisplayModeSelector {
                 .thenByDescending { it.mode.refreshRate },
         )
 
+    /** A mode near the requested Hz, preferring the closest reported rate and then the active mode. */
+    internal fun closestRefreshRate(target: Double, current: DisplayMode, modes: Sequence<DisplayMode>): DisplayMode? =
+        modes.filter { isCloseToTarget(it.refreshRate, target) }
+            .minWithOrNull(compareBy<DisplayMode> { abs(it.refreshRate - target) }.thenBy { it.id != current.id })
+
+    /** Includes the 1000/1001 variant when the display has no closer rate. */
+    internal fun isCloseToTarget(refreshRate: Double, target: Double): Boolean =
+        abs(refreshRate - target) < maxOf(RATE_TOLERANCE, target * 0.0011)
+
     /**
      * The mode for a video at [fps] (0 or less for none) of [videoWidth] × [videoHeight] (0 for unknown), or null when
      * nothing is a target. The result may be [current]: the caller pins it rather than switching.
@@ -163,6 +172,7 @@ object DisplayModeSelector {
      * 2. with known dimensions, a rate match at any resolution that contains the video, the one closest in area to the
      *    current first;
      * 3. the shortest pulldown cadence at the current resolution, only when it beats the current mode's.
+     * A supported [targetRefreshRate] takes priority over content cadence.
      */
     fun findBestMode(
         fps: Double,
@@ -171,19 +181,30 @@ object DisplayModeSelector {
         videoWidth: Int,
         videoHeight: Int,
         matchResolution: Boolean,
+        targetRefreshRate: Double? = null,
     ): Selection? {
         if (matchResolution && videoWidth > 0 && videoHeight > 0) {
-            resolutionMatch(fps, current, modes, videoWidth, videoHeight)?.let { return it }
+            resolutionMatch(fps, current, modes, videoWidth, videoHeight, targetRefreshRate)?.let { return it }
+        }
+        targetRefreshRate?.let { target ->
+            closestRefreshRate(target, current, modes.asSequence().filter { it.width == current.width && it.height == current.height })
+                ?.let { return Selection(it, "preferred refresh rate") }
         }
         return cadenceMatch(fps, current, modes, videoWidth, videoHeight)
     }
 
-    private fun resolutionMatch(fps: Double, current: DisplayMode, modes: List<DisplayMode>, videoWidth: Int, videoHeight: Int): Selection? {
+    private fun resolutionMatch(
+        fps: Double, current: DisplayMode, modes: List<DisplayMode>, videoWidth: Int, videoHeight: Int, targetRefreshRate: Double?,
+    ): Selection? {
         val containing = modes.filter { it.width >= videoWidth && it.height >= videoHeight }
         if (containing.isEmpty()) return null
         val candidates = containing.filter { it.shortSide >= MIN_MATCHED_SHORT_SIDE }.ifEmpty { containing }
         val buckets = candidates.groupBy { it.area }.entries.sortedBy { it.key }.map { it.value }
         val bucket = buckets.first()
+        if (targetRefreshRate != null) {
+            buckets.firstNotNullOfOrNull { closestRefreshRate(targetRefreshRate, current, it.asSequence()) }
+                ?.let { return Selection(it, "resolution + preferred refresh rate") }
+        }
         if (fps > 0.0) {
             for (sized in buckets) {
                 sized.mapNotNull { mode -> matchRefreshRate(mode.refreshRate, fps)?.let { Candidate(mode, it) } }

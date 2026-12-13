@@ -13,6 +13,7 @@ enum class SettingsPageId(val rows: Boolean) {
     GENERAL(true),
     APPEARANCE(true),
     VIDEO_PLAYBACK(true),
+    FRAME_RATE_MATCHING(true),
     SUBTITLE_STYLING(true),
 
     /** Subtitle Styling's Font: [SubtitleFontPage]. */
@@ -138,7 +139,7 @@ interface SettingsPageStore {
 
     fun choose(id: String, optionId: String)
 
-    /** Stores [text] typed into a number row's dialog; returns the error to show ([checkNumber]'s), or null when stored. */
+    /** Stores [text] typed into a number field; returns the error to show ([checkNumber]'s), or null when stored. */
     fun setNumber(id: String, text: String): String?
 
     /**

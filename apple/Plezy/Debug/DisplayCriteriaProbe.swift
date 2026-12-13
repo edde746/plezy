@@ -76,7 +76,8 @@ final class DisplayCriteriaRun {
     private static func plan(hdrOutput: Bool) -> OutputPlan {
         OutputPlan(
             frameRate: nil, mode: nil, hdr: hdrOutput, hdrOutput: hdrOutput, enableHdr: false, switchDelaySeconds: 0,
-            audioPassthrough: false, dolbyVisionConversion: .auto
+            audioPassthrough: false, dolbyVisionConversion: .auto, preferredRefreshRate: nil,
+            systemFrameRateMatching: .content, systemCustomRefreshRate: nil
         )
     }
 }

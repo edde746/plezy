@@ -16,6 +16,7 @@ import com.edde746.plezy.data.db.Device_setting
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.DeinterlaceMode
+import com.edde746.plezy.settings.FrameRateMatching
 import com.edde746.plezy.settings.HdrSdrConversion
 import com.edde746.plezy.settings.HdrToneMapping
 import com.edde746.plezy.settings.SubtitleRenderResolution
@@ -141,6 +142,8 @@ data class DeviceSettings(
     val hdrToneMapping: HdrToneMapping = AppSettings.hdrToneMapping.default,
     /** [AppSettings.mpvConfigText]: the user's mpv.conf, which a video engine applies after its own options (`MpvUserConfig`). */
     val mpvConfigText: String = AppSettings.mpvConfigText.default,
+    val frameRateMatching: FrameRateMatching = AppSettings.frameRateMatching.default,
+    val customRefreshRate: Double = AppSettings.customRefreshRate.default,
 ) {
     /**
      * Whether passthrough is on for a [formFactor] device: the stored choice, else on for a TV (Android TV, Apple TV),
@@ -198,6 +201,8 @@ data class DeviceSettings(
                 subtitleRenderResolution = AppSettings.subtitleRenderResolution.value(),
                 hdrToneMapping = AppSettings.hdrToneMapping.value(),
                 mpvConfigText = AppSettings.mpvConfigText.value(),
+                frameRateMatching = AppSettings.frameRateMatching.value(),
+                customRefreshRate = AppSettings.customRefreshRate.value(),
             )
         }
     }

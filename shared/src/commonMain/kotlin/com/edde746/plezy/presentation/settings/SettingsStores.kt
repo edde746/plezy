@@ -191,6 +191,7 @@ class SettingsStores internal constructor(
         SettingsPageId.GENERAL -> GeneralPage(graph.data.deviceSettings, session, factsFlow, scope)
         SettingsPageId.APPEARANCE -> AppearancePage(graph.data.deviceSettings, session, factsFlow, scope)
         SettingsPageId.VIDEO_PLAYBACK -> VideoPlaybackPage(graph.data.deviceSettings, factsFlow, scope)
+        SettingsPageId.FRAME_RATE_MATCHING -> FrameRateMatchingPage(graph.data.deviceSettings, facts, scope)
         SettingsPageId.SUBTITLE_STYLING -> SubtitleStylingPage(graph.data.deviceSettings, factsFlow, platform.subtitleFonts != null, scope)
         SettingsPageId.SUBTITLE_FONT -> SubtitleFontPage(graph.data.deviceSettings, checkNotNull(platform.subtitleFonts) { "No subtitle fonts here" }, scope)
         SettingsPageId.ABOUT -> AboutPage(graph.data.deviceSettings, graph.appVersion, graph.secrets.unprotectedFile, scope)

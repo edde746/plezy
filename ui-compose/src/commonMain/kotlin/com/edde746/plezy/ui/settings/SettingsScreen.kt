@@ -23,11 +23,16 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,11 +46,16 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.model.FormFactor
@@ -98,6 +108,12 @@ import com.edde746.plezy.ui.theme.PlezyColors
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
+import dev.edde746.focus.inViewAboveKeyboard
+import dev.edde746.focus.remoteLeavesField
+import kotlin.math.roundToInt
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import kotlinx.coroutines.Dispatchers
@@ -127,7 +143,8 @@ fun SettingsScreen(app: AppSession, route: Route, modifier: Modifier = Modifier)
         SettingsSplit(app, route) {
             when (page) {
                 SettingsPageId.HUB, SettingsPageId.GENERAL, SettingsPageId.APPEARANCE, SettingsPageId.VIDEO_PLAYBACK,
-                SettingsPageId.SUBTITLE_STYLING, SettingsPageId.SUBTITLE_FONT, SettingsPageId.ABOUT, SettingsPageId.ACCOUNT_PREFERENCES,
+                SettingsPageId.FRAME_RATE_MATCHING, SettingsPageId.SUBTITLE_STYLING, SettingsPageId.SUBTITLE_FONT,
+                SettingsPageId.ABOUT, SettingsPageId.ACCOUNT_PREFERENCES,
                 -> RowsPage(app, route, page, arg)
                 SettingsPageId.THEME -> ThemePickerScreen(app, route)
                 SettingsPageId.CUSTOM_THEME -> CustomThemeEditorScreen(app, route)
@@ -255,7 +272,7 @@ private fun preparedPages(app: AppSession): PreparedPages =
 /** The pages drawn from rows, besides the hub ([RowsPage]). */
 private val RowPages = setOf(
     SettingsPageId.GENERAL, SettingsPageId.APPEARANCE, SettingsPageId.VIDEO_PLAYBACK, SettingsPageId.SUBTITLE_STYLING,
-    SettingsPageId.SUBTITLE_FONT, SettingsPageId.ABOUT, SettingsPageId.ACCOUNT_PREFERENCES,
+    SettingsPageId.FRAME_RATE_MATCHING, SettingsPageId.SUBTITLE_FONT, SettingsPageId.ABOUT, SettingsPageId.ACCOUNT_PREFERENCES,
 )
 
 /** The longest a section waits to load before it shows anyway (its loading state: a real wait, an account's preferences). */
@@ -692,7 +709,11 @@ internal fun SettingRowItem(
         is SettingToggleRow -> SettingToggleItem(row, { store.toggle(row.id, it) }, shape, focus.layoutProbe(probe))
         is SettingChoiceRow -> SettingChoiceItem(row, { store.choose(row.id, it) }, probe, shape, focus)
         is SettingNumberRow -> OverlayRow(row, shape, focus.layoutProbe(probe), subtitle = row.subtitle, onOpen = onOpen, value = row.trailingValue)
-        is SettingSliderRow -> SliderItem(row, { store.setSlider(row.id, it) }, shape, focus, probe)
+        is SettingSliderRow -> if (row.presets.isEmpty()) {
+            SliderItem(row, { store.setSlider(row.id, it) }, shape, focus, probe)
+        } else {
+            PresetSliderItem(row, store, shape, focus, probe)
+        }
         is SettingLinkRow -> LinkItem(row, {
             if (row.trailing == LinkTrailing.CHEVRON) onActivated()
             store.activate(row.id)
@@ -819,6 +840,60 @@ private fun SliderItem(row: SettingSliderRow, onChange: (Double) -> Unit, shape:
                 Text(row.endLabel.orEmpty(), style = MaterialTheme.typography.bodySmall, color = PlezyColors.MutedContent)
             }
         }
+    }
+}
+
+@Composable
+private fun PresetSliderItem(row: SettingSliderRow, store: SettingsPageStore, shape: Shape, focus: Modifier, probe: String) {
+    val saved = row.valueLabel.orEmpty()
+    val text = remember { TextFieldState(saved) }
+    val keyboard = rememberKeyboardOnSelect()
+    val sliderFocus = remember { FocusRequester() }
+    val fieldFocus = remember { FocusRequester() }
+    var value by remember(row.value, saved) { mutableFloatStateOf(row.value.toFloat()) }
+    var fieldFocused by remember { mutableStateOf(false) }
+    val draft = text.text.toString()
+    val error = if (draft != saved) store.checkNumber(row.id, draft) else null
+    val commit = {
+        val typed = text.text.toString()
+        typed == saved || store.setNumber(row.id, typed) == null
+    }
+
+    LaunchedEffect(saved) {
+        if (text.text.toString() != saved) text.setTextAndPlaceCursorAtEnd(saved)
+    }
+
+    RowSurface(shape) {
+        RowHeading(row.title, null, null)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PlezySlider(
+                value = value,
+                onChange = { index ->
+                    value = index
+                    text.setTextAndPlaceCursorAtEnd(row.presets[index.roundToInt()])
+                    store.setSlider(row.id, index.toDouble())
+                },
+                range = row.min.toFloat()..row.max.toFloat(),
+                steps = row.steps - 1,
+                label = row.title,
+                modifier = Modifier.weight(1f).focusRequester(sliderFocus).focusProperties { down = fieldFocus }
+                    .then(focus).layoutProbe(probe),
+            )
+            OutlinedTextField(
+                state = text,
+                readOnly = keyboard.readOnly,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                isError = error != null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                onKeyboardAction = { default -> if (commit()) default() },
+                modifier = Modifier.width(128.dp).focusRequester(fieldFocus).focusProperties { up = sliderFocus }.onFocusChanged {
+                    if (fieldFocused && !it.isFocused) commit()
+                    fieldFocused = it.isFocused
+                }.then(keyboard.modifier).remoteLeavesField(text, keyboard).inViewAboveKeyboard()
+                    .semantics { contentDescription = row.title }.layoutProbe("$probe.field"),
+            )
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     }
 }
 

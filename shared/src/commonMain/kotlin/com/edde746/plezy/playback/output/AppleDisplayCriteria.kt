@@ -1,6 +1,7 @@
 package com.edde746.plezy.playback.output
 
 import com.edde746.plezy.data.settings.DolbyVisionConversion
+import com.edde746.plezy.settings.FrameRateMatching
 import dev.edde746.mpv.engine.DynamicRange
 import dev.edde746.mpv.engine.VideoInfo
 import kotlin.math.abs
@@ -88,6 +89,8 @@ data class AppleDisplayCriteria(
             dvConversion: DolbyVisionConversion,
             dolbyVisionOutput: Boolean,
             availableRanges: Set<DynamicRange>,
+            frameRateMatching: FrameRateMatching = FrameRateMatching.CONTENT,
+            customRefreshRate: Double? = null,
         ): AppleDisplayCriteria? {
             var profile = video.doviProfile ?: 0
             var level = if (profile > 0) doviLevel ?: 0 else 0
@@ -122,7 +125,8 @@ data class AppleDisplayCriteria(
             ) {
                 return null
             }
-            val refreshRate = nominalRefreshRate(video.fps ?: 0.0)
+            val nominalRate = nominalRefreshRate(video.fps ?: 0.0)
+            val refreshRate = frameRateMatching.target(nominalRate.takeIf { it > 0 }, customRefreshRate) ?: nominalRate
             val sigPeak = video.sigPeak ?: 0.0
             if (refreshRate <= 0 && profile == 0 && sigPeak <= 0 && gamma == null && primaries == null && matrix == null) return null
             val base = baseRange(sigPeak, gamma, primaries, matrix, compatibility)

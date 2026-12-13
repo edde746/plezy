@@ -2,7 +2,9 @@ package com.edde746.plezy.playback.output
 
 import com.edde746.plezy.data.settings.DeviceSettings
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.settings.FrameRateMatching
 import dev.edde746.mpv.engine.DynamicRange
+import dev.edde746.mpv.engine.ServerStream
 import dev.edde746.mpv.engine.VideoInfo
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -115,6 +117,62 @@ class OutputPolicyTest {
         assertEquals(2, on.mode?.id)
         val phone = OutputPolicy.plan(video(23.976), tvDisplay, DeviceSettings.DEFAULT.copy(matchFrameRate = true), FormFactor.HANDHELD, fullscreen = true)
         assertEquals(2, phone.mode?.id, "phones and tablets switch too")
+    }
+
+    @Test
+    fun frameRateOverridesSelectDisplayModesAndKeepTheSourceRate() {
+        val doubled = DisplayMode(5, 3840, 2160, 47.952)
+        val tripled = DisplayMode(6, 3840, 2160, 71.928)
+        val wholeDouble = DisplayMode(7, 3840, 2160, 48.0)
+        val custom = DisplayMode(8, 3840, 2160, 75.0)
+        val display = tvDisplay.copy(modes = tv + listOf(doubled, tripled, wholeDouble, custom))
+        val settings = DeviceSettings.DEFAULT.copy(matchFrameRate = true, matchRefreshRate = true, customRefreshRate = 75.0)
+        for (form in listOf(FormFactor.TV, FormFactor.DESKTOP)) {
+            for ((mode, expected) in listOf(
+                FrameRateMatching.DOUBLE to doubled,
+                FrameRateMatching.TRIPLE to tripled,
+                FrameRateMatching.CUSTOM to custom,
+            )) {
+                val plan = OutputPolicy.plan(video(23.976), display, settings.copy(frameRateMatching = mode), form, fullscreen = true)
+                assertEquals(expected, plan.mode)
+                assertEquals(23.976, plan.frameRate)
+            }
+            val unsupported = settings.copy(frameRateMatching = FrameRateMatching.CUSTOM, customRefreshRate = 73.5)
+            assertEquals(tv[1], OutputPolicy.plan(video(23.976), display, unsupported, form, fullscreen = true).mode)
+        }
+    }
+
+    @Test
+    fun customRateCanBePlannedAheadWithoutAKnownContentRate() {
+        val settings = DeviceSettings.DEFAULT.copy(
+            matchFrameRate = true, frameRateMatching = FrameRateMatching.CUSTOM, customRefreshRate = 60.0,
+        )
+        val ahead = OutputPolicy.preOpenVideo(ServerStream(transcode = false), settings, FormFactor.TV)
+        val plan = OutputPolicy.plan(ahead, tvDisplay, settings, FormFactor.TV, fullscreen = true)
+        assertEquals(tvDisplay.current, plan.mode)
+        assertNull(plan.frameRate)
+    }
+
+    @Test
+    fun theAppleTvReceivesTheMatchingPreferenceBeforeTheFirstFrame() {
+        val settings = DeviceSettings.DEFAULT.copy(frameRateMatching = FrameRateMatching.CUSTOM, customRefreshRate = 73.5)
+        val display = DisplayInfo(emptyList(), null, hdrSupported = false, hdrEnabled = false, systemMatchesFrameRate = true)
+        val plan = OutputPolicy.plan(null, display, settings, FormFactor.TV, fullscreen = true)
+        val criteria = AppleDisplayCriteria.of(
+            video(24.0), null, false, plan.dolbyVisionConversion, true, emptySet(), plan.systemFrameRateMatching, plan.systemCustomRefreshRate,
+        )
+        assertEquals(73.5, criteria?.refreshRate)
+        assertNull(plan.mode)
+        assertNull(OutputPolicy.plan(video(24.0), tvDisplay, settings, FormFactor.TV, fullscreen = true).preferredRefreshRate)
+    }
+
+    @Test
+    fun explicitRateDoesNotSettleWhenAndroidLandsOnADifferentContentMultiple() {
+        val target = DisplayMode(5, 3840, 2160, 72.0)
+        val other = DisplayMode(6, 3840, 2160, 48.0)
+        assertTrue(ModeSwitch.landed(other, target, 1, 24.0))
+        assertFalse(ModeSwitch.landed(other, target, 1, 24.0, preferredRefreshRate = 72.0))
+        assertTrue(ModeSwitch.landed(target, target, 1, 24.0, preferredRefreshRate = 72.0))
     }
 
     @Test

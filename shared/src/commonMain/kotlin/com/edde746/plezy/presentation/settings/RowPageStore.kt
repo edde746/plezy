@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * A settings page of rows ([SettingsPageStore]) bound to device settings: it observes each setting it shows, so every
@@ -338,6 +340,36 @@ internal abstract class RowPageStore(
         fun slider(id: String, title: String, value: Double, min: Double, max: Double, steps: Int, valueLabel: String?, startLabel: String?, endLabel: String?, icon: SettingIcon?, onChange: (Double) -> Unit): SettingSliderRow {
             handlers.sliders[id] = { onChange(it.coerceIn(min, max)) }
             return SettingSliderRow(id, title, value, min, max, steps, valueLabel, startLabel, endLabel, icon)
+        }
+
+        /** A slider through ordered presets, with a numeric field for values between the stops. */
+        fun presetSlider(id: String, setting: DeviceSetting<Double>, title: String, presets: List<Double>): SettingSliderRow {
+            val bounds = checkNotNull(AppSettings.numericBounds(setting)) { "${setting.key} has no bounds" }
+            val current = value(setting)
+            fun label(rate: Double) = rate.toString().removeSuffix(".0")
+            fun parse(text: String) = text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+            val check = { text: String ->
+                when (parse(text)) {
+                    null -> T.settings.validationErrorEnterNumber
+                    !in bounds -> T.settings.validationErrorRange(label(bounds.start), label(bounds.endInclusive))
+                    else -> null
+                }
+            }
+            handlers.numberChecks[id] = check
+            handlers.numbers[id] = { text ->
+                check(text) ?: run {
+                    write(setting, checkNotNull(parse(text)))
+                    null
+                }
+            }
+            handlers.sliders[id] = { index ->
+                if (index.isFinite()) presets.getOrNull(index.roundToInt())?.let { write(setting, it) }
+            }
+            val index = presets.indices.minBy { abs(presets[it] - current) }
+            return SettingSliderRow(
+                id, title, index.toDouble(), 0.0, presets.lastIndex.toDouble(), presets.lastIndex,
+                label(current), null, null, presets = presets.map(::label),
+            )
         }
 
         /** Several options checked at once, [valueLabel] naming the checked ones; [onSave] gets the checked ids in option order. */

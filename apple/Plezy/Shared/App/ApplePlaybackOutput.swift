@@ -33,10 +33,18 @@ final class ApplePlaybackOutput: @preconcurrency PlaybackOutputHost {
     nonisolated func __display() async throws -> DisplayInfo {
         #if os(macOS)
         let (hdr, modes) = await MainActor.run { (ApplePlatform.hdrOutputSupported, self.surface.modes()) }
-        return DisplayInfo(modes: modes?.variants.map(\.displayMode) ?? [], current: modes?.current.displayMode, hdrSupported: hdr, hdrEnabled: hdr)
+        return DisplayInfo(
+            modes: modes?.variants.map(\.displayMode) ?? [], current: modes?.current.displayMode,
+            hdrSupported: hdr, hdrEnabled: hdr, systemMatchesFrameRate: false
+        )
         #else
         let hdr = await MainActor.run { ApplePlatform.hdrOutputSupported }
-        return DisplayInfo(modes: [], current: nil, hdrSupported: hdr, hdrEnabled: hdr)
+        #if os(tvOS)
+        let systemMatchesFrameRate = true
+        #else
+        let systemMatchesFrameRate = false
+        #endif
+        return DisplayInfo(modes: [], current: nil, hdrSupported: hdr, hdrEnabled: hdr, systemMatchesFrameRate: systemMatchesFrameRate)
         #endif
     }
 
