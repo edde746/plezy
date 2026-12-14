@@ -3,7 +3,6 @@ package com.edde746.plezy.ui.components
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,7 +69,7 @@ fun HubRow(
     onCardLongClick: ((MediaCardUi) -> Unit)? = null,
     onViewAll: (() -> Unit)? = null,
 ) {
-    val listState = state ?: rememberLazyListState()
+    val listState = state ?: rememberShelfListState(hub.shape)
     val open = onViewAll?.takeIf { hub.more || listState.canScrollForward || listState.canScrollBackward }
     val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     ShelfRow(
