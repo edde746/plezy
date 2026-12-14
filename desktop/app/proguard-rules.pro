@@ -9,6 +9,8 @@
 # kmp-kit's desktop-platform, whole for the same reasons: FFM upcalls, D-Bus interfaces and exported objects (MPRIS),
 # AWT internals by reflection.
 -keep class dev.edde746.desktop.** { *; }
+# kmp-kit's wayland-touch, whole: its Wayland dispatcher is an FFM upcall found by name.
+-keep class dev.edde746.touch.** { *; }
 # mpv-build's engine (mpv-engine-core and -desktop), whole: it finds its FFM upcalls (mpv's callbacks, the Wayland
 # dispatcher) through MethodHandles by name. None of mpv-build's or kmp-kit's jars ships consumer rules; kmp-kit's
 # trackers and compose-focus find nothing by name, and their serializers are kotlinx.serialization's, which Compose's

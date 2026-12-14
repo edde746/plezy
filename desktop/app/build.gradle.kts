@@ -104,6 +104,8 @@ dependencies {
             capabilities { requireCapability("dev.edde746:desktop-platform-linux") }
         }
     }
+    // kmp-kit's wayland-touch: touch screens under JetBrains Runtime's Wayland toolkit, which gives AWT no touch.
+    implementation(libs.edde746.wayland.touch)
     // The accessibility bridge (linux/LinuxAccessibility.kt): compiled everywhere, shipped only in Linux builds.
     compileOnly(libs.dbus.java.core)
     if (isLinux) {

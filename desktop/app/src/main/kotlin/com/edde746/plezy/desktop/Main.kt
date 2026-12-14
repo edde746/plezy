@@ -95,6 +95,7 @@ import dev.edde746.desktop.linux.LinuxDisplayAwake
 import dev.edde746.desktop.linux.LinuxMediaControls
 import dev.edde746.desktop.windows.WindowsDisplayAwake
 import dev.edde746.desktop.windows.WindowsMediaControls
+import dev.edde746.touch.WaylandTouch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import java.awt.Color
@@ -288,7 +289,8 @@ private fun startCore(cli: Cli, test: TestLaunch?, instance: SingleInstance?, st
  * under X11, where Compose applies the desktop scale itself; AWT scales on Windows and under Wayland. Resizing stops at
  * [MinimumWindowSize], or at the fitted size on a work area smaller than that. Until [DesktopApp] takes it and fills
  * it, closing it ends the process at once ([StartupClose]): the splash, the startup failure screen. Under Wayland it is
- * a [WaylandWindow], elsewhere a [ComposeWindow]; under X11 its class is the app's id ([DesktopWindow.useAppId]).
+ * a [WaylandWindow], whose touch screen input reaches Compose through [WaylandTouch] (the toolkit gives it none),
+ * elsewhere a [ComposeWindow]; under X11 its class is the app's id ([DesktopWindow.useAppId]).
  */
 @OptIn(ExperimentalComposeUiApi::class)
 private fun createWindow(test: TestLaunch?, created: (JFrame) -> Unit) {
@@ -300,7 +302,10 @@ private fun createWindow(test: TestLaunch?, created: (JFrame) -> Unit) {
     // window that never paints again while the app runs on.
     val reportOnly = WindowExceptionHandler { e -> Thread.currentThread().let { it.uncaughtExceptionHandler.uncaughtException(it, e) } }
     when (window) {
-        is WaylandWindow -> window.compose.exceptionHandler = reportOnly
+        is WaylandWindow -> {
+            window.compose.exceptionHandler = reportOnly
+            WaylandTouch.install(window.compose, desktopLog)
+        }
         is ComposeWindow -> window.exceptionHandler = reportOnly
     }
     created(window)
