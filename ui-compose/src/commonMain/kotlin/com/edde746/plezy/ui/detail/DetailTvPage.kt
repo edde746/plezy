@@ -377,8 +377,8 @@ private fun TvEpisodes(state: MediaDetailUiState, focus: FocusMemory, intents: D
             contentPadding = PaddingValues(horizontal = side, vertical = LocalPlezyDimens.current.focusReach),
             horizontalArrangement = Arrangement.spacedBy(EpisodeGap),
         ) {
-            itemsIndexed(rows, key = { _, it -> it.id }) { index, episode ->
-                TvEpisodeCard(episode, index, focus, intents) {
+            itemsIndexed(rows, key = { _, it -> it.id }) { _, episode ->
+                TvEpisodeCard(episode, focus, intents) {
                     shownId = episode.id
                     intents.store.focusEpisode(episode.id)
                 }
@@ -411,7 +411,7 @@ private fun TvEpisodeDetails(episode: EpisodeRowUi, modifier: Modifier) {
  * too. One semantics node named by its numbered title. Harness name `detail.episode.<id>`.
  */
 @Composable
-private fun TvEpisodeCard(episode: EpisodeRowUi, index: Int, focus: FocusMemory, intents: DetailIntents, onFocused: () -> Unit) {
+private fun TvEpisodeCard(episode: EpisodeRowUi, focus: FocusMemory, intents: DetailIntents, onFocused: () -> Unit) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val openMenu = { intents.openEpisodeMenu(episode.id) }
@@ -432,12 +432,14 @@ private fun TvEpisodeCard(episode: EpisodeRowUi, index: Int, focus: FocusMemory,
             watched = episode.watched,
             progress = episode.progress?.toFloat(),
         )
-        Text(
-            "${index + 1}",
-            Modifier.align(Alignment.BottomStart).padding(8.dp).alpha(if (focused) 1f else 0.7f),
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            color = Color.White,
-        )
+        episode.number?.let {
+            Text(
+                "$it",
+                Modifier.align(Alignment.BottomStart).padding(8.dp).alpha(if (focused) 1f else 0.7f),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = Color.White,
+            )
+        }
     }
 }
 

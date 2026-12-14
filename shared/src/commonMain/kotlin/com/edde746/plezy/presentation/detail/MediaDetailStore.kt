@@ -1525,6 +1525,7 @@ class MediaDetailStore(
         return EpisodeRowUi(
             id = episode.id,
             title = listOfNotNull(episode.index?.let { "$it." }, episode.title).joinToString(" "),
+            number = episode.index,
             summary = if (spoiler) null else episode.summary?.takeIf { it.isNotBlank() },
             thumb = art(episode.thumbPath, ImageKind.THUMB),
             blurThumb = spoiler,
