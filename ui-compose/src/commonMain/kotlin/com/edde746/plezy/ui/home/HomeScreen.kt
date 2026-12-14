@@ -269,7 +269,7 @@ internal fun HomeContent(
         // Focus moving to a shelf or the shortcuts wholly in view scrolls the list nowhere (a TV's pivot would push
         // Continue Watching half off the top for the chips under it); one partly out of view comes in as the platform
         // scrolls it. The rows inside keep the platform's own scrolling. All shelves share one CardText measurer.
-        val cardText = rememberCardText()
+        val cardText = LocalCardText.current ?: rememberCardText()
         CompositionLocalProvider(LocalBringIntoViewSpec provides stayInView, LocalCardText provides cardText) {
             TouchPullToRefresh(refreshing, actions.refresh, Modifier.fillMaxSize()) {
                 LazyColumn(

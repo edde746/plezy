@@ -27,7 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -36,7 +36,6 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -149,44 +148,74 @@ private fun PageButton(shown: Boolean, back: Boolean, size: Dp, modifier: Modifi
  * Fades the row's start edge (from [hidden] in, where the rail covers it) and its end edge over [FadeWidth], each as far
  * as the row has content beyond it within that width: none at a row's true end, a full fade once a card lies past it.
  */
-private fun Modifier.edgeFades(state: LazyListState, hidden: Dp): Modifier = drawWithContent {
+private fun Modifier.edgeFades(state: LazyListState, hidden: Dp): Modifier = drawWithCache {
+    val paint = Paint()
     val width = FadeWidth.toPx()
-    val back = (state.backwardRoom() / width).coerceIn(0f, 1f)
-    val forward = (state.forwardRoom() / width).coerceIn(0f, 1f)
-    if (back == 0f && forward == 0f) {
-        drawContent()
-        return@drawWithContent
-    }
     // Above and below the row, room for what reaches past it (a focused card's ring), as the row's own clip leaves.
     val room = FadeOverflow.toPx()
     val top = -room
     val bottom = size.height + room
-    drawIntoCanvas { canvas ->
-        canvas.saveLayer(Rect(0f, top, size.width, bottom), Paint())
-        drawContent()
-        val rtl = layoutDirection == LayoutDirection.Rtl
-        val start = if (rtl) size.width - hidden.toPx() else hidden.toPx()
-        val end = if (rtl) 0f else size.width
-        val inward = if (rtl) -width else width
-        fade(start, start + inward, if (rtl) size.width else 0f, back, top, bottom)
-        fade(end, end - inward, end, forward, top, bottom)
-        canvas.restore()
+    val layerBounds = Rect(0f, top, size.width, bottom)
+    val rtl = layoutDirection == LayoutDirection.Rtl
+    val start = if (rtl) size.width - hidden.toPx() else hidden.toPx()
+    val end = if (rtl) 0f else size.width
+    val inward = if (rtl) -width else width
+    val backOuter = if (rtl) size.width else 0f
+    val backInner = start + inward
+    val backLeft = minOf(backOuter, backInner)
+    val backTopLeft = Offset(backLeft, top)
+    val backSize = Size(maxOf(backOuter, backInner) - backLeft, bottom - top)
+    val forwardInner = end - inward
+    val forwardLeft = minOf(end, forwardInner)
+    val forwardTopLeft = Offset(forwardLeft, top)
+    val forwardSize = Size(maxOf(end, forwardInner) - forwardLeft, bottom - top)
+    val fullBackBrush = Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = start, endX = backInner)
+    val fullForwardBrush = Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = end, endX = forwardInner)
+    var lastBackStrength = -1f
+    var lastBackBrush: Brush? = null
+    var lastForwardStrength = -1f
+    var lastForwardBrush: Brush? = null
+    onDrawWithContent {
+        val back = (state.backwardRoom() / width).coerceIn(0f, 1f)
+        val forward = (state.forwardRoom() / width).coerceIn(0f, 1f)
+        if (back == 0f && forward == 0f) {
+            drawContent()
+            return@onDrawWithContent
+        }
+        drawIntoCanvas { canvas ->
+            canvas.saveLayer(layerBounds, paint)
+            drawContent()
+            if (back > 0f) {
+                val brush = if (back >= 1f) {
+                    fullBackBrush
+                } else {
+                    val cached = lastBackBrush
+                    if (lastBackStrength != back || cached == null) {
+                        lastBackStrength = back
+                        Brush.horizontalGradient(0f to Color.Black.copy(alpha = 1f - back), 1f to Color.Black, startX = start, endX = backInner).also { lastBackBrush = it }
+                    } else {
+                        cached
+                    }
+                }
+                drawRect(brush, topLeft = backTopLeft, size = backSize, blendMode = BlendMode.DstIn)
+            }
+            if (forward > 0f) {
+                val brush = if (forward >= 1f) {
+                    fullForwardBrush
+                } else {
+                    val cached = lastForwardBrush
+                    if (lastForwardStrength != forward || cached == null) {
+                        lastForwardStrength = forward
+                        Brush.horizontalGradient(0f to Color.Black.copy(alpha = 1f - forward), 1f to Color.Black, startX = end, endX = forwardInner).also { lastForwardBrush = it }
+                    } else {
+                        cached
+                    }
+                }
+                drawRect(brush, topLeft = forwardTopLeft, size = forwardSize, blendMode = BlendMode.DstIn)
+            }
+            canvas.restore()
+        }
     }
-}
-
-/**
- * Masks the layer from [edge] (at 1 - [strength] opacity, as is everything from [outer] to it) to [inner] (whole).
- */
-private fun DrawScope.fade(edge: Float, inner: Float, outer: Float, strength: Float, top: Float, bottom: Float) {
-    if (strength == 0f) return
-    val left = minOf(outer, inner)
-    val right = maxOf(outer, inner)
-    drawRect(
-        Brush.horizontalGradient(0f to Color.Black.copy(alpha = 1f - strength), 1f to Color.Black, startX = edge, endX = inner),
-        topLeft = Offset(left, top),
-        size = Size(right - left, bottom - top),
-        blendMode = BlendMode.DstIn,
-    )
 }
 
 /** How far the row's content reaches before its start edge: a card's width or more once the first is gone. */

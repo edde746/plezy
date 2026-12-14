@@ -39,6 +39,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +65,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -181,8 +184,9 @@ fun PosterCard(
         val lines = if (largeFontScale()) 2 else 1
         // A TV card without its caption keeps the room, shown while focused.
         val shown = caption || focus.value
-        val titleStyle = MaterialTheme.typography.titleSmall.contentDirection().hyphenated()
-        val captionStyle = MaterialTheme.typography.bodySmall.hyphenated()
+        val cardText = LocalCardText.current ?: rememberCardText()
+        val titleStyle = cardText.titleStyle
+        val captionStyle = cardText.captionStyle
         val captionText = item.caption.orEmpty()
         val links = item.titleLink != null || item.captionLink?.let { captionText.startsWith(it.prefix) } == true
         if (links && LocalOpenRoute.current != null && !isFocusVisible()) {
@@ -252,7 +256,7 @@ fun CardArtwork(item: MediaCardUi, modifier: Modifier, shape: Shape = MaterialTh
                     .align(Alignment.TopEnd)
                     .padding(6.dp)
                     .size(22.dp)
-                    .background(Color.Black.copy(alpha = 0.55f), CircleShape),
+                    .background(WatchedBadgeFill, CircleShape),
                 tint = Color.White,
             )
             count != null -> Badge(count, Modifier.align(Alignment.TopEnd).padding(6.dp).clearAndSetSemantics {}, emphasised = true)
@@ -287,6 +291,7 @@ private class InViewOnFocusNode(var focused: MutableState<Boolean>) :
  * One line of a [CardLabel]: [text] in [style] and [color], at most [lines] lines and as many reserved; a [prefix] it
  * starts with (a [CardLink]'s) is laid out as [LinkedLine] lays it: on one line, the rest on one line after it.
  */
+@Immutable
 internal data class LabelLine(val text: String, val style: TextStyle, val color: Color, val lines: Int, val prefix: String? = null)
 
 /**
@@ -349,10 +354,16 @@ internal const val MARQUEE_DELAY_MILLIS = 1000L
 private val MARQUEE_FADE = 12.dp
 
 /**
- * The text measurer [CardLabel]s lay out with, and the heights [Text] reserves for a style's lines beyond the first
- * (as its minLines measures them: the height of two reference lines less one), measured once a style.
+ * The text measurer [CardLabel]s lay out with, their cached card styles, and the heights [Text] reserves for a style's
+ * lines beyond the first (as its minLines measures them: the height of two reference lines less one), measured once a
+ * style.
  */
-internal class CardText(val measurer: TextMeasurer) {
+@Stable
+internal class CardText(
+    val measurer: TextMeasurer,
+    val titleStyle: TextStyle,
+    val captionStyle: TextStyle,
+) {
     private val lineHeights = HashMap<TextStyle, FloatArray>()
 
     fun reservedHeight(style: TextStyle, lines: Int): Int {
@@ -373,7 +384,15 @@ internal val LocalCardText = staticCompositionLocalOf<CardText?> { null }
 @Composable
 internal fun rememberCardText(): CardText {
     val measurer = rememberTextMeasurer()
-    return remember(measurer) { CardText(measurer) }
+    val typography = MaterialTheme.typography
+    val direction = LocalLayoutDirection.current
+    return remember(measurer, typography, direction) {
+        CardText(
+            measurer = measurer,
+            titleStyle = typography.titleSmall.contentDirection(direction).hyphenated(),
+            captionStyle = typography.bodySmall.hyphenated(),
+        )
+    }
 }
 
 /**
@@ -484,6 +503,8 @@ private fun sameParts(a: List<LaidLine>, b: List<LaidLine>): Boolean {
 
 /** The reference line [Text] measures its reserved lines with. */
 private const val REFERENCE_LINE = "HHHHHHHHHH"
+
+private val WatchedBadgeFill = Color.Black.copy(alpha = 0.55f)
 
 private val ArtworkScrimColors = listOf(Color.Transparent, PlezyColors.ArtworkScrim)
 

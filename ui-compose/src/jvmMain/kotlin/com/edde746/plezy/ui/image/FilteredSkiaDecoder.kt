@@ -79,13 +79,14 @@ private fun resample(image: Image, width: Int, height: Int): Bitmap {
         if (step !== image) step.close()
         step = half
     }
-    return step.drawnAt(width, height, SamplingMode.CATMULL_ROM).also { if (step !== image) step.close() }
+    val sampling = if (step.width == width && step.height == height) SamplingMode.DEFAULT else SamplingMode.CATMULL_ROM
+    return step.drawnAt(width, height, sampling).also { if (step !== image) step.close() }
 }
 
-/** This image drawn into a new immutable bitmap of [width] × [height] with [sampling]. */
+/** This image drawn into a new immutable bitmap of [width] × [height] with [sampling], keeping its opacity. */
 private fun Image.drawnAt(width: Int, height: Int, sampling: SamplingMode): Bitmap {
     val bitmap = Bitmap()
-    bitmap.allocN32Pixels(width, height)
+    bitmap.allocN32Pixels(width, height, isOpaque)
     Canvas(bitmap).use { canvas ->
         val source = Rect.makeWH(this.width.toFloat(), this.height.toFloat())
         canvas.drawImageRect(this, source, Rect.makeWH(width.toFloat(), height.toFloat()), sampling, null, false)

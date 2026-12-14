@@ -18,6 +18,7 @@ import org.jetbrains.skia.ImageInfo
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class FilteredSkiaDecoderTest {
@@ -95,5 +96,41 @@ class FilteredSkiaDecoderTest {
             runBlocking { FilteredSkiaDecoder(ImageSource(Buffer().write(png), FileSystem.SYSTEM), options).decode() }
         }
         assertEquals("an image of 30000 × 30000 pixels", failure.message)
+    }
+
+    /** An opaque image (a poster JPEG) decodes into an opaque bitmap so RemoteImage skips its blank fill under it. */
+    @Test
+    fun anOpaqueImageStaysOpaqueAfterDecoding() = runBlocking {
+        val pixels = ByteArray(40 * 40 * 4) { -1 }
+        val jpeg = Image.makeRaster(ImageInfo.makeN32Premul(40, 40), pixels, 40 * 4)
+            .encodeToData(EncodedImageFormat.JPEG)!!.bytes
+        val transparentPng = Image.makeRaster(ImageInfo.makeN32Premul(40, 40), ByteArray(40 * 40 * 4), 40 * 4)
+            .encodeToData(EncodedImageFormat.PNG)!!.bytes
+        val options = Options(PlatformContext.INSTANCE, size = Size(20, 20), scale = Scale.FILL)
+
+        val opaqueResult = FilteredSkiaDecoder(ImageSource(Buffer().write(jpeg), FileSystem.SYSTEM), options).decode()
+        val alphaResult = FilteredSkiaDecoder(ImageSource(Buffer().write(transparentPng), FileSystem.SYSTEM), options).decode()
+
+        assertTrue(opaqueResult.image.opaque)
+        assertFalse(alphaResult.image.opaque)
+    }
+
+    /** A half transparent image (a logo's soft edge) stays half transparent, whether shrunk or decoded at its own size. */
+    @Test
+    fun aPartiallyTransparentPixelStaysPartiallyTransparent() = runBlocking {
+        // Premultiplied grey at half alpha: every colour byte 64, every alpha byte 128.
+        val pixels = ByteArray(40 * 40 * 4) { if (it % 4 == 3) -128 else 64 }
+        val png = Image.makeRaster(ImageInfo.makeN32Premul(40, 40), pixels, 40 * 4)
+            .encodeToData(EncodedImageFormat.PNG)!!.bytes
+        for (side in listOf(20, 40)) {
+            val options = Options(PlatformContext.INSTANCE, size = Size(side, side), scale = Scale.FILL)
+
+            val result = FilteredSkiaDecoder(ImageSource(Buffer().write(png), FileSystem.SYSTEM), options).decode()
+
+            val bitmap = (result.image as BitmapImage).bitmap
+            assertEquals(side to side, bitmap.width to bitmap.height)
+            val alpha = bitmap.readPixels()!![(side / 2 * side + side / 2) * 4 + 3].toInt() and 0xFF
+            assertTrue(alpha in 120..136, "alpha $alpha at $side px")
+        }
     }
 }
