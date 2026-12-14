@@ -37,7 +37,8 @@ import kotlinx.coroutines.ensureActive
 /**
  * BSD sockets: one broadcast-enabled socket on the wildcard address (the system routes the limited broadcast out of
  * the primary interface). iOS and macOS ask for local network permission on the first send
- * (`NSLocalNetworkUsageDescription`).
+ * (`NSLocalNetworkUsageDescription`), and iOS sends the broadcast only with the multicast networking entitlement
+ * (Plezy-iOS.entitlements).
  */
 @OptIn(ExperimentalForeignApi::class)
 internal actual suspend fun udpBroadcastExchange(
