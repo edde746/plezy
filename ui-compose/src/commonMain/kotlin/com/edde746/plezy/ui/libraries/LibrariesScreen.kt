@@ -73,14 +73,13 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
+import com.edde746.plezy.ui.components.LocalHeaderExtraRoom
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -554,7 +553,7 @@ internal fun LibrariesBar(
                     if (measure && onShuffle != null && forms.shuffleInMenu) Spacer(Modifier.width(with(density) { round.toDp() }))
                 }
             }
-            if (measuring) row(true, false) else WhereItFits(measure = { row(true, true) }) { fits -> row(false, fits) }
+            if (measuring) row(true, false) else row(false, LocalHeaderExtraRoom.current >= optionsRoom.groupingLabel)
         },
         modifier = modifier,
         headerModifier = Modifier
@@ -592,34 +591,26 @@ internal fun LibrariesBar(
     )
 }
 
-/** [content] given whether [measure] (measured only, never placed) fits the width it has. */
-@Composable
-private fun WhereItFits(measure: @Composable () -> Unit, content: @Composable (fits: Boolean) -> Unit) {
-    SubcomposeLayout { constraints ->
-        val wanted = subcompose("measure") {
-            CompositionLocalProvider(LocalLayoutProbe provides null) { Box(Modifier.clearAndSetSemantics {}) { measure() } }
-        }.single().maxIntrinsicWidth(constraints.maxHeight)
-        val row = subcompose("row") { content(wanted <= constraints.maxWidth) }.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
-        layout(row.maxOfOrNull { it.width } ?: 0, row.maxOfOrNull { it.height } ?: 0) { row.forEach { it.placeRelative(0, 0) } }
-    }
-}
-
 /** The ⋮ at the row's end: Shuffle where the row has no room for it ([onShuffle]), Manage libraries ([manage]: where there are libraries) and Refresh. */
 @Composable
 private fun LibrariesMore(manage: Boolean, onShuffle: (() -> Unit)?, onManage: () -> Unit, onRefresh: () -> Unit) {
     var open by remember { mutableStateOf(false) }
+    var mounted by remember { mutableStateOf(false) }
+    if (open) mounted = true
     Box {
         HeaderAction(PlezyIcons.MoreVert, T.common.options, { open = true }, "libraries.more")
-        ItemMenu(
-            expanded = open,
-            onDismiss = { open = false },
-            entries = listOfNotNull(
-                onShuffle?.let { ItemMenuEntry(T.libraries.shuffleLibrary, "shuffle", icon = PlezyIcons.Shuffle, onClick = it) },
-                ItemMenuEntry(T.libraries.manageLibraries, "manage", icon = PlezyIcons.Edit, onClick = onManage).takeIf { manage },
-                ItemMenuEntry(T.common.refresh, "refresh", icon = PlezyIcons.Refresh, onClick = onRefresh),
-            ),
-            probe = "libraries.more",
-        )
+        if (mounted) {
+            ItemMenu(
+                expanded = open,
+                onDismiss = { open = false },
+                entries = listOfNotNull(
+                    onShuffle?.let { ItemMenuEntry(T.libraries.shuffleLibrary, "shuffle", icon = PlezyIcons.Shuffle, onClick = it) },
+                    ItemMenuEntry(T.libraries.manageLibraries, "manage", icon = PlezyIcons.Edit, onClick = onManage).takeIf { manage },
+                    ItemMenuEntry(T.common.refresh, "refresh", icon = PlezyIcons.Refresh, onClick = onRefresh),
+                ),
+                probe = "libraries.more",
+            )
+        }
     }
 }
 
@@ -880,6 +871,8 @@ private fun BrowseOptionsMenu(browse: LibraryBrowseStore, filtersActive: Boolean
     val (flow, initial) = remember(browse) { browse.project(BrowseUiState::menuInputs) }
     val state by flow.collectAsState(initial)
     var open by remember { mutableStateOf(false) }
+    var mounted by remember { mutableStateOf(false) }
+    if (open) mounted = true
     Box {
         PlezyChip(
             "",
@@ -890,28 +883,30 @@ private fun BrowseOptionsMenu(browse: LibraryBrowseStore, filtersActive: Boolean
             modifier = Modifier.semantics { contentDescription = T.libraries.sortAndFilter }.layoutProbe("libraries.options"),
             tooltip = T.libraries.sortAndFilter,
         )
-        val entries = buildList {
-            if (state.showsSort) {
-                val menu = state.sortMenu
-                val rows = menu.rows.mapIndexed { index, row ->
-                    ItemMenuEntry(row.label, row.name, selected = row.selected, icon = row.icon?.vector) { browse.pickSort(index) }
+        if (mounted) {
+            val entries = buildList {
+                if (state.showsSort) {
+                    val menu = state.sortMenu
+                    val rows = menu.rows.mapIndexed { index, row ->
+                        ItemMenuEntry(row.label, row.name, selected = row.selected, icon = row.icon?.vector) { browse.pickSort(index) }
+                    }
+                    add(ItemMenuEntry(T.libraries.sortBy, "sort", icon = PlezyIcons.Sort, detail = menu.shown?.title, children = rows))
                 }
-                add(ItemMenuEntry(T.libraries.sortBy, "sort", icon = PlezyIcons.Sort, detail = menu.shown?.title, children = rows))
+                add(
+                    ItemMenuEntry(
+                        T.libraries.groupings.title,
+                        "grouping",
+                        icon = PlezyIcons.Category,
+                        detail = state.grouping.label,
+                        children = state.groupings.map { grouping ->
+                            ItemMenuEntry(grouping.label, grouping.name.lowercase(), selected = grouping == state.grouping) { browse.setGrouping(grouping) }
+                        },
+                    ),
+                )
+                if (state.showsFilters) add(ItemMenuEntry(state.filtersLabel, "filters", icon = PlezyIcons.FilterAlt) { onSheet(LibrarySheet.Filters) })
             }
-            add(
-                ItemMenuEntry(
-                    T.libraries.groupings.title,
-                    "grouping",
-                    icon = PlezyIcons.Category,
-                    detail = state.grouping.label,
-                    children = state.groupings.map { grouping ->
-                        ItemMenuEntry(grouping.label, grouping.name.lowercase(), selected = grouping == state.grouping) { browse.setGrouping(grouping) }
-                    },
-                ),
-            )
-            if (state.showsFilters) add(ItemMenuEntry(state.filtersLabel, "filters", icon = PlezyIcons.FilterAlt) { onSheet(LibrarySheet.Filters) })
+            ItemMenu(expanded = open, onDismiss = { open = false }, entries = entries, probe = "libraries.options", title = T.libraries.sortAndFilter)
         }
-        ItemMenu(expanded = open, onDismiss = { open = false }, entries = entries, probe = "libraries.options", title = T.libraries.sortAndFilter)
     }
 }
 
@@ -1352,20 +1347,24 @@ internal fun FolderRow(row: FolderRowUi, playable: Boolean, modifier: Modifier, 
             }
         }
         if (folderMenu) {
-            ItemMenu(
-                expanded = menuOpen,
-                onDismiss = {
-                    menuOpen = false
-                    self.requestFocus()
-                },
-                entries = listOf(
-                    ItemMenuEntry(T.common.play, probe = "play", icon = PlezyIcons.PlayArrow) { onPlay(false) },
-                    ItemMenuEntry(T.common.shuffle, probe = "shuffle", icon = PlezyIcons.Shuffle) { onPlay(true) },
-                ),
-                probe = "libraries.folderMenu",
-                title = row.title,
-                contentTitle = true,
-            )
+            var menuMounted by remember { mutableStateOf(false) }
+            if (menuOpen) menuMounted = true
+            if (menuMounted) {
+                ItemMenu(
+                    expanded = menuOpen,
+                    onDismiss = {
+                        menuOpen = false
+                        self.requestFocus()
+                    },
+                    entries = listOf(
+                        ItemMenuEntry(T.common.play, probe = "play", icon = PlezyIcons.PlayArrow) { onPlay(false) },
+                        ItemMenuEntry(T.common.shuffle, probe = "shuffle", icon = PlezyIcons.Shuffle) { onPlay(true) },
+                    ),
+                    probe = "libraries.folderMenu",
+                    title = row.title,
+                    contentTitle = true,
+                )
+            }
         }
     }
 }

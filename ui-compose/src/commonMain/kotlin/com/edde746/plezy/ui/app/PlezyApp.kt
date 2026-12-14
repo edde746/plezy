@@ -86,8 +86,10 @@ import androidx.compose.runtime.setValue
 import com.edde746.plezy.presentation.metadata.UnmatchConfirm
 import com.edde746.plezy.ui.components.ConfirmDialog
 import com.edde746.plezy.ui.components.LocalAppVisible
+import com.edde746.plezy.ui.components.LocalCardText
 import com.edde746.plezy.ui.components.LocalOpenRoute
 import com.edde746.plezy.ui.components.OverlayHostBox
+import com.edde746.plezy.ui.components.rememberCardText
 import com.edde746.plezy.ui.components.appArea
 import com.edde746.plezy.ui.components.beyond
 import com.edde746.plezy.ui.components.SystemBackHandler
@@ -249,7 +251,11 @@ internal fun PlezyFrame(
                 val frame = Modifier.background(background).then(modifier)
                 val tracked = frame.trackFocusVisibility(focusVisibility, tv = formFactor == FormFactor.TV, hidesCursor = true)
                 AdaptiveLayout(formFactor, tracked.arrowKeyFocus(), device = platform.formFactor) {
-                    CompositionLocalProvider(LocalAppearance provides (appearance ?: LocalAppearance.current)) {
+                    val cardText = rememberCardText()
+                    CompositionLocalProvider(
+                        LocalAppearance provides (appearance ?: LocalAppearance.current),
+                        LocalCardText provides cardText,
+                    ) {
                         OverlayHostBox(Modifier.fillMaxSize().layoutProbe("app", reportsFocus = false)) { content() }
                     }
                 }

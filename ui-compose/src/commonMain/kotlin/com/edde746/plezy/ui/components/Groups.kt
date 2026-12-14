@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,14 +50,20 @@ val GroupSpacing = 12.dp
 private val Outer = 20.dp
 private val Inner = 5.dp
 
+private val SingleShape = RoundedCornerShape(Outer)
+private val TopShape = RoundedCornerShape(topStart = Outer, topEnd = Outer, bottomStart = Inner, bottomEnd = Inner)
+private val BottomShape = RoundedCornerShape(topStart = Inner, topEnd = Inner, bottomStart = Outer, bottomEnd = Outer)
+private val MiddleShape = RoundedCornerShape(Inner)
+
 /**
  * The shape of the row at [index] of a connected group of [count] rows: 20 dp corners on the
  * group's outside, 5 dp between its rows, which stand [GroupGap] apart.
  */
-fun groupShape(index: Int, count: Int): Shape {
-    val top = if (index == 0) Outer else Inner
-    val bottom = if (index == count - 1) Outer else Inner
-    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+fun groupShape(index: Int, count: Int): Shape = when {
+    index == 0 && index == count - 1 -> SingleShape
+    index == 0 -> TopShape
+    index == count - 1 -> BottomShape
+    else -> MiddleShape
 }
 
 /** A connected group of rows: [content] draws them (each with its [groupShape]), [GroupGap] apart. */
@@ -67,9 +75,11 @@ fun RowGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
 /** A group's heading above it ("Video", "Languages"), [GroupSpacing] below what is above it. */
 @Composable
 fun GroupHeader(text: String, modifier: Modifier = Modifier) {
+    val typography = MaterialTheme.typography
+    val style = remember(typography) { typography.titleSmall.copy(fontWeight = FontWeight.SemiBold) }
     Text(
         text,
-        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+        style = style,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier.padding(start = 16.dp, top = GroupSpacing, bottom = 6.dp).semantics { heading() },
     )
@@ -120,55 +130,58 @@ fun GroupRow(
             } else if (icon != null) {
                 Icon(icon, contentDescription = null, Modifier.size(22.dp), tint = iconTint ?: PlezyColors.MutedContent)
             }
-            // The value sits beside the title only while the title keeps one line beside it (and what trails); else it
-            // leads the subtitle, as a long value does.
-            BoxWithConstraints(Modifier.weight(1f)) {
-                val measurer = rememberTextMeasurer()
-                val titleStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
-                val valueStyle = MaterialTheme.typography.bodyMedium
-                val beside = value == null || valueBeside || !constraints.hasBoundedWidth || with(LocalDensity.current) {
-                    val titleWidth = measurer.measure(title, titleStyle, maxLines = 1).size.width
-                    val valueWidth = minOf(measurer.measure(value, valueStyle).size.width, ValueMaxWidth.roundToPx())
-                    val end = if (trailing != null) (TrailingGap + TrailingMark).roundToPx() else 0
-                    titleWidth + TrailingGap.roundToPx() + valueWidth + end <= constraints.maxWidth
-                }
-                val shownValue = value.takeIf { beside }
-                val shownSubtitle = if (beside) subtitle else listOfNotNull(value, subtitle).joinToString("\n")
-                TextAndTrailing(
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(title, style = titleStyle)
-                            if (shownSubtitle != null) {
-                                Text(
-                                    shownSubtitle,
-                                    style = MaterialTheme.typography.bodySmall.let { if (subtitleMonospace) it.copy(fontFamily = FontFamily.Monospace) else it },
-                                    color = PlezyColors.MutedContent,
-                                    maxLines = subtitleLines,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    },
-                    trailing = {
-                        if (shownValue != null || trailing != null) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailingGap)) {
-                                if (shownValue != null) {
-                                    Text(
-                                        shownValue,
-                                        style = valueStyle,
-                                        color = PlezyColors.MutedContent,
-                                        maxLines = if (valueBeside) 1 else Int.MAX_VALUE,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.widthIn(max = ValueMaxWidth),
-                                    )
-                                }
-                                trailing?.invoke(this)
-                            }
-                        }
-                    },
-                    // A pattern breaks anywhere: its long run of code never pushes what trails under it.
-                    breakableText = subtitleMonospace,
+            val typography = MaterialTheme.typography
+            val titleStyle = remember(typography) { typography.bodyLarge.copy(fontWeight = FontWeight.Medium) }
+            val subtitleStyle = remember(typography, subtitleMonospace) {
+                if (subtitleMonospace) typography.bodySmall.copy(fontFamily = FontFamily.Monospace) else typography.bodySmall
+            }
+            val valueStyle = typography.bodyMedium
+            if (value == null || valueBeside) {
+                GroupRowContent(
+                    title = title,
+                    titleStyle = titleStyle,
+                    shownSubtitle = subtitle,
+                    subtitleStyle = subtitleStyle,
+                    subtitleLines = subtitleLines,
+                    subtitleMonospace = subtitleMonospace,
+                    shownValue = value,
+                    valueStyle = valueStyle,
+                    valueBeside = valueBeside,
+                    trailing = trailing,
+                    modifier = Modifier.weight(1f),
                 )
+            } else {
+                // The value sits beside the title only while the title keeps one line beside it (and what trails); else
+                // it leads the subtitle, as a long value does.
+                BoxWithConstraints(Modifier.weight(1f)) {
+                    val measurer = LocalCardText.current?.measurer ?: rememberTextMeasurer()
+                    val density = LocalDensity.current
+                    val hasTrailing = trailing != null
+                    val bounded = constraints.hasBoundedWidth
+                    val maxWidth = constraints.maxWidth
+                    val beside = remember(title, value, titleStyle, valueStyle, hasTrailing, bounded, maxWidth, density, measurer) {
+                        !bounded || with(density) {
+                            val titleWidth = measurer.measure(title, titleStyle, maxLines = 1).size.width
+                            val valueWidth = minOf(measurer.measure(value, valueStyle).size.width, ValueMaxWidth.roundToPx())
+                            val end = if (hasTrailing) (TrailingGap + TrailingMark).roundToPx() else 0
+                            titleWidth + TrailingGap.roundToPx() + valueWidth + end <= maxWidth
+                        }
+                    }
+                    val shownValue = value.takeIf { beside }
+                    val shownSubtitle = if (beside) subtitle else listOfNotNull(value, subtitle).joinToString("\n")
+                    GroupRowContent(
+                        title = title,
+                        titleStyle = titleStyle,
+                        shownSubtitle = shownSubtitle,
+                        subtitleStyle = subtitleStyle,
+                        subtitleLines = subtitleLines,
+                        subtitleMonospace = subtitleMonospace,
+                        shownValue = shownValue,
+                        valueStyle = valueStyle,
+                        valueBeside = false,
+                        trailing = trailing,
+                    )
+                }
             }
         }
     }
@@ -193,6 +206,58 @@ fun GroupRow(
 @Composable
 fun RowScope.Chevron() {
     Icon(PlezyIcons.ChevronRight, contentDescription = null, tint = PlezyColors.MutedContent)
+}
+
+@Composable
+private fun GroupRowContent(
+    title: String,
+    titleStyle: TextStyle,
+    shownSubtitle: String?,
+    subtitleStyle: TextStyle,
+    subtitleLines: Int,
+    subtitleMonospace: Boolean,
+    shownValue: String?,
+    valueStyle: TextStyle,
+    valueBeside: Boolean,
+    trailing: (@Composable RowScope.() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    TextAndTrailing(
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = titleStyle)
+                if (shownSubtitle != null) {
+                    Text(
+                        shownSubtitle,
+                        style = subtitleStyle,
+                        color = PlezyColors.MutedContent,
+                        maxLines = subtitleLines,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        },
+        trailing = {
+            if (shownValue != null || trailing != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrailingGap)) {
+                    if (shownValue != null) {
+                        Text(
+                            shownValue,
+                            style = valueStyle,
+                            color = PlezyColors.MutedContent,
+                            maxLines = if (valueBeside) 1 else Int.MAX_VALUE,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = ValueMaxWidth),
+                        )
+                    }
+                    trailing?.invoke(this)
+                }
+            }
+        },
+        modifier = modifier,
+        // A pattern breaks anywhere: its long run of code never pushes what trails under it.
+        breakableText = subtitleMonospace,
+    )
 }
 
 /**

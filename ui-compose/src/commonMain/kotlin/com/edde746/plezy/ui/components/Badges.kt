@@ -66,7 +66,7 @@ fun Badge(text: String, modifier: Modifier = Modifier, emphasised: Boolean = fal
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PosterBadges(labels: List<String>, shortForms: Map<String, BadgeShortForm>, modifier: Modifier = Modifier) {
-    val measurer = rememberTextMeasurer()
+    val measurer = LocalCardText.current?.measurer ?: rememberTextMeasurer()
     val style = badgeStyle()
     BoxWithConstraints(modifier) {
         val padding = with(LocalDensity.current) { (BADGE_PADDING * 2).roundToPx() }
