@@ -162,10 +162,11 @@ private struct ProfileTile: View {
                     .overlay(alignment: tile.active ? .topTrailing : .bottomTrailing) {
                         if let badge {
                             // The active profile's check is green at the top right, as Apple TV's own profile picker.
+                            // At 28% of the avatar the badge's centre sits on the circle's edge at 45°.
                             Image(systemName: badge)
                                 .font(.footnote.weight(.bold))
                                 .foregroundStyle(tile.active ? .white : Palette.onBackground)
-                                .frame(width: 32, height: 32)
+                                .frame(width: dimens.avatar * 0.28, height: dimens.avatar * 0.28)
                                 .background(tile.active ? Color.green : Palette.surfaceContainerHighest, in: Circle())
                         }
                     }
