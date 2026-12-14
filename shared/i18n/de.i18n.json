@@ -252,7 +252,6 @@
     "bufferSize": "Puffergröße",
     "bufferSizeDescription": "Wie viel vom Video der Player im Voraus lädt",
     "bufferSizeAuto": "Automatisch",
-    "bufferSizeWarning": "Dieses Gerät hat ${memory} Arbeitsspeicher. Ein Puffer von ${size} kann die Wiedergabe beeinträchtigen.",
     "defaultQualityTitle": "Standardqualität",
     "cellularQualityTitle": "Standardqualität im Mobilfunknetz",
     "cellularQualitySameAsDefault": "Wie Standard",

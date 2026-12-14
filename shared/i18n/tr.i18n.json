@@ -252,7 +252,6 @@
     "bufferSize": "Arabellek Boyutu",
     "bufferSizeDescription": "Oynatıcının videonun ne kadarını önceden yüklediği",
     "bufferSizeAuto": "Otomatik",
-    "bufferSizeWarning": "Bu cihazın ${memory} belleği var. ${size} boyutunda bir arabellek oynatmayı etkileyebilir.",
     "defaultQualityTitle": "Varsayılan Kalite",
     "cellularQualityTitle": "Hücresel Veride Varsayılan Kalite",
     "cellularQualitySameAsDefault": "Varsayılanla Aynı",

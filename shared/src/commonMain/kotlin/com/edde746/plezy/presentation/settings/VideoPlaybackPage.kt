@@ -6,7 +6,6 @@ import com.edde746.plezy.data.settings.DeviceSetting
 import com.edde746.plezy.data.settings.DeviceSettingsRepository
 import com.edde746.plezy.data.settings.DolbyVisionConversion
 import com.edde746.plezy.data.settings.SkipMode
-import com.edde746.plezy.format.formatByteSize
 import com.edde746.plezy.model.SpecialsOrdering
 import com.edde746.plezy.playback.bufferSizeIsLarge
 import com.edde746.plezy.playback.players.KnownPlayers
@@ -81,7 +80,7 @@ internal class VideoPlaybackPage(
         val size = value(AppSettings.cacheSizeMegabytes)
         val memory = facts.features.memoryBytes
         val caption = if (size != null && memory != null && bufferSizeIsLarge(size, memory)) {
-            T.settings.bufferSizeWarning(formatByteSize(memory), T.format.size.megabytes(size.toString()))
+            T.settings.bufferSizeWarning
         } else {
             T.settings.bufferSizeDescription
         }

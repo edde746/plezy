@@ -5,7 +5,6 @@ import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.data.settings.SkipMode
 import com.edde746.plezy.data.settings.DeviceSetting
 import com.edde746.plezy.model.FormFactor
-import com.edde746.plezy.format.formatByteSize
 import com.edde746.plezy.playback.bufferSizeIsLarge
 import com.edde746.plezy.playback.of
 import com.edde746.plezy.presentation.settings.VideoPlaybackPage.Companion as Pb
@@ -171,7 +170,7 @@ class VideoPlaybackPageTest {
 
         page.store.choose(Pb.BUFFER_SIZE, "512")
         runCurrent()
-        assertEquals(T.settings.bufferSizeWarning(formatByteSize(memory), T.format.size.megabytes("512")), caption())
+        assertEquals(T.settings.bufferSizeWarning, caption())
 
         page.store.choose(Pb.BUFFER_SIZE, Pb.AUTO_BUFFER_SIZE)
         runCurrent()

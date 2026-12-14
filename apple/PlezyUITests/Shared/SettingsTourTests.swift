@@ -371,7 +371,7 @@ final class SettingsTourTests: PlezyUITestCase {
 
     #if !os(macOS)
     /// Video Playback's Buffer Size reads Auto until a size is picked from its values, then shows that size, and on a
-    /// device of 2 GB (`--dev-memory`) warns that 1024 MB may affect playback; Auto picked again puts it back, without the
+    /// device of 2 GB (`--dev-memory`) warns that 1024 MB may be too large; Auto picked again puts it back, without the
     /// warning. Through the remote on Apple TV.
     func testBufferSizeShowsThePickedSize() {
         launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "settings", "--dev-memory", "2048"])
@@ -405,7 +405,7 @@ final class SettingsTourTests: PlezyUITestCase {
             let shows = expectation(for: NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", label, label), evaluatedWith: row)
             XCTAssertEqual(XCTWaiter.wait(for: [shows], timeout: 10), .completed, "the row shows \(label): \(row.label) \(row.value ?? "")")
         }
-        let warning = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "A 1024 MB buffer may affect playback")).firstMatch
+        let warning = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "May be too large for this device")).firstMatch
         #if os(tvOS)
         XCTAssertTrue(focus("settings.row.playback"), "Video Playback focused")
         XCUIRemote.shared.press(.select)

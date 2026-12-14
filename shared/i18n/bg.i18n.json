@@ -252,7 +252,6 @@
     "bufferSize": "Размер на буфера",
     "bufferSizeDescription": "Каква част от видеото плейърът зарежда напред",
     "bufferSizeAuto": "Автоматично",
-    "bufferSizeWarning": "Това устройство има ${memory} памет. Буфер от ${size} може да повлияе на възпроизвеждането.",
     "defaultQualityTitle": "Качество по подразбиране",
     "cellularQualityTitle": "Качество по подразбиране при мобилни данни",
     "cellularQualitySameAsDefault": "Като общото",

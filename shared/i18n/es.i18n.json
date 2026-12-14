@@ -252,7 +252,6 @@
     "bufferSize": "Tamaño del búfer",
     "bufferSizeDescription": "Cuánto del vídeo carga por adelantado el reproductor",
     "bufferSizeAuto": "Automático",
-    "bufferSizeWarning": "Este dispositivo tiene ${memory} de memoria. Un búfer de ${size} puede afectar a la reproducción.",
     "defaultQualityTitle": "Calidad predeterminada",
     "cellularQualityTitle": "Calidad predeterminada en datos móviles",
     "cellularQualitySameAsDefault": "Como la general",

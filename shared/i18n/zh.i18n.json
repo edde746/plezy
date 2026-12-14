@@ -252,7 +252,6 @@
     "bufferSize": "缓冲区大小",
     "bufferSizeDescription": "播放器预先加载多少视频内容",
     "bufferSizeAuto": "自动",
-    "bufferSizeWarning": "此设备有 ${memory} 内存。${size} 的缓冲区可能会影响播放。",
     "defaultQualityTitle": "默认画质",
     "cellularQualityTitle": "移动网络默认画质",
     "cellularQualitySameAsDefault": "与默认相同",

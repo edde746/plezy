@@ -252,7 +252,7 @@
     "bufferSize": "Buffer Size",
     "bufferSizeDescription": "How much of the video the player loads ahead",
     "bufferSizeAuto": "Auto",
-    "bufferSizeWarning": "This device has ${memory} of memory. A ${size} buffer may affect playback.",
+    "bufferSizeWarning": "May be too large for this device",
     "defaultQualityTitle": "Default Quality",
     "cellularQualityTitle": "Default Quality on Cellular",
     "cellularQualitySameAsDefault": "Use Default",

@@ -252,7 +252,6 @@
     "bufferSize": "Taille du tampon",
     "bufferSizeDescription": "Quantité de vidéo que le lecteur charge à l’avance",
     "bufferSizeAuto": "Auto",
-    "bufferSizeWarning": "Cet appareil dispose de ${memory} de mémoire. Un tampon de ${size} peut affecter la lecture.",
     "defaultQualityTitle": "Qualité par défaut",
     "cellularQualityTitle": "Qualité par défaut sur les données mobiles",
     "cellularQualitySameAsDefault": "Par défaut",

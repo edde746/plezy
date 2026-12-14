@@ -252,7 +252,6 @@
     "bufferSize": "バッファサイズ",
     "bufferSizeDescription": "プレーヤーが先読みする動画の量",
     "bufferSizeAuto": "自動",
-    "bufferSizeWarning": "このデバイスのメモリは${memory}です。${size}のバッファは再生に影響する可能性があります。",
     "defaultQualityTitle": "デフォルト画質",
     "cellularQualityTitle": "モバイルデータ通信時のデフォルト画質",
     "cellularQualitySameAsDefault": "デフォルト",
