@@ -290,8 +290,11 @@ private fun Typography.inLocale(locales: LocaleList): Typography {
  */
 @Composable
 @ReadOnlyComposable
-fun TextStyle.contentDirection(): TextStyle {
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+fun TextStyle.contentDirection(): TextStyle = contentDirection(LocalLayoutDirection.current)
+
+/** Non-composable variant of [contentDirection] for callers caching the resulting style by [layoutDirection]. */
+fun TextStyle.contentDirection(layoutDirection: LayoutDirection): TextStyle {
+    val rtl = layoutDirection == LayoutDirection.Rtl
     val align = when (textAlign) {
         TextAlign.Unspecified, TextAlign.Start -> if (rtl) TextAlign.Right else TextAlign.Left
         TextAlign.End -> if (rtl) TextAlign.Left else TextAlign.Right

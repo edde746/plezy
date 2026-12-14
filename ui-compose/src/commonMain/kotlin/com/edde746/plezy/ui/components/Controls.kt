@@ -3,13 +3,16 @@ package com.edde746.plezy.ui.components
 import dev.edde746.focus.HitTarget
 import dev.edde746.focus.rememberHitTarget
 import dev.edde746.focus.overlayOpener
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.VectorConverter
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector4D
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.FocusInteraction
+import androidx.compose.foundation.interaction.HoverInteraction
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -39,9 +42,14 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,9 +96,81 @@ import com.edde746.plezy.ui.theme.PlezyColors
 import com.edde746.plezy.ui.image.effectMillis
 import com.edde746.plezy.ui.theme.contentDirection
 
+internal const val InteractionFocused = 1 shl 0
+internal const val InteractionHovered = 1 shl 1
+internal const val InteractionPressed = 1 shl 2
+
+/**
+ * Tracks focus, hover and press on [interactions] in a single bitmask with one collector coroutine, allocating tracking
+ * lists only when an interaction arrives.
+ */
+@Composable
+internal fun rememberInteractionBits(interactions: InteractionSource): Int {
+    var bits by remember(interactions) { mutableIntStateOf(0) }
+    LaunchedEffect(interactions) {
+        var focuses: MutableList<FocusInteraction.Focus>? = null
+        var hovers: MutableList<HoverInteraction.Enter>? = null
+        var presses: MutableList<PressInteraction.Press>? = null
+        interactions.interactions.collect { interaction ->
+            when (interaction) {
+                is FocusInteraction.Focus -> (focuses ?: ArrayList<FocusInteraction.Focus>(1).also { focuses = it }).add(interaction)
+                is FocusInteraction.Unfocus -> focuses?.remove(interaction.focus)
+                is HoverInteraction.Enter -> (hovers ?: ArrayList<HoverInteraction.Enter>(1).also { hovers = it }).add(interaction)
+                is HoverInteraction.Exit -> hovers?.remove(interaction.enter)
+                is PressInteraction.Press -> (presses ?: ArrayList<PressInteraction.Press>(1).also { presses = it }).add(interaction)
+                is PressInteraction.Release -> presses?.remove(interaction.press)
+                is PressInteraction.Cancel -> presses?.remove(interaction.press)
+            }
+            val next = (if (!focuses.isNullOrEmpty()) InteractionFocused else 0) or
+                (if (!hovers.isNullOrEmpty()) InteractionHovered else 0) or
+                (if (!presses.isNullOrEmpty()) InteractionPressed else 0)
+            if (next != bits) bits = next
+        }
+    }
+    return bits
+}
+
+@Stable
+private class LazyAnimatedColor(initial: Color) : State<Color> {
+    var current by mutableStateOf(initial)
+    var animatable by mutableStateOf<Animatable<Color, AnimationVector4D>?>(null)
+    var activated: Boolean = false
+
+    override val value: Color
+        get() = animatable?.value ?: current
+}
+
+/**
+ * Animates to [targetValue] over [durationMillis] on the same tween as `animateColorAsState`, deferring [Animatable]
+ * and coroutine creation until [targetValue] first changes from its initial value. A zero [durationMillis] shows
+ * [targetValue] at once, in the same composition, whether or not an animation ran before.
+ */
+@Composable
+internal fun rememberAnimatedColor(targetValue: Color, durationMillis: Int): State<Color> {
+    val holder = remember { LazyAnimatedColor(targetValue) }
+    if (durationMillis <= 0) {
+        holder.activated = false
+        holder.animatable = null
+        holder.current = targetValue
+        return holder
+    }
+    if (!holder.activated && targetValue != holder.current) holder.activated = true
+    if (holder.activated) {
+        LaunchedEffect(targetValue, durationMillis) {
+            val anim = holder.animatable ?: Animatable(
+                holder.current,
+                Color.VectorConverter(targetValue.colorSpace),
+            ).also { holder.animatable = it }
+            if (anim.value != targetValue) anim.animateTo(targetValue, tween(durationMillis))
+            holder.current = anim.value
+        }
+    }
+    return holder
+}
+
 /**
  * The colours a [PlezySurface] draws with in its current state. [fill] is read while drawing ([surfaceFill]), so its
- * animation only redraws; [content] switches at once, as the content reads it while composing.
+ * animation only redraws; [content] switches on the same curve for composition.
  */
 private class SurfaceState(val fill: State<Color>, val content: Color)
 
@@ -107,11 +187,10 @@ private class SurfaceState(val fill: State<Color>, val content: Color)
  */
 @Composable
 private fun surfaceState(interactions: MutableInteractionSource, color: Color, contentColor: Color, enabled: Boolean, drawnFocused: Boolean): SurfaceState {
-    val focusedRaw by interactions.collectIsFocusedAsState()
-    val hovered by interactions.collectIsHoveredAsState()
-    val pressed by interactions.collectIsPressedAsState()
-    val focusVisible = isFocusVisible()
-    val focused = focusedRaw && focusVisible || drawnFocused
+    val bits = rememberInteractionBits(interactions)
+    val focused = (bits and InteractionFocused) != 0 && isFocusVisible() || drawnFocused
+    val hovered = (bits and InteractionHovered) != 0
+    val pressed = (bits and InteractionPressed) != 0
     val primary = MaterialTheme.colorScheme.primary
     val colors = LocalPlezyColors.current
     val tv = LocalPlezyDimens.current.focusGrows
@@ -135,8 +214,8 @@ private fun surfaceState(interactions: MutableInteractionSource, color: Color, c
         else -> contentColor
     }
     // The content follows the fill on the same curve, so a control never shows its new content on its old fill.
-    val spec = tween<Color>(durationMillis = effectMillis(120))
-    return SurfaceState(animateColorAsState(target, spec, label = "fill"), animateColorAsState(content, spec, label = "content").value)
+    val duration = effectMillis(120)
+    return SurfaceState(rememberAnimatedColor(target, duration), rememberAnimatedColor(content, duration).value)
 }
 
 /** [fill] in [shape] behind the content, read while drawing. */
@@ -626,7 +705,7 @@ fun PlezyChip(
         val style = if (tv) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge
         val checkedStyle = style.copy(fontWeight = FontWeight.SemiBold)
         val textEdge = if (tv) 18.dp else 14.dp
-        val measurer = if (checkmark && label.isNotEmpty()) rememberTextMeasurer() else null
+        val measurer = if (checkmark && label.isNotEmpty()) LocalCardText.current?.measurer ?: rememberTextMeasurer() else null
         val density = LocalDensity.current
         Layout(
             content = {
@@ -720,11 +799,11 @@ internal fun Modifier.widestLook(measurer: TextMeasurer, label: String, plain: T
 /** The room (px) a dropdown [PlezyChip] of each of [labels] needs to show it whole with its arrow, and its leading [icon]. */
 @Composable
 fun dropdownChipWidths(labels: List<String>, icon: Boolean): List<Int> {
-    val measurer = rememberTextMeasurer()
+    val measurer = LocalCardText.current?.measurer ?: rememberTextMeasurer()
     val tv = LocalPlezyDimens.current.focusGrows
     val style = if (tv) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge
     val density = LocalDensity.current
-    return remember(labels, icon, tv, style, density) {
+    return remember(labels, icon, tv, style, density, measurer) {
         with(density) {
             val start = if (icon) CHIP_ICON_START + CHIP_ICON + CHIP_ICON_GAP else if (tv) 18.dp else 14.dp
             val beside = (start + CHIP_ICON_GAP + CHIP_TRAILING_ICON + CHIP_ARROW_END).roundToPx()

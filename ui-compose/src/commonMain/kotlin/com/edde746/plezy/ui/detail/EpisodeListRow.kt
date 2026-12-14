@@ -2,14 +2,9 @@ package com.edde746.plezy.ui.detail
 
 import com.edde746.plezy.ui.components.ArtworkPlaceholder
 import com.edde746.plezy.presentation.browse.PlaceholderKind
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.aspectRatio
@@ -24,7 +19,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,7 +42,12 @@ import com.edde746.plezy.ui.adaptive.WidthClass
 import com.edde746.plezy.ui.adaptive.largeFontScale
 import com.edde746.plezy.ui.components.ArtworkProgress
 import com.edde746.plezy.ui.components.ArtworkRow
+import com.edde746.plezy.ui.components.InteractionFocused
+import com.edde746.plezy.ui.components.InteractionHovered
+import com.edde746.plezy.ui.components.InteractionPressed
 import com.edde746.plezy.ui.components.RowInset
+import com.edde746.plezy.ui.components.rememberAnimatedColor
+import com.edde746.plezy.ui.components.rememberInteractionBits
 import dev.edde746.focus.overlayOpener
 import dev.edde746.focus.isFocusVisible
 import com.edde746.plezy.ui.icons.PlezyIcons
@@ -97,28 +97,31 @@ internal fun EpisodeListRow(
     artwork: @Composable () -> Unit,
 ) {
     val interactions = remember { MutableInteractionSource() }
-    val focused by interactions.collectIsFocusedAsState()
-    val hovered by interactions.collectIsHoveredAsState()
-    val pressed by interactions.collectIsPressedAsState()
-    val filled = focused && isFocusVisible()
+    val bits = rememberInteractionBits(interactions)
+    val filled = (bits and InteractionFocused) != 0 && isFocusVisible()
+    val hovered = (bits and InteractionHovered) != 0
+    val pressed = (bits and InteractionPressed) != 0
     val hover = PlezyColors.HoverTint
-    val fill = animateColorAsState(
+    val fill = rememberAnimatedColor(
         when {
             filled -> PlezyColors.Primary
             pressed || hovered || highlighted -> hover
             else -> hover.copy(alpha = 0f)
         },
-        tween(durationMillis = 120),
-        label = "episodeFill",
+        120,
     )
     val contentTarget = if (filled) PlezyColors.OnPrimary else PlezyColors.Text
-    val content = animateColorAsState(contentTarget, tween(durationMillis = 120), label = "episodeContent")
+    val content = rememberAnimatedColor(contentTarget, 120)
     val colors = LocalPlezyColors.current
     val text = remember(content) { ColorProducer { content.value } }
     val muted = remember(content, colors) { ColorProducer { colors.muted(content.value) } }
     val rowFocus = remember { FocusRequester() }
     val largeText = largeFontScale()
     val stacked = largeText && !keepsArtworkBeside
+    val typography = MaterialTheme.typography
+    val direction = LocalLayoutDirection.current
+    val titleStyle = remember(typography, direction) { typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).contentDirection(direction) }
+    val overviewStyle = remember(typography, direction) { typography.bodySmall.contentDirection(direction) }
     CompositionLocalProvider(LocalContentColor provides contentTarget) {
         ArtworkRow(
             stacked,
@@ -151,20 +154,20 @@ internal fun EpisodeListRow(
         ) {
             BasicText(
                 title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold).contentDirection(),
+                style = titleStyle,
                 overflow = TextOverflow.Ellipsis,
                 maxLines = if (largeText) Int.MAX_VALUE else 2,
                 color = if (titleMuted) muted else text,
             )
             infoLine?.let {
-                BasicText(it, style = MaterialTheme.typography.bodySmall, maxLines = if (largeText) Int.MAX_VALUE else infoLines, overflow = TextOverflow.Ellipsis, color = muted)
+                BasicText(it, style = typography.bodySmall, maxLines = if (largeText) Int.MAX_VALUE else infoLines, overflow = TextOverflow.Ellipsis, color = muted)
             }
             badge()
             overview?.let {
                 BasicText(
                     it,
                     Modifier.padding(top = 2.dp),
-                    style = MaterialTheme.typography.bodySmall.contentDirection(),
+                    style = overviewStyle,
                     overflow = TextOverflow.Ellipsis,
                     maxLines = if (largeText) Int.MAX_VALUE else overviewLines,
                     color = muted,
@@ -189,11 +192,13 @@ internal fun EpisodeThumbnail(
     progress: Float? = null,
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
-    Box(modifier.aspectRatio(16f / 9f).clip(ThumbnailShape).background(PlezyColors.SurfaceHigh)) {
+    Box(modifier.aspectRatio(16f / 9f).clip(ThumbnailShape)) {
         RemoteImage(
             artwork,
             contentDescription = null,
             modifier = Modifier.matchParentSize(),
+            blank = PlezyColors.SurfaceHigh,
+            blankUnderAlpha = true,
             fallbackArtwork = fallbackArtwork,
             blurred = blurred,
             error = { ArtworkPlaceholder(PlaceholderKind.EPISODE) },
