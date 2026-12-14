@@ -13,9 +13,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalPlatformPrefetchScheduler
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.window.WindowExceptionHandler
 import com.edde746.plezy.app.AppBootstrap
@@ -754,6 +756,9 @@ private class DesktopApp(
         null
     }
 
+    /** The lazy lists' prefetch, which Compose leaves undone on desktop. */
+    private val prefetch = DesktopPrefetchScheduler()
+
     /** The image caches go before the process's memory grows past 1.5 GiB (1 GiB minimized). */
     private val memoryWatchdog = RssWatchdog(RssPolicy.DESKTOP, DesktopMemory::residentBytes, ImageMemory::bytes, ImageMemory::evict)
 
@@ -764,6 +769,8 @@ private class DesktopApp(
      */
     private val root = if (test?.session == null) RootSession(boot.graph, platform, checkNotNull(startup), HeldUiThread) else null
 
+    // Compose's prefetch scheduler is its internal API on desktop (DesktopPrefetchScheduler).
+    @OptIn(InternalComposeUiApi::class)
     fun show() {
         test?.mark("appCreated")
         val session = test?.session
@@ -833,7 +840,9 @@ private class DesktopApp(
                 // The OS's text size over the desktop's scale.
                 LocalDensity provides Density(base.density * scale, base.fontScale * accessibility.textScale),
                 LocalLayoutProbe provides test?.layoutProbe,
+                LocalPlatformPrefetchScheduler provides prefetch,
             ) {
+                PrefetchFrames(prefetch)
                 content()
             }
         }
