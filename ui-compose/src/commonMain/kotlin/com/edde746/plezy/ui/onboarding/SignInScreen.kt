@@ -1,5 +1,9 @@
 package com.edde746.plezy.ui.onboarding
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -84,7 +88,10 @@ import com.edde746.plezy.ui.theme.PlezyColors
 fun SignInScreen(store: SignInStore, modifier: Modifier = Modifier) {
     val pin by store.plex.state.collectAsState()
     val notice by store.notice.collectAsState()
-    PlexPinPage(T.app.title, pin, store.plex, modifier.layoutProbe("signin", reportsFocus = false), header = { PlezyLogo(96.dp) }, centered = true) {
+    // The welcome entrance runs once, not again on coming back from a server's form or a cancelled Plex sign-in.
+    var entered by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    PlexPinPage(T.app.title, pin, store.plex, modifier.layoutProbe("signin", reportsFocus = false), header = { PlezyLogo(96.dp, drawn = entered) }, centered = true, entered = entered) {
         // Back from a server form: focus on the button that opened it, not on the first.
         val opened = store.opened
         val tv = store.tv
@@ -210,11 +217,12 @@ internal fun PlexPinPage(
     onBack: (() -> Unit)? = null,
     header: (@Composable () -> Unit)? = null,
     centered: Boolean = false,
+    entered: Boolean = true,
     idle: @Composable ColumnScope.() -> Unit,
 ) {
     val error: @Composable () -> Unit = { pin.error?.let { InlineError(it, Modifier.layoutProbe("signin.error")) } }
     when (pin.phase) {
-        PlexPinPhase.IDLE -> AccountPage(title, modifier, onBack = onBack, header = header, centered = centered, tint = if (centered) PlezyColors.Brand else null) {
+        PlexPinPhase.IDLE -> AccountPage(title, modifier, onBack = onBack, header = header, centered = centered, tint = if (centered) PlezyColors.Brand else null, entered = entered) {
             idle()
             error()
         }
@@ -301,12 +309,17 @@ private fun qrBeside(): Boolean {
     return landscape
 }
 
+/** The welcome entrance's ease ([AccountPage]'s `entered`, [PlezyLogo]): a confident deceleration. */
+internal val EntranceEasing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+
 /**
  * The page of an account screen (sign-in, a code page, adding a Plex account): one group in the middle of the window,
  * at most 400 dp wide (TV: 600 dp), [header] and [title], then [content] with 12 dp between its parts. [aside] (a
  * QR code) stands to the right of the group. Scrolls when it doesn't fit; [onBack] adds a back button and takes Back:
  * the page's one way back or out. With [focusBack] the back button takes focus as the page opens: a page whose only
- * control is the way out, so a remote's OK leaves it.
+ * control is the way out, so a remote's OK leaves it. [tint] glows from the top of the background. [entered] false
+ * holds back the welcome entrance: on true the glow spreads down from the top, then the title fades in and the content
+ * rises in under it, while the [header] ([PlezyLogo]) runs its own.
  */
 @Composable
 internal fun AccountPage(
@@ -319,6 +332,7 @@ internal fun AccountPage(
     aside: (@Composable () -> Unit)? = null,
     centered: Boolean = false,
     tint: Color? = null,
+    entered: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (onBack != null) SystemBackHandler(onBack = onBack)
@@ -327,10 +341,14 @@ internal fun AccountPage(
     val dimens = LocalPlezyDimens.current
     val tv = LocalWindowLayout.current.formFactor == FormFactor.TV
     val background = PlezyColors.Background
+    val glowIn by animateFloatAsState(if (entered) 1f else 0f, tween(1400, 900, EntranceEasing))
+    val titleIn by animateFloatAsState(if (entered) 1f else 0f, tween(600, 1300, EntranceEasing))
+    val contentIn by animateFloatAsState(if (entered) 1f else 0f, tween(800, 1450, EntranceEasing))
     val glow = Modifier.drawBehind {
         drawRect(background)
-        if (tint != null) {
-            drawRect(Brush.radialGradient(listOf(tint.copy(alpha = 0.35f), tint.copy(alpha = 0f)), Offset(size.width / 2, 0f), size.maxDimension * 0.9f))
+        if (tint != null && glowIn > 0f) {
+            val alpha = 0.35f * glowIn
+            drawRect(Brush.radialGradient(listOf(tint.copy(alpha = alpha), tint.copy(alpha = 0f)), Offset(size.width / 2, 0f), size.maxDimension * 0.9f * (0.25f + 0.75f * glowIn)))
         }
     }
     BoxWithConstraints(modifier.fillMaxSize().then(glow)) {
@@ -354,9 +372,16 @@ internal fun AccountPage(
                         PlezyIconButton(PlezyIcons.ArrowBack, T.nav.back, onBack, Modifier.align(Alignment.Start).focusRequester(back).layoutProbe(backProbe))
                     }
                     header?.invoke()
-                    Text(title, style = MaterialTheme.typography.headlineMedium)
+                    Text(title, Modifier.graphicsLayer { alpha = titleIn }, style = MaterialTheme.typography.headlineMedium)
                     Spacer(Modifier.height(4.dp))
-                    content()
+                    Column(
+                        Modifier.fillMaxWidth().graphicsLayer {
+                            alpha = contentIn
+                            translationY = (1 - contentIn) * 12.dp.toPx()
+                        },
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+                    ) { content() }
                 }
             }
             if (aside == null) {

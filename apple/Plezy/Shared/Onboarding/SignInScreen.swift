@@ -8,6 +8,8 @@ import PlezyKit
 struct SignInScreen: View {
     @State private var model: SignInModel?
     @FocusState private var plexFocused: Bool
+    /// The welcome entrance has run: once per screen, not again on coming back from a server's form.
+    @State private var entered = false
 
     init(app: AppModel, route: any Route) {
         _model = State(initialValue: SignInModel(app: app, route: route))
@@ -18,8 +20,8 @@ struct SignInScreen: View {
             let auth = T.shared.auth
             let plex = model.plex.state
             let tv = model.store.tv
-            AccountPage(title: "Plezy", centered: true, tint: Palette.brand) {
-                PlezyLogo(size: 96)
+            AccountPage(title: "Plezy", centered: true, tint: Palette.brand, entered: entered) {
+                PlezyLogo(size: 96, drawn: entered)
             } content: {
                 if plex.phase == .idle {
                     // Wider apart on a TV, where focus lifts a button towards its neighbours.
@@ -30,6 +32,8 @@ struct SignInScreen: View {
                         icon: BackendMark(backend: .plex, size: 20)
                     ) { tv ? model.store.plex.startQr() : model.store.plex.startBrowser() }
                     .focused($plexFocused)
+                    // In its own container: on tvOS a lone glass button ignores the entrance's fade.
+                    .glassGroup(spacing: 0)
                     .padding(.top, 8)
                     // Plex's other way in, under it so it reads as Plex's and not a fourth server.
                     if !tv {
@@ -72,6 +76,7 @@ struct SignInScreen: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("signin.screen")
             .task { await model.observe() }
+            .onAppear { entered = true }
             .task(id: plex.ready) {
                 // Plex is off until the sign-in service is ready, so tvOS first focused Jellyfin: move it up once on.
                 #if os(tvOS)
