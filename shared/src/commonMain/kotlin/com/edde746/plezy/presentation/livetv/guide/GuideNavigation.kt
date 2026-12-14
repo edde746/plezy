@@ -38,7 +38,7 @@ data class GuideMove(
  * - Time navigation: left and right walk ◀, day, ▶ (left past ◀ leaves to the side navigation); up leaves to the tab
  *   bar; down enters the grid on the last focused row's channel cell.
  * - Grid, up and down: rows in display order; up from the first row goes to the day picker. In the program column the
- *   focused time stays (the airing on at the focused block's start, clamped to the window, else the nearest), and a row
+ *   focused time stays (the airing on at [GuideFocus.anchorTime], clamped to the window, else the nearest), and a row
  *   without airings lands on its channel cell.
  * - Grid, right: from a channel cell to the airing on at the time in view (else the next, else the first); then airing
  *   by airing.
@@ -75,26 +75,27 @@ private fun verticalMove(focus: GuideFocus, up: Boolean, grid: GuideGrid): Guide
     if (!up && (position == -1 || position >= order.lastIndex)) return GuideMove(focus)
     val channelIndex = order[if (up) position - 1 else position + 1]
     if (focus.column == GuideColumn.CHANNEL) return GuideMove(focus.copy(channelIndex = channelIndex), scrollToRow = true)
-    val anchor = focus.program
+    val focused = focus.program
     val programs = grid.programs(channelIndex)
-    val program = if (anchor == null) guideCurrentProgram(programs, grid.viewTime) else guideProgramNear(programs, guideAnchorTime(anchor, grid.windowStart))
+    val anchorTime = focus.anchorTime ?: focused?.let { guideAnchorTime(it, grid.windowStart) }
+    val program = if (anchorTime == null) guideCurrentProgram(programs, grid.viewTime) else guideProgramNear(programs, maxOf(anchorTime, grid.windowStart))
     if (program == null) return GuideMove(focus.copy(channelIndex = channelIndex, column = GuideColumn.CHANNEL, program = null), scrollToRow = true)
-    return GuideMove(focus.copy(channelIndex = channelIndex, program = program), scrollToRow = true, scrollToProgram = program)
+    return GuideMove(focus.copy(channelIndex = channelIndex, program = program, anchorTime = anchorTime), scrollToRow = true, scrollToProgram = program)
 }
 
 private fun rightMove(focus: GuideFocus, grid: GuideGrid): GuideMove {
     if (focus.column == GuideColumn.CHANNEL) {
         val program = guideCurrentProgram(grid.programs(focus.channelIndex), grid.viewTime) ?: return GuideMove(focus)
-        return GuideMove(focus.copy(column = GuideColumn.PROGRAM, program = program), scrollToProgram = program)
+        return GuideMove(focus.copy(column = GuideColumn.PROGRAM, program = program, anchorTime = guideAnchorTime(program, grid.windowStart)), scrollToProgram = program)
     }
     val next = adjacentProgram(focus, grid, 1) ?: return GuideMove(focus)
-    return GuideMove(focus.copy(program = next), scrollToProgram = next)
+    return GuideMove(focus.copy(program = next, anchorTime = guideAnchorTime(next, grid.windowStart)), scrollToProgram = next)
 }
 
 private fun leftMove(focus: GuideFocus, grid: GuideGrid): GuideMove {
     if (focus.column == GuideColumn.CHANNEL) return GuideMove(focus, exit = GuideEvent.Back)
     val previous = adjacentProgram(focus, grid, -1) ?: return GuideMove(focus.copy(column = GuideColumn.CHANNEL, program = null))
-    return GuideMove(focus.copy(program = previous), scrollToProgram = previous)
+    return GuideMove(focus.copy(program = previous, anchorTime = guideAnchorTime(previous, grid.windowStart)), scrollToProgram = previous)
 }
 
 private fun adjacentProgram(focus: GuideFocus, grid: GuideGrid, step: Int): LiveTvProgram? {
