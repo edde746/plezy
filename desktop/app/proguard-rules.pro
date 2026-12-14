@@ -9,8 +9,18 @@
 # kmp-kit's desktop-platform, whole for the same reasons: FFM upcalls, D-Bus interfaces and exported objects (MPRIS),
 # AWT internals by reflection.
 -keep class dev.edde746.desktop.** { *; }
-# kmp-kit's wayland-touch, whole: its Wayland dispatcher is an FFM upcall found by name.
+# kmp-kit's wayland-touch, whole: its Wayland dispatcher is an FFM upcall found by name. It reaches a ComposePanel's
+# scene through these members of Compose's, by name.
 -keep class dev.edde746.touch.** { *; }
+-keepclassmembers class androidx.compose.ui.awt.ComposePanel {
+    androidx.compose.ui.scene.ComposeContainer _composeContainer;
+}
+-keepclassmembers class androidx.compose.ui.scene.ComposeContainer {
+    androidx.compose.ui.scene.ComposeSceneMediator mediator;
+}
+-keepclassmembers class androidx.compose.ui.scene.ComposeSceneMediator {
+    public static androidx.compose.ui.scene.ComposeScene access$getScene(androidx.compose.ui.scene.ComposeSceneMediator);
+}
 # mpv-build's engine (mpv-engine-core and -desktop), whole: it finds its FFM upcalls (mpv's callbacks, the Wayland
 # dispatcher) through MethodHandles by name. None of mpv-build's or kmp-kit's jars ships consumer rules; kmp-kit's
 # trackers and compose-focus find nothing by name, and their serializers are kotlinx.serialization's, which Compose's
