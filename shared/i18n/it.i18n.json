@@ -252,6 +252,7 @@
     "bufferSize": "Dimensione del buffer",
     "bufferSizeDescription": "Quanta parte del video il lettore carica in anticipo",
     "bufferSizeAuto": "Auto",
+    "bufferSizeWarning": "Questo dispositivo ha ${memory} di memoria. Un buffer da ${size} può influire sulla riproduzione.",
     "defaultQualityTitle": "Qualità predefinita",
     "cellularQualityTitle": "Qualità predefinita sulla rete mobile",
     "cellularQualitySameAsDefault": "Predefinita",

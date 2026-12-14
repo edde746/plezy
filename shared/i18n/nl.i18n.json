@@ -252,6 +252,7 @@
     "bufferSize": "Buffergrootte",
     "bufferSizeDescription": "Hoeveel van de video de speler vooraf laadt",
     "bufferSizeAuto": "Automatisch",
+    "bufferSizeWarning": "Dit apparaat heeft ${memory} geheugen. Een buffer van ${size} kan het afspelen beïnvloeden.",
     "defaultQualityTitle": "Standaardkwaliteit",
     "cellularQualityTitle": "Standaardkwaliteit bij mobiele data",
     "cellularQualitySameAsDefault": "Als standaard",

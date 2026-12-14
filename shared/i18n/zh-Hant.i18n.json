@@ -252,6 +252,7 @@
     "bufferSize": "緩衝區大小",
     "bufferSizeDescription": "播放器預先載入多少影片內容",
     "bufferSizeAuto": "自動",
+    "bufferSizeWarning": "此裝置有 ${memory} 記憶體。${size} 的緩衝區可能會影響播放。",
     "defaultQualityTitle": "預設畫質",
     "cellularQualityTitle": "行動網路上的預設畫質",
     "cellularQualitySameAsDefault": "與預設相同",

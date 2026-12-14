@@ -252,6 +252,7 @@
     "bufferSize": "Bufferstørrelse",
     "bufferSizeDescription": "Hvor mye av videoen spilleren laster inn på forhånd",
     "bufferSizeAuto": "Automatisk",
+    "bufferSizeWarning": "Denne enheten har ${memory} minne. En buffer på ${size} kan påvirke avspillingen.",
     "defaultQualityTitle": "Standardkvalitet",
     "cellularQualityTitle": "Standardkvalitet på mobilnett",
     "cellularQualitySameAsDefault": "Som standard",

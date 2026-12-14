@@ -252,6 +252,7 @@
     "bufferSize": "Bufer ölçüsü",
     "bufferSizeDescription": "Pleyerin videonun nə qədərini qabaqcadan yüklədiyi",
     "bufferSizeAuto": "Avtomatik",
+    "bufferSizeWarning": "Bu cihazın yaddaşı ${memory}-dir. ${size} bufer oynatmaya təsir edə bilər.",
     "defaultQualityTitle": "Defolt keyfiyyət",
     "cellularQualityTitle": "Mobil şəbəkədə defolt keyfiyyət",
     "cellularQualitySameAsDefault": "Defolt kimi",

@@ -252,6 +252,7 @@
     "bufferSize": "Tamanho da memória intermédia",
     "bufferSizeDescription": "Quanto do vídeo o leitor carrega antecipadamente",
     "bufferSizeAuto": "Automático",
+    "bufferSizeWarning": "Este dispositivo tem ${memory} de memória. Uma memória intermédia de ${size} pode afetar a reprodução.",
     "defaultQualityTitle": "Qualidade predefinida",
     "cellularQualityTitle": "Qualidade predefinida nos dados móveis",
     "cellularQualitySameAsDefault": "Usar predefinição",
