@@ -252,6 +252,7 @@
     "bufferSize": "Puffergröße",
     "bufferSizeDescription": "Wie viel vom Video der Player im Voraus lädt",
     "bufferSizeAuto": "Automatisch",
+    "bufferSizeWarning": "Für dieses Gerät möglicherweise zu groß",
     "defaultQualityTitle": "Standardqualität",
     "cellularQualityTitle": "Standardqualität im Mobilfunknetz",
     "cellularQualitySameAsDefault": "Wie Standard",

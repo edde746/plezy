@@ -252,6 +252,7 @@
     "bufferSize": "Buffertstorlek",
     "bufferSizeDescription": "Hur mycket av videon spelaren läser in i förväg",
     "bufferSizeAuto": "Auto",
+    "bufferSizeWarning": "Kan vara för stor för den här enheten",
     "defaultQualityTitle": "Standardkvalitet",
     "cellularQualityTitle": "Standardkvalitet på mobildata",
     "cellularQualitySameAsDefault": "Som standard",

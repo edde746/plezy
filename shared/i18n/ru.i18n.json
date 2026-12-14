@@ -252,6 +252,7 @@
     "bufferSize": "Размер буфера",
     "bufferSizeDescription": "Какую часть видео плеер загружает заранее",
     "bufferSizeAuto": "Авто",
+    "bufferSizeWarning": "Может быть слишком большим для этого устройства",
     "defaultQualityTitle": "Качество по умолчанию",
     "cellularQualityTitle": "Качество по умолчанию в мобильной сети",
     "cellularQualitySameAsDefault": "Как основное",

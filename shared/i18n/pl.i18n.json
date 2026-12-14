@@ -252,6 +252,7 @@
     "bufferSize": "Rozmiar bufora",
     "bufferSizeDescription": "Ile filmu odtwarzacz wczytuje z wyprzedzeniem",
     "bufferSizeAuto": "Automatycznie",
+    "bufferSizeWarning": "Może być za duży dla tego urządzenia",
     "defaultQualityTitle": "Domyślna jakość",
     "cellularQualityTitle": "Domyślna jakość w sieci komórkowej",
     "cellularQualitySameAsDefault": "Jak domyślna",

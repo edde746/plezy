@@ -252,6 +252,7 @@
     "bufferSize": "Tamanho do buffer",
     "bufferSizeDescription": "Quanto do vídeo o player carrega antecipadamente",
     "bufferSizeAuto": "Automático",
+    "bufferSizeWarning": "Pode ser grande demais para este dispositivo",
     "defaultQualityTitle": "Qualidade padrão",
     "cellularQualityTitle": "Qualidade padrão nos dados móveis",
     "cellularQualitySameAsDefault": "Igual ao padrão",

@@ -252,6 +252,7 @@
     "bufferSize": "Буфер өлшемі",
     "bufferSizeDescription": "Ойнатқыш бейненің қанша бөлігін алдын ала жүктейді",
     "bufferSizeAuto": "Автоматты",
+    "bufferSizeWarning": "Бұл құрылғы үшін тым үлкен болуы мүмкін",
     "defaultQualityTitle": "Әдепкі сапа",
     "cellularQualityTitle": "Мобильді желідегі әдепкі сапа",
     "cellularQualitySameAsDefault": "Әдепкідей",

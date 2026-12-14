@@ -252,6 +252,7 @@
     "bufferSize": "Velikost vyrovnávací paměti",
     "bufferSizeDescription": "Kolik videa přehrávač načte dopředu",
     "bufferSizeAuto": "Automaticky",
+    "bufferSizeWarning": "Může být pro toto zařízení příliš velká",
     "defaultQualityTitle": "Výchozí kvalita",
     "cellularQualityTitle": "Výchozí kvalita při mobilních datech",
     "cellularQualitySameAsDefault": "Použít výchozí",

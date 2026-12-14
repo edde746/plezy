@@ -252,6 +252,7 @@
     "bufferSize": "Pufferméret",
     "bufferSizeDescription": "A videó mekkora részét tölti be előre a lejátszó",
     "bufferSizeAuto": "Automatikus",
+    "bufferSizeWarning": "Lehet, hogy túl nagy ehhez az eszközhöz",
     "defaultQualityTitle": "Alapértelmezett minőség",
     "cellularQualityTitle": "Alapértelmezett minőség mobilhálózaton",
     "cellularQualitySameAsDefault": "Alapértelmezett",

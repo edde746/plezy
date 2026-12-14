@@ -252,6 +252,7 @@
     "bufferSize": "Bufer hajmi",
     "bufferSizeDescription": "Pleyer videoning qanchasini oldindan yuklaydi",
     "bufferSizeAuto": "Avtomatik",
+    "bufferSizeWarning": "Bu qurilma uchun juda katta boʻlishi mumkin",
     "defaultQualityTitle": "Standart sifat",
     "cellularQualityTitle": "Mobil tarmoqda standart sifat",
     "cellularQualitySameAsDefault": "Standart kabi",

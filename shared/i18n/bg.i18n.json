@@ -252,6 +252,7 @@
     "bufferSize": "Размер на буфера",
     "bufferSizeDescription": "Каква част от видеото плейърът зарежда напред",
     "bufferSizeAuto": "Автоматично",
+    "bufferSizeWarning": "Може да е твърде голям за това устройство",
     "defaultQualityTitle": "Качество по подразбиране",
     "cellularQualityTitle": "Качество по подразбиране при мобилни данни",
     "cellularQualitySameAsDefault": "Като общото",
