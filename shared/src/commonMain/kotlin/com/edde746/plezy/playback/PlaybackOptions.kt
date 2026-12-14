@@ -6,8 +6,8 @@ import dev.edde746.mpv.engine.PlaybackOptions
 
 /**
  * The options a file plays with under this device's [settings] on a platform whose hardware decoder is [decoder]
- * ([com.edde746.plezy.app.PlatformPlayback.hardwareDecoder]): the Hardware decoding setting, the Read-ahead cache
- * setting in MiB (Automatic leaves the size to the engine) and the Deinterlacing setting. The playback session reads the
+ * ([com.edde746.plezy.app.PlatformPlayback.hardwareDecoder]): the Hardware decoding setting, the Buffer Size setting
+ * in MiB (Auto leaves the size to the engine) and the Deinterlacing setting. The playback session reads the
  * settings as each file loads, so a setting changed while a file plays applies from the next file.
  */
 fun PlaybackOptions.Companion.of(settings: DeviceSettings, decoder: HardwareDecoder): PlaybackOptions =

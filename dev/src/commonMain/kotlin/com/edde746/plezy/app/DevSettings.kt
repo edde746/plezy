@@ -39,7 +39,7 @@ import kotlin.time.Duration.Companion.seconds
  * `enable_discord_rpc`, `crash_reporting`, `ambient_lighting`, `require_profile_selection_on_open`,
  * the playback info's `show_performance_overlay` and `auto_hide_performance_overlay`, `start_in_fullscreen`,
  * `force_skip_marker_fallback`) take
- * `true` or `false`, the read-ahead cache (`playback.cacheSizeMegabytes`) a size in MB within its range, or `auto`, the
+ * `true` or `false`, the Buffer Size (`playback.cacheSizeMegabytes`) a size in MB within its range, or `auto`, the
  * player's fit (`default_box_fit_mode`), audio channels (`audio_channel_limit`), Dolby Vision conversion
  * (`dv_conversion_mode`) and the default quality (`default_quality_preset`) a value by name (`default_box_fit_mode=cover`,
  * `audio_channel_limit=stereo`, `dv_conversion_mode=hevc_strip`, `default_quality_preset=p720_4mbps`), the subtitle style
@@ -75,7 +75,7 @@ sealed interface DevSetting {
 
     /** [megabytes] null is Automatic. */
     data class CacheSize(val megabytes: Int?) : DevSetting {
-        override val key: String get() = DeviceSetting.CacheSizeMegabytes.key
+        override val key: String get() = AppSettings.cacheSizeMegabytes.key
         override val value: String get() = megabytes?.toString() ?: AUTOMATIC_CACHE
     }
 
@@ -183,9 +183,9 @@ sealed interface DevSetting {
                 require(name.isNotEmpty() && type != null && command.isNotEmpty()) { "$key takes <name>;<$COMMAND|$URL_SCHEME>;<value>, got '$spec'" }
                 return CustomPlayers(ExternalPlayerChoice(DEV_CUSTOM_PLAYER_ID, name, isCustom = true, customValue = command, customType = type))
             }
-            if (key == DeviceSetting.CacheSizeMegabytes.key) {
+            if (key == AppSettings.cacheSizeMegabytes.key) {
                 if (value == AUTOMATIC_CACHE) return CacheSize(null)
-                val range = DeviceSetting.CacheSizeMegabytes.range
+                val range = AppSettings.CACHE_SIZE_RANGE
                 val megabytes = value.toIntOrNull()?.takeIf { it in range }
                     ?: throw IllegalArgumentException("$key takes $AUTOMATIC_CACHE or a size in MB from ${range.min} to ${range.max}, got '$spec'")
                 return CacheSize(megabytes)
@@ -193,7 +193,7 @@ sealed interface DevSetting {
             valueSetting(key, value, spec)?.let { return it }
             appearanceSetting(key, value, spec)?.let { return it }
             val keys = (
-                DEV_SWITCHES.map { it.key } + DeviceSetting.CacheSizeMegabytes.key + DEV_VALUE_KEYS + CUSTOM_PLAYER_KEY + OFFLINE_KEY +
+                DEV_SWITCHES.map { it.key } + AppSettings.cacheSizeMegabytes.key + DEV_VALUE_KEYS + CUSTOM_PLAYER_KEY + OFFLINE_KEY +
                     FAST_TIMERS_KEY + CAST_DEMO_KEY + APPEARANCE_KEYS
                 ).joinToString()
             throw IllegalArgumentException("needs <key>=<value> with a key of $keys, got '$spec'")
@@ -371,9 +371,9 @@ private suspend fun AppGraph.storeDevSetting(setting: DevSetting) {
     when (setting) {
         is DevSetting.Switch -> data.deviceSettings.set(setting.setting, setting.on)
         is DevSetting.CacheSize -> if (setting.megabytes == null) {
-            data.deviceSettings.reset(DeviceSetting.CacheSizeMegabytes)
+            data.deviceSettings.reset(AppSettings.cacheSizeMegabytes)
         } else {
-            data.deviceSettings.set(DeviceSetting.CacheSizeMegabytes, setting.megabytes)
+            data.deviceSettings.set(AppSettings.cacheSizeMegabytes, setting.megabytes)
         }
         is DevSetting.Value<*> -> setting.storeIn(data.deviceSettings)
         is DevSetting.Later -> storeDevSetting(setting.setting)

@@ -369,6 +369,67 @@ final class SettingsTourTests: PlezyUITestCase {
     }
     #endif
 
+    #if !os(macOS)
+    /// Video Playback's Buffer Size reads Auto until a size is picked from its values, then shows that size; Auto
+    /// picked again puts it back. Through the remote on Apple TV.
+    func testBufferSizeShowsThePickedSize() {
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "settings"])
+        require("settings.screen", timeout: 90, "the settings screen")
+        let id = "settings.row.buffer_size"
+        func pick(_ option: String, label: String, shot name: String?) {
+            #if os(tvOS)
+            XCTAssertTrue(focus(id), "Buffer Size focused")
+            XCUIRemote.shared.press(.select)
+            XCTAssertTrue(focus("\(id).option.\(option)"), "\(label) focused")
+            if let name {
+                // The list's presentation ends with nothing to wait on before the shot.
+                Thread.sleep(forTimeInterval: 1.5)
+                shot(name)
+            }
+            XCUIRemote.shared.press(.select)
+            _ = element("\(id).option.\(option)").waitForNonExistence(timeout: 5)
+            #else
+            press(reveal(id))
+            guard let entry = scrolledMenuEntry(label) else { return fail("no \(label) in Buffer Size's menu") }
+            if let name {
+                // The menu opens with nothing to wait on before the shot.
+                Thread.sleep(forTimeInterval: 1)
+                shotOfMenu(name)
+            }
+            entry.tap()
+            #endif
+        }
+        func requireShows(_ label: String) {
+            let row = element(id)
+            let shows = expectation(for: NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", label, label), evaluatedWith: row)
+            XCTAssertEqual(XCTWaiter.wait(for: [shows], timeout: 10), .completed, "the row shows \(label): \(row.label) \(row.value ?? "")")
+        }
+        #if os(tvOS)
+        XCTAssertTrue(focus("settings.row.playback"), "Video Playback focused")
+        XCUIRemote.shared.press(.select)
+        #else
+        let playback = reveal("settings.row.playback")
+        guard playback.exists else { return fail("no Video Playback row") }
+        press(playback)
+        #endif
+        require("settings.page.video_playback", "the Video Playback page")
+        #if os(tvOS)
+        XCTAssertTrue(focus(id), "Buffer Size focused")
+        #else
+        guard reveal(id).exists else { return fail("no Buffer Size row") }
+        #endif
+        requireShows("Auto")
+        // The page's transition ends with nothing to wait on before the shot.
+        Thread.sleep(forTimeInterval: 1.5)
+        shot("\(platform) settings buffer size")
+        pick("1024", label: "1024 MB", shot: "\(platform) settings buffer size values")
+        requireShows("1024 MB")
+        shot("\(platform) settings buffer size picked")
+        pick("auto", label: "Auto", shot: nil)
+        requireShows("Auto")
+    }
+    #endif
+
     #if !os(tvOS)
     /// The hub's Manage Libraries opens its page: every library with its switch.
     func testManageLibrariesPage() {

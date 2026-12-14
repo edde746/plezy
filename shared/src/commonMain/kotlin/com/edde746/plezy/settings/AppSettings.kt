@@ -67,6 +67,7 @@ object AppSettings {
     val LIBRARY_DENSITY_RANGE: IntRange = 1..5
     val AUTOMOTIVE_UI_SCALE_RANGE: ClosedFloatingPointRange<Double> = 1.0..2.0
     val SUBTITLE_BACKGROUND_RANGE = SettingRange(0, 100)
+    val CACHE_SIZE_RANGE = SettingRange(16, 4096)
     const val AUTOMOTIVE_UI_SCALE_DEFAULT: Double = 1.35
 
     // ---- General and advanced --------------------------------------------------------------------------------------
@@ -181,6 +182,11 @@ object AppSettings {
 
     val enableHardwareDecoding = bool("enable_hardware_decoding", true, R_E)
     val enableHdr = bool("enable_hdr", true, R_E)
+
+    /** The player's read-ahead buffer in MiB, or `null` for Auto: the size the engine picks for the device (`PlaybackOptions`). */
+    val cacheSizeMegabytes = AppSetting<Int?>(
+        "playback.cacheSizeMegabytes", null, Int.serializer().nullable, { value -> value?.let(CACHE_SIZE_RANGE::clamp) }, R_E,
+    )
 
     /** Linux's native video plane: who tone-maps HDR. */
     val hdrToneMapping = setting("hdr_tone_mapping", HdrToneMapping.COMPOSITOR, HdrToneMapping.serializer(), R_E)
@@ -517,7 +523,7 @@ object AppSettings {
             showUnwatchedCount, showWatchedIndicators, showEpisodeNumberOnCards,
             showSeasonPostersOnTabs, hideSpoilers, showNavBarLabels, tvCornerSpotlightBackdrop, liveTvDefaultFavorites,
             episodePosterMode, continueWatchingAction, episodeAction, videoPlayerNavigationEnabled, keyboardHotkeys,
-            enableHardwareDecoding, enableHdr, hdrToneMapping, seekTimeSmall, seekTimeLarge, rewindOnResume,
+            enableHardwareDecoding, enableHdr, cacheSizeMegabytes, hdrToneMapping, seekTimeSmall, seekTimeLarge, rewindOnResume,
             sleepTimerDuration, audioSyncOffset, subtitleSyncOffset, subtitleSearchLanguage, volume, rotationLocked,
             rememberTrackSelections, followServerTrackSelections, showChapterMarkersOnTimeline,
             clickVideoTogglesPlayback, skipIntroMode, skipCreditsMode, forceSkipMarkerFallback, autoSkipDelay,
