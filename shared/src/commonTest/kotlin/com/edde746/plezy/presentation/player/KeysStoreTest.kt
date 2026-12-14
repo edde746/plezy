@@ -75,6 +75,29 @@ class KeysStoreTest {
     }
 
     @Test
+    fun inForceTvModeTheDesktopsArrowsBringTheControlsUpAsARemoteDoes() = playerTest(preferences = PlayerChoices(forceTvMode = true)) {
+        playing()
+        engineState { it.copy(volume = 50.0) }
+        dispatch(PlayerCommand.HideControls)
+        assertTrue(press(InputKey.UP))
+        assertTrue(state.controlsVisible, "Up shows the controls")
+        dispatch(PlayerCommand.HideControls)
+        assertTrue(press(InputKey.DOWN))
+        assertTrue(state.controlsVisible, "Down shows the controls")
+        assertTrue(engine.volumes.isEmpty(), "no volume shortcut")
+        assertTrue(engine.seeks.isEmpty(), "no seek")
+    }
+
+    @Test
+    fun turningPlayerNavigationOffInForceTvModeKeepsTheArrowShortcuts() =
+        playerTest(preferences = PlayerChoices(forceTvMode = true, playerNavigation = false)) {
+            playing()
+            engineState { it.copy(volume = 50.0) }
+            press(InputKey.UP)
+            assertEquals(listOf(60.0), engine.volumes)
+        }
+
+    @Test
     fun aHeldVolumeSliderKeepsDesktopControlsUp() = playerTest {
         playing()
         input(InputEvent.PointerDown(pointer = 7))

@@ -38,8 +38,8 @@ val nativeAccess = "--enable-native-access=ALL-UNNAMED"
 // (mpv-engine-desktop's WaylandWindow). On Linux also the app id, the desktop entry's id (desktop/app/packaging/linux),
 // so the desktop shows the window as that entry's app: JetBrains Runtime gives it a Wayland window (by default the main
 // class's name), and AWT's X11 toolkit takes it as the windows' class through its internals (kmp-kit's
-// DesktopWindow.useAppId). On Windows also Windows's
-// proxy settings, which the JDK's default proxy selector (and so the HTTP client) reads only with
+// DesktopWindow.useAppId), and the key events' raw keycode, which names a remote's Back key (LinuxRemoteBack.kt). On
+// Windows also Windows's proxy settings, which the JDK's default proxy selector (and so the HTTP client) reads only with
 // java.net.useSystemProxies, and the Java Access Bridge, through which NVDA and JAWS read the app (Compose's
 // accessibility on Windows): the JDK loads it only when asked to, as Windows's `jabswitch /enable` asks every Java app
 // of the user to; this asks for Plezy's runtime alone. Its module, jdk.accessibility, is in the image (below).
@@ -51,6 +51,7 @@ val appJvmFlags = listOf(
 ) + if (isLinux) {
     listOf(
         "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED",
+        "--add-opens=java.desktop/java.awt.event=ALL-UNNAMED",
         "--add-exports=java.desktop/sun.awt.wl=ALL-UNNAMED",
         "-Dawt.app.id=com.edde746.plezy",
     )

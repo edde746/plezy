@@ -10,11 +10,13 @@ import PlezyKit
 /// menu, as a pick from a menu does; a held Select on a subtitle row shows that track as the second subtitle, or removes
 /// it, and the menu stays open, the second's row carrying the "2" badge (`PlayerMenuContent.Entry.hold`). More subtitles
 /// opens its languages in place, a language its subtitles (a pick adds the subtitle, selects it and closes the menu;
-/// Menu goes back a page); the subtitle search, a delay opens in place. The Options menu lists the player's options:
-/// an option with a page opens its choices in place (a pick closes the menu, Menu goes back to the options: the version
-/// and quality in two groups, the sleep timer under its banner, the file info), a switch flips where it is (the playback
-/// info's among them); watch together's row opens the room panel in place (`WatchTVSessionPanel`; Menu closes the menu
-/// from there).
+/// Menu goes back a page); the subtitle search, a delay opens in place. The Options menu (Settings) lists the player's
+/// options, the diagnostic and development ones last under Advanced: an option with a page opens its choices beside the
+/// options, to their left, as a tvOS context menu's submenu opens, the options staying with its row marked (a pick
+/// closes the menu, Menu goes back to the options: the version and quality in two groups, the sleep timer under its
+/// banner); the file info opens in place; a switch flips where it is (the playback info's among them); watch together's
+/// row opens the room panel in place (`WatchTVSessionPanel`; Menu closes the menu from there). The audio settings'
+/// pages, More subtitles and a language's subtitles open beside their list the same way.
 ///
 /// The chapters and the queue open as AVKit's info panel: their tabs over a glass card across the bottom (their
 /// thumbnails in a row, the current one first in view), the transport bar out of the way (`TVControls` hides). Down from
@@ -31,35 +33,27 @@ struct PlayerTVPanel: View {
     static let menuWidth: CGFloat = 520
     /// The file info's card, which holds two columns of fields.
     static let fileInfoWidth: CGFloat = 1100
-    @State private var rowsHeight: CGFloat?
-    /// How far the card's rows have scrolled, back to 0 as a page opens (`rows`).
-    @State private var rowsOffset: CGFloat = 0
-
     var body: some View {
         if tab.isPanelTab {
             tabs
-        } else {
-            let shape = RoundedRectangle(cornerRadius: 40, style: .continuous)
-            // The first row's focus lift keeps clear of the title.
-            VStack(alignment: .leading, spacing: 16) {
-                Text(state.menu.map { state.menuTitle(menu: $0) } ?? "")
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(Palette.onVideoSecondary)
-                    .lineLimit(1)
-                    .padding(.horizontal, 32)
-                content
+        } else if let menu = state.menu {
+            // A list's page opens beside the list it came from, to its left, as a tvOS context menu's submenu does:
+            // the list stays where it was, its row for the page marked, and Menu goes back to it. Each card keeps its
+            // identity across the change, so the list keeps its scroll.
+            let opener = Self.opener(of: menu)
+            HStack(alignment: .bottom, spacing: 24) {
+                ForEach([menu] + (opener.map { [$0] } ?? []), id: \.self) { card in
+                    MenuCard(menu: card, opened: card == menu ? nil : menu, state: state, store: store, focus: focus)
+                }
             }
-            .padding(.vertical, 24)
-            .frame(width: state.menu == .fileInfo ? Self.fileInfoWidth : Self.menuWidth)
-            // The file info's small text and tonal cards read over a darker glass, as the panel's do, whatever the
-            // video under it shows.
-            .background(state.menu == .fileInfo ? Color.black.opacity(0.45) : .clear, in: shape)
-            .playerGlass(in: shape)
-            .focusSection()
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("player.menu")
-            .onChange(of: state.menu) { rowsOffset = 0 }
         }
+    }
+
+    /// The list a page opens beside (`body`): the menu Back returns to, for a page of choices or a control. The
+    /// file info, the subtitle search and the room's panel take the card's place instead: they're no menus.
+    static func opener(of menu: PlayerMenu) -> PlayerMenu? {
+        guard let back = menu.back, ![PlayerMenu.fileInfo, .subtitleSearch, .watchTogether].contains(menu) else { return nil }
+        return back
     }
 
     // MARK: The tabs across the bottom
@@ -134,12 +128,54 @@ struct PlayerTVPanel: View {
     private func close() {
         store.dispatch(command: PlayerCommandCloseMenu.shared)
     }
+}
 
-    // MARK: A menu's card
+/// One menu's card (`PlayerTVPanel`): its name at the top, then its rows. `opened` names the page open beside it: the
+/// card is then the list that page came from, kept in view with its row for the page marked, and nothing on it takes
+/// focus until Menu goes back to it.
+private struct MenuCard: View {
+    let menu: PlayerMenu
+    let opened: PlayerMenu?
+    let state: PlayerUiState
+    let store: PlayerStore
+    let focus: FocusState<PlayerFocus?>.Binding
+    @State private var rowsHeight: CGFloat?
+    /// How far the card's rows have scrolled, back to 0 as a page opens (`rows`).
+    @State private var rowsOffset: CGFloat = 0
+
+    /// The options listed last, under Advanced: the diagnostics and the development build's.
+    private static let advanced: [PlayerOptionId] = [.playbackInfo, .fileInfo, .dolbyVisionConversion, .httpStatus]
+
+    private var backdrop: Bool { opened != nil }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 40, style: .continuous)
+        // The first row's focus lift keeps clear of the title.
+        VStack(alignment: .leading, spacing: 16) {
+            Text(state.menuTitle(menu: menu))
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(Palette.onVideoSecondary)
+                .lineLimit(1)
+                .padding(.horizontal, 32)
+            content
+                .disabled(backdrop)
+                .environment(\.panelBackdrop, backdrop)
+        }
+        .padding(.vertical, 24)
+        .frame(width: menu == .fileInfo ? PlayerTVPanel.fileInfoWidth : PlayerTVPanel.menuWidth)
+        // The file info's small text and tonal cards read over a darker glass, as the panel's do, whatever the
+        // video under it shows.
+        .background(menu == .fileInfo ? Color.black.opacity(0.45) : .clear, in: shape)
+        .playerGlass(in: shape)
+        .focusSection()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(backdrop ? "player.menu.parent" : "player.menu")
+        .onChange(of: menu) { rowsOffset = 0 }
+    }
 
     @ViewBuilder
     private var content: some View {
-        switch state.menu {
+        switch menu {
         case .subtitleDelay:
             DelayControl(delay: state.subtitleDelay, store: store, focus: focus)
         case .audioDelay:
@@ -147,9 +183,18 @@ struct PlayerTVPanel: View {
         case .customSpeed:
             CustomSpeedControl(speed: state.customSpeed, store: store, focus: focus)
         case .options:
+            // The development and diagnostic options last, under their own header.
+            let options = state.menuOptions
+            let advanced = options.filter { Self.advanced.contains($0.id) }
             rows {
-                ForEach(Array(state.menuOptions.enumerated()), id: \.offset) { _, option in
+                ForEach(Array(options.filter { !Self.advanced.contains($0.id) }.enumerated()), id: \.offset) { _, option in
                     optionRow(option)
+                }
+                if !advanced.isEmpty {
+                    groupHeader(T.shared.settings.advanced)
+                    ForEach(Array(advanced.enumerated()), id: \.offset) { _, option in
+                        optionRow(option)
+                    }
                 }
             }
         case .watchTogether:
@@ -208,7 +253,7 @@ struct PlayerTVPanel: View {
             } else {
                 ProgressView().frame(maxWidth: .infinity).padding(32)
             }
-        case .some(let menu):
+        default:
             let content = PlayerMenuContent(menu, state: state, store: store)
             rows {
                 choiceRows(content.entries, offset: 0)
@@ -216,10 +261,10 @@ struct PlayerTVPanel: View {
                     Divider().padding(.vertical, 8)
                 }
                 if let more = content.more {
-                    PanelRow(label: InterfaceLocale.shared.menuTitle(text: T.shared.player.menu.moreSubtitles), detail: nil, value: more, symbol: "plus.bubble", selected: false) {
+                    PanelRow(label: InterfaceLocale.shared.menuTitle(text: T.shared.player.menu.moreSubtitles), detail: nil, value: more, symbol: "plus.bubble", selected: false, opened: opened == .moreSubtitles) {
                         store.dispatch(command: PlayerCommandOpenMenu(menu: .moreSubtitles))
                     }
-                    .focused(focus, equals: .moreSubtitles)
+                    .focused(focus, equals: .moreSubtitles, unless: backdrop)
                     .accessibilityIdentifier("player.menu.more")
                 }
                 if content.search {
@@ -243,9 +288,6 @@ struct PlayerTVPanel: View {
             // Each page's rows are its own: a page opens scrolled to its top, and focus set on its row lands on a new
             // row (a row kept from the page before, relabelled, looked focused while no element reported focus).
             .id(menu)
-        case nil:
-            // The tabs across the bottom (`body`).
-            EmptyView()
         }
     }
 
@@ -311,13 +353,18 @@ struct PlayerTVPanel: View {
     /// The fade at a card's foot while rows follow: past a row's height, so the last row in view fades through.
     private static let moreFade: CGFloat = 120
 
-    /// A group's name over its rows (Version, Quality; Stop at, Duration).
+    /// A group's name over its rows (Version, Quality; Stop at, Duration; Advanced), in capitals as a tvOS context
+    /// menu's sections are, in line with the rows' labels.
     private func groupHeader(_ text: String) -> some View {
         Text(text)
-            .font(.caption.weight(.semibold))
+            .textCase(.uppercase)
+            .font(.callout.weight(.semibold))
             .foregroundStyle(Palette.onVideoSecondary)
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
+            .lineLimit(1)
+            .padding(.leading, PanelRow.labelInset)
+            .padding(.trailing, 20)
+            .padding(.top, 16)
+            .padding(.bottom, 4)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -331,7 +378,8 @@ struct PlayerTVPanel: View {
             value: option.value.isEmpty || !option.enabled ? nil : option.value,
             symbol: option.id.systemImage,
             chevron: option.page != nil,
-            selected: false
+            selected: false,
+            opened: option.page != nil && option.page == opened
         ) {
             if let page = option.page {
                 store.dispatch(command: PlayerCommandOpenMenu(menu: page))
@@ -340,8 +388,9 @@ struct PlayerTVPanel: View {
             }
         }
         .disabled(!option.enabled)
-        .focused(focus, equals: .option(option.id))
-        .accessibilityIdentifier(option.id.identifier)
+        .opacity(backdrop && !option.enabled ? PanelRowStyle.dimmed : 1)
+        .focused(focus, equals: .option(option.id), unless: backdrop)
+        .accessibilityIdentifier(backdrop ? "player.menu.parent.\(option.id.identifier)" : option.id.identifier)
     }
 
     /// Entries as rows (`player.menu.item.<i>`, from `offset` on), focusable as `PlayerFocus.menuItem`; one that opens a
@@ -355,11 +404,13 @@ struct PlayerTVPanel: View {
                 selected: entry.selected,
                 second: entry.second,
                 hold: entry.hold,
+                opened: opened != nil && (entry.command as? PlayerCommandOpenMenu)?.menu == opened,
                 action: entry.perform
             )
             .disabled(!entry.enabled)
-            .focused(focus, equals: .menuItem(offset + index))
-            .accessibilityIdentifier("player.menu.item.\(offset + index)")
+            .opacity(backdrop && !entry.enabled ? PanelRowStyle.dimmed : 1)
+            .focused(focus, equals: .menuItem(offset + index), unless: backdrop)
+            .accessibilityIdentifier("player.menu.\(backdrop ? "parent." : "")item.\(offset + index)")
         }
     }
 }
@@ -505,8 +556,9 @@ struct PanelTabStyle: ButtonStyle {
 
 /// A row of the panel: a check on the current choice (the "2" badge on the second subtitle's), the label and its detail
 /// line; or a row's own `symbol` with a value, and a chevron for a row that opens more. Under focus it turns white with
-/// black text, as the system player's rows do; a click shrinks it a little (`tvPressed`). A row with a `hold` runs it on
-/// a held Select (`PanelRowStyle`), the click that ends the press doing nothing, and offers it to VoiceOver by its name.
+/// black text, as a tvOS context menu's rows do; a click shrinks it a little (`tvPressed`). A row with a `hold` runs it
+/// on a held Select (`PanelRowStyle`), the click that ends the press doing nothing, and offers it to VoiceOver by its
+/// name.
 struct PanelRow: View {
     let label: String
     let detail: String?
@@ -518,8 +570,13 @@ struct PanelRow: View {
     /// The subtitle track showing as the second subtitle: its badge where the check goes, named for VoiceOver.
     var second = false
     var hold: PlayerMenuContent.Hold?
+    /// The row whose page is open beside its card: marked as a context menu marks its submenu's row.
+    var opened = false
     let action: () -> Void
     @State private var press = HeldPress()
+
+    /// Where a row's label starts: past its padding, its symbol's column and the gap after it.
+    static let labelInset: CGFloat = 20 + 36 + 16
 
     var body: some View {
         Button {
@@ -534,21 +591,22 @@ struct PanelRow: View {
                 // values do), never cut short. The detail wraps to two lines.
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 16) {
-                        texts(value: nil)
+                        texts(value: nil, fitting: true)
                         Spacer(minLength: 16)
                         if let value { valueText(value).fixedSize() }
                     }
-                    texts(value: value).frame(maxWidth: .infinity, alignment: .leading)
+                    texts(value: value, fitting: false).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if value != nil, chevron {
                     Image(systemName: "chevron.forward").font(.body.weight(.semibold)).opacity(0.7)
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+            // As tall as a tvOS context menu's rows: room around the label, not just under the focus lift.
+            .padding(.vertical, 20)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(PanelRowStyle(hold: hold.map { (press: press, action: $0.perform) }))
+        .buttonStyle(PanelRowStyle(hold: hold.map { (press: press, action: $0.perform) }, opened: opened))
         .accessibilityLabel(label)
         .accessibilityValue(accessibilityValue)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -558,9 +616,11 @@ struct PanelRow: View {
     }
 
     /// The label over the detail (and over `value` where it doesn't fit beside them).
-    private func texts(value: String?) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.body).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+    /// `fitting`: the label at its full width, for `ViewThatFits` to see whether the value fits beside it; else it wraps,
+    /// so a long label never makes the row wider than its card.
+    private func texts(value: String?, fitting: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.body).lineLimit(fitting ? 1 : 2).fixedSize(horizontal: fitting, vertical: !fitting)
             if let value { valueText(value) }
             if let detail {
                 Text(detail).font(.caption).opacity(0.7).lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -592,22 +652,30 @@ final class HeldPress {
 /// the action and marks the press held. A row that can't be picked dims.
 struct PanelRowStyle: ButtonStyle {
     var hold: (press: HeldPress, action: () -> Void)?
+    /// The row's page is open beside its card (`PanelRow.opened`).
+    var opened = false
+
+    /// A row that can't be picked.
+    static let dimmed = 0.45
 
     func makeBody(configuration: Configuration) -> some View {
-        Face(configuration: configuration, hold: hold)
+        Face(configuration: configuration, hold: hold, opened: opened)
     }
 
     private struct Face: View {
         let configuration: Configuration
         let hold: (press: HeldPress, action: () -> Void)?
+        let opened: Bool
         @Environment(\.isFocused) private var focused
         @Environment(\.isEnabled) private var enabled
+        /// On the list a page opened from: every row is off there without being dimmed (`MenuCard`).
+        @Environment(\.panelBackdrop) private var backdrop
 
         var body: some View {
             configuration.label
                 .foregroundStyle(focused ? Color.black : Palette.onVideo)
-                .background(Capsule().fill(focused ? Palette.onVideo : .clear))
-                .opacity(enabled ? 1 : 0.45)
+                .background(Capsule().fill(focused ? Palette.onVideo : opened ? Palette.onVideo.opacity(0.15) : .clear))
+                .opacity(enabled || backdrop ? 1 : PanelRowStyle.dimmed)
                 .effectsAnimation(.easeOut(duration: 0.15), value: focused)
                 .tvPressed(configuration.isPressed)
                 .task(id: configuration.isPressed) {
@@ -786,6 +854,19 @@ private struct PanelFocus: ViewModifier {
 
     func body(content: Content) -> some View {
         content.focused(focus, equals: value)
+    }
+}
+extension EnvironmentValues {
+    /// The rows are the list a page opened from, shown beside it (`MenuCard`).
+    @Entry var panelBackdrop = false
+}
+
+private extension View {
+    /// `focused(_:equals:)`, but not on the list a page opened from (`MenuCard`): its rows and the page's share their
+    /// focus values (`PlayerFocus.menuItem`), and only the page's may take them.
+    @ViewBuilder
+    func focused(_ focus: FocusState<PlayerFocus?>.Binding, equals value: PlayerFocus, unless backdrop: Bool) -> some View {
+        if backdrop { self } else { focused(focus, equals: value) }
     }
 }
 #endif
