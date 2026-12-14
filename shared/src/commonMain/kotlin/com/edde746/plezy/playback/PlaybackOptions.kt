@@ -12,3 +12,13 @@ import dev.edde746.mpv.engine.PlaybackOptions
  */
 fun PlaybackOptions.Companion.of(settings: DeviceSettings, decoder: HardwareDecoder): PlaybackOptions =
     of(settings.hardwareDecoding, settings.cacheSizeMegabytes, decoder, settings.deinterlace.engine)
+
+/**
+ * Whether a Buffer Size of [megabytes] is large for a device with [memoryBytes] of memory: what the player holds for it,
+ * the size ahead and the part it keeps behind, passes a quarter of the memory.
+ */
+fun bufferSizeIsLarge(megabytes: Int, memoryBytes: Long): Boolean {
+    // The decoder doesn't change the sizes.
+    val options = PlaybackOptions.of(false, megabytes, HardwareDecoder.ANDROID)
+    return options.demuxerMaxBytes + options.demuxerMaxBackBytes > memoryBytes / 4
+}

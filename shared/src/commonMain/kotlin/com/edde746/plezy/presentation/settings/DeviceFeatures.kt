@@ -10,6 +10,7 @@ package com.edde746.plezy.presentation.settings
  *   Windows monitor or a Mac display with more than one refresh rate at its resolution (the match refresh rate
  *   setting). Where only the system switches (tvOS, iOS) there is nothing to switch, and no row.
  * @param passthroughTarget what passthrough hands the encoded audio to here, which its hint says.
+ * @param memoryBytes the device's physical memory, which a large Buffer Size is warned against; null where unknown.
  */
 data class DeviceFeatures(
     val hardwareDecoding: Boolean,
@@ -18,6 +19,7 @@ data class DeviceFeatures(
     val audioPassthrough: Boolean,
     val discordPresence: Boolean = false,
     val passthroughTarget: PassthroughTarget = PassthroughTarget.RECEIVER,
+    val memoryBytes: Long? = null,
 )
 
 /** What audio passthrough sends Dolby and DTS to, undecoded ([DeviceFeatures.passthroughTarget]). */

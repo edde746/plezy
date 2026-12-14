@@ -370,10 +370,11 @@ final class SettingsTourTests: PlezyUITestCase {
     #endif
 
     #if !os(macOS)
-    /// Video Playback's Buffer Size reads Auto until a size is picked from its values, then shows that size; Auto
-    /// picked again puts it back. Through the remote on Apple TV.
+    /// Video Playback's Buffer Size reads Auto until a size is picked from its values, then shows that size, and on a
+    /// device of 2 GB (`--dev-memory`) warns that 1024 MB may affect playback; Auto picked again puts it back, without the
+    /// warning. Through the remote on Apple TV.
     func testBufferSizeShowsThePickedSize() {
-        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "settings"])
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "settings", "--dev-memory", "2048"])
         require("settings.screen", timeout: 90, "the settings screen")
         let id = "settings.row.buffer_size"
         func pick(_ option: String, label: String, shot name: String?) {
@@ -404,6 +405,7 @@ final class SettingsTourTests: PlezyUITestCase {
             let shows = expectation(for: NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", label, label), evaluatedWith: row)
             XCTAssertEqual(XCTWaiter.wait(for: [shows], timeout: 10), .completed, "the row shows \(label): \(row.label) \(row.value ?? "")")
         }
+        let warning = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "A 1024 MB buffer may affect playback")).firstMatch
         #if os(tvOS)
         XCTAssertTrue(focus("settings.row.playback"), "Video Playback focused")
         XCUIRemote.shared.press(.select)
@@ -424,9 +426,11 @@ final class SettingsTourTests: PlezyUITestCase {
         shot("\(platform) settings buffer size")
         pick("1024", label: "1024 MB", shot: "\(platform) settings buffer size values")
         requireShows("1024 MB")
+        XCTAssertTrue(warning.waitForExistence(timeout: 10), "1024 MB warned of on a device of 2 GB")
         shot("\(platform) settings buffer size picked")
         pick("auto", label: "Auto", shot: nil)
         requireShows("Auto")
+        XCTAssertTrue(warning.waitForNonExistence(timeout: 10), "no warning on Auto")
     }
     #endif
 

@@ -6,7 +6,9 @@ import com.edde746.plezy.data.settings.DeviceSetting
 import com.edde746.plezy.data.settings.DeviceSettingsRepository
 import com.edde746.plezy.data.settings.DolbyVisionConversion
 import com.edde746.plezy.data.settings.SkipMode
+import com.edde746.plezy.format.formatByteSize
 import com.edde746.plezy.model.SpecialsOrdering
+import com.edde746.plezy.playback.bufferSizeIsLarge
 import com.edde746.plezy.playback.players.KnownPlayers
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.DeinterlaceMode
@@ -71,13 +73,25 @@ internal class VideoPlaybackPage(
         } else {
             null
         },
-        rows.choice(
+        bufferSizeRow(rows, facts),
+    )
+
+    /** Buffer Size: its caption says what it does, or warns while the picked size is large for the device's memory. */
+    private fun bufferSizeRow(rows: Rows, facts: SettingsFacts): SettingChoiceRow {
+        val size = value(AppSettings.cacheSizeMegabytes)
+        val memory = facts.features.memoryBytes
+        val caption = if (size != null && memory != null && bufferSizeIsLarge(size, memory)) {
+            T.settings.bufferSizeWarning(formatByteSize(memory), T.format.size.megabytes(size.toString()))
+        } else {
+            T.settings.bufferSizeDescription
+        }
+        return rows.choice(
             BUFFER_SIZE, AppSettings.cacheSizeMegabytes, T.settings.bufferSize,
             listOf(Choice<Int?>(null, AUTO_BUFFER_SIZE, T.settings.bufferSizeAuto)) +
                 BUFFER_SIZES.map { Choice<Int?>(it, it.toString(), T.format.size.megabytes(it.toString())) },
-            SettingIcon.DOWNLOAD, caption = T.settings.bufferSizeDescription,
-        ),
-    )
+            SettingIcon.DOWNLOAD, caption = caption,
+        )
+    }
 
     /** "Off", "System Default", or the selected player's name. */
     private fun externalPlayerValue(facts: SettingsFacts): String {

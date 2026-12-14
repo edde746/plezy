@@ -65,6 +65,9 @@ fun AppGraph.devAppSession(launch: DevLaunch, platform: AppPlatform, failed: (St
         object : AppPlatform by platform {
             override val automotive = launch.automotive || platform.automotive
             override val castDiscovery = demo?.app ?: platform.castDiscovery
+
+            override fun deviceFeatures() =
+                platform.deviceFeatures().let { features -> launch.memoryMegabytes?.let { features.copy(memoryBytes = it * 1024L * 1024) } ?: features }
         },
         launch.open,
         musicSources = musicSources,
