@@ -305,8 +305,9 @@ class JellyfinEndpointDiscovery(
             val probed = probeServer(baseUrl, connectTimeout, timeout = null)
             ProbeResult(true, start.elapsedNow().inWholeMilliseconds, probed.serverInfo, probed.effectiveBaseUrl)
         } catch (e: MediaServerUrlException) {
-            Log.w(TAG, e) { "Probing $baseUrl failed" }
-            ProbeResult(false, start.elapsedNow().inWholeMilliseconds)
+            val latencyMs = start.elapsedNow().inWholeMilliseconds
+            Log.w(TAG, e) { "Probing $baseUrl failed after ${latencyMs}ms" }
+            ProbeResult(false, latencyMs)
         }
     }
 
