@@ -10,7 +10,7 @@
     "--socket=wayland",
     "--socket=fallback-x11",
     "--socket=pulseaudio",
-    "--device=dri",
+    "--device=all",
     "--filesystem=xdg-videos/Plezy:create",
     "--filesystem=xdg-run/discord-ipc-0",
     "--filesystem=xdg-run/discord-ipc-1",

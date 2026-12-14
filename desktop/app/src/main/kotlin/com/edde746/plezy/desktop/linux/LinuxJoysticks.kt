@@ -52,7 +52,7 @@ internal class LinuxJoysticks(
     private fun scan() {
         val me = Thread.currentThread()
         val refused = mutableSetOf<Path>()
-        // A sandbox without the input devices (a Flatpak without --device=input) has no controllers.
+        // A sandbox without the input devices (a Flatpak without --device=all) has no controllers.
         if (!Files.isDirectory(devices)) {
             System.err.println("plezy: no $devices: no game controllers")
             return
