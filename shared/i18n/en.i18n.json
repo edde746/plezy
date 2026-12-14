@@ -54,6 +54,7 @@
     "waitingForAuth": "Waiting for authentication...\nSign in from your browser.",
     "useBrowser": "Use browser",
     "connectToMediaBrowser": "Connect to ${product}",
+    "connectTo": "or connect to",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Use Quick Connect",
     "quickConnectInstructions": "Open Quick Connect in Jellyfin and enter this code.",

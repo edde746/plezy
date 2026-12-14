@@ -52,10 +52,12 @@ struct ProfileAvatar: View {
 
 /// An account screen: one centred column, no wider than a phone's (a room's width on TV), of `header` (the logo),
 /// the `title` (a large title), the `intro` and `content`, scrolling when tall. Short pages sit in the middle of the
-/// window.
+/// window. `centered` centres the header and title; `tint` glows from the top of the background.
 struct AccountPage<Header: View, Content: View>: View {
     let title: String
     var intro: String?
+    var centered = false
+    var tint: Color?
     @ViewBuilder var header: () -> Header
     @ViewBuilder var content: () -> Content
 
@@ -66,7 +68,7 @@ struct AccountPage<Header: View, Content: View>: View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: centered ? .center : .leading, spacing: 8) {
                         header()
                         Text(title)
                             .font(.largeTitle.bold())
@@ -78,6 +80,8 @@ struct AccountPage<Header: View, Content: View>: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                    .multilineTextAlignment(centered ? .center : .leading)
+                    .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
                     .padding(.bottom, 12)
                     content()
                 }
@@ -88,7 +92,15 @@ struct AccountPage<Header: View, Content: View>: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .background(Palette.background)
+        .background {
+            ZStack {
+                Palette.background
+                if let tint {
+                    EllipticalGradient(colors: [tint.opacity(0.35), tint.opacity(0)], center: .top, endRadiusFraction: 0.9)
+                }
+            }
+            .ignoresSafeArea()
+        }
     }
 
     /// A phone's column: narrow enough to read at a glance on any window, a room's width on TV.
@@ -140,10 +152,11 @@ struct CodeAndQR: View {
 
     @Environment(\.formFactor) private var formFactor
     @Environment(\.dimens) private var dimens
+    @Environment(\.multilineTextAlignment) private var textAlignment
 
     var body: some View {
         let layout = formFactor == .compact
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+            ? AnyLayout(VStackLayout(alignment: textAlignment == .center ? .center : .leading, spacing: 16))
             : AnyLayout(HStackLayout(alignment: .center, spacing: 32))
         layout {
             QRCodeImage(payload: qrPayload, description: qrDescription, size: dimens.qrSize)

@@ -36,11 +36,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.VerbatimTtsAnnotation
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edde746.plezy.model.FormFactor
@@ -68,10 +72,10 @@ import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
 
 /**
- * The first sign-in ([SignInStore]) as an account page ([AccountPage]): the logo and "Plezy", then Sign in with Plex
- * (the browser) and Show QR Code (on TV the QR code first, focused, and Use browser second), Connect to Jellyfin and
- * Connect to Emby under a divider, and the recovery notice under them. A started Plex sign-in replaces the page
- * ([PlexPinPage]).
+ * The first sign-in ([SignInStore]) as an account page ([AccountPage]): the logo and "Plezy" centred on the logo's
+ * orange glow, then Sign in with Plex with a quiet second way in under it (Show QR Code; on TV, where Plex shows the
+ * QR code, Use browser), "or connect to" between rules over Jellyfin and Emby, and the recovery notice. A started Plex sign-in replaces the page
+ * ([PlexPinPage]), centred alike.
  *
  * Harness names: `signin`, `signin.plex`, `signin.qr`, `signin.jellyfin`, `signin.emby`, `signin.notice` and
  * [PlexPinPage]'s.
@@ -80,15 +84,45 @@ import com.edde746.plezy.ui.theme.PlezyColors
 fun SignInScreen(store: SignInStore, modifier: Modifier = Modifier) {
     val pin by store.plex.state.collectAsState()
     val notice by store.notice.collectAsState()
-    PlexPinPage(T.app.title, pin, store.plex, modifier.layoutProbe("signin", reportsFocus = false), header = { PlezyLogo(72.dp) }) {
+    PlexPinPage(T.app.title, pin, store.plex, modifier.layoutProbe("signin", reportsFocus = false), header = { PlezyLogo(96.dp) }, centered = true) {
         // Back from a server form: focus on the button that opened it, not on the first.
         val opened = store.opened
-        PlexButtons(pin, store.plex, store.tv, focusFirst = opened == null)
-        HorizontalDivider(Modifier.fillMaxWidth(), color = PlezyColors.Hairline)
-        ConnectButton(MediaBrowserDialect.JELLYFIN, focused = opened == MediaBrowserDialect.JELLYFIN) { store.connect(MediaBrowserDialect.JELLYFIN) }
-        ConnectButton(MediaBrowserDialect.EMBY, focused = opened == MediaBrowserDialect.EMBY) { store.connect(MediaBrowserDialect.EMBY) }
+        val tv = store.tv
+        val gap = if (tv) 20.dp else 12.dp
+        PlexButton(pin, store.plex, tv, focusFirst = opened == null)
+        // Plex's other way in, under it so it reads as Plex's and not a fourth server.
+        if (tv) {
+            PlezyButton(T.auth.useBrowser, store.plex::startBrowser, Modifier.layoutProbe("signin.plex"), style = ButtonStyle.TEXT, enabled = pin.ready, fill = true)
+        } else {
+            PlezyButton(T.auth.showQRCode, store.plex::startQr, Modifier.layoutProbe("signin.qr"), style = ButtonStyle.TEXT, icon = OnboardingMarks.QrCode, enabled = pin.ready, fill = true)
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = if (tv) 12.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            HorizontalDivider(Modifier.weight(1f), color = PlezyColors.TextMuted.copy(alpha = 0.4f))
+            Text(T.auth.connectTo, style = MaterialTheme.typography.bodyMedium, color = PlezyColors.TextMuted)
+            HorizontalDivider(Modifier.weight(1f), color = PlezyColors.TextMuted.copy(alpha = 0.4f))
+        }
+        // Wider apart on TV, where focus grows a button towards its neighbours.
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            ConnectButton(MediaBrowserDialect.JELLYFIN, focused = opened == MediaBrowserDialect.JELLYFIN) { store.connect(MediaBrowserDialect.JELLYFIN) }
+            ConnectButton(MediaBrowserDialect.EMBY, focused = opened == MediaBrowserDialect.EMBY) { store.connect(MediaBrowserDialect.EMBY) }
+        }
         notice?.let { InlineError(it, Modifier.layoutProbe("signin.notice")) }
     }
+}
+
+/** Plex: the QR code on TV, the browser elsewhere; off until the sign-in service is made. */
+@Composable
+private fun PlexButton(pin: PlexPinUiState, flow: PlexPinFlow, tv: Boolean, focusFirst: Boolean) {
+    val first = remember { FocusRequester() }
+    PlezyButton(
+        T.auth.signInWithPlex,
+        if (tv) flow::startQr else flow::startBrowser,
+        Modifier.focusRequester(first).layoutProbe(if (tv) "signin.qr" else "signin.plex"),
+        icon = OnboardingMarks.Plex,
+        enabled = pin.ready,
+        fill = true,
+    )
+    if (focusFirst) FocusInto(first, key = pin.ready)
 }
 
 /**
@@ -142,12 +176,12 @@ private fun PlexButtons(pin: PlexPinUiState, flow: PlexPinFlow, tv: Boolean, foc
     if (focusFirst) FocusInto(first, key = pin.ready)
 }
 
-/** Connect to Jellyfin / Emby, with the backend's mark; [focused] takes focus as it shows (not on a touch screen). */
+/** Jellyfin / Emby, with the backend's mark; [focused] takes focus as it shows (not on a touch screen). */
 @Composable
 private fun ConnectButton(dialect: MediaBrowserDialect, focused: Boolean, onClick: () -> Unit) {
     val focus = remember { FocusRequester() }
     PlezyButton(
-        T.auth.connectToMediaBrowser(dialect.productName),
+        dialect.productName,
         onClick,
         Modifier.focusRequester(focus).layoutProbe("signin.${dialect.id}"),
         icon = OnboardingMarks.backend(dialect.backend),
@@ -175,15 +209,16 @@ internal fun PlexPinPage(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     header: (@Composable () -> Unit)? = null,
+    centered: Boolean = false,
     idle: @Composable ColumnScope.() -> Unit,
 ) {
     val error: @Composable () -> Unit = { pin.error?.let { InlineError(it, Modifier.layoutProbe("signin.error")) } }
     when (pin.phase) {
-        PlexPinPhase.IDLE -> AccountPage(title, modifier, onBack = onBack, header = header) {
+        PlexPinPhase.IDLE -> AccountPage(title, modifier, onBack = onBack, header = header, centered = centered, tint = if (centered) PlezyColors.Brand else null) {
             idle()
             error()
         }
-        PlexPinPhase.BROWSER, PlexPinPhase.REGISTERING -> AccountPage(title, modifier, onBack = flow::cancel, backProbe = "signin.cancel", focusBack = pin.phase == PlexPinPhase.REGISTERING) {
+        PlexPinPhase.BROWSER, PlexPinPhase.REGISTERING -> AccountPage(title, modifier, onBack = flow::cancel, backProbe = "signin.cancel", focusBack = pin.phase == PlexPinPhase.REGISTERING, centered = centered, tint = if (centered) PlezyColors.Brand else null) {
             ProgressLine(T.auth.waitingForAuth, Modifier.layoutProbe("signin.waiting"))
             if (pin.phase == PlexPinPhase.BROWSER) RetryButton(flow)
             error()
@@ -191,9 +226,14 @@ internal fun PlexPinPage(
         PlexPinPhase.QR -> {
             val beside = qrBeside() && !pin.expired
             val qr: @Composable () -> Unit = { QrTile(pin.qrUrl) }
-            AccountPage(title, modifier, onBack = flow::cancel, backProbe = "signin.cancel", aside = if (beside) qr else null) {
+            AccountPage(title, modifier, onBack = flow::cancel, backProbe = "signin.cancel", aside = if (beside) qr else null, centered = centered, tint = if (centered) PlezyColors.Brand else null) {
                 if (!pin.expired) {
-                    Text(T.services.deviceCode.instructions, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        T.services.deviceCode.instructions,
+                        Modifier.padding(bottom = 16.dp),
+                        style = MaterialTheme.typography.bodyLarge,
+                        textAlign = if (centered) TextAlign.Center else null,
+                    )
                     if (!beside) qr()
                     pin.code?.let { LinkCode(it) }
                     if (pin.qrUrl != null) ProgressLine(T.services.deviceCode.waitingForAuthorization, Modifier.layoutProbe("signin.waiting"))
@@ -277,6 +317,8 @@ internal fun AccountPage(
     focusBack: Boolean = false,
     header: (@Composable () -> Unit)? = null,
     aside: (@Composable () -> Unit)? = null,
+    centered: Boolean = false,
+    tint: Color? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (onBack != null) SystemBackHandler(onBack = onBack)
@@ -284,7 +326,14 @@ internal fun AccountPage(
     if (onBack != null && focusBack) LaunchedEffect(Unit) { back.requestFocus() }
     val dimens = LocalPlezyDimens.current
     val tv = LocalWindowLayout.current.formFactor == FormFactor.TV
-    BoxWithConstraints(modifier.fillMaxSize().background(PlezyColors.Background)) {
+    val background = PlezyColors.Background
+    val glow = Modifier.drawBehind {
+        drawRect(background)
+        if (tint != null) {
+            drawRect(Brush.radialGradient(listOf(tint.copy(alpha = 0.35f), tint.copy(alpha = 0f)), Offset(size.width / 2, 0f), size.maxDimension * 0.9f))
+        }
+    }
+    BoxWithConstraints(modifier.fillMaxSize().then(glow)) {
         val minHeight = maxHeight
         Column(
             Modifier
@@ -296,9 +345,13 @@ internal fun AccountPage(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             val group: @Composable (Modifier) -> Unit = { groupModifier ->
-                Column(groupModifier.focusGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(
+                    groupModifier.focusGroup(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
+                ) {
                     if (onBack != null) {
-                        PlezyIconButton(PlezyIcons.ArrowBack, T.nav.back, onBack, Modifier.focusRequester(back).layoutProbe(backProbe))
+                        PlezyIconButton(PlezyIcons.ArrowBack, T.nav.back, onBack, Modifier.align(Alignment.Start).focusRequester(back).layoutProbe(backProbe))
                     }
                     header?.invoke()
                     Text(title, style = MaterialTheme.typography.headlineMedium)
