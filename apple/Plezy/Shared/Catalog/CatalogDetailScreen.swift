@@ -306,12 +306,11 @@ private struct CatalogHeadline: View {
             // Request's place as it turns into Requested.
             ActionButton(
                 title: title, id: "catalogDetail.\(name)", systemImage: systemImage, fullWidth: false, status: true,
-                widthOf: widthOf, action: action
+                focused: self.action == name, widthOf: widthOf, action: action
             )
             #if os(tvOS)
             .focusable()
-            .contentShape(.hoverEffect, Capsule())
-            .hoverEffect(.highlight)
+            .focusEffectDisabled()
             .focused($action, equals: name)
             #endif
         } else if labelled || first {
