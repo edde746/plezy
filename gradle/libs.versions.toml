@@ -15,7 +15,7 @@ serialization = "1.13.0"
 ktor = "3.6.2"
 cryptography = "0.6.0"
 androidx-activity = "1.13.0"
-androidx-core = "1.17.0"
+androidx-core = "1.19.1"
 jetbrains-lifecycle = "2.11.0"
 androidx-test-runner = "1.7.0"
 # The shared libraries (https://github.com/edde746/kmp-kit: desktop-platform, wayland-touch, trackers, compose-focus and
@@ -63,7 +63,7 @@ jmdns = "3.6.5"
 
 # -- android shell --
 # Custom Tabs for browser sign-in on Android phones and tablets.
-androidx-browser = "1.9.0"
+androidx-browser = "1.10.0"
 # Native Google sign-in on phones and tablets: Credential Manager with Sign in with Google, and Play services' check
 # that the device has them.
 # Offline downloads: the foreground dataSync worker the shared engine's transfers run in (DownloadWorker).
@@ -71,10 +71,10 @@ androidx-work = "2.12.0"
 # Baseline Profiles: android/baselineprofile/ generates the app's profile (Macrobenchmark's BaselineProfileRule over
 # UiAutomator), profileinstaller installs it where no store compiles it at install (sideloads, Amazon's store).
 benchmark = "1.5.0"
-androidx-test-uiautomator = "2.4.0"
+androidx-test-uiautomator = "2.4.1"
 androidx-test-ext-junit = "1.3.0"
 # app-android's unit tests: real Intent, Uri, Bundle and package manager classes (Robolectric).
-robolectric = "4.16.1"
+robolectric = "4.18.1"
 profileinstaller = "1.4.1"
 # Crash reports: Sentry's Java SDK on the desktop, its Android SDK (with the NDK part for native crashes) on Android.
 sentry = "8.61.1"

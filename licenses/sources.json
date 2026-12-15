@@ -171,9 +171,9 @@
       "AndroidX Activity",
       "AndroidX Browser"
     ],
-    "version": "Core 1.18.0 release commit (Activity 1.13.0, Browser 1.9.0, Compose 1.12.1: the same file)",
+    "version": "Core 1.19.1 release commit (Activity 1.13.0, Browser 1.10.0, Compose 1.12.1: the same file)",
     "files": {
-      "LICENSE.txt": "https://android.googlesource.com/platform/frameworks/support/+/d0311626e34d3399038ccd85c9ea91f7297de350/LICENSE.txt?format=TEXT"
+      "LICENSE.txt": "https://android.googlesource.com/platform/frameworks/support/+/ee9b3bd4e15861a649335dca51923b358357b151/LICENSE.txt?format=TEXT"
     }
   },
   "compose/coil": {
