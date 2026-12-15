@@ -12,7 +12,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -39,7 +44,8 @@ import kotlin.test.Test
 
 /**
  * On TV, Home opens with focus on its first item, beside the navigation column, while the column changes under it as
- * the app starts (the highlight settling): the column never takes it.
+ * the app starts (the highlight settling): the column never takes it. Right from the column goes back to the item focus
+ * left the screen from, not to the screen's first.
  */
 @OptIn(ExperimentalTestApi::class)
 class TvChromeHomeFocusTest {
@@ -60,6 +66,23 @@ class TvChromeHomeFocusTest {
             waitForIdle()
             onNodeWithText(FIRST).assertIsFocused()
         }
+    }
+
+    @Test
+    fun rightFromTheColumnGoesBackToTheItemFocusLeftFrom() = runComposeUiTest {
+        ready = true
+        highlighted = TopLevelDestination.HOME
+        app()
+        waitForIdle()
+        onNodeWithText(FIRST).assertIsFocused()
+        onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        onNodeWithText(SECOND).assertIsFocused()
+
+        onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        onNodeWithText(SECOND).assertIsNotFocused()
+        onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        waitForIdle()
+        onNodeWithText(SECOND).assertIsFocused()
     }
 
     /** The TV navigation column beside Home, whose items come once it is [ready]. */
