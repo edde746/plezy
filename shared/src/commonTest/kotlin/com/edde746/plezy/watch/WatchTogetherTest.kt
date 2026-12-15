@@ -427,7 +427,7 @@ class WatchTogetherTest {
             assertTrue(g.watch.endMedia())
             until("the room is at its end") { h.state.atMediaEnd && g.state.atMediaEnd }
             assertEquals(ALIEN_MS.toString(), relay.sent("seek").single()["positionMs"].toString(), "the rooms end and not the guests own")
-            assertEquals(Phase.PAUSED, h.state.room?.phase)
+            until("the room pauses at its end") { h.state.room?.phase == Phase.PAUSED }
             noticed<WatchNotice.Action>(h, "the host is told") { it.kind == "ended" && it.name == null }
 
             assertTrue(g.watch.endMedia())

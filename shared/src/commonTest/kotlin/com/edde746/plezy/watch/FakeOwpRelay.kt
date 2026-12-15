@@ -39,8 +39,9 @@ import kotlin.math.min
  * An Open Watch Party relay inside the test, holding one room, reached through [http]'s WebSockets (a mock engine). It
  * answers enough of the protocol for parties to create and join the room, share and clear media, play, pause, seek,
  * change the rate, report status, hand over the host, kick, lock, end and leave. The readiness barrier releases as soon
- * as every counted participant is ready, at once, and a release at the media's end pauses there in the same event, with
- * the action `ended`; no barrier or end-of-media timer runs. Relay time is [now], the test's virtual clock.
+ * as every counted participant is ready for the room's hold (`holdRev`), at once, and a release at the media's end
+ * pauses there in the same event, with the action `ended`; no barrier or end-of-media timer runs. Relay time is [now],
+ * the test's virtual clock.
  */
 internal class FakeOwpRelay(private val scope: CoroutineScope, dispatcher: CoroutineDispatcher, private val now: () -> Long) {
     val http = HttpClient(
@@ -96,6 +97,7 @@ internal class FakeOwpRelay(private val scope: CoroutineScope, dispatcher: Corou
     var phase = "idle"
         private set
     private var positionMs = 0L
+    private var holdRev = 0L
     private var atMs = 0L
     private var rate = 1.0
     private var control = "host"
@@ -170,6 +172,7 @@ internal class FakeOwpRelay(private val scope: CoroutineScope, dispatcher: Corou
             }
             "status" -> if (me != null) {
                 me.statusEpoch = message.long("epoch") ?: -1
+                me.statusHold = message.long("holdRev")
                 me.player = message.string("player") ?: "idle"
                 me.match = message["match"] as? JsonObject
                 me.offsetMs = message.long("offsetMs") ?: 0
@@ -198,6 +201,7 @@ internal class FakeOwpRelay(private val scope: CoroutineScope, dispatcher: Corou
         epoch = 0
         phase = "idle"
         positionMs = 0
+        holdRev = 0
         atMs = now()
         rate = 1.0
         control = "host"
@@ -229,8 +233,7 @@ internal class FakeOwpRelay(private val scope: CoroutineScope, dispatcher: Corou
             "setMedia" -> {
                 epoch++
                 media = message["media"]!!.jsonObject
-                positionMs = min(message.long("positionMs") ?: 0, durationMs)
-                enterWaiting(positionMs)
+                enterWaiting(min(message.long("positionMs") ?: 0, durationMs))
                 broadcast(action.copy(kind = "media"), withMedia = true)
             }
             "clearMedia" -> {
@@ -251,14 +254,13 @@ internal class FakeOwpRelay(private val scope: CoroutineScope, dispatcher: Corou
                 if (phase == "paused") return
                 val current = position()
                 val at = message.long("positionMs")
-                phase = "paused"
-                positionMs = if (at != null && abs(at - current) <= 2000) min(at, durationMs) else current
+                holdAt("paused", if (at != null && abs(at - current) <= 2000) min(at, durationMs) else current)
                 waitingOn = emptyList()
                 broadcast(action)
             }
             "seek" -> {
                 val target = min(message.long("positionMs")!!, durationMs)
-                if (phase == "paused") positionMs = target else enterWaiting(target)
+                if (phase == "paused") holdAt("paused", target) else enterWaiting(target)
                 broadcast(action)
             }
             "rate" -> {
@@ -335,9 +337,18 @@ internal class FakeOwpRelay(private val scope: CoroutineScope, dispatcher: Corou
     }
 
     private fun enterWaiting(position: Long) {
-        phase = "waiting"
-        positionMs = position
+        holdAt("waiting", position)
         recomputeWaiting()
+    }
+
+    /**
+     * The room holds in [phase] at [position]: a new hold point, entered from playing or idle or at another position,
+     * is a new `holdRev`.
+     */
+    private fun holdAt(phase: String, position: Long) {
+        if ((this.phase != "paused" && this.phase != "waiting") || positionMs != position) holdRev++
+        this.phase = phase
+        positionMs = position
     }
 
     /** A participant's player is `loading` until it reports on the room's epoch. */
@@ -348,7 +359,7 @@ internal class FakeOwpRelay(private val scope: CoroutineScope, dispatcher: Corou
             m.connected &&
                 effective(m) != "idle" &&
                 !(m.statusEpoch == epoch && m.match?.string("state") == "unavailable") &&
-                !(m.statusEpoch == epoch && m.player == "ready")
+                !(m.statusEpoch == epoch && m.player == "ready" && (m.statusHold == null || m.statusHold == holdRev))
         }.map { it.peerId }
         if (waitingOn.isEmpty()) {
             phase = "playing"
@@ -360,15 +371,13 @@ internal class FakeOwpRelay(private val scope: CoroutineScope, dispatcher: Corou
     /** A room released at its media's end pauses there at once. */
     private fun endAtEnd() {
         if (positionMs < durationMs) return
-        phase = "paused"
-        positionMs = durationMs
+        holdAt("paused", durationMs)
         ended = true
     }
 
     private fun peerEvent() {
         if ((phase == "playing" || phase == "waiting") && members.none { it.connected && effective(it) != "idle" }) {
-            positionMs = position()
-            phase = "paused"
+            holdAt("paused", position())
             waitingOn = emptyList()
             return
         }
@@ -394,6 +403,7 @@ internal class FakeOwpRelay(private val scope: CoroutineScope, dispatcher: Corou
         put("epoch", epoch)
         put("phase", phase)
         put("positionMs", positionMs)
+        put("holdRev", holdRev)
         put("atMs", atMs)
         put("rate", rate)
         put("control", control)
@@ -448,6 +458,7 @@ internal class FakeOwpRelay(private val scope: CoroutineScope, dispatcher: Corou
         var match: JsonObject? = null
         var offsetMs = 0L
         var statusEpoch = -1L
+        var statusHold: Long? = null
     }
 
     /** One side of an in-memory WebSocket: frames to the client and from it. */

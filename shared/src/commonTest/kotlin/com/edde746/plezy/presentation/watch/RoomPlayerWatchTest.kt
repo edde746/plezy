@@ -568,7 +568,7 @@ class RoomPlayerWatchTest {
 
             side.watch.endMedia()
             until("the item is over in the player") { side.ui.atMediaEnd }
-            assertEquals(Phase.PAUSED, host.state.room?.phase)
+            until("the room pauses at its end") { host.state.room?.phase == Phase.PAUSED }
             assertFalse(side.player.playing)
         }
     }
