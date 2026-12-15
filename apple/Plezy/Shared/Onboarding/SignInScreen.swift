@@ -13,7 +13,7 @@ struct SignInScreen: View {
     var body: some View {
         if let model {
             let auth = T.shared.auth
-            AccountPage(title: "Plezy") {
+            AccountPage(title: "Plezy", tint: Palette.brand) {
                 PlezyLogo(size: 72)
             } content: {
                 PlexPinPanel(state: model.plex.state, flow: model.store.plex, tv: model.store.tv)

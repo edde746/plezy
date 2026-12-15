@@ -34,9 +34,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.text.VerbatimTtsAnnotation
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -80,7 +85,7 @@ import com.edde746.plezy.ui.theme.PlezyColors
 fun SignInScreen(store: SignInStore, modifier: Modifier = Modifier) {
     val pin by store.plex.state.collectAsState()
     val notice by store.notice.collectAsState()
-    PlexPinPage(T.app.title, pin, store.plex, modifier.layoutProbe("signin", reportsFocus = false), header = { PlezyLogo(72.dp) }) {
+    PlexPinPage(T.app.title, pin, store.plex, modifier.layoutProbe("signin", reportsFocus = false), header = { PlezyLogo(72.dp) }, tint = PlezyColors.Brand) {
         // Back from a server form: focus on the button that opened it, not on the first.
         val opened = store.opened
         PlexButtons(pin, store.plex, store.tv, focusFirst = opened == null)
@@ -175,11 +180,12 @@ internal fun PlexPinPage(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     header: (@Composable () -> Unit)? = null,
+    tint: Color? = null,
     idle: @Composable ColumnScope.() -> Unit,
 ) {
     val error: @Composable () -> Unit = { pin.error?.let { InlineError(it, Modifier.layoutProbe("signin.error")) } }
     when (pin.phase) {
-        PlexPinPhase.IDLE -> AccountPage(title, modifier, onBack = onBack, header = header) {
+        PlexPinPhase.IDLE -> AccountPage(title, modifier, onBack = onBack, header = header, tint = tint) {
             idle()
             error()
         }
@@ -266,7 +272,8 @@ private fun qrBeside(): Boolean {
  * at most 400 dp wide (TV: 600 dp), [header] and [title], then [content] with 12 dp between its parts. [aside] (a
  * QR code) stands to the right of the group. Scrolls when it doesn't fit; [onBack] adds a back button and takes Back:
  * the page's one way back or out. With [focusBack] the back button takes focus as the page opens: a page whose only
- * control is the way out, so a remote's OK leaves it.
+ * control is the way out, so a remote's OK leaves it. [tint] glows from the top middle of the background: an ellipse
+ * reaching 0.9 of the page's width to each side and 0.9 of its height down, fading out to its edge.
  */
 @Composable
 internal fun AccountPage(
@@ -277,6 +284,7 @@ internal fun AccountPage(
     focusBack: Boolean = false,
     header: (@Composable () -> Unit)? = null,
     aside: (@Composable () -> Unit)? = null,
+    tint: Color? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (onBack != null) SystemBackHandler(onBack = onBack)
@@ -284,7 +292,18 @@ internal fun AccountPage(
     if (onBack != null && focusBack) LaunchedEffect(Unit) { back.requestFocus() }
     val dimens = LocalPlezyDimens.current
     val tv = LocalWindowLayout.current.formFactor == FormFactor.TV
-    BoxWithConstraints(modifier.fillMaxSize().background(PlezyColors.Background)) {
+    val background = PlezyColors.Background
+    val glow = Modifier.drawBehind {
+        drawRect(background)
+        if (tint != null) {
+            // A circle 0.9 of the page's height in radius, squeezed or stretched across to the page's width.
+            scale(size.width / size.height, 1f, pivot = Offset(size.width / 2, 0f)) {
+                val brush = Brush.radialGradient(listOf(tint.copy(alpha = 0.35f), tint.copy(alpha = 0f)), Offset(size.width / 2, 0f), size.height * 0.9f)
+                drawRect(brush, Offset((size.width - size.height) / 2, 0f), Size(size.height, size.height))
+            }
+        }
+    }
+    BoxWithConstraints(modifier.fillMaxSize().then(glow)) {
         val minHeight = maxHeight
         Column(
             Modifier

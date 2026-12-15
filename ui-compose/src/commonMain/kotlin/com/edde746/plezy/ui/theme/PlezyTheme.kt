@@ -163,6 +163,9 @@ object PlezyColors {
     /** A selected chip's rest on TV ([PlezyColorSet.accentRest]), with [Text] on it. */
     val AccentRest: Color @Composable @ReadOnlyComposable get() = LocalPlezyColors.current.accentRest
 
+    /** Plezy's logo orange: the sign-in page's glow. */
+    val Brand = Color(0xFFFF7E57)
+
     /** A text button's rest on TV and a round button's over a backdrop ([PlezyColorSet.tonalRest]), with [Text] on it. */
     val TonalRest: Color @Composable @ReadOnlyComposable get() = LocalPlezyColors.current.tonalRest
 
