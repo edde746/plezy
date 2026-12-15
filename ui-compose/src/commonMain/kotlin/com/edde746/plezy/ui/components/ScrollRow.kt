@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -17,8 +18,10 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +56,7 @@ import androidx.compose.ui.unit.min
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
+import com.edde746.plezy.ui.focus.ClearOfPaddingSpec
 import com.edde746.plezy.ui.focus.desktopApp
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.navigation.rememberNavigationClearance
@@ -79,6 +83,7 @@ import kotlinx.coroutines.launch
  *
  * [modifier] is the row's own (its focus handling, harness name), as [LazyRow]'s.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ScrollRow(
     modifier: Modifier = Modifier,
@@ -88,8 +93,17 @@ fun ScrollRow(
     verticalAlignment: Alignment.Vertical = Alignment.Top,
     content: LazyListScope.() -> Unit,
 ) {
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    // Focus moving along the row brings its element in clear of the row's padding, never under the rail.
+    val platformScroll = LocalBringIntoViewSpec.current
+    val before = with(density) { contentPadding.calculateLeftPadding(direction).toPx() }
+    val after = with(density) { contentPadding.calculateRightPadding(direction).toPx() }
+    val scroll = remember(platformScroll, before, after) { ClearOfPaddingSpec(platformScroll, before, after) }
     if (!pointerRows()) {
-        LazyRow(modifier, state, contentPadding, horizontalArrangement = horizontalArrangement, verticalAlignment = verticalAlignment, content = content)
+        CompositionLocalProvider(LocalBringIntoViewSpec provides scroll) {
+            LazyRow(modifier, state, contentPadding, horizontalArrangement = horizontalArrangement, verticalAlignment = verticalAlignment, content = content)
+        }
         return
     }
     val scope = rememberCoroutineScope()
@@ -98,23 +112,24 @@ fun ScrollRow(
     var height by remember { mutableIntStateOf(0) }
     // Where the row reaches under the rail, its visible start is the rail's end.
     val (placed, hidden) = rememberNavigationClearance(0.dp, 0.dp)
-    val density = LocalDensity.current
     // The list's scroll runs towards its end: left in a left-to-right row, right in a right-to-left one.
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val rtl = direction == LayoutDirection.Rtl
     Box(
         placed
             .onSizeChanged { height = it.height }
             .pointerInput(state, fling, rtl) { dragToScroll(state, fling, scope, if (rtl) 1f else -1f) }
             .pointerInput(Unit) { trackHover { hovered = it } },
     ) {
-        LazyRow(
-            Modifier.edgeFades(state, hidden).then(modifier),
-            state,
-            contentPadding,
-            horizontalArrangement = horizontalArrangement,
-            verticalAlignment = verticalAlignment,
-            content = content,
-        )
+        CompositionLocalProvider(LocalBringIntoViewSpec provides scroll) {
+            LazyRow(
+                Modifier.edgeFades(state, hidden).then(modifier),
+                state,
+                contentPadding,
+                horizontalArrangement = horizontalArrangement,
+                verticalAlignment = verticalAlignment,
+                content = content,
+            )
+        }
         val size = min(LocalPlezyDimens.current.iconButtonSize, with(density) { height.toDp() })
         val page = { with(density) { PAGE * (state.layoutInfo.viewportSize.width - hidden.toPx()) } }
         PageButton(hovered && state.canScrollBackward, back = true, size, Modifier.align(Alignment.CenterStart).padding(start = hidden + ButtonInset)) {
