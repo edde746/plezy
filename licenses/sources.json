@@ -27,20 +27,20 @@
     "notices": [
       "kotlinx.serialization"
     ],
-    "version": "1.11.0",
+    "version": "1.13.0",
     "files": {
-      "LICENSE.txt": "https://raw.githubusercontent.com/Kotlin/kotlinx.serialization/v1.11.0/LICENSE.txt",
-      "license/NOTICE.txt": "https://raw.githubusercontent.com/Kotlin/kotlinx.serialization/v1.11.0/license/NOTICE.txt"
+      "LICENSE.txt": "https://raw.githubusercontent.com/Kotlin/kotlinx.serialization/v1.13.0/LICENSE.txt",
+      "license/NOTICE.txt": "https://raw.githubusercontent.com/Kotlin/kotlinx.serialization/v1.13.0/license/NOTICE.txt"
     }
   },
   "common/kotlinx-io": {
     "notices": [
       "kotlinx-io"
     ],
-    "version": "0.9.1",
+    "version": "0.9.3",
     "files": {
-      "LICENSE": "https://raw.githubusercontent.com/Kotlin/kotlinx-io/0.9.1/LICENSE",
-      "NOTICE": "https://raw.githubusercontent.com/Kotlin/kotlinx-io/0.9.1/NOTICE"
+      "LICENSE": "https://raw.githubusercontent.com/Kotlin/kotlinx-io/0.9.3/LICENSE",
+      "NOTICE": "https://raw.githubusercontent.com/Kotlin/kotlinx-io/0.9.3/NOTICE"
     }
   },
   "common/kotlinx-atomicfu": {
@@ -58,9 +58,9 @@
     "notices": [
       "Ktor"
     ],
-    "version": "3.6.0",
+    "version": "3.6.2",
     "files": {
-      "LICENSE": "https://raw.githubusercontent.com/ktorio/ktor/3.6.0/LICENSE"
+      "LICENSE": "https://raw.githubusercontent.com/ktorio/ktor/3.6.2/LICENSE"
     }
   },
   "common/sqldelight": {

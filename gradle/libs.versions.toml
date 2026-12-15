@@ -11,8 +11,8 @@ skie = "0.10.16"
 coroutines = "1.11.0"
 # Locks in common code (LogBuffer); the version coroutines and Ktor already bring on Apple.
 atomicfu = "0.33.0"
-serialization = "1.11.0"
-ktor = "3.6.0"
+serialization = "1.13.0"
+ktor = "3.6.2"
 cryptography = "0.6.0"
 androidx-activity = "1.13.0"
 androidx-core = "1.17.0"
@@ -50,7 +50,7 @@ zxing = "3.5.4"
 
 # -- tracker ids --
 # Streaming reads of the anime mapping datasets (trackers/ids); the kotlinx-io Ktor 3.6 already brings.
-kotlinx-io = "0.9.1"
+kotlinx-io = "0.9.3"
 
 # -- watch together --
 # Open Watch Party's Kotlin SDK (rooms, sync, matching), on Kotlin 2.4.10, coroutines, serialization and Ktor as above;
