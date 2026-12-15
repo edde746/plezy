@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Scannez ce QR code pour vous connecter",
     "waitingForAuth": "En attente d'authentification...\nConnectez-vous depuis votre navigateur.",
     "useBrowser": "Utiliser le navigateur",
-    "connectToMediaBrowser": "Se connecter à ${product}",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Utiliser Quick Connect",
     "quickConnectInstructions": "Ouvrez Quick Connect dans Jellyfin et saisissez ce code.",

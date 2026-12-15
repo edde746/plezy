@@ -53,7 +53,6 @@
     "scanQRToSignIn": "このQRコードをスキャンしてサインイン",
     "waitingForAuth": "認証を待っています…\nブラウザでサインインしてください。",
     "useBrowser": "ブラウザを使用",
-    "connectToMediaBrowser": "${product}に接続",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Quick Connect を使う",
     "quickConnectInstructions": "JellyfinでQuick Connectを開き、このコードを入力してください。",

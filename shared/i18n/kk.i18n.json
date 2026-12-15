@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Кіру үшін осы QR кодты сканерлеңіз",
     "waitingForAuth": "Растау күтілуде...\nБраузеріңізден кіріңіз.",
     "useBrowser": "Браузерді пайдалану",
-    "connectToMediaBrowser": "${product} қосылу",
     "quickConnect": "Жылдам қосылу",
     "useQuickConnect": "Жылдам қосылуды пайдалану",
     "quickConnectInstructions": "Jellyfin-де Жылдам қосылуды ашып, осы кодты енгізіңіз.",

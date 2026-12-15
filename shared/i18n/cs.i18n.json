@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Naskenujte tento QR kód a přihlaste se",
     "waitingForAuth": "Čekání na ověření...\nPřihlaste se ve svém prohlížeči.",
     "useBrowser": "Použít prohlížeč",
-    "connectToMediaBrowser": "Připojit k ${product}",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Použít Quick Connect",
     "quickConnectInstructions": "Otevřete Quick Connect v Jellyfinu a zadejte tento kód.",

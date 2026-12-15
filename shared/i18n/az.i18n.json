@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Daxil olmaq üçün bu QR kodu skan edin",
     "waitingForAuth": "Təsdiqləmə gözlənilir...\nSəyahətçinizdən (brauzer) daxil olun.",
     "useBrowser": "Səyahətçini istifadə et",
-    "connectToMediaBrowser": "${product}-a qoşul",
     "quickConnect": "Sürətli Qoşulma",
     "useQuickConnect": "Sürətli Qoşulmanı istifadə et",
     "quickConnectInstructions": "Jellyfin-də Sürətli Qoşulmanı açın və bu kodu daxil edin.",

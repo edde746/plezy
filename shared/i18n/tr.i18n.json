@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Giriş yapmak için bu QR kodunu tarayın",
     "waitingForAuth": "Doğrulama bekleniyor...\nTarayıcınızdan giriş yapın.",
     "useBrowser": "Tarayıcı kullan",
-    "connectToMediaBrowser": "${product} ile Bağlan",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Hızlı Bağlantıyı Kullan",
     "quickConnectInstructions": "Jellyfin'de Hızlı Bağlantı'yı açın ve bu kodu girin.",

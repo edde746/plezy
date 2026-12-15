@@ -53,7 +53,6 @@
     "scanQRToSignIn": "掃描此 QR 碼以登入",
     "waitingForAuth": "正在等待驗證…\n請在瀏覽器中登入。",
     "useBrowser": "使用瀏覽器",
-    "connectToMediaBrowser": "連線至 ${product}",
     "quickConnect": "快速連線（Quick Connect）",
     "useQuickConnect": "使用快速連線（Quick Connect）",
     "quickConnectInstructions": "在 Jellyfin 中開啟快速連線並輸入此代碼。",

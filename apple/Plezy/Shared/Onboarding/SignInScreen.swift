@@ -1,8 +1,8 @@
 import SwiftUI
 import PlezyKit
 
-/// The first sign-in (`SignInStore`), an account page under Plezy's logo: Plex's PIN sign-in (`PlexPinPanel`), then
-/// Connect to Jellyfin and Connect to Emby, and the store's notice (why this device was signed out) under them.
+/// The first sign-in (`SignInStore`), an account page under Plezy's logo: Plex's PIN sign-in (`PlexPinPanel`, its
+/// welcome buttons), then Jellyfin and Emby, and the store's notice (why this device was signed out) under them.
 struct SignInScreen: View {
     @State private var model: SignInModel?
 
@@ -12,16 +12,15 @@ struct SignInScreen: View {
 
     var body: some View {
         if let model {
-            let auth = T.shared.auth
             AccountPage(title: "Plezy", tint: Palette.brand) {
                 PlezyLogo(size: 72)
             } content: {
-                PlexPinPanel(state: model.plex.state, flow: model.store.plex, tv: model.store.tv)
+                PlexPinPanel(state: model.plex.state, flow: model.store.plex, tv: model.store.tv, welcome: true)
                 Divider().padding(.vertical, 8)
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach([MediaBrowserDialect.jellyfin, .emby], id: \.self) { dialect in
                         ActionButton(
-                            title: auth.connectToMediaBrowser(product: dialect.productName),
+                            title: dialect.productName,
                             id: "signin.\(dialect.id)",
                             icon: BackendMark(backend: dialect.backend, size: 20)
                         ) { model.store.connect(dialect: dialect) }
@@ -90,11 +89,14 @@ struct AddPlexAccountScreen: View {
 /// which has no browser. Waiting on the browser: its progress line with Retry and Cancel. The QR code: how to sign in,
 /// the QR code with "plex.tv/link" and the code to enter there (`CodeAndQR`), the waiting line, the last failure (an
 /// expired code's alone), Retry and Cancel. Storing the account: its progress line. Elsewhere the last failure under it
-/// all. Retry and Cancel are one height: both are bordered.
+/// all. Retry and Cancel are one height: both are bordered. `welcome` (the first sign-in): at rest Plex alone, with the
+/// QR code beside it as a round button (Show QR Code its name, on the Mac its tooltip); on Apple TV Plex shows the QR
+/// code.
 struct PlexPinPanel: View {
     let state: PlexPinUiState
     let flow: PlexPinFlow
     let tv: Bool
+    var welcome = false
 
     @FocusState private var qrFocused: Bool
 
@@ -104,7 +106,22 @@ struct PlexPinPanel: View {
             switch state.phase {
             case .idle:
                 VStack(alignment: .leading, spacing: 12) {
-                    if tv {
+                    if welcome {
+                        HStack(spacing: 12) {
+                            ActionButton(
+                                title: "Plex", id: tv ? "signin.qr" : "signin.plex", prominence: .primary,
+                                enabled: state.ready, icon: BackendMark(backend: .plex, size: 18)
+                            ) { tv ? flow.startQr() : flow.startBrowser() }
+                            .focused($qrFocused)
+                            if !tv {
+                                IconButton(systemImage: "qrcode", label: auth.showQRCode, id: "signin.qr", enabled: state.ready) {
+                                    flow.startQr()
+                                }
+                            }
+                        }
+                        // The round button as tall as the pill beside it.
+                        .largeControl()
+                    } else if tv {
                         qrButton(prominence: .primary)
                         #if !os(tvOS)
                         ActionButton(title: auth.useBrowser, id: "signin.plex", enabled: state.ready) { flow.startBrowser() }

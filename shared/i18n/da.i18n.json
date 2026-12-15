@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Scan denne QR-kode for at logge ind",
     "waitingForAuth": "Venter på godkendelse...\nLog ind fra din browser.",
     "useBrowser": "Brug browseren",
-    "connectToMediaBrowser": "Opret forbindelse til ${product}",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Brug Quick Connect",
     "quickConnectInstructions": "Åbn Quick Connect i Jellyfin, og indtast denne kode.",

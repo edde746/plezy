@@ -53,7 +53,6 @@
     "scanQRToSignIn": "Olvasd be ezt a QR-kódot a bejelentkezéshez",
     "waitingForAuth": "Várakozás a hitelesítésre...\nJelentkezz be a böngésződben.",
     "useBrowser": "Böngésző használata",
-    "connectToMediaBrowser": "Csatlakozás a(z) ${product} szolgáltatáshoz",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Quick Connect használata",
     "quickConnectInstructions": "Nyisd meg a Quick Connect-et a Jellyfinben, és add meg ezt a kódot.",
