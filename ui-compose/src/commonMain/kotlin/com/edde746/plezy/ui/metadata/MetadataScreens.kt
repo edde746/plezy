@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
+import com.edde746.plezy.ui.focus.focusReach
+import com.edde746.plezy.ui.theme.LocalPlezyDimens
+import dev.edde746.focus.focusRing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -211,7 +215,7 @@ private fun EditorDialogHost(app: AppSession, store: MetadataEditStore, dialog: 
 
 /**
  * An artwork field's picker ([ArtworkPickerStore]): the candidates in a 400 dp high grid, each tile marked when it is
- * the current one; From URL, Upload File (where the platform has file dialogs) and Cancel, which has focus first.
+ * the current one and ringed as a poster is while focused; From URL, Upload File (where the platform has file dialogs) and Cancel, which has focus first.
  * While one applies a spinner shows and nothing else takes a press. Harness names `metadata.artwork.<tile.N|url|upload|cancel>`.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -229,13 +233,16 @@ private fun ArtworkPickerDialog(app: AppSession, store: ArtworkPickerStore, onDi
                 else -> LazyVerticalGrid(
                     GridCells.Fixed(state.columns),
                     Modifier.fillMaxSize(),
+                    // Room for the focused tile's growth, which the grid would cut at its edges.
+                    contentPadding = PaddingValues(LocalPlezyDimens.current.focusReach),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     itemsIndexed(state.tiles) { index, tile ->
                         PlezySurface(
                             { store.select(index) },
-                            Modifier.aspectRatio(state.aspectRatio.toFloat()).semantics { contentDescription = tile.label }.layoutProbe("metadata.artwork.tile.$index"),
+                            Modifier.aspectRatio(state.aspectRatio.toFloat()).focusRing(RoundedCornerShape(8.dp))
+                                .semantics { contentDescription = tile.label }.layoutProbe("metadata.artwork.tile.$index"),
                             shape = RoundedCornerShape(8.dp),
                             enabled = !state.applying,
                             grows = false,
