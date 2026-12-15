@@ -339,7 +339,7 @@
     "autoPlayNextEpisode": "Spela nästa avsnitt automatiskt",
     "autoPlayNextEpisodeDescription": "Starta nästa avsnitt automatiskt när det aktuella avsnittet slutar",
     "shuffleStartsFromBeginning": "Blanda från början",
-    "shuffleStartsFromBeginningDescription": "Starta varje avsnitt från början vid blandad uppspelning",
+    "shuffleStartsFromBeginningDescription": "Starta varje objekt från början vid blandad uppspelning",
     "playNextCountdown": "Nedräkning för nästa avsnitt",
     "playNextCountdownImmediate": "Spela direkt",
     "skipIntroMode": "Hoppa över intro",

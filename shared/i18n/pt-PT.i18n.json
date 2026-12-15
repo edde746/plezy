@@ -341,7 +341,7 @@
     "autoPlayNextEpisode": "Reproduzir o próximo episódio automaticamente",
     "autoPlayNextEpisodeDescription": "Iniciar o próximo episódio automaticamente quando um terminar",
     "shuffleStartsFromBeginning": "A reprodução aleatória começa do início",
-    "shuffleStartsFromBeginningDescription": "Começar cada episódio do início na reprodução aleatória",
+    "shuffleStartsFromBeginningDescription": "Começar cada item do início na reprodução aleatória",
     "playNextCountdown": "Contagem decrescente do próximo episódio",
     "playNextCountdownImmediate": "Reproduzir imediatamente",
     "skipIntroMode": "Saltar introdução",

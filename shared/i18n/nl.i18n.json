@@ -339,7 +339,7 @@
     "autoPlayNextEpisode": "Volgende aflevering automatisch afspelen",
     "autoPlayNextEpisodeDescription": "Start de volgende aflevering automatisch wanneer een aflevering eindigt",
     "shuffleStartsFromBeginning": "Willekeurig afspelen begint vooraan",
-    "shuffleStartsFromBeginningDescription": "Start elke aflevering bij willekeurig afspelen vanaf het begin",
+    "shuffleStartsFromBeginningDescription": "Start elk item bij willekeurig afspelen vanaf het begin",
     "playNextCountdown": "Aftellen voor volgende aflevering",
     "playNextCountdownImmediate": "Direct afspelen",
     "skipIntroMode": "Intro overslaan",

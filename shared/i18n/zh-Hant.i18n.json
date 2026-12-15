@@ -337,7 +337,7 @@
     "autoPlayNextEpisode": "自動播放下一集",
     "autoPlayNextEpisodeDescription": "目前單集結束時自動播放下一集",
     "shuffleStartsFromBeginning": "隨機播放從頭開始",
-    "shuffleStartsFromBeginningDescription": "隨機播放時每集從頭開始",
+    "shuffleStartsFromBeginningDescription": "隨機播放時每個項目從頭開始",
     "playNextCountdown": "下一集倒數計時",
     "playNextCountdownImmediate": "立即播放",
     "skipIntroMode": "跳過片頭",

@@ -337,7 +337,7 @@
     "autoPlayNextEpisode": "Автовоспроизведение следующего эпизода",
     "autoPlayNextEpisodeDescription": "Автоматически запускать следующий эпизод, когда заканчивается текущий",
     "shuffleStartsFromBeginning": "Случайный порядок начинает с начала",
-    "shuffleStartsFromBeginningDescription": "Начинать каждый эпизод с начала при случайном воспроизведении",
+    "shuffleStartsFromBeginningDescription": "Начинать каждый элемент с начала при случайном воспроизведении",
     "playNextCountdown": "Обратный отсчёт перед следующим",
     "playNextCountdownImmediate": "Воспроизводить сразу",
     "skipIntroMode": "Пропуск вступления",

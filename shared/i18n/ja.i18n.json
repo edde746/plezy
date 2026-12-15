@@ -337,7 +337,7 @@
     "autoPlayNextEpisode": "次のエピソードを自動再生",
     "autoPlayNextEpisodeDescription": "エピソードが終了すると、次のエピソードを自動的に再生します",
     "shuffleStartsFromBeginning": "シャッフルは最初から再生",
-    "shuffleStartsFromBeginningDescription": "シャッフル時に各エピソードを最初から再生します",
+    "shuffleStartsFromBeginningDescription": "シャッフル時に各項目を最初から再生します",
     "playNextCountdown": "次回再生のカウントダウン",
     "playNextCountdownImmediate": "すぐに再生",
     "skipIntroMode": "イントロをスキップ",

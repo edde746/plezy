@@ -337,7 +337,7 @@
     "autoPlayNextEpisode": "Automaticky přehrát další epizodu",
     "autoPlayNextEpisodeDescription": "Po skončení epizody automaticky spustí další",
     "shuffleStartsFromBeginning": "Náhodné pořadí začíná od začátku",
-    "shuffleStartsFromBeginningDescription": "Při náhodném pořadí spustí každou epizodu od začátku",
+    "shuffleStartsFromBeginningDescription": "Při náhodném pořadí spustí každou položku od začátku",
     "playNextCountdown": "Odpočet do další epizody",
     "playNextCountdownImmediate": "Přehrát okamžitě",
     "skipIntroMode": "Přeskočit úvod",

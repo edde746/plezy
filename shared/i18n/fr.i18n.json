@@ -341,7 +341,7 @@
     "autoPlayNextEpisode": "Lire automatiquement l'épisode suivant",
     "autoPlayNextEpisodeDescription": "Lancer automatiquement l'épisode suivant lorsqu'un épisode se termine",
     "shuffleStartsFromBeginning": "La lecture aléatoire commence au début",
-    "shuffleStartsFromBeginningDescription": "Lire chaque épisode depuis le début en lecture aléatoire",
+    "shuffleStartsFromBeginningDescription": "Lire chaque élément depuis le début en lecture aléatoire",
     "playNextCountdown": "Compte à rebours avant l'épisode suivant",
     "playNextCountdownImmediate": "Lire immédiatement",
     "skipIntroMode": "Passer l’intro",

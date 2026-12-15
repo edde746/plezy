@@ -337,7 +337,7 @@
     "autoPlayNextEpisode": "다음 에피소드 자동 재생",
     "autoPlayNextEpisodeDescription": "에피소드가 끝나면 다음 에피소드를 자동으로 재생",
     "shuffleStartsFromBeginning": "무작위 재생 시 처음부터 시작",
-    "shuffleStartsFromBeginningDescription": "무작위 재생 시 각 에피소드를 처음부터 재생합니다",
+    "shuffleStartsFromBeginningDescription": "무작위 재생 시 각 항목을 처음부터 재생합니다",
     "playNextCountdown": "다음 재생 카운트다운",
     "playNextCountdownImmediate": "즉시 재생",
     "skipIntroMode": "인트로 건너뛰기",

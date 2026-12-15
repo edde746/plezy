@@ -339,7 +339,7 @@
     "autoPlayNextEpisode": "Keyingi qismni avtomatik ijro etish",
     "autoPlayNextEpisodeDescription": "Qism tugagach, keyingisini avtomatik ijro etish",
     "shuffleStartsFromBeginning": "Aralashtirish boshidan boshlanadi",
-    "shuffleStartsFromBeginningDescription": "Aralashtirganda har bir qismni boshidan boshlash",
+    "shuffleStartsFromBeginningDescription": "Aralashtirganda har bir elementni boshidan boshlash",
     "playNextCountdown": "Keyingi qism sanogʻi",
     "playNextCountdownImmediate": "Darhol ijro etish",
     "skipIntroMode": "Kirishni oʻtkazish",

@@ -339,7 +339,7 @@
     "autoPlayNextEpisode": "Sonraki Bölümü Otomatik Oynat",
     "autoPlayNextEpisodeDescription": "Bir bölüm bittiğinde sonraki bölümü otomatik başlat",
     "shuffleStartsFromBeginning": "Karışık Oynatma Baştan Başlar",
-    "shuffleStartsFromBeginningDescription": "Karışık oynatmada her bölümü baştan başlat",
+    "shuffleStartsFromBeginningDescription": "Karışık oynatmada her öğeyi baştan başlat",
     "playNextCountdown": "Sonraki Bölüm Geri Sayımı",
     "playNextCountdownImmediate": "Hemen oynat",
     "skipIntroMode": "Jeneriği Atla",

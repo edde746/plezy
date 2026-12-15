@@ -339,7 +339,7 @@
     "autoPlayNextEpisode": "Автоматично пускане на следващия епизод",
     "autoPlayNextEpisodeDescription": "Пускай следващия епизод автоматично, когато текущият свърши",
     "shuffleStartsFromBeginning": "Разбъркано възпроизвеждане отначало",
-    "shuffleStartsFromBeginningDescription": "При разбъркано възпроизвеждане започвай всеки епизод отначало",
+    "shuffleStartsFromBeginningDescription": "При разбъркано възпроизвеждане започвай всеки елемент отначало",
     "playNextCountdown": "Отброяване до следващия епизод",
     "playNextCountdownImmediate": "Пусни веднага",
     "skipIntroMode": "Прескачане на интрото",

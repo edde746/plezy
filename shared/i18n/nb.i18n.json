@@ -339,7 +339,7 @@
     "autoPlayNextEpisode": "Spill neste episode automatisk",
     "autoPlayNextEpisodeDescription": "Start neste episode automatisk når en episode er ferdig",
     "shuffleStartsFromBeginning": "Tilfeldig avspilling starter fra begynnelsen",
-    "shuffleStartsFromBeginningDescription": "Start hver episode fra begynnelsen ved tilfeldig avspilling",
+    "shuffleStartsFromBeginningDescription": "Start hvert element fra begynnelsen ved tilfeldig avspilling",
     "playNextCountdown": "Nedtelling for neste episode",
     "playNextCountdownImmediate": "Spill umiddelbart",
     "skipIntroMode": "Hopp over intro",

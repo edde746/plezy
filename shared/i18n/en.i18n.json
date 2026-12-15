@@ -339,7 +339,7 @@
     "autoPlayNextEpisode": "Auto-Play Next Episode",
     "autoPlayNextEpisodeDescription": "Start the next episode automatically when one ends",
     "shuffleStartsFromBeginning": "Shuffle Starts at Beginning",
-    "shuffleStartsFromBeginningDescription": "Start each episode from the beginning when shuffling",
+    "shuffleStartsFromBeginningDescription": "Start each item from the beginning when shuffling",
     "playNextCountdown": "Play Next Countdown",
     "playNextCountdownImmediate": "Play immediately",
     "skipIntroMode": "Skip Intro",

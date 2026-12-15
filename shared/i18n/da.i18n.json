@@ -339,7 +339,7 @@
     "autoPlayNextEpisode": "Autoafspil næste afsnit",
     "autoPlayNextEpisodeDescription": "Start automatisk næste afsnit, når et afsnit slutter",
     "shuffleStartsFromBeginning": "Blandet afspilning starter forfra",
-    "shuffleStartsFromBeginningDescription": "Start hvert afsnit forfra ved blandet afspilning",
+    "shuffleStartsFromBeginningDescription": "Start hvert element forfra ved blandet afspilning",
     "playNextCountdown": "Nedtælling til næste afsnit",
     "playNextCountdownImmediate": "Afspil med det samme",
     "skipIntroMode": "Spring intro over",

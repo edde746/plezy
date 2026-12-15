@@ -339,7 +339,7 @@
     "autoPlayNextEpisode": "Következő epizód automatikus lejátszása",
     "autoPlayNextEpisodeDescription": "A következő epizód automatikus elindítása, amikor az aktuális véget ér",
     "shuffleStartsFromBeginning": "Véletlenszerű lejátszás az elejétől",
-    "shuffleStartsFromBeginningDescription": "Minden epizód az elejétől indul véletlenszerű lejátszáskor",
+    "shuffleStartsFromBeginningDescription": "Minden elem az elejétől indul véletlenszerű lejátszáskor",
     "playNextCountdown": "Visszaszámlálás a következő epizódig",
     "playNextCountdownImmediate": "Azonnali lejátszás",
     "skipIntroMode": "Intró átugrása",

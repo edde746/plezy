@@ -339,7 +339,7 @@
     "autoPlayNextEpisode": "Келесі бөлімді автоматты ойнату",
     "autoPlayNextEpisodeDescription": "Бір бөлім аяқталғанда келесі бөлімді автоматты түрде бастау",
     "shuffleStartsFromBeginning": "Араластыру басынан басталады",
-    "shuffleStartsFromBeginningDescription": "Араластырғанда әр бөлімді басынан бастау",
+    "shuffleStartsFromBeginningDescription": "Араластырғанда әр элементті басынан бастау",
     "playNextCountdown": "Келесіні ойнату санағы",
     "playNextCountdownImmediate": "Дереу ойнату",
     "skipIntroMode": "Кіріспені өткізу",
