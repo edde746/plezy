@@ -8,4 +8,6 @@ set -euo pipefail
 dir="$(dirname "$(readlink -f "$0")")"
 [[ $dir != /usr/bin ]] || dir=/opt/plezy
 export LD_LIBRARY_PATH="$dir/lib/mpv-deps${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# The launcher's JVM options name the class archive under $XDG_CACHE_HOME (the XDG default when the session sets none).
+export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
 exec "$dir/bin/Plezy" "$@"

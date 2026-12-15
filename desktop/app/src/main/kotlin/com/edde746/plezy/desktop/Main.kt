@@ -196,6 +196,7 @@ internal fun runApp(cli: Cli, test: TestLaunch?) {
         test?.mark("windowStart")
         createWindow(test, window::complete)
     }
+    Thread({ prepareClassArchive() }, "class-archive").apply { isDaemon = true; start() }
     // An abort() in native code (libmpv's failed assertions) reported as HotSpot reports a native crash (NativeCrashes).
     // SIGABRT's handler becomes the C library's strlen: called with the signal's number as its string, it faults on
     // that address on the aborting thread, and HotSpot reports faults, never SIGABRT, so no handler code of ours runs

@@ -15,6 +15,8 @@ import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import org.jetbrains.compose.desktop.application.dsl.AotMode
+import org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
 import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 import org.jetbrains.compose.desktop.application.tasks.AbstractProguardTask
 
@@ -61,6 +63,12 @@ val appJvmFlags = listOf(
 }
 // version.xcconfig, through settings.gradle.kts.
 val appVersion = project.extra["plezy.version"] as String
+// The JVM's class archive (a dynamic CDS archive) for this build, in the app's cache folder (desktopCacheDirectory;
+// the launcher expands the variable, which Linux's plezy.sh sets when the session doesn't). In release images
+// (AotMode.AppCdsAuto, below) the JVM writes it as the build's first run exits and maps it on every later start; the
+// app makes its folder and deletes earlier builds' archives (prepareClassArchive).
+val classArchive = (if (isWindows) "\$LOCALAPPDATA/com.edde746/Plezy" else "\$XDG_CACHE_HOME/com.edde746.plezy") +
+    "/jvm/${project.extra["plezy.build"]}.jsa"
 
 // libmpv for the machine this build runs on, pinned in mpv-build.lock.json (mpv-build's dev.edde746.mpv-artifacts
 // plugin): Windows hosts fetch the windows group, everything else linux (the Mac only compiles). Extracted to
@@ -292,6 +300,11 @@ compose.desktop.application {
     mainClass = mainClassName
     javaHome = runtimeJdkHome.absolutePath
     jvmArgs += appJvmFlags
+    // Replaces AppCdsAuto's archive path, the app's own folder, which isn't writable once installed.
+    jvmArgs += "-XX:SharedArchiveFile=$classArchive"
+    // The JDK's archive (jlink's) was dumped without the app's module options: the JVM prints that on every start, and
+    // maps it anyway without its archived module graph, which measured no slower than with one.
+    jvmArgs += "-Xlog:cds=off"
     nativeDistributions {
         packageName = "Plezy"
         packageVersion = appVersion
@@ -316,6 +329,9 @@ compose.desktop.application {
         windows { iconFile.set(project.file("icons/plezy.ico")) }
         linux { iconFile.set(project.file("icons/plezy.png")) }
     }
+    // The JDK's class archive in the runtime and -XX:+AutoCreateSharedArchive: the JVM makes the app's own archive
+    // (classArchive) from a normal run, on top of the JDK's.
+    buildTypes.release.aot { mode = AotMode.AppCdsAuto }
     buildTypes.release.proguard {
         configurationFiles.from(project.file("proguard-rules.pro"))
         if (!runtimeJdkHome.resolve("jmods").isDirectory) {
@@ -328,6 +344,11 @@ compose.desktop.application {
 }
 
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(packagedResources) }
+// The JDK's class archive for a JVM without compressed oops (a heap of 32 GB or more) isn't shipped: such a start runs
+// without class archives.
+tasks.withType<AbstractJLinkTask>().configureEach {
+    doLast { destinationDir.get().asFileTree.matching { include("*/server/classes_nocoops.jsa") }.forEach { it.delete() } }
+}
 // Compose's packaging tasks (createDistributable and the rest) copy prepareAppResources' folder into the image but mark
 // it @Internal, so a changed resource (libmpv, its stripped copy, a licence text) left an image up to date with the old
 // one. The folder's contents are their input here.
