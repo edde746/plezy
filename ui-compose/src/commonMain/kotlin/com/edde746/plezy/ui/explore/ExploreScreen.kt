@@ -232,16 +232,17 @@ fun ExploreContent(state: ExploreUiState, intents: ExploreIntents, actions: Cata
             TimedToast(text, "explore.message", onShown = { message = null }, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalPlezyDimens.current.sectionSpacing))
         }
     }
-    // As Home: in touch mode no focus is placed (a focused card would keep itself in view as the window changes); a
-    // key press leaves touch mode and focus comes. The search is the inline one off TV.
+    // As Home: in touch mode the cards take no focus; the key that ends the touch brings it ([RestoreFocus]). The search
+    // is the inline one off TV. Its field, which takes focus in touch mode too, waits for keys: focused there it would
+    // raise the keyboard.
     val touch = LocalInputModeManager.current.inputMode == InputMode.Touch
     val search = state.search.takeIf { !appearance.tv }
     val firstResult = (search as? CatalogSearchBody.Results)?.items?.firstOrNull()?.let(::resultKey)
-    val fallback = if (search != null) firstResult ?: SEARCH_FIELD_KEY else first
+    val fallback = if (search != null) firstResult ?: SEARCH_FIELD_KEY.takeIf { !touch } else first
     RestoreFocus(
         memory,
         ready = search != null || first != null,
-        fallback = fallback.takeIf { appearance.tv || !touch },
+        fallback = fallback,
         // A search's results take focus on the first one, the field only while there are none; the shelves from memory.
         remembered = { if (search != null) firstResult == null else it != SEARCH_FIELD_KEY },
     )

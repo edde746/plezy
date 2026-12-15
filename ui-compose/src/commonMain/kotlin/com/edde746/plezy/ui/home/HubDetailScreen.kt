@@ -171,5 +171,5 @@ internal fun HubDetailLayout(
             content(grid) { card -> Modifier.rememberFocus(memory, card.id) }
         }
     }
-    RestoreFocus(memory, ready = first != null, fallback = first?.takeIf { !touch })
+    RestoreFocus(memory, ready = first != null, fallback = first)
 }

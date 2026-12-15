@@ -35,13 +35,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.presentation.layout.CardShape
@@ -119,7 +117,6 @@ internal fun PlaylistPage(store: PlaylistDetailStore, onBack: () -> Unit, modifi
     val appearance = LocalAppearance.current
     val dimens = LocalPlezyDimens.current
     val memory = rememberFocusMemory()
-    val touch = LocalInputModeManager.current.inputMode == InputMode.Touch
     SystemBackHandler(enabled = state.editing || state.moving != null) { if (!store.cancelMove()) store.edit(false) }
     // Under a remote or a keyboard, Edit hands focus to Done (Edit leaves the row); leaving Edit mode hands it to Play.
     val doneFocus = remember { FocusRequester() }
@@ -197,7 +194,7 @@ internal fun PlaylistPage(store: PlaylistDetailStore, onBack: () -> Unit, modifi
         }
     }
     val first = if (state.canPlay) PLAY_KEY else state.rows.firstOrNull()?.key
-    RestoreFocus(memory, ready = first != null, fallback = first?.takeIf { !touch })
+    RestoreFocus(memory, ready = first != null, fallback = first)
 }
 
 /** The focus memory's key of a playlist's Play. */

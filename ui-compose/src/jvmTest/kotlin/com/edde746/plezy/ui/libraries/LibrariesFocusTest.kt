@@ -325,7 +325,7 @@ class LibrariesFocusTest {
                     }
                 }
             }
-            focus.Restore(state, ready = !covered, placed = true)
+            focus.Restore(state, ready = !covered)
         }
     }
 
