@@ -254,10 +254,10 @@
       "Sentry Java SDK",
       "Sentry Android SDK"
     ],
-    "version": "8.61.1",
+    "version": "8.68.0",
     "files": {
-      "LICENSE": "https://raw.githubusercontent.com/getsentry/sentry-java/8.61.1/LICENSE",
-      "THIRD_PARTY_NOTICES.md": "https://raw.githubusercontent.com/getsentry/sentry-java/8.61.1/THIRD_PARTY_NOTICES.md"
+      "LICENSE": "https://raw.githubusercontent.com/getsentry/sentry-java/8.68.0/LICENSE",
+      "THIRD_PARTY_NOTICES.md": "https://raw.githubusercontent.com/getsentry/sentry-java/8.68.0/THIRD_PARTY_NOTICES.md"
     }
   },
   "android/guava": {
@@ -357,18 +357,18 @@
     "notices": [
       "Sentry Native SDK"
     ],
-    "version": "0.17.4",
+    "version": "0.17.7",
     "files": {
-      "LICENSE": "https://raw.githubusercontent.com/getsentry/sentry-native/0.17.4/LICENSE"
+      "LICENSE": "https://raw.githubusercontent.com/getsentry/sentry-native/0.17.7/LICENSE"
     }
   },
   "android/libunwindstack": {
     "notices": [
       "libunwindstack"
     ],
-    "version": "sentry-native 0.17.4's external/libunwindstack-ndk",
+    "version": "sentry-native 0.17.7's external/libunwindstack-ndk",
     "files": {
-      "LICENSE": "https://raw.githubusercontent.com/getsentry/libunwindstack-ndk/284202fb1e42dbeba6598e26ced2e1ec404eecd1/LICENSE"
+      "LICENSE": "https://raw.githubusercontent.com/getsentry/libunwindstack-ndk/d81a291bf6487f5c00d256d0084242d1cc1df2fd/LICENSE"
     }
   },
   "desktop/skiko": {

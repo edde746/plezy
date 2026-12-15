@@ -77,9 +77,9 @@ androidx-test-ext-junit = "1.3.0"
 robolectric = "4.18.1"
 profileinstaller = "1.4.1"
 # Crash reports: Sentry's Java SDK on the desktop, its Android SDK (with the NDK part for native crashes) on Android.
-sentry = "8.61.1"
+sentry = "8.68.0"
 # Sentry's Gradle plugin: the UUID of each release build's R8 mapping file, which its reports name (app-android).
-sentry-android-gradle = "6.24.0"
+sentry-android-gradle = "6.29.0"
 
 
 [libraries]
