@@ -619,8 +619,8 @@ struct AppShell: View {
     /// The role of Search's tab: on iPhone from iOS 26 the round button at the tab bar's trailing end, apart from the
     /// other tabs, where the system's search field (Search's `searchable`) docks in the bar as the tab shows. Before
     /// iOS 26 the search tab is a tab like the others. On iPad the magnifying glass alone at the floating bar's trailing
-    /// end, and the sidebar's first row; Search's page keeps its own field (`SystemSearchField.shown`). None on Apple TV,
-    /// whose Search is declared last all the same (`tabs`).
+    /// end, and the sidebar's last destination; Search's page keeps its own field (`SystemSearchField.shown`). None on
+    /// Apple TV, whose Search is declared last all the same (`tabs`).
     @available(iOS 18, *)
     private static var searchRole: TabRole? {
         #if os(iOS)
