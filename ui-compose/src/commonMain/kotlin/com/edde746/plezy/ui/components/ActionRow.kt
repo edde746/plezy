@@ -12,6 +12,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalDensity
@@ -48,31 +52,46 @@ fun ActionRow(
     val dimens = LocalPlezyDimens.current
     val rowDimens = remember(dimens, height) { dimens.copy(controlHeight = height, iconButtonSize = height) }
     CompositionLocalProvider(LocalPlezyDimens provides rowDimens) {
-        SubcomposeLayout(modifier.layoutProbe(probe, reportsFocus = false)) { constraints ->
-            val side = height.roundToPx()
-            val gap = ActionGap.roundToPx()
-            val room = if (constraints.hasBoundedWidth) constraints.maxWidth else Constraints.Infinity
-            val lead = subcompose(Slot.CONTENT, content)
-            val rest = shed?.let { fit ->
+        val rowModifier = modifier.layoutProbe(probe, reportsFocus = false)
+        if (shed == null) {
+            Layout(content = content, modifier = rowModifier) { controls, constraints ->
+                placeActionControls(controls, constraints, height.roundToPx(), ActionGap.roundToPx(), centred)
+            }
+        } else {
+            SubcomposeLayout(rowModifier) { constraints ->
+                val side = height.roundToPx()
+                val gap = ActionGap.roundToPx()
+                val room = if (constraints.hasBoundedWidth) constraints.maxWidth else Constraints.Infinity
+                val lead = subcompose(Slot.CONTENT, content)
                 val leadWidth = lead.sumOf { it.maxIntrinsicWidth(side) + gap }
                 val slots = if (room == Constraints.Infinity) Int.MAX_VALUE else ((room - leadWidth + gap) / (side + gap)).coerceAtLeast(0)
-                subcompose(Slot.SHED) { fit(slots) }
-            }.orEmpty()
-            val controls = lead + rest
-            fun exact(width: Int) = Constraints(maxWidth = width, minHeight = side, maxHeight = side)
-            // Every control at its own width, then the first in what is left.
-            val after = controls.drop(1).map { it.measure(exact(room)) }
-            val left = if (room == Constraints.Infinity) room else (room - after.sumOf { it.width + gap }).coerceAtLeast(0)
-            val line = listOfNotNull(controls.firstOrNull()?.measure(exact(left))) + after
-            val lineWidth = line.sumOf { it.width } + gap * (line.size - 1).coerceAtLeast(0)
-            val width = constraints.constrainWidth(lineWidth)
-            layout(width, constraints.constrainHeight(if (line.isEmpty()) 0 else side)) {
-                var x = if (centred) (width - lineWidth) / 2 else 0
-                for (control in line) {
-                    control.placeRelative(x, 0)
-                    x += control.width + gap
-                }
+                val rest = subcompose(Slot.SHED) { shed(slots) }
+                placeActionControls(lead + rest, constraints, side, gap, centred)
             }
+        }
+    }
+}
+
+private fun MeasureScope.placeActionControls(
+    controls: List<Measurable>,
+    constraints: Constraints,
+    side: Int,
+    gap: Int,
+    centred: Boolean,
+): MeasureResult {
+    val room = if (constraints.hasBoundedWidth) constraints.maxWidth else Constraints.Infinity
+    fun exact(width: Int) = Constraints(maxWidth = width, minHeight = side, maxHeight = side)
+    // Every control at its own width, then the first in what is left.
+    val after = controls.drop(1).map { it.measure(exact(room)) }
+    val left = if (room == Constraints.Infinity) room else (room - after.sumOf { it.width + gap }).coerceAtLeast(0)
+    val line = listOfNotNull(controls.firstOrNull()?.measure(exact(left))) + after
+    val lineWidth = line.sumOf { it.width } + gap * (line.size - 1).coerceAtLeast(0)
+    val width = constraints.constrainWidth(lineWidth)
+    return layout(width, constraints.constrainHeight(if (line.isEmpty()) 0 else side)) {
+        var x = if (centred) (width - lineWidth) / 2 else 0
+        for (control in line) {
+            control.placeRelative(x, 0)
+            x += control.width + gap
         }
     }
 }
@@ -113,11 +132,15 @@ private fun FoldedActions(fold: List<RowAction>, more: RowAction?, moreProbe: St
     val shown = fold.take((slots - 1).coerceAtLeast(0))
     shown.forEach { button(it) }
     var open by remember { mutableStateOf(false) }
+    var mounted by remember { mutableStateOf(false) }
+    if (open) mounted = true
     Box {
         PlezyIconButton(PlezyIcons.MoreVert, more?.label ?: T.common.options, { open = true }, Modifier.layoutProbe(moreProbe))
-        val entries = fold.drop(shown.size).filter { it.enabled }.map { ItemMenuEntry(it.label, it.probe.substringAfterLast('.'), icon = it.icon, onClick = it.onClick) } +
-            listOfNotNull(more?.let { ItemMenuEntry(it.label, "options", icon = it.icon, onClick = it.onClick) })
-        ItemMenu(expanded = open, onDismiss = { open = false }, entries = entries, probe = moreProbe)
+        if (mounted) {
+            val entries = fold.drop(shown.size).filter { it.enabled }.map { ItemMenuEntry(it.label, it.probe.substringAfterLast('.'), icon = it.icon, onClick = it.onClick) } +
+                listOfNotNull(more?.let { ItemMenuEntry(it.label, "options", icon = it.icon, onClick = it.onClick) })
+            ItemMenu(expanded = open, onDismiss = { open = false }, entries = entries, probe = moreProbe)
+        }
     }
 }
 
@@ -130,8 +153,8 @@ private fun FoldedActions(fold: List<RowAction>, more: RowAction?, moreProbe: St
 private fun actionRowHeight(): Dp {
     val style = MaterialTheme.typography.labelLarge
     val density = LocalDensity.current
-    val measurer = rememberTextMeasurer()
-    val line = remember(style, density) { with(density) { measurer.measure("Ag", style, maxLines = 1).size.height.toDp() } }
+    val measurer = LocalCardText.current?.measurer ?: rememberTextMeasurer()
+    val line = remember(style, density, measurer) { with(density) { measurer.measure("Ag", style, maxLines = 1).size.height.toDp() } }
     return maxOf(LocalPlezyDimens.current.controlHeight, line + ButtonLabelPadding * 2)
 }
 

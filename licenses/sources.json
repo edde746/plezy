@@ -27,20 +27,20 @@
     "notices": [
       "kotlinx.serialization"
     ],
-    "version": "1.11.0",
+    "version": "1.13.0",
     "files": {
-      "LICENSE.txt": "https://raw.githubusercontent.com/Kotlin/kotlinx.serialization/v1.11.0/LICENSE.txt",
-      "license/NOTICE.txt": "https://raw.githubusercontent.com/Kotlin/kotlinx.serialization/v1.11.0/license/NOTICE.txt"
+      "LICENSE.txt": "https://raw.githubusercontent.com/Kotlin/kotlinx.serialization/v1.13.0/LICENSE.txt",
+      "license/NOTICE.txt": "https://raw.githubusercontent.com/Kotlin/kotlinx.serialization/v1.13.0/license/NOTICE.txt"
     }
   },
   "common/kotlinx-io": {
     "notices": [
       "kotlinx-io"
     ],
-    "version": "0.9.1",
+    "version": "0.9.3",
     "files": {
-      "LICENSE": "https://raw.githubusercontent.com/Kotlin/kotlinx-io/0.9.1/LICENSE",
-      "NOTICE": "https://raw.githubusercontent.com/Kotlin/kotlinx-io/0.9.1/NOTICE"
+      "LICENSE": "https://raw.githubusercontent.com/Kotlin/kotlinx-io/0.9.3/LICENSE",
+      "NOTICE": "https://raw.githubusercontent.com/Kotlin/kotlinx-io/0.9.3/NOTICE"
     }
   },
   "common/kotlinx-atomicfu": {
@@ -58,18 +58,18 @@
     "notices": [
       "Ktor"
     ],
-    "version": "3.6.0",
+    "version": "3.6.2",
     "files": {
-      "LICENSE": "https://raw.githubusercontent.com/ktorio/ktor/3.6.0/LICENSE"
+      "LICENSE": "https://raw.githubusercontent.com/ktorio/ktor/3.6.2/LICENSE"
     }
   },
   "common/sqldelight": {
     "notices": [
       "SQLDelight"
     ],
-    "version": "2.3.2",
+    "version": "2.4.1",
     "files": {
-      "LICENSE.txt": "https://raw.githubusercontent.com/sqldelight/sqldelight/2.3.2/LICENSE.txt"
+      "LICENSE.txt": "https://raw.githubusercontent.com/sqldelight/sqldelight/2.4.1/LICENSE.txt"
     }
   },
   "common/cryptography-kotlin": {
@@ -148,9 +148,9 @@
     "notices": [
       "Compose Multiplatform"
     ],
-    "version": "1.12.1",
+    "version": "1.13.0",
     "files": {
-      "LICENSE.txt": "https://raw.githubusercontent.com/JetBrains/compose-multiplatform/v1.12.1/LICENSE.txt"
+      "LICENSE.txt": "https://raw.githubusercontent.com/JetBrains/compose-multiplatform/v1.13.0/LICENSE.txt"
     }
   },
   "compose/compose-multiplatform-core": {
@@ -159,9 +159,9 @@
       "Navigation 3",
       "Lifecycle"
     ],
-    "version": "1.12.1 (Material 3 1.12.0-alpha03, Navigation 3 1.1.2, Lifecycle 2.9.6)",
+    "version": "1.13.0 (Material 3 1.13.0, Navigation 3 1.2.0, Lifecycle 2.11.0)",
     "files": {
-      "LICENSE.txt": "https://raw.githubusercontent.com/JetBrains/compose-multiplatform-core/v1.12.1/LICENSE.txt"
+      "LICENSE.txt": "https://raw.githubusercontent.com/JetBrains/compose-multiplatform-core/v1.13.0/LICENSE.txt"
     }
   },
   "compose/androidx": {
@@ -171,9 +171,9 @@
       "AndroidX Activity",
       "AndroidX Browser"
     ],
-    "version": "Core 1.18.0 release commit (Activity 1.13.0, Browser 1.9.0, Compose 1.12.1: the same file)",
+    "version": "Core 1.19.1 release commit (Activity 1.13.0, Browser 1.10.0, Compose 1.13.0: the same file)",
     "files": {
-      "LICENSE.txt": "https://android.googlesource.com/platform/frameworks/support/+/d0311626e34d3399038ccd85c9ea91f7297de350/LICENSE.txt?format=TEXT"
+      "LICENSE.txt": "https://android.googlesource.com/platform/frameworks/support/+/ee9b3bd4e15861a649335dca51923b358357b151/LICENSE.txt?format=TEXT"
     }
   },
   "compose/coil": {
@@ -254,10 +254,10 @@
       "Sentry Java SDK",
       "Sentry Android SDK"
     ],
-    "version": "8.61.1",
+    "version": "8.68.0",
     "files": {
-      "LICENSE": "https://raw.githubusercontent.com/getsentry/sentry-java/8.61.1/LICENSE",
-      "THIRD_PARTY_NOTICES.md": "https://raw.githubusercontent.com/getsentry/sentry-java/8.61.1/THIRD_PARTY_NOTICES.md"
+      "LICENSE": "https://raw.githubusercontent.com/getsentry/sentry-java/8.68.0/LICENSE",
+      "THIRD_PARTY_NOTICES.md": "https://raw.githubusercontent.com/getsentry/sentry-java/8.68.0/THIRD_PARTY_NOTICES.md"
     }
   },
   "android/guava": {
@@ -357,46 +357,46 @@
     "notices": [
       "Sentry Native SDK"
     ],
-    "version": "0.17.4",
+    "version": "0.17.7",
     "files": {
-      "LICENSE": "https://raw.githubusercontent.com/getsentry/sentry-native/0.17.4/LICENSE"
+      "LICENSE": "https://raw.githubusercontent.com/getsentry/sentry-native/0.17.7/LICENSE"
     }
   },
   "android/libunwindstack": {
     "notices": [
       "libunwindstack"
     ],
-    "version": "sentry-native 0.17.4's external/libunwindstack-ndk",
+    "version": "sentry-native 0.17.7's external/libunwindstack-ndk",
     "files": {
-      "LICENSE": "https://raw.githubusercontent.com/getsentry/libunwindstack-ndk/284202fb1e42dbeba6598e26ced2e1ec404eecd1/LICENSE"
+      "LICENSE": "https://raw.githubusercontent.com/getsentry/libunwindstack-ndk/d81a291bf6487f5c00d256d0084242d1cc1df2fd/LICENSE"
     }
   },
   "desktop/skiko": {
     "notices": [
       "Skiko"
     ],
-    "version": "0.150.1",
+    "version": "0.156.1",
     "files": {
-      "LICENSE": "https://raw.githubusercontent.com/JetBrains/skiko/v0.150.1/LICENSE",
-      "NOTICE": "https://raw.githubusercontent.com/JetBrains/skiko/v0.150.1/NOTICE"
+      "LICENSE": "https://raw.githubusercontent.com/JetBrains/skiko/v0.156.1/LICENSE",
+      "NOTICE": "https://raw.githubusercontent.com/JetBrains/skiko/v0.156.1/NOTICE"
     }
   },
   "desktop/skia": {
     "notices": [
       "Skia"
     ],
-    "version": "m150 (JetBrains/skia m150-1f14f1166a)",
+    "version": "m156 (JetBrains/skia m156-6416302ae5)",
     "files": {
-      "LICENSE": "https://raw.githubusercontent.com/JetBrains/skia/1f14f1166a847cb0e148f981600bf1e3e6ca6e46/LICENSE"
+      "LICENSE": "https://raw.githubusercontent.com/JetBrains/skia/6416302ae5e66d164eb51100efb06c9eee332b99/LICENSE"
     }
   },
   "desktop/icu": {
     "notices": [
       "ICU"
     ],
-    "version": "74-2",
+    "version": "78-2",
     "files": {
-      "LICENSE": "https://chromium.googlesource.com/chromium/deps/icu/+/364118a1d9da24bb5b770ac3d762ac144d6da5a4/LICENSE?format=TEXT"
+      "LICENSE": "https://chromium.googlesource.com/chromium/deps/icu/+/d578f2e8b7bd5938e21cfb6bf15c079e0aa5b738/LICENSE?format=TEXT"
     }
   },
   "desktop/harfbuzz": {
@@ -479,20 +479,20 @@
     "notices": [
       "SQLite JDBC"
     ],
-    "version": "3.51.3.0",
+    "version": "3.53.4.0",
     "files": {
-      "LICENSE": "https://raw.githubusercontent.com/xerial/sqlite-jdbc/3.51.3.0/LICENSE",
-      "LICENSE.zentus": "https://raw.githubusercontent.com/xerial/sqlite-jdbc/3.51.3.0/LICENSE.zentus",
-      "NOTICE": "https://raw.githubusercontent.com/xerial/sqlite-jdbc/3.51.3.0/NOTICE"
+      "LICENSE": "https://raw.githubusercontent.com/xerial/sqlite-jdbc/3.53.4.0/LICENSE",
+      "LICENSE.zentus": "https://raw.githubusercontent.com/xerial/sqlite-jdbc/3.53.4.0/LICENSE.zentus",
+      "NOTICE": "https://raw.githubusercontent.com/xerial/sqlite-jdbc/3.53.4.0/NOTICE"
     }
   },
   "desktop/sqlite": {
     "notices": [
       "SQLite"
     ],
-    "version": "3.51.3 (in SQLite JDBC 3.51.3.0)",
+    "version": "3.53.4 (in SQLite JDBC 3.53.4.0)",
     "files": {
-      "LICENSE.md": "https://raw.githubusercontent.com/sqlite/sqlite/version-3.51.3/LICENSE.md"
+      "LICENSE.md": "https://raw.githubusercontent.com/sqlite/sqlite/version-3.53.4/LICENSE.md"
     }
   },
   "desktop/kotlinx-datetime": {
@@ -545,6 +545,15 @@
       "NOTICES.txt": "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/D3D12MemoryAllocator/169895d529dfce00390a20e69c2f516066fe7a3b/NOTICES.txt"
     }
   },
+  "windows/partitionalloc": {
+    "notices": [
+      "PartitionAlloc"
+    ],
+    "version": "commit 03cc513177b4 (Chromium's licence, which its sources name)",
+    "files": {
+      "LICENSE": "https://chromium.googlesource.com/chromium/src/+/f7bb1feb08ea12e12f7f070e747e93b3eb5a12da/LICENSE?format=TEXT"
+    }
+  },
   "windows/openjdk": {
     "notices": [
       "OpenJDK"
@@ -589,6 +598,15 @@
     "version": "1.4",
     "files": {
       "LICENSE": "https://android.googlesource.com/platform/external/dng_sdk/+/dbe0a676450d9b8c71bf00688bb306409b779e90/LICENSE?format=TEXT"
+    }
+  },
+  "linux/vulkan-memory-allocator": {
+    "notices": [
+      "Vulkan Memory Allocator"
+    ],
+    "version": "3.4.0 (commit eb744ea7a2b1)",
+    "files": {
+      "LICENSE.txt": "https://chromium.googlesource.com/external/github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/+/eb744ea7a2b17040121b4bbb4d6f9e8a77e3cae7/LICENSE.txt?format=TEXT"
     }
   },
   "linux/jetbrains-runtime": {

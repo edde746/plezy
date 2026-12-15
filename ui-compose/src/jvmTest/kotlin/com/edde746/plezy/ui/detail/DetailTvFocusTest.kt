@@ -19,6 +19,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -130,6 +131,13 @@ class DetailTvFocusTest {
         onNode(episode("2. Episode 2")).assertIsFocused()
         press(Key.DirectionCenter)
         assertEquals(listOf("s1e2"), fixture.plays.map { (it as PlayRequest.Item).itemId })
+    }
+
+    @Test
+    fun anEpisodeCardShowsTheEpisodesOwnNumberWhenEarlierEpisodesAreMissing() = runComposeUiTest {
+        detail(DetailFixture.show(tv = true, firstEpisode = 2))
+        onNode(episode("2. Episode 2")).assert(hasText("2"))
+        onNode(episode("3. Episode 3")).assert(hasText("3"))
     }
 
     @Test

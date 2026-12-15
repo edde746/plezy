@@ -75,11 +75,13 @@ import com.edde746.plezy.ui.settings.RowText
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.PlezyColors
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.onFocusedBoundsChanged
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.focus.FocusTargetModifierNode
+import androidx.compose.ui.focus.Focusability
+import androidx.compose.ui.focus.getFocusedRect
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.node.DelegatingNode
+import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
@@ -137,7 +139,7 @@ fun SeerrRequestSheet(app: AppSession, route: Route.SeerrRequest, onNotice: (tex
  * opening its options in a [ChoiceMenu]) and tags; the inline error, and Request at the sheet's foot (a spinner in its
  * icon's place, its label kept, while it submits). Harness names: `seerr.request.*`.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SeerrRequestContent(state: SeerrRequestUiState, intents: SeerrRequestIntents, onDismiss: () -> Unit) {
     val retry = remember { FocusRequester() }
@@ -145,9 +147,8 @@ fun SeerrRequestContent(state: SeerrRequestUiState, intents: SeerrRequestIntents
     val firstSeason = remember { FocusRequester() }
     val close = remember { FocusRequester() }
     val scroll = rememberScrollState()
-    // The form's content and its focused control, to find that control's foot in the form.
-    var form by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    var focused by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // The form's focused control, to find that control's foot in the form.
+    val focused = remember { FocusedControl() }
     val edge = with(LocalDensity.current) { FormPadding.roundToPx() }
     // A bottom sheet (phones, tablets) opens at its full height, so the form arriving in place of the loading indicator
     // doesn't grow it; a docked panel is full height already.
@@ -158,8 +159,7 @@ fun SeerrRequestContent(state: SeerrRequestUiState, intents: SeerrRequestIntents
             Modifier.fillMaxWidth().weight(1f, fill = bottom)
                 .scrollEdgeFades(above = { scroll.hidesRowsAbove(edge) }, below = { scroll.hidesRowsBelow(edge) })
                 .verticalScroll(scroll)
-                .onGloballyPositioned { form = it }
-                .onFocusedBoundsChanged { focused = it }
+                .focusedControl(focused)
                 .padding(vertical = FormPadding),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -226,15 +226,49 @@ fun SeerrRequestContent(state: SeerrRequestUiState, intents: SeerrRequestIntents
     // The form's first focus brings its row into view with room around it, which scrolled the opening form past the
     // title and the Seasons heading: once it has, the form goes back as far towards its top as keeps that row whole.
     var opened by remember { mutableStateOf(false) }
-    LaunchedEffect(focused != null) {
-        if (opened || focused == null) return@LaunchedEffect
+    LaunchedEffect(focused.entered) {
+        if (opened || !focused.entered) return@LaunchedEffect
         opened = true
         repeat(2) { withFrameNanos {} }
         snapshotFlow { scroll.isScrollInProgress }.first { !it }
-        val content = form ?: return@LaunchedEffect
-        val row = focused?.takeIf { it.isAttached } ?: return@LaunchedEffect
-        val foot = content.localBoundingBoxOf(row, clipBounds = false).bottom
+        val foot = focused.rect()?.bottom ?: return@LaunchedEffect
         scroll.scrollTo((foot - scroll.viewportSize).roundToInt().coerceIn(0, scroll.value))
+    }
+}
+
+/**
+ * The focused control inside an element marked with [focusedControl]: [entered] once focus has first come inside it,
+ * [rect] the control's bounds in the element's coordinates (null while the focus is elsewhere).
+ */
+private class FocusedControl {
+    var entered by mutableStateOf(false)
+    var target: FocusTargetModifierNode? = null
+
+    fun rect(): Rect? = target?.getFocusedRect()
+}
+
+/** Follows the focus inside this element for [control]: a focus group (a focus target that never takes focus itself). */
+private fun Modifier.focusedControl(control: FocusedControl): Modifier = this then FocusedControlElement(control)
+
+private data class FocusedControlElement(val control: FocusedControl) : ModifierNodeElement<FocusedControlNode>() {
+    override fun create() = FocusedControlNode(control)
+
+    override fun update(node: FocusedControlNode) {
+        node.control.target = null
+        node.control = control
+        control.target = node.target
+    }
+}
+
+private class FocusedControlNode(var control: FocusedControl) : DelegatingNode() {
+    val target = delegate(FocusTargetModifierNode(Focusability.Never) { _, current -> if (current.hasFocus) control.entered = true })
+
+    override fun onAttach() {
+        control.target = target
+    }
+
+    override fun onDetach() {
+        control.target = null
     }
 }
 

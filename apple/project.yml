@@ -219,6 +219,7 @@ targets:
         DEVELOPMENT_TEAM: G88U5B5783
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_IDENTITY: Apple Development
+        CODE_SIGN_ENTITLEMENTS: Plezy/Shared/Plezy-iOS.entitlements
     scheme:
       testTargets: [Plezy-iOS-UITests]
 

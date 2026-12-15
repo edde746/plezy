@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -188,13 +189,20 @@ internal fun RowText(
     contentSubtitle: Boolean = false,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        val titleStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
-        Text(title, style = if (contentTitle) titleStyle.contentDirection() else titleStyle)
+        val typography = MaterialTheme.typography
+        val direction = LocalLayoutDirection.current
+        val titleStyle = remember(typography, contentTitle, direction) {
+            val base = typography.bodyLarge.copy(fontWeight = FontWeight.Medium)
+            if (contentTitle) base.contentDirection(direction) else base
+        }
+        Text(title, style = titleStyle)
         if (subtitle != null) {
-            val subtitleStyle = MaterialTheme.typography.bodySmall
+            val subtitleStyle = remember(typography, contentSubtitle, direction) {
+                if (contentSubtitle) typography.bodySmall.contentDirection(direction) else typography.bodySmall
+            }
             Text(
                 subtitle,
-                style = if (contentSubtitle) subtitleStyle.contentDirection() else subtitleStyle,
+                style = subtitleStyle,
                 color = PlezyColors.MutedContent,
             )
         }
@@ -217,6 +225,8 @@ internal fun SettingChoiceItem(
     modifier: Modifier = Modifier,
 ) {
     var open by remember { mutableStateOf(false) }
+    var mounted by remember { mutableStateOf(false) }
+    if (open) mounted = true
     Box(Modifier.fillMaxWidth()) {
         GroupRow(
             row.title,
@@ -229,14 +239,16 @@ internal fun SettingChoiceItem(
             enabled = row.enabled,
             trailing = { Icon(PlezyIcons.ArrowDropDown, contentDescription = null, tint = PlezyColors.MutedContent) },
         )
-        ChoiceMenu(
-            expanded = open,
-            onDismiss = { open = false },
-            title = row.title,
-            choices = row.options.map { MenuChoice(it.label, it.selected, detail = it.subtitle) },
-            onPick = { onSelect(row.options[it].id) },
-            probe = probe,
-        )
+        if (mounted) {
+            ChoiceMenu(
+                expanded = open,
+                onDismiss = { open = false },
+                title = row.title,
+                choices = row.options.map { MenuChoice(it.label, it.selected, detail = it.subtitle) },
+                onPick = { onSelect(row.options[it].id) },
+                probe = probe,
+            )
+        }
     }
 }
 

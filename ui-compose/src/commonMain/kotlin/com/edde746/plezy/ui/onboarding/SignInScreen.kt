@@ -18,11 +18,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -34,9 +39,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.VerbatimTtsAnnotation
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -68,10 +79,8 @@ import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
 
 /**
- * The first sign-in ([SignInStore]) as an account page ([AccountPage]): the logo and "Plezy", then Sign in with Plex
- * (the browser) and Show QR Code (on TV the QR code first, focused, and Use browser second), Connect to Jellyfin and
- * Connect to Emby under a divider, and the recovery notice under them. A started Plex sign-in replaces the page
- * ([PlexPinPage]).
+ * The first sign-in ([SignInStore]) as an account page ([AccountPage]) on the logo's orange glow: the logo and "Plezy",
+ * then [WelcomeButtons] and the recovery notice under them. A started Plex sign-in replaces the page ([PlexPinPage]).
  *
  * Harness names: `signin`, `signin.plex`, `signin.qr`, `signin.jellyfin`, `signin.emby`, `signin.notice` and
  * [PlexPinPage]'s.
@@ -80,14 +89,55 @@ import com.edde746.plezy.ui.theme.PlezyColors
 fun SignInScreen(store: SignInStore, modifier: Modifier = Modifier) {
     val pin by store.plex.state.collectAsState()
     val notice by store.notice.collectAsState()
-    PlexPinPage(T.app.title, pin, store.plex, modifier.layoutProbe("signin", reportsFocus = false), header = { PlezyLogo(72.dp) }) {
-        // Back from a server form: focus on the button that opened it, not on the first.
-        val opened = store.opened
-        PlexButtons(pin, store.plex, store.tv, focusFirst = opened == null)
-        HorizontalDivider(Modifier.fillMaxWidth(), color = PlezyColors.Hairline)
-        ConnectButton(MediaBrowserDialect.JELLYFIN, focused = opened == MediaBrowserDialect.JELLYFIN) { store.connect(MediaBrowserDialect.JELLYFIN) }
-        ConnectButton(MediaBrowserDialect.EMBY, focused = opened == MediaBrowserDialect.EMBY) { store.connect(MediaBrowserDialect.EMBY) }
+    PlexPinPage(T.app.title, pin, store.plex, modifier.layoutProbe("signin", reportsFocus = false), header = { PlezyLogo(72.dp) }, tint = PlezyColors.Brand) {
+        WelcomeButtons(pin, store.plex, store.tv, store.opened, store::connect)
         notice?.let { InlineError(it, Modifier.layoutProbe("signin.notice")) }
+    }
+}
+
+/**
+ * The first sign-in's buttons, off until the sign-in service is made where they start Plex's: Plex with a small round
+ * button beside it (on TV Plex shows the QR code and the small button hands off to the browser, "Use browser";
+ * elsewhere Plex opens the browser and the small button shows the QR code, "Show QR Code"; the small button's name is
+ * its tooltip where there is a pointer), then Jellyfin and Emby under a divider. Focus goes to Plex as they show (not
+ * on a touch screen), or back from a server form ([opened]) to the button that opened it.
+ */
+@Composable
+internal fun WelcomeButtons(pin: PlexPinUiState, flow: PlexPinFlow, tv: Boolean, opened: MediaBrowserDialect?, connect: (MediaBrowserDialect) -> Unit) {
+    val plex = remember { FocusRequester() }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        PlezyButton(
+            "Plex",
+            if (tv) flow::startQr else flow::startBrowser,
+            Modifier.weight(1f).focusRequester(plex).layoutProbe(if (tv) "signin.qr" else "signin.plex"),
+            style = ButtonStyle.PRIMARY,
+            icon = OnboardingMarks.Plex,
+            enabled = pin.ready,
+            fill = true,
+        )
+        if (tv) {
+            SmallPlexButton(PlezyIcons.OpenInNew, T.auth.useBrowser, flow::startBrowser, "signin.plex", pin.ready)
+        } else {
+            SmallPlexButton(OnboardingMarks.QrCode, T.auth.showQRCode, flow::startQr, "signin.qr", pin.ready)
+        }
+    }
+    if (opened == null) FocusInto(plex, key = pin.ready)
+    HorizontalDivider(Modifier.fillMaxWidth(), color = PlezyColors.Hairline)
+    for (dialect in listOf(MediaBrowserDialect.JELLYFIN, MediaBrowserDialect.EMBY)) {
+        ConnectButton(dialect, focused = opened == dialect) { connect(dialect) }
+    }
+}
+
+/** Plex's other way in, beside Plex: a round button, [label] its name for screen readers and its tooltip (not on TV). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SmallPlexButton(icon: ImageVector, label: String, onClick: () -> Unit, probe: String, enabled: Boolean) {
+    val button = @Composable { PlezyIconButton(icon, label, onClick, Modifier.layoutProbe(probe), enabled = enabled) }
+    // On TV, which has no pointer, focus would raise the tooltip over the buttons below.
+    if (LocalPlezyDimens.current.focusGrows) {
+        button()
+    } else {
+        TooltipBox(TooltipDefaults.rememberPlainTooltipPositionProvider(), { PlainTooltip { Text(label) } }, rememberTooltipState()) { button() }
     }
 }
 
@@ -106,48 +156,35 @@ fun AddPlexAccountScreen(store: AddPlexAccountStore, onBack: () -> Unit, modifie
             store.plex.startQr()
         }
     }
-    PlexPinPage(T.addServer.addPlexTitle, pin, store.plex, modifier, onBack = onBack) { PlexButtons(pin, store.plex, tv = false, focusFirst = true) }
+    PlexPinPage(T.addServer.addPlexTitle, pin, store.plex, modifier, onBack = onBack) { PlexButtons(pin, store.plex) }
 }
 
 /**
- * Sign in with Plex and Show QR Code, both off until the sign-in service is made; on TV the QR code first (focused, with
- * the Plex mark) and Use browser second. Focus goes to the first as they show (not on a touch screen) when [focusFirst].
+ * Sign in with Plex and Show QR Code, both off until the sign-in service is made. Focus goes to the first as they show
+ * (not on a touch screen).
  */
 @Composable
-private fun PlexButtons(pin: PlexPinUiState, flow: PlexPinFlow, tv: Boolean, focusFirst: Boolean) {
+private fun PlexButtons(pin: PlexPinUiState, flow: PlexPinFlow) {
     val first = remember { FocusRequester() }
-    if (tv) {
-        PlezyButton(
-            T.auth.signInWithPlex,
-            flow::startQr,
-            Modifier.focusRequester(first).layoutProbe("signin.qr"),
-            style = ButtonStyle.PRIMARY,
-            icon = OnboardingMarks.Plex,
-            enabled = pin.ready,
-            fill = true,
-        )
-        PlezyButton(T.auth.useBrowser, flow::startBrowser, Modifier.layoutProbe("signin.plex"), enabled = pin.ready, fill = true)
-    } else {
-        PlezyButton(
-            T.auth.signInWithPlex,
-            flow::startBrowser,
-            Modifier.focusRequester(first).layoutProbe("signin.plex"),
-            style = ButtonStyle.PRIMARY,
-            icon = OnboardingMarks.Plex,
-            enabled = pin.ready,
-            fill = true,
-        )
-        PlezyButton(T.auth.showQRCode, flow::startQr, Modifier.layoutProbe("signin.qr"), icon = OnboardingMarks.QrCode, enabled = pin.ready, fill = true)
-    }
-    if (focusFirst) FocusInto(first, key = pin.ready)
+    PlezyButton(
+        T.auth.signInWithPlex,
+        flow::startBrowser,
+        Modifier.focusRequester(first).layoutProbe("signin.plex"),
+        style = ButtonStyle.PRIMARY,
+        icon = OnboardingMarks.Plex,
+        enabled = pin.ready,
+        fill = true,
+    )
+    PlezyButton(T.auth.showQRCode, flow::startQr, Modifier.layoutProbe("signin.qr"), icon = OnboardingMarks.QrCode, enabled = pin.ready, fill = true)
+    FocusInto(first, key = pin.ready)
 }
 
-/** Connect to Jellyfin / Emby, with the backend's mark; [focused] takes focus as it shows (not on a touch screen). */
+/** Jellyfin / Emby, with the backend's mark; [focused] takes focus as it shows (not on a touch screen). */
 @Composable
 private fun ConnectButton(dialect: MediaBrowserDialect, focused: Boolean, onClick: () -> Unit) {
     val focus = remember { FocusRequester() }
     PlezyButton(
-        T.auth.connectToMediaBrowser(dialect.productName),
+        dialect.productName,
         onClick,
         Modifier.focusRequester(focus).layoutProbe("signin.${dialect.id}"),
         icon = OnboardingMarks.backend(dialect.backend),
@@ -175,11 +212,12 @@ internal fun PlexPinPage(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     header: (@Composable () -> Unit)? = null,
+    tint: Color? = null,
     idle: @Composable ColumnScope.() -> Unit,
 ) {
     val error: @Composable () -> Unit = { pin.error?.let { InlineError(it, Modifier.layoutProbe("signin.error")) } }
     when (pin.phase) {
-        PlexPinPhase.IDLE -> AccountPage(title, modifier, onBack = onBack, header = header) {
+        PlexPinPhase.IDLE -> AccountPage(title, modifier, onBack = onBack, header = header, tint = tint) {
             idle()
             error()
         }
@@ -266,7 +304,8 @@ private fun qrBeside(): Boolean {
  * at most 400 dp wide (TV: 600 dp), [header] and [title], then [content] with 12 dp between its parts. [aside] (a
  * QR code) stands to the right of the group. Scrolls when it doesn't fit; [onBack] adds a back button and takes Back:
  * the page's one way back or out. With [focusBack] the back button takes focus as the page opens: a page whose only
- * control is the way out, so a remote's OK leaves it.
+ * control is the way out, so a remote's OK leaves it. [tint] glows from the top middle of the background: an ellipse
+ * reaching 0.9 of the page's width to each side and 0.9 of its height down, fading out to its edge.
  */
 @Composable
 internal fun AccountPage(
@@ -277,6 +316,7 @@ internal fun AccountPage(
     focusBack: Boolean = false,
     header: (@Composable () -> Unit)? = null,
     aside: (@Composable () -> Unit)? = null,
+    tint: Color? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (onBack != null) SystemBackHandler(onBack = onBack)
@@ -284,7 +324,18 @@ internal fun AccountPage(
     if (onBack != null && focusBack) LaunchedEffect(Unit) { back.requestFocus() }
     val dimens = LocalPlezyDimens.current
     val tv = LocalWindowLayout.current.formFactor == FormFactor.TV
-    BoxWithConstraints(modifier.fillMaxSize().background(PlezyColors.Background)) {
+    val background = PlezyColors.Background
+    val glow = Modifier.drawBehind {
+        drawRect(background)
+        if (tint != null) {
+            // A circle 0.9 of the page's height in radius, squeezed or stretched across to the page's width.
+            scale(size.width / size.height, 1f, pivot = Offset(size.width / 2, 0f)) {
+                val brush = Brush.radialGradient(listOf(tint.copy(alpha = 0.35f), tint.copy(alpha = 0f)), Offset(size.width / 2, 0f), size.height * 0.9f)
+                drawRect(brush, Offset((size.width - size.height) / 2, 0f), Size(size.height, size.height))
+            }
+        }
+    }
+    BoxWithConstraints(modifier.fillMaxSize().then(glow)) {
         val minHeight = maxHeight
         Column(
             Modifier

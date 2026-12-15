@@ -552,6 +552,8 @@ struct ActionButton<Icon: View>: View {
     var fullWidth = true
     var enabled = true
     var status = false
+    /// A `status` with focus (Apple TV's action row): drawn as a focused button's platter.
+    var focused = false
     let icon: Icon?
     var widthOf: [(title: String, icon: Icon?)] = []
     let action: () -> Void
@@ -586,8 +588,14 @@ struct ActionButton<Icon: View>: View {
                 if status {
                     // One element, read as its title (not a button).
                     label(title: title, icon: icon)
-                        .foregroundStyle(Palette.onBackground)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: textAlignment == .center ? .center : .leading)
+                        .foregroundStyle(focused ? Color.black : Palette.onBackground)
+                        .frame(
+                            maxWidth: .infinity, maxHeight: .infinity,
+                            alignment: focused || textAlignment == .center ? .center : .leading
+                        )
+                        .background { if focused { Capsule().fill(.white) } }
+                        .scaleEffect(focused ? 1.1 : 1)
+                        .animation(.easeOut(duration: 0.15), value: focused)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(title)
                         .accessibilityIdentifier(id)
@@ -654,6 +662,7 @@ extension ActionButton where Icon == Image {
         fullWidth: Bool = true,
         enabled: Bool = true,
         status: Bool = false,
+        focused: Bool = false,
         widthOf: [(title: String, systemImage: String?)] = [],
         action: @escaping () -> Void
     ) {
@@ -664,6 +673,7 @@ extension ActionButton where Icon == Image {
             fullWidth: fullWidth,
             enabled: enabled,
             status: status,
+            focused: focused,
             icon: systemImage.map(Image.init(systemName:)),
             widthOf: widthOf.map { (title: $0.title, icon: $0.systemImage.map(Image.init(systemName:))) },
             action: action

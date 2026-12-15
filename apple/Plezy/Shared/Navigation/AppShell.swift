@@ -15,7 +15,8 @@ import PlezyKit
 ///   shows), the profiles and Log out. The one picked there shows in the profile's tab, which shows selected
 ///   (`profileHeld`); picked again it opens the menu again, where the shown destination picked again goes back to its
 ///   root, as a selected tab picked again does.
-/// - iPad: the floating tab bar, which opens into a sidebar listing the destinations, then the libraries of Libraries
+/// - iPad: the floating tab bar, Search the magnifying glass at its trailing end (`searchRole`), which opens into a
+///   sidebar listing the destinations, then the libraries of Libraries
 ///   (the visible ones, then Hidden libraries) and at its bottom the running profile (`SidebarBarProfile`). With Always
 ///   Keep Sidebar Open the sidebar shows from the start and stays where it fits beside the screen (`keepsSidebarShown`).
 /// - Mac: the window's sidebar (`NavigationSplitView`, `Sidebar`) with the destinations, the libraries and the running
@@ -503,8 +504,8 @@ struct AppShell: View {
     #if !os(macOS)
     /// The destinations as the system's tabs, a `Tab` carrying its accessibility identifier to the bar's button
     /// (`nav.home`). iPad's sidebar adds the libraries, which the bars leave out, and the destinations its bar has no
-    /// room for (`sidebarOnly`). On iPhone Search is the round button apart from the others (`searchRole`), declared last
-    /// (`destinationTab`), and the profile's tab ends the bar's others (`profileHeld`).
+    /// room for (`sidebarOnly`). On iPhone and iPad Search is the button apart from the others (`searchRole`), declared
+    /// last (`destinationTab`), and the profile's tab ends the bar's others (`profileHeld`).
     @available(iOS 18, *)
     private func tabs(shell: ShellUiState, screens: [any Route]) -> some View {
         // In iPad's sidebar the row the screen on top belongs to is the selected tab: its tab shows the shown stack.
@@ -617,12 +618,12 @@ struct AppShell: View {
 
     /// The role of Search's tab: on iPhone from iOS 26 the round button at the tab bar's trailing end, apart from the
     /// other tabs, where the system's search field (Search's `searchable`) docks in the bar as the tab shows. Before
-    /// iOS 26 the search tab is a tab like the others. None on iPad, whose sidebar keeps Search in the destinations'
-    /// order, nor on Apple TV.
+    /// iOS 26 the search tab is a tab like the others. On iPad the magnifying glass alone at the floating bar's trailing
+    /// end, and the sidebar's last destination; Search's page keeps its own field (`SystemSearchField.shown`). None on
+    /// Apple TV, whose Search is declared last all the same (`tabs`).
     @available(iOS 18, *)
     private static var searchRole: TabRole? {
         #if os(iOS)
-        guard UIDevice.current.userInterfaceIdiom == .phone else { return nil }
         return .search
         #else
         return nil

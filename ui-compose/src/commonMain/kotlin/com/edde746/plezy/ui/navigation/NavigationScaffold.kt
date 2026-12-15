@@ -1,7 +1,6 @@
 package com.edde746.plezy.ui.navigation
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -10,9 +9,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -58,6 +54,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawOutline
+import com.edde746.plezy.ui.components.InteractionFocused
+import com.edde746.plezy.ui.components.InteractionHovered
+import com.edde746.plezy.ui.components.InteractionPressed
+import com.edde746.plezy.ui.components.LocalCardText
+import com.edde746.plezy.ui.components.rememberAnimatedColor
+import com.edde746.plezy.ui.components.rememberInteractionBits
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.runtime.snapshotFlow
@@ -551,7 +555,8 @@ private fun BottomBar(
             ) {
                 val colors = ShortNavigationBarItemDefaults.colors(
                     selectedIconColor = PlezyColors.Text,
-                    selectedTextColor = PlezyColors.Text,
+                    selectedTextColorTopIconPosition = PlezyColors.Text,
+                    selectedTextColorStartIconPosition = PlezyColors.Text,
                     selectedIndicatorColor = PlezyColors.SurfaceHighest,
                     unselectedIconColor = PlezyColors.TextMuted,
                     unselectedTextColor = PlezyColors.TextMuted,
@@ -734,20 +739,19 @@ private fun RailItem(
     onClick: () -> Unit,
 ) {
     val interactions = remember { MutableInteractionSource() }
-    val focused by interactions.collectIsFocusedAsState()
-    val hovered by interactions.collectIsHoveredAsState()
-    val pressed by interactions.collectIsPressedAsState()
-    val showFocus = focused && isFocusVisible()
+    val bits = rememberInteractionBits(interactions)
+    val showFocus = (bits and InteractionFocused) != 0 && isFocusVisible()
+    val hovered = (bits and InteractionHovered) != 0
+    val pressed = (bits and InteractionPressed) != 0
     val text = PlezyColors.Text
-    val pill by animateColorAsState(
+    val pill = rememberAnimatedColor(
         when {
             showFocus -> PlezyColors.Primary
             selected -> text.copy(alpha = if (hovered || pressed) 0.24f else 0.16f)
             hovered || pressed -> text.copy(alpha = 0.08f)
             else -> Color.Transparent
         },
-        tween(120),
-        label = "railPill",
+        120,
     )
     val content = if (selected) text else PlezyColors.TextMuted
     Column(
@@ -760,9 +764,18 @@ private fun RailItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(RailLabelGap),
     ) {
-        Box(Modifier.size(width = 52.dp, height = RailPillHeight).background(pill, CircleShape), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(width = 52.dp, height = RailPillHeight).drawWithCache {
+                val outline = CircleShape.createOutline(size, layoutDirection, this)
+                onDrawBehind {
+                    val color = pill.value
+                    if (color.alpha > 0f) drawOutline(outline, color)
+                }
+            },
+            contentAlignment = Alignment.Center,
+        ) {
             // The icon follows the pill on the same curve, so it never shows its focused colour on the resting pill.
-            val iconColor by animateColorAsState(if (showFocus) PlezyColors.OnPrimary else content, tween(120), label = "railIcon")
+            val iconColor by rememberAnimatedColor(if (showFocus) PlezyColors.OnPrimary else content, 120)
             icon(iconColor)
         }
         if (labelled) NavigationLabel(label, labelStyle, labelStyle.fontSize, content)
@@ -786,7 +799,7 @@ private fun NavigationLabel(label: String, style: TextStyle, size: TextUnit, col
 @Composable
 private fun rememberLabelStyle(labels: List<String>, width: Dp, tightenAtFloor: Boolean): TextStyle {
     val style = MaterialTheme.typography.labelMedium
-    val measurer = rememberTextMeasurer()
+    val measurer = LocalCardText.current?.measurer ?: rememberTextMeasurer()
     val room = with(LocalDensity.current) { width.roundToPx() }
     return remember(labels, style, room, measurer, tightenAtFloor) {
         fun fits(sized: TextStyle) = labels.all { measurer.measure(it, sized, maxLines = 1, softWrap = false).size.width <= room }

@@ -738,8 +738,10 @@ private fun MusicSlider(
         disabledActiveTrackColor = PlezyColors.Text,
         disabledInactiveTrackColor = PlezyColors.Text.copy(alpha = 0.3f),
     )
+    val state = remember { SliderState(value) }
+    state.value = value
     Slider(
-        value = value,
+        state = state,
         onValueChange = onValueChange,
         onValueChangeFinished = onValueChangeFinished,
         enabled = enabled,

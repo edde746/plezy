@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -155,6 +156,7 @@ internal fun DetailContent(state: MediaDetailUiState, intents: DetailIntents, mo
 }
 
 /** What the detail's pages ask of the app: the store's actions, the menus and navigation. */
+@Stable
 internal class DetailIntents(
     val store: MediaDetailStore,
     val watchlist: DetailWatchlistStore?,

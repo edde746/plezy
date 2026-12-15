@@ -163,6 +163,9 @@ object PlezyColors {
     /** A selected chip's rest on TV ([PlezyColorSet.accentRest]), with [Text] on it. */
     val AccentRest: Color @Composable @ReadOnlyComposable get() = LocalPlezyColors.current.accentRest
 
+    /** Plezy's logo orange: the sign-in page's glow. */
+    val Brand = Color(0xFFFF7E57)
+
     /** A text button's rest on TV and a round button's over a backdrop ([PlezyColorSet.tonalRest]), with [Text] on it. */
     val TonalRest: Color @Composable @ReadOnlyComposable get() = LocalPlezyColors.current.tonalRest
 
@@ -290,8 +293,11 @@ private fun Typography.inLocale(locales: LocaleList): Typography {
  */
 @Composable
 @ReadOnlyComposable
-fun TextStyle.contentDirection(): TextStyle {
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+fun TextStyle.contentDirection(): TextStyle = contentDirection(LocalLayoutDirection.current)
+
+/** Non-composable variant of [contentDirection] for callers caching the resulting style by [layoutDirection]. */
+fun TextStyle.contentDirection(layoutDirection: LayoutDirection): TextStyle {
+    val rtl = layoutDirection == LayoutDirection.Rtl
     val align = when (textAlign) {
         TextAlign.Unspecified, TextAlign.Start -> if (rtl) TextAlign.Right else TextAlign.Left
         TextAlign.End -> if (rtl) TextAlign.Left else TextAlign.Right

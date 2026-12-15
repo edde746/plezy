@@ -254,6 +254,10 @@ struct CastPicker: View {
                             #endif
                         Text(T.shared.cast.picker.searching)
                     }
+                    #if os(tvOS)
+                    // The focused row below grows into the header: keep the line clear of it.
+                    .padding(.bottom, 16)
+                    #endif
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("cast.picker.searching")
                 }

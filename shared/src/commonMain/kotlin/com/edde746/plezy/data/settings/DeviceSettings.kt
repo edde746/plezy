@@ -26,7 +26,6 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.nullable
-import kotlinx.serialization.builtins.serializer
 import dev.edde746.mpv.engine.DolbyVisionConversion as EngineDolbyVisionConversion
 
 /**
@@ -36,12 +35,6 @@ import dev.edde746.mpv.engine.DolbyVisionConversion as EngineDolbyVisionConversi
  */
 abstract class DeviceSetting<T>(val key: String, val default: T, internal val serializer: KSerializer<T>) {
     open fun normalize(value: T): T = value
-
-    /** The player's read-ahead cache in MiB, or `null` for Automatic (mpv's own size; `PlaybackOptions`). */
-    data object CacheSizeMegabytes : DeviceSetting<Int?>("playback.cacheSizeMegabytes", null, Int.serializer().nullable) {
-        val range = SettingRange(16, 4096)
-        override fun normalize(value: Int?) = value?.let(range::clamp)
-    }
 
     /** The external player launch awaiting its result ([ExternalPlayerService]); null when none is. */
     data object PendingExternalPlayerLaunch :
@@ -159,7 +152,7 @@ data class DeviceSettings(
                 hdr = AppSettings.enableHdr.value(),
                 matchFrameRate = AppSettings.matchContentFrameRate.value(),
                 audioPassthrough = AppSettings.audioPassthrough.value(),
-                cacheSizeMegabytes = DeviceSetting.CacheSizeMegabytes.value(),
+                cacheSizeMegabytes = AppSettings.cacheSizeMegabytes.value(),
                 subtitles = SubtitleAppearance(
                     fontSize = AppSettings.subtitleFontSize.value(),
                     textColor = AppSettings.subtitleTextColor.value(),

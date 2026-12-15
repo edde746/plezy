@@ -79,12 +79,10 @@ final class ExploreTests: PlezyUITestCase {
         #endif
         #if os(tvOS)
         XCTAssertTrue(element("catalogDetail.request").exists || element("catalogDetail.watchlist").exists, "the detail's actions")
-        // Available is a status: focus opens on the first action that takes a press, never on it.
-        let focusedAction = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "hasFocus == true AND identifier BEGINSWITH 'catalogDetail.'")).firstMatch
-        if !focusedAction.exists(within: 10) { fail("no action has the focus on Maestro Movie's detail") }
-        XCTAssertNotEqual(focusedAction.identifier, "catalogDetail.request", "focus on the Available status")
-        XCTAssertTrue(focusedAction.isEnabled, "\(focusedAction.identifier) has the focus and takes a press")
+        // The Available status takes focus as the button it replaced did; Select on it does nothing.
+        activate(available)
+        XCTAssertTrue(LibrarySteps(test: self).hasFocus(available), "Available takes focus")
+        XCTAssertTrue(element("catalogDetail.screen").exists, "Select on Available left the detail")
         #else
         goBack()
 
@@ -132,6 +130,56 @@ final class ExploreTests: PlezyUITestCase {
         XCTAssertEqual(made.count, 1, "the fake Seerr's requests for Unrequested Utopia: \(made)")
         #endif
     }
+
+    #if os(tvOS)
+    /// Apple TV: the request sheet closing hands focus back to the detail's Request, cancelled (its Cancel or Menu) or
+    /// sent; sent, Request turns into the Requested status, which keeps the focus.
+    func testRequestSheetGivesFocusBackToRequest() throws {
+        launchDev(arguments: ["--dev-open", "explore", "--dev-seerr", "maestro@plezy.test:maestro@\(seerrUrl)"])
+        require("explore.screen", timeout: 60, "Explore")
+        require("hub.explore:seerr:popularMovies", timeout: 30, "the Popular Movies shelf")
+        activate(card("Unrequested Utopia"))
+        require("catalogDetail.screen", "Unrequested Utopia's detail")
+        let request = require("catalogDetail.request", timeout: 15, "the Request action")
+        let steps = LibrarySteps(test: self)
+
+        activate(request)
+        require("seerrRequest.sheet", timeout: 30, "the request sheet")
+        require("seerrRequest.submit", timeout: 30, "the sheet's Request")
+        activate(require("seerrRequest.cancel", "the sheet's Cancel"))
+        if !element("seerrRequest.sheet").waitForNonExistence(timeout: 20) { fail("the request sheet stayed open") }
+        if !waitUntil(5, { steps.hasFocus(request) }) { fail("Request lost the focus as the sheet was cancelled") }
+        // Lets the sheet's dismissal finish before the screenshot.
+        Thread.sleep(forTimeInterval: 1)
+        shot("focus after cancel")
+
+        // Menu closes it the same way.
+        activate(request)
+        require("seerrRequest.submit", timeout: 30, "the sheet's Request")
+        // Lets the sheet's presentation finish: Menu during it is dropped.
+        Thread.sleep(forTimeInterval: 1)
+        XCUIRemote.shared.press(.menu)
+        if !element("seerrRequest.sheet").waitForNonExistence(timeout: 20) { fail("Menu left the request sheet open") }
+        if !waitUntil(5, { steps.hasFocus(request) }) { fail("Request lost the focus as Menu closed the sheet") }
+
+        activate(request)
+        let submit = require("seerrRequest.submit", timeout: 30, "the sheet's Request")
+        // Down to the form's Request: `activate` would take Request in 4K, whose label starts with Request, for it.
+        let focusedCell = app.cells.matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        for _ in 0..<8 where !(submit.hasFocus || focusedCell.label == submit.label) {
+            XCUIRemote.shared.press(.down)
+            _ = waitUntil(0.5) { submit.hasFocus || focusedCell.label == submit.label }
+        }
+        XCUIRemote.shared.press(.select)
+        if !element("seerrRequest.sheet").waitForNonExistence(timeout: 20) { fail("the request sheet stayed open") }
+        let requested = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == 'catalogDetail.request' AND label CONTAINS 'Requested'")).firstMatch
+        if !requested.exists(within: 20) { fail("the detail's Request didn't turn into Requested") }
+        XCTAssertNotEqual(requested.elementType, .button, "Requested drawn as a button")
+        if !waitUntil(5, { steps.hasFocus(requested) }) { fail("Requested doesn't have the focus after the request") }
+        shot("focus after request")
+    }
+    #endif
 
     /// Focus as Explore shows. iPhone, iPad and the Mac: with a search that found titles, Explore shown again
     /// (another tab, then Explore's) keeps its results and leaves the field without focus, the keyboard down; with a

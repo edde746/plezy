@@ -7,6 +7,7 @@ import com.edde746.plezy.data.settings.DeviceSettingsRepository
 import com.edde746.plezy.data.settings.DolbyVisionConversion
 import com.edde746.plezy.data.settings.SkipMode
 import com.edde746.plezy.model.SpecialsOrdering
+import com.edde746.plezy.playback.bufferSizeIsLarge
 import com.edde746.plezy.playback.players.KnownPlayers
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.DeinterlaceMode
@@ -71,7 +72,25 @@ internal class VideoPlaybackPage(
         } else {
             null
         },
+        bufferSizeRow(rows, facts),
     )
+
+    /** Buffer Size: its caption says what it does, or warns while the picked size is large for the device's memory. */
+    private fun bufferSizeRow(rows: Rows, facts: SettingsFacts): SettingChoiceRow {
+        val size = value(AppSettings.cacheSizeMegabytes)
+        val memory = facts.features.memoryBytes
+        val caption = if (size != null && memory != null && bufferSizeIsLarge(size, memory)) {
+            T.settings.bufferSizeWarning
+        } else {
+            T.settings.bufferSizeDescription
+        }
+        return rows.choice(
+            BUFFER_SIZE, AppSettings.cacheSizeMegabytes, T.settings.bufferSize,
+            listOf(Choice<Int?>(null, AUTO_BUFFER_SIZE, T.settings.bufferSizeAuto)) +
+                BUFFER_SIZES.map { Choice<Int?>(it, it.toString(), T.format.size.megabytes(it.toString())) },
+            SettingIcon.DOWNLOAD, caption = caption,
+        )
+    }
 
     /** "Off", "System Default", or the selected player's name. */
     private fun externalPlayerValue(facts: SettingsFacts): String {
@@ -314,6 +333,7 @@ internal class VideoPlaybackPage(
         const val MPV_CONFIG = "mpv_config"
         const val HARDWARE_DECODING = "hardware_decoding"
         const val AUTO_PIP = "auto_pip"
+        const val BUFFER_SIZE = "buffer_size"
         const val MATCH_FRAME_RATE = "match_content_frame_rate"
         const val MATCH_RESOLUTION = "match_content_resolution"
         const val MATCH_REFRESH_RATE = "match_refresh_rate"
@@ -369,12 +389,18 @@ internal class VideoPlaybackPage(
         /** The cellular quality's "Use Default" option: it follows the Default Quality. */
         const val SAME_AS_DEFAULT = "same_as_default"
 
+        /** The Buffer Size's Auto option: the engine sizes the buffer for the device. */
+        const val AUTO_BUFFER_SIZE = "auto"
+
+        /** The Buffer Size's options in MiB besides Auto. */
+        private val BUFFER_SIZES = listOf(64, 128, 256, 512, 1024)
+
         private const val H264 = "h264"
         private val CODECS = listOf("av1" to "AV1", "hevc" to "HEVC", H264 to "H.264")
 
         private val READ: List<DeviceSetting<*>> = listOf(
             AppSettings.useExternalPlayer, AppSettings.selectedExternalPlayer,
-            AppSettings.enableHardwareDecoding, AppSettings.autoPip,
+            AppSettings.enableHardwareDecoding, AppSettings.autoPip, AppSettings.cacheSizeMegabytes,
             AppSettings.matchContentFrameRate, AppSettings.matchContentResolution, AppSettings.matchRefreshRate, AppSettings.matchDynamicRange,
             AppSettings.displaySwitchDelay, AppSettings.enableHdr, AppSettings.hdrToneMapping, AppSettings.disableDolbyVision,
             AppSettings.dvConversionMode, AppSettings.hdrSdrConversion, AppSettings.deinterlaceMode, AppSettings.audioPassthrough,

@@ -70,10 +70,10 @@ class ThirdPartyNoticesCoverageTest {
 
     /**
      * The app's own libraries, under the app's licence (GPL-3.0, the same owner): no third-party notice. They are the
-     * `dev.edde746` group, kmp-kit's modules (desktop-platform, trackers, compose-focus, the strings runtime) and
-     * mpv-build's engines (mpv-engine-core, -desktop, -android): the app's code that moved out to be shared. mpv-build's
-     * third-party components are `dev.edde746:mpv-android` (in [notices]) and the libmpv artifacts, under the mpv-build
-     * notice.
+     * `dev.edde746` group, kmp-kit's modules (desktop-platform, wayland-touch, trackers, compose-focus, the strings
+     * runtime) and mpv-build's engines (mpv-engine-core, -desktop, -android): the app's code that moved out to be
+     * shared. mpv-build's third-party components are `dev.edde746:mpv-android` (in [notices]) and the libmpv artifacts,
+     * under the mpv-build notice.
      */
     private val firstParty = "dev.edde746:"
 

@@ -64,6 +64,10 @@ fun PlexServer.findBestWorkingConnection(
         fallbackOf = { insecureFallbacks[it.connection] },
         tierOf = { PlexServer.raceTier(it.connection) },
         displayTypeOf = { it.connection.displayType },
+        // A connection URL carries no path or credentials: its scheme and host:port are the whole endpoint.
+        describeFailure = { candidate, result ->
+            "${candidate.url.substringBefore("://")} ${candidate.url.substringAfter("://")}, ${result.latencyMs}ms, ${result.error}"
+        },
         onFirstSuccess = { _, result -> onFirstSuccess?.invoke(result) },
     ).collect { selection ->
         val upgrade: suspend () -> PlexConnectionCandidate? = {
@@ -159,7 +163,7 @@ internal suspend fun probePlexIdentity(
         throw e
     } catch (e: MediaServerHttpException) {
         if (e.isCancellation) throw e
-        PlexIdentityProbe.Failed(started.elapsedNow().inWholeMilliseconds, e.type.name.lowercase())
+        PlexIdentityProbe.Failed(started.elapsedNow().inWholeMilliseconds, e.connectionTestError())
     } finally {
         client.close()
     }

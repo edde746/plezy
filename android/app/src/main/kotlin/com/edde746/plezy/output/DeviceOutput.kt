@@ -1,5 +1,6 @@
 package com.edde746.plezy.output
 
+import android.app.ActivityManager
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.media.MediaCodecList
@@ -36,14 +37,17 @@ internal object DeviceOutput {
      * - Matching the frame rate: every Android device, whose window's preferred mode switches the display (TVs, and
      *   phones and tablets whose panels have several rates).
      * - Passthrough: the current audio route takes a compressed surround format undecoded.
+     * - Its total memory, which a large Buffer Size is warned against.
      */
     fun features(context: Context, television: Boolean): DeviceFeatures {
         val display = display(context)
+        val memory = ActivityManager.MemoryInfo().also(context.getSystemService(ActivityManager::class.java)::getMemoryInfo)
         return DeviceFeatures(
             hardwareDecoding = true,
             hdr = !television && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && display?.hdrSupported == true,
             matchFrameRate = true,
             audioPassthrough = passthroughCodecs(context).isNotEmpty(),
+            memoryBytes = memory.totalMem,
         )
     }
 

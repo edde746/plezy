@@ -102,7 +102,7 @@ fun MediaGrid(
     // from it) would schedule every card's composition on each frame the grid scrolls.
     var columns by remember(state) { mutableIntStateOf(1) }
     LaunchedEffect(state) { snapshotFlow { state.layoutInfo.maxSpan.coerceAtLeast(1) }.collect { columns = it } }
-    val cardText = rememberCardText()
+    val cardText = LocalCardText.current ?: rememberCardText()
     val platformScroll = LocalBringIntoViewSpec.current
     val motion = if (layerMotion && !list) remember(state) { GridMotion(state) } else null
     val reach = if (motion != null) gridMotionReach() else 0
@@ -110,7 +110,10 @@ fun MediaGrid(
     val gutter = with(LocalDensity.current) { dimens.gutter.toPx() }
     val direction = LocalLayoutDirection.current
     val keepSemantics = keepsListSemantics()
-    CompositionLocalProvider(LocalBringIntoViewSpec provides if (motion != null) StaysPut else platformScroll) {
+    CompositionLocalProvider(
+        LocalBringIntoViewSpec provides if (motion != null) StaysPut else platformScroll,
+        LocalCardText provides cardText,
+    ) {
         LazyVerticalGrid(
             columns = if (list) GridCells.Fixed(1) else mediaGridCells(shape, appearance),
             state = state,
@@ -145,18 +148,15 @@ fun MediaGrid(
                         density = appearance.libraryDensity,
                         onLongClick = remember(onLongClick, item) { onLongClick?.let { cb -> { cb(item) } } },
                     )
-                    // One text measurer for every card's labels, and their reserved line heights measured once.
-                    else -> CompositionLocalProvider(LocalCardText provides cardText) {
-                        PosterCard(
-                            item,
-                            onClick = remember(onClick, item) { { onClick(item) } },
-                            modifier = (if (motion != null) Modifier.drawnNearView(motion, gutter) else Modifier).then(cardModifier(index, item)).fillMaxWidth(),
-                            shape = shape,
-                            onLongClick = remember(onLongClick, item) { onLongClick?.let { cb -> { cb(item) } } },
-                            position = if (keepSemantics) position(index, count, columns) else null,
-                            titleLines = GridLayout.titleLines(appearance.libraryDensity),
-                        )
-                    }
+                    else -> PosterCard(
+                        item,
+                        onClick = remember(onClick, item) { { onClick(item) } },
+                        modifier = (if (motion != null) Modifier.drawnNearView(motion, gutter) else Modifier).then(cardModifier(index, item)).fillMaxWidth(),
+                        shape = shape,
+                        onLongClick = remember(onLongClick, item) { onLongClick?.let { cb -> { cb(item) } } },
+                        position = if (keepSemantics) position(index, count, columns) else null,
+                        titleLines = GridLayout.titleLines(appearance.libraryDensity),
+                    )
                 }
             }
             if (loadingMore || moreError != null) {
@@ -166,8 +166,18 @@ fun MediaGrid(
     }
     val missing by rememberUpdatedState(onMissing)
     LaunchedEffect(state) {
-        snapshotFlow { state.layoutInfo.visibleItemsInfo.filter { it.contentType == BLANK }.mapNotNull { it.cell() } }
-            .collect { blanks -> blanks.forEach { missing(it) } }
+        snapshotFlow {
+            val visible = state.layoutInfo.visibleItemsInfo
+            var blanks: MutableList<Int>? = null
+            for (i in visible.indices) {
+                val info = visible[i]
+                if (info.contentType == BLANK) {
+                    val cell = info.cell()
+                    if (cell != null) (blanks ?: ArrayList<Int>(4).also { blanks = it }).add(cell)
+                }
+            }
+            blanks ?: emptyList()
+        }.collect { blanks -> blanks.forEach { missing(it) } }
     }
     if (onNearEnd != null) {
         val nearEnd by rememberUpdatedState(onNearEnd)

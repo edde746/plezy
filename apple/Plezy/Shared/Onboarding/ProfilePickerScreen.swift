@@ -159,12 +159,15 @@ private struct ProfileTile: View {
         } label: {
             VStack(spacing: 10) {
                 ProfileAvatar(name: tile.name, url: tile.avatarUrl, size: dimens.avatar)
-                    .overlay(alignment: .bottomTrailing) {
+                    .overlay(alignment: tile.active ? .topTrailing : .bottomTrailing) {
                         if let badge {
+                            // The active profile's check is green at the top right, as Apple TV's own profile picker.
+                            // At 28% of the avatar the badge's centre sits on the circle's edge at 45°.
                             Image(systemName: badge)
-                                .font(.footnote.weight(.semibold))
-                                .frame(width: 32, height: 32)
-                                .background(Palette.surfaceContainerHighest, in: Circle())
+                                .font(.footnote.weight(.bold))
+                                .foregroundStyle(tile.active ? .white : Palette.onBackground)
+                                .frame(width: dimens.avatar * 0.28, height: dimens.avatar * 0.28)
+                                .background(tile.active ? Color.green : Palette.surfaceContainerHighest, in: Circle())
                         }
                     }
                     .focusRing(radius: dimens.avatar / 2)
@@ -226,7 +229,18 @@ private struct ProfileTile: View {
     }
 }
 
-/// Add profile: an empty avatar with a plus.
+/// Add profile's circle: Liquid Glass on 26 and later, the regular material before.
+private struct AddGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, macOS 26, tvOS 26, *) {
+            content.glassEffect(.regular, in: Circle())
+        } else {
+            content.background(.regularMaterial, in: Circle())
+        }
+    }
+}
+
+/// Add profile: a glass avatar with a plus.
 private struct AddProfileTile: View {
     let enabled: Bool
     let action: () -> Void
@@ -236,10 +250,11 @@ private struct AddProfileTile: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 10) {
-                Circle()
-                    .fill(Palette.surfaceContainerHigh)
+                Image(systemName: "plus")
+                    .font(.largeTitle)
+                    .accessibilityHidden(true)
                     .frame(width: dimens.avatar, height: dimens.avatar)
-                    .overlay { Image(systemName: "plus").font(.largeTitle).accessibilityHidden(true) }
+                    .modifier(AddGlass())
                     .focusRing(radius: dimens.avatar / 2)
                 Text(T.shared.profiles.addProfile)
                     .font(.headline)

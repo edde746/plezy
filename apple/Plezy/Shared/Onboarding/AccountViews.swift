@@ -52,10 +52,11 @@ struct ProfileAvatar: View {
 
 /// An account screen: one centred column, no wider than a phone's (a room's width on TV), of `header` (the logo),
 /// the `title` (a large title), the `intro` and `content`, scrolling when tall. Short pages sit in the middle of the
-/// window.
+/// window. `tint` glows from the top of the background.
 struct AccountPage<Header: View, Content: View>: View {
     let title: String
     var intro: String?
+    var tint: Color?
     @ViewBuilder var header: () -> Header
     @ViewBuilder var content: () -> Content
 
@@ -87,6 +88,12 @@ struct AccountPage<Header: View, Content: View>: View {
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
+        }
+        .background {
+            if let tint {
+                EllipticalGradient(colors: [tint.opacity(0.35), tint.opacity(0)], center: .top, endRadiusFraction: 0.9)
+                    .ignoresSafeArea()
+            }
         }
         .background(Palette.background)
     }

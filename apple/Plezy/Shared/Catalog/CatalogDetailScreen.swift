@@ -143,6 +143,8 @@ private struct CatalogHeadline: View {
     @Environment(\.formFactor) private var formFactor
     /// The focused action, by name.
     @FocusState private var action: String?
+    /// Request opened the request sheet, which is still up: as it goes, focus comes back to Request.
+    @State private var requestOpen = false
 
     var body: some View {
         let alignment: HorizontalAlignment = centred ? .center : .leading
@@ -177,11 +179,12 @@ private struct CatalogHeadline: View {
         #if os(tvOS)
         // Once: coming back to the screen (from a library copy's detail) leaves focus where the focus engine returns it.
         .firstFocus($action, to: firstAction)
-        // Request turning into Requested under the focus (a request sent from the sheet) hands focus to the first action
-        // that takes a press: never left on a status label.
-        .onChange(of: state.request?.enabled) { _, enabled in
-            guard enabled == false, action == "request" || action == nil, let firstAction else { return }
-            action = firstAction
+        // The request sheet gone (sent or cancelled) hands focus back to Request, or the Requested status in its place;
+        // the focus engine would otherwise pick the overview.
+        .onChange(of: app.backStack.last is RouteSeerrRequest) { _, up in
+            guard !up, requestOpen else { return }
+            requestOpen = false
+            Task { await FocusRestore.restore($action, to: "request", hold: 1, replacing: true) }
         }
         #endif
     }
@@ -265,6 +268,9 @@ private struct CatalogHeadline: View {
                 status: !request.enabled,
                 widthOf: request.states.map { (title: $0.label, systemImage: Self.requestSymbol($0.blocked) as String?) }
             ) {
+                #if os(tvOS)
+                requestOpen = true
+                #endif
                 app.navigator.navigate(route: RouteSeerrRequest(tmdbId: request.tmdbId, kind: state.item.kind, title: request.title))
             }
         }
@@ -296,10 +302,17 @@ private struct CatalogHeadline: View {
     ) -> some View {
         let first = name == firstAction
         if status {
+            // On Apple TV the status takes focus as the button it replaced did (a press does nothing), so focus stays in
+            // Request's place as it turns into Requested.
             ActionButton(
                 title: title, id: "catalogDetail.\(name)", systemImage: systemImage, fullWidth: false, status: true,
-                widthOf: widthOf, action: action
+                focused: self.action == name, widthOf: widthOf, action: action
             )
+            #if os(tvOS)
+            .focusable()
+            .focusEffectDisabled()
+            .focused($action, equals: name)
+            #endif
         } else if labelled || first {
             // One button whether busy or not, so focus stays on it.
             ActionButton(

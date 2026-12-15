@@ -107,6 +107,21 @@ data class ConnectionTestResult(
     val allowMediaDeletion: Boolean? = null,
 )
 
+/**
+ * A failed connection probe's [ConnectionTestResult.error]: its kind, the class of the error underneath (the DNS, TLS
+ * or socket failure) when there is one, its message and its HTTP status.
+ */
+internal fun MediaServerHttpException.connectionTestError(): String {
+    val label = when (type) {
+        MediaServerHttpErrorType.CONNECTION_TIMEOUT -> "Connection timeout"
+        MediaServerHttpErrorType.RECEIVE_TIMEOUT -> "Receive timeout"
+        MediaServerHttpErrorType.CONNECTION_ERROR -> "Connection error"
+        else -> type.name.lowercase()
+    }
+    val parts = listOfNotNull(label, cause?.let { it::class.simpleName }, message?.trim()?.takeIf { it.isNotEmpty() })
+    return parts.joinToString(": ") + (statusCode?.let { " (HTTP $it)" } ?: "")
+}
+
 /** A live-TV EPG provider `/media/providers` advertises. */
 data class PlexEpgProvider(val identifier: String, val gridEndpoint: String, val id: String?)
 
@@ -799,16 +814,7 @@ class PlexClient internal constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: MediaServerHttpException) {
-                val label = when (e.type) {
-                    MediaServerHttpErrorType.CONNECTION_TIMEOUT -> "Connection timeout"
-                    MediaServerHttpErrorType.RECEIVE_TIMEOUT -> "Receive timeout"
-                    MediaServerHttpErrorType.CONNECTION_ERROR -> "Connection error"
-                    else -> e.type.name.lowercase()
-                }
-                val message = e.message?.trim().orEmpty()
-                var error = if (message.isEmpty()) label else "$label: $message"
-                e.statusCode?.let { error += " (HTTP $it)" }
-                ConnectionTestResult(false, started.elapsedNow().inWholeMilliseconds, error)
+                ConnectionTestResult(false, started.elapsedNow().inWholeMilliseconds, e.connectionTestError())
             } catch (e: Exception) {
                 ConnectionTestResult(false, started.elapsedNow().inWholeMilliseconds, e.toString())
             } finally {

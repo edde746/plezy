@@ -200,6 +200,8 @@ data class EpisodeRowUi(
     val id: String,
     /** "4. Title" (an index of 0 kept as it is). */
     val title: String,
+    /** The episode's own number in its season (the one [title] leads with); null when it has none. */
+    val number: Int?,
     /** Null when hidden as a spoiler or empty. */
     val summary: String?,
     val thumb: Artwork?,

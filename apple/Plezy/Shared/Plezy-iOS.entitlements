@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+The iPhone and iPad app's entitlements (project.yml): multicast networking, without which iOS refuses the UDP broadcast
+of Jellyfin and Emby server discovery (UdpBroadcast.apple.kt). Apple grants it on request; team G88U5B5783 has it
+enabled on the App ID com.edde746.plezy. tvOS has no local network privacy and the Mac needs no such entitlement.
+-->
+<plist version="1.0">
+<dict>
+	<key>com.apple.developer.networking.multicast</key>
+	<true/>
+</dict>
+</plist>

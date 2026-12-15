@@ -75,7 +75,7 @@ kotlin {
     if (androidEnabled) {
         extensions.configure<KotlinMultiplatformAndroidLibraryTarget>("android") {
             namespace = "com.edde746.plezy.shared"
-            compileSdk = 37
+            compileSdk { version = release(37) { minorApiLevel = 2 } }
             // -Pplezy.deviceTests=true builds this module for its device tests alone, at minSdk 30: DEX takes the
             // spaces in commonTest's backticked test names from version 040 (Android 11) on, and d8 refuses them
             // below it. The app can't consume that build (its minSdk is 25), so nothing else builds with the flag.

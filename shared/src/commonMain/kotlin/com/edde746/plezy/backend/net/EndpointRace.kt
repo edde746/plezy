@@ -48,6 +48,8 @@ data class EndpointRaceSelection<C, R>(
  *
  * Phase 2: every candidate is [measure]d; when any succeed, [selectBestCandidate]'s pick is emitted as
  * [EndpointRacePhase.BEST]. Nothing is emitted when no candidate works. A probe that throws counts as failed.
+ *
+ * Each failed probe of phase 1 is logged with its [displayTypeOf] and, when it answered, its [describeFailure].
  */
 fun <C, R> raceEndpointCandidates(
     label: String,
@@ -61,6 +63,7 @@ fun <C, R> raceEndpointCandidates(
     fallbackOf: ((C) -> C?)? = null,
     tierOf: ((C) -> Int)? = null,
     displayTypeOf: ((C) -> String)? = null,
+    describeFailure: ((C, R) -> String)? = null,
     onFirstSuccess: ((C, R) -> Unit)? = null,
     preferredTimeout: Duration = MediaServerTimeouts.PREFERRED_ENDPOINT_PROBE,
     preferredHeadStart: Duration = MediaServerTimeouts.PREFERRED_ENDPOINT_HEAD_START,
@@ -94,7 +97,9 @@ fun <C, R> raceEndpointCandidates(
                     fromPreferred = true
                     onFirstSuccess?.invoke(cached, headStart.result)
                 }
-                headStart is HeadStart.Settled -> Log.w(TAG) { "Cached $label endpoint failed, falling back to candidate race" }
+                headStart is HeadStart.Settled -> Log.w(TAG) {
+                    "Cached $label endpoint failed, falling back to candidate race${failureDetails(cached, headStart.result, displayTypeOf, describeFailure)}"
+                }
                 else -> {
                     Log.d(TAG) { "Cached $label endpoint still pending after head start, racing all candidates" }
                     pendingCached = cachedProbe
@@ -104,7 +109,7 @@ fun <C, R> raceEndpointCandidates(
         if (first == null) {
             val merged = if (pendingCached != null) cached else null
             val raceCandidates = if (merged == null) candidates else listOf(merged) + candidates.filter { urlOf(it) != preferredUrl }
-            val winner = raceFirstSuccess(label, raceCandidates, tierOf, fallbackOf, displayTypeOf, isSuccess, raceTimeout) { candidate ->
+            val winner = raceFirstSuccess(label, raceCandidates, tierOf, fallbackOf, displayTypeOf, describeFailure, isSuccess, raceTimeout) { candidate ->
                 if (merged != null && candidate === merged) pendingCached!!.await() else probeOrNull(probe, candidate, raceTimeout)
             }
             if (winner == null) {
@@ -141,6 +146,12 @@ private sealed interface HeadStart<out R> {
     data object Pending : HeadStart<Nothing>
 }
 
+/** A failed probe's [displayTypeOf] and, when it answered, its [describeFailure], as a log line's suffix; empty when neither is known. */
+private fun <C, R> failureDetails(candidate: C, result: R?, displayTypeOf: ((C) -> String)?, describeFailure: ((C, R) -> String)?): String {
+    val details = listOfNotNull(displayTypeOf?.invoke(candidate), result?.let { describeFailure?.invoke(candidate, it) })
+    return if (details.isEmpty()) "" else details.joinToString(prefix = " (", postfix = ")")
+}
+
 private suspend fun <C, R> probeOrNull(probe: suspend (C, Duration) -> R, candidate: C, timeout: Duration): R? =
     runCatchingProbe { probe(candidate, timeout) }
 
@@ -164,6 +175,7 @@ private suspend fun <C, R> raceFirstSuccess(
     tierOf: ((C) -> Int)?,
     fallbackOf: ((C) -> C?)?,
     displayTypeOf: ((C) -> String)?,
+    describeFailure: ((C, R) -> String)?,
     isSuccess: (R) -> Boolean,
     holdFor: Duration,
     probe: suspend (C) -> R?,
@@ -195,13 +207,13 @@ private suspend fun <C, R> raceFirstSuccess(
             var result = probe(candidate)
             val fallback = if (result == null || !isSuccess(result)) fallbackOf?.invoke(candidate) else null
             if (fallback != null) {
-                Log.d(TAG) { "$label endpoint candidate failed, trying its fallback (${displayTypeOf?.invoke(candidate)})" }
+                Log.d(TAG) { "$label endpoint candidate failed, trying its fallback${failureDetails(candidate, result, displayTypeOf, describeFailure)}" }
                 answered = fallback
                 result = probe(fallback)
             }
             pendingByTier[tier] = pendingByTier.getValue(tier) - 1
             if (result == null || !isSuccess(result)) {
-                Log.w(TAG) { "$label endpoint candidate failed (${displayTypeOf?.invoke(candidate)})" }
+                Log.w(TAG) { "$label endpoint candidate failed${failureDetails(answered, result, displayTypeOf, describeFailure)}" }
                 settle()
                 return@launch
             }

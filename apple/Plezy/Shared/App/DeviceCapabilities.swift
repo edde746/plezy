@@ -19,7 +19,7 @@ extension ApplePlatform {
     /// with a screen whose current resolution comes with more than one refresh rate (any screen, since the window can
     /// move; `DisplayModeSwitch`): tvOS asks the TV for every video's rate and its own Match Content setting decides, and
     /// iOS can't force a mode. Discord's switch follows `AppleAppPlatform.discordPresence`, which the shared settings
-    /// session reads itself.
+    /// session reads itself. The physical memory, which a large Buffer Size is warned against.
     static var deviceFeatures: DeviceFeatures {
         #if os(macOS)
         let matchFrameRate = NSScreen.screens.contains { (DisplayModeSwitch.modes(on: $0)?.variants.count ?? 0) > 1 }
@@ -32,7 +32,8 @@ extension ApplePlatform {
             matchFrameRate: matchFrameRate,
             audioPassthrough: true,
             discordPresence: false,
-            passthroughTarget: passthroughTarget
+            passthroughTarget: passthroughTarget,
+            memoryBytes: KotlinLong(value: Int64(ProcessInfo.processInfo.physicalMemory))
         )
     }
 

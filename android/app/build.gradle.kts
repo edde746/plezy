@@ -56,7 +56,8 @@ val instrumentedBuildType = providers.gradleProperty("plezy.testBuildType").getO
 
 android {
     namespace = "com.edde746.plezy"
-    compileSdk = 37
+    // Compose 1.13's AARs need API 37's minor level 1 or later.
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     // Android Automotive's car service (car/CarRestrictionsMonitor): the platform's optional library, compiled
     // against its stub; at runtime only Automotive images have it (the manifest's uses-library is optional).
     useLibrary("android.car")

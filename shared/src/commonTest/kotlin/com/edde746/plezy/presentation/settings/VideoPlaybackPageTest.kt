@@ -5,11 +5,15 @@ import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.data.settings.SkipMode
 import com.edde746.plezy.data.settings.DeviceSetting
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.playback.bufferSizeIsLarge
+import com.edde746.plezy.playback.of
 import com.edde746.plezy.presentation.settings.VideoPlaybackPage.Companion as Pb
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.DeinterlaceMode
 import com.edde746.plezy.settings.PlayerSettingScope
 import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.HardwareDecoder
+import dev.edde746.mpv.engine.PlaybackOptions
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -118,6 +122,59 @@ class VideoPlaybackPageTest {
         val row = page.rowOf<SettingChoiceRow>(Pb.DEINTERLACE)
         assertEquals(T.settings.deinterlaceFilm, row.valueLabel)
         assertEquals(T.settings.deinterlaceFilmDescription, row.options.single { it.selected }.subtitle)
+    }
+
+    /** Auto leaves the buffer to the engine's size for the device; a picked size is what mpv's demuxer reads ahead. */
+    @Test
+    fun bufferSizeSetsHowMuchTheEngineReadsAhead() = runTest {
+        val (fixture, page) = playback(androidTv)
+        suspend fun options() = PlaybackOptions.of(fixture.data.deviceSettings.settings(), HardwareDecoder.ANDROID)
+        assertEquals(T.settings.bufferSizeAuto, page.rowOf<SettingChoiceRow>(Pb.BUFFER_SIZE).valueLabel)
+        assertTrue(options().cacheAutomatic)
+
+        page.store.choose(Pb.BUFFER_SIZE, "1024")
+        runCurrent()
+        assertEquals(T.format.size.megabytes("1024"), page.rowOf<SettingChoiceRow>(Pb.BUFFER_SIZE).valueLabel)
+        val picked = options()
+        assertFalse(picked.cacheAutomatic)
+        assertEquals(1024L * 1024 * 1024, picked.demuxerMaxBytes)
+
+        page.store.choose(Pb.BUFFER_SIZE, Pb.AUTO_BUFFER_SIZE)
+        runCurrent()
+        assertNull(fixture.data.deviceSettings.value(AppSettings.cacheSizeMegabytes))
+        assertTrue(options().cacheAutomatic)
+    }
+
+    /** A size whose buffer, ahead and behind, passes a quarter of the device's memory is large for it. */
+    @Test
+    fun aBufferSizeIsLargeOncePastAQuarterOfTheMemory() {
+        val twoGigabytes = 2048L * 1024 * 1024
+        // 384 MB ahead and 128 MB behind: exactly a quarter.
+        assertFalse(bufferSizeIsLarge(384, twoGigabytes))
+        assertTrue(bufferSizeIsLarge(385, twoGigabytes))
+        assertFalse(bufferSizeIsLarge(1024, 8L * 1024 * 1024 * 1024))
+    }
+
+    /** The row warns while the picked size is large for the device's memory, and says what it does otherwise. */
+    @Test
+    fun bufferSizeWarnsOfASizeLargeForTheDevice() = runTest {
+        val memory = 2048L * 1024 * 1024
+        val features = DeviceFeatures(hardwareDecoding = true, hdr = false, matchFrameRate = false, audioPassthrough = false, memoryBytes = memory)
+        val (_, page) = playback(SettingsPlatform(os = "Android", isTv = true, formFactor = FormFactor.TV, features = features))
+        fun caption() = page.rowOf<SettingChoiceRow>(Pb.BUFFER_SIZE).caption
+        assertEquals(T.settings.bufferSizeDescription, caption())
+
+        page.store.choose(Pb.BUFFER_SIZE, "256")
+        runCurrent()
+        assertEquals(T.settings.bufferSizeDescription, caption())
+
+        page.store.choose(Pb.BUFFER_SIZE, "512")
+        runCurrent()
+        assertEquals(T.settings.bufferSizeWarning, caption())
+
+        page.store.choose(Pb.BUFFER_SIZE, Pb.AUTO_BUFFER_SIZE)
+        runCurrent()
+        assertEquals(T.settings.bufferSizeDescription, caption())
     }
 
     @Test

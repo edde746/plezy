@@ -192,6 +192,12 @@ class DevLaunch private constructor(
      * ([DevLibraryFailures]); asking again for what failed goes through, so Retry loads.
      */
     val failLibrary: DevLibraryFailure? = null,
+    /**
+     * `--dev-memory <MB>`: the session reports this much physical memory whatever the device has
+     * ([com.edde746.plezy.presentation.settings.DeviceFeatures.memoryBytes]): the Buffer Size warning of a small device
+     * on any device or simulator.
+     */
+    val memoryMegabytes: Int? = null,
 ) {
     companion object {
         /**
@@ -237,6 +243,7 @@ class DevLaunch private constructor(
             var failingSyncRule = false
             var failDetail: DevDetailFailure? = null
             var failLibrary: DevLibraryFailure? = null
+            var memoryMegabytes: Int? = null
             val given = linkedSetOf<String>()
             var i = 0
             while (i < args.size) {
@@ -289,6 +296,7 @@ class DevLaunch private constructor(
                     UNSYNCED_WATCH -> unsyncedWatch = read(name, value(), ::markCount)
                     FAIL_DETAIL -> failDetail = read(name, value()) { v -> oneOf(DevDetailFailure.entries, v) }
                     FAIL_LIBRARY -> failLibrary = read(name, value()) { v -> oneOf(DevLibraryFailure.entries, v) }
+                    MEMORY -> memoryMegabytes = read(name, value(), ::megabytes)
                     else -> throw IllegalArgumentException("unknown option $name")
                 }
             }
@@ -309,7 +317,7 @@ class DevLaunch private constructor(
                 dev, open, settings + listOfNotNull(language), servers, downloads, discord, crashReports, data, slowStartMillis, url, play,
                 trackers, trackersConnected, entry, plex, musicUrls, openMusic, openItem, openShowSchedule, seerr, supporter, edit, playlist, watchRoom,
                 automotive,
-                revokeToken, serverTasks, noAudio, failLiveTv, unsyncedWatch, failingSyncRule, failDetail, failLibrary,
+                revokeToken, serverTasks, noAudio, failLiveTv, unsyncedWatch, failingSyncRule, failDetail, failLibrary, memoryMegabytes,
             )
         }
 
@@ -390,6 +398,9 @@ class DevLaunch private constructor(
             return (seconds * 1000).toLong()
         }
 
+        private fun megabytes(spec: String): Int =
+            spec.toIntOrNull()?.takeIf { it > 0 } ?: throw IllegalArgumentException("needs a positive number of MB, got '$spec'")
+
         private fun markCount(spec: String): Int =
             spec.toIntOrNull()?.takeIf { it in 1..MAX_DEV_MARKS } ?: throw IllegalArgumentException("needs a count from 1 to $MAX_DEV_MARKS, got '$spec'")
 
@@ -432,6 +443,7 @@ class DevLaunch private constructor(
         private const val MAX_DEV_MARKS = 50
         private const val FAIL_DETAIL = "--dev-fail-detail"
         private const val FAIL_LIBRARY = "--dev-fail-library"
+        private const val MEMORY = "--dev-memory"
 
         /** The options that take no value. */
         private val FLAGS = setOf(DEV, TRACKERS_CONNECTED, AUTOMOTIVE, REVOKE_TOKEN, SERVER_TASKS, NO_AUDIO, FAILING_SYNC_RULE)

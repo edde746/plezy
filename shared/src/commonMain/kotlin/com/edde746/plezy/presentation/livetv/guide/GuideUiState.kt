@@ -143,7 +143,8 @@ enum class GuideColumn { CHANNEL, PROGRAM }
 
 /**
  * Where the D-pad focus is: in [zone]; on [timeNavItem] in the time navigation; on [channelIndex]'s row in the grid,
- * its channel cell or, in the program column, [program]'s block.
+ * its channel cell or, in the program column, [program]'s block. [anchorTime] is the time up and down keep: set by left
+ * and right (the block's start, or the window's start for one begun before it); null falls back to [program]'s.
  */
 data class GuideFocus(
     val zone: GuideZone = GuideZone.TIME_NAV,
@@ -151,6 +152,7 @@ data class GuideFocus(
     val channelIndex: Int = 0,
     val column: GuideColumn = GuideColumn.CHANNEL,
     val program: LiveTvProgram? = null,
+    val anchorTime: Long? = null,
 )
 
 /** The day picker's menus, anchored on the day pill. */

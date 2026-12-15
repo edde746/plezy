@@ -266,6 +266,8 @@ enum Palette {
     static let sheetGroup = Color.primary.opacity(0.08)
     /// Apple TV's primary button at rest (`ThemeColors.primaryRest`).
     @MainActor static var primaryRest: Color { colors.primaryRest }
+    /// Plezy's logo orange: the welcome page's glow (`AccountPage`'s `tint`).
+    static let brand = Color(rgb: 0xFF7E57)
     /// A tonal badge on a focused tvOS surface: a mid grey under the dark text.
     static let focusedTonalBadge = Color(white: 0.62)
     /// Errors: the theme's red (`ThemeColors.error`).

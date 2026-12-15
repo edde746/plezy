@@ -605,7 +605,7 @@ class GuideStore(
                 focus.copy(program = fresh)
             } else {
                 val current = guideCurrentProgram(programsOf(focus.channelIndex), nowSeconds())
-                focus.copy(column = if (current != null) GuideColumn.PROGRAM else GuideColumn.CHANNEL, program = current)
+                focus.copy(column = if (current != null) GuideColumn.PROGRAM else GuideColumn.CHANNEL, program = current, anchorTime = null)
             }
         }
         // A search jump asked for during the load wins over the scroll to now and a focus request.
@@ -709,7 +709,7 @@ class GuideStore(
             focus.copy(channelIndex = index)
         } else {
             val current = guideCurrentProgram(programsOf(index), nowSeconds())
-            focus.copy(channelIndex = index, column = if (current != null) GuideColumn.PROGRAM else GuideColumn.CHANNEL, program = current)
+            focus.copy(channelIndex = index, column = if (current != null) GuideColumn.PROGRAM else GuideColumn.CHANNEL, program = current, anchorTime = null)
         }
     }
 

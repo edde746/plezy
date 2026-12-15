@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -94,6 +95,7 @@ import dev.edde746.desktop.linux.LinuxDisplayAwake
 import dev.edde746.desktop.linux.LinuxMediaControls
 import dev.edde746.desktop.windows.WindowsDisplayAwake
 import dev.edde746.desktop.windows.WindowsMediaControls
+import dev.edde746.touch.WaylandTouch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import java.awt.Color
@@ -287,7 +289,8 @@ private fun startCore(cli: Cli, test: TestLaunch?, instance: SingleInstance?, st
  * under X11, where Compose applies the desktop scale itself; AWT scales on Windows and under Wayland. Resizing stops at
  * [MinimumWindowSize], or at the fitted size on a work area smaller than that. Until [DesktopApp] takes it and fills
  * it, closing it ends the process at once ([StartupClose]): the splash, the startup failure screen. Under Wayland it is
- * a [WaylandWindow], elsewhere a [ComposeWindow]; under X11 its class is the app's id ([DesktopWindow.useAppId]).
+ * a [WaylandWindow], whose touch screen input reaches Compose through [WaylandTouch] (the toolkit gives it none),
+ * elsewhere a [ComposeWindow]; under X11 its class is the app's id ([DesktopWindow.useAppId]).
  */
 @OptIn(ExperimentalComposeUiApi::class)
 private fun createWindow(test: TestLaunch?, created: (JFrame) -> Unit) {
@@ -299,14 +302,23 @@ private fun createWindow(test: TestLaunch?, created: (JFrame) -> Unit) {
     // window that never paints again while the app runs on.
     val reportOnly = WindowExceptionHandler { e -> Thread.currentThread().let { it.uncaughtExceptionHandler.uncaughtException(it, e) } }
     when (window) {
-        is WaylandWindow -> window.compose.exceptionHandler = reportOnly
+        is WaylandWindow -> {
+            window.compose.exceptionHandler = reportOnly
+            WaylandTouch.install(window.compose, desktopLog)
+        }
         is ComposeWindow -> window.exceptionHandler = reportOnly
     }
     created(window)
     val scale = DesktopWindow.uiScale
     window.paintTheme(palette)
     // Packaged builds get their icon from nativeDistributions; this covers the title bar and taskbar of `run`.
-    DesktopApp::class.java.getResource("/icons/plezy.png")?.let { window.iconImage = ImageIO.read(it) }
+    // Decode off the EDT so window creation does not block on ImageIO / PNG decoding.
+    DesktopApp::class.java.getResource("/icons/plezy.png")?.let { url ->
+        Thread({
+            val image = runCatching { ImageIO.read(url) }.getOrNull() ?: return@Thread
+            SwingUtilities.invokeLater { if (window.isDisplayable) window.iconImage = image }
+        }, "window-icon").apply { isDaemon = true }.start()
+    }
     window.defaultCloseOperation = WindowConstants.DO_NOTHING_ON_CLOSE
     window.addWindowListener(StartupClose(window, test))
     if (isLinux) closeOnSignals(window)
@@ -354,16 +366,15 @@ private fun showWindow(window: JFrame, startup: Startup?, test: TestLaunch?) {
     window.isVisible = true
     window.toFront()
     if (cloaked) Timer(FIRST_FRAME_WAIT_MS) { reveal() }.apply { isRepeats = false }.start() else test?.mark("windowVisible")
-    window.setContent {
+    window.setContent(
+        onFirstFrame = {
+            test?.mark("firstFrame")
+            reveal()
+        },
+    ) {
         val base = LocalDensity.current
         CompositionLocalProvider(LocalDensity provides Density(base.density * scale, base.fontScale)) {
             PlezyTheme(palette) { StartingScreen(startup?.state?.collectAsState()?.value?.status) }
-        }
-        // Marked at the next frame's start, as the report's other milestones are.
-        LaunchedEffect(Unit) {
-            withFrameNanos { }
-            test?.mark("firstFrame")
-            reveal()
         }
     }
 }
@@ -371,11 +382,37 @@ private fun showWindow(window: JFrame, startup: Startup?, test: TestLaunch?) {
 /** How long a cloaked window waits for its first frame before it shows anyway ([showWindow]). */
 private const val FIRST_FRAME_WAIT_MS = 1000
 
-/** Compose's content of the app's window, whichever of the two it is ([createWindow]). */
-private fun JFrame.setContent(content: @Composable () -> Unit): Unit = when (this) {
-    is WaylandWindow -> setContent(content)
-    is ComposeWindow -> setContent { content() }
-    else -> error("not the app's window: ${javaClass.name}")
+private const val CONTENT_SLOT = "plezy.contentSlot"
+
+/**
+ * Installs Compose's root content once on the window and swaps a mutable state slot on subsequent calls, so replacing
+ * the splash with the app (or a startup failure screen) reuses the existing root composition instead of tearing down
+ * and recreating the window's Compose scene.
+ */
+@Suppress("UNCHECKED_CAST")
+private fun JFrame.setContent(onFirstFrame: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    val existing = rootPane.getClientProperty(CONTENT_SLOT) as? MutableState<@Composable () -> Unit>
+    if (existing != null) {
+        existing.value = content
+        return
+    }
+    val slot = mutableStateOf(content)
+    rootPane.putClientProperty(CONTENT_SLOT, slot)
+    val root: @Composable () -> Unit = {
+        slot.value()
+        if (onFirstFrame != null) {
+            // Marked at the next frame's start, as the report's other milestones are.
+            LaunchedEffect(Unit) {
+                withFrameNanos { }
+                onFirstFrame()
+            }
+        }
+    }
+    when (this) {
+        is WaylandWindow -> setContent(root)
+        is ComposeWindow -> setContent { root() }
+        else -> error("not the app's window: ${javaClass.name}")
+    }
 }
 
 /**
@@ -504,11 +541,14 @@ private class DesktopApp(
      * The device settings this desktop offers: hardware decoding everywhere; HDR where the display under the window
      * can switch it (Windows) or the compositor can show an HDR video plane (Linux under Wayland); frame-rate matching
      * on Windows; passthrough on Windows and Linux whatever the output, which says nothing there of the formats it
-     * takes undecoded. Crash reporting isn't integrated. Detected when Settings first shows.
+     * takes undecoded; and the total memory, which a large Buffer Size is warned against. Crash reporting isn't
+     * integrated. Detected when Settings first shows.
      */
     private val deviceFeatures by lazy {
-        displayMatching?.features()
-            ?: DeviceFeatures(hardwareDecoding = true, hdr = isLinux && WaylandSession.compositorDescribesHdr, matchFrameRate = false, audioPassthrough = isLinux)
+        (
+            displayMatching?.features()
+                ?: DeviceFeatures(hardwareDecoding = true, hdr = isLinux && WaylandSession.compositorDescribesHdr, matchFrameRate = false, audioPassthrough = isLinux)
+            ).copy(memoryBytes = DesktopMemory.totalBytes())
     }
 
     /**

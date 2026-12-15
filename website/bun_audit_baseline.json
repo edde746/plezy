@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "reviewedOn": "2026-11-02",
+  "reviewedOn": "2026-12-14",
   "accepted": [
     {
       "id": 1243067,
@@ -19,12 +19,20 @@
       "rationale": "GHSA-27mw-82g8-phjj: Fixed only in SvelteKit 3. No route calls setHeaders, so no cache-control value reaches the prerendered HTML."
     },
     {
-      "id": 1243505,
-      "package": "deepmerge",
-      "severity": "low",
-      "vulnerableRange": ">=4.2.0 <=4.3.1",
+      "id": 1247438,
+      "package": "@sveltejs/kit",
+      "severity": "high",
+      "vulnerableRange": ">=2.42.0 <=3.1.0",
       "expiresOn": "2027-01-31",
-      "rationale": "GHSA-gcqx-w48m-w2h4: No patched release exists. Only vite-plugin-svelte uses it, at build time, to merge repository-controlled Svelte options."
+      "rationale": "GHSA-3r8g-jcqq-3p5j: Fixed only after SvelteKit 3.1.0. The site defines no remote functions or forms, and no server answers requests."
+    },
+    {
+      "id": 1247439,
+      "package": "@sveltejs/kit",
+      "severity": "moderate",
+      "vulnerableRange": ">=2.60.1 <=3.1.0",
+      "expiresOn": "2027-01-31",
+      "rationale": "GHSA-6cf5-gc4q-fm3x: Fixed only after SvelteKit 3.1.0. The site defines no remote query functions, and no server answers requests."
     }
   ]
 }

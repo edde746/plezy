@@ -106,6 +106,7 @@ class SortChipTest {
 
     private companion object {
         val FIELDS = listOf(MediaSort("titleSort", "Title"), MediaSort("addedAt", "Date Added", defaultDirection = "desc"), MediaSort("rating", "Rating"))
-        const val LONG_TITLE = "Recently Added in Movies"
+        // Two whole lines beside each chip at a phone's width with the test font.
+        const val LONG_TITLE = "Recently Added in TV"
     }
 }

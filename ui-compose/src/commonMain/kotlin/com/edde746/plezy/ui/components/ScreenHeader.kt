@@ -182,8 +182,14 @@ fun HeaderScaffold(
                                 Box(Modifier.clearAndSetSemantics {}) { filters(padding, true) }
                             }
                         }.single().maxIntrinsicWidth(constraints.maxHeight)
-                        val row = subcompose("row") { if (wanted <= constraints.maxWidth) filters(padding, false) else fitted(padding) }
-                            .map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+                        val extraRoom = constraints.maxWidth - wanted
+                        val row = subcompose("row") {
+                            if (extraRoom >= 0) {
+                                CompositionLocalProvider(LocalHeaderExtraRoom provides extraRoom) { filters(padding, false) }
+                            } else {
+                                fitted(padding)
+                            }
+                        }.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
                         layout(constraints.maxWidth, row.maxOfOrNull { it.height } ?: 0) { row.forEach { it.placeRelative(0, 0) } }
                     }
                 }
@@ -195,6 +201,12 @@ fun HeaderScaffold(
         }
     }
 }
+
+/**
+ * The spare width (px) left beside [HeaderScaffold]'s side-by-side [filters] after its measure pass, so a caller with
+ * an optional label can check whether it fits without a nested [SubcomposeLayout].
+ */
+internal val LocalHeaderExtraRoom = compositionLocalOf { 0 }
 
 /**
  * A header row's action: a round icon button as tall as the chips beside it, its icon theirs ([CHIP_ICON]), so the row's

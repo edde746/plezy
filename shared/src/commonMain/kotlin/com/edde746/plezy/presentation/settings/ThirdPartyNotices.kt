@@ -225,17 +225,19 @@ internal object ThirdPartyNotices {
         ThirdPartyNotice("Wuffs", "Apache-2.0", "https://github.com/google/wuffs"),
     )
 
-    /** Skia's Direct3D backend. */
+    /** Skia's Direct3D backend, and the pointer checks (raw_ptr) its shader compiler takes from Chromium's PartitionAlloc. */
     private val skikoWindows = listOf(
         ThirdPartyNotice("SPIRV-Cross", "Apache-2.0", "https://github.com/KhronosGroup/SPIRV-Cross"),
         ThirdPartyNotice("D3D12 Memory Allocator", "MIT", "https://github.com/GPUOpen-LibrariesAndSDKs/D3D12MemoryAllocator"),
+        ThirdPartyNotice("PartitionAlloc", "BSD-3-Clause", "https://chromium.googlesource.com/chromium/src/base/allocator/partition_allocator"),
     )
 
-    /** Skia's fonts through FreeType, and its RAW image decoding. */
+    /** Skia's fonts through FreeType, its RAW image decoding, and its Vulkan backend's memory allocator. */
     private val skikoLinux = listOf(
         freeType,
         ThirdPartyNotice("piex", "Apache-2.0", "https://github.com/google/piex"),
         ThirdPartyNotice("DNG SDK", "DNG SDK License Agreement", "https://android.googlesource.com/platform/external/dng_sdk"),
+        ThirdPartyNotice("Vulkan Memory Allocator", "MIT", "https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator"),
     )
 
     private val desktop = listOf(

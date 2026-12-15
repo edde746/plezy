@@ -120,20 +120,21 @@ class PlexPinPageTest {
             assertTrue(bounds.left >= window.left && bounds.right <= window.right && bounds.top >= window.top && bounds.bottom <= window.bottom, "$name at $bounds is off the $window window")
         }
     }
+}
 
-    private object NoHost : AccountsHost {
-        override val tv = false
-        override fun open(route: Route) = Unit
-        override fun back() = Unit
-        override suspend fun connectionAdded(from: Route, pickProfile: Boolean) = Unit
-        override suspend fun profileChosen(from: Route) = Unit
-        override fun leavePicker(from: Route) = Unit
-        override fun signedOut() = Unit
-        override fun pickRequired() = Unit
-        override suspend fun pickProfile() = false
-        override suspend fun borrowInto(profileId: String) = false
-        override fun openUrl(url: String, mode: BrowserMode) = false
-        override fun closeBrowser() = Unit
-        override fun exit() = Unit
-    }
+/** A host that does nothing: for pages under test whose sign-in never starts. */
+internal object NoHost : AccountsHost {
+    override val tv = false
+    override fun open(route: Route) = Unit
+    override fun back() = Unit
+    override suspend fun connectionAdded(from: Route, pickProfile: Boolean) = Unit
+    override suspend fun profileChosen(from: Route) = Unit
+    override fun leavePicker(from: Route) = Unit
+    override fun signedOut() = Unit
+    override fun pickRequired() = Unit
+    override suspend fun pickProfile() = false
+    override suspend fun borrowInto(profileId: String) = false
+    override fun openUrl(url: String, mode: BrowserMode) = false
+    override fun closeBrowser() = Unit
+    override fun exit() = Unit
 }

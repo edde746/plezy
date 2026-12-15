@@ -1,12 +1,14 @@
 package com.edde746.plezy.plex
 
 import com.edde746.plezy.backend.MediaServerTimeouts
+import com.edde746.plezy.log.Log
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
+import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
@@ -22,12 +24,27 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
 class PlexServerDiscoveryTest {
+    private val logs = mutableListOf<String>()
+    private val originalSink = Log.sink
+
+    @BeforeTest
+    fun captureLogs() {
+        Log.sink = Log.Sink { _, _, message, _ -> logs += message }
+    }
+
+    @AfterTest
+    fun restoreLogs() {
+        Log.sink = originalSink
+    }
+
     /** An owned server, on this device's network and accepting cleartext unless [httpsRequired]. */
     private fun server(vararg connections: PlexConnection, httpsRequired: Boolean = false) = PlexServer.fromJson(
         buildJsonObject {
@@ -180,5 +197,24 @@ class PlexServerDiscoveryTest {
 
         assertEquals("http://127.0.0.1:1", first.uri)
         assertEquals(5_000L, f.withToken.single().atMs)
+    }
+
+    @Test
+    fun `a refused token and a timeout are logged apart with their endpoint and never the token`() = runTest {
+        val f = fake { request ->
+            when {
+                request.url.port == 2 -> throw ConnectTimeoutException("Connect timeout has expired")
+                request.url.encodedPath == "/" -> respondError(HttpStatusCode.Unauthorized)
+                else -> answer()
+            }
+        }
+        assertEquals(emptyList(), server(http(1), http(2)).findBestWorkingConnection(f.http).toList())
+
+        val failures = logs.filter { "endpoint candidate failed" in it }
+        assertEquals(2, failures.size)
+        assertTrue(failures.any { ":1, " in it && it.endsWith(", HTTP 401)") }, "$failures")
+        assertTrue(failures.any { ":2, " in it && "Connection timeout: ConnectTimeoutException: Connect timeout has expired" in it }, "$failures")
+        assertTrue(failures.all { "(Local, http " in it }, "$failures")
+        assertTrue(logs.none { "token-1" in it }, "$logs")
     }
 }
