@@ -89,6 +89,10 @@ dependencies {
     implementation(project(":ui-compose"))
     // mpv-build's desktop engine: libmpv over the FFM API, Windows' child window and Linux's Wayland video plane.
     implementation(libs.edde746.mpv.engine.desktop)
+    // mpv-engine-desktop 0.1.1 holds Compose's foundation strictly at 1.12.1, the release its Wayland video plane was
+    // checked against (WaylandRuntime: Compose's and Skiko's internals it reaches, all still in 1.13.0): the app's
+    // Compose release overrides it.
+    implementation(libs.compose.foundation) { version { strictly(libs.versions.compose.multiplatform.get()) } }
     implementation(compose.desktop.currentOs)
     implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.kotlinx.serialization.json)
