@@ -710,7 +710,7 @@ class _Translations$fileInfo$pt_PT extends Translations$fileInfo$pt {
 	@override String get frameRate => 'Taxa de fotogramas';
 	@override String get rotation => 'Rotação';
 	@override String get comment => 'Comentário';
-	@override String get audioDescription => 'Descrição de áudio';
+	@override String get audioDescription => 'Audiodescrição';
 	@override String get headerCompression => 'Compressão de cabeçalho';
 	@override String get sidecarFile => 'Ficheiro sidecar';
 	@override String get transportTimestamp => 'Carimbo de transporte';
@@ -4029,7 +4029,7 @@ extension on TranslationsPtPt {
 			'fileInfo.frameRate' => 'Taxa de fotogramas',
 			'fileInfo.rotation' => 'Rotação',
 			'fileInfo.comment' => 'Comentário',
-			'fileInfo.audioDescription' => 'Descrição de áudio',
+			'fileInfo.audioDescription' => 'Audiodescrição',
 			'fileInfo.headerCompression' => 'Compressão de cabeçalho',
 			'fileInfo.sidecarFile' => 'Ficheiro sidecar',
 			'fileInfo.transportTimestamp' => 'Carimbo de transporte',
