@@ -18,9 +18,10 @@ class ThirdPartyNoticesTest {
         "Skiko", "Android Open Source Project", "Skia", "ICU", "libpng", "libjpeg-turbo", "libwebp", "zlib", "Expat", "Wuffs",
         "SQLite JDBC", "SQLite", "kotlinx-datetime", "JetBrains Runtime API",
     )
-    private val windows = setOf("OpenJDK", "SPIRV-Cross", "D3D12 Memory Allocator")
+    private val windows = setOf("OpenJDK", "SPIRV-Cross", "D3D12 Memory Allocator", "PartitionAlloc")
     private val linux = setOf(
         "JetBrains Runtime", "dbus-java", "Noto Sans", "Lua", "MuJS", "libdisplay-info", "bzip2", "piex", "DNG SDK",
+        "Vulkan Memory Allocator",
     )
 
     /** Android's and the desktop's, never Apple's: Compose and the JVM libraries. */

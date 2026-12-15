@@ -555,7 +555,8 @@ private fun BottomBar(
             ) {
                 val colors = ShortNavigationBarItemDefaults.colors(
                     selectedIconColor = PlezyColors.Text,
-                    selectedTextColor = PlezyColors.Text,
+                    selectedTextColorTopIconPosition = PlezyColors.Text,
+                    selectedTextColorStartIconPosition = PlezyColors.Text,
                     selectedIndicatorColor = PlezyColors.SurfaceHighest,
                     unselectedIconColor = PlezyColors.TextMuted,
                     unselectedTextColor = PlezyColors.TextMuted,

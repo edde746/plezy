@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
@@ -38,7 +39,6 @@ import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.BeforeTest
 import kotlin.test.Test
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -63,13 +63,16 @@ class SettingsRowDialogsTest {
         open(app, Route.SettingsPage(SettingsPageId.VIDEO_PLAYBACK))
         waitUntil(timeoutMillis = 10_000) { "settings.list" in placed }
         onNode(hasScrollAction()).performScrollToNode(hasText("Maximum Volume"))
+        val row = onNode(hasText("Maximum Volume") and hasClickAction()).fetchSemanticsNode().id
         onNode(hasText("Maximum Volume") and hasClickAction()).performClick()
         waitUntil(timeoutMillis = 10_000) { "settings.number.field" in placed }
 
         // The keyboard up: the window above it shows the page's first rows only.
         height = 240.dp
         waitForIdle()
-        assertFalse("settings.row.max_volume" in placed, "the row left the shortened list")
+        // Gone from the list, or kept there composed but no longer placed (for its focus to come back to).
+        val rows = onAllNodes(SemanticsMatcher("the row") { it.id == row }, useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue(rows.none { it.layoutInfo.isPlaced }, "the row left the shortened list")
         assertTrue("settings.number.field" in placed, "the dialog stays open")
     }
 

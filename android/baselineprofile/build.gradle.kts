@@ -13,7 +13,7 @@ plugins {
 
 android {
     namespace = "com.edde746.plezy.baselineprofile"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
         // Generation on an unrooted device (the TV emulator's user build) needs API 33, the journeys' fresh focus reads
         // (UiAutomation.clearCache) API 34.

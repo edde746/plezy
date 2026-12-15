@@ -21,8 +21,8 @@ Each app takes the groups `apps.json` gives it:
 | `compose` | Android, Windows, Linux | Compose Multiplatform, AndroidX and the JVM libraries |
 | `android` | Android | the Android app's own libraries |
 | `desktop` | Windows, Linux | Skiko's native library with the libraries Skia builds in, and the desktop app's JVM libraries |
-| `windows` | Windows | Skia's Direct3D libraries, the bundled OpenJDK |
-| `linux` | Linux | Skia's FreeType, piex and DNG SDK, JetBrains Runtime, dbus-java, the Ubuntu libraries libmpv links (in every Linux package) and the Flatpak's Noto Sans |
+| `windows` | Windows | Skia's Direct3D libraries and PartitionAlloc, the bundled OpenJDK |
+| `linux` | Linux | Skia's FreeType, piex, DNG SDK and Vulkan Memory Allocator, JetBrains Runtime, dbus-java, the Ubuntu libraries libmpv links (in every Linux package) and the Flatpak's Noto Sans |
 | `apple` | iPhone and iPad, Mac, Apple TV | SKIE, SQLiter, Stately, Sentry's Cocoa SDK, Mozilla's root certificates (curl's `cacert.pem`, the player's trusted roots) |
 | `macos` | Mac | Sparkle |
 | `subtitle-font` | Android, the Apple apps | Go Noto Current, libass's last-resort subtitle font |
@@ -93,11 +93,14 @@ comments whose copyright lines differ from it (ArtCNN's names a second author, A
 Anime4K's downscale step, `Anime4K_AutoDownscalePre_x2.glsl`, its Unlicense dedication.
 
 Skiko's native library (`skiko-windows-x64.dll` with `icudtl.dat`, `libskiko-linux-*.so`) links Skia and the libraries
-Skia builds in: Skiko 0.150.1 (Compose Multiplatform 1.12.1's) builds on JetBrains' Skia release `m150-1f14f1166a`
-(JetBrains/skia commit `1f14f1166a847cb0e148f981600bf1e3e6ca6e46`). Its `skiko/build.gradle.kts` names the Skia
-archives each library links; the libraries' revisions are Skia's `DEPS` at that commit; the libraries in each
-platform's binary were checked by their strings (Windows: no FreeType, piex or DNG SDK, as Skia's
-`skia_use_piex = !is_win` has it). `linux/freetype/fthash.txt` is the licence comment of FreeType's `src/base/fthash.c`,
+Skia builds in: Skiko 0.156.1 (Compose Multiplatform 1.13.0's) builds on JetBrains' Skia release `m156-6416302ae5`
+(JetBrains/skia commit `6416302ae5e66d164eb51100efb06c9eee332b99`). Its `skiko/build.gradle.kts` names the Skia
+archives each library links (on Windows also PartitionAlloc's `raw_ptr`, `allocator_core` and `allocator_base`, which
+Skia's shader compiler needs there); the libraries' revisions are Skia's `DEPS` at that commit; the libraries in each
+platform's binary were checked by their strings (Windows: no FreeType, piex, DNG SDK or Vulkan Memory Allocator, as
+Skia's `skia_use_piex = !is_win` has it; Linux: Vulkan Memory Allocator, for Skia's Vulkan backend).
+PartitionAlloc's sources name Chromium's licence, so `windows/partitionalloc/LICENSE` is Chromium's `LICENSE`.
+`linux/freetype/fthash.txt` is the licence comment of FreeType's `src/base/fthash.c`,
 which FreeType's `ftbase.c` compiles in. A Compose Multiplatform update that moves Skiko moves these folders with it:
 Skiko's `skia` version in its `skiko/gradle.properties`, that Skia commit's `DEPS`, Skiko's archive list, and the
 strings of the new binaries.

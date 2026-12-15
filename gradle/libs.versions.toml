@@ -3,10 +3,7 @@
 # class implementing another module's changed interface as it was (KT-85074), which the build cache then served.
 kotlin = "2.4.21"
 agp = "9.5.3"
-compose-multiplatform = "1.12.1"
-# Versioned separately from CMP. Expressive APIs (MaterialExpressiveTheme, MotionScheme) are internal in stable
-# 1.9.0 and public only in the alphas; revisit when 1.12 is stable.
-compose-material3 = "1.12.0-alpha03"
+compose-multiplatform = "1.13.0"
 skie = "0.10.16"
 coroutines = "1.11.0"
 # Locks in common code (LogBuffer); the version coroutines and Ktor already bring on Apple.
@@ -41,9 +38,9 @@ sqldelight = "2.4.1"
 androidx-sqlite = "2.7.1"
 
 # -- engines --
-# ui-compose: Navigation 3 (JetBrains' multiplatform build; stable line for CMP 1.12) and Coil 3 over the app's Ktor
+# ui-compose: Navigation 3 (JetBrains' multiplatform build; stable line for CMP 1.13) and Coil 3 over the app's Ktor
 # client (3.6.3 is built against CMP 1.12.0 and Kotlin 2.4.10).
-navigation3 = "1.1.2"
+navigation3 = "1.2.0"
 coil = "3.6.3"
 # ui-compose: QR codes on Android and desktop (Apple draws its own with Core Image).
 zxing = "3.5.4"
@@ -99,7 +96,7 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose-multiplatform" }
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose-multiplatform" }
-compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "compose-material3" }
+compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "compose-multiplatform" }
 # ui-compose tests only: screens driven through Compose's UI test API (BoardScreenTest).
 compose-ui-test = { module = "org.jetbrains.compose.ui:ui-test", version.ref = "compose-multiplatform" }
 jetbrains-lifecycle-runtime-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version.ref = "jetbrains-lifecycle" }

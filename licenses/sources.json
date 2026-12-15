@@ -148,9 +148,9 @@
     "notices": [
       "Compose Multiplatform"
     ],
-    "version": "1.12.1",
+    "version": "1.13.0",
     "files": {
-      "LICENSE.txt": "https://raw.githubusercontent.com/JetBrains/compose-multiplatform/v1.12.1/LICENSE.txt"
+      "LICENSE.txt": "https://raw.githubusercontent.com/JetBrains/compose-multiplatform/v1.13.0/LICENSE.txt"
     }
   },
   "compose/compose-multiplatform-core": {
@@ -159,9 +159,9 @@
       "Navigation 3",
       "Lifecycle"
     ],
-    "version": "1.12.1 (Material 3 1.12.0-alpha03, Navigation 3 1.1.2, Lifecycle 2.9.6)",
+    "version": "1.13.0 (Material 3 1.13.0, Navigation 3 1.2.0, Lifecycle 2.11.0)",
     "files": {
-      "LICENSE.txt": "https://raw.githubusercontent.com/JetBrains/compose-multiplatform-core/v1.12.1/LICENSE.txt"
+      "LICENSE.txt": "https://raw.githubusercontent.com/JetBrains/compose-multiplatform-core/v1.13.0/LICENSE.txt"
     }
   },
   "compose/androidx": {
@@ -171,7 +171,7 @@
       "AndroidX Activity",
       "AndroidX Browser"
     ],
-    "version": "Core 1.19.1 release commit (Activity 1.13.0, Browser 1.10.0, Compose 1.12.1: the same file)",
+    "version": "Core 1.19.1 release commit (Activity 1.13.0, Browser 1.10.0, Compose 1.13.0: the same file)",
     "files": {
       "LICENSE.txt": "https://android.googlesource.com/platform/frameworks/support/+/ee9b3bd4e15861a649335dca51923b358357b151/LICENSE.txt?format=TEXT"
     }
@@ -375,28 +375,28 @@
     "notices": [
       "Skiko"
     ],
-    "version": "0.150.1",
+    "version": "0.156.1",
     "files": {
-      "LICENSE": "https://raw.githubusercontent.com/JetBrains/skiko/v0.150.1/LICENSE",
-      "NOTICE": "https://raw.githubusercontent.com/JetBrains/skiko/v0.150.1/NOTICE"
+      "LICENSE": "https://raw.githubusercontent.com/JetBrains/skiko/v0.156.1/LICENSE",
+      "NOTICE": "https://raw.githubusercontent.com/JetBrains/skiko/v0.156.1/NOTICE"
     }
   },
   "desktop/skia": {
     "notices": [
       "Skia"
     ],
-    "version": "m150 (JetBrains/skia m150-1f14f1166a)",
+    "version": "m156 (JetBrains/skia m156-6416302ae5)",
     "files": {
-      "LICENSE": "https://raw.githubusercontent.com/JetBrains/skia/1f14f1166a847cb0e148f981600bf1e3e6ca6e46/LICENSE"
+      "LICENSE": "https://raw.githubusercontent.com/JetBrains/skia/6416302ae5e66d164eb51100efb06c9eee332b99/LICENSE"
     }
   },
   "desktop/icu": {
     "notices": [
       "ICU"
     ],
-    "version": "74-2",
+    "version": "78-2",
     "files": {
-      "LICENSE": "https://chromium.googlesource.com/chromium/deps/icu/+/364118a1d9da24bb5b770ac3d762ac144d6da5a4/LICENSE?format=TEXT"
+      "LICENSE": "https://chromium.googlesource.com/chromium/deps/icu/+/d578f2e8b7bd5938e21cfb6bf15c079e0aa5b738/LICENSE?format=TEXT"
     }
   },
   "desktop/harfbuzz": {
@@ -545,6 +545,15 @@
       "NOTICES.txt": "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/D3D12MemoryAllocator/169895d529dfce00390a20e69c2f516066fe7a3b/NOTICES.txt"
     }
   },
+  "windows/partitionalloc": {
+    "notices": [
+      "PartitionAlloc"
+    ],
+    "version": "commit 03cc513177b4 (Chromium's licence, which its sources name)",
+    "files": {
+      "LICENSE": "https://chromium.googlesource.com/chromium/src/+/f7bb1feb08ea12e12f7f070e747e93b3eb5a12da/LICENSE?format=TEXT"
+    }
+  },
   "windows/openjdk": {
     "notices": [
       "OpenJDK"
@@ -589,6 +598,15 @@
     "version": "1.4",
     "files": {
       "LICENSE": "https://android.googlesource.com/platform/external/dng_sdk/+/dbe0a676450d9b8c71bf00688bb306409b779e90/LICENSE?format=TEXT"
+    }
+  },
+  "linux/vulkan-memory-allocator": {
+    "notices": [
+      "Vulkan Memory Allocator"
+    ],
+    "version": "3.4.0 (commit eb744ea7a2b1)",
+    "files": {
+      "LICENSE.txt": "https://chromium.googlesource.com/external/github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/+/eb744ea7a2b17040121b4bbb4d6f9e8a77e3cae7/LICENSE.txt?format=TEXT"
     }
   },
   "linux/jetbrains-runtime": {

@@ -18,6 +18,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -1146,11 +1147,12 @@ private fun StepSlider(
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val colors = SliderDefaults.colors(thumbColor = PlezyColors.Text, activeTrackColor = PlezyColors.Text, inactiveTrackColor = PlezyColors.Hairline)
+    val state = remember(range) { SliderState(value, trackRange = range) }
+    state.value = value
     Slider(
-        value = value,
+        state = state,
         onValueChange = onValueChange,
         onValueChangeFinished = onValueChangeFinished,
-        valueRange = range,
         interactionSource = interactions,
         thumb = { SliderDefaults.Thumb(interactions, colors = colors, thumbSize = if (focused) DpSize(18.dp, 18.dp) else DpSize(12.dp, 12.dp)) },
         track = { state -> SliderDefaults.Track(state, Modifier.height(3.dp), colors = colors, drawStopIndicator = null, thumbTrackGapSize = 0.dp) },
