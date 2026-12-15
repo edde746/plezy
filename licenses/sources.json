@@ -67,9 +67,9 @@
     "notices": [
       "SQLDelight"
     ],
-    "version": "2.3.2",
+    "version": "2.4.1",
     "files": {
-      "LICENSE.txt": "https://raw.githubusercontent.com/sqldelight/sqldelight/2.3.2/LICENSE.txt"
+      "LICENSE.txt": "https://raw.githubusercontent.com/sqldelight/sqldelight/2.4.1/LICENSE.txt"
     }
   },
   "common/cryptography-kotlin": {
@@ -479,20 +479,20 @@
     "notices": [
       "SQLite JDBC"
     ],
-    "version": "3.51.3.0",
+    "version": "3.53.4.0",
     "files": {
-      "LICENSE": "https://raw.githubusercontent.com/xerial/sqlite-jdbc/3.51.3.0/LICENSE",
-      "LICENSE.zentus": "https://raw.githubusercontent.com/xerial/sqlite-jdbc/3.51.3.0/LICENSE.zentus",
-      "NOTICE": "https://raw.githubusercontent.com/xerial/sqlite-jdbc/3.51.3.0/NOTICE"
+      "LICENSE": "https://raw.githubusercontent.com/xerial/sqlite-jdbc/3.53.4.0/LICENSE",
+      "LICENSE.zentus": "https://raw.githubusercontent.com/xerial/sqlite-jdbc/3.53.4.0/LICENSE.zentus",
+      "NOTICE": "https://raw.githubusercontent.com/xerial/sqlite-jdbc/3.53.4.0/NOTICE"
     }
   },
   "desktop/sqlite": {
     "notices": [
       "SQLite"
     ],
-    "version": "3.51.3 (in SQLite JDBC 3.51.3.0)",
+    "version": "3.53.4 (in SQLite JDBC 3.53.4.0)",
     "files": {
-      "LICENSE.md": "https://raw.githubusercontent.com/sqlite/sqlite/version-3.51.3/LICENSE.md"
+      "LICENSE.md": "https://raw.githubusercontent.com/sqlite/sqlite/version-3.53.4/LICENSE.md"
     }
   },
   "desktop/kotlinx-datetime": {
