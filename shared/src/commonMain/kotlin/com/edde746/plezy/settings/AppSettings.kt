@@ -258,7 +258,7 @@ object AppSettings {
     /** A source already under the quality cap plays directly instead of transcoding (Plex). */
     val directPlayCoveredQuality = bool("direct_play_covered_quality", true, R_E)
 
-    /** Video codec ids (`av1`, `hevc`) this machine refuses: the server transcodes them (desktop). */
+    /** Video codec ids (`av1`, `hevc`) this machine refuses: the server transcodes them (desktop and Android). */
     val refusedVideoCodecs = setting("refused_video_codecs", emptyList(), stringList, R)
     val autoPlayNextEpisode = bool("auto_play_next_episode", true, R_E)
 
