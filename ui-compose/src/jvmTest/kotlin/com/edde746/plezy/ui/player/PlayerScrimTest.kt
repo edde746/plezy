@@ -12,11 +12,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
-class PlayerTopScrimTest {
+class PlayerScrimTest {
     @Test
     fun onTvTheTopScrimStopsAtAFifthOfThePlayerWhateverTheTitle() {
         for (hdr in listOf(false, true)) {
-            val column = topScrim(FormFactor.TV, hdr)
+            val column = scrimColumn(FormFactor.TV, hdr)
             val fifth = ceil(column.size * 0.2f).toInt()
             assertTrue(column.first() >= 0.7f, "hdr=$hdr: black at the top edge, ${column.first()}")
             assertTrue(column[column.size * 15 / 100] > 0f, "hdr=$hdr: still there at 15 %")
@@ -25,28 +25,43 @@ class PlayerTopScrimTest {
     }
 
     @Test
+    fun onTvBothEdgesAreFourFifthsBlack() {
+        val column = scrimColumn(FormFactor.TV, hdr = false)
+        assertEquals(0.8f, column.first(), 2f / 255, "top edge")
+        assertEquals(0.8f, column.last(), 2f / 255, "bottom edge")
+    }
+
+    @Test
+    fun onTvTheBottomScrimReachesThreeTenthsUp() {
+        val column = scrimColumn(FormFactor.TV, hdr = false)
+        val threeTenths = ceil(column.size * 0.3f).toInt()
+        assertTrue(column[column.size - column.size / 4] > 0f, "still there a quarter up")
+        assertEquals(0f, column[column.size - threeTenths - 2], "clear past three tenths of ${column.size} up")
+    }
+
+    @Test
     fun onTvAnHdrPictureGetsTheScrimOfAnSdrOne() {
-        val sdr = topScrim(FormFactor.TV, hdr = false)
-        val hdr = topScrim(FormFactor.TV, hdr = true)
+        val sdr = scrimColumn(FormFactor.TV, hdr = false)
+        val hdr = scrimColumn(FormFactor.TV, hdr = true)
         assertEquals(sdr.size, hdr.size)
         sdr.indices.forEach { y -> assertEquals(sdr[y], hdr[y], 1f / 255, "at $y") }
     }
 
     @Test
     fun offTvTheTitleStillTakesTheTopScrimFurther() {
-        val column = topScrim(FormFactor.DESKTOP, hdr = false)
+        val column = scrimColumn(FormFactor.DESKTOP, hdr = false)
         assertTrue(column[column.size / 4] > 0f, "past a fifth, under the title's reach: ${column[column.size / 4]}")
     }
 
     @Test
     fun offTvAnHdrPictureStillGetsADarkerScrim() {
-        val sdr = topScrim(FormFactor.DESKTOP, hdr = false)
-        val hdr = topScrim(FormFactor.DESKTOP, hdr = true)
+        val sdr = scrimColumn(FormFactor.DESKTOP, hdr = false)
+        val hdr = scrimColumn(FormFactor.DESKTOP, hdr = true)
         val tenth = sdr.size / 10
         assertTrue(hdr[tenth] > sdr[tenth] + 0.1f, "at a tenth: hdr ${hdr[tenth]}, sdr ${sdr[tenth]}")
     }
 
-    private fun topScrim(formFactor: FormFactor, hdr: Boolean): List<Float> {
+    private fun scrimColumn(formFactor: FormFactor, hdr: Boolean): List<Float> {
         var column = emptyList<Float>()
         runComposeUiTest {
             player(formFactor) { testPlayerState().copy(hdrPicture = hdr) }
