@@ -646,9 +646,9 @@ final class LibraryChoicesTests: PlezyUITestCase {
         #if os(tvOS)
         let viewAllFocused = { self.steps.focused(prefix: "hub.viewAll") }
         for _ in 0..<10 where !viewAllFocused() {
-            // Lets focus leave the tab bar before the next press.
-            if steps.tabBarFocused { XCUIRemote.shared.press(.down); sleep(1); continue }
-            for _ in 0..<30 where !viewAllFocused() && !steps.tabBarFocused {
+            // Lets focus leave the sidebar before the next press.
+            if steps.sidebarFocused { XCUIRemote.shared.press(.right); sleep(1); continue }
+            for _ in 0..<30 where !viewAllFocused() && !steps.sidebarFocused {
                 XCUIRemote.shared.press(.right)
                 // Paces the presses so the focus engine doesn't coalesce them.
                 usleep(250_000)

@@ -1264,7 +1264,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
         steps.pickLibrary("Movies")
         let retry = require("state.retry", timeout: 30, "Browse's error state")
         proxy.clearRules()
-        for (id, what) in [("libraries.library", "the library menu"), ("libraries.refresh", "Refresh")] {
+        for (id, what) in [("libraries.view", "the view menu"), ("libraries.refresh", "Refresh")] {
             steps.tvFocusHeader(require(id, what))
             shot("browse error, focus on \(id)")
             XCUIRemote.shared.press(.down)

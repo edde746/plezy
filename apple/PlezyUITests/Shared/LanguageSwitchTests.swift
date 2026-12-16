@@ -12,6 +12,11 @@ final class LanguageSwitchTests: PlezyUITestCase {
         #if os(macOS)
         // The Mac's sidebar has no Libraries row online, its libraries standing for it, nor a Settings row: Home's row.
         let (id, english, german) = ("nav.home", "Home", "Start")
+        #elseif os(tvOS)
+        // Apple TV's sidebar has no Libraries row, its libraries standing for it: Home's row, the sidebar open.
+        require("home.screen", timeout: 60, "Home")
+        openSidebar()
+        let (id, english, german) = ("nav.home", "Home", "Start")
         #else
         let (id, english, german) = ("nav.libraries", "Libraries", "Mediatheken")
         #endif
@@ -147,6 +152,9 @@ final class LanguageSwitchTests: PlezyUITestCase {
     private func name(of destination: XCUIElement) -> String {
         #if os(macOS)
         destination.label.isEmpty ? (destination.value as? String) ?? "" : destination.label
+        #elseif os(tvOS)
+        // A sidebar row's cell: its button carries the name.
+        destination.label.isEmpty ? destination.buttons.firstMatch.label : destination.label
         #else
         destination.label
         #endif

@@ -239,6 +239,10 @@ final class ShellMenusTests: PlezyUITestCase {
         let card = try anyCard()
         shot("home")
         openMenu(on: card)
+        #if os(tvOS)
+        // A menu built again under the press (its entries coming as the card first takes focus) doesn't open: once more.
+        if !element("menu.show_link").exists(within: 5) { openMenu(on: card) }
+        #endif
         let link = require("menu.show_link", timeout: 10, "the item menu's Show link")
         shot("item menu")
         activate(link)

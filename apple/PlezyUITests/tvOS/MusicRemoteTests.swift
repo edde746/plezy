@@ -43,18 +43,14 @@ final class MusicRemoteTests: PlezyUITestCase {
     /// transport, where Lyrics, Queue and the sleep timer follow one another. Queue opens the queue's panel with its
     /// Shuffle, Repeat and Clear (each a round button, filled while on) over the tracks; Menu closes it.
     func testDownFromPlayReachesLyricsQueueAndSleep() {
-        launchDev(arguments: ["--dev-open", "home", "--dev-music-url", Self.tracks.joined(separator: ",")])
+        // Signed in where there is a server: Home loaded, focus in its page, the sidebar shut.
+        let server = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
+        launchDev(arguments: ["--dev-open", "home", "--dev-music-url", Self.tracks.joined(separator: ",")] + (server.isEmpty ? [] : ["--dev-server", server]))
         let probe = require("music.nowPlaying", timeout: 60, "the music probe")
         expect(probe, "playing", "the music never played")
         if !element("music.np.screen").exists(within: 10) {
-            // Not opened with the music: the tab bar's Now Playing tab, then its page's button.
-            let tab = require("nav.nowPlaying", timeout: 30, "the tab bar's Now Playing")
-            for _ in 0..<8 where !focused(tab) {
-                XCUIRemote.shared.press(.right)
-                _ = waitUntil(0.5) { focused(tab) }
-            }
-            waitForFocus(tab, "focus reaches the Now Playing tab")
-            XCUIRemote.shared.press(.select)
+            // Not opened with the music: the sidebar's Now Playing, then its page's button.
+            pickInSidebar("nav.nowPlaying")
             let open = require("nowPlaying.open", "the Now Playing tab's button")
             for _ in 0..<3 where !focused(open) {
                 XCUIRemote.shared.press(.down)

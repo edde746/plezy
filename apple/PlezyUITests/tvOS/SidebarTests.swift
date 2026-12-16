@@ -1,0 +1,112 @@
+import XCTest
+
+/// Apple TV's sidebar, signed in to the lab Plex: its rows, a picked library's page with its row of controls on the
+/// collapsed label's line, and Search's field under that label.
+final class SidebarTests: PlezyUITestCase {
+    func testSidebarListsTheDestinationsThenTheLibraries() {
+        launchSignedInToPlex()
+        openSidebar()
+        shot("sidebar")
+        let rows = sidebarRows()
+        XCTAssertEqual(rows.first, "nav.home", "Home first: \(rows)")
+        XCTAssertFalse(rows.contains("nav.libraries"), "no Libraries row: \(rows)")
+        guard let search = rows.firstIndex(of: "nav.search"),
+              let library = rows.firstIndex(where: { $0.hasPrefix("nav.library.") }) else {
+            return fail("no Search or no library in the sidebar: \(rows)")
+        }
+        XCTAssertLessThan(search, library, "the libraries after Search: \(rows)")
+        XCTAssertTrue(rows[library...].allSatisfy { $0.hasPrefix("nav.library.") }, "the libraries last: \(rows)")
+    }
+
+    func testAPickedLibraryPutsFocusOnItsFirstTitle() {
+        launchSignedInToPlex()
+        pickFirstLibrary()
+        guard let first = topRow().first else { return fail("the library shows no titles") }
+        if !waitUntil(10, { self.focusedCard() == first.identifier }) {
+            fail("focus is on \(focusedCard() ?? "no card"), not the first title \(first.identifier)")
+        }
+        shot("library")
+    }
+
+    func testUpFromEachOfTheFirstColumnsReachesTheRow() {
+        launchSignedInToPlex()
+        pickFirstLibrary()
+        let row = topRow()
+        guard row.count >= 3 else { return fail("the library's first row has \(row.count) titles") }
+        for column in 0..<3 {
+            focusCard(row[column].identifier)
+            XCUIRemote.shared.press(.up)
+            if !waitUntil(3, { self.rowControlFocused }) { fail("Up from column \(column + 1) doesn't reach the row") }
+            if column == 0 { shot("up from the first title") }
+            XCUIRemote.shared.press(.down)
+            _ = waitUntil(3) { self.focusedCard() != nil }
+        }
+    }
+
+    func testMenuFromTheRowOpensTheSidebar() {
+        launchSignedInToPlex()
+        pickFirstLibrary()
+        XCUIRemote.shared.press(.up)
+        if !waitUntil(3, { self.rowControlFocused }) { return fail("Up from the first title doesn't reach the row") }
+        XCUIRemote.shared.press(.menu)
+        if !waitUntil(5, { self.sidebarFocused }) { fail("Menu from the row doesn't open the sidebar") }
+        shot("sidebar from the row")
+    }
+
+    func testSearchFieldIsClearOfTheCollapsedLabel() {
+        launchSignedInToPlex()
+        pickInSidebar("nav.search")
+        require("search.screen", timeout: 30, "Search")
+        let field = app.searchFields.firstMatch
+        if !field.waitForExistence(timeout: 20) { return fail("Search shows no field") }
+        guard let label = collapsedLabel("Search") else { return fail("no collapsed label named Search") }
+        shot("search")
+        XCTAssertGreaterThanOrEqual(field.frame.minY, label.frame.maxY, "the field (\(field.frame)) under the label (\(label.frame))")
+    }
+
+    /// Opens the sidebar and picks its first library; waits for the library's titles.
+    private func pickFirstLibrary() {
+        openSidebar()
+        guard let library = sidebarRows().first(where: { $0.hasPrefix("nav.library.") }) else {
+            return fail("no library in the sidebar")
+        }
+        pickInSidebar(library)
+        require("libraries.screen", timeout: 30, "the library's page")
+        if !waitUntil(30, { !self.topRow().isEmpty }) { fail("the library shows no titles") }
+    }
+
+    /// The titles of the library's first row, leading to trailing.
+    private func topRow() -> [any XCUIElementSnapshot] {
+        let cards = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.'"))
+        let shown = (0..<cards.count).compactMap { try? cards.element(boundBy: $0).snapshot() }
+            .filter { $0.frame.width > 0 && $0.frame.minY > 0 && $0.frame.maxY < 1080 }
+        // The focused card is drawn larger: the row's cards by their centres.
+        guard let top = shown.min(by: { $0.frame.minY < $1.frame.minY })?.frame else { return [] }
+        return shown.filter { abs($0.frame.midY - top.midY) < top.height / 2 }.sorted { $0.frame.minX < $1.frame.minX }
+    }
+
+    private func focusedCard() -> String? {
+        let card = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true AND identifier BEGINSWITH 'card.'")).firstMatch
+        return (try? card.snapshot())?.identifier
+    }
+
+    /// A control of the library's row, on the collapsed label's line, has focus: a menu's focus is the system's element
+    /// inside it, without identity, so by where it lies (past the label, above the titles).
+    private var rowControlFocused: Bool {
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        guard let snapshot = try? focused.snapshot() else { return false }
+        return snapshot.frame.minY < 120 && snapshot.frame.minX > 300
+    }
+
+    /// Moves focus along the first row to the card `id`.
+    private func focusCard(_ id: String) {
+        for _ in 0..<8 {
+            guard let here = focusedCard(), here != id,
+                  let from = topRow().first(where: { $0.identifier == here }),
+                  let to = topRow().first(where: { $0.identifier == id }) else { break }
+            XCUIRemote.shared.press(from.frame.minX < to.frame.minX ? .right : .left)
+            _ = waitUntil(2) { self.focusedCard() != here }
+        }
+        if focusedCard() != id { fail("focus never reaches \(id): it is on \(focusedCard() ?? "no card")") }
+    }
+}

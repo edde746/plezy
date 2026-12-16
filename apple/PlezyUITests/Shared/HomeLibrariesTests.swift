@@ -42,8 +42,8 @@ final class HomeLibrariesTests: PlezyUITestCase {
         // Lets the shelves' artwork load before the shot; nothing signals it.
         sleep(3)
         shot("home shelves")
-        // Down from Continue Watching reaches the shortcuts' first chip (Watch Together), Up goes back; Up again
-        // reaches the tab bar.
+        // Down from Continue Watching reaches the shortcuts' first chip (Watch Together), Up goes back; Menu
+        // opens the sidebar on Home.
         XCUIRemote.shared.press(.down)
         let firstChip = "home.watchTogether"
         if !waitUntil(3, { focused(prefix: firstChip) }) { fail("Down from Continue Watching doesn't land on the first shortcut") }
@@ -70,9 +70,9 @@ final class HomeLibrariesTests: PlezyUITestCase {
         }
         XCUIRemote.shared.press(.up)
         if !waitUntil(3, { focusedCard(within: 1)?.label == firstLabel }) { fail("Up from the shortcuts doesn't go back to Continue Watching") }
-        XCUIRemote.shared.press(.up)
-        if !waitUntil(3, { tabBarFocused }) { fail("Up from the first shelf doesn't reach the tab bar") }
-        shot("home tab bar")
+        XCUIRemote.shared.press(.menu)
+        if !waitUntil(3, { self.focused("nav.home") }) { fail("Menu from the first shelf doesn't open the sidebar on Home") }
+        shot("home sidebar")
         #else
         let continueWatching = require("hub.continue_watching", timeout: 30, "Continue Watching")
         XCTAssertTrue(app.staticTexts["Continue Watching"].exists, "Continue Watching's heading")
@@ -307,13 +307,17 @@ final class HomeLibrariesTests: PlezyUITestCase {
         sample(for: 2)
         shot("home loaded")
         XCTAssertTrue(element("hub.continue_watching").exists, "Continue Watching's cards once its answer is in")
-        // Each place's first frame, then each sample where it stood elsewhere than in the one before.
+        // Each place's first frame, then each sample where it stood elsewhere than in the one before: its corner and its
+        // centre both, as focus lifts a control about its centre (Apple TV's first focus on a chip while Home loads) and a
+        // place growing keeps its corner.
         var moves: [String] = []
         for (name, seen) in places.sorted(by: { $0.key < $1.key }) {
-            let steps = seen.indices.filter { index in
-                index == 0 || abs(seen[index].frame.minX - seen[index - 1].frame.minX) > 0.5
-                    || abs(seen[index].frame.minY - seen[index - 1].frame.minY) > 0.5
+            func moved(_ a: CGRect, _ b: CGRect) -> Bool {
+                let corner = abs(a.minX - b.minX) > 0.5 || abs(a.minY - b.minY) > 0.5
+                let centre = abs(a.midX - b.midX) > 0.5 || abs(a.midY - b.midY) > 0.5
+                return corner && centre
             }
+            let steps = seen.indices.filter { index in index == 0 || moved(seen[index].frame, seen[index - 1].frame) }
             guard steps.count > 1 else { continue }
             let path = steps.map { String(format: "%.2f s (%.0f, %.0f)", seen[$0].time, seen[$0].frame.minX, seen[$0].frame.minY) }
             moves.append("\(name): \(path.joined(separator: " → "))")
@@ -505,9 +509,9 @@ final class HomeLibrariesTests: PlezyUITestCase {
         let moviesViewAll = { movies.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true AND identifier == 'hub.viewAll'")).firstMatch.exists }
         var seen: [String] = []
         for _ in 0..<10 where !moviesViewAll() {
-            // Lets focus leave the tab bar before the next press.
-            if tabBarFocused { XCUIRemote.shared.press(.down); sleep(1); continue }
-            for _ in 0..<30 where !viewAllFocused && !tabBarFocused {
+            // Lets focus leave the sidebar before the next press.
+            if sidebarFocused { XCUIRemote.shared.press(.right); sleep(1); continue }
+            for _ in 0..<30 where !viewAllFocused && !sidebarFocused {
                 XCUIRemote.shared.press(.right)
                 // Paces the presses so the focus engine doesn't coalesce them.
                 usleep(250_000)
@@ -847,7 +851,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
 
     /// Picking the Home tab while Home shows refreshes it: Continue Watching takes the server's latest (Resume
     /// Movie, played on the server after Home loaded, comes to the front), signed in as an account of the test's own. On
-    /// Apple TV through the tab bar: Up to it from the first shelf, then Select on Home.
+    /// Apple TV through the sidebar: Menu from the first shelf, then Select on Home.
     func testPickingHomeAgainRefreshesIt() throws {
         let records = try WatchRecords.ownAccount(on: server())
         addTeardownBlock { try records.removeAccount() }
@@ -865,8 +869,8 @@ final class HomeLibrariesTests: PlezyUITestCase {
         XCTAssertEqual(continueWatching().first, "Maestro Show", "the row stays as it was until Home is picked again")
         #if os(tvOS)
         guard focusedCard(within: 15) != nil else { return fail("no card took focus as Home loaded") }
-        for _ in 0..<3 where !tabBarFocused { XCUIRemote.shared.press(.up); _ = waitUntil(1) { tabBarFocused } }
-        guard element("nav.home").hasFocus else { return fail("Up from the first shelf doesn't reach Home's tab") }
+        XCUIRemote.shared.press(.menu)
+        guard waitUntil(3, { self.focused("nav.home") }) else { return fail("Menu from the first shelf doesn't open the sidebar on Home") }
         XCUIRemote.shared.press(.select)
         #elseif os(macOS)
         element("nav.home").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
@@ -1034,7 +1038,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
             // Paces the presses so the focus engine doesn't coalesce them.
             usleep(400_000)
         }
-        tabBarAndBack("deep in the grid")
+        sidebarAndBack("deep in the grid")
 
         let z = require("libraries.alpha.Z", timeout: 20, "the alphabet index's Z")
         steps.tvFocus([(.down, 2), (.right, 12)]) { z.hasFocus || alphaFocused }
@@ -1044,7 +1048,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
         sleep(2)
         XCUIRemote.shared.press(.left)
         XCTAssertNotNil(steps.focusedCard(within: 5), "Left from the index goes back to the grid")
-        tabBarAndBack("with the letter")
+        sidebarAndBack("with the letter")
 
         steps.tvFocus([(.down, 2), (.right, 12)]) { z.hasFocus || alphaFocused }
         steps.tvFocus([(.down, 30)]) { z.hasFocus }
@@ -1054,19 +1058,19 @@ final class HomeLibrariesTests: PlezyUITestCase {
         sleep(2)
         XCUIRemote.shared.press(.left)
         XCTAssertNotNil(steps.focusedCard(within: 5), "Left from the index goes back to the grid")
-        tabBarAndBack("after the letter")
+        sidebarAndBack("after the letter")
     }
 
-    /// Menu until the tab bar holds focus, on Libraries; the app answers there, and Down leaves it.
-    private func tabBarAndBack(_ when: String) {
-        for _ in 0..<4 where !steps.tabBarFocused {
+    /// Menu until the sidebar holds focus, on the library's row; the app answers there, and Right leaves it.
+    private func sidebarAndBack(_ when: String) {
+        for _ in 0..<4 where !steps.sidebarFocused {
             XCUIRemote.shared.press(.menu)
-            _ = waitUntil(0.8) { steps.tabBarFocused }
+            _ = waitUntil(0.8) { steps.sidebarFocused }
         }
-        XCTAssertTrue(element("nav.libraries").hasFocus, "Libraries' tab holds focus \(when)")
-        shot("tab bar \(when)")
-        XCUIRemote.shared.press(.down)
-        XCTAssertTrue(waitUntil(10) { !steps.tabBarFocused }, "Down leaves the tab bar \(when)")
+        XCTAssertTrue(steps.focused(prefix: "nav.library."), "the library's row holds focus \(when)")
+        shot("sidebar \(when)")
+        XCUIRemote.shared.press(.right)
+        XCTAssertTrue(waitUntil(10) { !steps.sidebarFocused }, "Right leaves the sidebar \(when)")
         // Lets focus settle in the content before the next press.
         sleep(2)
     }
@@ -1152,7 +1156,9 @@ final class HomeLibrariesTests: PlezyUITestCase {
     func testManageLibrariesHidesAndShows() throws {
         try launch("libraries")
         require("libraries.screen", timeout: 60, "Libraries")
+        #if !os(tvOS)
         require("libraries.library", timeout: 60, "the library menu")
+        #endif
         let library = "Home Videos"
         XCTAssertTrue(listed(library), "\(library) among the libraries")
         shot("library list")
@@ -1227,6 +1233,15 @@ final class HomeLibrariesTests: PlezyUITestCase {
     private func listed(_ library: String) -> Bool {
         #if os(macOS)
         return element("nav.library.\(library)").exists(within: 5)
+        #elseif os(tvOS)
+        // Apple TV's sidebar: among the rows above its Hidden libraries heading, the sidebar closed again.
+        openSidebar()
+        let row = element("nav.library.\(library)")
+        let heading = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Hidden'")).firstMatch
+        let shown = row.exists(within: 3) && (!heading.exists || row.frame.minY < heading.frame.minY)
+        XCUIRemote.shared.press(.right)
+        XCTAssertTrue(waitUntil(5) { !self.sidebarFocused }, "the sidebar closed")
+        return shown
         #else
         steps.openFilterMenu("libraries.library")
         let shown = steps.option("libraries.library", label: library).exists(within: 3)
@@ -1352,9 +1367,14 @@ final class HomeLibrariesTests: PlezyUITestCase {
         }
     }
 
-    /// Libraries shows with the library `name` selected (its library menu names it), as a library's chip opens it.
+    /// Libraries shows with the library `name` selected (its library menu names it; Apple TV: the collapsed sidebar
+    /// label), as a library's chip opens it.
     private func requireLibrarySelected(_ name: String) {
         require("libraries.screen", timeout: 20, "Libraries from the library's chip")
+        #if os(tvOS)
+        if !waitUntil(15, { self.collapsedLabel(name) != nil }) { fail("the chip of \(name) opened another library") }
+        return
+        #endif
         let menu = require("libraries.library", timeout: 30, "Libraries' library menu")
         // The menu's label (a Mac menu button's title).
         let shown = { menu.label.isEmpty ? menu.title : menu.label }
@@ -1401,7 +1421,6 @@ final class HomeLibrariesTests: PlezyUITestCase {
     private var alphaFocused: Bool { steps.focused(prefix: "libraries.alpha.") }
 
     private func focusedCard(within seconds: Int) -> XCUIElement? { steps.focusedCard(within: seconds) }
-    private var tabBarFocused: Bool { steps.tabBarFocused }
     private func focused(prefix: String) -> Bool { steps.focused(prefix: prefix) }
     #endif
 }
