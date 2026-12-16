@@ -80,6 +80,12 @@ interface PlaybackOutputHost {
     fun restore()
 }
 
+interface ExitRestoringOutputHost : PlaybackOutputHost {
+    val restoresBeforeExit: Boolean
+
+    suspend fun restoreBeforeExit()
+}
+
 /** [PlayerEngine.setHdrOutput], returning once the engine answered whether it took [enabled]. */
 suspend fun PlayerEngine.awaitHdrOutput(enabled: Boolean): Boolean = suspendCancellableCoroutine { done ->
     setHdrOutput(enabled) { applied -> done.resume(applied) }
@@ -177,6 +183,19 @@ class PlaybackOutput internal constructor(
         mutableNegotiating.value = false
         hdrSwitch.value?.taken?.complete(false)
         if (applied != null) host.restore()
+    }
+
+    val restoresBeforeExit: Boolean
+        get() = !released && applied?.mode != null && (host as? ExitRestoringOutputHost)?.restoresBeforeExit == true
+
+    suspend fun releaseBeforeExit() {
+        val exitHost = host as? ExitRestoringOutputHost
+        if (exitHost == null || !restoresBeforeExit) return release()
+        released = true
+        scope.cancel()
+        mutableNegotiating.value = false
+        hdrSwitch.value?.taken?.complete(false)
+        exitHost.restoreBeforeExit()
     }
 
     /**

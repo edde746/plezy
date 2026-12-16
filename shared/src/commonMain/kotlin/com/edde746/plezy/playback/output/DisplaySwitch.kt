@@ -1,9 +1,11 @@
 package com.edde746.plezy.playback.output
 
 import com.edde746.plezy.log.Log
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -46,6 +48,20 @@ object ModeSwitch {
         delay(SETTLE_MS + extraDelayMs)
         return landed(display.value, target, startId, fps)
     }
+
+    const val EXIT_SETTLE_MS = 250L
+
+    const val EXIT_WATCHDOG_MS = 3_000L
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun awaitLeft(display: StateFlow<DisplayMode?>, contentId: Int): Boolean = withTimeoutOrNull(EXIT_WATCHDOG_MS) {
+        display.transformLatest { mode ->
+            if (mode != null && mode.id != contentId) {
+                delay(EXIT_SETTLE_MS)
+                emit(Unit)
+            }
+        }.first()
+    } != null
 }
 
 /**
