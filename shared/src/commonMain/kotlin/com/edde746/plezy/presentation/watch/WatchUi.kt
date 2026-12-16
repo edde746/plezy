@@ -328,8 +328,8 @@ data class WatchPillUi(
 data class WatchPlayBlockedUi(val title: String, val description: String, val play: String)
 
 /**
- * Home's toolbar action: "Watch Together" ([label]); filled and primary while [inSession]; [badge] the participant count
- * while in a room with others.
+ * Home's toolbar action: "Watch Together" ([label]), "Room K7M-Q2X" (the room's code) while [inSession]; [badge] the
+ * participant count while in a room with others.
  */
 data class WatchToolbarUi(val inSession: Boolean, val participantCount: Int, val label: String) {
     val badge: String? get() = participantCount.takeIf { inSession && it > 1 }?.toString()

@@ -1831,6 +1831,7 @@
   },
   "watchTogether": {
     "title": "Watch Together",
+    "roomWithCode": "Room ${code}",
     "description": "Watch content in sync with friends and family",
     "createRoom": "Create Room",
     "creatingRoom": "Creating room…",

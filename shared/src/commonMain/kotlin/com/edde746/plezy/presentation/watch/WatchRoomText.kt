@@ -253,9 +253,12 @@ internal object WatchRoomText {
         )
     }
 
-    /** Home's toolbar action. */
-    fun toolbar(s: WatchSnapshot?): WatchToolbarUi =
-        WatchToolbarUi(inSession = s?.inSession == true, participantCount = s?.participants?.size ?: 0, label = T.watchTogether.title)
+    /** Home's toolbar action: the room's code while in a room ("Room K7M-Q2X"), "Watch Together" until it is known. */
+    fun toolbar(s: WatchSnapshot?): WatchToolbarUi {
+        val code = s?.formattedRoomCode
+        val label = if (code != null) T.watchTogether.roomWithCode(code) else T.watchTogether.title
+        return WatchToolbarUi(inSession = s?.inSession == true, participantCount = s?.participants?.size ?: 0, label = label)
+    }
 
     private const val SEPARATOR = " · "
     private const val HINT_MIN_MS = 1000L
