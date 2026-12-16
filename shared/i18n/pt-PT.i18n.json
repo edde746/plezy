@@ -610,7 +610,7 @@
     "frameRate": "Taxa de fotogramas",
     "rotation": "Rotação",
     "comment": "Comentário",
-    "audioDescription": "Descrição de áudio",
+    "audioDescription": "Audiodescrição",
     "headerCompression": "Compressão de cabeçalho",
     "sidecarFile": "Ficheiro sidecar",
     "transportTimestamp": "Carimbo de transporte",
