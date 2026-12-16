@@ -8,6 +8,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
@@ -15,7 +16,9 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
@@ -26,8 +29,11 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.presentation.theme.AppearanceSettings
+import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
 import com.edde746.plezy.ui.components.OverlayHostBox
+import dev.edde746.focus.FocusVisibility
+import dev.edde746.focus.LocalFocusVisibility
 import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.probe.LayoutProbe
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
@@ -111,6 +117,99 @@ class PlaySplitButtonTest {
         val first = (play.left.toInt() until play.right.toInt()).first { filled(it, middle) }
         val last = (chevron.right.toInt() - 1 downTo chevron.left.toInt()).first { filled(it, middle) }
         return rowsAt(first) to rowsAt(last)
+    }
+
+    @Test
+    fun onTvTheFocusedHalfGrowsWithTheWholeCapsule() {
+        for (half in Half.entries) {
+            val shot = tvCapsule(half)
+            val play = shot.top(shot.play.right.toInt() - 6)
+            val chevron = shot.top(shot.chevron.left.toInt() + 6)
+            assertTrue(abs(play - chevron) <= 1, "$half focused: Play's fill starts at row $play beside the join, the chevron's at row $chevron")
+        }
+    }
+
+    @Test
+    fun onTvTheCapsuleGrowsWhicheverHalfIsFocused() {
+        for (half in Half.entries) {
+            val shot = tvCapsule(half)
+            val laidOut = shot.play.top.toInt()
+            val drawn = shot.top(shot.chevron.left.toInt() - 6)
+            assertTrue(drawn <= laidOut - 2, "$half focused: the capsule's fill starts at row $drawn beside the join, laid out from row $laidOut")
+        }
+    }
+
+    @Test
+    fun onTvNoHairlineSplitsAFocusedCapsule() {
+        for (half in Half.entries) {
+            val shot = tvCapsule(half)
+            val join = shot.chevron.left.toInt()
+            for (x in join - 4..join + 8) {
+                val off = shot.image[x, shot.middle].distanceTo(shot.image[x, shot.upper])
+                assertTrue(off <= 0.05f, "$half focused: column $x differs by $off between the middle row and the upper one")
+            }
+        }
+    }
+
+    private enum class Half { PLAY, CHEVRON }
+
+    private inner class Shot(val image: PixelMap, val play: Rect, val chevron: Rect) {
+        val middle = ((play.top + play.bottom) / 2).toInt()
+        val upper = (play.top + play.height * 0.15f).toInt()
+        private val page = image[4, 4]
+        private val threshold = minOf(
+            image[((play.left + play.right) / 2).toInt(), play.top.toInt() + 3].distanceTo(page),
+            image[((chevron.left + chevron.right) / 2).toInt(), chevron.top.toInt() + 3].distanceTo(page),
+        ) / 2
+
+        fun top(x: Int): Int = (0 until image.height).first { image[x, it].distanceTo(page) > threshold }
+    }
+
+    private fun tvCapsule(half: Half): Shot {
+        val placed = mutableMapOf<String, Rect>()
+        val probe = object : LayoutProbe {
+            override fun place(name: String, bounds: Rect?) {
+                if (bounds != null) placed[name] = bounds
+            }
+        }
+        val play = FocusRequester()
+        var pixels: PixelMap? = null
+        runComposeUiTest {
+            setContent {
+                val fixture = remember { DetailFixture.movie(tv = true) }
+                val owner = remember {
+                    object : NavigationEventDispatcherOwner {
+                        override val navigationEventDispatcher = NavigationEventDispatcher()
+                    }
+                }
+                CompositionLocalProvider(
+                    LocalDensity provides Density(2f),
+                    LocalNavigationEventDispatcherOwner provides owner,
+                    LocalAppearance provides Appearance.of(AppearanceSettings(), FormFactor.TV, supporterUnlocked = false),
+                    LocalLayoutProbe provides probe,
+                    LocalFocusVisibility provides FocusVisibility(true),
+                ) {
+                    PlezyTheme {
+                        Box(Modifier.size(DpSize(400.dp, 120.dp))) {
+                            AdaptiveLayout(FormFactor.TV) {
+                                OverlayHostBox {
+                                    Box(Modifier.padding(24.dp)) {
+                                        val state by fixture.store.state.collectAsState()
+                                        PlaySplitButton(state.actions, fixture.store, rememberFocusMemory(), play)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            runOnIdle { play.requestFocus() }
+            if (half == Half.CHEVRON) onNode(hasContentDescription(T.mediaMenu.playVersion)).requestFocus()
+            mainClock.advanceTimeBy(1_000)
+            waitForIdle()
+            pixels = onRoot().captureToImage().toPixelMap()
+        }
+        return Shot(pixels!!, placed.getValue("detail.play"), placed.getValue("detail.versions"))
     }
 
     private fun Color.distanceTo(other: Color): Float = abs(red - other.red) + abs(green - other.green) + abs(blue - other.blue)

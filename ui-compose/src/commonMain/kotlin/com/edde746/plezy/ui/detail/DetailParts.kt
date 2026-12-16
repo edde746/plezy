@@ -50,12 +50,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.scale
 import com.edde746.plezy.image.Artwork
 import com.edde746.plezy.ui.components.DownloadMark
 import com.edde746.plezy.ui.components.TextSheet
 import com.edde746.plezy.ui.components.icon
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
@@ -105,7 +108,9 @@ import com.edde746.plezy.ui.components.menuGestures
 import dev.edde746.focus.overlayOpener
 import com.edde746.plezy.ui.downloads.DetailDownloadButton
 import dev.edde746.focus.FocusMemory
+import dev.edde746.focus.LocalFocusLook
 import dev.edde746.focus.focusRing
+import dev.edde746.focus.isFocusVisible
 import dev.edde746.focus.rememberFocus
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.icons.watchedIcon
@@ -121,6 +126,11 @@ import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
 import com.edde746.plezy.ui.theme.contentDirection
 import com.edde746.plezy.ui.trackers.DetailWatchlistButton
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * The item's clear logo (else its name) at the bottom of [box], centred or from the start ([centred]): the logo
@@ -229,7 +239,7 @@ internal fun RatingsRow(hero: DetailHeroUi, centred: Boolean, tv: Boolean = fals
  * capsule beside its chevron). Harness name `detail.play`.
  */
 @Composable
-internal fun PlayButton(actions: DetailActionsUi, store: MediaDetailStore, modifier: Modifier = Modifier, shape: Shape = CircleShape) {
+internal fun PlayButton(actions: DetailActionsUi, store: MediaDetailStore, modifier: Modifier = Modifier, shape: Shape = CircleShape, grows: Boolean = true) {
     val size = LocalPlezyDimens.current.controlHeight
     val label = actions.playLabel ?: if (actions.resume) T.common.resume else T.common.play
     PlezySurface(
@@ -241,6 +251,7 @@ internal fun PlayButton(actions: DetailActionsUi, store: MediaDetailStore, modif
         color = PlezyColors.Primary,
         contentColor = PlezyColors.OnPrimary,
         contentAlignment = Alignment.Center,
+        grows = grows,
         hitTarget = true,
     ) {
         Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -255,8 +266,8 @@ internal val PlayMinWidth = 120.dp
 
 /**
  * Play ([PlayButton]) with its chevron ([VersionsButton]) where it has one: one split capsule, Play its start and the
- * narrower chevron its end, a hairline between them, both the row's height; the chevron keeps its room where the label
- * is cut short. Focus keys `play` and `versions` in [focus].
+ * narrower chevron its end, a hairline between them unless focused on a TV, both the row's height; the chevron keeps
+ * its room where the label is cut short. Focus keys `play` and `versions` in [focus].
  */
 @Composable
 internal fun PlaySplitButton(actions: DetailActionsUi, store: MediaDetailStore, focus: FocusMemory, play: FocusRequester? = null) {
@@ -264,11 +275,25 @@ internal fun PlaySplitButton(actions: DetailActionsUi, store: MediaDetailStore, 
         PlayButton(actions, store, Modifier.rememberFocus(focus, PLAY_KEY, play))
         return
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        PlayButton(actions, store, Modifier.weight(1f, fill = false).rememberFocus(focus, PLAY_KEY, play), SplitStart)
-        VersionsButton(actions, store, Modifier.rememberFocus(focus, "versions"))
+    var focused by remember { mutableStateOf(false) }
+    val shown = LocalPlezyDimens.current.focusGrows && focused && isFocusVisible()
+    Row(Modifier.onFocusChanged { focused = it.hasFocus }.growsWhole(shown), verticalAlignment = Alignment.CenterVertically) {
+        PlayButton(actions, store, Modifier.weight(1f, fill = false).rememberFocus(focus, PLAY_KEY, play), SplitStart, grows = false)
+        VersionsButton(actions, store, Modifier.rememberFocus(focus, "versions"), seam = !shown)
     }
 }
+
+@Composable
+private fun Modifier.growsWhole(focused: Boolean): Modifier {
+    val look = LocalFocusLook.current
+    val grown by animateFloatAsState(if (focused) 1f else 0f, if (look.animate) tween(durationMillis = 120) else snap())
+    return drawWithContent {
+        val growth = min(look.controlScale - 1f, 2 * FocusGrowthPerSide.toPx() / max(size.width, size.height)).coerceAtLeast(0f)
+        scale(1f + growth * grown) { this@drawWithContent.drawContent() }
+    }
+}
+
+private val FocusGrowthPerSide = 8.dp
 
 /** The start of Play's split capsule ([PlaySplitButton]); its end ([SplitEnd]) is [VersionsButton]'s. */
 private val SplitStart = CapsuleEnd(start = true)
@@ -294,14 +319,14 @@ private class CapsuleEnd(private val start: Boolean) : Shape {
 /**
  * Play's chevron, the end of Play's split capsule ([PlaySplitButton]), narrower than the row's circles but its end as
  * round as Play's start (half the height), a hairline at
- * its start: a menu of the item's versions where it has several, the one Play plays
+ * its start with [seam]: a menu of the item's versions where it has several, the one Play plays
  * checked, then where the server transcodes the Quality submenu, the quality Play plays at checked (with one version,
  * its qualities are the menu); a pick plays it. Shown where [DetailActionsUi.versions] or [DetailActionsUi.qualities]
  * has entries ([hasVersionMenu]). Harness names `detail.versions`, `detail.version.<i>`, `detail.version.quality`,
  * `detail.version.quality.<i>`.
  */
 @Composable
-internal fun VersionsButton(actions: DetailActionsUi, store: MediaDetailStore, modifier: Modifier = Modifier) {
+internal fun VersionsButton(actions: DetailActionsUi, store: MediaDetailStore, modifier: Modifier = Modifier, seam: Boolean = true) {
     var open by remember { mutableStateOf(false) }
     val size = LocalPlezyDimens.current.controlHeight
     Box {
@@ -312,9 +337,10 @@ internal fun VersionsButton(actions: DetailActionsUi, store: MediaDetailStore, m
             color = PlezyColors.Primary,
             contentColor = PlezyColors.OnPrimary,
             contentAlignment = Alignment.Center,
+            grows = false,
             hitTarget = true,
         ) {
-            Box(Modifier.align(Alignment.CenterStart).width(1.dp).fillMaxHeight(0.5f).background(LocalContentColor.current.copy(alpha = 0.3f)))
+            if (seam) Box(Modifier.align(Alignment.CenterStart).width(1.dp).fillMaxHeight(0.5f).background(LocalContentColor.current.copy(alpha = 0.3f)))
             Icon(PlezyIcons.KeyboardArrowDown, contentDescription = T.mediaMenu.playVersion, Modifier.size(size * 0.5f))
         }
         val versions = actions.versions.mapIndexed { index, name ->
