@@ -75,24 +75,28 @@ private struct TabBarIdentifiers: UIViewControllerRepresentable {
             applyToSidebar()
         }
 
-        /// The sidebar's rows: the cells of its list (`TabViewSidebar`), each by its title. Found again on every update: a
-        /// list kept from before could be another by now.
+        /// The sidebar's rows: the cells of its list (`TabViewSidebar`), each by its title. The list kept from before is
+        /// checked first, and the window searched only when it's no longer the sidebar.
         private func applyToSidebar() {
             guard let window = view.window else { return }
-            TabViewSidebar.list = find(in: window)
+            if !isSidebar(TabViewSidebar.list, in: window) { TabViewSidebar.list = find(in: window) }
             for cell in TabViewSidebar.list?.visibleCells ?? [] {
                 guard let label = Self.label(of: cell), let id = ids[label], cell.accessibilityIdentifier != id else { continue }
                 cell.accessibilityIdentifier = id
             }
         }
 
-        /// The list whose rows are every destination, each once: the sidebar, wherever the tab view hosts it.
+        /// Whether `list` is in `window` and its rows are every destination, each once: the sidebar.
+        private func isSidebar(_ list: UICollectionView?, in window: UIWindow) -> Bool {
+            guard let list, list.window === window else { return false }
+            let rows = list.visibleCells.compactMap { Self.label(of: $0).flatMap { ids[$0] } }.filter(\.isDestination)
+            let destinations = Set(ids.values.filter(\.isDestination))
+            return !destinations.isEmpty && rows.count == destinations.count && Set(rows) == destinations
+        }
+
+        /// The sidebar, wherever the tab view hosts it.
         private func find(in view: UIView) -> UICollectionView? {
-            if let list = view as? UICollectionView {
-                let rows = list.visibleCells.compactMap { Self.label(of: $0).flatMap { ids[$0] } }.filter(\.isDestination)
-                let destinations = Set(ids.values.filter(\.isDestination))
-                if !destinations.isEmpty, rows.count == destinations.count, Set(rows) == destinations { return list }
-            }
+            if let list = view as? UICollectionView, let window = view.window, isSidebar(list, in: window) { return list }
             for sub in view.subviews {
                 if let list = find(in: sub) { return list }
             }
