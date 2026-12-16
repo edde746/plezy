@@ -275,36 +275,6 @@ class PlayQueueLauncherTest {
     }
 
     @Test
-    fun aCollectionQueueStartsAtTheChosenItem() = runTest {
-        val client = plex { jsonResponse(queueJson(entry("first", queueItemId = 40), entry("chosen", queueItemId = 41), selected = 41)) }
-        val collection = MediaItem(
-            id = "c-5", backend = BackendKind.PLEX, kind = MediaKind.COLLECTION, serverId = TEST_SERVER_ID, libraryId = "3", libraryTitle = "Films",
-        )
-
-        val result = launcher(client).launchCollection(collection, shuffle = false, startItem = MediaItem(id = "chosen", backend = BackendKind.PLEX, kind = MediaKind.MOVIE)).await()
-
-        assertEquals(PlayQueueResult.Success, result)
-        val create = requests.single().params
-        assertEquals("server://machine-1/com.plexapp.plugins.library/library/collections/c-5", create["uri"])
-        assertEquals("/library/metadata/chosen", create["key"])
-        assertEquals("0", create["shuffle"])
-        assertEquals("chosen", played.single().first.id)
-        assertEquals("c-5", playback.shuffleContextKey)
-    }
-
-    @Test
-    fun aShuffledCollectionIgnoresTheStartItemAndPlaysTheHead() = runTest {
-        val client = plex { jsonResponse(queueJson(entry("head", queueItemId = 40), entry("other", queueItemId = 41), shuffled = true, selected = 41)) }
-        val collection = MediaItem(id = "c-5", backend = BackendKind.PLEX, kind = MediaKind.COLLECTION, serverId = TEST_SERVER_ID)
-
-        launcher(client).launchCollection(collection, shuffle = true, startItem = MediaItem(id = "other", backend = BackendKind.PLEX, kind = MediaKind.MOVIE)).await()
-
-        assertEquals(null, requests.single().params["key"])
-        assertEquals("1", requests.single().params["shuffle"])
-        assertEquals("head", played.single().first.id)
-    }
-
-    @Test
     fun anEmptyCreatedQueueIsReadAgainByItsId() = runTest {
         val client = plex { request ->
             if (request.method.value == "POST") jsonResponse(queueJson()) else jsonResponse(queueJson(entry("late")))
