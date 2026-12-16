@@ -226,7 +226,8 @@ internal fun RatingsRow(hero: DetailHeroUi, centred: Boolean, tv: Boolean = fals
  * Play: the primary pill, the play symbol and the store's label ("S1E4"), else Play or Resume; a long press plays from
  * the start where it resumes. [LocalPlezyDimens]' `controlHeight`
  * tall (an [ActionRow][com.edde746.plezy.ui.components.ActionRow]'s height in one), in [shape] (the start of a split
- * capsule beside its chevron). Harness name `detail.play`.
+ * capsule beside its chevron, which keeps its size under focus as the chevron does, so the halves stay one capsule).
+ * Harness name `detail.play`.
  */
 @Composable
 internal fun PlayButton(actions: DetailActionsUi, store: MediaDetailStore, modifier: Modifier = Modifier, shape: Shape = CircleShape) {
@@ -241,6 +242,7 @@ internal fun PlayButton(actions: DetailActionsUi, store: MediaDetailStore, modif
         color = PlezyColors.Primary,
         contentColor = PlezyColors.OnPrimary,
         contentAlignment = Alignment.Center,
+        grows = shape != SplitStart,
         hitTarget = true,
     ) {
         Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -312,6 +314,7 @@ internal fun VersionsButton(actions: DetailActionsUi, store: MediaDetailStore, m
             color = PlezyColors.Primary,
             contentColor = PlezyColors.OnPrimary,
             contentAlignment = Alignment.Center,
+            grows = false,
             hitTarget = true,
         ) {
             Box(Modifier.align(Alignment.CenterStart).width(1.dp).fillMaxHeight(0.5f).background(LocalContentColor.current.copy(alpha = 0.3f)))
