@@ -111,6 +111,14 @@ class ActivePlayback internal constructor(
 ) {
     val engine: PlayerEngine get() = platform.engine
 
+    private val mutableVideoShown = MutableStateFlow(true)
+
+    val videoShown: StateFlow<Boolean> = mutableVideoShown.asStateFlow()
+
+    internal fun hideVideo() {
+        mutableVideoShown.value = false
+    }
+
     /** The video stays in sight as the app leaves now ([videoStaysInSight]). */
     internal val videoStaysInSight: Boolean get() = videoStaysInSight(store, platform, session.engineState.value)
 
@@ -178,6 +186,8 @@ internal class PlaybackController(
 
     /** The disposal of the playback stopped last, while its watch-together room still holds its player. */
     private var disposing: Job? = null
+
+    private var exiting: Job? = null
 
     /**
      * What every server item's playback shares. Its last reports finish in the graph's scope: after the player closed,
@@ -604,7 +614,20 @@ internal class PlaybackController(
 
     /** Leaves the player: pops it. A late Back while it goes does nothing. */
     private fun closePlayer() {
-        navigator.pop(Route.Player)
+        if (exiting != null) return
+        val playback = mutableActive.value
+        val output = playback?.output
+        if (output == null || !output.restoresBeforeExit) {
+            navigator.pop(Route.Player)
+            return
+        }
+        exiting = scope.launch {
+            playback.engine.setPaused(true)
+            playback.hideVideo()
+            withTimeoutOrNull(EXIT_RESTORE_TIMEOUT) { output.releaseBeforeExit() }
+            exiting = null
+            if (mutableActive.value === playback) navigator.pop(Route.Player)
+        }
     }
 
     /**
@@ -625,6 +648,8 @@ internal class PlaybackController(
 
     /** The job that disposes of the playback once its room let go of it; null when it is disposed of already. */
     private fun stopPlayback(replaced: Boolean): Job? {
+        exiting?.cancel()
+        exiting = null
         val playback = mutableActive.value ?: return null
         mutableActive.value = null
         mutablePlayingKey.value = null
@@ -733,6 +758,8 @@ private const val TAG = "playback"
 
 /** The longest a player's disposal waits for its watch-together room to let go of it. */
 private val ROOM_RELEASE_TIMEOUT = 2.seconds
+
+private val EXIT_RESTORE_TIMEOUT = 4.seconds
 
 /**
  * The video stays in sight as the app leaves: picture in picture shows it (its window up, or opening as the app leaves

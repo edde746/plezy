@@ -6,6 +6,7 @@ import com.edde746.plezy.data.LocalData
 import com.edde746.plezy.data.inMemoryDatabase
 import com.edde746.plezy.downloads.ObservedDriver
 import com.edde746.plezy.input.PlayerCommand
+import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.presentation.navigation.Route
@@ -172,6 +173,50 @@ class AppSessionPlayTest {
         assertEquals(listOf(Route.Home), app.navigator.backStack.value)
         assertEquals(1, platform.log.count { it == "1: engine released" })
         assertEquals(0, platform.exits)
+        app.close()
+    }
+
+    private suspend fun TestScope.tvPlayingInASwitchedMode(restored: CompletableDeferred<Unit>): Triple<AppSession, FakeAppPlatform, ActivePlayback> {
+        val platform = FakeAppPlatform(formFactor = FormFactor.TV, exitRestore = restored)
+        val graph = testGraph()
+        graph.data.deviceSettings.set(AppSettings.matchContentFrameRate, true)
+        val app = AppSession(graph, platform)
+        app.play(FIRST)
+        runCurrent()
+        platform.playbacks.single().scripted.report { it.copy(loaded = true, video = VideoInfo(1920, 1080, "hevc", 23.976, DynamicRange.SDR)) }
+        runCurrent()
+        return Triple(app, platform, assertNotNull(app.player.value))
+    }
+
+    @Test
+    fun onATvThePlayerStaysUpPausedWithoutItsVideoUntilTheSwitchedModeIsRestored() = runTest {
+        val restored = CompletableDeferred<Unit>()
+        val (app, platform, active) = tvPlayingInASwitchedMode(restored)
+        active.store.dispatch(PlayerCommand.Close)
+        runCurrent()
+        assertEquals(listOf(Route.Home, Route.Player), app.navigator.backStack.value, "the player stays up")
+        assertTrue(platform.playbacks.single().scripted.state.paused)
+        assertFalse(active.videoShown.value)
+        assertEquals(1, platform.log.count { it == "1: display restored before the exit" })
+
+        active.store.dispatch(PlayerCommand.Close)
+        restored.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(Route.Home), app.navigator.backStack.value)
+        assertEquals(1, platform.log.count { it == "1: display restored before the exit" }, "a second close waits with the first")
+        assertEquals(0, platform.log.count { it == "1: display restored" }, "the release restores nothing more")
+        assertEquals(1, platform.log.count { it == "1: engine released" })
+        app.close()
+    }
+
+    @Test
+    fun aDisplayThatNeverSettlesLetsThePlayerGoAfterFourSeconds() = runTest {
+        val (app, _, active) = tvPlayingInASwitchedMode(CompletableDeferred())
+        active.store.dispatch(PlayerCommand.Close)
+        advanceTimeBy(3_999)
+        assertEquals(listOf(Route.Home, Route.Player), app.navigator.backStack.value)
+        advanceTimeBy(2)
+        assertEquals(listOf(Route.Home), app.navigator.backStack.value)
         app.close()
     }
 

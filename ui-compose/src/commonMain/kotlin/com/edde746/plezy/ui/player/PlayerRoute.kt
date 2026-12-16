@@ -1,5 +1,7 @@
 package com.edde746.plezy.ui.player
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -7,6 +9,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.ui.app.LocalPlezyPlatform
@@ -28,6 +31,7 @@ fun PlayerRoute(app: AppSession) {
     key(active) {
         val store = active.store
         val state by store.state.collectAsState()
+        val videoShown by active.videoShown.collectAsState()
         PlayerScreen(
             state = state,
             timeline = store.timeline,
@@ -44,7 +48,11 @@ fun PlayerRoute(app: AppSession) {
             onPlaybackInfoFrame = store.playbackInfo::onFrame,
             castingFrom = castingFrom,
         ) {
-            platform.VideoSurface(active.engine, Modifier.fillMaxSize())
+            if (videoShown) {
+                platform.VideoSurface(active.engine, Modifier.fillMaxSize())
+            } else {
+                Box(Modifier.fillMaxSize().background(Color.Black))
+            }
         }
         // A picture-in-picture window shows the whole picture; the fit and zoom come back with the player.
         LaunchedEffect(platform.inPictureInPicture) { store.onPictureInPictureChanged(platform.inPictureInPicture) }
