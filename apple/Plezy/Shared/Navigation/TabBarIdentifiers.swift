@@ -75,28 +75,30 @@ private struct TabBarIdentifiers: UIViewControllerRepresentable {
             applyToSidebar()
         }
 
-        /// The sidebar's rows: the cells of its list (`TabViewSidebar`), each by its title. The list kept from before is
-        /// checked first, and the window searched only when it's no longer the sidebar.
+        /// The sidebar's rows: the cells of its list (`TabViewSidebar`), each by its title. The list found is kept while
+        /// it stays in the window with the data source it was found with, however far it scrolls; the window is searched
+        /// again only once it has gone or been made anew.
         private func applyToSidebar() {
             guard let window = view.window else { return }
-            if !isSidebar(TabViewSidebar.list, in: window) { TabViewSidebar.list = find(in: window) }
+            let kept = TabViewSidebar.list
+            if kept?.window !== window || kept?.dataSource !== TabViewSidebar.dataSource {
+                TabViewSidebar.list = find(in: window)
+                TabViewSidebar.dataSource = TabViewSidebar.list?.dataSource
+            }
             for cell in TabViewSidebar.list?.visibleCells ?? [] {
                 guard let label = Self.label(of: cell), let id = ids[label], cell.accessibilityIdentifier != id else { continue }
                 cell.accessibilityIdentifier = id
             }
         }
 
-        /// Whether `list` is in `window` and its rows are every destination, each once: the sidebar.
-        private func isSidebar(_ list: UICollectionView?, in window: UIWindow) -> Bool {
-            guard let list, list.window === window else { return false }
-            let rows = list.visibleCells.compactMap { Self.label(of: $0).flatMap { ids[$0] } }.filter(\.isDestination)
-            let destinations = Set(ids.values.filter(\.isDestination))
-            return !destinations.isEmpty && rows.count == destinations.count && Set(rows) == destinations
-        }
-
-        /// The sidebar, wherever the tab view hosts it.
+        /// The list whose rows on screen are every destination, each once: the sidebar as it comes, at its top, wherever
+        /// the tab view hosts it.
         private func find(in view: UIView) -> UICollectionView? {
-            if let list = view as? UICollectionView, let window = view.window, isSidebar(list, in: window) { return list }
+            if let list = view as? UICollectionView {
+                let rows = list.visibleCells.compactMap { Self.label(of: $0).flatMap { ids[$0] } }.filter(\.isDestination)
+                let destinations = Set(ids.values.filter(\.isDestination))
+                if !destinations.isEmpty, rows.count == destinations.count, Set(rows) == destinations { return list }
+            }
             for sub in view.subviews {
                 if let list = find(in: sub) { return list }
             }
@@ -127,10 +129,12 @@ private extension String {
     }
 }
 
-/// Apple TV's sidebar's list, once a tab's page has found it (`tabBarIdentifiers`).
+/// Apple TV's sidebar's list, once a tab's page has found it (`tabBarIdentifiers`), and the data source it was found
+/// with: another means the list was made anew.
 @MainActor
 enum TabViewSidebar {
     static weak var list: UICollectionView?
+    static weak var dataSource: AnyObject?
 }
 #endif
 #endif
