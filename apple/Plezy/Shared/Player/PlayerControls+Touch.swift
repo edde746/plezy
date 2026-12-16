@@ -34,6 +34,7 @@ struct TouchControls: View {
     /// reaches (`PlayerScrim`).
     @State private var titleTop: CGFloat?
     @Environment(\.verticalSizeClass) private var heightClass
+    @Environment(\.cornerHousing) private var housing
 
     /// An iPhone on its side: the system's menus (options, speed, the tracks) run down from the top bar as far as the
     /// screen goes, over the timeline's capsule, which steps aside while one is open.
@@ -86,6 +87,8 @@ struct TouchControls: View {
                     .accessibilityIdentifier("player.bar.top")
                     .controlRegion(store)
                     .playbackInfoObstacle()
+                    .padding(.leading, housing.topLeading)
+                    .padding(.trailing, housing.topTrailing)
                     Spacer(minLength: 0)
                     if bottomBar {
                         VStack(alignment: .leading, spacing: 10) {
@@ -120,6 +123,8 @@ struct TouchControls: View {
                         }
                         .controlRegion(store)
                         .playbackInfoObstacle()
+                        .padding(.leading, housing.bottomLeading)
+                        .padding(.trailing, housing.bottomTrailing)
                         .contentShape(Rectangle())
                         .simultaneousGesture(listSwipe, including: listMenu == nil ? .subviews : .all)
                         // The timeline moves as the video plays: followed while this bar shows it.
@@ -139,6 +144,39 @@ struct TouchControls: View {
             .transition(.opacity)
         }
     }
+}
+
+/// A sensor housing in a corner of the screen that the safe area gives as a whole edge: iOS 27.1 gives the camera in a
+/// corner of the iPhone Duo's cover, its vertical bar off for the player (`verticalBarDisabled`), as an 82 pt safe area
+/// across the top or bottom edge, whichever the corner is on. The bar along that edge stays where it is without the
+/// housing (`PlayerScreen`) and keeps clear of it at the corner's side instead, by the corner's width; the other bar
+/// doesn't move. Each width is that of a corner (`containerCornerInsets`) reaching as far in as its edge's safe area,
+/// zero elsewhere: the rounded corners of an iPad's screen reach less far than its safe area, an iPhone's none.
+struct CornerHousing: Equatable {
+    var topLeading: CGFloat = 0
+    var topTrailing: CGFloat = 0
+    var bottomLeading: CGFloat = 0
+    var bottomTrailing: CGFloat = 0
+
+    var onBottom: Bool { bottomLeading > 0 || bottomTrailing > 0 }
+
+    init() {}
+
+    init(_ proxy: GeometryProxy) {
+        guard #available(iOS 26.0, *) else { return }
+        let safeArea = proxy.safeAreaInsets
+        let corners = proxy.containerCornerInsets
+        func width(_ corner: CGSize, edge: CGFloat) -> CGFloat { edge > 0 && corner.height >= edge ? corner.width : 0 }
+        topLeading = width(corners.topLeading, edge: safeArea.top)
+        topTrailing = width(corners.topTrailing, edge: safeArea.top)
+        bottomLeading = width(corners.bottomLeading, edge: safeArea.bottom)
+        bottomTrailing = width(corners.bottomTrailing, edge: safeArea.bottom)
+    }
+}
+
+extension EnvironmentValues {
+    /// The player's corner housing (`CornerHousing`), as `PlayerScreen` last measured it.
+    @Entry var cornerHousing = CornerHousing()
 }
 
 private extension TouchControls {

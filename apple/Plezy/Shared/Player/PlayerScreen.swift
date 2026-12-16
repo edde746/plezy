@@ -81,6 +81,12 @@ struct PlayerScreen: View {
     #else
     private let controlsDrawn = true
     #endif
+    #if os(iOS)
+    /// A sensor housing in a corner that the safe area gives as a whole edge, as the player's area last laid out, and
+    /// the window's bottom safe area meanwhile (`CornerHousing`).
+    @State private var housing = CornerHousing()
+    @State private var housingFreeBottom: CGFloat = 0
+    #endif
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
 
@@ -122,11 +128,15 @@ struct PlayerScreen: View {
                     .environment(\.playerWindowButtons, windowButtons)
                     #endif
                     #if os(iOS)
+                    .environment(\.cornerHousing, housing)
+                    // A housing's bottom safe area (`CornerHousing`) gives way to the window's, which has the housing
+                    // at a side: the bottom bar stays where it is with the housing elsewhere.
+                    .safeAreaPadding(.bottom, housing.onBottom ? housingFreeBottom : 0)
                     // In landscape nothing of the system's sits along the top edge (an iPhone's sensor housing is at a
-                    // side, the status bar is hidden), yet iOS 27.1 gives the iPhone Duo's cover, its vertical bar off for
-                    // the player (`verticalBarDisabled`), an 82 pt top safe area there, which put the top bar on the
-                    // picture.
+                    // side, the status bar is hidden) but a housing in a corner, which the top bar keeps clear of at
+                    // its side (`CornerHousing`).
                     .ignoresSafeArea(edges: surfaceFrame.width > surfaceFrame.height ? .top : [])
+                    .ignoresSafeArea(edges: housing.onBottom ? .bottom : [])
                     #endif
             }
             #if os(iOS)
@@ -138,6 +148,10 @@ struct PlayerScreen: View {
             #endif
         }
         #if os(iOS)
+        .onGeometryChange(for: CornerHousing.self) { CornerHousing($0) } action: { found in
+            if found.onBottom { housingFreeBottom = PlayerOrientation.activeScene?.keyWindow?.safeAreaInsets.bottom ?? 0 }
+            housing = found
+        }
         // VoiceOver's escape (a two-finger scrub) backs out as Back does: a menu, the prompt, then the player. Its Magic
         // Tap (a two-finger double tap) plays or pauses, wherever its cursor is.
         .accessibilityElement(children: .contain)

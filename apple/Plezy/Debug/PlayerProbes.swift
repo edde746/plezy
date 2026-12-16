@@ -31,6 +31,7 @@ struct PlayerProbes: View {
         KeyboardProbe()
         PlaybackMenuProbe()
         SubtitlePlacementProbe(placement: playback.subtitlePlacement)
+        ScreenCornersProbe()
         BackgroundPlaybackProbe(store: playback.store, engine: playback.engineReading)
         GesturesProbe(store: playback.store, engine: playback.engineReading)
         #endif
@@ -488,6 +489,35 @@ private struct SubtitlePlacementProbe: View {
             .accessibilityIdentifier("player.subtitlePosition")
             .allowsHitTesting(false)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+    }
+}
+
+/// Debug builds: the player's safe area and its screen's corners (`containerCornerInsets`), where a sensor housing in a
+/// corner shows (`CornerHousing`), as the value of an element the UI tests read (`player.screenCorners`): the safe
+/// area's top, leading, bottom and trailing insets, then the width and height of the top leading, top trailing, bottom
+/// leading and bottom trailing corners, in points, separated by spaces (the corners left out before iOS 26).
+private struct ScreenCornersProbe: View {
+    @State private var reading = ""
+
+    var body: some View {
+        Color.clear
+            .frame(width: 1, height: 1)
+            .accessibilityElement()
+            .accessibilityValue(reading)
+            .accessibilityIdentifier("player.screenCorners")
+            .allowsHitTesting(false)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .onGeometryChange(for: String.self) { proxy in
+                let safe = proxy.safeAreaInsets
+                var values = [safe.top, safe.leading, safe.bottom, safe.trailing]
+                if #available(iOS 26.0, *) {
+                    let corners = proxy.containerCornerInsets
+                    for corner in [corners.topLeading, corners.topTrailing, corners.bottomLeading, corners.bottomTrailing] {
+                        values += [corner.width, corner.height]
+                    }
+                }
+                return values.map { "\($0)" }.joined(separator: " ")
+            } action: { reading = $0 }
     }
 }
 

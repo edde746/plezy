@@ -190,7 +190,7 @@ enum PlayerOrientation {
         }
     }
 
-    private static var activeScene: UIWindowScene? {
+    static var activeScene: UIWindowScene? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .filter { !ExternalDisplay.isExternal($0.session.role) }
         return scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
