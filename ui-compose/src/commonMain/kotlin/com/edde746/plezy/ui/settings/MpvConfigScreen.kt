@@ -27,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -51,8 +50,12 @@ import com.edde746.plezy.ui.components.IconButtonStyle
 import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.components.PlezyIconButton
 import com.edde746.plezy.ui.components.SystemBackHandler
+import dev.edde746.focus.FocusMemory
 import dev.edde746.focus.OnTextChange
+import dev.edde746.focus.RestoreFocus
 import dev.edde746.focus.inViewAboveKeyboard
+import dev.edde746.focus.rememberFocus
+import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
 import dev.edde746.focus.remoteLeavesField
 import com.edde746.plezy.ui.icons.PlezyIcons
@@ -61,9 +64,10 @@ import com.edde746.plezy.ui.theme.PlezyColors
 import kotlinx.coroutines.launch
 
 /**
- * mpv.conf: the one document, as a monospace text area (touch, keyboard) or, on TV, one field per line with Add line;
- * the Linux note; then the presets card (Save as Preset..., each preset loading on a click, with Delete). Edits save
- * on their own, debounced by the store; leaving waits for the last one and stays, saying so, when it failed.
+ * mpv.conf: the one document, as a monospace text area (touch, keyboard) or, on TV, one field per line (an empty
+ * document is one empty line) with Add line, focus opening on the first line; the Linux note; then the presets card
+ * (Save as Preset..., each preset loading on a click, with Delete). Edits save on their own, debounced by the store;
+ * leaving waits for the last one and stays, saying so, when it failed.
  * Harness names: `settings.mpv.<text|line.i|line.i.remove|addLine|savePreset|preset.i|preset.i.delete>`.
  */
 @Composable
@@ -75,6 +79,7 @@ internal fun MpvConfigScreen(app: AppSession, route: Route) {
     var naming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<String?>(null) }
     val addedLine = remember { mutableStateOf<Int?>(null) }
+    val memory = rememberFocusMemory()
     LaunchedEffect(store) { store.messages.collect(toasts::show) }
     val leave: () -> Unit = {
         scope.launch {
@@ -86,7 +91,7 @@ internal fun MpvConfigScreen(app: AppSession, route: Route) {
     SettingsPageFrame(T.mpvConfig.title, app, hub = false, toasts, onBack = leave, scrolled = { list.canScrollBackward }) {
         SettingsList(state = list) {
             if (state.lineEditor) {
-                configLines(state.lines, store, addedLine)
+                configLines(state.lines, store, addedLine, memory)
             } else {
                 item(key = "text") { ConfigText(state.text, store) }
             }
@@ -125,6 +130,8 @@ internal fun MpvConfigScreen(app: AppSession, route: Route) {
             if (state.presets.isEmpty()) item(key = "noPresets") { SettingsNote(T.mpvConfig.noPresets) }
         }
     }
+    // The text area takes no first focus: on a touch screen it would raise the keyboard.
+    if (state.lineEditor) RestoreFocus(memory, ready = true, fallback = lineKey(0))
     if (naming) {
         TextOverlay(
             SettingTextRow("presetName", T.mpvConfig.presetName, null, "", T.mpvConfig.presetName, T.mpvConfig.presetNameHint, resetLabel = null),
@@ -158,11 +165,12 @@ internal fun MpvConfigScreen(app: AppSession, route: Route) {
 
 /**
  * The TV line editor: a row per line, then Add line, which puts focus in the new line's field with its keyboard up.
- * [added] holds the line Add line asked for until the store has added it and it took focus.
+ * [added] holds the line Add line asked for until the store has added it and it took focus. The line fields join
+ * [memory].
  */
-internal fun LazyListScope.configLines(lines: List<String>, store: MpvConfigStore, added: MutableState<Int?>) {
-    items(lines.size, key = { "line.$it" }) { index ->
-        ConfigLine(index, lines[index], store, focusNow = added.value == index, onFocused = { added.value = null })
+internal fun LazyListScope.configLines(lines: List<String>, store: MpvConfigStore, added: MutableState<Int?>, memory: FocusMemory) {
+    items(lines.size, key = ::lineKey) { index ->
+        ConfigLine(index, lines[index], store, memory, focusNow = added.value == index, onFocused = { added.value = null })
     }
     item(key = "addLine") {
         val add = {
@@ -172,6 +180,8 @@ internal fun LazyListScope.configLines(lines: List<String>, store: MpvConfigStor
         PlezyButton(T.mpvConfig.addLine, add, Modifier.layoutProbe("settings.mpv.addLine"), icon = PlezyIcons.Add)
     }
 }
+
+private fun lineKey(index: Int) = "line.$index"
 
 /**
  * The document as one monospace text area of at least 12 lines. Down on its last line moves focus on (to the presets).
@@ -207,7 +217,7 @@ private fun ConfigText(text: String, store: MpvConfigStore) {
  * keyboard up, then calls [onFocused].
  */
 @Composable
-private fun ConfigLine(index: Int, line: String, store: MpvConfigStore, focusNow: Boolean, onFocused: () -> Unit) {
+private fun ConfigLine(index: Int, line: String, store: MpvConfigStore, memory: FocusMemory, focusNow: Boolean, onFocused: () -> Unit) {
     val keyboard = rememberKeyboardOnSelect()
     val field = remember { TextFieldState(line) }
     val focus = remember { FocusRequester() }
@@ -228,7 +238,7 @@ private fun ConfigLine(index: Int, line: String, store: MpvConfigStore, focusNow
             placeholder = { Text(T.mpvConfig.lineHint, fontFamily = FontFamily.Monospace) },
             textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-            modifier = Modifier.weight(1f).focusRequester(focus).then(keyboard.modifier).remoteLeavesField(field, keyboard).inViewAboveKeyboard().layoutProbe("settings.mpv.line.$index"),
+            modifier = Modifier.weight(1f).rememberFocus(memory, lineKey(index), focus).then(keyboard.modifier).remoteLeavesField(field, keyboard).inViewAboveKeyboard().layoutProbe("settings.mpv.line.$index"),
         )
         PlezyIconButton(PlezyIcons.Close, T.mpvConfig.removeLine, { store.removeLine(index) }, Modifier.layoutProbe("settings.mpv.line.$index.remove"), style = IconButtonStyle.PLAIN)
     }

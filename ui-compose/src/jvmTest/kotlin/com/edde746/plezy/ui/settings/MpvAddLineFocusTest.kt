@@ -21,6 +21,7 @@ import com.edde746.plezy.presentation.settings.SettingsEvent
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
 import com.edde746.plezy.ui.theme.PlezyTheme
+import dev.edde746.focus.rememberFocusMemory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -67,7 +68,8 @@ class MpvAddLineFocusTest {
                     AdaptiveLayout(FormFactor.TV) {
                         val state by store.state.collectAsState()
                         val added = remember { mutableStateOf<Int?>(null) }
-                        SettingsList { configLines(state.lines, store, added) }
+                        val memory = rememberFocusMemory()
+                        SettingsList { configLines(state.lines, store, added, memory) }
                     }
                 }
             }
