@@ -353,7 +353,7 @@ struct LibraryPagedGrid: View {
             guard !list, claimsFocus, active, !tabBarHoldsFocus, let first = card(0) else { return }
             await FocusRestore.restore($cellFocus, to: first.id, hold: 1)
         }
-        .sidebarPickFocus($cellFocus, first: card(0)?.id, active: !list && claimsFocus && active && !tabBarHoldsFocus)
+        .sidebarPickFocus($cellFocus, first: card(0)?.id, active: claimsFocus && active && !tabBarHoldsFocus)
         // Back from the screen a card opened, focus goes back onto that card while it is still in its place, wherever the
         // focus engine put it first (it can lose the card and land on the grid's first), unless the user moves it.
         .task(id: app.backStack.last is RouteLibraries) {
@@ -387,6 +387,9 @@ struct LibraryPagedGrid: View {
                             card: item, shape: shape, density: app.appearance.state.libraryDensity,
                             onOpen: { onOpen(item) }, onMenu: { onMenu(item) }
                         )
+                        #if os(tvOS)
+                        .focused($cellFocus, equals: item.id)
+                        #endif
                     } else {
                         PosterCard(
                             card: item, shape: shape, width: layout.cell, caption: caption,

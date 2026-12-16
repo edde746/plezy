@@ -775,6 +775,11 @@ struct AppShell: View {
         Binding(
             get: {
                 if let pickedTab { return pickedTab }
+                #if os(tvOS)
+                // Apple TV's Now Playing and Casting tabs, while there, before the destination or library under them.
+                if nowPlayingTab, music.state.state.railItem { return .nowPlaying }
+                if castingTab, app.cast.senderState.state.casting { return .casting }
+                #endif
                 #if os(iOS)
                 let sidebar = sidebarShown
                 #else
@@ -785,10 +790,6 @@ struct AppShell: View {
                    let key = libraries?.state.state.selected?.globalKey {
                     return .library(key)
                 }
-                #if os(tvOS)
-                if nowPlayingTab, music.state.state.railItem { return .nowPlaying }
-                if castingTab, app.cast.senderState.state.casting { return .casting }
-                #endif
                 if profileHeld(shell).contains(shell.selected) { return .profile }
                 return .destination(shell.selected)
             },
@@ -797,14 +798,15 @@ struct AppShell: View {
                 nowPlayingTab = tab == .nowPlaying
                 castingTab = tab == .casting
                 #endif
-                if tab != .nowPlaying, tab != .casting, tab != .profile { pickedTab = tab }
+                // A pick the shell doesn't follow (Now Playing, Casting, the profile's menu) drops the last one's hold.
+                pickedTab = tab != .nowPlaying && tab != .casting && tab != .profile ? tab : nil
                 switch tab {
                 case .destination(let destination):
                     app.session.shell.select(destination: destination)
                 case .library(let key):
                     app.session.pickLibrary(globalKey: key)
                     #if os(tvOS)
-                    SidebarPickClaim.pick()
+                    SidebarPickClaim.pick(library: key)
                     libraryPicks += 1
                     #endif
                 case .profile:

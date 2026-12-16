@@ -17,8 +17,10 @@ enum FocusRestore {
             // Delivered on the main queue, where it is read.
             nonisolated(unsafe) let notification = notification
             MainActor.assumeIsolated {
-                guard let context = notification.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext,
-                      !context.focusHeading.isEmpty else { return }
+                guard let context = notification.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext
+                else { return }
+                SidebarPickClaim.update(context)
+                guard !context.focusHeading.isEmpty else { return }
                 userMoves += 1
             }
         }
@@ -110,24 +112,24 @@ enum FocusRestore {
 /// moves focus on the page or back into the sidebar.
 @MainActor
 enum SidebarPickClaim {
-    /// A pick's focus is still to give.
-    private(set) static var pending = false
+    /// The library whose pick's focus is still to give.
+    private(set) static var library: String?
 
-    static func pick() {
-        pending = true
+    static func pick(library key: String) {
+        library = key
     }
 
     static func given() {
-        pending = false
+        library = nil
     }
 
     /// Drops the claim on a focus update that isn't the sidebar closing: a move of the user's on the page, or focus back
     /// in the sidebar.
     static func update(_ context: UIFocusUpdateContext) {
-        guard pending else { return }
+        guard library != nil else { return }
         let fromSidebar = FocusRestore.inSidebar(context.previouslyFocusedItem)
         if FocusRestore.inSidebar(context.nextFocusedItem) || (!fromSidebar && !context.focusHeading.isEmpty) {
-            pending = false
+            library = nil
         }
     }
 }
@@ -146,6 +148,7 @@ private struct SidebarPickFocus<Value: Hashable>: ViewModifier {
     let active: Bool
 
     @Environment(\.sidebarLibraryPicks) private var picks
+    @Environment(\.shownLibrary) private var shownLibrary
 
     func body(content: Content) -> some View {
         content
@@ -153,15 +156,12 @@ private struct SidebarPickFocus<Value: Hashable>: ViewModifier {
             .onChange(of: picks) { claim() }
             .onChange(of: first) { claim() }
             .onChange(of: active) { claim() }
-            .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.didUpdateNotification)) { note in
-                guard let context = note.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext else { return }
-                SidebarPickClaim.update(context)
-                claim()
-            }
+            // After the app-wide observer has dropped a claim a move ended (`countUserMoves`).
+            .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.didUpdateNotification)) { _ in claim() }
     }
 
     private func claim() {
-        guard SidebarPickClaim.pending, active, let first else { return }
+        guard let library = SidebarPickClaim.library, library == shownLibrary, active, let first else { return }
         if focus.wrappedValue == first {
             SidebarPickClaim.given()
         } else {

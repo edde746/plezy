@@ -75,23 +75,23 @@ private struct TabBarIdentifiers: UIViewControllerRepresentable {
             applyToSidebar()
         }
 
-        /// The sidebar's rows: the cells of its list (`TabViewSidebar`), each by its title.
+        /// The sidebar's rows: the cells of its list (`TabViewSidebar`), each by its title. Found again on every update: a
+        /// list kept from before could be another by now.
         private func applyToSidebar() {
             guard let window = view.window else { return }
-            if TabViewSidebar.list?.window !== window { TabViewSidebar.list = find(in: window) }
+            TabViewSidebar.list = find(in: window)
             for cell in TabViewSidebar.list?.visibleCells ?? [] {
                 guard let label = Self.label(of: cell), let id = ids[label], cell.accessibilityIdentifier != id else { continue }
                 cell.accessibilityIdentifier = id
             }
         }
 
-        /// The list whose rows are destinations (two or more): the sidebar, wherever the tab view hosts it.
+        /// The list whose rows are every destination, each once: the sidebar, wherever the tab view hosts it.
         private func find(in view: UIView) -> UICollectionView? {
             if let list = view as? UICollectionView {
-                let destinations = list.visibleCells.filter { cell in
-                    Self.label(of: cell).flatMap { ids[$0] }.map { $0.hasPrefix("nav.") && !$0.hasPrefix("nav.library.") } ?? false
-                }
-                if destinations.count >= 2 { return list }
+                let rows = list.visibleCells.compactMap { Self.label(of: $0).flatMap { ids[$0] } }.filter(\.isDestination)
+                let destinations = Set(ids.values.filter(\.isDestination))
+                if !destinations.isEmpty, rows.count == destinations.count, Set(rows) == destinations { return list }
             }
             for sub in view.subviews {
                 if let list = find(in: sub) { return list }
@@ -115,6 +115,14 @@ private struct TabBarIdentifiers: UIViewControllerRepresentable {
 }
 
 #if os(tvOS)
+private extension String {
+    /// A destination's sidebar row identifier (`nav.home`): not Libraries' (no row of its own), a library's, Now
+    /// Playing's or Casting's.
+    var isDestination: Bool {
+        hasPrefix("nav.") && !hasPrefix("nav.library.") && !["nav.libraries", "nav.nowPlaying", "nav.casting"].contains(self)
+    }
+}
+
 /// Apple TV's sidebar's list, once a tab's page has found it (`tabBarIdentifiers`).
 @MainActor
 enum TabViewSidebar {

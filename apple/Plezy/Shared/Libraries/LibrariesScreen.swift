@@ -130,6 +130,7 @@ struct LibrariesScreen: View {
                 .focusSection()
                 content(state)
                     .environment(\.tabBarHoldsFocus, shoulderTab != nil && shoulderTab == state.tab)
+                    .environment(\.shownLibrary, state.selected?.globalKey)
             }
             .padding(.top, rowTop)
             .ignoresSafeArea(.container, edges: .top)
@@ -623,6 +624,8 @@ extension EnvironmentValues {
     @Entry var tabBarHoldsFocus = false
     /// Apple TV: the libraries picked in the sidebar so far; each pick puts focus on the library's first title.
     @Entry var sidebarLibraryPicks = 0
+    /// Apple TV: the library the page shows (its `globalKey`): a sidebar pick's focus goes to its page alone.
+    @Entry var shownLibrary: String?
     /// The times the Libraries tab was picked again while it showed (`LibrariesDestination`): each brings the shown
     /// tab's or the downloads' scroll views back to their tops (`scrollsBackToTop`).
     @Entry var scrollToTopRequests = 0
