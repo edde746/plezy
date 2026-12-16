@@ -348,8 +348,12 @@ class VideoPlaybackPageTest {
         assertTrue(after.options.single { it.id == "h264" }.checked)
 
         val (_, phone) = playback(androidPhone)
-        assertFalse(phone.has(Pb.VIDEO_CODECS))
+        assertTrue(phone.has(Pb.VIDEO_CODECS))
         assertTrue(phone.has(Pb.CELLULAR_QUALITY))
+        val (_, tv) = playback(androidTv)
+        assertTrue(tv.has(Pb.VIDEO_CODECS))
+        val (_, apple) = playback(appleTv)
+        assertFalse(apple.has(Pb.VIDEO_CODECS))
     }
 
     @Test
