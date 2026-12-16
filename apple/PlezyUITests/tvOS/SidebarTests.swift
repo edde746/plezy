@@ -40,6 +40,37 @@ final class SidebarTests: PlezyUITestCase {
         shot("library as a list")
     }
 
+    /// Signed in to two servers, the sidebar holds more libraries than fit: each row focused on the way to the last
+    /// library and back up to Home carries its identifier, and the last library, picked, puts focus on its first title.
+    func testRowsKeepTheirIdentifiersAsTheSidebarScrolls() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let first = env["PLEZY_DEV_SERVER"].flatMap({ $0.isEmpty ? nil : $0 }),
+              let second = env["PLEZY_SECOND_SERVER"].flatMap({ $0.isEmpty ? nil : $0 }) else {
+            throw XCTSkip("PLEZY_DEV_SERVER and PLEZY_SECOND_SERVER name no two servers")
+        }
+        launchDev(arguments: ["--dev-server", first, "--dev-server", second, "--dev-open", "home"])
+        require("home.screen", timeout: 60, "Home")
+        openSidebar()
+        guard let down = walkSidebar(.down) else { return }
+        XCTAssertTrue(down.last?.hasPrefix("nav.library.") == true, "the last row a library: \(down)")
+        let list = app.collectionViews["Sidebar"]
+        let home = list.cells.matching(identifier: "nav.home").firstMatch
+        if home.exists, home.frame.minY >= list.frame.minY {
+            return fail("the sidebar doesn't scroll: Home stays at \(home.frame) with \(down.count) rows")
+        }
+        shot("sidebar at its last library")
+        guard let up = walkSidebar(.up) else { return }
+        XCTAssertEqual(up.last, "nav.home", "back up at Home: \(up)")
+        guard walkSidebar(.down) != nil else { return }
+        XCUIRemote.shared.press(.select)
+        require("libraries.screen", timeout: 30, "the last library's page")
+        if !waitUntil(30, { !self.topRow().isEmpty }) { return fail("the last library shows no titles") }
+        guard let title = topRow().first?.identifier else { return fail("the last library shows no titles") }
+        if !waitUntil(10, { self.focusedCard() == title }) {
+            fail("focus is on \(focusedCard() ?? "no card"), not the last library's first title \(title)")
+        }
+    }
+
     func testUpFromEachOfTheFirstColumnsReachesTheRow() {
         launchSignedInToPlex()
         pickFirstLibrary()
@@ -106,6 +137,37 @@ final class SidebarTests: PlezyUITestCase {
         guard let label = collapsedLabel("Search") else { return fail("no collapsed label named Search") }
         shot("search")
         XCTAssertGreaterThanOrEqual(field.frame.minY, label.frame.maxY, "the field (\(field.frame)) under the label (\(label.frame))")
+    }
+
+    /// Moves focus along the open sidebar to its row at the end `direction` (`.down`: its last; `.up`: Home, its first);
+    /// the identifiers of the rows focused on the way, or nil, failed, at a focused row without one.
+    private func walkSidebar(_ direction: XCUIRemote.Button) -> [String]? {
+        let list = app.collectionViews["Sidebar"]
+        let focusedRow = list.cells.matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        var seen: [String] = []
+        for _ in 0..<40 {
+            guard let here = try? focusedRow.snapshot() else { fail("no sidebar row has focus after \(seen)"); return nil }
+            guard here.identifier.hasPrefix("nav.") else {
+                fail("the focused row \(here.label) has no identifier, after \(seen)")
+                return nil
+            }
+            seen.append(here.identifier)
+            // A press past the end leaves the sidebar: none at Home, or once no row comes below this one. The list makes
+            // the rows above only as it scrolls up to them.
+            if direction == .up, here.identifier == "nav.home" { return seen }
+            let rows = { (try? list.snapshot())?.children.filter { $0.elementType == .cell } ?? [] }
+            if direction == .down, !waitUntil(1, { rows().contains { $0.frame.minY >= here.frame.maxY - 1 } }) { return seen }
+            // Focus moved: the focused row or, where the list scrolls under a focus held in place, the rows moved.
+            let layout = { rows().map { "\($0.identifier) \($0.frame) \($0.hasFocus)" } }
+            let before = layout()
+            XCUIRemote.shared.press(direction)
+            if !waitUntil(3, { layout() != before }) {
+                fail("\(direction) from \(here.identifier) doesn't move focus in the sidebar")
+                return nil
+            }
+        }
+        fail("the sidebar never ends: \(seen)")
+        return nil
     }
 
     /// Opens the sidebar and picks its first library; waits for the library's titles.
