@@ -316,7 +316,7 @@ class ActiveProfileBinder(
         val registered = manager.registeredServerIds.toSet()
         val refused = manager.refusedServerIds
         return manager.visibleServerIds.orEmpty().filterTo(HashSet()) {
-            it in expected && it in registered && it !in refused && !manager.isRegisteredForOtherProfile(it, profileId, mediaBrowserIds)
+            it in expected && it in registered && it !in refused && manager.isServerOnline(it) && !manager.isRegisteredForOtherProfile(it, profileId, mediaBrowserIds)
         }
     }
 

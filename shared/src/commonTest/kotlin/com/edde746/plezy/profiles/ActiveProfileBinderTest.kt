@@ -341,6 +341,24 @@ class ActiveProfileBinderTest {
     }
 
     @Test
+    fun aPassiveRebindDoesNotKeepABoundServerThatWentOffline() = profileTest { h ->
+        h.plexTv = { plexTvAnswer(it, switchToken = "fresh", resourcesBody = resources(serverJson(accessToken = "home-user-token"))) }
+        h.activePlexHome(protected = true)
+        assertTrue(h.startAndSettle())
+        assertTrue(h.manager.isServerOnline(srv1))
+        h.plex.clients.getValue(srv1).health = { HealthStatus.OFFLINE }
+        h.manager.checkServerHealth()
+        assertFalse(h.manager.isServerOnline(srv1))
+
+        h.services.rebindActive()
+        h.settled()
+
+        assertTrue(srv1 in h.manager.registeredServerIds)
+        assertFalse(srv1 in h.manager.refusedServerIds)
+        assertEquals(emptySet(), h.manager.visibleServerIds)
+    }
+
+    @Test
     fun changedServersFromPlexTvBindAgain() = profileTest { h ->
         val gate = CompletableDeferred<Unit>()
         h.plexTv = {
