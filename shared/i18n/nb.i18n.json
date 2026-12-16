@@ -1831,6 +1831,7 @@
   },
   "watchTogether": {
     "title": "Se sammen",
+    "roomWithCode": "Rom ${code}",
     "description": "Se innhold synkronisert med venner og familie",
     "createRoom": "Opprett rom",
     "creatingRoom": "Oppretter rom…",

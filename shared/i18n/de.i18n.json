@@ -1834,6 +1834,7 @@
   },
   "watchTogether": {
     "title": "Gemeinsam Schauen",
+    "roomWithCode": "Raum ${code}",
     "description": "Inhalte synchron mit Freunden und Familie schauen",
     "createRoom": "Raum erstellen",
     "creatingRoom": "Raum wird erstellt …",

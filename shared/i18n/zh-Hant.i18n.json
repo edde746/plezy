@@ -1806,6 +1806,7 @@
   },
   "watchTogether": {
     "title": "一起看",
+    "roomWithCode": "房間 ${code}",
     "description": "與親友同步觀看內容",
     "createRoom": "建立房間",
     "creatingRoom": "正在建立房間…",

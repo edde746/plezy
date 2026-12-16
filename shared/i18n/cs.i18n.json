@@ -1847,6 +1847,7 @@
   },
   "watchTogether": {
     "title": "Společné sledování",
+    "roomWithCode": "Místnost ${code}",
     "description": "Sledujte obsah synchronizovaně s přáteli a rodinou",
     "createRoom": "Vytvořit místnost",
     "creatingRoom": "Vytváření místnosti…",

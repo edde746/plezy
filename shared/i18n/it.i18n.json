@@ -1865,6 +1865,7 @@
   },
   "watchTogether": {
     "title": "Guarda insieme",
+    "roomWithCode": "Stanza ${code}",
     "description": "Guarda contenuti in sincronia con amici e familiari",
     "createRoom": "Crea stanza",
     "creatingRoom": "Creazione della stanza…",

@@ -1831,6 +1831,7 @@
   },
   "watchTogether": {
     "title": "Samen kijken",
+    "roomWithCode": "Kamer ${code}",
     "description": "Kijk synchroon met vrienden en familie",
     "createRoom": "Kamer maken",
     "creatingRoom": "Kamer maken…",

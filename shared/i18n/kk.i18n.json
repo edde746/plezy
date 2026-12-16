@@ -1831,6 +1831,7 @@
   },
   "watchTogether": {
     "title": "Бірге көру",
+    "roomWithCode": "Бөлме ${code}",
     "description": "Достарыңызбен және отбасыңызбен синхронды түрде бірге көріңіз",
     "createRoom": "Бөлме құру",
     "creatingRoom": "Бөлме құрылуда…",

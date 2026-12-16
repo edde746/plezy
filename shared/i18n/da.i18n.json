@@ -1831,6 +1831,7 @@
   },
   "watchTogether": {
     "title": "Se sammen",
+    "roomWithCode": "Rum ${code}",
     "description": "Se indhold synkroniseret med venner og familie",
     "createRoom": "Opret rum",
     "creatingRoom": "Opretter rum…",
