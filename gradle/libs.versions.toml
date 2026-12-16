@@ -17,7 +17,7 @@ jetbrains-lifecycle = "2.11.0"
 androidx-test-runner = "1.7.0"
 # The shared libraries (https://github.com/edde746/kmp-kit: desktop-platform, wayland-touch, trackers, compose-focus and
 # the strings generator; https://github.com/edde746/mpv-build: mpv's engines and the libmpv artifacts plugin).
-edde746-kit = "0.2.1"
+edde746-kit = "0.2.2"
 edde746-mpv = "0.1.2"
 edde746-mpvArtifacts = "0.1.0"
 
