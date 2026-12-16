@@ -117,10 +117,12 @@ final class FocusedRowTests: PlezyUITestCase {
         environment[name].flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    /// Moves focus to `row` with the remote: down the screen, then back up, stopping as `row` has focus (each look is a
-    /// query of the whole tree).
+    /// Moves focus to `row` with the remote: up a few presses (a page that opens on a control under it, as an album
+    /// opens on Play), down the screen, then back up, stopping as `row` has focus (each look is a query of the whole
+    /// tree).
     private func focus(_ row: XCUIElement, _ what: String) {
-        let sweep = Array(repeating: XCUIRemote.Button.down, count: 30) + Array(repeating: .up, count: 60)
+        let sweep = Array(repeating: XCUIRemote.Button.up, count: 3) + Array(repeating: .down, count: 30)
+            + Array(repeating: .up, count: 60)
         for button in sweep {
             if steps.hasFocus(row) { return }
             XCUIRemote.shared.press(button)

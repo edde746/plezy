@@ -17,6 +17,12 @@ struct RouteStack: View {
     let app: AppModel
     let stack: [any Route]
     let toasts: ToastRelay?
+    #if os(tvOS)
+    /// The tab view in the root's place, the stack's pages pushed over it, sidebar and all (`AppShell`).
+    var tabView: AnyView?
+    /// The root alone, without a stack of its own: a tab of the tab view a shell's stack pushes over.
+    var rootOnly = false
+    #endif
 
     /// How many pages SwiftUI left when it last shortened the path, until the pages follow.
     @State private var poppedTo: Int?
@@ -37,14 +43,35 @@ struct RouteStack: View {
         let root = stack[0]
         let pages = stack.dropFirst().filter { !($0 is RoutePlayer || $0 is RouteNowPlaying) }.map(RouteKey.init)
         let shown = poppedTo.map { Array(pages.prefix($0)) } ?? pages
+        #if os(tvOS)
+        Group {
+            if rootOnly {
+                rootPage(root, covered: false)
+            } else {
+                NavigationStack(path: pathBinding(pages, shown: shown)) {
+                    rootPage(root, covered: !shown.isEmpty)
+                        .navigationDestination(for: RouteKey.self) { key in
+                            page(key.route)
+                                .environment(\.screenOnTop, onTop && key == shown.last)
+                                .toastBand(key == shown.last ? toasts : nil)
+                        }
+                }
+            }
+        }
+        // The system search field lays out from the tab view's top, under the collapsed sidebar label: Search's stack
+        // starts under the label's line.
+        .padding(.top, tabView == nil && root is RouteSearch ? max(stackSafeTop - shellSafeTop, 0) : 0)
+        .background { Color.clear.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { stackSafeTop = $0 } }
+        // A stack of its own per root; the tab view's one stack keeps it through every destination.
+        .id(tabView == nil ? AnyHashable(RouteKey(route: root)) : AnyHashable("tabs"))
+        .onChange(of: pages) { poppedTo = nil }
+        #else
         NavigationStack(path: pathBinding(pages, shown: shown)) {
             page(root)
                 .environment(\.screenOnTop, onTop && shown.isEmpty)
                 .toastBand(shown.isEmpty ? toasts : nil)
-                #if !os(tvOS)
                 // The chrome names the destination: no second title while its screen is on top.
                 .destinationChrome(TopLevelDestination.companion.of(route: root), onTop: shown.isEmpty)
-                #endif
                 // Outside the chrome, which narrows the top safe area: the whole band.
                 .windowToolbarBand()
                 #if os(iOS)
@@ -67,12 +94,6 @@ struct RouteStack: View {
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { stackTop = $0 }
         .environment(\.stackTop, stackTop)
         #endif
-        #if os(tvOS)
-        // The system search field lays out from the tab view's top, under the collapsed sidebar label: Search's stack
-        // starts under the label's line.
-        .padding(.top, root is RouteSearch ? max(stackSafeTop - shellSafeTop, 0) : 0)
-        .background { Color.clear.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { stackSafeTop = $0 } }
-        #endif
         // A stack of its own per root: a destination the sidebar switches to (the Mac's one detail column) starts on a
         // new stack rather than the previous destination's.
         .id(RouteKey(route: root))
@@ -80,7 +101,25 @@ struct RouteStack: View {
         #if os(iOS)
         .musicMiniPlayer()
         #endif
+        #endif
     }
+
+    #if os(tvOS)
+    /// The root's screen, or the tab view in its place; `covered` while a page is pushed over it.
+    @ViewBuilder
+    private func rootPage(_ root: any Route, covered: Bool) -> some View {
+        if let tabView {
+            // The tabs' pages hold the toasts and name themselves (the collapsed sidebar label).
+            tabView
+                .toolbar(.hidden, for: .navigationBar)
+                .environment(\.screenOnTop, onTop && !covered)
+        } else {
+            page(root)
+                .environment(\.screenOnTop, onTop && !covered)
+                .toastBand(covered ? nil : toasts)
+        }
+    }
+    #endif
 
     /// `route`'s screen, its rows' cards the cards of a grid across its content (`Dimens.rows`): its width inside the
     /// safe area, less the screen's sides, as the screen's own grids measure it; on the Mac less the alphabet index's

@@ -1053,9 +1053,12 @@ class PlezyUITestCase: XCTestCase {
     /// Opens the sidebar with Menu from a destination's page: again while it stays shut, as a press while the page still
     /// comes up goes nowhere.
     func openSidebar() {
+        let anyFocus = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
         for _ in 0..<3 where !sidebarFocused {
+            // A press before the page holds focus goes nowhere.
+            _ = anyFocus.waitForExistence(timeout: 10)
             XCUIRemote.shared.press(.menu)
-            _ = waitUntil(3) { self.sidebarFocused }
+            _ = waitUntil(4) { self.sidebarFocused }
         }
         if !sidebarFocused { fail("Menu doesn't open the sidebar") }
     }
@@ -1063,6 +1066,13 @@ class PlezyUITestCase: XCTestCase {
     /// Opens the sidebar and picks its row `id` (`nav.search`, `nav.library.<title>`): up or down toward it, a press at
     /// a time once the last has moved focus (a press past the last row leaves the sidebar).
     func pickInSidebar(_ id: String) {
+        if !focusInSidebar(id) { return }
+        XCUIRemote.shared.press(.select)
+    }
+
+    /// Opens the sidebar and moves focus onto its row `id`; false, failed, where it never gets there.
+    @discardableResult
+    func focusInSidebar(_ id: String) -> Bool {
         openSidebar()
         let rows = app.collectionViews["Sidebar"].cells
         let target = rows.matching(identifier: id).firstMatch
@@ -1072,8 +1082,8 @@ class PlezyUITestCase: XCTestCase {
             XCUIRemote.shared.press(target.frame.midY > from.midY ? .down : .up)
             _ = waitUntil(2) { here() != from }
         }
-        if !focused(id) { return fail("focus never reaches \(id) in the sidebar") }
-        XCUIRemote.shared.press(.select)
+        if !focused(id) { fail("focus never reaches \(id) in the sidebar"); return false }
+        return true
     }
 
     /// The collapsed sidebar label reading `name`, at the page's top leading corner.

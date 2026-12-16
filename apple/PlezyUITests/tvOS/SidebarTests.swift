@@ -53,6 +53,38 @@ final class SidebarTests: PlezyUITestCase {
         shot("sidebar from the row")
     }
 
+    func testAPushedPageCoversTheSidebarAndBackReturnsToTheTitle() {
+        launchSignedInToPlex()
+        pickFirstLibrary()
+        guard let title = topRow().first?.identifier else { return fail("the library shows no titles") }
+        if !waitUntil(10, { self.focusedCard() == title }) { return fail("focus isn't on the first title") }
+        let library = app.staticTexts.allElementsBoundByIndex
+            .first { $0.frame.height > 0 && $0.frame.minY < 120 && $0.frame.minX < 300 && !$0.label.isEmpty }?.label ?? ""
+        XCUIRemote.shared.press(.select)
+        require("detail.screen", timeout: 30, "the title's page")
+        if !waitUntil(10, { self.collapsedLabel(library) == nil }) { fail("the collapsed label \(library) shows over the title's page") }
+        shot("pushed page")
+        XCUIRemote.shared.press(.menu)
+        if !waitUntil(10, { self.focusedCard() == title }) { fail("Back leaves focus on \(focusedCard() ?? "no title"), not \(title)") }
+        XCTAssertNotNil(collapsedLabel(library), "the library's page names itself again")
+    }
+
+    func testAnAlbumFromTheMusicLibraryCoversTheSidebar() {
+        launchSignedInToPlex()
+        pickInSidebar("nav.library.Music")
+        require("libraries.screen", timeout: 30, "Music's page")
+        // Music's first card, an artist's page's first album when it opens on artists.
+        let album = element("music.album")
+        for _ in 0..<2 where !album.exists {
+            if !waitUntil(30, { self.focusedCard() != nil }) { return fail("no card holds focus") }
+            XCUIRemote.shared.press(.select)
+            _ = album.waitForExistence(timeout: 15)
+        }
+        if !album.exists { return fail("no album opens from Music") }
+        XCTAssertNil(collapsedLabel("Music"), "no collapsed label over the album's page")
+        shot("album page")
+    }
+
     func testSearchFieldIsClearOfTheCollapsedLabel() {
         launchSignedInToPlex()
         pickInSidebar("nav.search")

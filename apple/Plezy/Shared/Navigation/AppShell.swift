@@ -313,7 +313,8 @@ struct AppShell: View {
             // player's overlay loses the keyboard to it.
             splitChrome(shell: shell, screens: screens, nowPlaying: nowPlaying)
             #elseif os(tvOS)
-            tabs(shell: shell, screens: screens)
+            // The shown destination's pages push over the tab view, its sidebar's collapsed label with it.
+            RouteStack(app: app, stack: screens, toasts: toasts, tabView: AnyView(tabs(shell: shell, screens: screens)))
             #else
             if #available(iOS 18, *) {
                 tabs(shell: shell, screens: screens)
@@ -748,7 +749,12 @@ struct AppShell: View {
         let hosting = host != nil && host == tab
         let shown = hosting || (host == nil && destination == shell.selected)
         let stack = shown ? screens : destination == shell.selected ? [] : app.stacks.state.stack(destination: destination) ?? []
+        #if os(tvOS)
+        // The tab's root alone: its pages push over the tab view (`chrome`).
+        let routes = RouteStack(app: app, stack: [stack.first ?? destination.route], toasts: shown ? toasts : nil, rootOnly: true)
+        #else
         let routes = RouteStack(app: app, stack: stack.isEmpty ? [destination.route] : stack, toasts: shown ? toasts : nil)
+        #endif
         #if os(iOS)
         return VStack(spacing: 0) {
             ShellNoticeLine(app: app)

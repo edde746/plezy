@@ -75,15 +75,28 @@ private struct TabBarIdentifiers: UIViewControllerRepresentable {
             applyToSidebar()
         }
 
-        /// The sidebar's rows: the cells of the list the tab view places straight in the window's root view.
+        /// The sidebar's rows: the cells of its list (`TabViewSidebar`), each by its title.
         private func applyToSidebar() {
-            guard let root = view.window?.rootViewController?.view else { return }
-            for case let list as UICollectionView in root.subviews.flatMap(\.subviews) {
-                for cell in list.visibleCells {
-                    guard let label = Self.label(of: cell), let id = ids[label], cell.accessibilityIdentifier != id else { continue }
-                    cell.accessibilityIdentifier = id
-                }
+            guard let window = view.window else { return }
+            if TabViewSidebar.list?.window !== window { TabViewSidebar.list = find(in: window) }
+            for cell in TabViewSidebar.list?.visibleCells ?? [] {
+                guard let label = Self.label(of: cell), let id = ids[label], cell.accessibilityIdentifier != id else { continue }
+                cell.accessibilityIdentifier = id
             }
+        }
+
+        /// The list whose rows are destinations (two or more): the sidebar, wherever the tab view hosts it.
+        private func find(in view: UIView) -> UICollectionView? {
+            if let list = view as? UICollectionView {
+                let destinations = list.visibleCells.filter { cell in
+                    Self.label(of: cell).flatMap { ids[$0] }.map { $0.hasPrefix("nav.") && !$0.hasPrefix("nav.library.") } ?? false
+                }
+                if destinations.count >= 2 { return list }
+            }
+            for sub in view.subviews {
+                if let list = find(in: sub) { return list }
+            }
+            return nil
         }
 
         /// The first accessibility label in `object`'s accessibility tree: a row's title.
@@ -100,4 +113,12 @@ private struct TabBarIdentifiers: UIViewControllerRepresentable {
         #endif
     }
 }
+
+#if os(tvOS)
+/// Apple TV's sidebar's list, once a tab's page has found it (`tabBarIdentifiers`).
+@MainActor
+enum TabViewSidebar {
+    static weak var list: UICollectionView?
+}
+#endif
 #endif

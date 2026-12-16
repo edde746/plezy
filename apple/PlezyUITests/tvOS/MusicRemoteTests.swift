@@ -43,14 +43,31 @@ final class MusicRemoteTests: PlezyUITestCase {
     /// transport, where Lyrics, Queue and the sleep timer follow one another. Queue opens the queue's panel with its
     /// Shuffle, Repeat and Clear (each a round button, filled while on) over the tracks; Menu closes it.
     func testDownFromPlayReachesLyricsQueueAndSleep() {
-        // Signed in where there is a server: Home loaded, focus in its page, the sidebar shut.
-        let server = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        launchDev(arguments: ["--dev-open", "home", "--dev-music-url", Self.tracks.joined(separator: ",")] + (server.isEmpty ? [] : ["--dev-server", server]))
+        launchDev(arguments: ["--dev-open", "home", "--dev-music-url", Self.tracks.joined(separator: ",")])
         let probe = require("music.nowPlaying", timeout: 60, "the music probe")
         expect(probe, "playing", "the music never played")
         if !element("music.np.screen").exists(within: 10) {
-            // Not opened with the music: the sidebar's Now Playing, then its page's button.
-            pickInSidebar("nav.nowPlaying")
+            // Not opened with the music: the sidebar's Now Playing, then its page's button. With no server the sidebar
+            // has no libraries and its rows are the system's buttons, without identifiers: the row by its name.
+            let row = app.buttons.matching(NSPredicate(format: "label == 'Now Playing'")).allElementsBoundByIndex
+                .first { $0.frame.minX < 400 }
+            guard let row else { return fail("no Now Playing row in the sidebar") }
+            let rows: Set = ["Home", "Settings", "Now Playing", "Search"]
+            let inPage = {
+                let focused = self.app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+                guard let here = try? focused.snapshot() else { return false }
+                return !(here.frame.minX < 400 && rows.contains(here.label))
+            }
+            if inPage() {
+                XCUIRemote.shared.press(.menu)
+                if !waitUntil(5, { !inPage() }) { return fail("Menu doesn't open the sidebar") }
+            }
+            for _ in 0..<6 where !row.hasFocus {
+                XCUIRemote.shared.press(.down)
+                _ = waitUntil(2) { row.hasFocus }
+            }
+            if !row.hasFocus { return fail("focus never reaches the sidebar's Now Playing") }
+            XCUIRemote.shared.press(.select)
             let open = require("nowPlaying.open", "the Now Playing tab's button")
             for _ in 0..<3 where !focused(open) {
                 XCUIRemote.shared.press(.down)

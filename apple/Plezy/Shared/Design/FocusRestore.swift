@@ -30,21 +30,19 @@ enum FocusRestore {
         userMoves > 0 && focusInChrome
     }
 
-    /// Apple TV's sidebar holds focus, whoever put it there: the list the tab view places straight in the window's root
-    /// view, beside the pages.
+    /// Apple TV's sidebar holds focus, whoever put it there.
     static var focusInChrome: Bool {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
         guard let window = windows.first(where: \.isKeyWindow) ?? windows.first else { return false }
         return inSidebar(UIFocusSystem.focusSystem(for: window)?.focusedItem)
     }
 
-    /// `item` is a row of Apple TV's sidebar.
+    /// `item` is a row of Apple TV's sidebar (`TabViewSidebar`).
     static func inSidebar(_ item: (any UIFocusEnvironment)?) -> Bool {
+        guard let sidebar = TabViewSidebar.list else { return false }
         var node = item
         while let current = node {
-            if let list = current as? UICollectionView {
-                return list.window != nil && list.superview?.superview === list.window?.rootViewController?.view
-            }
+            if current === sidebar { return true }
             node = current.parentFocusEnvironment
         }
         return false
