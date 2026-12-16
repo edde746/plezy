@@ -416,7 +416,8 @@ private const val SHEET_EXIT_FRAMES = 30
 /**
  * The scrim behind the controls, over the whole video, by whether the picture is HDR ([ControlsScrim]): eased from black
  * at the top and bottom edges to clear, the top edge reaching far enough under the title and the episode line (whose
- * far side is [titleBottom] pixels down the video, 0 before the top bar lays out) that they read over a white frame.
+ * far side is [titleBottom] pixels down the video, 0 before the top bar lays out and on a TV) that they read over a white
+ * frame.
  */
 private fun Modifier.scrim(hdr: Boolean, titleBottom: Float): Modifier = drawWithCache {
     val top = ControlsScrim.reach(titleBottom, size.height)
@@ -553,7 +554,7 @@ private fun BoxScope.PlayerOverlays(
     AnimatedVisibility(state.controlsVisible, Modifier.zIndex(if (overError) 1f else 0f), enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
         Box(Modifier.fillMaxSize().then(underMenu)) {
             if (!overError) {
-                val titleBottom = topReach?.let { it.bottom + videoTop.toFloat() } ?: 0f
+                val titleBottom = if (formFactor == FormFactor.TV) 0f else topReach?.let { it.bottom + videoTop.toFloat() } ?: 0f
                 Box(Modifier.fillMaxSize().beyond(videoInsets).scrim(state.hdrPicture, titleBottom))
             }
             PlayerTopBar(
