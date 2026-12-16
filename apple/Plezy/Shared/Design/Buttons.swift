@@ -309,9 +309,18 @@ private struct RoundGlassControl: ViewModifier {
             content.glassButtonStyle().buttonBorderShape(shape).modifier(DisabledUnderOpenItemMenu())
         }
         #else
-        content.glassButtonStyle().buttonBorderShape(shape)
+        if labelLine {
+            // The glass is the label's (`RoundGlassLabel`): the style shows focus alone.
+            content.buttonStyle(CollapsedLabelButtonStyle(circle: shape == .circle))
+        } else {
+            content.glassButtonStyle().buttonBorderShape(shape)
+        }
         #endif
     }
+
+    #if os(tvOS)
+    @Environment(\.collapsedLabelLine) private var labelLine
+    #endif
 }
 
 private struct RoundGlassLabel: ViewModifier {
@@ -338,14 +347,94 @@ private struct RoundGlassLabel: ViewModifier {
             content
         }
         #else
-        if shape == .circle {
+        if labelLine {
+            // The collapsed sidebar label's glass capsule (a circle for a symbol alone), its height.
+            let side = CollapsedTabLabel.height
+            Group {
+                if shape == .circle {
+                    content.frame(width: side, height: side).modifier(CollapsedLabelGlass(shape: Circle()))
+                } else {
+                    content.padding(.horizontal, CollapsedTabLabel.capsuleInset).frame(height: side)
+                        .modifier(CollapsedLabelGlass(shape: Capsule()))
+                }
+            }
+            // The control's element is its glass, not its symbol alone nor its reach.
+            .contentShape(.accessibility, Rectangle())
+            .padding(.bottom, focusReach)
+        } else if shape == .circle {
             content.modifier(ActionLabel(round: true))
         } else {
             content
         }
         #endif
     }
+
+    #if os(tvOS)
+    @Environment(\.collapsedLabelLine) private var labelLine
+    @Environment(\.collapsedLabelFocusReach) private var focusReach
+    #endif
 }
+
+#if os(tvOS)
+/// Match the system's collapsed tab label (the sidebar's, at a page's top leading corner): its height, its centre's
+/// distance from the screen's top and its leading inset. No API gives them.
+enum CollapsedTabLabel {
+    static let height: CGFloat = 60
+    static let midY: CGFloat = 80
+    static let capsuleInset: CGFloat = 12
+}
+
+extension EnvironmentValues {
+    /// Controls on the collapsed label's line, in its size and look (`CollapsedTabLabel`).
+    @Entry var collapsedLabelLine = false
+    /// How far below its glass such a control's frame reaches, undrawn, into the page's frame, where focus can move.
+    @Entry var collapsedLabelFocusReach: CGFloat = 0
+    /// The tab view's own top safe area; a page's adds the collapsed label's line to it.
+    @Entry var shellSafeTop: CGFloat = 0
+}
+
+/// Focus on the collapsed label's line, as the glass button style shows it: content dark, the control lifted.
+private struct CollapsedLabelButtonStyle: ButtonStyle {
+    let circle: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        FocusLook(configuration: configuration, circle: circle)
+    }
+
+    private struct FocusLook: View {
+        let configuration: Configuration
+        let circle: Bool
+
+        @Environment(\.isFocused) private var focused
+        @Environment(\.collapsedLabelFocusReach) private var reach
+
+        var body: some View {
+            configuration.label
+                .foregroundStyle(focused ? Color.black : Color.white)
+                .scaleEffect(configuration.isPressed ? 1 : focused ? 1.1 : 1, anchor: UnitPoint(x: 0.5, y: CollapsedTabLabel.height / 2 / (CollapsedTabLabel.height + reach)))
+                .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 12, y: 8)
+                .animation(.easeOut(duration: 0.15), value: focused)
+        }
+    }
+}
+
+/// The collapsed label's glass in `shape`, white while focused.
+private struct CollapsedLabelGlass<S: Shape>: ViewModifier {
+    let shape: S
+
+    @Environment(\.isFocused) private var focused
+
+    func body(content: Content) -> some View {
+        if focused {
+            content.background(.white, in: shape)
+        } else if #available(tvOS 26, *) {
+            content.glassEffect(.regular, in: shape)
+        } else {
+            content.background(.regularMaterial, in: shape)
+        }
+    }
+}
+#endif
 
 private struct ProminenceStyle: ViewModifier {
     let prominence: ButtonProminence

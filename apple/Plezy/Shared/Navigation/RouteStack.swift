@@ -27,6 +27,11 @@ struct RouteStack: View {
     @Environment(\.dimens) private var dimens
     @Environment(\.screenSides) private var sides
     @Environment(\.screenOnTop) private var onTop
+    #if os(tvOS)
+    @Environment(\.shellSafeTop) private var shellSafeTop
+    /// The stack's top safe area: the tab view's and the collapsed sidebar label's line.
+    @State private var stackSafeTop: CGFloat = 0
+    #endif
 
     var body: some View {
         let root = stack[0]
@@ -61,6 +66,12 @@ struct RouteStack: View {
         #if os(iOS)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { stackTop = $0 }
         .environment(\.stackTop, stackTop)
+        #endif
+        #if os(tvOS)
+        // The system search field lays out from the tab view's top, under the collapsed sidebar label: Search's stack
+        // starts under the label's line.
+        .padding(.top, root is RouteSearch ? max(stackSafeTop - shellSafeTop, 0) : 0)
+        .background { Color.clear.onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { stackSafeTop = $0 } }
         #endif
         // A stack of its own per root: a destination the sidebar switches to (the Mac's one detail column) starts on a
         // new stack rather than the previous destination's.

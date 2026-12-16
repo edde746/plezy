@@ -6,7 +6,8 @@ extension View {
     /// Puts each tab's accessibility identifier (`ids`, by the tab's title) on the tab bar's item, whose button reads it.
     /// `Tab.accessibilityIdentifier` reaches the bar's buttons only some of the time: a tab view made as a session
     /// starts often came up with buttons that had their names but no identifiers. Set on a tab's content; any tab's
-    /// does for the whole bar, again on each change and layout, as the bar makes its items anew.
+    /// does for the whole bar, again on each change and layout, as the bar makes its items anew. Apple TV's sidebar
+    /// takes none of them either: its rows' cells get theirs, by their labels, as focus moves.
     func tabBarIdentifiers(_ ids: [String: String]) -> some View {
         background(TabBarIdentifiers(ids: ids).frame(width: 0, height: 0).accessibilityHidden(true))
     }
@@ -30,6 +31,12 @@ private struct TabBarIdentifiers: UIViewControllerRepresentable {
         override func loadView() {
             view = UIView()
             view.isUserInteractionEnabled = false
+            #if os(tvOS)
+            // The sidebar makes its cells as it opens and scrolls, each time focus moves into or along it.
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(focusMoved), name: UIFocusSystem.didUpdateNotification, object: nil
+            )
+            #endif
         }
 
         override func viewDidAppear(_ animated: Bool) {
@@ -43,6 +50,9 @@ private struct TabBarIdentifiers: UIViewControllerRepresentable {
         }
 
         func apply() {
+            #if os(tvOS)
+            applyToSidebar()
+            #endif
             guard let bar = tabBarController?.tabBar, let items = bar.items else { return }
             for item in items {
                 guard let title = item.title, let id = ids[title], item.accessibilityIdentifier != id else { continue }
@@ -59,6 +69,35 @@ private struct TabBarIdentifiers: UIViewControllerRepresentable {
             walk(bar)
             #endif
         }
+
+        #if os(tvOS)
+        @objc private func focusMoved() {
+            applyToSidebar()
+        }
+
+        /// The sidebar's rows: the cells of the list the tab view places straight in the window's root view.
+        private func applyToSidebar() {
+            guard let root = view.window?.rootViewController?.view else { return }
+            for case let list as UICollectionView in root.subviews.flatMap(\.subviews) {
+                for cell in list.visibleCells {
+                    guard let label = Self.label(of: cell), let id = ids[label], cell.accessibilityIdentifier != id else { continue }
+                    cell.accessibilityIdentifier = id
+                }
+            }
+        }
+
+        /// The first accessibility label in `object`'s accessibility tree: a row's title.
+        private static func label(of object: NSObject) -> String? {
+            if let label = object.accessibilityLabel, !label.isEmpty { return label }
+            for element in object.accessibilityElements ?? [] {
+                if let element = element as? NSObject, let label = label(of: element) { return label }
+            }
+            for sub in (object as? UIView)?.subviews ?? [] {
+                if let label = label(of: sub) { return label }
+            }
+            return nil
+        }
+        #endif
     }
 }
 #endif

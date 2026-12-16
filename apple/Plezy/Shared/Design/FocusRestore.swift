@@ -24,22 +24,27 @@ enum FocusRestore {
         }
     }
 
-    /// Apple TV's tab bar holds focus the user put there (a move since launch): the user is moving across the tabs, each
-    /// tab's screen showing as its tab takes focus, and a screen's first focus would pull focus off the bar mid-way. At
-    /// launch, before any move, the system's own first focus on the bar doesn't count.
-    static var tabBarHasFocus: Bool {
-        userMoves > 0 && focusInTabBar
+    /// Apple TV's sidebar holds focus the user put there (a move since launch): a screen's first focus would pull focus
+    /// out of it mid-way. At launch, before any move, the system's own first focus there doesn't count.
+    static var chromeHasFocus: Bool {
+        userMoves > 0 && focusInChrome
     }
 
-    /// Apple TV's tab bar, shown, holds focus, whoever put it there. A hidden one (a pushed screen's) doesn't count: the
-    /// focus engine parks focus on its button when the screen that had focus goes and the one now on top has nothing to
-    /// focus yet (a detail still loading as its push ends), where no one chose to put it.
-    static var focusInTabBar: Bool {
+    /// Apple TV's sidebar holds focus, whoever put it there: the list the tab view places straight in the window's root
+    /// view, beside the pages.
+    static var focusInChrome: Bool {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        guard let window = windows.first(where: \.isKeyWindow) ?? windows.first,
-              var node: (any UIFocusEnvironment)? = UIFocusSystem.focusSystem(for: window)?.focusedItem else { return false }
+        guard let window = windows.first(where: \.isKeyWindow) ?? windows.first else { return false }
+        return inSidebar(UIFocusSystem.focusSystem(for: window)?.focusedItem)
+    }
+
+    /// `item` is a row of Apple TV's sidebar.
+    static func inSidebar(_ item: (any UIFocusEnvironment)?) -> Bool {
+        var node = item
         while let current = node {
-            if let bar = current as? UITabBar { return !bar.isHidden }
+            if let list = current as? UICollectionView {
+                return list.window != nil && list.superview?.superview === list.window?.rootViewController?.view
+            }
             node = current.parentFocusEnvironment
         }
         return false
@@ -89,7 +94,7 @@ enum FocusRestore {
         while clock.now < giveUp {
             if Task.isCancelled || userMoves != since { return }
             #if os(tvOS)
-            if tabBarHasFocus { return }
+            if chromeHasFocus { return }
             #endif
             if replacing ? focus.wrappedValue != target : focus.wrappedValue == nil {
                 focus.wrappedValue = target
@@ -103,6 +108,70 @@ enum FocusRestore {
 }
 
 #if os(tvOS)
+/// A library picked in the sidebar: its page puts focus on its first item once that item exists. Dropped as the user
+/// moves focus on the page or back into the sidebar.
+@MainActor
+enum SidebarPickClaim {
+    /// A pick's focus is still to give.
+    private(set) static var pending = false
+
+    static func pick() {
+        pending = true
+    }
+
+    static func given() {
+        pending = false
+    }
+
+    /// Drops the claim on a focus update that isn't the sidebar closing: a move of the user's on the page, or focus back
+    /// in the sidebar.
+    static func update(_ context: UIFocusUpdateContext) {
+        guard pending else { return }
+        let fromSidebar = FocusRestore.inSidebar(context.previouslyFocusedItem)
+        if FocusRestore.inSidebar(context.nextFocusedItem) || (!fromSidebar && !context.focusHeading.isEmpty) {
+            pending = false
+        }
+    }
+}
+
+extension View {
+    /// After a sidebar pick (`SidebarPickClaim`), focus onto `first`: on the pick, as `first` arrives, and on each focus
+    /// update until focus is on it (the sidebar closing moves focus after the pick).
+    func sidebarPickFocus<Value: Hashable>(_ focus: FocusState<Value?>.Binding, first: Value?, active: Bool) -> some View {
+        modifier(SidebarPickFocus(focus: focus, first: first, active: active))
+    }
+}
+
+private struct SidebarPickFocus<Value: Hashable>: ViewModifier {
+    let focus: FocusState<Value?>.Binding
+    let first: Value?
+    let active: Bool
+
+    @Environment(\.sidebarLibraryPicks) private var picks
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear(perform: claim)
+            .onChange(of: picks) { claim() }
+            .onChange(of: first) { claim() }
+            .onChange(of: active) { claim() }
+            .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.didUpdateNotification)) { note in
+                guard let context = note.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext else { return }
+                SidebarPickClaim.update(context)
+                claim()
+            }
+    }
+
+    private func claim() {
+        guard SidebarPickClaim.pending, active, let first else { return }
+        if focus.wrappedValue == first {
+            SidebarPickClaim.given()
+        } else {
+            focus.wrappedValue = first
+        }
+    }
+}
+
 extension View {
     /// A screen's or a sheet's first focus on `target`, decided as it first draws: the system's default focus
     /// (`defaultFocus`), which the system gives as the screen comes on top (its push or presentation done), and asked of

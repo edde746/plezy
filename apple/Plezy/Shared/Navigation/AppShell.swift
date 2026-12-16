@@ -22,7 +22,8 @@ import PlezyKit
 /// - Mac: the window's sidebar (`NavigationSplitView`, `Sidebar`) with the destinations, the libraries and the running
 ///   profile at its bottom, whose menu holds Settings (no row of its own), which Always Keep Sidebar Open keeps shown;
 ///   the toolbar is compact (the window's `unifiedCompact` style) and holds navigation only.
-/// - Apple TV: the top tab bar, its tabs names alone but the last, Search, the magnifying glass alone.
+/// - Apple TV: the system sidebar (`sidebarAdaptable`), folded to the shown page's name at its top leading corner: the
+///   destinations but Libraries, Search last, then the libraries as iPad's sidebar lists them, each its own page.
 ///
 /// A stack with no top-level destination (the sign-in, the required profile picker, a `--dev-open` start on another
 /// screen) shows its screens without the chrome: the root switch between signing in and the running app. Offline, the
@@ -88,6 +89,10 @@ struct AppShell: View {
     @State private var nowPlayingTab = false
     /// The Casting tab is the selected one.
     @State private var castingTab = false
+    /// The libraries picked in the sidebar so far (`sidebarLibraryPicks`).
+    @State private var libraryPicks = 0
+    /// The tab view's own top safe area (`shellSafeTop`).
+    @State private var shellSafeTop: CGFloat = 0
     #endif
 
     init(app: AppModel) {
@@ -525,8 +530,14 @@ struct AppShell: View {
         let searchAtEnd = searchRole != nil
         #endif
         let searchLast = searchAtEnd && shell.destinations.contains(.search) && !held.contains(.search)
+        #if os(tvOS)
+        // Apple TV's sidebar lists the libraries themselves (`librarySections`): no Libraries row.
+        let rows = shell.destinations.filter { $0 != .libraries }
+        #else
+        let rows = shell.destinations
+        #endif
         return TabView(selection: selection) {
-            ForEach(shell.destinations.filter { !held.contains($0) && !(searchLast && $0 == .search) }, id: \.self) { destination in
+            ForEach(rows.filter { !held.contains($0) && !(searchLast && $0 == .search) }, id: \.self) { destination in
                 destinationTab(destination, role: nil, shell: shell, screens: screens, host: host, held: held, sidebarOnly: sidebarOnly)
             }
             #if os(iOS)
@@ -547,7 +558,7 @@ struct AppShell: View {
                 Tab(value: ShellTab.nowPlaying) {
                     NowPlayingTabPage(music: music)
                 } label: {
-                    Text(T.shared.music.nowPlaying)
+                    Label(T.shared.music.nowPlaying, systemImage: "waveform")
                 }
                 .accessibilityIdentifier("nav.nowPlaying")
             }
@@ -556,7 +567,7 @@ struct AppShell: View {
                 Tab(value: ShellTab.casting) {
                     CastTabPage(cast: app.cast)
                 } label: {
-                    Text(T.shared.cast.title)
+                    Label(T.shared.cast.title, systemImage: "airplayvideo")
                 }
                 .accessibilityIdentifier("nav.casting")
             }
@@ -567,6 +578,10 @@ struct AppShell: View {
             #if os(iOS)
             // iPad's sidebar alone: iPhone's bar leaves what it has no place for to the profile's tab.
             if let libraries, shell.destinations.contains(.libraries), UIDevice.current.userInterfaceIdiom == .pad {
+                librarySections(libraries.state.state, shell: shell, screens: screens, host: host)
+            }
+            #elseif os(tvOS)
+            if let libraries, shell.destinations.contains(.libraries) {
                 librarySections(libraries.state.state, shell: shell, screens: screens, host: host)
             }
             #endif
@@ -585,7 +600,10 @@ struct AppShell: View {
         .tint(sidebarShown ? Palette.onSurfaceVariant : Palette.primary)
         #endif
         #if os(tvOS)
-        .background(TabBarSelect { repick(shell, screens: screens) })
+        .tabViewStyle(.sidebarAdaptable)
+        .environment(\.sidebarLibraryPicks, libraryPicks)
+        .environment(\.shellSafeTop, shellSafeTop)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { shellSafeTop = $0 }
         #endif
         // Made anew when the destinations change (offline, online again, Explore turned on): the bar's buttons for tabs
         // added to a shown tab view carry no accessibility identifiers, and Apple TV's bar kept its selection by index,
@@ -609,12 +627,27 @@ struct AppShell: View {
             .keepsSidebarShown(app.appearance.state.alwaysKeepSidebarOpen, shown: sidebarShown)
             .modifier(profileMenu(held, shell: shell))
         #else
-        // Apple TV's bar made with its destinations already decided (a start or sign-in that knew them) came up with
-        // buttons without identifiers, as iPhone's did.
         return tabScreen(destination, shell: shell, screens: screens, host: host, tab: tab)
-            .tabBarIdentifiers(Dictionary(shell.destinations.map { ($0.label, $0.accessibilityId) }) { first, _ in first })
+            .tabBarIdentifiers(sidebarIds(shell))
         #endif
     }
+
+    #if os(tvOS)
+    /// The sidebar's rows' identifiers by their titles: the destinations', Now Playing's and Casting's, then the
+    /// libraries' (`nav.library.<title>`).
+    private func sidebarIds(_ shell: ShellUiState) -> [String: String] {
+        var ids = Dictionary(shell.destinations.map { ($0.label, $0.accessibilityId) }) { first, _ in first }
+        ids[T.shared.music.nowPlaying] = "nav.nowPlaying"
+        ids[T.shared.cast.title] = "nav.casting"
+        if let state = libraries?.state.state {
+            let rows = state.railSections(hiddenOnes: false).flatMap(\.rows) + state.railEntries(hiddenOnes: true).compactMap(\.libraryRow)
+            for row in rows where ids[row.library.title] == nil {
+                ids[row.library.title] = "nav.library.\(row.library.title)"
+            }
+        }
+        return ids
+    }
+    #endif
 
     /// The role of Search's tab: on iPhone from iOS 26 the round button at the tab bar's trailing end, apart from the
     /// other tabs, where the system's search field (Search's `searchable`) docks in the bar as the tab shows. Before
@@ -631,9 +664,9 @@ struct AppShell: View {
     }
     #endif
 
-    #if os(iOS)
-    /// iPad's sidebar's libraries: the visible ones (under their servers' names where the list groups them by server,
-    /// `railSections`), then Hidden libraries; each shows Libraries with it selected.
+    #if !os(macOS)
+    /// iPad's and Apple TV's sidebar's libraries: the visible ones (under their servers' names where the list groups them
+    /// by server, `railSections`), then Hidden libraries; each shows Libraries with it selected.
     @available(iOS 18, *)
     @TabContentBuilder<ShellTab>
     private func librarySections(_ state: LibrariesUiState, shell: ShellUiState, screens: [any Route], host: ShellTab?) -> some TabContent<ShellTab> {
@@ -658,11 +691,18 @@ struct AppShell: View {
     @available(iOS 18, *)
     private func libraryTab(_ row: LibraryListEntryRow, shell: ShellUiState, screens: [any Route], host: ShellTab?) -> some TabContent<ShellTab> {
         Tab(value: ShellTab.library(row.library.globalKey)) {
+            #if os(tvOS)
             tabScreen(.libraries, shell: shell, screens: screens, host: host, tab: .library(row.library.globalKey))
+                .tabBarIdentifiers(sidebarIds(shell))
+            #else
+            tabScreen(.libraries, shell: shell, screens: screens, host: host, tab: .library(row.library.globalKey))
+            #endif
         } label: {
             Label(row.library.title, systemImage: row.library.kind.librarySymbol)
         }
+        #if os(iOS)
         .defaultVisibility(.hidden, for: .tabBar)
+        #endif
         .accessibilityIdentifier("nav.library.\(row.library.title)")
     }
     #endif
@@ -683,15 +723,9 @@ struct AppShell: View {
         Tab(value: ShellTab.destination(destination), role: role) {
             tabPage(destination, shell: shell, screens: screens, host: host, tab: .destination(destination), held: held)
         } label: {
-            #if os(tvOS)
-            if destination == .search {
-                Image(systemName: destination.systemImage).accessibilityLabel(destination.label)
-            } else {
-                Text(destination.label)
-            }
-            #else
+            // The sidebar lays a row out as its image column, then its title: a bare Text (or a bare Image) leaves the
+            // column empty and starts at the row's edge.
             Label(destination.label, systemImage: destination.systemImage)
-            #endif
         }
         .accessibilityIdentifier(destination.accessibilityId)
         #if os(iOS)
@@ -737,10 +771,8 @@ struct AppShell: View {
                 if let pickedTab { return pickedTab }
                 #if os(iOS)
                 let sidebar = sidebarShown
-                #elseif os(macOS)
-                let sidebar = true
                 #else
-                let sidebar = false
+                let sidebar = true
                 #endif
                 if sidebar, let highlighted = highlightedTab(shell, screens: screens) { return highlighted }
                 if sidebar, shell.selected == .libraries,
@@ -765,6 +797,10 @@ struct AppShell: View {
                     app.session.shell.select(destination: destination)
                 case .library(let key):
                     app.session.pickLibrary(globalKey: key)
+                    #if os(tvOS)
+                    SidebarPickClaim.pick()
+                    libraryPicks += 1
+                    #endif
                 case .profile:
                     #if os(iOS)
                     profileMenuRequest += 1
@@ -781,7 +817,7 @@ struct AppShell: View {
     /// The row the screen on top of `screens` belongs to (`TopLevelDestination.highlightedIn`): under Libraries the
     /// library it stands for (`highlightedLibrary`: the library a title was opened under or belongs to, an artist's,
     /// album's or playlist's music library, Libraries' selected one), else its destination where that isn't the shown
-    /// one; nil where the shown destination's row is the one, and on Apple TV, whose tab bar shows only over a
+    /// one; nil where the shown destination's row is the one, and on Apple TV, whose sidebar shows only over a
     /// destination's root.
     private func highlightedTab(_ shell: ShellUiState, screens: [any Route]) -> ShellTab? {
         #if os(tvOS)
@@ -802,16 +838,6 @@ struct AppShell: View {
         return destination == shell.selected ? nil : .destination(destination)
         #endif
     }
-
-    #if os(tvOS)
-    /// Apple TV's Select on the tab bar: its focused tab, which is the selected one there, picked again (`selectionBinding`),
-    /// which the tab view doesn't tell. Now Playing's tab has no stack to go back to.
-    private func repick(_ shell: ShellUiState, screens: [any Route]) {
-        let selection = selectionBinding(shell, screens: screens)
-        let tab = selection.wrappedValue
-        if tab != .nowPlaying, tab != .casting { selection.wrappedValue = tab }
-    }
-    #endif
 
     /// Now Playing's cover (the Mac's sheet) while it is the top screen; dismissing it pops it.
     private func nowPlayingBinding(_ shown: Bool) -> Binding<Bool> {
@@ -947,59 +973,6 @@ private struct NowPlayingTabPage: View {
                 .accessibilityIdentifier("nowPlaying.open")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
-/// Calls `action` as the remote's Select is pressed while the tab bar has focus. On the window, beside the tab bar's own
-/// handling of the press, which goes on.
-private struct TabBarSelect: UIViewRepresentable {
-    let action: @MainActor () -> Void
-
-    func makeUIView(context: Context) -> Probe {
-        let probe = Probe()
-        probe.isUserInteractionEnabled = false
-        return probe
-    }
-
-    func updateUIView(_ probe: Probe, context: Context) { probe.press.action = action }
-
-    final class Probe: UIView {
-        let press = TabBarSelectPress()
-
-        override func willMove(toWindow newWindow: UIWindow?) {
-            super.willMove(toWindow: newWindow)
-            window?.removeGestureRecognizer(press.recognizer)
-            newWindow?.addGestureRecognizer(press.recognizer)
-        }
-    }
-}
-
-/// The Select press of `TabBarSelect`: taken only while the tab bar has focus as it begins, never cancelling it.
-@MainActor
-private final class TabBarSelectPress: NSObject, UIGestureRecognizerDelegate {
-    let recognizer = UITapGestureRecognizer()
-    var action: @MainActor () -> Void = {}
-
-    override init() {
-        super.init()
-        recognizer.allowedPressTypes = [NSNumber(value: UIPress.PressType.select.rawValue)]
-        recognizer.allowedTouchTypes = []
-        recognizer.cancelsTouchesInView = false
-        recognizer.delegate = self
-        recognizer.addTarget(self, action: #selector(pressed))
-    }
-
-    @objc private func pressed() { action() }
-
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive press: UIPress) -> Bool {
-        FocusRestore.focusInTabBar
-    }
-
-    func gestureRecognizer(
-        _ gestureRecognizer: UIGestureRecognizer,
-        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
-    ) -> Bool {
-        true
     }
 }
 #endif

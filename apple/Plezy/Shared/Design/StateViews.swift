@@ -75,7 +75,7 @@ struct ErrorStateView: View {
                 .focused($retryFocused)
                 .onAppear {
                     #if os(tvOS)
-                    if FocusRestore.tabBarHasFocus { return }
+                    if FocusRestore.chromeHasFocus { return }
                     #endif
                     retryFocused = true
                 }
