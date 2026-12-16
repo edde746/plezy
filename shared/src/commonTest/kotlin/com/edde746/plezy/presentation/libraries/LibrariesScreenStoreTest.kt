@@ -312,6 +312,39 @@ class LibrariesScreenStoreTest {
     }
 
     @Test
+    fun hidingTheLastVisibleLibraryShowsAllHiddenAndShowingOneSelectsIt() = runTest {
+        val h = Harness(this, listOf(movies, shows)).start()
+        h.backend.pageItems = (1..3).map { mediaItem("m$it") }
+        h.hidden.hideLibrary(shows.globalKey)
+        h.prefs.setFilters(listOf(LibraryFilter("year", listOf("2001"))), movies.globalKey)
+        val screen = h.screen { null }
+        settle()
+        assertEquals(movies.globalKey, screen.state.value.selected?.globalKey)
+        assertTrue(screen.state.value.canShuffle)
+        assertTrue(screen.state.value.filtersActive)
+
+        screen.setHidden(movies.globalKey, hide = true)
+        settle()
+        val hiddenAll = screen.state.value
+        assertEquals(LibrariesLoad.ALL_HIDDEN, hiddenAll.load)
+        assertNull(hiddenAll.selected)
+        assertEquals(emptyList<LibraryTab>(), hiddenAll.tabs)
+        assertFalse(hiddenAll.canShuffle)
+        assertFalse(hiddenAll.filtersActive)
+        assertNull(screen.browse(), "no tab of the hidden library is left")
+
+        screen.setHidden(shows.globalKey, hide = false)
+        settle()
+        val shown = screen.state.value
+        assertEquals(LibrariesLoad.CONTENT, shown.load)
+        assertEquals(shows.globalKey, shown.selected?.globalKey)
+        assertEquals(LibraryTab.BROWSE, shown.tab)
+        assertTrue(shown.canShuffle)
+        assertEquals(LoadState.CONTENT, screen.browse()!!.state.value.load)
+        assertEquals(3, screen.browse()!!.state.value.total)
+    }
+
+    @Test
     fun movingALibrarySavesTheOrderOverTheLoadedLibraries() = runTest {
         val h = Harness(this, listOf(movies, shows)).start()
         val screen = h.screen()
