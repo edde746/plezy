@@ -880,7 +880,7 @@ private struct FolderRowLabel: View {
                 .foregroundStyle(.secondary)
             }
             if row.folder {
-                Image(systemName: "folder.fill").foregroundStyle(Palette.primary)
+                Image(systemName: "folder.fill").accentForeground()
                 Text(row.title).font(.body.weight(.medium)).lineLimit(1)
             } else {
                 RemoteImage(artwork: row.thumb) { failed in
@@ -897,7 +897,7 @@ private struct FolderRowLabel: View {
                 }
             }
             Spacer(minLength: 0)
-            if row.watched { Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.primary) }
+            if row.watched { Image(systemName: "checkmark.circle.fill").accentForeground() }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, row.folder ? 10 : 6)
