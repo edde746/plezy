@@ -25,9 +25,25 @@ class PlayerTopScrimTest {
     }
 
     @Test
+    fun onTvAnHdrPictureGetsTheScrimOfAnSdrOne() {
+        val sdr = topScrim(FormFactor.TV, hdr = false)
+        val hdr = topScrim(FormFactor.TV, hdr = true)
+        assertEquals(sdr.size, hdr.size)
+        sdr.indices.forEach { y -> assertEquals(sdr[y], hdr[y], 1f / 255, "at $y") }
+    }
+
+    @Test
     fun offTvTheTitleStillTakesTheTopScrimFurther() {
         val column = topScrim(FormFactor.DESKTOP, hdr = false)
         assertTrue(column[column.size / 4] > 0f, "past a fifth, under the title's reach: ${column[column.size / 4]}")
+    }
+
+    @Test
+    fun offTvAnHdrPictureStillGetsADarkerScrim() {
+        val sdr = topScrim(FormFactor.DESKTOP, hdr = false)
+        val hdr = topScrim(FormFactor.DESKTOP, hdr = true)
+        val tenth = sdr.size / 10
+        assertTrue(hdr[tenth] > sdr[tenth] + 0.1f, "at a tenth: hdr ${hdr[tenth]}, sdr ${sdr[tenth]}")
     }
 
     private fun topScrim(formFactor: FormFactor, hdr: Boolean): List<Float> {
