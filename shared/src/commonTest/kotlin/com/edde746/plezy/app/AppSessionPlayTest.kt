@@ -196,7 +196,7 @@ class AppSessionPlayTest {
         runCurrent()
         assertEquals(listOf(Route.Home, Route.Player), app.navigator.backStack.value, "the player stays up")
         assertTrue(platform.playbacks.single().scripted.state.paused)
-        assertFalse(active.videoShown.value)
+        assertTrue(active.exiting.value)
         assertEquals(1, platform.log.count { it == "1: display restored before the exit" })
 
         active.store.dispatch(PlayerCommand.Close)
@@ -206,6 +206,20 @@ class AppSessionPlayTest {
         assertEquals(1, platform.log.count { it == "1: display restored before the exit" }, "a second close waits with the first")
         assertEquals(0, platform.log.count { it == "1: display restored" }, "the release restores nothing more")
         assertEquals(1, platform.log.count { it == "1: engine released" })
+        app.close()
+    }
+
+    @Test
+    fun nothingPlaysAgainWhileThePlayerWaitsForTheDisplayOnItsWayOut() = runTest {
+        val (app, platform, active) = tvPlayingInASwitchedMode(CompletableDeferred())
+        active.store.dispatch(PlayerCommand.Close)
+        runCurrent()
+        active.store.dispatch(PlayerCommand.Play)
+        runCurrent()
+        assertTrue(platform.playbacks.single().scripted.state.paused, "Play")
+        active.store.dispatch(PlayerCommand.TogglePause)
+        runCurrent()
+        assertTrue(platform.playbacks.single().scripted.state.paused, "Play and Pause")
         app.close()
     }
 

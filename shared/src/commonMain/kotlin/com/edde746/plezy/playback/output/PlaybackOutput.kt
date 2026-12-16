@@ -41,9 +41,10 @@ import kotlin.coroutines.resume
  */
 interface PlaybackOutputHost {
     /**
-     * The display the player is on, before the playback changed anything. Read once per playback, at its start. It
-     * suspends rather than blocking the main thread while the display can't be read yet (Windows: the previous
-     * playback's restore of the mode and HDR still running).
+     * The display the player is on, before the playback changed anything. Read at the playback's start, and again
+     * after a [PlaybackOutput.suspend] restored it, before the plan that switches it back: the host follows the
+     * display's mode from each read. It suspends rather than blocking the main thread while the display can't be read
+     * yet (Windows: the previous playback's restore of the mode and HDR still running).
      */
     suspend fun display(): DisplayInfo
 
@@ -141,6 +142,9 @@ class PlaybackOutput internal constructor(
 
     /** The display couldn't be read: no plan goes out, and the HDR switch is refused. */
     private var planless = false
+
+    /** The display went back to how it was in the background ([suspend]): the next plan reads it again first. */
+    private var suspended = false
 
     /** Whether the engine took the HDR output of the plan out now ([PlaybackOutputHost.apply]). */
     private var lastTaken = true
@@ -274,12 +278,13 @@ class PlaybackOutput internal constructor(
 
     /**
      * The video was unloaded in the background (a TV's suspend): the display goes back to how it was, and the next
-     * item's first frame plans it again.
+     * item's first frame reads it again ([PlaybackOutputHost.display]: the host follows its mode again) and plans it.
      */
     fun suspend() {
         if (released || applied == null) return
         applied = null
         negotiated = null
+        suspended = true
         host.restore()
     }
 
@@ -298,6 +303,10 @@ class PlaybackOutput internal constructor(
     /** Applies [plan] unless it is the one out already; whether the engine took its HDR output (an unchanged plan's was). */
     private suspend fun apply(item: Item?, plan: OutputPlan): Boolean {
         if (plan == applied) return lastTaken
+        if (suspended) {
+            suspended = false
+            host.display()
+        }
         val firstOfItem = item != null && item.loadId != negotiated
         applied = plan
         if (firstOfItem) negotiated = item.loadId

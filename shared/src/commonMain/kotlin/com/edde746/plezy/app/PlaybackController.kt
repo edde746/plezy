@@ -111,12 +111,13 @@ class ActivePlayback internal constructor(
 ) {
     val engine: PlayerEngine get() = platform.engine
 
-    private val mutableVideoShown = MutableStateFlow(true)
+    private val mutableExiting = MutableStateFlow(false)
 
-    val videoShown: StateFlow<Boolean> = mutableVideoShown.asStateFlow()
+    /** The player waits for the display to go back to its own mode before it closes: it shows black, and nothing plays. */
+    val exiting: StateFlow<Boolean> = mutableExiting.asStateFlow()
 
-    internal fun hideVideo() {
-        mutableVideoShown.value = false
+    internal fun exit() {
+        mutableExiting.value = true
     }
 
     /** The video stays in sight as the app leaves now ([videoStaysInSight]). */
@@ -275,10 +276,13 @@ internal class PlaybackController(
 
     /**
      * Video may play now: the car allows it (or this isn't a car), the profile picker doesn't cover the player
-     * ([holdForProfilePick]), and a TV in the background isn't holding the video ([PlayerLifecycle.holdsPlayback]).
+     * ([holdForProfilePick]), a TV in the background isn't holding the video ([PlayerLifecycle.holdsPlayback]), and
+     * the player isn't on its way out ([ActivePlayback.exiting]).
      */
-    private fun playbackAllowed(): Boolean =
-        vehicleAllows() && !mutableHeldForProfile.value && mutableActive.value?.lifecycle?.holdsPlayback != true
+    private fun playbackAllowed(): Boolean {
+        val active = mutableActive.value
+        return vehicleAllows() && !mutableHeldForProfile.value && active?.lifecycle?.holdsPlayback != true && active?.exiting?.value != true
+    }
 
     /** The active playback's video stays in sight as the app leaves now ([ActivePlayback.videoStaysInSight]). */
     val videoStaysInSight: Boolean get() = mutableActive.value?.videoStaysInSight == true
@@ -623,7 +627,8 @@ internal class PlaybackController(
         }
         exiting = scope.launch {
             playback.engine.setPaused(true)
-            playback.hideVideo()
+            playback.exit()
+            playback.store.onPlaybackAllowedChanged()
             withTimeoutOrNull(EXIT_RESTORE_TIMEOUT) { output.releaseBeforeExit() }
             exiting = null
             if (mutableActive.value === playback) navigator.pop(Route.Player)

@@ -407,11 +407,13 @@ class PlaybackOutputTest {
         output.suspend()
         assertEquals(1, host.restores, "once")
         val count = host.plans.size
+        assertEquals(1, host.displayReads)
 
         // The video opens again after the background.
         load(2)
         firstFrame(2, 23.976)
         scope.runCurrent()
+        assertEquals(2, host.displayReads, "the restored display is read again, so the host follows it again")
         assertEquals(count + 1, host.plans.size)
         assertEquals(23.976, host.plans.last().mode?.refreshRate)
         output.release()

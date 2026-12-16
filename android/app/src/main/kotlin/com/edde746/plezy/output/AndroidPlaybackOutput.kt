@@ -63,7 +63,15 @@ internal class AndroidPlaybackOutput(
     /** The default display's mode as last seen, while [modes] listens. */
     private val shown = MutableStateFlow<DisplayMode?>(null)
     private var listening = false
+
+    /** The default display's mode at the playback's first [display] read: an exit from it waits for nothing. */
     private var initial: DisplayMode? = null
+
+    /** A restore stops following the display's mode a while later; a [display] read before then calls that off. */
+    private val stopListening = Runnable {
+        displays?.unregisterDisplayListener(modes)
+        listening = false
+    }
 
     /** Playback is held for a display switch. */
     private var held = false
@@ -102,7 +110,8 @@ internal class AndroidPlaybackOutput(
     override suspend fun display(): DisplayInfo {
         val display = DeviceOutput.display(context) ?: DisplayInfo(emptyList(), null, hdrSupported = false, hdrEnabled = false)
         shown.value = display.current
-        initial = display.current
+        if (initial == null) initial = display.current
+        handler.removeCallbacks(stopListening)
         if (!listening) {
             displays?.registerDisplayListener(modes, handler)
             listening = true
@@ -170,8 +179,8 @@ internal class AndroidPlaybackOutput(
     override fun restore() {
         // The display's mode is followed a while longer, so the log shows it landing back on its own mode.
         if (listening) {
-            handler.postDelayed({ displays?.unregisterDisplayListener(modes) }, RESTORE_WATCH_MS)
-            listening = false
+            handler.removeCallbacks(stopListening)
+            handler.postDelayed(stopListening, RESTORE_WATCH_MS)
         }
         handler.removeCallbacks(suppressionOver)
         suppression.clear()
