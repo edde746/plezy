@@ -85,7 +85,7 @@ import kotlin.time.TimeSource
 data class PlexClientEnvironment(
     /** The device's transcode target codecs, ranked best first (`av1`, `hevc`, `h264`, …). */
     val transcodeVideoCodecIds: () -> List<String> = { listOf("h264") },
-    /** Whether the user refused [codec] (a source codec id such as `hevc`) in the settings. */
+    /** Whether the device doesn't take [codec] (a source codec id such as `hevc`): refused in the settings, or no hardware decoder. */
     val isVideoCodecRefused: (codec: String?) -> Boolean = { false },
     /** Setting: a preset that already covers the source plays the file itself. */
     val directPlayCoveredQuality: () -> Boolean = { true },

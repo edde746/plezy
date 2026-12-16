@@ -15,6 +15,9 @@ import com.edde746.plezy.data.connections.StoredConnection
 import com.edde746.plezy.jellyfin.FakeResponse
 import com.edde746.plezy.jellyfin.JellyfinConnection
 import com.edde746.plezy.jellyfin.JellyfinTestServer
+import com.edde746.plezy.jellyfin.VideoCodecSupport
+import com.edde746.plezy.playback.output.VideoCapabilities
+import com.edde746.plezy.playback.output.VideoCodec
 import com.edde746.plezy.links.AppLinks
 import com.edde746.plezy.links.DeepLink
 import com.edde746.plezy.links.PlayLinkResolution
@@ -597,5 +600,42 @@ class AppServersTest {
         assertEquals("zh-TW", plexLanguageCode("zh-Hant"))
         assertEquals("zh-TW", plexLanguageCode("zh-HK"))
         assertEquals("en", plexLanguageCode("fi-FI"))
+    }
+
+    @Test
+    fun aSourceCodecWithoutAHardwareDecoderIsRefusedWhereTheDecodersAreKnown() {
+        val decoders = VideoCapabilities(hdr = false, dolbyVision = false, hardwareCodecs = setOf(VideoCodec.AVC, VideoCodec.HEVC, VideoCodec.VP9))
+        val support = videoCodecSupport(decoders, refused = emptyList())
+
+        assertTrue(isRefusedVideoCodec("av1", support))
+        assertFalse(isRefusedVideoCodec("hevc", support))
+        assertFalse(isRefusedVideoCodec("h264", support))
+    }
+
+    @Test
+    fun noSourceCodecIsRefusedWhereTheDecodersAreUnknown() {
+        val support = videoCodecSupport(VideoCapabilities(hdr = false, dolbyVision = false, hardwareCodecs = emptySet()), refused = emptyList())
+
+        assertFalse(isRefusedVideoCodec("av1", support))
+        assertFalse(isRefusedVideoCodec("hevc", support))
+    }
+
+    @Test
+    fun aCodecRefusedInTheSettingsStaysRefusedWithAHardwareDecoder() {
+        val decoders = VideoCapabilities(hdr = false, dolbyVision = false, hardwareCodecs = setOf(VideoCodec.AVC, VideoCodec.HEVC, VideoCodec.AV1))
+        val support = videoCodecSupport(decoders, refused = listOf("hevc"))
+
+        assertTrue(isRefusedVideoCodec("hevc", support))
+        assertTrue(isRefusedVideoCodec("h265", support))
+        assertTrue(isRefusedVideoCodec("hev1", support))
+        assertFalse(isRefusedVideoCodec("av1", support))
+    }
+
+    @Test
+    fun h264IsNeverRefused() {
+        val support = VideoCodecSupport(hevc = false, av1 = false)
+
+        assertFalse(isRefusedVideoCodec("h264", support))
+        assertFalse(isRefusedVideoCodec(null, support))
     }
 }

@@ -325,11 +325,11 @@ private fun PlexClient.presetNeedsTranscode(preset: TranscodeQualityPreset, data
     return false
 }
 
-/** Whether the user refused the selected version's video codec: it transcodes at every preset, Original included. */
+/** Whether the device doesn't take the selected version's video codec: it transcodes at every preset, Original included. */
 private fun PlexClient.sourceCodecRefused(data: PlexVideoPlaybackData): Boolean {
     val codec = selectedVersion(data)?.videoCodec ?: return false
     if (!environment.isVideoCodecRefused(codec)) return false
-    Log.i(TAG) { "Source codec $codec is refused in settings; transcoding" }
+    Log.i(TAG) { "Source codec $codec is refused in settings or has no hardware decoder; transcoding" }
     return true
 }
 
