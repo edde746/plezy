@@ -120,7 +120,7 @@ extension View {
     /// while a menu is open, `OpenItemMenu`; the regular material before iOS and macOS 26) in a capsule. The header
     /// row's filters and search fields (`screenHeader`), and its actions, the Mac's in one capsule as the toolbar's
     /// buttons are, their labels padding themselves from the capsule's ends (`roundGlassLabel`); the app's chips on iOS
-    /// and macOS 26 and later (`ChipStyle`: Home's shortcuts, Live TV's chips), at the app's chip size: the glass lights
+    /// and macOS 26 and later (`ChipStyle`: Home's shortcuts), at the app's chip size: the glass lights
     /// up and swells under a finger or a click. `filled`, the glass tinted white and the label
     /// black as the primary fill's: Filters while a filter is set (`FilterButton`), and a Mac's menu in the primary fill,
     /// which takes no button style (Detail's Play chevron). `inset`, the glass drawn that far in from the control's
@@ -391,6 +391,47 @@ extension EnvironmentValues {
     @Entry var collapsedLabelFocusReach: CGFloat = 0
     /// The tab view's own top safe area; a page's adds the collapsed label's line to it.
     @Entry var shellSafeTop: CGFloat = 0
+}
+
+extension View {
+    /// `self` under a row of `controls` on the collapsed sidebar label's line, trailing, in the label's size and look
+    /// (`collapsedLabelLine`); `self` from the page's top safe area on. Up from any column of `self` lands in the row.
+    func collapsedLabelRow(@ViewBuilder _ controls: () -> some View) -> some View {
+        modifier(CollapsedLabelRow(controls: controls()))
+    }
+}
+
+/// A page's row on the collapsed sidebar label's line (`collapsedLabelRow`).
+private struct CollapsedLabelRow<Controls: View>: ViewModifier {
+    let controls: Controls
+
+    @Environment(\.screenSides) private var sides
+    /// The page's top safe area, under the collapsed sidebar label's line.
+    @State private var pageSafeTop: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        let rowTop = CollapsedTabLabel.midY - CollapsedTabLabel.height / 2
+        // Focus moves only onto controls whose frame reaches into the page's frame (from its top safe area): each
+        // control's frame reaches a point past it, undrawn.
+        let reach = max(pageSafeTop + 1 - (rowTop + CollapsedTabLabel.height), 0)
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 24) { controls }
+                .environment(\.collapsedLabelLine, true)
+                .environment(\.collapsedLabelFocusReach, reach)
+                .glassGroup(spacing: 24)
+                .padding(.trailing, sides.trailing)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .frame(height: CollapsedTabLabel.height + reach, alignment: .top)
+                // The whole line, so Up from any column lands in the row.
+                .contentShape(Rectangle())
+                .focusSection()
+            content
+        }
+        .padding(.top, rowTop)
+        .ignoresSafeArea(.container, edges: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { pageSafeTop = $0 }
+    }
 }
 
 /// Focus on the collapsed label's line, as the glass button style shows it: content dark, the control lifted.

@@ -41,9 +41,9 @@ struct LibraryViewMenu: View {
     }
 }
 
-/// Libraries: the screen's header row (`screenHeader`; tvOS: `FilterRow`) of filters, the library (named, its libraries
-/// each with its server's name where they come from several; on the Mac its name alone, the sidebar picking the
-/// library), the view (the library's tabs: `LibraryViewMenu`) and on Browse its sort, filters and
+/// Libraries: the screen's header row (`screenHeader`; tvOS: `collapsedLabelRow`) of filters, the library (named, its
+/// libraries each with its server's name where they come from several; on the Mac its name alone, the sidebar picking
+/// the library), the view (the library's tabs: `LibraryViewMenu`) and on Browse its sort, filters and
 /// grouping (on a phone one Sort & Filter menu of the three, `BrowseOptionsEntries`), on one line (`scrolls`), where
 /// the other filters give way to their symbols before the library's name does:
 /// first the Mac's Shuffle and ⋯ show their icons alone, then the sort its symbol, then the view, then Filters and the
@@ -97,43 +97,19 @@ struct LibrariesScreen: View {
     #endif
     /// The tab a controller's shoulder button changed to, focus on the view menu: its content takes no first focus.
     @State private var shoulderTab: LibraryTab?
-    #if os(tvOS)
-    @Environment(\.screenSides) private var sides
-    /// The page's top safe area, under the collapsed sidebar label's line.
-    @State private var pageSafeTop: CGFloat = 0
-    #endif
     @FocusState private var viewMenuFocused: Bool
 
     var body: some View {
         let state = model.state.state
         Group {
             #if os(tvOS)
-            // The row on the collapsed sidebar label's line, trailing, its controls in the label's size and look; the
-            // content under it from the page's top safe area on.
-            let rowTop = CollapsedTabLabel.midY - CollapsedTabLabel.height / 2
-            // Focus moves only onto controls whose frame reaches into the page's frame (from its top safe area): each
-            // control's frame reaches a point past it, undrawn.
-            let reach = max(pageSafeTop + 1 - (rowTop + CollapsedTabLabel.height), 0)
-            VStack(spacing: 0) {
-                HStack(alignment: .top, spacing: 24) {
+            content(state)
+                .environment(\.tabBarHoldsFocus, shoulderTab != nil && shoulderTab == state.tab)
+                .environment(\.shownLibrary, state.selected?.globalKey)
+                .collapsedLabelRow {
                     filters(state)
                     tvActions(state)
                 }
-                .environment(\.collapsedLabelLine, true)
-                .environment(\.collapsedLabelFocusReach, reach)
-                .glassGroup(spacing: 24)
-                .padding(.trailing, sides.trailing)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .frame(height: CollapsedTabLabel.height + reach, alignment: .top)
-                // The whole line, so Up from any column lands in the row.
-                .contentShape(Rectangle())
-                .focusSection()
-                content(state)
-                    .environment(\.tabBarHoldsFocus, shoulderTab != nil && shoulderTab == state.tab)
-                    .environment(\.shownLibrary, state.selected?.globalKey)
-            }
-            .padding(.top, rowTop)
-            .ignoresSafeArea(.container, edges: .top)
             #else
             content(state)
                 .environment(\.tabBarHoldsFocus, shoulderTab != nil && shoulderTab == state.tab)
@@ -152,9 +128,6 @@ struct LibrariesScreen: View {
             #endif
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        #if os(tvOS)
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { pageSafeTop = $0 }
-        #endif
         // While a play queue loads: its title, a spinner and Cancel.
         .progressSheet(
             state.launching, isPresented: state.launching != nil, id: "launching.dialog",

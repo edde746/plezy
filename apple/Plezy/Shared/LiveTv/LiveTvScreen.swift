@@ -70,7 +70,7 @@ struct LiveTvRoute: View {
 /// guide search and reorder favourites.
 ///
 /// Focus (the remote's, a keyboard's) moves where the store asks: into the selected tab, to the tabs, to the actions,
-/// to the search's first result. A chip selects its tab when pressed, as the guide's chips do.
+/// to the search's first result. A chip selects its tab when pressed.
 ///
 /// Accessibility identifiers: `livetv.screen`, `livetv.tab.<guide|whatsOn|recordings>`, `livetv.action.<search|
 /// favorites|reorder|rules|refresh>`, `livetv.loading`, `livetv.error`, `livetv.empty`, `livetv.favorites.empty`,
@@ -80,7 +80,6 @@ struct LiveTvScreenView: View {
     let model: LiveTvModel
 
     @Environment(\.formFactor) private var formFactor
-    @Environment(\.screenSides) private var sides
     @FocusState private var field: LiveTvField?
     /// Bumped to put focus on the guide's first channel.
     @State private var guideEntry = 0
@@ -140,29 +139,24 @@ struct LiveTvScreenView: View {
     // MARK: Header
 
     #if os(tvOS)
-    /// The tabs as chips leading, the actions after them, above the selected tab.
+    /// The tabs as chips, then on the guide its time navigation (`GuideHeaderTimeNavigation`), then the actions, on the
+    /// collapsed sidebar label's line (`collapsedLabelRow`), over the selected tab.
     private func page(_ state: LiveTvUiState) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 8) {
+        content(state)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .collapsedLabelRow {
                 chips(state)
-                    .padding(.leading, sides.leading)
-                Spacer(minLength: 0)
-                HStack(spacing: 16) {
-                    ForEach(state.actions, id: \.action) { action in
-                        IconButton(systemImage: symbol(action), label: action.label, id: "livetv.action.\(actionId(action.action))", busy: action.busy) {
-                            model.screen.screen.perform(action: action.action)
-                        }
-                        .accessibilityAddTraits(action.active ? .isSelected : [])
-                        .focused($field, equals: .action(action.action))
-                    }
+                if tabsShown(state), state.selectedTab == .guide, state.guideEmpty == nil, state.favoritesEmpty == nil {
+                    GuideHeaderTimeNavigation(state: model.guide.state, store: model.screen.guide)
                 }
-                .padding(.trailing, sides.trailing)
+                ForEach(state.actions, id: \.action) { action in
+                    IconButton(systemImage: symbol(action), label: action.label, id: "livetv.action.\(actionId(action.action))", busy: action.busy) {
+                        model.screen.screen.perform(action: action.action)
+                    }
+                    .accessibilityAddTraits(action.active ? .isSelected : [])
+                    .focused($field, equals: .action(action.action))
+                }
             }
-            .shelfFocusSection()
-            content(state)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
     #else
     /// The screen's header row (`screenHeader`): the tabs as a segmented control, then on the guide its time navigation
@@ -213,7 +207,7 @@ struct LiveTvScreenView: View {
 
     #if os(tvOS)
     private func chips(_ state: LiveTvUiState) -> some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 24) {
             if tabsShown(state) {
                 ForEach(state.tabs, id: \.tab) { tab in
                     LiveTvChip(tab.label, selected: tab.tab == state.selectedTab, id: "livetv.tab.\(tabId(tab.tab))") {

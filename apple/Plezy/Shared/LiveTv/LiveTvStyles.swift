@@ -59,16 +59,13 @@ extension AppModel {
     }
 }
 
-/// A chip of the Live TV screen (its tabs on Apple TV, the guide's time navigation), as the guide's chips are: the app's
-/// chip (`chipLabel`, `ChipStyle`), the selected one's name semibold after a checkmark, each as wide either way so a
-/// pick moves no chip.
+/// A tab chip of the Live TV screen on Apple TV, on the collapsed sidebar label's line in its look (`roundGlassLabel`):
+/// the selected one's name semibold after a checkmark, each as wide either way so a pick moves no chip.
 struct LiveTvChip<Label: View>: View {
     var selected = false
     let id: String
     let action: () -> Void
     @ViewBuilder let label: () -> Label
-
-    @Environment(\.formFactor) private var formFactor
 
     var body: some View {
         Button(action: action) {
@@ -76,9 +73,11 @@ struct LiveTvChip<Label: View>: View {
                 checked.opacity(selected ? 1 : 0).accessibilityHidden(!selected)
                 label().fontWeight(.regular).opacity(selected ? 0 : 1).accessibilityHidden(selected)
             }
-            .chipLabel(formFactor)
+            .lineLimit(1)
+            .fixedSize()
+            .roundGlassLabel(.capsule)
         }
-        .modifier(ChipStyle())
+        .roundGlassControl(.capsule)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(id)
     }
@@ -97,28 +96,3 @@ extension LiveTvChip where Label == Text {
     }
 }
 
-/// A `LiveTvChip` that opens `options` in the system's menu (the guide's day picker), which on Apple TV gives it focus
-/// back as it closes: the app's chip (`chipLabel`, `ChipStyle`).
-struct LiveTvMenuChip<Label: View, Options: View>: View {
-    let id: String
-    @ViewBuilder let options: () -> Options
-    @ViewBuilder let label: () -> Label
-
-    @Environment(\.formFactor) private var formFactor
-
-    var body: some View {
-        Menu(content: options) {
-            label().fontWeight(.regular).chipLabel(formFactor)
-        }
-        #if os(macOS)
-        // A Mac's menu takes no button style without it: the chip's glass as its look.
-        .menuStyle(.button)
-        #endif
-        #if !os(tvOS)
-        // The label draws its own chevron.
-        .menuIndicator(.hidden)
-        #endif
-        .modifier(ChipStyle())
-        .accessibilityIdentifier(id)
-    }
-}
