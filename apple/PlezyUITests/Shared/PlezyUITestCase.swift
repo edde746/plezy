@@ -1033,9 +1033,9 @@ class PlezyUITestCase: XCTestCase {
 
     /// Signed in to the run's Plex (`PLEZY_PLEX_SERVER`, the lab's by default) through its sign-in, on Home once a card
     /// holds focus.
-    func launchSignedInToPlex() {
+    func launchSignedInToPlex(settings: [String] = []) {
         let plex = ProcessInfo.processInfo.environment["PLEZY_PLEX_SERVER"] ?? "http://192.168.0.15:32400"
-        launchDev(arguments: ["--dev-entry", "boot", "--dev-plex", plex])
+        launchDev(settings: settings, arguments: ["--dev-entry", "boot", "--dev-plex", plex])
         let qr = require("signin.qr", timeout: 60, "the sign-in's Plex button")
         if !waitUntil(20, { qr.isEnabled }) { fail("the Plex sign-in stays disabled") }
         if !focus("signin.qr", presses: 6) { fail("no focus on the Plex sign-in") }

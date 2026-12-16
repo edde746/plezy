@@ -28,6 +28,18 @@ final class SidebarTests: PlezyUITestCase {
         shot("library")
     }
 
+    func testAPickedLibraryShownAsAListPutsFocusOnItsFirstTitle() {
+        launchSignedInToPlex(settings: ["view_mode=list"])
+        pickFirstLibrary()
+        let row = topRow()
+        // A list holds one title per row.
+        guard row.count == 1, let first = row.first else { return fail("the library's first row holds \(row.count) titles, not a list's one") }
+        if !waitUntil(10, { self.focusedCard() == first.identifier }) {
+            fail("focus is on \(focusedCard() ?? "no card"), not the first title \(first.identifier)")
+        }
+        shot("library as a list")
+    }
+
     func testUpFromEachOfTheFirstColumnsReachesTheRow() {
         launchSignedInToPlex()
         pickFirstLibrary()
