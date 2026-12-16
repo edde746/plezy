@@ -93,6 +93,7 @@ class TranslationsFr extends Translations with BaseTranslations<AppLocale, Trans
 	@override late final _Translations$seerr$fr seerr = _Translations$seerr$fr._(_root);
 	@override late final _Translations$services$fr services = _Translations$services$fr._(_root);
 	@override late final _Translations$addServer$fr addServer = _Translations$addServer$fr._(_root);
+	@override late final _Translations$deepLinks$fr deepLinks = _Translations$deepLinks$fr._(_root);
 }
 
 // Path: app
@@ -847,6 +848,7 @@ class _Translations$mediaMenu$fr extends Translations$mediaMenu$en {
 	@override String get deleteScopeUnverifiedNoFileInfo => 'Votre serveur n\'a pas fourni les détails du fichier pour cet élément, Plezy ne peut donc pas vérifier quels fichiers seront supprimés. Il risque d\'en supprimer plus que l\'élément nommé ci-dessus.';
 	@override String get mediaDeletedSuccessfully => 'Élément média supprimé avec succès';
 	@override String get mediaFailedToDelete => 'Échec de la suppression de l\'élément média';
+	@override String get mediaDeletionDisabledOnServer => 'La suppression des médias est désactivée sur ce serveur. Activez "Autoriser la suppression des médias" dans les paramètres Bibliothèque du serveur.';
 	@override String get rate => 'Noter';
 	@override String get playFromBeginning => 'Lire depuis le début';
 	@override String get playVersion => 'Lire la version...';
@@ -987,6 +989,8 @@ class _Translations$videoControls$fr extends Translations$videoControls$en {
 	@override String get rotationLockButton => 'Verrouillage de rotation';
 	@override String get lockScreen => 'Verrouiller l\'écran';
 	@override String get screenLockButton => 'Verrouillage de l\'écran';
+	@override String get tapToUnlock => 'Appuyez pour déverrouiller';
+	@override String get tapAgainToUnlock => 'Appuyez à nouveau pour déverrouiller';
 	@override String get timelineSlider => 'Barre de progression vidéo';
 	@override String get volumeSlider => 'Niveau du volume';
 	@override String endsAt({required Object time}) => 'Se termine à ${time}';
@@ -1081,6 +1085,7 @@ class _Translations$messages$fr extends Translations$messages$en {
 	@override String get switchingToCompatiblePlayer => 'Passage au lecteur compatible...';
 	@override String get serverLimitTitle => 'Échec de la lecture';
 	@override String get serverLimitBody => 'Erreur serveur (HTTP 500). Une limite de bande passante/transcodage a probablement rejeté cette session. Demandez au propriétaire de l\'ajuster.';
+	@override String get serverLimitTranscode => 'Essayer le transcodage';
 	@override String get mediaUnreadableTitle => 'Fichier indisponible';
 	@override String get mediaUnreadableBody => 'Le serveur a trouvé cet élément mais n\'a pas pu lire son fichier (HTTP 404). Le fichier a probablement été déplacé, supprimé, ou son stockage est hors ligne. Demandez au propriétaire du serveur de vérifier le fichier et de relancer l\'analyse de la bibliothèque.';
 	@override String get serverBusyTitle => 'Flux indisponible';
@@ -1320,6 +1325,7 @@ class _Translations$discover$fr extends Translations$discover$en {
 	@override String get addMediaToLibraries => 'Ajoutez des médias à vos bibliothèques';
 	@override String get continueWatching => 'Continuer à regarder';
 	@override String continueWatchingIn({required Object library}) => 'Continuer à regarder dans ${library}';
+	@override String get selectVersion => 'Sélectionner la version';
 	@override String get nextUp => 'À suivre';
 	@override String nextUpIn({required Object library}) => 'À suivre dans ${library}';
 	@override String get recentlyAdded => 'Récemment ajouté';
@@ -1415,11 +1421,13 @@ class _Translations$libraries$fr extends Translations$libraries$en {
 	@override String get showLibrary => 'Afficher la bibliothèque';
 	@override String get hideLibrary => 'Masquer la bibliothèque';
 	@override String get libraryOptions => 'Options de bibliothèque';
+	@override String get shuffleLibrary => 'Lecture aléatoire de la bibliothèque';
 	@override String get content => 'contenu de la bibliothèque';
 	@override String get selectLibrary => 'Sélectionner la bibliothèque';
 	@override String filtersWithCount({required Object count}) => 'Filtres (${count})';
 	@override String get noRecommendations => 'Aucune recommandation disponible';
 	@override String get noCollections => 'Aucune collection dans cette bibliothèque';
+	@override String get noGenres => 'Aucun genre dans cette bibliothèque';
 	@override String get noFoldersFound => 'Aucun dossier trouvé';
 	@override String get folders => 'dossiers';
 	@override late final _Translations$libraries$tabs$fr tabs = _Translations$libraries$tabs$fr._(_root);
@@ -1619,6 +1627,7 @@ class _Translations$liveTv$fr extends Translations$liveTv$en {
 	@override String channelNumber({required Object number}) => 'Chaîne ${number}';
 	@override String get unknownChannel => 'Chaîne inconnue';
 	@override String get live => 'EN DIRECT';
+	@override String get premiereBadge => 'NOUVEAU';
 	@override String get reloadGuide => 'Recharger le guide';
 	@override String get searchGuide => 'Rechercher dans le guide';
 	@override String get searchHint => 'Rechercher des chaînes et des programmes';
@@ -2145,6 +2154,7 @@ class _Translations$performanceOverlay$fr extends Translations$performanceOverla
 	@override String get cacheLimit => 'Limite du cache';
 	@override String get speed => 'Vitesse';
 	@override String get player => 'Lecteur';
+	@override String get playMethod => 'Mode de lecture';
 	@override String get memory => 'Mémoire';
 	@override String get uiFps => 'FPS UI';
 	@override String get fps => 'FPS';
@@ -2459,6 +2469,32 @@ class _Translations$addServer$fr extends Translations$addServer$en {
 	@override String redirectUnsupportedEnterFinal({required Object product}) => 'Le serveur a redirigé vers une URL non prise en charge. Saisissez directement l’URL finale du serveur ${product}.';
 }
 
+// Path: deepLinks
+class _Translations$deepLinks$fr extends Translations$deepLinks$en {
+	_Translations$deepLinks$fr._(TranslationsFr root) : this._root = root, super.internal(root);
+
+	final TranslationsFr _root; // ignore: unused_field
+
+	// Translations
+	@override String get invalid => 'Ce lien Plezy n’est pas valide.';
+	@override String profileNotFound({required Object profile}) => 'Aucun profil ne correspond à "${profile}".';
+	@override String get serverUnavailable => 'Impossible de joindre le serveur de ce lien.';
+	@override String get notFound => 'Impossible de trouver ce titre dans vos bibliothèques.';
+	@override String get unsupportedItem => 'Ce lien ne peut pas être lu.';
+	@override String get noLiveTv => 'Aucun serveur de TV en direct n’est disponible pour ce lien.';
+	@override String channelNotFound({required Object channel}) => 'Impossible de trouver la chaîne "${channel}".';
+	@override String get showLink => 'Afficher le lien';
+	@override String get showProfileLink => 'Afficher le lien du profil';
+	@override String get dialogTitle => 'Lien';
+	@override String get showHint => 'Ce lien lance l’épisode suivant. Ajoutez &mode=shuffle pour lire la série en lecture aléatoire.';
+	@override String get movieHint => 'Ce lien lance le film.';
+	@override String get episodeHint => 'Ce lien lance cet épisode.';
+	@override String get profileHint => 'Ce lien bascule vers ce profil.';
+	@override String openAsProfile({required Object name}) => 'Ouvrir en tant que ${name}';
+	@override String get copy => 'Copier';
+	@override String get copied => 'Lien copié';
+}
+
 // Path: appIcon.names
 class _Translations$appIcon$names$fr extends Translations$appIcon$names$en {
 	_Translations$appIcon$names$fr._(TranslationsFr root) : this._root = root, super.internal(root);
@@ -2738,6 +2774,7 @@ class _Translations$libraries$tabs$fr extends Translations$libraries$tabs$en {
 	@override String get recommended => 'Recommandé';
 	@override String get browse => 'Parcourir';
 	@override String get collections => 'Collections';
+	@override String get genres => 'Genres';
 	@override String get playlists => 'Playlists';
 }
 
@@ -4113,6 +4150,7 @@ extension on TranslationsFr {
 			'mediaMenu.deleteScopeUnverifiedNoFileInfo' => 'Votre serveur n\'a pas fourni les détails du fichier pour cet élément, Plezy ne peut donc pas vérifier quels fichiers seront supprimés. Il risque d\'en supprimer plus que l\'élément nommé ci-dessus.',
 			'mediaMenu.mediaDeletedSuccessfully' => 'Élément média supprimé avec succès',
 			'mediaMenu.mediaFailedToDelete' => 'Échec de la suppression de l\'élément média',
+			'mediaMenu.mediaDeletionDisabledOnServer' => 'La suppression des médias est désactivée sur ce serveur. Activez "Autoriser la suppression des médias" dans les paramètres Bibliothèque du serveur.',
 			'mediaMenu.rate' => 'Noter',
 			'mediaMenu.playFromBeginning' => 'Lire depuis le début',
 			'mediaMenu.playVersion' => 'Lire la version...',
@@ -4208,6 +4246,8 @@ extension on TranslationsFr {
 			'videoControls.rotationLockButton' => 'Verrouillage de rotation',
 			'videoControls.lockScreen' => 'Verrouiller l\'écran',
 			'videoControls.screenLockButton' => 'Verrouillage de l\'écran',
+			'videoControls.tapToUnlock' => 'Appuyez pour déverrouiller',
+			'videoControls.tapAgainToUnlock' => 'Appuyez à nouveau pour déverrouiller',
 			'videoControls.timelineSlider' => 'Barre de progression vidéo',
 			'videoControls.volumeSlider' => 'Niveau du volume',
 			'videoControls.endsAt' => ({required Object time}) => 'Se termine à ${time}',
@@ -4297,6 +4337,7 @@ extension on TranslationsFr {
 			'messages.switchingToCompatiblePlayer' => 'Passage au lecteur compatible...',
 			'messages.serverLimitTitle' => 'Échec de la lecture',
 			'messages.serverLimitBody' => 'Erreur serveur (HTTP 500). Une limite de bande passante/transcodage a probablement rejeté cette session. Demandez au propriétaire de l\'ajuster.',
+			'messages.serverLimitTranscode' => 'Essayer le transcodage',
 			'messages.mediaUnreadableTitle' => 'Fichier indisponible',
 			'messages.mediaUnreadableBody' => 'Le serveur a trouvé cet élément mais n\'a pas pu lire son fichier (HTTP 404). Le fichier a probablement été déplacé, supprimé, ou son stockage est hors ligne. Demandez au propriétaire du serveur de vérifier le fichier et de relancer l\'analyse de la bibliothèque.',
 			'messages.serverBusyTitle' => 'Flux indisponible',
@@ -4420,12 +4461,12 @@ extension on TranslationsFr {
 			'profiles.profileNameHint' => 'ex. Invités, Enfants, Salon familial',
 			'profiles.pinProtectionOptional' => 'Protection par PIN (optionnelle)',
 			'profiles.pinExplain' => 'PIN à 4 chiffres requis pour changer de profil.',
+			_ => null,
+		} ?? switch (path) {
 			'profiles.continueButton' => 'Continuer',
 			'profiles.pinsDontMatch' => 'Les PIN ne correspondent pas',
 			'profiles.tokenIdentityMismatch' => 'Le jeton du profil Plex correspond à un serveur inattendu',
 			'connections.sectionTitle' => 'Connexions',
-			_ => null,
-		} ?? switch (path) {
 			'connections.addConnection' => 'Ajouter une connexion',
 			'connections.addConnectionSubtitleNoProfile' => 'Connectez-vous avec Plex ou connectez un serveur Jellyfin ou Emby',
 			'connections.addConnectionSubtitleScoped' => ({required Object displayName}) => 'Ajouter à ${displayName} : Plex, Jellyfin, Emby ou une autre connexion de profil',
@@ -4498,6 +4539,7 @@ extension on TranslationsFr {
 			'discover.addMediaToLibraries' => 'Ajoutez des médias à vos bibliothèques',
 			'discover.continueWatching' => 'Continuer à regarder',
 			'discover.continueWatchingIn' => ({required Object library}) => 'Continuer à regarder dans ${library}',
+			'discover.selectVersion' => 'Sélectionner la version',
 			'discover.nextUp' => 'À suivre',
 			'discover.nextUpIn' => ({required Object library}) => 'À suivre dans ${library}',
 			'discover.recentlyAdded' => 'Récemment ajouté',
@@ -4576,16 +4618,19 @@ extension on TranslationsFr {
 			'libraries.showLibrary' => 'Afficher la bibliothèque',
 			'libraries.hideLibrary' => 'Masquer la bibliothèque',
 			'libraries.libraryOptions' => 'Options de bibliothèque',
+			'libraries.shuffleLibrary' => 'Lecture aléatoire de la bibliothèque',
 			'libraries.content' => 'contenu de la bibliothèque',
 			'libraries.selectLibrary' => 'Sélectionner la bibliothèque',
 			'libraries.filtersWithCount' => ({required Object count}) => 'Filtres (${count})',
 			'libraries.noRecommendations' => 'Aucune recommandation disponible',
 			'libraries.noCollections' => 'Aucune collection dans cette bibliothèque',
+			'libraries.noGenres' => 'Aucun genre dans cette bibliothèque',
 			'libraries.noFoldersFound' => 'Aucun dossier trouvé',
 			'libraries.folders' => 'dossiers',
 			'libraries.tabs.recommended' => 'Recommandé',
 			'libraries.tabs.browse' => 'Parcourir',
 			'libraries.tabs.collections' => 'Collections',
+			'libraries.tabs.genres' => 'Genres',
 			'libraries.tabs.playlists' => 'Playlists',
 			'libraries.groupings.title' => 'Regroupement',
 			'libraries.groupings.all' => 'Tous',
@@ -4868,6 +4913,7 @@ extension on TranslationsFr {
 			'liveTv.channelNumber' => ({required Object number}) => 'Chaîne ${number}',
 			'liveTv.unknownChannel' => 'Chaîne inconnue',
 			'liveTv.live' => 'EN DIRECT',
+			'liveTv.premiereBadge' => 'NOUVEAU',
 			'liveTv.reloadGuide' => 'Recharger le guide',
 			'liveTv.searchGuide' => 'Rechercher dans le guide',
 			'liveTv.searchHint' => 'Rechercher des chaînes et des programmes',
@@ -4929,6 +4975,8 @@ extension on TranslationsFr {
 			'liveTv.guideReloadRequested' => 'Mise à jour du guide demandée',
 			'liveTv.guideReloadFailed' => 'Impossible d’actualiser le guide',
 			'liveTv.rulesProcessRequested' => 'Réévaluation des règles demandée',
+			_ => null,
+		} ?? switch (path) {
 			'liveTv.rulesProcessFailed' => 'Impossible de réévaluer les règles d’enregistrement',
 			'liveTv.recordShow' => 'Enregistrer l\'émission',
 			'liveTv.recordSettings.startEarly' => 'Démarrer en avance (secondes)',
@@ -4938,8 +4986,6 @@ extension on TranslationsFr {
 			'liveTv.recordSettings.anyTime' => 'Enregistrer à n’importe quelle heure',
 			'liveTv.recordSettings.skipInLibrary' => 'Ignorer les épisodes déjà présents dans la bibliothèque',
 			'liveTv.recordSettings.keepUpTo' => 'Épisodes à conserver',
-			_ => null,
-		} ?? switch (path) {
 			'liveTv.recordSettings.keepUpToHint' => '0 conserve tous les épisodes',
 			'liveTv.startingInMinutes' => ({required Object minutes}) => 'Commence dans ${minutes} min',
 			'liveTv.dayAtTime' => ({required Object day, required Object time}) => '${day} à ${time}',
@@ -5443,6 +5489,9 @@ extension on TranslationsFr {
 			'performanceOverlay.cacheLimit' => 'Limite du cache',
 			'performanceOverlay.speed' => 'Vitesse',
 			'performanceOverlay.player' => 'Lecteur',
+			_ => null,
+		} ?? switch (path) {
+			'performanceOverlay.playMethod' => 'Mode de lecture',
 			'performanceOverlay.memory' => 'Mémoire',
 			'performanceOverlay.uiFps' => 'FPS UI',
 			'performanceOverlay.fps' => 'FPS',
@@ -5452,8 +5501,6 @@ extension on TranslationsFr {
 			'performanceOverlay.decoderMediatekHw' => 'Matériel MediaTek',
 			'performanceOverlay.decoderExynosHw' => 'Matériel Exynos',
 			'performanceOverlay.decoderSoftware' => 'Logiciel',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.decoderHardware' => 'Matériel',
 			'performanceOverlay.tunnelingActive' => 'Actif',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (${failures} échecs)',
@@ -5709,6 +5756,23 @@ extension on TranslationsFr {
 			'addServer.redirectDifferentHost' => ({required Object product}) => 'Le serveur a redirigé vers un hôte différent. Saisissez directement l’URL finale du serveur ${product}.',
 			'addServer.redirectInsecure' => 'Le serveur a redirigé de HTTPS vers une URL non sécurisée',
 			'addServer.redirectUnsupportedEnterFinal' => ({required Object product}) => 'Le serveur a redirigé vers une URL non prise en charge. Saisissez directement l’URL finale du serveur ${product}.',
+			'deepLinks.invalid' => 'Ce lien Plezy n’est pas valide.',
+			'deepLinks.profileNotFound' => ({required Object profile}) => 'Aucun profil ne correspond à "${profile}".',
+			'deepLinks.serverUnavailable' => 'Impossible de joindre le serveur de ce lien.',
+			'deepLinks.notFound' => 'Impossible de trouver ce titre dans vos bibliothèques.',
+			'deepLinks.unsupportedItem' => 'Ce lien ne peut pas être lu.',
+			'deepLinks.noLiveTv' => 'Aucun serveur de TV en direct n’est disponible pour ce lien.',
+			'deepLinks.channelNotFound' => ({required Object channel}) => 'Impossible de trouver la chaîne "${channel}".',
+			'deepLinks.showLink' => 'Afficher le lien',
+			'deepLinks.showProfileLink' => 'Afficher le lien du profil',
+			'deepLinks.dialogTitle' => 'Lien',
+			'deepLinks.showHint' => 'Ce lien lance l’épisode suivant. Ajoutez &mode=shuffle pour lire la série en lecture aléatoire.',
+			'deepLinks.movieHint' => 'Ce lien lance le film.',
+			'deepLinks.episodeHint' => 'Ce lien lance cet épisode.',
+			'deepLinks.profileHint' => 'Ce lien bascule vers ce profil.',
+			'deepLinks.openAsProfile' => ({required Object name}) => 'Ouvrir en tant que ${name}',
+			'deepLinks.copy' => 'Copier',
+			'deepLinks.copied' => 'Lien copié',
 			_ => null,
 		};
 	}
