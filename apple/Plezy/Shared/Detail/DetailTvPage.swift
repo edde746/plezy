@@ -417,9 +417,10 @@ private struct DetailTvEpisodeCard: View {
 
     var body: some View {
         let width = dimens.cardWidth(.wide)
-        VStack(alignment: .leading, spacing: PosterCard.captionGap(artworkHeight: width * 9 / 16)) {
+        let height = width * 9 / 16
+        VStack(alignment: .leading, spacing: PosterCard.titleGap(artworkHeight: height)) {
             Button(action: { store.playEpisode(episodeId: row.id) }) {
-                EpisodeThumbnail(row: row, size: CGSize(width: width, height: width * 9 / 16))
+                EpisodeThumbnail(row: row, size: CGSize(width: width, height: height))
                     .focusRing(radius: Radius.medium)
             }
             .cardButtonStyle()

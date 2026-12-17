@@ -961,12 +961,10 @@ struct EpisodeThumbnail: View {
         .frame(width: size.width, height: size.height)
         .overlay(alignment: .topTrailing) {
             if row.watched, row.progress == nil {
-                // White on the scrim whatever the theme, as a card's (`CardArtwork`): it sits on the artwork.
-                Image(systemName: "checkmark.circle.fill")
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(.white, Palette.scrim.opacity(0.55))
-                    .font(.body)
+                // A card's mark (`CardMarks`), at the row's size.
+                WatchedMark(font: .body)
                     .padding(6)
+                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel(T.shared.accessibility.mediaCardWatched)
             }
         }
@@ -994,7 +992,7 @@ struct DetailCastCard: View {
 
     var body: some View {
         let width = max(self.width, ceil(wordWidth))
-        VStack(alignment: .center, spacing: PosterCard.captionGap(artworkHeight: width)) {
+        VStack(alignment: .center, spacing: PosterCard.titleGap(artworkHeight: width)) {
             Button(action: action) {
                 RemoteImage(artwork: member.image, size: CGSize(width: width, height: width)) { failed in
                     if failed { ArtworkPlaceholder(kind: .person) }

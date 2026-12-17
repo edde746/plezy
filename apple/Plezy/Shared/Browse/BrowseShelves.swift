@@ -176,6 +176,10 @@ struct Backdrop: View {
                         .frame(width: geometry.size.width, height: geometry.size.height)
                         .blur(radius: geometry.size.width * (underTabBar ? 0.015 : 0.03), opaque: true)
                         .clipped()
+                        // One layer under the opacity: given to the backdrop's crossfading backgrounds apart, mid-fade
+                        // the old one showed through the new, the two adding up brighter, and the old one's going at the
+                        // fade's end dropped the brightness at once, a flash on every change of item.
+                        .compositingGroup()
                         .opacity(underTabBar ? 0.55 : 0.3)
                 }
                 LinearGradient(

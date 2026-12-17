@@ -728,9 +728,9 @@ private struct CastCard: View {
 
     /// The portrait over the name and the role; beside a button portrait, the lines are the button's label already.
     private func card(_ width: CGFloat, @ViewBuilder top: () -> some View) -> some View {
-        VStack(spacing: 6) {
+        VStack(spacing: PosterCard.titleGap(6, artworkHeight: width)) {
             top()
-            Group {
+            VStack(spacing: 6) {
                 Text(member.name).font(.subheadline.weight(.medium)).lineLimit(2).multilineTextAlignment(.center)
                 if let secondary = member.secondary {
                     Text(secondary).font(.caption).foregroundStyle(Palette.onSurfaceVariant).lineLimit(1)

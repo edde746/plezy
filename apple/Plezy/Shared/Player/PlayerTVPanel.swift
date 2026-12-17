@@ -476,7 +476,7 @@ private struct PanelItems: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 40) {
                     ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                        VStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: PosterCard.titleGap(12, artworkHeight: Self.thumbnail.height)) {
                             Button { pick(index) } label: {
                                 RemoteImage(url: item.imageUrl, blurred: item.spoiler) { failed in
                                     // The playing item's mark stands alone: no placeholder symbol under its bars.
@@ -493,12 +493,14 @@ private struct PanelItems: View {
                             .accessibilityValue([item.current ? T.shared.player.nowPlaying : nil, item.detail].compactMap { $0 }.joined(separator: ", "))
                             .accessibilityAddTraits(item.current ? .isSelected : [])
                             .accessibilityIdentifier("player.menu.item.\(index)")
-                            Text(item.title)
-                                .fontWeight(item.current ? .bold : .regular)
-                                .font(.caption)
-                                .lineLimit(1)
-                            if let detail = item.detail {
-                                Text(detail).font(.caption2).foregroundStyle(Palette.onVideoSecondary).lineLimit(1)
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text(item.title)
+                                    .fontWeight(item.current ? .bold : .regular)
+                                    .font(.caption)
+                                    .lineLimit(1)
+                                if let detail = item.detail {
+                                    Text(detail).font(.caption2).foregroundStyle(Palette.onVideoSecondary).lineLimit(1)
+                                }
                             }
                         }
                         .frame(width: Self.thumbnail.width, alignment: .leading)

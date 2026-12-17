@@ -76,7 +76,7 @@ private struct WhatsOnCard: View {
         .frame(width: width, height: width * 1.5)
         .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
         #if os(tvOS)
-        VStack(alignment: .leading, spacing: PosterCard.captionGap(artworkHeight: width * 1.5)) {
+        VStack(alignment: .leading, spacing: PosterCard.titleGap(artworkHeight: width * 1.5)) {
             Button(action: action) { artwork }
                 .cardButtonStyle()
                 .onLongPressGesture(minimumDuration: 0.5, perform: onLongPress)
