@@ -398,17 +398,13 @@ struct CardMarks: View {
             .accessibilityHidden(true)
         }
         if let label = card.unwatchedLabel, !card.watched {
-            BadgeView(text: label, emphasis: .strong)
+            UnwatchedCountBadge(text: label)
                 .padding(6)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .accessibilityHidden(true)
         } else if card.watched, card.progress == nil {
-            // Hidden: SwiftUI names a checkmark symbol "Selected"; the card's value says "Watched". White on the
-            // scrim whatever the theme: it sits on the artwork.
-            Image(systemName: "checkmark.circle.fill")
-                .symbolRenderingMode(.palette)
-                .foregroundStyle(.white, Palette.scrim.opacity(0.55))
-                .font(.title3)
+            // Hidden: SwiftUI names a checkmark symbol "Selected"; the card's value says "Watched".
+            WatchedMark()
                 .padding(6)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .accessibilityHidden(true)
@@ -416,6 +412,89 @@ struct CardMarks: View {
         if let progress = card.progress {
             ArtworkProgress(value: progress.doubleValue)
         }
+    }
+}
+
+/// A card's watched mark at the artwork's trailing corner, drawn as the unwatched count is (`UnwatchedCountBadge`):
+/// a white check on a circle of the scrim at the count's opacity, its edge the same faint white line. As large as the
+/// `title3` filled check symbol it replaces; the circle and its edge are shapes, so the edge lies exactly on the circle,
+/// where a symbol's frame needn't be its circle's.
+struct WatchedMark: View {
+    var body: some View {
+        Image(systemName: "circle.fill")
+            .font(.title3)
+            .hidden()
+            .overlay {
+                GeometryReader { geometry in
+                    let diameter = min(geometry.size.width, geometry.size.height)
+                    ZStack {
+                        Circle().fill(Palette.scrim.opacity(UnwatchedCountBadge.scrimOpacity))
+                        Circle().strokeBorder(.white.opacity(UnwatchedCountBadge.edgeOpacity), lineWidth: 1)
+                        Image(systemName: "checkmark")
+                            .font(.system(size: diameter * 0.42, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                    .frame(width: diameter, height: diameter)
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                }
+            }
+    }
+}
+
+/// A card's unwatched count ("4", "999+") at the artwork's trailing corner: white on the scrim at 72 % as the watched
+/// check is (`scrimOpacity`, dark enough that a light-and-dark edge in the artwork behind doesn't break up the digits),
+/// translucent over the artwork whatever the theme, on a capsule with continuous corners, a
+/// circle for a short count, its edge a faint white line so it still stands out on dark artwork. The text is the
+/// badges' (`BadgeView`), never shrunk to fit: a longer count lengthens the capsule, the padding around it following
+/// the text size.
+struct UnwatchedCountBadge: View {
+    let text: String
+
+    /// The scrim's opacity under the count, and under the watched check's mark (`CardMarks`), so the two match.
+    nonisolated static let scrimOpacity = 0.72
+    /// The faint white line round the count's capsule and the watched mark's circle, so either stands out on dark artwork.
+    nonisolated static let edgeOpacity = 0.25
+
+    /// The padding at each side and above and below the count, about half and a fifth of the text size.
+    @ScaledMetric(relativeTo: .caption2) private var sidePadding: CGFloat = Self.basePadding.side
+    @ScaledMetric(relativeTo: .caption2) private var endPadding: CGFloat = Self.basePadding.ends
+
+    nonisolated private static var basePadding: (side: CGFloat, ends: CGFloat) {
+        #if os(tvOS)
+        (12, 5) // caption2: 23 points
+        #else
+        (6, 2.5) // caption2: 11 points (10 on the Mac)
+        #endif
+    }
+
+    var body: some View {
+        let shape = Capsule(style: .continuous)
+        AtLeastSquare {
+            Text(text)
+                .font(.caption2.weight(.semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, sidePadding)
+                .padding(.vertical, endPadding)
+        }
+        .foregroundStyle(.white)
+        .background(Palette.scrim.opacity(Self.scrimOpacity), in: shape)
+        .overlay { shape.strokeBorder(.white.opacity(Self.edgeOpacity), lineWidth: 1) }
+    }
+}
+
+/// Its one child centred in a frame at least as wide as it is tall: a capsule behind it is then a circle for a short
+/// child and grows sideways only past that.
+private struct AtLeastSquare: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let size = child.sizeThatFits(.unspecified)
+        return CGSize(width: max(size.width, size.height), height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: .unspecified)
     }
 }
 
