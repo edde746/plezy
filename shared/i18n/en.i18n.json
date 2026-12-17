@@ -1288,6 +1288,7 @@
       "folders": "Folders"
     },
     "filterCategories": {
+      "audioLanguage": "Audio language",
       "genre": "Genre",
       "year": "Year",
       "contentRating": "Content Rating",

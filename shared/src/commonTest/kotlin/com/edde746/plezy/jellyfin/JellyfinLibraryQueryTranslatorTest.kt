@@ -70,6 +70,13 @@ class JellyfinLibraryQueryTranslatorTest {
     }
 
     @Test
+    fun audioLanguagesUseCommaSeparatedValues() {
+        val p = params(LibraryQuery(filters = listOf(LibraryFilter("audioLanguage", listOf("spa", "eng")))))
+        assertEquals("spa,eng", p["AudioLanguages"])
+        assertFalse("SubtitleLanguages" in p)
+    }
+
+    @Test
     fun fieldsMediaBrowserCannotFilterOnAreDropped() {
         val p = params(LibraryQuery(filters = listOf(LibraryFilter("director", listOf("12345")), LibraryFilter("file", listOf("1080p")))))
         assertFalse("director" in p)

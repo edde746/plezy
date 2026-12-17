@@ -1296,6 +1296,7 @@
       "folders": "Dossiers"
     },
     "filterCategories": {
+      "audioLanguage": "Langue audio",
       "genre": "Genre",
       "year": "Année",
       "contentRating": "Classification",

@@ -1276,6 +1276,7 @@
       "folders": "文件夹"
     },
     "filterCategories": {
+      "audioLanguage": "音频语言",
       "genre": "类型",
       "year": "年份",
       "contentRating": "内容分级",

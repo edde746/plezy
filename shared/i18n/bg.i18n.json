@@ -1288,6 +1288,7 @@
       "folders": "Папки"
     },
     "filterCategories": {
+      "audioLanguage": "Език на аудиото",
       "genre": "Жанр",
       "year": "Година",
       "contentRating": "Възрастов рейтинг",
