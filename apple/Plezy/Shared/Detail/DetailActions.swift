@@ -116,7 +116,8 @@ struct DetailActionRow: View {
                 IconButton(
                     // Watched shows a check, unwatched the outlined eye: a filled and an outlined eye barely differ.
                     systemImage: actions.watched ? "checkmark.circle" : watchedSymbol(false),
-                    label: actions.watched ? T.shared.tooltips.markAsUnwatched : T.shared.tooltips.markAsWatched,
+                    label: actions.reading ? (actions.watched ? T.shared.books.markUnread : T.shared.books.markRead) :
+                        (actions.watched ? T.shared.tooltips.markAsUnwatched : T.shared.tooltips.markAsWatched),
                     id: "detail.watched",
                     action: store.toggleWatched
                 )
@@ -167,7 +168,7 @@ struct DetailActionRow: View {
     @ViewBuilder
     private func playButton(segment: Bool) -> some View {
         let label = HStack(spacing: 6) {
-            Image(systemName: "play.fill")
+            Image(systemName: actions.reading ? "book.fill" : "play.fill")
             if let label = actions.playLabel {
                 Text(label).fontWeight(.semibold)
             }

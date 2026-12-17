@@ -192,7 +192,12 @@ abstract class LibraryTabStore internal constructor(protected val context: Libra
         pacer.notePass()
     }
 
-    /** A load landed nothing: the library stays stale for the next activation. */
+    /** Coalesce changes made on a pushed screen until this tab is visible again. */
+    protected fun invalidateOnReturn() {
+        loadedEpoch = -1
+        if (liveVisible) pacer.schedule()
+    }
+
     protected fun releaseEpoch() {
         inFlightEpoch = null
     }
@@ -292,7 +297,14 @@ class LibraryRecommendedStore(context: LibraryTabContext, parentScope: Coroutine
         }
         scope.launch {
             context.watchStates.collect { event ->
-                if (event.changeType == WatchStateChangeType.PROGRESS_UPDATE || event.serverId.value != library.serverId) return@collect
+                if (event.serverId.value != library.serverId) return@collect
+                if (event.changeType == WatchStateChangeType.PROGRESS_UPDATE) {
+                    // A first turn can add a new Continue reading row. Refresh once when returning to the shelf.
+                    if (library.kind == MediaKind.BOOK && (event.librarySectionId == null || event.librarySectionId == library.id)) {
+                        invalidateOnReturn()
+                    }
+                    return@collect
+                }
                 if (event.changeType == WatchStateChangeType.REMOVED_FROM_CONTINUE_WATCHING) {
                     dropFromHubs({ it.isContinueWatchingHub }) { it.id == event.itemId }
                     liveRefresh()

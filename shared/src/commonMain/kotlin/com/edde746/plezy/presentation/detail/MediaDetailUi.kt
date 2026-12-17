@@ -147,6 +147,7 @@ data class DetailHeroUi(
 
 /** The action row. */
 data class DetailActionsUi(
+    val reading: Boolean = false,
     /** The Play button's text ("S1E4"); null draws the icon alone. */
     val playLabel: String? = null,
     /** Play resumes: the target has a saved position, and Play from start is offered. */

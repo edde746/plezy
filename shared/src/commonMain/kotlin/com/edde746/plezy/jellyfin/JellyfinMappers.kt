@@ -299,6 +299,7 @@ object JellyfinMappers {
                 "tvshows" -> MediaKind.SHOW
                 "music" -> MediaKind.ARTIST
                 "musicvideos", "homevideos" -> MediaKind.CLIP
+                "books" -> if (dialect == MediaBrowserDialect.JELLYFIN) MediaKind.BOOK else MediaKind.UNKNOWN
                 "photos" -> MediaKind.PHOTO
                 "boxsets" -> MediaKind.COLLECTION
                 "playlists" -> MediaKind.PLAYLIST

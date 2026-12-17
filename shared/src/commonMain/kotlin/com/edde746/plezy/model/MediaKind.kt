@@ -15,6 +15,7 @@ enum class MediaKind(val id: String) {
     PLAYLIST("playlist"),
     CLIP("clip"),
     PHOTO("photo"),
+    BOOK("book"),
     FOLDER("folder"),
     UNKNOWN("unknown"),
     ;
@@ -31,7 +32,7 @@ enum class MediaKind(val id: String) {
     val usesLeafWatchCounts: Boolean
         get() = when (this) {
             SHOW, SEASON, ARTIST, ALBUM, COLLECTION, PLAYLIST, FOLDER -> true
-            MOVIE, EPISODE, TRACK, CLIP, PHOTO, UNKNOWN -> false
+            MOVIE, EPISODE, TRACK, CLIP, PHOTO, BOOK, UNKNOWN -> false
         }
 
     /** The localized noun. Never persisted. */
@@ -47,6 +48,7 @@ enum class MediaKind(val id: String) {
             COLLECTION -> T.common.mediaKind.collection
             PLAYLIST -> T.common.mediaKind.playlist
             CLIP -> T.common.mediaKind.clip
+            BOOK -> T.common.mediaKind.book
             PHOTO -> T.common.mediaKind.photo
             FOLDER -> T.common.mediaKind.folder
             UNKNOWN -> T.common.unknown
@@ -66,6 +68,7 @@ enum class MediaKind(val id: String) {
             "collection", "boxset" -> COLLECTION
             "playlist" -> PLAYLIST
             "clip", "trailer", "video", "musicvideo" -> CLIP
+            "book" -> BOOK
             "photo" -> PHOTO
             "folder", "collectionfolder" -> FOLDER
             else -> UNKNOWN

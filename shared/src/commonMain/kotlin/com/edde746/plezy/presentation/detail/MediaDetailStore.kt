@@ -1,5 +1,7 @@
 package com.edde746.plezy.presentation.detail
 
+import com.edde746.plezy.model.bookFormat
+import com.edde746.plezy.model.BookFormat
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
@@ -132,6 +134,8 @@ class DetailDeps(
      * the screen reads its items again after a playback only once the server took them.
      */
     val awaitPlaybackReports: suspend () -> Unit = {},
+    /** Opens the retained reader for a book on its own server. */
+    val read: (Route.BookReader) -> Unit = {},
     /**
      * Tells the navigation the library (its global key) the route's item belongs to, once the item is loaded
      * ([com.edde746.plezy.presentation.navigation.PlezyNavigator.placeIn]).
@@ -579,7 +583,7 @@ class MediaDetailStore(
 
     private fun followDownload(loaded: MediaItem) {
         val downloads = deps.downloads ?: return
-        if (offline || loaded.kind == MediaKind.COLLECTION) return
+        if (offline || loaded.kind == MediaKind.COLLECTION || loaded.kind == MediaKind.BOOK) return
         downloadJob?.cancel()
         downloadPending = true
         downloadJob = scope.launch {
@@ -735,8 +739,17 @@ class MediaDetailStore(
     private suspend fun loadSupplements(client: MediaBackend, loaded: MediaItem, requested: Supplements?) {
         if (loaded.kind != MediaKind.MOVIE && loaded.kind != MediaKind.SHOW) {
             requested?.cancel()
-            relatedHubs = emptyList()
             extrasLoaded = true
+            render()
+            val parent = loaded.parentId
+            relatedHubs = if (loaded.kind == MediaKind.BOOK && parent != null && parent != loaded.libraryId) {
+                val id = "library.$parent.volumes"
+                val page = bestEffort("sibling volumes") { client.fetchMoreHubItemsPage(id, 0, 40) }
+                val siblings = page?.items.orEmpty().filter { it.id != loaded.id && it.kind == MediaKind.BOOK }
+                if (siblings.isEmpty()) emptyList() else listOf(
+                    MediaHub(id, T.books.inFolder, "book", siblings, more = (page?.totalCount ?: 0) > 40, serverId = loaded.serverId),
+                )
+            } else emptyList()
             supplementsLoaded = true
             render()
             return
@@ -914,6 +927,10 @@ class MediaDetailStore(
 
     private fun launchPlay(fromStart: Boolean) {
         val owner = item ?: return
+        if (owner.kind == MediaKind.BOOK) {
+            deps.read(Route.BookReader(route.serverId, owner.id, fromStart))
+            return
+        }
         val client = client ?: return
         val direct = playTarget()
         // Play on a show plays its next episode as the show's Play; on TV a focused episode plays on its own.
@@ -998,6 +1015,8 @@ class MediaDetailStore(
         if (!ours) return
         render()
         if (event.changeType == WatchStateChangeType.PROGRESS_UPDATE) {
+            // The reader has already supplied the exact page. Avoid refetching metadata on every turn.
+            if (item?.kind == MediaKind.BOOK) return
             // Progress the server took for an item no longer playing: that playback's last report.
             if (event.serverAcknowledged && deps.playingKey.value != event.globalKey) reload()
             return
@@ -1327,7 +1346,7 @@ class MediaDetailStore(
         if (hasEpisodes && episodesSettled) episodesArrived = true
         // Play's target known: a show without an on-deck episode from the server takes one from its episodes.
         if (fullyLoaded && !downloadPending && extrasLoaded && (target != null || episodesSettled)) actionsArrived = true
-        scheduleTrackProbe(target)
+        if (shown.kind != MediaKind.BOOK) scheduleTrackProbe(target)
         val rows = mutableState.value.episodes?.rows?.takeIf { sameRows } ?: episodes.map { episodeRow(it, options, onDeck?.id) }
         val tabs = if (shown.kind == MediaKind.SHOW && !flattened) seasons.map { seasonTab(deps.watchState.apply(it), options) } else emptyList()
         val playable = shown.kind == MediaKind.MOVIE || shown.kind == MediaKind.EPISODE
@@ -1341,7 +1360,7 @@ class MediaDetailStore(
         val focused = focusedEpisode()
         val tracks = target?.let { trackCache[it.globalKey] }
         // Until Play's target is known and probed (a show's waits for its episodes), the line keeps its room.
-        val tracksLoading = tracks == null && (offline || (deps.previewTracks != null && client != null)) &&
+        val tracksLoading = shown.kind != MediaKind.BOOK && tracks == null && (offline || (deps.previewTracks != null && client != null)) &&
             (target?.let { it.globalKey !in trackCache } ?: !(fullyLoaded && episodesSettled))
         val hero = focused?.let { focusedHero(shown, it, options) } ?: hero(shown)
         mutableState.value = MediaDetailUiState(
@@ -1351,6 +1370,7 @@ class MediaDetailStore(
             // while it is probed (they would show only to go).
             hero = if ((tracks != null || tracksLoading) && (focused ?: shown).globalKey == target?.globalKey) hero.copy(qualityLabels = emptyList()) else hero,
             actions = DetailActionsUi(
+                reading = shown.kind == MediaKind.BOOK,
                 playLabel = playLabel(shown, target),
                 resume = (target?.viewOffsetMs ?: 0) > 0,
                 versions = versions.map { it.displayLabel },
@@ -1361,7 +1381,7 @@ class MediaDetailStore(
                 shuffle = hasEpisodes && deps.shuffle != null,
                 watched = shown.isWatched,
                 canMarkWatched = shown.serverId != null,
-                more = !offline,
+                more = !offline && shown.kind != MediaKind.BOOK,
             ),
             seasons = tabs,
             selectedSeason = selectedSeason,
@@ -1487,6 +1507,7 @@ class MediaDetailStore(
     /** The hero's backgrounds: its backdrops, else its art; offline the stored ones of its backdrops and its own art. */
     private fun backdrops(shown: MediaItem): List<Artwork> {
         val paths = if (offline) shown.heroBackdropPaths + listOfNotNull(shown.artPath) else shown.heroBackdropPaths.ifEmpty { listOfNotNull(shown.artPath) }
+        if (paths.isEmpty() && shown.kind == MediaKind.BOOK) return listOfNotNull(art(shown.thumbPath, ImageKind.POSTER))
         return paths.distinct().mapNotNull { art(it, ImageKind.ART) }
     }
 
@@ -1550,7 +1571,10 @@ class MediaDetailStore(
         if (shown.kind == MediaKind.EPISODE && shown.parentIndex != null) formatEpisodeCode(shown.parentIndex, shown.index) else null,
         if (shown.kind == MediaKind.EPISODE) shown.originallyAvailableAt?.let { formatDate(it, DateLength.MEDIUM) } else shown.year?.toString(),
         formatContentRating(shown.contentRating).takeIf { it.isNotEmpty() },
-        shown.durationMs?.takeIf { it > 0 && shown.kind != MediaKind.SHOW }?.let(::formatDurationTextual),
+        shown.bookFormat?.name,
+        if (shown.kind == MediaKind.BOOK) {
+            shown.durationMs?.takeIf { it > 0 && shown.bookFormat != BookFormat.EPUB }?.let { T.books.pages(it.toString()) }
+        } else shown.durationMs?.takeIf { it > 0 && shown.kind != MediaKind.SHOW }?.let(::formatDurationTextual),
     )
 
     private fun infoRows(shown: MediaItem): List<InfoRowUi> {
@@ -1582,6 +1606,7 @@ class MediaDetailStore(
 
 /** The Play button's text: a show's target episode as "S1 E4" (no episode yet: its default season's first). */
 internal fun playLabel(shown: MediaItem, target: MediaItem?): String? {
+    if (shown.kind == MediaKind.BOOK) return if ((shown.viewOffsetMs ?: 0) > 0) T.books.resume else T.books.read
     if (shown.kind != MediaKind.SHOW) return null
     return formatEpisodeCode(target?.parentIndex ?: 1, target?.index ?: 1)
 }

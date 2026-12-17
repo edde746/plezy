@@ -163,6 +163,10 @@ object AppSettings {
     val liveTvDefaultFavorites = bool("live_tv_default_favorites", false, E)
 
     /** Which artwork an episode card shows. */
+    val bookRightToLeft = bool("book_right_to_left", false, R_E)
+    val bookSpread = bool("book_spread", false, R_E)
+    val bookSerif = bool("book_serif", true, R_E)
+    val bookTextSize = int("book_text_size", 18, R_E, 12..36)
     val episodePosterMode = setting(
         "episode_poster_mode",
         EpisodePosterMode.EPISODE_THUMBNAIL,
@@ -522,6 +526,7 @@ object AppSettings {
             showServerNameOnHubs, groupLibrariesByServer, showExploreTab, alwaysKeepSidebarOpen,
             showUnwatchedCount, showWatchedIndicators, showEpisodeNumberOnCards,
             showSeasonPostersOnTabs, hideSpoilers, showNavBarLabels, tvCornerSpotlightBackdrop, liveTvDefaultFavorites,
+            bookRightToLeft, bookSpread, bookSerif, bookTextSize,
             episodePosterMode, continueWatchingAction, episodeAction, videoPlayerNavigationEnabled, keyboardHotkeys,
             enableHardwareDecoding, enableHdr, cacheSizeMegabytes, hdrToneMapping, seekTimeSmall, seekTimeLarge, rewindOnResume,
             sleepTimerDuration, audioSyncOffset, subtitleSyncOffset, subtitleSearchLanguage, volume, rotationLocked,

@@ -32,6 +32,7 @@ fun ArtworkPlaceholder(kind: PlaceholderKind, modifier: Modifier = Modifier) {
 
 private val PlaceholderKind.vector: ImageVector
     get() = when (this) {
+        PlaceholderKind.BOOK -> PlezyIcons.MenuBook
         PlaceholderKind.MOVIE -> PlezyIcons.Movie
         PlaceholderKind.SHOW, PlaceholderKind.EPISODE -> PlezyIcons.Tv
         PlaceholderKind.ALBUM -> PlezyIcons.Album

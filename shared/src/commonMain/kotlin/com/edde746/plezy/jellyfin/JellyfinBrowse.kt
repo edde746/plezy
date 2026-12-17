@@ -104,6 +104,7 @@ internal class JellyfinBrowse(
     suspend fun fetchLibraryPagedContent(libraryId: String, query: LibraryQuery, libraryKind: MediaKind? = null): LibraryPage<MediaItem> {
         val effective = withLibraryKind(query, libraryKind)
         val fields = when (effective.kind) {
+            MediaKind.BOOK -> core.browseFields + ",Path,ParentId"
             MediaKind.ALBUM -> core.musicAlbumRowFields
             MediaKind.TRACK -> core.musicTrackRowFields
             else -> core.browseFields

@@ -27,7 +27,7 @@ data class RecordedRequest(val method: String, val url: Url, val headers: Map<St
 }
 
 /** A canned answer: status and JSON text, or raw [bytes] when set. */
-class FakeResponse(val status: Int = 200, val body: String = "{}", val bytes: ByteArray? = null)
+class FakeResponse(val status: Int = 200, val body: String = "{}", val bytes: ByteArray? = null, val contentRange: String? = null)
 
 /**
  * A MockEngine-backed server for client tests: records every request and answers through [handler]
@@ -55,7 +55,10 @@ class JellyfinTestServer(
         val answer = handler(recorded)
         val bytes = answer.bytes
         if (bytes != null) {
-            respond(bytes, HttpStatusCode.fromValue(answer.status), headersOf(HttpHeaders.ContentType, "application/octet-stream"))
+            respond(bytes, HttpStatusCode.fromValue(answer.status), io.ktor.http.headers {
+                append(HttpHeaders.ContentType, "application/octet-stream")
+                answer.contentRange?.let { append(HttpHeaders.ContentRange, it) }
+            })
         } else {
             respond(answer.body, HttpStatusCode.fromValue(answer.status), headersOf(HttpHeaders.ContentType, "application/json"))
         }

@@ -309,10 +309,11 @@ internal class JellyfinSearch(
 
         /**
          * A library's types by kind: Emby takes 11–12 s on a large TV library once music types ride along, ~70 ms
-         * without. Unknown kinds (mixed, books) keep the broad list.
+         * without. Unknown kinds (mixed) keep the broad list.
          */
         fun searchItemTypes(kind: MediaKind) = when (kind) {
             MediaKind.MOVIE -> "Movie"
+            MediaKind.BOOK -> "Book"
             MediaKind.SHOW -> "Series,Episode"
             // Home video and music video libraries.
             MediaKind.CLIP -> "Video,MusicVideo"

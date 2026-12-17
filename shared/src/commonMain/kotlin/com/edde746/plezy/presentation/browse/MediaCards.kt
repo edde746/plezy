@@ -1,5 +1,7 @@
 package com.edde746.plezy.presentation.browse
 
+import com.edde746.plezy.model.isBookFolder
+import com.edde746.plezy.model.bookFormat
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.format.formatDurationTextual
 import com.edde746.plezy.image.Artwork
@@ -56,7 +58,7 @@ fun MediaItem.toCardUi(client: MediaBackend?, options: CardOptions = CardOptions
         title = if (titleImplied) title ?: displayTitle else displayTitle,
         caption = gridCaption(options.showEpisodeNumber, titleImplied),
         shape = shape,
-        placeholder = placeholderKind(kind),
+        placeholder = if (isBookFolder) PlaceholderKind.BOOK else placeholderKind(kind),
         artwork = Artwork.of(client, posterThumb(mode, options.mixedHub), shape.imageKind()),
         // 16:9 thumbs never fall back; posters and squares do.
         fallbackArtwork = if (shape == CardShape.WIDE) null else Artwork.of(client, posterThumbFallback(mode, options.mixedHub), shape.imageKind()),
@@ -115,7 +117,7 @@ fun titleLinkOf(item: MediaItem): Route? = when (item.kind) {
  * is [MediaCardUi.listRating]). Empty when there is none.
  */
 fun MediaItem.listMetadataLine(): String {
-    if (kind == MediaKind.COLLECTION) {
+    if (kind == MediaKind.COLLECTION || isBookFolder) {
         val count = childCount ?: leafCount
         return if (count != null && count > 0) T.playlists.itemCount(count) else ""
     }
@@ -123,7 +125,7 @@ fun MediaItem.listMetadataLine(): String {
         contentRating?.takeIf { it.isNotEmpty() }?.let(::formatContentRating)?.takeIf { it.isNotEmpty() },
         year?.toString(),
         editionTitle,
-        durationMs?.takeIf { kind != MediaKind.ARTIST }?.let(::formatDurationTextual),
+        if (kind == MediaKind.BOOK) bookFormat?.name else durationMs?.takeIf { kind != MediaKind.ARTIST }?.let(::formatDurationTextual),
         studio?.takeIf { it.isNotEmpty() },
     ).joinToString(" • ")
 }
@@ -172,7 +174,8 @@ fun hubKey(serverId: String?, hubId: String): String = serverId?.let { "$it:$hub
  * when [showTitleImplied]: its title is the card's).
  */
 fun MediaItem.gridCaption(showEpisodeNumber: Boolean, showTitleImplied: Boolean = false): String? {
-    if (kind == MediaKind.COLLECTION) {
+    if (kind == MediaKind.BOOK) return listOfNotNull(bookFormat?.name, year).joinToString(" · ").ifEmpty { null }
+    if (kind == MediaKind.COLLECTION || isBookFolder) {
         val count = childCount ?: leafCount
         if (count != null && count > 0) return T.playlists.itemCount(count)
     }
