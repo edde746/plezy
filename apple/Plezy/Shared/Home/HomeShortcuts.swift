@@ -235,6 +235,8 @@ private struct ServerTasksPanel: View {
     let onCancel: (String, String) -> Void
 
     @Environment(\.dimens) private var dimens
+    /// The task whose ✕ has focus, by its `uuid`.
+    @FocusState private var focus: String?
 
     var body: some View {
         let unit = dimens.unit
@@ -258,8 +260,10 @@ private struct ServerTasksPanel: View {
         #if os(tvOS)
         .padding(.top, 48)
         .frame(maxHeight: .infinity, alignment: .top)
-        // Nothing to focus without a task to cancel: the panel holds focus, so the remote's Menu closes it.
+        // Nothing to focus without a task to cancel: the panel holds focus, so the remote's Menu closes it. With tasks
+        // shown as it opens, the first ✕ takes focus.
         .holdsBackFocus(!state.groups.contains { $0.tasks.contains(where: \.cancellable) })
+        .firstFocus($focus, to: state.groups.lazy.flatMap(\.tasks).first(where: \.cancellable)?.uuid)
         #else
         .frame(width: 320 * unit)
         #endif
@@ -306,7 +310,9 @@ private struct ServerTasksPanel: View {
                         }
                         .padding(EdgeInsets(top: 12 * unit, leading: 16 * unit, bottom: 4 * unit, trailing: 16 * unit))
                         ForEach(group.tasks, id: \.uuid) { task in
-                            TaskRow(task: task, cancelling: state.cancelling.contains(task.uuid), unit: unit) { onCancel(group.serverId, task.uuid) }
+                            TaskRow(task: task, cancelling: state.cancelling.contains(task.uuid), unit: unit, focus: $focus) {
+                                onCancel(group.serverId, task.uuid)
+                            }
                         }
                     }
                     Spacer().frame(height: 8 * unit)
@@ -325,6 +331,7 @@ private struct TaskRow: View {
     let task: PlexActivity
     let cancelling: Bool
     let unit: CGFloat
+    let focus: FocusState<String?>.Binding
     let onCancel: () -> Void
     @Environment(\.locale) private var locale
 
@@ -368,6 +375,7 @@ private struct TaskRow: View {
                 .accessibilityLabel(T.shared.common.cancel)
                 .accessibilityValue(cancelling ? T.shared.common.loading : "")
                 .accessibilityIdentifier("home.serverTasks.cancel.\(task.uuid)")
+                .focused(focus, equals: task.uuid)
             }
         }
         .padding(EdgeInsets(top: 8 * unit, leading: 16 * unit, bottom: 4 * unit, trailing: 8 * unit))

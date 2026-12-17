@@ -1030,6 +1030,74 @@ class PlezyUITestCase: XCTestCase {
         let focusedElement = all.matching(NSPredicate(format: "hasFocus == true")).firstMatch
         return focusedElement.exists && focusedElement.descendants(matching: .any).matching(identifier: id).count > 0
     }
+
+    /// Signed in to the run's Plex (`PLEZY_PLEX_SERVER`, the lab's by default) through its sign-in, on Home once a card
+    /// holds focus.
+    func launchSignedInToPlex(settings: [String] = []) {
+        let plex = ProcessInfo.processInfo.environment["PLEZY_PLEX_SERVER"] ?? "http://192.168.0.15:32400"
+        launchDev(settings: settings, arguments: ["--dev-entry", "boot", "--dev-plex", plex])
+        let qr = require("signin.qr", timeout: 60, "the sign-in's Plex button")
+        if !waitUntil(20, { qr.isEnabled }) { fail("the Plex sign-in stays disabled") }
+        if !focus("signin.qr", presses: 6) { fail("no focus on the Plex sign-in") }
+        XCUIRemote.shared.press(.select)
+        require("home.screen", timeout: 90, "Home after the Plex sign-in")
+        let card = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true AND identifier BEGINSWITH 'card.'")).firstMatch
+        if !card.waitForExistence(timeout: 60) { fail("no Home card took focus") }
+    }
+
+    /// A row of the sidebar (`nav.<name>`, `nav.library.<title>`) has focus.
+    var sidebarFocused: Bool {
+        app.collectionViews["Sidebar"].cells.matching(NSPredicate(format: "hasFocus == true")).firstMatch.exists
+    }
+
+    /// Opens the sidebar with Menu from a destination's page: again while it stays shut, as a press while the page still
+    /// comes up goes nowhere.
+    func openSidebar() {
+        let anyFocus = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        for _ in 0..<3 where !sidebarFocused {
+            // A press before the page holds focus goes nowhere.
+            _ = anyFocus.waitForExistence(timeout: 10)
+            XCUIRemote.shared.press(.menu)
+            _ = waitUntil(4) { self.sidebarFocused }
+        }
+        if !sidebarFocused { fail("Menu doesn't open the sidebar") }
+    }
+
+    /// Opens the sidebar and picks its row `id` (`nav.search`, `nav.library.<title>`): up or down toward it, a press at
+    /// a time once the last has moved focus (a press past the last row leaves the sidebar).
+    func pickInSidebar(_ id: String) {
+        if !focusInSidebar(id) { return }
+        XCUIRemote.shared.press(.select)
+    }
+
+    /// Opens the sidebar and moves focus onto its row `id`; false, failed, where it never gets there.
+    @discardableResult
+    func focusInSidebar(_ id: String) -> Bool {
+        openSidebar()
+        let rows = app.collectionViews["Sidebar"].cells
+        let target = rows.matching(identifier: id).firstMatch
+        let here = { (try? rows.matching(NSPredicate(format: "hasFocus == true")).firstMatch.snapshot())?.frame }
+        for _ in 0..<20 where !focused(id) {
+            guard let from = here(), target.exists else { break }
+            XCUIRemote.shared.press(target.frame.midY > from.midY ? .down : .up)
+            _ = waitUntil(2) { here() != from }
+        }
+        if !focused(id) { fail("focus never reaches \(id) in the sidebar"); return false }
+        return true
+    }
+
+    /// The collapsed sidebar label reading `name`, at the page's top leading corner.
+    func collapsedLabel(_ name: String) -> XCUIElement? {
+        app.staticTexts.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex
+            .first { $0.frame.height > 0 && $0.frame.minY < 120 && $0.frame.minX < 300 }
+    }
+
+    /// The open sidebar's rows' identifiers, top to bottom.
+    func sidebarRows() -> [String] {
+        let cells = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH 'nav.'"))
+        let snapshots = (0..<cells.count).compactMap { try? cells.element(boundBy: $0).snapshot() }
+        return snapshots.sorted { $0.frame.minY < $1.frame.minY }.map(\.identifier)
+    }
     #endif
 
     /// Fails the test with `message`, keeping a screenshot and the app's element tree for the run's report. On the Mac

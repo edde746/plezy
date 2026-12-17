@@ -13,11 +13,8 @@ struct RouteView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Palette.background)
             #if os(tvOS)
-            // The tab bar names a destination's screen: no second title over it.
+            // The collapsed sidebar label names a destination's screen: no second title over it.
             .toolbar(TopLevelDestination.companion.of(route: route) != nil ? .hidden : .automatic, for: .navigationBar)
-            // A pushed screen takes the whole screen: Menu goes back to the destination, whose
-            // tab bar shows again.
-            .toolbar(TopLevelDestination.companion.of(route: route) != nil ? .automatic : .hidden, for: .tabBar)
             #endif
     }
 

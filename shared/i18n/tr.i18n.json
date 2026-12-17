@@ -1831,6 +1831,7 @@
   },
   "watchTogether": {
     "title": "Birlikte İzle",
+    "roomWithCode": "Oda ${code}",
     "description": "Arkadaşlarınızla ve ailenizle eş zamanlı içerik izleyin",
     "createRoom": "Oda Oluştur",
     "creatingRoom": "Oda oluşturuluyor…",

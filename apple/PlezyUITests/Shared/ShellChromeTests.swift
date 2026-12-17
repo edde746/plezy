@@ -662,51 +662,27 @@ final class ShellChromeTests: PlezyUITestCase {
     }
 
     #if os(tvOS)
-    /// The tab bar holds the shell's tabs alone, its selection on the tab shown, through offline and back: on Settings,
-    /// offline the bar holds Settings alone (Apple TV has no Downloads), selected, and nothing else; back online every
-    /// tab is back and Settings, still shown, is the selected one.
-    func testTabBarFollowsTheShownTabThroughOffline() throws {
+    /// The sidebar holds the shell's destinations through offline and back: on Settings, offline it holds Settings and
+    /// no Home (Apple TV has no Downloads); back online Home is back.
+    func testSidebarFollowsTheShellThroughOffline() throws {
         try launch("settings")
         require("settings.screen", timeout: 60, "Settings")
-        _ = waitUntil(20) { self.tabBar().selected == ["nav.settings"] }
-        let online = tabBar()
-        XCTAssertTrue(online.tabs.contains("nav.home"), "Home's tab online, in \(online.tabs)")
-        XCTAssertEqual(online.selected, ["nav.settings"], "Settings' tab selected online")
+        openSidebar()
+        XCTAssertTrue(sidebarRows().contains("nav.home"), "Home's row online, in \(sidebarRows())")
+        XCTAssertTrue(sidebarRows().contains("nav.settings"), "Settings' row online, in \(sidebarRows())")
+        XCUIRemote.shared.press(.right)
         goOffline()
-        requireTabBar(tabs: ["nav.settings"], "offline")
-        shot("tab bar offline")
+        // Offline, with no libraries, the sidebar's rows are the system's buttons, without identifiers: by their names.
+        let row = { (name: String) in
+            self.app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex.contains { $0.frame.minX < 400 }
+        }
+        if !waitUntil(10, { !row("Home") }) { fail("Home's row stays offline") }
+        XCTAssertTrue(row("Settings"), "Settings' row offline")
+        shot("sidebar offline")
         goOnline()
-        requireTabBar(tabs: online.tabs, "back online")
-        shot("tab bar online again")
-    }
-
-    /// The tab bar's tabs (its buttons' identifiers, leading to trailing; a button without a name as "unnamed") and the
-    /// tab each selection pill in it sits behind ("none" for a pill behind no tab).
-    private func tabBar() -> (tabs: [String], selected: [String]) {
-        guard let bar = try? app.tabBars.firstMatch.snapshot() else { return ([], []) }
-        var buttons: [XCUIElementSnapshot] = [], pills: [CGRect] = []
-        func walk(_ element: XCUIElementSnapshot) {
-            if element.elementType == .button {
-                buttons.append(element)
-            } else if element.elementType == .other, element.frame.height < bar.frame.height - 4 {
-                pills.append(element.frame)
-            }
-            element.children.forEach(walk)
-        }
-        walk(bar)
-        let tabs = buttons.map { $0.label.isEmpty ? "unnamed" : $0.identifier }
-        let selected = pills.map { pill in
-            buttons.first { pill.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }?.identifier ?? "none"
-        }
-        return (tabs, selected)
-    }
-
-    /// The tab bar holds `tabs` and one selection pill, behind Settings' tab (`tabBar`).
-    private func requireTabBar(tabs: [String], _ when: String) {
-        _ = waitUntil(10) { let bar = self.tabBar(); return bar.tabs == tabs && bar.selected == ["nav.settings"] }
-        let bar = tabBar()
-        XCTAssertEqual(bar.tabs, tabs, "the tab bar's tabs \(when)")
-        XCTAssertEqual(bar.selected, ["nav.settings"], "the tab bar's selection, behind Settings' tab alone, \(when)")
+        openSidebar()
+        if !waitUntil(10, { self.sidebarRows().contains("nav.home") }) { fail("Home's row isn't back online: \(sidebarRows())") }
+        shot("sidebar online again")
     }
 
     /// Over a screen on Home, Menu pops the screen and stays in the app; at Home's root it leaves.
@@ -731,7 +707,8 @@ final class ShellChromeTests: PlezyUITestCase {
         XCTAssertEqual(app.state, .runningForeground, "Menu over the detail stays in the app")
         XCTAssertFalse(element("detail.play").exists, "and pops the detail")
         require("home.screen", "Home")
-        for _ in 0..<2 where app.state == .runningForeground {
+        // The first Menu opens the sidebar, on Home; the next leaves.
+        for _ in 0..<3 where app.state == .runningForeground {
             // Paces the presses so each Menu lands after the last one's transition.
             sleep(2)
             XCUIRemote.shared.press(.menu)

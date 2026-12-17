@@ -34,9 +34,12 @@ class PlaybackOutputTest {
     private val modes = listOf(60.0, 23.976, 24.0, 50.0).mapIndexed { i, rate -> DisplayMode(i + 1, 3840, 2160, rate) }
 
     /** A host whose switches wait for [settle] to be completed (one per apply) when it asks for one. */
-    private class Host(private val modes: List<DisplayMode>) : PlaybackOutputHost {
+    private class Host(private val modes: List<DisplayMode>) : ExitRestoringOutputHost {
         val plans = mutableListOf<OutputPlan>()
         var restores = 0
+        override var restoresBeforeExit = false
+        var exitRestores = 0
+        var exitSettle: CompletableDeferred<Unit>? = null
         var displayReads = 0
         var settle: CompletableDeferred<Unit>? = null
         var switchesFirst = false
@@ -66,6 +69,11 @@ class PlaybackOutputTest {
 
         override fun restore() {
             restores++
+        }
+
+        override suspend fun restoreBeforeExit() {
+            exitRestores++
+            exitSettle?.await()
         }
     }
 
@@ -349,6 +357,49 @@ class PlaybackOutputTest {
     }
 
     @Test
+    fun aTvHostRestoresTheSwitchedModeBeforeTheExitAndTheReleaseRestoresNothingMore() = outputTest { scope ->
+        host.restoresBeforeExit = true
+        firstFrame(1, 23.976)
+        scope.runCurrent()
+        assertTrue(output.restoresBeforeExit)
+        val settle = CompletableDeferred<Unit>()
+        host.exitSettle = settle
+        val exit = scope.async { output.releaseBeforeExit() }
+        scope.runCurrent()
+        assertEquals(1, host.exitRestores)
+        assertFalse(exit.isCompleted, "the exit waits for the display")
+        settle.complete(Unit)
+        scope.runCurrent()
+        assertTrue(exit.isCompleted)
+        assertFalse(output.restoresBeforeExit)
+        output.release()
+        assertEquals(0, host.restores, "the release restores nothing more")
+        val count = host.plans.size
+        firstFrame(2, 50.0)
+        scope.runCurrent()
+        assertEquals(count, host.plans.size, "nothing after the exit")
+    }
+
+    @Test
+    fun withoutASwitchedModeTheExitIsAPlainRelease() = outputTest { _ ->
+        host.restoresBeforeExit = true
+        assertFalse(output.restoresBeforeExit, "no mode asked for yet")
+        output.releaseBeforeExit()
+        assertEquals(0, host.exitRestores)
+        assertEquals(1, host.restores)
+    }
+
+    @Test
+    fun aHostThatDoesntRestoreBeforeTheExitRestoresOnRelease() = outputTest { scope ->
+        firstFrame(1, 23.976)
+        scope.runCurrent()
+        assertFalse(output.restoresBeforeExit)
+        output.releaseBeforeExit()
+        assertEquals(0, host.exitRestores)
+        assertEquals(1, host.restores)
+    }
+
+    @Test
     fun aSuspendRestoresTheDisplayAndTheNextFirstFramePlansAgain() = outputTest { scope ->
         firstFrame(1, 23.976)
         scope.runCurrent()
@@ -356,11 +407,13 @@ class PlaybackOutputTest {
         output.suspend()
         assertEquals(1, host.restores, "once")
         val count = host.plans.size
+        assertEquals(1, host.displayReads)
 
         // The video opens again after the background.
         load(2)
         firstFrame(2, 23.976)
         scope.runCurrent()
+        assertEquals(2, host.displayReads, "the restored display is read again, so the host follows it again")
         assertEquals(count + 1, host.plans.size)
         assertEquals(23.976, host.plans.last().mode?.refreshRate)
         output.release()

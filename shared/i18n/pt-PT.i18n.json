@@ -610,7 +610,7 @@
     "frameRate": "Taxa de fotogramas",
     "rotation": "Rotação",
     "comment": "Comentário",
-    "audioDescription": "Descrição de áudio",
+    "audioDescription": "Audiodescrição",
     "headerCompression": "Compressão de cabeçalho",
     "sidecarFile": "Ficheiro sidecar",
     "transportTimestamp": "Carimbo de transporte",
@@ -1865,6 +1865,7 @@
   },
   "watchTogether": {
     "title": "Ver juntos",
+    "roomWithCode": "Sala ${code}",
     "description": "Veja conteúdos em sincronia com amigos e família",
     "createRoom": "Criar sala",
     "creatingRoom": "A criar sala…",

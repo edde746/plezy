@@ -1,18 +1,15 @@
 import SwiftUI
 import PlezyKit
 
-/// A focus key of the guide (tvOS): a time navigation chip, a channel's cell, or a program's block (by its row's channel
-/// and its place across the grid).
+/// A focus key of the guide (tvOS): a channel's cell, or a program's block (by its row's channel and its place across the
+/// grid).
 enum GuideFocusKey: Hashable {
-    case nav(GuideTimeNavItem)
     case channel(Int32)
     case program(Int32, Double)
 }
 
-/// The Live TV guide (`GuideUiState`), as the TV guide is built: on Apple TV the time navigation as chips (◀ two hours
-/// back, the day and the window's start, which opens the day picker in the system's menu, ▶ two hours on; a spinner
-/// while a later window loads; elsewhere it is in the screen's header row, `GuideHeaderTimeNavigation`), then the time
-/// ruler over the channels, each a row of its airings on the window's time. The
+/// The Live TV guide (`GuideUiState`), as the TV guide is built, under its time navigation in the screen's header row
+/// (`GuideHeaderTimeNavigation`): the time ruler over the channels, each a row of its airings on the window's time. The
 /// ruler stays at the top as the channels scroll under it and the channel column at the leading edge as the time
 /// scrolls, a time scrolled past the column held whole beside it until the next pushes it off; the grid stays clear of
 /// iOS 27.1's vertical bar (`clearOfVerticalBar`); the line at now runs through the ruler, behind its times, and over
@@ -29,8 +26,8 @@ enum GuideFocusKey: Hashable {
 ///   opens its details (`longPressProgram`).
 /// - tvOS: the system's focus engine moves between the cells (`SurfaceButtonStyle`); each row is a focus section. The
 ///   store's jumps (a search result) put focus on their channel or airing (`focusRequest`), `entryRequest` on the first
-///   channel's cell. Moving into the time navigation lands on the day chip, wherever focus comes from. A focused block
-///   begun before the time shown brings the time back to its start, so it shows whole beside the channel column.
+///   channel's cell. A focused block begun before the time shown brings the time back to its start, so it shows whole
+///   beside the channel column.
 /// - The store's scrolls (`GuideUiState.scroll`: to now as a window loads, to a search result) are performed once each.
 ///
 /// Accessibility identifiers: `livetv.guide`, `livetv.guide.loading`, `livetv.guide.error` (the airings couldn't load:
@@ -49,7 +46,6 @@ struct GuideView: View {
 
     @Environment(\.dimens) private var dimens
     @Environment(\.formFactor) private var formFactor
-    @Environment(\.screenSides) private var sides
     @FocusState private var focus: GuideFocusKey?
     /// How far the grid is scrolled sideways, in points: the held channel column, the ruler and the day pill follow it.
     @State private var scrolledX: CGFloat = 0
@@ -62,10 +58,7 @@ struct GuideView: View {
     @State private var pendingScroll: GuideScroll?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: formFactor == .tv ? 24 : 0) {
-            #if os(tvOS)
-            timeNavigation
-            #endif
+        VStack(alignment: .leading, spacing: 0) {
             if state.showsFullSpinner {
                 LoadingStateView().accessibilityIdentifier("livetv.guide.loading")
             } else if let error = state.errorText {
@@ -80,6 +73,7 @@ struct GuideView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("livetv.guide")
         #if os(tvOS)
+        .returnsFocus($focus)
         .task(id: EntryFocus(request: entryRequest, ready: !state.showsFullSpinner)) {
             guard entryRequest > 0, !state.showsFullSpinner, let first = firstChannel else { return }
             await FocusRestore.restore($focus, to: .channel(first), hold: 1.5, replacing: true)
@@ -90,42 +84,6 @@ struct GuideView: View {
         }
         #endif
     }
-
-    // MARK: Time navigation
-
-    #if os(tvOS)
-    private var timeNavigation: some View {
-        HStack(spacing: 16) {
-            LiveTvChip(id: "livetv.guide.earlier", action: { store.selectTimeNav(item: .earlier) }) {
-                Image(systemName: "chevron.backward")
-            }
-            .focused($focus, equals: .nav(.earlier))
-            LiveTvMenuChip(id: "livetv.guide.day") { GuideDayOptions(store: store) } label: { dayChipLabel }
-                // A menu's label isn't read as its name.
-                .accessibilityLabel(Text(verbatim: state.dayChipText))
-                .focused($focus, equals: .nav(.day))
-            LiveTvChip(id: "livetv.guide.later", action: { store.selectTimeNav(item: .later) }) {
-                Image(systemName: "chevron.forward")
-            }
-            .focused($focus, equals: .nav(.later))
-            if state.showsReloadOverlay { ProgressView() }
-        }
-        .padding(.leading, sides.leading)
-        .padding(.trailing, sides.trailing)
-        .padding(.vertical, dimens.focusRoom)
-        .shelfFocusSection()
-        // Into the row on its day chip, not on the chip nearest the focus: the system's glass buttons pad ◀ and ▶ wider
-        // than their glyphs, so over the first channel's cell sits ◀ as much as the day.
-        .defaultFocus($focus, .nav(.day), priority: .userInitiated)
-    }
-
-    private var dayChipLabel: some View {
-        HStack(spacing: 6) {
-            Text(verbatim: state.dayChipText)
-            Image(systemName: "chevron.down").imageScale(.small)
-        }
-    }
-    #endif
 
     // MARK: Grid
 
@@ -668,19 +626,18 @@ struct GuideDayOptions: View {
     }
 }
 
-#if !os(tvOS)
-/// The guide's time navigation in the Live TV screen's header row (iPhone, iPad, the Mac), after the tabs' switch and
-/// drawn as the row's filters are: ◀ two hours back and ▶ two hours on as round glass buttons, between them the day and
-/// the window's start ("Now", "Tomorrow · 6:00 AM") as a filter capsule that opens the day picker (`GuideDayOptions`);
-/// a spinner after them while a later window loads. One piece of the row, so where the row doesn't fit on one line (a
-/// phone) it goes on the next line whole, the switch and the actions staying where they are. Identifiers
-/// `livetv.guide.earlier`, `livetv.guide.day`, `livetv.guide.later`.
+/// The guide's time navigation in the Live TV screen's header row (iPhone, iPad, the Mac; Apple TV: on the collapsed
+/// sidebar label's line, `collapsedLabelRow`), after the tabs and drawn as the row's filters are: ◀ two hours back and ▶
+/// two hours on as round glass buttons, between them the day and the window's start ("Now", "Tomorrow · 6:00 AM") as a
+/// filter capsule that opens the day picker (`GuideDayOptions`); a spinner after them while a later window loads. One
+/// piece of the row, so where the row doesn't fit on one line (a phone) it goes on the next line whole, the switch and
+/// the actions staying where they are. Identifiers `livetv.guide.earlier`, `livetv.guide.day`, `livetv.guide.later`.
 struct GuideHeaderTimeNavigation: View {
     let state: GuideUiState
     let store: GuideStore
 
     var body: some View {
-        HStack(spacing: HeaderMetrics.spacing) {
+        HStack(spacing: Self.spacing) {
             step(.earlier, symbol: "chevron.backward", id: "livetv.guide.earlier")
             HeaderMenu(capsule: FilterCapsule(text: state.dayChipText)) { GuideDayOptions(store: store) }
                 .fixedSize()
@@ -691,14 +648,27 @@ struct GuideHeaderTimeNavigation: View {
         }
     }
 
-    /// ◀ or ▶, read as its symbol, as Apple TV's chips are.
+    #if os(tvOS)
+    private static let spacing: CGFloat = 24
+    #else
+    private static let spacing = HeaderMetrics.spacing
+    #endif
+
+    /// ◀ or ▶, read as its symbol.
     private func step(_ item: GuideTimeNavItem, symbol: String, id: String) -> some View {
         Button { store.selectTimeNav(item: item) } label: {
+            #if os(tvOS)
+            Image(systemName: symbol).font(.body.weight(.semibold)).roundGlassLabel()
+            #else
             FilterCapsule(text: "", symbol: symbol, symbolOnly: true, compact: true).glassLabel()
+            #endif
         }
+        #if os(tvOS)
+        .roundGlassControl()
+        #else
         .headerGlassCapsule()
         .fixedSize()
+        #endif
         .accessibilityIdentifier(id)
     }
 }
-#endif

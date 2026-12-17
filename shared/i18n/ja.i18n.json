@@ -1806,6 +1806,7 @@
   },
   "watchTogether": {
     "title": "一緒に見る",
+    "roomWithCode": "ルーム ${code}",
     "description": "友達や家族と同期してコンテンツを視聴",
     "createRoom": "ルームを作成",
     "creatingRoom": "ルームを作成中…",

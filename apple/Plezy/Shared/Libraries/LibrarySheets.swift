@@ -229,7 +229,7 @@ struct LibraryFiltersMenu: View {
                 entry(field)
             }
         } label: {
-            FilterCapsule(text: chip.text, symbol: "line.3.horizontal.decrease")
+            FilterCapsule(text: chip.text, symbol: "line.3.horizontal.decrease").glassLabel()
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)

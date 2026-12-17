@@ -232,7 +232,7 @@ internal class VideoPlaybackPage(
                 null
             },
             rows.toggle(DIRECT_PLAY_COVERED, AppSettings.directPlayCoveredQuality, T.settings.directPlayCoveredQuality, T.settings.directPlayCoveredQualityDescription, SettingIcon.PLAY_ARROW),
-            if (facts.desktopOs) codecsRow(rows) else null,
+            if (facts.desktopOs || facts.android) codecsRow(rows) else null,
             rows.choice(
                 MUSIC_QUALITY, AppSettings.musicQualityPreset, T.settings.musicQualityTitle,
                 choices(AudioQualityPreset.entries, ::musicQualityLabel), SettingIcon.MUSIC,

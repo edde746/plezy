@@ -12,6 +12,8 @@ import com.edde746.plezy.music.FakeAudioPlayer
 import com.edde746.plezy.music.FakeMusicSystem
 import com.edde746.plezy.music.MusicSystem
 import com.edde746.plezy.playback.output.DisplayInfo
+import com.edde746.plezy.playback.output.DisplayMode
+import com.edde746.plezy.playback.output.ExitRestoringOutputHost
 import com.edde746.plezy.playback.output.OutputPlan
 import com.edde746.plezy.playback.output.PlaybackOutputHost
 import com.edde746.plezy.playback.players.ExternalPlayerLauncher
@@ -34,6 +36,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -56,6 +59,7 @@ internal class FakeAppPlatform(
     override val formFactor: FormFactor = FormFactor.DESKTOP,
     override val appleTv: Boolean = false,
     private val car: CarRestrictionsSource? = null,
+    private val exitRestore: CompletableDeferred<Unit>? = null,
 ) : AppPlatform {
     override val musicSystem: MusicSystem get() = car?.let(::FakeMusicSystem) ?: super.musicSystem
 
@@ -74,7 +78,7 @@ internal class FakeAppPlatform(
 
     override val playerConfig = PlayerConfig.defaults(InputProfile.DESKTOP, doubleClickIntervalMillis = 500)
 
-    override fun createPlayback(settings: DeviceSettings): PlatformPlayback = FakePlatformPlayback(playbacks.size + 1, log).also { playbacks += it }
+    override fun createPlayback(settings: DeviceSettings): PlatformPlayback = FakePlatformPlayback(playbacks.size + 1, log, exitRestore).also { playbacks += it }
 
     override fun createMusicAudioPlayer(): AudioPlayer = FakeAudioPlayer()
 
@@ -121,7 +125,11 @@ internal class FakeHomeScreen(override val artwork: HomeScreenArtwork = HomeScre
  * One playback's engine (a [ScriptedEngine]), media controls and display output, logging what happens to them; [awake]
  * is every [keepDisplayAwake] it got, in order.
  */
-internal class FakePlatformPlayback(private val number: Int, private val log: MutableList<String>) : PlatformPlayback {
+internal class FakePlatformPlayback(
+    private val number: Int,
+    private val log: MutableList<String>,
+    private val exitRestore: CompletableDeferred<Unit>? = null,
+) : PlatformPlayback {
     val scripted = ScriptedEngine()
     var attached: PlayerStore? = null
         private set
@@ -144,13 +152,34 @@ internal class FakePlatformPlayback(private val number: Int, private val log: Mu
         }
     }
 
-    override val output = object : PlaybackOutputHost {
-        override suspend fun display() = DisplayInfo(modes = emptyList(), current = null, hdrSupported = false, hdrEnabled = false)
+    override val output: PlaybackOutputHost = if (exitRestore == null) {
+        object : PlaybackOutputHost {
+            override suspend fun display() = DisplayInfo(modes = emptyList(), current = null, hdrSupported = false, hdrEnabled = false)
 
-        override suspend fun apply(plan: OutputPlan) = true
+            override suspend fun apply(plan: OutputPlan) = true
 
-        override fun restore() {
-            log += "$number: display restored"
+            override fun restore() {
+                log += "$number: display restored"
+            }
+        }
+    } else {
+        object : ExitRestoringOutputHost {
+            private val modes = listOf(DisplayMode(1, 1920, 1080, 60.0), DisplayMode(2, 1920, 1080, 23.976))
+
+            override val restoresBeforeExit = true
+
+            override suspend fun display() = DisplayInfo(modes = modes, current = modes.first(), hdrSupported = false, hdrEnabled = false)
+
+            override suspend fun apply(plan: OutputPlan) = true
+
+            override fun restore() {
+                log += "$number: display restored"
+            }
+
+            override suspend fun restoreBeforeExit() {
+                log += "$number: display restored before the exit"
+                exitRestore.await()
+            }
         }
     }
 

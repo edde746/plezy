@@ -211,13 +211,12 @@ internal class LibrariesFocus(val memory: FocusMemory) {
      * The screen's focus ([RestoreFocus]) once [ready]: back to the element it had last, else (the first time, or
      * focus last on a tab chip) the shown tab's chip, whether its items are in yet or not, so where focus starts never
      * turns on what loaded first and the items landing never move it: Down goes into them, Left to the library chip.
-     * Once focus has been in the tab, its first item stands in for an element gone. None in touch mode off TV ([placed]
-     * false).
+     * Once focus has been in the tab, its first item stands in for an element gone.
      */
     @Composable
-    fun Restore(state: LibrariesUiState, ready: Boolean, placed: Boolean) {
+    fun Restore(state: LibrariesUiState, ready: Boolean) {
         val inTab = memory.lastFocused.let { it != null && !it.startsWith(CHIP_PREFIX) }
-        val fallback = ((if (inTab) first[state.tab] else null) ?: chipKey(state.tab).takeIf { state.selected != null })?.takeIf { placed }
+        val fallback = (if (inTab) first[state.tab] else null) ?: chipKey(state.tab).takeIf { state.selected != null }
         RestoreFocus(memory, ready = ready && fallback != null, fallback = fallback)
     }
 }
@@ -304,7 +303,7 @@ fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
     }
     sheet?.let { LibrarySheets(it, store, onDismiss = { sheet = null }) }
     state.launching?.let { BusyOverlay(it, store::cancelLaunch, "libraries.launching") }
-    focus.Restore(state, ready = state.load == LibrariesLoad.CONTENT && rowShown, placed = appearance.tv || !touch)
+    focus.Restore(state, ready = state.load == LibrariesLoad.CONTENT && rowShown)
 }
 
 /**

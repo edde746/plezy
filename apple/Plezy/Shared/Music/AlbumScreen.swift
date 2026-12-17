@@ -9,6 +9,10 @@ struct AlbumScreen: View {
     let route: RouteMusicAlbum
 
     @State private var model: StoreModel<AlbumStore, AlbumUiState>?
+    #if os(tvOS)
+    @FocusState private var focus: String?
+    @State private var openedOnPlay = false
+    #endif
 
     init(app: AppModel, route: RouteMusicAlbum) {
         self.app = app
@@ -33,7 +37,8 @@ struct AlbumScreen: View {
                                     menu.open(item: item, place: store.menuPlace, extras: extras, playTrailer: nil, onRow: onRow)
                                 },
                                 menuProbe: "music.album.more",
-                                extrasOnRow: Self.downloadOnRow(state)
+                                extrasOnRow: Self.downloadOnRow(state),
+                                playFocus: playFocus
                             ) {
                                 #if !os(tvOS)
                                 if let download = state.download {
@@ -52,8 +57,24 @@ struct AlbumScreen: View {
                 }
             }
             .task { await model.state.observe() }
+            #if os(tvOS)
+            // The header comes after the screen: Play takes focus as it arrives, once, as a playlist's page does.
+            .task(id: state.header != nil) {
+                guard !openedOnPlay, state.header != nil else { return }
+                openedOnPlay = true
+                await FocusRestore.restore($focus, to: Self.playKey)
+            }
+            #endif
         }
     }
+
+    private static let playKey = "music.play"
+
+    #if os(tvOS)
+    private var playFocus: (binding: FocusState<String?>.Binding, key: String)? { ($focus, Self.playKey) }
+    #else
+    private var playFocus: (binding: FocusState<String?>.Binding, key: String)? { nil }
+    #endif
 
     /// The album's download button on the row (not on Apple TV), whose entries its ⋯ leaves out.
     private static func downloadOnRow(_ state: AlbumUiState) -> Set<RowAction> {

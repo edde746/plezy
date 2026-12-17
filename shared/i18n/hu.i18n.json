@@ -1831,6 +1831,7 @@
   },
   "watchTogether": {
     "title": "Watch Together (Közös nézés)",
+    "roomWithCode": "Szoba ${code}",
     "description": "Nézz tartalmat szinkronban barátaiddal és családoddal",
     "createRoom": "Szoba létrehozása",
     "creatingRoom": "Szoba létrehozása…",

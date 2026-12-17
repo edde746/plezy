@@ -14,9 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.presentation.explore.ExploreRowBody
@@ -61,7 +59,6 @@ fun ExploreRowScreen(app: AppSession, route: Route.ExploreRow, modifier: Modifie
     var message by remember { mutableStateOf<String?>(null) }
     val posterPx = with(LocalDensity.current) { POSTER_WIDTH.roundToPx() }
     val memory = rememberFocusMemory()
-    val touch = LocalInputModeManager.current.inputMode == InputMode.Touch
     CatalogMenuHost(menu, actions, onMessage = { message = it }, modifier.fillMaxSize().layoutProbe("exploreRow", reportsFocus = false)) {
         val grid = rememberLazyGridState()
         Column(Modifier.fillMaxSize().padding(top = statusBarOverlap)) {
@@ -89,8 +86,8 @@ fun ExploreRowScreen(app: AppSession, route: Route.ExploreRow, modifier: Modifie
                             cardModifier = { _, card -> Modifier.rememberFocus(memory, card.id).then(menu.cardModifier(card.id)) },
                             onLongClick = { card -> body.items.catalogItemOf(card.id)?.let { menu.open(it, card.id) } },
                         )
-                        // On TV, or once keys are in use, focus starts on the first card (as Discover's grid).
-                        RestoreFocus(memory, ready = true, fallback = cards.firstOrNull()?.id?.takeIf { appearance.tv || !touch })
+                        // Focus starts on the first card (as Discover's grid); in touch mode, once a key ends the touch.
+                        RestoreFocus(memory, ready = true, fallback = cards.firstOrNull()?.id)
                     }
                 }
             }

@@ -1864,6 +1864,7 @@
   },
   "watchTogether": {
     "title": "Regarder ensemble",
+    "roomWithCode": "Salon ${code}",
     "description": "Regarder du contenu en synchronisation avec vos proches",
     "createRoom": "Créer un salon",
     "creatingRoom": "Création du salon…",

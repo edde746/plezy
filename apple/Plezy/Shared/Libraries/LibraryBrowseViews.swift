@@ -348,11 +348,13 @@ struct LibraryPagedGrid: View {
         // Down from the header row lands on the grid.
         .shelfFocusSection()
         #if os(tvOS)
+        .returnsFocus($cellFocus)
         // Focus enters on the first item once it loads, unless a controller's shoulder button put it on the view menu.
         .task(id: "\(card(0) != nil)|\(claimsFocus)|\(active)|\(tabBarHoldsFocus)") {
             guard !list, claimsFocus, active, !tabBarHoldsFocus, let first = card(0) else { return }
             await FocusRestore.restore($cellFocus, to: first.id, hold: 1)
         }
+        .sidebarPickFocus($cellFocus, first: card(0)?.id, active: claimsFocus && active && !tabBarHoldsFocus)
         // Back from the screen a card opened, focus goes back onto that card while it is still in its place, wherever the
         // focus engine put it first (it can lose the card and land on the grid's first), unless the user moves it.
         .task(id: app.backStack.last is RouteLibraries) {
@@ -386,6 +388,9 @@ struct LibraryPagedGrid: View {
                             card: item, shape: shape, density: app.appearance.state.libraryDensity,
                             onOpen: { onOpen(item) }, onMenu: { onMenu(item) }
                         )
+                        #if os(tvOS)
+                        .focused($cellFocus, equals: item.id)
+                        #endif
                     } else {
                         PosterCard(
                             card: item, shape: shape, width: layout.cell, caption: caption,
@@ -631,6 +636,12 @@ struct AlphabetIndex: View {
         .onMoveCommand { direction in
             switch direction {
             case .up, .down:
+                // The index sits past the page's frame, where the focus engine moves no focus between its letters: a
+                // press moves it a letter.
+                if let letter = focus, let index = letters.firstIndex(of: letter) {
+                    let next = index + (direction == .down ? 1 : -1)
+                    if letters.indices.contains(next) { focus = letters[next] }
+                }
                 settle?.cancel()
                 settle = Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(150))
@@ -796,6 +807,7 @@ private struct FolderTreeList: View {
     let onRetry: () -> Void
 
     @Environment(\.screenSides) private var sides
+    @FocusState private var rowFocus: String?
 
     var body: some View {
         if let tree = state.folders {
@@ -815,6 +827,7 @@ private struct FolderTreeList: View {
                                 .mediaMenuTrigger(row.folder ? nil : { store.menu(cardId: row.id) }, item: row)
                                 .accessibilityValue(row.folder || row.expandable ? (row.expanded ? T.shared.common.expanded : T.shared.common.collapsed) : "")
                                 .accessibilityIdentifier("libraries.folder.\(row.title)")
+                                .focused($rowFocus, equals: row.id)
                                 .padding(.leading, CGFloat(row.depth) * 24)
                         }
                     }
@@ -823,6 +836,10 @@ private struct FolderTreeList: View {
                     .scrollsBackToTop()
                 }
                 .refreshable { store.refreshTab() }
+                #if os(tvOS)
+                // Picked in the sidebar: focus onto the first folder.
+                .sidebarPickFocus($rowFocus, first: tree.rows.first?.id, active: true)
+                #endif
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("libraries.folders")
             }
@@ -864,7 +881,7 @@ private struct FolderRowLabel: View {
                 .foregroundStyle(.secondary)
             }
             if row.folder {
-                Image(systemName: "folder.fill").foregroundStyle(Palette.primary)
+                Image(systemName: "folder.fill").accentForeground()
                 Text(row.title).font(.body.weight(.medium)).lineLimit(1)
             } else {
                 RemoteImage(artwork: row.thumb) { failed in
@@ -881,7 +898,7 @@ private struct FolderRowLabel: View {
                 }
             }
             Spacer(minLength: 0)
-            if row.watched { Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.primary) }
+            if row.watched { Image(systemName: "checkmark.circle.fill").accentForeground() }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, row.folder ? 10 : 6)
@@ -939,6 +956,9 @@ struct GenresTab: View {
             }
         }
         .shelfFocusSection()
+        #if os(tvOS)
+        .returnsFocus($tileFocus)
+        #endif
         .task {
             state = observer
             await observer.observe()

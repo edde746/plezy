@@ -238,6 +238,10 @@ final class ShellMenusTests: PlezyUITestCase {
         try launchHome()
         let card = try anyCard()
         shot("home")
+        #if os(tvOS)
+        // Continue Watching in, its card's menu built: a menu built again under the press doesn't open.
+        XCTAssertTrue(element("home.continueWatching.loading").waitForNonExistence(timeout: 30), "Continue Watching loads")
+        #endif
         openMenu(on: card)
         let link = require("menu.show_link", timeout: 10, "the item menu's Show link")
         shot("item menu")

@@ -274,7 +274,12 @@ final class ScreenTopsTests: PlezyUITestCase {
     /// A control's frame is its smallest element of that identifier, and no bar: iPad's toolbar carries its items' too.
     private func requireHeaderUnclipped() {
         let row = ["libraries.library", "libraries.view", "libraries.options", "libraries.sort", "libraries.filters", "libraries.grouping"]
+        #if os(tvOS)
+        // Apple TV's sidebar picks the library: the row starts with the view menu.
+        require("libraries.view", timeout: 30, "Library's view menu")
+        #else
         require("libraries.library", timeout: 30, "Library's library menu")
+        #endif
         let frames = (row + ["libraries.shuffle", "libraries.more"]).compactMap { id -> (String, CGRect)? in
             let matches = app.descendants(matching: .any).matching(identifier: id).allElementsBoundByIndex.map(\.frame)
                 .filter { !$0.isEmpty && $0.height < 100 }

@@ -120,7 +120,7 @@ final class LiveTvTests: PlezyUITestCase {
         let recordings = element("livetv.tab.recordings")
         if recordings.exists(within: 5) {
             #if os(tvOS)
-            // Up past the time navigation to the tab chips, along them to Recordings.
+            // Up to the row on the collapsed sidebar label's line, along it to Recordings.
             focusHeader(recordings, "the Recordings chip")
             shot("livetv tab chips focused")
             #endif
@@ -132,19 +132,11 @@ final class LiveTvTests: PlezyUITestCase {
             for id in ["livetv.tab.guide", "livetv.tab.recordings", "livetv.action.search", "livetv.action.refresh"] {
                 XCTAssertTrue(element(id).exists, "\(id) stays in the header on Recordings")
             }
-            #if os(macOS) || os(tvOS)
-            // With something scheduled, its rows start where the header's tabs do, not in a column of their own (on
-            // Apple TV the form's card, whose button keeps 20 pt inside it, at the chips' edge).
+            #if os(macOS)
+            // With something scheduled, its rows start where the header's tabs do, not in a column of their own.
             let firstRow = element("livetv.recordings.grab.0")
             if firstRow.exists(within: 10) {
-                #if os(macOS)
-                let tabs = element("livetv.tabs")
-                let inset: CGFloat = 0
-                #else
-                let tabs = element("livetv.tab.guide")
-                let inset: CGFloat = 20
-                #endif
-                XCTAssertEqual(firstRow.frame.minX, tabs.frame.minX + inset, accuracy: 2, "the first scheduled row starts under the tabs")
+                XCTAssertEqual(firstRow.frame.minX, element("livetv.tabs").frame.minX, accuracy: 2, "the first scheduled row starts under the tabs")
             }
             #endif
         }
@@ -215,7 +207,7 @@ final class LiveTvTests: PlezyUITestCase {
 
         // The day picker, closed with "Now"; on Apple TV first Tomorrow's Morning from its submenu.
         #if os(tvOS)
-        focus(day, pressing: .up, limit: 2, "the day chip")
+        focusHeader(day, "the day chip")
         #endif
         activate(day)
         let now = require("livetv.guide.menu.0", timeout: 10, "the day picker")
@@ -748,9 +740,9 @@ final class LiveTvTests: PlezyUITestCase {
     /// first, then left.
     private func focusHeader(_ target: XCUIElement, _ what: String) {
         #if os(tvOS)
-        // Every control of the row: Up past it reaches the tab bar.
-        let header = ["livetv.tab.guide", "livetv.tab.recordings", "livetv.action.search", "livetv.action.favorites", "livetv.action.reorder",
-                      "livetv.action.rules", "livetv.action.refresh"]
+        // Every control of the row on the collapsed sidebar label's line.
+        let header = ["livetv.tab.guide", "livetv.tab.recordings", "livetv.guide.earlier", "livetv.guide.day", "livetv.guide.later",
+                      "livetv.action.search", "livetv.action.favorites", "livetv.action.reorder", "livetv.action.rules", "livetv.action.refresh"]
             .map(element)
         for _ in 0..<5 where !header.contains(where: hasFocus) {
             XCUIRemote.shared.press(.up)

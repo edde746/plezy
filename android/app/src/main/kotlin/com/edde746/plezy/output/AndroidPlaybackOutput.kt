@@ -13,10 +13,10 @@ import android.view.Window
 import dev.edde746.mpv.engine.android.MpvPlayerEngine
 import com.edde746.plezy.playback.output.DisplayInfo
 import com.edde746.plezy.playback.output.DisplayMode
+import com.edde746.plezy.playback.output.ExitRestoringOutputHost
 import com.edde746.plezy.playback.output.ModeSwitch
 import com.edde746.plezy.playback.output.OutputPlan
 import com.edde746.plezy.playback.output.PauseSuppression
-import com.edde746.plezy.playback.output.PlaybackOutputHost
 import com.edde746.plezy.playback.output.awaitHdrOutput
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -50,8 +50,9 @@ internal class AndroidPlaybackOutput(
     context: Context,
     private val engine: MpvPlayerEngine,
     private val window: () -> Window?,
+    override val restoresBeforeExit: Boolean,
     private val switching: (Boolean) -> Unit,
-) : PlaybackOutputHost {
+) : ExitRestoringOutputHost {
     private val context = context.applicationContext
     private val audio = this.context.getSystemService(AudioManager::class.java)
     private val displays = this.context.getSystemService(DisplayManager::class.java)
@@ -62,6 +63,15 @@ internal class AndroidPlaybackOutput(
     /** The default display's mode as last seen, while [modes] listens. */
     private val shown = MutableStateFlow<DisplayMode?>(null)
     private var listening = false
+
+    /** The default display's mode at the playback's first [display] read: an exit from it waits for nothing. */
+    private var initial: DisplayMode? = null
+
+    /** A restore stops following the display's mode a while later; a [display] read before then calls that off. */
+    private val stopListening = Runnable {
+        displays?.unregisterDisplayListener(modes)
+        listening = false
+    }
 
     /** Playback is held for a display switch. */
     private var held = false
@@ -100,6 +110,8 @@ internal class AndroidPlaybackOutput(
     override suspend fun display(): DisplayInfo {
         val display = DeviceOutput.display(context) ?: DisplayInfo(emptyList(), null, hdrSupported = false, hdrEnabled = false)
         shown.value = display.current
+        if (initial == null) initial = display.current
+        handler.removeCallbacks(stopListening)
         if (!listening) {
             displays?.registerDisplayListener(modes, handler)
             listening = true
@@ -167,8 +179,8 @@ internal class AndroidPlaybackOutput(
     override fun restore() {
         // The display's mode is followed a while longer, so the log shows it landing back on its own mode.
         if (listening) {
-            handler.postDelayed({ displays?.unregisterDisplayListener(modes) }, RESTORE_WATCH_MS)
-            listening = false
+            handler.removeCallbacks(stopListening)
+            handler.postDelayed(stopListening, RESTORE_WATCH_MS)
         }
         handler.removeCallbacks(suppressionOver)
         suppression.clear()
@@ -178,6 +190,15 @@ internal class AndroidPlaybackOutput(
             audio.unregisterAudioDeviceCallback(route)
             routeWatched = false
         }
+    }
+
+    override suspend fun restoreBeforeExit() {
+        val content = shown.value
+        val pinned = window()?.attributes?.preferredDisplayModeId ?: 0
+        restore()
+        if (content == null || pinned == 0 || content.id == initial?.id) return
+        val left = ModeSwitch.awaitLeft(shown, content.id)
+        Log.i(TAG, if (left) "Display left mode ${content.id} before the exit: mode ${shown.value?.id}" else "Display still on mode ${content.id} at the exit")
     }
 
     private fun hold() {

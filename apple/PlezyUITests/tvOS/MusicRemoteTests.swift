@@ -47,13 +47,26 @@ final class MusicRemoteTests: PlezyUITestCase {
         let probe = require("music.nowPlaying", timeout: 60, "the music probe")
         expect(probe, "playing", "the music never played")
         if !element("music.np.screen").exists(within: 10) {
-            // Not opened with the music: the tab bar's Now Playing tab, then its page's button.
-            let tab = require("nav.nowPlaying", timeout: 30, "the tab bar's Now Playing")
-            for _ in 0..<8 where !focused(tab) {
-                XCUIRemote.shared.press(.right)
-                _ = waitUntil(0.5) { focused(tab) }
+            // Not opened with the music: the sidebar's Now Playing, then its page's button. With no server the sidebar
+            // has no libraries and its rows are the system's buttons, without identifiers: the row by its name.
+            let row = app.buttons.matching(NSPredicate(format: "label == 'Now Playing'")).allElementsBoundByIndex
+                .first { $0.frame.minX < 400 }
+            guard let row else { return fail("no Now Playing row in the sidebar") }
+            let rows: Set = ["Home", "Settings", "Now Playing", "Search"]
+            let inPage = {
+                let focused = self.app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+                guard let here = try? focused.snapshot() else { return false }
+                return !(here.frame.minX < 400 && rows.contains(here.label))
             }
-            waitForFocus(tab, "focus reaches the Now Playing tab")
+            if inPage() {
+                XCUIRemote.shared.press(.menu)
+                if !waitUntil(5, { !inPage() }) { return fail("Menu doesn't open the sidebar") }
+            }
+            for _ in 0..<6 where !row.hasFocus {
+                XCUIRemote.shared.press(.down)
+                _ = waitUntil(2) { row.hasFocus }
+            }
+            if !row.hasFocus { return fail("focus never reaches the sidebar's Now Playing") }
             XCUIRemote.shared.press(.select)
             let open = require("nowPlaying.open", "the Now Playing tab's button")
             for _ in 0..<3 where !focused(open) {

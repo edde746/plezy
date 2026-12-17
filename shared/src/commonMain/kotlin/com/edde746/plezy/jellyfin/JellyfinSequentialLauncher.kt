@@ -48,10 +48,9 @@ class JellyfinSequentialLauncher(
     }
 
     /** A collection's playable descendants (movies and episodes, never series containers). */
-    suspend fun buildCollectionQueue(collection: MediaItem, shuffle: Boolean, startItem: MediaItem? = null): LocalQueueLaunch {
+    suspend fun buildCollectionQueue(collection: MediaItem, shuffle: Boolean): LocalQueueLaunch {
         requireServerId(collection.serverId)
-        val items = fetchPlayableDescendants(collection.id)
-        return build(collection.id, shuffle, items, startItem?.let { start -> items.indexOfFirst { it.id == start.id } })
+        return build(collection.id, shuffle, fetchPlayableDescendants(collection.id))
     }
 
     /** A folder's video descendants, stamped with the folder's server and library; music-only folders are empty. */

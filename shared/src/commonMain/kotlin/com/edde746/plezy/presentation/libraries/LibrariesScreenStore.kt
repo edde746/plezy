@@ -378,13 +378,26 @@ class LibrariesScreenStore(
         }
     }
 
-    /** Hides or shows a library (Manage libraries); hiding the selected one selects the first visible. */
+    /**
+     * Hides or shows a library (Manage libraries); hiding the selected one selects the first visible, or, the last
+     * visible one hidden, leaves nothing selected: every library is hidden.
+     */
     fun setHidden(globalKey: String, hide: Boolean) {
         scope.launch {
             if (hide) hidden.hideLibrary(globalKey) else hidden.unhideLibrary(globalKey)
-            if (!hide || mutableState.value.selected?.globalKey != globalKey) return@launch
-            val first = mutableState.value.libraries.firstOrNull { it.globalKey !in hidden.hiddenLibraryKeys } ?: return@launch
-            selectLibrary(first.globalKey)
+            val state = mutableState.value
+            if (!hide || state.selected?.globalKey != globalKey) return@launch
+            val first = state.libraries.firstOrNull { it.globalKey !in hidden.hiddenLibraryKeys }
+            if (first != null) return@launch selectLibrary(first.globalKey)
+            closeTabs()
+            mutableState.value = state.copy(
+                load = LibrariesLoad.ALL_HIDDEN,
+                selected = null,
+                tabs = emptyList(),
+                tab = LibraryTab.BROWSE,
+                canShuffle = false,
+                filtersActive = false,
+            )
         }
     }
 

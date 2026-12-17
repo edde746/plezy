@@ -15,6 +15,8 @@ struct WhatsOnTab: View {
     var focus: FocusState<LiveTvField?>.Binding
 
     @Environment(\.dimens) private var dimens
+    /// Apple TV: the focused card, by its identifier.
+    @FocusState private var card: String?
 
     var body: some View {
         if state.loading {
@@ -32,7 +34,7 @@ struct WhatsOnTab: View {
                         ShelfRow(title: hub.title, items: Array(hub.items.enumerated()), id: \.offset) { index, item in
                             WhatsOnCard(
                                 app: app, item: item, width: dimens.cardWidth(.poster), focus: focus, first: row == 0 && index == 0,
-                                id: "livetv.whatsOn.card.\(row).\(index)"
+                                card: $card, id: "livetv.whatsOn.card.\(row).\(index)"
                             ) {
                                 store.tap(hubId: hub.id, index: Int32(index))
                             } onLongPress: {
@@ -44,6 +46,9 @@ struct WhatsOnTab: View {
                 .padding(.vertical, dimens.sectionSpacing)
             }
             .scrollIndicators(.hidden)
+            #if os(tvOS)
+            .returnsFocus($card)
+            #endif
             .accessibilityIdentifier("livetv.whatsOn")
         }
     }
@@ -60,6 +65,8 @@ private struct WhatsOnCard: View {
     /// The tab's focus; the first card of the first row is its `content` stop.
     var focus: FocusState<LiveTvField?>.Binding
     let first: Bool
+    /// Apple TV: the tab's focused card, keyed by `id`.
+    var card: FocusState<String?>.Binding
     let id: String
     let action: () -> Void
     let onLongPress: () -> Void
@@ -76,7 +83,7 @@ private struct WhatsOnCard: View {
         .frame(width: width, height: width * 1.5)
         .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
         #if os(tvOS)
-        VStack(alignment: .leading, spacing: PosterCard.captionGap) {
+        VStack(alignment: .leading, spacing: PosterCard.titleGap(artworkHeight: width * 1.5)) {
             Button(action: action) { artwork }
                 .cardButtonStyle()
                 .onLongPressGesture(minimumDuration: 0.5, perform: onLongPress)
@@ -84,6 +91,7 @@ private struct WhatsOnCard: View {
                 .accessibilityValue(caption ?? "")
                 .accessibilityIdentifier(id)
                 .focused(focus, as: .content, when: first)
+                .focused(card, equals: id)
             lines(title, caption).accessibilityHidden(true)
         }
         .frame(width: width, alignment: .leading)

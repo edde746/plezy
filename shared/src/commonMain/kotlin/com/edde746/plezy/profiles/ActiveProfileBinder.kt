@@ -269,10 +269,17 @@ class ActiveProfileBinder(
                 visible += result.visible
                 expected += result.expected
             }
+            val mediaBrowserIds = joinRows.mapNotNull { connectionsById[it.connectionId]?.mediaBrowser()?.id }.toSet()
+            if (!userInitiated && lastBoundProfileId == profile.id) {
+                val kept = serversStillBound(profile.id, expected, mediaBrowserIds) - visible
+                if (kept.isNotEmpty()) {
+                    Log.i(TAG) { "Keeping ${kept.size} bound servers of ${profile.displayName} visible across a passive rebind" }
+                    visible += kept
+                }
+            }
 
             // Read before the sweep: removing a server forgets its refusal.
             val refused = manager.refusedServerIds
-            val mediaBrowserIds = joinRows.mapNotNull { connectionsById[it.connectionId]?.mediaBrowser()?.id }.toSet()
             for (serverId in manager.registeredServerIds) {
                 val belongs = serverId in visible || serverId in expected
                 if (belongs && !manager.isRegisteredForOtherProfile(serverId, profile.id, mediaBrowserIds)) continue
@@ -303,6 +310,14 @@ class ActiveProfileBinder(
             Log.i(TAG) { "Bind of $attemptedProfileId settled: success=$success" }
         }
         return success
+    }
+
+    private fun serversStillBound(profileId: String, expected: Set<ServerId>, mediaBrowserIds: Set<String>): Set<ServerId> {
+        val registered = manager.registeredServerIds.toSet()
+        val refused = manager.refusedServerIds
+        return manager.visibleServerIds.orEmpty().filterTo(HashSet()) {
+            it in expected && it in registered && it !in refused && manager.isServerOnline(it) && !manager.isRegisteredForOtherProfile(it, profileId, mediaBrowserIds)
+        }
     }
 
     /**

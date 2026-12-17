@@ -1806,6 +1806,7 @@
   },
   "watchTogether": {
     "title": "함께 보기",
+    "roomWithCode": "방 ${code}",
     "description": "친구 및 가족과 콘텐츠를 동시에 시청하세요",
     "createRoom": "방 만들기",
     "creatingRoom": "방 만드는 중…",

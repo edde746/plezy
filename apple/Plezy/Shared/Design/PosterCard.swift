@@ -48,7 +48,7 @@ struct PosterCard: View {
     var body: some View {
         let artworkWidth = width ?? dimens.cardWidth(shape)
         let height = artworkWidth / CGFloat(shape.aspect)
-        VStack(alignment: .leading, spacing: titleGap) {
+        VStack(alignment: .leading, spacing: Self.titleGap(titleGap, artworkHeight: height)) {
             button(width: artworkWidth, height: height)
             if keepsCaptionRoom { captionLabel }
         }
@@ -178,6 +178,25 @@ struct PosterCard: View {
         2
         #endif
     }
+
+    /// The gap between artwork `artworkHeight` tall and the text under it, never under `gap` (a grid's or a row's). The
+    /// tvOS card style grows the focused artwork by about a tenth, half of that below it, so a fixed gap that clears a
+    /// wide card's lift is all but swallowed by a poster's, which is half as tall again: on tvOS the gap is also at
+    /// least `focusClearance` past that half. Elsewhere nothing lifts, and it is `gap`.
+    nonisolated static func titleGap(_ gap: CGFloat = captionGap, artworkHeight: CGFloat) -> CGFloat {
+        #if os(tvOS)
+        max(gap, (focusClearance + artworkHeight * focusGrowth / 2).rounded())
+        #else
+        gap
+        #endif
+    }
+
+    #if os(tvOS)
+    /// How much the tvOS card style grows a focused card's artwork, as a fraction of its size.
+    nonisolated static let focusGrowth: CGFloat = 0.1
+    /// What stays between the focused card's grown artwork and its caption.
+    nonisolated static let focusClearance: CGFloat = 8
+    #endif
 }
 
 extension EnvironmentValues {
@@ -369,17 +388,13 @@ struct CardMarks: View {
             .accessibilityHidden(true)
         }
         if let label = card.unwatchedLabel, !card.watched {
-            BadgeView(text: label, emphasis: .strong)
+            UnwatchedCountBadge(text: label)
                 .padding(6)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .accessibilityHidden(true)
         } else if card.watched, card.progress == nil {
-            // Hidden: SwiftUI names a checkmark symbol "Selected"; the card's value says "Watched". White on the
-            // scrim whatever the theme: it sits on the artwork.
-            Image(systemName: "checkmark.circle.fill")
-                .symbolRenderingMode(.palette)
-                .foregroundStyle(.white, Palette.scrim.opacity(0.55))
-                .font(.title3)
+            // Hidden: SwiftUI names a checkmark symbol "Selected"; the card's value says "Watched".
+            WatchedMark()
                 .padding(6)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .accessibilityHidden(true)
@@ -387,6 +402,94 @@ struct CardMarks: View {
         if let progress = card.progress {
             ArtworkProgress(value: progress.doubleValue)
         }
+    }
+}
+
+/// A card's watched mark at the artwork's trailing corner, drawn as the unwatched count is (`UnwatchedCountBadge`):
+/// a white check on a circle of the scrim at the count's opacity, its edge the same faint white line. As large as the
+/// filled check symbol in `font` it replaces (`title3` on a card); the circle and its edge are shapes, so the edge lies
+/// exactly on the circle, where a symbol's frame needn't be its circle's.
+struct WatchedMark: View {
+    var font: Font = .title3
+
+    var body: some View {
+        Image(systemName: "circle.fill")
+            .font(font)
+            .hidden()
+            .overlay {
+                GeometryReader { geometry in
+                    let diameter = min(geometry.size.width, geometry.size.height)
+                    ZStack {
+                        Circle().fill(Palette.scrim.opacity(UnwatchedCountBadge.scrimOpacity))
+                        Circle().strokeBorder(.white.opacity(UnwatchedCountBadge.edgeOpacity), lineWidth: 1)
+                        Image(systemName: "checkmark")
+                            .font(.system(size: diameter * 0.42, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                    .frame(width: diameter, height: diameter)
+                    .frame(width: geometry.size.width, height: geometry.size.height)
+                }
+            }
+    }
+}
+
+/// A card's unwatched count ("4", "999+") at the artwork's trailing corner: white on the scrim at 72 % as the watched
+/// check is (`scrimOpacity`, dark enough that a light-and-dark edge in the artwork behind doesn't break up the digits),
+/// translucent over the artwork whatever the theme, on a capsule with continuous corners, a
+/// circle for a short count, its edge a faint white line so it still stands out on dark artwork. The text is the
+/// badges' (`BadgeView`): a longer count lengthens the capsule, the padding around it following the text size, and
+/// only a count wider than the artwork leaves room for (a list row's small artwork at the accessibility text sizes)
+/// shrinks to fit it.
+struct UnwatchedCountBadge: View {
+    let text: String
+
+    /// The scrim's opacity under the count, and under the watched check's mark (`CardMarks`), so the two match.
+    nonisolated static let scrimOpacity = 0.72
+    /// The faint white line round the count's capsule and the watched mark's circle, so either stands out on dark artwork.
+    nonisolated static let edgeOpacity = 0.25
+
+    /// The padding at each side and above and below the count, about half and a fifth of the text size.
+    @ScaledMetric(relativeTo: .caption2) private var sidePadding: CGFloat = Self.basePadding.side
+    @ScaledMetric(relativeTo: .caption2) private var endPadding: CGFloat = Self.basePadding.ends
+
+    nonisolated private static var basePadding: (side: CGFloat, ends: CGFloat) {
+        #if os(tvOS)
+        (12, 5) // caption2: 23 points
+        #else
+        (6, 2.5) // caption2: 11 points (10 on the Mac)
+        #endif
+    }
+
+    var body: some View {
+        let shape = Capsule(style: .continuous)
+        AtLeastSquare {
+            Text(text)
+                .font(.caption2.weight(.semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .padding(.horizontal, sidePadding)
+                .padding(.vertical, endPadding)
+        }
+        .foregroundStyle(.white)
+        .background(Palette.scrim.opacity(Self.scrimOpacity), in: shape)
+        .overlay { shape.strokeBorder(.white.opacity(Self.edgeOpacity), lineWidth: 1) }
+    }
+}
+
+/// Its one child centred in a frame at least as wide as it is tall, within the width offered: a capsule behind it is
+/// then a circle for a short child and grows sideways only past that, up to the width it is given.
+private struct AtLeastSquare: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let size = child.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: min(max(size.width, size.height), proposal.width ?? .infinity), height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(
+            at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: ProposedViewSize(width: bounds.width, height: nil)
+        )
     }
 }
 
@@ -441,11 +544,12 @@ struct BlankCard: View {
 
     var body: some View {
         let width = width ?? dimens.cardWidth(shape)
+        let height = width / CGFloat(shape.aspect)
         let lines = dynamicTypeSize.isAccessibilitySize ? 2 : 1
-        VStack(alignment: .leading, spacing: titleGap) {
+        VStack(alignment: .leading, spacing: PosterCard.titleGap(titleGap, artworkHeight: height)) {
             RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)
                 .fill(Palette.surfaceContainer)
-                .frame(width: width, height: width / CGFloat(shape.aspect))
+                .frame(width: width, height: height)
             VStack(alignment: .leading, spacing: 2) {
                 line(PosterCard.titleFont, lines: max(lines, titleLines), bar: width * 0.7, height: 12)
                 line(.caption, lines: lines, bar: width * 0.4, height: 10)

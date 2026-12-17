@@ -41,9 +41,9 @@ struct LibraryViewMenu: View {
     }
 }
 
-/// Libraries: the screen's header row (`screenHeader`; tvOS: `FilterRow`) of filters, the library (named, its libraries
-/// each with its server's name where they come from several; on the Mac its name alone, the sidebar picking the
-/// library), the view (the library's tabs: `LibraryViewMenu`) and on Browse its sort, filters and
+/// Libraries: the screen's header row (`screenHeader`; tvOS: `collapsedLabelRow`) of filters, the library (named, its
+/// libraries each with its server's name where they come from several; on the Mac its name alone, the sidebar picking
+/// the library), the view (the library's tabs: `LibraryViewMenu`) and on Browse its sort, filters and
 /// grouping (on a phone one Sort & Filter menu of the three, `BrowseOptionsEntries`), on one line (`scrolls`), where
 /// the other filters give way to their symbols before the library's name does:
 /// first the Mac's Shuffle and ⋯ show their icons alone, then the sort its symbol, then the view, then Filters and the
@@ -103,13 +103,13 @@ struct LibrariesScreen: View {
         let state = model.state.state
         Group {
             #if os(tvOS)
-            VStack(alignment: .leading, spacing: 0) {
-                // The actions as an action row's circles: each symbol in the row's square, so they are one size
-                // whatever each symbol's shape.
-                FilterRow { filters(state) } trailing: { tvActions(state).environment(\.actionRow, true) }
-                content(state)
-                    .environment(\.tabBarHoldsFocus, shoulderTab != nil && shoulderTab == state.tab)
-            }
+            content(state)
+                .environment(\.tabBarHoldsFocus, shoulderTab != nil && shoulderTab == state.tab)
+                .environment(\.shownLibrary, state.selected?.globalKey)
+                .collapsedLabelRow {
+                    filters(state)
+                    tvActions(state)
+                }
             #else
             content(state)
                 .environment(\.tabBarHoldsFocus, shoulderTab != nil && shoulderTab == state.tab)
@@ -229,9 +229,7 @@ struct LibrariesScreen: View {
     @ViewBuilder
     private func filters(_ state: LibrariesUiState) -> some View {
         #if os(tvOS)
-        if pickerShown(state), let selected = state.selected {
-            libraryMenu(state, selected: selected)
-        }
+        // The sidebar picks the library: no picker in the row.
         if optionsShown(state) {
             LibraryViewMenu(views: views(state))
                 .focused($viewMenuFocused)
@@ -279,7 +277,7 @@ struct LibrariesScreen: View {
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("libraries.library")
     }
-    #else
+    #elseif os(iOS)
     /// The library picker, named in the row (`named`): the visible libraries in order, under their servers' names where
     /// the list groups them by server (`state.entries`' headers), else each with its server's name where they come from
     /// several. Its symbol shows while every filter of the row shows whole, the first thing the row gives up
@@ -307,9 +305,6 @@ struct LibrariesScreen: View {
             named: true,
             id: "libraries.library"
         ) { model.store.selectLibrary(globalKey: rows[$0].library.globalKey) }
-        #if os(tvOS)
-        return menu
-        #else
         // The picker as it shows the name's first twelve characters, unseen, measured.
         return menu.background {
             FilterCapsule(text: String(selected.title.prefix(12)), symbol: selected.kind.librarySymbol, compact: true, named: true)
@@ -319,7 +314,6 @@ struct LibrariesScreen: View {
                 .accessibilityHidden(true)
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { nameNeed = $0 }
         }
-        #endif
     }
     #endif
 
@@ -601,6 +595,10 @@ extension EnvironmentValues {
     /// A controller's shoulder button changed Libraries to this tab and put focus on the view menu: the tab's content
     /// takes no first focus.
     @Entry var tabBarHoldsFocus = false
+    /// Apple TV: the libraries picked in the sidebar so far; each pick puts focus on the library's first title.
+    @Entry var sidebarLibraryPicks = 0
+    /// Apple TV: the library the page shows (its `globalKey`): a sidebar pick's focus goes to its page alone.
+    @Entry var shownLibrary: String?
     /// The times the Libraries tab was picked again while it showed (`LibrariesDestination`): each brings the shown
     /// tab's or the downloads' scroll views back to their tops (`scrollsBackToTop`).
     @Entry var scrollToTopRequests = 0
@@ -932,11 +930,16 @@ private struct RecommendedTab: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("libraries.recommended")
         #if os(tvOS)
+        .returnsFocus($cardFocus)
         // Focus enters the tab on its first card once it loads, unless a shoulder button put it on the view menu.
         .task(id: "\(current.load)|\(active)|\(tabBarHoldsFocus)") {
             guard active, !tabBarHoldsFocus, let hub = hubs.first, let card = hub.items.first else { return }
             await FocusRestore.restore($cardFocus, to: HubShelf.focusKey(hub: hub, card: card), hold: 1)
         }
+        .sidebarPickFocus(
+            $cardFocus, first: hubs.first.flatMap { hub in hub.items.first.map { HubShelf.focusKey(hub: hub, card: $0) } },
+            active: active && !tabBarHoldsFocus
+        )
         #endif
         .task {
             state = observer

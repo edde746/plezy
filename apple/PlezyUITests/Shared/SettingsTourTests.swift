@@ -618,6 +618,11 @@ final class SettingsTourTests: PlezyUITestCase {
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'nav.library.' AND selected == true")).firstMatch
         XCTAssertTrue(row.exists(within: 10), "the shown library's row selected in the sidebar")
         let libraryRow = row.identifier
+        #elseif os(tvOS)
+        // The shown library, named by the collapsed sidebar label: back by its row.
+        let shownName = app.staticTexts.allElementsBoundByIndex
+            .first { $0.frame.height > 0 && $0.frame.minY < 120 && $0.frame.minX < 300 && !$0.label.isEmpty }?.label ?? ""
+        let libraryRow = "nav.library.\(shownName)"
         #endif
         goTo("settings", screen: "settings.screen")
         #if os(tvOS)
@@ -647,6 +652,10 @@ final class SettingsTourTests: PlezyUITestCase {
         shot("\(platform) settings density changed")
         #if os(macOS)
         pressNav(require(libraryRow, "the sidebar's \(libraryRow)"))
+        require("libraries.grid", timeout: 30, "the library's grid")
+        #elseif os(tvOS)
+        // Apple TV's sidebar lists the library itself.
+        pickInSidebar(libraryRow)
         require("libraries.grid", timeout: 30, "the library's grid")
         #else
         goTo("libraries", screen: "libraries.grid")
@@ -942,22 +951,16 @@ final class SettingsTourTests: PlezyUITestCase {
         XCTAssertFalse(element("settings.mpv.line.\(count)").exists, "the added line removed")
     }
 
-    /// The hub's focused row comes back when the Settings tab shows again after another: Down from the tab bar
-    /// lands on it, not on the row under the bar.
+    /// The hub's focused row comes back when Settings shows again after another destination, picked in the sidebar.
     func testHubKeepsItsRowAcrossTabs() {
         open("settings", screen: "settings.screen")
         XCTAssertTrue(focus("settings.row.playback"), "Video Playback focused")
         // Focus rests on the row before Menu, as a user's would: the row kept is what is tested.
         Thread.sleep(forTimeInterval: 0.5)
-        XCUIRemote.shared.press(.menu)
-        _ = waitUntil(5) { app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch.identifier.hasPrefix("nav.") }
-        reachTab("home")
+        pickInSidebar("nav.home")
         require("home.screen", timeout: 30, "Home")
-        reachTab("settings")
+        pickInSidebar("nav.settings")
         require("settings.screen", "the hub")
-        // Down pressed while the tab still switches is dropped; nothing signals the switch's end.
-        Thread.sleep(forTimeInterval: 1.5)
-        XCUIRemote.shared.press(.down)
         _ = waitUntil(5) { focused("settings.row.playback") }
         shot("tv settings hub back from another tab")
         XCTAssertTrue(focused("settings.row.playback"), "focus back on Video Playback")
@@ -967,14 +970,10 @@ final class SettingsTourTests: PlezyUITestCase {
 
     // MARK: Helpers
 
-    /// Shows the top-level destination `destination`: its tab (on Apple TV the top tab bar, reached with Menu and Up,
-    /// then along it; the Search tab takes focus into its field as focus passes it, and Up brings it back).
+    /// Shows the top-level destination `destination`: its tab (on Apple TV its sidebar row).
     private func goTo(_ destination: String, screen: String) {
         #if os(tvOS)
-        XCUIRemote.shared.press(.menu)
-        _ = waitUntil(5) { app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch.identifier.hasPrefix("nav.") }
-        reachTab(destination)
-        XCUIRemote.shared.press(.select)
+        pickInSidebar("nav.\(destination)")
         #else
         // Settings is in the profile's menu on iPhone and the Mac.
         if destination == "settings" {
@@ -985,24 +984,6 @@ final class SettingsTourTests: PlezyUITestCase {
         #endif
         require(screen, timeout: 30, "the \(destination) screen")
     }
-
-    #if os(tvOS)
-    /// Moves focus along Apple TV's tab bar (Up onto it first) until `destination`'s tab has it, which shows its screen.
-    private func reachTab(_ destination: String) {
-        let item = element("nav.\(destination)")
-        let current = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-        let reached = { self.focused("nav.\(destination)") || item.hasFocus }
-        for _ in 0..<20 where !reached() {
-            if current.exists, current.identifier.hasPrefix("nav.") {
-                XCUIRemote.shared.press(current.frame.midX < item.frame.midX ? .right : .left)
-            } else {
-                XCUIRemote.shared.press(.up)
-            }
-            _ = waitUntil(0.5) { reached() }
-        }
-        if !reached() { fail("focus never reached nav.\(destination)") }
-    }
-    #endif
 
     #if !os(tvOS)
     /// Opens the hub row `row`, shoots its page and runs `then` there, then goes back to the hub.

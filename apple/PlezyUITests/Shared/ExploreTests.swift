@@ -260,7 +260,8 @@ final class ExploreTests: PlezyUITestCase {
         // Lets the header row's switcher settle as the sources load before the screenshot; nothing signals it.
         Thread.sleep(forTimeInterval: 3)
         shot("explore header")
-        if !source.label.hasSuffix("Seerr") {
+        let switched = !source.label.hasSuffix("Seerr")
+        if switched {
             press(source)
             let seerr = app.descendants(matching: .any)
                 .matching(NSPredicate(format: "identifier BEGINSWITH 'explore.source.option.' AND (label CONTAINS 'Seerr' OR title CONTAINS 'Seerr')")).firstMatch
@@ -277,6 +278,19 @@ final class ExploreTests: PlezyUITestCase {
         }
         require("hub.explore:seerr:popularMovies", timeout: 30, "Seerr's Popular Movies shelf")
 
+        #if os(tvOS)
+        if switched {
+            // Down from the switcher, at the trailing end of the collapsed sidebar label's line, lands on the first
+            // shelf under it: along the shelf to its first card.
+            let first = card("Maestro Movie")
+            let steps = LibrarySteps(test: self)
+            XCUIRemote.shared.press(.down)
+            for _ in 0..<12 where !steps.hasFocus(first) {
+                _ = waitUntil(0.3) { steps.hasFocus(first) }
+                if !steps.hasFocus(first) { XCUIRemote.shared.press(.left) }
+            }
+        }
+        #endif
         activate(card("Maestro Movie"))
         require("catalogDetail.screen", "Maestro Movie's detail")
         // The Ratings row names each score's source as people know it, never by its key (the trackers' Rotten Tomatoes).

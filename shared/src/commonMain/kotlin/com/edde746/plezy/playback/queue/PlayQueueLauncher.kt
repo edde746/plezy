@@ -45,30 +45,25 @@ class PlayQueueLauncher(
     private val mediaBrowserQueues: (MediaBackend) -> JellyfinSequentialLauncher? = { (it as? JellyfinClient)?.let(::JellyfinSequentialLauncher) },
 ) {
     /**
-     * Plays a collection, shuffled or in order; [startItem] starts an in-order launch at that item instead of the
-     * first. Plex: the server queue of `/library/collections/{id}`, with the collection's library.
+     * Plays a collection, shuffled or in order. Plex: the server queue of `/library/collections/{id}`, with the
+     * collection's library.
      */
-    fun launchCollection(collection: MediaItem, shuffle: Boolean, startItem: MediaItem? = null): PlayQueueLaunch {
+    fun launchCollection(collection: MediaItem, shuffle: Boolean): PlayQueueLaunch {
         val title = titleFor(shuffle)
         if (collection.kind != MediaKind.COLLECTION) return failed(title, IllegalArgumentException("Item must be either a collection or playlist"))
         if (collection.backend.usesMediaBrowserApi) {
-            return launchLocal(title, collection.serverId, collection.id) { it.buildCollectionQueue(collection, shuffle, startItem) }
+            return launchLocal(title, collection.serverId, collection.id) { it.buildCollectionQueue(collection, shuffle) }
         }
         return launchPlex(title, collection.serverId) { client ->
-            val selectedKey = selectedKey(shuffle, startItem)
             val created = client.createPlayQueue(
                 uri = client.buildFolderUri("/library/collections/${collection.id}"),
                 type = VIDEO,
-                key = selectedKey,
                 shuffle = shuffle.flag,
                 librarySectionId = collection.libraryId,
                 librarySectionTitle = collection.libraryTitle,
             )
             val queue = client.refetchIfEmpty(created, collection.libraryId, collection.libraryTitle)
-            publishAndPlay(
-                client, queue, collection.id, shuffle, collection.libraryId, collection.libraryTitle,
-                selected = if (selectedKey != null) queue.selectedItem else null,
-            )
+            publishAndPlay(client, queue, collection.id, shuffle, collection.libraryId, collection.libraryTitle)
         }
     }
 
@@ -266,12 +261,7 @@ class PlayQueueLauncher(
 
     private fun titleFor(shuffle: Boolean) = if (shuffle) T.common.shuffle else T.common.play
 
-    private fun selectedKey(shuffle: Boolean, startItem: MediaItem?) = if (!shuffle && startItem != null) "/library/metadata/${startItem.id}" else null
-
     private val Boolean.flag: Int get() = if (this) 1 else 0
-
-    private val ServerPlayQueue.selectedItem: MediaItem?
-        get() = selectedItemId?.let { id -> items?.firstOrNull { it.playQueueItemId == id } }
 }
 
 private const val VIDEO = "video"

@@ -296,6 +296,69 @@ class ActiveProfileBinderTest {
     }
 
     @Test
+    fun aPassiveRebindOfAProtectedHomeUserKeepsItsBoundServersVisible() = profileTest { h ->
+        h.plexTv = { plexTvAnswer(it, switchToken = "fresh", resourcesBody = resources(serverJson(accessToken = "home-user-token"))) }
+        h.activePlexHome(protected = true)
+        assertTrue(h.startAndSettle())
+        assertEquals(setOf(srv1), h.manager.visibleServerIds)
+
+        h.services.rebindActive()
+
+        assertTrue(h.settled().succeeded)
+        assertEquals(setOf(srv1), h.manager.visibleServerIds)
+    }
+
+    @Test
+    fun aRebindTheUserStartedWhosePinIsCancelledStillHidesTheBoundServers() = profileTest { h ->
+        h.plexTv = { plexTvAnswer(it, switchToken = "fresh", resourcesBody = resources(serverJson(accessToken = "home-user-token"))) }
+        h.services.pinPrompt = h.pinPrompt
+        h.activePlexHome(protected = true)
+        assertTrue(h.startAndSettle())
+
+        h.services.rebindActiveIfUses("plex.account")
+
+        assertEquals(1, h.prompts.size)
+        assertEquals(emptySet(), h.manager.visibleServerIds)
+    }
+
+    @Test
+    fun aPassiveRebindDropsABoundServerThatRejectsTheToken() = aPassiveRebindDropsABoundServerThat(HealthStatus.AUTH_ERROR)
+
+    @Test
+    fun aPassiveRebindDropsABoundServerThatRefusesTheAccount() = aPassiveRebindDropsABoundServerThat(HealthStatus.ACCESS_DENIED)
+
+    private fun aPassiveRebindDropsABoundServerThat(refusal: HealthStatus) = profileTest { h ->
+        h.plexTv = { plexTvAnswer(it, switchToken = "fresh", resourcesBody = resources(serverJson(accessToken = "home-user-token"))) }
+        h.activePlexHome(protected = true)
+        assertTrue(h.startAndSettle())
+        h.plex.clients.getValue(srv1).health = { refusal }
+        h.manager.checkServerHealth()
+        assertTrue(srv1 in h.manager.refusedServerIds)
+
+        h.services.rebindActive()
+
+        assertEquals(emptySet(), h.manager.visibleServerIds)
+    }
+
+    @Test
+    fun aPassiveRebindDoesNotKeepABoundServerThatWentOffline() = profileTest { h ->
+        h.plexTv = { plexTvAnswer(it, switchToken = "fresh", resourcesBody = resources(serverJson(accessToken = "home-user-token"))) }
+        h.activePlexHome(protected = true)
+        assertTrue(h.startAndSettle())
+        assertTrue(h.manager.isServerOnline(srv1))
+        h.plex.clients.getValue(srv1).health = { HealthStatus.OFFLINE }
+        h.manager.checkServerHealth()
+        assertFalse(h.manager.isServerOnline(srv1))
+
+        h.services.rebindActive()
+        h.settled()
+
+        assertTrue(srv1 in h.manager.registeredServerIds)
+        assertFalse(srv1 in h.manager.refusedServerIds)
+        assertEquals(emptySet(), h.manager.visibleServerIds)
+    }
+
+    @Test
     fun changedServersFromPlexTvBindAgain() = profileTest { h ->
         val gate = CompletableDeferred<Unit>()
         h.plexTv = {

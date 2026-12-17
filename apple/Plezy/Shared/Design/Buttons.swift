@@ -120,7 +120,7 @@ extension View {
     /// while a menu is open, `OpenItemMenu`; the regular material before iOS and macOS 26) in a capsule. The header
     /// row's filters and search fields (`screenHeader`), and its actions, the Mac's in one capsule as the toolbar's
     /// buttons are, their labels padding themselves from the capsule's ends (`roundGlassLabel`); the app's chips on iOS
-    /// and macOS 26 and later (`ChipStyle`: Home's shortcuts, Live TV's chips), at the app's chip size: the glass lights
+    /// and macOS 26 and later (`ChipStyle`: Home's shortcuts), at the app's chip size: the glass lights
     /// up and swells under a finger or a click. `filled`, the glass tinted white and the label
     /// black as the primary fill's: Filters while a filter is set (`FilterButton`), and a Mac's menu in the primary fill,
     /// which takes no button style (Detail's Play chevron). `inset`, the glass drawn that far in from the control's
@@ -309,9 +309,18 @@ private struct RoundGlassControl: ViewModifier {
             content.glassButtonStyle().buttonBorderShape(shape).modifier(DisabledUnderOpenItemMenu())
         }
         #else
-        content.glassButtonStyle().buttonBorderShape(shape)
+        if labelLine {
+            // The glass is the label's (`RoundGlassLabel`): the style shows focus alone.
+            content.buttonStyle(CollapsedLabelButtonStyle(circle: shape == .circle))
+        } else {
+            content.glassButtonStyle().buttonBorderShape(shape)
+        }
         #endif
     }
+
+    #if os(tvOS)
+    @Environment(\.collapsedLabelLine) private var labelLine
+    #endif
 }
 
 private struct RoundGlassLabel: ViewModifier {
@@ -338,14 +347,136 @@ private struct RoundGlassLabel: ViewModifier {
             content
         }
         #else
-        if shape == .circle {
+        if labelLine {
+            // The collapsed sidebar label's glass capsule (a circle for a symbol alone), its height.
+            let side = CollapsedTabLabel.height
+            Group {
+                if shape == .circle {
+                    content.frame(width: side, height: side).modifier(CollapsedLabelGlass(shape: Circle()))
+                } else {
+                    content.padding(.horizontal, CollapsedTabLabel.capsuleInset).frame(height: side)
+                        .modifier(CollapsedLabelGlass(shape: Capsule()))
+                }
+            }
+            // The control's element is its glass, not its symbol alone nor its reach.
+            .contentShape(.accessibility, Rectangle())
+            .padding(.bottom, focusReach)
+        } else if shape == .circle {
             content.modifier(ActionLabel(round: true))
         } else {
             content
         }
         #endif
     }
+
+    #if os(tvOS)
+    @Environment(\.collapsedLabelLine) private var labelLine
+    @Environment(\.collapsedLabelFocusReach) private var focusReach
+    #endif
 }
+
+#if os(tvOS)
+/// Match the system's collapsed tab label (the sidebar's, at a page's top leading corner): its height, its centre's
+/// distance from the screen's top and its leading inset. No API gives them.
+enum CollapsedTabLabel {
+    static let height: CGFloat = 60
+    static let midY: CGFloat = 80
+    static let capsuleInset: CGFloat = 12
+}
+
+extension EnvironmentValues {
+    /// Controls on the collapsed label's line, in its size and look (`CollapsedTabLabel`).
+    @Entry var collapsedLabelLine = false
+    /// How far below its glass such a control's frame reaches, undrawn, into the page's frame, where focus can move.
+    @Entry var collapsedLabelFocusReach: CGFloat = 0
+    /// The tab view's own top safe area; a page's adds the collapsed label's line to it.
+    @Entry var shellSafeTop: CGFloat = 0
+}
+
+extension View {
+    /// `self` under a row of `controls` on the collapsed sidebar label's line, trailing, in the label's size and look
+    /// (`collapsedLabelLine`); `self` from the page's top safe area on. Up from any column of `self` lands in the row,
+    /// and Down from the row on the element Up left where `self` keeps its focus for it (`returnsFocus`).
+    func collapsedLabelRow(@ViewBuilder _ controls: () -> some View) -> some View {
+        modifier(CollapsedLabelRow(controls: controls()))
+    }
+}
+
+/// A page's row on the collapsed sidebar label's line (`collapsedLabelRow`).
+private struct CollapsedLabelRow<Controls: View>: ViewModifier {
+    let controls: Controls
+
+    @Environment(\.screenSides) private var sides
+    /// The page's top safe area, under the collapsed sidebar label's line.
+    @State private var pageSafeTop: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        let rowTop = CollapsedTabLabel.midY - CollapsedTabLabel.height / 2
+        // Focus moves only onto controls whose frame reaches into the page's frame (from its top safe area): each
+        // control's frame reaches a point past it, undrawn.
+        let reach = max(pageSafeTop + 1 - (rowTop + CollapsedTabLabel.height), 0)
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 24) { controls }
+                .environment(\.collapsedLabelLine, true)
+                .environment(\.collapsedLabelFocusReach, reach)
+                .glassGroup(spacing: 24)
+                .padding(.trailing, sides.trailing)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .frame(height: CollapsedTabLabel.height + reach, alignment: .top)
+                // The whole line, so Up from any column lands in the row.
+                .contentShape(Rectangle())
+                .focusSection()
+            content
+        }
+        .padding(.top, rowTop)
+        .ignoresSafeArea(.container, edges: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { pageSafeTop = $0 }
+    }
+}
+
+/// Focus on the collapsed label's line, as the glass button style shows it: content dark, the control lifted.
+private struct CollapsedLabelButtonStyle: ButtonStyle {
+    let circle: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        FocusLook(configuration: configuration, circle: circle)
+    }
+
+    private struct FocusLook: View {
+        let configuration: Configuration
+        let circle: Bool
+
+        @Environment(\.isFocused) private var focused
+        @Environment(\.collapsedLabelFocusReach) private var reach
+
+        var body: some View {
+            configuration.label
+                .foregroundStyle(focused ? Color.black : Color.white)
+                .scaleEffect(configuration.isPressed ? 1 : focused ? 1.1 : 1, anchor: UnitPoint(x: 0.5, y: CollapsedTabLabel.height / 2 / (CollapsedTabLabel.height + reach)))
+                .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 12, y: 8)
+                .animation(.easeOut(duration: 0.15), value: focused)
+        }
+    }
+}
+
+/// The collapsed label's glass in `shape`, white while focused.
+private struct CollapsedLabelGlass<S: Shape>: ViewModifier {
+    let shape: S
+
+    @Environment(\.isFocused) private var focused
+
+    func body(content: Content) -> some View {
+        if focused {
+            content.background(.white, in: shape)
+        } else if #available(tvOS 26, *) {
+            content.glassEffect(.regular, in: shape)
+        } else {
+            content.background(.regularMaterial, in: shape)
+        }
+    }
+}
+#endif
 
 private struct ProminenceStyle: ViewModifier {
     let prominence: ButtonProminence

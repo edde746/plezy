@@ -4,8 +4,9 @@ import PlezyKit
 /// Explore: a header row of filters over the active catalog source's shelves (`HubShelf`). The
 /// row leads with the source switcher (`explore.source`, a `FilterMenu` of the connected sources, while two or more
 /// are), then on iPhone, iPad and the Mac the inline search field, whose results replace the shelves while it holds
-/// text, and Refresh (also ⌘R and pull to refresh); on Apple TV (`FilterRow`, reachable in every state) the switcher,
-/// then Search (the source's search screen) and Refresh. The page's title is the source's name, "Explore" while none is
+/// text, and Refresh (also ⌘R and pull to refresh); on Apple TV, on the collapsed sidebar label's line
+/// (`collapsedLabelRow`, reachable in every state), the switcher, then Search (the source's search screen) and Refresh.
+/// The page's title is the source's name, "Explore" while none is
 /// connected. Loading shelves while the source loads, the error with Retry or the empty state in their place. A card
 /// opens the title's detail; its menu is the catalog's (`CatalogActions`). A shelf with more opens its View all from
 /// its heading's link or its last card. tvOS: the first card takes focus once there is one, unless the user moved first.
@@ -68,10 +69,10 @@ struct ExploreScreen: View {
     @ViewBuilder
     private func page(state: ExploreUiState, store: ExploreStore, content: ExploreContent) -> some View {
         #if os(tvOS)
-        VStack(spacing: 0) {
-            FilterRow {
+        shelves(store: store, content: content)
+            .returnsFocus($focus)
+            .collapsedLabelRow {
                 if state.showsSwitcher { SourceFilter(state: state, store: store) }
-            } trailing: {
                 if let active = state.sources.first(where: \.selected) {
                     IconButton(systemImage: "magnifyingglass", label: T.shared.common.search, id: "explore.searchScreen") {
                         app.navigator.navigate(route: RouteCatalogSearch(source: active.id))
@@ -79,8 +80,6 @@ struct ExploreScreen: View {
                 }
                 IconButton(systemImage: "arrow.clockwise", label: T.shared.common.refresh, id: "explore.refresh", action: store.refresh)
             }
-            shelves(store: store, content: content)
-        }
         #else
         Group {
             if let search = state.search {

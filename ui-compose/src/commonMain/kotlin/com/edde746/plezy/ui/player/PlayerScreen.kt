@@ -416,13 +416,26 @@ private const val SHEET_EXIT_FRAMES = 30
 /**
  * The scrim behind the controls, over the whole video, by whether the picture is HDR ([ControlsScrim]): eased from black
  * at the top and bottom edges to clear, the top edge reaching far enough under the title and the episode line (whose
- * far side is [titleBottom] pixels down the video, 0 before the top bar lays out) that they read over a white frame.
+ * far side is [titleBottom] pixels down the video, 0 before the top bar lays out) that they read over a white frame. On
+ * a [tv], the SDR scrim at its least top reach, [TV_SCRIM_BOTTOM_REACH] up from the bottom and [TV_SCRIM_EDGE_BLACK]
+ * black at the edges.
  */
-private fun Modifier.scrim(hdr: Boolean, titleBottom: Float): Modifier = drawWithCache {
-    val top = ControlsScrim.reach(titleBottom, size.height)
-    val brush = Brush.verticalGradient(*ControlsScrim.stops(hdr, top = top).map { it.position to Color.Black.copy(alpha = it.alpha) }.toTypedArray())
+private fun Modifier.scrim(hdr: Boolean, titleBottom: Float, tv: Boolean): Modifier = drawWithCache {
+    val stops = if (tv) {
+        // The TV layout trades the title's contrast over a white frame for a lighter picture edge, and ignores the HDR
+        // darkening: across a room a dark band reads worse than a dimmer title.
+        val sdr = ControlsScrim.stops(hdr = false, bottom = TV_SCRIM_BOTTOM_REACH)
+        val darker = TV_SCRIM_EDGE_BLACK / sdr.first().alpha
+        sdr.map { it.copy(alpha = it.alpha * darker) }
+    } else {
+        ControlsScrim.stops(hdr, top = ControlsScrim.reach(titleBottom, size.height))
+    }
+    val brush = Brush.verticalGradient(*stops.map { it.position to Color.Black.copy(alpha = it.alpha) }.toTypedArray())
     onDrawBehind { drawRect(brush) }
 }
+
+private const val TV_SCRIM_EDGE_BLACK = 0.8f
+private const val TV_SCRIM_BOTTOM_REACH = 0.3f
 
 /**
  * The player's layers above the video: the click and wheel surface, the controls, and every panel. [bounds] is the
@@ -554,7 +567,7 @@ private fun BoxScope.PlayerOverlays(
         Box(Modifier.fillMaxSize().then(underMenu)) {
             if (!overError) {
                 val titleBottom = topReach?.let { it.bottom + videoTop.toFloat() } ?: 0f
-                Box(Modifier.fillMaxSize().beyond(videoInsets).scrim(state.hdrPicture, titleBottom))
+                Box(Modifier.fillMaxSize().beyond(videoInsets).scrim(state.hdrPicture, titleBottom, tv = formFactor == FormFactor.TV))
             }
             PlayerTopBar(
                 state = state,
