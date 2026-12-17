@@ -107,9 +107,9 @@ internal class JellyfinLiveTvSupport(
     }
 
     /** A session its cancelled caller never takes is released rather than left holding a tuner. */
-    override suspend fun startPlayback(channelKey: String, dvrKey: String?, quality: TranscodeQualityPreset): LiveTvPlaybackSession? =
+    override suspend fun startPlayback(channelKey: String, dvrKey: String?, quality: TranscodeQualityPreset, forceTranscode: Boolean): LiveTvPlaybackSession? =
         onRequestsReleasingUntaken {
-            val resolution = resolveStream(channelKey, quality, forceTranscode = false) ?: return@onRequestsReleasingUntaken null
+            val resolution = resolveStream(channelKey, quality, forceTranscode) ?: return@onRequestsReleasingUntaken null
             JellyfinLiveTvPlaybackSession(this@JellyfinLiveTvSupport, playback, channelKey, quality, resolution)
         }
 

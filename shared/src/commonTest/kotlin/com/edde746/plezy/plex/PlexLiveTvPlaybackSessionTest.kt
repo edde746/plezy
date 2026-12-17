@@ -431,6 +431,16 @@ class PlexLiveTvPlaybackSessionTest {
     }
 
     @Test
+    fun aForcedTranscodeReEncodesTheVideoAndCopiesTheAudio() = runTest {
+        val session = assertNotNull(tunedLiveTv().startPlayback("ch-1", "dvr-1", forceTranscode = true))
+
+        val params = session.url().parameters
+        assertEquals("0", params["directPlay"])
+        assertEquals("0", params["directStream"])
+        assertEquals("1", params["directStreamAudio"])
+    }
+
+    @Test
     fun aCappedPresetAsksForARemuxUnderABitrateCeilingAndSurvivesRecovery() = runTest {
         val requests = mutableListOf<HttpRequestData>()
         val session = tunedLiveTv(requests).tune(TranscodeQualityPreset.P720_2MBPS)
