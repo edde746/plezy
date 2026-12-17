@@ -305,8 +305,12 @@ class FakeSession(title: String = "Big Buck Bunny") : PlayerSession {
     var searchFailure: Exception? = null
     var downloadFailure: Exception? = null
 
+    /** While set, each download waits for it before it ends. */
+    var downloadGate: CompletableDeferred<Unit>? = null
+
     override suspend fun downloadSubtitle(key: String): SubtitleDownloadOutcome {
         actions += "download $key"
+        downloadGate?.await()
         downloadFailure?.let { throw it }
         searchResults?.let { check(key in it) { "no search result $key" } }
         return downloadOutcome

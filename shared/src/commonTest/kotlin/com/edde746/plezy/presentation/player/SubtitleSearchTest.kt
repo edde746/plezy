@@ -2,9 +2,14 @@ package com.edde746.plezy.presentation.player
 
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
+import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.playback.session.SessionInfo
 import com.edde746.plezy.playback.session.SubtitleDownloadOutcome
 import com.edde746.plezy.playback.session.SubtitleSearchHit
 import com.edde746.plezy.strings.T
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -125,6 +130,7 @@ class SubtitleSearchTest {
             dispatch(PlayerCommand.DownloadSubtitle("k1"))
             assertEquals(text, state.subtitleSearch?.message)
             assertEquals(PlayerMenu.SUBTITLE_SEARCH, state.menu)
+            assertNull(state.osd, "the open sheet says it")
             assertNull(state.subtitleSearch?.downloading)
         }
         session.downloadFailure = IllegalStateException()
@@ -137,6 +143,31 @@ class SubtitleSearchTest {
         assertNull(state.menu)
         assertEquals(T.videoControls.subtitleDownloaded, state.osd)
     }
+
+    @Test
+    fun aDownloadThatEndsAfterTheSheetClosedShowsHowItEndedOnTheSameVideoOnly() = playerTest {
+        searchable()
+        session.searchHits = listOf(SubtitleSearchHit("k1", "a.srt", null))
+        session.downloadOutcome = SubtitleDownloadOutcome.TIMED_OUT
+        for ((meanwhile, toast) in listOf<Pair<(SessionInfo) -> SessionInfo, String?>>(
+            { it: SessionInfo -> it.copy(resolving = true) } to null,
+            { it: SessionInfo -> it.copy(item = it.item?.copy(id = "2")) } to null,
+            { it: SessionInfo -> it } to T.videoControls.subtitleDownloadTimedOut,
+        )) {
+            video("1")
+            dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH))
+            session.downloadGate = CompletableDeferred()
+            dispatch(PlayerCommand.DownloadSubtitle("k1"))
+            dispatch(PlayerCommand.CloseMenu)
+            sessionInfo(meanwhile)
+            session.downloadGate?.complete(Unit)
+            advance(Duration.ZERO)
+            assertEquals(toast, state.osd)
+        }
+    }
+
+    private fun PlayerHarness.video(id: String) =
+        sessionInfo { it.copy(item = MediaItem(id = id, backend = BackendKind.PLEX, kind = MediaKind.EPISODE), resolving = false) }
 
     @Test
     fun `a slow earlier search cannot break downloading a result of the later one`() = playerTest {

@@ -1595,11 +1595,12 @@ class PlayerStore(
 
     /**
      * Downloads result [key], one at a time; the outcome is the sheet's message, and a subtitle that shows closes the
-     * sheet with it as the toast.
+     * sheet with it as the toast. With the sheet closed meanwhile, any outcome is the toast while the same video plays.
      */
     private fun downloadSubtitle(key: String) = update {
         if (downloadingSubtitle != null) return@update
         downloadingSubtitle = key
+        val item = info.item?.globalKey
         scope.launch {
             val outcome = try {
                 session.downloadSubtitle(key)
@@ -1620,6 +1621,8 @@ class PlayerStore(
                 searchMessage = text
                 if (outcome == SubtitleDownloadOutcome.APPLIED) {
                     closePage(PlayerMenu.SUBTITLE_SEARCH)
+                    showOsd(text, OsdIcon.SUBTITLES)
+                } else if (menu != PlayerMenu.SUBTITLE_SEARCH && !info.resolving && info.item?.globalKey == item) {
                     showOsd(text, OsdIcon.SUBTITLES)
                 }
             }
