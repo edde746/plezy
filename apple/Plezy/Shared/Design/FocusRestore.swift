@@ -171,6 +171,29 @@ private struct SidebarPickFocus<Value: Hashable>: ViewModifier {
 }
 
 extension View {
+    /// Focus moving into `self` from outside it (Down from the row on the collapsed sidebar label's line,
+    /// `collapsedLabelRow`) lands on the element of `focus` that had it last, not on the one nearest the control it left.
+    func returnsFocus<Value: Hashable>(_ focus: FocusState<Value?>.Binding) -> some View {
+        modifier(ReturnsFocus(focus: focus))
+    }
+}
+
+private struct ReturnsFocus<Value: Hashable>: ViewModifier {
+    let focus: FocusState<Value?>.Binding
+
+    /// The element of `focus` that had focus last.
+    @State private var last: Value?
+
+    func body(content: Content) -> some View {
+        content
+            .defaultFocus(focus, last, priority: .userInitiated)
+            .onChange(of: focus.wrappedValue) { _, now in
+                if let now { last = now }
+            }
+    }
+}
+
+extension View {
     /// A screen's or a sheet's first focus on `target`, decided as it first draws: the system's default focus
     /// (`defaultFocus`), which the system gives as the screen comes on top (its push or presentation done), and asked of
     /// it once more (`resetFocus`) where `target` comes after the screen (its content loading) or focus stayed elsewhere

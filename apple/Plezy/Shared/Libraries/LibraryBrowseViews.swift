@@ -348,6 +348,7 @@ struct LibraryPagedGrid: View {
         // Down from the header row lands on the grid.
         .shelfFocusSection()
         #if os(tvOS)
+        .returnsFocus($cellFocus)
         // Focus enters on the first item once it loads, unless a controller's shoulder button put it on the view menu.
         .task(id: "\(card(0) != nil)|\(claimsFocus)|\(active)|\(tabBarHoldsFocus)") {
             guard !list, claimsFocus, active, !tabBarHoldsFocus, let first = card(0) else { return }
@@ -955,6 +956,9 @@ struct GenresTab: View {
             }
         }
         .shelfFocusSection()
+        #if os(tvOS)
+        .returnsFocus($tileFocus)
+        #endif
         .task {
             state = observer
             await observer.observe()

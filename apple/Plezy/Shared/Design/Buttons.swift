@@ -395,7 +395,8 @@ extension EnvironmentValues {
 
 extension View {
     /// `self` under a row of `controls` on the collapsed sidebar label's line, trailing, in the label's size and look
-    /// (`collapsedLabelLine`); `self` from the page's top safe area on. Up from any column of `self` lands in the row.
+    /// (`collapsedLabelLine`); `self` from the page's top safe area on. Up from any column of `self` lands in the row,
+    /// and Down from the row on the element Up left where `self` keeps its focus for it (`returnsFocus`).
     func collapsedLabelRow(@ViewBuilder _ controls: () -> some View) -> some View {
         modifier(CollapsedLabelRow(controls: controls()))
     }

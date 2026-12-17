@@ -73,6 +73,7 @@ struct GuideView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("livetv.guide")
         #if os(tvOS)
+        .returnsFocus($focus)
         .task(id: EntryFocus(request: entryRequest, ready: !state.showsFullSpinner)) {
             guard entryRequest > 0, !state.showsFullSpinner, let first = firstChannel else { return }
             await FocusRestore.restore($focus, to: .channel(first), hold: 1.5, replacing: true)

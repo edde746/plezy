@@ -86,6 +86,27 @@ final class SidebarTests: PlezyUITestCase {
         }
     }
 
+    /// Up from a title of the first row past the first reaches the row, and Down from there lands on that title again,
+    /// not on the title under the row's control.
+    func testDownFromTheRowReturnsToTheTitleItCameFrom() {
+        launchSignedInToPlex()
+        pickFirstLibrary()
+        let row = topRow()
+        guard row.count >= 3 else { return fail("the library's first row has \(row.count) titles") }
+        for column in 1..<row.count {
+            let title = row[column].identifier
+            focusCard(title)
+            if column == 1 { shot("second title focused") }
+            XCUIRemote.shared.press(.up)
+            if !waitUntil(3, { self.rowControlFocused }) { return fail("Up from column \(column + 1) doesn't reach the row") }
+            if column == 1 { shot("up from the second title") }
+            XCUIRemote.shared.press(.down)
+            let back = waitUntil(3) { self.focusedCard() == title }
+            if column == 1 { shot("down from the row") }
+            if !back { return fail("Down from the row lands on \(focusedCard() ?? "no title"), not \(title) of column \(column + 1)") }
+        }
+    }
+
     func testMenuFromTheRowOpensTheSidebar() {
         launchSignedInToPlex()
         pickFirstLibrary()

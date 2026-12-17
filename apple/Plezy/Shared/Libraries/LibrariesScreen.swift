@@ -930,6 +930,7 @@ private struct RecommendedTab: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("libraries.recommended")
         #if os(tvOS)
+        .returnsFocus($cardFocus)
         // Focus enters the tab on its first card once it loads, unless a shoulder button put it on the view menu.
         .task(id: "\(current.load)|\(active)|\(tabBarHoldsFocus)") {
             guard active, !tabBarHoldsFocus, let hub = hubs.first, let card = hub.items.first else { return }

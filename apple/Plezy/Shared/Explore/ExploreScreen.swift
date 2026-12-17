@@ -70,6 +70,7 @@ struct ExploreScreen: View {
     private func page(state: ExploreUiState, store: ExploreStore, content: ExploreContent) -> some View {
         #if os(tvOS)
         shelves(store: store, content: content)
+            .returnsFocus($focus)
             .collapsedLabelRow {
                 if state.showsSwitcher { SourceFilter(state: state, store: store) }
                 if let active = state.sources.first(where: \.selected) {
