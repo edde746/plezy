@@ -232,6 +232,7 @@ internal class VideoPlaybackPage(
                 null
             },
             rows.toggle(DIRECT_PLAY_COVERED, AppSettings.directPlayCoveredQuality, T.settings.directPlayCoveredQuality, T.settings.directPlayCoveredQualityDescription, SettingIcon.PLAY_ARROW),
+            rows.toggle(ALWAYS_TRANSCODE_LIVE_TV, AppSettings.alwaysTranscodeLiveTv, T.settings.liveTvAlwaysTranscode, T.settings.liveTvAlwaysTranscodeDescription, SettingIcon.LIVE_TV),
             if (facts.desktopOs || facts.android) codecsRow(rows) else null,
             rows.choice(
                 MUSIC_QUALITY, AppSettings.musicQualityPreset, T.settings.musicQualityTitle,
@@ -353,6 +354,7 @@ internal class VideoPlaybackPage(
         const val DEFAULT_QUALITY = "default_quality_preset"
         const val CELLULAR_QUALITY = "cellular_quality_preset"
         const val DIRECT_PLAY_COVERED = "direct_play_covered_quality"
+        const val ALWAYS_TRANSCODE_LIVE_TV = "always_transcode_live_tv"
         const val VIDEO_CODECS = "refused_video_codecs"
         const val MUSIC_QUALITY = "music_quality_preset"
         const val SUBTITLE_STYLING = "subtitle_styling"
@@ -406,7 +408,7 @@ internal class VideoPlaybackPage(
             AppSettings.dvConversionMode, AppSettings.hdrSdrConversion, AppSettings.deinterlaceMode, AppSettings.audioPassthrough,
             AppSettings.audioNormalization, AppSettings.audioChannelLimit, AppSettings.downmixCenterBoost, AppSettings.audioDownmixNormalize,
             AppSettings.maxVolume, AppSettings.defaultQualityPreset, AppSettings.cellularQualityPreset, AppSettings.directPlayCoveredQuality,
-            AppSettings.refusedVideoCodecs, AppSettings.musicQualityPreset, AppSettings.seekTimeSmall, AppSettings.seekTimeLarge,
+            AppSettings.alwaysTranscodeLiveTv, AppSettings.refusedVideoCodecs, AppSettings.musicQualityPreset, AppSettings.seekTimeSmall, AppSettings.seekTimeLarge,
             AppSettings.rewindOnResume, AppSettings.sleepTimerDuration, AppSettings.autoPlayNextEpisode, AppSettings.shuffleStartsFromBeginning,
             AppSettings.playNextCountdown, AppSettings.skipIntroMode, AppSettings.skipCreditsMode, AppSettings.forceSkipMarkerFallback,
             AppSettings.autoSkipDelay, AppSettings.introPattern, AppSettings.creditsPattern, AppSettings.rememberTrackSelections,

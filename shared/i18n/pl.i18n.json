@@ -257,6 +257,8 @@
     "cellularQualitySameAsDefault": "Jak domyślna",
     "directPlayCoveredQuality": "Odtwarzaj mniejsze wideo w oryginalnej jakości",
     "directPlayCoveredQualityDescription": "Nie transkoduj wideo mieszczącego się już w limicie jakości",
+    "liveTvAlwaysTranscode": "Zawsze transkoduj telewizję na żywo",
+    "liveTvAlwaysTranscodeDescription": "Serwer koduje kanały na żywo ponownie zamiast przekazywać je bez zmian – dla telewizorów, które zacinają się lub mają błędy na niektórych kanałach",
     "videoCodecs": "Kodeki wideo",
     "videoCodecsDescription": "Niezaznaczone kodeki są transkodowane przez serwer",
     "videoCodecsAlwaysAccepted": "Zawsze akceptowany",

@@ -36,8 +36,8 @@ internal class PlexTune(
 )
 
 /**
- * A tuned Plex DVR channel. The stream is the universal transcoder's HLS output of the tuned session, always a remux
- * (`directStream=1`) unless a fallback dropped it, with [quality] as a ceiling. Every URL it builds reuses one
+ * A tuned Plex DVR channel. The stream is the universal transcoder's HLS output of the tuned session, a remux
+ * (`directStream=1`) unless a fallback or a forced transcode dropped it, with [quality] as a ceiling. Every URL it builds reuses one
  * transcode session id, so the server keeps its capture buffer across time-shift rebuilds.
  */
 internal class PlexLiveTvPlaybackSession private constructor(

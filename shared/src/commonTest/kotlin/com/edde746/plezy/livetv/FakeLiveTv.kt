@@ -18,6 +18,9 @@ class FakeLiveTv(
 ) : LiveTvSupport, LiveTvDvrSupport, LiveTvWhatsOn {
     val calls = mutableListOf<String>()
 
+    /** Each [startPlayback]'s `forceTranscode`, in call order. */
+    val forceTranscodes = mutableListOf<Boolean>()
+
     var available: suspend () -> Boolean = { throw NotScripted("liveTv.isAvailable") }
     var channels: suspend (lineup: String?) -> List<LiveTvChannel> = { throw NotScripted("liveTv.fetchChannels") }
     var schedule: suspend (from: Instant?, to: Instant?) -> List<LiveTvProgram> = { _, _ -> throw NotScripted("liveTv.fetchSchedule") }
@@ -45,8 +48,10 @@ class FakeLiveTv(
     override suspend fun isAvailable(): Boolean = record("isAvailable") { available() }
     override suspend fun fetchChannels(lineup: String?): List<LiveTvChannel> = record("fetchChannels($lineup)") { channels(lineup) }
     override suspend fun fetchSchedule(from: Instant?, to: Instant?): List<LiveTvProgram> = record("fetchSchedule") { schedule(from, to) }
-    override suspend fun startPlayback(channelKey: String, dvrKey: String?, quality: TranscodeQualityPreset): LiveTvPlaybackSession? =
-        record("startPlayback($channelKey,$dvrKey)") { start(channelKey, dvrKey, quality) }
+    override suspend fun startPlayback(channelKey: String, dvrKey: String?, quality: TranscodeQualityPreset, forceTranscode: Boolean): LiveTvPlaybackSession? {
+        forceTranscodes += forceTranscode
+        return record("startPlayback($channelKey,$dvrKey)") { start(channelKey, dvrKey, quality) }
+    }
     override suspend fun buildFavoriteChannelSource(lineup: String?): String = record("buildFavoriteChannelSource($lineup)") { favoriteSource(lineup) }
     override suspend fun fetchFavoriteChannels(migrate: Boolean, checkCurrent: (() -> Unit)?): List<FavoriteChannel> =
         record("fetchFavoriteChannels") { favorites(migrate) }

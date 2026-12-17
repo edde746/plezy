@@ -533,7 +533,7 @@ class GuideTabTest {
                     schedule?.await()
                     return programs
                 }
-                override suspend fun startPlayback(channelKey: String, dvrKey: String?, quality: TranscodeQualityPreset): LiveTvPlaybackSession? = null
+                override suspend fun startPlayback(channelKey: String, dvrKey: String?, quality: TranscodeQualityPreset, forceTranscode: Boolean): LiveTvPlaybackSession? = null
                 override suspend fun buildFavoriteChannelSource(lineup: String?) = "server://$SERVER/default"
                 override val favoriteStoreKey = "test"
                 override val favoritePersistenceMode = FavoriteChannelPersistenceMode.entries.first()

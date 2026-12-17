@@ -185,6 +185,19 @@ class JellyfinLiveTvPlaybackTest {
         assertEquals("live-1", heartbeat.text("LiveStreamId"))
     }
 
+    @Test fun aForcedTranscodeTakesTheHlsTranscodeEvenWhenDirectPlayIsGranted() = runTest {
+        val source = """{"Id":"source-1","Container":"ts","LiveStreamId":"live-1","SupportsDirectPlay":true,"SupportsDirectStream":true,
+            "TranscodingUrl":"/Videos/channel-1/live.m3u8?PlaySessionId=play-1"}"""
+        val server = server(negotiation(source))
+        val session = assertNotNull(server.liveTv(this).startPlayback("channel-1", forceTranscode = true))
+
+        val body = server.negotiations().single().json()
+        assertEquals(JsonPrimitive(false), body["EnableDirectPlay"])
+        assertEquals(JsonPrimitive(false), body["EnableDirectStream"])
+        assertEquals("/Videos/channel-1/live.m3u8", session.url().encodedPath)
+        assertEquals("Transcode", heartbeat(server, session).text("PlayMethod"))
+    }
+
     @Test fun aCappedPresetIsACeilingTheServerAppliesNotAForcedTranscode() = runTest {
         for ((source, path) in listOf(hlsSource to "/Videos/channel-1/live.m3u8", directPlaySource to "/Videos/channel-1/stream.ts")) {
             val server = server(negotiation(source))

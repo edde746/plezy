@@ -91,7 +91,8 @@ import kotlin.time.TimeSource
  *   edge without asking. The new session is tuned and its
  *   stream opened first; only then is the old one reported stopped and the new one adopted.
  * - Stream errors climb a retry ladder (direct stream and its audio, then no direct stream, then neither); a playback
- *   restart refills it. A failure of a replacement stream before its start or zap committed is recovered after.
+ *   restart refills it. With [alwaysTranscode] every tune asks for the re-encode from the start, and the ladder never
+ *   falls back to a remux the viewer opted out of. A failure of a replacement stream before its start or zap committed is recovered after.
  * - A start that fails, or an error once the ladder is spent, reports the tune stopped and leaves the player with why
  *   ([leave]): live has no reload to retry through. A recovery that fails says the stream was interrupted instead.
  * - A stream opens paused while the device forbids video ([playbackAllowed]: a car's driving restrictions).
@@ -116,6 +117,8 @@ class LivePlayerSession(
     private val playbackOptions: suspend () -> PlaybackOptions,
     /** The quality cap tunes ask for: the default preset, or the cellular one on a cellular-only connection. */
     private val quality: suspend () -> TranscodeQualityPreset,
+    /** Whether tunes and recoveries re-encode the video instead of remuxing it (the Always Transcode Live TV setting). */
+    private val alwaysTranscode: suspend () -> Boolean = { false },
     subtitleStyle: Flow<SubtitleStyle>,
     /** What a click on the video does (the click-toggles-playback setting), followed as it changes. */
     videoClick: Flow<VideoClickAction>,
@@ -316,7 +319,7 @@ class LivePlayerSession(
             Log.w(TAG) { "live TV server ${tuned.serverId.value} is not connected" }
             return null
         }
-        return backend.liveTv.startPlayback(tuned.channel.key, tuned.dvrKey, quality())
+        return backend.liveTv.startPlayback(tuned.channel.key, tuned.dvrKey, quality(), forceTranscode = alwaysTranscode())
     }
 
     /**
@@ -737,7 +740,8 @@ class LivePlayerSession(
 
     private suspend fun recover(session: LiveTvPlaybackSession, lease: Int) {
         val isCurrent = { !closed && owns(lease, Transition.RECOVERING) }
-        val directStream = live.fallbackLevel < 1
+        // A forced transcode never drops back to a remux, even on a retry from the ladder's first rung (a server limit's).
+        val directStream = live.fallbackLevel < 1 && !alwaysTranscode()
         val directStreamAudio = live.fallbackLevel < 2
         Log.i(TAG) { "retrying the live stream: directStream=$directStream directStreamAudio=$directStreamAudio" }
         // Stream ids belong to one tune: the subtitle is re-mapped onto the recovered session's. Recovering the video

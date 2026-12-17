@@ -523,6 +523,7 @@ internal class PlaybackController(
                 client = request.servers::client,
                 playbackOptions = { PlaybackOptions.of(graph.data.deviceSettings.settings(), playback.hardwareDecoder) },
                 quality = ::defaultQuality,
+                alwaysTranscode = { graph.data.deviceSettings.value(AppSettings.alwaysTranscodeLiveTv) },
                 subtitleStyle = SubtitleStyle.follow(graph.data.deviceSettings.observe()),
                 videoClick = graph.data.deviceSettings.observe(AppSettings.clickVideoTogglesPlayback).map(VideoClickAction::of),
                 foreground = graph.foreground,
