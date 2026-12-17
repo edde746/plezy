@@ -47,6 +47,7 @@
 	<array>
 		<string>vlc</string>
 		<string>infuse</string>
+		<string>movento</string>
 		<string>outplayer</string>
 	</array>
 	<key>LSRequiresIPhoneOS</key>

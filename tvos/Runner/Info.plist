@@ -95,6 +95,7 @@
 	<array>
 		<string>vlc</string>
 		<string>infuse</string>
+		<string>movento</string>
 		<string>youtube</string>
 	</array>
 	<key>NSAppTransportSecurity</key>

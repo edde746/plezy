@@ -333,6 +333,7 @@ class KnownPlayers {
     'mpv': ['is.xyz.mpv'],
     'mx_player': ['com.mxtech.videoplayer.ad', 'com.mxtech.videoplayer.pro'],
     'just_player': ['com.brouken.player'],
+    'movento': ['com.apexsolutionslab.movento'],
   };
 
   static List<String> _androidPackageCandidatesForId(String id) {
@@ -409,6 +410,20 @@ class KnownPlayers {
       launchWithOptions: _tvosBuild ? null : (url, options) => _openPlayerUri(callbackPlayUri('infuse', url, options)!),
     ),
     ExternalPlayer(
+      id: 'movento',
+      name: 'Movento',
+      iconAsset: 'assets/player_icons/movento.png',
+      isAvailable: Platform.isIOS || Platform.isAndroid,
+      launch: (url) {
+        if (Platform.isAndroid) return _launchAndroidIntentCandidates(url, _androidPackageCandidatesForId('movento'));
+        return _launchUrlScheme('movento://x-callback-url/play?url=', url);
+      },
+      // tvOS has no handler for the return links.
+      launchWithOptions: Platform.isIOS && !_tvosBuild
+          ? (url, options) => _openPlayerUri(callbackPlayUri('movento', url, options)!)
+          : null,
+    ),
+    ExternalPlayer(
       id: 'outplayer',
       name: 'Outplayer',
       iconAsset: 'assets/player_icons/outplayer.png',
@@ -440,6 +455,9 @@ class KnownPlayers {
     // No x-cancel: Infuse calls x-success with the position once playback
     // ends. It matches metadata from `filename`.
     'infuse': XCallbackPlayer(scheme: 'infuse', supportsFilename: true),
+    // Movento takes the same parameters as Infuse and appends `position` and
+    // `duration` (seconds) to x-success when playback ends.
+    'movento': XCallbackPlayer(scheme: 'movento', supportsFilename: true),
     // VLC calls x-success on every stop, finished or not, and appends nothing:
     // no position comes back, and it takes no start position either. VLC 3.7.x
     // opens the return links as `URL(string: value)` without decoding them.
@@ -517,6 +535,7 @@ class KnownPlayers {
         // detection can never hide a player the handoff would have reached.
         detectors['vlc'] = () => probe.schemeHasHandler('vlc://');
         detectors['infuse'] = () => probe.schemeHasHandler('infuse://');
+        detectors['movento'] = () => probe.schemeHasHandler('movento://');
         if (!_tvosBuild) detectors['outplayer'] = () => probe.schemeHasHandler('outplayer://');
     }
     if (detectors.isEmpty) return supported;

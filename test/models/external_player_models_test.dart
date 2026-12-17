@@ -100,7 +100,7 @@ void main() {
       final probe = _FakeProbe(operatingSystem: 'ios');
       await _resolveWith(probe);
 
-      expect(probe.schemeLookups, unorderedEquals(['vlc://', 'infuse://', 'outplayer://']));
+      expect(probe.schemeLookups, unorderedEquals(['vlc://', 'infuse://', 'movento://', 'outplayer://']));
       expect(probe.runs, isEmpty);
     });
 
@@ -209,6 +209,25 @@ void main() {
     expect(uri.queryParameters.containsKey('x-cancel'), isFalse);
     expect(uri.queryParameters['filename'], 'The Office - S02E01 - The Dundies.mkv');
     expect(uri.toString(), contains('filename=The%20Office%20-%20S02E01%20-%20The%20Dundies.mkv'));
+  });
+
+  test('Movento play link matches Infuse: file name, start position, no x-cancel', () {
+    final uri = KnownPlayers.callbackPlayUri(
+      'movento',
+      'http://srv/v.mkv',
+      ExternalPlayerLaunchOptions(
+        startPosition: const Duration(seconds: 42),
+        returnLinks: ExternalPlayerService.returnLinks('s3'),
+        filename: 'The Office - S02E01 - The Dundies.mkv',
+      ),
+    )!;
+
+    expect(uri.toString(), startsWith('movento://x-callback-url/play?url=http%3A%2F%2Fsrv%2Fv.mkv'));
+    expect(uri.queryParameters['position'], '42');
+    expect(uri.queryParameters['x-success'], 'plezy://external-player/success/s3');
+    expect(uri.queryParameters['x-error'], 'plezy://external-player/error/s3');
+    expect(uri.queryParameters.containsKey('x-cancel'), isFalse);
+    expect(uri.queryParameters['filename'], 'The Office - S02E01 - The Dundies.mkv');
   });
 
   test('Outplayer links leave out the file name it does not document', () {
