@@ -422,6 +422,8 @@ private const val SHEET_EXIT_FRAMES = 30
  */
 private fun Modifier.scrim(hdr: Boolean, titleBottom: Float, tv: Boolean): Modifier = drawWithCache {
     val stops = if (tv) {
+        // The TV layout trades the title's contrast over a white frame for a lighter picture edge, and ignores the HDR
+        // darkening: across a room a dark band reads worse than a dimmer title.
         val sdr = ControlsScrim.stops(hdr = false, bottom = TV_SCRIM_BOTTOM_REACH)
         val darker = TV_SCRIM_EDGE_BLACK / sdr.first().alpha
         sdr.map { it.copy(alpha = it.alpha * darker) }
