@@ -22,6 +22,8 @@ struct CyclingBackdrop: View {
     /// The incoming background once it has loaded, fading in from then.
     @State private var arrived: Artwork?
     @State private var inSight = false
+    /// The item `rotation` turns through.
+    @State private var rotatedItem: Item
     @Environment(\.appActive) private var appActive
     @Environment(\.reducedEffects) private var reducedEffects
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -31,9 +33,14 @@ struct CyclingBackdrop: View {
         self.backdrops = backdrops
         self.alignment = alignment
         _rotation = State(initialValue: Self.start(backdrops))
+        _rotatedItem = State(initialValue: Item(key: key, backdrops: backdrops))
     }
 
     var body: some View {
+        // A new item reaches the body before `onChange` restarts the rotation: until then the old item's turn would pick
+        // the new list's background at the old index, none where the new list is shorter, which faded the last one out
+        // to the bare page and then the new one in, a flash between two items. The new item's own start counts at once.
+        let rotation = rotatedItem == Item(key: key, backdrops: backdrops) ? self.rotation : Self.start(backdrops)
         let target = rotation.current?.intValue
         let incoming = target.flatMap { backdrops.indices.contains($0) ? backdrops[$0] : nil }
         let shown = settled
@@ -50,6 +57,10 @@ struct CyclingBackdrop: View {
                 .opacity(layer == shown || layer == arrived ? 1 : 0)
             }
         }
+        // One layer to what is laid over it: a caller's opacity (Home's backdrop is 55 %) given to the ZStack would
+        // reach each background apart, so mid-fade the old one showed through the new and the two added up brighter,
+        // and the old one's going at the fade's end dropped the brightness at once, a flash on every change of item.
+        .compositingGroup()
         .accessibilityHidden(true)
         #if DEBUG
         .overlay(alignment: .topLeading) {
@@ -64,8 +75,9 @@ struct CyclingBackdrop: View {
         #endif
         .onAppear { inSight = true }
         .onDisappear { inSight = false }
-        .onChange(of: Item(key: key, backdrops: backdrops)) {
-            rotation = Self.start(backdrops)
+        .onChange(of: Item(key: key, backdrops: backdrops)) { _, item in
+            self.rotation = Self.start(backdrops)
+            rotatedItem = item
             arrived = nil
         }
         .onChange(of: incoming == nil) { _, gone in
@@ -78,12 +90,14 @@ struct CyclingBackdrop: View {
             guard rotates else { return }
             try? await Task.sleep(for: .milliseconds(BackdropRotation.companion.ROTATION_MILLIS))
             guard !Task.isCancelled else { return }
-            rotation = rotation.advance()
+            self.rotation = rotation.advance()
+            rotatedItem = Item(key: key, backdrops: backdrops)
         }
     }
 
     /// What became of `layer`, the background at `index` when it was asked for: only the incoming one's outcome counts.
     private func result(_ outcome: ArtworkOutcome, of layer: Artwork, at index: Int?) {
+        let rotation = rotatedItem == Item(key: key, backdrops: backdrops) ? self.rotation : Self.start(backdrops)
         guard let index, rotation.current?.intValue == index, backdrops.indices.contains(index), backdrops[index] == layer,
               layer != settled else { return }
         switch outcome {
@@ -100,7 +114,8 @@ struct CyclingBackdrop: View {
                 if arrived == layer { settled = layer }
             }
         case .failed:
-            rotation = rotation.fail(at: Int32(index))
+            self.rotation = rotation.fail(at: Int32(index))
+            rotatedItem = Item(key: key, backdrops: backdrops)
         case .unresolved:
             break
         }
