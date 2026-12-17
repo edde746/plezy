@@ -48,7 +48,7 @@ struct PosterCard: View {
     var body: some View {
         let artworkWidth = width ?? dimens.cardWidth(shape)
         let height = artworkWidth / CGFloat(shape.aspect)
-        VStack(alignment: .leading, spacing: titleGap) {
+        VStack(alignment: .leading, spacing: Self.titleGap(titleGap, artworkHeight: height)) {
             button(width: artworkWidth, height: height)
             if keepsCaptionRoom { captionLabel }
         }
@@ -178,6 +178,35 @@ struct PosterCard: View {
         2
         #endif
     }
+
+    /// The gap under artwork `artworkHeight` tall that keeps its caption clear of the focused card. The tvOS card style
+    /// grows the focused artwork by about a tenth, half of that below it, so a fixed gap that clears a wide card's lift
+    /// is all but swallowed by a poster's, which is half as tall again: on tvOS the gap is `focusClearance` past that
+    /// half, and never under `captionGap`. Elsewhere nothing lifts, and it is `captionGap`.
+    nonisolated static func captionGap(artworkHeight: CGFloat) -> CGFloat {
+        #if os(tvOS)
+        max(captionGap, (focusClearance + artworkHeight * focusGrowth / 2).rounded())
+        #else
+        captionGap
+        #endif
+    }
+
+    /// A card's caption gap: `gap` (a grid's or a row's) elsewhere; on tvOS the one that clears the focused card's
+    /// lift at its height (`captionGap(artworkHeight:)`), whatever the grid's, as every tvOS gap is that lift's.
+    nonisolated static func titleGap(_ gap: CGFloat, artworkHeight: CGFloat) -> CGFloat {
+        #if os(tvOS)
+        captionGap(artworkHeight: artworkHeight)
+        #else
+        gap
+        #endif
+    }
+
+    #if os(tvOS)
+    /// How much the tvOS card style grows a focused card's artwork, as a fraction of its size.
+    nonisolated static let focusGrowth: CGFloat = 0.1
+    /// What stays between the focused card's grown artwork and its caption.
+    nonisolated static let focusClearance: CGFloat = 8
+    #endif
 }
 
 extension EnvironmentValues {
@@ -442,7 +471,7 @@ struct BlankCard: View {
     var body: some View {
         let width = width ?? dimens.cardWidth(shape)
         let lines = dynamicTypeSize.isAccessibilitySize ? 2 : 1
-        VStack(alignment: .leading, spacing: titleGap) {
+        VStack(alignment: .leading, spacing: PosterCard.titleGap(titleGap, artworkHeight: width / CGFloat(shape.aspect))) {
             RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)
                 .fill(Palette.surfaceContainer)
                 .frame(width: width, height: width / CGFloat(shape.aspect))
