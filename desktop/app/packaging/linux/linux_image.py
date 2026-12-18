@@ -22,6 +22,13 @@ UBUNTU_LIBS = {
     "libdisplay-info.so.1": ("libdisplay-info1", "libdisplay-info"),
     "libbz2.so.1.0": ("libbz2-1.0", "bzip2"),
 }
+# The oldest C library the app runs on: the newest GLIBC_ symbol version an ELF object in the image needs (libmpv's and
+# the Ubuntu libraries', built against Ubuntu 24.04's glibc), which check-host-deps.py reads from the tree and holds
+# this to. Ubuntu 24.04 (2.39), Debian 13 (2.41) and Fedora 39 (2.38) have it; Ubuntu 22.04 (2.35), Debian 12 (2.36)
+# and Fedora 38 (2.37) don't. Each package declares it in its format (GLIBC_DEPENDS); the AppImage and the tarball
+# can't, so the README states it.
+GLIBC_MIN = "2.38"
+GLIBC_DEPENDS = {"deb": f"libc6 (>= {GLIBC_MIN})", "rpm": f"glibc >= {GLIBC_MIN}", "pacman": f"glibc>={GLIBC_MIN}"}
 # Where the deb, rpm and pacman packages, the tarball and the AppImage put UBUNTU_LIBS, relative to the image's root;
 # plezy.sh puts it on the dynamic linker's path.
 MPV_DEPS = Path("lib") / "mpv-deps"
