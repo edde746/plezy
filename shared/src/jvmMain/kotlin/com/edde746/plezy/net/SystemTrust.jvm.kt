@@ -7,6 +7,7 @@ import java.nio.file.Path
 import java.security.KeyStore
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
+import java.util.Base64
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.TrustManagerFactory
@@ -62,16 +63,25 @@ private fun windowsRoots(): List<X509Certificate> {
     return store.aliases().toList().mapNotNull { store.getCertificate(it) as? X509Certificate }
 }
 
-/** The certificates of the first of [bundles] that exists; none when none does. */
+/**
+ * The certificates of the first of [bundles] that exists; none when none does. Each PEM block counts: `CERTIFICATE`,
+ * and OpenSSL's `TRUSTED CERTIFICATE` (the certificate followed by its trust settings, which the JDK's PEM reading
+ * refuses with the whole bundle: "extra data at the end"), read as the certificate it starts with.
+ */
 internal fun caBundleCertificates(bundles: List<Path>): List<X509Certificate> {
     val bundle = bundles.firstOrNull(Files::isRegularFile) ?: run {
         Log.w(TAG) { "No CA bundle in ${bundles.joinToString()}; only the JDK's roots are trusted" }
         return emptyList()
     }
-    return Files.newInputStream(bundle).use { input ->
-        CertificateFactory.getInstance("X.509").generateCertificates(input).filterIsInstance<X509Certificate>()
-    }
+    val factory = CertificateFactory.getInstance("X.509")
+    return PEM_CERTIFICATE.findAll(String(Files.readAllBytes(bundle), Charsets.ISO_8859_1)).map { block ->
+        // DER: the factory reads the one certificate it starts with and leaves what follows.
+        factory.generateCertificate(Base64.getMimeDecoder().decode(block.groupValues[1]).inputStream()) as X509Certificate
+    }.toList()
 }
+
+private val PEM_CERTIFICATE =
+    Regex("-----BEGIN (?:TRUSTED )?CERTIFICATE-----(.+?)-----END (?:TRUSTED )?CERTIFICATE-----", RegexOption.DOT_MATCHES_ALL)
 
 /** A trust manager over the JDK's default roots and [roots]. */
 internal fun trustManagerWith(roots: Collection<X509Certificate>): X509TrustManager {

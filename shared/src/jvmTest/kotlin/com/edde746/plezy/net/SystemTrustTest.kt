@@ -36,6 +36,16 @@ class SystemTrustTest {
     }
 
     @Test
+    fun aBundleWithOpenSslsTrustedCertificatesCountsEachOfThem() {
+        val bundle = dir.resolve("ca-certificates.crt").apply { writeText(SERVER_PEM + TRUSTED_CA_PEM) }
+
+        val roots = caBundleCertificates(listOf(bundle))
+
+        assertEquals(listOf("CN=server.test", "CN=Plezy Test Root"), roots.map { it.subjectX500Principal.name })
+        trustManagerWith(roots).checkServerTrusted(arrayOf(server), "RSA")
+    }
+
+    @Test
     fun withoutTheBundleOnlyTheJdkRootsCount() {
         val roots = caBundleCertificates(listOf(dir.resolve("none.crt")))
         val trust = trustManagerWith(roots)
@@ -65,6 +75,28 @@ vwHMnaRDZ+fVRLSXYATt3iWX2Zacs+mpE2tJ6uLRLVJOoNwcjI04a50PXsoEccfr
 Vo38KmM7zOqa4ytjuHuNdZzfVdqCToY/5yEkGhRsMLkfXYKojFoIRMnqltqJ30zh
 d2/JMcnCRm2QHA==
 -----END CERTIFICATE-----
+"""
+
+        /** [CA_PEM] as OpenSSL's trusted certificate (`openssl x509 -trustout -addtrust serverAuth`). */
+        const val TRUSTED_CA_PEM = """-----BEGIN TRUSTED CERTIFICATE-----
+MIIDBjCCAe6gAwIBAgIUVn7NFZ5zL96P6jsRICT+gLZ44VQwDQYJKoZIhvcNAQEL
+BQAwGjEYMBYGA1UEAwwPUGxlenkgVGVzdCBSb290MCAXDTI2MTEwNzA0Mjc0MFoY
+DzIxMjYxMDE0MDQyNzQwWjAaMRgwFgYDVQQDDA9QbGV6eSBUZXN0IFJvb3QwggEi
+MA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQC9Ne4iHaCfewSwKgk65MVZrYtF
+TNDHsE9SsRzY4gTpK7QJwh/NsUUOtVUKKVD7ElcD0TzkmRn7UQ151sYQck7i/b/s
+qtctQqOcoghTlYVmUqdxRFrZTucHE3qpRYXfEBxcQomkU3KV+KLx8YgFz++RmWlC
+toF+CwHNc1FPKnoHRJqMD+gN/AlOSPIAwwVdL7PTprvimHiZ0yXevPjZ+wvvJ8tk
+4jRbqFQMQLP3uD7OGwbzM7voBeunSG30uAkM9apmLoBuTWXDLc5CZkb9nyV1CYdC
+CUywmJvMHi+HfrTDB2y/VOoacPNXDaFCqWwey/bUoh7BU16PhSHU87m8Wq6nAgMB
+AAGjQjBAMB0GA1UdDgQWBBQxLIgXD4xO+0v/Gwe1iKDzARbJLjAPBgNVHRMBAf8E
+BTADAQH/MA4GA1UdDwEB/wQEAwIBBjANBgkqhkiG9w0BAQsFAAOCAQEADWZIUOVn
+JletAQftscJm4sR3ym8z6l51F/n8Au/llGYKkSNLvUf5SDyuRGThtx0qcHwPm4zI
+vwHMnaRDZ+fVRLSXYATt3iWX2Zacs+mpE2tJ6uLRLVJOoNwcjI04a50PXsoEccfr
+4H8iiJCAvaFVnpUOIijUGAbBgNxqGlXk9Qb48pihLDm9GXJmgp16HT2Trw8MRXqj
+71c/GcKveIYcQvvNYAXIGlyE1CHapey56apzk+LtdpVsY1KTnJS2G4KoLKOhGQ7m
+Vo38KmM7zOqa4ytjuHuNdZzfVdqCToY/5yEkGhRsMLkfXYKojFoIRMnqltqJ30zh
+d2/JMcnCRm2QHDAMMAoGCCsGAQUFBwMB
+-----END TRUSTED CERTIFICATE-----
 """
 
         /** `server.test`, issued by [CA_PEM]'s root, valid until 2126. */
