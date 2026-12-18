@@ -282,7 +282,7 @@ private fun PortraitLayout(p: Pieces, dismiss: Modifier) {
         }
         SeekBar(p, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
         Transport(p)
-        UtilityRow(p, queue = true)
+        UtilityRow(p, queue = true, volume = p.desktop)
         Spacer(Modifier.height(8.dp))
     }
 }
@@ -634,12 +634,17 @@ private class LyricsFocus {
     var pending by mutableStateOf(false)
 }
 
-/** Lyrics and, where the queue isn't inline, Queue. */
+/** Lyrics, where the queue isn't inline, Queue, and on the desktop's portrait layout the volume. */
 @Composable
-private fun UtilityRow(p: Pieces, queue: Boolean) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally)) {
+private fun UtilityRow(p: Pieces, queue: Boolean, volume: Boolean = false) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         LyricsToggle(p)
         if (queue) TransportIcon(PlezyIcons.QueueMusic, T.music.queue, false, 22, "music.np.queueButton", onClick = p.onQueue)
+        if (volume) VolumeCluster(p.store)
     }
 }
 
