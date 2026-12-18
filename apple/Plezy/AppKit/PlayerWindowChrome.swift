@@ -245,7 +245,8 @@ struct PlayerWindowChrome: NSViewRepresentable {
             observers.forEach(NotificationCenter.default.removeObserver)
             observers = []
             titleShown = nil
-            releaseTitleBarWindows()
+            let titleBars = titleBarWindows
+            releaseTitleBarWindows(handBack: false)
             if let copies {
                 copies.view.removeFromSuperview()
                 self.copies = nil
@@ -253,7 +254,9 @@ struct PlayerWindowChrome: NSViewRepresentable {
             }
             phase = .window
             guard let window = styled, let chrome else { return }
-            chrome.give(window, from: self)
+            // The last player out gives AppKit's full-screen title bar its clicks back; a player replacing this one
+            // still lets them through to its own title row.
+            if chrome.give(window, from: self) { titleBars.forEach { $0.ignoresMouseEvents = false } }
             styled = nil
             self.chrome = nil
         }
@@ -277,7 +280,7 @@ struct PlayerWindowChrome: NSViewRepresentable {
                 phase = .leaving
             default:
                 phase = .window
-                releaseTitleBarWindows()
+                releaseTitleBarWindows(handBack: true)
                 // Gone in the same pass as the title bar's own come back in their place.
                 copies?.view.removeFromSuperview()
                 copies = nil
@@ -330,11 +333,12 @@ struct PlayerWindowChrome: NSViewRepresentable {
             }
         }
 
-        private func releaseTitleBarWindows() {
+        /// Stops following AppKit's full-screen title bar windows; `handBack` gives them their clicks back.
+        private func releaseTitleBarWindows(handBack: Bool) {
             titleBarWindowMoves.forEach(NotificationCenter.default.removeObserver)
             titleBarWindowMoves = []
             titleBarWindowFades = []
-            titleBarWindows.forEach { $0.ignoresMouseEvents = false }
+            if handBack { titleBarWindows.forEach { $0.ignoresMouseEvents = false } }
             titleBarWindows = []
         }
 
@@ -447,10 +451,10 @@ private final class StyledWindow {
         return chrome
     }
 
-    /// `player` lets `window` go; the last one hands it back as it was.
-    func give(_ window: NSWindow, from player: AnyObject) {
+    /// `player` lets `window` go; the last one hands it back as it was. Whether `player` was the last.
+    func give(_ window: NSWindow, from player: AnyObject) -> Bool {
         players.remove(ObjectIdentifier(player))
-        guard players.isEmpty else { return }
+        guard players.isEmpty else { return false }
         Self.styled[ObjectIdentifier(window)] = nil
         titleBarButtons.forEach { $0.isHidden = false }
         window.titleVisibility = titleVisibility
@@ -458,6 +462,7 @@ private final class StyledWindow {
         if !fullSizeContent { window.styleMask.remove(.fullSizeContentView) }
         if let toolbar { window.toolbar?.isVisible = toolbar }
         FullScreenTitleBar.toolbarChanged(in: window)
+        return true
     }
 }
 
