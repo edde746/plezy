@@ -76,7 +76,7 @@ def read_deb(package: Path) -> dict:
 
 def read_rpm(package: Path) -> dict:
     name, version, release, arch = run("rpm", "-qp", "--qf", "%{NAME}\n%{VERSION}\n%{RELEASE}\n%{ARCH}\n", str(package)).split()
-    requires = {line.split()[0] for line in run("rpm", "-qpR", str(package)).splitlines() if line.strip()}
+    requires = {" ".join(line.split()) for line in run("rpm", "-qpR", str(package)).splitlines() if line.strip()}
     scripts = run("rpm", "-qp", "--scripts", str(package))
     return {
         "identity": (name, f"{version}-{release}", arch),
