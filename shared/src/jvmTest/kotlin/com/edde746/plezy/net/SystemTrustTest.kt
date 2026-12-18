@@ -36,13 +36,27 @@ class SystemTrustTest {
     }
 
     @Test
-    fun aBundleWithOpenSslsTrustedCertificatesCountsEachOfThem() {
-        val bundle = dir.resolve("ca-certificates.crt").apply { writeText(SERVER_PEM + TRUSTED_CA_PEM) }
+    fun openSslsTrustedCertificateTrustedForServersIsARoot() {
+        for (settings in listOf(TRUST_SERVER_AUTH, TRUST_ANY_EKU)) {
+            val bundle = dir.resolve("ca-certificates.crt").apply { writeText(trusted(settings)) }
 
-        val roots = caBundleCertificates(listOf(bundle))
+            val roots = caBundleCertificates(listOf(bundle))
 
-        assertEquals(listOf("CN=server.test", "CN=Plezy Test Root"), roots.map { it.subjectX500Principal.name })
-        trustManagerWith(roots).checkServerTrusted(arrayOf(server), "RSA")
+            assertEquals(listOf("CN=Plezy Test Root"), roots.map { it.subjectX500Principal.name })
+            trustManagerWith(roots).checkServerTrusted(arrayOf(server), "RSA")
+        }
+    }
+
+    @Test
+    fun openSslsTrustedCertificateNotTrustedForServersIsLeftOut() {
+        for (settings in listOf(REJECT_SERVER_AUTH, TRUST_EMAIL_PROTECTION, TRUST_ANY_EKU_REJECT_SERVER_AUTH)) {
+            val bundle = dir.resolve("ca-certificates.crt").apply { writeText(trusted(settings)) }
+
+            val roots = caBundleCertificates(listOf(bundle))
+
+            assertEquals(emptyList(), roots, settings)
+            assertFailsWith<CertificateException> { trustManagerWith(roots).checkServerTrusted(arrayOf(server), "RSA") }
+        }
     }
 
     @Test
@@ -77,27 +91,22 @@ d2/JMcnCRm2QHA==
 -----END CERTIFICATE-----
 """
 
-        /** [CA_PEM] as OpenSSL's trusted certificate (`openssl x509 -trustout -addtrust serverAuth`). */
-        const val TRUSTED_CA_PEM = """-----BEGIN TRUSTED CERTIFICATE-----
-MIIDBjCCAe6gAwIBAgIUVn7NFZ5zL96P6jsRICT+gLZ44VQwDQYJKoZIhvcNAQEL
-BQAwGjEYMBYGA1UEAwwPUGxlenkgVGVzdCBSb290MCAXDTI2MTEwNzA0Mjc0MFoY
-DzIxMjYxMDE0MDQyNzQwWjAaMRgwFgYDVQQDDA9QbGV6eSBUZXN0IFJvb3QwggEi
-MA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQC9Ne4iHaCfewSwKgk65MVZrYtF
-TNDHsE9SsRzY4gTpK7QJwh/NsUUOtVUKKVD7ElcD0TzkmRn7UQ151sYQck7i/b/s
-qtctQqOcoghTlYVmUqdxRFrZTucHE3qpRYXfEBxcQomkU3KV+KLx8YgFz++RmWlC
-toF+CwHNc1FPKnoHRJqMD+gN/AlOSPIAwwVdL7PTprvimHiZ0yXevPjZ+wvvJ8tk
-4jRbqFQMQLP3uD7OGwbzM7voBeunSG30uAkM9apmLoBuTWXDLc5CZkb9nyV1CYdC
-CUywmJvMHi+HfrTDB2y/VOoacPNXDaFCqWwey/bUoh7BU16PhSHU87m8Wq6nAgMB
-AAGjQjBAMB0GA1UdDgQWBBQxLIgXD4xO+0v/Gwe1iKDzARbJLjAPBgNVHRMBAf8E
-BTADAQH/MA4GA1UdDwEB/wQEAwIBBjANBgkqhkiG9w0BAQsFAAOCAQEADWZIUOVn
-JletAQftscJm4sR3ym8z6l51F/n8Au/llGYKkSNLvUf5SDyuRGThtx0qcHwPm4zI
-vwHMnaRDZ+fVRLSXYATt3iWX2Zacs+mpE2tJ6uLRLVJOoNwcjI04a50PXsoEccfr
-4H8iiJCAvaFVnpUOIijUGAbBgNxqGlXk9Qb48pihLDm9GXJmgp16HT2Trw8MRXqj
-71c/GcKveIYcQvvNYAXIGlyE1CHapey56apzk+LtdpVsY1KTnJS2G4KoLKOhGQ7m
-Vo38KmM7zOqa4ytjuHuNdZzfVdqCToY/5yEkGhRsMLkfXYKojFoIRMnqltqJ30zh
-d2/JMcnCRm2QHDAMMAoGCCsGAQUFBwMB
------END TRUSTED CERTIFICATE-----
-"""
+        /**
+         * [CA_PEM] as OpenSSL's trusted certificate (`openssl x509 -trustout`) with the trust settings whose base64 ends
+         * the block ([TRUST_SERVER_AUTH] and the others: `-addtrust`/`-addreject` as their names say). The certificate's
+         * own lines are [CA_PEM]'s but its last.
+         */
+        fun trusted(settings: String): String {
+            val certificate = CA_PEM.trim().lines().drop(1).dropLast(2)
+            return (listOf("-----BEGIN TRUSTED CERTIFICATE-----") + certificate + settings + "-----END TRUSTED CERTIFICATE-----")
+                .joinToString("\n", postfix = "\n")
+        }
+
+        const val TRUST_SERVER_AUTH = "d2/JMcnCRm2QHDAMMAoGCCsGAQUFBwMB"
+        const val TRUST_ANY_EKU = "d2/JMcnCRm2QHDAIMAYGBFUdJQA="
+        const val REJECT_SERVER_AUTH = "d2/JMcnCRm2QHDAMoAoGCCsGAQUFBwMB"
+        const val TRUST_EMAIL_PROTECTION = "d2/JMcnCRm2QHDAMMAoGCCsGAQUFBwME"
+        const val TRUST_ANY_EKU_REJECT_SERVER_AUTH = "d2/JMcnCRm2QHDAUMAYGBFUdJQCgCgYIKwYBBQUHAwE="
 
         /** `server.test`, issued by [CA_PEM]'s root, valid until 2126. */
         const val SERVER_PEM = """-----BEGIN CERTIFICATE-----
