@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.coerceIn
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyDimens
 import com.edde746.plezy.presentation.libraries.alphaLetterDown
+import com.edde746.plezy.presentation.libraries.spreadEvenly
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.PlezyColors
@@ -79,6 +80,9 @@ internal val PlezyDimens.alphaBarLane: Dp get() = maxOf(screenPadding, alphaBarW
 /** How long the bar's highlight rests on a letter under Up and Down before the grid jumps to it. */
 internal const val ALPHA_KEY_DEBOUNCE_MS = 150L
 
+/** The most actions a run's row carries: Compose's Android accessibility takes at most 31 custom actions on a node. */
+private const val MAX_ROW_ACTIONS = 31
+
 /**
  * The alphabet bar: a pill of letters down the grid's end, each row at least a line of its text tall, so none overlaps
  * another at any text size: a row per letter where they fit, else the rows [rows] gives for the rows there are
@@ -94,7 +98,7 @@ internal const val ALPHA_KEY_DEBOUNCE_MS = 150L
  * [current] and Up and Down move it through every letter, those of a run shown in its row, jumping once it has rested
  * [ALPHA_KEY_DEBOUNCE_MS] ([onSettle]); Select or Enter jumps at once ([onJump]); Left and Back leave it for the grid
  * ([onExit]). A screen reader hears an "alphabet navigation" group of buttons: a letter, the current one selected, or a
- * run named by its ends (or the current letter in it), with an action per letter.
+ * run named by its ends (or the current letter in it), with an action per letter (at most 31, spread along a long run).
  */
 @Composable
 internal fun AlphaJumpBar(
@@ -210,8 +214,9 @@ internal fun AlphaJumpBar(
                 Box(
                     Modifier.size(width, slot)
                         // One node per row, named by its letter or its run's ends, as a screen reader and UI automation
-                        // read it; a run's letters each its own action. The row carries the text it draws itself, with no
-                        // node for the text inside: an accessibility service walks every node again on each frame the
+                        // read it; a run's letters each its own action, a long run's spread from its first to its last
+                        // (Compose on Android takes at most 31 on a node). The row carries the text it draws itself, with
+                        // no node for the text inside: an accessibility service walks every node again on each frame the
                         // grid beside it scrolls.
                         .clearAndSetSemantics {
                             role = Role.Button
@@ -219,7 +224,7 @@ internal fun AlphaJumpBar(
                             text = AnnotatedString(letter ?: RUN_DOT)
                             if (row.size > 1) {
                                 contentDescription = "${row.first()}–${row.last()}"
-                                customActions = row.map { CustomAccessibilityAction(it) { jump(it); true } }
+                                customActions = row.spreadEvenly(MAX_ROW_ACTIONS).map { CustomAccessibilityAction(it) { jump(it); true } }
                             }
                             onClick { jump(letter ?: row.first()); true }
                         }

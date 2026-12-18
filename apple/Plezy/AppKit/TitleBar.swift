@@ -103,26 +103,84 @@ enum TitleBarDoubleClick {
 /// toolbar across the whole screen, the content laid out under it hidden (macOS 27.2). AppKit's own switch for it,
 /// `NSWindow`'s `titlebarAppearsTransparentWhenFullscreen`, has no public API; the Mac app ships outside the Mac App
 /// Store, where private API is acceptable (Plezy-Bridging-Header.h). Where AppKit has no such switch nothing changes.
-/// AppKit reads it as it sets up the title bar's transparency: on the way into full screen, and in full screen as
-/// `titlebarAppearsTransparent` is set.
+/// The switch is on only while the window is all the way in full screen: when it is already on as AppKit takes the
+/// window in, AppKit detaches the title bar from the menu bar and brings down an opaque bar of its own, with the
+/// window's buttons alone, in its place. So it goes off as the window starts into full screen and comes on once it is
+/// in, from AppKit's notifications, watched from launch on so that a window AppKit restores into full screen counts too.
+/// In full screen it then follows the toolbar: on while the window shows it (the screens'), off while it doesn't (the
+/// player's, `PlayerWindowChrome`).
 @MainActor
 enum FullScreenTitleBar {
     private static let key = "titlebarAppearsTransparentWhenFullscreen"
+    private static let setter = NSSelectorFromString("setTitlebarAppearsTransparentWhenFullscreen:")
+    /// The windows all the way in full screen: from AppKit's report that one is in until it starts out.
+    private static let settled = NSHashTable<NSWindow>.weakObjects()
+    /// The window whose title bar is see-through in full screen (`follow`).
+    private static weak var followed: NSWindow?
+    private static var toolbarShown: NSKeyValueObservation?
+    private static var observers: [NSObjectProtocol] = []
 
-    /// Whether `window`'s title bar is see-through in full screen; nil where AppKit has no such switch.
-    static func isTransparent(_ window: NSWindow) -> Bool? {
-        window.responds(to: NSSelectorFromString(key)) ? window.value(forKey: key) as? Bool : nil
+    /// Watches every window into and out of full screen from launch on.
+    static func install() {
+        let center = NotificationCenter.default
+        observers = [
+            center.addObserver(forName: NSWindow.willEnterFullScreenNotification, object: nil, queue: .main) { notification in
+                guard let window = notification.object as? NSWindow else { return }
+                MainActor.assumeIsolated {
+                    settled.remove(window)
+                    if window === followed, isTransparent(window) == true { window.setValue(false, forKey: key) }
+                }
+            },
+            center.addObserver(forName: NSWindow.didEnterFullScreenNotification, object: nil, queue: .main) { notification in
+                guard let window = notification.object as? NSWindow else { return }
+                MainActor.assumeIsolated {
+                    settled.add(window)
+                    update(window)
+                }
+            },
+            center.addObserver(forName: NSWindow.willExitFullScreenNotification, object: nil, queue: .main) { notification in
+                guard let window = notification.object as? NSWindow else { return }
+                MainActor.assumeIsolated { settled.remove(window) }
+            },
+        ]
     }
 
-    /// Makes `window`'s title bar see-through in full screen (`transparent`) or opaque, at once where the window is full
-    /// screen.
-    static func setTransparent(_ transparent: Bool, _ window: NSWindow) {
-        guard let current = isTransparent(window), current != transparent else { return }
+    /// `window`'s title bar see-through in full screen while the window shows its toolbar, from now on.
+    static func follow(_ window: NSWindow) {
+        guard followed !== window else { return }
+        followed = window
+        toolbarShown = window.toolbar?.observe(\.isVisible) { [weak window] _, _ in
+            // Once SwiftUI's update is done: SwiftUI shows and hides the toolbar in the middle of the window's layout.
+            DispatchQueue.main.async { [weak window] in
+                MainActor.assumeIsolated { if let window { update(window) } }
+            }
+        }
+        update(window)
+    }
+
+    /// `window`'s toolbar shown or hidden outside SwiftUI's update (`PlayerWindowChrome`): the switch follows at once.
+    static func toolbarChanged(in window: NSWindow) {
+        update(window)
+    }
+
+    /// Whether `window`'s title bar is see-through in full screen; nil where AppKit has no such switch.
+    private static func isTransparent(_ window: NSWindow) -> Bool? {
+        guard window.responds(to: NSSelectorFromString(key)), window.responds(to: setter) else { return nil }
+        return window.value(forKey: key) as? Bool
+    }
+
+    /// The switch as the window has it now: on while it is followed, all the way in full screen and showing its toolbar.
+    private static func update(_ window: NSWindow) {
+        guard window === followed, settled.contains(window), let current = isTransparent(window) else { return }
+        let transparent = window.toolbar?.isVisible != false
+        guard current != transparent else { return }
         window.setValue(transparent, forKey: key)
-        guard window.styleMask.contains(.fullScreen) else { return }
-        let shown = window.titlebarAppearsTransparent
-        window.titlebarAppearsTransparent = !shown
-        window.titlebarAppearsTransparent = shown
+        // AppKit takes the switch up as it sets the title bar up (the window coming into full screen, its toolbar shown
+        // or hidden), not when it changes on its own: each of the title bar's sections takes it up again.
+        var container: NSView? = window.standardWindowButton(.closeButton)
+        while let view = container, NSStringFromClass(type(of: view)) != "NSTitlebarContainerView" { container = view.superview }
+        let takeUp = NSSelectorFromString("_updateSectionTransparency")
+        for section in container?.subviews ?? [] where section.responds(to: takeUp) { section.perform(takeUp) }
     }
 }
 
@@ -257,9 +315,10 @@ final class FullScreenWindowButtons {
 }
 
 /// How far AppKit's full-screen title bar is down under the menu bar, which the pointer at the screen's top edge brings
-/// (`FullScreenTitleBarPlacement`): 0 at rest and out of full screen. That title bar is opaque, with the window's
-/// buttons alone, and comes down over the top of the window: the screens move down as far (`fullScreenTitleBarDrop`),
-/// so it covers the toolbar's band, never the sidebar's rows or a screen's content, and they go back up with it.
+/// (`FullScreenTitleBarPlacement`): 0 at rest and out of full screen. That title bar, the window's buttons and the
+/// toolbar's items on it, comes down over the top of the window: the screens move down as far
+/// (`fullScreenTitleBarDrop`), so it covers the toolbar's band, never the sidebar's rows or a screen's content, and they
+/// go back up with it.
 @MainActor @Observable
 final class FullScreenTitleBarDrop {
     static let shared = FullScreenTitleBarDrop()
@@ -299,9 +358,15 @@ struct WindowLikeFullScreenTitleBar: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window else { return }
-            FullScreenWindowButtons.keep(in: window)
-            guard window.toolbar?.isVisible != false else { return }
-            FullScreenTitleBar.setTransparent(true, window)
+            // Once SwiftUI's update is done: it moves the view into the window in the middle of the window's layout,
+            // where a change to the title bar starts that layout over.
+            DispatchQueue.main.async { [weak window] in
+                MainActor.assumeIsolated {
+                    guard let window else { return }
+                    FullScreenWindowButtons.keep(in: window)
+                    FullScreenTitleBar.follow(window)
+                }
+            }
         }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }

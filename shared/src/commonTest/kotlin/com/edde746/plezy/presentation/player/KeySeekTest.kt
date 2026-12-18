@@ -8,6 +8,7 @@ import com.edde746.plezy.input.KeySource
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.playback.session.LiveWindow
 import com.edde746.plezy.playback.session.NextEpisode
+import com.edde746.plezy.playback.session.SessionChapter
 import dev.edde746.mpv.engine.Chapter
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -216,6 +217,29 @@ class KeySeekTest {
         assertNull(state.skipBadge)
         assertTrue(engine.seeks.isEmpty())
         assertFalse(state.controlsVisible)
+    }
+
+    /** The server lists two chapters, the file twenty six: the media keys step through the server's, as the timeline shows. */
+    private fun PlayerHarness.serverAndFileChapters() {
+        sessionInfo { it.copy(chapters = listOf(SessionChapter("Cold Open", 0.0), SessionChapter("The Heist", 300.0))) }
+        engineState { it.copy(chapters = (0 until 26).map { Chapter("File $it", it * 20.0) }) }
+    }
+
+    @Test
+    fun aMediaFastForwardKeySkipsToTheServersNextChapter() = remoteTest {
+        playing(position = 100.0, duration = 3600.0)
+        serverAndFileChapters()
+        tap(InputKey.MEDIA_FAST_FORWARD)
+        assertEquals("Chapter: \u2068The Heist\u2069", state.osd)
+        assertEquals(listOf(300.0), engine.seeks.map { it.first })
+    }
+
+    @Test
+    fun aMediaRewindKeySkipsBackToTheServersChapter() = remoteTest {
+        serverAndFileChapters()
+        tap(InputKey.MEDIA_REWIND)
+        assertEquals("Chapter: \u2068The Heist\u2069", state.osd)
+        assertEquals(listOf(300.0), engine.seeks.map { it.first })
     }
 
     @Test

@@ -20,7 +20,7 @@ import com.edde746.plezy.presentation.downloads.DownloadButtonTint
 import com.edde746.plezy.presentation.downloads.DownloadMenuEntry
 import com.edde746.plezy.presentation.downloads.detailDownloadVisible
 import com.edde746.plezy.presentation.navigation.Route
-import com.edde746.plezy.presentation.playlists.rowKey
+import com.edde746.plezy.presentation.playlists.rowKeys
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
@@ -263,12 +263,13 @@ class MusicPlaylistStore internal constructor(
     private fun showTracks(items: List<MediaItem>) {
         tracks = items
         val total = items.sumOf { it.durationMs ?: 0 }
+        val keys = rowKeys(items)
         mutableState.update { state ->
             state.copy(
                 load = if (items.isEmpty()) LoadState.EMPTY else LoadState.CONTENT,
                 header = state.header?.copy(meta = trackMeta(items.size, total)),
                 rows = trackRows(items, showArtist = true, showTrackNumber = false, subtitle = ::playlistTrackSubtitle).mapIndexed { index, row ->
-                    row.copy(key = rowKey(items[index]), artwork = backend.squareArtwork(items[index]))
+                    row.copy(key = keys[index], artwork = backend.squareArtwork(items[index]))
                 },
             )
         }

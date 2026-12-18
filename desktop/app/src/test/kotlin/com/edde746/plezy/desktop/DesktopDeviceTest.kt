@@ -1,11 +1,51 @@
 package com.edde746.plezy.desktop
 
 import com.edde746.plezy.app.DeviceIdentity
+import com.edde746.plezy.image.ArtworkDevice
+import java.awt.AWTError
+import java.awt.DisplayMode
+import java.awt.Font
+import java.awt.Graphics2D
+import java.awt.GraphicsConfiguration
+import java.awt.GraphicsDevice
+import java.awt.GraphicsEnvironment
+import java.awt.image.BufferedImage
 import java.nio.file.NoSuchFileException
+import java.util.Locale
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class DesktopDeviceTest {
+    @Test
+    fun noScreenAttachedLeavesTheDisplayUnknown() {
+        assertEquals(ArtworkDevice(), screenArtworkDevice(Screens()))
+    }
+
+    @Test
+    fun theDefaultScreensModeIsTheDisplay() {
+        assertEquals(ArtworkDevice(displayWidth = 3840, displayHeight = 2160), screenArtworkDevice(Screens(Screen(3840, 2160))))
+    }
+
+    /** Windows's screens as AWT has them: asking for the default one without any throws, as Win32GraphicsEnvironment does. */
+    private class Screens(vararg val screens: GraphicsDevice) : GraphicsEnvironment() {
+        override fun isHeadlessInstance() = false
+        override fun getScreenDevices(): Array<GraphicsDevice> = arrayOf(*screens)
+        override fun getDefaultScreenDevice(): GraphicsDevice = screens.firstOrNull() ?: throw AWTError("no screen devices")
+        override fun createGraphics(img: BufferedImage): Graphics2D = throw UnsupportedOperationException()
+        override fun getAllFonts(): Array<Font> = emptyArray()
+        override fun getAvailableFontFamilyNames(): Array<String> = emptyArray()
+        override fun getAvailableFontFamilyNames(l: Locale): Array<String> = emptyArray()
+    }
+
+    private class Screen(width: Int, height: Int) : GraphicsDevice() {
+        private val mode = DisplayMode(width, height, 32, 60)
+        override fun getDisplayMode() = mode
+        override fun getType() = TYPE_RASTER_SCREEN
+        override fun getIDstring() = "screen"
+        override fun getConfigurations(): Array<GraphicsConfiguration> = emptyArray()
+        override fun getDefaultConfiguration(): GraphicsConfiguration = throw UnsupportedOperationException()
+    }
+
     @Test
     fun windowsDescribesItsEditionVersionAndBuild() {
         assertEquals("\"Windows 10 Home\" 10.0 (Build 19045)", windowsOsVersion("Windows 10 Home", "10.0", "19045"))

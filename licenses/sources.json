@@ -558,11 +558,11 @@
     "notices": [
       "OpenJDK"
     ],
-    "version": "25.0.4.1+1 (Temurin 25.0.4+101)",
+    "version": "25.0.5.1+2 (Temurin 25.0.5+100000002)",
     "files": {
-      "ADDITIONAL_LICENSE_INFO": "https://raw.githubusercontent.com/openjdk/jdk25u/jdk-25.0.4.1-ga/ADDITIONAL_LICENSE_INFO",
-      "ASSEMBLY_EXCEPTION": "https://raw.githubusercontent.com/openjdk/jdk25u/jdk-25.0.4.1-ga/ASSEMBLY_EXCEPTION",
-      "LICENSE": "https://raw.githubusercontent.com/openjdk/jdk25u/jdk-25.0.4.1-ga/LICENSE"
+      "ADDITIONAL_LICENSE_INFO": "https://raw.githubusercontent.com/openjdk/jdk25u/jdk-25.0.5.1-ga/ADDITIONAL_LICENSE_INFO",
+      "ASSEMBLY_EXCEPTION": "https://raw.githubusercontent.com/openjdk/jdk25u/jdk-25.0.5.1-ga/ASSEMBLY_EXCEPTION",
+      "LICENSE": "https://raw.githubusercontent.com/openjdk/jdk25u/jdk-25.0.5.1-ga/LICENSE"
     }
   },
   "linux/freetype": {
@@ -613,11 +613,11 @@
     "notices": [
       "JetBrains Runtime"
     ],
-    "version": "25.0.4.1 b635.75",
+    "version": "25.0.5.1 b635.117",
     "files": {
-      "ADDITIONAL_LICENSE_INFO": "https://raw.githubusercontent.com/JetBrains/JetBrainsRuntime/jbr-release-25.0.4.1b635.75/ADDITIONAL_LICENSE_INFO",
-      "ASSEMBLY_EXCEPTION": "https://raw.githubusercontent.com/JetBrains/JetBrainsRuntime/jbr-release-25.0.4.1b635.75/ASSEMBLY_EXCEPTION",
-      "LICENSE": "https://raw.githubusercontent.com/JetBrains/JetBrainsRuntime/jbr-release-25.0.4.1b635.75/LICENSE"
+      "ADDITIONAL_LICENSE_INFO": "https://raw.githubusercontent.com/JetBrains/JetBrainsRuntime/jbr-release-25.0.5.1b635.117/ADDITIONAL_LICENSE_INFO",
+      "ASSEMBLY_EXCEPTION": "https://raw.githubusercontent.com/JetBrains/JetBrainsRuntime/jbr-release-25.0.5.1b635.117/ASSEMBLY_EXCEPTION",
+      "LICENSE": "https://raw.githubusercontent.com/JetBrains/JetBrainsRuntime/jbr-release-25.0.5.1b635.117/LICENSE"
     }
   },
   "linux/dbus-java": {

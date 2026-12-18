@@ -221,11 +221,12 @@ data class CatalogItem(
 
     /**
      * A rendering-only [MediaItem] so catalog items flow through the shelf/grid/card stack: id
-     * `catalog:<source>:<identityKey>`, no server, and this item's JSON under [CATALOG_ITEM_RAW_KEY]. Never persist it
-     * or hand it to server-backed paths; [backend] is an arbitrary tag. Poster and backdrop are absolute URLs.
+     * `catalog:<source>:<entryIdentityKey>` (seasons of one series stay apart), no server, and this item's JSON under
+     * [CATALOG_ITEM_RAW_KEY]. Never persist it or hand it to server-backed paths; [backend] is an arbitrary tag. Poster
+     * and backdrop are absolute URLs.
      */
     fun toMediaItem(): MediaItem = MediaItem(
-        id = "catalog:${source.id}:$identityKey",
+        id = "catalog:${source.id}:$entryIdentityKey",
         backend = BackendKind.PLEX,
         kind = kind,
         title = title,
@@ -380,6 +381,9 @@ data class CatalogItem(
 
 /** The catalog item a stand-in from [CatalogItem.toMediaItem] carries; null for any other item. */
 val MediaItem.catalogItem: CatalogItem? get() = catalogItemJson?.let(CatalogItem::fromJson)
+
+/** These items as [CatalogItem.toMediaItem]s, an entry a provider lists twice (or two pages overlap on) shown once. */
+fun List<CatalogItem>.toMediaItems(): List<MediaItem> = distinctBy { it.source to it.entryIdentityKey }.map { it.toMediaItem() }
 
 private fun variantsJson(variants: Map<Int, String>): JsonObject = buildJsonObject {
     for ((width, url) in variants) put(width.toString(), url)

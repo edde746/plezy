@@ -17,9 +17,10 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * How the app's previous process ended (Android 11+, `ApplicationExitInfo`), once per exit: logged as a warning, and
- * sent to the crash reporter when it was a failure wherever the process was, or any exit the viewer could see or hear
- * ([messageFor]). Only allowlisted values leave ([map]): the reason, status, importance, time, device model, API level,
- * ABI, low-RAM flag, the system's description masked, the process's memory, and the last [StartupMark],
+ * sent to the crash reporter when it was a failure wherever the process was, or any other exit but a deliberate one
+ * (an update, a permission change, the user stopping the app) the viewer could see or hear ([messageFor]). Only
+ * allowlisted values leave ([map]): the reason, status, importance, time, device model, API level, ABI, low-RAM flag,
+ * the system's description masked, the process's memory, and the last [StartupMark],
  * [RuntimeUiState] ([keepStartupMarks]) and [PlaybackDiagnostics] ([keepPreviousPlayback]) it kept. An exit is reported once: its key
  * ([dedupeKey]) is committed before it is.
  */
@@ -37,6 +38,9 @@ internal object PreviousExit {
     /** Android's `IMPORTANCE_PERCEPTIBLE` (picture in picture, background playback); foreground is 100. */
     private const val IMPORTANCE_PERCEPTIBLE = 230
     private val FAILURES = setOf("crash", "native_crash", "anr", "initialization_failure", "excessive_resource_usage")
+
+    /** Exits the system or the user made on purpose: an update, a permission changed, the app stopped or disabled. */
+    private val DELIBERATE = setOf("package_updated", "permission_change", "user_requested", "package_state_change")
     private val ABIS = setOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
     private const val MAX_MEMORY_KB = 64L * 1024 * 1024
     private const val MAX_DEVICE_MODEL = 80
@@ -68,11 +72,16 @@ internal object PreviousExit {
 
     /**
      * The crash report's message for an exit worth one, or null for a routine one: Android ends cached processes all
-     * the time (memory, idling, recents cleared), so a background exit is news only when it is a failure. The reason is
-     * in the message so each reason groups as its own issue.
+     * the time (memory, idling, recents cleared), so a background exit is news only when it is a failure, and a
+     * deliberate exit (an update, a permission change, the user stopping the app) never is. The reason is in the message
+     * so each reason groups as its own issue.
      */
-    fun messageFor(reason: String, importance: Int): String? =
-        if (reason in FAILURES || importance <= IMPORTANCE_PERCEPTIBLE) "Previous Android application exit: $reason" else null
+    fun messageFor(reason: String, importance: Int): String? = when {
+        reason in FAILURES -> "Previous Android application exit: $reason"
+        reason in DELIBERATE -> null
+        importance <= IMPORTANCE_PERCEPTIBLE -> "Previous Android application exit: $reason"
+        else -> null
+    }
 
     /** Logs and reports the last exit not reported yet; best effort, never throws. */
     suspend fun report(context: Context) {

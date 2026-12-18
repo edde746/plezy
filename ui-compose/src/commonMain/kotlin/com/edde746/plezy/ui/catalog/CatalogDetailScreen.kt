@@ -84,6 +84,7 @@ import androidx.compose.ui.unit.dp
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.catalog.CatalogCastMember
 import com.edde746.plezy.catalog.CatalogItem
+import com.edde746.plezy.catalog.toMediaItems
 import com.edde746.plezy.image.Artwork
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.presentation.browse.HubIcon
@@ -825,7 +826,7 @@ private fun Relations(relations: List<CatalogRelationEntry>, width: Dp, open: (C
 @Composable
 private fun Related(state: CatalogDetailUiState, open: (CatalogItem) -> Unit) {
     val posterPx = with(LocalDensity.current) { 200.dp.roundToPx() }
-    val items = remember(state.related) { state.related.map { it.toMediaItem() } }
+    val items = remember(state.related) { state.related.toMediaItems() }
     val hub = remember(items, posterPx) {
         val now = Clock.System.now()
         HubUi(

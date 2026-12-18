@@ -70,6 +70,12 @@ function Assert-AppImage {
     if ($Libmpv.Count -ne 1) {
         throw "Incomplete $Architecture app image: expected one libmpv-2.dll in app\resources\mpv, found $($Libmpv.Count)"
     }
+    # The Vulkan loader libmpv-2.dll imports, beside it: Windows has one only where a GPU driver installed it, and
+    # without one it refuses libmpv-2.dll. The app loads it from there before libmpv.
+    $VulkanLoader = Join-Path $Libmpv[0].DirectoryName "vulkan-1.dll"
+    if (-not (Test-Path -LiteralPath $VulkanLoader -PathType Leaf)) {
+        throw "Incomplete $Architecture app image: no vulkan-1.dll beside $($Libmpv[0].FullName)"
+    }
 
     # No debug symbols or link by-products ship: no *.pdb (native symbols go to the crash server from the build, never
     # to users) and no *.lib or *.exp (the import library and export file a DLL's link leaves beside it). The linked
@@ -86,9 +92,9 @@ function Assert-AppImage {
         throw "The $Architecture app image carries debug or link files that never ship: $($Forbidden -join ', ')"
     }
 
-    # The launcher, the JVM and libmpv must all be built for the package's architecture: the installer picks the image
-    # by the machine's, and the Store serves each package to its own.
-    foreach ($Binary in @((Join-Path $AppDir "Plezy.exe"), (Join-Path $AppDir "runtime\bin\server\jvm.dll"), $Libmpv[0].FullName)) {
+    # The launcher, the JVM, libmpv and its Vulkan loader must all be built for the package's architecture: the
+    # installer picks the image by the machine's, and the Store serves each package to its own.
+    foreach ($Binary in @((Join-Path $AppDir "Plezy.exe"), (Join-Path $AppDir "runtime\bin\server\jvm.dll"), $Libmpv[0].FullName, $VulkanLoader)) {
         $Machine = Get-PeMachine -Path $Binary
         if ($Machine -ne $PeMachines[$Architecture]) {
             throw ("$Binary is built for PE machine 0x{0:X4}, not {1} (0x{2:X4})" -f $Machine, $Architecture, $PeMachines[$Architecture])

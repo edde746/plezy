@@ -95,7 +95,11 @@ data class StartupFailureRecord(
         }
     }.trimEnd()
 
-    /** The crash report it is sent as, once a crash reporter runs: a fatal message tagged and grouped by phase. */
+    /**
+     * The crash report it is sent as, once a crash reporter runs: a fatal message tagged and grouped by phase. It names
+     * [appVersion], the build that failed: the report goes out under the release of the start that sends it, which may
+     * be another build (a start that failed for want of the database reports once a later start opens it).
+     */
     fun report(): CrashReport = CrashReport(
         message = "Startup failed: $headline",
         level = CrashReport.Level.FATAL,
@@ -104,6 +108,7 @@ data class StartupFailureRecord(
             "startup" to buildMap {
                 put("phase", phaseId)
                 put("errorType", errorType)
+                put("appVersion", appVersion)
                 put("when", timestamp)
                 stackTrace?.let { put("stackTrace", it) }
             },

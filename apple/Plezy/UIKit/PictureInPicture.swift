@@ -79,7 +79,7 @@ final class PictureInPicture: NSObject {
     /// The range last handed to AVKit (`timeRangeForPlayback`), on AVKit's threads and the main actor.
     @ObservationIgnored private let timeline = OSAllocatedUnfairLock(initialState: Timeline())
     /// Where the playback is: the engine's position (`readPosition`), read on AVKit's threads and the main actor.
-    @ObservationIgnored private let position = OSAllocatedUnfairLock<(@Sendable () -> Double)?>(initialState: nil)
+    @ObservationIgnored private let position = OSAllocatedUnfairLock<PositionSource?>(initialState: nil)
     /// The check of the window's progress against the position, every `timelineInterval` while PiP is up.
     @ObservationIgnored private var timelineCheck: Task<Void, Never>?
 
@@ -88,6 +88,13 @@ final class PictureInPicture: NSObject {
         var paused = true
         var duration = 0.0
         var live = false
+    }
+
+    /// The engine's position, in a struct: the lock holds its state generically, and a function held there bare is
+    /// converted on each `withLock` and stored back converted, one wrapper deeper per read, until a read overflows the
+    /// stack.
+    private struct PositionSource {
+        let read: @Sendable () -> Double
     }
 
     /// The range last handed to AVKit: where it starts on the display layer's clock (nil while there is none, or a
@@ -168,13 +175,13 @@ final class PictureInPicture: NSObject {
 
     /// Reads the playback's position from `source` (the engine's), on any thread.
     nonisolated func readPosition(from source: @escaping @Sendable () -> Double) {
-        position.withLock { $0 = source }
+        position.withLock { $0 = PositionSource(read: source) }
     }
 
     /// The playback's position within `duration`.
     private nonisolated func currentPosition(within duration: Double) -> Double {
-        let read = position.withLock { $0 }
-        return min(max(read?() ?? 0, 0), duration)
+        let source = position.withLock { $0 }
+        return min(max(source?.read() ?? 0, 0), duration)
     }
 
     /// Checks the window's progress every `timelineInterval` while `tracking` (from AVKit's will-start until PiP ends).

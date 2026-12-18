@@ -80,6 +80,8 @@ chmod +x plezy-linux-x64.AppImage
 
 [Gear Lever](https://flathub.org/apps/it.mijorus.gearlever) and AppImageUpdate update it from the latest release. Without FUSE, add `--appimage-extract-and-run`. The AppImage and the portable tar.gz (start `plezy.sh` in the extracted folder) use the system's graphics, audio, font and VA-API libraries, which desktop distributions install; the .deb, .rpm and .pkg.tar.zst packages declare them.
 
+The AppImage, the tar.gz and the .deb, .rpm and .pkg.tar.zst packages need glibc 2.38 or later: Ubuntu 24.04, Debian 13, Fedora 39 or a later release, or a rolling distribution. The packages declare it, so an older system refuses to install them; on such a system, use the Flatpak, whose runtime brings its own.
+
 ### Arch Linux — Pacman
 
 [Distribution package](https://archlinux.org/packages/extra/x86_64/plezy/).

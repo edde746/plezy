@@ -547,7 +547,11 @@ class LibraryBrowseStore(
     /**
      * The values of [filter]'s list: Jellyfin's and Emby's as listed with the fields, Plex's fetched per field. Runs on
      * the main thread whichever thread calls, since the store and [FilterValueNames] are main-thread state.
+     *
+     * @throws Exception when the values can't be read (Plex's request failed, the server is gone): Swift's caller shows
+     *   the field as failed to load, with a retry.
      */
+    @Throws(Exception::class)
     suspend fun filterValues(filter: MediaFilter): List<MediaFilterValue> = withContext(Dispatchers.Main.immediate) {
         if (backend != BackendKind.PLEX) return@withContext cachedValues[filter.filter].orEmpty()
         val values = (requireClient() as PlexClient).fetchFilterValues(filter.key)
@@ -612,7 +616,7 @@ class LibraryBrowseStore(
         val options = context.cardOptions()
         val shape = gridShape(state.grouping, options.episodePosterMode)
         val client = context.client
-        val cards = madeCards.cards(pages.items, Triple(client, options, shape)) { it.toCardUi(client, options).copy(shape = shape) }
+        val cards = madeCards.cards(pages.items, Triple(client, options, shape)) { _, it -> it.toCardUi(client, options).copy(shape = shape) }
         val total = pages.total
         var next = state.copy(
             total = total,

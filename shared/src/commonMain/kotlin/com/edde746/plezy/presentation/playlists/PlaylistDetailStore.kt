@@ -95,7 +95,7 @@ class PlaylistDetailStore(
     private val scope = parentScope.childScope()
     private val mutableState = MutableStateFlow(PlaylistDetailState())
     private val items = MutableStateFlow<List<MediaItem>>(emptyList())
-    private val pages = AppendPager({ start -> client.fetchPlaylistPage(playlistId, start, AppendPager.PAGE_SIZE) }, ::paged)
+    private val pages = AppendPager(MediaItem::playlistItemId, { start -> client.fetchPlaylistPage(playlistId, start, AppendPager.PAGE_SIZE) }, ::paged)
     private var playlist: MediaPlaylist? = null
     private var pending = false
     private var moveOrigin: Pair<Int, List<MediaItem>>? = null
@@ -316,14 +316,14 @@ class PlaylistDetailStore(
         val options = cardOptions()
         // A row's 60 × 90 poster is an episode's series poster whatever the cards show; a smart playlist's grid follows them.
         val poster = if (playlist?.smart == true) options else options.copy(episodePosterMode = EpisodePosterMode.SERIES_POSTER)
+        val keys = rowKeys(fresh)
         mutableState.value = base.copy(
-            rows = madeRows.cards(fresh, poster) { it.row(poster) },
+            rows = madeRows.cards(fresh, poster) { index, item -> item.row(keys[index], poster) },
             editable = canMutate(),
         )
     }
 
-    private fun MediaItem.row(poster: CardOptions): PlaylistRow {
-        val key = rowKey(this)
+    private fun MediaItem.row(key: String, poster: CardOptions): PlaylistRow {
         return PlaylistRow(
             key = key,
             card = toCardUi(client, poster).copy(id = key, title = displayTitle),
@@ -340,10 +340,24 @@ class PlaylistDetailStore(
     }
 }
 
-/** A row's key: the playlist entry's id (an item can be in a playlist more than once), else the item's. */
-fun rowKey(item: MediaItem): String {
-    val entry = item.playlistItemId ?: return item.id
-    return if (item.backend == BackendKind.PLEX) "p:$entry" else "j:$entry"
+/**
+ * The rows' keys: each playlist entry's id, else the item's, a repeat of it (an item can be in a playlist more than
+ * once) numbered by its occurrence.
+ */
+fun rowKeys(items: List<MediaItem>): List<String> {
+    val seen = HashMap<String, Int>()
+    return items.map { item ->
+        val entry = item.playlistItemId
+        when {
+            entry == null -> {
+                val occurrence = seen.getOrElse(item.id) { 0 }
+                seen[item.id] = occurrence + 1
+                if (occurrence == 0) item.id else "${item.id}#$occurrence"
+            }
+            item.backend == BackendKind.PLEX -> "p:$entry"
+            else -> "j:$entry"
+        }
+    }
 }
 
 /** A playlist row's second line: "S1 E2 · Title", "2019 · Edition", "Artist · Album", else the kind. */

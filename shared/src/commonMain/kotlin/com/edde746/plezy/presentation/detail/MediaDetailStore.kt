@@ -651,7 +651,7 @@ class MediaDetailStore(
     /** Loads [season]'s first page (a flattened show without seasons: the show's playable descendants). */
     private suspend fun loadFirstPage(season: MediaItem?) {
         val key = season?.id ?: FLAT_KEY
-        val pager = pagers.getOrPut(key) { AppendPager({ start -> fetchPage(client, season, start) }, ::render) }
+        val pager = pagers.getOrPut(key) { AppendPager(MediaItem::id, { start -> fetchPage(client, season, start) }, ::render) }
         if (!pager.loadFirst()) return
         if (key == selectedKey() && onDeck == null) {
             ensureFallbackOnDeck(pager.items)

@@ -10,7 +10,7 @@ internal class PagedCards<T, C> {
     private var made = HashMap<Int, Pair<T, C>>()
 
     /** The cards of [items], by their slots. */
-    fun cards(items: Map<Int, T>, key: Any?, make: (T) -> C): Map<Int, C> {
+    fun cards(items: Map<Int, T>, key: Any?, make: (index: Int, item: T) -> C): Map<Int, C> {
         val next = start(key, items.size)
         val cards = HashMap<Int, C>(items.size)
         for ((index, item) in items) cards[index] = card(index, item, next, make)
@@ -19,7 +19,7 @@ internal class PagedCards<T, C> {
     }
 
     /** The cards of [items], in their order. */
-    fun cards(items: List<T>, key: Any?, make: (T) -> C): List<C> {
+    fun cards(items: List<T>, key: Any?, make: (index: Int, item: T) -> C): List<C> {
         val next = start(key, items.size)
         val cards = items.mapIndexed { index, item -> card(index, item, next, make) }
         made = next
@@ -34,8 +34,8 @@ internal class PagedCards<T, C> {
         return HashMap(size)
     }
 
-    private fun card(index: Int, item: T, next: HashMap<Int, Pair<T, C>>, make: (T) -> C): C {
-        val card = made[index]?.takeIf { it.first === item }?.second ?: make(item)
+    private fun card(index: Int, item: T, next: HashMap<Int, Pair<T, C>>, make: (index: Int, item: T) -> C): C {
+        val card = made[index]?.takeIf { it.first === item }?.second ?: make(index, item)
         next[index] = item to card
         return card
     }

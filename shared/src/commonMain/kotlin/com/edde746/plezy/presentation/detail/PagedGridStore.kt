@@ -76,7 +76,7 @@ class PersonStore(
     private val scope = parentScope.childScope()
     private var details = MediaPersonDetails.EMPTY
     private var detailsSettled = client == null
-    private val pages = AppendPager({ start ->
+    private val pages = AppendPager(MediaItem::globalKey, { start ->
         val c = client ?: throw PlaybackException(T.messages.playbackServerUnavailable, PlaybackFailureReason.SERVER_UNAVAILABLE)
         val page = c.fetchPersonMediaPage(route.personId, start, AppendPager.PAGE_SIZE)
         LibraryPage(page.items.map { it.copy(serverId = it.serverId ?: route.serverId.value) }, page.totalCount, page.offset)
@@ -237,7 +237,7 @@ class CollectionStore(
     /** The removals under way whose items left the grid ([onRemoval]). */
     private val removing = mutableSetOf<RemovalEvent>()
 
-    private val pages = AppendPager({ start ->
+    private val pages = AppendPager(MediaItem::globalKey, { start ->
         offlineSource?.let { source ->
             val all = collection?.let(source::items).orEmpty().map { it.copy(serverId = it.serverId ?: route.serverId.value) }
             return@AppendPager LibraryPage(all.drop(start).take(AppendPager.PAGE_SIZE), all.size, start)

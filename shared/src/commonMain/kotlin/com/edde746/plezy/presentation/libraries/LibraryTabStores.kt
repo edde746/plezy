@@ -485,7 +485,7 @@ abstract class LibraryPagedTabStore<R> internal constructor(
             loading?.isActive == true -> LoadState.LOADING
             else -> LoadState.EMPTY
         }
-        val cards = madeCards.cards(loaded, Pair(context.client, context.cardOptions())) { card(it) }
+        val cards = madeCards.cards(loaded, Pair(context.client, context.cardOptions())) { _, it -> card(it) }
         val pageError = pages.error?.let(::errorText)
         mutableState.value = PagedGridUiState(load, total, cards, shapeFor(loaded.values), null, pageError, pageError != null && pages.isLoading)
     }

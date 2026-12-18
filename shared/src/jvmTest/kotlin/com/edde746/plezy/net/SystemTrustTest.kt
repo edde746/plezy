@@ -36,6 +36,30 @@ class SystemTrustTest {
     }
 
     @Test
+    fun openSslsTrustedCertificateTrustedForServersIsARoot() {
+        for (settings in listOf(TRUST_SERVER_AUTH, TRUST_ANY_EKU)) {
+            val bundle = dir.resolve("ca-certificates.crt").apply { writeText(trusted(settings)) }
+
+            val roots = caBundleCertificates(listOf(bundle))
+
+            assertEquals(listOf("CN=Plezy Test Root"), roots.map { it.subjectX500Principal.name })
+            trustManagerWith(roots).checkServerTrusted(arrayOf(server), "RSA")
+        }
+    }
+
+    @Test
+    fun openSslsTrustedCertificateNotTrustedForServersIsLeftOut() {
+        for (settings in listOf(REJECT_SERVER_AUTH, TRUST_EMAIL_PROTECTION, TRUST_ANY_EKU_REJECT_SERVER_AUTH)) {
+            val bundle = dir.resolve("ca-certificates.crt").apply { writeText(trusted(settings)) }
+
+            val roots = caBundleCertificates(listOf(bundle))
+
+            assertEquals(emptyList(), roots, settings)
+            assertFailsWith<CertificateException> { trustManagerWith(roots).checkServerTrusted(arrayOf(server), "RSA") }
+        }
+    }
+
+    @Test
     fun withoutTheBundleOnlyTheJdkRootsCount() {
         val roots = caBundleCertificates(listOf(dir.resolve("none.crt")))
         val trust = trustManagerWith(roots)
@@ -66,6 +90,23 @@ Vo38KmM7zOqa4ytjuHuNdZzfVdqCToY/5yEkGhRsMLkfXYKojFoIRMnqltqJ30zh
 d2/JMcnCRm2QHA==
 -----END CERTIFICATE-----
 """
+
+        /**
+         * [CA_PEM] as OpenSSL's trusted certificate (`openssl x509 -trustout`) with the trust settings whose base64 ends
+         * the block ([TRUST_SERVER_AUTH] and the others: `-addtrust`/`-addreject` as their names say). The certificate's
+         * own lines are [CA_PEM]'s but its last.
+         */
+        fun trusted(settings: String): String {
+            val certificate = CA_PEM.trim().lines().drop(1).dropLast(2)
+            return (listOf("-----BEGIN TRUSTED CERTIFICATE-----") + certificate + settings + "-----END TRUSTED CERTIFICATE-----")
+                .joinToString("\n", postfix = "\n")
+        }
+
+        const val TRUST_SERVER_AUTH = "d2/JMcnCRm2QHDAMMAoGCCsGAQUFBwMB"
+        const val TRUST_ANY_EKU = "d2/JMcnCRm2QHDAIMAYGBFUdJQA="
+        const val REJECT_SERVER_AUTH = "d2/JMcnCRm2QHDAMoAoGCCsGAQUFBwMB"
+        const val TRUST_EMAIL_PROTECTION = "d2/JMcnCRm2QHDAMMAoGCCsGAQUFBwME"
+        const val TRUST_ANY_EKU_REJECT_SERVER_AUTH = "d2/JMcnCRm2QHDAUMAYGBFUdJQCgCgYIKwYBBQUHAwE="
 
         /** `server.test`, issued by [CA_PEM]'s root, valid until 2126. */
         const val SERVER_PEM = """-----BEGIN CERTIFICATE-----
