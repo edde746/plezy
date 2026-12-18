@@ -169,7 +169,7 @@ jobs:
         with:
           distribution: temurin
           java-version: |
-            25.0.4+101.0.LTS
+            25.0.5+100000002.0.LTS
             27.0.0+35
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
 
@@ -624,7 +624,7 @@ jobs:
             runner: windows-latest
             java_distribution: temurin
             java_version: |
-              25.0.4+101.0.LTS
+              25.0.5+100000002.0.LTS
               27.0.0+35
             jbr: ''
           # Temurin and Microsoft's OpenJDK have no Windows aarch64 build of 27 (Microsoft's has LTS releases only):
@@ -635,8 +635,8 @@ jobs:
             java_distribution: zulu
             # Zulu 27.0.1.1 (build 4) in setup-java's spelling: Azul lists no 27.0.1+9.
             java_version: 27.0.1+1.4
-            jbr: jbrsdk-25.0.4.1-windows-aarch64-b635.75
-            jbr_sha512: 034bfd183d3062f5fd8a35eb3461dd06b473eb3b6c348cac6c957f16128f1f4b9a718d38e743f14941772f3f884cc7f43af3f6d187a4537a1236ac7e0f081acd
+            jbr: jbrsdk-25.0.5.1-windows-aarch64-b635.117
+            jbr_sha512: 4377bb0f2b45f2826f176b57371730c0792c809b5f9a0cc61d2f4e15fe160f50a9ae5dfda4c495aec13723194ccd0207d75b216cd941b9128b8b9d646c0eb089
     defaults:
       run:
         shell: pwsh
@@ -843,7 +843,7 @@ jobs:
         with:
           distribution: temurin
           java-version: |
-            25.0.4+101.0.LTS
+            25.0.5+100000002.0.LTS
             27.0.0+35
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
 
@@ -853,10 +853,10 @@ jobs:
       - name: Install JetBrains Runtime
         run: |
           case "$ARCH" in
-            x64) jbr=jbrsdk-25.0.4.1-linux-x64-b635.75
-              sha512=eb9806ffc8226a53ece596730de2a1d5923bee85cd0eeb0e30fa3f21a2c561b0dfe8c29d1c17d6675ba91649e9aa010d85f4fb428bfc96a035d104a23e4e2f50 ;;
-            arm64) jbr=jbrsdk-25.0.4.1-linux-aarch64-b635.75
-              sha512=f34ec0721110c2ee539854dd4f7ecb4c5f6700daa0f97bc996f18e0b44e359c75fd946799fbdda7c454978a1780f6f5f7348de51c18d44f5d2c482c60a3220a4 ;;
+            x64) jbr=jbrsdk-25.0.5.1-linux-x64-b635.117
+              sha512=fa55f740a8d15d25bcb6953cc4bab75803f9ddc22436981232b074ef54277f1e9619635328a62595e467cbf1ee00b95d23f93cf49f6ffb1b00c68f99a16ac14a ;;
+            arm64) jbr=jbrsdk-25.0.5.1-linux-aarch64-b635.117
+              sha512=161f7572d89e8a010d155b08360ef6765779ffb858fabe40fffe6ddc0099776185ce0718fede9974abc68cbc593c4a936a914c58367d1a305deec1523ec7e9f9 ;;
           esac
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/$jbr.tar.gz" "https://cache-redirector.jetbrains.com/intellij-jbr/$jbr.tar.gz"
           echo "$sha512  $RUNNER_TEMP/$jbr.tar.gz" | sha512sum -c -
