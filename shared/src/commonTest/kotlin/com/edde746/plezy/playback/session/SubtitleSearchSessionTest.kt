@@ -5,6 +5,7 @@ import com.edde746.plezy.backend.PlaybackSubtitleSidecar
 import com.edde746.plezy.backend.SubtitlePreference
 import com.edde746.plezy.backend.SubtitleSidecar
 import com.edde746.plezy.backend.TranscodeQualityPreset
+import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaAudioTrack
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
@@ -65,7 +66,7 @@ private class SearchingBackend(
 
     override val subtitleDownloadKeepsStreamIds: Boolean get() = keepsIds
 
-    override fun searchesSubtitlesFor(video: SubtitleSearchVideo): Boolean = video.item.kind == MediaKind.MOVIE
+    override fun searchesSubtitlesFor(video: SubtitleSearchVideo): Boolean = video.item.kind == MediaKind.MOVIE || video.item.kind == MediaKind.EPISODE
 
     override suspend fun findSubtitles(video: SubtitleSearchVideo, language: String, title: String?): List<FoundSubtitle> {
         searches += "find ${video.item.id} ${video.mediaSourceId} part ${video.part} ${video.existingSourceIds} $language $title"
@@ -185,6 +186,28 @@ class SubtitleSearchSessionTest {
             assertEquals(SubtitleDownloadOutcome.APPLIED, outcome)
             assertEquals(listOf(TranscodeQualityPreset.ORIGINAL, TranscodeQualityPreset.P720_2MBPS, TranscodeQualityPreset.P720_2MBPS), backend.initializations.map { it.qualityPreset })
             assertEquals(12, backend.initializations.last().subtitleRow())
+        }
+    }
+
+    @Test
+    fun aDownloadThatLandsWhileTheNextEpisodeLoadsLeavesItAlone() = runTest {
+        val answer = CompletableDeferred<Unit>()
+        val backend = SearchingBackend(answer = answer)
+        with(SessionRig(this, backend)) {
+            backend.episodes = listOf(episode("e1", 1, BackendKind.PLEX), episode("e2", 2, BackendKind.PLEX))
+            play(backend.episodes!!.first())
+            open(600.0)
+            val outcome = download(this, answer, during = {
+                backend.initializationGate = CompletableDeferred()
+                session.playNextEpisode()
+                idle()
+            }, after = {
+                backend.initializationGate?.complete(Unit)
+                idle()
+            })
+            assertEquals(SubtitleDownloadOutcome.NOT_APPLIED, outcome)
+            assertEquals(listOf("e1", "e2"), backend.initializations.map { it.metadata.id }, "the next episode opened, with no subtitle reload")
+            assertNotEquals(12, backend.initializations.last().subtitleRow(), "the next episode isn't given the last one's subtitle")
         }
     }
 

@@ -1242,12 +1242,14 @@ class PlaybackSession(
     )
 
     /**
-     * [keepsIds] false: the server renumbered the file's streams, so a reload under way (or another file) can't take the
+     * A reload under way to another item leaves the download unapplied: the next item has none of this one's streams.
+     * [keepsIds] false: the server renumbered the file's streams, so no reload under way (or another file) can take the
      * new number, and the audio playing and a second subtitle go by what they are, as on another file.
      */
     private suspend fun switchSubtitleSource(id: Int, keepsIds: Boolean): SourceSwitchOutcome {
         val playing = current ?: return SourceSwitchOutcome.UNAVAILABLE
-        if (!keepsIds && reloading != null) return SourceSwitchOutcome.SUPERSEDED
+        val running = reloading
+        if (running != null && (!keepsIds || running.target.item.globalKey != playing.item.globalKey)) return SourceSwitchOutcome.SUPERSEDED
         subtitlePreference = PreferredSubtitle.Native(NativeSubtitleTrack(id = sourceTrackId(id)))
         if (keepsIds) return reloadForSubtitle(playing, "downloaded subtitle")
         audioPreference = audioPreference ?: playing.result.mediaInfo?.audioTracks?.firstOrNull { it.selected }?.let(PlaybackSubtitleResolver::audioTrackForSource)
