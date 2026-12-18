@@ -609,7 +609,10 @@ class DiscoverStore(
             }
             if (freshHubs != null) {
                 val answered = freshHubs.succeededServerIds.mapTo(mutableSetOf()) { it.value }
-                val merged = (hubs.filter { it.serverId == null || it.serverId !in answered } + withoutPlaybackHubs(freshHubs.hubs)).toMutableList()
+                // A server whose promoted hubs failed keeps its rows, and its music rows can still come: those it shows already stay as they are.
+                val kept = hubs.filter { it.serverId == null || it.serverId !in answered }
+                val shown = kept.mapTo(HashSet()) { it.serverId to it.id }
+                val merged = (kept + withoutPlaybackHubs(freshHubs.hubs).filter { (it.serverId to it.id) !in shown }).toMutableList()
                 sortMediaHubsByLibraryOrder(merged, libraries.value)
                 replaceHubs(merged)
                 loadedHubServerIds = loadedHubServerIds + freshHubs.succeededServerIds - freshHubs.failedServerIds - freshHubs.cancelledServerIds

@@ -23,8 +23,8 @@ class PagedCardsTest {
     @Test
     fun `a page that lands makes cards for its own items alone`() {
         val cards = PagedCards<String, MediaCardUi>()
-        val first = cards.cards(mapOf(0 to "a", 1 to "b"), "key", ::card)
-        val second = cards.cards(mapOf(0 to "a", 1 to "b", 2 to "c"), "key", ::card)
+        val first = cards.cards(mapOf(0 to "a", 1 to "b"), "key") { _, it -> card(it) }
+        val second = cards.cards(mapOf(0 to "a", 1 to "b", 2 to "c"), "key") { _, it -> card(it) }
         assertEquals(listOf("a", "b", "c"), made)
         assertSame(first[0], second[0])
         assertSame(first[1], second[1])
@@ -33,10 +33,10 @@ class PagedCardsTest {
     @Test
     fun `a replaced item and new card settings make the cards anew`() {
         val cards = PagedCards<String, MediaCardUi>()
-        val first = cards.cards(mapOf(0 to "a"), "key", ::card)
-        val replaced = cards.cards(mapOf(0 to charArrayOf('a').concatToString()), "key", ::card)
+        val first = cards.cards(mapOf(0 to "a"), "key") { _, it -> card(it) }
+        val replaced = cards.cards(mapOf(0 to charArrayOf('a').concatToString()), "key") { _, it -> card(it) }
         assertNotSame(first[0], replaced[0])
-        val resettled = cards.cards(mapOf(0 to "a"), "other", ::card)
+        val resettled = cards.cards(mapOf(0 to "a"), "other") { _, it -> card(it) }
         assertEquals(3, made.size)
         assertNotSame(replaced[0], resettled[0])
     }
@@ -44,12 +44,12 @@ class PagedCardsTest {
     @Test
     fun `a list keeps the cards of the slots whose items stayed`() {
         val cards = PagedCards<String, MediaCardUi>()
-        val first = cards.cards(listOf("a", "b"), "key", ::card)
-        val grown = cards.cards(listOf("a", "b", "c"), "key", ::card)
+        val first = cards.cards(listOf("a", "b"), "key") { _, it -> card(it) }
+        val grown = cards.cards(listOf("a", "b", "c"), "key") { _, it -> card(it) }
         assertEquals(listOf("a", "b", "c"), made)
         assertEquals(first, grown.take(2))
         assertSame(first[1], grown[1])
-        val moved = cards.cards(listOf("b", "a", "c"), "key", ::card)
+        val moved = cards.cards(listOf("b", "a", "c"), "key") { _, it -> card(it) }
         assertEquals(listOf("a", "b", "c", "b", "a"), made)
         assertEquals(listOf("b", "a", "c"), moved.map { it.id })
         assertSame(grown[2], moved[2])
@@ -57,7 +57,7 @@ class PagedCardsTest {
 
     @Test
     fun `a grid state holds the same cards only with its slots and its cards map unchanged`() {
-        val cards = PagedCards<String, MediaCardUi>().cards(mapOf(0 to "a", 2 to "c"), "key", ::card)
+        val cards = PagedCards<String, MediaCardUi>().cards(mapOf(0 to "a", 2 to "c"), "key") { _, it -> card(it) }
         val state = PagedGridUiState(LoadState.CONTENT, total = 3, cards = cards, shape = CardShape.POSTER, error = null)
         assertTrue(state.hasSameCards(state.copy(load = LoadState.LOADING)))
         assertFalse(state.hasSameCards(state.copy(total = 4)))

@@ -612,7 +612,7 @@ class LibraryBrowseStore(
         val options = context.cardOptions()
         val shape = gridShape(state.grouping, options.episodePosterMode)
         val client = context.client
-        val cards = madeCards.cards(pages.items, Triple(client, options, shape)) { it.toCardUi(client, options).copy(shape = shape) }
+        val cards = madeCards.cards(pages.items, Triple(client, options, shape)) { _, it -> it.toCardUi(client, options).copy(shape = shape) }
         val total = pages.total
         var next = state.copy(
             total = total,

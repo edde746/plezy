@@ -11,11 +11,11 @@ import kotlinx.coroutines.CancellationException
  * [PAGE_SIZE] items. First the first page ([loadFirst]), then the next while one is left ([loadMore]). A failed first
  * page is [SectionLoad.ERROR] with [error]; a failed later page keeps the loaded items and is [moreError] until
  * [loadMore] (or [retry]) asks for it again. A first-page load drops what an older load still brings. An item whose
- * [key] is already in (pages that overlap, a server that pages from the start again) is left out, and a page with
- * nothing new ends the list. [onChange] comes as a load starts and as it ends. Main thread.
+ * [key] is already in (pages that overlap as rows come in ahead) is left out but still counts as a server position,
+ * so paging goes on past it; a null [key] never repeats. [onChange] comes as a load starts and as it ends. Main thread.
  */
 internal class AppendPager<T>(
-    private val key: (T) -> Any,
+    private val key: (T) -> Any?,
     private val fetch: suspend (start: Int) -> LibraryPage<T>,
     private val onChange: () -> Unit,
 ) {
@@ -40,7 +40,13 @@ internal class AppendPager<T>(
     var generation = 0
         private set
 
-    val hasMore: Boolean get() = items.size < total
+    /** The server positions the pages took up by rows already in. */
+    private var repeats = 0
+
+    /** Where the next page starts on the server. */
+    private val position: Int get() = items.size + repeats
+
+    val hasMore: Boolean get() = position < total
 
     /** Every page is in. */
     val complete: Boolean get() = load != SectionLoad.LOADING && !hasMore
@@ -64,6 +70,7 @@ internal class AppendPager<T>(
             val page = fetch(0)
             if (started != generation) return false
             items = emptyList()
+            repeats = 0
             append(page)
             load = if (items.isEmpty()) SectionLoad.EMPTY else SectionLoad.CONTENT
         } catch (e: CancellationException) {
@@ -90,14 +97,14 @@ internal class AppendPager<T>(
         moreError = null
         onChange()
         val landed = try {
-            val page = fetch(items.size)
+            val page = fetch(position)
             if (started != generation) return false
             append(page)
             true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, e) { "page at ${items.size} failed" }
+            Log.w(TAG, e) { "page at $position failed" }
             if (started != generation) return false
             moreError = T.messages.errorLoading(error = localizedErrorReason(e))
             false
@@ -117,11 +124,12 @@ internal class AppendPager<T>(
     }
 
     private fun append(page: LibraryPage<T>) {
-        val seen = items.mapTo(HashSet(), key)
-        val fresh = page.items.filter { seen.add(key(it)) }
+        val seen = items.mapNotNullTo(HashSet(), key)
+        val fresh = page.items.filter { item -> key(item)?.let(seen::add) ?: true }
+        repeats += page.items.size - fresh.size
         items = items + fresh
-        // A page with nothing new ends the list whatever the count says.
-        total = if (fresh.isEmpty()) items.size else maxOf(page.totalCount, items.size)
+        // An empty page ends the list whatever the count says.
+        total = if (page.items.isEmpty()) position else maxOf(page.totalCount, position)
     }
 
     companion object {

@@ -269,6 +269,17 @@ class PlaylistDetailStoreTest {
     }
 
     @Test
+    fun anItemRepeatedWithoutEntryIdsKeepsEachRowUnderItsOwnKey() = runTest {
+        val heat = MediaItem("m-1", BackendKind.JELLYFIN, MediaKind.MOVIE, title = "Heat", serverId = "jf")
+        val ronin = MediaItem("m-2", BackendKind.JELLYFIN, MediaKind.MOVIE, title = "Ronin", serverId = "jf")
+        server.entries = listOf(heat, heat, ronin)
+        val store = store()
+        advanceUntilIdle()
+
+        assertEquals(listOf("m-1", "m-1#1", "m-2"), store.state.value.rows.map { it.key })
+    }
+
+    @Test
     fun deletingLeavesTheScreenOnlyOnceItIsGone() = runTest {
         server.entries = entries(1)
         val store = store()

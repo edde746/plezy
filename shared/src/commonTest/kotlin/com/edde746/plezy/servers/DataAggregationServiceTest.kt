@@ -818,28 +818,6 @@ class DataAggregationServiceTest {
     }
 
     @Test
-    fun aMusicHubThePlexHomeLayoutPromotesComesOnce() = runTest {
-        // A user can promote a music library's row to Home: the promoted endpoint then sends the very hub the music
-        // library's own hubs send too.
-        val promoted = "/library/sections/9/all?type=9&sort=addedAt:desc"
-        FakeMediaBackend("plex-1").apply {
-            libraries = { listOf(library("plex-1", "9", MediaKind.ARTIST, BackendKind.PLEX)) }
-            globalHubs = { _, _, _ -> listOf(hub(promoted, "plex-1", "9", listOf(item("album-1", "plex-1", MediaKind.ALBUM, libraryId = "9")))) }
-            libraryHubs = { libraryId, _, _, _ ->
-                listOf(
-                    hub(promoted, "plex-1", libraryId, listOf(item("album-1", "plex-1", MediaKind.ALBUM, libraryId = "9"))),
-                    hub("music.recent.played", "plex-1", libraryId, listOf(item("track-1", "plex-1", MediaKind.TRACK, libraryId = "9"))),
-                )
-            }
-            servers.register(this)
-        }
-
-        val result = service.getHubsFromAllServers(useGlobalHubs = true, includePlaybackHubs = false)
-
-        assertEquals(listOf(promoted, "music.recent.played"), result.hubs.map { it.id })
-    }
-
-    @Test
     fun plexServerWithAFailedGlobalLegIsNotMarkedSucceededByTheOptionalMusicAppend() = runTest {
         // The promoted leg records its failure in the diagnostics and answers empty: only the accounting tells "gone"
         // from "empty", and a lone music row must not replace every cached movie and TV row.

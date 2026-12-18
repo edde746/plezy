@@ -923,6 +923,29 @@ class DiscoverStoreTest {
     }
 
     @Test
+    fun aServerWhosePromotedHubsKeepFailingShowsItsMusicRowOnceAcrossMerges() = runTest {
+        val f = Fixture(this)
+        f.server.hubs = { listOf(hub("hub-1")) }
+        f.store.load().await()
+
+        // Its promoted hubs fail every time while its music library's hubs answer: the server never counts as loaded,
+        // so each emission merges it again.
+        val second = f.add("server_2")
+        val music = "/library/sections/9/all?type=9&sort=addedAt:desc"
+        second.backend.libraries = { listOf(MediaLibrary(id = "9", backend = BackendKind.PLEX, title = "Music", kind = MediaKind.ARTIST, serverId = "server_2")) }
+        second.backend.globalHubs = { _, _, diagnostics ->
+            diagnostics?.recordFailure(MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "server error", statusCode = 500))
+            emptyList()
+        }
+        second.backend.libraryHubs = { _, _, _, _ -> listOf(hub(music, "server_2", libraryId = "9")) }
+        val both = setOf(ServerId("server_1"), ServerId("server_2"))
+        f.store.syncToOnlineServers(both)
+        f.store.syncToOnlineServers(both)
+
+        assertEquals(listOf("hub-1", music).sorted(), f.hubIds.sorted())
+    }
+
+    @Test
     fun aFailedMergeKeepsWhatShowsAndRetriesOnTheNextEmission() = runTest {
         val f = Fixture(this)
         f.server.onDeck = { listOf(item("a")) }
