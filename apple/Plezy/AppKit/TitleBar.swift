@@ -112,6 +112,7 @@ enum TitleBarDoubleClick {
 @MainActor
 enum FullScreenTitleBar {
     private static let key = "titlebarAppearsTransparentWhenFullscreen"
+    private static let setter = NSSelectorFromString("setTitlebarAppearsTransparentWhenFullscreen:")
     /// The windows all the way in full screen: from AppKit's report that one is in until it starts out.
     private static let settled = NSHashTable<NSWindow>.weakObjects()
     /// The window whose title bar is see-through in full screen (`follow`).
@@ -127,7 +128,7 @@ enum FullScreenTitleBar {
                 guard let window = notification.object as? NSWindow else { return }
                 MainActor.assumeIsolated {
                     settled.remove(window)
-                    if isTransparent(window) == true { window.setValue(false, forKey: key) }
+                    if window === followed, isTransparent(window) == true { window.setValue(false, forKey: key) }
                 }
             },
             center.addObserver(forName: NSWindow.didEnterFullScreenNotification, object: nil, queue: .main) { notification in
@@ -149,16 +150,26 @@ enum FullScreenTitleBar {
         guard followed !== window else { return }
         followed = window
         toolbarShown = window.toolbar?.observe(\.isVisible) { [weak window] _, _ in
-            MainActor.assumeIsolated { if let window { update(window) } }
+            // Once SwiftUI's update is done: SwiftUI shows and hides the toolbar in the middle of the window's layout.
+            DispatchQueue.main.async { [weak window] in
+                MainActor.assumeIsolated { if let window { update(window) } }
+            }
         }
+        update(window)
+    }
+
+    /// `window`'s toolbar shown or hidden outside SwiftUI's update (`PlayerWindowChrome`): the switch follows at once.
+    static func toolbarChanged(in window: NSWindow) {
         update(window)
     }
 
     /// Whether `window`'s title bar is see-through in full screen; nil where AppKit has no such switch.
     private static func isTransparent(_ window: NSWindow) -> Bool? {
-        window.responds(to: NSSelectorFromString(key)) ? window.value(forKey: key) as? Bool : nil
+        guard window.responds(to: NSSelectorFromString(key)), window.responds(to: setter) else { return nil }
+        return window.value(forKey: key) as? Bool
     }
 
+    /// The switch as the window has it now: on while it is followed, all the way in full screen and showing its toolbar.
     private static func update(_ window: NSWindow) {
         guard window === followed, settled.contains(window), let current = isTransparent(window) else { return }
         let transparent = window.toolbar?.isVisible != false

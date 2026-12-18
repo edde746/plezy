@@ -118,6 +118,18 @@ final class AppModel {
     /// The shown destination's back stack, bottom to top.
     var backStack: [any Route] { stacks.state.current }
 
+    #if os(macOS)
+    /// The shell shows the player (`AppShell`): its route on top of the shown back stack, with a playback for it.
+    var playerShown: Bool { Self.player(on: backStack, playing: active != nil) }
+
+    /// `playerShown` as the navigator and the session have it now, ahead of the views while it changes.
+    var playerShownNow: Bool { Self.player(on: stacks.now.current, playing: session.player.value != nil) }
+
+    private static func player(on stack: [any Route], playing: Bool) -> Bool {
+        playing && BackStackLayout.companion.of(backStack: stack).screens.last is RoutePlayer
+    }
+    #endif
+
     /// Mirrors the current playback (`AppSession.player`) until the calling task is cancelled.
     func observePlayer() async {
         active = session.player.value

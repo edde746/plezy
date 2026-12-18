@@ -1,5 +1,4 @@
 import AppKit
-import PlezyKit
 import SwiftUI
 
 /// The window while the player is up (macOS), as QuickTime Player has it: no toolbar (whose back button and title
@@ -43,11 +42,11 @@ struct PlayerWindowChrome: NSViewRepresentable {
     /// the moves after.
     let onPointerMove: () -> Void
 
-    @Environment(\.navigationStacks) private var stacks
+    @Environment(\.playerPresence) private var presence
 
     func makeNSView(context: Context) -> ChromeView {
         let view = ChromeView()
-        view.stacks = stacks
+        view.presence = presence
         view.onFullscreenChange = onFullscreenChange
         view.onWindowButtons = onWindowButtons
         view.onPointerExit = onPointerExit
@@ -61,7 +60,6 @@ struct PlayerWindowChrome: NSViewRepresentable {
         view.onPointerExit = onPointerExit
         view.onPointerMove = onPointerMove
         view.controlsVisible = controlsVisible
-        view.stacks = stacks
     }
 
     static func dismantleNSView(_ view: ChromeView, coordinator: ()) {
@@ -76,23 +74,22 @@ struct PlayerWindowChrome: NSViewRepresentable {
         var controlsVisible = true {
             didSet { if controlsVisible != oldValue { settle() } }
         }
-        /// The navigator's back stacks, whose dropping the player hands the window back (`watchStacks`).
-        var stacks: StoreObserver<NavigationStacks>? {
-            didSet { if stacks !== oldValue { watchStacks() } }
+        /// Whether the shell shows the player, whose going hands the window back (`watchPresence`).
+        var presence: PlayerPresence? {
+            didSet { watchPresence() }
         }
 
         private static let kinds: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
 
         private weak var styled: NSWindow?
-        private var saved: (titleVisibility: NSWindow.TitleVisibility, transparent: Bool, fullSizeContent: Bool, toolbar: Bool?)?
+        /// The window's own chrome while this view styles it, shared with a player that replaces this one in place.
+        private var chrome: StyledWindow?
         /// The player is gone: the back stack dropped it, or SwiftUI took the view away for good.
         private var left = false
         /// A `settle` is on its way.
         private var settling = false
         private var observers: [NSObjectProtocol] = []
-        /// The title bar's own buttons, taken before there are copies: while the copies are in the window,
-        /// `standardWindowButton` returns them instead.
-        private var titleBarButtons: [NSButton] = []
+        private var titleBarButtons: [NSButton] { chrome?.titleBarButtons ?? [] }
         /// The copies, from the moment the window starts into full screen until it is out of it.
         private var copies: PlayerWindowButtons?
         private var phase = Phase.window
@@ -130,23 +127,24 @@ struct PlayerWindowChrome: NSViewRepresentable {
             settle()
         }
 
-        /// Hands the window back as the back stack drops the player, before SwiftUI's update takes the player away, so
-        /// the screen under it comes with its own chrome in the frame the player goes. Observation tells of the change as
-        /// the navigator's new stacks are mirrored for the views (`StoreObserver.state`), when the navigator has them
-        /// already (`now`). A window that goes with the player (closed) is handed back as SwiftUI takes the view away.
-        private func watchStacks() {
-            guard let stacks else { return }
+        /// Hands the window back as the shell stops showing the player (its route dropped from the back stack, or its
+        /// playback ended or replaced), before SwiftUI's update takes the player away, so the screen under it comes with
+        /// its own chrome in the frame the player goes. Observation tells of the change as the new values are mirrored
+        /// for the views, when the navigator and the session have them already (`PlayerPresence.now`). A window that goes
+        /// with the player (closed) is handed back as SwiftUI takes the view away.
+        private func watchPresence() {
+            guard let presence else { return }
             withObservationTracking {
-                _ = stacks.state
+                _ = presence.observed()
             } onChange: { [weak self] in
-                MainActor.assumeIsolated { self?.stacksChanging() }
+                MainActor.assumeIsolated { self?.presenceChanging() }
             }
         }
 
-        private func stacksChanging() {
-            guard let stacks, !left else { return }
-            if BackStackLayout.companion.of(backStack: stacks.now.current).screens.last is RoutePlayer {
-                watchStacks()
+        private func presenceChanging() {
+            guard let presence, !left else { return }
+            if presence.now() {
+                watchPresence()
             } else {
                 left = true
                 restore()
@@ -199,28 +197,20 @@ struct PlayerWindowChrome: NSViewRepresentable {
             guard styled !== window else { return }
             restore()
             styled = window
-            saved = (
-                window.titleVisibility,
-                window.titlebarAppearsTransparent,
-                window.styleMask.contains(.fullSizeContentView),
-                window.toolbar?.isVisible
-            )
-            // The toolbar goes (the screens' back button and title under the player); the title bar stays for the
-            // window's buttons, without its title, opaque in full screen (`FullScreenTitleBar`, which follows the
-            // toolbar), where it comes down over the title row.
-            window.toolbar?.isVisible = false
-            window.titleVisibility = .hidden
+            chrome = StyledWindow.take(window, for: self)
             titleShown = window.observe(\.titleVisibility) { [weak self] window, _ in
-                MainActor.assumeIsolated {
-                    guard let self, window.titleVisibility != .hidden else { return }
-                    // Hidden again; what SwiftUI asked for goes back with the rest as the player goes.
-                    self.saved?.titleVisibility = window.titleVisibility
-                    window.titleVisibility = .hidden
+                // Once SwiftUI's update is done: SwiftUI shows the title again in the middle of the window's layout.
+                DispatchQueue.main.async { [weak self, weak window] in
+                    MainActor.assumeIsolated {
+                        guard let self, let window, !self.left, self.styled === window, let chrome = self.chrome,
+                              window.titleVisibility != .hidden
+                        else { return }
+                        // Hidden again; what SwiftUI asked for goes back with the rest as the player goes.
+                        chrome.titleVisibility = window.titleVisibility
+                        window.titleVisibility = .hidden
+                    }
                 }
             }
-            window.titlebarAppearsTransparent = true
-            window.styleMask.insert(.fullSizeContentView)
-            titleBarButtons = Self.kinds.compactMap { window.standardWindowButton($0) }
             let center = NotificationCenter.default
             let names = [
                 NSWindow.willEnterFullScreenNotification, NSWindow.didEnterFullScreenNotification,
@@ -262,15 +252,10 @@ struct PlayerWindowChrome: NSViewRepresentable {
                 publishCopies()
             }
             phase = .window
-            guard let window = styled, let saved else { return }
-            titleBarButtons.forEach { $0.isHidden = false }
-            titleBarButtons = []
-            window.titleVisibility = saved.titleVisibility
-            window.titlebarAppearsTransparent = saved.transparent
-            if !saved.fullSizeContent { window.styleMask.remove(.fullSizeContentView) }
-            if let toolbar = saved.toolbar { window.toolbar?.isVisible = toolbar }
+            guard let window = styled, let chrome else { return }
+            chrome.give(window, from: self)
             styled = nil
-            self.saved = nil
+            self.chrome = nil
         }
 
         private func reportFullscreen() {
@@ -299,7 +284,7 @@ struct PlayerWindowChrome: NSViewRepresentable {
                 publishCopies()
                 reportFullscreen()
                 // Taken again, should AppKit have made new ones for the window.
-                if let window = styled { titleBarButtons = Self.kinds.compactMap { window.standardWindowButton($0) } }
+                if let window = styled { chrome?.titleBarButtons = Self.kinds.compactMap { window.standardWindowButton($0) } }
             }
             updateTitleBarButtons()
         }
@@ -416,9 +401,77 @@ struct PlayerWindowButtonsHost: NSViewRepresentable {
     }
 }
 
+/// The window's own chrome while players style it (`PlayerWindowChrome`): taken as the first player styles the window
+/// and handed back as the last one lets it go. A player that replaces another in place (the next episode, whose new
+/// playback gets a view of its own) takes the window over as the other left it, whichever of the two SwiftUI handles
+/// first, so neither saves the other's styling as the window's own nor puts the window back under the other.
+@MainActor
+private final class StyledWindow {
+    private static var styled: [ObjectIdentifier: StyledWindow] = [:]
+
+    var titleVisibility: NSWindow.TitleVisibility
+    private let transparent: Bool
+    private let fullSizeContent: Bool
+    private let toolbar: Bool?
+    /// The title bar's own buttons, taken before there are copies: while the copies are in the window,
+    /// `standardWindowButton` returns them instead.
+    var titleBarButtons: [NSButton]
+    private var players: Set<ObjectIdentifier> = []
+
+    private init(_ window: NSWindow) {
+        titleVisibility = window.titleVisibility
+        transparent = window.titlebarAppearsTransparent
+        fullSizeContent = window.styleMask.contains(.fullSizeContentView)
+        toolbar = window.toolbar?.isVisible
+        titleBarButtons = [.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
+    }
+
+    /// `window` styled for `player`, by the first player alone. The toolbar goes (the screens' back button and title
+    /// under the player); the title bar stays for the window's buttons, without its title, opaque in full screen
+    /// (`FullScreenTitleBar`, which follows the toolbar), where it comes down over the title row.
+    static func take(_ window: NSWindow, for player: AnyObject) -> StyledWindow {
+        let key = ObjectIdentifier(window)
+        let chrome: StyledWindow
+        if let taken = styled[key] {
+            chrome = taken
+        } else {
+            chrome = StyledWindow(window)
+            styled[key] = chrome
+            window.toolbar?.isVisible = false
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.styleMask.insert(.fullSizeContentView)
+            FullScreenTitleBar.toolbarChanged(in: window)
+        }
+        chrome.players.insert(ObjectIdentifier(player))
+        return chrome
+    }
+
+    /// `player` lets `window` go; the last one hands it back as it was.
+    func give(_ window: NSWindow, from player: AnyObject) {
+        players.remove(ObjectIdentifier(player))
+        guard players.isEmpty else { return }
+        Self.styled[ObjectIdentifier(window)] = nil
+        titleBarButtons.forEach { $0.isHidden = false }
+        window.titleVisibility = titleVisibility
+        window.titlebarAppearsTransparent = transparent
+        if !fullSizeContent { window.styleMask.remove(.fullSizeContentView) }
+        if let toolbar { window.toolbar?.isVisible = toolbar }
+        FullScreenTitleBar.toolbarChanged(in: window)
+    }
+}
+
 extension EnvironmentValues {
     /// The window's buttons for the player's title row in full screen (`PlayerWindowChrome`).
     @Entry var playerWindowButtons: PlayerWindowButtons? = nil
-    /// The navigator's back stacks (`AppModel.stacks`) for the player's window chrome (`PlayerWindowChrome`).
-    @Entry var navigationStacks: StoreObserver<NavigationStacks>? = nil
+    /// Whether the shell shows the player, for the player's window chrome (`PlayerWindowChrome`).
+    @Entry var playerPresence: PlayerPresence? = nil
+}
+
+/// Whether the shell shows the player (`AppModel.playerShown`): `observed` reads it as the views do, so an observation of
+/// it hears of each change; `now` reads it as the navigator and the session have it, ahead of the views while it
+/// changes.
+struct PlayerPresence {
+    let observed: @MainActor () -> Bool
+    let now: @MainActor () -> Bool
 }

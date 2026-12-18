@@ -282,7 +282,7 @@ struct AppShell: View {
             .castNotice(app.cast, shown: true)
             .environment(\.cast, app.cast)
             #if os(macOS)
-            .environment(\.navigationStacks, app.stacks)
+            .environment(\.playerPresence, PlayerPresence(observed: { [app] in app.playerShown }, now: { [app] in app.playerShownNow }))
             #endif
     }
 
