@@ -281,6 +281,9 @@ struct AppShell: View {
             .castPlayerPicker(app.cast)
             .castNotice(app.cast, shown: true)
             .environment(\.cast, app.cast)
+            #if os(macOS)
+            .environment(\.navigationStacks, app.stacks)
+            #endif
     }
 
     /// The required profile picker over the player (`BackStackLayout.overPlayer`), in a stack of its own for its Back.
