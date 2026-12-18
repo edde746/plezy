@@ -14,8 +14,9 @@
 #   tools/set_native_revision.sh), downloaded and checked against their sha256, and are matched to the shipped
 #   library by debug ID (an ELF's build ID, a PE's CodeView ID). A library of mpv-build's without a debug file of the
 #   same ID, or a variant without pinned symbols, fails the upload: the pin and the build disagree.
-# - an Android library mpv-build didn't build (Sentry's, AndroidX's) has no debug file elsewhere: it uploads as packed,
-#   its symbol table and unwind tables.
+# - a library mpv-build didn't build (Android: Sentry's, AndroidX's; Windows: the Vulkan loader) has no debug file
+#   elsewhere: it uploads as packed, its symbol table and unwind tables; one without a debug ID, which no crash can name,
+#   uploads nothing.
 # The desktop image's other native code is the Java runtime's and Compose's, whose builders publish no debug files.
 #
 # Usage: tools/upload_symbols.sh dsym <path>...
@@ -160,11 +161,14 @@ for variant, name, path in shipped:
     built = {os.path.basename(p) for p in debug_files[variant].values()}
     if debug:
         files = [debug] + ([path] if kind == "pe" else [])
-    elif group == "android" and library not in built:
-        files = [path]
-    else:
+    elif library.split(".")[0] in {b.split(".")[0] for b in built}:
         fail(f"{name} ({debug_id}) has no debug file in mpv-build's {variant} symbols: {', '.join(sorted(built))}")
-    print(f"{debug_id} {arch} {name} <- {', '.join(os.path.relpath(f, tmp) if f.startswith(tmp) else name for f in files)}")
+    elif set(debug_id) <= set("0-"):
+        files = []
+    else:
+        files = [path]
+    shown = ', '.join(os.path.relpath(f, tmp) if f.startswith(tmp) else name for f in files) or "nothing: no debug ID"
+    print(f"{debug_id} {arch} {name} <- {shown}")
     uploads += [f for f in files if f not in uploads]
 # "\n" alone: bash's read keeps a "\r", which Windows' text mode would add, in the path.
 with open(os.path.join(tmp, "files.txt"), "w", newline="\n") as f:
