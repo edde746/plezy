@@ -547,7 +547,11 @@ class LibraryBrowseStore(
     /**
      * The values of [filter]'s list: Jellyfin's and Emby's as listed with the fields, Plex's fetched per field. Runs on
      * the main thread whichever thread calls, since the store and [FilterValueNames] are main-thread state.
+     *
+     * @throws Exception when the values can't be read (Plex's request failed, the server is gone): Swift's caller shows
+     *   the field as failed to load, with a retry.
      */
+    @Throws(Exception::class)
     suspend fun filterValues(filter: MediaFilter): List<MediaFilterValue> = withContext(Dispatchers.Main.immediate) {
         if (backend != BackendKind.PLEX) return@withContext cachedValues[filter.filter].orEmpty()
         val values = (requireClient() as PlexClient).fetchFilterValues(filter.key)
