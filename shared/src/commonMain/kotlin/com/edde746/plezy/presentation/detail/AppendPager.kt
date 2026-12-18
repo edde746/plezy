@@ -10,10 +10,12 @@ import kotlinx.coroutines.CancellationException
  * A list loaded from its start a page at a time, each page appended: [fetch] gives the page from a start, at most
  * [PAGE_SIZE] items. First the first page ([loadFirst]), then the next while one is left ([loadMore]). A failed first
  * page is [SectionLoad.ERROR] with [error]; a failed later page keeps the loaded items and is [moreError] until
- * [loadMore] (or [retry]) asks for it again. A first-page load drops what an older load still brings. [onChange] comes
- * as a load starts and as it ends. Main thread.
+ * [loadMore] (or [retry]) asks for it again. A first-page load drops what an older load still brings. An item whose
+ * [key] is already in (pages that overlap, a server that pages from the start again) is left out, and a page with
+ * nothing new ends the list. [onChange] comes as a load starts and as it ends. Main thread.
  */
 internal class AppendPager<T>(
+    private val key: (T) -> Any,
     private val fetch: suspend (start: Int) -> LibraryPage<T>,
     private val onChange: () -> Unit,
 ) {
@@ -115,9 +117,11 @@ internal class AppendPager<T>(
     }
 
     private fun append(page: LibraryPage<T>) {
-        items = items + page.items
-        // An empty page ends the list whatever the count says.
-        total = if (page.items.isEmpty()) items.size else maxOf(page.totalCount, items.size)
+        val seen = items.mapTo(HashSet(), key)
+        val fresh = page.items.filter { seen.add(key(it)) }
+        items = items + fresh
+        // A page with nothing new ends the list whatever the count says.
+        total = if (fresh.isEmpty()) items.size else maxOf(page.totalCount, items.size)
     }
 
     companion object {

@@ -67,6 +67,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.image.Artwork
+import com.edde746.plezy.livetv.scopeKey
 import com.edde746.plezy.presentation.livetv.GuideSearchUiState
 import com.edde746.plezy.presentation.livetv.LiveTvStore
 import com.edde746.plezy.presentation.livetv.ReorderFavoritesUiState
@@ -406,7 +407,7 @@ internal fun GuideSearchSheet(search: GuideSearchUiState, store: LiveTvStore, fi
         ) {
             if (search.channels.isNotEmpty()) {
                 item(key = "channels") { SectionLabel(search.channelsLabel) }
-                itemsIndexed(search.channels, key = { _, row -> "channel:${row.channel.serverId}:${row.channel.key}" }) { index, row ->
+                itemsIndexed(search.channels, key = { _, row -> "channel:${row.channel.scopeKey}" }) { index, row ->
                     ResultRow(
                         title = row.title,
                         subtitle = row.subtitle,

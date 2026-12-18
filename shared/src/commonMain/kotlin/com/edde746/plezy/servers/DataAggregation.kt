@@ -446,7 +446,8 @@ class DataAggregationService(
     )
 
     /**
-     * A rich-hub server's promoted hubs plus its music libraries' hubs, both legs started together. A failed prefetch
+     * A rich-hub server's promoted hubs plus its music libraries' hubs, both legs started together; a music hub the
+     * server already promotes comes once, as promoted. A failed prefetch
      * can't establish that there are no visible music libraries, so the music append is skipped then. The optional
      * music append never vouches for a server whose promoted leg failed or was cancelled (that backend records it in
      * the diagnostics and answers empty): a lone music row would replace every cached movie and TV row. A promoted leg
@@ -476,8 +477,9 @@ class DataAggregationService(
         }
         val music = musicLeg?.await()
         val globalClean = !diagnostics.failed && !diagnostics.cancelled
+        val promoted = globalHubs.mapTo(HashSet()) { it.id }
         HubLeg(
-            hubs = if (globalError != null) emptyList() else globalHubs + music?.hubs.orEmpty(),
+            hubs = if (globalError != null) emptyList() else globalHubs + music?.hubs.orEmpty().filter { it.id !in promoted },
             succeeded = globalHubs.isNotEmpty() || globalClean,
             failed = diagnostics.failed || music?.failed == true,
             cancelled = diagnostics.cancelled || music?.cancelled == true,

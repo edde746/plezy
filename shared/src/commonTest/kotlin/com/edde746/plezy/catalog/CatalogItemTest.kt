@@ -92,10 +92,21 @@ class CatalogItemTest {
     }
 
     @Test
+    fun seasonsSharingSeriesIdsRenderAsDistinctItemsAndARepeatedEntryOnce() {
+        val series = CatalogItemIds(imdb = "tt2560140", tvdb = 267440)
+        val s1 = CatalogItem(CatalogSourceId.MAL, MediaKind.SHOW, "Season 1", ids = series.copy(mal = 16498))
+        val s2 = CatalogItem(CatalogSourceId.MAL, MediaKind.SHOW, "Season 2", ids = series.copy(mal = 25777))
+
+        val rendered = listOf(s1, s2, s1).toMediaItems()
+
+        assertEquals(listOf("catalog:mal:show/mal:16498", "catalog:mal:show/mal:25777"), rendered.map { it.id })
+    }
+
+    @Test
     fun survivesTheMediaItemRawRoundTripTheDetailScreenReliesOn() {
         val rendered = item.toMediaItem()
 
-        assertEquals("catalog:anilist:show/tvdb:457078", rendered.id)
+        assertEquals("catalog:anilist:show/mal:63832", rendered.id)
         assertNull(rendered.serverId)
         assertTrue(rendered.isCatalogItem)
         val decoded = rendered.catalogItem!!

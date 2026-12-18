@@ -95,7 +95,7 @@ class PlaylistDetailStore(
     private val scope = parentScope.childScope()
     private val mutableState = MutableStateFlow(PlaylistDetailState())
     private val items = MutableStateFlow<List<MediaItem>>(emptyList())
-    private val pages = AppendPager({ start -> client.fetchPlaylistPage(playlistId, start, AppendPager.PAGE_SIZE) }, ::paged)
+    private val pages = AppendPager(::rowKey, { start -> client.fetchPlaylistPage(playlistId, start, AppendPager.PAGE_SIZE) }, ::paged)
     private var playlist: MediaPlaylist? = null
     private var pending = false
     private var moveOrigin: Pair<Int, List<MediaItem>>? = null
