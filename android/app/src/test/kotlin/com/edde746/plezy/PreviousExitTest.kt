@@ -31,6 +31,15 @@ class PreviousExitTest {
     }
 
     @Test
+    fun `deliberate exits stay in the log in the foreground while a failure there is still reported`() {
+        for (reason in listOf("package_updated", "permission_change", "user_requested", "package_state_change")) {
+            assertNull(PreviousExit.messageFor(reason, 100), reason)
+            assertNull(PreviousExit.messageFor(reason, 230), reason)
+        }
+        assertEquals("Previous Android application exit: crash", PreviousExit.messageFor("crash", 100))
+    }
+
+    @Test
     fun `exit reasons map deterministically`() {
         mapOf(
             ApplicationExitInfo.REASON_EXIT_SELF to "exit_self",
