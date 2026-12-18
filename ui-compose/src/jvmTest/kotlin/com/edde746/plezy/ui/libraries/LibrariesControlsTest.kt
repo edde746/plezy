@@ -134,6 +134,31 @@ class LibrariesControlsTest {
     }
 
     /**
+     * A bar two lines tall holds the 40 letters in one run: its row carries 31 actions, as many as Compose on Android
+     * takes on a node, from its first letter to its last.
+     */
+    @Test
+    fun aRunOfMoreThan31LettersCarries31ActionsFromItsFirstLetterToItsLast() = runComposeUiTest {
+        val jumps = mutableListOf<String>()
+        setContent {
+            TvFrame {
+                val line = with(LocalDensity.current) { MaterialTheme.typography.labelSmall.lineHeight.toDp() }
+                Box(Modifier.height(line * 2 + BarPadding)) {
+                    AlphaJumpBar(LONG.letters, null, rows = { LONG.rows(it) }, Modifier, onJump = { jumps += it }, onSettle = {}, onExit = {})
+                }
+            }
+        }
+        val run = onNode(hasContentDescription("L0–L39"))
+        val actions = run.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertEquals(31, actions.size)
+        assertEquals(LETTERS.first(), actions.first().label)
+        assertEquals(LETTERS.last(), actions.last().label)
+        assertEquals(actions.map { it.label }.distinct(), actions.map { it.label })
+        assertTrue(actions.last().action())
+        assertEquals(listOf(LETTERS.last()), jumps)
+    }
+
+    /**
      * The alphabet's 27 letters: all of them where each gets a line of text, however tight (a TV's bar); in a landscape
      * phone's shorter bar, only the rows that fit, none over another, while a drag down the bar crosses every letter
      * in order whatever its height, the letter under the finger shown in its run's row while the finger is down.

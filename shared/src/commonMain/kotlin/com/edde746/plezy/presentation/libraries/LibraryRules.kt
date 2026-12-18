@@ -203,10 +203,7 @@ class AlphaJump(firstCharacters: List<LibraryFirstCharacter>, descending: Boolea
         if (maxCount >= letters.size) return letters
         if (maxCount <= 0) return emptyList()
         if (maxCount == 1) return letters.take(1)
-        if (sizes.values.toSet().size == 1) {
-            val last = letters.lastIndex
-            return List(maxCount) { letters[(it * last + (maxCount - 1) / 2) / (maxCount - 1)] }
-        }
+        if (sizes.values.toSet().size == 1) return letters.spreadEvenly(maxCount)
         return letters.indices.sortedByDescending { sizes[letters[it]] ?: 0 }.take(maxCount).sorted().map { letters[it] }
     }
 
@@ -247,6 +244,10 @@ class AlphaJump(firstCharacters: List<LibraryFirstCharacter>, descending: Boolea
             (listOf("#") + ('A'..'Z').map { it.toString() }).map { LibraryFirstCharacter(it, it, 1) }
     }
 }
+
+/** [count] (at least 2) of these, in order, spread evenly from the first to the last; all of them where they are no more. */
+fun <T> List<T>.spreadEvenly(count: Int): List<T> =
+    if (count >= size) this else List(count) { this[(it * lastIndex + (count - 1) / 2) / (count - 1)] }
 
 /**
  * The letter at [fraction] of the way down a bar of [rows] ([AlphaJump.rows]) of one height, 0 its top, 1 its bottom:
