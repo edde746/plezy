@@ -62,7 +62,8 @@ typealias ProfilePinPrompt = suspend (profile: Profile, incorrectPin: Boolean) -
  * session's first) may ask for a PIN. A kept token plex.tv refuses (401/403) or that lists no server is dropped and
  * minted again; a fresh token refused marks the account for a new sign-in. Every server list plex.tv answers is stored
  * on the account, unless the account changed meanwhile. At cold start the servers whose kept token is the profile's
- * own connect at once, and plex.tv's answer is applied when it lands.
+ * own connect at once, and plex.tv's answer is applied when it lands. A kept token a stored server just accepted is
+ * not stale: when plex.tv lists no server for it, the token and the stored servers stay.
  *
  * Confined to [scope]'s thread, like the manager.
  */
@@ -543,6 +544,11 @@ class ActiveProfileBinder(
                     return result.copy(discovered = mapOf(account.id to result.expected))
                 }
                 FetchStatus.EMPTY -> {
+                    if (optimistic != null && optimistic.visible.isNotEmpty()) {
+                        Log.w(TAG) { "plex.tv listed no server of $profileLabel: keeping the stored ones" }
+                        markUsed?.invoke()
+                        return optimistic
+                    }
                     if (usingCachedToken) {
                         Log.w(TAG) { "The kept token of $profileLabel lists no server: minting a new one" }
                         invalidateCachedToken()

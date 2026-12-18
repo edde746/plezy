@@ -151,7 +151,8 @@ class PlexAuthService(
 
     /**
      * The account's servers (`/resources`, `provides == "server"`). A server that doesn't parse is skipped; when every
-     * listed server is malformed, [PlexServerParsingException]. No servers at all is an empty list.
+     * listed server is malformed, [PlexServerParsingException]. No servers at all is an empty list; the product and
+     * role of each device plex.tv listed instead are logged.
      */
     suspend fun fetchServers(authToken: String): List<PlexServer> {
         val response = getClientsApi("/resources?includeHttps=1&includeRelay=1&includeIPv6=1", authToken)
@@ -159,7 +160,12 @@ class PlexAuthService(
         val resources = response.data as? JsonArray ?: throw IllegalStateException("Plex resources response is not a list")
         val servers = mutableListOf<PlexServer>()
         val invalid = mutableListOf<JsonObject>()
-        for (resource in resources.filterIsInstance<JsonObject>().filter { it["provides"].stringOrNull() == "server" }) {
+        val devices = resources.filterIsInstance<JsonObject>()
+        val listed = devices.filter { it["provides"].stringOrNull() == "server" }
+        if (listed.isEmpty() && devices.isNotEmpty()) {
+            Log.w(TAG) { "plex.tv listed no server: ${devices.joinToString { "${it["product"].stringOrNull()} (${it["provides"].stringOrNull()})" }}" }
+        }
+        for (resource in listed) {
             try {
                 servers += PlexServer.fromJson(resource)
             } catch (e: IllegalArgumentException) {

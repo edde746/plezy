@@ -252,6 +252,47 @@ class ActiveProfileBinderTest {
     }
 
     @Test
+    fun aKeptTokenListingNoServerKeepsTheStoredServerItConnected() = profileTest { h ->
+        h.plexTv = { plexTvAnswer(it, switchToken = "fresh-user-token", resourcesBody = "[]") }
+        h.activePlexHome(servers = listOf(plexServer(accessToken = "home-user-token"), plexServer("srv-2", accessToken = "home-user-token")))
+        h.plex.offline = setOf(ServerId("srv-2"))
+
+        assertTrue(h.startAndSettle())
+
+        assertEquals(listOf(srv1), h.manager.onlineServerIds)
+        assertTrue(h.requestsTo("/switch").isEmpty())
+        assertEquals("home-user-token", h.bindings.get(homeId, "plex.account")?.userToken)
+    }
+
+    @Test
+    fun plexTvListingNoServerAfterAColdStartKeepsTheStoredServers() = profileTest { h ->
+        val stored = listOf(plexServer(accessToken = "home-user-token"))
+        h.plexTv = { plexTvAnswer(it, resourcesBody = "[]") }
+        h.activePlexHome(servers = stored)
+
+        assertTrue(h.startAndSettle())
+        eventually { h.requestsTo("/resources").size == 1 }
+        repeat(5) {
+            runCurrent()
+            advanceTimeBy(10)
+        }
+
+        assertEquals(listOf(srv1), h.manager.onlineServerIds)
+        assertEquals(stored, h.connections.get("plex.account")?.plexAccount()?.servers)
+        assertTrue(h.requestsTo("/switch").isEmpty())
+    }
+
+    @Test
+    fun aFreshTokenListingNoServerConnectsNoStoredServerOfAnotherToken() = profileTest { h ->
+        h.plexTv = { plexTvAnswer(it, switchToken = "fresh-user-token", resourcesBody = "[]") }
+        h.activeLocalPlex(null, servers = listOf(plexServer(accessToken = "other-user-token")))
+
+        assertFalse(h.startAndSettle())
+
+        assertNull(h.plex.clients[srv1])
+    }
+
+    @Test
     fun aMissingTokenIsMintedOnceAndKept() = profileTest { h ->
         h.plexTv = { plexTvAnswer(it, switchToken = "fresh-user-token") }
         h.activeLocalPlex(null)
