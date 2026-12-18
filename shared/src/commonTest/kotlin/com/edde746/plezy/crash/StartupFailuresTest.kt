@@ -85,6 +85,11 @@ class StartupFailuresTest {
     }
 
     @Test
+    fun `a report names the version that failed`() {
+        assertEquals("2.26.0+160 (abc1234)", record().report().contexts["startup"]?.get("appVersion"))
+    }
+
+    @Test
     fun `a report the reporter did not take stays unreported for the next start`() = runTest {
         store.record(record())
         store.flush(optedIn = true, canEverReport = true) { false }
