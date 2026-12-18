@@ -581,13 +581,9 @@ private class DesktopApp(
 
         override val device = desktopDeviceIdentity()
 
-        /** The main screen's display mode in pixels, for the artwork budgets. */
+        /** The main screen's display mode in pixels, for the artwork budgets ([screenArtworkDevice]). */
         override val artworkDevice: ArtworkDevice
-            get() {
-                if (GraphicsEnvironment.isHeadless()) return ArtworkDevice()
-                val mode = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.displayMode
-                return ArtworkDevice(displayWidth = mode.width, displayHeight = mode.height)
-            }
+            get() = screenArtworkDevice(GraphicsEnvironment.getLocalGraphicsEnvironment())
 
         override val artworkCacheDirectory = desktopArtworkCacheDirectory()
 

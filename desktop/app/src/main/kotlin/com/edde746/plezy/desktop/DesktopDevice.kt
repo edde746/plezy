@@ -2,12 +2,25 @@ package com.edde746.plezy.desktop
 
 import com.edde746.plezy.app.DeviceIdentity
 import com.edde746.plezy.desktop.windows.WindowsRegistry
+import com.edde746.plezy.image.ArtworkDevice
 import com.edde746.plezy.log.Log
+import java.awt.GraphicsEnvironment
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 
 private const val TAG = "DesktopDevice"
+
+/**
+ * The main screen's display mode in pixels, what the artwork budgets know of the display ([ArtworkDevice]); unknown
+ * without a screen: headless, or while Windows has no display attached (each one off or unplugged), where asking for
+ * the default screen throws.
+ */
+internal fun screenArtworkDevice(environment: GraphicsEnvironment): ArtworkDevice {
+    if (environment.isHeadlessInstance || environment.screenDevices.isEmpty()) return ArtworkDevice()
+    val mode = environment.defaultScreenDevice.displayMode
+    return ArtworkDevice(displayWidth = mode.width, displayHeight = mode.height)
+}
 
 /** What the identity reads of this computer: the JVM's OS properties, the environment, files and Windows's registry. */
 internal class DesktopSystem(
