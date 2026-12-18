@@ -11,8 +11,8 @@ import kotlinx.coroutines.CancellationException
  * [PAGE_SIZE] items. First the first page ([loadFirst]), then the next while one is left ([loadMore]). A failed first
  * page is [SectionLoad.ERROR] with [error]; a failed later page keeps the loaded items and is [moreError] until
  * [loadMore] (or [retry]) asks for it again. A first-page load drops what an older load still brings. An item whose
- * [key] is already in (pages that overlap as rows come in ahead) is left out but still counts as a server position,
- * so paging goes on past it; a null [key] never repeats. [onChange] comes as a load starts and as it ends. Main thread.
+ * [key] is already in (pages that overlap as rows come in ahead) is left out but still counts as a server position:
+ * [loadMore] pages on past it until a new row lands, and [total] leaves it out. A null [key] never repeats. [onChange] comes as a load starts and as it ends. Main thread.
  */
 internal class AppendPager<T>(
     private val key: (T) -> Any?,
@@ -22,7 +22,7 @@ internal class AppendPager<T>(
     /** The items so far; the owner may patch them (a row read again, a deleted one taken out). */
     var items: List<T> = emptyList()
 
-    /** The server's count; the owner lowers it with a deleted item. */
+    /** The rows the list will hold: the server's count without the repeats left out; the owner lowers it with a deleted item. */
     var total = 0
     var load = SectionLoad.LOADING
     var error: String? = null
@@ -46,7 +46,7 @@ internal class AppendPager<T>(
     /** Where the next page starts on the server. */
     private val position: Int get() = items.size + repeats
 
-    val hasMore: Boolean get() = position < total
+    val hasMore: Boolean get() = items.size < total
 
     /** Every page is in. */
     val complete: Boolean get() = load != SectionLoad.LOADING && !hasMore
@@ -87,8 +87,9 @@ internal class AppendPager<T>(
     }
 
     /**
-     * Loads the next page; nothing while one loads, before the first is in, or when none is left. True when a page
-     * landed.
+     * Loads the next page, and the ones after it while a page brings only repeats (at most [REPEAT_PAGES] of those
+     * before the list ends: a server can answer every page from the start); nothing while one loads, before the first
+     * is in, or when none is left. True when a page landed.
      */
     suspend fun loadMore(): Boolean {
         if (loadingMore || load != SectionLoad.CONTENT || !hasMore) return false
@@ -97,9 +98,16 @@ internal class AppendPager<T>(
         moreError = null
         onChange()
         val landed = try {
-            val page = fetch(position)
-            if (started != generation) return false
-            append(page)
+            var repeatPages = 0
+            while (true) {
+                val page = fetch(position)
+                if (started != generation) return false
+                if (append(page) > 0 || page.items.isEmpty() || !hasMore) break
+                if (++repeatPages == REPEAT_PAGES) {
+                    total = items.size
+                    break
+                }
+            }
             true
         } catch (e: CancellationException) {
             throw e
@@ -123,17 +131,20 @@ internal class AppendPager<T>(
         }
     }
 
-    private fun append(page: LibraryPage<T>) {
+    /** Appends [page]'s new rows; how many there were. */
+    private fun append(page: LibraryPage<T>): Int {
         val seen = items.mapNotNullTo(HashSet(), key)
         val fresh = page.items.filter { item -> key(item)?.let(seen::add) ?: true }
         repeats += page.items.size - fresh.size
         items = items + fresh
         // An empty page ends the list whatever the count says.
-        total = if (page.items.isEmpty()) position else maxOf(page.totalCount, position)
+        total = if (page.items.isEmpty()) items.size else maxOf(page.totalCount, position) - repeats
+        return fresh.size
     }
 
     companion object {
         const val PAGE_SIZE = 200
+        private const val REPEAT_PAGES = 3
         private const val TAG = "AppendPager"
     }
 }
