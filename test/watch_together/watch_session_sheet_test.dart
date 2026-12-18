@@ -117,7 +117,8 @@ void main() {
       expect(find.text('K7M-Q2X'), findsOneWidget);
       expect(find.text('${t.watchTogether.connected} · ${t.watchTogether.participantCount(n: 2)}'), findsOneWidget);
       expect(find.text('Alien (1979)'), findsOneWidget);
-      expect(find.text(t.watchTogether.letEveryoneControl), findsNothing, reason: 'host settings are the host');
+      expect(find.text(t.watchTogether.roomSettings), findsNothing);
+      expect(find.text(t.watchTogether.letEveryoneControl), findsNothing);
       expect(find.text(t.watchTogether.endRoom), findsNothing);
       expect(find.text(t.watchTogether.leaveRoom), findsOneWidget);
 
@@ -147,6 +148,48 @@ void main() {
       await _back(tester);
       expect(find.byType(WatchMediaPage), findsNothing);
       expect(find.byType(WatchSessionSheet), findsOneWidget);
+    });
+
+    _sheetTest('the player keeps auto-join available across host transfers and hides host controls for guests', (
+      tester,
+      world,
+    ) async {
+      final host = world.host();
+      final guest = world.guest(profileId: 'guest');
+      await world.together(host, [guest]);
+      await _openSheet(tester, guest);
+      SwitchListTile setting(String title) => tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, title));
+      expect(find.text(t.watchTogether.roomSettings), findsOneWidget);
+      expect(setting(t.watchTogether.autoJoinRoom).value, isFalse);
+      await _tap(tester, find.text(t.watchTogether.autoJoinRoom));
+      expect(guest.savedRoomCode, host.roomCode);
+      host.setControl(owp.Control.everyone);
+      host.setLocked(true);
+      await world.until(() => guest.canControl && guest.isLocked, 'the guest sees both new settings');
+      await tester.pump();
+      expect(find.text(t.watchTogether.letEveryoneControl), findsNothing);
+      expect(find.text(t.watchTogether.lockRoom), findsNothing);
+      expect(setting(t.watchTogether.autoJoinRoom).value, isTrue);
+      host.transferHost(guest.myPeerId!);
+      await world.until(() => guest.isHost, 'the guest is now the host');
+      await tester.pump();
+      expect(find.text(t.watchTogether.roomSettings), findsOneWidget);
+      expect(setting(t.watchTogether.letEveryoneControl).value, isTrue);
+      expect(setting(t.watchTogether.lockRoom).value, isTrue);
+      expect(setting(t.watchTogether.letEveryoneControl).onChanged, isNotNull);
+      expect(setting(t.watchTogether.lockRoom).onChanged, isNotNull);
+      expect(setting(t.watchTogether.autoJoinRoom).value, isTrue);
+      await _tap(tester, find.text(t.watchTogether.lockRoom));
+      await world.until(() => !host.isLocked, 'the new host can unlock the room');
+      guest.transferHost(host.myPeerId!);
+      await world.until(() => !guest.isHost, 'the original host takes over');
+      await tester.pump();
+      expect(find.text(t.watchTogether.letEveryoneControl), findsNothing);
+      expect(find.text(t.watchTogether.lockRoom), findsNothing);
+      expect(setting(t.watchTogether.autoJoinRoom).value, isTrue);
+      expect(guest.savedRoomCode, host.roomCode);
+      await _tap(tester, find.text(t.watchTogether.autoJoinRoom));
+      expect(guest.savedRoomCode, isNull);
     });
 
     _sheetTest('the host settings, participant actions and Stop reach the room from the sheet', (tester, world) async {

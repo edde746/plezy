@@ -22,7 +22,7 @@ Future<void> showWatchSessionSheet(BuildContext context) => OverlaySheetControll
 );
 
 /// The room at a glance, with a page each for the media and matching, the
-/// participants and the offset, and the host's settings, leave and end.
+/// participants and the offset, plus room settings, leave and end.
 ///
 /// [nested] when pushed as a page of another sheet (the video settings).
 class WatchSessionSheet extends StatelessWidget {
@@ -86,7 +86,11 @@ class WatchSessionSheet extends StatelessWidget {
           trailing: const AppIcon(Symbols.chevron_right_rounded, fill: 1),
           onTap: () => unawaited(showWatchPage<void>(context, (nested) => WatchOffsetPage(nested: nested))),
         ),
-        const WatchHostSettingsSection(),
+        if (WatchRoomSettingsSection.isVisible(provider)) ...[
+          const Divider(),
+          const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: WatchRoomSettingsSection()),
+          const Divider(),
+        ],
         FocusableListTile(
           leading: const AppIcon(Symbols.logout_rounded, fill: 1),
           title: Text(t.watchTogether.leaveRoom),

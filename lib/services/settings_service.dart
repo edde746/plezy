@@ -928,6 +928,9 @@ class SettingsService extends BaseSharedPreferencesService {
   /// relays.
   static final watchPartyRelayUrl = NullableStringPref('watch_party_relay_url', transform: _normalizeRelayBaseUrl);
 
+  static BoolPref everyoneControlsForProfile(String profileId) =>
+      BoolPref(profileScopedPrefsKey(profileId, 'watch_together_everyone_controls'));
+
   static NullableStringPref recentRoomsForProfile(String profileId) {
     if (profileId.trim().isEmpty) {
       throw ArgumentError.value(profileId, 'profileId', 'Must not be empty');

@@ -636,6 +636,11 @@ class _MainScreenState extends State<MainScreen>
         await _promptForInitialProfileSelection();
         if (!mounted) return;
 
+        final watch = _watchTogether;
+        if (!_isOffline && !_isShowingProfileSelection && watch != null && watch.profileId == activeProfile.activeId) {
+          unawaited(context.read<WatchRoomStartup?>()?.joinOnce(watch));
+        }
+
         // Auto-start companion remote server once the active profile is known.
         if (_companionRemoteSetup) {
           unawaited(_autoStartCompanionRemoteServer());

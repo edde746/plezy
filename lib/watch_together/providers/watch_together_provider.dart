@@ -49,6 +49,28 @@ class WatchPlayerHooks {
   final void Function(PlezyPlayerAdapter adapter) mediaEnded;
 }
 
+/// Shared across profile switches. Only the profile selected at launch gets
+/// a startup attempt, even if it has no saved room or the relay refuses it.
+class WatchRoomStartup {
+  bool _handled = false;
+
+  Future<void> joinOnce(WatchTogetherProvider provider) async {
+    if (_handled || provider.profileId == null) return;
+    _handled = true;
+    if (provider._disposed || provider._attempt != 0 || provider.isInSession || provider._player != null) return;
+    try {
+      final code = provider.savedRoomCode;
+      if (code == null) return;
+      await provider.joinRoom(code, create: true);
+    } on owp.PartyException catch (error) {
+      if (error.code != owp.ErrorCode.cancelled) provider._notify(RefusedNotice(error.code));
+    } catch (error, stackTrace) {
+      appLogger.w('WatchTogether: startup join failed', error: error, stackTrace: stackTrace);
+      provider._notify(const RefusedNotice(owp.ErrorCode.unreachable));
+    }
+  }
+}
+
 /// Watch Together on Open Watch Party: one [owp.WatchParty] per room session,
 /// the user's player attached to it, and the room's state and notices for the
 /// UI.
@@ -240,8 +262,8 @@ class WatchTogetherProvider extends ChangeNotifier {
     return relays;
   }
 
-  /// The relay setting's scope, for recent rooms.
-  String get relayScope => relayScopeOf(_customRelayBaseUrl());
+  /// An open room stays on its original relay even if the setting changes.
+  String get relayScope => relayScopeOf(isInSession ? _relays?.base : _customRelayBaseUrl());
 
   /// The self-hosted relay's base URL rooms use; null for the public relays.
   String? get customRelayBaseUrl => _customRelayBaseUrl();
@@ -249,10 +271,43 @@ class WatchTogetherProvider extends ChangeNotifier {
   /// The profile whose recent rooms this provider remembers.
   String? get profileId => _profileId();
 
+  RecentRoom? get savedRoom {
+    final id = profileId;
+    return id == null ? null : RecentRoomsService.savedRoomForProfile(id);
+  }
+
+  String? get savedRoomCode {
+    final saved = savedRoom;
+    return saved?.relayScope == relayScope ? saved?.code : null;
+  }
+
+  Future<void> setAutoJoin(String code, bool enabled) async {
+    final id = profileId;
+    if (id == null || _disposed) return;
+    try {
+      await RecentRoomsService.setAutoJoin(code, enabled, profileId: id, relayScope: relayScope);
+      notifyListeners();
+    } catch (error, stackTrace) {
+      appLogger.w('WatchTogether: could not save startup room', error: error, stackTrace: stackTrace);
+      _notify(const RoomSettingsFailedNotice());
+    }
+  }
+
+  int _attempt = 0;
+
   Future<owp.WatchParty<WatchCopy>> _newParty() async {
+    final attempt = ++_attempt;
+    final relay = _customRelayBaseUrl();
+    final id = profileId;
     await _closeParty();
+    final client = await _clientName();
+    // A manual join, cancellation or profile switch can supersede startup
+    // while the platform is reporting the app version.
+    if (_disposed || attempt != _attempt || relay != _customRelayBaseUrl() || id != profileId) {
+      throw const owp.PartyException(owp.ErrorCode.cancelled, 'room attempt superseded');
+    }
     final name = _sanitizedName(_displayName());
-    final party = _partyFactory(relays: _currentRelays(), client: await _clientName(), name: name, resolver: _resolver);
+    final party = _partyFactory(relays: _currentRelays(), client: client, name: name, resolver: _resolver);
     _party = party;
     _openedKey = null;
     _playBlocked = false;
@@ -269,9 +324,12 @@ class WatchTogetherProvider extends ChangeNotifier {
   /// Creates a room and joins it as host; returns its code. Throws
   /// [owp.PartyException] with the SDK's code when it fails.
   Future<String> createRoom() async {
-    final code = await _logFailure('create', () async => (await _newParty()).create());
-    await _rememberRoom(code);
-    _shareOpenPlayer();
+    final (party, code) = await _logFailure('create', () async {
+      final party = await _newParty();
+      return (party, await party.create());
+    });
+    await _rememberRoom(party, code);
+    if (identical(party, _party)) _shareOpenPlayer();
     return code;
   }
 
@@ -287,8 +345,8 @@ class WatchTogetherProvider extends ChangeNotifier {
       await party.join(normalized, create: create);
       return party;
     });
-    await _rememberRoom(normalized);
-    if (create && party.state.isHost && party.state.media == null) _shareOpenPlayer();
+    await _rememberRoom(party, normalized);
+    if (create && identical(party, _party) && party.state.isHost && party.state.media == null) _shareOpenPlayer();
   }
 
   /// Logs why a create or join failed, from setting up the party to the
@@ -312,23 +370,51 @@ class WatchTogetherProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> _rememberRoom(String code) async {
+  Future<void> _rememberRoom(owp.WatchParty<WatchCopy> party, String code) async {
     final profileId = _profileId();
-    if (profileId == null) return;
+    if (profileId == null || !identical(_party, party)) return;
     try {
-      await RecentRoomsService.addOrUpdateRoom(code, profileId: profileId, relayScope: relayScope);
+      // Only a newly hosted room takes our default. A guest never changes
+      // the host's policy, including when joining automatically.
+      if (party.state.isHost &&
+          SettingsService.instanceOrNull?.read(SettingsService.everyoneControlsForProfile(profileId)) == true) {
+        _guard(() => party.setControl(owp.Control.everyone));
+      }
+      await RecentRoomsService.addOrUpdateRoom(code, profileId: profileId, relayScope: relayScopeOf(_relays?.base));
     } catch (error, stackTrace) {
       appLogger.w('WatchTogether: could not remember room', error: error, stackTrace: stackTrace);
     }
   }
 
   /// Leaves the room, or cancels a create or join under way.
-  void leave() => _party?.leave();
+  void leave() {
+    _attempt++;
+    _party?.leave();
+  }
 
   /// Host: ends the room for everyone.
   void endRoom() => _guard(() => _party?.end());
 
-  void setControl(owp.Control mode) => _guard(() => _party?.setControl(mode));
+  void setControl(owp.Control mode) => _guard(() {
+    final party = _party;
+    if (party == null) return;
+    party.setControl(mode);
+    final id = profileId;
+    if (id != null) unawaited(_rememberControl(id, mode));
+  });
+
+  Future<void> _rememberControl(String id, owp.Control mode) async {
+    try {
+      await SettingsService.instanceOrNull?.write(
+        SettingsService.everyoneControlsForProfile(id),
+        mode == owp.Control.everyone,
+      );
+    } catch (error, stackTrace) {
+      appLogger.w('WatchTogether: could not save playback control', error: error, stackTrace: stackTrace);
+      _notify(const RoomSettingsFailedNotice());
+    }
+  }
+
   void transferHost(String peerId) => _guard(() => _party?.transferHost(peerId));
   void kick(String peerId) => _guard(() => _party?.kick(peerId));
   void setLocked(bool locked) => _guard(() => _party?.lock(locked));

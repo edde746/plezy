@@ -142,6 +142,7 @@ class _LobbyViewState extends State<_LobbyView> with MountedSetStateMixin {
         ? const <RecentRoom>[]
         : RecentRoomsService.getRecentRooms(profileId: profileId, relayScope: relayScope);
     final relay = provider.customRelayBaseUrl;
+    final hasSavedRoom = rooms.isNotEmpty && provider.savedRoom != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -204,6 +205,8 @@ class _LobbyViewState extends State<_LobbyView> with MountedSetStateMixin {
               busy: busy,
               joining: widget.busyCode == room.code,
               onJoin: () => widget.onJoinRecent(room.code),
+              onAutoJoin: () => unawaited(provider.setAutoJoin(room.code, !room.autoJoin)),
+              replacesSavedRoom: !room.autoJoin && hasSavedRoom,
               onRename: () => unawaited(_rename(room, profileId, relayScope)),
               onRemove: () => unawaited(_remove(room, profileId, relayScope)),
             ),
@@ -240,6 +243,8 @@ class _RecentRoomTile extends StatelessWidget {
     required this.busy,
     required this.joining,
     required this.onJoin,
+    required this.onAutoJoin,
+    required this.replacesSavedRoom,
     required this.onRename,
     required this.onRemove,
   });
@@ -248,6 +253,8 @@ class _RecentRoomTile extends StatelessWidget {
   final bool busy;
   final bool joining;
   final VoidCallback onJoin;
+  final VoidCallback onAutoJoin;
+  final bool replacesSavedRoom;
   final VoidCallback onRename;
   final VoidCallback onRemove;
 
@@ -271,7 +278,14 @@ class _RecentRoomTile extends StatelessWidget {
           type: MaterialType.transparency,
           child: ListTile(
             shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-            leading: joining ? const LoadingIndicatorBox(size: 24) : const AppIcon(Symbols.meeting_room_rounded),
+            leading: joining
+                ? const LoadingIndicatorBox(size: 24)
+                : room.autoJoin
+                ? Tooltip(
+                    message: t.watchTogether.joinsOnLaunch,
+                    child: const AppIcon(Symbols.bookmark_rounded, fill: 1),
+                  )
+                : const AppIcon(Symbols.meeting_room_rounded),
             title: Text(name ?? code, maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: name == null ? null : Text(code, style: const TextStyle(fontFamily: 'monospace')),
             trailing: IconButton(
@@ -295,6 +309,16 @@ class _RecentRoomTile extends StatelessWidget {
           title: room.name ?? owp.formatCode(room.code),
           focusFirstItem: true,
           entries: [
+            AppMenuItem(
+              value: 'autoJoin',
+              icon: room.autoJoin ? Symbols.bookmark_remove_rounded : Symbols.bookmark_add_rounded,
+              label: room.autoJoin ? t.watchTogether.stopAutoJoin : t.watchTogether.autoJoinRoom,
+              subtitle: room.autoJoin
+                  ? null
+                  : replacesSavedRoom
+                  ? t.watchTogether.replaceAutoJoin
+                  : t.watchTogether.autoJoinDescription,
+            ),
             AppMenuItem(value: 'rename', icon: Symbols.edit_rounded, label: t.watchTogether.renameRoom),
             AppMenuItem(
               value: 'remove',
@@ -304,7 +328,9 @@ class _RecentRoomTile extends StatelessWidget {
             ),
           ],
           onSelected: (value) {
-            if (value == 'rename') {
+            if (value == 'autoJoin') {
+              onAutoJoin();
+            } else if (value == 'rename') {
               onRename();
             } else {
               onRemove();
@@ -406,15 +432,15 @@ class _ConnectingView extends StatelessWidget {
   }
 }
 
-/// The room: code, media and match, offset, participants, host settings,
+/// The room: code, media and match, offset, participants, room settings,
 /// leave and end.
 class _RoomView extends StatelessWidget {
   const _RoomView();
 
   @override
   Widget build(BuildContext context) {
-    final (hasMedia, isHost) = context.select<WatchTogetherProvider, (bool, bool)>(
-      (provider) => (provider.hasMedia, provider.isHost),
+    final (hasMedia, isHost, showSettings) = context.select<WatchTogetherProvider, (bool, bool, bool)>(
+      (provider) => (provider.hasMedia, provider.isHost, WatchRoomSettingsSection.isVisible(provider)),
     );
     final theme = Theme.of(context);
     return Column(
@@ -437,20 +463,8 @@ class _RoomView extends StatelessWidget {
             ],
           ),
         ),
-        if (isHost)
-          _RoomCard(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(t.watchTogether.roomSettings, style: theme.textTheme.titleSmall),
-                ),
-                const WatchHostSettingsSection(),
-              ],
-            ),
-          ),
+        if (showSettings)
+          const _RoomCard(padding: EdgeInsets.symmetric(vertical: 12), child: WatchRoomSettingsSection()),
         const SizedBox(height: 8),
         WatchButtonRow(
           alignment: WrapAlignment.center,

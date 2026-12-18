@@ -823,35 +823,67 @@ class WatchParticipantActionsPage extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Host tools, leaving
+// Room settings, leaving
 
-/// The host's room settings: who controls playback, and the lock.
-class WatchHostSettingsSection extends StatelessWidget {
-  const WatchHostSettingsSection({super.key});
+/// Everyone with a profile can save this room. Only the host can change
+/// the room's playback policy and lock.
+class WatchRoomSettingsSection extends StatelessWidget {
+  const WatchRoomSettingsSection({super.key});
+
+  static bool isVisible(WatchTogetherProvider provider) =>
+      provider.isHost || (provider.roomCode != null && provider.profileId != null);
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<WatchTogetherProvider>();
-    if (!provider.isHost) return const SizedBox.shrink();
+    final canEdit = provider.isConnected;
     final everyone = provider.control == owp.Control.everyone;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FocusableSwitchListTile(
-          secondary: const AppIcon(Symbols.sports_esports_rounded, fill: 1),
-          title: Text(t.watchTogether.letEveryoneControl),
-          subtitle: Text(everyone ? t.watchTogether.anyoneCanControl : t.watchTogether.hostControlsPlayback),
-          value: everyone,
-          onChanged: (value) => provider.setControl(value ? owp.Control.everyone : owp.Control.host),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text(t.watchTogether.roomSettings, style: Theme.of(context).textTheme.titleSmall),
         ),
-        FocusableSwitchListTile(
-          secondary: const AppIcon(Symbols.lock_rounded, fill: 1),
-          title: Text(t.watchTogether.lockRoom),
-          subtitle: Text(t.watchTogether.lockRoomDescription),
-          value: provider.isLocked,
-          onChanged: provider.setLocked,
-        ),
+        if (provider.isHost) ...[
+          FocusableSwitchListTile(
+            secondary: const AppIcon(Symbols.sports_esports_rounded, fill: 1),
+            title: Text(t.watchTogether.letEveryoneControl),
+            subtitle: Text(everyone ? t.watchTogether.anyoneCanControl : t.watchTogether.hostControlsPlayback),
+            value: everyone,
+            onChanged: canEdit ? (value) => provider.setControl(value ? owp.Control.everyone : owp.Control.host) : null,
+          ),
+          FocusableSwitchListTile(
+            secondary: const AppIcon(Symbols.lock_rounded, fill: 1),
+            title: Text(t.watchTogether.lockRoom),
+            subtitle: Text(t.watchTogether.lockRoomDescription),
+            value: provider.isLocked,
+            onChanged: canEdit ? provider.setLocked : null,
+          ),
+        ],
+        const _WatchAutoJoinTile(),
       ],
+    );
+  }
+}
+
+/// Personal startup preference, also accessible from Recent Rooms.
+class _WatchAutoJoinTile extends StatelessWidget {
+  const _WatchAutoJoinTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<WatchTogetherProvider>();
+    final code = provider.roomCode;
+    if (code == null || provider.profileId == null) return const SizedBox.shrink();
+    final saved = provider.savedRoom;
+    final enabled = saved?.code == code && saved?.relayScope == provider.relayScope;
+    return FocusableSwitchListTile(
+      secondary: const AppIcon(Symbols.bookmark_rounded, fill: 1),
+      title: Text(t.watchTogether.autoJoinRoom),
+      subtitle: Text(saved != null && !enabled ? t.watchTogether.replaceAutoJoin : t.watchTogether.autoJoinDescription),
+      value: enabled,
+      onChanged: (value) => unawaited(provider.setAutoJoin(code, value)),
     );
   }
 }

@@ -298,6 +298,28 @@ void main() {
       );
     });
 
+    _screenTest('a host can save a room, leave and disable auto-join from Recent Rooms', (tester, world) async {
+      final host = world.host(profileId: 'p1');
+      await world.settle(host.createRoom());
+      await _openScreen(tester, host);
+      expect(_switchOn(tester, t.watchTogether.autoJoinRoom), isFalse);
+      await _tap(tester, find.text(t.watchTogether.autoJoinRoom));
+      expect(_switchOn(tester, t.watchTogether.autoJoinRoom), isTrue);
+      host.leave();
+      await world.until(() => !host.isInSession, 'the host left');
+      await settleWatchFrames(tester);
+      expect(find.byTooltip(t.watchTogether.joinsOnLaunch), findsOneWidget);
+      await _tap(tester, find.byTooltip(t.watchTogether.roomActions));
+      await tester.tap(find.text(t.watchTogether.stopAutoJoin));
+      await settleWatchFrames(tester);
+      expect(host.savedRoomCode, isNull);
+      expect(find.byTooltip(t.watchTogether.joinsOnLaunch), findsNothing);
+      await _tap(tester, find.byTooltip(t.watchTogether.roomActions));
+      await tester.tap(find.text(t.watchTogether.autoJoinRoom));
+      await settleWatchFrames(tester);
+      expect(host.savedRoomCode, FakeOwpRelay.code);
+    });
+
     _screenTest('host settings: who controls playback and the lock reach the room', (tester, world) async {
       final host = world.host();
       final guest = world.guest();
@@ -352,6 +374,7 @@ void main() {
       expect(find.text(t.watchTogether.hostedBy(name: 'Ben')), findsOneWidget);
       expect(find.descendant(of: _row('Ben'), matching: find.byType(WatchHostBadge)), findsOneWidget);
       expect(find.text(t.watchTogether.roomSettings), findsNothing);
+      expect(find.byType(WatchRoomSettingsSection), findsNothing);
       expect(find.text(t.watchTogether.endRoom), findsNothing);
       expect(tester.takeException(), isNull);
     });
@@ -447,16 +470,32 @@ void main() {
       expect(tester.getTopRight(tile).dx, lessThanOrEqualTo(tester.view.physicalSize.width / ratio - 62));
     });
 
-    _screenTest('a guest sees who hosts, but no host settings, End Room or participant actions', (tester, world) async {
+    _screenTest('guests see only auto-join in Room Settings even with playback control', (tester, world) async {
       final host = world.host();
-      final guest = world.guest();
+      final guest = world.guest(profileId: 'guest');
       await world.together(host, [guest]);
       await _openScreen(tester, guest);
 
       expect(find.text(t.watchTogether.hostedBy(name: 'Anna')), findsOneWidget);
       expect(find.text(t.watchTogether.nothingPlayingGuest), findsOneWidget);
       expect(find.descendant(of: _row('Anna'), matching: find.byType(WatchHostBadge)), findsOneWidget);
-      expect(find.text(t.watchTogether.roomSettings), findsNothing);
+      expect(find.text(t.watchTogether.roomSettings), findsOneWidget);
+      expect(_switchOn(tester, t.watchTogether.autoJoinRoom), isFalse);
+      await _tap(tester, find.text(t.watchTogether.autoJoinRoom));
+      expect(guest.savedRoomCode, host.roomCode);
+      host.setControl(owp.Control.everyone);
+      host.setLocked(true);
+      await world.until(() => guest.canControl && guest.isLocked, 'the guest receives both settings');
+      await tester.pump();
+      expect(find.text(t.watchTogether.anyoneCanControl), findsOneWidget);
+      expect(find.text(t.watchTogether.roomLocked), findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(WatchRoomSettingsSection), matching: find.byType(SwitchListTile)),
+        findsOneWidget,
+      );
+      expect(find.text(t.watchTogether.letEveryoneControl), findsNothing);
+      expect(find.text(t.watchTogether.lockRoom), findsNothing);
+      expect(_switchOn(tester, t.watchTogether.autoJoinRoom), isTrue);
       expect(find.text(t.watchTogether.endRoom), findsNothing);
       expect(find.text(t.watchTogether.leaveRoom), findsOneWidget);
 

@@ -98,6 +98,7 @@ class _ProfileSessionScreenState extends State<ProfileSessionScreen> {
   // another required-selection picker underneath it. Flipped via a post-frame
   // callback rather than during build to avoid mutating state mid-build.
   bool _hasBuiltSession = false;
+  final _watchRoomStartup = WatchRoomStartup();
 
   bool _seenFirstActiveId = false;
   String? _lastSessionActiveId;
@@ -299,6 +300,7 @@ class _ProfileSessionScreenState extends State<ProfileSessionScreen> {
                       : MusicSessionStore(database: context.read<AppDatabase>(), profileId: activeId),
                 ),
               ),
+              Provider.value(value: _watchRoomStartup),
               // Per profile: a profile switch disposes of it, which leaves the
               // room and closes the party.
               ChangeNotifierProvider(
@@ -309,7 +311,7 @@ class _ProfileSessionScreenState extends State<ProfileSessionScreen> {
                     clientFor: (serverId) => multiServer.getClientForServer(ServerId(serverId)),
                     findCopies: multiServer.aggregationService.findTitleCopiesAcrossServers,
                     displayName: () => activeProfile.active?.displayName ?? 'Plezy',
-                    profileId: () => activeProfile.activeId,
+                    profileId: () => activeId,
                   );
                 },
               ),

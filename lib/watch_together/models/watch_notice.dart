@@ -38,6 +38,11 @@ class RefusedNotice extends WatchNotice {
   final String code;
 }
 
+/// A profile preference could not be persisted.
+class RoomSettingsFailedNotice extends WatchNotice {
+  const RoomSettingsFailedNotice();
+}
+
 /// A press this user may not make: the host controls playback.
 class ControlRefusedNotice extends WatchNotice {
   const ControlRefusedNotice();

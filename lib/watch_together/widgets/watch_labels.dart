@@ -61,6 +61,7 @@ String? watchNoticeText(WatchNotice notice, {owp.Media? media, owp.Participant? 
     JoinedNotice(:final name) => notices.joined(name: name),
     LeftNotice(:final name) => notices.left(name: name),
     RefusedNotice(:final code) => watchErrorText(code),
+    RoomSettingsFailedNotice() => t.settings.saveFailed,
     ControlRefusedNotice() => notices.controlRefused,
     SearchFailedNotice() => notices.searchFailed,
     PlayBlockedNotice() => notices.playBlocked,

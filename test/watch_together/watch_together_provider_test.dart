@@ -419,6 +419,99 @@ void main() {
       }
     });
 
+    _roomTest('startup recreates a saved room once with the host preference, including toggling back off', (
+      world,
+    ) async {
+      final host = world.host(profileId: 'a').provider;
+      final code = await world.settle(host.createRoom());
+      host.setControl(owp.Control.everyone);
+      await world.until(() => host.control == owp.Control.everyone, 'everyone can control');
+      await world.settle(host.setAutoJoin(code, true));
+      host.leave();
+      await world.until(() => world.relay.peerIds.isEmpty, 'the first room ended');
+
+      final startup = WatchRoomStartup();
+      final next = world.host(profileId: 'a').provider;
+      await world.settle(startup.joinOnce(next));
+      await world.until(() => next.control == owp.Control.everyone, 'the recreated room restored the preference');
+      expect(next.isHost, isTrue);
+      expect(next.roomCode, code);
+      expect(next.savedRoomCode, code);
+      next.setControl(owp.Control.host);
+      await world.until(() => next.control == owp.Control.host, 'only host controls');
+      next.leave();
+      await world.until(() => world.relay.peerIds.isEmpty, 'the second room ended');
+      final third = world.host(profileId: 'a').provider;
+      await world.settle(startup.joinOnce(third));
+      expect(world.relay.sent('join'), hasLength(1), reason: 'a profile remount is not another launch');
+      await world.settle(third.createRoom());
+      expect(third.control, owp.Control.host);
+      expect(world.relay.sent('setControl'), hasLength(3));
+    });
+
+    _roomTest('startup joins as guest without overriding the host or leaking settings between profiles', (world) async {
+      final guest = world.guest('Guest', 'a').provider;
+      final host = world.host(profileId: 'b').provider;
+      final settings = SettingsService.instanceOrNull!;
+      await settings.write(SettingsService.everyoneControlsForProfile('a'), true);
+      final code = await world.settle(host.createRoom());
+      await RecentRoomsService.addOrUpdateRoom(code, profileId: 'a', relayScope: guest.relayScope);
+      await guest.setAutoJoin(code, true);
+      expect(host.savedRoomCode, isNull);
+      await world.settle(WatchRoomStartup().joinOnce(guest));
+      expect(guest.isConnected, isTrue);
+      expect(guest.isHost, isFalse);
+      expect(guest.control, owp.Control.host);
+      expect(world.relay.sent('setControl'), isEmpty);
+      await guest.setAutoJoin(code, false);
+      expect(guest.savedRoomCode, isNull);
+      expect(guest.isConnected, isTrue);
+    });
+
+    _roomTest('startup skips unsaved rooms and never sends a saved code to a different relay', (world) async {
+      final provider = world.host(profileId: 'a').provider;
+      const code = FakeOwpRelay.code;
+      await RecentRoomsService.addOrUpdateRoom(code, profileId: 'a', relayScope: provider.relayScope);
+      await world.settle(WatchRoomStartup().joinOnce(provider));
+      await provider.setAutoJoin(code, true);
+      final settings = SettingsService.instanceOrNull!;
+      await settings.write(SettingsService.watchPartyRelayUrl, 'https://relay.example.test');
+      await world.settle(WatchRoomStartup().joinOnce(provider));
+      expect(world.relay.sent('join'), isEmpty);
+      expect(provider.savedRoomCode, isNull);
+      await settings.write(SettingsService.watchPartyRelayUrl, null);
+      expect(provider.savedRoomCode, code);
+    });
+
+    _roomTest('a manual join wins over a pending startup attempt', (world) async {
+      final provider = world.host(profileId: 'a').provider;
+      const code = FakeOwpRelay.code;
+      await RecentRoomsService.addOrUpdateRoom(code, profileId: 'a', relayScope: provider.relayScope);
+      await provider.setAutoJoin(code, true);
+      final pending = WatchRoomStartup().joinOnce(provider);
+      await world.settle(provider.joinRoom('ABC234', create: true));
+      await world.settle(pending);
+      expect(provider.roomCode, 'ABC234');
+      expect(world.relay.sent('join'), hasLength(1));
+      expect(provider.savedRoomCode, code);
+    });
+
+    _roomTest('a refused automatic join leaves the saved room intact and manual joining works', (world) async {
+      final member = world.host(profileId: 'a');
+      final provider = member.provider;
+      const code = FakeOwpRelay.code;
+      await RecentRoomsService.addOrUpdateRoom(code, profileId: 'a', relayScope: provider.relayScope);
+      await provider.setAutoJoin(code, true);
+      world.relay.refuseJoins = owp.ErrorCode.roomLocked;
+      await world.settle(WatchRoomStartup().joinOnce(provider));
+      await world.noticed<RefusedNotice>(member, 'locked notice', (n) => n.code == owp.ErrorCode.roomLocked);
+      expect(provider.isInSession, isFalse);
+      expect(provider.savedRoomCode, code);
+      world.relay.refuseJoins = null;
+      await world.settle(provider.joinRoom(code, create: true));
+      expect(provider.isHost, isTrue);
+    });
+
     _roomTest('a code without a room is refused, and a display name without text is Plezy', (world) async {
       final h = world.member('\u202E\n');
       await world.settle(h.provider.createRoom());

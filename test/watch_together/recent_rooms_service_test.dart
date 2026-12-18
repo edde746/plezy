@@ -43,6 +43,28 @@ void main() {
     expect(codes('profile-a', custom), isEmpty);
   });
 
+  test('one saved room per profile survives recency eviction, replacement and removal are relay-specific', () async {
+    Future<void> save(String scope) =>
+        RecentRoomsService.setAutoJoin(_code(0), true, profileId: 'a', relayScope: scope);
+    List<RecentRoom> saved(String scope) =>
+        RecentRoomsService.getRecentRooms(profileId: 'a', relayScope: scope).where((room) => room.autoJoin).toList();
+    await seed('a', [
+      for (var i = 0; i < 20; i++) {'code': _code(i), 'relayScope': public, 'lastUsed': i + 1},
+    ]);
+    expect(saved(public), isEmpty);
+    await save(public);
+    await RecentRoomsService.renameRoom(_code(0), 'Movie night', profileId: 'a', relayScope: public);
+    await RecentRoomsService.addOrUpdateRoom(_code(0), profileId: 'a', relayScope: custom);
+    expect(saved(public).single.name, 'Movie night');
+    expect(stored('a'), hasLength(20));
+    expect(saved(custom), isEmpty);
+    await save(custom);
+    expect(saved(public), isEmpty);
+    expect(saved(custom).single.code, _code(0));
+    await RecentRoomsService.removeRoom(_code(0), profileId: 'a', relayScope: custom);
+    expect(saved(custom), isEmpty);
+  });
+
   test('the same code on two relays is renamed and removed independently', () async {
     await RecentRoomsService.addOrUpdateRoom('K7MQ2X', profileId: 'profile-a', relayScope: public);
     await RecentRoomsService.addOrUpdateRoom('K7MQ2X', profileId: 'profile-a', relayScope: custom);

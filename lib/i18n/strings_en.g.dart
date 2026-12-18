@@ -4685,6 +4685,21 @@ class Translations$watchTogether$en {
 	/// en: 'Let Everyone Control Playback'
 	String get letEveryoneControl => 'Let Everyone Control Playback';
 
+	/// en: 'Join This Room on Launch'
+	String get autoJoinRoom => 'Join This Room on Launch';
+
+	/// en: 'Save this room for this profile. If it ends, Plezy will recreate it with the same code.'
+	String get autoJoinDescription => 'Save this room for this profile. If it ends, Plezy will recreate it with the same code.';
+
+	/// en: 'This will replace your saved room. If the room ends, Plezy will recreate it with the same code.'
+	String get replaceAutoJoin => 'This will replace your saved room. If the room ends, Plezy will recreate it with the same code.';
+
+	/// en: 'Stop Joining on Launch'
+	String get stopAutoJoin => 'Stop Joining on Launch';
+
+	/// en: 'Joins on launch'
+	String get joinsOnLaunch => 'Joins on launch';
+
 	/// en: 'Lock Room'
 	String get lockRoom => 'Lock Room';
 
@@ -9846,6 +9861,11 @@ extension on Translations {
 			'watchTogether.remove' => 'Remove',
 			'watchTogether.roomSettings' => 'Room Settings',
 			'watchTogether.letEveryoneControl' => 'Let Everyone Control Playback',
+			'watchTogether.autoJoinRoom' => 'Join This Room on Launch',
+			'watchTogether.autoJoinDescription' => 'Save this room for this profile. If it ends, Plezy will recreate it with the same code.',
+			'watchTogether.replaceAutoJoin' => 'This will replace your saved room. If the room ends, Plezy will recreate it with the same code.',
+			'watchTogether.stopAutoJoin' => 'Stop Joining on Launch',
+			'watchTogether.joinsOnLaunch' => 'Joins on launch',
 			'watchTogether.lockRoom' => 'Lock Room',
 			'watchTogether.lockRoomDescription' => 'Nobody new can join',
 			'watchTogether.leaveRoom' => 'Leave Room',
@@ -10171,13 +10191,13 @@ extension on Translations {
 			'performanceOverlay.maxLuma' => 'Max Luma',
 			'performanceOverlay.minLuma' => 'Min Luma',
 			'performanceOverlay.maxCll' => 'MaxCLL',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.maxFall' => 'MaxFALL',
 			'performanceOverlay.cacheUsed' => 'Cache Used',
 			'performanceOverlay.cacheLimit' => 'Cache Limit',
 			'performanceOverlay.speed' => 'Speed',
 			'performanceOverlay.player' => 'Player',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.playMethod' => 'Play Method',
 			'performanceOverlay.memory' => 'Memory',
 			'performanceOverlay.uiFps' => 'UI FPS',

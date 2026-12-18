@@ -11,6 +11,7 @@ RecentRoom _$RecentRoomFromJson(Map<String, dynamic> json) => RecentRoom(
   relayScope: json['relayScope'] as String,
   name: json['name'] as String?,
   lastUsed: _dateTimeFromMillis((json['lastUsed'] as num).toInt()),
+  autoJoin: json['autoJoin'] as bool? ?? false,
 );
 
 Map<String, dynamic> _$RecentRoomToJson(RecentRoom instance) =>
@@ -19,4 +20,5 @@ Map<String, dynamic> _$RecentRoomToJson(RecentRoom instance) =>
       'relayScope': instance.relayScope,
       'name': ?instance.name,
       'lastUsed': _dateTimeToMillis(instance.lastUsed),
+      'autoJoin': ?_saveWhenEnabled(instance.autoJoin),
     };
