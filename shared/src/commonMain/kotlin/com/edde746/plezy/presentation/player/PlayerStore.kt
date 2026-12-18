@@ -1171,19 +1171,14 @@ class PlayerStore(
      * or past the last chapter going forward.
      */
     private fun skipChapter(forward: Boolean) {
-        val chapters = engineState.chapters
+        val chapters = chapters()
         if (chapters.isEmpty()) return keySeek(if (forward) seekSeconds else -seekSeconds)
         val position = displayPosition()
         val index = if (forward) {
-            chapters.indexOfFirst { it.startSeconds > position + CHAPTER_TOLERANCE_SECONDS }.takeIf { it >= 0 } ?: return
+            nextChapterIndex(chapters, position) ?: return
         } else {
             if (position <= START_TOLERANCE_SECONDS) return
-            val current = chapters.indexOfLast { it.startSeconds <= position + CHAPTER_TOLERANCE_SECONDS }
-            when {
-                current < 0 -> return seekFromControls(0.0, showControls = false)
-                current > 0 && position - chapters[current].startSeconds < PREVIOUS_CHAPTER_GRACE_SECONDS -> current - 1
-                else -> current
-            }
+            previousChapterIndex(chapters, position).takeIf { it >= 0 } ?: return seekFromControls(0.0, showControls = false)
         }
         seekToChapter(index, showControls = false)
     }
