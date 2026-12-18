@@ -37,6 +37,7 @@ import com.edde746.plezy.desktop.linux.LinuxJoysticks
 import com.edde746.plezy.desktop.linux.LinuxPlaybackOutput
 import com.edde746.plezy.desktop.linux.LinuxAccessibility
 import com.edde746.plezy.desktop.linux.PipeWirePassthrough
+import com.edde746.plezy.desktop.linux.WaylandConnection
 import com.edde746.plezy.desktop.linux.installRemoteBack
 import com.edde746.plezy.desktop.players.DesktopPlayerApps
 import com.edde746.plezy.desktop.players.DesktopSystem
@@ -419,14 +420,14 @@ private fun JFrame.setContent(onFirstFrame: (() -> Unit)? = null, content: @Comp
  * Closing [window] before [DesktopApp] has it (which takes this listener away): while the core starts under the splash
  * or after it failed to (the startup failure screen) there is no playback to end and nothing to save, so the window
  * goes and the process ends with status 0, the start left wherever it got (the database's own journal keeps it whole).
- * The window goes first, on the UI thread (under Wayland the toolkit's shutdown would dispose it off it); the exit runs
- * off it, as [DesktopApp.close]'s does.
+ * The window goes first, on the UI thread (under Wayland the toolkit's shutdown would dispose it off it), unless its
+ * Wayland connection has failed ([WaylandConnection.lost]); the exit runs off it, as [DesktopApp.close]'s does.
  */
 private class StartupClose(private val window: JFrame, private val test: TestLaunch?) : WindowAdapter() {
     override fun windowClosing(e: WindowEvent) {
         test?.event("close", mapOf("starting" to true))
         test?.finish("ok")
-        window.dispose()
+        if (!WaylandConnection.lost) window.dispose()
         Thread({ exitProcess(0) }, "shutdown").start()
     }
 }
@@ -886,11 +887,13 @@ private class DesktopApp(
      * Exits with [code] as the earlier releases did, the window gone first so the exit reads as instant: hidden at once
      * (its place saved before), or under Wayland, where hiding destroys the surface a playback's video plane hangs on,
      * minimized and taken down once no plane is left. A window an engine isn't RELEASED from (pending, or abandoned on a
-     * native call) is never disposed: it stays until the exit. Then the playback ends and its last reports go out to the
-     * server, and the trackers hear the stop ([RootSession.shutdown], [AppSession.shutdownForExit]); the engine
-     * terminates on its own thread (the display restore is queued), mpv and the display are waited for, and the rest
-     * closes. However far that gets, the process ends [EXIT_DEADLINE] after the close: a step that hangs (the network,
-     * the database) never keeps it alive.
+     * native call) is never disposed: it stays until the exit. Nor is a window whose Wayland connection has failed
+     * ([WaylandConnection.lost]: the session ended, the compositor quit or ended it, and the toolkit closes the window
+     * itself): the compositor has already taken it off the screen, and every request to it throws. Then the playback
+     * ends and its last reports go out to the server, and the trackers hear the stop ([RootSession.shutdown],
+     * [AppSession.shutdownForExit]); the engine terminates on its own thread (the display restore is queued), mpv and
+     * the display are waited for, and the rest closes. However far that gets, the process ends [EXIT_DEADLINE] after
+     * the close: a step that hangs (the network, the database) never keeps it alive.
      */
     fun close(code: Int) {
         if (!closing.compareAndSet(false, true)) return
@@ -904,6 +907,7 @@ private class DesktopApp(
         val plane = WaylandSession.active && engines.any { it.awaitReleased(Duration.ZERO) != ReleaseOutcome.RELEASED }
         onUiThread {
             when {
+                WaylandConnection.lost -> {}
                 // A Wayland window whose video plane isn't released yet stays displayable and showing: hiding or
                 // disposing it destroys the wl_surface the plane is attached to. Minimized, it keeps the surface.
                 WaylandSession.active -> if (plane) window.extendedState = Frame.ICONIFIED else window.dispose()
@@ -931,7 +935,7 @@ private class DesktopApp(
             if (!released) System.err.println("plezy: mpv did not terminate within $TERMINATE_BUDGET (${outcomes.joinToString()}); the window is kept until the exit")
             // Disposed only once every engine is RELEASED: a pending or abandoned video output (a native call that never
             // returned) may still draw into the window, so it stays for the rest of the process.
-            if (plane && released) SwingUtilities.invokeAndWait(window::dispose)
+            if (plane && released && !WaylandConnection.lost) SwingUtilities.invokeAndWait(window::dispose)
             displayMatching?.close()
             mediaControls?.close()
             discord?.close()
@@ -941,7 +945,7 @@ private class DesktopApp(
             test?.finish(if (released) "ok" else "terminate-timeout")
             // Gone before the exit (a plane's window already is): under Wayland the toolkit's shutdown would dispose it
             // off the UI thread, which Compose's Swing panel refuses. Not while an engine isn't released (Windows).
-            if (!plane && released) SwingUtilities.invokeAndWait(window::dispose)
+            if (!plane && released && !WaylandConnection.lost) SwingUtilities.invokeAndWait(window::dispose)
             network.close()
             boot.close()
             instance?.close()

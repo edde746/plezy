@@ -5,7 +5,7 @@ import java.lang.foreign.Linker
 import java.lang.foreign.SymbolLookup
 import java.lang.invoke.MethodHandle
 
-// Binding and calling native functions through the JDK's FFM API (Win32, the Windows Runtime, libsecret).
+// Binding and calling native functions through the JDK's FFM API (Win32, the Windows Runtime, libsecret, libwayland).
 
 /** The function [name] of this library as a handle; throws [NoSuchElementException] ("Symbol not found: …") without it. */
 internal fun SymbolLookup.bind(name: String, descriptor: FunctionDescriptor, vararg options: Linker.Option): MethodHandle =
