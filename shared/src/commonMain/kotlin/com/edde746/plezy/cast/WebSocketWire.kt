@@ -1,6 +1,7 @@
 package com.edde746.plezy.cast
 
 import com.edde746.plezy.crypto.cryptoProvider
+import com.edde746.plezy.log.Log
 import dev.whyoleg.cryptography.DelicateCryptographyApi
 import dev.whyoleg.cryptography.algorithms.SHA1
 import dev.whyoleg.cryptography.random.CryptographyRandom
@@ -18,8 +19,10 @@ import io.ktor.websocket.DefaultWebSocketSession
 import io.ktor.websocket.PINGER_DISABLED
 import io.ktor.websocket.RawWebSocket
 import kotlin.io.encoding.Base64
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.io.IOException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.launch
@@ -111,12 +114,21 @@ internal object WebSocketWire {
         return session(socket, input, output, masking = true, scope)
     }
 
-    /** The WebSocket over an upgraded [socket]; the socket closes when the session ends. */
+    /**
+     * The WebSocket over an upgraded [socket]; the socket closes when the session ends. A connection the other end
+     * resets or drops ends the session: Ktor's reader closes `incoming` with the I/O error, where the link reads the
+     * end, then rethrows it from its coroutine, whose failure ends here rather than at [scope]'s handler, which takes
+     * any other.
+     */
     @OptIn(InternalAPI::class)
     fun session(socket: Socket, input: ByteReadChannel, output: ByteWriteChannel, masking: Boolean, scope: CoroutineScope): WebSocket {
         val job = Job(scope.coroutineContext[Job])
         job.invokeOnCompletion { socket.close() }
-        val raw = RawWebSocket(input, output, masking = masking, coroutineContext = scope.coroutineContext + job)
+        val parent = scope.coroutineContext[CoroutineExceptionHandler]
+        val connectionEnd = CoroutineExceptionHandler { context, e ->
+            if (e is IOException) Log.d(TAG, e) { "A WebSocket's connection ended" } else (parent ?: throw e).handleException(context, e)
+        }
+        val raw = RawWebSocket(input, output, masking = masking, coroutineContext = scope.coroutineContext + job + connectionEnd)
         val session = DefaultWebSocketSession(raw, PINGER_DISABLED, CLOSE_TIMEOUT_MS)
         session.start()
         session.coroutineContext[Job]?.invokeOnCompletion { job.cancel() }
@@ -154,4 +166,6 @@ internal object WebSocketWire {
     }
 
     class UpgradeRefused(message: String) : Exception(message)
+
+    private const val TAG = "WebSocketWire"
 }
