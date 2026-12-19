@@ -246,7 +246,7 @@ internal fun PlayButton(actions: DetailActionsUi, store: MediaDetailStore, modif
         hitTarget = true,
     ) {
         Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(PlezyIcons.PlayArrow, contentDescription = null, Modifier.size(size * 0.5f))
+            Icon(if (actions.reading) PlezyIcons.MenuBook else PlezyIcons.PlayArrow, contentDescription = null, Modifier.size(size * 0.5f))
             Text(label, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -401,7 +401,9 @@ internal fun ActionButton(action: DetailAction, state: MediaDetailUiState, inten
         DetailAction.DOWNLOAD -> state.download?.let { DetailDownloadButton(it, store::pressDownload, modifier.anchorsMenus().layoutProbe("detail.download"), overPicture = true) }
         DetailAction.WATCHED -> PlezyIconButton(
             if (state.actions.watched) PlezyIcons.CheckCircle else watchedIcon(watched = false),
-            if (state.actions.watched) T.tooltips.markAsUnwatched else T.tooltips.markAsWatched,
+            if (state.actions.reading) {
+                if (state.actions.watched) T.books.markUnread else T.books.markRead
+            } else if (state.actions.watched) T.tooltips.markAsUnwatched else T.tooltips.markAsWatched,
             store::toggleWatched,
             modifier.layoutProbe("detail.watched"),
             style = IconButtonStyle.TONAL,

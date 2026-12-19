@@ -8,6 +8,7 @@ import com.edde746.plezy.model.MediaKind
  */
 enum class PlaceholderKind {
     MOVIE,
+    BOOK,
     SHOW,
     EPISODE,
     ALBUM,
@@ -27,6 +28,7 @@ fun placeholderKind(kind: MediaKind): PlaceholderKind = when (kind) {
     MediaKind.SHOW, MediaKind.SEASON -> PlaceholderKind.SHOW
     MediaKind.EPISODE -> PlaceholderKind.EPISODE
     MediaKind.ALBUM -> PlaceholderKind.ALBUM
+    MediaKind.BOOK -> PlaceholderKind.BOOK
     MediaKind.TRACK -> PlaceholderKind.TRACK
     MediaKind.ARTIST -> PlaceholderKind.ARTIST
     MediaKind.PLAYLIST -> PlaceholderKind.PLAYLIST

@@ -27,6 +27,7 @@ extension PlaceholderKind {
     /// The SF Symbol the placeholder shows.
     var systemImage: String {
         switch self {
+        case .book: "book.closed"
         case .movie: "film"
         case .show, .episode: "tv"
         case .album: "opticaldisc"

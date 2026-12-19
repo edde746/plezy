@@ -92,6 +92,13 @@ class BrowseBackend(serverId: String = "s1", backend: BackendKind = BackendKind.
 
     override suspend fun fetchLibraryGenres(libraryId: String, libraryKind: MediaKind): List<LibraryGenre> = genres
 
+    val shelfQueries = mutableListOf<String>()
+
+    override suspend fun fetchMoreHubItemsPage(hubId: String, start: Int?, size: Int?): LibraryPage<MediaItem> {
+        shelfQueries += hubId
+        return LibraryPage(rootFolders, rootFolders.size)
+    }
+
     var rootFolders: List<MediaItem> = emptyList()
 
     /** A folder's children, delivered as these pages; a null page fails the listing there. */

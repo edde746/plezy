@@ -493,7 +493,7 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
         const val SOURCE_SEPARATOR = " • "
         val KIND_ORDER = listOf(
             MediaKind.MOVIE, MediaKind.SHOW, MediaKind.SEASON, MediaKind.EPISODE, MediaKind.ARTIST,
-            MediaKind.ALBUM, MediaKind.TRACK, MediaKind.COLLECTION, MediaKind.PLAYLIST,
+            MediaKind.ALBUM, MediaKind.TRACK, MediaKind.BOOK, MediaKind.COLLECTION, MediaKind.PLAYLIST,
         )
     }
 }
@@ -508,6 +508,7 @@ internal fun itemRoute(item: MediaItem, server: ServerId): Route {
 }
 
 private fun kindLabel(kind: MediaKind): String = when (kind) {
+    MediaKind.BOOK -> T.books.title
     MediaKind.MOVIE -> T.libraries.groupings.movies
     MediaKind.SHOW -> T.libraries.groupings.shows
     MediaKind.SEASON -> T.libraries.groupings.seasons

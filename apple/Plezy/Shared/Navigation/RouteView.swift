@@ -91,6 +91,8 @@ struct RouteView: View {
             EditConnectionScreen(app: app, route: route)
         case .borrowConnection:
             BorrowConnectionScreen(app: app, route: route)
+        case .bookReader(let reader):
+            BookReaderScreen(app: app, route: reader)
         case .mediaDetail(let detail):
             MediaDetailScreen(app: app, route: detail)
         case .person(let person):

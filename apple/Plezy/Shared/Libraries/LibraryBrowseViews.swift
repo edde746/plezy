@@ -33,7 +33,7 @@ struct BrowseTab: View {
             Group {
                 if current.load == .error {
                     ErrorStateView(message: current.error ?? "") { browse.reload() }
-                } else if current.grouping == .folders {
+                } else if current.showsFolderTree {
                     FolderTreeList(store: store, state: current) { browse.reload() }
                 } else if current.load == .loading {
                     LoadingStateView().accessibilityIdentifier("libraries.items.loading")

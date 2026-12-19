@@ -1,5 +1,6 @@
 package com.edde746.plezy.presentation.browse
 
+import com.edde746.plezy.model.isBookFolder
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
@@ -201,6 +202,13 @@ internal fun itemMenuEntries(
     onRow: Set<RowAction> = emptySet(),
 ): List<MenuEntry> {
     val kind = item.kind
+    if (item.isBookFolder) return emptyList()
+    if (kind == MediaKind.BOOK) return buildList {
+        if (RowAction.WATCHED !in onRow) {
+            if (!item.isWatched) add(MenuEntry(WATCH, T.books.markRead, MenuIcon.WATCHED))
+            if (item.isWatched || (item.viewOffsetMs ?: 0) > 0) add(MenuEntry(UNWATCH, T.books.markUnread, MenuIcon.UNWATCHED))
+        }
+    }
     val movieOrEpisode = kind == MediaKind.MOVIE || kind == MediaKind.EPISODE
     val partial = item.isPartiallyWatched
     val activeProgress = movieOrEpisode && item.hasActiveProgress

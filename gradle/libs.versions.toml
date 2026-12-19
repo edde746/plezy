@@ -80,6 +80,7 @@ sentry-android-gradle = "6.29.0"
 
 
 [libraries]
+pdfbox = { module = "org.apache.pdfbox:pdfbox", version = "3.0.8" }
 edde746-desktop-platform = { module = "dev.edde746:desktop-platform", version.ref = "edde746-kit" }
 edde746-wayland-touch = { module = "dev.edde746:wayland-touch", version.ref = "edde746-kit" }
 edde746-trackers = { module = "dev.edde746:trackers", version.ref = "edde746-kit" }

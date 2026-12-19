@@ -1,5 +1,6 @@
 package com.edde746.plezy.jellyfin
 
+import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.jellyfin.ItemRows.items
@@ -67,6 +68,16 @@ class JellyfinSearchTest {
         "lib-shows" to listOf("show-1" to "Series"),
         "lib-music" to listOf("album-1" to "MusicAlbum"),
     )
+
+    @Test
+    fun bookSearchIsScopedAndRespectsHiddenLibraries() = runTest {
+        val server = testServer(itemsServer(mapOf("lib" to listOf("book" to "Book", "movie" to "Movie"))))
+        val core = server.core()
+        val search = search(core, Views(core, listOf(view("lib", "Books", "books"))))
+        assertEquals(listOf(MediaKind.BOOK), search.searchItems("example").map { it.kind })
+        assertTrue(search.searchItems("example", excludedLibraryIds = setOf("lib")).isEmpty())
+        assertEquals("Book", server.single("/Items").query["IncludeItemTypes"])
+    }
 
     @Test
     fun everySearchFansOutOneScopedQueryPerVisibleLibrary() = runTest {

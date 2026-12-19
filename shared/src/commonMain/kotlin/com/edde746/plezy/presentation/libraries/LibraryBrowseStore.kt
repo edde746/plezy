@@ -1,5 +1,6 @@
 package com.edde746.plezy.presentation.libraries
 
+import com.edde746.plezy.model.bookShelfId
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.jellyfin.JellyfinClient
 import com.edde746.plezy.log.Log
@@ -74,6 +75,7 @@ data class BrowseUiState(
     /** The name prefix filtering the list (Jellyfin, Emby), shown over the grid with a way to clear it. */
     val filterLetter: String? = null,
     val folders: FolderTreeUiState? = null,
+    val folderGrid: Boolean = false,
     /**
      * The options are in (the grouping, the sorts, the saved filters and sort): Browse's option chips show from then
      * on, all at once and as they will stay; a reload keeps them until its own come.
@@ -88,6 +90,7 @@ data class BrowseUiState(
     /** That page is being asked for again. */
     val pageRetrying: Boolean = false,
 ) {
+    val showsFolderTree: Boolean get() = grouping == BrowseGrouping.FOLDERS && !folderGrid
     val filterCount: Int get() = activeFilterFieldCount(selectedFilters)
     val filtersActive: Boolean get() = selectedFilters.isNotEmpty()
     val showsFilters: Boolean get() = grouping != BrowseGrouping.FOLDERS && (filters.isNotEmpty() || selectedFilters.isNotEmpty() || filtersPending || filtersFailed)
@@ -139,7 +142,10 @@ class LibraryBrowseStore(
     private val prefs: LibraryPrefs,
     private val canGroupByFolders: Boolean,
 ) : LibraryTabStore(context, parentScope) {
-    private val mutableState = MutableStateFlow(BrowseUiState(groupings = browseGroupingOptions(context.library, canGroupByFolders)))
+    private val mutableState = MutableStateFlow(BrowseUiState(
+        groupings = browseGroupingOptions(context.library, canGroupByFolders),
+        folderGrid = context.library.kind == MediaKind.BOOK,
+    ))
     val state: StateFlow<BrowseUiState> = mutableState.asStateFlow()
 
     private val mutableJumps = MutableSharedFlow<Int>(extraBufferCapacity = 8)
@@ -191,8 +197,14 @@ class LibraryBrowseStore(
         scope.launch {
             context.watchStates.collect { event ->
                 val type = event.changeType
-                if (type == WatchStateChangeType.PROGRESS_UPDATE || type == WatchStateChangeType.REMOVED_FROM_CONTINUE_WATCHING) return@collect
-                if (event.serverId.value != library.serverId) return@collect
+                if (event.serverId.value != library.serverId || type == WatchStateChangeType.REMOVED_FROM_CONTINUE_WATCHING) return@collect
+                if (type == WatchStateChangeType.PROGRESS_UPDATE) {
+                    if (library.kind == MediaKind.BOOK) {
+                        val (index, book) = pages.items.entries.firstOrNull { it.value.id == event.itemId } ?: return@collect
+                        pages.replace(index, book, book.copy(viewOffsetMs = event.viewOffset))
+                    }
+                    return@collect
+                }
                 // Pairs, not the map's entries: on Native an entry reads the live map and throws once it changed.
                 for ((index, item) in pages.items.toList()) {
                     if (!event.affectsItem(item.id)) continue
@@ -238,6 +250,7 @@ class LibraryBrowseStore(
         cachedValues = emptyMap()
         val shown = mutableState.value
         val fresh = BrowseUiState(
+            folderGrid = library.kind == MediaKind.BOOK,
             grouping = defaultBrowseGrouping(library, canGroupByFolders),
             groupings = browseGroupingOptions(library, canGroupByFolders),
         )
@@ -282,8 +295,8 @@ class LibraryBrowseStore(
                     filtersPending = filterResult == null,
                     filtersFailed = false,
                 )
-                if (filterResult == null) loadFiltersInBackground(client, contentLoad)
-                if (grouping == BrowseGrouping.FOLDERS) {
+                if (filterResult == null && !(grouping == BrowseGrouping.FOLDERS && library.kind == MediaKind.BOOK)) loadFiltersInBackground(client, contentLoad)
+                if (mutableState.value.showsFolderTree) {
                     val tree = FolderTree(context, scope, ::publish).also { folderTree = it }
                     if (tree.loadRoot()) recordEpoch(epoch) else releaseEpoch()
                     if (isCurrent(load)) publish()
@@ -366,7 +379,11 @@ class LibraryBrowseStore(
     fun retryPage() = pages.retry()
 
     private suspend fun fetchPage(start: Int, size: Int): LibraryPage<MediaItem> =
-        requireClient().fetchLibraryPagedContent(library.id, buildQuery(start, size), library.kind)
+        if (library.kind == MediaKind.BOOK && mutableState.value.grouping == BrowseGrouping.FOLDERS) {
+            requireClient().fetchMoreHubItemsPage(bookShelfId(library.id), start, size)
+        } else {
+            requireClient().fetchLibraryPagedContent(library.id, buildQuery(start, size), library.kind)
+        }
 
     /** The page query: the grouping's type, the filters, the sort and the alphabet prefix. */
     internal fun buildQuery(offset: Int, limit: Int): LibraryQuery {
@@ -575,7 +592,7 @@ class LibraryBrowseStore(
 
     override suspend fun liveRefresh() {
         val state = mutableState.value
-        if (state.grouping == BrowseGrouping.FOLDERS) {
+        if (state.showsFolderTree) {
             val epoch = snapshotEpoch()
             if (folderTree?.loadRoot() == true) recordEpoch(epoch) else releaseEpoch()
             return
@@ -622,13 +639,13 @@ class LibraryBrowseStore(
             total = total,
             cards = cards,
             shape = shape,
-            captionsAlways = state.grouping.isMusic,
+            captionsAlways = state.grouping.isMusic || state.folderGrid,
             folders = folderTree?.state,
             pageError = pages.error?.let(::errorText),
             pageRetrying = pages.error != null && pages.isLoading,
             load = when {
                 state.load == LoadState.ERROR -> LoadState.ERROR
-                state.grouping == BrowseGrouping.FOLDERS -> folderTree?.state?.load ?: LoadState.LOADING
+                state.showsFolderTree -> folderTree?.state?.load ?: LoadState.LOADING
                 state.load == LoadState.LOADING && total == 0 -> LoadState.LOADING
                 total == 0 -> LoadState.EMPTY
                 else -> LoadState.CONTENT

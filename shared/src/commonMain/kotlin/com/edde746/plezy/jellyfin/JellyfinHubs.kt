@@ -55,7 +55,7 @@ internal class JellyfinHubs(
         // Resume and Next Up rows name no library, so asking each visible library on its own is the only way to leave
         // a hidden one out; it also stamps every row with its library. Both queries are video-only, so music
         // is skipped.
-        val visible = fetchLibraries().filter { it.id !in excludedLibraryIds && it.kind != MediaKind.ARTIST }
+        val visible = fetchLibraries().filter { it.id !in excludedLibraryIds && it.kind != MediaKind.ARTIST && it.kind != MediaKind.BOOK }
         val resume = mutableListOf<MediaItem>()
         val nextUp = mutableListOf<MediaItem>()
         for (batch in visible.chunked(LIBRARY_CONCURRENCY)) {
@@ -111,6 +111,18 @@ internal class JellyfinHubs(
         libraryKind: MediaKind? = null,
         diagnostics: HubFetchDiagnostics? = null,
     ): List<MediaHub> {
+        if (libraryKind == MediaKind.BOOK) return coroutineScope {
+            suspend fun row(suffix: String, title: String): MediaHub {
+                val rows = safeFetchItemsArray("/Items", bookQuery(libraryId, suffix, 0, limit), LIBRARY_HUBS, diagnostics)
+                return JellyfinMappers.syntheticHub(
+                    "library.$libraryId.$suffix", title, "book", mapRows(rows, libraryId to libraryName),
+                    core.serverId, core.connection.serverName, rows.size, limit,
+                )
+            }
+            val latest = async { row("newbooks", T.discover.recentlyAddedIn(libraryName)) }
+            val reading = if (includePlaybackHubs) row("reading", T.books.resume) else null
+            listOfNotNull(reading, latest.await()).filter { it.items.isNotEmpty() }
+        }
         if (libraryKind == MediaKind.ARTIST) return musicLibraryHubs(libraryId, libraryName, limit, includePlaybackHubs, diagnostics)
         // A known movie library skips Next Up: the server would scan TV state only to return nothing.
         return playbackHubSet(
@@ -260,6 +272,12 @@ internal class JellyfinHubs(
             null
         }
         return when (val suffix = hubId.substringAfterLast('.')) {
+            "shelf", "reading", "newbooks", "volumes" -> {
+                val page = fetchMediaPage("/Items", bookQuery(requireNotNull(parentId), suffix, offset, pageSize), offset, pageSize)
+                if (suffix != "shelf") page else page.copy(items = page.items.map {
+                    if (it.kind == MediaKind.FOLDER) it.copy(subtype = "bookFolder") else it
+                })
+            }
             "recent" -> fetchMediaPage(
                 "/Items",
                 listOf(
@@ -312,6 +330,25 @@ internal class JellyfinHubs(
             else -> LibraryPage(emptyList(), totalCount = 0, offset = offset)
         }
     }
+
+    /** A shelf is a directory, the two discovery rows cross directories, and related volumes are siblings only. */
+    private fun bookQuery(parent: String, row: String, start: Int, limit: Int) = listOf(
+        "userId" to core.userId,
+        "ParentId" to parent,
+        "IncludeItemTypes" to if (row == "shelf") "Folder,Book" else "Book",
+        "Recursive" to (row == "reading" || row == "newbooks").toString(),
+        "Fields" to "ParentId,Path,ChildCount,SortName,DateCreated",
+        "Filters" to "IsResumable".takeIf { row == "reading" },
+        "SortBy" to when (row) {
+            "reading" -> "DatePlayed"
+            "newbooks" -> "DateCreated"
+            else -> "SortName"
+        },
+        "SortOrder" to if (row == "reading" || row == "newbooks") "Descending" else "Ascending",
+        "StartIndex" to start.toString(),
+        "Limit" to limit.toString(),
+        "EnableTotalRecordCount" to "true",
+    ) + JellyfinCore.IMAGE_PARAMS
 
     private suspend fun fetchMediaPage(
         path: String,

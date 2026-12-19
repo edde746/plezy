@@ -156,6 +156,31 @@ private val shared = lib("shared", MediaKind.MOVIE, shared = true)
 
 class LibrariesScreenStoreTest {
     @Test
+    fun booksOpenInTheCoverGridAndEachNestedShelfHasItsOwnRoute() = runTest {
+        val books = lib("books", MediaKind.BOOK)
+        val h = Harness(this, listOf(books)).start()
+        val folder = mediaItem("series", MediaKind.FOLDER).copy(subtype = "bookFolder", serverId = "s1", childCount = 8)
+        h.backend.rootFolders = listOf(folder)
+        val screen = h.screen()
+        settle()
+        screen.selectTab(LibraryTab.BROWSE)
+        settle()
+        val browse = assertNotNull(screen.browse())
+        assertEquals(BrowseGrouping.FOLDERS, browse.state.value.grouping)
+        assertFalse(browse.state.value.showsFolderTree)
+        assertTrue(h.backend.shelfQueries.all { it == "library.books.shelf" })
+        assertEquals(folder.globalKey, browse.state.value.card(0)?.id)
+        screen.open(folder.globalKey)
+        val route = h.routes.last() as Route.HubDetail
+        assertEquals("s1", route.folderServerId)
+        assertEquals("library.series.shelf", route.hubId)
+        browse.setGrouping(BrowseGrouping.ALL)
+        settle()
+        assertEquals(MediaKind.BOOK, h.backend.queries.last().kind)
+        assertTrue(h.plays.isEmpty())
+    }
+
+    @Test
     fun theSavedLibraryIsSelectedWhileVisibleElseTheFirstVisible() = runTest {
         val h = Harness(this, listOf(movies, shows)).start()
         h.prefs.setSelectedLibraryKey(shows.globalKey)

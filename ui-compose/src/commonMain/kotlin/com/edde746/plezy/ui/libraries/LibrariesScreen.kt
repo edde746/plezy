@@ -633,6 +633,7 @@ private fun SwipedTabs(state: LibrariesUiState, store: LibrariesScreenStore, pag
 fun libraryIcon(kind: MediaKind) = when (kind) {
     MediaKind.SHOW -> PlezyIcons.Tv
     MediaKind.ARTIST -> PlezyIcons.MusicNote
+    MediaKind.BOOK -> PlezyIcons.MenuBook
     MediaKind.PHOTO -> PlezyIcons.VideoLibrary
     else -> PlezyIcons.Movie
 }
@@ -746,7 +747,7 @@ private fun BrowseTab(browse: LibraryBrowseStore, store: LibrariesScreenStore, f
     Box(Modifier.fillMaxSize()) {
         when {
             state.load == LoadState.ERROR -> ErrorState(state.error.orEmpty(), onRetry = browse::reload)
-            state.grouping == BrowseGrouping.FOLDERS -> FolderTree(browse, store, focus)
+            state.showsFolderTree -> FolderTree(browse, store, focus)
             // A letter's reload (Jellyfin, Emby) keeps the bar beside the spinner, so a drag along it carries on.
             state.load == LoadState.LOADING && state.alphaLetters.isEmpty() -> LoadingState()
             state.load == LoadState.EMPTY && state.emptyLetter == null && state.filtersActive -> EmptyState(T.libraries.noItemsMatchFilters, icon = PlezyIcons.FilterAlt) {
