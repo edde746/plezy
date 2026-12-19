@@ -376,7 +376,9 @@ sealed interface PlayerCommand {
     /**
      * Search the server's subtitle providers in [language] (ISO 639-1) for [title] (null: the video's own title). The
      * search sheet sends one per edit of its title, which searches once the title rests for half a second; a new
-     * language (kept for the next searches) or [now] (the field submitted) searches at once.
+     * language (kept for the next searches) or [now] (the field submitted) searches at once. Where the server's search
+     * takes no title, the title narrows the rows found instead, and a submit searches only when there are none and
+     * none runs.
      */
     data class SearchSubtitles(val language: String, val title: String?, val now: Boolean = false) : PlayerCommand
 

@@ -12,6 +12,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class SubtitleSearchTest {
     @Test
@@ -95,6 +96,9 @@ class SubtitleSearchTest {
         advance(1.milliseconds)
         assertEquals(listOf("search en Big Buck"), session.actions)
         assertEquals("Big Buck", state.subtitleSearch?.title)
+        session.searchHits = listOf(SubtitleSearchHit("p1", "BBB.1080p", null))
+        dispatch(PlayerCommand.SearchSubtitles("en", "Big Buck remux", now = true))
+        assertEquals(listOf("p1"), state.subtitleSearch?.results?.map { it.key }, "the server's answer to the title, shown whole")
 
         dispatch(PlayerCommand.SearchSubtitles("en", "Big Buck Bunny", now = true))
         assertEquals("search en Big Buck Bunny", session.actions.last(), "a submit searches now")
@@ -154,5 +158,55 @@ class SubtitleSearchTest {
         dispatch(PlayerCommand.DownloadSubtitle("b"))
         assertNull(state.menu, "the later search's subtitle downloads and shows")
         assertEquals(T.videoControls.subtitleDownloaded, state.osd)
+    }
+
+    @Test
+    fun whereTheServerTakesNoTitleTheTitleNarrowsTheRowsFoundWithoutSearchingAgain() = playerTest {
+        playing()
+        sessionInfo { it.copy(subtitleSearch = true, subtitleTitleFiltersByReleaseName = true) }
+        session.searchHits = listOf(SubtitleSearchHit("k1", "Big.Buck.Bunny.2008.1080p.GalaxyRG", null), SubtitleSearchHit("k2", "BBB.720p.YIFY", null))
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH))
+        session.actions.clear()
+        fun shown(title: String?, now: Boolean = false): List<String>? {
+            dispatch(PlayerCommand.SearchSubtitles("en", title, now))
+            advance(1.seconds)
+            return state.subtitleSearch?.results?.map { it.key }
+        }
+        assertEquals(listOf("k1"), shown("galaxy rg"), "letters and digits only, any case")
+        assertEquals(emptyList(), shown("remux", now = true))
+        assertEquals(T.videoControls.noSubtitlesFound, state.subtitleSearch?.message)
+        assertEquals(listOf("k1", "k2"), shown(null), "a cleared title")
+        assertEquals(listOf("k1", "k2"), shown("Big Buck Bunny", now = true), "the video's own title, which the field starts with")
+        assertEquals(listOf("k1"), shown("Big Buck Bunny 1080p", now = true), "words added to it, each anywhere in the name")
+        assertEquals(listOf("k2"), shown("Bunny 720p Big", now = true), "its own words, wherever they stand, narrow nothing")
+        assertEquals(listOf("k1"), shown("Big Buck Bunny\u30001080p", now = true), "words apart by any space or sign")
+        assertEquals(emptyList(), session.actions, "the server is never asked again")
+        shown("remux")
+        session.hold = true
+        dispatch(PlayerCommand.SearchSubtitles("fr", "remux"))
+        assertEquals("search fr remux", session.actions.last(), "another language is")
+        assertNull(state.subtitleSearch?.message, "and nothing is said while it is")
+    }
+
+    @Test
+    fun whereTheServerTakesNoTitleASubmitAfterAFailedSearchSearchesAgain() = playerTest {
+        playing()
+        sessionInfo { it.copy(subtitleSearch = true, subtitleTitleFiltersByReleaseName = true) }
+        session.searchFailure = IllegalStateException("HTTP 500")
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH))
+        session.searchFailure = null
+        session.actions.clear()
+        val language = assertNotNull(state.subtitleSearch).languageCode
+        dispatch(PlayerCommand.SearchSubtitles(language, "galaxy"))
+        advance(1.seconds)
+        assertEquals(emptyList(), session.actions, "typing doesn't search")
+        session.searchHits = listOf(SubtitleSearchHit("k1", "Big.Buck.Bunny.2008.1080p.GalaxyRG", null))
+        session.hold = true
+        dispatch(PlayerCommand.SearchSubtitles(language, null, now = true))
+        dispatch(PlayerCommand.SearchSubtitles(language, null, now = true))
+        assertEquals(listOf("search $language null"), session.actions, "a submit while it runs adds no search")
+        session.heldSearches.single().complete(session.searchHits)
+        advance(1.seconds)
+        assertEquals(listOf("k1"), state.subtitleSearch?.results?.map { it.key })
     }
 }

@@ -249,7 +249,7 @@ data class QueueEntry(
  * @param queue what plays around this video; empty without a queue. Its [QueueEntry.current] entry moves to another
  *   item of it as that opens. [shuffled] the queue is shuffled.
  * @param scrubPreview the seek bar's thumbnails once loaded after the first frame; null without.
- * @param subtitleSearch the server has subtitle search ([PlayerSession.searchSubtitles]: Plex).
+ * @param subtitleSearch the server has subtitle search for this video ([PlayerSession.searchSubtitles]).
  * @param fileInfo the server has the file's info ([PlayerSession.loadFileInfo]; not live).
  * @param rewindOnResumeSeconds a play after a pause first seeks back this far (`rewind_on_resume`), 0 off.
  * @param audioOffsetSeconds / [subtitleOffsetSeconds] the title's saved sync offsets, applied as the video opens.
@@ -299,6 +299,8 @@ data class SessionInfo(
     val shuffled: Boolean = false,
     val scrubPreview: ScrubPreviewSource? = null,
     val subtitleSearch: Boolean = false,
+    /** The search takes no title: the sheet's title narrows the rows found by release name. */
+    val subtitleTitleFiltersByReleaseName: Boolean = false,
     val fileInfo: Boolean = false,
     val rewindOnResumeSeconds: Int = 0,
     val audioOffsetSeconds: Double = 0.0,

@@ -2,7 +2,7 @@ package com.edde746.plezy.model
 
 /**
  * What a server's backend can do, for UI affordances. Static per backend kind except [videoTranscoding], which Plex
- * probes per server.
+ * probes per server, and [externalSubtitleSearch], which Jellyfin probes per user.
  */
 data class ServerCapabilities(
     /** Live TV may exist; whether it does is the server's `liveTv.isAvailable()`. */
