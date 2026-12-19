@@ -6,6 +6,7 @@ import com.edde746.plezy.playback.mpv.MpvLog
 import com.edde746.plezy.playback.mpv.MpvStartup
 import dev.edde746.mpv.engine.AudioChannels
 import dev.edde746.mpv.engine.AudioState
+import dev.edde746.mpv.engine.MpvUserConfig
 import dev.edde746.mpv.engine.PlayerEngine
 import dev.edde746.mpv.engine.PlayerEngineListener
 import dev.edde746.mpv.engine.android.AndroidEngineOptions
@@ -60,6 +61,25 @@ class PlezyMpvEngine private constructor(
     }
 
     internal companion object {
+        private const val SUB_SCALE_WITH_WINDOW = "sub-scale-with-window"
+
+        /**
+         * Startup mpv options layered after the engine's defaults and [userConfig]. On Android TV, mpv-engine-android's
+         * portrait-phone workaround (`sub-scale-with-window=no`) shrinks plain-text subtitles in letterboxed widescreen
+         * videos relative to 16:9; restore mpv's default `yes` (matching tvOS and desktop) unless the user's mpv.conf
+         * sets `sub-scale-with-window` itself or [extraOptions] overrides it.
+         */
+        internal fun startupExtraOptions(
+            tv: Boolean,
+            userConfig: MpvUserConfig,
+            extraOptions: Map<String, String>,
+        ): Map<String, String> =
+            if (tv && userConfig.appWrites(SUB_SCALE_WITH_WINDOW)) {
+                mapOf(SUB_SCALE_WITH_WINDOW to "yes") + extraOptions
+            } else {
+                extraOptions
+            }
+
         /**
          * [events], and into [diagnostics] the playback as its load starts ([MpvEngineEvents.onLoad], before mpv opens
          * the file) and the audio state the engine applied.
@@ -82,20 +102,23 @@ class PlezyMpvEngine private constructor(
             subtitleFonts: AndroidSubtitleFonts?,
             extraOptions: Map<String, String>,
             events: MpvEngineEvents,
-        ): AndroidEngineOptions = AndroidEngineOptions {
-            this.extraOptions = extraOptions
-            this.tv = tv
-            this.subtitleFonts = subtitleFonts
-            osdRenderScale = settings.subtitleRenderResolution.androidRenderScale
-            hdrOutput = settings.hdr
-            dolbyVisionOutput = !settings.disableDolbyVision
-            dolbyVisionConversion = settings.dvConversionMode.engine
-            hdrToSdr = HdrToSdr.entries.first { it.mpv == settings.hdrSdrConversion.wire }
-            volumeMax = MpvStartup.volumeMax(settings)
-            logLevel = MpvStartup.logLevel(settings.debugLogging)
-            userConfig = MpvStartup.userConfig(settings)
-            log = MpvLog.engine
-            this.events = events
+        ): AndroidEngineOptions {
+            val resolvedUserConfig = MpvStartup.userConfig(settings)
+            return AndroidEngineOptions {
+                this.extraOptions = startupExtraOptions(tv, resolvedUserConfig, extraOptions)
+                this.tv = tv
+                this.subtitleFonts = subtitleFonts
+                osdRenderScale = settings.subtitleRenderResolution.androidRenderScale
+                hdrOutput = settings.hdr
+                dolbyVisionOutput = !settings.disableDolbyVision
+                dolbyVisionConversion = settings.dvConversionMode.engine
+                hdrToSdr = HdrToSdr.entries.first { it.mpv == settings.hdrSdrConversion.wire }
+                volumeMax = MpvStartup.volumeMax(settings)
+                logLevel = MpvStartup.logLevel(settings.debugLogging)
+                userConfig = resolvedUserConfig
+                log = MpvLog.engine
+                this.events = events
+            }
         }
     }
 }

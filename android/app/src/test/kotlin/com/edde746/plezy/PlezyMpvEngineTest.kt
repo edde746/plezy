@@ -2,6 +2,7 @@ package com.edde746.plezy
 
 import android.app.Application
 import android.content.Context
+import dev.edde746.mpv.engine.MpvUserConfig
 import dev.edde746.mpv.engine.android.MpvEngineEvents
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,6 +34,40 @@ class PlezyMpvEngineTest {
         awaitStored("player")
         assertEquals(PlaybackDiagnostics.PLAYER_MPV, PlaybackDiagnostics.read(context)["player"])
         assertEquals(1, loads, "the app's own onLoad still runs")
+    }
+
+    @Test
+    fun androidTvEnablesWindowSubtitleScalingByDefault() {
+        assertEquals(
+            mapOf("sub-scale-with-window" to "yes"),
+            PlezyMpvEngine.startupExtraOptions(tv = true, userConfig = MpvUserConfig.EMPTY, extraOptions = emptyMap()),
+        )
+    }
+
+    @Test
+    fun phonesAndTabletsKeepEngineSubtitleScaling() {
+        assertEquals(
+            emptyMap(),
+            PlezyMpvEngine.startupExtraOptions(tv = false, userConfig = MpvUserConfig.EMPTY, extraOptions = emptyMap()),
+        )
+    }
+
+    @Test
+    fun userMpvConfOverridesAndroidTvSubtitleScaling() {
+        val config = MpvUserConfig.of("sub-scale-with-window=no", emptyMap())
+        assertEquals(
+            emptyMap(),
+            PlezyMpvEngine.startupExtraOptions(tv = true, userConfig = config, extraOptions = emptyMap()),
+        )
+    }
+
+    @Test
+    fun explicitExtraOptionsWinOverAndroidTvDefault() {
+        val extra = mapOf("sub-scale-with-window" to "no", "foo" to "bar")
+        assertEquals(
+            extra,
+            PlezyMpvEngine.startupExtraOptions(tv = true, userConfig = MpvUserConfig.EMPTY, extraOptions = extra),
+        )
     }
 
     /** The diagnostics write on a thread of their own: waits, at most 5 s, for the stored UI state to be [uiState]. */
