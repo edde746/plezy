@@ -215,7 +215,8 @@ internal class JellyfinPlayback(
 
     /**
      * Always negotiates (`PlaybackInfo`) so the server resolves external audio and subtitle streams. A capped preset or
-     * a forced transcode (direct play and direct stream refused) plays the returned `TranscodingUrl`; original
+     * a forced transcode (direct play and direct stream refused) or a source video codec the user refused (at every
+     * preset, Original included) plays the returned `TranscodingUrl`; original
      * quality, a direct-play decision and a failed negotiation play the static stream of the source the negotiation
      * settled on, or the source's own URL when it is a remote stream ([remoteStreamUrl]). Original never follows the
      * server's transcode decision, whatever its reason: that would quietly lower the quality asked for. An item stacked across files
@@ -260,7 +261,9 @@ internal class JellyfinPlayback(
         val preset = options.qualityPreset
         val audioPreset = options.audioQualityPreset ?: AudioQualityPreset.ORIGINAL
         val wantsOriginal = if (isTrack) audioPreset.isOriginal else preset.isOriginal
-        val transcodes = !wantsOriginal || options.forceTranscode
+        val sourceCodec = bundle.selectedSource.objects("MediaStreams").firstOrNull { it.str("Type").equals("Video", ignoreCase = true) }?.str("Codec")
+        val sourceCodecRefused = !isTrack && core.codecs.refuses(sourceCodec)
+        val transcodes = !wantsOriginal || options.forceTranscode || sourceCodecRefused
         val requestedAudioStreamId = if (options.selectedAudioStreamId == null) {
             options.preferredAudioTrack?.let { findSourceAudioTrackForIntent(it, mediaInfo.audioTracks)?.id }
         } else {

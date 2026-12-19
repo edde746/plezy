@@ -139,7 +139,7 @@ class AppServers internal constructor(
     /** What the Plex clients of this device's own servers run with; [handedOverPlexClient]'s records nothing. */
     private val plexEnvironment = PlexClientEnvironment(
         transcodeVideoCodecIds = { videoCodecSupport(videoCapabilities, refusedVideoCodecs.value).transcodeCodecs },
-        isVideoCodecRefused = { codec -> isRefusedVideoCodec(codec, refusedVideoCodecs.value) },
+        isVideoCodecRefused = { codec -> videoCodecSupport(videoCapabilities, refusedVideoCodecs.value).refuses(codec) },
         directPlayCoveredQuality = { directPlayCoveredQuality.value },
         onWatchedThresholdChanged = thresholds::record,
         specialsOrdering = { specialsOrdering.value },
@@ -461,14 +461,7 @@ class AppServers internal constructor(
 internal fun videoCodecSupport(capabilities: VideoCapabilities, refused: List<String>): VideoCodecSupport {
     val known = capabilities.hardwareCodecs
     fun accepts(id: String, codec: VideoCodec) = id !in refused && (known.isEmpty() || codec in known)
-    return VideoCodecSupport(hevc = accepts("hevc", VideoCodec.HEVC), av1 = accepts("av1", VideoCodec.AV1))
-}
-
-/** Whether the user refused the source codec [codec] (a server's name for it, aliases included); H.264 never is. */
-internal fun isRefusedVideoCodec(codec: String?, refused: List<String>): Boolean = when (codec?.lowercase()) {
-    "av1" -> "av1" in refused
-    "hevc", "h265", "hev1" -> "hevc" in refused
-    else -> false
+    return VideoCodecSupport(hevc = accepts("hevc", VideoCodec.HEVC), av1 = accepts("av1", VideoCodec.AV1), refused = refused)
 }
 
 /** The language Plex metadata is asked in for the interface language [tag]: its language, Traditional Chinese as `zh-TW`. */

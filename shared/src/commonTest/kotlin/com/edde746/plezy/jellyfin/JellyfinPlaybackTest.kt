@@ -598,6 +598,35 @@ class JellyfinPlaybackTest {
         assertEquals("src-1", params(url)["MediaSourceId"])
     }
 
+    @Test fun originalPlaybackTranscodesARefusedSourceCodec() = runTest {
+        val f = PlaybackFixture(codecs = VideoCodecSupport(hevc = false, refused = listOf("hevc")))
+        f.movie(sources = """[{"Id":"src-1","Container":"mkv","MediaStreams":[{"Index":0,"Type":"Video","Codec":"hevc"}]}]""") {
+            ok(
+                """{"PlaySessionId":"s1","MediaSources":[{"Id":"src-1","SupportsDirectPlay":false,"SupportsDirectStream":false,
+                  "TranscodingUrl":"/Videos/item-1/master.m3u8?MediaSourceId=src-1&PlaySessionId=s1&TranscodeReasons=VideoCodecNotSupported",
+                  "MediaStreams":[{"Index":0,"Type":"Video","Codec":"hevc"}]}]}""",
+            )
+        }
+        val result = f.initialize()
+        assertTrue(result.isTranscoding)
+        assertEquals("Transcode", result.playMethod)
+        assertEquals("/Videos/item-1/master.m3u8", path(result.videoUrl!!))
+    }
+
+    @Test fun originalPlaybackPlaysTheStaticStreamOfACodecNotRefused() = runTest {
+        val f = PlaybackFixture(codecs = VideoCodecSupport(av1 = false, refused = listOf("av1")))
+        f.movie(sources = """[{"Id":"src-1","Container":"mkv","MediaStreams":[{"Index":0,"Type":"Video","Codec":"hevc"}]}]""") {
+            ok(
+                """{"MediaSources":[{"Id":"src-1","SupportsDirectPlay":true,
+                  "TranscodingUrl":"/Videos/item-1/master.m3u8?MediaSourceId=src-1",
+                  "MediaStreams":[{"Index":0,"Type":"Video","Codec":"hevc"}]}]}""",
+            )
+        }
+        val result = f.initialize()
+        assertFalse(result.isTranscoding)
+        assertEquals("/Videos/item-1/stream", path(result.videoUrl!!))
+    }
+
     @Test fun originalPlaybackDirectPlaysWhatTheServerRefusesForAnotherReason() = runTest {
         val f = PlaybackFixture()
         f.movie {
