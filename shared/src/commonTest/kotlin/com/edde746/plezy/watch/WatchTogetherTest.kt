@@ -99,8 +99,6 @@ class WatchTogetherTest {
 
             assertEquals(code, g.state.roomCode)
             assertFalse(g.watch.isHost)
-            assertFalse(g.watch.canControl)
-            assertEquals(Control.HOST, g.state.control)
             assertEquals(h.peerId, g.state.host?.peerId)
             assertNotEquals(h.peerId, g.peerId)
             for (view in listOf(h, g)) {
@@ -168,8 +166,8 @@ class WatchTogetherTest {
             runFor(0)
             assertEquals(List(4) { PartyException.FORBIDDEN }, g.noticesOf<WatchNotice.Refused>().map { it.code })
 
-            h.watch.setControl(Control.EVERYONE)
-            until("all control") { g.watch.canControl && g.state.control == Control.EVERYONE }
+            h.watch.setControl(Control.HOST)
+            until("only the host controls playback") { !g.watch.canControl && g.state.control == Control.HOST }
 
             h.watch.setLocked(true)
             until("the guest sees the lock") { g.state.locked }
@@ -187,6 +185,59 @@ class WatchTogetherTest {
             h.watch.kick(latecomer.peerId)
             runFor(0)
             assertEquals(PartyException.FORBIDDEN, h.noticesOf<WatchNotice.Refused>().single().code)
+        }
+    }
+
+    @Test
+    fun `a room this user creates starts with everyone in control`() = runTest {
+        watchWorld {
+            val h = host()
+            val g = guest()
+            val code = settle { h.watch.createRoom() }
+            settle { g.watch.joinRoom(code) }
+
+            assertEquals(Control.EVERYONE, g.state.control, "set before the guest came in")
+            assertTrue(g.watch.canControl)
+            until("the host sees it") { h.state.control == Control.EVERYONE }
+        }
+    }
+
+    @Test
+    fun `a code without a room joined with create starts its new room with everyone in control`() = runTest {
+        watchWorld {
+            val h = host()
+            settle { h.watch.joinRoom("k7m-q2y", create = true) }
+            assertTrue(h.watch.isHost)
+            until("everyone controls playback") { h.state.control == Control.EVERYONE }
+
+            val g = guest()
+            settle { g.watch.joinRoom("k7m-q2y") }
+            assertTrue(g.watch.canControl)
+        }
+    }
+
+    @Test
+    fun `joining a room with create or becoming its host leaves its control as it was`() = runTest {
+        watchWorld {
+            val h = host()
+            val g = guest()
+            val code = settle { h.watch.createRoom() }
+            until("everyone controls playback") { h.state.control == Control.EVERYONE }
+            h.watch.setControl(Control.HOST)
+            until("only the host controls playback") { h.state.control == Control.HOST }
+
+            settle { g.watch.joinRoom(code, create = true) }
+            assertFalse(g.watch.isHost)
+            assertEquals(Control.HOST, g.state.control)
+            until("the host sees the guest") { h.watch.participants.size == 2 }
+            h.watch.transferHost(g.peerId)
+            until("the guest is host") { g.watch.isHost && !h.watch.isHost }
+            runFor(1_000)
+
+            assertEquals(Control.HOST, g.state.control)
+            assertFalse(h.watch.canControl)
+            assertEquals(listOf("everyone", "host"), relay.sent("setControl").map { it["mode"].toString().trim('"') })
+            assertTrue(g.noticesOf<WatchNotice.Refused>().isEmpty())
         }
     }
 
@@ -283,7 +334,6 @@ class WatchTogetherTest {
     fun `a command the relay refuses and one the party refuses each tell the user why`() = runTest {
         watchWorld {
             val f = following()
-            f.host.watch.setControl(Control.EVERYONE)
             until("the guest controls playback") { f.guest.watch.canControl }
 
             // The host takes control back while the guest's pause is on its way: the relay refuses the pause.
@@ -370,6 +420,8 @@ class WatchTogetherTest {
             settle { bystander.watch.joinRoom(h.state.roomCode!!) }
             until("the bystander is in") { h.watch.participants.size == 3 }
             until("the shared file plays") { f.hostPlayer.player.playing }
+            h.watch.setControl(Control.HOST)
+            until("only the host controls playback") { !g.watch.canControl }
 
             assertTrue(g.watch.pause(), "the screen leaves its player alone")
             assertFalse(bystander.watch.pause(), "without the room file open the player is the user's own")
@@ -413,6 +465,8 @@ class WatchTogetherTest {
             val h = f.host
             val g = f.guest
             until("the room plays") { h.state.room?.phase == Phase.PLAYING }
+            h.watch.setControl(Control.HOST)
+            until("only the host controls playback") { !g.watch.canControl }
 
             assertTrue(g.watch.endMedia(), "the screen leaves its player alone")
             runFor(100)
@@ -784,7 +838,6 @@ class WatchTogetherTest {
             val f = following()
             val g = f.guest
             f.host.watch.setLocked(true)
-            f.host.watch.setControl(Control.EVERYONE)
             until("the guest sees the lock and control") { g.state.locked && g.state.control == Control.EVERYONE }
             val live = g.state
             for (connection in listOf(Connection.CONNECTING, Connection.CONNECTED, Connection.RECONNECTING)) {

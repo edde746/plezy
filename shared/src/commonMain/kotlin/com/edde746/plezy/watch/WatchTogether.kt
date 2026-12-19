@@ -46,7 +46,8 @@ import kotlin.time.TimeSource
  * ([close]), which leaves the room at once.
  *
  * - [createRoom] and [joinRoom] start a room session (closing the one before), remember its code in the profile's recent
- *   rooms on the current relay, and share an open player's file when this user hosts. [leave] leaves or cancels.
+ *   rooms on the current relay, and share an open player's file when this user hosts. A room this user makes starts
+ *   with everyone in control of playback; the host can take it back ([setControl]). [leave] leaves or cancels.
  * - The player screen reports the file it opened ([playerOpened]) as a [PlezyPlayerAdapter] and the file going
  *   ([playerClosed]): a host's file is shared with the room; a guest's follows the room when it is the room's copy.
  *   The room opens its copy for a guest by itself, once per epoch and file, through the player's hooks or
@@ -194,10 +195,14 @@ internal class WatchTogether(
         if (this.party === party && party.state.value != partyState) onState(party.state.value)
     }
 
-    /** Creates a room and joins it as host; its code. Throws [PartyException] with the SDK's code when it fails. */
+    /**
+     * Creates a room and joins it as host, with everyone in control of playback; its code. Throws [PartyException] with
+     * the SDK's code when it fails.
+     */
     suspend fun createRoom(): String {
         val party = startParty()
         val code = logFailure("create") { party.create() }
+        guard { party.setControl(Control.EVERYONE) }
         sync(party)
         rememberRoom(code)
         shareOpenPlayer()
@@ -206,13 +211,19 @@ internal class WatchTogether(
 
     /**
      * Joins the room of [code] as typed or pasted. With [create], a code that names no room gets a new room with that
-     * code, and this user hosts it as after [createRoom]. Throws [PartyException] with the SDK's code when it fails;
-     * `invalid_code` before any party for a text that isn't a code.
+     * code, and this user hosts it as after [createRoom], everyone in control of playback. Joining a room that exists
+     * leaves its control as it is. Throws [PartyException] with the SDK's code when it fails; `invalid_code` before any
+     * party for a text that isn't a code.
      */
     suspend fun joinRoom(code: String, create: Boolean = false) {
         val normalized = WatchPartyRelays.normalizeRoomCode(code) ?: throw PartyException(PartyException.INVALID_CODE, "not a room code")
         val party = startParty()
         logFailure(if (create) "join or create" else "join") { party.join(normalized, create = create) }
+        // A join that made the room lists this user first in join order. A join of a room that exists lists it last,
+        // also when the relay promotes it to host in place of an absent one.
+        if (create && party.state.value.let { it.isHost && it.room?.participants?.first() == it.me }) {
+            guard { party.setControl(Control.EVERYONE) }
+        }
         sync(party)
         rememberRoom(normalized)
         val joined = party.state.value
