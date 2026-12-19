@@ -15,6 +15,8 @@ internal actual fun ImageBitmap.toCoilBitmap(): Bitmap = asSkiaBitmap()
 
 internal actual fun ImageLoader.Builder.tierBitmaps(reduced: Boolean): ImageLoader.Builder = this
 
+internal actual fun Bitmap.closeNative() = close()
+
 internal actual fun ComponentRegistry.Builder.addDecoders() {
     add(FilteredSkiaDecoder.Factory())
 }

@@ -26,6 +26,8 @@ internal actual fun ComponentRegistry.Builder.addDecoders() = Unit
 // Software bitmaps on the reduced tier: a weak GPU's first draw of a new hardware bitmap costs more than its upload.
 internal actual fun ImageLoader.Builder.tierBitmaps(reduced: Boolean): ImageLoader.Builder = if (reduced) allowHardware(false) else this
 
+internal actual fun Bitmap.closeNative() = Unit
+
 internal actual fun argbBitmap(pixels: IntArray, width: Int, height: Int): Bitmap =
     argbImageBitmap(pixels, width, height).toCoilBitmap()
 

@@ -47,7 +47,7 @@ internal class DesktopSubtitleFonts(val directory: Path) : SubtitleFonts {
         (0 until fonts.familiesCount).map(fonts::getFamilyName)
             .filter { it.isNotBlank() && !it.startsWith(".") && it != BUNDLED_SUBTITLE_FONT }
             .distinct()
-            .filter { family -> fonts.matchFamilyStyle(family, FontStyle.NORMAL)?.let { FontFaces.drawable(it.tableTags.toSet()) } == true }
+            .filter { family -> fonts.matchFamilyStyle(family, FontStyle.NORMAL)?.use { FontFaces.drawable(it.tableTags.toSet()) } == true }
             .sortedWith(String.CASE_INSENSITIVE_ORDER)
     }
 

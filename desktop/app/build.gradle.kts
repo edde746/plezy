@@ -48,6 +48,8 @@ val appJvmFlags = listOf(
     "--add-exports=java.desktop/sun.awt=ALL-UNNAMED",
     // CVE-2026-114938, the AVX-512 Base64 decoder's overflow: drop once the bundled runtime is a fixed build.
     "-XX:-UseBASE64Intrinsics",
+    "-Xms16m",
+    "-XX:+UseCompactObjectHeaders",
 ) + if (isLinux) {
     listOf(
         "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED",

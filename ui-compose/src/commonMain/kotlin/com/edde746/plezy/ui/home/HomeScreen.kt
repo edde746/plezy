@@ -114,6 +114,7 @@ import com.edde746.plezy.ui.image.BACKDROP_SCALE
 import com.edde746.plezy.ui.image.LocalArtworkDisplay
 import com.edde746.plezy.ui.image.SizedArtwork
 import com.edde746.plezy.ui.image.blurred
+import com.edde746.plezy.ui.image.closeNative
 import com.edde746.plezy.ui.image.toCoilBitmap
 import com.edde746.plezy.ui.image.toComposeBitmap
 import com.edde746.plezy.ui.navigation.ScrollEdgeScrim
@@ -479,24 +480,28 @@ private class BackdropArtwork(private val background: Color, private val rtl: Bo
         val artwork = blurred(input.toComposeBitmap(), BACKDROP_BLUR)
         val baked = ImageBitmap(width, height, hasAlpha = false)
         val area = Size(width.toFloat(), height.toFloat())
-        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(baked), area) {
-            drawRect(background)
-            val scale = max(area.width / artwork.width, area.height / artwork.height)
-            val drawn = IntSize((artwork.width * scale).roundToInt(), (artwork.height * scale).roundToInt())
-            drawImage(artwork, dstOffset = IntOffset(if (rtl) 0 else width - drawn.width, 0), dstSize = drawn, alpha = BACKDROP_ALPHA)
-            val fadeTop = area.height * 0.3f
-            drawRect(
-                Brush.verticalGradient(*fadeStops(background, 1f, 0f, from = 1f), startY = fadeTop, endY = area.height),
-                topLeft = Offset(0f, fadeTop),
-                size = Size(area.width, area.height - fadeTop),
-            )
-            val fade = area.width * BACKDROP_FADE
-            val across = fadeStops(background, 0f, 1f, from = 1f)
-            if (rtl) {
-                drawRect(Brush.horizontalGradient(*across, startX = area.width, endX = area.width - fade), topLeft = Offset(area.width - fade, 0f), size = Size(fade, area.height))
-            } else {
-                drawRect(Brush.horizontalGradient(*across, startX = 0f, endX = fade), size = Size(fade, area.height))
+        try {
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(baked), area) {
+                drawRect(background)
+                val scale = max(area.width / artwork.width, area.height / artwork.height)
+                val drawn = IntSize((artwork.width * scale).roundToInt(), (artwork.height * scale).roundToInt())
+                drawImage(artwork, dstOffset = IntOffset(if (rtl) 0 else width - drawn.width, 0), dstSize = drawn, alpha = BACKDROP_ALPHA)
+                val fadeTop = area.height * 0.3f
+                drawRect(
+                    Brush.verticalGradient(*fadeStops(background, 1f, 0f, from = 1f), startY = fadeTop, endY = area.height),
+                    topLeft = Offset(0f, fadeTop),
+                    size = Size(area.width, area.height - fadeTop),
+                )
+                val fade = area.width * BACKDROP_FADE
+                val across = fadeStops(background, 0f, 1f, from = 1f)
+                if (rtl) {
+                    drawRect(Brush.horizontalGradient(*across, startX = area.width, endX = area.width - fade), topLeft = Offset(area.width - fade, 0f), size = Size(fade, area.height))
+                } else {
+                    drawRect(Brush.horizontalGradient(*across, startX = 0f, endX = fade), size = Size(fade, area.height))
+                }
             }
+        } finally {
+            artwork.toCoilBitmap().closeNative()
         }
         return baked.toCoilBitmap()
     }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import com.edde746.plezy.ui.components.LocalPaneRoot
+import com.edde746.plezy.ui.image.ImageMemory
 import com.edde746.plezy.ui.onboarding.ProfileAvatar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -542,9 +543,8 @@ internal fun SettingsEvents(
                     store?.imported(null)
                 }
                 SettingsEvent.ClearImageCache -> {
-                    val loader = SingletonImageLoader.get(images)
-                    loader.memoryCache?.clear()
-                    withContext(Dispatchers.Default) { loader.diskCache?.clear() }
+                    ImageMemory.evict()
+                    withContext(Dispatchers.Default) { SingletonImageLoader.get(images).diskCache?.clear() }
                 }
                 is SettingsEvent.Message -> toasts.show(event)
                 is SettingsEvent.OpenUrl -> app.openUrl(event.url)
