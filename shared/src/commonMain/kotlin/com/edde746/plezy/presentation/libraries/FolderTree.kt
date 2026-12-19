@@ -181,6 +181,9 @@ class FolderTree internal constructor(
     fun close() {
         loading.values.forEach { it.cancel() }
         loading.clear()
+        children.clear()
+        expanded.clear()
+        root = emptyList()
     }
 
     /** The card settings changed: the rows are made anew under them. */

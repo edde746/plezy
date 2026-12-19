@@ -37,6 +37,12 @@ SELECT * FROM api_cache WHERE pinned = 1 AND instr(cache_key, :prefix) = 1 ORDER
 selectByPrefix:
 SELECT * FROM api_cache WHERE instr(cache_key, :prefix) = 1 ORDER BY cache_key;
 
+selectByPrefixAndSuffix:
+SELECT * FROM api_cache
+WHERE instr(cache_key, :prefix) = 1
+  AND (:suffix = '' OR (length(cache_key) >= length(:suffix) AND substr(cache_key, length(cache_key) - length(:suffix) + 1) = :suffix))
+ORDER BY cache_key;
+
 delete:
 DELETE FROM api_cache WHERE cache_key = ?;
 

@@ -75,8 +75,7 @@ class ApiCacheRepository internal constructor(private val db: Db) : ApiCacheStor
 
     /** Every row whose key starts with [keyPrefix] and ends with [keySuffix], in key order; no wildcards. */
     override suspend fun rowsMatching(keyPrefix: String, keySuffix: String): List<ApiCacheRow> =
-        db.read { apiCacheQueries.selectByPrefix(keyPrefix).executeAsList() }
-            .filter { it.cache_key.endsWith(keySuffix) }
+        db.read { apiCacheQueries.selectByPrefixAndSuffix(keyPrefix, keySuffix).executeAsList() }
             .map { it.toModel() }
 
     /** Removes every row, pinned ones too (a full sign-out). */

@@ -3,6 +3,7 @@ package com.edde746.plezy.image
 import com.edde746.plezy.settings.VisualEffects
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class ImageMemoryBudgetTest {
     private val mib = 1L shl 20
@@ -10,9 +11,12 @@ class ImageMemoryBudgetTest {
     private val reduced = ArtworkDisplay(reduced = true)
 
     @Test
-    fun `a desktop keeps 1000 images in 150 MiB whatever its tier or layout`() {
-        assertEquals(ImageMemoryBudget(1000, 150 * mib), ImageMemoryBudget.of(desktop = true, tv = false, display = full))
-        assertEquals(ImageMemoryBudget(1000, 150 * mib), ImageMemoryBudget.of(desktop = true, tv = true, display = reduced))
+    fun `a desktop budget follows its tier not its layout and shrinks on the reduced tier`() {
+        val desktopFull = ImageMemoryBudget.of(desktop = true, tv = false, display = full)
+        val desktopReduced = ImageMemoryBudget.of(desktop = true, tv = false, display = reduced)
+        assertEquals(desktopFull, ImageMemoryBudget.of(desktop = true, tv = true, display = full))
+        assertEquals(desktopReduced, ImageMemoryBudget.of(desktop = true, tv = true, display = reduced))
+        assertTrue(desktopReduced.images < desktopFull.images && desktopReduced.bytes < desktopFull.bytes)
     }
 
     @Test
