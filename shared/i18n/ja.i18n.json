@@ -1276,6 +1276,7 @@
       "folders": "フォルダ"
     },
     "filterCategories": {
+      "audioLanguage": "音声言語",
       "genre": "ジャンル",
       "year": "年",
       "contentRating": "視聴年齢区分",

@@ -36,6 +36,7 @@ object MediaFilterField {
     const val YEAR = "year"
     const val CONTENT_RATING = "contentRating"
     const val TAG = "tag"
+    const val AUDIO_LANGUAGE = "audioLanguage"
     const val FILE = "file"
 }
 

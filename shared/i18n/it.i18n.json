@@ -1296,6 +1296,7 @@
       "folders": "Cartelle"
     },
     "filterCategories": {
+      "audioLanguage": "Lingua audio",
       "genre": "Genere",
       "year": "Anno",
       "contentRating": "Classificazione per età",

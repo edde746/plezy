@@ -184,7 +184,45 @@ internal class JellyfinBrowse(
             val sorted = if (key == MediaFilterField.YEAR) entries.sortedByDescending { it.toIntOrNull() ?: 0 } else entries.sorted()
             values[key] = sorted.map { MediaFilterValue(it, it) }
         }
+        if (core.dialect == MediaBrowserDialect.JELLYFIN && (libraryKind == MediaKind.MOVIE || libraryKind == MediaKind.SHOW)) {
+            val languages = fetchAudioLanguages(libraryId, libraryKind)
+            if (languages.isNotEmpty()) {
+                filters += MediaFilter(
+                    filter = MediaFilterField.AUDIO_LANGUAGE,
+                    title = T.libraries.filterCategories.audioLanguage,
+                    filterType = MediaFilterType.TAG,
+                    key = "jellyfin:audioLanguage",
+                    operators = valueOperators,
+                )
+                values[MediaFilterField.AUDIO_LANGUAGE] = languages
+            }
+        }
         return LibraryFilterResult(filters, values)
+    }
+
+    /** Jellyfin 12 exposes stream languages in Filters2. Older servers may omit the route or the facet. */
+    private suspend fun fetchAudioLanguages(libraryId: String, kind: MediaKind): List<MediaFilterValue> {
+        val data = try {
+            core.get(
+                "/Items/Filters2",
+                listOf(
+                    "UserId" to core.userId,
+                    "ParentId" to libraryId,
+                    "IncludeItemTypes" to if (kind == MediaKind.MOVIE) "Movie" else "Series",
+                    "Recursive" to "true",
+                ),
+                timeoutMillis = FILTERS_TIMEOUT.inWholeMilliseconds,
+            ).throwIfError().obj ?: return emptyList()
+        } catch (e: MediaServerHttpException) {
+            if (e.statusCode == 404) return emptyList()
+            if (!e.isTransient) throw e
+            Log.w(TAG, e) { "/Items/Filters2 unreachable (audio languages unavailable)" }
+            return emptyList()
+        }
+        return data.objects("AudioLanguages").mapNotNull { entry ->
+            val value = entry.str("Value")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            MediaFilterValue(value, entry.str("Name")?.takeIf { it.isNotBlank() } ?: value)
+        }.distinctBy { it.key }.sortedBy { it.title }
     }
 
     /**

@@ -1296,6 +1296,7 @@
       "folders": "Pastas"
     },
     "filterCategories": {
+      "audioLanguage": "Idioma de áudio",
       "genre": "Gênero",
       "year": "Ano",
       "contentRating": "Classificação indicativa",
