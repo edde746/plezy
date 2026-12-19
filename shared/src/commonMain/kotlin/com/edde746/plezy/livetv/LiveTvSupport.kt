@@ -36,11 +36,15 @@ interface LiveTvSupport {
      * Tunes [channelKey] (Plex needs the [dvrKey]) and negotiates its stream under [quality]: the only way playback
      * starts a channel, for the first tune and for every zap. The tune waits at most the tune timeout; a tuner that
      * answers later is released. Null when the channel can't be started.
+     *
+     * [forceTranscode] asks for a video re-encode from the start instead of a remux or direct play (the Always
+     * Transcode Live TV setting): Plex drops `directStream`, Jellyfin and Emby negotiate the server's transcode.
      */
     suspend fun startPlayback(
         channelKey: String,
         dvrKey: String? = null,
         quality: TranscodeQualityPreset = TranscodeQualityPreset.ORIGINAL,
+        forceTranscode: Boolean = false,
     ): LiveTvPlaybackSession?
 
     /** The source stamped on this server's favourites: `server://{machineId}/{provider}` (Plex), `server://{serverId}/jellyfin`. */

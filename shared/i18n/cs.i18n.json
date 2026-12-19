@@ -257,6 +257,8 @@
     "cellularQualitySameAsDefault": "Použít výchozí",
     "directPlayCoveredQuality": "Menší videa přehrávat v původní kvalitě",
     "directPlayCoveredQualityDescription": "Videa v rámci limitu kvality se nepřekódují",
+    "liveTvAlwaysTranscode": "Vždy překódovat živé TV",
+    "liveTvAlwaysTranscodeDescription": "Server bude živé kanály překódovávat, místo aby je předával beze změny – pro televizory, které se u některých kanálů sekají nebo zobrazují chyby",
     "videoCodecs": "Video kodeky",
     "videoCodecsDescription": "Nezaškrtnuté kodeky server překóduje",
     "videoCodecsAlwaysAccepted": "Vždy přijímáno",

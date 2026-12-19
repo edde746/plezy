@@ -258,6 +258,9 @@ object AppSettings {
     /** A source already under the quality cap plays directly instead of transcoding (Plex). */
     val directPlayCoveredQuality = bool("direct_play_covered_quality", true, R_E)
 
+    /** Live TV tunes ask the server to re-encode the video instead of remuxing it (Plex, Jellyfin, Emby). */
+    val alwaysTranscodeLiveTv = bool("always_transcode_live_tv", false, R_E)
+
     /** Video codec ids (`av1`, `hevc`) this machine refuses: the server transcodes them (desktop and Android). */
     val refusedVideoCodecs = setting("refused_video_codecs", emptyList(), stringList, R)
     val autoPlayNextEpisode = bool("auto_play_next_episode", true, R_E)
@@ -530,7 +533,7 @@ object AppSettings {
             introPattern, creditsPattern, showPlaybackInfo, autoHidePlaybackInfo, matchContentFrameRate,
             matchContentResolution, matchRefreshRate, matchDynamicRange, displaySwitchDelay, dvConversionMode,
             disableDolbyVision, hdrSdrConversion,
-            defaultQualityPreset, cellularQualityPreset, directPlayCoveredQuality, refusedVideoCodecs,
+            defaultQualityPreset, cellularQualityPreset, directPlayCoveredQuality, alwaysTranscodeLiveTv, refusedVideoCodecs,
             autoPlayNextEpisode, shuffleStartsFromBeginning, playNextCountdown, gestureBrightnessSwipe,
             gestureVolumeSwipe, gesturePinchToZoom, rememberBrightnessLevel, rememberedBrightnessLevel, deinterlaceMode,
             playerAlwaysOnTop, specialsOrdering, useExternalPlayer, selectedExternalPlayer, customExternalPlayers,
