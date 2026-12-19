@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.edde746.plezy.input.InputEvent
 import com.edde746.plezy.input.PlayerCommand
@@ -84,5 +85,27 @@ class PlayerSurfaceTest {
         press(Key.DirectionUp)
         press(Key.DirectionUp)
         runOnIdle { assertEquals(listOf<PlayerCommand>(PlayerCommand.HideControls), commands.filter { it == PlayerCommand.HideControls }) }
+    }
+
+    @Test
+    fun onTvDownFromTheRowWithNoChaptersOrQueueHidesTheControls() = runComposeUiTest {
+        val probe = PlayerProbe()
+        val commands = mutableListOf<PlayerCommand>()
+        player(FormFactor.TV, probe = probe, onCommand = { commands += it }) { testPlayerState() }
+        waitForIdle()
+        assertEquals("player.playPause", probe.focused)
+        press(Key.DirectionDown)
+        runOnIdle { assertEquals(listOf<PlayerCommand>(PlayerCommand.HideControls), commands) }
+    }
+
+    @Test
+    fun onTheDesktopDownFromTheRowLeavesTheControlsUp() = runComposeUiTest {
+        val probe = PlayerProbe()
+        val commands = mutableListOf<PlayerCommand>()
+        player(FormFactor.DESKTOP, probe = probe, onCommand = { commands += it }) { testPlayerState() }
+        onNodeWithContentDescription(T.videoControls.muteButton).requestFocus()
+        assertEquals("player.mute", probe.focused)
+        press(Key.DirectionDown)
+        runOnIdle { assertTrue(PlayerCommand.HideControls !in commands, "$commands") }
     }
 }
