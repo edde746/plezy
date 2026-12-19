@@ -239,6 +239,14 @@ final class NowPlayingCenter: @preconcurrency MediaControlsHost {
     /// endless body), which would otherwise be read whole into memory.
     private nonisolated static let maxArtworkBytes = 8 * 1024 * 1024
 
+    /// Its own ephemeral session, so the artwork's URLs and bodies stay out of `URLCache.shared`.
+    private nonisolated static let artworkSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: config)
+    }()
+
     /// Loads the artwork once per URL and publishes again when it arrives.
     private func loadArtwork(_ url: String?) {
         guard artwork?.url != url else { return }
@@ -264,7 +272,7 @@ final class NowPlayingCenter: @preconcurrency MediaControlsHost {
     /// The body at `location`, read as it arrives; nil for an answer other than 2xx, or one that says or turns out to
     /// be over `maxArtworkBytes`, whose download stops there.
     private nonisolated static func download(_ location: URL) async throws -> Data? {
-        let (bytes, response) = try await URLSession.shared.bytes(from: location)
+        let (bytes, response) = try await artworkSession.bytes(from: location)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status), response.expectedContentLength <= maxArtworkBytes else {
             bytes.task.cancel()

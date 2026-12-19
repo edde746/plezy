@@ -320,6 +320,12 @@ struct PlayerScreen: View {
             guard Self.isPopUpMenu(notification), store.state.value.menu?.isNativeMenu == true else { return }
             store.dispatch(command: PlayerCommandCloseMenu.shared)
         }
+        .onDisappear {
+            menuHold?.cancel()
+            menuHold = nil
+            menusTracking = 0
+            PlayerMenuTracking.opened = nil
+        }
         #endif
     }
 

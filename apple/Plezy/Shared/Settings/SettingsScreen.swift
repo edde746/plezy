@@ -550,6 +550,7 @@ struct SettingsEvents: ViewModifier {
             #endif
         case .clearImageCache:
             ImagePipeline.shared.cache.removeAll()
+            LastMade.removeAll()
         case .message(let message):
             toast = message.text
         case .openUrl(let link):
