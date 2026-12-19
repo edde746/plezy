@@ -217,7 +217,8 @@ internal class JellyfinPlayback(
      * Always negotiates (`PlaybackInfo`) so the server resolves external audio and subtitle streams. A capped preset or
      * a forced transcode (direct play and direct stream refused) plays the returned `TranscodingUrl`; original
      * quality, a direct-play decision and a failed negotiation play the static stream of the source the negotiation
-     * settled on, or the source's own URL when it is a remote stream ([remoteStreamUrl]). An item stacked across files
+     * settled on, or the source's own URL when it is a remote stream ([remoteStreamUrl]). Original never follows the
+     * server's transcode decision, whatever its reason: that would quietly lower the quality asked for. An item stacked across files
      * opens the part holding the start position ([stackedTimeline]).
      */
     suspend fun getPlaybackInitialization(options: PlaybackInitializationOptions): PlaybackInitializationResult {
@@ -311,10 +312,7 @@ internal class JellyfinPlayback(
             }
             val transcodingUrl = chosen.str("TranscodingUrl")
             playSessionId = negotiation?.str("PlaySessionId")
-            // At original quality only the server's own bandwidth policy refuses direct play: follow it.
-            val serverLimited = !transcodingUrl.isNullOrEmpty() && chosen.bool("SupportsDirectPlay") != true &&
-                JellyfinImageAbsolutizer.queryParams(transcodingUrl)["TranscodeReasons"].orEmpty().split(',').contains("ContainerBitrateExceedsLimit")
-            if ((transcodes || serverLimited) && !transcodingUrl.isNullOrEmpty()) {
+            if (transcodes && !transcodingUrl.isNullOrEmpty()) {
                 // Server-relative and already carrying container, codecs, MediaSourceId and PlaySessionId; only the
                 // token is added.
                 val urlSessionId = JellyfinImageAbsolutizer.queryParams(transcodingUrl)["PlaySessionId"]

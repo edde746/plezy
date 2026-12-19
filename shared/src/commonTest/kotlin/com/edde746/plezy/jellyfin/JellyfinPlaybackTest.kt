@@ -580,7 +580,7 @@ class JellyfinPlaybackTest {
         assertEquals(mapOf("Static" to "true", "ApiKey" to "tok-abc", "DeviceId" to "dev-1", "Container" to "mkv", "MediaSourceId" to "src-1"), params(url))
     }
 
-    @Test fun originalPlaybackPlaysTheTranscodeWhenTheServerLimitsTheBitrate() = runTest {
+    @Test fun originalPlaybackPlaysTheStaticStreamWhenTheServerLimitsTheBitrate() = runTest {
         val f = PlaybackFixture()
         f.movie {
             ok(
@@ -589,10 +589,13 @@ class JellyfinPlaybackTest {
             )
         }
         val result = f.initialize()
-        assertTrue(result.isTranscoding)
-        assertEquals("Transcode", result.playMethod)
+        assertFalse(result.isTranscoding)
+        assertEquals("DirectPlay", result.playMethod)
         assertEquals("s1", result.playSessionId)
-        assertEquals("/Videos/item-1/master.m3u8", path(result.videoUrl!!))
+        val url = result.videoUrl!!
+        assertEquals("/Videos/item-1/stream", path(url))
+        assertEquals("true", params(url)["Static"])
+        assertEquals("src-1", params(url)["MediaSourceId"])
     }
 
     @Test fun originalPlaybackDirectPlaysWhatTheServerRefusesForAnotherReason() = runTest {
