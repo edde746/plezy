@@ -14,7 +14,7 @@ A modern client for Plex, Jellyfin, and Emby on desktop, mobile, and TV. Built w
 </p>
 
 <p align="center">
-  <img src=".github/readme/readme-showcase.webp" alt="Plezy mobile screenshots" width="900" />
+  <img src=".github/readme/readme-showcase.webp" alt="Plezy showing Curb Your Enthusiasm on Android TV, a movie library on Mac, and Severance on iPhone" width="900" />
 </p>
 
 ## Download
