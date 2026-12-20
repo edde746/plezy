@@ -1,6 +1,7 @@
 package com.edde746.plezy.presentation.player
 
 import com.edde746.plezy.input.InputKey
+import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
 import dev.edde746.mpv.engine.AudioDevice
@@ -18,6 +19,7 @@ import dev.edde746.mpv.engine.VideoInfo
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -726,6 +728,25 @@ class PlaybackInfoTest {
         assertNull(playMethod())
         sessionInfo { it.copy(local = false, live = true) }
         assertNull(playMethod())
+    }
+
+    @Test
+    fun infoKeyOpensNowPlayingInsteadOfPlaybackInfoWhenSupported() = playerTest(
+        profile = InputProfile.TV,
+        config = PlayerConfig.defaults(InputProfile.TV, doubleClickIntervalMillis = 500).copy(supportsNowPlayingInfo = true),
+        preferences = PlayerChoices(showPlaybackInfo = true),
+    ) {
+        playing()
+        assertNotNull(state.playbackInfo)
+        assertNull(state.nowPlayingInfo)
+
+        assertTrue(press(InputKey.INFO))
+        assertNotNull(state.nowPlayingInfo)
+        assertTrue(preferences.choices.value.showPlaybackInfo, "Info opens Now Playing without toggling playback stats")
+
+        dispatch(PlayerCommand.ToggleInfo)
+        assertFalse(preferences.choices.value.showPlaybackInfo, "ToggleInfo still turns playback stats off")
+        assertNull(state.playbackInfo)
     }
 
     private fun List<InfoSection>.rowOrNull(id: InfoSectionId, label: String): String? =

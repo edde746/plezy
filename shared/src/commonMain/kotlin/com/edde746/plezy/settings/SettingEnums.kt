@@ -71,6 +71,15 @@ enum class EpisodeAction {
     @SerialName("details") DETAILS,
 }
 
+/** Poster cover art size shown on the video player OSD & Now Playing info card. */
+@Serializable
+enum class OverlayCoverArtSize {
+    @SerialName("off") OFF,
+    @SerialName("small") SMALL,
+    @SerialName("medium") MEDIUM,
+    @SerialName("large") LARGE,
+}
+
 /** mpv's `sub-ass-override` ([AppSettings.subAssOverride]). */
 @Serializable
 enum class SubAssOverride {

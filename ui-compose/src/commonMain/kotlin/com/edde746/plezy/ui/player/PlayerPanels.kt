@@ -240,7 +240,7 @@ private fun InfoSectionRows(section: InfoSection, labelWidth: Dp, text: InfoText
 }
 
 /** Digits of one width: a live value's digits change in place. */
-private val TabularDigits = TextStyle(fontFeatureSettings = "tnum")
+internal val TabularDigits = TextStyle(fontFeatureSettings = "tnum")
 
 /** The info card's text: its title, a section's heading, and a row's label and value alike. */
 @Immutable

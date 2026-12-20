@@ -145,9 +145,12 @@ import com.edde746.plezy.ui.components.PlezySurface
 import com.edde746.plezy.ui.components.beyond
 import dev.edde746.focus.isFocusVisible
 import com.edde746.plezy.ui.icons.PlezyIcons
+import com.edde746.plezy.settings.OverlayCoverArtSize
 import com.edde746.plezy.ui.probe.layoutProbe
+import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
+import com.edde746.plezy.ui.theme.TvSafeVertical
 import com.edde746.plezy.ui.theme.contentDirection
 import com.edde746.plezy.ui.cast.CastingFromLine
 import com.edde746.plezy.ui.cast.LocalCastSender
@@ -482,6 +485,7 @@ internal fun PlayerBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val metrics = rememberPlayerMetrics()
+    val coverArtSize = LocalAppearance.current.overlayCoverArtSize
     val formFactor = LocalWindowLayout.current.formFactor
     val desktop = formFactor == FormFactor.DESKTOP
     val handheld = formFactor == FormFactor.HANDHELD
@@ -493,6 +497,19 @@ internal fun PlayerBottomBar(
         onReach(BottomBarReach((height - topRow.top).roundToInt(), parts.bounds(HINT)?.translate(0f, -height)))
     }
     SideEffect { report() }
+    var coverArtFailed by remember(state.posterUrl) { mutableStateOf(false) }
+    val showCoverArt = !handheld && coverArtSize != OverlayCoverArtSize.OFF && !state.posterUrl.isNullOrBlank() && !coverArtFailed
+    val showStripHint = strip && state.menu == null && !state.scrubbing
+    val onTimelineVertical: (Boolean) -> Boolean = { up ->
+        when {
+            !up -> focus.playPause.requestFocus()
+            state.prompt != null && focus.prompt.requestFocus() -> true
+            else -> {
+                onCommand(PlayerCommand.HideControls)
+                true
+            }
+        }
+    }
     Column(
         modifier
             .fillMaxWidth()
@@ -500,7 +517,14 @@ internal fun PlayerBottomBar(
             .padding(start = metrics.edge - metrics.inset, end = metrics.edge - metrics.inset, top = metrics.vertical * 3)
             // Below the bar's top margin: the timeline row, the buttons and the bottom margin.
             .onSizeChanged { onControlsHeight(it.height) }
-            .padding(bottom = metrics.vertical),
+            .padding(
+                bottom = if (showStripHint) {
+                    val minBottom = if (metrics.tv) TvSafeVertical else 12.dp
+                    (metrics.vertical - 12.dp).coerceAtLeast(minBottom)
+                } else {
+                    metrics.vertical
+                },
+            ),
     ) {
         if (handheld && state.hasStripContent) {
             // The chapters and queue page's hint, as a swipe up on the bar opens it: a tap does too.
@@ -512,66 +536,99 @@ internal fun PlayerBottomBar(
                 probe = "player.strip",
             )
         }
-        if (state.showsTimeline) {
-            TimelineRow(
-                timeline,
-                liveWindow = state.mode == PlaybackMode.LIVE_WINDOW,
-                seekable = state.canSeek,
-                endsAt = state.mode == PlaybackMode.VIDEO,
-                stacked = handheld,
-                onCommand = onCommand,
-                onTimelineFocusChanged = onTimelineFocusChanged,
-                modifier = parts.part(TOP_ROW, ::report).padding(horizontal = metrics.inset),
-                onVertical = { up ->
-                    when {
-                        !up -> focus.playPause.requestFocus()
-                        state.prompt != null && focus.prompt.requestFocus() -> true
-                        else -> {
-                            onCommand(PlayerCommand.HideControls)
-                            true
-                        }
-                    }
-                },
-            )
-        }
         if (handheld) {
+            if (state.showsTimeline) {
+                TimelineRow(
+                    timeline,
+                    liveWindow = state.mode == PlaybackMode.LIVE_WINDOW,
+                    seekable = state.canSeek,
+                    endsAt = state.mode == PlaybackMode.VIDEO,
+                    stacked = true,
+                    onCommand = onCommand,
+                    onTimelineFocusChanged = onTimelineFocusChanged,
+                    modifier = parts.part(TOP_ROW, ::report).padding(horizontal = metrics.inset),
+                    onVertical = onTimelineVertical,
+                )
+            }
             // The transport is centred over the video ([CentreTransport]) and the menus are in the top bar; with a live
             // window, the go-to-live label stays here (live without one, the top bar's LIVE says it).
             if (state.mode == PlaybackMode.LIVE_WINDOW) LiveLabel(timeline, onGoToLive = { onCommand(PlayerCommand.GoToLive) })
             return@Column
         }
-        ButtonRow(
-            gap = metrics.gap,
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (state.showsTimeline) Modifier else parts.part(TOP_ROW, ::report))
-                .onKeyEvent {
-                    // Down from the row: the chapters and the queue, where there are any.
-                    if (strip && it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown) {
-                        onCommand(PlayerCommand.OpenMenu(PlayerMenu.CONTENT_STRIP))
-                        true
-                    } else {
-                        false
-                    }
-                },
-            transport = {
-                // Time runs left to right on the timeline in every language, and so does the transport under it.
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
-                        Transport(state, timeline, focus, onCommand, tooltips = desktop)
-                    }
+                .then(if (showCoverArt) parts.part(TOP_ROW, ::report) else Modifier),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (showCoverArt) {
+                OverlayCoverArt(
+                    posterUrl = state.posterUrl,
+                    size = coverArtSize,
+                    trailingSpacing = 18.dp,
+                    onLoadFailed = { coverArtFailed = true },
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                if (state.showsTimeline) {
+                    TimelineRow(
+                        timeline,
+                        liveWindow = state.mode == PlaybackMode.LIVE_WINDOW,
+                        seekable = state.canSeek,
+                        endsAt = state.mode == PlaybackMode.VIDEO,
+                        stacked = false,
+                        onCommand = onCommand,
+                        onTimelineFocusChanged = onTimelineFocusChanged,
+                        modifier = (if (showCoverArt) Modifier else parts.part(TOP_ROW, ::report)).padding(horizontal = metrics.inset),
+                        onVertical = onTimelineVertical,
+                    )
                 }
-            },
-            menus = {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(metrics.gap, Alignment.End),
-                    verticalArrangement = Arrangement.spacedBy(metrics.gap),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    MenuRow(state, focus.menuButtons, onCommand, hideStripItems = strip)
-                }
-            },
-        )
+                ButtonRow(
+                    gap = metrics.gap,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (state.showsTimeline || showCoverArt) Modifier else parts.part(TOP_ROW, ::report))
+                        .onKeyEvent {
+                            // Down from the row: the chapters and the queue, where there are any.
+                            if (strip && it.type == KeyEventType.KeyDown && (it.key == Key.DirectionDown || it.key == Key.NumPadDirectionDown)) {
+                                onCommand(PlayerCommand.OpenMenu(PlayerMenu.CONTENT_STRIP))
+                                true
+                            } else {
+                                false
+                            }
+                        },
+                    transport = {
+                        // Time runs left to right on the timeline in every language, and so does the transport under it.
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
+                                Transport(state, timeline, focus, onCommand, tooltips = desktop)
+                            }
+                        }
+                    },
+                    menus = {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(metrics.gap, Alignment.End),
+                            verticalArrangement = Arrangement.spacedBy(metrics.gap),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            MenuRow(state, focus.menuButtons, onCommand, hideStripItems = strip)
+                        }
+                    },
+                )
+            }
+        }
+        if (showStripHint) {
+            Icon(
+                PlezyIcons.KeyboardArrowDown,
+                contentDescription = null,
+                tint = PlezyColors.OnVideoMuted,
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(top = 4.dp)
+                    .size(22.dp)
+                    .layoutProbe("player.stripHint", reportsFocus = false),
+            )
+        }
     }
 }
 
@@ -984,8 +1041,8 @@ private fun TimelineRow(
         modifier = modifier
             .layoutProbe("player.scrub")
             .onKeyEvent {
-                val up = it.key == Key.DirectionUp
-                val vertical = up || it.key == Key.DirectionDown
+                val up = it.key == Key.DirectionUp || it.key == Key.NumPadDirectionUp
+                val vertical = up || it.key == Key.DirectionDown || it.key == Key.NumPadDirectionDown
                 it.type == KeyEventType.KeyDown && vertical && now.scrub == null && onVertical(up)
             },
     )

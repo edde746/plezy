@@ -2321,4 +2321,59 @@ class PlaybackSessionTest {
             assertEquals(mapOf("tag" to "7", "maxWidth" to "1280", "maxHeight" to "1280"), params(artwork))
         }
     }
+
+    @Test
+    fun `posterUrl keeps the unsized series poster while osdPosterUrl prefers a 512px season poster`() = runTest {
+        val plex = testPlexClient({ jsonResponse("{}", status = 404) })
+        with(rig()) {
+            backend.images = plex::thumbnailUrl
+            play(
+                episode("e1", 1, backend = BackendKind.PLEX).copy(
+                    thumbPath = "/library/metadata/e1/thumb/3",
+                    parentThumbPath = "/library/metadata/season1/thumb/2",
+                    grandparentThumbPath = "/library/metadata/show/thumb/1",
+                ),
+            )
+            val poster = Url(assertNotNull(session.info.value.posterUrl))
+            assertEquals("/library/metadata/show/thumb/1", poster.encodedPath, "posterUrl preserves unsized series poster")
+            assertNull(poster.parameters["width"])
+
+            val osdPoster = Url(assertNotNull(session.info.value.osdPosterUrl))
+            assertEquals("/photo/:/transcode", osdPoster.encodedPath)
+            assertEquals("512", osdPoster.parameters["width"])
+            assertEquals("512", osdPoster.parameters["height"])
+            assertTrue(osdPoster.parameters["url"]?.contains("/library/metadata/season1/thumb/2") == true, "osdPosterUrl prefers season poster")
+        }
+        val jellyfin = PlaybackFixture().playback
+        with(rig(BackendKind.JELLYFIN)) {
+            backend.images = jellyfin::thumbnailUrl
+            play(
+                episode("e1", 1, backend = BackendKind.JELLYFIN).copy(
+                    thumbPath = "/Items/e1/Images/Primary?tag=3",
+                    parentThumbPath = "/Items/season1/Images/Primary?tag=2",
+                    grandparentThumbPath = "/Items/show/Images/Primary?tag=1",
+                ),
+            )
+            val poster = assertNotNull(session.info.value.posterUrl)
+            assertTrue(poster.contains("/Items/show/Images/Primary"), "posterUrl keeps series poster")
+            assertEquals(mapOf("tag" to "1"), params(poster), "posterUrl stays unsized")
+
+            val osdPoster = assertNotNull(session.info.value.osdPosterUrl)
+            assertTrue(osdPoster.contains("/Items/season1/Images/Primary"), "osdPosterUrl prefers season poster")
+            assertEquals(mapOf("tag" to "2", "maxWidth" to "512", "maxHeight" to "512"), params(osdPoster))
+        }
+        with(rig()) {
+            backend.images = plex::thumbnailUrl
+            play(
+                episode("e2", 2, backend = BackendKind.PLEX).copy(
+                    thumbPath = "/library/metadata/e2/thumb/3",
+                    parentThumbPath = null,
+                    grandparentThumbPath = "/library/metadata/show/thumb/1",
+                ),
+            )
+            val osdPoster = Url(assertNotNull(session.info.value.osdPosterUrl))
+            assertEquals("512", osdPoster.parameters["width"])
+            assertTrue(osdPoster.parameters["url"]?.contains("/library/metadata/show/thumb/1") == true, "falls back to series poster when season poster is absent")
+        }
+    }
 }

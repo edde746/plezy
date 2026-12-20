@@ -290,6 +290,7 @@ internal class VideoPlaybackPage(
         rows.toggle(FOLLOW_SERVER_TRACKS, AppSettings.followServerTrackSelections, T.settings.followServerTrackSelections, T.settings.followServerTrackSelectionsDescription, SettingIcon.DNS),
         rows.toggle(RESUME_MUSIC, AppSettings.resumeMusicOnLaunch, T.settings.resumeMusicOnLaunch, T.settings.resumeMusicOnLaunchDescription, SettingIcon.MUSIC),
         rows.toggle(CHAPTER_MARKERS, AppSettings.showChapterMarkersOnTimeline, T.settings.showChapterMarkersOnTimeline, T.settings.showChapterMarkersOnTimelineDescription, SettingIcon.CHAPTERS),
+        rows.toggle(SHOW_OSD_ON_PAUSE, AppSettings.showOsdOnPause, T.settings.showOsdOnPause, T.settings.showOsdOnPauseDescription, SettingIcon.VISIBILITY),
         rows.choice(
             SPECIALS_ORDERING, AppSettings.specialsOrdering, T.settings.specialsOrdering,
             choices(SpecialsOrdering.entries, ::specialsLabel), SettingIcon.ORDER,
@@ -373,6 +374,7 @@ internal class VideoPlaybackPage(
         const val FOLLOW_SERVER_TRACKS = "follow_server_track_selections"
         const val RESUME_MUSIC = "resume_music_on_launch"
         const val CHAPTER_MARKERS = "show_chapter_markers_on_timeline"
+        const val SHOW_OSD_ON_PAUSE = "show_osd_on_pause"
         const val SPECIALS_ORDERING = "specials_ordering"
         const val CLICK_TOGGLES_PLAYBACK = "click_video_toggles_playback"
         const val EXIT_FULLSCREEN_ON_CLOSE = "exit_fullscreen_on_player_close"
@@ -411,6 +413,7 @@ internal class VideoPlaybackPage(
             AppSettings.playNextCountdown, AppSettings.skipIntroMode, AppSettings.skipCreditsMode, AppSettings.forceSkipMarkerFallback,
             AppSettings.autoSkipDelay, AppSettings.introPattern, AppSettings.creditsPattern, AppSettings.rememberTrackSelections,
             AppSettings.followServerTrackSelections, AppSettings.resumeMusicOnLaunch, AppSettings.showChapterMarkersOnTimeline,
+            AppSettings.showOsdOnPause,
             AppSettings.specialsOrdering, AppSettings.clickVideoTogglesPlayback, AppSettings.exitFullscreenOnPlayerClose,
             AppSettings.gestureBrightnessSwipe, AppSettings.rememberBrightnessLevel, AppSettings.gestureVolumeSwipe,
             AppSettings.gesturePinchToZoom, AppSettings.playbackSpeedScope, AppSettings.shaderPresetScope, AppSettings.boxFitScope,

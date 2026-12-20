@@ -753,4 +753,18 @@ class SettingsBackupTest {
         assertTrue("watch_party_relay_url" in backup.resetAll())
         assertNull(stored("watch_party_relay_url"))
     }
+
+    @Test
+    fun overlayCoverArtAndShowOsdOnPauseRoundTripInBackup() = runTest {
+        seed(
+            "overlay_cover_art_size" to str("large"),
+            "show_osd_on_pause" to "false",
+        )
+
+        val file = exportFile()
+        clear()
+        assertEquals(ImportResult(keysImported = 2, keysSkipped = 0), import(file))
+        assertEquals(str("large"), stored("overlay_cover_art_size"))
+        assertEquals("false", stored("show_osd_on_pause"))
+    }
 }

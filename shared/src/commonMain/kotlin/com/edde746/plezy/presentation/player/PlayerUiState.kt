@@ -164,6 +164,10 @@ data class PlayerUiState(
     val videoFit: PlayerOption? = null,
     val choice: ChoiceState? = null,
     val playbackInfo: PlaybackInfoState? = null,
+    /** Poster cover art URL for the player OSD and Now Playing Info card. */
+    val posterUrl: String? = null,
+    /** Metadata Now Playing Info card raised by the TV remote Info key. */
+    val nowPlayingInfo: NowPlayingInfoState? = null,
     val playPauseFocus: Int = 0,
     val seekSeconds: Int = 10,
     val assistiveTechnology: Boolean = false,
@@ -858,3 +862,19 @@ data class ErrorButton(val action: ErrorAction, val label: String, val command: 
 
 /** What an [ErrorButton] does; the views' identifiers (`player.error.<action>`) go by it. */
 enum class ErrorAction { RETRY, CLOSE, TRANSCODE }
+
+/**
+ * Metadata Now Playing Info card raised by the TV remote Info key or shortcut: series/episode or movie title,
+ * content rating, quality/stream badges, active chapter title, synopsis, poster cover art, and live clock time.
+ */
+data class NowPlayingInfoState(
+    val seriesTitle: String?,
+    val title: String,
+    val contentRating: String?,
+    val badges: List<String>,
+    val currentChapterTitle: String? = null,
+    val summary: String?,
+    val posterUrl: String?,
+    val isLive: Boolean,
+    val currentTime: String,
+)

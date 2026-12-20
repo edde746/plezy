@@ -11,33 +11,34 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 /**
- * The keyboard shortcuts as `keyboard_hotkeys` stores them: the 27 actions and their defaults, the
+ * The keyboard shortcuts as `keyboard_hotkeys` stores them: the 28 actions and their defaults, the
  * stored format, earlier releases' key formats, conflicts and how a shortcut is named.
  */
 class HotkeysTest {
     private fun stored(json: String): JsonObject = Json.parseToJsonElement(json).jsonObject
 
     @Test
-    fun twentySevenActionsInSettingsOrderWithTheirDefaults() {
+    fun twentyEightActionsInSettingsOrderWithTheirDefaults() {
         assertEquals(
             listOf(
                 "play_pause", "volume_up", "volume_down", "seek_forward", "seek_backward", "seek_forward_large",
                 "seek_backward_large", "fullscreen_toggle", "mute_toggle", "subtitle_toggle", "audio_track_next",
                 "subtitle_track_next", "chapter_next", "chapter_previous", "episode_next", "episode_previous",
                 "speed_increase", "speed_decrease", "speed_reset", "zoom_in", "zoom_out", "zoom_reset", "sub_seek_next",
-                "sub_seek_prev", "shader_toggle", "skip_marker", "screenshot",
+                "sub_seek_prev", "shader_toggle", "skip_marker", "screenshot", "now_playing_info",
             ),
             ShortcutAction.entries.map { it.id },
         )
         val defaults = Hotkeys.effective(JsonObject(emptyMap()))
-        assertEquals(27, defaults.size)
+        assertEquals(28, defaults.size)
         assertEquals(Hotkey(HidKeys.SPACE), defaults["play_pause"])
         assertEquals(Hotkey(HidKeys.ARROW_RIGHT, setOf(HotkeyModifier.SHIFT)), defaults["seek_forward_large"])
         assertEquals(Hotkey(HidKeys.EQUAL, setOf(HotkeyModifier.ALT)), defaults["zoom_in"])
         assertEquals(Hotkey(HidKeys.letter('s'), setOf(HotkeyModifier.CONTROL)), defaults["screenshot"])
         assertEquals(Hotkey(HidKeys.ENTER), defaults["skip_marker"])
+        assertEquals(Hotkey(HidKeys.letter('i')), defaults["now_playing_info"])
         // No two actions share a default.
-        assertEquals(27, defaults.values.toSet().size)
+        assertEquals(28, defaults.values.toSet().size)
     }
 
     @Test

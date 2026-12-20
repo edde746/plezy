@@ -426,7 +426,10 @@ private class DesktopApp(
         override val artworkCacheDirectory = desktopArtworkCacheDirectory()
 
         /** The OS's double-click interval, as the window reads it (Windows `GetDoubleClickTime`, the desktop's on Linux). */
-        override val playerConfig by lazy { PlayerConfig.defaults(InputProfile.DESKTOP, window.state.doubleClickTimeoutMillis) }
+        override val playerConfig by lazy {
+            PlayerConfig.defaults(InputProfile.DESKTOP, window.state.doubleClickTimeoutMillis)
+                .copy(supportsNowPlayingInfo = true)
+        }
 
         /** A game controller's press or stick ([DesktopGamepad.nonPointerInput]). */
         override val nonPointerInput: Flow<Unit> = gamepad?.nonPointerInput ?: emptyFlow()

@@ -87,6 +87,14 @@ class KeyboardShortcutsPageTest {
 
         val mac = shortcuts(SettingsPlatform(os = "macOS"))
         assertEquals("\u21e7\u2192", mac.row("seek_forward_large").keys)
+        assertFalse(mac.state.rows.any { it.actionId == ShortcutAction.NOW_PLAYING_INFO.id }, "macOS hides Compose-only Now Playing Info shortcut")
+
+        // On macOS, binding I to another action succeeds without a ghost conflict and disables now_playing_info cleanly.
+        assertEquals(ShortcutResult.SAVED, mac.store.record("play_pause", HidKeys.letter('i'), emptySet()))
+        runCurrent()
+        assertEquals("I", mac.row("play_pause").keys)
+        assertEquals(Json.parseToJsonElement("""{"disabled":true}"""), mac.stored()[ShortcutAction.NOW_PLAYING_INFO.id])
+        Hotkeys.validate(mac.stored())
     }
 
     @Test

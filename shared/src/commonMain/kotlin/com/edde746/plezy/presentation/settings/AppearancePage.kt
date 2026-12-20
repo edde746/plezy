@@ -8,6 +8,7 @@ import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ContinueWatchingAction
 import com.edde746.plezy.settings.EpisodeAction
 import com.edde746.plezy.settings.GridSpacing
+import com.edde746.plezy.settings.OverlayCoverArtSize
 import com.edde746.plezy.settings.ViewMode
 import com.edde746.plezy.settings.VisualEffects
 import com.edde746.plezy.strings.T
@@ -39,7 +40,7 @@ internal class AppearancePage(
                 AppSettings.focusGlow, AppSettings.continueWatchingAction,
                 AppSettings.episodeAction, AppSettings.useGlobalHubs, AppSettings.showServerNameOnHubs, AppSettings.showExploreTab,
                 AppSettings.alwaysKeepSidebarOpen, AppSettings.groupLibrariesByServer, AppSettings.showNavBarLabels,
-                AppSettings.showUnwatchedCount, AppSettings.liveTvDefaultFavorites,
+                AppSettings.showUnwatchedCount, AppSettings.liveTvDefaultFavorites, AppSettings.overlayCoverArtSize,
             ),
         )
     }
@@ -68,6 +69,17 @@ internal class AppearancePage(
                         }
                     },
                     SettingIcon.BLUR,
+                )
+            } else {
+                null
+            },
+            if (facts.composeUi && !facts.handheld) {
+                rows.choice(
+                    OVERLAY_COVER_ART_SIZE,
+                    AppSettings.overlayCoverArtSize,
+                    T.settings.overlayCoverArtSize,
+                    choices(OverlayCoverArtSize.entries, ::overlayCoverArtLabel),
+                    SettingIcon.IMAGE,
                 )
             } else {
                 null
@@ -162,6 +174,14 @@ internal class AppearancePage(
         const val SHOW_NAV_BAR_LABELS = "show_nav_bar_labels"
         const val SHOW_UNWATCHED_COUNT = "show_unwatched_count"
         const val LIVE_TV_DEFAULT_FAVORITES = "live_tv_default_favorites"
+        const val OVERLAY_COVER_ART_SIZE = "overlay_cover_art_size"
+
+        private fun overlayCoverArtLabel(size: OverlayCoverArtSize) = when (size) {
+            OverlayCoverArtSize.OFF -> T.settings.overlayCoverArtOff
+            OverlayCoverArtSize.SMALL -> T.settings.overlayCoverArtSmall
+            OverlayCoverArtSize.MEDIUM -> T.settings.overlayCoverArtMedium
+            OverlayCoverArtSize.LARGE -> T.settings.overlayCoverArtLarge
+        }
 
         private fun visualEffectsLabel(effects: VisualEffects) = when (effects) {
             VisualEffects.AUTO -> T.settings.visualEffectsAuto

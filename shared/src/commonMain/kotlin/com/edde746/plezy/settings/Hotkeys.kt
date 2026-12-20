@@ -74,6 +74,7 @@ fun ShortcutAction.label(seekSmall: Int, seekLarge: Int): String {
         ShortcutAction.SHADER_TOGGLE -> actions.shaderToggle
         ShortcutAction.SKIP_MARKER -> actions.skipMarker
         ShortcutAction.SCREENSHOT -> actions.screenshot
+        ShortcutAction.NOW_PLAYING_INFO -> actions.nowPlayingInfo
     }
 }
 

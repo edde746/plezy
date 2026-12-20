@@ -27,6 +27,9 @@ import kotlin.time.Duration.Companion.milliseconds
  *   simulated HTTP status).
  * @param remoteSelectPauses a remote's Select on the video with the controls down pauses as well as showing them: the
  *   Apple TV's system player does; an Android TV remote's first press only shows them.
+ * @param supportsNowPlayingInfo the platform renders the metadata Now Playing Info overlay
+ *   ([com.edde746.plezy.presentation.player.NowPlayingInfoState]); false on Apple SwiftUI so `InputKey.INFO` keeps
+ *   toggling playback info and `ToggleNowPlayingInfo` stays a no-op.
  */
 data class PlayerConfig(
     val profile: InputProfile,
@@ -43,6 +46,7 @@ data class PlayerConfig(
     val escapeLeavesFullscreen: Boolean = true,
     val development: Boolean = false,
     val remoteSelectPauses: Boolean = false,
+    val supportsNowPlayingInfo: Boolean = false,
 ) {
     init {
         require(speeds.isNotEmpty() && speeds.zipWithNext().all { (a, b) -> a < b }) { "speeds must ascend: $speeds" }

@@ -127,5 +127,7 @@ data class PlayerChoices(
     val playerNavigation: Boolean? = null,
     /** Force TV mode: the device is used as a TV, so the D-pad drives the player unless [playerNavigation] is off. */
     val forceTvMode: Boolean = false,
+    /** Show the full player controls overlay when pausing from hidden controls. */
+    val showOsdOnPause: Boolean = true,
     val hotkeys: Hotkeys = Hotkeys.DEFAULT,
 )

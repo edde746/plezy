@@ -47,6 +47,7 @@ enum class ShortcutAction(
     SHADER_TOGGLE("shader_toggle", Hotkey(InputKey.G)),
     SKIP_MARKER("skip_marker", Hotkey(InputKey.SELECT), requiresPlayback = true),
     SCREENSHOT("screenshot", Hotkey(InputKey.S, KeyModifiers(ctrl = true))),
+    NOW_PLAYING_INFO("now_playing_info", Hotkey(InputKey.I)),
     ;
 
     companion object {

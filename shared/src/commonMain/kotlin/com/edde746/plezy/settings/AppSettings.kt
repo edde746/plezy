@@ -216,6 +216,10 @@ object AppSettings {
     /** The next episode takes the server's audio and subtitle selections instead of carrying the current ones over. */
     val followServerTrackSelections = bool("follow_server_track_selections", false, R_E)
     val showChapterMarkersOnTimeline = bool("show_chapter_markers_on_timeline", true, E)
+    /** Automatically show player OSD when pausing while controls are hidden, and hide on resume. */
+    val showOsdOnPause = bool("show_osd_on_pause", true, R_E)
+    /** Poster cover art size in the video player OSD and Now Playing info card. */
+    val overlayCoverArtSize = setting("overlay_cover_art_size", OverlayCoverArtSize.MEDIUM, OverlayCoverArtSize.serializer(), R_E)
     val clickVideoTogglesPlayback = bool("click_video_toggles_playback", false, E)
 
     /** What the player does at an intro; its earlier releases' `auto_skip_intro` toggle migrates ([legacyBoolEnums]). */
@@ -525,7 +529,7 @@ object AppSettings {
             episodePosterMode, continueWatchingAction, episodeAction, videoPlayerNavigationEnabled, keyboardHotkeys,
             enableHardwareDecoding, enableHdr, cacheSizeMegabytes, hdrToneMapping, seekTimeSmall, seekTimeLarge, rewindOnResume,
             sleepTimerDuration, audioSyncOffset, subtitleSyncOffset, subtitleSearchLanguage, volume, rotationLocked,
-            rememberTrackSelections, followServerTrackSelections, showChapterMarkersOnTimeline,
+            rememberTrackSelections, followServerTrackSelections, showChapterMarkersOnTimeline, showOsdOnPause, overlayCoverArtSize,
             clickVideoTogglesPlayback, skipIntroMode, skipCreditsMode, forceSkipMarkerFallback, autoSkipDelay,
             introPattern, creditsPattern, showPlaybackInfo, autoHidePlaybackInfo, matchContentFrameRate,
             matchContentResolution, matchRefreshRate, matchDynamicRange, displaySwitchDelay, dvConversionMode,

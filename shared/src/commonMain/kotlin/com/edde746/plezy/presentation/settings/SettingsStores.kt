@@ -60,6 +60,9 @@ data class SettingsFacts(
     /** iPhone, iPad, Apple TV. */
     val ios: Boolean get() = os == DevicePlatform.IOS || os == DevicePlatform.IPADOS || os == DevicePlatform.TVOS
 
+    /** Compose UI targets (Android, Windows, Linux); Apple SwiftUI screens gate Compose-only settings off. */
+    val composeUi: Boolean get() = android || windows || linux
+
     /** Windows, macOS or Linux, whatever the layout. */
     val desktopOs: Boolean get() = os == DevicePlatform.WINDOWS || os == DevicePlatform.MACOS || os == DevicePlatform.LINUX
 
@@ -211,7 +214,8 @@ class SettingsStores internal constructor(
         return ExternalPlayerPage(graph.data.deviceSettings, players.platform, players::players, factsFlow.value, graph.clock, session::notifyError, scope)
     }
 
-    fun keyboardShortcuts(): KeyboardShortcutsPage = KeyboardShortcutsPage(graph.data.deviceSettings, factsFlow.value.macos, scope)
+    fun keyboardShortcuts(): KeyboardShortcutsPage =
+        KeyboardShortcutsPage(graph.data.deviceSettings, factsFlow.value.macos, scope, supportsNowPlayingInfo = factsFlow.value.composeUi)
 
     fun logs(): LogsStore = LogsPage(graph.http, graph.appVersion, platform, graph.startupFailures, scope)
 

@@ -522,6 +522,14 @@ class PlaybackSession(
                 subtitle = subtitleOf(context.item),
                 artworkUrl = playing.backend?.let { b -> imageOf(b, context.item.thumbPath ?: context.item.artPath, ARTWORK_PX) },
                 posterUrl = playing.backend?.let { b -> imageOf(b, context.item.grandparentThumbPath ?: context.item.thumbPath) },
+                osdPosterUrl = playing.backend?.let { b ->
+                    val path = if (context.item.kind == MediaKind.EPISODE) {
+                        context.item.parentThumbPath ?: context.item.grandparentThumbPath ?: context.item.thumbPath
+                    } else {
+                        context.item.thumbPath ?: context.item.parentThumbPath ?: context.item.grandparentThumbPath
+                    }
+                    imageOf(b, path, POSTER_PX)
+                },
                 item = context.item,
                 resolving = false,
                 failure = null,
@@ -2339,6 +2347,7 @@ class PlaybackSession(
          * at 320 dp on a 4x screen.
          */
         private const val ARTWORK_PX = 1280
+        private const val POSTER_PX = 512
 
         /**
          * The server's intro, recap and credits markers as skip segments; credits that run to within [CREDITS_TO_END_SECONDS]

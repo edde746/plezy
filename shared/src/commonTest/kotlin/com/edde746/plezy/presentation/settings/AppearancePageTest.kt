@@ -92,4 +92,29 @@ class AppearancePageTest {
         assertFalse(appleTv.has(AppSettings.focusGlow.key))
         assertTrue(appleTv.has(Appearance.GRID_SPACING))
     }
+
+    @Test
+    fun overlayCoverArtSizeShowsOnNonHandheldComposeAndHidesOnPhoneAndApple() = runTest {
+        fun TestScope.hasCoverArt(platform: SettingsPlatform): Boolean {
+            val page = settingsFixture(platform).page(SettingsPageId.APPEARANCE)
+            runCurrent()
+            return page.has(Appearance.OVERLAY_COVER_ART_SIZE)
+        }
+        assertTrue(hasCoverArt(SettingsPlatform(os = "Android", isTv = true, formFactor = FormFactor.TV)), "Android TV")
+        assertTrue(hasCoverArt(SettingsPlatform(os = "Windows", formFactor = FormFactor.DESKTOP)), "Windows")
+        assertTrue(hasCoverArt(SettingsPlatform(os = "Linux", formFactor = FormFactor.DESKTOP)), "Linux")
+        assertFalse(hasCoverArt(SettingsPlatform(os = "Android", formFactor = FormFactor.HANDHELD)), "Android phone")
+        assertFalse(hasCoverArt(SettingsPlatform(os = "iOS", deviceModel = "iPhone", formFactor = FormFactor.HANDHELD)), "iPhone")
+        assertFalse(hasCoverArt(SettingsPlatform(os = "iOS", deviceModel = "iPad", formFactor = FormFactor.HANDHELD)), "iPad")
+        assertFalse(hasCoverArt(SettingsPlatform(os = "tvOS", isTv = true, formFactor = FormFactor.TV, appleTv = true)), "Apple TV")
+        assertFalse(hasCoverArt(SettingsPlatform(os = "macOS", formFactor = FormFactor.DESKTOP)), "macOS")
+
+        val phoneFixture = settingsFixture(SettingsPlatform(os = "Android", formFactor = FormFactor.HANDHELD))
+        val phonePage = phoneFixture.page(SettingsPageId.APPEARANCE)
+        runCurrent()
+        assertFalse(phonePage.has(Appearance.OVERLAY_COVER_ART_SIZE))
+        phoneFixture.data.deviceSettings.set(AppSettings.forceTvMode, true)
+        runCurrent()
+        assertTrue(phonePage.has(Appearance.OVERLAY_COVER_ART_SIZE), "Force TV mode exposes cover art size on Android")
+    }
 }

@@ -6,6 +6,7 @@ import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.CustomThemePalette
 import com.edde746.plezy.settings.GridSpacing
+import com.edde746.plezy.settings.OverlayCoverArtSize
 import com.edde746.plezy.settings.StartupSection
 import com.edde746.plezy.settings.ThemeMode
 import com.edde746.plezy.settings.ViewMode
@@ -39,6 +40,7 @@ data class AppearanceSettings(
     val visualEffects: VisualEffects = VisualEffects.AUTO,
     /** Null: never chosen, the car's default ([AppSettings.automotiveUiScale]). */
     val automotiveUiScale: Double? = null,
+    val overlayCoverArtSize: OverlayCoverArtSize = OverlayCoverArtSize.MEDIUM,
 ) {
     companion object {
         private val SETTINGS = listOf(
@@ -46,6 +48,7 @@ data class AppearanceSettings(
             AppSettings.alwaysKeepSidebarOpen, AppSettings.showExploreTab, AppSettings.startupSection, AppSettings.gridSpacing,
             AppSettings.libraryDensity, AppSettings.viewMode, AppSettings.episodePosterMode, AppSettings.tvFullCardLayout,
             AppSettings.focusGlow, AppSettings.showHeroSection, AppSettings.visualEffects, AppSettings.automotiveUiScale,
+            AppSettings.overlayCoverArtSize,
         )
 
         /** The stored settings now and after every change. */
@@ -72,6 +75,7 @@ data class AppearanceSettings(
             showHeroSection = values[13] as Boolean,
             visualEffects = values[14] as VisualEffects,
             automotiveUiScale = values[15] as Double?,
+            overlayCoverArtSize = values[16] as OverlayCoverArtSize,
         )
     }
 }
@@ -102,6 +106,7 @@ data class Appearance(
      * the user picked one, 1.0 to 2.0) on a head unit, 1 everywhere else whatever is stored.
      */
     val uiScale: Double,
+    val overlayCoverArtSize: OverlayCoverArtSize = OverlayCoverArtSize.MEDIUM,
 ) {
     val tv: Boolean get() = formFactor == FormFactor.TV
 
@@ -128,6 +133,7 @@ data class Appearance(
                 visualEffects = settings.visualEffects,
                 automotive = automotive,
                 uiScale = if (automotive) AppSettings.automotiveUiScale(settings.automotiveUiScale, isAutomotive = true) else 1.0,
+                overlayCoverArtSize = settings.overlayCoverArtSize,
             )
         }
     }

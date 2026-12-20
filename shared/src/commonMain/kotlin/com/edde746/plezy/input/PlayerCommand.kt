@@ -317,6 +317,9 @@ sealed interface PlayerCommand {
     /** Turn the playback info over the video on or off; this device keeps it for the next video. */
     data object ToggleInfo : PlayerCommand
 
+    /** Toggle the metadata Now Playing Info card (TV remote Info key). */
+    data object ToggleNowPlayingInfo : PlayerCommand
+
     data object ShowControls : PlayerCommand
     data object HideControls : PlayerCommand
     data object ToggleControls : PlayerCommand
@@ -530,6 +533,7 @@ private val PlayerCommand.kind: CommandKind
         is PlayerCommand.SetDolbyVisionConversion,
         is PlayerCommand.SimulateHttpStatus,
         PlayerCommand.ToggleInfo,
+        PlayerCommand.ToggleNowPlayingInfo,
         PlayerCommand.ShowControls,
         PlayerCommand.HideControls,
         PlayerCommand.ToggleControls,

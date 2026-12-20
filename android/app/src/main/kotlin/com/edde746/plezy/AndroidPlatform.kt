@@ -272,7 +272,7 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
     override val playerConfig: PlayerConfig = PlayerConfig.defaults(
         if (formFactor == FormFactor.TV) InputProfile.TV else InputProfile.TOUCH,
         ViewConfiguration.getDoubleTapTimeout().toLong(),
-    )
+    ).copy(supportsNowPlayingInfo = true)
 
     /** A phone's or tablet's brightness and media volume, for the player's swipes; a TV has no swipes. */
     override val deviceLevels: DeviceLevels? = if (isTelevision) null else AndroidDeviceLevels(this.context) { activity?.window }

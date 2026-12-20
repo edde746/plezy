@@ -97,6 +97,7 @@ import com.edde746.plezy.presentation.player.ControlsScrim
 import com.edde746.plezy.presentation.player.LevelIndicator
 import com.edde746.plezy.presentation.player.LevelKind
 import com.edde746.plezy.presentation.player.InfoSection
+import com.edde746.plezy.presentation.player.NowPlayingInfoState
 import com.edde746.plezy.presentation.player.PictureInPictureHost
 import com.edde746.plezy.presentation.player.PlayerCentre
 import com.edde746.plezy.presentation.player.PlayerConfig
@@ -636,6 +637,32 @@ private fun BoxScope.PlayerOverlays(
     SeekMessage(state.skipBadge, state.hdrPicture, metrics.edge)
     PlayPauseMessage(state.transportFlash, state.hdrPicture, Modifier.align(Alignment.Center))
 
+    // Metadata Now Playing Info card raised by the TV remote Info / Guide / I key while controls are hidden.
+    // Yields to StillWatchingCard and stays clear of a visible bottom-end skip/up-next prompt.
+    val lastNowPlaying = remember { arrayOfNulls<NowPlayingInfoState>(1) }
+    state.nowPlayingInfo?.let { lastNowPlaying[0] = it }
+    val showNowPlaying = state.nowPlayingInfo != null && state.stillWatching == null
+    var nowPlayingHeight by remember { mutableIntStateOf(0) }
+    val nowPlayingBottomPad = if (state.prompt != null && !state.controlsVisible) {
+        if (cornerHeight > 0) metrics.vertical + with(density) { cornerHeight.toDp() } + 12.dp else metrics.vertical + 64.dp
+    } else {
+        metrics.vertical
+    }
+    AnimatedVisibility(
+        showNowPlaying,
+        Modifier
+            .align(Alignment.BottomCenter)
+            .padding(start = metrics.edge, end = metrics.edge, top = metrics.vertical, bottom = nowPlayingBottomPad)
+            .onSizeChanged { nowPlayingHeight = it.height }
+            .then(underMenu),
+        enter = fadeIn(tween(180)),
+        exit = fadeOut(tween(180)),
+    ) {
+        lastNowPlaying[0]?.let { cardInfo ->
+            NowPlayingInfoCard(cardInfo, state.hdrPicture, timeline)
+        }
+    }
+
     // A swipe's level on the side it is swiped on, vertically centred, 20 dp in from the player's edge (the player
     // already keeps clear of a display cutout).
     val lastLevel = remember { arrayOfNulls<LevelIndicator>(1) }
@@ -664,6 +691,7 @@ private fun BoxScope.PlayerOverlays(
         fun Rect.toDp() = with(density) { DpRect(left.toDp(), top.toDp(), right.toDp(), bottom.toDp()) }
         val picture = with(density) { DpSize(bounds.width.toDp(), bounds.height.toDp()) }
         val corner = if (cornerShown) with(density) { cornerHeight.toDp() } + 12.dp else 0.dp
+        val nowPlayingClearance = if (showNowPlaying && !up && nowPlayingHeight > 0) with(density) { nowPlayingHeight.toDp() } + 12.dp else 0.dp
         // With the controls up, above the bottom bar's top row as the corner is (the bar's hint over the row is kept
         // clear of where it is), else above the controls as first laid out.
         val bar = bottomReach.takeIf { controlsHeight > 0f }
@@ -671,7 +699,7 @@ private fun BoxScope.PlayerOverlays(
         val rooms = infoRooms(
             width = picture.width,
             top = if (up) topReach?.let { with(density) { it.bottom.toDp() } + 12.dp } ?: belowTopBar else metrics.vertical,
-            bottom = picture.height - (if (up) aboveBar else metrics.vertical) - corner,
+            bottom = picture.height - (if (up) aboveBar else metrics.vertical) - corner - nowPlayingClearance,
             side = metrics.edge,
             transport = transport.takeIf { up && handheld && state.showsPlaybackControls && state.hasFirstFrame }?.toDp(),
             hint = bar?.hint?.takeIf { up }?.translate(0f, bounds.height)?.toDp(),

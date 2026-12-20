@@ -33,11 +33,13 @@ class KeyboardShortcutsPage internal constructor(
     private val settings: DeviceSettingsRepository,
     private val mac: Boolean,
     parentScope: CoroutineScope,
+    private val supportsNowPlayingInfo: Boolean = !mac,
 ) {
     private val scope = parentScope.childScope()
     private val mutableMessages = Channel<SettingsEvent.Message>(Channel.BUFFERED)
     val messages: Flow<SettingsEvent.Message> = mutableMessages.receiveAsFlow()
 
+    private val visibleActions = ShortcutAction.entries.filter { supportsNowPlayingInfo || it != ShortcutAction.NOW_PLAYING_INFO }
     private var hotkeys: Map<String, Hotkey?> = Hotkeys.effective(JsonObject(emptyMap()))
     private var seekSmall = AppSettings.seekTimeSmall.default
     private var seekLarge = AppSettings.seekTimeLarge.default
@@ -66,10 +68,10 @@ class KeyboardShortcutsPage internal constructor(
      * storing it failed ([ShortcutResult.FAILED], "Error").
      */
     suspend fun record(actionId: String, hidUsage: Long, modifiers: Set<String>): ShortcutResult {
-        val action = ShortcutAction.fromId(actionId) ?: throw IllegalArgumentException("No shortcut action $actionId")
+        val action = visibleAction(actionId)
         require(hidUsage != 0L) { "A shortcut needs a key" }
         val hotkey = Hotkey(hidUsage, modifiers.map { HotkeyModifier.fromId(it) ?: throw IllegalArgumentException("No modifier $it") }.toSet())
-        Hotkeys.conflict(hotkeys, hotkey, action.id)?.let { other ->
+        conflictIn(hotkeys, hotkey, action.id)?.let { other ->
             send(T.settings.shortcutAlreadyAssigned(label(other)), error = true)
             return ShortcutResult.CONFLICT
         }
@@ -88,7 +90,7 @@ class KeyboardShortcutsPage internal constructor(
 
     /** Leaves [actionId] without a shortcut, until a reset: [ShortcutResult.SAVED], or [ShortcutResult.FAILED] ("Error"). */
     suspend fun clear(actionId: String): ShortcutResult {
-        require(ShortcutAction.fromId(actionId) != null) { "No shortcut action $actionId" }
+        visibleAction(actionId)
         if (store(actionId, null) == Outcome.FAILED) {
             send(T.common.error, error = true)
             return ShortcutResult.FAILED
@@ -98,7 +100,7 @@ class KeyboardShortcutsPage internal constructor(
 
     /** The recorder dialog for [actionId], from its shortcut now. */
     fun recorder(actionId: String): ShortcutRecorder {
-        require(ShortcutAction.fromId(actionId) != null) { "No shortcut action $actionId" }
+        visibleAction(actionId)
         return ShortcutRecorder(actionId, hotkeys[actionId], mac, this)
     }
 
@@ -132,11 +134,16 @@ class KeyboardShortcutsPage internal constructor(
         return try {
             settings.update(AppSettings.keyboardHotkeys) { stored ->
                 val current = Hotkeys.effective(stored)
-                if (hotkey != null && Hotkeys.conflict(current, hotkey, actionId) != null) {
+                if (hotkey != null && conflictIn(current, hotkey, actionId) != null) {
                     conflict = true
                     stored
                 } else {
-                    Hotkeys.encode(current + (actionId to hotkey))
+                    val updated = current.toMutableMap()
+                    updated[actionId] = hotkey
+                    if (!supportsNowPlayingInfo && hotkey != null && updated[ShortcutAction.NOW_PLAYING_INFO.id] == hotkey) {
+                        updated[ShortcutAction.NOW_PLAYING_INFO.id] = null
+                    }
+                    Hotkeys.encode(updated)
                 }
             }
             if (conflict) Outcome.CONFLICT else null
@@ -148,6 +155,13 @@ class KeyboardShortcutsPage internal constructor(
         }
     }
 
+    private fun visibleAction(actionId: String): ShortcutAction =
+        ShortcutAction.fromId(actionId)?.takeIf { it in visibleActions }
+            ?: throw IllegalArgumentException("No shortcut action $actionId")
+
+    private fun conflictIn(map: Map<String, Hotkey?>, hotkey: Hotkey, except: String): String? =
+        Hotkeys.conflict(if (supportsNowPlayingInfo) map else map - ShortcutAction.NOW_PLAYING_INFO.id, hotkey, except)
+
     private fun label(actionId: String): String = ShortcutAction.fromId(actionId)?.label(seekSmall, seekLarge) ?: actionId
 
     private fun send(text: String, error: Boolean = false) {
@@ -155,7 +169,7 @@ class KeyboardShortcutsPage internal constructor(
     }
 
     private fun buildState() = KeyboardShortcutsUiState(
-        ShortcutAction.entries.map { action ->
+        visibleActions.map { action ->
             val hotkey = hotkeys[action.id]
             ShortcutRowUi(action.id, action.label(seekSmall, seekLarge), Hotkeys.format(hotkey, mac), unset = hotkey == null)
         },

@@ -214,6 +214,8 @@ data class QueueEntry(
  *   when there is none.
  * @param posterUrl the poster (an episode's series poster), the image Discord shows
  *   ([com.edde746.plezy.presentation.player.DiscordActivity]); null when there is none.
+ * @param osdPosterUrl the 512px vertical poster (an episode's season poster, falling back to series or item poster)
+ *   for the video player OSD and Now Playing Info card; null when there is none.
  * @param resolving the session is still getting the video's playable URL from its server; shown apart from buffering.
  * @param episode the video is one of a series' episodes: the controls show the previous and next buttons, as for an
  *   item of a [queue] ([com.edde746.plezy.presentation.player.EpisodeButtons]).
@@ -272,6 +274,7 @@ data class SessionInfo(
     val subtitle: String? = null,
     val artworkUrl: String? = null,
     val posterUrl: String? = null,
+    val osdPosterUrl: String? = null,
     /** The server's item playing; null for a URL's video and before the first item loads. */
     val item: MediaItem? = null,
     val resolving: Boolean = false,

@@ -1,21 +1,39 @@
 package com.edde746.plezy.presentation.player
 
+import com.edde746.plezy.input.Hotkeys
 import com.edde746.plezy.input.InputEvent
 import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.input.InputProfile
+import com.edde746.plezy.input.KeyModifiers
+import com.edde746.plezy.input.KeySource
 import com.edde746.plezy.input.PlayerCommand
+import com.edde746.plezy.input.PlayerMenu
+import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.MediaVersion
+import com.edde746.plezy.playback.PlaybackFailure
 import com.edde746.plezy.playback.session.NextEpisode
 import com.edde746.plezy.playback.session.SessionChoice
 import com.edde746.plezy.playback.session.SessionNotice
 import com.edde746.plezy.playback.session.SourceTrack
+import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.Chapter
+import dev.edde746.mpv.engine.DynamicRange
+import dev.edde746.mpv.engine.EngineError
 import dev.edde746.mpv.engine.Track
 import dev.edde746.mpv.engine.TrackKind
+import dev.edde746.mpv.engine.VideoInfo
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** The transient feedback over the video: the seek badge, the play/pause flash, the toasts and their icons. */
@@ -120,6 +138,368 @@ class FeedbackTest {
         press(InputKey.MEDIA_PAUSE)
         assertTrue(state.controlsVisible, "the pause brings the controls up")
         assertNull(state.transportFlash, "their Play/Pause says it: no message over it")
+    }
+
+    @Test
+    fun aPauseWithShowOsdOnPauseOffKeepsControlsHiddenAndFlashesPause() = playerTest(
+        profile = InputProfile.TV,
+        preferences = PlayerChoices(showOsdOnPause = false),
+    ) {
+        hiddenAt(600.0)
+        press(InputKey.MEDIA_PAUSE)
+        assertFalse(state.controlsVisible, "showOsdOnPause=false keeps controls hidden on pause")
+        assertEquals(TransportFlash(paused = true, serial = 1), state.transportFlash)
+        advance(800.milliseconds)
+        assertNull(state.transportFlash)
+    }
+
+    @Test
+    fun nowPlayingInfoTogglesAutoHidesAndDismissesOnBack() = playerTest(
+        profile = InputProfile.TV,
+        config = PlayerConfig.defaults(InputProfile.TV, doubleClickIntervalMillis = 500).copy(supportsNowPlayingInfo = true),
+    ) {
+        hiddenAt(600.0)
+        dispatch(PlayerCommand.ToggleNowPlayingInfo)
+        assertNotNull(state.nowPlayingInfo)
+        assertFalse(state.controlsVisible)
+        // Pressing Back dismisses Now Playing without closing the player.
+        dispatch(PlayerCommand.Back)
+        assertNull(state.nowPlayingInfo)
+        assertEquals(0, host.closed)
+
+        // Opening again auto-hides after 8 seconds while playing.
+        dispatch(PlayerCommand.ToggleNowPlayingInfo)
+        assertNotNull(state.nowPlayingInfo)
+        advance(7.seconds)
+        assertNotNull(state.nowPlayingInfo)
+        advance(2.seconds)
+        assertNull(state.nowPlayingInfo)
+
+        // Opening Now Playing while a menu holds chrome open closes the menu, hides controls, and shows the card.
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.OPTIONS))
+        assertEquals(PlayerMenu.OPTIONS, state.menu)
+        assertTrue(state.controlsVisible)
+        dispatch(PlayerCommand.ToggleNowPlayingInfo)
+        assertNull(state.menu)
+        assertFalse(state.controlsVisible)
+        assertNotNull(state.nowPlayingInfo)
+    }
+
+    @Test
+    fun nowPlayingInfoHoldsTimerWhilePausedAndRestartsOnResume() = playerTest(
+        profile = InputProfile.TV,
+        config = PlayerConfig.defaults(InputProfile.TV, doubleClickIntervalMillis = 500).copy(supportsNowPlayingInfo = true),
+        preferences = PlayerChoices(showOsdOnPause = false),
+    ) {
+        hiddenAt(600.0)
+        dispatch(PlayerCommand.ToggleNowPlayingInfo)
+        assertNotNull(state.nowPlayingInfo)
+        // Pausing cancels the 8s auto-hide timer and keeps the card up indefinitely.
+        engineState { it.copy(paused = true) }
+        advance(30.seconds)
+        assertNotNull(state.nowPlayingInfo, "Now Playing card stays up while paused")
+
+        // Resuming restarts the 8s hide timer from zero.
+        engineState { it.copy(paused = false) }
+        advance(7.seconds)
+        assertNotNull(state.nowPlayingInfo)
+        advance(2.seconds)
+        assertNull(state.nowPlayingInfo, "auto-hides 8s after resuming")
+    }
+
+    @Test
+    fun nowPlayingInfoDismissesOnChromeAndBlockingStates() {
+        fun nowPlayingConfig(profile: InputProfile = InputProfile.TV) =
+            PlayerConfig.defaults(profile, doubleClickIntervalMillis = 500).copy(supportsNowPlayingInfo = true)
+
+        playerTest(InputProfile.TV, config = nowPlayingConfig()) {
+            hiddenAt(600.0)
+            dispatch(PlayerCommand.ToggleNowPlayingInfo)
+            assertNotNull(state.nowPlayingInfo)
+            dispatch(PlayerCommand.ShowControls)
+            assertNull(state.nowPlayingInfo, "dismisses when controls open")
+
+            dispatch(PlayerCommand.ToggleNowPlayingInfo)
+            assertNotNull(state.nowPlayingInfo)
+            store.onPictureInPictureChanged(true)
+            assertNull(state.nowPlayingInfo, "dismisses on PiP")
+            store.onPictureInPictureChanged(false)
+
+            dispatch(PlayerCommand.ToggleNowPlayingInfo)
+            assertNotNull(state.nowPlayingInfo)
+            sessionInfo { it.copy(choice = SessionChoice("Resume?", listOf("Yes", "No"))) }
+            assertNull(state.nowPlayingInfo, "dismisses on session choice")
+            sessionInfo { it.copy(choice = null) }
+
+            dispatch(PlayerCommand.ToggleNowPlayingInfo)
+            assertNotNull(state.nowPlayingInfo)
+            sessionInfo { it.copy(connectionLost = true) }
+            assertNull(state.nowPlayingInfo, "dismisses on connection loss")
+            sessionInfo { it.copy(connectionLost = false) }
+
+            dispatch(PlayerCommand.ToggleNowPlayingInfo)
+            assertNotNull(state.nowPlayingInfo)
+            store.onAssistiveTechnologyChanged(true)
+            assertNull(state.nowPlayingInfo, "dismisses on assistive technology")
+            store.onAssistiveTechnologyChanged(false)
+
+            dispatch(PlayerCommand.ToggleNowPlayingInfo)
+            assertNotNull(state.nowPlayingInfo)
+            sessionInfo { it.copy(failure = PlaybackFailure.Engine(EngineError("loading failed"))) }
+            assertNull(state.nowPlayingInfo, "dismisses on failure")
+        }
+
+        playerTest(InputProfile.TOUCH, config = nowPlayingConfig(InputProfile.TOUCH)) {
+            playing(position = 600.0, duration = 3600.0)
+            dispatch(PlayerCommand.HideControls)
+            dispatch(PlayerCommand.ToggleNowPlayingInfo)
+            assertNotNull(state.nowPlayingInfo)
+            dispatch(PlayerCommand.LockScreen)
+            assertNull(state.nowPlayingInfo, "dismisses on screen lock")
+        }
+
+        playerTest(InputProfile.TV, config = nowPlayingConfig()) {
+            hiddenAt(600.0)
+            dispatch(PlayerCommand.SetSleepTimer(5))
+            dispatch(PlayerCommand.HideControls)
+            advance(4.minutes + 58.seconds)
+            dispatch(PlayerCommand.ToggleNowPlayingInfo)
+            assertNotNull(state.nowPlayingInfo)
+            advance(3.seconds)
+            assertNotNull(state.stillWatching)
+            assertNull(state.nowPlayingInfo, "dismisses when sleep timer prompt appears")
+        }
+    }
+
+    @Test
+    fun nowPlayingInfoBuildsBadgesCurrentChapterAndPosterWithoutArtworkFallback() = playerTest(
+        profile = InputProfile.TV,
+        config = PlayerConfig.defaults(InputProfile.TV, doubleClickIntervalMillis = 500).copy(supportsNowPlayingInfo = true),
+    ) {
+        val episode = MediaItem(
+            id = "ep3",
+            backend = BackendKind.PLEX,
+            kind = MediaKind.EPISODE,
+            title = "Reckoning",
+            grandparentTitle = "Andor",
+            parentIndex = 1,
+            index = 3,
+            originallyAvailableAt = "2022-09-21",
+            contentRating = "TV-14",
+            durationMs = 2_520_000L,
+            summary = "A reckoning arrives.",
+            mediaVersions = listOf(MediaVersion(id = "v1", width = 3840, height = 2160, videoResolution = "4k")),
+        )
+        sessionInfo {
+            it.copy(
+                item = episode,
+                artworkUrl = "https://srv/ep-16x9.jpg",
+                posterUrl = "https://srv/series.jpg",
+                osdPosterUrl = "https://srv/season-512.jpg",
+                transcoding = false,
+            )
+        }
+        engineState {
+            it.copy(
+                loaded = true,
+                positionSeconds = 150.0,
+                durationSeconds = 2520.0,
+                paused = false,
+                video = VideoInfo(3840, 2160, "hevc", 23.976, DynamicRange.DOLBY_VISION),
+                chapters = listOf(Chapter("Cold Open", 0.0), Chapter("Act I", 120.0), Chapter("Credits", 2400.0)),
+            )
+        }
+        dispatch(PlayerCommand.ToggleNowPlayingInfo)
+        val card = assertNotNull(state.nowPlayingInfo)
+        assertEquals("https://srv/season-512.jpg", state.posterUrl)
+        assertEquals("Andor", card.seriesTitle)
+        assertEquals("S1 E3 · Reckoning", card.title)
+        assertEquals("TV-14", card.contentRating)
+        assertEquals(listOf("2022-09-21", "42 min", "4K", "Dolby Vision", T.fileInfo.directPlay), card.badges)
+        assertEquals("Act I", card.currentChapterTitle)
+        assertEquals("A reckoning arrives.", card.summary)
+        assertEquals("https://srv/season-512.jpg", card.posterUrl)
+
+        position(2410.0)
+        assertEquals("Credits", assertNotNull(state.nowPlayingInfo).currentChapterTitle)
+
+        // Never fall back to 16:9 artworkUrl when no vertical poster is available.
+        sessionInfo { it.copy(osdPosterUrl = null, posterUrl = null, artworkUrl = "https://srv/ep-16x9.jpg") }
+        assertNull(state.posterUrl)
+        assertNull(assertNotNull(state.nowPlayingInfo).posterUrl)
+
+        // Movie uses year, engine video dimensions fallback, HDR badge, and Transcoding badge.
+        val movie = MediaItem(
+            id = "m1",
+            backend = BackendKind.PLEX,
+            kind = MediaKind.MOVIE,
+            title = "Arrival",
+            year = 2016,
+            durationMs = 6_960_000L,
+        )
+        sessionInfo { it.copy(item = movie, transcoding = true, posterUrl = "https://srv/movie.jpg", osdPosterUrl = null) }
+        engineState { it.copy(video = VideoInfo(1920, 1080, "h264", 24.0, DynamicRange.HDR10), chapters = emptyList()) }
+        assertNull(state.nowPlayingInfo, "switching to another item shows controls and dismisses the previous card")
+        dispatch(PlayerCommand.ToggleNowPlayingInfo)
+        val movieCard = assertNotNull(state.nowPlayingInfo)
+        assertNull(movieCard.seriesTitle)
+        assertEquals("Arrival", movieCard.title)
+        assertNull(movieCard.currentChapterTitle)
+        assertEquals("https://srv/movie.jpg", movieCard.posterUrl)
+        assertEquals(listOf("2016", "1 h 56 min", "1080p", "HDR", T.fileInfo.transcoding), movieCard.badges)
+    }
+
+    @Test
+    fun nowPlayingInfoShortcutRespectsHotkeysAndModifiers() = playerTest(
+        profile = InputProfile.DESKTOP,
+        config = PlayerConfig.defaults(InputProfile.DESKTOP, doubleClickIntervalMillis = 500).copy(supportsNowPlayingInfo = true),
+    ) {
+        hiddenAt(600.0)
+        assertFalse(press(InputKey.I, KeyModifiers(ctrl = true)), "Ctrl+I does not open Now Playing Info")
+        assertFalse(press(InputKey.I, KeyModifiers(shift = true)), "Shift+I does not open Now Playing Info")
+        assertNull(state.nowPlayingInfo)
+
+        assertTrue(press(InputKey.I))
+        assertNotNull(state.nowPlayingInfo)
+        assertTrue(press(InputKey.I))
+        assertNull(state.nowPlayingInfo)
+
+        // Remapping now_playing_info to O moves the binding and frees I.
+        choices {
+            it.copy(
+                hotkeys = Hotkeys.decode(
+                    Json.parseToJsonElement("""{"now_playing_info":{"key":"00070012","modifiers":[]}}""").jsonObject,
+                ),
+            )
+        }
+        assertFalse(press(InputKey.I), "I is freed after remapping")
+        assertNull(state.nowPlayingInfo)
+        assertTrue(press(InputKey.O))
+        assertNotNull(state.nowPlayingInfo)
+        assertTrue(press(InputKey.O))
+        assertNull(state.nowPlayingInfo)
+
+        // Clearing now_playing_info disables the keyboard shortcut.
+        choices {
+            it.copy(
+                hotkeys = Hotkeys.decode(
+                    Json.parseToJsonElement("""{"now_playing_info":{"disabled":true}}""").jsonObject,
+                ),
+            )
+        }
+        assertFalse(press(InputKey.I))
+        assertFalse(press(InputKey.O))
+        assertNull(state.nowPlayingInfo)
+    }
+
+    @Test
+    fun showOsdOnPauseAutoHidesOnResumeAndClearsAfterControlInteraction() = playerTest(InputProfile.TV) {
+        hiddenAt(600.0)
+        // Pause from hidden controls opens OSD; immediate resume hides it.
+        press(InputKey.MEDIA_PAUSE)
+        assertTrue(state.controlsVisible)
+        press(InputKey.MEDIA_PLAY)
+        assertFalse(state.controlsVisible, "resuming auto-hides controls opened by pause")
+
+        // Double MEDIA_PAUSE keeps the pause-opened flag so resuming still hides controls.
+        press(InputKey.MEDIA_PAUSE)
+        assertTrue(state.controlsVisible)
+        press(InputKey.MEDIA_PAUSE)
+        assertTrue(state.controlsVisible)
+        press(InputKey.MEDIA_PLAY)
+        assertFalse(state.controlsVisible, "repeated pause does not clear pause-opened flag")
+
+        // Focus movement while paused clears osdOpenedByPause so resume leaves controls up.
+        press(InputKey.MEDIA_PAUSE)
+        assertTrue(state.controlsVisible)
+        input(InputEvent.FocusMove)
+        press(InputKey.MEDIA_PLAY)
+        assertTrue(state.controlsVisible, "focus movement while paused keeps controls visible on resume")
+        dispatch(PlayerCommand.HideControls)
+
+        // Pointer movement while paused clears osdOpenedByPause.
+        press(InputKey.MEDIA_PAUSE)
+        input(InputEvent.PointerMove)
+        press(InputKey.MEDIA_PLAY)
+        assertTrue(state.controlsVisible, "pointer activity while paused keeps controls visible on resume")
+        dispatch(PlayerCommand.HideControls)
+
+        // Seeking while paused clears osdOpenedByPause.
+        press(InputKey.MEDIA_PAUSE)
+        dispatch(PlayerCommand.SeekBy(10.0))
+        press(InputKey.MEDIA_PLAY)
+        assertTrue(state.controlsVisible, "seeking while paused keeps controls visible on resume")
+        dispatch(PlayerCommand.HideControls)
+
+        // Opening a menu while paused clears osdOpenedByPause.
+        press(InputKey.MEDIA_PAUSE)
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.OPTIONS))
+        dispatch(PlayerCommand.CloseMenu)
+        press(InputKey.MEDIA_PLAY)
+        assertTrue(state.controlsVisible, "opening a menu while paused keeps controls visible on resume")
+        dispatch(PlayerCommand.HideControls)
+
+        // Explicit ShowControls while paused clears osdOpenedByPause.
+        press(InputKey.MEDIA_PAUSE)
+        dispatch(PlayerCommand.ShowControls)
+        press(InputKey.MEDIA_PLAY)
+        assertTrue(state.controlsVisible, "explicit ShowControls keeps controls visible on resume")
+    }
+
+    @Test
+    fun surfaceSelectWithRemoteSelectPausesMatchesMediaPlayPause() {
+        val appleTvConfig = PlayerConfig.defaults(InputProfile.TV, doubleClickIntervalMillis = 300, remoteSelectPauses = true)
+        playerTest(InputProfile.TV, config = appleTvConfig) {
+            hiddenAt(600.0)
+            input(InputEvent.KeyDown(InputKey.SELECT, source = KeySource.REMOTE))
+            input(InputEvent.KeyUp(InputKey.SELECT))
+            assertTrue(state.paused)
+            assertTrue(state.controlsVisible)
+            press(InputKey.MEDIA_PLAY_PAUSE)
+            assertFalse(state.paused)
+            assertFalse(state.controlsVisible, "resuming auto-hides controls raised by remoteSelectPauses")
+        }
+        playerTest(InputProfile.TV, config = appleTvConfig, preferences = PlayerChoices(showOsdOnPause = false)) {
+            hiddenAt(600.0)
+            input(InputEvent.KeyDown(InputKey.SELECT, source = KeySource.REMOTE))
+            input(InputEvent.KeyUp(InputKey.SELECT))
+            assertTrue(state.paused)
+            assertFalse(state.controlsVisible, "showOsdOnPause=false keeps controls hidden on remoteSelectPauses")
+            assertEquals(TransportFlash(paused = true, serial = 1), state.transportFlash)
+        }
+    }
+
+    @Test
+    fun showOsdOnPauseOffKeepsControlsHiddenOnSystemAndExternalPauseAndFlashesPlay() = playerTest(
+        profile = InputProfile.TV,
+        preferences = PlayerChoices(showOsdOnPause = false),
+    ) {
+        hiddenAt(600.0)
+        dispatch(PlayerCommand.SystemPause)
+        assertTrue(state.paused)
+        assertFalse(state.controlsVisible, "system pause keeps controls hidden when showOsdOnPause=false")
+        press(InputKey.MEDIA_PLAY)
+        assertFalse(state.paused)
+        assertFalse(state.controlsVisible)
+        assertEquals(TransportFlash(paused = false, serial = 1), state.transportFlash)
+
+        // External pause from engine/room/cast keeps controls hidden too.
+        engineState { it.copy(paused = true) }
+        assertFalse(state.controlsVisible, "external pause keeps controls hidden when showOsdOnPause=false")
+        press(InputKey.MEDIA_PLAY)
+        assertFalse(state.controlsVisible)
+        assertEquals(TransportFlash(paused = false, serial = 2), state.transportFlash)
+    }
+
+    @Test
+    fun aQuickBackAfterPauseOpeningControlsDoesNotFlashAStalePauseGlyph() = playerTest(InputProfile.TV) {
+        hiddenAt(600.0)
+        press(InputKey.MEDIA_PAUSE)
+        assertTrue(state.controlsVisible)
+        assertNull(state.transportFlash)
+        dispatch(PlayerCommand.HideControls)
+        assertFalse(state.controlsVisible)
+        assertNull(state.transportFlash, "dismissing controls within 800ms must not uncover a stale pause flash")
     }
 
     /** A play with the controls down flashes its glyph, each time anew. */

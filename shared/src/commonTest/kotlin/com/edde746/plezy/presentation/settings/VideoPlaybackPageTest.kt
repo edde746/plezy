@@ -489,7 +489,7 @@ class VideoPlaybackPageTest {
 
     @Test
     fun behaviorRowsFollowThePlatform() = runTest {
-        val behavior = listOf(Pb.REMEMBER_TRACKS, Pb.FOLLOW_SERVER_TRACKS, Pb.RESUME_MUSIC, Pb.CHAPTER_MARKERS, Pb.SPECIALS_ORDERING)
+        val behavior = listOf(Pb.REMEMBER_TRACKS, Pb.FOLLOW_SERVER_TRACKS, Pb.RESUME_MUSIC, Pb.CHAPTER_MARKERS, Pb.SHOW_OSD_ON_PAUSE, Pb.SPECIALS_ORDERING)
         val (_, desktop) = playback()
         assertEquals(behavior + Pb.CLICK_TOGGLES_PLAYBACK + Pb.EXIT_FULLSCREEN_ON_CLOSE, desktop.state.groups.single { it.id == "behavior" }.rows.map { it.id })
         assertEquals(

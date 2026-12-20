@@ -5,7 +5,9 @@ import com.edde746.plezy.backend.localizedErrorReason
 import com.edde746.plezy.data.settings.DolbyVisionConversion
 import com.edde746.plezy.data.settings.SkipMode
 import com.edde746.plezy.format.clockTime
+import com.edde746.plezy.format.formatDurationTextual
 import com.edde746.plezy.format.formatTimecode
+import com.edde746.plezy.format.versionResolutionLabel
 import com.edde746.plezy.input.InputContext
 import com.edde746.plezy.input.InputEvent
 import com.edde746.plezy.input.Hotkeys
@@ -25,6 +27,8 @@ import com.edde746.plezy.input.seeks
 import com.edde746.plezy.input.seeksLive
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.formatEpisodeLabel
 import com.edde746.plezy.model.formatMediaTargetLabel
 import com.edde746.plezy.playback.AmbientLightingController
 import com.edde746.plezy.playback.PlaybackFailure
@@ -300,6 +304,8 @@ class PlayerStore(
     private var longSeekSeconds = 30.0
     private var playerNavigation: Boolean? = null
     private var forceTvMode = false
+    private var showOsdOnPause = true
+    private var osdOpenedByPause = false
     private var hotkeys = Hotkeys.DEFAULT
     /** The timeline's [TimelineState.motion], and the position it moves on from ([playheadMotion]). */
     private var motion: PlayheadMotion? = null
@@ -362,6 +368,10 @@ class PlayerStore(
     /** The playback info is on ([PlayerChoices.showPlaybackInfo], [PlayerCommand.ToggleInfo]) and its auto-hide. */
     private var infoShown = false
     private var infoAutoHide = true
+
+    /** Metadata Now Playing Info card raised by the TV remote Info key ([PlayerCommand.ToggleNowPlayingInfo]). */
+    private var nowPlayingInfoShown = false
+    private var nowPlayingInfoHideJob: Job? = null
 
     /**
      * The playback info's sections for the view ([PlaybackInfoReader.sections]), which counts its frames into it
@@ -503,6 +513,8 @@ class PlayerStore(
         SubtitleSearch.languages(code, locale) { PlayerCommand.SearchSubtitles(it, title, now = true) }
     }
 
+    private val nowPlayingInfoMemo = Memo<NowPlayingInfoKey, NowPlayingInfoState> { buildNowPlayingInfoState(it) }
+
     private val mutableState = MutableStateFlow(buildState())
     val state: StateFlow<PlayerUiState> = mutableState.asStateFlow()
 
@@ -533,6 +545,7 @@ class PlayerStore(
             while (true) {
                 delay((MINUTE_MILLIS - clock.now().toEpochMilliseconds() % MINUTE_MILLIS).milliseconds)
                 mutableTimeline.value = buildTimeline()
+                if (nowPlayingInfoShown) mutableState.value = buildState()
             }
         }
     }
@@ -725,6 +738,7 @@ class PlayerStore(
             true
         }
         InputEvent.PointerMove -> {
+            osdOpenedByPause = false
             chrome.pointerEnter()
             chrome.recordPointerActivity()
             true
@@ -734,6 +748,7 @@ class PlayerStore(
             true
         }
         is InputEvent.PointerDown -> {
+            osdOpenedByPause = false
             chrome.pointerDown(event.pointer)
             false
         }
@@ -747,6 +762,7 @@ class PlayerStore(
             true
         }
         InputEvent.FocusMove -> {
+            osdOpenedByPause = false
             if (controlsVisible()) chrome.restartAutoHide()
             true
         }
@@ -955,7 +971,10 @@ class PlayerStore(
                 return true
             }
             key == InputKey.TAB && !visible -> {
-                if (!event.repeat) update { chrome.show(focusPlayPause = true) }
+                if (!event.repeat) update {
+                    osdOpenedByPause = false
+                    chrome.show(focusPlayPause = true)
+                }
                 consumedKeys += key
                 return true
             }
@@ -966,19 +985,32 @@ class PlayerStore(
                         hiddenSeek(forward = key == InputKey.RIGHT, repeat = event.repeat)
                     } else {
                         burst.flush()
-                        update { chrome.show(focusPlayPause = true) }
+                        update {
+                            osdOpenedByPause = false
+                            chrome.show(focusPlayPause = true)
+                        }
                     }
                     horizontal && timelineFocused -> timelineSeek(forward = key == InputKey.RIGHT, repeat = event.repeat)
                     // Nothing has focus yet: the key that brought the remote in lands it on Play/Pause.
-                    !controlFocused -> update { chrome.show(focusPlayPause = true) }
-                    else -> return false
+                    !controlFocused -> update {
+                        osdOpenedByPause = false
+                        chrome.show(focusPlayPause = true)
+                    }
+                    else -> {
+                        osdOpenedByPause = false
+                        return false
+                    }
                 }
                 consumedKeys += key
                 return true
             }
         }
-        if (visible && controlFocused && PlayerKeys.isReserved(key)) return false
+        if (visible && controlFocused && PlayerKeys.isReserved(key)) {
+            if (PlayerKeys.isDirection(key) || key == InputKey.TAB) osdOpenedByPause = false
+            return false
+        }
         hotkeys.actionFor(key, event.modifiers)?.let { action ->
+            if (action == ShortcutAction.NOW_PLAYING_INFO && !config.supportsNowPlayingInfo) return@let
             consumedKeys += key
             if (event.repeat && !action.repeatable) return true
             if (action.requiresPlayback && !canControl() || action.requiresMediaNavigation && watchUi?.canChangeEpisode == false) {
@@ -995,7 +1027,7 @@ class PlayerStore(
         val command = when (key) {
             InputKey.CAPTIONS -> PlayerCommand.CycleSubtitles
             InputKey.AUDIO_TRACK -> PlayerCommand.CycleAudio
-            InputKey.INFO -> PlayerCommand.ToggleInfo
+            InputKey.INFO -> if (config.supportsNowPlayingInfo) PlayerCommand.ToggleNowPlayingInfo else PlayerCommand.ToggleInfo
             InputKey.MEDIA_STOP -> PlayerCommand.Close
             else -> null
         }
@@ -1037,19 +1069,25 @@ class PlayerStore(
     /** The next channel ([up]) or the one before, the controls up to name it as it tunes. */
     private fun zap(up: Boolean) {
         execute(if (up) PlayerCommand.NextEpisode else PlayerCommand.PreviousEpisode)
-        update { chrome.show() }
+        update {
+            osdOpenedByPause = false
+            chrome.show()
+        }
     }
 
     /**
      * Select on the player itself: the prompt button (skip, up next) while it is the only thing on screen (the controls
      * down) or the key is the skip shortcut's; else a remote's first press with the controls down only shows them, focus
-     * on Play/Pause, as Android TV's players do (on Apple TV, [PlayerConfig.remoteSelectPauses], it pauses too, as the
-     * system player does); otherwise the controls show and pause toggles.
+     * on Play/Pause, as Android TV's players do (on Apple TV, [PlayerConfig.remoteSelectPauses], it toggles pause via
+     * the same path as `MEDIA_PLAY_PAUSE`, respecting [showOsdOnPause]); otherwise the controls show and pause toggles.
      */
     private fun surfaceSelect(event: InputEvent.KeyDown, visible: Boolean) {
         val focus = event.source == KeySource.REMOTE
         if (!canControl()) {
-            update { chrome.show(focusPlayPause = focus) }
+            update {
+                osdOpenedByPause = false
+                chrome.show(focusPlayPause = focus)
+            }
             return refuse()
         }
         val prompt = prompt()
@@ -1057,8 +1095,23 @@ class PlayerStore(
             execute(prompt.command)
             return
         }
-        update { chrome.show(focusPlayPause = focus) }
-        if (focus && !visible && !config.remoteSelectPauses) return
+        if (focus && !visible && !config.remoteSelectPauses) {
+            update {
+                osdOpenedByPause = false
+                chrome.show(focusPlayPause = true)
+            }
+            return
+        }
+        if (focus && !visible && config.remoteSelectPauses) {
+            execute(PlayerCommand.TogglePause)
+            return
+        }
+        if (!visible) {
+            update {
+                osdOpenedByPause = false
+                chrome.show(focusPlayPause = focus)
+            }
+        }
         execute(PlayerCommand.TogglePause)
     }
 
@@ -1092,6 +1145,7 @@ class PlayerStore(
             ShortcutAction.SHADER_TOGGLE -> execute(PlayerCommand.ToggleShaders)
             ShortcutAction.SKIP_MARKER -> prompt()?.let { execute(it.command) }
             ShortcutAction.SCREENSHOT -> execute(PlayerCommand.Screenshot)
+            ShortcutAction.NOW_PLAYING_INFO -> if (config.supportsNowPlayingInfo) execute(PlayerCommand.ToggleNowPlayingInfo)
         }
     }
 
@@ -1120,7 +1174,10 @@ class PlayerStore(
     private fun timelineSeek(forward: Boolean, repeat: Boolean) {
         if (!canControl()) return refuse()
         if (!keySeekable()) return
-        update { burst.step(forward, repeat, seekSeconds, displayPosition(), seekDuration(), live = rewindWindow() != null) }
+        update {
+            osdOpenedByPause = false
+            burst.step(forward, repeat, seekSeconds, displayPosition(), seekDuration(), live = rewindWindow() != null)
+        }
     }
 
     /** A seek shortcut: [seconds] onto the burst, the badge showing what it moved. */
@@ -1132,7 +1189,10 @@ class PlayerStore(
             abs(seconds)
         }
         val moved = burst.seekBy(if (seconds < 0) -step else step, displayPosition(), seekDuration())
-        update { registerSkipBadge(seconds >= 0, abs(moved)) }
+        update {
+            osdOpenedByPause = false
+            registerSkipBadge(seconds >= 0, abs(moved))
+        }
     }
 
     /**
@@ -1186,6 +1246,7 @@ class PlayerStore(
     /** The wheel over the player (desktop): the volume by `-deltaY / 20` points, and the controls show. */
     private fun onWheel(deltaY: Double): Boolean {
         if (config.profile != InputProfile.DESKTOP || deltaY == 0.0 || !deltaY.isFinite()) return false
+        osdOpenedByPause = false
         setVolume(volume.resolve(engineState.volume) - deltaY / WHEEL_PIXELS_PER_POINT)
         chrome.recordPointerActivity()
         return true
@@ -1435,6 +1496,32 @@ class PlayerStore(
                 infoShown = !infoShown
                 preferences.setShowPlaybackInfo(infoShown)
             }
+            PlayerCommand.ToggleNowPlayingInfo -> if (config.supportsNowPlayingInfo) update {
+                if (nowPlayingInfoShown) {
+                    hideNowPlayingInfo()
+                } else if (
+                    info.failure == null &&
+                    lock == null &&
+                    !pictureInPicture &&
+                    engineState.loaded &&
+                    info.choice == null &&
+                    sleep.asking == null &&
+                    !info.connectionLost &&
+                    !assistiveTechnology
+                ) {
+                    scrubber.end()
+                    scan.stop()
+                    burst.cancel()
+                    menu = null
+                    // Release holds owned by the cleared menu/strip/scrub/scan before hiding chrome.
+                    chrome.release(ChromeHold.CONTENT_STRIP)
+                    chrome.release(ChromeHold.SCRUB)
+                    chrome.release(ChromeHold.PROMPT_INTERACTION)
+                    if (!chrome.visible || chrome.hide()) {
+                        nowPlayingInfoShown = true
+                    }
+                }
+            }
             is PlayerCommand.SetAudioChannels -> update {
                 channels = command.channels
                 preferences.setAudioChannels(command.channels)
@@ -1664,13 +1751,29 @@ class PlayerStore(
      * ([SessionInfo.rewindOnResumeSeconds]), never live, at the end or in a room the room's player plays.
      */
     private fun onUserTransport(play: Boolean) = update {
+        hideNowPlayingInfo()
         if (!controlsVisible()) {
             flashSerial += 1
-            transportFlash = TransportFlash(paused = !play, serial = flashSerial)
-            flashJob?.cancel()
-            flashJob = scope.launch {
-                delay(TRANSPORT_FLASH)
-                update { transportFlash = null }
+            if (!play && showOsdOnPause) {
+                osdOpenedByPause = true
+                flashJob?.cancel()
+                transportFlash = null
+                chrome.show(focusPlayPause = directional())
+            } else {
+                osdOpenedByPause = false
+                transportFlash = TransportFlash(paused = !play, serial = flashSerial)
+                flashJob?.cancel()
+                flashJob = scope.launch {
+                    delay(TRANSPORT_FLASH)
+                    update { transportFlash = null }
+                }
+            }
+        } else if (play) {
+            if (showOsdOnPause && osdOpenedByPause) {
+                osdOpenedByPause = false
+                chrome.hide()
+            } else {
+                osdOpenedByPause = false
             }
         }
         val rewind = info.rewindOnResumeSeconds
@@ -1689,6 +1792,7 @@ class PlayerStore(
      */
     private fun seekBy(seconds: Double, badge: Boolean) = update {
         if (!engineState.loaded) return@update
+        osdOpenedByPause = false
         val from = displayPosition()
         val target = seekTarget(from + seconds)
         if (badge) registerSkipBadge(seconds > 0, abs(target - from))
@@ -1822,6 +1926,7 @@ class PlayerStore(
             menu != null -> update { menu = null }
             info.choice != null -> session.answerChoice(null)
             sleep.asking != null -> update { sleep.keepWatching() }
+            nowPlayingInfoShown -> update { hideNowPlayingInfo() }
             upNext.shown && atItemEnd() -> host.close()
             touch -> host.close()
             skip.segment != null && skipPrompt() != null && !controlsVisible() -> update { dismissPrompt() }
@@ -2248,6 +2353,7 @@ class PlayerStore(
 
     private fun seekToChapter(index: Int, showControls: Boolean = true) = update {
         if (!engineState.loaded) return@update
+        osdOpenedByPause = false
         val chapter = chapters()[index]
         val target = seekTo(chapter.startSeconds)
         watch?.onLocalSeek(target)
@@ -2277,6 +2383,7 @@ class PlayerStore(
     /** Seeks to [seconds] for the viewer; [showControls] false leaves the controls as they are (a key's seek). */
     private fun seekFromControls(seconds: Double, showControls: Boolean = true) = update {
         if (!engineState.loaded) return@update
+        osdOpenedByPause = false
         val target = seekTo(seconds)
         watch?.onLocalSeek(target)
         if (showControls) show()
@@ -2358,8 +2465,11 @@ class PlayerStore(
      * state, the first frame and the delay.
      * With a remote or arrow keys the content strip holds nothing: it goes with the controls after [STRIP_HIDE_DELAY],
      * each key starting that over, as the controls do after theirs.
-     * A pause, from here or elsewhere (a media key, the sleep timer, a room, a cast sender), shows the controls, which
-     * stay while paused: a frozen picture never shows without its play button. The end of the file shows them too.
+     * When [showOsdOnPause] is on, a pause from here or elsewhere (a media key, the sleep timer, a room, a cast
+     * sender) shows the controls, which stay up while paused; when it is off, hidden controls stay hidden on pause.
+     * The end of the file always shows the controls.
+     * Also keeps the Now Playing Info card's auto-hide timer paused while paused, restarts it on resume, and dismisses
+     * the card when controls or blocking overlays appear.
      */
     private fun syncChrome() {
         fun holdIf(hold: ChromeHold, on: Boolean) = if (on) chrome.hold(hold) else chrome.release(hold)
@@ -2380,10 +2490,36 @@ class PlayerStore(
         chrome.configure(hideDelay = delay.coerceAtLeast(controlsTimeout), hasFirstFrame = engineState.loaded)
         val ended = engineState.loaded && engineState.eof
         val pausedNow = engineState.loaded && !ended && paused.resolve(engineState.paused)
-        chrome.setPlaying(engineState.loaded && !ended && !pausedNow)
-        if (ended && !wasEnded || pausedNow && !wasPaused) chrome.show()
+        val justEnded = ended && !wasEnded
+        val justPaused = pausedNow && !wasPaused
+        // Update transition flags BEFORE chrome.show(...) because chrome.onChange re-enters update() -> syncChrome().
         wasEnded = ended
         wasPaused = pausedNow
+        chrome.setPlaying(engineState.loaded && !ended && !pausedNow)
+        if ((justEnded || (justPaused && showOsdOnPause)) && !chrome.visible) chrome.show(focusPlayPause = directional())
+        if (!chrome.visible || menu != null || scrubber.active || scan.active) osdOpenedByPause = false
+        if (nowPlayingInfoShown) {
+            if (
+                chrome.visible ||
+                pictureInPicture ||
+                lock != null ||
+                info.failure != null ||
+                info.choice != null ||
+                sleep.asking != null ||
+                info.connectionLost ||
+                assistiveTechnology
+            ) {
+                hideNowPlayingInfo()
+            } else if (pausedNow) {
+                nowPlayingInfoHideJob?.cancel()
+                nowPlayingInfoHideJob = null
+            } else if (nowPlayingInfoHideJob == null) {
+                nowPlayingInfoHideJob = scope.launch {
+                    delay(NOW_PLAYING_INFO_HIDE_DELAY)
+                    update { hideNowPlayingInfo() }
+                }
+            }
+        }
     }
 
     /**
@@ -2417,6 +2553,7 @@ class PlayerStore(
 
     /** Shows the controls and restarts the auto-hide timer. */
     private fun show() {
+        osdOpenedByPause = false
         chrome.show()
     }
 
@@ -2811,6 +2948,7 @@ class PlayerStore(
         longSeekSeconds = choices.longSeekSeconds.toDouble()
         playerNavigation = choices.playerNavigation
         forceTvMode = choices.forceTvMode
+        showOsdOnPause = choices.showOsdOnPause
         hotkeys = choices.hotkeys
         val shadersBefore = customShaders
         customShaders = choices.customShaders
@@ -2933,7 +3071,10 @@ class PlayerStore(
         // Previous, autoplay, a queue's entry): the controls name it for their usual time from its first frame.
         val previous = info.item
         val another = previous != null && new.item != null && new.item.id != previous.id
-        if (failed || another) chrome.show()
+        if (failed || another) {
+            osdOpenedByPause = false
+            chrome.show()
+        }
         info = new
         if (nextFailed) offerNextAgain()
         // The timeline goes while live without a window, its focus with it: Left and Right move focus along the buttons
@@ -3069,9 +3210,11 @@ class PlayerStore(
         val versions = PlayerStates.versions(info)
         val chapterList = chapters()
         val at = displayPosition()
+        val currentChapterIdx = chapterAt(chapterList, at)
         val chapterItems = chapterItems(
-            ChapterKey(chapterList, info.chapters?.map { it.imageUrl }.orEmpty(), chapterAt(chapterList, at), canSeek = watchUi?.canControl != false, locale),
+            ChapterKey(chapterList, info.chapters?.map { it.imageUrl }.orEmpty(), currentChapterIdx, canSeek = watchUi?.canControl != false, locale),
         )
+        val currentChapterTitle = chapterItems.getOrNull(currentChapterIdx)?.title?.takeIf { it.isNotBlank() }
         return PlayerUiState(
             versions = versions,
             title = info.title,
@@ -3197,6 +3340,86 @@ class PlayerStore(
             settingsHighlighted = abs(zoom - 1.0) > ZOOM_HIGHLIGHT_EPSILON || (shaderFiles != null && shader != ShaderPreset.Off),
             sleepTimer = if (sleep.counting || sleep.atEndOfVideo) PlayerStates.sleepBanner(sleep.atEndOfVideo, sleep.secondsLeft) else null,
             playbackInfo = if (infoShown && !pictureInPicture) PlaybackInfoState(PlaybackInfoReader.visible(infoAutoHide, controlsVisible())) else null,
+            posterUrl = info.osdPosterUrl ?: info.posterUrl,
+            nowPlayingInfo = if (nowPlayingInfoShown && !pictureInPicture && !controlsVisible()) buildNowPlayingInfo(currentChapterTitle) else null,
+        )
+    }
+
+    private fun hideNowPlayingInfo() {
+        nowPlayingInfoShown = false
+        nowPlayingInfoHideJob?.cancel()
+        nowPlayingInfoHideJob = null
+    }
+
+    private fun buildNowPlayingInfo(currentChapterTitle: String?): NowPlayingInfoState {
+        val item = info.item
+        val durationMs = item?.durationMs?.takeIf { it > 0 } ?: (engineState.durationSeconds * 1000).toLong().takeIf { it > 0 }
+        val nowMinute = clock.now().toEpochMilliseconds().floorDiv(MINUTE_MILLIS)
+        return nowPlayingInfoMemo(
+            NowPlayingInfoKey(
+                item = item,
+                fallbackTitle = info.title,
+                posterUrl = info.osdPosterUrl ?: info.posterUrl,
+                currentChapterTitle = currentChapterTitle,
+                isLive = info.live,
+                isLocal = info.local,
+                isTranscoding = info.transcoding,
+                versionIndex = info.versionIndex,
+                videoWidth = engineState.video?.width,
+                videoHeight = engineState.video?.height,
+                dynamicRange = engineState.video?.dynamicRange,
+                durationMs = durationMs,
+                nowMinute = nowMinute,
+                use24HourClock = use24HourClock,
+                locale = T.locale,
+            ),
+        )
+    }
+
+    private fun buildNowPlayingInfoState(key: NowPlayingInfoKey): NowPlayingInfoState {
+        val item = key.item
+        val series = item?.grandparentTitle?.trim()?.takeIf { it.isNotEmpty() }
+        val rawTitle = item?.title?.trim()?.takeIf { it.isNotEmpty() } ?: key.fallbackTitle
+        val primaryTitle = if (item?.kind == MediaKind.EPISODE) {
+            formatEpisodeLabel(item.parentIndex, item.index, rawTitle) ?: rawTitle
+        } else {
+            rawTitle
+        }
+        val badges = buildList {
+            val airDate = item?.originallyAvailableAt?.takeIf { it.isNotBlank() }
+            if (item?.kind == MediaKind.EPISODE && airDate != null) {
+                add(airDate)
+            } else {
+                item?.year?.let { add(it.toString()) }
+            }
+            key.durationMs?.let { add(formatDurationTextual(it)) }
+            val version = item?.mediaVersions?.getOrNull(key.versionIndex)
+            val res = version?.let { versionResolutionLabel(it.videoResolution, it.width, it.height) }
+                ?: if (key.videoWidth != null && key.videoHeight != null) {
+                    versionResolutionLabel(null, key.videoWidth, key.videoHeight)
+                } else {
+                    null
+                }
+            res?.let { add(it) }
+            if (key.dynamicRange == DynamicRange.DOLBY_VISION) {
+                add("Dolby Vision")
+            } else if (key.dynamicRange.isHdr()) {
+                add("HDR")
+            }
+            if (!key.isLive && !key.isLocal) {
+                add(if (key.isTranscoding) T.fileInfo.transcoding else T.fileInfo.directPlay)
+            }
+        }
+        return NowPlayingInfoState(
+            seriesTitle = series,
+            title = primaryTitle,
+            contentRating = item?.contentRating?.trim()?.takeIf { it.isNotEmpty() },
+            badges = badges,
+            currentChapterTitle = key.currentChapterTitle,
+            summary = item?.summary?.trim()?.takeIf { it.isNotEmpty() },
+            posterUrl = key.posterUrl,
+            isLive = key.isLive,
+            currentTime = clockTime(key.nowMinute * 60L, key.use24HourClock),
         )
     }
 
@@ -3275,6 +3498,24 @@ class PlayerStore(
     private data class MoreKey(val subtitles: List<ExternalSubtitle>, val tracks: List<Track>, val locale: String)
 
     private data class ChapterKey(val chapters: List<Chapter>, val images: List<String?>, val current: Int, val canSeek: Boolean, val locale: String)
+
+    private data class NowPlayingInfoKey(
+        val item: MediaItem?,
+        val fallbackTitle: String,
+        val posterUrl: String?,
+        val currentChapterTitle: String?,
+        val isLive: Boolean,
+        val isLocal: Boolean,
+        val isTranscoding: Boolean,
+        val versionIndex: Int,
+        val videoWidth: Int?,
+        val videoHeight: Int?,
+        val dynamicRange: DynamicRange?,
+        val durationMs: Long?,
+        val nowMinute: Long,
+        val use24HourClock: Boolean,
+        val locale: String,
+    )
 
     /**
      * [watchPlayer]: the engine's state as the room reads it, and the room's play, pause and seek the way the viewer's
@@ -3421,6 +3662,9 @@ class PlayerStore(
         const val ZOOM_HIGHLIGHT_EPSILON = 0.0001
 
         const val MINUTE_MILLIS = 60_000L
+
+        /** How long the Now Playing Info overlay stays up while playing before auto-hiding. */
+        val NOW_PLAYING_INFO_HIDE_DELAY = 8.seconds
     }
 }
 
