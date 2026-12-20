@@ -1650,9 +1650,12 @@ class PlexClient
   /// Prefer the provider's dedicated Continue Watching feature key when
   /// advertised; fall back to Plex Web's legacy hubs query. Both respect the
   /// server's OnDeckWindow preference (unlike /library/onDeck).
-  Future<List<PlexMetadataDto>> _getContinueWatching({int? count = 20}) async {
+  Future<List<PlexMetadataDto>> _getContinueWatching({int? count = 20, List<String>? contentDirectoryIds}) async {
     final continueWatchingHubKey = _providerContinueWatchingHubKey;
     final queryParameters = <String, dynamic>{'count': ?count, 'includeGuids': 1};
+    if (contentDirectoryIds != null) {
+      queryParameters['contentDirectoryID'] = contentDirectoryIds.join(',');
+    }
     if (continueWatchingHubKey == null) {
       queryParameters['identifier'] = 'home.continue,home.ondeck';
     }
@@ -4554,8 +4557,38 @@ class PlexClient
   /// so the caller filters hidden libraries out of the mapped results.
   @override
   Future<List<MediaItem>> fetchContinueWatching({int? count = 20, Set<String> excludedLibraryIds = const {}}) async {
-    final items = await _getContinueWatching(count: count);
+    List<String>? contentDirectoryIds;
+    if (excludedLibraryIds.isNotEmpty) {
+      contentDirectoryIds = await _continueWatchingLibraryIds(excludedLibraryIds);
+      if (contentDirectoryIds != null && contentDirectoryIds.isEmpty) return const [];
+    }
+    final items = await _getContinueWatching(count: count, contentDirectoryIds: contentDirectoryIds);
     return items.map((m) => PlexMappers.mediaItem(m)).toList();
+  }
+
+  /// The section ids to ask Continue Watching for when some are hidden, or
+  /// null to ask the whole server. Without this the server fills the `count`
+  /// rows first and the caller drops the hidden ones afterwards, so a hidden
+  /// library that was watched recently can leave the row nearly empty.
+  /// `contentDirectoryID` takes numeric section ids only: with a visible
+  /// shared library (or no library list) the request stays unscoped and the
+  /// caller's filter still applies.
+  Future<List<String>?> _continueWatchingLibraryIds(Set<String> excludedLibraryIds) async {
+    final List<PlexLibraryDto> libraries;
+    try {
+      libraries = await _getLibraries();
+    } catch (e) {
+      appLogger.w('Failed to load libraries for Continue Watching; not scoping the request', error: e);
+      return null;
+    }
+    if (libraries.isEmpty) return null;
+    final ids = <String>[];
+    for (final library in libraries) {
+      if (excludedLibraryIds.contains(library.key)) continue;
+      if (int.tryParse(library.key) == null) return null;
+      ids.add(library.key);
+    }
+    return ids;
   }
 
   @override
