@@ -12,6 +12,7 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaPart
 import com.edde746.plezy.model.MediaPartTimeline
 import com.edde746.plezy.model.MediaSubtitleTrack
+import com.edde746.plezy.playback.source.FakeDownloads
 import com.edde746.plezy.playback.tracks.FoundSubtitle
 import com.edde746.plezy.playback.tracks.SourceSwitchOutcome
 import com.edde746.plezy.playback.tracks.SubtitleSearchBackend
@@ -167,6 +168,30 @@ class SubtitleSearchSessionTest {
                 assertEquals(SubtitleDownloadOutcome.NOT_APPLIED, outcome, case)
                 assertEquals(2, backend.initializations.size, "$case: no subtitle reload")
                 assertNotEquals(12, backend.initializations.last().subtitleRow(), case)
+            }
+        }
+    }
+
+    @Test
+    fun theReloadForADownloadWhoseNumbersDontSurviveItOpensOnlyTheFilePlaying() = runTest {
+        val parts = listOf(MediaPart("part-1", durationMs = 300_000), MediaPart("part-2", durationMs = 300_000))
+        for (case in listOf("4K listed first", "a download just finished", "the next part")) {
+            val backend = SearchingBackend(keepsIds = false, timeline = if (case == "the next part") MediaPartTimeline.fromParts(parts) else null)
+            with(SessionRig(this, backend)) {
+                play(movie())
+                open(600.0)
+                val listed = backend.initialize
+                when (case) {
+                    // The rescan reordered the versions: only a request naming the 1080p one still gets it.
+                    "4K listed first" -> backend.initialize = { options ->
+                        listed(options).let { if (options.selectedMediaSourceId == "v1080") it else it.copy(videoUrl = "https://srv/m1/v4k", selectedMediaSourceId = "v4k") }
+                    }
+                    "a download just finished" -> downloads.add(FakeDownloads.Copy("srv", "m1", listOf("/dl/m1.mkv"), mediaSourceId = "v1080"))
+                    else -> backend.timeline = MediaPartTimeline.fromParts(parts, currentIndex = 1)
+                }
+                val outcome = download(this)
+                assertEquals(if (case == "4K listed first") SubtitleDownloadOutcome.APPLIED else SubtitleDownloadOutcome.NOT_APPLIED, outcome, case)
+                assertEquals("https://srv/m1/v1080", engine.loads.last().url, case)
             }
         }
     }

@@ -1221,7 +1221,7 @@ class PlaybackSession(
         return search.downloadFoundSubtitle(
             subtitleSearchVideo(playing),
             found,
-            isCurrent = { current?.item?.globalKey == playing.item.globalKey && !closed && (keepsIds || current?.let(::playingFile) == playingFile(playing)) },
+            isCurrent = { current?.item?.globalKey == playing.item.globalKey && !closed && (keepsIds || current?.result?.let(::playingFile) == playingFile(playing.result)) },
             switchToSource = { id -> switchSubtitleSource(id, keepsIds) },
         )
     }
@@ -1231,14 +1231,14 @@ class PlaybackSession(
         playing.backend?.takeIf { it.capabilities.externalSubtitleSearch } as? SubtitleSearchBackend
 
     /** The file playing: its version and, for an item stacked across files, which of them. */
-    private fun playingFile(playing: Playing) = playing.result.selectedMediaSourceId to (playing.result.mediaInfo?.partTimeline?.currentIndex ?: 0)
+    private fun playingFile(result: PlaybackInitializationResult) = result.selectedMediaSourceId to (result.mediaInfo?.partTimeline?.currentIndex ?: 0)
 
     private fun subtitleSearchVideo(playing: Playing) = SubtitleSearchVideo(
         playing.item,
         playing.result.selectedMediaSourceId,
         playing.result.mediaInfo?.subtitleTracks.orEmpty().map { it.id }.toSet(),
         position = { currentItemSeconds().seconds },
-        part = playingFile(playing).second,
+        part = playingFile(playing.result).second,
     )
 
     /**
@@ -1254,7 +1254,11 @@ class PlaybackSession(
         if (keepsIds) return reloadForSubtitle(playing, "downloaded subtitle")
         audioPreference = audioPreference ?: playing.result.mediaInfo?.audioTracks?.firstOrNull { it.selected }?.let(PlaybackSubtitleResolver::audioTrackForSource)
         secondarySubtitlePreference = PreferredSubtitle.demoteToIntent(secondarySubtitlePreference)
-        return reloadForSubtitle(playing, "downloaded subtitle", base = switchBase(playing).copy(audioStreamId = null))
+        // The play may have named no version: the reload names the one playing and opens nothing else, nor a download of
+        // it, which lacks the server's new file.
+        val playingNow = playingFile(playing.result)
+        val base = switchBase(playing).copy(mediaSourceId = playingNow.first, audioStreamId = null)
+        return reloadForSubtitle(playing, "downloaded subtitle", base, accepts = { !it.usesLocalMedia && playingFile(it.result) == playingNow })
     }
 
     /**
@@ -1414,8 +1418,14 @@ class PlaybackSession(
         return findSourceTrackForNativeSubtitle(selected, playing.result.mediaInfo?.subtitleTracks.orEmpty(), tracks.subtitle)?.id
     }
 
-    private suspend fun reloadForSubtitle(playing: Playing, reason: String, base: Target = switchBase(playing), shows: (SessionInfo) -> SessionInfo = { it }): SourceSwitchOutcome =
-        when (reload(base, reason, shows = shows).await()) {
+    private suspend fun reloadForSubtitle(
+        playing: Playing,
+        reason: String,
+        base: Target = switchBase(playing),
+        accepts: (PlaybackContext) -> Boolean = { true },
+        shows: (SessionInfo) -> SessionInfo = { it },
+    ): SourceSwitchOutcome =
+        when (reload(base, reason, accepts = accepts, shows = shows).await()) {
             ReloadOutcome.OPENED -> SourceSwitchOutcome.APPLIED
             ReloadOutcome.REJECTED -> SourceSwitchOutcome.BUSY
             ReloadOutcome.SUPERSEDED -> SourceSwitchOutcome.SUPERSEDED
@@ -1550,7 +1560,7 @@ class PlaybackSession(
      * reload still resolving is replaced ([ReloadOutcome.SUPERSEDED]): this one goes back, if it fails, to the file
      * before both. One already opening its file, or a subtitle switch, is waited for. A pause or play asked for meanwhile
      * is how the new file opens (unless a room starts it). A resolve that fails, or a load the engine refuses, rolls back
-     * to the old file ([rollBack]), with the quality preference before [picked].
+     * to the old file ([rollBack]), with the quality preference before [picked], as does a source [accepts] refuses.
      */
     private fun reload(
         target: Target,
@@ -1558,6 +1568,7 @@ class PlaybackSession(
         showError: Boolean = true,
         restoreFailure: PlaybackFailure? = null,
         picked: StartupQuality? = null,
+        accepts: (PlaybackContext) -> Boolean = { true },
         shows: (SessionInfo) -> SessionInfo = { it },
     ): Deferred<ReloadOutcome> {
         if (closed || current == null) return CompletableDeferred(ReloadOutcome.REJECTED)
@@ -1609,6 +1620,13 @@ class PlaybackSession(
                 val failure = classify(e)
                 reloadFailure = failure.reason
                 rollBack(back, failure.message)
+                reload.outcome.complete(ReloadOutcome.FAILED)
+                return@launch
+            }
+            if (!accepts(context)) {
+                Log.w(TAG) { "the $reason resolved another file" }
+                // The file playing stays: nothing failed that the viewer should hear of.
+                rollBack(back.copy(showError = false), T.messages.playbackFailed)
                 reload.outcome.complete(ReloadOutcome.FAILED)
                 return@launch
             }
