@@ -115,7 +115,8 @@ final class AppleAppPlatform: @preconcurrency AppPlatform {
         PlayerConfig.companion.defaults(
             profile: .desktop,
             doubleClickIntervalMillis: Int64(NSEvent.doubleClickInterval * 1000),
-            escapeLeavesFullscreen: false,
+            // The player's full screen is its own (`PlayerFullScreen`), which Escape leaves before it is Back.
+            escapeLeavesFullscreen: true,
             remoteSelectPauses: false
         )
         #else
@@ -147,7 +148,14 @@ final class AppleAppPlatform: @preconcurrency AppPlatform {
     func setFullscreen(fullscreen: Bool) {
         #if os(macOS)
         guard let window = NSApp.keyWindow ?? NSApp.windows.first(where: \.isVisible) else { return }
-        if window.styleMask.contains(.fullScreen) != fullscreen { window.toggleFullScreen(nil) }
+        // macOS's own full screen (the green button, View menu) is left as macOS's; the player enters its own.
+        if window.styleMask.contains(.fullScreen) {
+            if !fullscreen { window.toggleFullScreen(nil) }
+        } else if fullscreen {
+            PlayerFullScreen.enter(window)
+        } else {
+            PlayerFullScreen.leave()
+        }
         #endif
     }
 
@@ -159,7 +167,8 @@ final class AppleAppPlatform: @preconcurrency AppPlatform {
     /// The Mac's window is in full screen (`AppPlatform.isFullscreen`); iOS and tvOS have no window to change.
     var isFullscreen: Bool {
         #if os(macOS)
-        return (NSApp.keyWindow ?? NSApp.windows.first(where: \.isVisible))?.styleMask.contains(.fullScreen) == true
+        let window = NSApp.keyWindow ?? NSApp.windows.first(where: \.isVisible)
+        return window?.styleMask.contains(.fullScreen) == true || PlayerFullScreen.isOn(window)
         #else
         return false
         #endif

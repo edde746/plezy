@@ -121,6 +121,7 @@ final class PictureInPicture: NSObject {
         guard let content else { return }
         self.content = nil
         active = false
+        PlayerFullScreen.pictureInPicture(false)
         autoEntered = false
         if !stopped { surface?.takeLayersBack(content.view.layer?.sublayers ?? []) }
         log.notice("picture in picture ended")
@@ -144,6 +145,7 @@ final class PictureInPicture: NSObject {
         // Presenting gives the PiP window's host focus; the player keeps it, so its keys and buttons go on working.
         window.makeKeyAndOrderFront(nil)
         active = true
+        PlayerFullScreen.pictureInPicture(true)
         log.notice("picture in picture started")
         return true
     }

@@ -198,6 +198,7 @@ struct PlayerWindowChrome: NSViewRepresentable {
             restore()
             styled = window
             chrome = StyledWindow.take(window, for: self)
+            PlayerFullScreen.player(in: window)
             titleShown = window.observe(\.titleVisibility) { [weak self] window, _ in
                 // Once SwiftUI's update is done: SwiftUI shows the title again in the middle of the window's layout.
                 DispatchQueue.main.async { [weak self, weak window] in
@@ -222,6 +223,12 @@ struct PlayerWindowChrome: NSViewRepresentable {
                     MainActor.assumeIsolated { self?.fullScreenChanged(name) }
                 }
             }
+            observers.append(center.addObserver(forName: PlayerFullScreen.didChange, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.reportFullscreen()
+                    self?.updateTitleBarButtons()
+                }
+            })
             // Any of the app's menus, posted on the main thread: taken as it comes, before the exit AppKit reports
             // after it.
             observers.append(center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: nil) { [weak self] _ in
@@ -242,6 +249,12 @@ struct PlayerWindowChrome: NSViewRepresentable {
 
         /// Hands the window back as it was.
         func restore() {
+            // The last player out takes the window out of the player's full screen before its chrome goes back; a
+            // player replacing this one in place keeps it.
+            if let chrome, chrome.isLast(self) {
+                PlayerFullScreen.leave()
+                PlayerFullScreen.player(in: nil)
+            }
             observers.forEach(NotificationCenter.default.removeObserver)
             observers = []
             titleShown = nil
@@ -263,7 +276,7 @@ struct PlayerWindowChrome: NSViewRepresentable {
 
         private func reportFullscreen() {
             guard let window = styled else { return }
-            onFullscreenChange?(window.styleMask.contains(.fullScreen))
+            onFullscreenChange?(window.styleMask.contains(.fullScreen) || PlayerFullScreen.isOn(window))
         }
 
         private func fullScreenChanged(_ name: NSNotification.Name) {
@@ -297,7 +310,8 @@ struct PlayerWindowChrome: NSViewRepresentable {
         /// bar, which shows only when it comes down; on the way out the copies alone, until the window is out.
         private func updateTitleBarButtons() {
             let hidden = switch phase {
-            case .window, .entering: !controlsVisible && styled?.isZoomed != true
+            // Over the whole screen in the player's full screen the window may count as zoomed; the buttons still go.
+            case .window, .entering: !controlsVisible && (styled?.isZoomed != true || PlayerFullScreen.isOn(styled))
             case .fullScreen: false
             case .leaving: copies != nil
             }
@@ -449,6 +463,11 @@ private final class StyledWindow {
         }
         chrome.players.insert(ObjectIdentifier(player))
         return chrome
+    }
+
+    /// Whether `player` is the only one holding the window.
+    func isLast(_ player: AnyObject) -> Bool {
+        players == [ObjectIdentifier(player)]
     }
 
     /// `player` lets `window` go; the last one hands it back as it was. Whether `player` was the last.
