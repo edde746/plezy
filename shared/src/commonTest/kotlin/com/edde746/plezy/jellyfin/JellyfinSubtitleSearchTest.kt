@@ -143,7 +143,8 @@ class JellyfinSubtitleSearchTest {
                 body = """[
                 {"Id":"os-1","Name":"Film.2024.1080p.GalaxyRG","ProviderName":"Open Subtitles","Format":"srt","HearingImpaired":true},
                 {"Id":"os-2","Name":"Film.2024.720p.YIFY","ProviderName":"Open Subtitles","Format":"ass"},
-                {"Name":"no id, not downloadable"}]""",
+                {"Name":"no id, not downloadable"},
+                {"Id":"os-3","Name":"no format, its file unknown"}]""",
             )
         }
         val c = client(server)
@@ -225,7 +226,7 @@ class JellyfinSubtitleSearchTest {
 
     @Test
     fun aRegionalVariantIsSearchedAsItsLanguage() = runTest {
-        val server = JellyfinTestServer { FakeResponse(body = """[{"Id":"os-1"}]""") }
+        val server = JellyfinTestServer { FakeResponse(body = """[{"Id":"os-1","Format":"srt"}]""") }
         val c = client(server)
         val found = listOf("pt-BR", "pt-PT", "zh-Hans", "zh-Hant", "es-419").map { (c.findSubtitles(video(), it, null).single() as JellyfinFoundSubtitle).language }
         val codes = listOf("pt", "pt", "zh", "zh", "es")
@@ -244,17 +245,47 @@ class JellyfinSubtitleSearchTest {
     }
 
     @Test
+    fun aListingWithoutThePlayingSourceOrAllItsSubtitleFilesIsNoSnapshotToCompareWith() = runTest {
+        val elsewhere = """{"MediaSources":[{"Id":"alt-2","MediaStreams":[$english]}]}"""
+        val incomplete = listOf(elsewhere, """{"MediaSources":[{"Id":"film-1"}]}""", """{"MediaSources":[{"Id":"film-1","MediaStreams":[$english,{"Index":1,"Type":"Subtitle","IsExternal":true}]}]}""")
+        for (before in incomplete) {
+            var posted = false
+            // Had the provider failed, the next listing would be the files already there.
+            val server = JellyfinTestServer { request ->
+                when {
+                    request.method == "POST" -> FakeResponse(204, body = "").also { posted = true }
+                    posted -> item("film-1", listOf(english, french))
+                    else -> FakeResponse(body = before)
+                }
+            }
+            assertTrue(runCatching { client(server).download() }.isFailure, before)
+            assertEquals(listOf("GET /Items/film-1"), server.calls(), "no download asked")
+        }
+        var polls = 0
+        val server = JellyfinTestServer { request ->
+            when {
+                request.method == "POST" -> FakeResponse(204, body = "")
+                request.method == "GET" && polls++ == 1 -> FakeResponse(body = elsewhere.replace(english, french))
+                else -> item("film-1", if (polls == 1) listOf(english) else listOf(stream(0, "/m/Film.fr.sdh.srt", "fre"), english))
+            }
+        }
+        assertEquals(SubtitleDownloadOutcome.APPLIED, client(server).download())
+        assertEquals(listOf(0), switched, "a poll without the playing source is read again, never taken for another's")
+    }
+
+    @Test
     fun aMergedAlternateVersionGetsTheFileAndThePlayingItemRowIsReadAgainBeforeTheSwitch() = runTest {
         val alternate = stream(0, "/m/Film.alt.fr.srt", "fre")
         val server = downloadServer(listOf(english), listOf(alternate, english), id = "alt-2")
         val alt = server.handler
         var playingReads = 0
         // The playing item lists the alternate's source too, as the server lists merged versions.
-        val playingRow = """{"Id":"film-1","Type":"Movie","MediaSources":[{"Id":"film-1","MediaStreams":[]},{"Id":"alt-2","MediaStreams":[$alternate]}]}"""
+        val playingRow = """{"Id":"film-1","Type":"Movie","MediaSources":[{"Id":"film-1","MediaStreams":[]},{"Id":"alt-2","MediaStreams":[$english,${stream(2, "/m/Film.alt.fr.srt", "fre")}]}]}"""
         server.handler = { request -> if (request.path == "/Items/film-1") (if (playingReads++ == 0) FakeResponse(500) else FakeResponse(body = playingRow)) else alt(request) }
         val atSwitch = mutableListOf<List<String>>()
-        val outcome = client(server).downloadFoundSubtitle(video(mediaSourceId = "alt-2"), found(), { true }) { atSwitch += server.calls(); SourceSwitchOutcome.APPLIED }
+        val outcome = client(server).downloadFoundSubtitle(video(mediaSourceId = "alt-2"), found(), { true }) { id -> switched += id; atSwitch += server.calls(); SourceSwitchOutcome.APPLIED }
         assertEquals(SubtitleDownloadOutcome.APPLIED, outcome)
+        assertEquals(listOf(2), switched, "the file's index in that row, found by its path, should a rescan have renumbered it")
         val (alt2, playing) = "GET /Items/alt-2" to "GET /Items/film-1"
         assertEquals(
             listOf(listOf(alt2, "POST /Items/alt-2/RemoteSearch/Subtitles/os-1", alt2, playing, alt2, playing)),

@@ -74,7 +74,9 @@ internal class JellyfinSubtitleSearch(
         val response = core.get("/Items/${JellyfinCore.segment(id)}/RemoteSearch/Subtitles/${JellyfinCore.segment(code)}").throwIfError()
         return (response.data as? JsonArray).orEmpty().filterIsInstance<JsonObject>().mapNotNull { row ->
             val subtitleId = row.str("Id") ?: return@mapNotNull null
-            val format = row.str("Format") ?: "srt"
+            // The downloaded file is known by its format's extension ([JellyfinFoundSubtitle.matches]): no format, no
+            // file.
+            val format = row.str("Format") ?: return@mapNotNull null
             val detail = listOfNotNull(row.str("ProviderName"), format.uppercase(), "SDH".takeIf { row.bool("HearingImpaired") == true })
             JellyfinFoundSubtitle(SubtitleSearchHit(subtitleId, row.str("Name") ?: subtitleId, detail.joinToString(" · ")), subtitleId, code, format, row.bool("Forced") == true)
         }
@@ -100,10 +102,10 @@ internal class JellyfinSubtitleSearch(
             delay(POLL_INTERVAL)
             if (!isCurrent()) return SubtitleDownloadOutcome.NOT_APPLIED
             val added = try {
-                externalSubtitles(fetchItemRow(id), id).filter { (path, stream) -> path !in before && result.matches(path, stream) }.values
-                    // Playback reads the playing item's row, which lists a merged version's streams too: a failed
-                    // refresh retries.
-                    .also { if (it.size == 1 && video.item.id != id) fetchItemRow(video.item.id) }
+                val new = externalSubtitles(fetchItemRow(id), id).filter { (path, stream) -> path !in before && result.matches(path, stream) }
+                // Playback reads the playing item's row, which lists a merged version's streams too: the file's index is
+                // taken there, by its path. A failed refresh retries.
+                (if (new.size == 1 && video.item.id != id) externalSubtitles(fetchItemRow(video.item.id), id).filterKeys { it in new } else new).values
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -116,12 +118,15 @@ internal class JellyfinSubtitleSearch(
         return SubtitleDownloadOutcome.TIMED_OUT
     }
 
-    /** The external subtitle streams of [row]'s source [sourceId] (else its first), by file path. */
+    /**
+     * The external subtitle streams of [row]'s source [sourceId], by file path. A row without that source, its streams
+     * or a file's path throws: a file it leaves out would pass for a new one.
+     */
     private fun externalSubtitles(row: JsonObject, sourceId: String): Map<String, JsonObject> {
-        val sources = row.objects("MediaSources")
-        val source = sources.firstOrNull { it.str("Id") == sourceId } ?: sources.firstOrNull() ?: error("no media source")
-        return source.objects("MediaStreams").filter { it.str("Type") == "Subtitle" && it.bool("IsExternal") == true }
-            .mapNotNull { stream -> stream.str("Path")?.let { it to stream } }.toMap()
+        val source = row.objects("MediaSources").firstOrNull { it.str("Id") == sourceId } ?: error("no media source $sourceId")
+        val streams = source.array("MediaStreams") ?: error("no streams in media source $sourceId")
+        return streams.filterIsInstance<JsonObject>().filter { it.str("Type") == "Subtitle" && it.bool("IsExternal") == true }
+            .associateBy { it.str("Path") ?: error("an external subtitle without a path") }
     }
 
     private companion object {
