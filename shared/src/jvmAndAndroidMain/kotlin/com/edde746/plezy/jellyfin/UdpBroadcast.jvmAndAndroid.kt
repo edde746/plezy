@@ -12,8 +12,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
+ * Runs on [Dispatchers.IO] from the first lookup to the last close: callers may be on Android's main thread, where
+ * socket calls throw.
  * Each socket's receiver blocks until the socket closes: [listenMillis] after the second send, however late that went
  * out, or on cancellation. A receiver that starts late still reads the replies queued before it started.
  * A loopback [host] gets one socket bound to that address: the system may give a wildcard socket the port of a socket
@@ -26,13 +29,13 @@ internal actual suspend fun udpBroadcastExchange(
     repeatDelayMillis: Long,
     listenMillis: Long,
     onDatagram: (ByteArray) -> Unit,
-) {
+) = withContext(Dispatchers.IO) {
     val target = InetAddress.getByName(host)
     val sockets = if (target.isLoopbackAddress) listOfNotNull(runCatching { open(InetSocketAddress(target, 0)) }.getOrNull()) else bindPerInterface()
-    if (sockets.isEmpty()) return
+    if (sockets.isEmpty()) return@withContext
     coroutineScope {
         for (socket in sockets) {
-            launch(Dispatchers.IO) {
+            launch {
                 val buffer = ByteArray(8192)
                 while (true) {
                     val packet = DatagramPacket(buffer, buffer.size)
