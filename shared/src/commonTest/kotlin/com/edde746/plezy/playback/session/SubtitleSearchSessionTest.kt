@@ -21,6 +21,7 @@ import com.edde746.plezy.playback.tracks.SubtitleSearchVideo
 import com.edde746.plezy.playback.tracks.subtitleDownloadOutcomeFor
 import dev.edde746.mpv.engine.TrackKind
 import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
@@ -35,7 +36,6 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 private val english = MediaSubtitleTrack(id = 11, codec = "subrip", languageCode = "en", selected = false, forced = false)
-private val french = MediaSubtitleTrack(id = 12, codec = "srt", languageCode = "fr", selected = false, forced = false, external = true)
 
 /** An external subtitle row [id] in [language], served as a sidecar at `/sub/[id]`. */
 private fun sidecarRow(id: Int, language: String) =
@@ -53,7 +53,7 @@ private class SearchingBackend(
     var timeline: MediaPartTimeline? = null,
     private val foundId: Int = 12,
     private val renumbered: Map<Int, Int> = emptyMap(),
-    private val rows: (downloaded: Boolean) -> List<MediaSubtitleTrack> = { listOfNotNull(english, french.takeIf { _ -> it }) },
+    private val rows: (downloaded: Boolean) -> List<MediaSubtitleTrack> = { listOfNotNull(english, sidecarRow(12, "fr").takeIf { _ -> it }) },
     private val audio: List<MediaAudioTrack> = listOf(MediaAudioTrack(id = 1, codec = "aac", languageCode = "en", selected = false), MediaAudioTrack(id = 2, codec = "aac", languageCode = "ja", selected = true)),
 ) : SessionBackend(), SubtitleSearchBackend {
     val searches = mutableListOf<String>()
@@ -130,6 +130,7 @@ class SubtitleSearchSessionTest {
     fun aSearchAndItsDownloadAskTheServerForThePlayingVersionThenReloadWithTheRowItFound() = runTest {
         val backend = SearchingBackend()
         with(SessionRig(this, backend)) {
+            subtitleServer = { respond("1\n00:00:01,000 --> 00:00:02,000\nBonjour\n") }
             play(movie())
             open(600.0)
             assertEquals(SubtitleDownloadOutcome.APPLIED, download(this))
@@ -143,6 +144,44 @@ class SubtitleSearchSessionTest {
             open(300.0)
             assertEquals(listOf(SubtitleSearchHit("k1", "Movie.fr.srt", "Providers")), session.searchSubtitles("fr", null))
             assertEquals(listOf("find m1 v1080 part 1 [11] fr null"), stacked.searches, "a stacked item's part playing")
+        }
+    }
+
+    @Test
+    fun aDownloadThatNeverShowsIsNotAppliedAndTheSubtitleShownBeforeComesBack() = runTest {
+        for (keepsIds in listOf(true, false)) {
+            // Two English rows alike, the second shown; a server that renumbers lists the new file first.
+            val rows = { downloaded: Boolean ->
+                when {
+                    keepsIds -> listOfNotNull(english, english.copy(id = 12), sidecarRow(13, "fr").takeIf { downloaded })
+                    downloaded -> listOf(sidecarRow(11, "fr"), english.copy(id = 12), english.copy(id = 13))
+                    else -> listOf(english, english.copy(id = 12))
+                }
+            }
+            val backend = SearchingBackend(keepsIds = keepsIds, foundId = if (keepsIds) 13 else 11, rows = rows)
+            with(SessionRig(this, backend)) {
+                subtitleServer = { respond("", HttpStatusCode.NotFound) }
+                engine.fileTracks = listOf(track(1, TrackKind.SUBTITLE, "en", codec = "subrip"), track(2, TrackKind.SUBTITLE, "en", codec = "subrip"))
+                play(movie())
+                open(600.0)
+                session.selectSourceTrack(TrackKind.SUBTITLE, 12)
+                idle()
+                val case = "ids kept: $keepsIds"
+                assertEquals(SubtitleDownloadOutcome.NOT_APPLIED, download(this), "$case: its sidecar never loaded")
+                assertEquals(2L, engine.state.tracks.singleOrNull { it.selected }?.id, "$case: the second English shown before")
+                elapse(40.seconds)
+                assertEquals(2L, engine.state.tracks.singleOrNull { it.selected }?.id, "$case: and no later pass for the file undoes it")
+            }
+        }
+    }
+
+    @Test
+    fun aTranscodeTakesADownloadedFileOnlyOnceItsSidecarLoads() = runTest {
+        with(SessionRig(this, SearchingBackend())) {
+            subtitleServer = { respond("", HttpStatusCode.NotFound) }
+            play(movie()) { it.copy(qualityPreset = TranscodeQualityPreset.P720_2MBPS) }
+            open(600.0)
+            assertEquals(SubtitleDownloadOutcome.NOT_APPLIED, download(this), "a file is a sidecar on a transcode, not burned in")
         }
     }
 
@@ -183,6 +222,7 @@ class SubtitleSearchSessionTest {
         for (case in listOf("4K listed first", "a download just finished", "the next part")) {
             val backend = SearchingBackend(keepsIds = false, timeline = if (case == "the next part") MediaPartTimeline.fromParts(parts) else null)
             with(SessionRig(this, backend)) {
+                subtitleServer = { respond("1\n00:00:01,000 --> 00:00:02,000\nBonjour\n") }
                 play(movie())
                 open(600.0)
                 val listed = backend.initialize
@@ -206,6 +246,7 @@ class SubtitleSearchSessionTest {
         val answer = CompletableDeferred<Unit>()
         val backend = SearchingBackend(keepsIds = false, answer = answer)
         with(SessionRig(this, backend)) {
+            subtitleServer = { respond("1\n00:00:01,000 --> 00:00:02,000\nBonjour\n") }
             play(movie())
             open(600.0)
             val outcome = download(this, answer, during = {
@@ -281,6 +322,7 @@ class SubtitleSearchSessionTest {
         val dub = MediaAudioTrack(id = 1, codec = "aac", languageCode = "en", channels = 2, selected = false, isDefault = true)
         val backend = SearchingBackend(keepsIds = false, audio = listOf(dub, dub.copy(id = 2, selected = true, isDefault = false)))
         with(SessionRig(this, backend)) {
+            subtitleServer = { respond("1\n00:00:01,000 --> 00:00:02,000\nBonjour\n") }
             backend.episodes = listOf(episode("e1", 1, BackendKind.PLEX), episode("e2", 2, BackendKind.PLEX))
             play(backend.episodes!!.first())
             open(600.0)
