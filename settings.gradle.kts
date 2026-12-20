@@ -3,7 +3,7 @@ pluginManagement {
     repositories {
         // dev.edde746's plugins (kmp-kit, mpv-build) come only from their Maven repository, markers dev.edde746.<id>.
         exclusiveContent {
-            forRepository { maven("https://edde746.github.io/maven/") }
+            forRepository { maven("https://maven.edde746.dev/") }
             filter { includeGroupByRegex("""dev\.edde746(\..+)?""") }
         }
         google()
@@ -22,7 +22,7 @@ dependencyResolutionManagement {
     repositories {
         // dev.edde746's libraries (kmp-kit, mpv-build) come only from their Maven repository.
         exclusiveContent {
-            forRepository { maven("https://edde746.github.io/maven/") }
+            forRepository { maven("https://maven.edde746.dev/") }
             filter { includeGroup("dev.edde746") }
         }
         google()
