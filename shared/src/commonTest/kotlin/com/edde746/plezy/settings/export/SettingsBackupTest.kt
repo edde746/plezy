@@ -753,4 +753,22 @@ class SettingsBackupTest {
         assertTrue("watch_party_relay_url" in backup.resetAll())
         assertNull(stored("watch_party_relay_url"))
     }
+
+    @Test
+    fun homeRowOrderAndWatchlistSettingsRoundTripInBackup() = runTest {
+        seed(
+            "show_watchlist_on_home" to "false",
+            "show_clear_logo" to "false",
+            "home_row_order" to """["continue_watching","watchlist","recently_added_tv"]""",
+            "hidden_home_rows" to """["music"]""",
+        )
+
+        val file = exportFile()
+        clear()
+        assertEquals(ImportResult(keysImported = 4, keysSkipped = 0), import(file))
+        assertEquals("false", stored("show_watchlist_on_home"))
+        assertEquals("false", stored("show_clear_logo"))
+        assertEquals("""["continue_watching","watchlist","recently_added_tv"]""", stored("home_row_order"))
+        assertEquals("""["music"]""", stored("hidden_home_rows"))
+    }
 }

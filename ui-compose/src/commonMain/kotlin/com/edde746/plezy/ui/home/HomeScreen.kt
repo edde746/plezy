@@ -37,7 +37,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -79,6 +81,7 @@ import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.browse.HubUi
 import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.browse.MediaCardUi
+import com.edde746.plezy.presentation.home.HomeStore
 import com.edde746.plezy.presentation.home.HomeUiState
 import com.edde746.plezy.presentation.home.LibraryShortcutUi
 import com.edde746.plezy.presentation.navigation.Route
@@ -210,8 +213,8 @@ internal fun HomeContent(
     // of the scroll that brings it in; the one scrolled off above stays composed for the way back.
     val list = rememberLazyListState(remember { LazyLayoutCacheWindow(aheadFraction = 0.5f, behindFraction = 0.5f) })
     val showsBackdrop = layout.formFactor == FormFactor.TV || layout.widthClass == WidthClass.EXPANDED
-    // The focused card's id, not a copy of it: the backdrop shows its latest copy ([backdropCard]).
-    var focusedCard by remember { mutableStateOf<String?>(null) }
+    // The focused card's (hubId, cardId), not a copy of it: the backdrop & hero show its latest copy ([backdropCard]).
+    var focusedCard by remember { mutableStateOf<Pair<String, String>?>(null) }
     // Whether a key has reached Home since it opened (kept while a screen pushed over it shows).
     var keyed by rememberSaveable { mutableStateOf(false) }
     val continueWatching = state.continueWatching
@@ -220,6 +223,25 @@ internal fun HomeContent(
     val currentShelves by rememberUpdatedState(shelves)
     val firstCard = shelves.firstOrNull()?.let(::firstKey)
     val loading = state.load == LoadState.LOADING
+    val tv = layout.formFactor == FormFactor.TV
+    // Keyed only on platform + setting (never shelves.isEmpty()) so the LazyColumn and shortcuts never unmount across load transitions.
+    val heroLayout = tv && appearance.showHeroSection
+    val shortcutsFocus = remember { FocusRequester() }
+    val settledHero = remember { mutableStateOf<MediaCardUi?>(null) }
+    LaunchedEffect(heroLayout) {
+        if (!heroLayout) {
+            settledHero.value = null
+            return@LaunchedEffect
+        }
+        snapshotFlow { backdropCard(currentShelves, focusedCard) }.collectLatest { next ->
+            if (next == null) {
+                settledHero.value = null
+            } else {
+                if (settledHero.value != null && next != settledHero.value) delay(BACKDROP_SETTLE_MS)
+                settledHero.value = next
+            }
+        }
+    }
     Box(
         modifier
             .fillMaxSize()
@@ -229,39 +251,64 @@ internal fun HomeContent(
                 false
             },
     ) {
-        if (showsBackdrop) Backdrop { backdropCard(currentShelves, focusedCard) }
+        if (heroLayout) {
+            HomeHeroBackdrop { settledHero.value }
+        } else if (showsBackdrop) {
+            Backdrop { backdropCard(currentShelves, focusedCard) }
+        }
         val navigation = rememberShelfNavigation(list)
         val platformScroll = LocalBringIntoViewSpec.current
         // On TV a shelf counts as in view only above the overscan-safe band along the bottom edge.
         val safeBottom = with(LocalDensity.current) { (if (dimens.focusGrows) TvSafeVertical else 0.dp).toPx() }
         val stayInView = remember(platformScroll, safeBottom) { StayInViewSpec(platformScroll, after = safeBottom) }
         val failed = state.failedServers != null
-        val keys = remember(continueWatching, loading, failed, hubs) {
+        val showContinueWatchingLoading = loading && state.showContinueWatchingLoading
+        val keys = remember(tv, heroLayout, continueWatching, showContinueWatchingLoading, failed, hubs) {
             buildList {
-                if (continueWatching != null || loading) add(CONTINUE_WATCHING)
-                add(SHORTCUTS)
+                if (tv && !heroLayout) add(SHORTCUTS)
+                if (continueWatching != null || showContinueWatchingLoading) add(CONTINUE_WATCHING)
+                if (!tv) add(SHORTCUTS)
                 if (failed) add(FAILED)
                 hubs.forEach { add(it.id) }
             }
         }
-        KeepAtTop(list, keys.first(), memory, firstCard) { key -> keys.indexOf(key).takeIf { it >= 0 } }
+        val topShelfKey = keys.firstOrNull { it != SHORTCUTS } ?: keys.firstOrNull()
+        KeepAtTop(list, topShelfKey, memory, firstCard) { key -> keys.indexOf(key).takeIf { it >= 0 } }
+        val toShortcutsUp = remember(shortcutsFocus) { { shortcutsFocus.requestFocus(FocusDirection.Up) } }
+        val topHeroUp = @Composable { hub: HubUi ->
+            if (heroLayout && hub.id == shelves.firstOrNull()?.id) {
+                Modifier.onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown || (event.key != Key.DirectionUp && event.key != Key.NumPadDirectionUp)) {
+                        false
+                    } else if (continueWatching == null && failed) {
+                        memory.focus(FAILED_RETRY)
+                    } else {
+                        toShortcutsUp()
+                    }
+                }
+            } else {
+                Modifier
+            }
+        }
         val cardModifier = @Composable { hub: HubUi, card: MediaCardUi ->
             Modifier
                 .rememberFocus(memory, cardKey(hub, card))
-                .onFocusChanged { if (it.hasFocus) focusedCard = card.id }
+                .onFocusChanged { if (it.hasFocus) focusedCard = hub.id to card.id }
+                .then(topHeroUp(hub))
                 .then(if (hub.continueWatching) Modifier.playKey { actions.open(hub, card) } else Modifier)
         }
         val shelf = @Composable { hub: HubUi, index: Int ->
+            val isWatchlist = hub.id == HomeStore.WATCHLIST_ID
             CompositionLocalProvider(LocalBringIntoViewSpec provides platformScroll) {
                 HubRow(
                     hub,
                     appearance,
                     navigation.item(index),
                     cardModifier = { cardModifier(hub, it) },
-                    seeAllModifier = Modifier.rememberFocus(memory, "seeAll:${hub.id}"),
+                    seeAllModifier = Modifier.rememberFocus(memory, "seeAll:${hub.id}").then(topHeroUp(hub)),
                     onCardClick = { actions.open(hub, it) },
-                    onCardLongClick = { actions.menu(hub, it) },
-                    onViewAll = { actions.viewAll(hub) },
+                    onCardLongClick = if (isWatchlist) null else ({ actions.menu(hub, it) }),
+                    onViewAll = if (isWatchlist && !hub.more) null else ({ actions.viewAll(hub) }),
                 )
             }
         }
@@ -269,24 +316,36 @@ internal fun HomeContent(
         // Continue Watching half off the top for the chips under it); one partly out of view comes in as the platform
         // scrolls it. The rows inside keep the platform's own scrolling. All shelves share one CardText measurer.
         val cardText = LocalCardText.current ?: rememberCardText()
-        CompositionLocalProvider(LocalBringIntoViewSpec provides stayInView, LocalCardText provides cardText) {
+        val belowShortcuts = when {
+            continueWatching != null && tv -> firstKey(continueWatching)
+            failed -> FAILED_RETRY
+            else -> hubs.firstOrNull()?.let(::firstKey) ?: firstCard
+        }
+        val shelvesContent: @Composable (includeShortcutsInList: Boolean, topPad: androidx.compose.ui.unit.Dp) -> Unit = { includeShortcutsInList, topPad ->
             TouchPullToRefresh(refreshing, actions.refresh, Modifier.fillMaxSize()) {
+                val shortcutsItem: LazyListScope.() -> Unit = {
+                    item(key = SHORTCUTS, contentType = SHORTCUTS) {
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides platformScroll) {
+                            shortcuts(memory, belowShortcuts, navigation.item(keys.indexOf(SHORTCUTS)))
+                        }
+                    }
+                }
                 LazyColumn(
                     state = list,
                     modifier = Modifier.fillMaxSize().then(navigation.modifier).layoutProbe("home.list", reportsFocus = false),
-                    contentPadding = PaddingValues(top = (if (dimens.focusGrows) 24.dp else 12.dp) + statusBarOverlap, bottom = maxOf(dimens.sectionSpacing, if (dimens.focusGrows) TvSafeVertical else 0.dp)),
+                    contentPadding = PaddingValues(top = topPad + statusBarOverlap, bottom = maxOf(dimens.sectionSpacing, if (dimens.focusGrows) TvSafeVertical else 0.dp)),
                     verticalArrangement = Arrangement.spacedBy(dimens.shelfSpacing),
                 ) {
+                    if (tv && includeShortcutsInList) shortcutsItem()
                     when {
-                        continueWatching != null -> item(key = CONTINUE_WATCHING, contentType = SHELF) { shelf(continueWatching, 0) }
-                        loading -> item(key = CONTINUE_WATCHING, contentType = LOADING) { LoadingShelf(T.discover.continueWatching, shape = state.loadingShape) }
-                    }
-                    item(key = SHORTCUTS, contentType = SHORTCUTS) {
-                        // Down from the row: the first hub's first card, not the card under the chip.
-                        CompositionLocalProvider(LocalBringIntoViewSpec provides platformScroll) {
-                            shortcuts(memory, if (failed) FAILED_RETRY else hubs.firstOrNull()?.let(::firstKey), navigation.item(keys.indexOf(SHORTCUTS)))
+                        continueWatching != null -> item(key = CONTINUE_WATCHING, contentType = SHELF) {
+                            shelf(continueWatching, keys.indexOf(CONTINUE_WATCHING))
+                        }
+                        showContinueWatchingLoading -> item(key = CONTINUE_WATCHING, contentType = LOADING) {
+                            LoadingShelf(T.discover.continueWatching, shape = state.loadingShape)
                         }
                     }
+                    if (!tv && includeShortcutsInList) shortcutsItem()
                     when (state.load) {
                         LoadState.ERROR -> item(key = STATE) {
                             ErrorState(state.error.orEmpty(), Modifier.fillParentMaxHeight(0.7f), onRetry = actions.retry)
@@ -297,7 +356,15 @@ internal fun HomeContent(
                         else -> {
                             state.failedServers?.let { text ->
                                 item(key = FAILED, contentType = FAILED) {
-                                    FailedServersNotice(text, state.retrying, actions.retry, memory, hubs.firstOrNull()?.let(::firstKey), navigation.item(keys.indexOf(FAILED)))
+                                    FailedServersNotice(
+                                        text = text,
+                                        retrying = state.retrying,
+                                        onRetry = actions.retry,
+                                        memory = memory,
+                                        below = hubs.firstOrNull()?.let(::firstKey),
+                                        onUp = if (heroLayout && continueWatching == null) toShortcutsUp else null,
+                                        modifier = navigation.item(keys.indexOf(FAILED)),
+                                    )
                                 }
                             }
                             itemsIndexed(hubs, key = { _, hub -> hub.id }, contentType = { _, _ -> SHELF }) { index, hub ->
@@ -307,6 +374,40 @@ internal fun HomeContent(
                         }
                     }
                 }
+            }
+        }
+        CompositionLocalProvider(LocalBringIntoViewSpec provides stayInView, LocalCardText provides cardText) {
+            if (heroLayout) {
+                Column(Modifier.fillMaxSize()) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
+                    ) {
+                        CompositionLocalProvider(LocalBringIntoViewSpec provides platformScroll) {
+                            shortcuts(memory, belowShortcuts, Modifier.focusRequester(shortcutsFocus))
+                        }
+                    }
+                    if (shelves.isNotEmpty()) {
+                        HomeHeroInfo(
+                            card = { settledHero.value },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(182.dp)
+                                .padding(
+                                    start = dimens.screenPadding,
+                                    end = dimens.screenPadding,
+                                    top = 8.dp,
+                                    bottom = 6.dp,
+                                ),
+                        )
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        shelvesContent(false, 2.dp)
+                    }
+                }
+            } else {
+                shelvesContent(true, 12.dp)
             }
         }
         // The screens' scroll edge behind the status bar, on a phone, where Home reaches up under it.
@@ -325,7 +426,15 @@ internal fun HomeContent(
  * `home.failedServers` and `home.failedServers.retry`.
  */
 @Composable
-private fun FailedServersNotice(text: String, retrying: Boolean, onRetry: () -> Unit, memory: FocusMemory, below: String?, modifier: Modifier) {
+private fun FailedServersNotice(
+    text: String,
+    retrying: Boolean,
+    onRetry: () -> Unit,
+    memory: FocusMemory,
+    below: String?,
+    onUp: (() -> Boolean)?,
+    modifier: Modifier,
+) {
     Column(
         modifier.fillMaxWidth().padding(horizontal = LocalPlezyDimens.current.screenPadding).layoutProbe("home.failedServers", reportsFocus = false),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -336,7 +445,14 @@ private fun FailedServersNotice(text: String, retrying: Boolean, onRetry: () -> 
             onRetry,
             Modifier
                 .rememberFocus(memory, FAILED_RETRY)
-                .onPreviewKeyEvent { event -> event.isDown() && below != null && memory.focus(below) }
+                .onPreviewKeyEvent { event ->
+                    when {
+                        event.isDown() && below != null -> memory.focus(below)
+                        onUp != null && event.type == KeyEventType.KeyDown &&
+                            (event.key == Key.DirectionUp || event.key == Key.NumPadDirectionUp) -> onUp()
+                        else -> false
+                    }
+                }
                 .layoutProbe("home.failedServers.retry"),
             icon = PlezyIcons.Refresh,
             busy = retrying,
@@ -365,9 +481,11 @@ private fun firstKey(hub: HubUi): String? = hub.items.firstOrNull()?.let { cardK
  * id), so a refresh's changes to it show and an item gone from every shelf gives way; else the first card of the first
  * shelf that has one.
  */
-private fun backdropCard(shelves: List<HubUi>, focused: String?): MediaCardUi? =
-    focused?.let { id -> shelves.firstNotNullOfOrNull { hub -> hub.items.firstOrNull { it.id == id } } }
-        ?: shelves.firstNotNullOfOrNull { it.items.firstOrNull() }
+private fun backdropCard(shelves: List<HubUi>, focused: Pair<String, String>?): MediaCardUi? =
+    focused?.let { (hubId, cardId) ->
+        shelves.firstOrNull { it.id == hubId }?.items?.firstOrNull { it.id == cardId }
+            ?: shelves.firstNotNullOfOrNull { hub -> hub.items.firstOrNull { it.id == cardId } }
+    } ?: shelves.firstNotNullOfOrNull { it.items.firstOrNull() }
 
 /**
  * Keeps [state]'s list at its top when a shelf arrives before its first one ([firstKey] changes) while the list is at
@@ -527,6 +645,7 @@ internal fun HomeShortcuts(
     modifier: Modifier,
 ) {
     val layout = LocalWindowLayout.current
+    val tv = layout.formFactor == FormFactor.TV
     if (!shown) {
         Spacer(modifier.fillMaxWidth().height(LocalPlezyDimens.current.chipHeight))
         return
@@ -535,7 +654,7 @@ internal fun HomeShortcuts(
         item(key = "watchTogether") { WatchTogetherShortcut(app, Modifier.rememberFocus(memory, shortcutKey("watchTogether"))) }
         libraryChips(libraries, memory, actions.openLibrary)
         item(key = "serverTasks") { ServerTasksAction(app, Modifier.rememberFocus(memory, shortcutKey("serverTasks"))) }
-        if (layout.formFactor == FormFactor.TV) {
+        if (tv) {
             item(key = "refresh") {
                 PlezyChip(T.common.refresh, false, actions.refresh, Modifier.rememberFocus(memory, shortcutKey("refresh")).layoutProbe("home.refresh"), leadingIcon = PlezyIcons.Refresh)
             }
@@ -566,7 +685,13 @@ internal fun LazyListScope.libraryChips(libraries: List<LibraryShortcutUi>, memo
  * `home.shortcuts`.
  */
 @Composable
-internal fun ShortcutRow(memory: FocusMemory, first: String, below: String?, modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) {
+internal fun ShortcutRow(
+    memory: FocusMemory,
+    first: String,
+    below: String?,
+    modifier: Modifier = Modifier,
+    content: LazyListScope.() -> Unit,
+) {
     ScrollRow(
         state = rememberLazyListState(),
         modifier = modifier
@@ -605,7 +730,7 @@ internal fun CopyPickerSheet(app: AppSession) {
     }
 }
 
-private const val CONTINUE_WATCHING = "continueWatching"
+private const val CONTINUE_WATCHING = HomeStore.CONTINUE_WATCHING_ID
 private const val SHORTCUTS = "shortcuts"
 private const val SHELF = "shelf"
 private const val LOADING = "loading"

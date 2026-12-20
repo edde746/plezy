@@ -148,6 +148,30 @@ class DetailPageContentTest {
         assertEquals(emptyList(), fixture.plays)
     }
 
+    @Test
+    fun `with clear logos disabled detail renders plain title without fetching logo`() = runComposeUiTest {
+        recordImages()
+        val movie = DetailFixture(
+            DetailFixture.item("movie", MediaKind.MOVIE, "Arrival") { copy(clearLogoPath = "/logo/arrival.png") },
+            tv = false,
+        )
+        detail(movie, showClearLogo = false)
+        onAllNodesWithText("Arrival").onFirst().assertExists()
+        assertEquals(false, requested.containsKey("/logo/arrival.png"))
+    }
+
+    @Test
+    fun `with clear logos enabled detail fetches clear logo`() = runComposeUiTest {
+        recordImages()
+        val movie = DetailFixture(
+            DetailFixture.item("movie", MediaKind.MOVIE, "Arrival") { copy(clearLogoPath = "/logo/arrival.png") },
+            tv = false,
+        )
+        detail(movie, showClearLogo = true)
+        waitUntil { requested.containsKey("/logo/arrival.png") }
+        assertEquals(true, requested.containsKey("/logo/arrival.png"))
+    }
+
     /** A show's only season: episode 1 watched, episode 2 not, each with its still and [download]. */
     private fun season(hideSpoilers: Boolean, offline: Boolean = false, download: EpisodeDownloadUi? = null): DetailFixture {
         val season = DetailFixture.item("s1", MediaKind.SEASON, "Season 1") { copy(index = 1, parentId = "show") }
@@ -179,7 +203,11 @@ class DetailPageContentTest {
         SingletonImageLoader.setUnsafe(ImageLoader.Builder(PlatformContext.INSTANCE).components { add(recorder) }.build())
     }
 
-    private fun ComposeUiTest.detail(fixture: DetailFixture, shown: (MediaDetailUiState) -> MediaDetailUiState = { it }) {
+    private fun ComposeUiTest.detail(
+        fixture: DetailFixture,
+        showClearLogo: Boolean = true,
+        shown: (MediaDetailUiState) -> MediaDetailUiState = { it },
+    ) {
         setContent {
             val owner = remember {
                 object : NavigationEventDispatcherOwner {
@@ -188,7 +216,7 @@ class DetailPageContentTest {
             }
             CompositionLocalProvider(
                 LocalNavigationEventDispatcherOwner provides owner,
-                LocalAppearance provides Appearance.of(AppearanceSettings(), FormFactor.HANDHELD, supporterUnlocked = false),
+                LocalAppearance provides Appearance.of(AppearanceSettings(showClearLogo = showClearLogo), FormFactor.HANDHELD, supporterUnlocked = false),
             ) {
                 PlezyTheme {
                     Box(Modifier.size(411.dp, 2000.dp)) {

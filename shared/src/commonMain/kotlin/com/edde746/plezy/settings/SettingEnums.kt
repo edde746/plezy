@@ -199,3 +199,32 @@ enum class AppLocale(val tag: String) {
         fun forTag(tag: String): AppLocale = Locales.resolve(tag).let { shown -> entries.first { it.tag == shown } }
     }
 }
+
+/**
+ * Reorderable Home screen row categories ([AppSettings.homeRowOrder] / [AppSettings.hiddenHomeRows]).
+ * Stored by stable [key] strings so future slots append cleanly without breaking existing preferences.
+ */
+enum class HomeRowSlot(val key: String) {
+    CONTINUE_WATCHING("continue_watching"),
+    RECENTLY_ADDED_TV("recently_added_tv"),
+    RECENTLY_ADDED_MOVIES("recently_added_movies"),
+    WATCHLIST("watchlist"),
+    OTHER_VIDEO("other_video"),
+    MUSIC("music");
+
+    companion object {
+        val DEFAULT_ORDER: List<HomeRowSlot> = entries
+
+        fun fromKey(key: String): HomeRowSlot? = entries.firstOrNull { it.key == key }
+
+        /** Normalizes stored keys into a complete, duplicate-free order of all [HomeRowSlot]s. */
+        fun normalizeOrder(storedKeys: List<String>): List<HomeRowSlot> {
+            val seen = LinkedHashSet<HomeRowSlot>()
+            for (key in storedKeys) {
+                fromKey(key)?.let { seen.add(it) }
+            }
+            seen.addAll(DEFAULT_ORDER)
+            return seen.toList()
+        }
+    }
+}

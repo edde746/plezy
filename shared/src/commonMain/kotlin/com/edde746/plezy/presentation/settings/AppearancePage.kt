@@ -8,6 +8,7 @@ import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ContinueWatchingAction
 import com.edde746.plezy.settings.EpisodeAction
 import com.edde746.plezy.settings.GridSpacing
+import com.edde746.plezy.settings.HomeRowSlot
 import com.edde746.plezy.settings.ViewMode
 import com.edde746.plezy.settings.VisualEffects
 import com.edde746.plezy.strings.T
@@ -37,7 +38,9 @@ internal class AppearancePage(
                 AppSettings.libraryDensity, AppSettings.gridSpacing, AppSettings.episodePosterMode, AppSettings.showEpisodeNumberOnCards,
                 AppSettings.showSeasonPostersOnTabs, AppSettings.hideSpoilers, AppSettings.showWatchedIndicators, AppSettings.tvFullCardLayout,
                 AppSettings.focusGlow, AppSettings.continueWatchingAction,
-                AppSettings.episodeAction, AppSettings.useGlobalHubs, AppSettings.showServerNameOnHubs, AppSettings.showExploreTab,
+                AppSettings.episodeAction, AppSettings.useGlobalHubs, AppSettings.showHeroSection, AppSettings.showWatchlistOnHome,
+                AppSettings.homeRowOrder, AppSettings.hiddenHomeRows, AppSettings.showServerNameOnHubs, AppSettings.showExploreTab,
+                AppSettings.showClearLogo,
                 AppSettings.alwaysKeepSidebarOpen, AppSettings.groupLibrariesByServer, AppSettings.showNavBarLabels,
                 AppSettings.showUnwatchedCount, AppSettings.liveTvDefaultFavorites,
             ),
@@ -47,9 +50,8 @@ internal class AppearancePage(
     override fun build(rows: Rows): List<SettingsGroup> {
         val facts = facts.value
         val tv = facts.tv
-        // Android, Windows and Linux draw poster cards, which space grids by their width and focus with a ring: no
-        // glow, and grid spacing only for the TV rails. The stored values stay.
-        val posterCards = facts.android || facts.windows || facts.linux
+        val composeUi = facts.composeUi
+        val posterCards = composeUi
         val custom = value(AppSettings.customThemePalette)?.let(Palette::of)
         val theme = AppTheme.resolve(value(AppSettings.themeMode), custom, unlocked, tv).mode
         val display = listOfNotNull(
@@ -72,6 +74,7 @@ internal class AppearancePage(
             } else {
                 null
             },
+            if (composeUi) rows.toggle(SHOW_CLEAR_LOGO, AppSettings.showClearLogo, T.settings.showClearLogo, T.settings.showClearLogoDescription, SettingIcon.IMAGE) else null,
         )
         val density = value(AppSettings.libraryDensity)
         val library = listOfNotNull(
@@ -105,7 +108,29 @@ internal class AppearancePage(
             rows.toggle(SHOW_WATCHED_INDICATORS, AppSettings.showWatchedIndicators, T.settings.showWatchedIndicators, T.settings.showWatchedIndicatorsDescription, SettingIcon.CHECK),
             if (tv) rows.toggle(TV_FULL_CARDS, AppSettings.tvFullCardLayout, T.settings.tvFullCardLayout, T.settings.tvFullCardLayoutDescription, SettingIcon.GRID) else null,
         )
+        val knownNonWatchlistKeys = HomeRowSlot.entries
+            .filterNot { it == HomeRowSlot.WATCHLIST }
+            .mapTo(HashSet()) { it.key }
+        val knownHidden = value(AppSettings.hiddenHomeRows).filterTo(HashSet()) { it in knownNonWatchlistKeys }
+        val showWatchlist = value(AppSettings.showWatchlistOnHome)
+        val isCustomHomeOrder = HomeRowSlot.normalizeOrder(value(AppSettings.homeRowOrder)) != HomeRowSlot.DEFAULT_ORDER ||
+            knownHidden.isNotEmpty() ||
+            (hasCatalog && !showWatchlist)
+        val canToggleWatchlist = !showWatchlist || knownHidden.size < knownNonWatchlistKeys.size
         val home = listOfNotNull(
+            if (tv && composeUi) rows.toggle(SHOW_HERO_SECTION, AppSettings.showHeroSection, T.settings.showHeroSection, T.settings.showHeroSectionDescription, SettingIcon.IMAGE) else null,
+            if (composeUi) {
+                rows.page(
+                    HOME_ROW_ORDER,
+                    T.settings.homeRowOrder,
+                    T.settings.homeRowOrderDescription,
+                    SettingIcon.VIEW_LIST,
+                    SettingsPageId.HOME_ROW_ORDER,
+                    valueLabel = if (isCustomHomeOrder) T.settings.homeRowOrderCustom else T.settings.homeRowOrderDefault,
+                )
+            } else {
+                null
+            },
             rows.choice(
                 CONTINUE_WATCHING_ACTION, AppSettings.continueWatchingAction, T.settings.continueWatchingAction,
                 choices(ContinueWatchingAction.entries, { if (it == ContinueWatchingAction.PLAY) T.settings.continueWatchingPlay else T.settings.continueWatchingDetails }),
@@ -117,6 +142,18 @@ internal class AppearancePage(
                 SettingIcon.PLAY_ARROW,
             ),
             rows.toggle(USE_GLOBAL_HUBS, AppSettings.useGlobalHubs, T.settings.useGlobalHubs, T.settings.useGlobalHubsDescription, SettingIcon.HOME),
+            if (hasCatalog) {
+                rows.toggle(
+                    SHOW_WATCHLIST_ON_HOME,
+                    AppSettings.showWatchlistOnHome,
+                    T.settings.showWatchlistOnHome,
+                    T.settings.showWatchlistOnHomeDescription,
+                    SettingIcon.BOOKMARK,
+                    enabled = canToggleWatchlist,
+                )
+            } else {
+                null
+            },
             rows.toggle(SHOW_SERVER_NAME, AppSettings.showServerNameOnHubs, T.settings.showServerNameOnHubs, T.settings.showServerNameOnHubsDescription, SettingIcon.DNS),
         )
         val sideNavigation = !facts.handheld
@@ -155,6 +192,10 @@ internal class AppearancePage(
         const val CONTINUE_WATCHING_ACTION = "continue_watching_action"
         const val EPISODE_ACTION = "episode_action"
         const val USE_GLOBAL_HUBS = "use_global_hubs"
+        const val SHOW_HERO_SECTION = "show_hero_section"
+        const val HOME_ROW_ORDER = "home_row_order"
+        const val SHOW_WATCHLIST_ON_HOME = "show_watchlist_on_home"
+        const val SHOW_CLEAR_LOGO = "show_clear_logo"
         const val SHOW_SERVER_NAME = "show_server_name_on_hubs"
         const val SHOW_EXPLORE_TAB = "show_explore_tab"
         const val ALWAYS_KEEP_SIDEBAR_OPEN = "always_keep_sidebar_open"

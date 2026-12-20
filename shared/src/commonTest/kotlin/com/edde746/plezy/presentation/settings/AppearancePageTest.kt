@@ -3,6 +3,7 @@ package com.edde746.plezy.presentation.settings
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.settings.AppearancePage.Companion as Appearance
 import com.edde746.plezy.settings.AppSettings
+import com.edde746.plezy.settings.HomeRowSlot
 import com.edde746.plezy.settings.ThemeMode
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.test.TestScope
@@ -91,5 +92,78 @@ class AppearancePageTest {
         runCurrent()
         assertFalse(appleTv.has(AppSettings.focusGlow.key))
         assertTrue(appleTv.has(Appearance.GRID_SPACING))
+    }
+
+    @Test
+    fun heroClearLogoRowOrderAndWatchlistRowsRespectPlatformAndCatalogAvailability() = runTest {
+        fun TestScope.pageFor(platform: SettingsPlatform, hasCatalog: Boolean): SettingsFixture.Page {
+            val fixture = settingsFixture(platform)
+            fixture.session.hasCatalog.value = hasCatalog
+            val page = fixture.page(SettingsPageId.APPEARANCE)
+            runCurrent()
+            return page
+        }
+
+        val androidTv = pageFor(SettingsPlatform(os = "Android", isTv = true, formFactor = FormFactor.TV), hasCatalog = true)
+        assertTrue(androidTv.has(Appearance.SHOW_HERO_SECTION))
+        assertTrue(androidTv.has(Appearance.SHOW_CLEAR_LOGO))
+        assertTrue(androidTv.has(Appearance.HOME_ROW_ORDER))
+        assertTrue(androidTv.has(Appearance.SHOW_WATCHLIST_ON_HOME))
+
+        val tvOs = pageFor(SettingsPlatform(os = "tvOS", isTv = true, formFactor = FormFactor.TV, appleTv = true), hasCatalog = true)
+        assertFalse(tvOs.has(Appearance.SHOW_HERO_SECTION))
+        assertFalse(tvOs.has(Appearance.SHOW_CLEAR_LOGO))
+        assertFalse(tvOs.has(Appearance.HOME_ROW_ORDER))
+        assertTrue(tvOs.has(Appearance.SHOW_WATCHLIST_ON_HOME))
+
+        val handheld = pageFor(SettingsPlatform(os = "Android", formFactor = FormFactor.HANDHELD), hasCatalog = true)
+        assertFalse(handheld.has(Appearance.SHOW_HERO_SECTION))
+        assertTrue(handheld.has(Appearance.SHOW_CLEAR_LOGO))
+        assertTrue(handheld.has(Appearance.HOME_ROW_ORDER))
+        assertTrue(handheld.has(Appearance.SHOW_WATCHLIST_ON_HOME))
+
+        val desktop = pageFor(SettingsPlatform(os = "Windows", formFactor = FormFactor.DESKTOP), hasCatalog = true)
+        assertFalse(desktop.has(Appearance.SHOW_HERO_SECTION))
+        assertTrue(desktop.has(Appearance.SHOW_CLEAR_LOGO))
+        assertTrue(desktop.has(Appearance.HOME_ROW_ORDER))
+        assertTrue(desktop.has(Appearance.SHOW_WATCHLIST_ON_HOME))
+
+        val noCatalog = pageFor(SettingsPlatform(os = "Android", isTv = true, formFactor = FormFactor.TV), hasCatalog = false)
+        assertTrue(noCatalog.has(Appearance.SHOW_HERO_SECTION))
+        assertTrue(noCatalog.has(Appearance.SHOW_CLEAR_LOGO))
+        assertTrue(noCatalog.has(Appearance.HOME_ROW_ORDER))
+        assertFalse(noCatalog.has(Appearance.SHOW_WATCHLIST_ON_HOME))
+    }
+
+    @Test
+    fun watchlistToggleWritesSingleSettingAndDisablesHidingLastVisibleRow() = runTest {
+        val fixture = settingsFixture(SettingsPlatform(os = "Android", isTv = true, formFactor = FormFactor.TV))
+        fixture.session.hasCatalog.value = true
+        val page = fixture.page(SettingsPageId.APPEARANCE)
+        runCurrent()
+
+        fixture.recordWrites(AppSettings.hiddenHomeRows.key)
+        page.store.toggle(Appearance.SHOW_WATCHLIST_ON_HOME, false)
+        runCurrent()
+        assertFalse(fixture.data.deviceSettings.value(AppSettings.showWatchlistOnHome))
+        assertEquals(emptyList(), fixture.writes(AppSettings.hiddenHomeRows.key))
+        assertEquals(T.settings.homeRowOrderCustom, page.rowOf<SettingLinkRow>(Appearance.HOME_ROW_ORDER).trailingValue)
+
+        // When all non-Watchlist rows are hidden and Watchlist is ON, Watchlist cannot be turned off.
+        fixture.data.deviceSettings.set(AppSettings.showWatchlistOnHome, true)
+        fixture.data.deviceSettings.set(
+            AppSettings.hiddenHomeRows,
+            listOf(
+                HomeRowSlot.CONTINUE_WATCHING.key,
+                HomeRowSlot.RECENTLY_ADDED_TV.key,
+                HomeRowSlot.RECENTLY_ADDED_MOVIES.key,
+                HomeRowSlot.OTHER_VIDEO.key,
+                HomeRowSlot.MUSIC.key,
+            ),
+        )
+        runCurrent()
+        val watchlistRow = page.rowOf<SettingToggleRow>(Appearance.SHOW_WATCHLIST_ON_HOME)
+        assertTrue(watchlistRow.checked)
+        assertFalse(watchlistRow.enabled)
     }
 }

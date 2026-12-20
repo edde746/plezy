@@ -145,6 +145,24 @@ object AppSettings {
 
     /** "Use Home Layout": Discover shows the servers' own hubs. */
     val useGlobalHubs = bool("use_global_hubs", true, E)
+    val showWatchlistOnHome = bool("show_watchlist_on_home", true, R_E)
+    /** Ordered [HomeRowSlot.key] list for Home screen sections; empty uses [HomeRowSlot.DEFAULT_ORDER]. */
+    val homeRowOrder = AppSetting(
+        "home_row_order",
+        emptyList(),
+        stringList,
+        normalize = { keys -> keys.filter(String::isNotBlank).distinct() },
+        policy = R_E,
+    )
+    /** Hidden [HomeRowSlot.key] entries on Home (Watchlist visibility is owned by [showWatchlistOnHome]). */
+    val hiddenHomeRows = AppSetting(
+        "hidden_home_rows",
+        emptyList(),
+        stringList,
+        normalize = { keys -> keys.filter { it.isNotBlank() && it != HomeRowSlot.WATCHLIST.key }.distinct() },
+        policy = R_E,
+    )
+    val showClearLogo = bool("show_clear_logo", true, R_E)
     val showServerNameOnHubs = bool("show_server_name_on_hubs", false, E)
     val groupLibrariesByServer = bool("group_libraries_by_server", true, E)
     val showExploreTab = bool("show_explore_tab", true, R_E)
@@ -518,8 +536,8 @@ object AppSettings {
             enableDebugLogging, crashReporting, startupSection, appLocale, requireProfileSelectionOnOpen, forceTvMode,
             visualEffects, autoCheckUpdatesOnStartup, startInFullscreen, enableDiscordRpc, allowCasting,
             watchPartyRelayUrl, themeMode, customThemePalette, viewMode, libraryDensity,
-            gridSpacing, automotiveUiScale, showHeroSection, tvFullCardLayout, focusGlow, useGlobalHubs,
-            showServerNameOnHubs, groupLibrariesByServer, showExploreTab, alwaysKeepSidebarOpen,
+            gridSpacing, automotiveUiScale, showHeroSection, showClearLogo, tvFullCardLayout, focusGlow, useGlobalHubs,
+            showWatchlistOnHome, homeRowOrder, hiddenHomeRows, showServerNameOnHubs, groupLibrariesByServer, showExploreTab, alwaysKeepSidebarOpen,
             showUnwatchedCount, showWatchedIndicators, showEpisodeNumberOnCards,
             showSeasonPostersOnTabs, hideSpoilers, showNavBarLabels, tvCornerSpotlightBackdrop, liveTvDefaultFavorites,
             episodePosterMode, continueWatchingAction, episodeAction, videoPlayerNavigationEnabled, keyboardHotkeys,

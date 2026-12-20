@@ -40,6 +40,9 @@ enum class SettingsPageId(val rows: Boolean) {
     /** Manage libraries: the Libraries destination's store ([com.edde746.plezy.app.AppSession.libraries]). */
     MANAGE_LIBRARIES(false),
 
+    /** Reorder and toggle Home screen rows: [HomeRowOrderPage]. */
+    HOME_ROW_ORDER(false),
+
     /** Open source licenses ([ThirdPartyNotices]); `arg` the package for its detail. */
     LICENSES(false),
 

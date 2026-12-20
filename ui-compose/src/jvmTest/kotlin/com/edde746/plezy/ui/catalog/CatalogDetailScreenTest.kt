@@ -41,6 +41,12 @@ import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventDispatcher
 import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.intercept.Interceptor
+import coil3.request.ErrorResult
+import coil3.request.ImageResult
 import com.edde746.plezy.catalog.CatalogItem
 import com.edde746.plezy.catalog.CatalogItemIds
 import com.edde746.plezy.catalog.CatalogCastMember
@@ -63,13 +69,18 @@ import com.edde746.plezy.presentation.theme.AppearanceSettings
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
 import com.edde746.plezy.ui.components.OverlayHostBox
+import com.edde746.plezy.ui.image.SizedArtwork
 import dev.edde746.focus.arrowKeyFocus
 import com.edde746.plezy.ui.probe.FocusedProbe
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.PlezyTheme
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** A catalog title's detail over states built here: its action bar, and the D-pad through its sections and library copies. */
 @OptIn(ExperimentalTestApi::class)
@@ -78,6 +89,13 @@ class CatalogDetailScreenTest {
     private val dispatcher = NavigationEventDispatcher()
     private val probe = FocusedProbe()
     private var shown by mutableStateOf<CatalogDetailUiState?>(null)
+    private val requestedImages = ConcurrentHashMap.newKeySet<String>()
+
+    @AfterTest
+    fun resetImages() {
+        SingletonImageLoader.reset()
+        requestedImages.clear()
+    }
 
     /**
      * On TV the D-pad walks down the detail page in its order: from the actions through the overview, each library copy
@@ -272,6 +290,26 @@ class CatalogDetailScreenTest {
         onAllNodesWithContentDescription("${T.common.ratingSource.imdb} 8.6").assertCountEquals(1)
     }
 
+    @Test
+    fun clearLogoDisabledRendersPlainTitleWithoutFetchingLogo() = runComposeUiTest {
+        recordImages()
+        val logoUrl = "https://art.test/arrival-logo.png"
+        val withLogo = state().let { it.copy(item = it.item.copy(logoUrl = logoUrl)) }
+        detail(FormFactor.TV, withLogo, showClearLogo = false)
+        onNodeWithText("Arrival").assertExists()
+        assertFalse(logoUrl in requestedImages)
+    }
+
+    @Test
+    fun clearLogoEnabledFetchesClearLogo() = runComposeUiTest {
+        recordImages()
+        val logoUrl = "https://art.test/arrival-logo.png"
+        val withLogo = state().let { it.copy(item = it.item.copy(logoUrl = logoUrl)) }
+        detail(FormFactor.TV, withLogo, showClearLogo = true)
+        waitUntil { logoUrl in requestedImages }
+        assertTrue(logoUrl in requestedImages)
+    }
+
     private fun state(message: String? = null) = CatalogDetailUiState(
         item = CatalogItem(CatalogSourceId.TRAKT, MediaKind.MOVIE, "Arrival", CatalogItemIds(tmdb = 329865)),
         tagline = null,
@@ -304,7 +342,23 @@ class CatalogDetailScreenTest {
 
     private lateinit var focus: FocusManager
 
-    private fun ComposeUiTest.detail(formFactor: FormFactor, state: CatalogDetailUiState, touch: Boolean = false) {
+    private fun recordImages() {
+        val recorder = object : Interceptor {
+            override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+                val data = chain.request.data
+                if (data is SizedArtwork) requestedImages.add(data.artwork.path)
+                return ErrorResult(null, chain.request, IllegalStateException("no images load in these tests"))
+            }
+        }
+        SingletonImageLoader.setUnsafe(ImageLoader.Builder(PlatformContext.INSTANCE).components { add(recorder) }.build())
+    }
+
+    private fun ComposeUiTest.detail(
+        formFactor: FormFactor,
+        state: CatalogDetailUiState,
+        touch: Boolean = false,
+        showClearLogo: Boolean = true,
+    ) {
         shown = state
         setContent {
             focus = LocalFocusManager.current
@@ -318,7 +372,7 @@ class CatalogDetailScreenTest {
             val size = if (formFactor == FormFactor.TV) DpSize(960.dp, 540.dp) else DpSize(411.dp, 900.dp)
             CompositionLocalProvider(
                 LocalNavigationEventDispatcherOwner provides owner,
-                LocalAppearance provides Appearance.of(AppearanceSettings(), formFactor, supporterUnlocked = false),
+                LocalAppearance provides Appearance.of(AppearanceSettings(showClearLogo = showClearLogo), formFactor, supporterUnlocked = false),
                 LocalLayoutProbe provides probe,
             ) {
                 PlezyTheme {

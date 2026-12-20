@@ -1367,20 +1367,47 @@ class AppSession(
     fun home(route: Route): HomeStore? {
         if (route != Route.Home) return null
         return navigator.retain(route, HOME, {
+            val homeSettings = graph.data.deviceSettings.observe(
+                listOf(
+                    AppSettings.showServerNameOnHubs,
+                    AppSettings.showWatchlistOnHome,
+                    AppSettings.homeRowOrder,
+                    AppSettings.hiddenHomeRows,
+                    AppSettings.showExploreTab,
+                ),
+            ).map { values ->
+                @Suppress("UNCHECKED_CAST")
+                com.edde746.plezy.presentation.home.HomeDisplaySettings(
+                    showServerName = values[0] as Boolean,
+                    showWatchlistOnHome = values[1] as Boolean,
+                    rowOrder = values[2] as List<String>,
+                    hiddenRows = values[3] as List<String>,
+                    showExploreTab = values[4] as Boolean,
+                )
+            }
             HomeStore(
-                discover,
-                servers.store::client,
-                cardOptions,
-                setting(AppSettings.showServerNameOnHubs),
-                servers.watchState,
-                mediaActions,
-                navigator,
-                libraryRow.state,
+                discover = discover,
+                clients = servers.store::client,
+                cardOptions = cardOptions,
+                homeSettings = homeSettings,
+                watchState = servers.watchState,
+                actions = mediaActions,
+                navigator = navigator,
+                libraryRow = libraryRow.state,
                 // As the sidebar's library rows.
                 selectLibrary = ::pickLibrary,
-                scope = scope,
+                parentScope = scope,
+                catalogSources = catalogSources,
+                openExplore = { shell.select(TopLevelDestination.EXPLORE) },
+                initialHomeSettings = com.edde746.plezy.presentation.home.HomeDisplaySettings(
+                    showServerName = AppSettings.showServerNameOnHubs.default,
+                    showWatchlistOnHome = AppSettings.showWatchlistOnHome.default,
+                    rowOrder = AppSettings.homeRowOrder.default,
+                    hiddenRows = AppSettings.hiddenHomeRows.default,
+                    showExploreTab = AppSettings.showExploreTab.default,
+                ),
             )
-        }, { })
+        }, HomeStore::close)
     }
 
     /**

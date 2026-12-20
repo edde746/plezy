@@ -60,6 +60,9 @@ data class SettingsFacts(
     /** iPhone, iPad, Apple TV. */
     val ios: Boolean get() = os == DevicePlatform.IOS || os == DevicePlatform.IPADOS || os == DevicePlatform.TVOS
 
+    /** Compose UI targets (Android, Windows, Linux); Apple SwiftUI screens gate Compose-only settings off. */
+    val composeUi: Boolean get() = android || windows || linux
+
     /** Windows, macOS or Linux, whatever the layout. */
     val desktopOs: Boolean get() = os == DevicePlatform.WINDOWS || os == DevicePlatform.MACOS || os == DevicePlatform.LINUX
 
@@ -199,6 +202,8 @@ class SettingsStores internal constructor(
     }
 
     fun themePicker(): ThemePickerPage = ThemePickerPage(graph.data.deviceSettings, session.perks, factsFlow, session::notifyError, scope)
+
+    fun homeRowOrder(): HomeRowOrderPage = HomeRowOrderPage(graph.data.deviceSettings, session.hasCatalog, scope, session::notifyError)
 
     /** The editor of the Custom theme; [systemDark] picks System's palette when it is what the editor starts from. */
     fun customThemeEditor(systemDark: Boolean = true): CustomThemeEditorPage =

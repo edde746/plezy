@@ -106,7 +106,7 @@ struct HomeView: View {
             LazyVStack(alignment: .leading, spacing: dimens.sectionSpacing) {
                 if let continueWatching = state.continueWatching {
                     shelf(continueWatching, store: store)
-                } else if state.load == .loading {
+                } else if state.load == .loading && state.showContinueWatchingLoading {
                     // Continue Watching's place, as tall as its row: the chips and the shelves under it stay put as it
                     // comes.
                     LoadingShelf(title: T.shared.discover.continueWatching, shape: state.loadingShape)
@@ -148,11 +148,12 @@ struct HomeView: View {
     }
 
     private func shelf(_ hub: HubUi, store: HomeStore) -> some View {
-        HubShelf(
+        let isWatchlist = hub.id == HomeStore.companion.WATCHLIST_ID
+        return HubShelf(
             hub: hub, focus: $focus,
             onOpen: { card in store.open(hubId: hub.id, cardId: card.id) },
-            onMenu: { card in store.menu(hubId: hub.id, cardId: card.id) },
-            onViewAll: { store.openHub(hubId: hub.id) }
+            onMenu: isWatchlist ? nil : { card in store.menu(hubId: hub.id, cardId: card.id) },
+            onViewAll: isWatchlist && !hub.more ? nil : { store.openHub(hubId: hub.id) }
         )
     }
 

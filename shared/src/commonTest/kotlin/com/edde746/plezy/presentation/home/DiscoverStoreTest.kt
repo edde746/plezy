@@ -5,6 +5,8 @@ package com.edde746.plezy.presentation.home
 import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
+import com.edde746.plezy.catalog.CatalogRowId
+import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ExternalIds
@@ -21,6 +23,8 @@ import com.edde746.plezy.presentation.browse.MediaActions
 import com.edde746.plezy.presentation.browse.MediaMenu
 import com.edde746.plezy.presentation.browse.WATCH
 import com.edde746.plezy.presentation.browse.REMOVE_FROM_CONTINUE_WATCHING
+import com.edde746.plezy.presentation.explore.CatalogSourcesState
+import com.edde746.plezy.presentation.explore.FakeCatalogSource
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.navigation.PlezyNavigator
 import com.edde746.plezy.presentation.navigation.Route
@@ -50,9 +54,11 @@ import com.edde746.plezy.servers.WatchStateStore
 import com.edde746.plezy.servers.WatchedThresholdSource
 import com.edde746.plezy.settings.ContinueWatchingAction
 import com.edde746.plezy.settings.EpisodeAction
+import com.edde746.plezy.settings.HomeRowSlot
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -1543,6 +1549,149 @@ class HomeStoreTest {
         assertEquals(listOf(listOf("server_1:ep-1")), shown.distinct())
     }
 
+    @Test
+    fun watchlistMenuIsASideEffectFreeNoOpWhileOpenNavigatesAndOpenHubHonoursShowExploreTab() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { listOf(item("a")) }
+        f.store.load().await()
+        val navigator = PlezyNavigator(Route.Home)
+        val source = FakeCatalogSource(CatalogSourceId.TRAKT)
+        val settings = MutableStateFlow(HomeDisplaySettings(showWatchlistOnHome = true, showExploreTab = true))
+        var exploreOpened = 0
+        val home = home(
+            f,
+            navigator = navigator,
+            homeSettings = settings,
+            initialHomeSettings = settings.value,
+            catalogSources = MutableStateFlow(CatalogSourcesState(connected = listOf(source))),
+            openExplore = { exploreOpened++ },
+        )
+        runCurrent()
+
+        val watchlistHub = assertNotNull(home.state.value.hubs.firstOrNull { it.id == HomeStore.WATCHLIST_ID })
+        assertTrue(watchlistHub.more)
+        val cardId = watchlistHub.items.single().id
+
+        // Calling menu() speculatively (as Apple's MediaMenu.peek/warm do) must never navigate or open a menu.
+        home.menu(HomeStore.WATCHLIST_ID, cardId)
+        runCurrent()
+        assertEquals(Route.Home, navigator.stacks.value.current.last())
+        assertNull(f.menu.menu.value)
+
+        // open() on a Watchlist card navigates to CatalogDetail.
+        home.open(HomeStore.WATCHLIST_ID, cardId)
+        assertTrue(navigator.stacks.value.current.last() is Route.CatalogDetail)
+
+        // openHub() opens Explore only while showExploreTab is enabled.
+        home.openHub(HomeStore.WATCHLIST_ID)
+        assertEquals(1, exploreOpened)
+
+        settings.value = settings.value.copy(showExploreTab = false)
+        runCurrent()
+        val updatedWatchlist = assertNotNull(home.state.value.hubs.firstOrNull { it.id == HomeStore.WATCHLIST_ID })
+        assertFalse(updatedWatchlist.more)
+        home.openHub(HomeStore.WATCHLIST_ID)
+        assertEquals(1, exploreOpened)
+    }
+
+    @Test
+    fun retryRefetchesWatchlistAndRefreshHoldsUntilWatchlistFinishes() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { listOf(item("a")) }
+        f.server.hubs = { listOf(hub("hub-1")) }
+        f.store.load().await()
+        val source = FakeCatalogSource(CatalogSourceId.TRAKT).apply {
+            failedRows += CatalogRowId.WATCHLIST
+        }
+        val home = home(
+            f,
+            catalogSources = MutableStateFlow(CatalogSourcesState(connected = listOf(source))),
+        )
+        runCurrent()
+        assertEquals(1, source.fetches[CatalogRowId.WATCHLIST])
+        assertNull(home.state.value.hubs.firstOrNull { it.id == HomeStore.WATCHLIST_ID })
+
+        // retry() recovers Watchlist alongside Discover.
+        source.failedRows.clear()
+        home.retry()
+        runCurrent()
+        assertEquals(2, source.fetches[CatalogRowId.WATCHLIST])
+        assertNotNull(home.state.value.hubs.firstOrNull { it.id == HomeStore.WATCHLIST_ID })
+
+        // refresh() waits for Watchlist before clearing refreshing even after Discover finishes first.
+        source.gated = true
+        home.refresh()
+        runCurrent()
+        assertTrue(home.refreshing.value)
+        assertEquals(3, source.fetches[CatalogRowId.WATCHLIST])
+        assertEquals(1, source.pending.size)
+
+        source.releaseAll()
+        runCurrent()
+        assertFalse(home.refreshing.value)
+    }
+
+    @Test
+    fun watchlistArrivingEarlyKeepsLoadingStateAndAllHiddenRowsShowEmptyState() = runTest {
+        val f = Fixture(this)
+        val onDeckGate = CompletableDeferred<Unit>()
+        f.server.onDeckGate = onDeckGate
+        f.server.onDeck = { listOf(item("a")) }
+        f.server.hubs = { listOf(hub("hub-1")) }
+        val source = FakeCatalogSource(CatalogSourceId.TRAKT)
+        val settings = MutableStateFlow(HomeDisplaySettings(showWatchlistOnHome = true))
+        val home = home(
+            f,
+            homeSettings = settings,
+            initialHomeSettings = settings.value,
+            catalogSources = MutableStateFlow(CatalogSourcesState(connected = listOf(source))),
+        )
+        f.store.load()
+        runCurrent()
+
+        // Watchlist arrived before Discover finished initial on-deck load: keep LOADING and Continue Watching skeleton.
+        assertEquals(1, source.fetches[CatalogRowId.WATCHLIST])
+        assertEquals(LoadState.LOADING, home.state.value.load)
+        assertTrue(home.state.value.showContinueWatchingLoading)
+        assertEquals(emptyList(), home.state.value.hubs)
+
+        // Hiding Continue Watching or moving another slot first suppresses Continue Watching's loading shelf.
+        settings.value = settings.value.copy(hiddenRows = listOf(HomeRowSlot.CONTINUE_WATCHING.key))
+        runCurrent()
+        assertFalse(home.state.value.showContinueWatchingLoading)
+
+        settings.value = HomeDisplaySettings(
+            showWatchlistOnHome = true,
+            rowOrder = listOf(HomeRowSlot.WATCHLIST.key, HomeRowSlot.CONTINUE_WATCHING.key),
+        )
+        runCurrent()
+        assertFalse(home.state.value.showContinueWatchingLoading)
+
+        // Restore default order and let Discover finish.
+        settings.value = HomeDisplaySettings(showWatchlistOnHome = true)
+        onDeckGate.complete(Unit)
+        runCurrent()
+        assertEquals(LoadState.CONTENT, home.state.value.load)
+        assertNotNull(home.state.value.continueWatching)
+        assertTrue(home.state.value.hubs.any { it.id == HomeStore.WATCHLIST_ID })
+
+        // Hiding every row (including Watchlist) transitions to EMPTY instead of a blank CONTENT screen.
+        settings.value = HomeDisplaySettings(
+            showWatchlistOnHome = false,
+            hiddenRows = listOf(
+                HomeRowSlot.CONTINUE_WATCHING.key,
+                HomeRowSlot.RECENTLY_ADDED_TV.key,
+                HomeRowSlot.RECENTLY_ADDED_MOVIES.key,
+                HomeRowSlot.OTHER_VIDEO.key,
+                HomeRowSlot.MUSIC.key,
+            ),
+        )
+        runCurrent()
+        assertEquals(LoadState.EMPTY, home.state.value.load)
+        assertNull(home.state.value.continueWatching)
+        assertEquals(emptyList(), home.state.value.hubs)
+    }
+
     /**
      * Home over [f]'s Discover with [row]'s library chips, a shortcut's tap to [selectLibrary], the cards under
      * [watchState]'s overlay, on [scope]; its menu marks through [clients] and tells [f]'s watch-state events.
@@ -1554,8 +1703,12 @@ class HomeStoreTest {
         watchState: WatchStateStore? = null,
         clients: FakeWatchClients = FakeWatchClients(),
         scope: CoroutineScope = f.scope,
+        navigator: PlezyNavigator = PlezyNavigator(Route.Home),
+        homeSettings: Flow<HomeDisplaySettings> = MutableStateFlow(HomeDisplaySettings()),
+        initialHomeSettings: HomeDisplaySettings = HomeDisplaySettings(),
+        catalogSources: StateFlow<CatalogSourcesState>? = null,
+        openExplore: () -> Unit = {},
     ): HomeStore {
-        val navigator = PlezyNavigator(Route.Home)
         val offlineMode = ToggleOfflineMode()
         val notifier = f.watchStates
         val trackers = RecordingTrackers()
@@ -1605,8 +1758,19 @@ class HomeStoreTest {
             menu = menu,
         )
         return HomeStore(
-            MutableStateFlow(f.store), { null }, MutableStateFlow(CardOptions()), MutableStateFlow(false), watchState, actions, navigator,
-            row, selectLibrary, scope,
+            discover = MutableStateFlow(f.store),
+            clients = { null },
+            cardOptions = MutableStateFlow(CardOptions()),
+            homeSettings = homeSettings,
+            watchState = watchState,
+            actions = actions,
+            navigator = navigator,
+            libraryRow = row,
+            selectLibrary = selectLibrary,
+            parentScope = scope,
+            catalogSources = catalogSources,
+            openExplore = openExplore,
+            initialHomeSettings = initialHomeSettings,
         )
     }
 }

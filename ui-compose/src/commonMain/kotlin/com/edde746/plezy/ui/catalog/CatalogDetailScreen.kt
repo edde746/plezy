@@ -396,7 +396,7 @@ private fun TitleArt(state: CatalogDetailUiState, centred: Boolean, height: Dp) 
             modifier = Modifier.layoutProbe("catalogDetail.title"),
         )
     }
-    val logo = Artwork.fixed(state.item.logoUrl)
+    val logo = Artwork.fixed(state.item.logoUrl).takeIf { LocalAppearance.current.showClearLogo }
     if (logo == null) {
         name()
         return

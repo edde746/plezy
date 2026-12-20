@@ -233,6 +233,16 @@ class DeviceSettingsRepository internal constructor(private val db: Db) {
         }
     }
 
+    /** Stores [writes] together in one transaction: observers see every new value or none. */
+    suspend fun setAll(vararg writes: SettingWrite<*>) {
+        if (writes.isEmpty()) return
+        db.write {
+            for (write in writes) writeUntyped(write)
+        }
+    }
+
+    private fun <T> Tx.writeUntyped(write: SettingWrite<T>) = writeSetting(write.setting, write.value)
+
     /**
      * Stores what [change] makes of the stored value (the default while unset), read in the same transaction: edits
      * made one after another (two quick steps, two list edits) each start from the one before. Nothing is written when
@@ -251,6 +261,12 @@ class DeviceSettingsRepository internal constructor(private val db: Db) {
         db.write { q.deviceSettingQueries.deleteByPrefix(prefix) }
     }
 }
+
+/** One typed setting write for [DeviceSettingsRepository.setAll]. */
+class SettingWrite<T>(val setting: DeviceSetting<T>, val value: T)
+
+/** Pairs a [DeviceSetting] with its new [value] for [DeviceSettingsRepository.setAll]. */
+infix fun <T> DeviceSetting<T>.toValue(value: T): SettingWrite<T> = SettingWrite(this, value)
 
 /** [DeviceSettingsRepository.update] in a transaction of the caller's. */
 internal fun <T> Tx.updateSetting(setting: DeviceSetting<T>, change: (T) -> T) {

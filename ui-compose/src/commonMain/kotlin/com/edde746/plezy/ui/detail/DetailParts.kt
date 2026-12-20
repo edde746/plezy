@@ -123,27 +123,29 @@ import com.edde746.plezy.ui.theme.contentDirection
 import com.edde746.plezy.ui.trackers.DetailWatchlistButton
 
 /**
- * The item's clear logo (else its name) at the bottom of [box], centred or from the start ([centred]): the logo
- * aspect-fit in the box, the name in the page's headline size on as many lines as it takes, growing the box downwards
- * when taller. A logo that fails to load gives its place to the name. An episode's own title follows on a line of its
- * own. [titleModifier] goes to the logo's or the name's box. Harness names `detail.title`, `detail.logo`.
+ * The item's clear logo when [com.edde746.plezy.presentation.theme.Appearance.showClearLogo] is enabled (else its name)
+ * at the bottom of [box], centred or from the start ([centred]): the logo aspect-fit in the box, the name in the page's
+ * headline size on as many lines as it takes, growing the box downwards when taller. A logo that fails to load gives its
+ * place to the name. An episode's own title follows on a line of its own. [titleModifier] goes to the logo's or the
+ * name's box. Harness names `detail.title`, `detail.logo`.
  */
 @Composable
 internal fun TitleArt(hero: DetailHeroUi, centred: Boolean, box: DpSize, titleModifier: Modifier = Modifier) {
+    val appearance = LocalAppearance.current
     val layout = LocalWindowLayout.current
     val style = when {
-        LocalAppearance.current.tv -> MaterialTheme.typography.headlineLarge
+        appearance.tv -> MaterialTheme.typography.headlineLarge
         layout.widthClass == WidthClass.COMPACT -> MaterialTheme.typography.headlineMedium
         else -> MaterialTheme.typography.displaySmall
     }.copy(textAlign = if (centred) TextAlign.Center else TextAlign.Start).contentDirection()
     val alignment = if (centred) Alignment.BottomCenter else Alignment.BottomStart
     val name = @Composable { Text(hero.title, style = style) }
+    val logo = hero.logo.takeIf { appearance.showClearLogo }
     Column(horizontalAlignment = if (centred) Alignment.CenterHorizontally else Alignment.Start) {
         Box(
-            titleModifier.fillMaxWidth().then(if (hero.logo != null) Modifier.heightIn(min = box.height) else Modifier).layoutProbe("detail.title"),
+            titleModifier.fillMaxWidth().then(if (logo != null) Modifier.heightIn(min = box.height) else Modifier).layoutProbe("detail.title"),
             contentAlignment = alignment,
         ) {
-            val logo = hero.logo
             if (logo == null) {
                 name()
             } else {
